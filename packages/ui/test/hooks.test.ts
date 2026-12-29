@@ -166,8 +166,6 @@ const HOSTS: Readonly<Record<(typeof HOOKS)[number], readonly string[]>> = {
     "GroupHeader",
     "Tabs",
     "EmptyState",
-    // A Machine dialog fact's label (2026-10-10): its glyph says what the label's words say.
-    "FactLabel",
     // A machine card's line saying why Use waits (2026-10-11; the Machine dialog's verb lines it
     // replaces said their reasons the same way): its mark says the line is a reason, which the
     // words say.

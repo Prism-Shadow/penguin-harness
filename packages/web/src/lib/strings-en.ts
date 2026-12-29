@@ -141,11 +141,10 @@ export const en: Strings = {
       "This server has no install image to push. A packaged or tarball install carries one, and a source checkout builds one for each install; this server is neither.",
     checkoutImageFailed:
       "This server runs from a source checkout and could not build the install image it puts on machines. The build said:",
-    localTitle: "this server",
-    noneInUse: "No machine in use yet",
-    sshHint: "Add machine picks one from the ssh config, or fills in a new one.",
+    /** The tag on this server's own row, shown only while the row wears a custom alias (DC: This machine). */
+    localTitle: "This machine",
+    noneInUse: "No other machines yet.",
     host: {
-      configureVerb: "Configure",
       name: "Name",
       nameHint: "One word. This page and `ssh <name>` both call the machine by it.",
       namePlaceholder: "build-box",
@@ -203,7 +202,7 @@ export const en: Strings = {
     add: "Add machine",
     updateAll: (count: number) => `Update all (${count})`,
     updateAllConfirm: (count: number) =>
-      `Update ${count === 1 ? "this machine" : `these ${count} machines`} to this server's version? Each one reinstalls the program, restarts its server and reconnects, so anyone using it is briefly cut off.`,
+      `Update these ${count} machines to this server's version? Each one reinstalls the program, restarts its server and reconnects, so anyone using it is briefly cut off.`,
     state: {
       serving: "Running",
       queued: "Queued",
@@ -272,30 +271,32 @@ export const en: Strings = {
     },
     restartNeededReason:
       "This machine is on a different version, so its conversations won't update by themselves. Click Restart server; if that doesn't help, click Reinstall.",
-    agentsUnreachable: "That machine is not connected — use it from the Machines page",
     adminOnly: "Only an admin can manage machines.",
-    updateNotice: (count: number) =>
-      count === 1 ? "1 machine to update" : `${count} machines to update`,
+    /** The page notice over the machines that carry another build, naming them. */
+    updateNotice: (aliases: readonly string[]) =>
+      aliases.length === 1
+        ? `${aliases[0]} needs an update`
+        : `${aliases.length} machines to update: ${aliases.join(", ")}`,
+    updateNow: "Update now",
     card: {
-      local: "local",
+      local: "This machine",
       ssh: "ssh",
-      updateNeeded: "Update needed",
+      port: (port: number) => `Port ${port}`,
       use: "Use",
       settings: "Settings",
+      copyRoot: "Copy data directory",
+      busy: "Working",
       syncConfig: "Sync config",
       delete: "Delete",
-      localUndeletable: "This server cannot be deleted",
+      more: "More actions",
+      /** A connected machine on another build than this server's (the update is in its sheet). */
+      updateNeeded: "Update needed",
       why: {
-        stopped: "Server stopped",
         notConnected: "Not connected",
-        notInstalled: "Not installed yet",
-        failed: "The last job failed",
         windows: "Windows machines cannot be connected yet",
       },
     },
     detail: {
-      describeRemote: (alias: string) => `A remote machine, reached over ssh as ${alias}.`,
-      describeLocal: "The machine this server runs on; no ssh involved.",
       newerAvailable: (version: string) => `${version} is available`,
       facts: "Details",
       progress: "Progress",
@@ -321,7 +322,6 @@ export const en: Strings = {
       },
       copyMachineId: "Copy machine id",
       lastJobDone: "The last job finished.",
-      failedAtStep: (step: string, message: string) => `Failed at "${step}": ${message}`,
       showLog: "Show log",
       logLabel: "Job log",
       copyLog: "Copy log",
@@ -389,6 +389,9 @@ export const en: Strings = {
       uninstallTitle: (alias: string) => `Uninstall PenguinHarness from ${alias}?`,
       uninstallBody: (programDir: string) =>
         `Its server is stopped first, then the program directory ${programDir} is removed. The machine stays on the list as not installed.`,
+      updateTitle: (alias: string) => `Update ${alias}?`,
+      updateBody:
+        "It reinstalls the program, restarts its server and reconnects; anyone using it is briefly cut off.",
       reinstallTitle: (alias: string) => `Reinstall PenguinHarness on ${alias}?`,
       reinstallBody:
         "Installs this server's version on that machine again, then restarts its server and reconnects to it. Anyone using it is briefly cut off; the Sessions, agents and config on the machine are kept.",
@@ -7532,6 +7535,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     orgTicket: "Couldn't load this ticket",
     channelMessages: "Couldn't load this channel's messages",
     channel: "Couldn't load this channel's details",
+    machines: "Couldn't load the machines",
   },
   listFailed: {
     agents: "Couldn’t load the Agents",

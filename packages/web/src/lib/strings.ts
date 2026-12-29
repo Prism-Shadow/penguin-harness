@@ -158,13 +158,11 @@ export const zh = {
       "本服务端没有可推送的安装镜像。打包安装或 tarball 安装自带镜像，源码检出会在每次安装时自行构建；本服务端两者都不是。",
     /** A source checkout builds the image it installs; the build's own last lines follow this sentence. */
     checkoutImageFailed: "本服务端从源码检出运行，未能构建要装到机器上的安装镜像。构建输出：",
-    /** The tag on this server's own row. */
-    localTitle: "本服务端",
-    noneInUse: "还没有在用的机器",
-    sshHint: "用「添加机器」从 ssh 配置里选一台，或手动填写一台新的。",
+    /** The tag on this server's own row, shown only while the row wears a custom alias (DC: 本机). */
+    localTitle: "本机",
+    noneInUse: "还没有其他机器。",
     /** The ssh host form — the add dialog's manual tab, and configuring a host this app wrote. */
     host: {
-      configureVerb: "配置",
       name: "名称",
       nameHint: "一个词。之后在这里和 `ssh <名称>` 里都用它称呼这台机器。",
       /**
@@ -319,31 +317,41 @@ export const zh = {
     /** Why a machine reads as needing a restart: the status pill's hover. */
     restartNeededReason:
       "这台机器的版本和当前不一致，对话不会自动刷新。请点「重启服务」；还不行就点「重新安装」。",
-    agentsUnreachable: "那台机器尚未连接——请在「机器管理」页面使用它",
     adminOnly: "只有管理员可以管理机器。",
     /** The notice under the title while machines carry another build; its action updates them all. */
-    updateNotice: (count: number) => `${count} 台机器待更新`,
+    /** The page notice over the machines that carry another build, naming them. */
+    updateNotice: (aliases: readonly string[]) =>
+      aliases.length === 1
+        ? `${aliases[0]} 需要更新`
+        : `${aliases.length} 台机器待更新：${aliases.join("、")}`,
+    /** That notice's action: the same verb as the notice, the row's badge and the sheet's button. */
+    updateNow: "现在更新",
     /** A machine's card (machine-card.tsx): the stats line and the quick buttons beside it. */
     card: {
-      /** How this server reaches the machine; the dialog says it in full. */
+      /**
+       * The name of this server's own row while its alias is the default entry id; a remote row's
+       * meta says "ssh" (how this server reaches it), and the dialog says it in full.
+       */
       local: "本机",
       ssh: "ssh",
-      /** The pill beside the version of a machine on another build. */
-      updateNeeded: "需要更新",
+      /** The port the machine's server answers on; the state itself is the word beside the name. */
+      port: (port: number) => `端口 ${port}`,
       /** A new conversation in this machine's temporary workspace. */
       use: "使用",
       settings: "设置",
-      /** Hands the machine this Project's config now; an icon button, named by its hint. */
+      copyRoot: "复制数据目录",
+      /** Why Sync config and Delete wait: a request about the machines is on its way. */
+      busy: "处理中",
+      /** Hands the machine this Project's config now, from the row's More actions. */
       syncConfig: "同步配置",
       delete: "删除",
-      /** This server's own card: a delete that cannot be, said on its placeholder. */
-      localUndeletable: "本服务端不能删除",
+      /** Names the menu of a machine's rarer actions (its row's, and the Machine sheet's). */
+      more: "更多操作",
+      /** A connected machine on another build than this server's (the update is in its sheet). */
+      updateNeeded: "需要更新",
       /** Why Use waits, in the card's middle while no job moves there. */
       why: {
-        stopped: "服务已停止",
         notConnected: "未连接",
-        notInstalled: "尚未安装",
-        failed: "上次任务失败",
         windows: "暂时还不能连接 Windows 机器",
       },
     },
@@ -352,9 +360,6 @@ export const zh = {
      * then Reconnecting, Progress and Details.
      */
     detail: {
-      /** The header's line under the status: how this server reaches the machine. */
-      describeRemote: (alias: string) => `通过 ssh 别名「${alias}」连接的远程机器。`,
-      describeLocal: "本服务端所在的机器，不经 ssh。",
       /** A machine on another build than this server's: the version this server would install. */
       newerAvailable: (version: string) => `有新版本 ${version}`,
       facts: "基本信息",
@@ -383,7 +388,6 @@ export const zh = {
       copyMachineId: "复制机器 ID",
       /** Progress: a job that finished well, in one line. */
       lastJobDone: "上次任务已完成。",
-      failedAtStep: (step: string, message: string) => `在「${step}」这一步失败：${message}`,
       showLog: "查看日志",
       logLabel: "任务日志",
       copyLog: "复制日志",
@@ -470,6 +474,9 @@ export const zh = {
       uninstallTitle: (alias: string) => `卸载 ${alias} 上的 PenguinHarness？`,
       uninstallBody: (programDir: string) =>
         `会先停止它的服务，再删除程序目录 ${programDir}。这台机器仍留在列表中，显示「未安装」。`,
+      /** The banner's Update now with one machine behind: it names that machine. */
+      updateTitle: (alias: string) => `更新 ${alias}？`,
+      updateBody: "将重装程序、重启服务并重新连接，期间正在用它的人会短暂断开。",
       reinstallTitle: (alias: string) => `在 ${alias} 上重新安装 PenguinHarness？`,
       reinstallBody:
         "会把本服务端的版本重新安装到这台机器上，然后重启它的服务并重新连接。正在用它的人会短暂断开；机器上的会话、Agent 与配置都会保留。",
@@ -7840,6 +7847,7 @@ export const zh = {
     orgTicket: "无法加载这个工单",
     channelMessages: "无法加载这个频道的消息",
     channel: "无法加载这个频道的信息",
+    machines: "无法加载机器列表",
   },
   listFailed: {
     agents: "无法加载 Agent 列表",
