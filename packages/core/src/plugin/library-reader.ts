@@ -703,29 +703,59 @@ const packagesOf = (roots: Array<[string, LibraryRoot]>): string =>
     )
     .join("\n");
 
+/** The check under way, and the one that begins when it ends, for all who ask meanwhile. */
+let running: Promise<LibraryPlugin[]> | null = null;
+let next: Promise<LibraryPlugin[]> | null = null;
+
 /**
  * The library as `loadLibraryPlugins` reads it, for a request made while a page opens: the check
- * runs a few milliseconds at a time. With `recent`, a check of the last `RECENT_MS` will do,
- * finished or not, unless a package was added, removed or replaced since. That is exact for a
- * caller that reads only what a package.json declares; an edit deeper in a package it may miss.
+ * runs a few milliseconds at a time, and everyone who asks while one runs shares the next. With
+ * `recent`, a check of the last `RECENT_MS` will do, finished or not, unless a package was added,
+ * removed or replaced since. That is exact for a caller that reads only what a package.json
+ * declares; an edit deeper in a package it may miss.
  */
 export function currentLibraryPlugins({ recent = false }: { recent?: boolean } = {}): Promise<
   LibraryPlugin[]
 > {
-  const roots = [...libraryRoots()];
-  const packages = packagesOf(roots);
   // Not the wall clock, which can be set back and would keep one check for good.
-  const now = performance.now();
-  if (recent && checked !== null && checked.packages === packages && now - checked.at < RECENT_MS) {
+  if (
+    recent &&
+    checked !== null &&
+    performance.now() - checked.at < RECENT_MS &&
+    checked.packages === packagesOf([...libraryRoots()])
+  ) {
     return checked.plugins;
   }
-  const check = { at: now, packages, plugins: inSlices(librarySteps(roots)) };
-  checked = check;
+  if (running === null) return begin();
+  next ??= running.then(begin, begin);
+  return next;
+}
+
+function begin(): Promise<LibraryPlugin[]> {
+  next = null;
+  // What `check` throws is this check's answer too, and not in the way of the one after it.
+  const run = new Promise<LibraryPlugin[]>((resolve) => resolve(check()));
+  running = run;
+  const over = (): void => {
+    if (next === null) running = null;
+  };
+  run.then(over, over);
+  return run;
+}
+
+function check(): Promise<LibraryPlugin[]> {
+  const roots = [...libraryRoots()];
+  const begun = {
+    at: performance.now(),
+    packages: packagesOf(roots),
+    plugins: inSlices(librarySteps(roots)),
+  };
+  checked = begun;
   // A library that would not read is not remembered as broken.
-  check.plugins.catch(() => {
-    if (checked === check) checked = null;
+  begun.plugins.catch(() => {
+    if (checked === begun) checked = null;
   });
-  return check.plugins;
+  return begun.plugins;
 }
 
 /** Library plugins left out of default_agent's preinstalled set (see {@link usePreinstallExclusions}). */

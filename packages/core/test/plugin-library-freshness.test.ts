@@ -21,6 +21,10 @@
  * And for a page that opens (currentLibraryPlugins):
  *
  * - An edit is listed at once, and the event loop turns between two steps of a check.
+ * - Asks that come while the files are being checked share one further check, which lists an edit
+ *   made before they came.
+ * - When a check fails because the host's package.json cannot be read for a moment, those who asked
+ *   meanwhile get the failure and everyone after them the library.
  * - Whichever file call of an installed package's reading fails once, as when the server is out of
  *   file handles, the next ask lists the package whole.
  * - For a caller that a recent check will do, the files are not checked again, but a package
@@ -211,6 +215,36 @@ describe("the library for a page that opens", () => {
     await currentLibraryPlugins();
     done = true;
     expect(turns).toBeGreaterThan(1);
+  });
+
+  it("answers all who ask during a check with one more, begun after them", async () => {
+    await currentLibraryPlugins();
+    let late: Promise<Array<Awaited<ReturnType<typeof currentLibraryPlugins>>>>;
+    const early = currentLibraryPlugins();
+    const file = at("skills/one/SKILL.md");
+    nodeFs.writeFileSync(file, nodeFs.readFileSync(file, "utf8").replace("Do one.", "Go one."));
+    // Of an edited package: the kept stamp no longer holds, then the stamp of the new reading.
+    const ran = await checks(async () => {
+      late = Promise.all(Array.from({ length: 9 }, () => currentLibraryPlugins()));
+      await Promise.all([early, late]);
+    });
+    for (const plugins of await late!) expect(plugins[0]!.skills[0]!.description).toBe("Go one.");
+    expect(ran).toBeLessThanOrEqual(4);
+  });
+
+  it("is there again after a check that failed while others waited", async () => {
+    const host = path.join(root, "package.json");
+    const text = nodeFs.readFileSync(host, "utf8");
+    const early = currentLibraryPlugins();
+    const waiting = [currentLibraryPlugins(), currentLibraryPlugins()];
+    nodeFs.writeFileSync(host, text.slice(0, 20));
+    const answers = await Promise.allSettled([early, ...waiting]);
+    expect(answers.slice(1).map(({ status }) => status)).toEqual(["rejected", "rejected"]);
+    await expect(currentLibraryPlugins()).rejects.toThrow();
+    nodeFs.writeFileSync(host, text);
+    for (let i = 0; i < 2; i++) {
+      expect((await currentLibraryPlugins()).map(({ name }) => name)).toEqual(["sample"]);
+    }
   });
 
   it("lists an installed package whole again after any one file call of its reading failed", async () => {
