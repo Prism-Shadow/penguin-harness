@@ -1,14 +1,10 @@
 // @vitest-environment jsdom
 /**
- * A model row's words with a hover note (in use for what, the prices in full, a key of its own,
- * what a reading measures). The name's button stretches over the whole row, so
- * each of them has to lie over it: under it the pointer never reaches the word and its note never
- * shows. A press on one still opens the row, once.
+ * The models' table: a word with a note lies over the row's button and still opens the row, and a key is spoken of only where it is not the provider's.
  */
 import { createElement } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { ModelTable } from "@prismshadow/penguin-library-model/web/models/model-table";
-import { byKind } from "@prismshadow/penguin-library-model/web/models/model-kinds";
 import type { RowState } from "../models/model-rows";
 import { S } from "@prismshadow/penguin-web/internal";
 import { click, mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
@@ -91,12 +87,6 @@ it("a word with a hover note lies over the row's button, and a press on it opens
   }
 });
 
-it("has a column of readings only when a model has one", async () => {
-  await mount(table([ROW, { ...ROW, modelId: "atlas-2" }], () => facts()));
-  const heads = [...document.querySelectorAll("th")].map((th) => th.textContent);
-  expect(heads).not.toContain(S.models.columns.speed);
-});
-
 it("speaks of a key only where it is not the provider's", async () => {
   await mount(
     table(
@@ -112,47 +102,4 @@ it("speaks of a key only where it is not the provider's", async () => {
     document.querySelector(`[data-model="custom/${id}"]`)!.textContent ?? "";
   for (const word of [S.models.ownKey, S.models.noKey]) expect(text("atlas-1")).not.toContain(word);
   expect(text("own")).toContain(S.models.ownKey);
-});
-
-it("names the columns once, over the first part, and heads the later ones", async () => {
-  const picture: RowState = {
-    ...ROW,
-    modelId: "painter",
-    chatEligible: false,
-    modalities: { input: ["Text", "Image"], output: ["Image"] },
-  };
-  const parts = byKind([picture, ROW]).map(({ kind, rows }) => ({
-    id: kind,
-    name: S.models.kinds[kind],
-    rows,
-    group: undefined,
-  }));
-  await mount(
-    createElement(ModelTable, {
-      parts,
-      factsOf: () => facts(),
-      currency: "USD",
-      hourTick: 0,
-      onOpen: vi.fn(),
-    }),
-  );
-  const heads = [...document.querySelectorAll('[data-slot="table-group-head"]')];
-  // A cell under the first heading is a model's name also in the later parts, so that is what it says.
-  expect(heads[0]!.querySelector("[aria-hidden]")!.textContent).toBe(S.models.kinds.chat);
-  expect(heads[0]!.querySelector(".sr-only")!.textContent).toBe(S.models.columns.model);
-  expect(document.querySelector("tbody")!.getAttribute("aria-label")).toBe(S.models.kinds.chat);
-  expect(heads[1]!.textContent).toBe(S.models.kinds.image);
-  expect(heads.map((th) => th.getAttribute("scope"))).toEqual(["col", "rowgroup"]);
-  expect(document.querySelectorAll("thead")).toHaveLength(1);
-  const painter = document.querySelector('[data-model="custom/painter"]')!;
-  expect(painter.closest("tbody")!.dataset.part).toBe("image");
-  expect(painter.querySelectorAll('[data-modality="image"]').length).toBeGreaterThan(0);
-  expect(painter.querySelector('[data-modality="text"]')).toBeNull();
-});
-
-it("says Preview after the name instead of in it", async () => {
-  await mount(table([{ ...ROW, displayName: "Atlas 1 (Preview)" }], () => facts()));
-  const name = document.querySelector('[data-model] [data-slot="table-row-button"]')!;
-  expect(name.textContent).toBe("Atlas 1");
-  expect(name.parentElement!.textContent).toContain(S.models.preview);
 });

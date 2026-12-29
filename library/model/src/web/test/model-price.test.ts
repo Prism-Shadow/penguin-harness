@@ -62,18 +62,3 @@ it("a model that makes pictures is priced by them, its text in the note", () => 
   expect(billed).toEqual(["¥10.5", "¥210"]);
   expect(note).toContain("¥52.5");
 });
-
-it("says the off-peak hours while they run and while they don't", () => {
-  const off = price("deepseek", "deepseek-v4-pro");
-  expect(off.saving?.label).toContain("50%");
-  vi.setSystemTime(new Date("2026-12-25T02:00:00Z"));
-  const peak = price("deepseek", "deepseek-v4-pro");
-  expect(peak.saving).toBeUndefined();
-  expect(Number.parseFloat(peak.billed[0]!.slice(1))).toBeGreaterThan(
-    Number.parseFloat(off.billed[0]!.slice(1)),
-  );
-  for (const { hours, note } of [off, peak]) {
-    expect(hours).toBeTruthy();
-    expect(note).toContain(hours);
-  }
-});

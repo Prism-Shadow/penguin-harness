@@ -375,6 +375,12 @@ describe("toRow (DTO → row edit state)", () => {
     expect(rowToEntry(plain)).not.toHaveProperty("thinkingLevels");
   });
 
+  it("sends every price back on save, the ones by modality too, as a save replaces the table", () => {
+    const pricing = { cacheRead: 0.5, cacheWrite: 1, output: 4, image: { output: 30 } };
+    const row = toRow({ provider: "custom", modelId: "atlas", pricing } as never);
+    expect(rowToEntry(row).pricing).toMatchObject({ output: 4, image: { output: 30 } });
+  });
+
   it("shows the connection's audio capability without submitting it as a setting", () => {
     const row = toRow(dto({ provider: "openai", modelId: "gpt-6.3-astra", audio: true }));
     expect(row.audioInput).toBe(true);
