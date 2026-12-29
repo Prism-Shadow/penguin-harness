@@ -142,3 +142,21 @@ export const scopeKitSheet: Plugin = {
     if (root.source?.input.file?.endsWith("kit-beside/sheet.css")) scope(root);
   },
 };
+
+/** A selector for the document's root by its theme, accent or mode alone. */
+const THEME_OF_ROOT = /^:root(\[data-(theme|theme-base|accent)\b[^\]]*\]|\.dark|:not\([^)]*\))*$/;
+
+/**
+ * The themes' values for an element that wears a theme of its own (`data-theme-scope`): a picture of
+ * a theme on Settings › Appearance. penguin-ui's packs set them on the root alone.
+ */
+export const themeInPictures: Plugin = {
+  postcssPlugin: "theme-in-pictures",
+  Once(root) {
+    root.walkRules((rule) => {
+      if (!split(rule.selector, ",").every((one) => THEME_OF_ROOT.test(one))) return;
+      if (!rule.some((line) => line.type === "decl" && line.prop.startsWith("--ui-"))) return;
+      rule.selector = rule.selector.replaceAll(":root", ":is(:root, [data-theme-scope])");
+    });
+  },
+};

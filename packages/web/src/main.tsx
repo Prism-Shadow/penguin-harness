@@ -39,6 +39,7 @@ import { holdCommandsBehindLayers } from "./lib/shortcuts/open-layers";
 import "./styles.css";
 // After styles.css: both name the same utilities, and inside a kit dialog the kit's must win.
 import "./kit-beside/sheet.css";
+import "./kit-beside/theme.css";
 
 // No global command runs behind an open dialog or menu.
 holdCommandsBehindLayers();

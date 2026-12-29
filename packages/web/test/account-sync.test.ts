@@ -23,7 +23,7 @@
  * - At sign-in the server's imported theme packs are cached beside the preferences, so the
  *   account's choice of one reads as that pack; a read that fails leaves the last list cached.
  */
-import { INITIAL_THEME_ID } from "@prismshadow/penguin-ui";
+import { INITIAL_THEME_ID } from "@prismshadow/penguin-kit/themes";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { writeCached } from "../src/lib/account-sync/cache";
 import { accountKeyOf, cacheKeyOf, planDrafts } from "../src/lib/account-sync/drafts";

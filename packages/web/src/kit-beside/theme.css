@@ -1,0 +1,67 @@
+/* What the kit's themes/theme.css has over penguin-ui's: the change between light and dark as one
+   cross-fade, and the reader's own fonts. It goes with this folder. */
+@layer ui-theme {
+  /* A change between light and dark (the app's lib/theme-cross-fade.ts) is one cross-fade of the
+     whole window: the root alone is photographed, and every transition's duration is zero
+     meanwhile, so no element also fades its own colour. */
+  :root:active-view-transition-type(penguin-theme):active-view-transition {
+    view-transition-name: root;
+  }
+  :root:active-view-transition-type(penguin-theme):active-view-transition [data-page-viewport],
+  :root:active-view-transition-type(penguin-theme)
+    .ui-shell
+    > [data-slot="app-shell-body"]
+    > [data-slot="sidebar"],
+  :root:active-view-transition-type(penguin-theme) .ui-shell > [data-slot="title-bar"] {
+    view-transition-name: none;
+  }
+  :root:active-view-transition-type(penguin-theme)::view-transition-group(root),
+  :root:active-view-transition-type(penguin-theme)::view-transition-old(root),
+  :root:active-view-transition-type(penguin-theme)::view-transition-new(root) {
+    animation-duration: var(--duration-spring-effects-default);
+    animation-timing-function: var(--ease-spring-effects-default);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :root:active-view-transition-type(penguin-theme)::view-transition-group(root),
+    :root:active-view-transition-type(penguin-theme)::view-transition-old(root),
+    :root:active-view-transition-type(penguin-theme)::view-transition-new(root) {
+      animation-duration: var(--duration-spring-effects-fast);
+      animation-timing-function: var(--ease-spring-effects-fast);
+    }
+  }
+  :root[data-motion="reduced"]:active-view-transition-type(penguin-theme)::view-transition-group(
+      root
+    ),
+  :root[data-motion="reduced"]:active-view-transition-type(penguin-theme)::view-transition-old(
+      root
+    ),
+  :root[data-motion="reduced"]:active-view-transition-type(penguin-theme)::view-transition-new(
+      root
+    ) {
+    animation-duration: var(--duration-spring-effects-fast);
+    animation-timing-function: var(--ease-spring-effects-fast);
+  }
+  :root[data-theme-switching],
+  :root[data-theme-switching] *,
+  :root[data-theme-switching] *::before,
+  :root[data-theme-switching] *::after {
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+  }
+}
+
+@layer ui-font {
+  :root[data-font-latin="own"] {
+    --ui-font-sans: "Penguin Own Latin", var(--ui-font-cjk), ui-sans-serif, system-ui, sans-serif;
+  }
+  /* What the reader's own Chinese font lacks is written in the bundled one, a slice at a time. */
+  :root[data-font-cjk="own"] {
+    --ui-font-cjk: "Penguin Own CJK", "MiSans", "PingFang SC", "Microsoft YaHei";
+  }
+  /* The one choice that reaches code: the reader's own, with the Chinese it may bring. */
+  :root[data-font-mono="own"] {
+    --ui-font-mono:
+      "Penguin Own Mono", "JetBrains Mono Variable", ui-monospace, Menlo, var(--ui-font-cjk),
+      monospace;
+  }
+}
