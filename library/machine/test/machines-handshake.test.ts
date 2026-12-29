@@ -21,6 +21,9 @@ import type { DatabaseSync } from "node:sqlite";
 import { HotResources } from "@prismshadow/penguin-hmr";
 import { readHarnessInfo, readManifest } from "@prismshadow/penguin-hmr/manifest";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { AUTH_SCHEMA } from "@prismshadow/penguin-library-auth";
+import { PROJECTS_SCHEMA } from "@prismshadow/penguin-library-project";
+import { MACHINE_SCHEMA } from "../src/schema.js";
 import { MachinesRepo } from "../src/machine.js";
 import { MachinesService } from "../src/service.js";
 import type { MachinesEffects, SettleTimeouts } from "../src/service.js";
@@ -293,7 +296,7 @@ describe("the one action a handshake decides", () => {
   ) => {
     const root = await makeTempRoot();
     closers.push(() => fs.rm(root, { recursive: true, force: true }));
-    store = openDatabase(":memory:");
+    store = openDatabase(":memory:", [AUTH_SCHEMA, PROJECTS_SCHEMA, MACHINE_SCHEMA]);
     store
       .prepare(
         "INSERT INTO users (user_id, password_hash, is_admin, created_at) VALUES (?, ?, 1, ?)",

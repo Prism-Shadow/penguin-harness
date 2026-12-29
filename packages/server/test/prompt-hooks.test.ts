@@ -26,6 +26,7 @@ import {
 import type { ApproveFn, AmspRecord } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import { SessionManager } from "@prismshadow/penguin-library-platform/session-manager";
@@ -184,7 +185,7 @@ it(
   async () => {
     const root = await makeTempRoot();
     const mock = await startMockLLM(() => "What should the preview do offline?");
-    const db = openDatabase(":memory:");
+    const db = openDatabase(":memory:", [SESSION_SCHEMA]);
     const sessions = wire(SessionsRepo, { db });
     const channels = new ChannelHub();
     const manager = new SessionManager({

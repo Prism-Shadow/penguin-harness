@@ -68,3 +68,5 @@ export {
   enumerateBuckets,
 } from "./dates.js";
 export type { BucketGranularity } from "./dates.js";
+export { OBSERVABILITY_SCHEMA, ObservabilitySchema } from "./schema.js";
+export { default } from "./plugin.js";

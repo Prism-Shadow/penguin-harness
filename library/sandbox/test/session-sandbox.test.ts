@@ -6,10 +6,8 @@
 import { describe, expect, it } from "vitest";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import type { SandboxProvider, SandboxSettings } from "@prismshadow/penguin-core/plugin";
-import { openDatabase } from "@prismshadow/penguin-library-db";
-import { migrate } from "@prismshadow/penguin-library-db/migrations";
-import { stampThrough } from "../../../library/db/test/db-migrations-fixtures.js";
-import { SCHEMA_SQL } from "@prismshadow/penguin-library-db/schema";
+import { applySchemas, openDatabase } from "@prismshadow/penguin-library-db";
+import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { SessionSandbox } from "@prismshadow/penguin-library-session";
@@ -18,8 +16,6 @@ import {
   applySandboxPick,
   sessionSandboxOf,
 } from "@prismshadow/penguin-library-session/session-service";
-
-const sqlite = process.getBuiltinModule("node:sqlite");
 
 /** What a server with no sandbox backend mounted says it can enforce: nothing. */
 const NO_BACKEND = {
@@ -144,7 +140,7 @@ describe("picking a Session's sandbox from the composer", () => {
 
 describe("the snapshot on the Session's row", () => {
   it("round-trips, updates in place, and reads as absent on a row from before the column", () => {
-    const db = openDatabase(":memory:");
+    const db = openDatabase(":memory:", [SESSION_SCHEMA]);
     try {
       const repo = wire(SessionsRepo, { db });
       repo.insert({ ...ROW, sandbox: { mode: "read-only", network: "none" } });
@@ -159,12 +155,10 @@ describe("the snapshot on the Session's row", () => {
   });
 
   it("grows the column on the swap path, so a pushed platform can write it", () => {
-    const db = new sqlite.DatabaseSync(":memory:");
+    const db = openDatabase(":memory:", [SESSION_SCHEMA]);
     try {
-      db.exec(SCHEMA_SQL);
       db.exec("ALTER TABLE sessions DROP COLUMN sandbox");
-      stampThrough(db, "2026-09-16-company-mode-desk-notices");
-      migrate(db, { swapPath: true });
+      applySchemas(db, [SESSION_SCHEMA]);
       const cols = db.prepare("PRAGMA table_info(sessions)").all() as { name: string }[];
       expect(cols.some((c) => c.name === "sandbox")).toBe(true);
     } finally {

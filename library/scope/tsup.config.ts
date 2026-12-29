@@ -1,10 +1,3 @@
-import { defineConfig } from "tsup";
+import { libraryPluginTsupConfig } from "../../tsup.library.js";
 
-export default defineConfig({
-  entry: ["src/index.ts"],
-  format: ["esm"],
-  dts: true,
-  clean: true,
-  sourcemap: true,
-  target: "node24",
-});
+export default libraryPluginTsupConfig();
