@@ -124,6 +124,18 @@ export function sectionTree(key: SectionKey, lang: Lang): { pages: NavPage[]; fo
   }
 }
 
+/** The pages before and after one, as the sidebar lists them. The components follow the docs. */
+export function neighbours(pathname: string, lang: Lang): { prev?: NavPage; next?: NavPage } {
+  const section = sectionOf(pathname)
+  if (!section) return {}
+  const list = (section === "docs" || section === "components" ? (["docs", "components"] as const) : [section]).flatMap((key) => {
+    const { pages, folders } = sectionTree(key, lang)
+    return [...pages, ...folders.flatMap((f) => f.pages)]
+  })
+  const i = list.findIndex((p) => p.to === pathname)
+  return i < 0 ? {} : { prev: list[i - 1], next: list[i + 1] }
+}
+
 /** Whether a sidebar row is the page that is open. The first chart type stands at both of its addresses. */
 export const isCurrent = (page: NavPage, pathname: string) =>
   page.to === pathname || (page.to === "/charts" && pathname === `/charts/${chartTypes[0].id}`)

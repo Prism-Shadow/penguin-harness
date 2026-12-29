@@ -8,8 +8,8 @@ import { mdxComponents } from "../site/mdx-components"
 import { NotFound } from "../site/not-found"
 import { usePrefs } from "../site/prefs"
 import { PageActions } from "../site/page-actions"
-import { groupedPatterns, patternTitle } from "../site/pattern-list"
-import { components, docs, hasZhPage, loadPage } from "../site/registry"
+import { hasZhPage, loadPage } from "../site/registry"
+import { neighbours } from "../site/site-nav"
 import { PageBarActions } from "../site/site-shell"
 import { SizesNote } from "../site/sizes"
 import { strings } from "../site/strings"
@@ -29,18 +29,6 @@ export function DocsPage({ kind }: { kind: Kind }) {
 
   const Content = page.default
   const fm = page.frontmatter ?? {}
-  // Prev / next walk the sidebar: the docs pages, then the components (as on ui.shadcn.com). A
-  // pattern page walks the Patterns sidebar instead: the overview, then each group's pages.
-  const sequence =
-    kind === "pattern"
-      ? [
-          { to: "/patterns", title: t.patternsOverview },
-          ...groupedPatterns(lang).flatMap((g) => g.pages.map((p) => ({ to: `/patterns/${p.slug}`, title: patternTitle(p, lang) }))),
-        ]
-      : [
-          ...docs.map((d) => ({ to: d.slug === "index" ? "/docs" : `/docs/${d.slug}`, title: lang === "zh" ? (d.titleZh ?? d.title) : d.title })),
-          ...components.map((c) => ({ to: `/docs/components/${c.slug}`, title: c.title })),
-        ]
   const route =
     kind === "component"
       ? `/docs/components/${slug}`
@@ -49,9 +37,7 @@ export function DocsPage({ kind }: { kind: Kind }) {
         : slug === "index"
           ? "/docs"
           : `/docs/${slug}`
-  const i = sequence.findIndex((p) => p.to === route)
-  const prev = i > 0 ? sequence[i - 1] : undefined
-  const next = i >= 0 && i < sequence.length - 1 ? sequence[i + 1] : undefined
+  const { prev, next } = neighbours(route, lang)
 
   return (
     // ui.shadcn.com's page: a 640px column centred in the space beside the sidebar, and a 288px

@@ -51,7 +51,3 @@ export const designPages: DesignPage[] = [
 
 /** The URL of a design page. */
 export const designRoute = (slug: string) => (slug === "index" ? "/design" : `/design/${slug}`)
-
-/** The pages in sidebar order (prev / next walk this). */
-export const designSequence = (): DesignPage[] =>
-  designGroups.flatMap((g) => g.slugs.map((s) => designPages.find((p) => p.slug === s)!).filter(Boolean))

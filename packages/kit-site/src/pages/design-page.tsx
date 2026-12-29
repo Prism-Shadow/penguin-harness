@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router"
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 import { buttonVariants, cn } from "@prismshadow/penguin-kit"
 
-import { designPages, designRoute, designSequence } from "../site/design-pages"
+import { designPages, designRoute } from "../site/design-pages"
 import { agentTextOf } from "../site/design-source"
 import { DocsToc } from "../site/docs-toc"
 import { ComponentPreview } from "../site/component-preview"
@@ -13,6 +13,7 @@ import { NotFound } from "../site/not-found"
 import { PageActions } from "../site/page-actions"
 import { usePrefs } from "../site/prefs"
 import { hasZhPage, loadPage } from "../site/registry"
+import { neighbours } from "../site/site-nav"
 import { PageBarActions } from "../site/site-shell"
 import { strings } from "../site/strings"
 import { TokensPage } from "./tokens"
@@ -48,11 +49,8 @@ export function DesignPage() {
   if (!entry) return <NotFound />
   if (!Custom && !page) return <NotFound />
 
-  const sequence = designSequence().map((p) => ({ to: designRoute(p.slug), title: p.title[lang] }))
   const route = designRoute(slug)
-  const i = sequence.findIndex((p) => p.to === route)
-  const prev = i > 0 ? sequence[i - 1] : undefined
-  const next = i >= 0 && i < sequence.length - 1 ? sequence[i + 1] : undefined
+  const { prev, next } = neighbours(route, lang)
   const Content = page?.default
 
   return (
