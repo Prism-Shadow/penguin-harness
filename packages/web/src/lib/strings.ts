@@ -746,6 +746,13 @@ export const zh = {
     loadFailed: "轨迹加载失败",
   },
 
+  /** Settings as a route (`/settings/<category>`): its sidebar, its pages' heroes, its search. */
+  settingsPage: {
+    hints: {
+      createUser: "你为新成员设置初始密码，对方登录后可以自己修改。",
+    },
+  },
+
   settings: {
     language: "语言",
     languageInfo: "界面语言，可跟随浏览器设置。",
@@ -2027,11 +2034,16 @@ export const zh = {
   },
 
   admin: {
+    /** The phone-width row menu holding Reset password and Delete. */
+    rowActions: (userId: string): string => `${userId} 的操作`,
     users: "用户管理",
     roleAdmin: "管理员",
     roleUser: "用户",
     createUser: "新增用户",
     initialPassword: "初始密码",
+    /** Under an empty field of Add user or Reset password, after the footer verb. */
+    usernameRequired: "请填写用户名，例如 alice。",
+    passwordRequired: "请设置一个密码。",
     initialPasswordFlag: "初始密码",
     defaultProjectNote: (id: string): string => `将自动创建默认 Project：${id}`,
     resetPassword: "重置密码",
