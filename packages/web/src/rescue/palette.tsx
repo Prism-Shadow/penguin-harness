@@ -1,9 +1,9 @@
 /**
- * The app's command palette: which actions exist, the shortcut that opens it (the
- * `palette.toggle` command, ⌘⇧P / Ctrl+Shift+P by default), and its words. Mounted once in
- * App. The UI package's CommandPalette is the mechanism; this file is the registry: an
- * action here, never a new global shortcut. An action opens an overlay over the current page
- * rather than navigating — closing it leaves the user exactly where they were.
+ * The search palette's commands and its keys: which commands exist, the chords that open the
+ * panel (`search.open`, ⌘K / Ctrl+K, on All; `palette.toggle`, ⌘⇧P / Ctrl+Shift+P, on Commands),
+ * and the root host that draws it when the signed-in shell does not. The panel itself is
+ * components/palette/palette-dialog.tsx; this file is the registry of commands: a command here,
+ * never a new global shortcut.
  *
  * The palette also carries the host's commands — what the process hosting the server can do
  * on the page's behalf. Under the desktop shell that is installing the bundled `penguin`
@@ -13,19 +13,40 @@
  * offer something this build has never heard of; a plain server offers none, and a non-admin
  * is told nothing.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import type { ReactNode } from "react";
 import type { HostCommand, HostCommandOffer } from "@prismshadow/penguin-server/api";
-import { CommandPalette, toastInfo, type PaletteAction } from "@prismshadow/penguin-ui";
+import { toast } from "@prismshadow/penguin-kit";
+import {
+  AppWindowIcon,
+  CodeIcon,
+  CommandIcon,
+  DownloadIcon,
+  ExternalLinkIcon,
+  HistoryIcon,
+  LanguagesIcon,
+  MoonIcon,
+  ShieldIcon,
+  SunIcon,
+  SunMoonIcon,
+  TerminalIcon,
+} from "kubai-icons-react/line";
+import type { KubaiIconComponent } from "kubai-icons-react";
 import * as api from "../api/endpoints";
 import { toastApiError } from "../lib/toast-api-error";
 import { setSafeMode, useSafeMode } from "./safe-mode";
-import { useAddedPaletteActions } from "../lib/palette-actions";
+import { type PaletteAction, useAddedPaletteActions } from "../lib/palette-actions";
 import { offersNewWindow } from "../lib/desktop-window";
 import { onCommand } from "../lib/shortcuts/dispatcher";
-import { useShortcutLabel } from "../lib/shortcuts/use-keymap";
 import { S } from "../lib/strings";
 import { useAuth } from "../state/auth";
 import { useLocale } from "../state/locale";
+import { useTheme, type ThemeMode } from "../state/theme";
+import { matchItems } from "../lib/palette/palette-match";
+import { togglePalette, useShellPaletteHosted } from "../lib/palette/palette-store";
+import type { PaletteItem, PalettePlace, PaletteSource } from "../lib/palette/palette-types";
+import { PaletteDialog } from "../components/palette/palette-dialog";
+import { LineIcon } from "../components/ui/group-list";
 import { HarnessHistoryOverlay } from "./harness-history-overlay";
 
 /** A mount point with nothing to add shares one empty list, so the action memo stays put. */
@@ -37,6 +58,8 @@ const REPO_URL = "https://github.com/Prism-Shadow/penguin-harness";
 interface HostAction {
   label: () => string;
   keywords: string[];
+  /** For a button beside words that already say what it is about. */
+  short?: () => string;
   after?: () => string;
 }
 
@@ -44,6 +67,7 @@ interface HostAction {
 const HOST_ACTIONS: Record<HostCommand, HostAction> = {
   "install-cli": {
     label: () => S.commandPalette.installCli,
+    short: () => S.commandPalette.installCliShort,
     keywords: ["penguin", "cli", "command", "install", "path"],
   },
   "check-updates": {
@@ -94,132 +118,259 @@ export function hostCommandActions(
   });
 }
 
+/** The Harness history overlay's open state: the command that opens it runs in either host. */
+let historyOpen = false;
+const historyListeners = new Set<() => void>();
+function setHistoryOpen(open: boolean): void {
+  historyOpen = open;
+  for (const fn of [...historyListeners]) fn();
+}
+function useHistoryOpen(): boolean {
+  return useSyncExternalStore(
+    (fn) => {
+      historyListeners.add(fn);
+      return () => void historyListeners.delete(fn);
+    },
+    () => historyOpen,
+    () => false,
+  );
+}
+
+/** The host's commands, read once per page load while an administrator is signed in. */
+let hostOffers: readonly HostCommandOffer[] | null = null;
+let hostOffersRead: Promise<readonly HostCommandOffer[]> | null = null;
+
+/** A command row's line glyph. */
+const glyph = (icon: KubaiIconComponent): ReactNode => <LineIcon icon={icon} />;
+
 /**
- * `extra` is what the mount point adds ahead of the standing actions — the full-page
- * workbench route registers its way out here, which is why it exists at all on that route.
+ * The palette's own commands, which need nothing of the signed-in shell: what a page registered,
+ * the desktop shell's commands, safe mode, Harness history, the appearance and the language.
+ * `extra` is what the mount point adds ahead of them — the full-page workbench route registers
+ * its way out here, which is why it exists at all on that route.
  */
-export function AppPalette({ extra = NO_EXTRA }: { extra?: readonly PaletteAction[] }) {
+export function usePaletteCommands(extra: readonly PaletteAction[] = NO_EXTRA): PaletteItem[] {
   const added = useAddedPaletteActions();
   const safe = useSafeMode();
-  const [open, setOpen] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(false);
-
-  // The chord is the keymap's (lib/shortcuts): the window dispatcher matches it, calls this
-  // handler and prevents the browser default once it is handled. A functional update reads
-  // the latest `open`, so the handler registers once.
-  useEffect(
-    () =>
-      onCommand("palette.toggle", () => {
-        setOpen((o) => !o);
-      }),
-    [],
-  );
-  const toggleShortcut = useShortcutLabel("palette.toggle");
-  const { sessionVia } = useAuth();
+  const { sessionVia, user } = useAuth();
   const newWindow = offersNewWindow({ sessionVia });
-
-  const { user } = useAuth();
   const isAdmin = user?.isAdmin === true;
-  const { locale } = useLocale();
-  const [offers, setOffers] = useState<HostCommandOffer[]>([]);
+  const { locale, setLang } = useLocale();
+  const { mode, setMode } = useTheme();
+  const [offers, setOffers] = useState<readonly HostCommandOffer[]>(() =>
+    isAdmin ? (hostOffers ?? []) : [],
+  );
   useEffect(() => {
-    // The palette now outlives a logout (it is mounted beside the route tree, not inside
-    // RequireAuth), so a demotion has to drop the cached admin-only offers too — not just
-    // stop refetching them — or the next non-admin session still lists them and eats a 403.
+    // The palette outlives a logout (the root host is mounted beside the route tree, not inside
+    // RequireAuth), so a demotion has to drop the cached admin-only offers too — not just stop
+    // refetching them — or the next non-admin session still lists them and eats a 403.
     if (!isAdmin) {
+      hostOffers = null;
+      hostOffersRead = null;
       setOffers([]);
       return;
     }
     let cancelled = false;
-    void api
-      .getHostCommands()
-      .then((res) => {
-        if (cancelled) return;
-        // A server older than `offers` answers with ids alone; this build has words for
-        // every command such a server's host can offer.
-        setOffers(
-          res.offers ?? res.commands.map((command) => ({ command, label: "", labelZh: "" })),
-        );
-      })
-      .catch(() => {
-        // An older server without the route: the host's commands simply stay out.
-      });
+    // One read per page load: the panel mounts its commands each time it opens.
+    hostOffersRead ??= api.getHostCommands().then(
+      // A server older than `offers` answers with ids alone; this build has words for every
+      // command such a server's host can offer.
+      (res) =>
+        (hostOffers =
+          res.offers ?? res.commands.map((command) => ({ command, label: "", labelZh: "" }))),
+      // An older server without the route: the host's commands simply stay out.
+      () => (hostOffers = []),
+    );
+    void hostOffersRead.then((list) => {
+      if (!cancelled) setOffers(list);
+    });
     return () => {
       cancelled = true;
     };
   }, [isAdmin]);
 
-  const actions = useMemo<PaletteAction[]>(
-    () => [
-      ...added,
-      ...extra,
+  return useMemo<PaletteItem[]>(() => {
+    const fromAction = (action: PaletteAction): PaletteItem => ({
+      id: `cmd:${action.id}`,
+      title: action.label,
+      ...(action.keywords !== undefined ? { keywords: action.keywords } : {}),
+      icon: glyph(CommandIcon),
+      run: action.run,
+    });
+    const themes: Array<{
+      id: ThemeMode;
+      title: string;
+      icon: KubaiIconComponent;
+      words: string[];
+    }> = [
+      {
+        id: "light",
+        title: S.commandPalette.themeLight,
+        icon: SunIcon,
+        words: ["light", "theme", "浅色", "主题"],
+      },
+      {
+        id: "dark",
+        title: S.commandPalette.themeDark,
+        icon: MoonIcon,
+        words: ["dark", "theme", "深色", "暗色", "主题"],
+      },
+      {
+        id: "system",
+        title: S.commandPalette.themeSystem,
+        icon: SunMoonIcon,
+        words: ["system", "auto", "theme", "系统", "主题"],
+      },
+    ];
+    return [
+      ...added.map(fromAction),
+      ...extra.map(fromAction),
       // The shell opens the window; the page only asks (see lib/desktop-window.ts).
       ...(newWindow
         ? [
             {
-              id: "new-window",
-              label: S.commandPalette.newWindow,
+              id: "cmd:new-window",
+              title: S.commandPalette.newWindow,
               keywords: ["new window", "open window", "second window"],
+              icon: glyph(AppWindowIcon),
               run: () => {
                 void api.openDesktopWindow().catch((err: unknown) => toastApiError(err));
               },
             },
           ]
         : []),
+      ...themes
+        .filter((t) => t.id !== mode)
+        .map((t) => ({
+          id: `cmd:theme-${t.id}`,
+          title: t.title,
+          keywords: t.words,
+          icon: glyph(t.icon),
+          run: () => setMode(t.id),
+        })),
       {
-        id: "safe-mode",
-        label: safe ? S.rescue.leaveAction : S.rescue.enterAction,
+        id: "cmd:language",
+        title: S.commandPalette.switchLanguage,
+        keywords: ["language", "语言", "english", "中文", "chinese"],
+        icon: glyph(LanguagesIcon),
+        run: () => setLang(locale === "zh" ? "en" : "zh"),
+      },
+      {
+        id: "cmd:safe-mode",
+        title: safe ? S.rescue.leaveAction : S.rescue.enterAction,
+        detail: safe ? S.rescue.leaveActionDetail : S.rescue.enterActionDetail,
         keywords: ["safe mode", "contributions", "plugins"],
+        icon: glyph(ShieldIcon),
         run: () => setSafeMode(!safe),
       },
       {
-        id: "harness-history",
-        label: S.commandPalette.harnessHistory,
+        id: "cmd:harness-history",
+        title: S.commandPalette.harnessHistory,
         keywords: ["harness history", "version", "hmr", "ifaces"],
+        icon: glyph(HistoryIcon),
         run: () => setHistoryOpen(true),
       },
-      ...hostCommandActions(offers, locale).map(({ command, action }): PaletteAction => {
-        return {
-          id: `host-${command}`,
-          label: action.label(),
-          keywords: action.keywords,
-          run: () => {
-            void api
-              .runHostCommand(command)
-              .then(() => {
-                if (action.after) toastInfo(action.after());
-              })
-              .catch((err) => toastApiError(err));
-          },
-        };
-      }),
+      ...hostCommandActions(offers, locale).map(({ command, action }): PaletteItem => ({
+        id: `cmd:host-${command}`,
+        title: action.label(),
+        keywords: action.keywords,
+        icon: glyph(
+          command === "open-devtools"
+            ? CodeIcon
+            : command === "check-updates"
+              ? DownloadIcon
+              : TerminalIcon,
+        ),
+        run: () => {
+          void api
+            .runHostCommand(command)
+            .then(() => {
+              if (action.after) toast.info(action.after());
+            })
+            .catch((err) => toastApiError(err));
+        },
+      })),
       {
-        id: "project-on-github",
-        label: S.commandPalette.projectOnGitHub,
+        id: "cmd:project-on-github",
+        title: S.commandPalette.projectOnGitHub,
         keywords: ["github", "repo", "source", "issue"],
+        icon: glyph(ExternalLinkIcon),
         run: () => {
           window.open(REPO_URL, "_blank", "noopener");
         },
       },
-    ],
-    [added, safe, extra, offers, locale, newWindow],
-  );
+    ];
+  }, [added, extra, newWindow, mode, setMode, locale, setLang, safe, offers]);
+}
 
+/** A source over a fixed list of items, matched as typed. */
+export function listSource(
+  id: string,
+  tab: PaletteSource["tab"],
+  order: number,
+  heading: () => string,
+  useItems: () => readonly PaletteItem[],
+): PaletteSource {
+  return {
+    id,
+    tab,
+    order,
+    heading,
+    use: (query) => {
+      const items = useItems();
+      const text = query.text;
+      return useMemo(() => ({ items: matchItems(items, text) }), [items, text]);
+    },
+  };
+}
+
+/**
+ * The palette's keys and its root host. ⌘K (`search.open`) opens it on All, ⌘⇧P
+ * (`palette.toggle`) on Commands; either closes it when it is open. While the signed-in shell is
+ * mounted, its host draws the panel with every source (web-app/palette/shell-palette.tsx); this
+ * one draws it with the commands alone, so it still opens before sign-in, on a bare page, and
+ * over the rescue panel when the shell has crashed.
+ */
+export function AppPalette({ extra = NO_EXTRA }: { extra?: readonly PaletteAction[] }) {
+  // The chords are the keymap's (lib/shortcuts): the window dispatcher matches them, calls these
+  // handlers and prevents the browser default once one is handled.
+  useEffect(() => {
+    const offs = [
+      onCommand("palette.toggle", () => togglePalette({ scope: "commands" })),
+      onCommand("search.open", () => togglePalette()),
+    ];
+    return () => {
+      for (const off of offs) off();
+    };
+  }, []);
+  const shellHosted = useShellPaletteHosted();
+  const history = useHistoryOpen();
   return (
     <>
-      <CommandPalette
-        open={open}
-        onClose={() => setOpen(false)}
-        actions={actions}
-        title={S.commandPalette.title}
-        placeholder={S.commandPalette.placeholder}
-        emptyText={S.commandPalette.noResults}
-        hint={S.commandPalette.hint(toggleShortcut)}
-      />
-      <HarnessHistoryOverlay open={historyOpen} onClose={() => setHistoryOpen(false)} />
+      {!shellHosted && <RootPaletteDialog extra={extra} />}
+      <HarnessHistoryOverlay open={history} onClose={() => setHistoryOpen(false)} />
     </>
   );
 }
+
+function RootPaletteDialog({ extra }: { extra: readonly PaletteAction[] }) {
+  const { user } = useAuth();
+  const sources = useMemo(
+    () => [
+      listSource(
+        "commands",
+        "commands",
+        60,
+        () => S.commandPalette.headings.commands,
+        () => usePaletteCommands(extra),
+      ),
+    ],
+    [extra],
+  );
+  return <PaletteDialog sources={sources} place={ROOT_PLACE} userId={user?.userId ?? null} />;
+}
+
+const ROOT_PLACE: PalettePlace = { projectId: null, machine: null };
 
 /** Recovery mounts beside the module tree; reuse main's palette and history unchanged — the
  * palette reads the registered actions and adds the safe-mode toggle itself, so the wrapper is

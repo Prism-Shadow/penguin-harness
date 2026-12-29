@@ -13,6 +13,7 @@ import {
   PanelRightIcon,
   SaveIcon,
   ScanSearchIcon,
+  SearchIcon,
   SettingsIcon,
   SidebarIcon,
   SquarePenIcon,
@@ -27,6 +28,7 @@ import type { CommandId } from "./types";
 
 export const COMMAND_ICONS: Readonly<Record<CommandId, KubaiIconComponent>> = {
   "palette.toggle": CommandIcon,
+  "search.open": SearchIcon,
   "sessions.search": MessageSquareIcon,
   "chat.new": SquarePenIcon,
   "find.open": TextSearchIcon,

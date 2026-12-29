@@ -25,7 +25,7 @@ export const MENU_CHANNEL = {
 export const MENU_COMMANDS = {
   "chat.new": "app",
   "settings.open": "app",
-  "sessions.search": "app",
+  "search.open": "app",
   "palette.toggle": "app",
   "find.open": "window",
   "find.all": "window",

@@ -4,7 +4,7 @@
  * same list registered twice unregisters each time on its own, and the snapshot only changes
  * when the registrations do (the palette reads it through useSyncExternalStore).
  */
-import type { PaletteAction } from "@prismshadow/penguin-ui";
+import type { PaletteAction } from "../src/lib/palette-actions";
 import { describe, expect, it } from "vitest";
 import { addedPaletteActions, addPaletteActions } from "../src/lib/palette-actions";
 

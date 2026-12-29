@@ -495,6 +495,7 @@ export const en: Strings = {
     commands: {
       "palette.toggle": "Command palette",
       "sessions.search": "Search chats",
+      "search.open": "Search",
       "chat.new": "New chat",
       "find.open": "Find in page",
       "find.all": "Find in all areas",
@@ -811,6 +812,7 @@ export const en: Strings = {
     },
     commandHints: {
       "palette.toggle": "Search and run any command, or jump to a page.",
+      "search.open": "Find chats, Agents, Workspace files or settings.",
       "sessions.search": "Find a chat among all of yours.",
       "chat.new": "Open an empty chat.",
       "find.open": "Find text in the area you are working in.",
@@ -1435,12 +1437,24 @@ export const en: Strings = {
 
   commandPalette: {
     title: "Search and commands",
-    placeholder: "Type to filter commands…",
-    /** Footer of the palette; `toggle` is the formatted palette.toggle chord, null while unbound. */
-    hint: (toggle: string | null): string =>
-      toggle === null
-        ? "↑↓ to select · Enter to run"
-        : `${toggle} to toggle · ↑↓ to select · Enter to run`,
+    placeholder: {
+      all: "Search conversations, Agents, workspaces, apps, commands or settings…",
+      conversations: "Search conversation titles…",
+      agents: "Search Agent names or descriptions…",
+      workspaces: "Search workspace folders or the file names in them…",
+      apps: "Search app names…",
+      commands: "Type a command to run…",
+      settings: "Search settings…",
+    },
+    placeholderShort: {
+      all: "Search everything…",
+      conversations: "Search titles…",
+      agents: "Search Agents…",
+      workspaces: "Folder or file name…",
+      apps: "Search apps…",
+      commands: "Type a command…",
+      settings: "Search settings…",
+    },
     tabs: {
       all: "All",
       conversations: "Conversations",
@@ -1539,8 +1553,10 @@ export const en: Strings = {
         : `Press ${palette} to open the command palette.`,
     marker: "Safe mode: server contributions are off",
     leave: "Leave safe mode",
-    enterAction: "Enter safe mode (skip server contributions)",
-    leaveAction: "Leave safe mode (load server contributions)",
+    enterAction: "Enter safe mode",
+    enterActionDetail: "Skips server contributions",
+    leaveAction: "Leave safe mode",
+    leaveActionDetail: "Loads server contributions again",
   },
   modelPicker: {
     clearAssignment: "Clear assignment",

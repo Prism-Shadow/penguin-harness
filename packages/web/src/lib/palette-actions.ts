@@ -6,9 +6,14 @@
  * the newest registration first.
  */
 import { useEffect, useSyncExternalStore } from "react";
-import type { PaletteAction } from "@prismshadow/penguin-ui";
 
-export type { PaletteAction };
+export interface PaletteAction {
+  id: string;
+  label: string;
+  /** Words it is found by beyond the label: an English one under a Chinese label. */
+  keywords?: readonly string[];
+  run: () => void;
+}
 
 /** One entry per registration, so the same list registered twice unregisters independently. */
 let registrations: Array<{ actions: readonly PaletteAction[] }> = [];

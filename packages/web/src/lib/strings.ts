@@ -582,6 +582,7 @@ export const zh = {
     commands: {
       "palette.toggle": "命令面板",
       "sessions.search": "搜索对话",
+      "search.open": "搜索",
       "chat.new": "新建对话",
       "find.open": "页内查找",
       "find.all": "在所有区域查找",
@@ -940,6 +941,7 @@ export const zh = {
     /** Keyboard: what a command does, where its name alone does not say. */
     commandHints: {
       "palette.toggle": "搜索并运行任意命令，或跳到一个页面。",
+      "search.open": "查找对话、Agent、工作区里的文件或设置。",
       "sessions.search": "在你所有的对话里查找。",
       "chat.new": "打开一个空白对话。",
       "find.open": "在你正在使用的区域里查找文字。",
@@ -1571,10 +1573,26 @@ export const zh = {
 
   commandPalette: {
     title: "搜索与命令",
-    placeholder: "输入以筛选命令…",
-    /** Footer of the palette; `toggle` is the formatted palette.toggle chord, null while unbound. */
-    hint: (toggle: string | null): string =>
-      toggle === null ? "↑↓ 选择 · Enter 执行" : `${toggle} 切换 · ↑↓ 选择 · Enter 执行`,
+    /** The field's placeholder on each filter tab: what can be typed there. */
+    placeholder: {
+      all: "搜索对话、Agent、工作区、应用、命令或设置…",
+      conversations: "搜索对话标题…",
+      agents: "搜索 Agent 名称或描述…",
+      workspaces: "搜索工作区文件夹或其中的文件名…",
+      apps: "搜索应用名称…",
+      commands: "输入要执行的命令…",
+      settings: "搜索设置项…",
+    },
+    /** The same on a phone: whole at 320 px and the largest text, where some 145 px of 14 px type fit. */
+    placeholderShort: {
+      all: "搜索或执行命令…",
+      conversations: "搜索对话…",
+      agents: "搜索 Agent…",
+      workspaces: "搜索文件夹或文件…",
+      apps: "搜索应用…",
+      commands: "输入命令…",
+      settings: "搜索设置…",
+    },
     tabs: {
       all: "全部",
       conversations: "对话",
@@ -1690,8 +1708,12 @@ export const zh = {
       palette === null ? "命令面板仍可使用。" : `按 ${palette} 仍可打开命令面板。`,
     marker: "安全模式：未加载服务端贡献",
     leave: "离开安全模式",
-    enterAction: "进入安全模式（不加载服务端贡献）",
-    leaveAction: "离开安全模式（重新加载服务端贡献）",
+    enterAction: "进入安全模式",
+    /** Muted after enterAction in the command palette. */
+    enterActionDetail: "不加载服务端贡献",
+    leaveAction: "离开安全模式",
+    /** Muted after leaveAction in the command palette. */
+    leaveActionDetail: "重新加载服务端贡献",
   },
   modelPicker: {
     clearAssignment: "取消指定",
