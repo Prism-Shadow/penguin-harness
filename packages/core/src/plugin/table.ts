@@ -23,6 +23,7 @@ import {
   RESERVED_WORDS,
 } from "./feature-expr.js";
 import { isValidTargetValue } from "./features.js";
+import { noteUnread } from "./kept-read.js";
 import { MAX_NPM_NAME_LENGTH, NPM_PACKAGE_NAME } from "./package-json.js";
 
 /** Built-in Phase 1 PartitionFeature value validators shared by gen-ifaces and table readers. */
@@ -351,7 +352,8 @@ export function packageEntry(dir: string): string | null {
   let pkg: { exports?: unknown; main?: unknown };
   try {
     pkg = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")) as typeof pkg;
-  } catch {
+  } catch (err) {
+    noteUnread(err);
     return null;
   }
   const condition = (value: unknown): string | null => {
