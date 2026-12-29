@@ -42,6 +42,7 @@
     "./web/models/model-sort": "./src/web/models/model-sort.ts",
     "./web/models/model-kinds": "./src/web/models/model-kinds.ts",
     "./web/models/model-price": "./src/web/models/model-price.tsx",
+    "./web/models/model-table": "./src/web/models/model-table.tsx",
     "./web/models/models-page": "./src/web/models/models-page.tsx",
     "./web/models/module": "./src/web/models/module.ts",
     "./web/models/preset-sync": "./src/web/models/preset-sync.tsx",
