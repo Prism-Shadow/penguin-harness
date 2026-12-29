@@ -35,6 +35,8 @@ export function Stage() {
   const t = copy[lang]
   const root = React.useRef<HTMLDivElement>(null)
   const [scene, setScene] = React.useState(0)
+  // The tab changes first, and the scenes in a task of their own right after it.
+  const onStage = React.useDeferredValue(scene)
   const [wanted, setWanted] = React.useState(() => !still())
   // The first scene has its app to load; it plays when that is there, or after a while without it.
   const [ready, setReady] = React.useState(false)
@@ -67,8 +69,8 @@ export function Stage() {
       </div>
       <div className="relative h-[42rem] @xl/stage:h-[33rem]">
         {scenes.map((s, i) =>
-          i < there || i === scene ? (
-            <Playing key={s.id} {...s} root={root} shown={i === scene} playing={playing && i === scene} lang={lang} atEnd={atEnd} onEnd={next} onReady={onReady} />
+          i < there || i === onStage ? (
+            <Playing key={s.id} {...s} root={root} shown={i === onStage} playing={playing && i === onStage} lang={lang} atEnd={atEnd} onEnd={next} onReady={onReady} />
           ) : null
         )}
       </div>
