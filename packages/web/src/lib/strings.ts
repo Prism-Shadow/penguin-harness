@@ -2800,6 +2800,9 @@ export const zh = {
     mcpRemove: "删除",
     mcpName: "名称",
     mcpNameHint: "工具名前缀：mcp__<name>__<tool>；限字母、数字、_ 和 -",
+    mcpNameRequired: "请填写名称，例如 filesystem。",
+    mcpCommandRequired: "请填写启动 Server 的命令，例如 npx。",
+    mcpUrlRequired: "请填写服务地址，例如 https://example.com/mcp。",
     mcpTransport: "连接方式",
     mcpTransportStdio: "本地进程：运行启动命令，经 stdin/stdout 通信",
     mcpTransportHttp: "Streamable HTTP：当前规范的远程传输方式",
@@ -2827,6 +2830,7 @@ export const zh = {
     mcpPermissionReadWriteDescription:
       "该 Server 的全部工具一律视为读写，无论其自身声明。审批模式为「放行只读」时需人工确认。",
     mcpPermissionHint: "只有「放行只读」审批模式会读这个等级；它不限制 Server 本身能做什么。",
+    mcpPermissionDocs: "审批模式如何使用它",
     mcpConnectTimeout: "连接超时（毫秒）",
     mcpBudgetsHint:
       "留空使用默认值。连接超时也用于发现工具（默认 10000）；超时和最大输出作用于该 Server 的全部工具。",

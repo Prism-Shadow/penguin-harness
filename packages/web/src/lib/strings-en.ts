@@ -2650,6 +2650,9 @@ export const en: Strings = {
     mcpRemove: "Remove",
     mcpName: "Name",
     mcpNameHint: "Tool-name prefix: mcp__<name>__<tool>; letters, digits, _ and - only",
+    mcpNameRequired: "Enter a name, such as filesystem.",
+    mcpCommandRequired: "Enter the command that starts the server, such as npx.",
+    mcpUrlRequired: "Enter the server's URL, such as https://example.com/mcp.",
     mcpTransport: "Connection type",
     mcpTransportStdio: "Local process: runs its launch command and talks over stdin/stdout",
     mcpTransportHttp: "Streamable HTTP: the current spec's remote connection",
@@ -2678,6 +2681,7 @@ export const en: Strings = {
       "Treat every tool of this server as read & write, whatever it declares. Needs your approval in the approval mode “Approve read-only”.",
     mcpPermissionHint:
       "Only the approval mode “Approve read-only” looks at this level; it never limits what the server can do.",
+    mcpPermissionDocs: "How approval modes use it",
     mcpConnectTimeout: "Connect timeout (ms)",
     mcpBudgetsHint:
       "Leave empty for defaults. Connect timeout also covers tool discovery (default 10000); Timeout and Max output apply to every tool of this server.",
