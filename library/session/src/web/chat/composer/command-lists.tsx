@@ -16,15 +16,11 @@ import { S } from "@prismshadow/penguin-web/internal";
 import { employeesLast, isEmployee } from "@prismshadow/penguin-web/internal-hub";
 
 import { filterAgents } from "../agent-handoff";
+import type { useCommands } from "./use-commands";
 
 /**
- * Agent candidate panel for the `/agent` switch picker, on the kit's Command (search, scroll,
- * keyboard navigation, the current entry checked). The row is the Agent avatar (the same identity
- * tile the draft Agent picker uses), the agentId in the code face — the id is what identifies an
- * Agent everywhere else in the app — and the display name after it when it differs. The
- * conversation's own Agent is checked like the model list marks the session's model; picking it
- * is still a real action (a fresh conversation with the same Agent), not a no-op. The
- * organizations' employees come last, in a group of their own (agent-employment.ts).
+ * The Agents `/agent` offers, organizations' employees last. The conversation's own is checked, and
+ * can be picked: that starts a new conversation with it.
  */
 export function AgentMenuList({
   agents,
@@ -34,9 +30,8 @@ export function AgentMenuList({
   onDismiss,
 }: {
   agents: AgentSummary[];
-  /** Each Agent's own picture (lib/agent-avatar.ts), on the machine the list lives on. */
+  /** Each Agent's own picture, on the machine the list lives on. */
   avatarSrc: (agentId: string) => string | undefined;
-  /** The Agent this conversation already belongs to (checked); undefined while it is unknown. */
   currentAgentId?: string;
   onPick: (agent: AgentSummary) => void;
   /** Escape, or focus leaving the picker: back to the text body, nothing staged. */
@@ -101,24 +96,14 @@ export function AgentMenuList({
   );
 }
 
-/**
- * The slash list, inline in the composer's header band over the text body: the kit's Command,
- * driven from the text body — the arrows move the highlight, Enter or Tab runs it, Escape puts
- * it away — so focus never leaves what is being typed. Commands in the code face, what each does
- * muted after it.
- */
+/** The slash commands. The keys stay with the text, whose arrows move the lit row (use-commands.ts). */
 export function SlashList({
-  items,
+  matches,
   active,
-  onActiveChange,
-  onRun,
-}: {
-  items: readonly { command: string; description: string; busy?: boolean; failed?: boolean }[];
-  active: number;
-  onActiveChange: (index: number) => void;
-  onRun: (index: number) => void;
-}) {
-  const lit = items[active]?.command ?? "";
+  setActive,
+  awaited,
+}: Pick<ReturnType<typeof useCommands>, "matches" | "active" | "setActive" | "awaited">) {
+  const lit = matches[active]?.cmd ?? "";
   const listRef = useRef<HTMLDivElement>(null);
   const pointedRef = useRef("");
   // The list follows the keys, and stays where it is under a pointer.
@@ -133,32 +118,32 @@ export function SlashList({
       shouldFilter={false}
       value={lit}
       onValueChange={(value) => {
-        const i = items.findIndex((item) => item.command === value);
+        const i = matches.findIndex(({ cmd }) => cmd === value);
         if (i < 0) return;
         pointedRef.current = value;
-        onActiveChange(i);
+        setActive(i);
       }}
       // Inline in the composer's header band, so no popup ring: the kit Command's own look.
       className="h-auto"
     >
       {/* The room at its foot keeps the lit row clear of the fade there. */}
       <CommandList ref={listRef} aria-label={S.chat.slashHint} className="max-h-64 scroll-pb-6">
-        {items.map((item, i) => (
+        {matches.map(({ cmd, desc, list, run }) => (
           <CommandItem
-            key={item.command}
-            value={item.command}
+            key={cmd}
+            value={cmd}
             // Keep focus in the text body.
             onMouseDown={(e) => e.preventDefault()}
-            onSelect={() => onRun(i)}
-            aria-busy={item.busy || undefined}
+            onSelect={run}
+            aria-busy={(list === "loading" && cmd === awaited) || undefined}
             indicator={false}
           >
-            <span className="shrink-0 font-mono text-xs">{item.command}</span>
-            {item.failed && <TriangleAlertIcon aria-hidden="true" />}
+            <span className="shrink-0 font-mono text-xs">{cmd}</span>
+            {list === "failed" && <TriangleAlertIcon aria-hidden="true" />}
             <Truncate className="min-w-0 flex-1 text-xs text-muted-foreground">
-              {item.failed ? S.chat.commandListFailed : item.description}
+              {list === "failed" ? S.chat.commandListFailed : desc}
             </Truncate>
-            {item.busy && (
+            {list === "loading" && cmd === awaited && (
               <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
                 <Spinner aria-hidden="true" />
                 {S.common.loading}

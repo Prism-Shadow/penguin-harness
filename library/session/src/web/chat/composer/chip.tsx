@@ -9,9 +9,8 @@ import {
   cn,
 } from "@prismshadow/penguin-kit";
 
-/** One staged chip above the text body: a mark, a name, an optional control, and its ×. */
-export interface StagedChip {
-  key: string;
+/** A chip over the text: a mark, a name cut to one line, perhaps a control, and its ×. */
+export function ComposerChip(chip: {
   label: string;
   /** Set in the code face: an Agent id, a skill name. */
   mono?: boolean;
@@ -22,13 +21,7 @@ export interface StagedChip {
   onRemove: () => void;
   /** A control inside the chip after its name (the goal's budget). */
   control?: ReactNode;
-}
-
-/**
- * A chip of the composer's chip row: a pill, as the conversation's chips are (DESIGN.md Shape),
- * its name cut to one line with the whole of it — and what the chip does — in a tooltip.
- */
-export function ComposerChip({ chip }: { chip: StagedChip }) {
+}) {
   const name = (
     <span className={cn("min-w-0 truncate", chip.mono && "font-mono")}>{chip.label}</span>
   );

@@ -45,13 +45,7 @@ export function ToolbarTip({
   );
 }
 
-/**
- * The skills to send a message with, opened from the "+" menu's Skills entry and standing on its
- * button: the shared SkillPickList (search box + toggle rows), without its bulk row — picking
- * skills for a message is a per-message act on a handful of names, not a set to fill in. A row
- * toggles and **the panel stays open**; Escape or a press outside closes it, and the caret goes
- * back to the text. The chosen ones are the chips above the text.
- */
+/** The Skills to send a message with: a list that stays open while its rows are switched on and off. */
 export function SkillPicker({
   open,
   onOpenChange,
@@ -93,8 +87,8 @@ export function SkillPicker({
   );
 }
 
-/** One entry of the composer's "+" extension menu. */
-interface PlusMenuItem {
+/** One entry of the "+" menu. */
+export interface PlusMenuItem {
   key: string;
   /** A Lucide icon, or a mark of its own (a plugin's icon). */
   icon: ReactNode;
@@ -117,9 +111,8 @@ interface PlusMenuItem {
 }
 
 /**
- * The message box's "+": what can be added to the message, one line each, then the modes it can be
- * sent in, each with what it does. It holds actions only: how messages are sent is under Settings ›
- * Chat & notifications. The button is never disabled: an entry that can't be used now is grey by itself.
+ * The message box's "+": what can be added to the message, then the modes it can be sent in. The
+ * button is never off: an entry that can't be used now is grey by itself.
  */
 export function PlusMenu({
   items,

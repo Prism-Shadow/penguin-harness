@@ -73,16 +73,15 @@ export function mergeRecalledDraft(args: {
 }
 
 /**
- * The returned message to fetch next: the newest one not asked for yet (`asked`), given the list
- * oldest first as the server has it; none while a newer one is `awaited` from another page.
+ * The returned message to fetch next, given the list oldest first as the server has it: the newest
+ * one not asked for yet; none while a newer one is `awaited` from another page.
  */
 export function nextReturned<M extends { id: string }>(
   returned: readonly M[],
-  asked: ReadonlySet<string>,
-  awaited: ReadonlySet<string>,
+  known: ReadonlyMap<string, { asked: boolean; awaited: boolean }>,
 ): M | undefined {
-  const next = returned.findLast(({ id }) => awaited.has(id) || !asked.has(id));
-  return next === undefined || awaited.has(next.id) ? undefined : next;
+  const next = returned.findLast(({ id }) => known.get(id)?.awaited || !known.get(id)?.asked);
+  return next !== undefined && known.get(next.id)?.awaited ? undefined : next;
 }
 
 /**

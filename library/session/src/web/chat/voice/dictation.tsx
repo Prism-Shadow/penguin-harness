@@ -33,6 +33,24 @@ import { canRecordSpeech, captureSpeech, recordingData } from "./recording";
 import { RecordButton, RecordingStrip, type Microphone } from "./recording-parts";
 import { useVoice } from "./voice-scope";
 
+/** `spoken` in place of the selection, with a space where two Latin words would run together. */
+export function joinSpoken(
+  text: string,
+  start: number,
+  end: number,
+  spoken: string,
+): { text: string; caret: number } {
+  const ends = (words: string) => /[\p{Script=Latin}\d]$/u.test(words);
+  const begins = (words: string) => /^[\p{Script=Latin}\d]/u.test(words);
+  const [before, after] = [text.slice(0, start), text.slice(end)];
+  const head =
+    before +
+    (ends(before) && begins(spoken) ? " " : "") +
+    spoken +
+    (ends(spoken) && begins(after) ? " " : "");
+  return { text: head + after, caret: head.length };
+}
+
 type Phase = "idle" | "permission" | "recording" | "transcribing" | "polishing";
 
 export function useDictation({
