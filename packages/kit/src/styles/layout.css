@@ -552,6 +552,7 @@
 @source inline("group-hover/point:bg-foreground");
 @source inline("grow");
 @source inline("h-(--cell-size)");
+@source inline("h-(--title-bar-height)");
 @source inline("h-0");
 @source inline("h-0.5");
 @source inline("h-2");
@@ -741,6 +742,7 @@
 @source inline("overflow-auto");
 @source inline("overflow-clip");
 @source inline("overflow-hidden");
+@source inline("overflow-visible");
 @source inline("overflow-x-auto");
 @source inline("overflow-x-clip");
 @source inline("overflow-x-hidden");
@@ -865,6 +867,7 @@
 @source inline("size-0");
 @source inline("size-1.5");
 @source inline("size-16");
+@source inline("size-2.5");
 @source inline("size-3.5");
 @source inline("size-4");
 @source inline("size-4.5");
