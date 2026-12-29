@@ -236,7 +236,8 @@ import { StdioDisclosure, StdioInstallBody } from "./plugin-mcp";
 import { ServerKeptPluginData } from "./plugin-kept-data";
 import { SourceFailureDetails, SourceFailuresNotice } from "./source-failures-notice";
 import { ImportPluginModal } from "./plugin-import-modal";
-import { PluginBatchInstallModal, type BatchPluginItem } from "./plugin-batch-install";
+import type { BatchPluginItem } from "./batch-items";
+import { PluginBatchInstallModal } from "./plugin-batch-install";
 import { usePluginSourceAssist } from "./plugin-source-assist";
 import {
   groupRows,
@@ -2209,14 +2210,12 @@ function Market({
                                   {
                                     kind: "requester",
                                     label: S.plugins.installModel.batch.reasonManual,
-                                    manual: true,
                                   },
                                 ]
                               : [
                                   {
                                     kind: "requester",
                                     label: S.plugins.installModel.batch.reasonManual,
-                                    manual: true,
                                   },
                                 ];
                           items.push({
