@@ -200,9 +200,13 @@
   display: inline-block;
   width: 1ch;
   height: 1em;
+  /* It stands among the paragraphs, and would take their margin. */
+  margin: 0;
   vertical-align: text-bottom;
   background-color: var(--foreground);
   color: transparent;
+  /* The muted ink of its glyph sets this one, which wins over the color. */
+  -webkit-text-fill-color: transparent;
 }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion="reduced"]) .pk-markdown[data-reveal="fade"]:is([data-state="streaming"], [data-settling]) {

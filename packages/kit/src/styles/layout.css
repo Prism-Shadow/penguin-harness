@@ -6,6 +6,7 @@
 @source inline("-mt-2.75");
 @source inline("-mx-1");
 @source inline("-right-0.5");
+@source inline("-rotate-90");
 @source inline("-space-x-1.5");
 @source inline("-top-1");
 @source inline("-translate-x-1/2");
@@ -931,6 +932,7 @@
 @source inline("w-56");
 @source inline("w-6.5");
 @source inline("w-60");
+@source inline("w-64");
 @source inline("w-8");
 @source inline("w-80");
 @source inline("w-[calc(100%-var(--sidebar-row-end))]");

@@ -4225,15 +4225,17 @@
   .pk-prompt-input-footer .pk-prompt-input-button,
   .pk-prompt-input-footer .pk-prompt-input-select-trigger,
   .pk-prompt-input-footer .pk-model-selector-trigger,
-  .pk-prompt-input-footer .pk-prompt-input-speech-button {
+  .pk-prompt-input-footer .pk-prompt-input-speech-button,
+  .pk-prompt-input-footer .pk-context-trigger {
     @apply border-border bg-background text-muted-foreground h-8 min-h-8 rounded-full border font-medium shadow-none aria-expanded:bg-muted aria-expanded:text-foreground data-popup-open:bg-muted;
   }
 
   @media (hover: hover) {
     .pk-prompt-input-footer .pk-prompt-input-button:hover,
-  .pk-prompt-input-footer .pk-prompt-input-select-trigger:hover,
-  .pk-prompt-input-footer .pk-model-selector-trigger:hover,
-  .pk-prompt-input-footer .pk-prompt-input-speech-button:hover {
+    .pk-prompt-input-footer .pk-prompt-input-select-trigger:hover,
+    .pk-prompt-input-footer .pk-model-selector-trigger:hover,
+    .pk-prompt-input-footer .pk-prompt-input-speech-button:hover,
+    .pk-prompt-input-footer .pk-context-trigger:hover {
       @apply bg-muted text-foreground;
     }
   }
@@ -4241,15 +4243,17 @@
   .pk-prompt-input-footer .pk-prompt-input-button:is(.dark *),
   .pk-prompt-input-footer .pk-prompt-input-select-trigger:is(.dark *),
   .pk-prompt-input-footer .pk-model-selector-trigger:is(.dark *),
-  .pk-prompt-input-footer .pk-prompt-input-speech-button:is(.dark *) {
+  .pk-prompt-input-footer .pk-prompt-input-speech-button:is(.dark *),
+  .pk-prompt-input-footer .pk-context-trigger:is(.dark *) {
     @apply bg-transparent;
   }
 
   @media (hover: hover) {
     .pk-prompt-input-footer .pk-prompt-input-button:is(.dark *):hover,
-  .pk-prompt-input-footer .pk-prompt-input-select-trigger:is(.dark *):hover,
-  .pk-prompt-input-footer .pk-model-selector-trigger:is(.dark *):hover,
-  .pk-prompt-input-footer .pk-prompt-input-speech-button:is(.dark *):hover {
+    .pk-prompt-input-footer .pk-prompt-input-select-trigger:is(.dark *):hover,
+    .pk-prompt-input-footer .pk-model-selector-trigger:is(.dark *):hover,
+    .pk-prompt-input-footer .pk-prompt-input-speech-button:is(.dark *):hover,
+    .pk-prompt-input-footer .pk-context-trigger:is(.dark *):hover {
       @apply bg-muted;
     }
   }
@@ -4265,6 +4269,10 @@
      with more to say than a toolbar holds says it in the row under it (PromptInputDetails). */
   .pk-prompt-input-footer .pk-model-selector-trigger {
     @apply shrink;
+  }
+
+  .pk-prompt-input-footer .pk-context-trigger {
+    @apply px-3 text-sm font-normal;
   }
 
   /* Any other control dropped into the toolbar (a plain Button, a Select or menu trigger) is a
@@ -4332,6 +4340,7 @@
   .pk-prompt-input[data-variant="raised"] .pk-prompt-input-footer .pk-prompt-input-select-trigger,
   .pk-prompt-input[data-variant="raised"] .pk-prompt-input-footer .pk-model-selector-trigger,
   .pk-prompt-input[data-variant="raised"] .pk-prompt-input-footer .pk-prompt-input-speech-button,
+  .pk-prompt-input[data-variant="raised"] .pk-prompt-input-footer .pk-context-trigger,
   .pk-prompt-input[data-variant="raised"] .pk-prompt-input-footer .pk-button:not(.pk-prompt-input-submit),
   .pk-prompt-input[data-variant="raised"] .pk-prompt-input-footer .pk-select-trigger {
     @apply border-transparent bg-transparent font-normal aria-expanded:bg-accent data-popup-open:bg-accent;
@@ -4339,11 +4348,12 @@
 
   @media (hover: hover) {
     .pk-prompt-input[data-variant="raised"] .pk-prompt-input-footer .pk-prompt-input-button:hover,
-  .pk-prompt-input[data-variant="raised"] .pk-prompt-input-footer .pk-prompt-input-select-trigger:hover,
-  .pk-prompt-input[data-variant="raised"] .pk-prompt-input-footer .pk-model-selector-trigger:hover,
-  .pk-prompt-input[data-variant="raised"] .pk-prompt-input-footer .pk-prompt-input-speech-button:hover,
-  .pk-prompt-input[data-variant="raised"] .pk-prompt-input-footer .pk-button:not(.pk-prompt-input-submit):hover,
-  .pk-prompt-input[data-variant="raised"] .pk-prompt-input-footer .pk-select-trigger:hover {
+    .pk-prompt-input[data-variant="raised"] .pk-prompt-input-footer .pk-prompt-input-select-trigger:hover,
+    .pk-prompt-input[data-variant="raised"] .pk-prompt-input-footer .pk-model-selector-trigger:hover,
+    .pk-prompt-input[data-variant="raised"] .pk-prompt-input-footer .pk-prompt-input-speech-button:hover,
+    .pk-prompt-input[data-variant="raised"] .pk-prompt-input-footer .pk-context-trigger:hover,
+    .pk-prompt-input[data-variant="raised"] .pk-prompt-input-footer .pk-button:not(.pk-prompt-input-submit):hover,
+    .pk-prompt-input[data-variant="raised"] .pk-prompt-input-footer .pk-select-trigger:hover {
       @apply bg-accent;
     }
   }
@@ -4766,9 +4776,85 @@
   }
 
   /* MARK: Context */
+  /* Sized by its content (the ring and the share) with 12px at each side: it never overflows. */
+  .pk-context-trigger {
+    @apply w-auto shrink-0 gap-1.5 px-3 text-xs text-muted-foreground hover:text-foreground aria-expanded:bg-muted;
+  }
 
+  /* The share updates while it is read. From the warning tone on, the number takes the tone as
+     ink, so the level is a figure and not only a colour: half the hue for the warning, whose
+     yellow a light card swallows, 70% for the danger red. */
+  .pk-context-trigger-percent {
+    @apply font-normal tabular-nums inline-grid text-start;
+
+    /* Room for two digits from the start: up to 99% neither the figure nor its neighbours move. */
+    &::after {
+      content: "00%";
+      height: 0;
+      visibility: hidden;
+    }
+  }
+
+  .pk-context-trigger[data-tone=warning] .pk-context-trigger-percent,
+  .pk-context-trigger[data-tone=warning] .pk-context-ring {
+    @apply text-warning-ink;
+  }
+
+  .pk-context-trigger[data-tone=destructive] .pk-context-trigger-percent {
+    @apply text-destructive-ink;
+  }
+
+  .pk-context-ring {
+    @apply size-4 shrink-0 text-foreground/70 data-[tone=warning]:text-warning data-[tone=destructive]:text-destructive;
+  }
+
+  /* 16px in the trigger too, as the other toolbar icons: a small button's own icon size (14px)
+     does not shrink the gauge. */
+  .pk-context-trigger > .pk-context-ring.pk-context-ring {
+    @apply size-4;
+  }
+
+  .pk-context-ring-track {
+    @apply stroke-current opacity-20;
+  }
+
+  .pk-context-ring-value {
+    stroke: currentColor;
+    transition: stroke-dasharray var(--duration-spring-spatial-default) var(--ease-spring-spatial-default);
+  }
+
+  .pk-context-content {
+    @apply gap-0;
+  }
+
+  .pk-context-content-header {
+    @apply gap-2 p-3;
+  }
+
+  .pk-context-percent {
+    @apply text-sm font-medium;
+  }
+
+  .pk-context-figures,
   .pk-text-variant-muted {
     @apply text-sm text-muted-foreground;
+  }
+
+  .pk-context-progress {
+    @apply data-[tone=warning]:[&_[data-slot=progress-indicator]]:bg-warning data-[tone=destructive]:[&_[data-slot=progress-indicator]]:bg-destructive;
+  }
+
+  /* The breakdown reads at 14px with 8px between rows, as AI Elements' context card. */
+  .pk-context-content-body {
+    @apply gap-2 border-t px-3 py-2.5 text-sm text-muted-foreground;
+  }
+
+  .pk-context-item-value {
+    @apply text-foreground;
+  }
+
+  .pk-context-content-footer {
+    @apply border-t bg-muted/50 px-3 py-2 text-sm text-muted-foreground;
   }
 
   /* MARK: Tool */
@@ -4904,10 +4990,21 @@
   }
 
   /* MARK: Suggestions */
+  /* The row scrolls sideways, which clips both axes: it is padded by a focus ring's band and
+     pulled back by as much, and wider by it on both sides, so the chips keep the whole width. */
+  .pk-suggestions {
+    @apply gap-2 -m-1 p-1 scroll-px-1 w-[calc(100%+var(--spacing)*2)];
+  }
+  /* Chips and actions inside a conversation are 14px/500 pills, padded 0 12px (AI Elements'
+     suggestion, approve and replay buttons); see DESIGN.md Shape. */
+  .pk-suggestion {
+    @apply whitespace-nowrap;
+  }
 
   /* A questionnaire's whole action row is pills (Previous, Skip, Next, Submit), except inside a
      DialogFooter, where its buttons share the footer's row with Cancel and keep the dialog's
      rectangles: one shape per row either way. */
+  .pk-suggestion,
   .pk-confirmation-actions > [data-slot=confirmation-action],
   [data-slot=confirmation-queue-next] {
     @apply rounded-full px-3 text-sm;
@@ -7346,6 +7443,7 @@
   .pk-item:not(.pk-button),
   .pk-confirmation:not(.pk-button),
   .pk-tool-status-icon:not(.pk-button),
+  .pk-context-ring:not(.pk-button),
   .pk-find-bar-count:not(.pk-button),
   .pk-floating-ball-tuck:not(.pk-button),
   [data-slot=motion-item]:not(.pk-button),
