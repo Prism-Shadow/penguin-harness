@@ -72,3 +72,4 @@
 @source "../components/waiting-chats.tsx";
 @source "../components/account/{app-info-dialog,change-password-dialog,release-notes-list,credits-list}.tsx";
 @source "../web-app/sidebar/nav-icon.tsx";
+@source "../../../../plugins/task-manager/src/web";
