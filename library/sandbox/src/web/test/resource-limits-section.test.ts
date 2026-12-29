@@ -6,6 +6,7 @@ import { ResourceLimitsSection } from "@prismshadow/penguin-library-sandbox/web"
 import { en, setActiveStrings, zh } from "@prismshadow/penguin-web/internal";
 import {
   adminSettingsServer,
+  readSettings,
   STORED_SETTINGS,
 } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import {
@@ -25,7 +26,7 @@ afterEach(unmountAll);
 
 it("preserves stored limits, rejects invalid values, and saves just the edited limit", async () => {
   const server = adminSettingsServer({ ...STORED_SETTINGS, terminalMaxOpen: 7, browserMaxOpen: 9 });
-  await mount(createElement(ResourceLimitsSection));
+  await mount(createElement(ResourceLimitsSection, { read: readSettings }));
   const terminal = () => field("Maximum active terminals per user");
   const browser = () => field("Maximum pages per built-in browser backend");
   await waitFor(() => terminal().value === "7");
@@ -72,7 +73,7 @@ it("preserves stored limits, rejects invalid values, and saves just the edited l
 
 it("says what is wrong with a box on Save, not as it is left", async () => {
   adminSettingsServer({ ...STORED_SETTINGS, terminalMaxOpen: 7, browserMaxOpen: 9 });
-  await mount(createElement(ResourceLimitsSection));
+  await mount(createElement(ResourceLimitsSection, { read: readSettings }));
   const terminal = () => field("Maximum active terminals per user");
   await waitFor(() => terminal().value === "7");
   await run(() => terminal().focus());

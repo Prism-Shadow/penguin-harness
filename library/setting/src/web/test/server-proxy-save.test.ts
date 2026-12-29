@@ -17,7 +17,10 @@ import { createElement as h } from "react";
 import { hasUnsaved } from "@prismshadow/penguin-kit";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import { ServerProxy } from "../pages/server/proxy";
-import { adminSettingsServer } from "@prismshadow/penguin-web/test-helpers/admin-settings";
+import {
+  adminSettingsServer,
+  readSettings,
+} from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import {
   button,
   click,
@@ -39,7 +42,7 @@ const held = (label: string) => switchNamed(label).getAttribute("aria-disabled")
 
 async function openPage() {
   const server = adminSettingsServer();
-  await mount(h(ServerProxy));
+  await mount(h(ServerProxy, { read: readSettings }));
   await waitFor(() => document.querySelector(`input[aria-label="${ADDRESS}"]:enabled`) !== null);
   return server;
 }

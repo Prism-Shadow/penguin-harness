@@ -12,8 +12,10 @@ import { ServerSwitchCard } from "../server-switch";
 import {
   STORED_SETTINGS,
   adminSettingsServer,
+  readSettings,
 } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import {
+  button,
   click,
   mount,
   switchNamed,
@@ -23,10 +25,11 @@ import {
 
 const checked = () => switchNamed("Company mode").getAttribute("aria-checked");
 
-async function open() {
-  const server = adminSettingsServer({ ...STORED_SETTINGS, companyMode: false });
+async function open(companyMode: boolean) {
+  const server = adminSettingsServer({ ...STORED_SETTINGS, companyMode });
   await mount(
     h(ServerSwitchCard, {
+      read: readSettings,
       setting: "companyMode",
       title: "Company",
       failed: "Company mode",
@@ -43,7 +46,7 @@ afterAll(() => setActiveStrings(zh));
 afterEach(unmountAll);
 
 it("goes back to the stored value when the write is refused, and says why", async () => {
-  const server = await open();
+  const server = await open(false);
   server.refuseNext(500, "internal");
   await click(switchNamed("Company mode"));
   await waitFor(() => document.querySelector('[role="alert"]') !== null);
@@ -52,4 +55,15 @@ it("goes back to the stored value when the write is refused, and says why", asyn
   expect(server.puts().at(-1)).toEqual({ companyMode: true });
   expect(checked()).toBe("true");
   expect(document.querySelector('[role="alert"]')).toBeNull();
+});
+
+it("stays on when turning it off is refused, and says why", async () => {
+  const server = await open(true);
+  server.refuseNext(500, "internal");
+  await click(switchNamed("Company mode"));
+  await click(button("Turn off"));
+  await waitFor(() => document.querySelector('[role="alert"]') !== null);
+  expect(server.puts()).toEqual([{ companyMode: false }]);
+  expect(checked()).toBe("true");
+  expect(server.stored().companyMode).toBe(true);
 });

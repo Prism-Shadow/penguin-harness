@@ -1033,7 +1033,7 @@ export const zh = {
 
   settings: {
     language: "语言",
-    /** Sidebar user-menu row opening the Settings dialog, and that dialog's title. */
+    /** The account menu's row that opens Settings, and the title there. */
     title: "设置",
     /** At phone width a page's explanation is a fold at its top; this names it by the page. */
     aboutPage: (page: string): string => `${page}说明`,
@@ -1062,7 +1062,7 @@ export const zh = {
     pluginPartServer: "对本服务端的所有用户",
     /** The rail's last group: a page per plugin that has options. */
     groupPlugins: "插件",
-    /** Personal pages of the settings dialog. */
+    /** Names of the settings that were pages of their own. */
     profile: "个人资料",
     /** Settings › Personal › Archived chats, and the "?" beside its heading. */
     archivedTitle: "已归档对话",
@@ -2645,7 +2645,7 @@ export const zh = {
     chatDefaultsThinkingNotSet: "未设置（跟随 Agent 配置）",
     /** The model default shares its source with the Models page (the same default_model); this is just another entry point. */
     chatDefaultsModelHint: "与模型页的默认模型同步",
-    /** Settings dialog tab rail. */
+    /** The tabs of the Project settings dialog. */
     settingsTabGeneral: "通用",
     settingsTabMembers: "成员",
     settingsTabDefaults: "默认值",
@@ -8655,6 +8655,8 @@ export const zh = {
     stale: "刷新失败，显示的是上次读取的数据",
     usage: "无法加载成本数据",
     machines: "无法加载机器列表",
+    serverSettings: "无法加载服务器设置",
+    users: "无法加载用户列表",
     dictation: "无法加载语音输入设置",
     vault: "无法加载密钥",
     memory: "无法加载记忆",

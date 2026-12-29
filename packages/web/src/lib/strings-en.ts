@@ -896,7 +896,7 @@ export const en: Strings = {
 
   settings: {
     language: "Language",
-    /** Sidebar user-menu row opening the Settings dialog, and that dialog's title. */
+    /** The account menu's row that opens Settings, and the title there. */
     title: "Settings",
     aboutPage: (page: string): string => `About ${page}`,
     agentApiToggle: "Allow the Agent API",
@@ -925,7 +925,7 @@ export const en: Strings = {
     pluginPartServer: "For everyone on this server",
     /** The rail's last group: a page per plugin that has options. */
     groupPlugins: "Plugins",
-    /** Personal pages of the settings dialog. */
+    /** Names of the settings that were pages of their own. */
     profile: "Profile",
     archivedTitle: "Archived chats",
     archivedInfo:
@@ -2464,7 +2464,7 @@ export const en: Strings = {
     chatDefaultsThinkingNotSet: "Not set (follow the agent's config)",
     /** The model default is single-sourced with the Models page (the same default_model); this is just another entry point. */
     chatDefaultsModelHint: "Same default model as the Models page",
-    /** Settings dialog tab rail. */
+    /** The tabs of the Project settings dialog. */
     settingsTabGeneral: "General",
     settingsTabMembers: "Members",
     settingsTabDefaults: "Defaults",
@@ -8256,6 +8256,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     stale: "The refresh failed; this is the last data read",
     usage: "Couldn't load the costs",
     machines: "Couldn't load the machines",
+    serverSettings: "Couldn't load the server's settings",
+    users: "Couldn't load the users",
     dictation: "Couldn't load the dictation settings",
     vault: "Couldn't load the keys",
     memory: "Couldn't load the memory",
