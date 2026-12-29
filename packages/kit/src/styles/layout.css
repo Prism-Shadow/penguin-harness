@@ -169,6 +169,7 @@
 @source inline("[clip-path:inset(0_1px)]");
 @source inline("[contain-intrinsic-size:auto_10rem]");
 @source inline("[content-visibility:auto]");
+@source inline("[grid-area:1/1]");
 @source inline("[overflow-clip-margin:--spacing(0.5)]");
 @source inline("[scrollbar-gutter:stable]");
 @source inline("absolute");
@@ -226,6 +227,7 @@
 @source inline("basis-full");
 @source inline("before:content-[attr(data-room)]");
 @source inline("bg-(--color-bg)");
+@source inline("bg-[Canvas]");
 @source inline("bg-[light-dark(var(--sidebar),color-mix(in_oklab,var(--sidebar),var(--popover)))]");
 @source inline("bg-accent");
 @source inline("bg-background");
@@ -298,6 +300,7 @@
 @source inline("data-[active=true]:opacity-100");
 @source inline("data-[active=true]:scale-100");
 @source inline("data-[active=true]:translate-y-0");
+@source inline("data-[active=true]:z-10");
 @source inline("data-[align-trigger=true]:[--motion-from-scale:1]");
 @source inline("data-[align=end]:flex-row-reverse");
 @source inline("data-[chips=true]:min-w-(--anchor-width)");
@@ -390,6 +393,7 @@
 @source inline("data-popup-open:bg-muted/50");
 @source inline("data-popup-open:text-accent-foreground");
 @source inline("data-pressed:bg-transparent");
+@source inline("data-readonly:pointer-events-none");
 @source inline("data-starting-style:opacity-0");
 @source inline("data-vertical:flex-col");
 @source inline("data-vertical:h-auto");
@@ -403,6 +407,7 @@
 @source inline("data-vertical:w-px");
 @source inline("data-wrap:whitespace-pre-wrap");
 @source inline("data-wrap:wrap-anywhere");
+@source inline("disabled:cursor-default");
 @source inline("disabled:cursor-not-allowed");
 @source inline("disabled:opacity-0");
 @source inline("disabled:opacity-100");
@@ -575,6 +580,7 @@
 @source inline("has-[>a,>button]:hover:bg-muted/50");
 @source inline("has-[>button:last-child]:pe-0.5");
 @source inline("has-[[aria-haspopup=menu][aria-expanded=true]]:bg-muted/50");
+@source inline("has-[select:disabled]:opacity-50");
 @source inline("has-aria-expanded:bg-muted/50");
 @source inline("has-data-[slot=card-action]:not-data-stacked:grid-cols-[minmax(0,1fr)_auto]");
 @source inline("has-data-[slot=card-description]:grid-rows-[auto_auto]");
@@ -903,6 +909,7 @@
 @source inline("stroke-ring");
 @source inline("tabular-nums");
 @source inline("text-13");
+@source inline("text-[CanvasText]");
 @source inline("text-accent-foreground");
 @source inline("text-background");
 @source inline("text-balance");
@@ -968,6 +975,7 @@
 @source inline("w-64");
 @source inline("w-8");
 @source inline("w-80");
+@source inline("w-[calc(100%+--spacing(3))]");
 @source inline("w-[calc(100%-var(--sidebar-row-end))]");
 @source inline("w-auto");
 @source inline("w-fit");

@@ -12,12 +12,17 @@ import { ColorSwatch, ColorSwatches } from "../src/components/color-picker"
 import { Combobox, ComboboxInput } from "../src/components/combobox"
 import { DatePicker } from "../src/components/date-picker"
 import { Dock, DockTab, DockTabList } from "../src/components/dock"
+import { EditableText } from "../src/components/editable-text"
+import { HotkeyInput } from "../src/components/hotkey-input"
 import { Input } from "../src/components/input"
+import { InputOTP, InputOTPGroup, InputOTPSlot } from "../src/components/input-otp"
 import { ModelSelector, ModelSelectorContent, ModelSelectorItem } from "../src/components/model-selector"
+import { NativeSelect, NativeSelectOption } from "../src/components/native-select"
 import { NumberInput } from "../src/components/number-input"
 import { PasswordInput } from "../src/components/password-input"
 import { PictureChoice, PictureChoiceLabel, PictureChoiceMedia, PictureChoices } from "../src/components/picture-choice"
 import { RadioGroup, RadioGroupItem } from "../src/components/radio-group"
+import { Rating } from "../src/components/rating"
 import { SearchInput } from "../src/components/search-input"
 import { Segmented, SegmentedItem } from "../src/components/segmented"
 import { Select, SelectTrigger, SelectValue } from "../src/components/select"
@@ -100,7 +105,31 @@ const PARTS: Record<string, Part> = {
   PasswordInput: { ...text, draw: (v, set) => <PasswordInput value={v} onChange={event(set)} /> },
   Textarea: { ...text, draw: (v, set) => <Textarea value={v} onChange={event(set)} /> },
   SearchInput: { ...text, draw: (v, set) => <SearchInput value={v} onValueChange={set} /> },
+  NativeSelect: {
+    ...picks,
+    read: (el) => one(el, "select").value,
+    use: type("z"),
+    draw: (v, set) => (
+      <NativeSelect value={v} onChange={event(set)}>
+        <NativeSelectOption value="">None</NativeSelectOption>
+        {items.map((x) => <NativeSelectOption key={x} value={x}>{x}</NativeSelectOption>)}
+      </NativeSelect>
+    ),
+  },
   NumberInput: { a: [68.5, "68.5"], b: [1280, "1,280"], none: "", mine: "10", read: box, use: type("10"), draw: (v, set) => <NumberInput value={v} onValueChange={set} /> },
+  EditableText: {
+    a: ["one", "one"], b: ["two", "two"], none: "",
+    read: (el) => el.querySelector("[data-slot=editable-text]")?.textContent?.match(/one|two/)?.[0] ?? "",
+    draw: (v, set) => <EditableText aria-label="Name" allowEmpty placeholder="Name" value={v} onValueChange={set} />,
+  },
+  InputOTP: {
+    a: ["12", "12"], b: ["34", "34"], none: "", mine: "56", read: box, use: type("56"),
+    draw: (v, set) => <InputOTP maxLength={2} value={v} onChange={set}><InputOTPGroup><InputOTPSlot index={0} /><InputOTPSlot index={1} /></InputOTPGroup></InputOTP>,
+  },
+  HotkeyInput: {
+    a: ["Control+K", "K"], b: ["Control+J", "J"], none: "", read: (el) => el.textContent?.match(/[KJ]$|[KJ](?=\W|$)/)?.[0] ?? "",
+    draw: (v, set) => <HotkeyInput aria-label="Key" value={v} onValueChange={set} />,
+  },
   Select: {
     a: ["x", "x"], b: ["y", "y"], none: "", read: (el) => one<HTMLElement>(el, "[data-slot=select-value]").textContent,
     draw: (v, set) => <Select value={v} onValueChange={set}><SelectTrigger><SelectValue /></SelectTrigger></Select>,
@@ -126,6 +155,7 @@ const PARTS: Record<string, Part> = {
   Switch: { ...onOff("[role=switch][data-checked]"), draw: (v, set) => <Switch checked={v} onCheckedChange={set} aria-label="On" /> },
   Checkbox: { ...onOff("[role=checkbox][data-checked]"), draw: (v, set) => <Checkbox checked={v} onCheckedChange={set} aria-label="On" /> },
   Slider: { a: [30, "30"], b: [70, "70"], none: "0", mine: "55", read: (el) => one(el, "input[type=range]").value, use: type("55"), draw: (v, set) => <Slider aria-label="Room" value={v} onValueChange={set} /> },
+  Rating: { a: [2, "2"], b: [4, "4"], none: "0", mine: "3", read: (el) => String([...el.querySelectorAll("[role=radio]")].findIndex((x) => x.getAttribute("aria-checked") === "true") + 1), use: (el) => el.querySelectorAll<HTMLElement>("[role=radio]")[2]!.click(), draw: (v, set) => <Rating value={v} onValueChange={set} /> },
   ColorSwatches: { ...picks, draw: (v, set) => <ColorSwatches aria-label="Colour" value={v} onValueChange={set}>{items.map((x) => <ColorSwatch key={x} value={x} aria-label={x} />)}</ColorSwatches> },
   DatePicker: {
     a: ["2026-03-01", "March 1"], b: ["2026-07-09", "July 9"], none: undefined, read: (el) => el.textContent?.match(/(March|July|Mar|Jul) \d+/)?.[0].replace(/^(Mar|Jul) /, (m) => (m[0] === "M" ? "March " : "July ")),
@@ -202,7 +232,7 @@ it("a default stands until a value is given, also beside `value={undefined}`", a
   expect(box(el)).toBe("68.5")
 })
 
-it.each(["TimeWheels"])("%s takes null for none, as the guide says", async (name) => {
+it.each(["InputOTP", "TimeWheels"])("%s takes null for none, as the guide says", async (name) => {
   const part = PARTS[name]!
   const { el, give } = mount(part, true)
   for (const [value, shown] of [[null, part.none], part.a, [null, part.none]] as const) {
