@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { guardLeave, useGuardedClose } from "@prismshadow/penguin-kit";
 import { PagedDialog } from "@prismshadow/penguin-library-setting/web/settings-kit";
 import { S, useProject } from "@prismshadow/penguin-web/internal";
@@ -9,70 +8,45 @@ import { ChatDefaultsSection } from "./chat-defaults-section";
 import { MultimodalModelsSection } from "./multimodal-models-section";
 import { SecurityPolicySection } from "./security-policy-section";
 
-/**
- * The dialog's pages, each with the rail drawing it shows: a page key the Settings kit draws in
- * Kubai's colour style (two people for the members, sliders for the defaults, the shield with a
- * check for the policy that guards the Project). Also the set of tabs a `?projectSettings=` link
- * may name.
- */
-export const SETTINGS_TABS = {
-  general: "general",
-  members: "members",
-  defaults: "defaults",
-  security: "security",
-  multimodal: "multimodal",
-} as const;
-
-export type SettingsTab = keyof typeof SETTINGS_TABS;
+/** The pages in the rail's order, each key also the drawing beside its name and the `?projectSettings=` value. */
+const TABS = ["general", "members", "defaults", "multimodal", "security"] as const;
+export type SettingsTab = (typeof TABS)[number];
 
 /** Whether a search parameter names one of the dialog's tabs. */
 export function isSettingsTab(value: string): value is SettingsTab {
-  return Object.hasOwn(SETTINGS_TABS, value);
+  return (TABS as readonly string[]).includes(value);
 }
 
-interface ProjectSettingsProps {
-  onClose: () => void;
-  initialTab?: SettingsTab;
-  onSelectTab?: (tab: SettingsTab) => void;
+/** `info` is what the "?" beside the page's heading says. */
+function tabWords(tab: SettingsTab): { label: string; info?: string } {
+  switch (tab) {
+    case "general":
+      return { label: S.project.settingsTabGeneral };
+    case "members":
+      return { label: S.project.settingsTabMembers };
+    case "defaults":
+      return { label: S.project.settingsTabDefaults, info: S.project.chatDefaultsHint };
+    case "multimodal":
+      return { label: S.voice.models, info: S.voice.modelHelp };
+    case "security":
+      return { label: S.project.settingsTabSecurity, info: S.project.commandPolicyInfo };
+  }
 }
 
 export function ProjectSettingsDialog({
-  open,
-  ...props
-}: ProjectSettingsProps & { open: boolean }) {
-  return open ? <ProjectSettingsBody {...props} /> : null;
-}
-
-export function ProjectSettingsBody({
-  onClose,
-  initialTab = "general",
+  tab,
   onSelectTab,
-}: ProjectSettingsProps) {
+  onClose,
+}: {
+  tab: SettingsTab;
+  onSelectTab: (tab: SettingsTab) => void;
+  onClose: () => void;
+}) {
   const { currentProject } = useProject();
-  const [localTab, setLocalTab] = useState<SettingsTab>(initialTab);
-  const tab = onSelectTab ? initialTab : localTab;
   const requestClose = useGuardedClose(onClose, PROJECT_SETTINGS_SCOPE);
-
-  const projectId = currentProject?.projectId;
-  const isOwner = currentProject?.role === "owner";
-  if (!currentProject || !projectId) return null;
-
-  // `info` is the page's semantic explanation, disclosed by a "?" beside the pane heading —
-  // the only title these pages have, since each section renders its rows without repeating it.
-  const tabs: { key: SettingsTab; label: string; info?: string }[] = [
-    { key: "general", label: S.project.settingsTabGeneral },
-    { key: "members", label: S.project.settingsTabMembers },
-    { key: "defaults", label: S.project.settingsTabDefaults, info: S.project.chatDefaultsHint },
-    { key: "multimodal", label: S.voice.models, info: S.voice.modelHelp },
-    {
-      key: "security",
-      label: S.project.settingsTabSecurity,
-      info: S.project.commandPolicyInfo,
-    },
-  ];
-  const active = tabs.find((t) => t.key === tab) ?? tabs[0]!;
-
-  // The Settings dialog's shell: the rail stays put beside the pane, and only the pane scrolls.
+  if (!currentProject) return null;
+  const { projectId } = currentProject;
+  const isOwner = currentProject.role === "owner";
   return (
     <PagedDialog
       open
@@ -80,33 +54,20 @@ export function ProjectSettingsBody({
       title={S.project.settingsTitle}
       aboutLabel={S.settings.aboutPage}
       groups={[
-        {
-          key: "project",
-          items: tabs.map((t) => ({
-            key: t.key,
-            label: t.label,
-            icon: SETTINGS_TABS[t.key],
-            ...(t.info !== undefined ? { info: t.info } : {}),
-          })),
-        },
+        { key: "project", items: TABS.map((key) => ({ key, icon: key, ...tabWords(key) })) },
       ]}
-      active={active.key}
+      active={tab}
       onSelect={(key) => {
-        if (key !== active.key)
-          void guardLeave(() => (onSelectTab ?? setLocalTab)(key), PROJECT_SETTINGS_SCOPE);
+        if (key !== tab) void guardLeave(() => onSelectTab(key), PROJECT_SETTINGS_SCOPE);
       }}
     >
-      {active.key === "general" && (
+      {tab === "general" && (
         <GeneralSection projectId={projectId} isOwner={isOwner} onClose={onClose} />
       )}
-      {active.key === "members" && <MembersSection projectId={projectId} isOwner={isOwner} />}
-      {active.key === "defaults" && <ChatDefaultsSection projectId={projectId} isOwner={isOwner} />}
-      {active.key === "multimodal" && (
-        <MultimodalModelsSection projectId={projectId} owner={isOwner} />
-      )}
-      {active.key === "security" && (
-        <SecurityPolicySection projectId={projectId} isOwner={isOwner} />
-      )}
+      {tab === "members" && <MembersSection projectId={projectId} isOwner={isOwner} />}
+      {tab === "defaults" && <ChatDefaultsSection projectId={projectId} isOwner={isOwner} />}
+      {tab === "multimodal" && <MultimodalModelsSection projectId={projectId} owner={isOwner} />}
+      {tab === "security" && <SecurityPolicySection projectId={projectId} isOwner={isOwner} />}
     </PagedDialog>
   );
 }

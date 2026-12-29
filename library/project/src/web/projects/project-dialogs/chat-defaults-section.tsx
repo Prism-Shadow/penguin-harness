@@ -1,13 +1,11 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import type {
   ApprovalMode,
   ChatDefaultsDto,
   ModelRefDto,
-  ModelsResponse,
+  ModelInfo,
 } from "@prismshadow/penguin-server/api";
 import {
-  Alert,
-  AlertDescription,
   Button,
   DescriptionList,
   DescriptionListDetails,
@@ -18,7 +16,6 @@ import {
   FieldGroup,
   FieldLabel,
   FieldSet,
-  Skeleton,
   Spinner,
   useFormDraft,
   useSaving,
@@ -36,17 +33,15 @@ import {
   agentDisplayName,
   useProject,
   useAuth,
-  failureNode,
   ModelCatalogSelect,
   ModelName,
   modelLabel,
   appliedLevel,
   modelDefaultLevel,
   offersThinkingChoice,
-  pickerLevelLabel,
   pickerLevels,
   sameModelRef,
-  thinkingOnOffNames,
+  thinkingLevelName,
 } from "@prismshadow/penguin-web/internal";
 import {
   clearDraftChatDefaults,
@@ -55,13 +50,21 @@ import {
   type ChatDefaultsChangedDetail,
   WorkspaceSelect,
 } from "@prismshadow/penguin-web/internal-hub";
-import { PROJECT_SETTINGS_SCOPE } from "./shared";
-export const APPROVAL_MODES: readonly ApprovalMode[] = [
+import { PageLoading, PROJECT_SETTINGS_SCOPE, usePageRead } from "./shared";
+
+const APPROVAL_MODES: readonly ApprovalMode[] = [
   "always-ask",
   "read-only",
   "allow-all",
   "deny-all",
 ];
+
+/** The level a model shows: the stored one as it applies there, else the model's own default. */
+function shownLevel(model: ModelInfo | undefined, stored: string): string {
+  if (stored) return appliedLevel(model, stored);
+  const levels = pickerLevels(model);
+  return offersThinkingChoice(levels) ? modelDefaultLevel(model, levels) : "";
+}
 
 export function ChatDefaultsSection({
   projectId,
@@ -72,14 +75,19 @@ export function ChatDefaultsSection({
 }) {
   const { user } = useAuth();
   const { agents } = useProject();
-  /** Saved block (null while loading); the draft uses "" for "not set". */
-  const [saved, setSaved] = useState<ChatDefaultsDto | null>(null);
-  const [models, setModels] = useState<ModelsResponse | null>(null);
-  const [loadError, setLoadError] = useState<ReactNode>(null);
+  // This server's Project config: the copy every machine the Project uses is synced from.
+  const defaults = usePageRead(
+    () => api.getChatDefaults(projectId, null),
+    "a Project's chat defaults could not be loaded",
+  );
+  const catalog = usePageRead(
+    () => api.getModels(projectId, null),
+    "a Project's models could not be listed",
+  );
+  const saved = defaults.value;
+  const models = catalog.value;
   const [busy, setBusy] = useState(false);
   useSaving(busy, PROJECT_SETTINGS_SCOPE);
-  // The selects are fields of this form (they save with it), and the default-model pick is a
-  // paired reference seeded from the models response's defaultModel.
   const form = useFormDraft(chatDefaultsDraft(saved, models?.defaultModel ?? null), {
     scope: PROJECT_SETTINGS_SCOPE,
     normalize: (d) => ({
@@ -92,46 +100,13 @@ export function ChatDefaultsSection({
   const { agentId, workspace, approval, thinking, modelRef } = form.draft;
   const ids = useId();
 
-  useEffect(() => {
-    let cancelled = false;
-    // This server's Project config: the copy every machine the Project uses is synced from.
-    api
-      .getChatDefaults(projectId, null)
-      .then((res) => {
-        if (!cancelled) setSaved(res);
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) {
-          setLoadError(failureNode(e, { what: "a Project's chat defaults could not be loaded" }));
-        }
-      });
-    api
-      .getModels(projectId, null)
-      .then((res) => {
-        if (!cancelled) setModels(res);
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) {
-          setLoadError(failureNode(e, { what: "a Project's models could not be listed" }));
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [projectId]);
-
   const stored = form.baseline;
-  // The thinking default is listed by the default model the form names: that model's levels.
-  const draftModelInfo = models?.models.find((m) => sameModelRef(m, modelRef));
-  const thinkingLevels = pickerLevels(draftModelInfo);
-  // What the field shows, and what Save stores: there is no "not set". A stored level as it
-  // applies on the model the form names (so changing the model converts it), else the model's
-  // own default. Shown is not stored — only Save writes, which is why a level shown but not yet
-  // stored leaves Save enabled. A model with nothing to choose keeps whatever is stored.
+  const draftModel = models?.models.find((m) => sameModelRef(m, modelRef));
+  const thinkingLevels = pickerLevels(draftModel);
+  // The field shows what applies on the model picked here, and Save stores that: a level shown but
+  // not stored yet leaves Save open. A model with nothing to choose keeps what is stored.
   const shownThinking = offersThinkingChoice(thinkingLevels)
-    ? thinking
-      ? appliedLevel(draftModelInfo, thinking)
-      : modelDefaultLevel(draftModelInfo, thinkingLevels)
+    ? shownLevel(draftModel, thinking)
     : thinking;
   // An approval mode the file misspells shows as what stands in for it, and is shown, not stored:
   // Save is open to write the one meant, "Always ask" included.
@@ -148,23 +123,14 @@ export function ChatDefaultsSection({
     models !== null && modelRef !== null && !sameModelRef(stored.modelRef, modelRef);
 
   /**
-   * One Save persists both writes: the `[default_chat]` block (whole-block PUT — a field
-   * left "not set" is simply omitted, which clears it) and, when changed, the default
-   * model via the narrow route. Failures toast and keep the edits for retry.
-   *
-   * Each landed write also resets the saving user's new-conversation draft so new chats
-   * pick the change up instead of being shadowed by the values a previous /chat/new visit
-   * pinned into the cache: the corresponding cache fields are stripped (typed text and
-   * staged skills always survive), and one same-tab event carries the fresh values to any
-   * MOUNTED draft view — its component state still holds the old selections and its
-   * debounced persist would silently write them right back over the stripped cache.
+   * One Save, two writes: the whole block (a field left "not set" is left out, which clears it), then
+   * the default model. After each that lands, the person's own new-chat draft forgets what it had
+   * pinned, and an open one is told: it would write its old choice back.
    */
   const save = async () => {
     if (busy || (!blockDirty && !modelDirty)) return;
     setBusy(true);
-    // Collected per landed write, dispatched in `finally`: when the block PUT lands but the
-    // model PUT throws, the block change still happened server-side and live views must
-    // still reseed from it.
+    // Told in `finally`: when the second write fails, the first has still happened.
     let changed = null as ChatDefaultsChangedDetail | null;
     let landed = stored;
     try {
@@ -179,12 +145,9 @@ export function ChatDefaultsSection({
               : {}),
           };
           const block = await api.putChatDefaults(projectId, body);
-          setSaved(block);
+          defaults.setValue(block);
           landed = chatDefaultsDraft(block, landed.modelRef);
-          // Release the draft-cached Agent / Workspace / approval pins so the next
-          // /chat/new seeds from the just-saved block. The model pin is deliberately NOT
-          // touched here: it is the switch-becomes-default carry-over, released only below
-          // when the default model itself changed.
+          // Not the draft's model: that one goes only with a new default model, below.
           if (user) clearDraftChatDefaults(user.userId, projectId);
           changed = { projectId, defaults: block };
         }
@@ -193,20 +156,14 @@ export function ChatDefaultsSection({
             provider: modelRef.provider,
             modelId: modelRef.modelId,
           });
-          setModels((m) => (m ? { ...m, defaultModel: res.defaultModel } : m));
+          catalog.setValue((m) => m && { ...m, defaultModel: res.defaultModel });
           landed = { ...landed, modelRef: res.defaultModel ?? null };
-          // Same follow-through as the models page: drop the draft-cached model pin so open
-          // drafts pick up the new default.
           if (user) clearDraftModelRef(user.userId, projectId);
           changed = { ...(changed ?? { projectId }), defaultModel: res.defaultModel };
         }
         return landed;
       });
-      // Both writes landed (the try didn't throw): what the server stored is the form now, and
-      // a toast says so — the dialog stays open, so without one a successful save is silent.
-      // `changed` is non-null whenever anything was actually written (the early-return above
-      // guards the no-op case). A write that failed leaves the draft as typed.
-      if (changed) toast.success(S.common.saved);
+      toast.success(S.common.saved);
     } catch (e) {
       toastApiError(e);
     } finally {
@@ -214,26 +171,6 @@ export function ChatDefaultsSection({
       setBusy(false);
     }
   };
-
-  /** Read-only display values (member view). */
-  const agentText = saved?.agentId
-    ? (() => {
-        const a = agents.find((x) => x.agentId === saved.agentId);
-        return a ? agentDisplayName(a) : saved.agentId;
-      })()
-    : S.project.chatDefaultsNotSet;
-  const defaultModelInfo = models?.models.find((m) => sameModelRef(m, models.defaultModel));
-  // The member view reads like the owner's field: the stored level as it applies, else the
-  // default model's own default; "not set" only for a model without levels and nothing stored.
-  const memberLevels = pickerLevels(defaultModelInfo);
-  const memberThinking = saved?.thinkingLevel
-    ? appliedLevel(defaultModelInfo, saved.thinkingLevel)
-    : offersThinkingChoice(memberLevels)
-      ? modelDefaultLevel(defaultModelInfo, memberLevels)
-      : "";
-  const onOff = thinkingOnOffNames();
-  const levelName = (levels: readonly string[], level: string): string =>
-    pickerLevelLabel(S.chat.thinkingLevelNames, onOff, levels, level) ?? level;
 
   const agentOptions = [
     { value: "", label: S.project.chatDefaultsNotSet },
@@ -245,68 +182,54 @@ export function ChatDefaultsSection({
     { value: "", label: S.project.chatDefaultsApprovalNotSet },
     ...APPROVAL_MODES.map((m) => ({ value: m, label: S.chat.approvalModeNames[m] ?? m })),
   ];
-  // Plain tier names, not the composer dropdown's annotated variant: a select shows the picked
-  // option's own text on its closed trigger, so annotating the rows here would also put
-  // "(xhigh)" on what is, once closed, a trigger. The levels are the ones the model the form
-  // names tells apart, and there is no "not set": the field shows that model's default.
   const thinkingOptions = thinkingLevels.map((l) => ({
     value: l,
-    label: levelName(thinkingLevels, l),
+    label: thinkingLevelName(draftModel, l),
   }));
 
-  if (loadError) {
+  if (saved === null || models === null || defaults.error || catalog.error) {
     return (
-      <Alert variant="destructive">
-        <AlertDescription>{loadError}</AlertDescription>
-      </Alert>
-    );
-  }
-  if (saved === null || models === null) {
-    return (
-      <div className="flex flex-col gap-4" aria-busy="true" aria-label={S.common.loading}>
-        <Skeleton className="h-5 w-40" />
-        <Skeleton className="h-14 w-full" />
-        <Skeleton className="h-14 w-full" />
-        <Skeleton className="h-14 w-2/3" />
-      </div>
+      <PageLoading
+        error={defaults.error || catalog.error}
+        className="gap-4"
+        rows={["h-5 w-40", "h-14 w-full", "h-14 w-full", "h-14 w-2/3"]}
+      />
     );
   }
 
   if (!isOwner) {
-    // Member view: the effective defaults, read-only.
+    const agent = agents.find((a) => a.agentId === saved.agentId);
+    const model = models.models.find((m) => sameModelRef(m, models.defaultModel));
+    const level = shownLevel(model, saved.thinkingLevel ?? "");
+    const facts: [string, ReactNode][] = [
+      [
+        S.project.chatDefaultsAgent,
+        agent ? agentDisplayName(agent) : saved.agentId || S.project.chatDefaultsNotSet,
+      ],
+      [S.chat.workspace, saved.workspace ?? S.chat.workspaceAuto],
+      [
+        S.chat.approvalMode,
+        saved.approvalMode
+          ? (S.chat.approvalModeNames[saved.approvalMode] ?? saved.approvalMode)
+          : S.project.chatDefaultsApprovalNotSet,
+      ],
+      [
+        S.chat.thinkingLevel,
+        level ? thinkingLevelName(model, level) : S.project.chatDefaultsThinkingNotSet,
+      ],
+      [
+        S.chat.model,
+        model ? (
+          <ModelName provider={model.provider} modelId={model.modelId} name={modelLabel(model)} />
+        ) : (
+          S.project.chatDefaultsNotSet
+        ),
+      ],
+    ];
     return (
       <FieldSet>
         <DescriptionList>
-          {(
-            [
-              [S.project.chatDefaultsAgent, agentText],
-              [S.chat.workspace, saved.workspace ?? S.chat.workspaceAuto],
-              [
-                S.chat.approvalMode,
-                saved.approvalMode
-                  ? (S.chat.approvalModeNames[saved.approvalMode] ?? saved.approvalMode)
-                  : S.project.chatDefaultsApprovalNotSet,
-              ],
-              [
-                S.chat.thinkingLevel,
-                memberThinking
-                  ? levelName(pickerLevels(defaultModelInfo), memberThinking)
-                  : S.project.chatDefaultsThinkingNotSet,
-              ],
-              [
-                S.chat.model,
-                defaultModelInfo ? (
-                  <ModelName
-                    provider={defaultModelInfo.provider}
-                    modelId={defaultModelInfo.modelId}
-                    name={modelLabel(defaultModelInfo)}
-                  />
-                ) : (
-                  S.project.chatDefaultsNotSet
-                ),
-              ],
-            ] as const
-          ).map(([label, value]) => (
+          {facts.map(([label, value]) => (
             <DescriptionListItem key={label}>
               <DescriptionListTerm>{label}</DescriptionListTerm>
               <DescriptionListDetails>{value}</DescriptionListDetails>
@@ -340,9 +263,7 @@ export function ChatDefaultsSection({
     >
       <FieldSet>
         <FieldGroup>
-          {/* Workspace and model are the chat draft's own pickers, so the defaults are set with
-              the very controls a new chat shows. Agent and Model are a half/half pair like
-              Approval and Thinking, so the column has two right edges, each shared by a pair. */}
+          {/* Workspace and model are set with the very pickers a new chat shows. */}
           <div className="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
             <Field>
               <FieldLabel htmlFor={`${ids}-agent`}>{S.project.chatDefaultsAgent}</FieldLabel>
@@ -358,8 +279,6 @@ export function ChatDefaultsSection({
             <Field>
               <FieldLabel info={S.project.chatDefaultsModelHint}>{S.chat.model}</FieldLabel>
               {models.models.length > 0 ? (
-                // The composer's model picker (provider logo + name, opening the model-picker
-                // dialog); the default row carries the S.models.default marker.
                 <div className="w-full min-w-0">
                   <ModelCatalogSelect
                     models={models.models}
@@ -377,9 +296,6 @@ export function ChatDefaultsSection({
           </div>
           <Field>
             <FieldLabel>{S.chat.workspace}</FieldLabel>
-            {/* The draft page's folder finder: browse server directories, go to a typed path, or
-                start in a temporary workspace. That one would belong to the default Agent when
-                one is set, so the finder can show where. */}
             <WorkspaceSelect
               projectId={projectId}
               workspace={workspace}
@@ -398,9 +314,9 @@ export function ChatDefaultsSection({
                 value={approval}
                 options={approvalOptions}
                 onChange={(next) => form.patch({ approval: next })}
-                {...(unreadApproval !== undefined
-                  ? { "aria-describedby": `${ids}-approval-unread` }
-                  : {})}
+                {...(unreadApproval !== undefined && {
+                  "aria-describedby": `${ids}-approval-unread`,
+                })}
               />
               {unreadApproval !== undefined && (
                 <FieldDescription id={`${ids}-approval-unread`}>
@@ -431,7 +347,8 @@ export function ChatDefaultsSection({
   );
 }
 
-export interface ChatDefaultsDraft {
+/** "" is "not set". */
+interface ChatDefaultsDraft {
   agentId: string;
   workspace: string;
   approval: string;
@@ -439,7 +356,7 @@ export interface ChatDefaultsDraft {
   modelRef: ModelRefDto | null;
 }
 
-export function chatDefaultsDraft(
+function chatDefaultsDraft(
   saved: ChatDefaultsDto | null,
   modelRef: ModelRefDto | null,
 ): ChatDefaultsDraft {
