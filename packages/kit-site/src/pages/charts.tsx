@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Link, NavLink, useParams } from "react-router"
+import { Link, useParams } from "react-router"
 import {
   ActivityIcon,
   AreaChartIcon,
@@ -32,11 +32,12 @@ import { NotFound } from "../site/not-found"
 import { PageHero } from "../site/page-hero"
 import { chartTypes } from "../site/chart-types"
 import { CodeView } from "../site/code"
+import { SectionChoice } from "../site/section-choice"
 import { usePrefs, type Lang } from "../site/prefs"
 
 /**
- * The chart gallery, copied from ui.shadcn.com/charts: a hero, one tab per chart type
- * (`/charts/<type>`), the type's interactive chart across the page, then a grid of variants. Each
+ * The chart gallery: a page per chart type (`/charts/<type>`), the type's interactive chart across the
+ * page, then a grid of variants. Each
  * variant is one self-contained file under src/charts (`<type>-<variant>.tsx`) exporting the chart
  * as its default, a `title` and a `description`; the grid reads them by globbing, so a new file
  * appears with no registration. Like the component demos, a chart speaks the site language: the
@@ -119,7 +120,6 @@ const STRINGS = {
   en: {
     title: "Charts for agent dashboards",
     lead: "Built on Recharts, in the kit’s chart colors.",
-    browse: "Browse charts",
     docs: "Documentation",
     types: "Chart types",
     copy: "Copy code",
@@ -129,7 +129,6 @@ const STRINGS = {
   zh: {
     title: "为 Agent 仪表盘准备的图表",
     lead: "基于 Recharts，使用组件库的图表配色。",
-    browse: "浏览图表",
     docs: "文档",
     types: "图表类型",
     copy: "复制代码",
@@ -155,34 +154,13 @@ export function ChartsPage() {
         title={t.title}
         lead={t.lead}
         actions={
-          <>
-          <Button size="lg"
-            onClick={() => document.getElementById("charts")?.scrollIntoView({ behavior: "smooth", block: "start" })}
-          >
-            {t.browse}
-          </Button>
           <Link to="/docs/components/chart" className={buttonVariants({ variant: "secondary", size: "lg" })}>
             {t.docs}
           </Link>
-          </>
         }
       />
       <section id="charts" className="mx-auto w-full max-w-[1400px] scroll-mt-6 px-(--site-page-px) pb-20">
-        <nav aria-label={t.types} className="scroll-fade-x -mx-1 mb-6 flex gap-1 overflow-x-auto px-1 pb-1">
-          {TYPES.map((x) => (
-            <NavLink
-              key={x.id}
-              to={`/charts/${x.id}`}
-              className={cn(
-                "shrink-0 rounded-md px-2.5 py-1.5 text-base font-medium whitespace-nowrap transition-colors",
-                x.id === type.id ? "text-foreground" : "text-muted-foreground hover:text-foreground"
-              )}
-              aria-current={x.id === type.id ? "page" : undefined}
-            >
-              {x.label[lang]}
-            </NavLink>
-          ))}
-        </nav>
+        <SectionChoice section="charts" label={t.types} />
         <div className="flex flex-col gap-10">
           {hero ? <ChartCell chart={hero} type={type} /> : null}
           <div className="grid gap-x-6 gap-y-10 md:grid-cols-2 xl:grid-cols-3">

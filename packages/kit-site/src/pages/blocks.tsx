@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Link, NavLink, useLocation, useParams } from "react-router"
+import { useLocation, useParams } from "react-router"
 import { CheckIcon, CopyIcon, FullscreenIcon, MonitorIcon, RotateCwIcon, SmartphoneIcon, TabletIcon } from "lucide-react"
 import {
   Button,
@@ -18,17 +18,16 @@ import {
 } from "@prismshadow/penguin-kit"
 
 import { CodeView } from "../site/code"
-import { blockCategories, blocks, categoryTitles, loadBlock, loadBlockSource, type BlockMeta } from "../site/blocks"
+import { blocks, loadBlock, loadBlockSource, type BlockMeta } from "../site/blocks"
 import { NotFound } from "../site/not-found"
 import { PageHero } from "../site/page-hero"
+import { SectionChoice } from "../site/section-choice"
 import { frameQuery, htmlLang, usePrefs } from "../site/prefs"
 
 const copy = {
   en: {
     title: "Building blocks for agent tools",
     lead: "Copy a whole screen into your app.",
-    browse: "Browse blocks",
-    components: "View components",
     preview: "Preview",
     code: "Code",
     viewport: "Preview width",
@@ -52,8 +51,6 @@ const copy = {
       </>
     ),
     lead: "把整个界面复制到你的应用里。",
-    browse: "浏览区块",
-    components: "查看组件",
     preview: "预览",
     code: "代码",
     viewport: "预览宽度",
@@ -72,7 +69,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, "")
 const widths = { desktop: "100%", tablet: "768px", mobile: "390px" } as const
 type Viewport = keyof typeof widths
 
-/** ui.shadcn.com's /blocks: a hero, category tabs, then one viewer per block. */
+/** The blocks of one category, one viewer each. */
 export function BlocksPage() {
   const { category = "featured" } = useParams()
   const { lang } = usePrefs()
@@ -87,40 +84,9 @@ export function BlocksPage() {
   if (!known) return <NotFound />
   return (
     <div className="flex flex-1 flex-col" data-page="blocks">
-      <PageHero
-        title={t.title}
-        lead={t.lead}
-        actions={
-          <>
-            <a href="#blocks" className={buttonVariants({ size: "lg" })}>
-              {t.browse}
-            </a>
-            <Link to="/docs/components" className={buttonVariants({ variant: "secondary", size: "lg" })}>
-              {t.components}
-            </Link>
-          </>
-        }
-      />
+      <PageHero title={t.title} lead={t.lead} />
       <div id="blocks" className="mx-auto w-full max-w-[1400px] scroll-mt-6 px-(--site-page-px) pb-20">
-        <nav aria-label={t.categories} className="scroll-fade-x -mx-1 mb-8 flex gap-1 overflow-x-auto px-1 pb-1">
-          {blockCategories
-            .filter((c) => c === "featured" || blocks.some((b) => b.meta.category === c))
-            .map((c) => (
-              <NavLink
-                key={c}
-                to={c === "featured" ? "/blocks" : `/blocks/${c}`}
-                end
-                className={({ isActive }) =>
-                  cn(
-                    "kit-nav-link shrink-0 rounded-md px-3 py-1.5 text-base transition-colors",
-                    isActive ? "text-foreground font-medium" : "text-muted-foreground hover:text-foreground"
-                  )
-                }
-              >
-                {categoryTitles[c][lang]}
-              </NavLink>
-            ))}
-        </nav>
+        <SectionChoice section="blocks" label={t.categories} />
         <div className="flex flex-col gap-16">
           {shown.map((b) => (
             <BlockViewer key={b.name} name={b.name} meta={b.meta} />
@@ -182,7 +148,7 @@ export function BlockViewer({ name, meta }: { name: string; meta: BlockMeta }) {
         <p className="min-w-0 flex-1 text-sm font-medium text-pretty">{meta.description[lang]}</p>
         {/* One 32px row: the default-size tabs, a joined outline group for the
             width, a joined outline pair for open / reload and a default-size file button. */}
-        <div className="flex items-center gap-2 max-md:hidden">
+        <div className="flex flex-wrap items-center gap-2 max-md:hidden">
           <ToggleGroup
             variant="outline"
             spacing={0}

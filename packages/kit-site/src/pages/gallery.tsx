@@ -39,7 +39,6 @@ const copy = {
   en: {
     title: "The PenguinHarness app, rebuilt on the kit",
     lead: "Every surface of the app, live against a demo API, beside the original.",
-    browse: "Browse surfaces",
     openApp: "Open the app",
     live: "Live",
     compare: "Compare",
@@ -75,7 +74,6 @@ const copy = {
         旁边是原版。
       </span>
     ),
-    browse: "浏览界面",
     openApp: "打开应用",
     live: "实时",
     compare: "对比",
@@ -156,20 +154,10 @@ export function GalleryIndex() {
         title={t.title}
         lead={t.lead}
         actions={
-          <>
-            <a href="#surfaces" className={buttonVariants({ size: "lg" })}>
-              {t.browse}
-            </a>
-            <a
-              href={appSrc(surfaceSequence[0], mode, lang)}
-              target="_blank"
-              rel="noreferrer"
-              className={buttonVariants({ variant: "secondary", size: "lg" })}
-            >
-              {t.openApp}
-              <ExternalLinkIcon data-icon="inline-end" />
-            </a>
-          </>
+          <a href={appSrc(surfaceSequence[0], mode, lang)} target="_blank" rel="noreferrer" className={buttonVariants({ variant: "secondary", size: "lg" })}>
+            {t.openApp}
+            <ExternalLinkIcon data-icon="inline-end" />
+          </a>
         }
       />
       <div id="surfaces" className="mx-auto flex w-full max-w-[1400px] scroll-mt-6 flex-col gap-12 px-(--site-page-px) pb-20">
