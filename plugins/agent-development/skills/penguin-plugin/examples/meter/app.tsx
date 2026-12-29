@@ -1,5 +1,5 @@
 // What the electricity meter says: the month against the last one, day by day, what draws it, and the day's reading to enter.
-import { memo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ArrowDownRightIcon, ArrowUpRightIcon } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, XAxis, YAxis } from "recharts";
@@ -71,30 +71,31 @@ const TEXT: Record<KitLocale, typeof en> = {
 
 const USED = [
   6.1, 5.8, 7.4, 8.9, 6.2, 5.5, 5.9, 6.4, 6.0, 7.1, 9.6, 8.2, 5.7, 6.3, 6.6, 5.9, 7.7, 10.2, 7.9,
-  6.1, 5.6, 6.8, 6.2, 7.3, 9.1, 12.4, 8.3, 6.5,
+  6.1, 5.6, 6.8, 6.2, 7.3, 9.1, 12.4, 8.3, 0,
 ];
 const DAYS = USED.map((used, i) => ({ day: new Date(2026, 11, i + 1), used }));
-const DRAWS: { name: Record<KitLocale, string>; used: number; was: number; color: KindColor }[] = [
-  { name: { en: "Heating", zh: "取暖" }, used: 84, was: 96, color: "orange" },
-  { name: { en: "Hot water", zh: "热水" }, used: 46, was: 51, color: "blue" },
-  { name: { en: "Kitchen", zh: "厨房" }, used: 38, was: 33, color: "teal" },
-  { name: { en: "Everything else", zh: "其他" }, used: 31, was: 38, color: "violet" },
+/** What draws it: its part of the month, and what it took in the same days of November. */
+const DRAWS: { name: Record<KitLocale, string>; part: number; was: number; color: KindColor }[] = [
+  { name: { en: "Heating", zh: "取暖" }, part: 0.42, was: 96, color: "orange" },
+  { name: { en: "Hot water", zh: "热水" }, part: 0.23, was: 51, color: "blue" },
+  { name: { en: "Kitchen", zh: "厨房" }, part: 0.19, was: 33, color: "teal" },
+  { name: { en: "Everything else", zh: "其他" }, part: 0.16, was: 38, color: "violet" },
 ];
 
 const YESTERDAY = 48210;
-/** Used this month as far as the last saved reading, and what it comes to at this pace. */
-const MONTH = 198.93;
-const PACE = 220.18;
+/** The day that is entered here: its use counts once the reading is saved. */
+const TODAY = DAYS.at(-1)!.day;
+const round = (n: number) => Math.round(n * 10) / 10;
 const long = (d: Date, locale: string) =>
   d.toLocaleDateString(locale, { month: "short", day: "numeric", weekday: "short" });
 
 /** The chart alone: it isn't drawn again with every digit of the reading. */
-const DayByDay = memo(function DayByDay() {
+const DayByDay = memo(function DayByDay({ days }: { days: typeof DAYS }) {
   const locale = useKitLocale();
   const t = TEXT[locale];
   const [span, setSpan] = useState<"14" | "28">("28");
-  const shown = DAYS.slice(-Number(span));
-  const mean = shown.reduce((sum, d) => sum + d.used, 0) / shown.length;
+  const shown = days.slice(-Number(span));
+  const mean = shown.reduce((sum, d) => sum + d.used, 0) / shown.filter((d) => d.used).length;
   const top = Math.max(...shown.map((d) => d.used));
   const day = (d: Date) => d.toLocaleDateString(locale, { month: "numeric", day: "numeric" });
 
@@ -158,13 +159,17 @@ function App() {
   const locale = useKitLocale();
   const t = TEXT[locale];
   const [now, setNow] = useState<number | null>(48216.5);
-  const [saved, setSaved] = useState(48216.5);
-  // The month's figures hold the day's use as far as it is saved.
-  const more = saved - 48216.5;
-  let total = YESTERDAY;
-  const last = [...DAYS]
+  const [saved, setSaved] = useState(YESTERDAY);
+  const days = useMemo(
+    () => DAYS.map((d) => (d.day === TODAY ? { ...d, used: round(saved - YESTERDAY) } : d)),
+    [saved],
+  );
+  const counted = days.filter((d) => d.used);
+  const month = days.reduce((sum, d) => sum + d.used, 0);
+  let total = saved;
+  const last = counted
+    .slice(-5)
     .reverse()
-    .slice(1, 6)
     .map((d) => {
       const at = total;
       total -= d.used;
@@ -173,15 +178,15 @@ function App() {
 
   return (
     <>
-      <AppTitleRow title={t.name} status={long(DAYS.at(-1)!.day, locale)} />
+      <AppTitleRow title={t.name} status={long(TODAY, locale)} />
       <PageFrame>
-        <div className="grid gap-5 lg:grid-cols-[1fr_18rem]">
+        <div className="grid gap-5 sm:grid-cols-[1fr_16rem] lg:grid-cols-[1fr_18rem]">
           <Card flush className="gap-0">
             <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3 p-5">
               <div>
                 <p className="text-sm text-muted-foreground">{t.month}</p>
                 <p className="text-4xl font-semibold tabular-nums">
-                  {Math.round(MONTH + more)}
+                  {Math.round(month)}
                   <span className="ms-1.5 text-lg font-normal text-muted-foreground">{t.unit}</span>
                 </p>
                 <p className="mt-1 flex items-center gap-1 text-sm font-medium text-[#0f7a55] dark:text-[#5bd0a3]">
@@ -192,19 +197,19 @@ function App() {
               <dl className="flex gap-8 text-end tabular-nums">
                 <div>
                   <dt className="text-sm text-muted-foreground">{t.cost}</dt>
-                  <dd className="text-lg font-medium">{t.price(MONTH + more)}</dd>
+                  <dd className="text-lg font-medium">{t.price(month)}</dd>
                 </div>
                 <div>
                   <dt className="text-sm text-muted-foreground">{t.left}</dt>
-                  <dd className="text-lg font-medium">{t.price(PACE)}</dd>
+                  <dd className="text-lg font-medium">{t.price((month / counted.length) * 31)}</dd>
                 </div>
               </dl>
             </div>
-            <DayByDay />
+            <DayByDay days={days} />
             <div className="border-t p-5">
               <h2 className="mb-3 font-medium">{t.what}</h2>
               <ul className="flex flex-col gap-3">
-                {DRAWS.map((d) => (
+                {DRAWS.map((d) => ({ ...d, used: Math.round(d.part * month) })).map((d) => (
                   <li
                     key={d.name.en}
                     className="grid grid-cols-[5rem_1fr_4rem_3.5rem] items-center gap-3 tabular-nums"
@@ -232,7 +237,7 @@ function App() {
               </ul>
             </div>
           </Card>
-          <div className="flex flex-col gap-5 max-lg:-order-1">
+          <div className="flex flex-col gap-5 max-sm:-order-1">
             <Card>
               <CardHeader>
                 <CardTitle>{t.read}</CardTitle>
@@ -250,13 +255,15 @@ function App() {
                 />
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-sm text-muted-foreground">
-                    {now ? t.used(Math.round((now - YESTERDAY) * 10) / 10) : ""}
+                    {now ? t.used(round(now - YESTERDAY)) : ""}
                   </span>
-                  <Button onClick={() => now && setSaved(now)}>{t.save}</Button>
+                  <Button disabled={!now || now === saved} onClick={() => setSaved(now!)}>
+                    {t.save}
+                  </Button>
                 </div>
               </CardContent>
             </Card>
-            <Card flush className="gap-0 max-lg:hidden">
+            <Card flush className="gap-0 max-sm:hidden">
               <h2 className="border-b px-4 py-2.5 text-sm font-medium">{t.last}</h2>
               <ul className="divide-y">
                 {last.map((d) => (
