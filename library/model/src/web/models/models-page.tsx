@@ -172,7 +172,6 @@ import {
 import {
   AiCreateModal,
   AiCreateButtons,
-  clearDraftModelRef,
   dispatchChatDefaultsChanged,
 } from "@prismshadow/penguin-web/internal-hub";
 import {
@@ -1232,7 +1231,7 @@ export function ModelsPage() {
       // Default model changed: drop the stored draft's model selection so the draft chat
       // follows the new default (a stored pick would otherwise pin the old model forever).
       if (userId && res.defaultModel && !sameModelRef(res.defaultModel, defaultModel)) {
-        clearDraftModelRef(userId, projectId);
+        dispatchChatDefaultsChanged({ projectId, defaultModel: res.defaultModel }, userId);
       }
       if (successText !== null) toastSuccess(successText ?? S.common.saved);
       return true;
@@ -1273,8 +1272,8 @@ export function ModelsPage() {
 
   const followDefault = (ref: ModelRefDto) => {
     if (!projectId) return;
-    if (userId) clearDraftModelRef(userId, projectId);
-    dispatchChatDefaultsChanged({ projectId, defaultModel: ref });
+
+    dispatchChatDefaultsChanged({ projectId, defaultModel: ref }, userId);
   };
 
   /** A first connection opens the settings with any new defaults already stored. */

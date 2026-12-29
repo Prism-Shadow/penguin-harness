@@ -36,10 +36,7 @@ import {
   ModelCatalogSelect,
   modelLabel,
 } from "@prismshadow/penguin-web/internal";
-import {
-  clearDraftModelRef,
-  dispatchChatDefaultsChanged,
-} from "@prismshadow/penguin-web/internal-hub";
+import { dispatchChatDefaultsChanged } from "@prismshadow/penguin-web/internal-hub";
 import { putVisionModel } from "./vision-model";
 
 /** Image understanding's row: the vision model. No binding key has a colon, so none collides. */
@@ -149,11 +146,14 @@ export function useDefaultModelRows({
     setWriting(true);
     try {
       const res = await api.putDefaultModel(projectId, model);
-      if (userId) clearDraftModelRef(userId, projectId);
-      dispatchChatDefaultsChanged({
-        projectId,
-        ...(res.defaultModel ? { defaultModel: res.defaultModel } : {}),
-      });
+
+      dispatchChatDefaultsChanged(
+        {
+          projectId,
+          ...(res.defaultModel ? { defaultModel: res.defaultModel } : {}),
+        },
+        userId,
+      );
       adopt({ ...table, defaultModel: res.defaultModel });
     } catch (e) {
       toastError(apiErrorText(e));

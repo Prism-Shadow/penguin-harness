@@ -192,7 +192,7 @@ describe("the create Project dialog", () => {
         h(
           ProjectProvider,
           null,
-          h(CreateProjectDialog, { open: true, onClose, onCreated: () => {} }),
+          h(CreateProjectDialog, { onClose }),
           h(UnsavedPrompt),
         ),
       ),

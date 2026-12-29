@@ -532,12 +532,12 @@ export function DraftView({
   useEffect(() => onPluginConfigSaved("sandbox", reloadTarget), [reloadTarget]);
   useEffect(() => {
     const onEvent = (e: Event) => {
-      const detail = chatDefaultsChangedDetail(e, projectId);
+      const detail = chatDefaultsChangedDetail(e, projectId, userId);
       if (detail) onDefaultsChangedRef.current(detail);
     };
     window.addEventListener(CHAT_DEFAULTS_CHANGED_EVENT, onEvent);
     return () => window.removeEventListener(CHAT_DEFAULTS_CHANGED_EVENT, onEvent);
-  }, [projectId]);
+  }, [projectId, userId]);
 
   // —— Conversation-time thinking level (backed by the Agent settings) ——
   // The picker DISPLAYS the effective level, resolved by the same chain core applies when

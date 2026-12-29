@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useState, type ReactNode } from "react";
 import {
   Button,
   ConfirmModal,
+  discardUnsaved,
   FieldError,
   Input,
   SettingRow,
@@ -27,7 +28,7 @@ export function GeneralSection({
   isOwner: boolean;
   onClose: () => void;
 }) {
-  const { currentProject, setCurrentProjectId, projects, reloadProjects } = useProject();
+  const { currentProject, projects, reloadProjects } = useProject();
   /** The saved display name, with the same id fallback the switcher shows. */
   const savedName = currentProject ? projectDisplayName(currentProject) : "";
   /** Display-name edit buffer (owner only); saving is explicit, so it stays dirty until Save. */
@@ -39,7 +40,7 @@ export function GeneralSection({
   const [nameBusy, setNameBusy] = useState(false);
   useSaving(nameBusy, PROJECT_SETTINGS_SCOPE);
   const [nameError, setNameError] = useState<ReactNode>(undefined);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deletion, setDeletion] = useState<"closed" | "confirm" | "pending" | "done">("closed");
 
   const saveName = async () => {
     const next = name.trim();
@@ -48,7 +49,7 @@ export function GeneralSection({
     setNameError(undefined);
     try {
       await api.updateProject(projectId, { name: next });
-      form.adopt(next);
+      // A refreshed baseline preserves edits typed while the request was in flight.
       await reloadProjects();
     } catch (e) {
       setNameError(failureNode(e, { what: "a Project could not be renamed" }));
@@ -57,15 +58,22 @@ export function GeneralSection({
     }
   };
 
+  // Only the editing instance that received the result may leave its own dialog.
+  useLayoutEffect(() => {
+    if (deletion !== "done") return;
+    discardUnsaved(form.scope);
+    onClose();
+  }, [deletion]);
+
   const doDelete = async () => {
+    setDeletion("pending");
     try {
       const answer = await api.deleteProject(projectId);
-      onClose();
+      setDeletion("done");
       showDeletionLeftovers("project", answer);
-      const next = projects.find((p) => p.projectId !== projectId);
-      await reloadProjects();
-      if (next) setCurrentProjectId(next.projectId);
+      void reloadProjects().catch(toastApiError);
     } catch (e) {
+      setDeletion("confirm");
       toastApiError(e);
     }
   };
@@ -125,7 +133,12 @@ export function GeneralSection({
           <SettingRow title={S.project.deleteProject} description={S.project.deleteLastForbidden} />
         ) : (
           <SettingRow title={S.project.deleteProject} description={S.project.deleteProjectDesc}>
-            <Button size="sm" variant="danger" onClick={() => setConfirmDelete(true)}>
+            <Button
+              size="sm"
+              variant="danger"
+              disabled={nameBusy}
+              onClick={() => setDeletion("confirm")}
+            >
               {S.common.delete}
             </Button>
           </SettingRow>
@@ -133,9 +146,12 @@ export function GeneralSection({
 
       {/* Delete confirmation (shared ConfirmModal, stacked above the settings dialog). */}
       <ConfirmModal
-        open={confirmDelete}
+        busy={deletion === "pending"}
+        open={deletion !== "closed"}
         title={S.project.deleteProject}
-        onClose={() => setConfirmDelete(false)}
+        onClose={() => {
+          if (deletion === "confirm") setDeletion("closed");
+        }}
         onConfirm={() => void doDelete()}
         confirmLabel={S.common.delete}
         cancelLabel={S.common.cancel}

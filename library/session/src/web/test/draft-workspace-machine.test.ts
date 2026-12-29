@@ -23,7 +23,6 @@ import { toastStore } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 import { dispatchChatDefaultsChanged } from "@prismshadow/penguin-library-session/web/chat/chat-defaults-event";
 import {
-  clearDraftChatDefaults,
   draftKey,
   loadDraft,
   saveDraft,
@@ -83,7 +82,10 @@ describe("the machine a new conversation is created on", () => {
   it("is this server, in the saved default Workspace, after the Project's defaults are saved with no draft open", async () => {
     saveDraft(DRAFT_KEY, { agentId: AGENT_ID, workspace: "/srv/app", machineId: MACHINE });
     // What the Project dialog's save does once the server has stored the new block.
-    clearDraftChatDefaults(ADMIN_ME.user.userId, PROJECT_ID);
+    dispatchChatDefaultsChanged(
+      { projectId: PROJECT_ID, defaults: { workspace: "/srv/default" } },
+      ADMIN_ME.user.userId,
+    );
     const world = draftWorld({ chatDefaults: { workspace: "/srv/default" } });
     const router = await draftReady();
     await click(send());

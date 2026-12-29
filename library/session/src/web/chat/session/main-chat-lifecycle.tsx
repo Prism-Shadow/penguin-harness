@@ -785,15 +785,18 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   // model backed by an exported environment variable is configured and must not be nagged.
   useEffect(() => {
     if (!projectId) return;
-    let cancelled = false;
-    setModels(null);
-    void (async () => {
+    // The initial read and a subsequent default-model change compete for the same slot.
+    let latest = 0;
+    const read = async () => {
+      const request = ++latest;
+      setModels(null);
+
       try {
         const res = await api.getModels(projectId, null);
-        if (cancelled) return;
+        if (request !== latest) return;
         setModels(scoped(projectId, res));
         const { prefs } = await api.getPrefs();
-        if (cancelled || prefs.credentialGuideSeen) return;
+        if (request !== latest || prefs.credentialGuideSeen) return;
         const def = res.models.find((m) => sameModelRef(m, res.defaultModel));
         // A Project with no default model at all is the first-run guide's (default-models-layer.tsx).
         const missing = res.defaultModel !== undefined && (!def || !hasConfiguredKey(def));
@@ -803,39 +806,17 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
       } catch {
         // A failed fetch doesn't affect the rest of the page.
       }
-    })();
-    return () => {
-      cancelled = true;
     };
-  }, [projectId]);
-
-  // Project new-chat defaults saved in this tab (project-settings dialog) with a CHANGED
-  // default model: refetch the model config so the "project default" marker and a later
-  // draft mount see the fresh default. models goes null first — DraftView's model
-  // fallback holds off while null, so it cannot re-pin the stale default from the old
-  // response in the meantime (the mounted draft's own selection comes straight from the
-  // event payload, see DraftView.onDefaultsChanged); a failed refetch leaves models null,
-  // the same degraded state as a failed mount fetch.
-  useEffect(() => {
-    if (!projectId) return;
-    let cancelled = false;
+    void read();
     const onEvent = (e: Event) => {
-      const detail = chatDefaultsChangedDetail(e, projectId);
-      if (!detail || detail.defaultModel === undefined) return;
-      setModels(null);
-      api
-        .getModels(projectId, null)
-        .then((res) => {
-          if (!cancelled) setModels(scoped(projectId, res));
-        })
-        .catch(() => undefined);
+      if (chatDefaultsChangedDetail(e, projectId, user?.userId)?.defaultModel) void read();
     };
     window.addEventListener(CHAT_DEFAULTS_CHANGED_EVENT, onEvent);
     return () => {
-      cancelled = true;
+      latest++;
       window.removeEventListener(CHAT_DEFAULTS_CHANGED_EVENT, onEvent);
     };
-  }, [projectId]);
+  }, [projectId, user?.userId]);
 
   // Self-heal: the server returned a new session_id, update the route and list (shared by tasks and compact).
   const syncHealedSessionId = useCallback(

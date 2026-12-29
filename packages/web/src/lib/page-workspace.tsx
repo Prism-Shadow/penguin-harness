@@ -171,15 +171,19 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       hosts.current.clear();
       resourceOwners.current.clear();
       readNumber.current++;
-      setLayout(current ? visitPage(emptyLayout, current) : emptyLayout);
+      // A window URL names an app within the old Project, not a request to open
+      // its namesake in the new one. Reset both the page and the reload address.
+      const initial = win ? catalog : current;
+      setLayout(initial ? visitPage(emptyLayout, initial) : emptyLayout);
     }
   }
   const lastScope = useRef(lifetime.scope);
   useLayoutEffect(() => {
-    if (lastScope.current === lifetime.scope) return;
+    const switched = lastScope.current !== lifetime.scope;
     lastScope.current = lifetime.scope;
-    clearDockPages();
-  }, [lifetime.scope]);
+    if (switched && win) void navigate(catalog.path, { replace: true });
+    return clearDockPages;
+  }, [lifetime.scope, clearDockPages]);
   const currentId = current?.id;
   const title = current?.title;
   const nativeFullScreen =

@@ -87,6 +87,8 @@ function byOrder<P, D extends Ordered = Ordered>(
     .sort((a, b) => a.data.order - b.data.order);
 }
 
+/** Switching Projects leaves open App pages behind; a window address left in the URL
+ * does not launch that App in the next Project. A direct visit can still open it. */
 @Module()
 export class WebAppModule {
   @Provide() webApp!: WebApp;

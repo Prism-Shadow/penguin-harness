@@ -430,3 +430,105 @@ test("on a slow machine, quick Project switches keep each Project's Agents and c
 
   expect(bad).toEqual([]);
 });
+
+test("switching Projects leaves the open workbench in its Project", async ({ page }) => {
+  await twoProjects(page.request, userFor("focusboard"));
+  const key = "default_agent/images";
+  const tile = page.locator(`li[data-app="${key}"] > button`).first();
+  const row = page.locator(`[data-app-row="${key}"]`);
+  await page.goto("/apps");
+  for (const [from, to] of [
+    ["Alpha Project", "Beta Project"],
+    ["Beta Project", "Alpha Project"],
+  ]) {
+    await tile.click();
+    await expect(row).toBeVisible();
+    await expect(page).toHaveURL(BASE + "/apps?app=default_agent%2Fimages");
+    await switchProject(page, from, to);
+    await expect(page.getByRole("button", { name: to, exact: true })).toBeVisible();
+    await expect(page).toHaveURL(BASE + "/apps");
+    await expect(row).toHaveCount(0);
+    await page.reload();
+    await expect(tile).toBeVisible();
+    await expect(row).toHaveCount(0);
+  }
+});
+
+test("a late delete cannot close another Project's dirty settings", async ({ page }) => {
+  const { a } = await twoProjects(page.request, userFor("delayed"));
+  const socket = await watchSocket(page);
+  await page.goto("/apps");
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const settings = async (label) => {
+    await button(label).click();
+    await page.getByText("Project 设置", { exact: true }).first().click();
+  };
+  await settings("Alpha Project");
+  const path = "/api/projects/" + a;
+  const gate = Promise.withResolvers();
+  socket.answer("DELETE", path, async () => {
+    await gate.promise;
+    const response = await page.request.delete(BASE + path);
+    expect(response.status()).toBe(204);
+    return { status: 204, body: null };
+  });
+  const sent = socket.nextCall((c) => c.method === "DELETE" && c.path === path);
+  await button("删除").first().click();
+  await button("删除").last().click();
+  await sent;
+  await page.goBack();
+  await expect(page.getByRole("textbox", { name: "显示名", exact: true })).toHaveCount(0);
+  await switchProject(page, "Alpha Project", "Beta Project");
+  await settings("Beta Project");
+  const name = page.getByRole("textbox", { name: "显示名", exact: true });
+  await name.fill("B pending");
+  const refreshed = socket.nextAnswer((c) => c.method === "GET" && c.path === "/api/projects");
+  gate.resolve();
+  await refreshed;
+  await expect(page.getByText(/这是当前账号最后一个 Project/)).toBeVisible();
+  await expect(name).toHaveValue("B pending");
+  await page.keyboard.press("Escape");
+  await button("继续编辑").click();
+  await expect(name).toHaveValue("B pending");
+});
+
+test("Back during the post-create list refresh leaves the choice to the user", async ({ page }) => {
+  await twoProjects(page.request, "latecreate");
+  const socket = await watchSocket(page);
+  await page.goto("/apps");
+  const button = name => page.getByRole("button", { name, exact: true });
+  await button("Alpha Project").click();
+  await page.getByText("新建 Project", {exact:true}).first().click();
+  const fields=page.getByRole("dialog").getByRole("textbox");
+  await fields.first().fill("Late Studio");
+  await fields.last().fill("late_studio");
+  const gate = Promise.withResolvers();
+  socket.answer("GET", "/api/projects", async () => {
+    await gate.promise;
+    return {status:200,body:await (await page.request.get(BASE+"/api/projects")).json()};
+  });
+  const sent=socket.nextCall(c=>c.method==="GET" && c.path==="/api/projects");
+  await button("创建").click();
+  await sent;
+  await page.goBack();
+  await expect(page).not.toHaveURL(/newProject=1/);
+  await switchProject(page,"Alpha Project","Beta Project");
+  gate.resolve();
+  await button("Beta Project").click();
+  await expect(page.getByText("Late Studio",{exact:true}).first()).toBeVisible();
+  await expect(button("Beta Project")).toBeVisible();
+});
+test("new project demo",async({page})=>{
+ await twoProjects(page.request,'democreate')
+ await page.goto('/apps')
+ const button=name=>page.getByRole('button',{name,exact:true})
+ await button("Alpha Project").click()
+ await page.getByText("新建 Project",{exact:true}).first().click()
+ await expect(page).toHaveURL(/newProject=1/)
+ const fields=page.getByRole('dialog').getByRole('textbox')
+ await fields.first().fill("Summer Studio")
+ await fields.last().fill("summer_studio")
+ await button("创建").click()
+ await expect(button("Summer Studio")).toBeVisible()
+ await expect(page).not.toHaveURL(/newProject=1/)
+})

@@ -36,8 +36,6 @@ import {
   thinkingOnOffNames,
 } from "@prismshadow/penguin-web/internal";
 import {
-  clearDraftChatDefaults,
-  clearDraftModelRef,
   dispatchChatDefaultsChanged,
   type ChatDefaultsChangedDetail,
   WorkspaceSelect,
@@ -165,11 +163,6 @@ export function ChatDefaultsSection({
         const block = await api.putChatDefaults(projectId, body);
         setSaved(block);
         landed = chatDefaultsDraft(block, landed.modelRef);
-        // Release the draft-cached Agent / Workspace / approval pins so the next
-        // /chat/new seeds from the just-saved block. The model pin is deliberately NOT
-        // touched here: it is the switch-becomes-default carry-over, released only below
-        // when the default model itself changed.
-        if (user) clearDraftChatDefaults(user.userId, projectId);
         changed = { projectId, defaults: block };
       }
       if (modelDirty && modelRef) {
@@ -179,9 +172,6 @@ export function ChatDefaultsSection({
         });
         setModels((m) => (m ? { ...m, defaultModel: res.defaultModel } : m));
         landed = { ...landed, modelRef: res.defaultModel ?? null };
-        // Same follow-through as the models page: drop the draft-cached model pin so open
-        // drafts pick up the new default.
-        if (user) clearDraftModelRef(user.userId, projectId);
         changed = { ...(changed ?? { projectId }), defaultModel: res.defaultModel };
       }
       // Both writes landed (the try didn't throw): what the server stored is the form now, and
@@ -193,7 +183,7 @@ export function ChatDefaultsSection({
     } catch (e) {
       toastApiError(e);
     } finally {
-      if (changed) dispatchChatDefaultsChanged(changed);
+      if (changed) dispatchChatDefaultsChanged(changed, user?.userId);
       setBusy(false);
     }
   };

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   Button,
   Input,
@@ -18,28 +18,10 @@ import {
   failureNode,
 } from "@prismshadow/penguin-web/internal";
 import { SemanticIdField } from "@prismshadow/penguin-web/internal-hub";
-export function CreateProjectDialog({
-  open,
-  onClose,
-  onCreated,
-}: {
-  open: boolean;
-  onClose: () => void;
-  onCreated: (projectId: string) => void;
-}) {
-  // No draft is kept: the form is mounted only while the dialog is open, so it starts empty.
-  return open ? <CreateProjectForm onClose={onClose} onCreated={onCreated} /> : null;
-}
 
-export function CreateProjectForm({
-  onClose,
-  onCreated,
-}: {
-  onClose: () => void;
-  onCreated: (projectId: string) => void;
-}) {
+export function CreateProjectDialog({ onClose }: { onClose: () => void }) {
   const { user } = useAuth();
-  const { currentProject } = useProject();
+  const { currentProject, reloadProjects, setCurrentProjectId } = useProject();
   // Non-admin Project ids are forced to have a "<username>-" prefix: the input locks the prefix segment, only the rest is editable.
   const prefix = user && !user.isAdmin ? `${user.userId}-` : "";
   const form = useFormDraft({ name: "", idInput: "" });
@@ -61,23 +43,40 @@ export function CreateProjectForm({
       : SEMANTIC_ID_PATTERN.test(id));
   const valid = suffix !== "" && !idBroken;
 
+  const active = useRef(false);
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
+
   const submit = async () => {
     if (!valid || busy) return;
     setBusy(true);
     setRefused(undefined);
     try {
-      const res = await api.createProject({
+      await api.createProject({
         projectId: id,
         ...(name.trim() ? { name: name.trim() } : {}),
       });
-      // Saved: forget the form now, not at unmount. The sidebar switches to the new Project next,
-      // and the leave guard would hold that over a form with nothing left unsaved.
-      discardUnsaved(form.scope);
-      onCreated(res.project.projectId);
     } catch (e) {
       setRefused(failureNode(e, { what: "a Project could not be created" }));
-    } finally {
       setBusy(false);
+      return;
+    }
+    // The POST saved the draft. Back during the list read must not ask to discard it.
+    form.adopt(form.draft);
+    try {
+      await reloadProjects();
+      if (active.current) setCurrentProjectId(id);
+    } catch (e) {
+      api.toastApiError(e);
+    } finally {
+      if (active.current) {
+        discardUnsaved(form.scope);
+        onClose();
+      }
     }
   };
 
