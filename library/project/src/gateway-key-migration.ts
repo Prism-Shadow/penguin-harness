@@ -7,9 +7,10 @@
  * the page said connected and every model said "No key". Such a table takes the catalog's
  * connection, as it would have started today, and the rows follow it.
  *
- * Only where no model changes the address it runs on: a field goes to the table when every row of
- * the group stores one, and leaves the rows that hold the catalog's. Once per Project, recorded in
- * the server's `project_data_migrations` ledger, so a base URL cleared later stays cleared. Run by
+ * Only a group whose every row is on the gateway's own address: with one row elsewhere, or without
+ * an address, the group is left alone. The protocol goes to the table when every row stores one,
+ * and leaves the rows that hold the catalog's. Once per Project, recorded in the server's
+ * `project_data_migrations` ledger, so a base URL cleared later stays cleared. Run by
  * ProjectConfigService.migrateStoredConfigs as the App starts.
  *
  * BACKWARD COMPATIBILITY. Kept until 1.0. Whoever prepares 1.0 removes this file, its call in
@@ -40,16 +41,22 @@ export function migrateGatewayKeys(table: RawTable): number {
     const catalog = catalogGroupConnection(id);
     if (catalog?.base_url === undefined) continue;
     const rows = models.filter((row): row is RawTable => isTable(row) && row.provider === id);
-    if (!rows.every((row) => present(row.base_url))) continue;
-    const move = (field: "base_url" | "client_type", same: (a: string, b: string) => boolean) => {
-      const value = catalog[field];
-      if (value === undefined || present(group[field])) return;
-      if (!rows.every((row) => present(row[field]))) return;
-      group[field] = value;
-      for (const row of rows) if (same(row[field] as string, value)) delete row[field];
-    };
-    move("base_url", sameEndpoint);
-    move("client_type", sameClientType);
+    const address = catalog.base_url;
+    if (!rows.every((row) => present(row.base_url) && sameEndpoint(row.base_url, address)))
+      continue;
+    group.base_url = address;
+    for (const row of rows) delete row.base_url;
+    const type = catalog.client_type;
+    if (
+      type !== undefined &&
+      !present(group.client_type) &&
+      rows.every((row) => present(row.client_type))
+    ) {
+      group.client_type = type;
+      for (const row of rows) {
+        if (sameClientType(row.client_type as string, type)) delete row.client_type;
+      }
+    }
     changed++;
   }
   return changed;
