@@ -111,6 +111,15 @@ export function refusedByDisk(err: unknown): boolean {
 }
 
 /**
+ * The one question the HTTP core's error handling asks of the error store — where a failed
+ * request goes. A contribution to `HttpModule.errorSink` binds it so HTTP core does not
+ * require the observability group to record an error.
+ */
+export interface HttpErrorSink {
+  record(args: { source: "http"; err: unknown; ctx?: { projectId?: string } }): void;
+}
+
+/**
  * app.onError handler: maps HttpError (any copy, see httpErrorOf) through as-is; a full disk is
  * answered as one (507 `disk_full`), everything else is logged and converged to 500.
  */
