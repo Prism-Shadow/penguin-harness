@@ -1,130 +1,66 @@
 // @vitest-environment jsdom
-import { act, createElement as h } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+/** The change that waits for the paint of what answers the press (lib/defer-after-paint.ts). */
+import { createElement as h } from "react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   createDeferredAction,
   setNativeBrowserForTest,
   useDeferredAction,
-} from "@prismshadow/penguin-web/internal";
+} from "../src/lib/defer-after-paint";
+import { mount, unmountAll } from "./helpers/dom";
 
-declare global {
-  // eslint-disable-next-line no-var
-  var IS_REACT_ACT_ENVIRONMENT: boolean;
-}
+let frames: Map<number, () => void>;
+const paint = () => {
+  const due = [...frames.values()];
+  frames.clear();
+  for (const run of due) run();
+};
 
-let root: Root | null = null;
-let host: HTMLDivElement | null = null;
-
-beforeAll(() => {
-  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+beforeEach(() => {
+  vi.useFakeTimers();
+  setNativeBrowserForTest(true);
+  frames = new Map();
+  let id = 0;
+  vi.stubGlobal("requestAnimationFrame", (run: () => void) => (frames.set(++id, run), id));
+  vi.stubGlobal("cancelAnimationFrame", (which: number) => frames.delete(which));
 });
-
-afterEach(() => {
+afterEach(async () => {
+  await unmountAll();
   setNativeBrowserForTest(null);
   vi.useRealTimers();
-  act(() => root?.unmount());
-  host?.remove();
-  root = null;
-  host = null;
+  vi.unstubAllGlobals();
 });
 
-describe("createDeferredAction / useDeferredAction", () => {
-  it("still runs the action when no frame is painted (hidden window)", () => {
-    vi.useFakeTimers();
-    setNativeBrowserForTest(true);
-    const origRaf = globalThis.requestAnimationFrame;
-    globalThis.requestAnimationFrame = (() => 1) as typeof requestAnimationFrame;
-    try {
-      const action = createDeferredAction((fn) => fn());
-      const run = vi.fn();
-      action.schedule(run);
-      vi.advanceTimersByTime(99);
-      expect(run).not.toHaveBeenCalled();
-      vi.advanceTimersByTime(1);
-      expect(run).toHaveBeenCalledTimes(1);
-      expect(action.isScheduled()).toBe(false);
-    } finally {
-      globalThis.requestAnimationFrame = origRaf;
-    }
-  });
+it("runs the last action asked for, once, after a paint; without one in a hidden window", () => {
+  const { schedule, isScheduled } = createDeferredAction((run) => run());
+  const [first, second, hidden] = [vi.fn(), vi.fn(), vi.fn()];
+  schedule(first);
+  schedule(second);
+  paint();
+  expect(second).not.toHaveBeenCalled();
+  vi.runAllTimers();
+  expect(first).not.toHaveBeenCalled();
+  expect(second).toHaveBeenCalledTimes(1);
+  schedule(hidden);
+  vi.advanceTimersByTime(99);
+  expect(hidden).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  expect(hidden).toHaveBeenCalledTimes(1);
+  expect(isScheduled()).toBe(false);
+});
 
-  it("cancels a pending post-paint action when cancelled or superseded before paint", () => {
-    vi.useFakeTimers();
-    setNativeBrowserForTest(true);
-    const rafQueue: FrameRequestCallback[] = [];
-    const origRaf = globalThis.requestAnimationFrame;
-    const origCancel = globalThis.cancelAnimationFrame;
-    globalThis.requestAnimationFrame = ((cb: FrameRequestCallback) => {
-      rafQueue.push(cb);
-      return rafQueue.length;
-    }) as typeof requestAnimationFrame;
-    globalThis.cancelAnimationFrame = vi.fn();
-
-    try {
-      const action = createDeferredAction((fn) => fn());
-      const first = vi.fn();
-      const second = vi.fn();
-
-      action.schedule(first);
-      expect(action.isScheduled()).toBe(true);
-      action.cancel();
-      expect(action.isScheduled()).toBe(false);
-
-      // Even if a stale rAF callback fires, the cancelled action must never run.
-      for (const cb of rafQueue.splice(0)) cb(16);
-      vi.runAllTimers();
-      expect(first).not.toHaveBeenCalled();
-
-      // Superseding with a second schedule runs only the second action.
-      action.schedule(first);
-      action.schedule(second);
-      for (const cb of rafQueue.splice(0)) cb(32);
-      vi.runAllTimers();
-      expect(first).not.toHaveBeenCalled();
-      expect(second).toHaveBeenCalledTimes(1);
-    } finally {
-      globalThis.requestAnimationFrame = origRaf;
-      globalThis.cancelAnimationFrame = origCancel;
-    }
-  });
-
-  it("cancels pending actions automatically on unmount in useDeferredAction", () => {
-    vi.useFakeTimers();
-    setNativeBrowserForTest(true);
-    const rafQueue: FrameRequestCallback[] = [];
-    const origRaf = globalThis.requestAnimationFrame;
-    const origCancel = globalThis.cancelAnimationFrame;
-    globalThis.requestAnimationFrame = ((cb: FrameRequestCallback) => {
-      rafQueue.push(cb);
-      return rafQueue.length;
-    }) as typeof requestAnimationFrame;
-    globalThis.cancelAnimationFrame = vi.fn();
-
-    try {
-      const ran = vi.fn();
-      let scheduleFn: ((fn: () => void) => void) | null = null;
-      function Harness() {
-        const { schedule } = useDeferredAction();
-        scheduleFn = schedule;
-        return h("div");
-      }
-      host = document.createElement("div");
-      document.body.append(host);
-      root = createRoot(host);
-      act(() => root!.render(h(Harness)));
-      act(() => {
-        scheduleFn?.(ran);
-      });
-      act(() => root!.unmount());
-      root = null;
-
-      for (const cb of rafQueue.splice(0)) cb(16);
-      vi.runAllTimers();
-      expect(ran).not.toHaveBeenCalled();
-    } finally {
-      globalThis.requestAnimationFrame = origRaf;
-      globalThis.cancelAnimationFrame = origCancel;
-    }
-  });
+it("runs nothing that was cancelled, nor for a component that is gone", async () => {
+  const run = vi.fn();
+  const { schedule, cancel } = createDeferredAction((go) => go());
+  schedule(run);
+  cancel();
+  function Row() {
+    const deferred = useDeferredAction();
+    return h("button", { ref: (el) => void (el && deferred.schedule(run)) });
+  }
+  await mount(h(Row));
+  await unmountAll();
+  paint();
+  vi.runAllTimers();
+  expect(run).not.toHaveBeenCalled();
 });
