@@ -1303,7 +1303,7 @@
  "Open Machines, choose Add machine and run the install command it shows on that machine. The command works for 10 minutes.": "打开「机器」，选择「添加机器」，在那台机器上运行页面给出的安装命令。命令 10 分钟内有效。",
  "Open PR": "创建 PR",
  "Open Project…": "打开 Project…",
- "Open [session-list.tsx](file:///src/session-list.tsx) to see the change, or read the [docs](https://example.com/docs).": "打开 [session-list.tsx](file:///src/session-list.tsx) 查看改动，或阅读[文档](https://example.com/docs)。",
+ "Open [session-list.tsx](src/session-list.tsx) to see the change, or read the [docs](https://example.com/docs).": "打开 [session-list.tsx](src/session-list.tsx) 查看改动，或阅读[文档](https://example.com/docs)。",
  "Open a PR": "创建 PR",
  "Open a pull request": "创建拉取请求",
  "Open a pull request and ask Leo to review it.": "创建一个拉取请求，并请 Leo 审查。",
