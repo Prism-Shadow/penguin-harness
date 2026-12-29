@@ -8,7 +8,7 @@
 import { createElement as h } from "react";
 import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
-import { AppWindow } from "@prismshadow/penguin-ui";
+import { AppWindow } from "../app-window";
 import { WorkbenchFrame } from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-frame";
 import { LocaleProvider, ThemeProvider } from "@prismshadow/penguin-web/internal";
 import { mount, run, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
