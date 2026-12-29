@@ -101,6 +101,7 @@
 @source "../../../../library/session/src/web/chat/dock-toggles.tsx";
 @source "../../../../library/trace/src/web";
 @source "../../../../library/session/src/web/session-list";
+@source "../../../../library/workbench/src/web/workbenches/workbench-frame.tsx";
 @source "../../../../library/workspace/src/web";
 @source "../../../../library/organization/src/web";
 @source "../../../../library/setting/src/web";
