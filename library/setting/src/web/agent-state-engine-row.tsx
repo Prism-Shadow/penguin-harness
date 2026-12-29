@@ -1,14 +1,9 @@
 /**
- * Settings › Server, the Git that keeps the versions of every Agent's Workbench (admin only, as
- * the whole page is): Auto, gitoxide, or the Git installed on the server's computer.
- *
- * The server owns the choice (its `agent-state-history` group): it saves it, turns on the engine's
- * built-in plugin, and says which engines answer, each with its version. A chosen engine that does
- * not answer is not refused: another one stands in, and the row's status says both. The words are
- * ours; an engine this build doesn't know keeps the name the server gives it.
- *
- * The choice applies on the pick. Until the server has answered, the row stands with no choice in
- * it, so it never shows a value that then changes.
+ * Settings › Server, the Git that keeps the versions of every Agent's Workbench (admin only): Auto,
+ * gitoxide, or the Git installed on the server's computer. The server owns the choice (its
+ * `agent-state-history` group) and says which engines answer. One that does not is not refused:
+ * another stands in, and the row's status says both. An engine this build doesn't know keeps the name
+ * the server gives it. The row shows no choice until the server has answered.
  */
 import { useEffect, useState, type ReactNode } from "react";
 import type { PluginConfigEntry } from "@prismshadow/penguin-server/api";

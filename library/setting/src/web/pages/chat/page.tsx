@@ -131,7 +131,7 @@ const SendRow = memo(function SendRow() {
         <Segmented
           size="sm"
           aria-labelledby="chat-send"
-          {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
+          aria-describedby={describedBy}
           value={sendsWith}
           onValueChange={(next) => setSendShortcut(next as SendShortcut)}
         >

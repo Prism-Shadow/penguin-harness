@@ -588,7 +588,7 @@ export function OwnThemePage() {
                       pickers.current[key] = el;
                     }}
                     aria-label={words.color[key]}
-                    {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
+                    aria-describedby={describedBy}
                   />
                   <ColorPickerContent align="end" />
                 </ColorPicker>
@@ -647,7 +647,7 @@ export function OwnThemePage() {
           {(describedBy) => (
             <Segmented
               aria-labelledby="customize-spacing"
-              {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
+              aria-describedby={describedBy}
               value={draft.spacing ?? "standard"}
               onValueChange={(next) =>
                 change(

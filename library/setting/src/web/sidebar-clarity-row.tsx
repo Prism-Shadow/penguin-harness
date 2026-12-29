@@ -1,15 +1,13 @@
 /**
- * Settings › Appearance: how much of the desktop shows through the sidebar, on a Mac whose window
- * has the material behind it; elsewhere there is no such row. While the slider is held the sidebar
- * itself follows it, and letting go, or an arrow key, sets it. Esc lets go with nothing changed.
+ * Settings › Appearance: how much of the desktop shows through the sidebar, on a Mac whose window has
+ * the material behind it. While the slider is held the sidebar itself follows it.
  *
- * The default is the theme's own tint. Where that is nearly opaque, as in most themes, the slider
- * begins at it and its whole way is the clear side. Where it is weaker, as in a theme with a
- * sidebar colour of its own, the default is in the middle and the way before it leads to an opaque
- * sidebar. What is kept means the same in both, so another theme changes nothing of it.
+ * The default is the theme's own tint. Where that is nearly opaque, the slider begins at it and its
+ * whole way is the clear side; where it is weaker, the default is in the middle and the way before it
+ * leads to an opaque sidebar. What is kept means the same in both.
  *
- * What setting it takes (storing, this page, the other windows) comes a moment after the last
- * change, in a frame of its own: a held arrow key changes it thirty times a second.
+ * Setting it comes a moment after the last change, in a frame of its own: a held arrow key changes it
+ * thirty times a second.
  */
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { Slider } from "@prismshadow/penguin-kit";

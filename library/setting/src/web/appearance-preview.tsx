@@ -1,17 +1,10 @@
 /**
- * The Appearance page's live preview: a small window of the app with one exchange in it, drawn by
- * the parts a conversation is drawn by (the sidebar's rows, the message bubble, the reply's
- * Markdown with its code block, the message box) and wearing what the page wears, wallpaper
- * included. So it shows a choice the moment the page takes it, and needs nothing of its own for it.
+ * The Appearance page's live preview: a small window of the app with one exchange in it, drawn by the
+ * parts a conversation is drawn by and wearing what the page wears, so it follows every choice by
+ * itself. It is one picture: a screen reader hears it in one line, and nothing in it can be reached.
  *
- * It is the first thing on the page and scrolls away with it, like any other part of it. It is one
- * picture: a screen reader hears what it shows in one line, and nothing in it can be pressed or
- * reached by the keyboard.
- *
- * It is as high at every text size and in every theme: larger text shows less of the conversation,
- * as it does in the window itself, and nothing under it moves for a choice. While the text size is
- * being dragged the picture alone is drawn at the new size (`zoom`). What it holds goes by the
- * room it has at that size, so letting go, when the page takes the size over, changes nothing in it.
+ * It is as high at every text size and in every theme, so nothing under it moves for a choice. While
+ * the text size is dragged the picture alone is drawn at the new size (`zoom`).
  */
 import { memo, type CSSProperties, type ReactNode, type RefObject } from "react";
 import {

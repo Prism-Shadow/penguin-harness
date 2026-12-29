@@ -1,13 +1,7 @@
 /**
- * What belongs to the desktop app on this computer and is not synced with the account: the tray
- * icon and the `penguin` command (General & updates, in the desktop app's own window only).
- *
- * The tray icon is the shell's, so it is read from the shell rather than a store; anything the
- * shell has not told us reads as on, its own default. The switch answers the click and a refused
- * write snaps it back, saying why. Keeping the app in the tray when its window closes is the tray
- * menu's own check item, which the shell does not expose to the page. The `penguin` command's
- * install is a host command (admins only, like every host command): the row is there while the
- * shell offers it.
+ * What belongs to the desktop app on this computer and is not synced with the account: the tray icon
+ * and the `penguin` command (General & updates, in the desktop app's own window only). The shell owns
+ * both; a tray icon it has not told us of reads as on, its own default.
  */
 import { useEffect, useState } from "react";
 import type { HostCommandOffer } from "@prismshadow/penguin-server/api";
