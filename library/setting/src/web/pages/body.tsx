@@ -4,10 +4,12 @@
  */
 import type { ComponentType, ReactNode } from "react";
 import type { SettingsPageKey } from "@prismshadow/penguin-web/internal";
+import { isSandboxBackend } from "../lib/plugin-pages";
 import { CategoryHero } from "../settings-heroes";
+import * as access from "./access/page";
 import * as account from "./account/page";
 import * as chat from "./chat/page";
-import { BeforeAccess, BeforeAppearance, BeforeGeneral, BeforeKeyboard, BeforeStorage } from "./before";
+import { BeforeAppearance, BeforeGeneral, BeforeKeyboard, BeforeStorage } from "./before";
 import { ContributedRest } from "./contributed";
 import type { PageProps } from "./page";
 import * as server from "./server/page";
@@ -26,7 +28,13 @@ const PAGES: Readonly<Record<SettingsPageKey, Entry>> = {
   chat: { Page: chat.ChatPage, file: chat },
   keyboard: { Page: BeforeKeyboard, file: {} },
   account: { Page: account.AccountPage, file: account },
-  access: { Page: BeforeAccess, file: {} },
+  access: {
+    Page: access.AccessPage,
+    file: access,
+    SubPage: access.AccessSubPage,
+    // A sandbox backend's package; any other first name is a contributed part's key.
+    isSubPage: (sub, { model }) => model.viewer.isAdmin && isSandboxBackend(sub.join("/")),
+  },
   storage: { Page: BeforeStorage, file: {} },
   server: { Page: server.ServerPage, file: server },
   general: { Page: BeforeGeneral, file: {} },
