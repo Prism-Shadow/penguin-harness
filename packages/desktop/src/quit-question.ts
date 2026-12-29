@@ -188,6 +188,8 @@ export interface LeaveQuestion {
   agrees(steps: LeaveSteps): Promise<boolean>;
   /** The system is logging out, restarting or shutting down. */
   systemLeaves(): void;
+  /** Whether it said so a moment ago. */
+  systemIsLeaving(): boolean;
 }
 
 /** Decides one leaving after another, with the system's own in mind (see the header). */
@@ -206,6 +208,7 @@ export function leaveQuestion(now: () => number = Date.now): LeaveQuestion {
       const leaves = await ask(found, box.signal);
       return leaves || box.signal.aborted;
     },
+    systemIsLeaving: system,
     systemLeaves() {
       systemLeft = now();
       open?.abort();
