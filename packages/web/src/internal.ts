@@ -89,6 +89,7 @@ export * from "./lib/strings";
 export * from "./lib/system-app-notes";
 export * from "./lib/system-apps";
 export * from "./lib/todo-dismissals";
+export * from "./lib/offer-undo";
 export * from "./lib/toast-api-error";
 export * from "./lib/deletion-leftovers";
 export * from "./lib/tone";
