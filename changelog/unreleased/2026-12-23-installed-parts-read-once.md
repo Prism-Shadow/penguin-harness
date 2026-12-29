@@ -11,7 +11,8 @@ Every conversation that opened had the server read all of its Agent's installed 
 ## Details
 
 - An installed, updated or removed package and a file edited by hand show with the next question, as before.
-- Questions for one Agent, or for the plugin library, that come while the same files are being checked share one further check, begun after they were asked.
+- A package that could not be read for a moment, for example while the server was short of file handles, is read again with the next question.
+- Questions for one Agent that come while the same files are being checked share one further check, begun after they were asked.
 - The files are read a few milliseconds at a time, with other requests answered in between. The MCP servers in an Agent's settings file are parsed again only when that file changed.
 - A pipe or device named like a Skill's, hook package's or workbench's file counts as not there.
 - A model context that opens reads its Skills and hook packages the same way.
