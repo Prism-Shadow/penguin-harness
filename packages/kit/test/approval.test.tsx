@@ -13,6 +13,14 @@ import {
   ConfirmationScopeItem,
   ConfirmationTitle,
 } from "../src/components/confirmation"
+import {
+  PermissionRule,
+  PermissionRuleEffect,
+  PermissionRuleExample,
+  PermissionRuleExamples,
+  PermissionRuleList,
+  PermissionRulePattern,
+} from "../src/components/permission-rule"
 import type { ToolState } from "../src/components/tool"
 
 // The tool-approval pattern: decision keys and scopes on Confirmation, a queue of pending
@@ -345,5 +353,27 @@ describe("ConfirmationQueue", () => {
     rerender(<Queue states={["output-denied", "output-available"]} />)
     await act(async () => {})
     expect(next()).toBeNull()
+  })
+})
+
+describe("PermissionRule", () => {
+  it("words the effect and says whether each example matches", () => {
+    const el = render(
+      <PermissionRuleList>
+        <PermissionRule effect="deny">
+          <PermissionRuleEffect />
+          <PermissionRulePattern>Bash(git push *)</PermissionRulePattern>
+          <PermissionRuleExamples>
+            <PermissionRuleExample matched>git push origin main</PermissionRuleExample>
+            <PermissionRuleExample>git pull</PermissionRuleExample>
+          </PermissionRuleExamples>
+        </PermissionRule>
+      </PermissionRuleList>
+    )
+    expect(el.querySelector("li")!.getAttribute("data-effect")).toBe("deny")
+    expect(el.querySelector('[data-slot="permission-rule-effect"]')!.textContent).toBe("Deny")
+    const examples = el.querySelectorAll('[data-slot="permission-rule-example"]')
+    expect(examples[0].textContent).toBe("Matches: git push origin main")
+    expect(examples[1].textContent).toBe("Doesn’t match: git pull")
   })
 })
