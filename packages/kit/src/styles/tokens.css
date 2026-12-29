@@ -624,7 +624,7 @@
   --code-foreground: var(--foreground);
   --code-highlight: oklch(0.94 0 0);
   --code-number: var(--muted-foreground);
-  /* Syntax colours (lib/highlighter.tsx): keywords are ink at 600, strings glacier, tags a cool
+  /* Syntax colours (lib/shiki.ts): keywords are ink at 600, strings glacier, tags a cool
      teal, constants violet, comments muted. No red outside a diff's deleted lines. Each is at
      least 4.5:1 on --code and on --code-highlight. */
   --code-keyword: var(--foreground);
