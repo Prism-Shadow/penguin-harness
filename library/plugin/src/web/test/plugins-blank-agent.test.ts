@@ -10,6 +10,7 @@
  * - Done, the guide says the new Agent has it and the page goes nowhere; the new Agent is in the
  *   location's list, reading Installed.
  * - An id the list already shows is not asked for: the next one is.
+ * - A new Agent the server refuses: the guide says the server's reason.
  * - A plugin with a stdio MCP server says, with the new Agent chosen, the command it runs on this
  *   server; nothing is created until Install.
  */
@@ -26,7 +27,13 @@ import {
   topDialog,
   whereIs,
 } from "@prismshadow/penguin-web/test-helpers/agent-app";
-import { click, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
+import {
+  button,
+  click,
+  hasButton,
+  unmountAll,
+  waitFor,
+} from "@prismshadow/penguin-web/test-helpers/dom";
 
 const CHARTS = {
   name: "charts",
@@ -82,10 +89,10 @@ async function openInstalls(plugin: PluginItem, others: PluginItem[] = []) {
   return { server, router };
 }
 
-/** Opens the guide from the detail, and its location's list. */
-async function openGuide(plugin: PluginItem) {
-  await waitFor(() => document.querySelector('[role="dialog"]') !== null);
-  await click(buttonIn(topDialog(), `${en.skills.install} ${plugin.name}`));
+/** Opens the guide from the detail by its button's name, and its location's list. */
+async function openGuide(plugin: PluginItem, manage = `${en.skills.install} ${plugin.name}`) {
+  await waitFor(() => hasButton(manage));
+  await click(button(manage));
   await click(topDialog().querySelector<HTMLElement>("[data-guide-change]")!);
   await waitFor(() => choice("Helper") !== null);
 }
@@ -95,7 +102,10 @@ const detailPath = (plugin: PluginItem) => `/plugins?plugin=${plugin.name}`;
 
 /** The location's choice of that name. */
 const choice = (name: string) =>
-  topDialog().querySelector<HTMLInputElement>(`input[type="radio"][aria-label="${name}"]`);
+  topDialog().querySelector<HTMLElement>(`[role="radio"][aria-label="${name}"]`);
+/** Whether a kit radio (a `role="radio"` element) is held. */
+const isDisabled = (radio: Element) =>
+  radio.hasAttribute("data-disabled") || radio.getAttribute("aria-disabled") === "true";
 
 /** Chooses the new Agent, then Install. */
 async function installOnBlank() {
@@ -119,7 +129,7 @@ describe("installing a plugin on a new blank Agent", () => {
 
   it("is the location's last choice, and creates the Agent with the plugin in one request", async () => {
     const { server } = await openInstalls(CHARTS);
-    const choices = [...topDialog().querySelectorAll('input[type="radio"]')].map((box) =>
+    const choices = [...topDialog().querySelectorAll('[role="radio"]')].map((box) =>
       box.getAttribute("aria-label"),
     );
     expect(choices.at(-1)).toBe(en.plugins.blankAgent);
@@ -160,10 +170,19 @@ describe("installing a plugin on a new blank Agent", () => {
     expect(topDialog().textContent).toContain(en.plugins.installModel.doneAgents("Charts"));
     expect(whereIs(router)).toBe(detailPath(CHARTS));
     await click(buttonIn(topDialog(), en.plugins.installModel.finish));
-    await openGuide(CHARTS);
+    await openGuide(CHARTS, en.plugins.market.installOnAnother);
     const target = choice("Charts")!;
     expect(target.closest("label")?.textContent).toContain(en.plugins.guide.alreadyInstalled);
-    expect(target.disabled).toBe(true);
+    expect(isDisabled(target)).toBe(true);
+  });
+
+  it("says why the server refused the new Agent", async () => {
+    const { server } = await openInstalls(CHARTS);
+    server.refuseNext(400, "agent_limit", "This server holds five Agents at most.");
+    await installOnBlank();
+    await waitFor(() =>
+      (topDialog().textContent ?? "").includes("This server holds five Agents at most."),
+    );
   });
 
   it("skips an id the list already shows", async () => {
@@ -171,7 +190,7 @@ describe("installing a plugin on a new blank Agent", () => {
     await installOnBlank();
     await waitFor(runDone);
     await click(buttonIn(topDialog(), en.plugins.installModel.finish));
-    await openGuide(CHARTS);
+    await openGuide(CHARTS, en.plugins.market.installOnAnother);
     await installOnBlank();
     await waitFor(() => server.writes(AGENTS_PATH).length === 2);
     expect(server.writes(AGENTS_PATH)[1]!.body).toMatchObject({ agentId: "charts_2" });

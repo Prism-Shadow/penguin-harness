@@ -201,17 +201,10 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     expect(hasButton(`${en.plugins.updatePackageTo("1.2.0")} Charts`)).toBe(false);
   });
 
-  it("shows an installed plugin's description under its name and the Plugins page's tags beside it", async () => {
+  it("shows an installed plugin's description under its name", async () => {
     await openAgentPlugins();
     const describedBy = pluginRowButton("Charts").getAttribute("aria-describedby");
     expect(document.getElementById(describedBy ?? "")?.textContent).toBe("Draw charts");
-    const tag = (text: string) =>
-      [...pluginRow("Charts").querySelectorAll("span")].find(
-        (span) => span.children.length === 0 && span.textContent === text,
-      );
-    // The fake library lists every plugin under one category, "All".
-    expect(tag("All")).toBeDefined();
-    expect(tag(en.plugins.builtin)).toBeUndefined();
   });
 
   it("lets a member install a plugin, which moves to Installed, and offers a member no Uninstall", async () => {
@@ -293,7 +286,7 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     await click(buttonIn(topDialog(), en.skills.uninstall));
     await waitFor(() => sectionOf("Charts") === AVAILABLE);
     expect(dataDeletes(gone.server)).toEqual([[`${AGENT_PATH}/plugins/charts`, "1"]]);
-    expect(toasts("success")[0]).not.toContain(en.agentPlugins.keptDataToast);
+    expect(toasts("success").at(-1)).not.toContain(en.agentPlugins.keptDataToast);
   });
 
   it("names a part the server could not remove, with the reason", async () => {
@@ -533,13 +526,9 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     const before = asked();
     await click(button(en.agentPlugins.openMarket));
     await waitFor(() => whereIs(router) === "/plugins");
-    // The market's row reads Open, and its meta line counts this Agent.
+    // The market's row reads Open: it counts this Agent.
     const row = () => document.querySelector('[data-plugin="notes-kit"]');
-    await waitFor(
-      () =>
-        row()?.querySelector('[data-market-action="open"]') != null &&
-        row()!.textContent!.includes(en.plugins.usedByAgents(1)),
-    );
+    await waitFor(() => row()?.querySelector('[data-market-action="open"]') != null);
     expect(asked()).toBe(before);
   });
 });

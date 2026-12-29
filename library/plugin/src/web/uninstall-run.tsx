@@ -1,27 +1,26 @@
 /**
- * An uninstall as one run, in the dialog the install guide uses:
- * the confirmation — what goes and what stays — then, once confirmed, the same step line the
- * install draws, its steps in the install's reverse order (off the Agent, then out of the plugin
- * library), its log folded behind Show log, a failure marked at its step with why, and Retry
- * picking the run up at that step. Both uninstalls use it: one Agent's (the plugin's detail) and
- * the server's (an admin's, off every Agent there and out of the library in one request).
- *
- * The dialog stays while the run goes: there is nothing to come back to once it is closed, and an
- * uninstall is short.
+ * An uninstall in one dialog: the question, then its steps, its log, and a Retry that goes on at
+ * the step that failed; for one Agent, or for the server and all its Agents. The dialog stays while
+ * it runs: it is short, and there would be no way back to it.
  */
-import { useRef, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import {
   Button,
-  CloseButton,
-  FailureText,
-  LogFold,
-  Modal,
-  StepLine,
-  type Failure,
-} from "@prismshadow/penguin-ui";
-import { S } from "@prismshadow/penguin-web/internal";
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Spinner,
+} from "@prismshadow/penguin-kit";
+import { RotateCcwIcon } from "lucide-react";
+import type { Failure } from "@prismshadow/penguin-web/internal";
+import { S, apiErrorText, failureWords } from "@prismshadow/penguin-web/internal";
+import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 import { logText, type RunLogLine } from "./install-run";
 import { InstallIcon } from "./plugin-install-flow";
+import { RunLog, RunSteps, type RunStepState } from "./run-parts";
 
 /** One step of the run: its name, and the work, which says why when it fails. */
 export interface UninstallStep {
@@ -31,18 +30,17 @@ export interface UninstallStep {
   run: (log: (line: string) => void) => Promise<string | null>;
 }
 
-export interface UninstallRunDialogProps {
+export interface UninstallRunDialogProps extends DialogPresenceProps {
   title: string;
   icon: ReactNode;
   iconSize: number;
   /** The confirmation: what goes, what stays, and its choices. */
   body: ReactNode;
+  /** What it reaches, in every title and on the button: one Agent, or the server and all of them. */
   scope: "agent" | "server";
   confirmDisabled?: boolean;
   /** The steps the confirmed choices come to, read when the reader confirms. */
   plan: () => UninstallStep[];
-  /** The run ended well; once, before the done page shows. */
-  onFinished?: () => void;
   onClose: () => void;
 }
 
@@ -50,15 +48,13 @@ type Phase = "confirm" | "running" | "failed" | "done";
 
 export function UninstallRunDialog(props: UninstallRunDialogProps) {
   const words = S.plugins.uninstallRun;
-  const title = words.flowTitle(props.title, props.scope);
-  const runningTitle = words.runningTitle(props.title, props.scope);
-  const doneTitle = words.doneTitle(props.title, props.scope);
+  const { title: name, scope } = props;
   const [phase, setPhase] = useState<Phase>("confirm");
   const [steps, setSteps] = useState<readonly UninstallStep[]>([]);
   const [at, setAt] = useState(0);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [log, setLog] = useState<readonly RunLogLine[]>([]);
-  const finished = useRef(false);
+  const nameId = useId();
 
   const write = (text: string) => setLog((l) => [...l, { at: Date.now(), text }]);
 
@@ -72,7 +68,7 @@ export function UninstallRunDialog(props: UninstallRunDialogProps) {
       try {
         why = await step.run(write);
       } catch (e) {
-        why = e instanceof Error ? e.message : String(e);
+        why = apiErrorText(e);
       }
       if (why !== null) {
         write(words.log.failed(step.name, why));
@@ -82,18 +78,14 @@ export function UninstallRunDialog(props: UninstallRunDialogProps) {
       }
     }
     setAt(plan.length);
-    write(doneTitle);
-    if (!finished.current) {
-      finished.current = true;
-      props.onFinished?.();
-    }
+    write(words.doneTitle(name, scope));
     setPhase("done");
   };
 
   const confirm = () => {
     const plan = props.plan();
     setSteps(plan);
-    write(runningTitle);
+    write(words.runningTitle(name, scope));
     void runFrom(plan, 0);
   };
   const retry = () => {
@@ -109,100 +101,103 @@ export function UninstallRunDialog(props: UninstallRunDialogProps) {
     phase === "done" ? "done" : running ? "running" : phase === "failed" ? "failed" : null;
 
   return (
-    <Modal open headerless title={title} onClose={close}>
-      <div className="space-y-4">
-        <div className="flex items-start gap-3">
+    <Dialog
+      open={props.open ?? true}
+      onOpenChange={(open) => {
+        if (!open) close();
+      }}
+      {...(props.onOpenChangeComplete !== undefined
+        ? { onOpenChangeComplete: props.onOpenChangeComplete }
+        : {})}
+    >
+      {/* One name throughout (the hidden span); the title says where the run stands. */}
+      <DialogContent showCloseButton={!running} aria-labelledby={nameId} className="sm:max-w-md">
+        <span id={nameId} hidden>
+          {words.flowTitle(name, scope)}
+        </span>
+        <DialogHeader className="flex-row items-center gap-3">
           <InstallIcon icon={props.icon} size={props.iconSize} mark={mark} />
-          <h2 className="min-w-0 flex-1 self-center text-balance break-words text-base font-semibold text-fg">
+          <DialogTitle className="min-w-0 flex-1 break-words">
             {phase === "confirm"
-              ? title
+              ? words.flowTitle(name, scope)
               : phase === "done"
-                ? doneTitle
+                ? words.doneTitle(name, scope)
                 : phase === "failed"
-                  ? words.failedTitle(props.title, props.scope)
-                  : runningTitle}
-          </h2>
-          {!running && <CloseButton onClose={close} />}
-        </div>
-        {phase === "confirm" ? (
-          <div className="space-y-2 text-sm text-fg-muted">{props.body}</div>
-        ) : (
-          <section className="space-y-3 text-sm" role="status">
-            <StepLine
-              label={words.stepsLabel}
-              steps={steps.map((step, i) => {
-                const state =
-                  i < at
-                    ? ("done" as const)
-                    : i > at
-                      ? ("pending" as const)
-                      : phase === "failed"
-                        ? ("failed" as const)
-                        : ("current" as const);
-                return {
-                  key: step.key,
-                  name: step.name,
-                  state,
-                  ...(state === "failed" && failure !== null
-                    ? {
-                        detail: (
-                          <span className="whitespace-pre-line text-fg-muted">
-                            <FailureText failure={failure} />
-                          </span>
-                        ),
-                      }
-                    : {}),
-                };
-              })}
-            />
-            <LogFold
-              className="border-t border-line-muted pt-2"
-              lines={logText(log)}
-              running={running}
-              toggleLabel={S.plugins.run.showLog}
-              copyLabel={S.plugins.run.copyLog}
-              logLabel={words.logLabel}
-            />
-          </section>
-        )}
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line-muted pt-3">
+                  ? words.failedTitle(name, scope)
+                  : words.runningTitle(name, scope)}
+          </DialogTitle>
+        </DialogHeader>
+        <DialogBody>
+          {phase === "confirm" ? (
+            <div className="flex flex-col gap-3 text-sm text-muted-foreground">{props.body}</div>
+          ) : (
+            <section className="flex flex-col gap-3 text-sm" role="status">
+              <RunSteps
+                label={words.stepsLabel}
+                steps={steps.map((step, i) => {
+                  const state: RunStepState =
+                    i < at
+                      ? "done"
+                      : i > at
+                        ? "pending"
+                        : phase === "failed"
+                          ? "failed"
+                          : "current";
+                  return {
+                    key: step.key,
+                    name: step.name,
+                    state,
+                    ...(state === "failed" && failure !== null
+                      ? { detail: failureWords(failure) }
+                      : {}),
+                  };
+                })}
+              />
+              <RunLog
+                lines={logText(log)}
+                running={running}
+                toggleLabel={S.plugins.run.showLog}
+                copyLabel={S.plugins.run.copyLog}
+                logLabel={words.logLabel}
+              />
+            </section>
+          )}
+        </DialogBody>
+        <DialogFooter>
           {phase === "confirm" && (
             <>
-              <Button size="sm" variant="ghost" onClick={close}>
+              <Button variant="outline" onClick={close}>
                 {S.common.cancel}
               </Button>
               <Button
-                size="sm"
-                variant="danger"
+                variant="destructive"
                 disabled={props.confirmDisabled === true}
                 onClick={confirm}
               >
-                {props.scope === "server" ? words.fromServer : words.fromAgent}
+                {scope === "server" ? words.fromServer : words.fromAgent}
               </Button>
             </>
           )}
           {running && (
-            <Button size="sm" variant="secondary" disabled>
-              {props.scope === "server" ? words.running : words.removing}
+            <Button variant="outline" disabled>
+              <Spinner />
+              {scope === "server" ? words.running : words.removing}
             </Button>
           )}
           {phase === "failed" && (
             <>
-              <Button size="sm" variant="ghost" onClick={close}>
+              <Button variant="outline" onClick={close}>
                 {S.common.close}
               </Button>
-              <Button size="sm" variant="primary" onClick={retry}>
+              <Button onClick={retry}>
+                <RotateCcwIcon aria-hidden />
                 {S.common.retry}
               </Button>
             </>
           )}
-          {phase === "done" && (
-            <Button size="sm" variant="primary" onClick={close}>
-              {S.plugins.installModel.finish}
-            </Button>
-          )}
-        </div>
-      </div>
-    </Modal>
+          {phase === "done" && <Button onClick={close}>{S.plugins.installModel.finish}</Button>}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

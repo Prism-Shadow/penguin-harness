@@ -1,30 +1,16 @@
 /**
- * Runs an install's plan (install-run.ts) from its first step to its last, or to the step that
- * fails: the server's part through the page (its progress arrives as the guide's props), then the
- * library reading the plugin, each chosen Agent, the plugin's apps. Retry runs it again from the
- * step that failed. The log gathers the run's own lines and the server's `log` lines, each with
- * the time it was said.
- *
- * The hook waits on props it does not own — the server install's end, the library reading the
- * plugin — with `until`, a predicate checked after every render and on a timer, so a run started
- * by one click goes on by itself while the page's state catches up behind it.
- *
- * CANCEL (06 「插件库页」 安装导引, 2026-12-15). Until the run reaches a commit step — the server
- * re-assembling for its module, enabling a shipped one, or handing the plugin to a machine, which
- * the server says by calling its run no longer cancellable — `cancel` stops it: the server's part
- * is cancelled there and rolls itself back (05 「中途取消」), a step of the page's own finishes
- * the request it is in, and then what the run had done is undone in reverse — the plugin removed
- * from the Agents it was added to, the blank Agent it created deleted, the package it put in the
- * library removed. The run ends `cancelled`, stopped at the step it was on, every other step
- * pending again, and the log says each thing undone and then 「已取消」. Past a commit step the
- * run finishes (`finishing`). While the server's part runs on a server that never said it can be
- * cancelled (an older one), there is nothing to offer (`hidden`).
+ * Runs an install's steps (install-run.ts); Retry goes on from the one that failed. It waits for
+ * what it doesn't own, the server's install and the library's read, with `until`, checked after
+ * each render and on a timer.
+ * Cancel works until a step that can't be taken back, which the server names: its part rolls back
+ * there, then what was done is undone in reverse: the plugin off its Agents, a blank Agent deleted,
+ * the package out of the library. After that step the run finishes. A server too old to cancel
+ * offers nothing.
  */
 import { useEffect, useRef, useState } from "react";
 import type { InstalledPluginsResponse } from "@prismshadow/penguin-library-machine/contract";
-import type { Failure } from "@prismshadow/penguin-ui";
-import type { InstallStage } from "@prismshadow/penguin-web/internal";
-import { S } from "@prismshadow/penguin-web/internal";
+import type { Failure, InstallStage } from "@prismshadow/penguin-web/internal";
+import { apiErrorText, S } from "@prismshadow/penguin-web/internal";
 import {
   resumeAt,
   SERVER_KINDS,
@@ -108,11 +94,7 @@ export interface InstallRunIo {
 /** Where a run stands. */
 export type RunPhase = "idle" | "running" | "cancelling" | "cancelled" | "failed" | "done";
 
-/**
- * What a running run offers about stopping: `available` (the Cancel button), `cancelling` (the
- * cancel is being carried out), `finishing` (past a commit step: it will finish), or `hidden`
- * (nothing: not running, or the server's part on a server that cannot cancel it).
- */
+/** `finishing`: past the step that can't be taken back. `hidden`: nothing to offer. */
 export type CancelView = "hidden" | "available" | "cancelling" | "finishing";
 
 /** The server steps past which a run cannot stop: the re-assembly, the enable, the hand-off. */
@@ -148,6 +130,10 @@ class RunCancelled extends Error {
 }
 
 const said = (text: string): Failure => ({ text, report: null });
+
+/** Why a step failed, in words for the person: its own where it has them, never the runtime's. */
+const whyOf = (err: unknown): Failure =>
+  err instanceof StepFailed ? err.failure : said(apiErrorText(err));
 
 export function useInstallRun(io: InstallRunIo) {
   const latest = useRef(io);
@@ -273,7 +259,7 @@ export function useInstallRun(io: InstallRunIo) {
         const name = io.nameOf(target);
         if (io.removeFrom === undefined) continue;
         const out = await io.removeFrom(target).catch((e: unknown): UndoneAgent => ({
-          error: e instanceof Error ? e.message : String(e),
+          error: whyOf(e).text,
           keptData: [],
         }));
         if (out.error !== null) note(words.agentUndoFailed(name, out.error));
@@ -285,15 +271,11 @@ export function useInstallRun(io: InstallRunIo) {
         const key = created.current;
         const name = io.newAgentName ?? "";
         if (key === null || io.deleteAgent === undefined) continue;
-        const why = await io
-          .deleteAgent(key)
-          .catch((e: unknown) => (e instanceof Error ? e.message : String(e)));
+        const why = await io.deleteAgent(key).catch((e: unknown) => whyOf(e).text);
         note(why === null ? words.newAgentUndone(name) : words.newAgentUndoFailed(name, why));
       } else if (step.kind === "fetch") {
         if (io.removeFromLibrary === undefined) continue;
-        const why = await io
-          .removeFromLibrary()
-          .catch((e: unknown) => (e instanceof Error ? e.message : String(e)));
+        const why = await io.removeFromLibrary().catch((e: unknown) => whyOf(e).text);
         note(why === null ? words.libraryUndone : words.libraryUndoFailed(why));
       }
     }
@@ -333,11 +315,12 @@ export function useInstallRun(io: InstallRunIo) {
         }
         mark(step.key, "current");
         stoppedAt.current = step.key;
-        // Reading the local library is a prerequisite of the Agent write. A timeout must
-        // leave the successful download done, both for Retry and for a cancel's rollback.
+        // An Agent's step first waits until this server's library has read the package. The wait
+        // belongs to that step, not to the download: when it runs out, the download stays done, so
+        // Retry fetches nothing again and a cancel still takes the package out.
         const machine = step.kind === "machineLibrary";
-        const needsLibrary = step.kind === "agent" || step.kind === "newAgent";
-        if (machine || (needsLibrary && !latest.current.remote && !latest.current.libraryReady)) {
+        const onAgent = step.kind === "agent" || step.kind === "newAgent";
+        if (machine || (onAgent && !latest.current.remote && !latest.current.libraryReady)) {
           note(S.plugins.run.log.waitLibrary);
           if (retry && !latest.current.libraryReady) latest.current.refreshLibrary?.();
           await until(
@@ -369,12 +352,12 @@ export function useInstallRun(io: InstallRunIo) {
           const create = latest.current.createAgent;
           let key: string;
           try {
-            if (create === undefined) throw new Error(S.plugins.guide.agentFailed);
+            if (create === undefined) throw new StepFailed(said(S.plugins.guide.agentFailed));
             key = await create();
           } catch (e) {
-            const why = e instanceof Error ? e.message : String(e);
-            note(S.plugins.run.log.agentFailed(name, why));
-            throw new StepFailed(said(why));
+            const why = whyOf(e);
+            note(S.plugins.run.log.agentFailed(name, why.text));
+            throw new StepFailed(why);
           }
           created.current = key;
           note(S.plugins.run.log.agentCreated(name));
@@ -415,7 +398,7 @@ export function useInstallRun(io: InstallRunIo) {
       if (cancelRequested.current || err instanceof RunCancelled) {
         // A step that failed while the cancel was on its way is said, then undone like the rest.
         if (!(err instanceof RunCancelled)) {
-          note(err instanceof Error ? err.message : String(err));
+          note(whyOf(err).text);
         } else if (err.server) note(S.plugins.run.log.serverRolledBack);
         await undo(all);
         const at = stoppedAt.current ?? current?.key ?? null;
@@ -426,10 +409,7 @@ export function useInstallRun(io: InstallRunIo) {
       }
       const failed: RunFailure = {
         step: current?.key ?? "",
-        failure:
-          err instanceof StepFailed
-            ? err.failure
-            : said(err instanceof Error ? err.message : String(err)),
+        failure: whyOf(err),
         server: err instanceof StepFailed && err.server,
       };
       // A server failure in its re-assembly stopped at its module step; any other, at its first.

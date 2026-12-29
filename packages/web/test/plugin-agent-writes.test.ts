@@ -32,7 +32,6 @@ import type {
   PluginModuleStatus,
   PluginUninstallResponse,
 } from "@prismshadow/penguin-server/api";
-import { toastStore } from "@prismshadow/penguin-ui";
 import { ApiError } from "../src/api/client";
 import { agentInstalls, installsKey } from "@prismshadow/penguin-library-plugin/web/agent-installs";
 import {
@@ -45,6 +44,7 @@ import { resetReadStores } from "../src/lib/read-store";
 import { S } from "../src/lib/strings";
 import { apiError, json, stubFetch, type FetchRequest } from "./helpers/fetch";
 import { stubLocalStorage } from "./helpers/storage";
+import { hearToasts } from "./helpers/toasts";
 
 const PROJECT = "P";
 const AGENT = "helper";
@@ -88,9 +88,10 @@ const isListsRead = (r: FetchRequest) =>
 const isDelete = (r: FetchRequest) =>
   r.method === "DELETE" && r.path === `/api/projects/${PROJECT}/agents/${AGENT}/plugins/charts`;
 
+let heard: ReturnType<typeof hearToasts>;
 beforeEach(() => {
   stubLocalStorage();
-  toastStore.setState({ items: [] });
+  heard = hearToasts();
 });
 afterEach(() => {
   resetReadStores();
@@ -313,9 +314,7 @@ describe("a machine older than the request", () => {
     expect(failure).toBeInstanceOf(ApiError);
     expect(isOutdatedMachine(failure, "gpu1")).toBe(true);
     toastWriteError(failure, "gpu1");
-    expect(toastStore.getState().items.map((t) => [t.kind, t.text])).toEqual([
-      ["error", S.errors.byCode.machine_outdated],
-    ]);
+    expect(heard).toEqual([["error", S.errors.byCode.machine_outdated]]);
   });
 
   it("is not this server's 404, nor a machine saying nothing of the plugin is installed", () => {
@@ -324,8 +323,6 @@ describe("a machine older than the request", () => {
     const nothingThere = new ApiError(404, "plugin_not_installed", "Not installed");
     expect(isOutdatedMachine(nothingThere, "gpu1")).toBe(false);
     toastWriteError(missingRoute, null);
-    expect(toastStore.getState().items.map((t) => t.text)).not.toContain(
-      S.errors.byCode.machine_outdated,
-    );
+    expect(heard.map(([, text]) => text)).not.toContain(S.errors.byCode.machine_outdated);
   });
 });
