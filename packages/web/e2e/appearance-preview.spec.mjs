@@ -1,6 +1,7 @@
 /**
  * Settings → Appearance: the preview at the top scrolls with the page, in a high window as in a low
- * one, on the page and in the editor of one's own theme.
+ * one, on the page and in the editor of one's own theme; and a text size chosen by hand resizes the
+ * page around the pointer, not away from it.
  */
 import { test, expect } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
@@ -71,3 +72,27 @@ for (const { width, height } of [
     }
   });
 }
+
+test("a click on the slider's track leaves the knob under the pointer", async ({ page }) => {
+  await open(page);
+  // The knob glides to the place pressed: with motion, and let go before it is there.
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const row = page.locator("[data-settings-anchor=text-size]");
+  await row.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  const knob = row.locator("[data-slot=slider-thumb]");
+  const [track, from] = [
+    await row.locator("[data-slot=slider]").boundingBox(),
+    await knob.boundingBox(),
+  ];
+  const at = track.x + track.width * 0.96;
+  await page.mouse.move(at, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect
+    .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).fontSize))
+    .toBe("20px");
+  await page.waitForTimeout(1200);
+  const to = await knob.boundingBox();
+  expect(Math.abs(to.x + to.width / 2 - at)).toBeLessThan(8);
+  expect(Math.abs(to.y + to.height / 2 - (from.y + from.height / 2))).toBeLessThan(2);
+});
