@@ -240,6 +240,29 @@ describe("Penguin Go stored projects", () => {
       ).toBe(true);
     },
   );
+  it("an authorization in a Project without the group's models or table gives a key that reaches every model it adds", async () => {
+    const id = await project();
+    const service = t.deps.projectConfigService;
+    const raw = await service.readRaw(id);
+    const { "penguin-go": _gone, ...providers } = raw.providers as Record<string, unknown>;
+    await service.writeRaw(id, {
+      ...raw,
+      providers,
+      models: (raw.models as Record<string, unknown>[]).filter((m) => m.provider !== "penguin-go"),
+    });
+    const { catalog: delivered } = platformConnection(delivery("mmsp"));
+    const res = await service.mergePlatformModels(id, "penguin-go", delivered, "sk-made-up", true);
+    expect(res.added).toBeGreaterThan(0);
+    expect(res.applied).toBe(res.added);
+    const stored = await service.readRaw(id);
+    const added = (stored.models as Record<string, unknown>[]).filter(
+      (m) => m.provider === "penguin-go",
+    );
+    expect(added.map((m) => m.base_url)).toEqual(added.map(() => undefined));
+    expect(
+      (stored.providers as Record<string, Record<string, unknown>>)["penguin-go"],
+    ).toMatchObject({ base_url: delivered.models[0]!.baseUrl, api_key: "sk-made-up" });
+  });
   it("sync changes routes, refreshes prices and removes an ended promotion while retaining keys, selections and custom settings", async () => {
     const id = await project();
     const deliveredBase = "https://token.penguin.ooo/api/v1";
