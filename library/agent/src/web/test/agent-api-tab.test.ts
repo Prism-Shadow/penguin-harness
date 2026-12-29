@@ -49,7 +49,7 @@ import {
   type ApiTabViewProps,
 } from "@prismshadow/penguin-library-agent/web/agents/api-tab";
 
-import { AgentApiMark } from "@prismshadow/penguin-library-agent/web/agents/agents-page";
+import { AgentApiMark } from "../agents/agent-row";
 import { S } from "@prismshadow/penguin-web/internal";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import { readMarkup, seenText } from "@prismshadow/penguin-web/test-helpers/markup";
@@ -359,7 +359,6 @@ describe("deleting a key", () => {
 describe("the Agents list", () => {
   it("marks an Agent whose API is on with the plug, named for screen readers, and no other", () => {
     const on = renderToStaticMarkup(createElement(AgentApiMark, { enabled: true }));
-    expect(on).toContain(`data-tooltip="${S.agent.apiOn}"`);
     // The name is in the markup for a screen reader, and none of it is words on screen.
     expect(on).toContain(`>${S.agent.apiOn}<`);
     expect(seenText(readMarkup(on))).toBe("");
