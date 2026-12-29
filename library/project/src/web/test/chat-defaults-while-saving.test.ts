@@ -76,7 +76,7 @@ it.each(["always-ask", "deny-all"])("keeps %s, chosen while both writes run", as
   await waitFor(() => withText("button", "m-1") !== undefined);
   await click(withText("button", "m-1")!);
   await waitFor(() => withText('[role="option"]', "m-2") !== undefined);
-  await click(withText('[role="option"] button', "m-2")!);
+  await click(withText('[role="option"]', "m-2")!);
   await waitFor(
     () =>
       withText('[role="option"]', "m-2") === undefined && withText("button", "m-2") !== undefined,

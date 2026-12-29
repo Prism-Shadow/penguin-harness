@@ -69,8 +69,8 @@ const ALLOWLIST: DeslopAllowlist = {
   "library/session/src/web/chat/archived-session-stub.tsx": { 24: [1, "W10"] },
   "library/model/src/web/models/group-balance.tsx": { 24: [2, "W10"] },
   "library/trace/src/web/traces/trace-panel.tsx": { 24: [1, "W10"] },
-  "lib/strings-en.ts": { 24: [23, "W10"] },
-  "lib/strings.ts": { 24: [23, "W10"] },
+  "lib/strings-en.ts": { 24: [22, "W10"] },
+  "lib/strings.ts": { 24: [22, "W10"] },
 };
 
 /**

@@ -1574,20 +1574,29 @@ export const zh = {
   },
   modelPicker: {
     clearAssignment: "取消指定",
-    /** Accessible name of the dialog's provider-group rail. */
-    groups: "模型分组",
-    /** Footer toggle while models without a key are listed: turns the listing back off. */
-    hideModelsWithoutKey: "隐藏未配置 key 的模型",
-    /** Overlay shown over the model picker when no model in the list has an API key configured. */
+    /** The search box's placeholder: how much there is to search. */
+    search: (n: number): string => `搜索 ${n} 个模型`,
+    /** The left side: every provider together, then one entry each. */
+    providers: "Provider",
+    all: "全部",
+    recent: "最近使用",
+    /** Over what a search found. It goes through every provider, whichever one was chosen. */
+    matches: (n: number): string => `有 ${n} 个匹配`,
+    matchesInAll: (n: number): string => `全部 Provider 中有 ${n} 个匹配`,
+    matchesIn: (n: number, provider: string): string => `${provider} 中有 ${n} 个匹配`,
+    modelsWithoutKey: "未配置密钥的模型",
+    backToKeyed: "返回可用的模型",
+    setKey: "配置密钥",
+    setKeyOf: (provider: string): string => `配置密钥：${provider}`,
+    manage: "管理模型",
+    /** The same where there is room for one word. */
+    manageShort: "管理",
+    readsImages: "支持图像输入",
+    fastMode: "快速模式",
+    /** The picker's empty state when no model in the list has an API key configured. */
     noKeyTitle: "尚未配置可用的模型",
-    noKeyHint: "请前往模型库连接模型提供商或配置 API Key",
+    noKeyHint: "请前往模型库连接模型 Provider 或配置 API 密钥",
     goToModels: "前往模型库",
-    /**
-     * Footer keyboard legend; `mod` is "⌥" on macOS and "Alt+" elsewhere. Only the two moves a
-     * list does not suggest by itself — ↑↓, Enter and Esc go without saying, and the footer
-     * shares its line with the key-less toggle.
-     */
-    hint: (mod: string): string => `←→ 切换分组与列表 · ${mod}1–9 跳到分组`,
   },
   workbenches: {
     configureOnMachine: "请在运行这个工作台的机器上配置模型。",
@@ -5359,6 +5368,8 @@ export const zh = {
     thinkingSwitchApplied: (to: string): string => `上下文已压缩，思考等级已切换为「${to}」。`,
     /** Compaction ended without completing — the switch still applies, so say both. */
     thinkingSwitchCompactFailed: "压缩未成功完成，思考等级已照常切换。",
+    /** Over the models in the row's menu while a Task or a compaction runs; the thinking levels work. */
+    modelSwitchInSessionHeld: "会话正在运行，空闲后才能换模型。",
     /** In-conversation model switch (the session toolbar's model picker). Title is the confirm dialog's accessible name only. Unlike the thinking level there is no "switch anyway": a switch compacts on the current model first while that model is available; a failed compaction, or a current model that is unavailable, hands the history over by Trace path instead. */
     modelSwitchInSessionTitle: "切换模型",
     modelSwitchInSessionConfirm: "压缩并切换",

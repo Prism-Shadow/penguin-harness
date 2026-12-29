@@ -72,6 +72,7 @@ export * from "./lib/machine-link";
 export * from "./lib/model-grouping";
 export * from "./lib/model-group-order";
 export * from "./lib/model-onboarding";
+export * from "./lib/model-recents";
 export * from "./lib/model-tags";
 export * from "./lib/arrived";
 export { mayPass, useAskAgain } from "./lib/ask-again";

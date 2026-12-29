@@ -36,7 +36,6 @@ import {
   button,
   click,
   field,
-  hasButton,
   type,
   run,
   unmountAll,
@@ -88,12 +87,28 @@ async function open(
     h("div", null, h(ApiTab, { projectId: PROJECT_ID, agentId: AGENT_ID, isOwner }), h(Toaster)),
     { at: `/agents/${AGENT_ID}?tab=api` },
   );
-  await waitFor(() => hasButton(en.chat.chooseModel));
+  await waitFor(() => document.querySelector(MODEL_TRIGGER) !== null);
   await waitFor(() => button(en.chat.thinkingLevel).textContent !== "…");
   return { server, router, copied };
 }
 
 const thinking = () => button(en.chat.thinkingLevel);
+/** The model picker's trigger, and one model in its open list. */
+const MODEL_TRIGGER = '[data-slot="model-selector-trigger"]';
+const modelPicker = () => document.querySelector<HTMLButtonElement>(MODEL_TRIGGER)!;
+const modelItem = (name: string) =>
+  [...document.querySelectorAll<HTMLElement>("[data-model]")].find((el) =>
+    el.textContent?.includes(name),
+  )!;
+/** Picks a tier in the open thinking-level list (a kit Select): pressed as a mouse does. */
+async function pickTier(name: string) {
+  const tier = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+    (el) => el.textContent?.trim() === name,
+  )!;
+  await run(() => tier.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })));
+  tier.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+  await run(() => tier.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
+}
 const option = (value: string) =>
   [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((el) =>
     el.textContent?.startsWith(value),
@@ -106,10 +121,10 @@ describe("API Session settings", () => {
 
   it("uses the shared pickers, persists each choice alone, and clears back to defaults", async () => {
     const { server, router } = await open();
-    await click(button(en.chat.chooseModel));
-    await click(option("API test model").querySelector("button")!);
+    await click(modelPicker());
+    await click(modelItem("API test model"));
     await click(thinking());
-    await click(button("high"));
+    await pickTier("high");
     await click(button(`${en.chat.workspaceAuto}, ${en.chat.workspace}`));
     await waitFor(() => !button(en.files.useAsWorkspace).disabled);
     await click(button(en.files.useAsWorkspace));
@@ -120,10 +135,8 @@ describe("API Session settings", () => {
     ]);
     await run(() => router.navigate("/chat"));
     await run(() => router.navigate(-1));
-    await waitFor(
-      () => document.querySelector('button[aria-label="' + en.chat.chooseModel + '"]') !== null,
-    );
-    expect(button(en.chat.chooseModel).textContent).toContain("API test model");
+    await waitFor(() => document.querySelector(MODEL_TRIGGER) !== null);
+    expect(modelPicker().textContent).toContain("API test model");
     expect(thinking().textContent).toContain("high");
     expect(button(`work, ${en.chat.workspace}`).textContent).toContain("work");
     expect(hasUnsaved()).toBe(false);
@@ -157,7 +170,7 @@ describe("API Session settings", () => {
       expect(thinking().textContent).toContain(expected);
       expect(server.writes()).toEqual([]);
       await click(thinking());
-      await click(button("high"));
+      await pickTier("high");
       expect(thinking().textContent).toContain("high");
     },
   );
@@ -166,7 +179,7 @@ describe("API Session settings", () => {
     const { server } = await open();
     server.refuseNext(400, "bad_request", "Cannot save this choice.");
     await click(thinking());
-    await click(button("high"));
+    await pickTier("high");
     expect(thinking().textContent).toContain("medium");
     expect(document.body.textContent).toContain("Cannot save this choice.");
     expect(hasUnsaved()).toBe(false);
@@ -237,7 +250,7 @@ describe("API Session settings", () => {
 
   it("disables every picker for a member who is not the owner", async () => {
     const { server } = await open(false);
-    expect(button(en.chat.chooseModel).disabled).toBe(true);
+    expect(modelPicker().disabled).toBe(true);
     expect(thinking().disabled).toBe(true);
     expect(button(`${en.chat.workspaceAuto}, ${en.chat.workspace}`).disabled).toBe(true);
     expect(field(en.agent.apiConcurrency).disabled).toBe(true);

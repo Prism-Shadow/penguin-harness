@@ -178,11 +178,15 @@ it("writes a new default model, and nothing beside it", async () => {
   server.models.push(model("first"), model("second"));
   await openProjectSettings("defaults");
   await waitFor(() => shows("first"));
-  await click([...document.querySelectorAll("button")].find((b) => b.textContent === "first")!);
-  const second = [...document.querySelectorAll('[role="option"] button')].find((o) =>
-    o.textContent!.includes("second"),
+  await click(
+    [...document.querySelectorAll("button")].find((b) => b.textContent!.includes("first"))!,
   );
-  await click(second!);
+  const second = () =>
+    [...document.querySelectorAll('[role="option"]')].find((o) =>
+      o.textContent!.includes("second"),
+    );
+  await waitFor(() => second() !== undefined);
+  await click(second()!);
   await save();
   const puts = () => server.fetch.requests.filter((r) => r.method === "PUT");
   await waitFor(() => puts().length > 0);

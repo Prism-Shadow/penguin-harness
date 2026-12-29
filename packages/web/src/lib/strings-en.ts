@@ -1439,12 +1439,25 @@ export const en: Strings = {
   },
   modelPicker: {
     clearAssignment: "Clear assignment",
-    groups: "Model groups",
-    hideModelsWithoutKey: "Hide models without a key",
+    search: (n: number): string => `Search ${n} ${n === 1 ? "model" : "models"}`,
+    providers: "Providers",
+    all: "All",
+    recent: "Recent",
+    matches: (n: number): string => `${n} ${n === 1 ? "match" : "matches"}`,
+    matchesInAll: (n: number): string => `${n} ${n === 1 ? "match" : "matches"} in all providers`,
+    matchesIn: (n: number, provider: string): string =>
+      `${n} ${n === 1 ? "match" : "matches"} in ${provider}`,
+    modelsWithoutKey: "Models without a key",
+    backToKeyed: "Back to usable models",
+    setKey: "Set up key",
+    setKeyOf: (provider: string): string => `Set up key: ${provider}`,
+    manage: "Manage models",
+    manageShort: "Manage",
+    readsImages: "Reads images",
+    fastMode: "Fast mode",
     noKeyTitle: "No model has an API key configured",
     noKeyHint: "Connect a model provider or configure an API key in Models",
     goToModels: "Go to Models",
-    hint: (mod: string): string => `←→ groups / models · ${mod}1–9 jump to a group`,
   },
   workbenches: {
     configureOnMachine: "Configure models on the machine running this workbench.",
@@ -5143,6 +5156,8 @@ export const en: Strings = {
       `Context compacted; thinking level switched to "${to}".`,
     thinkingSwitchCompactFailed:
       "The compaction did not finish; the thinking level was switched anyway.",
+    modelSwitchInSessionHeld:
+      "This conversation is still working. The model can be changed after it.",
     modelSwitchInSessionTitle: "Switch model",
     modelSwitchInSessionConfirm: "Compact and switch",
     /** Confirm label when the transcript is empty: nothing to compact, so it only switches. */

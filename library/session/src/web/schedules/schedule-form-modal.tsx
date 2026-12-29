@@ -488,15 +488,17 @@ function ScheduleFormDialog({
                     <FieldLabel>{S.schedule.model}</FieldLabel>
                     {models.length > 0 ? (
                       <>
-                        <ModelCatalogSelect
-                          models={models}
-                          value={form.model ?? defaultModel}
-                          {...(defaultModel ? { defaultModel } : {})}
-                          onChange={(ref) => set({ model: ref })}
-                          disabled={busy}
-                          variant="form"
-                          emptyLabel={S.voice.unbound}
-                        />
+                        <div className="style-penguin">
+                          <ModelCatalogSelect
+                            models={models}
+                            value={form.model ?? defaultModel}
+                            {...(defaultModel ? { defaultModel } : {})}
+                            onChange={(ref) => set({ model: ref })}
+                            disabled={busy}
+                            variant="form"
+                            emptyLabel={S.voice.unbound}
+                          />
+                        </div>
                         {needsModel && <FieldError>{S.schedule.modelRequired}</FieldError>}
                       </>
                     ) : (

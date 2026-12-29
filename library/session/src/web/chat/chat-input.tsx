@@ -6,8 +6,7 @@
  * immediately on change) + help text (to the right of approval mode) | context usage (ring
  * indicator) + Model + send (up arrow);
  * In draft state (Session not yet created), when models/onChangeModel are supplied, the model
- * selector sits to the left of the send button (provider logo + name; it opens the model-picker
- * dialog — search, provider-group rail, configured-key-first listing — see ModelCatalogSelect). Once
+ * selector sits to the left of the send button (see ModelCatalogSelect). Once
  * the Session exists the same selector switches the conversation's model in place (the parent
  * confirms and compacts on the current model first); the subagent composer shows a read-only
  * logo + name there instead;
@@ -158,6 +157,7 @@ import {
   longPasteFileName,
   newlineShortcutLabel,
   readPaste,
+  rememberRecentModel,
   sendShortcutLabel,
   skillSlashItems,
   splitDroppedFiles,
@@ -165,6 +165,7 @@ import {
   useAuth,
   useKeepCornerClear,
   useLocale,
+  useProjectIfAny,
   useSendShortcut,
 } from "@prismshadow/penguin-web/internal";
 import {
@@ -1164,6 +1165,7 @@ export function ChatInput({
   // Admin-settable, delivered on /api/me: the pre-flight checks below and the numbers in their
   // messages both come from here, so what the composer refuses is exactly what the server would.
   const { uploadLimits } = useAuth();
+  const projectId = useProjectIfAny()?.currentProject?.projectId ?? null;
   const [text, setText] = useState(initialText ?? "");
   /** Live text mirror for slash-command run() closures (the commands memo deliberately doesn't depend on text). */
   const textRef = useRef(text);
@@ -2163,6 +2165,7 @@ export function ChatInput({
         await appendAttachmentParts(goalInput, tray, machineId);
         ok = await onSend(goalInput, { budget: goalBudget! });
         if (ok) {
+          rememberRecentModel(projectId, modelRef);
           clearSentText(message);
           tray.clear({ consumedOn: machineId });
           setSelectedSkills([]);
@@ -2223,6 +2226,7 @@ export function ChatInput({
           : await post(input, null);
       // Only clear the draft after a successful send: on failure (network / conflict / server error) keep the user's input and attachments.
       if (ok) {
+        if (!target) rememberRecentModel(projectId, switchModel ?? modelRef);
         clearSentText(message);
         tray.clear({ consumedOn: destination });
         setReferences([]);
@@ -3299,69 +3303,72 @@ export function ChatInput({
                 {...(onChangeCompactionLimit ? { onChangeCompactionLimit } : {})}
               />
             )}
-            {/* Draft state: conversation-time thinking level (backed by Agent settings), docked left of the model selector. */}
-            {models && onChangeModel && onChangeThinkingLevel && (
-              <ThinkingLevelSelect
-                value={thinkingLevel ?? null}
-                onChange={onChangeThinkingLevel}
-                disabled={busy}
-                row={modelRow}
-              />
-            )}
-            {/* Session state: the Session's pinned thinking level (editable) — displays the
-              user's pick, else the Agent config's level (auto-follow; the parent resolves
-              it). A pick is pinned on the Session (PATCH) and applies from the next LLM
-              request (soft-limited): a pick mid-chat goes through the parent's confirm
-              dialog, which says the change costs the model's cached context and offers to
-              compact first — never writing through to the Agent config. */}
-            {!onChangeModel && onChangeTurnThinkingLevel && (
-              <ThinkingLevelSelect
-                value={turnThinkingLevel ?? ""}
-                onChange={onChangeTurnThinkingLevel}
-                disabled={busy}
-                direction="up"
-                row={modelRow}
-              />
-            )}
-            {/* Left of the send button: the model selector. In draft state it picks the model the
-                Session will be created on; in session state it switches this conversation's
-                model (the parent confirms, then compacts on the current model first), so it is
-                disabled whenever a compaction could not start. */}
-            {models && onChangeModel ? (
-              <ModelCatalogSelect
-                models={models}
-                value={modelRef}
-                {...(defaultModel !== undefined ? { defaultModel } : {})}
-                onChange={onChangeModel}
-                disabled={busy}
-                // A draft in a Project with no default model starts with none chosen.
-                emptyLabel={S.chat.chooseModel}
-              />
-            ) : models && onPickSessionModel && variant === "session" ? (
-              <ModelCatalogSelect
-                models={models}
-                value={modelRef}
-                {...(defaultModel !== undefined ? { defaultModel } : {})}
-                onChange={onPickSessionModel}
-                disabled={busy || sessionModelPickerDisabled(status)}
-              />
-            ) : (
-              /* Display-only badge: the subagent composer (a child runs whatever model it was
-                 spawned with and has no switch surface), and a session composer until its
-                 model list has loaded. Both the logo and the name come from the DTO's paired
-                 fields (no prefix parsing). */
-              <span
-                data-tooltip={modelRef?.modelId ?? ""}
-                data-tooltip-extra={lockedModelLabel !== modelRef?.modelId}
-                className="flex h-8 min-w-0 max-w-44 shrink items-center gap-1.5 rounded-md px-1 text-gray-400 dark:text-gray-500"
-              >
-                <ProviderLogo
-                  provider={modelRef?.provider ?? "custom"}
-                  className="h-4 w-4 shrink-0"
+            {/* The pickers are the kit's, the toolbar is not yet. */}
+            <span className="style-penguin contents">
+              {/* Draft state: conversation-time thinking level (backed by Agent settings), docked left of the model selector. */}
+              {models && onChangeModel && onChangeThinkingLevel && (
+                <ThinkingLevelSelect
+                  value={thinkingLevel ?? null}
+                  onChange={onChangeThinkingLevel}
+                  disabled={busy}
+                  row={modelRow}
                 />
-                <span className="hidden min-w-0 truncate @md:block">{lockedModelLabel}</span>
-              </span>
-            )}
+              )}
+              {/* Session state: the Session's pinned thinking level (editable) — displays the
+                user's pick, else the Agent config's level (auto-follow; the parent resolves
+                it). A pick is pinned on the Session (PATCH) and applies from the next LLM
+                request (soft-limited): a pick mid-chat goes through the parent's confirm
+                dialog, which says the change costs the model's cached context and offers to
+                compact first — never writing through to the Agent config. */}
+              {!onChangeModel && onChangeTurnThinkingLevel && (
+                <ThinkingLevelSelect
+                  value={turnThinkingLevel ?? ""}
+                  onChange={onChangeTurnThinkingLevel}
+                  disabled={busy}
+                  direction="up"
+                  row={modelRow}
+                />
+              )}
+              {/* Left of the send button: the model selector. In draft state it picks the model the
+                  Session will be created on; in session state it switches this conversation's
+                  model (the parent confirms, then compacts on the current model first), so it is
+                  disabled whenever a compaction could not start. */}
+              {models && onChangeModel ? (
+                <ModelCatalogSelect
+                  models={models}
+                  value={modelRef}
+                  {...(defaultModel !== undefined ? { defaultModel } : {})}
+                  onChange={onChangeModel}
+                  disabled={busy}
+                  // A draft in a Project with no default model starts with none chosen.
+                  emptyLabel={S.chat.chooseModel}
+                />
+              ) : models && onPickSessionModel && variant === "session" ? (
+                <ModelCatalogSelect
+                  models={models}
+                  value={modelRef}
+                  {...(defaultModel !== undefined ? { defaultModel } : {})}
+                  onChange={onPickSessionModel}
+                  disabled={busy || sessionModelPickerDisabled(status)}
+                />
+              ) : (
+                /* Display-only badge: the subagent composer (a child runs whatever model it was
+                   spawned with and has no switch surface), and a session composer until its
+                   model list has loaded. Both the logo and the name come from the DTO's paired
+                   fields (no prefix parsing). */
+                <span
+                  data-tooltip={modelRef?.modelId ?? ""}
+                  data-tooltip-extra={lockedModelLabel !== modelRef?.modelId}
+                  className="flex h-8 min-w-0 max-w-44 shrink items-center gap-1.5 rounded-md px-1 text-gray-400 dark:text-gray-500"
+                >
+                  <ProviderLogo
+                    provider={modelRef?.provider ?? "custom"}
+                    className="h-4 w-4 shrink-0"
+                  />
+                  <span className="hidden min-w-0 truncate @md:block">{lockedModelLabel}</span>
+                </span>
+              )}
+            </span>
             {/* One action button, never two: while running an empty composer means "Stop"
               (abort), and typing turns the very same button into "Send" — which, mid-run,
               steers or queues per the remembered send mode (the "+" menu's settings row).
