@@ -168,7 +168,7 @@ export function SpringCurves({ caption }: { caption?: React.ReactNode }) {
   const shown = springs.filter((c) => c.family === family)
   const ticks = Array.from({ length: span / STEP + 1 }, (_, i) => i * STEP)
   return (
-    <figure className="my-6 flex flex-col gap-3" data-spring-curves={family}>
+    <figure className="@container/viz my-6 flex flex-col gap-3" data-spring-curves={family}>
       <Segmented size="sm" value={family} onValueChange={(v) => setFamily(v as Family)} aria-label={t.family} className="w-fit">
         {FAMILIES.map((f) => (
           <SegmentedItem key={f} value={f}>
@@ -216,7 +216,7 @@ export function SpringCurves({ caption }: { caption?: React.ReactNode }) {
         </svg>
         </div>
       </div>
-      <ul className="grid grid-cols-1 gap-x-4 gap-y-2 text-sm sm:grid-cols-3">
+      <ul className="grid grid-cols-1 gap-x-4 gap-y-2 text-sm @lg/viz:grid-cols-3">
         {shown.map((c) => (
           <li key={c.speed} className="flex min-w-0 gap-2">
             <span aria-hidden className={cn("mt-2 h-0.5 w-3 shrink-0 rounded-full", SPEED_BG[c.speed])} />
@@ -228,7 +228,7 @@ export function SpringCurves({ caption }: { caption?: React.ReactNode }) {
             </span>
           </li>
         ))}
-        <li className="flex min-w-0 items-center gap-2 sm:col-span-3">
+        <li className="flex min-w-0 items-center gap-2 @lg/viz:col-span-3">
           <span aria-hidden className="border-muted-foreground w-3 shrink-0 border-t-2 border-dashed" />
           <span className="text-muted-foreground text-xs">
             <code className="text-foreground font-mono">--ease-out</code> {reference.ms}ms

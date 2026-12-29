@@ -138,7 +138,7 @@ export function BlockViewer({ name, meta }: { name: string; meta: BlockMeta }) {
           </TabsList>
         </Tabs>
         <Separator orientation="vertical" className="h-4 max-md:hidden" />
-        <p className="min-w-0 flex-1 text-sm font-medium text-pretty">{meta.description[lang]}</p>
+        <p className="min-w-0 grow basis-60 text-sm font-medium text-pretty">{meta.description[lang]}</p>
         {/* One 32px row: the default-size tabs, a joined outline group for the
             width, a joined outline pair for open / reload and a default-size file button. */}
         <div className="flex flex-wrap items-center gap-2 max-md:hidden">
