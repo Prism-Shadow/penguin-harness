@@ -185,8 +185,13 @@ const kitAliases = [
     replacement: fileURLToPath(new URL("../kit/src/index.ts", import.meta.url)),
   },
   // The themes' code stands outside the kit's index: what runs before the first paint, and the
-  // packs' names and manifests (packages/kit/package.json, `exports`).
-  ...Object.entries({ boot: "themes/boot.ts", themes: "themes/entry.ts" }).map(([name, file]) => ({
+  // packs' names and manifests (packages/kit/package.json, `exports`). So does KaTeX's sheet, which
+  // only the app's Markdown grammar asks for.
+  ...Object.entries({
+    boot: "themes/boot.ts",
+    themes: "themes/entry.ts",
+    "formula-styles": "lib/formula-styles.ts",
+  }).map(([name, file]) => ({
     find: new RegExp(`^@prismshadow/penguin-kit/${name}$`),
     replacement: fileURLToPath(new URL(`../kit/src/${file}`, import.meta.url)),
   })),

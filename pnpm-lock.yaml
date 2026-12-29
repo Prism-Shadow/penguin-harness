@@ -2898,6 +2898,9 @@ importers:
       '@penguinharness/task-manager':
         specifier: workspace:*
         version: link:../../plugins/task-manager
+      '@prismshadow/a2ui':
+        specifier: workspace:*
+        version: link:../a2ui
       '@prismshadow/amsp':
         specifier: workspace:*
         version: link:../amsp
@@ -2961,6 +2964,12 @@ importers:
       react-router:
         specifier: ^8.5.3
         version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      rehype-katex:
+        specifier: ^7.0.1
+        version: 7.0.1
+      remark-math:
+        specifier: ^6.0.0
+        version: 6.0.0(supports-color@10.2.2)
       shiki:
         specifier: ^4.3.1
         version: 4.3.1
