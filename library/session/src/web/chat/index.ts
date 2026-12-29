@@ -18,6 +18,7 @@ export {
 } from "./draft-cache";
 export type { DraftCache, DraftStorage } from "./draft-cache";
 export { hasUnsentDraft, prepareNewChatDraft } from "./new-chat";
+export { onPageLeave } from "./on-page-leave";
 export { dispatchChatDefaultsChanged } from "./chat-defaults-event";
 export type { ChatDefaultsChangedDetail } from "./chat-defaults-event";
 export {

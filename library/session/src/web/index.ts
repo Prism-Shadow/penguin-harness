@@ -54,6 +54,7 @@ export {
   useMachineReach,
   useNewChat,
   useProjectApps,
+  onPageLeave,
 } from "./chat";
 export type {
   ChatDefaultsChangedDetail,
