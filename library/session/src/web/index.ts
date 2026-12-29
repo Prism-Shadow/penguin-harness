@@ -73,6 +73,7 @@ export {
   renderMainSessionList,
   useMainSidebarController,
   useSidebarApps,
+  loadPinnedSessions,
 } from "./session-list";
 export type { MainSidebarState } from "./session-list";
 

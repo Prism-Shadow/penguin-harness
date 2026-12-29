@@ -196,6 +196,7 @@ import {
   forgetStorageSession,
   refreshStorage,
   runCleanup,
+  storageFreeable,
   storageSessions,
   storageUsage,
 } from "./storage-demo";
@@ -212,6 +213,7 @@ import { restorePlan, restoredAgent, restoredProject, restoredTraces } from "./b
 import type {
   StorageCleanupResult,
   StorageCleanupReview,
+  StorageFreeable,
   StorageSessionsResponse,
   StorageUsage,
 } from "@penguinharness/storage/types";
@@ -1549,6 +1551,7 @@ router
       Array.isArray(items) ? items.filter((id) => typeof id === "string") : [],
     );
   })
+  .get("/api/me/storage/freeable", ({ store }): StorageFreeable => storageFreeable(store))
   .get("/api/me/storage/sessions", ({ store, query }): StorageSessionsResponse =>
     storageSessions(store, query),
   )
