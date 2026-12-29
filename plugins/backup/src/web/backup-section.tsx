@@ -229,6 +229,10 @@ function RestorePicker({ disabled, onPick }: { disabled: boolean; onPick: (file:
         const file = files[0];
         if (file !== undefined) onPick(file);
       }}
+      // A file with another ending goes the same way: the dialog reads it and says what is wrong.
+      onFileReject={(file, reason) => {
+        if (reason === "type") onPick(file);
+      }}
     >
       <FileUploadTrigger render={<Button size="sm" variant="outline" />}>
         {S.backup.restore}
