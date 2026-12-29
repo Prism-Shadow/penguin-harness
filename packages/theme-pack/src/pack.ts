@@ -39,10 +39,8 @@ export interface ThemeContract {
   readonly tokens: ReadonlySet<string>;
   /**
    * The clean baseline's static rules (06 「干净的底线」, R1, R2, R5–R11), which a pack is held to
-   * with no hit allowed: the UI package's own table (`@prismshadow/penguin-ui/pack-rules`), the one
-   * its de-slop suite runs over the built-in packs, handed in by the build so the two cannot
-   * drift. `null` checks the grammar alone: the built-in packs predate the rules and the UI suite
-   * holds each to the hits it has today.
+   * with no hit allowed (`PACK_RULES`, pack-rules.ts), handed in by the server. `null` checks the
+   * grammar alone: the built-in packs predate the rules.
    */
   readonly cleanliness: CleanlinessRules | null;
 }
