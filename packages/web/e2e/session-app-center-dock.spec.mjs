@@ -61,7 +61,10 @@ test("the catalog in a conversation opens a native app beside its original draft
     buffer: Buffer.from("Keep this attachment"),
   });
   await chat.getByRole("button", { name: "Shortcuts", exact: true }).click();
-  const openCatalog = page.getByRole("menuitem", { name: "Open App Center", exact: true });
+  const openCatalog = page.getByRole("menuitem", {
+    name: "Open App Center",
+    exact: true,
+  });
   // At rest: the menu grows into its place.
   const menu = page.getByTestId("dock-launcher-fan");
   await expect(menu).toBeVisible();
@@ -139,7 +142,9 @@ test.describe("Shortcuts in a short Session", () => {
   for (const startHeight of [1100, 300]) {
     test(`a tap chooses the last shortcut after opening at ${startHeight}px`, async ({ page }) => {
       const session = await seed(page, "touchshortcuts" + startHeight, "en");
-      await setAccountPrefs(page.request, { initialPasswordBannerDismissed: true });
+      await setAccountPrefs(page.request, {
+        initialPasswordBannerDismissed: true,
+      });
       await page.setViewportSize({ width: 390, height: startHeight });
       await page.emulateMedia({ reducedMotion: "reduce" });
       await openTwice(page, "/chat/" + session.sessionId);
@@ -161,7 +166,10 @@ test.describe("Shortcuts in a short Session", () => {
       const shortcuts = await shortcutsButton(chat);
       await shortcuts.tap();
       const list = page.getByTestId("dock-launcher-fan");
-      const last = list.getByRole("menuitem", { name: "Hide launcher", exact: true });
+      const last = list.getByRole("menuitem", {
+        name: "Hide launcher",
+        exact: true,
+      });
       await expect(last).toBeVisible();
       if (startHeight === 300) {
         // Too low for all of its rows: the list scrolls under a finger.
@@ -176,7 +184,10 @@ test.describe("Shortcuts in a short Session", () => {
           type: "touchMove",
           touchPoints: [{ x, y: box.y + box.height * 0.2 }],
         });
-        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: "touchEnd",
+          touchPoints: [],
+        });
         await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
         await cdp.detach();
       }
@@ -205,7 +216,10 @@ for (const lang of ["en", "zh"]) {
     const composer = chat.locator('[data-slot="composer"] textarea').first();
     await composer.fill("Draft from the original Session");
     await chat
-      .getByRole("button", { name: lang === "en" ? "Shortcuts" : "快捷方式", exact: true })
+      .getByRole("button", {
+        name: lang === "en" ? "Shortcuts" : "快捷方式",
+        exact: true,
+      })
       .click();
     const fan = page.locator(
       '[data-testid^="dock-launcher-open-"],[data-testid="dock-launcher-hide"]',
@@ -251,10 +265,15 @@ for (const lang of ["en", "zh"]) {
     });
     await actions.focus();
     await page.keyboard.press("Enter");
-    const more = page.getByRole("dialog", { name: lang === "en" ? "More actions" : "更多操作" });
+    const more = page.getByRole("dialog", {
+      name: lang === "en" ? "More actions" : "更多操作",
+    });
     await expect(more).toBeVisible();
     // On the header's row while its word fits there, in the menu otherwise: in one of the two.
-    const group = { name: lang === "en" ? "New group" : "新建分组", exact: true };
+    const group = {
+      name: lang === "en" ? "New group" : "新建分组",
+      exact: true,
+    };
     await expect(
       catalog
         .getByRole("button", { ...group, includeHidden: true })
@@ -295,7 +314,9 @@ for (const lang of ["en", "zh"]) {
       dividerBox.y + dividerBox.height / 2,
     );
     await page.mouse.down();
-    await page.mouse.move(1, dividerBox.y + dividerBox.height / 2, { steps: 6 });
+    await page.mouse.move(1, dividerBox.y + dividerBox.height / 2, {
+      steps: 6,
+    });
     await page.mouse.move(dividerBox.x + 32, dividerBox.y + dividerBox.height / 2, { steps: 6 });
     await page.mouse.up();
     await expect(appBody).toHaveAttribute("data-resize-check", "kept");
@@ -336,7 +357,10 @@ test("only an opened resource directory appears in Apps when two Sessions use Br
     );
   const sessionRow = (session) =>
     page.locator('button[data-session-id="' + session.sessionId + '"]:visible');
-  const shortcuts = page.getByRole("button", { name: "Shortcuts", exact: true });
+  const shortcuts = page.getByRole("button", {
+    name: "Shortcuts",
+    exact: true,
+  });
   await shortcuts.click();
   await page.getByTestId("dock-launcher-open-" + browser).click();
   await expect(tab(first)).toBeVisible();

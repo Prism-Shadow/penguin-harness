@@ -18,8 +18,7 @@ import {
 
 import type { SidebarActiveSessionStore } from "./active-session-store";
 import { GradualRows, WaitingRow, useDrawn } from "./gradual-rows";
-import { rowSet } from "./list-motion";
-import { RowsOfList, SidebarSessionRow } from "./main-session-row";
+import { SidebarSessionRow } from "./main-session-row";
 import type { useMainSidebarAgentNameById } from "./main-sidebar-agent-name-by-id";
 
 type RowBaseProps = Omit<
@@ -28,13 +27,9 @@ type RowBaseProps = Omit<
 > & { s: LaidOutSession };
 
 /**
- * A row reads its conversation as it is now: the list gives it the one it was laid out with, which
- * stays the same while only a mark in it changes (`useSessionList`).
- *
- * Per-row active subscription bridge: clicking a row flips only the two affected rows'
- * `useSyncExternalStore` boolean without re-rendering MainSidebar, groups, MotionList, or
- * sibling rows. In a long list that just opened it keeps its place until its turn to be drawn
- * comes (gradual-rows.tsx).
+ * A row reads its conversation as it is now (`useSessionList`), and by itself whether it is the one
+ * on screen, so that a click draws two rows again and not the list. In a long list that just opened
+ * it keeps its place until its turn to be drawn comes (gradual-rows.tsx).
  */
 const LiveSidebarSessionRow = memo(function LiveSidebarSessionRow({
   activeSessionStore,
@@ -69,10 +64,8 @@ const LiveSidebarSessionRow = memo(function LiveSidebarSessionRow({
 });
 
 /**
- * What the MotionList holds for a row. It hands its child a ref while the list moves and none while
- * it stands still (out of view), and a changed ref draws a component again whatever else is the
- * same: every row, for one that changed. So the ref ends here. The list finds the element of a row
- * that leaves by the row's `MotionItem` then.
+ * What the MotionList holds for a row. The list's ref is there only while it moves, and a changed
+ * ref draws a component again: it ends here, or one changed row would draw them all.
  */
 function RowPlace({
   ref: _ref,
@@ -101,8 +94,8 @@ export interface RowsShown {
   /** Names each row's Agent in its accessible name (workspace and time modes, where the group does not name the Agent). */
   withAgentHint: boolean;
   /**
-   * Manual sort only: the group's FULL ordered list, in which its rows are dragged. A drop commits
-   * every loaded row of it, not the display-capped slice the user happens to see.
+   * Manual sort only: the group's full list, in which its rows are dragged. A drop commits every
+   * loaded row of it, not the ones on display alone.
    */
   fullRows?: LaidOutSession[];
 }
@@ -112,36 +105,30 @@ export const SessionRows = memo(
   function SessionRows({ shown, from }: { shown: RowsShown; from: RowsFrom }) {
     const { rows, withAgentHint, fullRows } = shown;
     const { pinnedSessions } = from;
-    const order = rows.map((s) => s.sessionId);
-    const set = rowSet(order);
-    // What one row says anew, or another order, is nothing to the motion of the others.
-    const ofList = useMemo(() => ({ ids: new Set(order), set }), [set]);
     for (const s of rows) {
       if (fullRows === undefined) from.listByRowRef.current.delete(s.sessionId);
       else from.listByRowRef.current.set(s.sessionId, fullRows);
     }
     return (
-      <RowsOfList value={ofList}>
-        {/* A search filters instantly: no motion on what the person is typing. */}
-        <GradualRows order={order} instant={from.searching}>
-          {rows.map((s) => (
-            <RowPlace
-              key={s.sessionId}
-              activeSessionStore={from.activeSessionStore}
-              sessionSeen={from.sessionSeen}
-              s={s}
-              pinned={pinnedSessions.has(s.sessionId)}
-              gone={from.gone.has(s.sessionId)}
-              {...(withAgentHint
-                ? { agentHint: from.agentNameById.get(s.agentId) ?? s.agentId }
-                : {})}
-              movable={fullRows !== undefined}
-              onOpen={from.openSession}
-              acts={from.rowActs}
-            />
-          ))}
-        </GradualRows>
-      </RowsOfList>
+      // A search filters instantly: no motion on what the person is typing.
+      <GradualRows order={rows.map((s) => s.sessionId)} instant={from.searching}>
+        {rows.map((s) => (
+          <RowPlace
+            key={s.sessionId}
+            activeSessionStore={from.activeSessionStore}
+            sessionSeen={from.sessionSeen}
+            s={s}
+            pinned={pinnedSessions.has(s.sessionId)}
+            gone={from.gone.has(s.sessionId)}
+            {...(withAgentHint
+              ? { agentHint: from.agentNameById.get(s.agentId) ?? s.agentId }
+              : {})}
+            movable={fullRows !== undefined}
+            onOpen={from.openSession}
+            acts={from.rowActs}
+          />
+        ))}
+      </GradualRows>
     );
   },
   (a, b) => a.from === b.from && saysTheSame(a.shown, b.shown),

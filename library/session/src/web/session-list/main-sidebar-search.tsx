@@ -15,9 +15,8 @@ export interface AnsweredSearch {
 }
 
 /**
- * The answer that settles `query`, or null while it has to be asked for. A whole answer (every
- * server gave one) also settles every query that holds its words: those match a part of the rows
- * it already brought, so typing on asks nothing.
+ * The answer that settles `query`, or null while it has to be asked for. A whole answer also
+ * settles every query that holds its words, so typing on asks nothing.
  */
 export function searchAnswer(
   answered: AnsweredSearch | null,
@@ -30,11 +29,9 @@ export function searchAnswer(
 }
 
 /**
- * The servers' part of the list's search. The loaded rows filter as the person types
- * (filterRows); once the typing pauses, every server is asked for the matching conversations no
- * page has loaded, and the store holds what they answer (searchFor), so those rows join the
- * filtered list as they land. A query that changed, or a machine that came or went, asks again
- * and supersedes the ask before it.
+ * The servers' part of the list's search: once the typing pauses, every server is asked for the
+ * matching conversations no page has loaded, and their rows join the filtered list as they land. A
+ * new query, or a machine that comes or goes, asks again.
  */
 export function useMainSidebarSearch(scope: ReturnType<typeof useMainSidebarSettledRows>) {
   const { searchQuery, currentProjectId, loading, machineIds, searchFor, endSearch } = scope;

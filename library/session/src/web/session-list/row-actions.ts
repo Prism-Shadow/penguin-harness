@@ -31,9 +31,8 @@ export interface RowExtensions {
 const noLabel = () => null;
 
 /**
- * The contributions with each entry carrying its module and each mark falling silent while that
- * module waits for its server module (lib/module-gate.ts); `shownRows` then leaves the entries
- * of such a module out. The list's own module applies it at boot.
+ * The contributions, each mark falling silent and each entry left out (`shownRows`) while its
+ * module waits for its server module (lib/module-gate.ts).
  */
 export function gatedRowActions(contributions: readonly Contributed[]): Contributed[] {
   return contributions.map((c) => {
@@ -89,10 +88,9 @@ export function rowExtensionsOf(contributions: readonly Contributed[]): RowExten
 }
 
 /**
- * One hook over every mark's `useLabel`: what each row's marks say. The list of marks is fixed
- * at boot, so every render calls the same hooks in the same order; the first mark of a kind wins.
- * While every mark says it with the same function, so does this: the rows are drawn again for new
- * words alone, not for every drawing of the list.
+ * One hook over every mark's `useLabel`: what each row's marks say, the first mark of a kind
+ * winning. The marks are fixed at boot, so the hooks keep their order. It stays the same function
+ * while theirs do: the rows are drawn again for new words alone.
  */
 export function composeMarks(marks: readonly SessionRowMark[]): () => (s: SessionInfo) => RowMarks {
   let last: ((s: SessionInfo) => string | null)[] = [];

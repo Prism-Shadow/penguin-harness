@@ -47,9 +47,8 @@ export function useMainSidebarFetchScope(scope: ReturnType<typeof useMainSidebar
     });
 
   /**
-   * Reads a list's streams to their end. The reveal row says it is loading while the server is
-   * asked, and says so when it did not answer. With every row already in memory it asks nothing,
-   * and the streams are still kept whole through the next reload.
+   * Reads a list's streams to their end; the reveal row says it is loading, or that no server
+   * answered.
    */
   const loadRest = (listKey: string, agentIds: string[], canFetch: boolean) => {
     setUnreadLists((prev) => {

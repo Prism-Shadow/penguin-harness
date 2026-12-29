@@ -43,9 +43,8 @@ export function useMainSidebarOpenSession(
     if (routeChangedEffective) activeSessionStore.notify();
   });
 
-  // Track the session navigation transition itself so the optimistic row highlight lasts until
-  // the route actually commits or the transition settles (e.g. refused by an unsaved-form guard),
-  // never dropping early on a fixed timer while a slow switch is still in flight.
+  // The row's highlight lasts until the route commits or the switch is refused (an unsaved form),
+  // never by a timer.
   const [sessionTransitionPending, startSessionTransition] = useTransition();
   const sessionDeferredRef = useRef<DeferredActionController | null>(null);
   if (sessionDeferredRef.current === null) {
@@ -78,8 +77,8 @@ export function useMainSidebarOpenSession(
   const latestRef = useRef({ currentProjectId, setCurrentAgentId, go, searching });
   latestRef.current = { currentProjectId, setCurrentAgentId, go, searching };
   /**
-   * The conversation a click on its row is opening, which the reader has in view. Not for a
-   * search's match: its place is another one once the search is over.
+   * The conversation a click on its row is opening, which the reader has in view. Not a search's
+   * match: its place is another one once the search is over.
    */
   const clickedRowRef = useRef<string | null>(null);
 

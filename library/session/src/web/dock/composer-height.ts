@@ -1,14 +1,7 @@
 /**
- * The composer's height as the chat page last measured it: the part of the conversation row the
- * bottom dock leaves uncovered while docked (bottom-dock-size.ts). A tiny store rather than a prop
- * because its readers live apart from the page that renders the composer: the bottom dock, which
- * re-sizes on every change, and its boundary drag and the drag overlay's landing preview, which
- * read it once per pointer move.
- *
- * The last measurement outlives the composer. Switching conversations remounts it, with a skeleton
- * in its place while the history loads, and a dock at its ceiling must not leap up for that moment
- * and come back down when the composer returns. A box measuring nothing (the chat hidden) is not
- * a measurement either.
+ * The composer's height as the chat page last measured it, which the bottom dock leaves uncovered
+ * (bottom-dock-size.ts). The last measurement outlives the composer: switching conversations mounts
+ * it anew, and a dock at its ceiling must not leap up meanwhile.
  */
 import { useSyncExternalStore } from "react";
 import { COARSE_POINTER_QUERY, hasNativeResizeObserver } from "@prismshadow/penguin-web/internal";
@@ -51,8 +44,8 @@ export function useComposerHeight(): number {
 }
 
 /**
- * Whether the room around the composer made its last change (a lower window, a narrower column),
- * and not what is in it. What follows the window does so at once, without a motion of its own.
+ * Whether the room around the composer made its last change, and not what is in it: what follows a
+ * window does so without a motion of its own.
  */
 export function composerChangedByRoom(): boolean {
   return byRoom;
@@ -69,11 +62,7 @@ function take(foot: HTMLElement, raw: number, room: boolean): void {
   for (const listener of listeners) listener();
 }
 
-/**
- * The ref the chat page puts on the composer's box: it follows the box's height while the box is
- * mounted. A stable function, so React attaches it once per mount and runs the cleanup it returns
- * on unmount.
- */
+/** The ref the chat page puts on the composer's box, to follow its height while it is mounted. */
 export function measureComposer(element: HTMLElement | null): (() => void) | undefined {
   if (element === null) return undefined;
   let width = 0;
@@ -92,9 +81,9 @@ export function measureComposer(element: HTMLElement | null): (() => void) | und
 }
 
 /**
- * A resized textarea keeps its old scrollTop until the next keypress. Measure the active end
- * of its selection in a copy of the text with the same wrapping, without touching the native
- * selection, focus or IME composition. If the user had scrolled away from it, keep their place.
+ * A resized textarea keeps its old scrollTop until the next keypress. Measures the active end of
+ * its selection in a copy of the text, without touching the selection, the focus or the IME.
+ * Someone who scrolled away from it keeps their place.
  */
 function keepEditingLine(editor: HTMLTextAreaElement, oldTop: number, oldHeight: number): void {
   const style = getComputedStyle(editor);
@@ -139,15 +128,10 @@ function keepEditingLine(editor: HTMLTextAreaElement, oldTop: number, oldHeight:
 }
 
 /**
- * The same ref while the bottom dock is open: it also gives the page's foot (ComposerFooter,
- * `element`) and the text in it their greatest heights (footLimits), so that Send and what stands
- * around the text stay in view in a low window. Past its room the foot scrolls, starting at the
- * input end, and its content keeps its natural height.
- *
- * It is worked out in one direction: the window gives the conversation and the dock their room, the
- * room gives the foot its limit, and the foot's height is what the dock leaves clear. Nothing here
- * reads the dock or a height that the last limit has shortened, or the two would answer each other
- * and one window size would have several arrangements.
+ * The same ref while the bottom dock is open: it also gives the page's foot and the text in it
+ * their greatest heights (footLimits), so that Send stays in view in a low window. Nothing here
+ * reads the dock, or a height the last limit has shortened: the two would answer each other, and
+ * one window size would have several arrangements.
  */
 export function fitComposer(element: HTMLElement | null): (() => void) | undefined {
   if (element === null) return undefined;

@@ -1,8 +1,6 @@
 /**
- * The pinned conversations every surface of this page shares: the sidebar orders its rows by
- * them, a menu elsewhere pins or unpins, and both follow. A Project's set is read from storage as
- * it is asked for, so it is also right after another page of the app wrote it; where storage
- * is blocked the set lives as long as the page.
+ * The pinned conversations every surface of this page shares. A Project's set is read from storage
+ * as it is asked for; where storage is blocked it lives as long as the page.
  */
 import { useSyncExternalStore } from "react";
 
