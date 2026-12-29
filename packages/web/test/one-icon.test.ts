@@ -20,9 +20,9 @@
  *
  * The guard is held to its own word by a line of each kind it must refuse (BREACHES).
  *
- * What each place then draws is held by the suites that render it: the Agent's plugins
- * (agent-plugin-icons.test.ts), the dock (library/session dock-start-page.test.ts), Settings
- * (library/setting plugin-icons.test.ts) and the market (packages/web skills.spec.mjs).
+ * What each place then draws is held by the suites that render it: the dock (library/session
+ * dock-start-page.test.ts), Settings (library/setting plugin-icons.test.ts) and the market
+ * (packages/web skills.spec.mjs).
  */
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
