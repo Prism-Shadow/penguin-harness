@@ -738,10 +738,12 @@ jobs:
       # on screen) and session-app-center-dock.spec.mjs. page-switch.spec.mjs reads every frame of a
       # change of page: nothing empty, and the message box where it stays. model-picker.spec.mjs reads
       # every frame of a search in the model picker: its box never moves.
+      # sidebar-fold.spec.mjs reads every frame of the sidebar's slide: nothing jumps, and a reader is on
+      # their line after it.
       - name: Browser integration smoke (mock LLM)
         env:
           SKIP_BUILD: "1"
-        run: pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs page-switch.spec.mjs model-picker.spec.mjs sticky-rows.spec.mjs dock.spec.mjs terminal.spec.mjs
+        run: pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs page-switch.spec.mjs sidebar-fold.spec.mjs model-picker.spec.mjs sticky-rows.spec.mjs dock.spec.mjs terminal.spec.mjs
       - name: Browser failure diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
