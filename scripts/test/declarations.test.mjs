@@ -8,6 +8,8 @@
  * - Given the variable is not set, then every package whose `exports` name declarations under
  *   `dist/` builds them: publishing and typecheck need them.
  * - Given a package that builds with something else, then its build line does not call `tsc`.
+ * - Given a package that ships an interface table, then its build line makes it with the repository's
+ *   own script, which reads the sources.
  * - Given a package with sources and no declarations on disk, when another package's types are
  *   read, then they are the sources' types, its own imports included.
  * - Given declarations an earlier build left, then they are not what is read, and a declaration
@@ -102,6 +104,18 @@ test("no build line calls tsc", () => {
   assert.deepEqual(
     calling.map((pkg) => pkg.dir),
     [],
+  );
+});
+
+// core's own bin reads the declarations on disk: those of another day in a JavaScript-only build.
+test("every table is made from the sources, never by core's own bin", () => {
+  const own = packages.filter(({ manifest }) =>
+    /(^|\s)(pek|penguin-kit|penguin-gen-ifaces)\s/.test(manifest.scripts?.build ?? ""),
+  );
+  assert.deepEqual(
+    own.map((pkg) => pkg.dir),
+    [],
+    "these build lines call core's bin: write `node ../../scripts/penguin-kit.mjs build … --out ifaces.json`",
   );
 });
 
