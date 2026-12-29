@@ -11,7 +11,7 @@ import { components } from "../site/registry"
 const copy = {
   en: {
     title: ["The interface kit", "for agent tools"],
-    lead: `PenguinHarness draws its own app with it: chats, tool calls, approvals, diffs, settings. ${components.length} React components in English and Chinese, with the same API wherever shadcn/ui has the component too.`,
+    lead: `PenguinHarness draws its own app with it: chats, tool calls, approvals, diffs, settings. ${components.length} React components in English and Chinese, with the API of shadcn/ui’s Base UI version wherever it has the component too.`,
     start: "Get started",
     browse: "Browse components",
     tell: "Tell your coding agent",
@@ -25,7 +25,7 @@ const copy = {
   },
   zh: {
     title: ["Agent 工具的", "界面组件库"],
-    lead: `PenguinHarness 用它画自己的应用：对话、工具调用、审批、Diff、设置。${components.length} 个 React 组件，中英文都支持；shadcn/ui 也有的组件，API 与它相同。`,
+    lead: `PenguinHarness 用它画自己的应用：对话、工具调用、审批、Diff、设置。${components.length} 个 React 组件，中英文都支持；shadcn/ui 也有的组件，API 与它的 Base UI 版相同。`,
     start: "开始使用",
     browse: "浏览组件",
     tell: "对你的编程 Agent 说",
@@ -43,7 +43,8 @@ const copy = {
 export function HomePage() {
   const { lang } = usePrefs()
   const t = copy[lang]
-  const skill = new URL(`${import.meta.env.BASE_URL}skills.md`, location.origin).href
+  const origin = new URL(import.meta.env.BASE_URL, location.origin).href
+  const skill = `${origin}skills.md`
   return (
     <div className="px-(--site-page-px)" data-page="home">
       {/* Laid out by the room beside the sidebar, not by the window. */}
@@ -74,7 +75,11 @@ export function HomePage() {
           <h2 className="text-muted-foreground">{t.tell}</h2>
           <p className="font-heading max-w-4xl text-xl leading-snug font-medium @2xl/page:text-4xl @2xl/page:leading-snug">
             {t.line[0]}
-            <span className="break-all">{skill}</span>
+            <span className="wrap-anywhere">
+              {origin}
+              <wbr />
+              skills.md
+            </span>
             {t.line[1]}
           </p>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-3">

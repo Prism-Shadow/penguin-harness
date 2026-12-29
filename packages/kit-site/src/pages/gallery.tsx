@@ -69,7 +69,7 @@ const copy = {
         <wbr />
         里面是示例数据；
         <wbr />
-        也可以和用 kit 之前
+        也可以和用组件库之前
         <wbr />
         的样子对比。
       </span>
@@ -85,8 +85,8 @@ const copy = {
     slider: "滑块",
     open: "在新标签页打开",
     reload: "重新加载",
-    before: "用 kit 之前",
-    after: "用 kit 之后",
+    before: "用组件库之前",
+    after: "用组件库之后",
     divider: "之前与之后的分界",
     noStill: "还没有截图。",
     frame: (title: string) => `应用：${title}`,

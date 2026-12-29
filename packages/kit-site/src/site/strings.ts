@@ -77,7 +77,7 @@ const zh: Strings = {
   pageActions: "更多页面操作",
   viewMarkdown: "以 Markdown 查看",
   openIn: (app: string) => `在 ${app} 中打开`,
-  pendingDemo: "这个示例正在为 kit 重写。",
+  pendingDemo: "这个示例正在为组件库重写。",
   previous: "上一页",
   pager: "上一页和下一页",
   next: "下一页",

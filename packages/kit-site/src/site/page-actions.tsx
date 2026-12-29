@@ -22,9 +22,11 @@ import { useCopy } from "./use-copy"
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, "")
 
-/** The prompt ui.shadcn.com puts in its "Open in …" links, naming the page's Markdown. */
-function askPrompt(url: string) {
-  return `I’m looking at this Penguin Kit documentation: ${url}\nHelp me understand how to use it. Be ready to explain concepts, give examples, or help debug based on it.`
+/** What the "Open in …" links ask, in the reader's language: it names the page's Markdown. */
+const askPrompt = {
+  en: (url: string) =>
+    `I’m looking at this Penguin Kit documentation: ${url}\nHelp me understand how to use it. Be ready to explain concepts, give examples, or help debug based on it.`,
+  zh: (url: string) => `我在看 Penguin Kit 的这页文档：${url}\n请帮我弄懂怎么用。我可能会请你解释概念、举例，或者照着它排查问题。请用中文回答。`,
 }
 
 /**
@@ -95,7 +97,7 @@ export function PageActions({
             <DropdownMenuItem
               render={
                 <a
-                  href={`https://chatgpt.com/?hints=search&q=${encodeURIComponent(askPrompt(absolute))}`}
+                  href={`https://chatgpt.com/?hints=search&q=${encodeURIComponent(askPrompt[lang](absolute))}`}
                   target="_blank"
                   rel="noreferrer"
                 />
@@ -106,7 +108,7 @@ export function PageActions({
             </DropdownMenuItem>
             <DropdownMenuItem
               render={
-                <a href={`https://claude.ai/new?q=${encodeURIComponent(askPrompt(absolute))}`} target="_blank" rel="noreferrer" />
+                <a href={`https://claude.ai/new?q=${encodeURIComponent(askPrompt[lang](absolute))}`} target="_blank" rel="noreferrer" />
               }
             >
               <ModelSelectorLogo provider="Claude">{brandMark("Claude")}</ModelSelectorLogo>
