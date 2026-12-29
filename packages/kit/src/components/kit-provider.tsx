@@ -62,6 +62,9 @@ const en = {
   time: "Time",
   startDate: "Start date",
   endDate: "End date",
+  stop: "Stop",
+  // What the microphone meter says of its level.
+  quiet: "Quiet",
   searchModels: "Search models",
   noModelsFound: "No models found",
   message: "Message",
@@ -167,6 +170,8 @@ const zh: KitStrings = {
   time: "时间",
   startDate: "开始日期",
   endDate: "结束日期",
+  stop: "停止",
+  quiet: "安静",
   searchModels: "搜索模型",
   noModelsFound: "没有找到模型",
   message: "消息",
