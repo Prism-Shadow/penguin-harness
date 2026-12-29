@@ -1,17 +1,10 @@
 /**
- * What the composer's single action button does while a Task is running.
+ * What the message box's one button does while a Task is running.
  *
- * Pulled out of ChatInput for the same reason as `stagedSendRoute`: the decision has more
- * inputs than it looks (two send channels, a mode toggle, a staged switch, a dead model key,
- * a goal draft) and every one of them can take a channel away. Inline, that made a specific
- * mistake easy to repeat — deriving Stop from "is the composer empty" instead of "does this
- * send have anywhere to go". Those agree only while every non-empty draft is sendable, and
- * several are not: a goal objective is an objective rather than a message for the turn under
- * way, a rejected model key refuses everything, and a staged `/model` fork waits for idle.
- * Where they disagreed the button showed a permanently disabled Send *in place of* Stop, so
- * the run could not be sent to or stopped without emptying the composer first.
- *
- * Stop is therefore the fallthrough here, not a case: whatever cannot be sent leaves Stop.
+ * The run always has to be stoppable: whatever this message can't be sent as leaves Stop. A box with
+ * something in it is not yet a message that can go: a goal's objective is none for the turn under way,
+ * and a staged `/model` waits until the conversation is idle. So Stop is what is left over here, and
+ * never a disabled Send.
  */
 export type MidRunAction =
   /** Abort the running Task — the button's face whenever this draft has no send channel. */
@@ -101,19 +94,8 @@ export function midRunAction(s: MidRunComposerState): MidRunAction {
 }
 
 /**
- * Whether the single action button wears its Stop face, for **every** session state.
- *
- * Compaction is abortable — the server takes an abort while a compaction is in flight and
- * core stops the compaction request on the signal — but the button used to ask only
- * `running && midRunAction(...) === "stop"`, and a compacting Session is not `running`. It
- * therefore fell through to the Send branch, which `canSend` disables while compacting: a
- * dead button exactly where Stop belonged, and no way to interrupt a compaction from the
- * composer at all.
- *
- * That is the same mistake this module was extracted to stop repeating (see the header): a
- * state where nothing can be sent must leave Stop, never a disabled Send. Compacting is
- * unconditionally that state — neither send channel is offered while a compaction runs, so
- * there is no draft the button could carry instead, whatever the composer holds.
+ * Whether the button is Stop, in every state. A compaction can be stopped too, and nothing can be sent
+ * while it runs, whatever the box holds.
  */
 export function isStopAction(
   status: "idle" | "running" | "compacting",
@@ -121,12 +103,4 @@ export function isStopAction(
 ): boolean {
   if (status === "compacting") return true;
   return status === "running" && midRun === "stop";
-}
-
-/**
- * `text` without the message sent from it: what was written after it, or all of it when the sent
- * part itself has been edited since, for nobody can say then which words are new.
- */
-export function textAfterSend(text: string, sent: string): string {
-  return text.startsWith(sent) ? text.slice(sent.length).trimStart() : text;
 }

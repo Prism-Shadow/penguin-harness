@@ -6066,11 +6066,7 @@ export const zh = {
       "当前模型不支持直接查看图片：发送时图片将保存到会话临时目录，以文件路径转交（模型经 read_file 查看）",
     /** Shown while an audio file is attached on a model without audio input (PRFC-0041). */
     audioAsFileHint: "当前模型不支持音频输入。音频将作为文件交给 Agent。",
-    /** The "+" menu's record entry (PRFC-0041): its label, its description, and the description that replaces it (entry disabled) when the model cannot hear audio. */
-    uploadRecording: "上传录音",
     recordAudio: "录音",
-    uploadFileAudioDesc: "可附加文件和 WAV、MP3 音频",
-    recordAudioDesc: "录制一段语音，发送前可以试听",
     recordAudioUnsupported: "当前模型不支持",
     /** At the end of "Upload file" there, on a model that hears audio. */
     uploadFileAudioNote: "能听 WAV、MP3",
@@ -6742,9 +6738,7 @@ export const zh = {
     /** Composer "+" extension menu (image upload, file attachment, goal mode) and the goal chip. */
     plusMenu: "更多输入方式",
     uploadImage: "上传图片",
-    uploadImageDesc: "为本条消息附加图片",
     uploadFile: "上传文件",
-    uploadFileDesc: "文件存入会话临时目录，模型按路径读取；照片随图片发送",
     removeFile: "移除文件",
     /**
      * Toast for a picked file rejected before reading. The limit is admin-settable and differs
@@ -6766,8 +6760,6 @@ export const zh = {
     },
     /** Toast: a file pasted into or dropped on a box that takes text only (a subagent's, a channel's). */
     textOnlyBox: "此处仅支持文本，文件未添加。",
-    /** Toast: a file pasted into the box of a subagent's conversation, which takes text only. */
-    pasteTextOnly: "发给子 Agent 的消息仅支持文本，文件未添加。",
     /** A paste too long for the text box, attached as a text file instead. */
     longPasteAttached: (name: string): string => `粘贴的文本较长，已作为附件 ${name} 添加。`,
     /** Toast: a picked batch went past the per-message image count; the rest were not added. */

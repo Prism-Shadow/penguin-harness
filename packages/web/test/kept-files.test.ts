@@ -270,7 +270,7 @@ describe("the files of an unsent message", () => {
     await settle();
     first.tray.remove(first.tray.getSnapshot().files[0]!.id);
     expect(shown((await open()).tray)).toEqual(["sent.csv: ready"]);
-    first.tray.clear({ consumedOn: null });
+    first.tray.clearSent(first.tray.ids, null);
     expect(shown((await open()).tray)).toEqual([]);
 
     first.tray.addFiles([file("discarded.csv")], CTX);

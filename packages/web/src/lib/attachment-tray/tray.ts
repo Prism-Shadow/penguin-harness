@@ -523,11 +523,6 @@ export class AttachmentTray {
     this.#emit();
   }
 
-  /** Everything went with a message. Main's message box asks for it, and it goes with that. */
-  clear({ consumedOn }: { consumedOn: string | null }): void {
-    this.clearSent(this.ids, consumedOn);
-  }
-
   /**
    * Throws everything away (a discarded draft, an unmounted composer that owned its tray). The
    * staged copies go too, unless the draft is kept and may name them again.

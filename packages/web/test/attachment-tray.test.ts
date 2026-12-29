@@ -536,7 +536,7 @@ describe("audio in the attachment tray", () => {
     ]);
     expect(await tray.audioParts()).toEqual([earlier, "data:audio/wav;base64,UklGRg=="]);
     const src = tray.getSnapshot().audio[1]!.src;
-    tray.clear({ consumedOn: null });
+    tray.clearSent(tray.ids, null);
     expect(released).toEqual([src]);
     expect(tray.isEmpty).toBe(true);
   });

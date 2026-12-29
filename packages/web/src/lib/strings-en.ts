@@ -5797,10 +5797,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "This model cannot view images directly: on send, images are saved to the session scratchpad and passed as file paths (viewed via read_file)",
     audioAsFileHint:
       "This model does not support audio input. The Agent will receive the audio as a file.",
-    uploadRecording: "Upload recording",
     recordAudio: "Record audio",
-    uploadFileAudioDesc: "Includes WAV and MP3",
-    recordAudioDesc: "Record and preview",
     recordAudioUnsupported: "Not with this model",
     /** At the end of "Upload file" there, on a model that hears audio. */
     uploadFileAudioNote: "Hears WAV, MP3",
@@ -6382,10 +6379,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Composer "+" extension menu (image upload, file attachment, goal mode) and the goal chip. */
     plusMenu: "More input options",
     uploadImage: "Upload image",
-    uploadImageDesc: "Attach images to this message",
     uploadFile: "Upload file",
-    uploadFileDesc:
-      "Saved to the session scratchpad; the model reads them by path. Photos join the images",
     removeFile: "Remove file",
     attachmentTooLarge: (name: string, limitMb: number): string =>
       `${name} exceeds the ${limitMb}MB limit and was not attached.`,
@@ -6403,8 +6397,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     },
     /** Toast: a file pasted into the box of a subagent's conversation, which takes text only. */
     textOnlyBox: "Only text can go in here; the file was not attached.",
-    /** Toast: a file pasted into the box of a subagent's conversation, which takes text only. */
-    pasteTextOnly: "Messages to a subagent are text only; the file was not attached.",
     /** A paste too long for the text box, attached as a text file instead. */
     longPasteAttached: (name: string): string =>
       `The pasted text was long, so it was attached as ${name}.`,
