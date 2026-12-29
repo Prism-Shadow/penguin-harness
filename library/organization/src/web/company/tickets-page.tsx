@@ -81,7 +81,7 @@ import {
   TitleButton,
   principalLabel,
   titledHint,
-} from "./shared";
+} from "./older-shared";
 import {
   TICKET_COLUMNS,
   allTickets,

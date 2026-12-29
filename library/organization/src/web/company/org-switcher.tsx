@@ -43,7 +43,7 @@ import {
   OrganizationSettingsDialog,
   useOrganizationCreated,
 } from "./org-dialogs";
-import { OrgStatusDot, OrgStatusPill, orgStatusText } from "./shared";
+import { OrgStatusDot, OrgStatusPill, orgStatusText } from "./older-shared";
 
 export function OrgSwitcher({ onNavigate }: { onNavigate?: () => void }) {
   const navigate = useNavigate();

@@ -71,7 +71,7 @@ import {
   useSendShortcut,
 } from "@prismshadow/penguin-web/internal";
 
-import { PrincipalChip } from "./shared";
+import { PrincipalChip } from "./older-shared";
 import {
   mentionInsertId,
   mentionLabel,

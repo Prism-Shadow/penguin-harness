@@ -44,7 +44,7 @@ import {
 
 import { api, S, useProject, Truncated, toastApiError } from "@prismshadow/penguin-web/internal";
 
-import { EmployeeAvatar, FACE_PX, useEmployeeAvatarSrc } from "./employee-avatar";
+import { EmployeeAvatar, FACE_PX, useEmployeeAvatarSrc } from "./older-employee-avatar";
 import { ChannelTextDialog } from "./channel-dialogs";
 import { channelGlyph } from "./channel-sidebar";
 import { channelLabel, inviteCandidates, isAllHands, type InviteCandidate } from "./channel-list";

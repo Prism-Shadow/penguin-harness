@@ -90,7 +90,7 @@ import {
   TitleButton,
   principalLabel,
   titledHint,
-} from "./shared";
+} from "./older-shared";
 import { agentPrincipal, splitPrincipalList } from "./principals";
 import {
   TICKET_COLUMNS,
