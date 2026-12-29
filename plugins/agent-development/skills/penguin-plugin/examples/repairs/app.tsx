@@ -1,5 +1,5 @@
 // A repair shop's bench: what lies here, how far it is, what is due. Rows of facts with the next step on each.
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { BanknoteIcon, CalendarClockIcon, CheckIcon, PhoneIcon, UserRoundIcon } from "lucide-react";
 import {
@@ -8,7 +8,18 @@ import {
   Button,
   Card,
   Checkbox,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
   IconText,
+  Input,
   PageFrame,
   SearchInput,
   Segmented,
@@ -36,11 +47,21 @@ const en = {
   name: "Repair bench",
   add: "Take one in",
   today: "Due today",
-  left: (n: number) => (n === 0 ? "today" : n < 0 ? `${-n} days late` : `in ${n} days`),
+  left: (n: number) =>
+    n === 0 ? "today" : n < 0 ? `${-n} ${n === -1 ? "day" : "days"} late` : `in ${n} days`,
   stages: { ready: "Ready to collect", bench: "On the bench", quote: "Waiting for a yes" },
   all: "All",
   next: { ready: "Collected", bench: "Done", quote: "They said yes" },
   call: "Call",
+  calling: (who: string) => `From the shop’s phone, to ${who}`,
+  form: {
+    what: "Instrument",
+    fault: "What is wrong",
+    who: "Whose it is",
+    missing: "Fill this in.",
+  },
+  cancel: "Cancel",
+  write: "Write the ticket",
   search: "Name, number or instrument",
   open: "still to be paid",
   parts: "Before it goes back",
@@ -58,6 +79,10 @@ const TEXT: Record<KitLocale, typeof en> = {
     all: "全部",
     next: { ready: "已取走", bench: "修好了", quote: "同意修" },
     call: "打电话",
+    calling: (who) => `用店里的电话打给${who}`,
+    form: { what: "乐器", fault: "哪里坏了", who: "谁的", missing: "请填写。" },
+    cancel: "取消",
+    write: "开单",
     search: "姓名、单号或乐器",
     open: "取件时收",
     parts: "交件前检查",
@@ -159,14 +184,81 @@ const Count = ({ of }: { of: number }) => (
   <span className="ms-1.5 font-normal tabular-nums opacity-75 max-sm:hidden">{of}</span>
 );
 
+type Ticket = Record<"what" | "fault" | "who", string>;
+
+/** What somebody hands over the counter: three facts, checked when the ticket is written. */
+function TakeIn({ write, close }: { write: (ticket: Ticket) => void; close: () => void }) {
+  const t = TEXT[useKitLocale()];
+  const [ticket, setTicket] = useState<Ticket>({ what: "", fault: "", who: "" });
+  const [pressed, setPressed] = useState(false);
+  const facts = ["what", "fault", "who"] as const;
+  const missing = facts.filter((f) => !ticket[f].trim());
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPressed(true);
+    if (!missing.length) return write(ticket);
+    event.currentTarget.querySelector<HTMLInputElement>(`#${missing[0]}`)?.focus();
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && close()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t.add}</DialogTitle>
+        </DialogHeader>
+        <DialogBody>
+          <form id="ticket" noValidate onSubmit={submit}>
+            <FieldGroup>
+              {facts.map((f) => {
+                const wrong = pressed && missing.includes(f);
+                return (
+                  <Field key={f} data-invalid={wrong || undefined}>
+                    <FieldLabel htmlFor={f}>{t.form[f]}</FieldLabel>
+                    <Input
+                      id={f}
+                      value={ticket[f]}
+                      aria-invalid={wrong}
+                      onChange={(event) => setTicket({ ...ticket, [f]: event.target.value })}
+                    />
+                    {wrong ? <FieldError>{t.form.missing}</FieldError> : null}
+                  </Field>
+                );
+              })}
+            </FieldGroup>
+          </form>
+        </DialogBody>
+        <DialogFooter>
+          <Button variant="outline" onClick={close}>
+            {t.cancel}
+          </Button>
+          <Button type="submit" form="ticket">
+            {t.write}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function App() {
   const t = TEXT[useKitLocale()];
   const [all, setAll] = useState(START);
   const [show, setShow] = useState<"all" | Stage>("all");
   const [query, setQuery] = useState("");
+  const [taking, setTaking] = useState(false);
+  const [calling, setCalling] = useState("");
   const [checked, setChecked] = useState<string[]>(["胶干透了", "Glue holds"]);
   // The first on the bench has the tag; when it is done, the next one takes it.
   const now = all.find((r) => r.stage === "bench");
+  const take = (ticket: Ticket) => {
+    const no = Math.max(...all.map((r) => r.no), 225) + 1;
+    const fresh = { due: "1月4日", days: 7, price: null, phone: "", stage: "quote" } as const;
+    setAll([...all, { ...fresh, ...ticket, id: String(no), no }]);
+    setTaking(false);
+    setShow("all");
+    setQuery("");
+  };
   const step = (r: Repair) =>
     setAll((was) =>
       r.stage === "ready"
@@ -182,7 +274,7 @@ function App() {
     <>
       <AppTitleRow
         title={t.name}
-        buttons={[{ id: "add", label: t.add, primary: true, onPress: () => {} }]}
+        buttons={[{ id: "add", label: t.add, primary: true, onPress: () => setTaking(true) }]}
       />
       <PageFrame>
         <div className={now ? "grid items-start gap-5 md:grid-cols-[18rem_1fr] md:gap-7" : ""}>
@@ -204,10 +296,14 @@ function App() {
               </div>
               <div className="flex flex-wrap gap-x-4 gap-y-1.5 md:flex-col">
                 <IconText icon={<UserRoundIcon />}>{now.who}</IconText>
-                <span className="max-md:hidden">
-                  <IconText icon={<PhoneIcon />}>{now.phone}</IconText>
-                </span>
-                <IconText icon={<BanknoteIcon />}>{money(now.price!)}</IconText>
+                {now.phone ? (
+                  <span className="max-md:hidden">
+                    <IconText icon={<PhoneIcon />}>{now.phone}</IconText>
+                  </span>
+                ) : null}
+                <IconText icon={<BanknoteIcon />}>
+                  {now.price === null ? t.free : money(now.price)}
+                </IconText>
               </div>
               <div className="flex flex-wrap gap-x-5 gap-y-2.5 border-t-2 border-dashed border-background pt-4 md:flex-col">
                 <h2 className="w-full text-sm font-medium max-md:hidden">{t.parts}</h2>
@@ -235,11 +331,21 @@ function App() {
                   <CheckIcon />
                   {t.next.bench}
                 </Button>
-                <Button size="lg" variant="outline">
+                <Button
+                  size="lg"
+                  variant="outline"
+                  onClick={() => setCalling(calling === now.id ? "" : now.id)}
+                >
                   <PhoneIcon />
                   {t.call}
                 </Button>
               </div>
+              {/* A page can't call: it says whom to, and the number. */}
+              {calling === now.id ? (
+                <p role="status">
+                  {t.calling(now.who)} <span className="whitespace-nowrap">{now.phone}</span>
+                </p>
+              ) : null}
             </aside>
           ) : null}
           <div className="flex min-w-0 flex-col gap-5">
@@ -304,9 +410,11 @@ function App() {
                               >
                                 {t.left(r.days)}
                               </IconText>
-                              <span className="max-lg:hidden">
-                                <IconText icon={<PhoneIcon />}>{r.phone}</IconText>
-                              </span>
+                              {r.phone ? (
+                                <span className="max-lg:hidden">
+                                  <IconText icon={<PhoneIcon />}>{r.phone}</IconText>
+                                </span>
+                              ) : null}
                             </div>
                           </div>
                           <span className="w-20 text-end font-medium tabular-nums max-sm:hidden">
@@ -335,6 +443,7 @@ function App() {
           </div>
         </div>
       </PageFrame>
+      {taking ? <TakeIn write={take} close={() => setTaking(false)} /> : null}
     </>
   );
 }

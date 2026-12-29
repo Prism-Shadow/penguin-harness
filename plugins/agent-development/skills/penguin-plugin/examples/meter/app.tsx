@@ -42,6 +42,8 @@ const en = {
   last: "Last readings",
   most: "most",
   sat: "Saturday, the oven was on",
+  /** What a unit costs, in the reader's money. */
+  price: (kWh: number) => `$${(kWh * 0.17).toFixed(2)}`,
 };
 const TEXT: Record<KitLocale, typeof en> = {
   en,
@@ -63,6 +65,7 @@ const TEXT: Record<KitLocale, typeof en> = {
     last: "最近读数",
     most: "最多",
     sat: "周六，烤箱开了一下午",
+    price: (kWh) => `¥${(kWh * 0.56).toFixed(2)}`,
   },
 };
 
@@ -79,6 +82,9 @@ const DRAWS: { name: Record<KitLocale, string>; used: number; was: number; color
 ];
 
 const YESTERDAY = 48210;
+/** Used this month as far as the last saved reading, and what it comes to at this pace. */
+const MONTH = 198.93;
+const PACE = 220.18;
 const long = (d: Date, locale: string) =>
   d.toLocaleDateString(locale, { month: "short", day: "numeric", weekday: "short" });
 
@@ -175,7 +181,7 @@ function App() {
               <div>
                 <p className="text-sm text-muted-foreground">{t.month}</p>
                 <p className="text-4xl font-semibold tabular-nums">
-                  {Math.round(199 + more)}
+                  {Math.round(MONTH + more)}
                   <span className="ms-1.5 text-lg font-normal text-muted-foreground">{t.unit}</span>
                 </p>
                 <p className="mt-1 flex items-center gap-1 text-sm font-medium text-[#0f7a55] dark:text-[#5bd0a3]">
@@ -186,11 +192,11 @@ function App() {
               <dl className="flex gap-8 text-end tabular-nums">
                 <div>
                   <dt className="text-sm text-muted-foreground">{t.cost}</dt>
-                  <dd className="text-lg font-medium">¥{(111.4 + more * 0.56).toFixed(2)}</dd>
+                  <dd className="text-lg font-medium">{t.price(MONTH + more)}</dd>
                 </div>
                 <div>
                   <dt className="text-sm text-muted-foreground">{t.left}</dt>
-                  <dd className="text-lg font-medium">¥123.30</dd>
+                  <dd className="text-lg font-medium">{t.price(PACE)}</dd>
                 </div>
               </dl>
             </div>
