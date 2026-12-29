@@ -17,7 +17,9 @@ export { probeGit, type FoundGit, type GitProgram } from "./binary.js";
         shortDescription: "Record workbench versions with the host's git (plumbing).",
         shortDescriptionZh: "以本机 git 命令行（plumbing）记录 Workbench 版本。",
         icon: "icon.svg",
-        preinstall: false,
+        // Listed beside agent-state-gix, which is used while it is ready: a build without the native
+        // file for its platform records versions with the host's git instead of not at all.
+        preinstall: true,
       },
     ],
     "AgentStateHistoryModule.engines": [
