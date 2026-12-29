@@ -123,7 +123,7 @@ export function CreateProjectDialog({
     <Dialog
       open
       onOpenChange={(next) => {
-        if (!next) requestClose();
+        if (!next) run.leave(askClose, onClose);
       }}
     >
       <DialogContent className="sm:max-w-md">
