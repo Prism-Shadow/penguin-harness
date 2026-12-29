@@ -15,11 +15,17 @@
  */
 import { useLayoutEffect } from "react";
 import { useNavigate } from "react-router";
-import { ICONS, WindowBandButton, WindowControls } from "@prismshadow/penguin-ui";
+import { TitleBarControl, TitleBarControls } from "@prismshadow/penguin-kit";
+import { ICONS, WindowBandButton } from "@prismshadow/penguin-ui";
 import { S } from "../lib/strings";
 import { useShortcutTitle } from "../lib/shortcuts/use-keymap";
 import { useHistoryReach, useWindowMaximized, windowBridge } from "../lib/window-bridge";
 import type { WindowBridge } from "../lib/window-bridge";
+
+/** The kit's name for the platform the bridge reports. */
+function kitPlatform(platform: string): "mac" | "windows" | "linux" {
+  return platform === "darwin" ? "mac" : platform === "win32" ? "windows" : "linux";
+}
 
 export function WindowChrome() {
   const bridge = windowBridge();
@@ -40,16 +46,40 @@ export function WindowChrome() {
   return <WindowButtons bridge={bridge} />;
 }
 
+/**
+ * Minimize, maximize or restore, and close, pinned to the window's corner above every page. On
+ * Windows each box is as tall as the band; on Linux each is a round button on its line.
+ */
 function WindowButtons({ bridge }: { bridge: WindowBridge }) {
   const maximized = useWindowMaximized(bridge);
+  const middle = maximized ? "restore" : "maximize";
   return (
-    <WindowControls
-      maximized={maximized}
-      labels={S.window}
-      onMinimize={() => bridge.minimize()}
-      onToggleMaximize={() => bridge.toggleMaximize()}
-      onClose={() => bridge.close()}
-    />
+    // On the kit: its styles hold inside this class (kit-beside/scope.ts).
+    <div className="style-penguin contents">
+      <TitleBarControls
+        platform={kitPlatform(bridge.platform)}
+        className="fixed end-0 top-0 z-window-controls h-(--window-band-height)"
+      >
+        <TitleBarControl
+          action="minimize"
+          aria-label={S.window.minimize}
+          title={S.window.minimize}
+          onClick={() => bridge.minimize()}
+        />
+        <TitleBarControl
+          action={middle}
+          aria-label={S.window[middle]}
+          title={S.window[middle]}
+          onClick={() => bridge.toggleMaximize()}
+        />
+        <TitleBarControl
+          action="close"
+          aria-label={S.window.close}
+          title={S.window.close}
+          onClick={() => bridge.close()}
+        />
+      </TitleBarControls>
+    </div>
   );
 }
 

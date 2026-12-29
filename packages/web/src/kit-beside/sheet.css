@@ -121,6 +121,7 @@
 @source "../web-app/{page-strip,project-config-notice,host-command-notice}.tsx";
 @source "../web-app/palette";
 @source "../web-app/server-away-notice.tsx";
+@source "../web-app/window-chrome.tsx";
 @source "../lib/report";
 @source "../lib/app-crash-boundary.tsx";
 @source "../lib/offer-undo.tsx";
