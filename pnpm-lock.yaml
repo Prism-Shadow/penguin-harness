@@ -3437,9 +3437,6 @@ importers:
       '@prismshadow/penguin-library-observability':
         specifier: workspace:*
         version: link:../../library/observability
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       '@prismshadow/penguin-web-plugin':
         specifier: workspace:*
         version: link:../../packages/web-plugin

@@ -145,6 +145,6 @@ export interface TaskSystemUsage {
   canChange: boolean;
 }
 
-/** The plugin's settings group (Settings › Plugins › Task Manager) and its one field. */
+/** The plugin's settings group and its one field, which the Task Manager page switches. */
 export const TASK_MANAGER_SETTINGS_GROUP = "task-manager";
 export const COLLECT_SYSTEM_USAGE_FIELD = "collectSystemUsage";

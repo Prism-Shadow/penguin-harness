@@ -193,6 +193,18 @@ export interface TreeInput {
   idleTotal?: number;
 }
 
+/**
+ * Whether a Session runs: it replies or compacts, or between two replies a call of its goes on (a
+ * subagent in the background, an approval that waits) or a command. The page's `isActive` says the
+ * same of the rows it is given.
+ */
+export const sessionRuns = (
+  session: SessionSeed,
+  toolCalls: readonly ToolCallSeed[] = [],
+  processes: readonly ProcessSeed[] = [],
+): boolean =>
+  session.status !== "idle" || toolCalls.length > 0 || processes.some((process) => process.running);
+
 const NO_USAGE: TaskProcessUsage = { cpu: null, memory: null };
 
 /**
@@ -286,15 +298,21 @@ export function buildTree(input: TreeInput): TaskTreeResponse {
   };
 
   const visibleSessions = input.sessions.filter((session) => ownerOf.has(session.projectId));
-  const countedIdleTotal = visibleSessions.filter((session) => session.status === "idle").length;
+  const isActive = (session: SessionSeed): boolean =>
+    sessionRuns(
+      session,
+      input.toolCalls.get(session.sessionId),
+      input.processes.get(session.sessionId),
+    );
+  const countedIdleTotal = visibleSessions.filter((session) => !isActive(session)).length;
   const idleTotal = input.idleTotal ?? countedIdleTotal;
   const sessionsToInclude =
     input.idleLimit === undefined
       ? visibleSessions
       : (() => {
-          const active = visibleSessions.filter((session) => session.status !== "idle");
+          const active = visibleSessions.filter(isActive);
           const idle = visibleSessions
-            .filter((session) => session.status === "idle")
+            .filter((session) => !isActive(session))
             .sort(
               (a, b) =>
                 b.lastActiveAt.localeCompare(a.lastActiveAt) ||
