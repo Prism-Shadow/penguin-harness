@@ -5335,10 +5335,16 @@ export const en: Strings = {
     /** A Workspace group's "more" menu: the dock's Files panel on that directory. */
     browseWorkspaceFiles: "Browse files",
     copyWorkspacePath: "Copy path",
-    deleteWorkspaceConfirm: (name: string, count: number) =>
-      count > 0
-        ? `Delete workspace "${name}"? Its ${count === 1 ? "1 chat" : `${count} chats`} will be archived; files on disk are not touched. Unarchive any of them under Archived chats and the workspace comes back.`
-        : `Delete workspace "${name}"? It leaves the sidebar; files on disk are not touched.`,
+    deleteWorkspaceConfirm: (name: string, count: number, running: number, waiting: number) => {
+      const now = [
+        running > 0 && `${running} ${running === 1 ? "is" : "are"} still running`,
+        waiting > 0 && `${waiting} ${waiting === 1 ? "is" : "are"} waiting for your approval`,
+      ].filter(Boolean);
+      const going = now.length > 0 ? ` ${now.join(" and ")}; archiving stops nothing.` : "";
+      return count > 0
+        ? `Delete workspace "${name}"? Its ${count === 1 ? "1 chat" : `${count} chats`} will be archived; files on disk are not touched.${going} Unarchive any of them under Archived chats and the workspace comes back.`
+        : `Delete workspace "${name}"? It leaves the sidebar; files on disk are not touched.`;
+    },
     deleteWorkspaceArchived: (count: number, stayed: number) =>
       `Archived ${count === 1 ? "1 chat" : `${count} chats`}. ${
         stayed === 0

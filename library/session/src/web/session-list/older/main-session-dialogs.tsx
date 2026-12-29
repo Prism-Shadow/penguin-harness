@@ -229,7 +229,12 @@ export function renderMainSessionDialogs(scope: MainSidebarState) {
             className={`text-sm text-gray-600 dark:text-gray-300 ${deletingWorkspace?.counting ? "invisible" : ""}`}
           >
             {deletingWorkspace
-              ? S.chat.deleteWorkspaceConfirm(deletingWorkspace.label, deletingWorkspace.count)
+              ? S.chat.deleteWorkspaceConfirm(
+                  deletingWorkspace.label,
+                  deletingWorkspace.count,
+                  0,
+                  0,
+                )
               : ""}
           </p>
           {deletingWorkspace?.counting && <Skeleton className="absolute inset-0" />}

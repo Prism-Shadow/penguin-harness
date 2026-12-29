@@ -5569,10 +5569,17 @@ export const zh = {
     browseWorkspaceFiles: "浏览文件",
     /** A Workspace group's menu: its directory's full path. */
     copyWorkspacePath: "复制路径",
-    deleteWorkspaceConfirm: (name: string, count: number) =>
-      count > 0
-        ? `删除工作区「${name}」？其中的 ${count} 个对话将被归档，磁盘上的文件不受影响。在「已归档对话」中取消归档任一对话，这个工作区会重新出现。`
-        : `删除工作区「${name}」？它将从侧边栏移除，磁盘上的文件不受影响。`,
+    /** `running` and `waiting`: how many of the `count` are at work, or need an approval, now. */
+    deleteWorkspaceConfirm: (name: string, count: number, running: number, waiting: number) => {
+      const now = [
+        running > 0 && `${running} 个还在运行`,
+        waiting > 0 && `${waiting} 个在等你确认`,
+      ].filter(Boolean);
+      const going = now.length > 0 ? `现在有 ${now.join("，")}，归档不会中断。` : "";
+      return count > 0
+        ? `删除工作区「${name}」？其中的 ${count} 个对话将被归档，磁盘上的文件不受影响。${going}在「已归档对话」中取消归档任一对话，这个工作区会重新出现。`
+        : `删除工作区「${name}」？它将从侧边栏移除，磁盘上的文件不受影响。`;
+    },
     /**
      * The toast once a delete archived the group's conversations (the server's count). `stayed`: how
      * many came in after the question was asked, and were left alone.
