@@ -10,8 +10,8 @@ import {
   type Source,
   worn,
 } from "../read/source.js";
-import type { Hit, Rule, ScanContext } from "../types.js";
-import { fullHeight, pagePaint, wholePage } from "./page.js";
+import type { Hit, Rule } from "../types.js";
+import { pagePaint } from "./page.js";
 import { colorClass, isMask, TEXT_COLOUR, type ColorClass } from "./palette.js";
 import {
   background,
@@ -24,7 +24,6 @@ import {
   textOn,
   tokenIn,
   type Fill,
-  type Themed,
 } from "./theme.js";
 import { brief, colorsIn, type Color, type Ink } from "./values.js";
 
@@ -62,18 +61,18 @@ type Answer = Pick<Hit, "write" | "todo"> & { readonly found?: string };
 /** Light enough to have been written for something dark or coloured that is not seen here. */
 const isWhite = (ink: Ink) => isNeutral(ink) && ink.light > 0.85;
 /** What to look at first, where the source does not show what a white text lies on. */
-function lookFirst(surface: Themed, asClass = false): string {
+function lookFirst(asClass = false): string {
   const say = (value: string) =>
     asClass ? `\`${classFor("text", value)}\`` : `\`color: ${value}\``;
   return (
-    `check the background behind it first: on ${asClass ? "`bg-primary`" : `\`var(${NAMES[surface].accent})\``} ${say(textOn("accent", null, surface))}, ` +
+    `check the background behind it first: on ${asClass ? "`bg-primary`" : `\`var(${NAMES.accent})\``} ${say(textOn("accent", null))}, ` +
     `on a tone’s background that tone’s own text`
   );
 }
 
 /** A shadow in the theme's terms: a ring stays a ring, an edge an edge, and a lift is the theme's. */
-function shadow(value: string, surface: Themed): string {
-  const names = NAMES[surface];
+function shadow(value: string): string {
+  const names = NAMES;
   let blurs = -1;
   for (const { text: layer } of splitTop(value, ",")) {
     if (/\binset\b/.test(layer)) continue;
@@ -88,22 +87,19 @@ function shadow(value: string, surface: Themed): string {
   return colorsIn(value).reduceRight((text, { at, text: old, ink }) => {
     const color =
       isNeutral(ink) || /\binset\b/.test(value)
-        ? lineFor({ ...ink, alpha: 1 }, surface)
+        ? lineFor({ ...ink, alpha: 1 })
         : `color-mix(in srgb, var(${names.accent}) ${ink.alpha < 1 ? Math.max(10, Math.round(ink.alpha * 100)) : 100}%, transparent)`;
     return text.slice(0, at) + color + text.slice(at + old.length);
   }, value);
 }
 
-function* inStyles(source: Source, context: ScanContext, surface: Themed): Iterable<Hit> {
-  const isSet = (name: string) =>
-    surface === "product" || context.declared.has(name) || name.startsWith("--ui-");
+function* inStyles(source: Source): Iterable<Hit> {
   for (const d of source.declarations) {
     if (!COLOURED.test(d.property) || isKitColor(d, source)) continue;
     const around = d.rule?.atRules ?? [];
     if (around.some((rule) => /^@media print\b/.test(rule))) continue;
     // A theme's own token definitions are where a colour is written once.
     if (
-      surface === "product" &&
       d.property.startsWith("--") &&
       d.rule !== null &&
       (around.some((rule) => /^@theme\b/.test(rule)) ||
@@ -111,7 +107,7 @@ function* inStyles(source: Source, context: ScanContext, surface: Themed): Itera
     )
       continue;
     if (isMask(d.property, d.value)) continue;
-    const value = dropFallbacks(d.value, isSet);
+    const value = dropFallbacks(d.value);
     // A word in a custom property is a colour only when it is the whole value.
     const literal = colorsIn(value).find(
       (c) =>
@@ -119,13 +115,10 @@ function* inStyles(source: Source, context: ScanContext, surface: Themed): Itera
         !(d.property.startsWith("--") && /^[a-z]+$/i.test(c.text) && c.text !== value.trim()),
     );
     if (literal === undefined || isPicture(d.element)) continue;
-    // `page-background` asks for a page's own background to go; there is no other one to name.
-    if (surface !== "product" && /^background/.test(d.property))
-      if (d.rule === null ? fullHeight(blockOf(source, d)) : wholePage(d.rule)) continue;
     // A phone reads a code by its black and white.
     if (d.element !== null && /QR|Barcode/i.test(componentAt(source, d.element.at))) continue;
     const name = d.property;
-    const answer = answerFor(d, value, literal, blockOf(source, d), surface);
+    const answer = answerFor(d, value, literal, blockOf(source, d));
     // `light-dark(#fff, #111)`, a gradient: the whole value goes, not the first colour in it.
     const whole =
       value.trim() !== literal.text &&
@@ -147,9 +140,8 @@ function answerFor(
   value: string,
   { ink, text }: Color,
   block: readonly Declaration[],
-  surface: Themed,
 ): Answer {
-  const names = NAMES[surface];
+  const names = NAMES;
   const { property } = d;
   if (property.startsWith("--ui-"))
     return { todo: `remove \`${property}\` here: the app sets it to the person’s own theme` };
@@ -157,10 +149,10 @@ function answerFor(
     return {
       todo: "remove the rule for dark mode: the theme’s variables switch between light and dark by themselves",
     };
-  if (property.startsWith("--")) return { write: byName(property, ink, surface) };
+  if (property.startsWith("--")) return { write: byName(property, ink) };
   if (/::backdrop/.test(d.rule?.selector ?? "") && /^background/.test(property))
     return { write: `var(${names.scrim})` };
-  if (property === "box-shadow") return { write: `box-shadow: ${shadow(value, surface)}` };
+  if (property === "box-shadow") return { write: `box-shadow: ${shadow(value)}` };
   if (/shadow$|filter$/.test(property))
     return { write: `color-mix(in srgb, var(${names.text}) 25%, transparent)` };
   if (LINE.test(property)) {
@@ -170,26 +162,26 @@ function answerFor(
         property,
       ) &&
       block.some((x) => x.property === "color" && x.value.toLowerCase() === text.toLowerCase());
-    return { write: marks ? "currentColor" : lineFor(ink, surface) };
+    return { write: marks ? "currentColor" : lineFor(ink) };
   }
   if (property === "accent-color") return { write: `var(${names.accent})` };
   if (/^background/.test(property)) {
     if (block.some((x) => /background-clip$/.test(x.property) && x.value.includes("text")))
       return { todo: `drop the gradient in the letters and write \`color: var(${names.text})\`` };
     if (isScrim(d, block, ink)) return { write: `background: var(${names.scrim})` };
-    return backgroundAnswer(d, value, ink, block, surface);
+    return backgroundAnswer(d, value, ink, block);
   }
-  if (property !== "color") return { write: textOn("page", ink, surface) };
+  if (property !== "color") return { write: textOn("page", ink) };
 
   // A text: its background is written beside it, or not to be seen.
   const own = block.findLast((x) => /^background(-color|-image)?$/.test(x.property));
   const behind = own === undefined ? undefined : colorsIn(own.value)[0]?.ink;
   if (behind !== undefined && !isScrim(own!, block, behind))
-    return backgroundAnswer(own!, own!.value, behind, block, surface);
-  const fill = own === undefined ? "page" : fillOfToken(tokenIn(own.value) ?? "", surface);
+    return backgroundAnswer(own!, own!.value, behind, block);
+  const fill = own === undefined ? "page" : fillOfToken(tokenIn(own.value) ?? "");
   return fill === null || (fill === "page" && isWhite(ink))
-    ? { todo: lookFirst(surface) }
-    : { write: `color: ${textOn(fill, ink, surface)}` };
+    ? { todo: lookFirst() }
+    : { write: `color: ${textOn(fill, ink)}` };
 }
 
 /** A layer that dims the page: it covers everything and says nothing itself. */
@@ -213,7 +205,6 @@ function backgroundAnswer(
   value: string,
   back: Ink,
   block: readonly Declaration[],
-  surface: Themed,
 ): Answer {
   const own = block.findLast((x) => x.property === "color");
   const ink = own === undefined ? null : (colorsIn(own.value)[0]?.ink ?? null);
@@ -221,8 +212,8 @@ function backgroundAnswer(
   const kind = fillOf(back, { text: ink, name, rest: null });
   // A tone reads better on the page's own colour than on the card's.
   const fill: Fill = kind === "surface" && ink !== null && !isNeutral(ink) ? "page" : kind;
-  const write = `background: ${background(fill, surface)}`;
-  const text = textOn(fill, ink, surface);
+  const write = `background: ${background(fill)}`;
+  const text = textOn(fill, ink);
   if (own !== undefined && own.value !== text)
     return {
       found: `background: ${brief(value)}; color: ${brief(own.value)}`,
@@ -239,8 +230,8 @@ const isBare = (e: Element) =>
   !e.spread && e.children.length === 0 && !/^(input|button)$/.test(e.tag);
 
 /** What a custom property is for, going by its name. */
-function byName(name: string, ink: Ink, surface: Themed): string {
-  const names = NAMES[surface];
+function byName(name: string, ink: Ink): string {
+  const names = NAMES;
   const tone = /danger|error|red\b|bad/.test(name)
     ? "danger"
     : /success|\bok\b|green|good/.test(name)
@@ -262,14 +253,14 @@ function byName(name: string, ink: Ink, surface: Themed): string {
     /on-(primary|accent|brand)|(primary|accent|brand)-(fg|text|ink|foreground|contrast)/.test(name)
   )
     return `var(${names.accentText})`;
-  if (/line|border|rule|divider|stroke/.test(name)) return lineFor(ink, surface);
+  if (/line|border|rule|divider|stroke/.test(name)) return lineFor(ink);
   if (/muted|subtle|secondary|dim|quiet/.test(name) && isNeutral(ink) && ink.light < 0.8)
     return `var(${names.quiet})`;
-  if (/ink|text|fg|foreground/.test(name)) return textOn("page", ink, surface);
+  if (/ink|text|fg|foreground/.test(name)) return textOn("page", ink);
   if (/\b(bg|background|canvas|page)$/.test(name)) return `var(${names.page})`;
   if (/hover/.test(name)) return `var(${names.hover})`;
   if (/panel|surface|card|soft|stage|bg|background/.test(name)) return `var(${names.surface})`;
-  return background(fillOf(ink, { text: null, name, rest: null }), surface);
+  return background(fillOf(ink, { text: null, name, rest: null }));
 }
 
 /** A picture of its own: a mark or an illustration drawn in several colours. */
@@ -310,7 +301,7 @@ export const inState = (state: string, classes: readonly string[]) =>
   classes.map((c) => (state === "" ? c : `${state}:${c}`)).join(" ");
 
 /** The background a class list gives, or null; the last one without a state wins. */
-function fillOfClasses(classes: readonly ClassToken[], surface: Themed): Fill | null {
+function fillOfClasses(classes: readonly ClassToken[]): Fill | null {
   let fill: Fill | null = null;
   for (const c of classes) {
     if (c.variants.length > 0) continue;
@@ -320,7 +311,7 @@ function fillOfClasses(classes: readonly ClassToken[], surface: Themed): Fill | 
         .map(colorClass)
         .find((x) => x?.prefix === "text" && stateOf(x.token) === "");
       fill = fillOf(literal.ink, { text: text?.ink ?? null, name: listed(classes), rest: null });
-    } else fill = kitFill(c.utility, surface) ?? fill;
+    } else fill = kitFill(c.utility) ?? fill;
   }
   return fill;
 }
@@ -332,22 +323,22 @@ const listed = (classes: readonly ClassToken[]) =>
     .join(" ");
 
 /** What a text lies on, as far as the classes on and around it say; the page where they say nothing. */
-function groundOf(source: Source, element: Element | null, surface: Themed): Fill {
+function groundOf(source: Source, element: Element | null): Fill {
   for (let up = element; up !== null; up = up.parent) {
     const always = (worn(source).get(up) ?? []).filter((c) => c.sometimes !== true);
-    const fill = fillOfClasses(always, surface);
+    const fill = fillOfClasses(always);
     if (fill !== null) return fill;
   }
   return "page";
 }
 
 /** `bg-primary`, `bg-(--ui-accent)`: a token the theme names. */
-export function kitFill(utility: string, surface: Themed): Fill | null {
+export function kitFill(utility: string): Fill | null {
   const m = /^bg-(?:\(?(--[\w-]+)\)?|\[var\((--[\w-]+)\)\]|([a-z][a-z-]*))(?:\/(\d+))?$/.exec(
     utility,
   );
   if (m === null) return null;
-  const kind = fillOfToken(m[1] ?? m[2] ?? `--${m[3]}`, surface);
+  const kind = fillOfToken(m[1] ?? m[2] ?? `--${m[3]}`);
   if (kind === null || m[4] === undefined || Number(m[4]) >= 60) return kind;
   return kind.startsWith("solid-") ? (kind.replace("solid", "soft") as Fill) : "surface";
 }
@@ -355,7 +346,7 @@ export function kitFill(utility: string, surface: Themed): Fill | null {
 /** A palette class put together from parts: `bg-${color}-100`. */
 const BUILT = /\b(bg|text|border|ring|fill|stroke|from|via|to)-\u0000+-\d{2,3}\b/g;
 
-function* inClasses(source: Source, surface: Themed): Iterable<Hit> {
+function* inClasses(source: Source): Iterable<Hit> {
   for (const part of source.code)
     for (const string of part.strings)
       if (string.quote === "`")
@@ -367,13 +358,12 @@ function* inClasses(source: Source, surface: Themed): Iterable<Hit> {
           };
   for (const group of source.classes) {
     // `page-background` asks for the background of a full-height box to go.
-    const page = pagePaint(group, surface);
+    const page = pagePaint(group);
     const literals = group.classes
       .filter((c) => c !== page)
       .map(colorClass)
       .filter((c) => c !== null);
-    if (literals.length > 0) yield* classAnswers(source, group, literals, surface);
-    if (surface !== "product") continue;
+    if (literals.length > 0) yield* classAnswers(source, group, literals);
     for (const c of group.classes)
       if (
         c.variants.includes("dark") &&
@@ -394,7 +384,6 @@ function* classAnswers(
   source: Source,
   { classes, element }: ClassGroup,
   literals: readonly ColorClass[],
-  surface: Themed,
 ): Iterable<Hit> {
   // `on ? "bg-blue-600 text-white" : "bg-gray-100"`: each string is a look of its own.
   const looks = new Set(literals.filter((c) => c.family === "bg").map((c) => c.token.list));
@@ -409,7 +398,6 @@ function* classAnswers(
         source,
         { classes: worn, element },
         literals.filter((c) => c.token.list === list),
-        surface,
       );
     }
     return;
@@ -421,7 +409,7 @@ function* classAnswers(
     const state = stateOf(c.token);
     states.set(state, [...(states.get(state) ?? []), c]);
   }
-  const rest = fillOfClasses(classes, surface);
+  const rest = fillOfClasses(classes);
   for (const [state, all] of states) {
     const light = (c: ColorClass) => !c.token.variants.includes("dark");
     const pick = (test: (c: ColorClass) => boolean) =>
@@ -445,10 +433,10 @@ function* classAnswers(
       if (family === "bg" || prefix === "text") continue;
       const value =
         family === "line"
-          ? /^(ring|outline)$/.test(prefix) && surface === "product"
+          ? /^(ring|outline)$/.test(prefix)
             ? "var(--ring)"
-            : lineFor(ink, surface)
-          : textOn("page", ink, surface);
+            : lineFor(ink)
+          : textOn("page", ink);
       yield* hits(own, {
         write: inState(state, [family === "shadow" ? "shadow-4" : classFor(prefix, value)]),
       });
@@ -456,12 +444,12 @@ function* classAnswers(
     const pair = all.filter((c) => c.family === "bg" || c.prefix === "text");
     if (pair.length === 0) continue;
     if (back === undefined) {
-      const ground = rest ?? groundOf(source, element, surface);
+      const ground = rest ?? groundOf(source, element);
       yield* hits(
         pair,
         ground === "page" && isWhite(text!.ink)
-          ? { todo: lookFirst(surface, true) }
-          : { write: inState(state, [classFor("text", textOn(ground, text!.ink, surface))]) },
+          ? { todo: lookFirst(true) }
+          : { write: inState(state, [classFor("text", textOn(ground, text!.ink))]) },
       );
       continue;
     }
@@ -474,7 +462,7 @@ function* classAnswers(
         (back.ink.light < 0.4 && classes.some((c) => /^(fixed|inset-0)$/.test(c.utility))));
     if (dims && text === undefined && !pressed) {
       yield* hits(pair, {
-        write: inState(state, [classFor("bg", `var(${NAMES[surface].scrim})`)]),
+        write: inState(state, [classFor("bg", `var(${NAMES.scrim})`)]),
       });
       continue;
     }
@@ -485,16 +473,15 @@ function* classAnswers(
     });
     const paper =
       kind === "surface" &&
-      ((text !== undefined && !isNeutral(text.ink)) ||
-        (surface === "product" && back.ink.light >= 0.985));
+      ((text !== undefined && !isNeutral(text.ink)) || back.ink.light >= 0.985);
     const fill: Fill = paper ? "page" : kind;
-    const written = [classFor("bg", background(fill, surface))];
+    const written = [classFor("bg", background(fill))];
     const known = classes.some(
       (c) => stateOf(c) === state && TEXT_COLOUR.test(c.utility) && colorClass(c) === null,
     );
     const bare = element !== null && isBare(element);
     if (text !== undefined || (isStrong(fill) && !known && !bare && !pressed))
-      written.push(classFor("text", textOn(fill, text?.ink ?? null, surface)));
+      written.push(classFor("text", textOn(fill, text?.ink ?? null)));
     yield* hits(pair, { write: inState(state, written) });
   }
 }
@@ -503,26 +490,22 @@ export const fixedColor: Rule = {
   id: "fixed-color",
   level: "problem",
   weight: 90,
-  surfaces: ["product", "app-tsx"],
+  surfaces: ["product"],
   says: "colour written out instead of taken from the theme",
   why: "The page keeps this colour when the person changes theme, accent or light and dark, and can become unreadable.",
   how: "A literal colour in a style, a palette class or a custom property; a var() fallback, a mask, a picture and a colour that never reaches a style do not count. A background and its text are answered together.",
   instead: {
     product:
       "a semantic token: `bg-muted`, `text-muted-foreground`, `border-border`, `text-destructive`",
-    "app-tsx":
-      "`color: var(--ui-fg)`, `background: var(--ui-surface)`, `border-color: var(--ui-line)`, `var(--ui-tone-danger-fg)`",
   },
-  bad: { surface: "app-tsx", path: "ui/style.css", text: ".error {\n  color: #a13f38;\n}\n" },
+  bad: { surface: "product", path: "ui/style.css", text: ".error {\n  color: #a13f38;\n}\n" },
   good: {
-    surface: "app-tsx",
+    surface: "product",
     path: "ui/style.css",
     text: ".error {\n  color: var(--ui-tone-danger-fg, #a13f38);\n}\n",
   },
-  *find(source, context) {
-    const { surface } = context;
-    if (surface === "standalone") return;
-    yield* inClasses(source, surface);
-    yield* inStyles(source, context, surface);
+  *find(source) {
+    yield* inClasses(source);
+    yield* inStyles(source);
   },
 };

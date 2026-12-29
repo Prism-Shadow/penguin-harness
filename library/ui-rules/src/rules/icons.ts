@@ -9,23 +9,22 @@ export const drawnIcon: Rule = {
   id: "drawn-icon",
   level: "advice",
   weight: 15,
-  surfaces: ["product", "app-tsx"],
+  surfaces: ["product"],
   says: "icon drawn by hand",
   why: "Its weight and corners differ from the icons beside it.",
   how: "An svg of icon size with fixed shapes in JSX; charts, computed paths and pictures in several colours are left alone.",
   instead: {
     product: '`import { SearchIcon } from "lucide-react"`; a brand mark from `simple-icons`',
-    "app-tsx": '`<GlyphIcon d={ICONS.search} />`, both from "@prismshadow/penguin-ui"',
   },
   bad: {
-    surface: "app-tsx",
+    surface: "product",
     path: "ui/app.tsx",
     text: 'export const Find = () => (\n  <svg viewBox="0 0 24 24">\n    <path d="M21 21l-4-4M11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14" />\n  </svg>\n);\n',
   },
   good: {
-    surface: "app-tsx",
+    surface: "product",
     path: "ui/app.tsx",
-    text: 'import { GlyphIcon, ICONS } from "@prismshadow/penguin-ui";\nexport const Find = () => <GlyphIcon d={ICONS.search} />;\n',
+    text: 'import { SearchIcon } from "lucide-react";\nexport const Find = () => <SearchIcon />;\n',
   },
   *find(source) {
     // A company's mark is its own drawing; no icon set redraws it.
@@ -90,18 +89,16 @@ export const emojiIcon: Rule = {
   id: "emoji-icon",
   level: "advice",
   weight: 18,
-  surfaces: ["product", "app-tsx"],
+  surfaces: ["product"],
   says: "emoji or symbol used as an icon",
   why: "Every system draws it differently, in colours of its own, and it ignores the theme.",
   how: "Shown text that is a pictograph, or starts with one; emoji people type are not looked at.",
   instead: {
     product: "an icon component from `lucide-react`, or a `Badge` for a state",
-    "app-tsx":
-      '`<GlyphIcon d={ICONS.check} />` or `<Badge tone="done">`, from "@prismshadow/penguin-ui"',
   },
-  bad: { surface: "app-tsx", path: "ui/index.html", text: "<h2>🚀 Launches</h2>\n" },
+  bad: { surface: "product", path: "ui/index.html", text: "<h2>🚀 Launches</h2>\n" },
   good: {
-    surface: "app-tsx",
+    surface: "product",
     path: "ui/index.html",
     text: "<h2>Launches</h2>\n",
   },
@@ -129,14 +126,13 @@ export const letterIcon: Rule = {
   id: "letter-icon",
   level: "advice",
   weight: 16,
-  surfaces: ["product", "app-tsx"],
+  surfaces: ["product"],
   says: "first letter of a name used as an icon",
   why: "Names that share a letter look the same, and it looks like a picture that failed to load.",
   how: "An element whose content is the first character of a name.",
   instead: {
     product:
       "`<AvatarFallback>` for a person, `<AgentAvatar>` for an Agent, `<AppIcon>` for an app",
-    "app-tsx": '`<UserAvatar>` or `<AgentAvatar>`, from "@prismshadow/penguin-ui"',
   },
   bad: {
     surface: "product",

@@ -1,6 +1,6 @@
 /**
- * What is drawn by hand in this repository, read once for the scan (scripts/scan-kit-use.mjs) and
- * for the limits of the UI rules (scripts/check-ui-rules.mjs).
+ * What is drawn by hand in this repository, for the limits of the UI rules
+ * (scripts/check-ui-rules.mjs).
  *
  * It starts from every file git knows. A file is left out only by a line below that says why, and
  * whoever calls this prints those lines: a new folder is read without anybody adding it here.
@@ -12,10 +12,10 @@ import { tsImport } from "tsx/esm/api";
 
 const here = resolve(import.meta.dirname, "../..");
 const load = (file) => tsImport(join(here, "library/ui-rules/src", file), import.meta.url);
-const { HAND_KINDS, kitUse, MAKES_A_PART } = await load("kit-use.ts");
+const { HAND_KINDS, kitUse } = await load("kit-use.ts");
 const { sampleOf, samples } = await load("samples.ts");
 const { isLibrary } = await load("read/source.ts");
-export { HAND_KINDS, MAKES_A_PART };
+export { HAND_KINDS };
 
 const NOT_READ = [
   [
@@ -168,16 +168,16 @@ const SHOWS_A_PAGE = /^packages\/kit-site\/src\/examples\/html-preview-[\w-]+\.t
 
 function grouped(files, kit) {
   const GROUPS = [
-    ["The kit's own insides", /^packages\/kit\/src\//, "product", { ...kit, inside: true }],
-    ["The kit's site: blocks, examples, pages", /^packages\/kit-site\//, "product", kit],
-    ["Workbench pages", /^plugins\/[^/]+\/workbenches\//, "app-tsx", kit],
-    ["Guides and documents people and Agents copy from", /\.mdx?$/, "product", kit],
-    ["The browser extension", /^packages\/browser-extension\//, "app-tsx", kit],
-    ["The app and everything else", /^/, "product", kit],
+    ["The kit's own insides", /^packages\/kit\/src\//, { ...kit, inside: true }],
+    ["The kit's site: blocks, examples, pages", /^packages\/kit-site\//, kit],
+    ["Workbench pages", /^plugins\/[^/]+\/workbenches\//, kit],
+    ["Guides and documents people and Agents copy from", /\.mdx?$/, kit],
+    ["The browser extension", /^packages\/browser-extension\//, kit],
+    ["The app and everything else", /^/, kit],
   ];
   const by = Map.groupBy(files, ({ path }) => GROUPS.find(([, place]) => place.test(path)));
   return GROUPS.map((group) => {
-    const [name, , surface, library] = group;
+    const [name, , library] = group;
     const own = by.get(group) ?? [];
     const drawn = own
       .filter(({ text }) => DRAWS.test(text))
@@ -185,7 +185,7 @@ function grouped(files, kit) {
         ...(/\.mdx?$/.test(file.path) ? [] : [file]),
         ...(SHOWS_A_PAGE.test(file.path) ? [] : samples(file)),
       ]);
-    return { name, surface, library, inside: library.inside === true, files: own, drawn };
+    return { name, library, inside: library.inside === true, files: own, drawn };
   });
 }
 
@@ -197,8 +197,8 @@ const isNoDemo = ({ kind, path, found }) =>
 
 /** The groups of `readScreens` or `readSome` with what each draws by hand. */
 export const countHands = (groups) =>
-  groups.map(({ name, surface, library, inside, files, drawn }) => {
-    const { files: read, hands, unused } = kitUse(drawn, library, surface);
+  groups.map(({ name, library, inside, files, drawn }) => {
+    const { files: read, hands, unused } = kitUse(drawn, library);
     const sum = new Map(files.map(({ path }) => [path, { path, parts: 0, byHand: 0, plain: 0 }]));
     for (const file of read)
       for (const what of ["parts", "byHand", "plain"])

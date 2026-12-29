@@ -5,7 +5,7 @@ import { readCss } from "../src/read/css.js";
 import { fullSelectors } from "../src/read/selector.js";
 
 const css = (text: string): ScanFile => ({ path: "ui/style.css", text });
-const plain = (...files: ScanFile[]) => scan(files, { surface: "app-tsx" });
+const plain = (...files: ScanFile[]) => scan(files, { surface: "product" });
 
 describe("what is read", () => {
   it.each([
@@ -27,7 +27,7 @@ describe("what is read", () => {
         { path: "ui/app.tsx", text: page },
         { path: "ui/styles.ts", text: styles },
       ],
-      { surface: "app-tsx" },
+      { surface: "product" },
     );
     expect(findings.map((f) => `${f.path}:${f.line} ${f.rule}`)).toEqual([
       "ui/styles.ts:1 fixed-color",
@@ -46,7 +46,7 @@ describe("what is read", () => {
       text: `export function wordsOf(err: unknown): string {\n  ${body}\n}`,
     });
     const rules = (body: string) =>
-      scan([page, helper(body)], { surface: "app-tsx" }).findings.map((f) => f.rule);
+      scan([page, helper(body)], { surface: "product" }).findings.map((f) => f.rule);
     expect(rules("return err instanceof Error ? err.message : String(err);")).toEqual([
       "raw-error",
     ]);
@@ -62,7 +62,7 @@ describe("what is read", () => {
         { path: "ui/app.tsx", text: 'import { ink } from "./deck";\nsave(ink);' },
         { path: "ui/deck.ts", text: 'export const ink = { color: "#a13f38" };' },
       ],
-      { surface: "app-tsx" },
+      { surface: "product" },
     );
     expect(findings).toEqual([]);
   });
@@ -138,7 +138,7 @@ describe("what is read", () => {
       ["ui/d3.umd.js", "var a = 1;"],
       ["ui/x.bundle.js", "var a = 1;"],
     ] as const) {
-      const result = scan([own, { path, text }], { surface: "app-tsx" });
+      const result = scan([own, { path, text }], { surface: "product" });
       expect(result.files, path).toEqual(["ui/style.css"]);
       expect(result.skipped, path).toEqual([path]);
     }
@@ -149,14 +149,14 @@ describe("what is read", () => {
       ["ui/words.js", data],
       ["ui/app.js", '/*! My page */\nel.style.color = "#c00";'],
     ] as const) {
-      const result = scan([{ path, text }], { surface: "app-tsx" });
+      const result = scan([{ path, text }], { surface: "product" });
       expect(result.skipped, path).toEqual([]);
       expect(result.findings, path).toHaveLength(1);
     }
   });
 
   it("refuses a rule it does not have", () => {
-    expect(() => scan([css("a{}")], { surface: "app-tsx", rules: ["fixed-colour"] })).toThrow(
+    expect(() => scan([css("a{}")], { surface: "product", rules: ["fixed-colour"] })).toThrow(
       /fixed-colour/,
     );
   });
@@ -302,7 +302,7 @@ describe("the message", () => {
     );
     expect(lines).toHaveLength(3);
     expect(lines[0]).toMatch(
-      /^ui\/style\.css:1,2 — .*\[fixed-color ×2\]\. Write `color: var\(--ui-tone-danger-fg\)` for `color: #c00`, /,
+      /^ui\/style\.css:1,2 — .*\[fixed-color ×2\]\. Write `color: var\(--destructive\)` for `color: #c00`, /,
     );
     expect(lines[1]).toMatch(/\[px-text\]\. Write `0\.8125rem`/);
     expect(lines[2]).toContain("ui-allow <rule>: <reason>");

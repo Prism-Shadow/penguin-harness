@@ -3,10 +3,8 @@
  * pairs listed here in every theme, light and dark, with every accent (a test measures them all),
  * and for no other combination, so an answer never names one half without the other in mind.
  */
-import type { Surface } from "../types.js";
 import type { Ink } from "./values.js";
 
-export type Themed = Exclude<Surface, "standalone">;
 export type Tone = "danger" | "attention" | "success" | "info" | "done" | "neutral";
 
 /** What a background is for. */
@@ -51,46 +49,28 @@ const KIT_TONE: Partial<Record<Tone, string>> = {
   neutral: "--muted-foreground",
 };
 
-export const NAMES: Readonly<Record<Themed, Names>> = {
-  "app-tsx": {
-    page: "--ui-canvas",
-    surface: "--ui-surface",
-    hover: "--ui-fill-neutral",
-    text: "--ui-fg",
-    quiet: "--ui-fg-muted",
-    line: "--ui-line",
-    accent: "--ui-accent",
-    accentHover: "--ui-accent-hover",
-    accentText: "--ui-accent-fg",
-    scrim: "--ui-overlay-backdrop",
-    raised: "--ui-shadow-raised",
-    overlay: "--ui-shadow-overlay",
-    tone: (tone, part) => `--ui-tone-${tone}-${part}`,
-  },
-  product: {
-    page: "--background",
-    surface: "--muted",
-    hover: "--accent",
-    text: "--foreground",
-    quiet: "--muted-foreground",
-    line: "--border",
-    accent: "--primary",
-    accentHover: "--ui-accent-hover",
-    accentText: "--primary-foreground",
-    scrim: "--overlay",
-    raised: "--shadow-4",
-    overlay: "--shadow-16",
-    tone: (tone, part) =>
-      (part === "fg" ? KIT_TONE[tone] : undefined) ?? `--ui-tone-${tone}-${part}`,
-  },
+export const NAMES: Names = {
+  page: "--background",
+  surface: "--muted",
+  hover: "--accent",
+  text: "--foreground",
+  quiet: "--muted-foreground",
+  line: "--border",
+  accent: "--primary",
+  accentHover: "--ui-accent-hover",
+  accentText: "--primary-foreground",
+  scrim: "--overlay",
+  raised: "--shadow-4",
+  overlay: "--shadow-16",
+  tone: (tone, part) => (part === "fg" ? KIT_TONE[tone] : undefined) ?? `--ui-tone-${tone}-${part}`,
 };
 
 const use = (name: string) => `var(${name})`;
 const toneOf = (fill: string) => fill.slice(fill.lastIndexOf("-") + 1) as Tone;
 
 /** The background to write for a fill. */
-export function background(fill: Fill, surface: Themed): string {
-  const names = NAMES[surface];
+export function background(fill: Fill): string {
+  const names = NAMES;
   switch (fill) {
     case "page":
     case "surface":
@@ -128,11 +108,11 @@ export function toneOfHue(hue: number): Tone {
 }
 
 /** The text to write on a fill, for a text that was `ink`; the fill's plainest one without it. */
-export function textOn(fill: Fill, ink: Ink | null, surface: Themed): string {
-  const names = NAMES[surface];
+export function textOn(fill: Fill, ink: Ink | null): string {
+  const names = NAMES;
   if (fill === "accent" || fill === "accent-hover") return use(names.accentText);
   if (fill === "inverse" || fill.startsWith("solid-")) {
-    const kit = surface === "product" && fill !== "inverse" ? KIT_TONE[toneOf(fill)] : undefined;
+    const kit = fill !== "inverse" ? KIT_TONE[toneOf(fill)] : undefined;
     return use(kit === undefined || toneOf(fill) === "neutral" ? names.page : `${kit}-foreground`);
   }
   if (fill === "hover" || fill === "pressed" || fill === "soft-neutral") return use(names.text);
@@ -144,8 +124,8 @@ export function textOn(fill: Fill, ink: Ink | null, surface: Themed): string {
 }
 
 /** A line's colour: the theme's hairline, or the tone a coloured one stands for. */
-export function lineFor(ink: Ink, surface: Themed): string {
-  const names = NAMES[surface];
+export function lineFor(ink: Ink): string {
+  const names = NAMES;
   if (ink.chroma < 0.03 || ink.alpha < 0.3) return use(names.line);
   const tone = toneOfHue(ink.hue);
   if (ink.light >= 0.8) return use(names.tone(tone, "line"));
@@ -207,27 +187,25 @@ export function fillOf(ink: Ink, { text, name, rest }: FillHint): Fill {
 }
 
 /** Which fill a theme variable is when it is used as a background, or null. */
-export function fillOfToken(name: string, surface: Themed): Fill | null {
-  const names = NAMES[surface];
+export function fillOfToken(name: string): Fill | null {
+  const names = NAMES;
   for (const fill of ["page", "surface", "hover", "accent"] as const)
     if (names[fill] === name) return fill;
   if (name === names.accentHover) return "accent-hover";
   if (name === names.text) return "inverse";
   if (name === "--ui-surface-muted" || name === "--card") return "surface";
   const kit = Object.entries(KIT_TONE).find(([, token]) => token === name)?.[0];
-  if (kit !== undefined) return surface === "product" ? `solid-${kit as Tone}` : null;
+  if (kit !== undefined) return `solid-${kit as Tone}`;
   const tone = /^--ui-tone-(danger|attention|success|info|done|neutral)-(fg|bg)$/.exec(name);
   if (tone === null) return null;
   return `${tone[2] === "bg" ? "soft" : "solid"}-${tone[1] as Tone}`;
 }
 
 /** Whether contrast holds for this text variable on that fill; only what is known is refused. */
-export function belongs(text: string, fill: Fill, surface: Themed): boolean {
-  const names = NAMES[surface];
+export function belongs(text: string, fill: Fill): boolean {
+  const names = NAMES;
   const known =
-    /-tone-/.test(text) ||
-    Object.values(names).includes(text) ||
-    fillOfToken(text, surface) !== null;
+    /-tone-/.test(text) || Object.values(names).includes(text) || fillOfToken(text) !== null;
   if (!known) return true;
   if (fill === "accent" || fill === "accent-hover") return text === names.accentText;
   if (isStrong(fill))

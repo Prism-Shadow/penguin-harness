@@ -69,7 +69,7 @@ const rank = ({ kind, found, beside }: Hand) =>
 export function pageHints(files: readonly ScanFile[], library: LibraryParts): string[] {
   const pages = ofKit(files, library);
   if (pages.length === 0) return [];
-  const hands = kitUse(pages, library, "product").hands.filter(
+  const hands = kitUse(pages, library).hands.filter(
     (hand) => hand.reason === undefined && hand.beside !== undefined && TOLD.includes(hand.kind),
   );
   const same = grouped(hands, (h) => `${h.kind} ${h.found} ${h.beside}`);

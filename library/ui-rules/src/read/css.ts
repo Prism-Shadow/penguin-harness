@@ -193,8 +193,8 @@ export function readInlineStyle(text: string, base: number): readonly CssDeclara
   return readCss(`{${text}}`, base - 1).rules.flatMap((rule) => rule.declarations);
 }
 
-/** The value with every `var(--name, fallback)` whose name `isSet` accepts reduced to `var(--name)`, lengths kept. */
-export function dropFallbacks(value: string, isSet: (name: string) => boolean): string {
+/** The value with every `var(--name, fallback)` reduced to `var(--name)`, lengths kept. */
+export function dropFallbacks(value: string): string {
   let out = "";
   let i = 0;
   while (i < value.length) {
@@ -216,7 +216,7 @@ export function dropFallbacks(value: string, isSet: (name: string) => boolean): 
       end++;
     }
     const fallback = value.slice(i + open[0].length, end);
-    out += open[0] + (isSet(open[1]!) ? blank(fallback) : dropFallbacks(fallback, isSet));
+    out += open[0] + blank(fallback);
     i = end;
   }
   return out;

@@ -12,23 +12,19 @@ describe("the other answers", () => {
     ".card { opacity: 0; animation: rise 0.5s forwards }\n@keyframes rise { to { opacity: 1 } }";
 
   it("stop motion without leaving what fades in unseen", () => {
-    for (const surface of ["standalone", "app-tsx"] as const) {
-      const { findings } = scan([css(FADE)], { surface, rules: ["reduced-motion"] });
-      const line = formatFindings({ ...scan([css(FADE)], { surface }), findings }).join("\n");
-      expect(line).not.toMatch(/animation: none/);
-      const rule = /`(@media \(prefers-reduced-motion: reduce\).*?\} \})`/.exec(line)![1]!;
-      expect(rule).toMatch(/animation-duration: 0\.01ms !important/);
-      expect(
-        scan([css(`${FADE}\n${rule}`)], { surface, rules: ["reduced-motion"] }).findings,
-      ).toEqual([]);
-    }
+    const only = { surface: "standalone", rules: ["reduced-motion"] } as const;
+    const line = formatFindings(scan([css(FADE)], only)).join("\n");
+    expect(line).not.toMatch(/animation: none/);
+    const rule = /`(@media \(prefers-reduced-motion: reduce\).*?\} \})`/.exec(line)![1]!;
+    expect(rule).toMatch(/animation-duration: 0\.01ms !important/);
+    expect(scan([css(`${FADE}\n${rule}`)], only).findings).toEqual([]);
   });
 
   it("keep a row a row, a list item a list item and a shape a shape", () => {
     const write = (tag: string) =>
       answers(
         { path: "ui/index.html", text: `<${tag} onclick="open()">Reports</${tag}>` },
-        "app-tsx",
+        "product",
         "clickable-box",
       )[0];
     expect(write("div")).toBe('<Button variant="ghost">');
@@ -36,7 +32,7 @@ describe("the other answers", () => {
     expect(write("li")).toMatch(/inside/);
     const [shape] = answers(
       { path: "ui/index.html", text: '<svg><g onclick="open()"><path d="M0 0" /></g></svg>' },
-      "app-tsx",
+      "product",
       "clickable-box",
     );
     expect(shape).toMatch(/role="button" tabindex="0"/);
@@ -47,10 +43,8 @@ describe("the other answers", () => {
       path: "ui/app.tsx",
       text: `export const A = () => ${inner};`,
     });
-    for (const surface of ["app-tsx", "product"] as const) {
-      const { findings } = scan([page("<div onClick={open}>Reports</div>")], { surface });
-      expect(findings[0]!.write).toMatch(/^<Button/);
-    }
+    const { findings } = scan([page("<div onClick={open}>Reports</div>")], { surface: "product" });
+    expect(findings[0]!.write).toMatch(/^<Button/);
   });
 
   it("do not offer a description that passes when it is copied", () => {
@@ -66,7 +60,7 @@ describe("the other answers", () => {
 
 it.each([
   [
-    "app-tsx",
+    "product",
     "ui/app.tsx",
     `const RED = { color: "#c00" };
 export const A = ({ on, error }) => (
@@ -96,7 +90,7 @@ export const B = () => {
 `,
   ],
   [
-    "app-tsx",
+    "product",
     "ui/index.html",
     `<style>
   .a { font-size: 13px }
@@ -151,7 +145,7 @@ export const B = () => {
 );
 
 describe("--fix leaves code that runs", () => {
-  const fix = (text: string, path = "ui/app.tsx", surface: Surface = "app-tsx") => {
+  const fix = (text: string, path = "ui/app.tsx", surface: Surface = "product") => {
     const file = { path, text };
     const { findings } = scan([file], { surface, rules: ["px-text"] });
     return { found: findings.length, text: applyFixes([file], findings)[0]?.text ?? text };
@@ -169,7 +163,7 @@ describe("--fix leaves code that runs", () => {
 
   it("leaves a size a script reads back", () => {
     const text = 'a.style.fontSize = "13px";\nconst n = parseFloat(a.style.fontSize) + 1;';
-    expect(fix(text, "ui/app.js", "app-tsx")).toEqual({ found: 1, text });
+    expect(fix(text, "ui/app.js", "product")).toEqual({ found: 1, text });
   });
 
   it("changes a table whose every use is a font size", () => {
@@ -182,7 +176,7 @@ describe("--fix leaves code that runs", () => {
     "does not take %s for a font size",
     (declaration) => {
       const { findings } = scan([css(`:root { ${declaration} }`)], {
-        surface: "app-tsx",
+        surface: "product",
         rules: ["px-text", "small-text"],
       });
       expect(findings).toEqual([]);
@@ -195,7 +189,7 @@ it("prints no control characters for what a page computes", () => {
     path: "ui/app.tsx",
     text: 'const A = ({ face }) => <p style={{ fontFamily: `"${face.family}"` }}>Aa</p>;',
   };
-  const text = formatFindings(scan([file], { surface: "app-tsx" })).join("\n");
+  const text = formatFindings(scan([file], { surface: "product" })).join("\n");
   expect(text).toContain("fixed-font");
   // eslint-disable-next-line no-control-regex
   expect(text).not.toMatch(/[\u0000-\u0008]/);
