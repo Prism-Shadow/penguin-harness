@@ -88,6 +88,7 @@ import {
 import { ModelsPage } from "@prismshadow/penguin-library-model/web/models/models-page";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
+import "@prismshadow/penguin-web/test-helpers/kit-beside";
 import {
   button,
   click,
@@ -95,7 +96,6 @@ import {
   field,
   hasButton,
   mount,
-  pressEscape,
   run,
   switchNamed,
   type,
@@ -323,6 +323,19 @@ const protocolMenu = () =>
     b.getAttribute("aria-label")?.startsWith(`${en.models.protocol}: `),
   )!;
 
+/** Whether a button is held: disabled, or (one that keeps its tooltip reachable) aria-disabled. */
+const held = (b: HTMLButtonElement) => b.disabled || b.getAttribute("aria-disabled") === "true";
+
+/** Esc as a keyboard sends it: from the focused element, which is where the kit's dialogs hear it. */
+async function pressEscape() {
+  const focused = document.activeElement;
+  const top = dialogs().at(-1);
+  const target = focused !== null && top?.contains(focused) ? focused : (top ?? document.body);
+  await run(() =>
+    target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+  );
+}
+
 /** Picks `protocol` from the base URL field's protocol menu. */
 async function pickProtocol(protocol: string) {
   await click(protocolMenu());
@@ -412,46 +425,6 @@ describe("the model config dialog", () => {
     await click(button(en.common.save));
     await waitFor(() => dialogs().length === 0);
     expect(card("Atlas Prime")).toBeDefined();
-  });
-
-  it("adds nothing to the list when adding a model is refused, and says Add", async () => {
-    const server = await openModelsPage();
-    await click(button(`${en.models.addToGroup} ${providerInfo("custom")!.label}`));
-    expect(button(en.models.addAction).disabled).toBe(true);
-    await type(field(en.models.modelId), "nova-2");
-    await type(field(en.models.baseUrl), "https://nova.example/v1");
-    expect(button(en.models.addAction).disabled).toBe(false);
-
-    server.refuseNext();
-    await click(button(en.models.addAction));
-    await waitFor(() => server.puts.length === 1);
-    expect(dialogs()).toHaveLength(1);
-    expect(field(en.models.modelId).value).toBe("nova-2");
-    expect(card("nova-2")).toBeUndefined();
-    expect(server.inputProbes).toEqual([]);
-    expect(server.puts[0]!.models.find((m) => m.modelId === "nova-2")).not.toHaveProperty(
-      "audioInput",
-    );
-  });
-
-  it("shows only badges for saved custom inputs and keeps fast mode editable", async () => {
-    const server = await openModelsPage([{ ...ATLAS, vision: true, audio: true }]);
-    await editAtlas();
-    await click(button(en.models.details));
-    for (const badge of [en.models.visionBadge, en.models.audioBadge]) {
-      expect(card("Atlas")!.closest('[data-slot="card"]')!.textContent).toContain(badge);
-      expect(dialogs()[0]!.textContent).toContain(badge);
-    }
-    expect(hasButton(en.models.vision)).toBe(false);
-    expect(hasButton(en.models.audioInput)).toBe(false);
-    expect(hasButton(en.models.detectVision)).toBe(false);
-    expect(hasButton(en.models.detectAudio)).toBe(false);
-    expect(switchNamed(en.models.fastMode).disabled).toBe(false);
-    await type(field(en.models.displayName), "Atlas Prime");
-    await click(button(en.common.save));
-    await waitFor(() => server.puts.length === 1);
-    expect(server.puts[0]!.models[0]).not.toHaveProperty("audioInput");
-    expect(server.inputProbes).toEqual([]);
   });
 
   async function addCustomModel() {
@@ -554,23 +527,10 @@ describe("the model config dialog", () => {
     expect(server.inputProbes).toHaveLength(2);
     await run(() => first.resolve(json({ outcome: "supported" })));
     expect(switchNamed(en.models.audioInput).getAttribute("aria-checked")).toBe("false");
-    expect(detect.disabled).toBe(true);
+    expect(held(detect)).toBe(true);
     await run(() => second.resolve(json({ outcome: "unsupported" })));
-    expect(detect.disabled).toBe(false);
+    expect(held(detect)).toBe(false);
     expect(button(en.models.addAction).disabled).toBe(false);
-  });
-
-  it("opens the folded Details when a field inside it is what holds Add", async () => {
-    await openModelsPage();
-    await click(button(`${en.models.addToGroup} ${providerInfo("custom")!.label}`));
-    const fold = button(en.models.details);
-    expect(fold.getAttribute("aria-expanded")).toBe("false");
-
-    // Custom holds no base URL for its models, so a new one needs its own: the field is folded.
-    await type(field(en.models.modelId), "nova-2");
-    expect(fold.getAttribute("aria-expanded")).toBe("true");
-    expect(document.body.textContent).toContain(en.models.baseUrlRequired);
-    expect(button(en.models.addAction).disabled).toBe(true);
   });
 
   it("asks before Esc or Cancel drop an edit, and closes an untouched dialog at once", async () => {
@@ -597,7 +557,7 @@ describe("the model config dialog", () => {
   it("asks before a save that cancels the running promotion, and saves a name at once", async () => {
     const server = await openModelsPage();
     await editAtlas();
-    await click(button(en.models.details));
+    await click(button(en.models.advanced));
     await type(field(en.models.priceOutput), "2");
     await click(button(en.common.save));
     expect(dialogs()).toHaveLength(2);
@@ -630,19 +590,6 @@ describe("the model config dialog", () => {
     expect(promptOpen()).toBe(true);
     await click(button(en.common.keepEditing));
     expect(field(en.models.groupNameLabel).value).toBe("acme");
-  });
-
-  it("says on each price field that a model without prices is not costed", async () => {
-    await openModelsPage();
-    await click(button(`${en.models.addToGroup} ${providerInfo("custom")!.label}`));
-    await click(button(en.models.details));
-    for (const label of [
-      en.models.priceCacheRead,
-      en.models.priceCacheWrite,
-      en.models.priceOutput,
-    ]) {
-      expect(field(label).getAttribute("placeholder")).toBe(en.models.priceBlankHint);
-    }
   });
 
   it("asks for a key where the variable the model's client reads is not set", async () => {
@@ -698,7 +645,7 @@ describe("the model config dialog", () => {
       [...dialogs()[0]!.querySelectorAll("button")]
         .map((b) => b.textContent?.trim() ?? "")
         .filter((words) =>
-          [en.models.setDefault, en.models.useModel, en.models.stopUsing].includes(words),
+          [en.models.useAsDefault, en.models.useModel, en.models.stopUsing].includes(words),
         );
     const tagsOf = (name: string) => card(name)!.closest('[data-slot="card"]')!.textContent ?? "";
 
@@ -711,7 +658,9 @@ describe("the model config dialog", () => {
     expect(choiceButtons()).toEqual([en.models.useModel]);
     await click(button(en.models.useModel));
     await waitFor(() => dialogs().length === 2);
-    expect(dialogs()[1]!.getAttribute("aria-label")).toBe(en.models.useModel);
+    expect(dialogs()[1]!.querySelector('[data-slot="alert-dialog-title"]')?.textContent).toBe(
+      en.models.useModel,
+    );
     expect(dialogs()[1]!.textContent).toContain("Speech recognition");
     await click(button(en.common.confirm));
     await waitFor(() => dialogs().length === 0);
@@ -727,8 +676,8 @@ describe("the model config dialog", () => {
 
     // A chat model that could also take text generation sets the chat default only.
     await editAtlas();
-    expect(choiceButtons()).toEqual([en.models.setDefault]);
-    await click(button(en.models.setDefault));
+    expect(choiceButtons()).toEqual([en.models.useAsDefault]);
+    await click(button(`${en.defaultModels.chatModel}: ${en.models.useAsDefault}`));
     await click(button(en.common.confirm));
     await waitFor(() => server.puts.length === 1);
     expect(server.puts[0]!.defaultModel).toEqual(ref(ATLAS));

@@ -2913,16 +2913,35 @@ export const en: Strings = {
 
   models: {
     title: "Models",
+    preview: "Preview",
+    priceUnknown: "Price unknown",
+    facts: {
+      handles: "Input and output",
+      price: "Price per 1M Tokens",
+      priceAlone: "Price",
+      context: "Context",
+      maxOutput: "Max output",
+      usedAlone: "Tokens used so far",
+      unknown: "Unknown",
+      listPrice: (figures: string) => `List price ${figures}`,
+      cacheHit: (price: string) => `Cache hits ${price}`,
+      used: (tokens: string) => `${tokens} Tokens used so far`,
+      ownCap: (tokens: string) => `Set to at most ${tokens} a request`,
+    },
+    useAs: "Use as",
+    useAsDefault: "Set as default",
+    useAsVision: "Use",
+    advanced: "Key, address and advanced settings",
     addCustom: "Add custom model",
     addToGroup: "Add model",
     editTitle: "Model settings",
     addTitle: "Add model",
     addProtocolHintPinned: (protocol: string): string =>
-      `Models in this group always use the ${protocol} protocol; set the base URL to your own server`,
+      `Models in this provider always use the ${protocol} protocol; set the base URL to your own server`,
     addProtocolHintInherit: (protocol: string): string =>
-      `Models in this group use the ${protocol} protocol; leave the base URL, API key and protocol empty to follow the group`,
+      `Models in this provider use the ${protocol} protocol; leave the base URL, API key and protocol empty to follow the provider`,
     autoRouteNone:
-      "A vendor group routes a model by the vendor prefix its ID begins with (gpt-, claude-, gemini-, glm-, kimi-, deepseek-, minimax-), and this model ID cannot be routed. If it uses an OpenAI-compatible endpoint, move it to Custom.",
+      "A vendor provider routes a model by the vendor prefix its ID begins with (gpt-, claude-, gemini-, glm-, kimi-, deepseek-, minimax-), and this model ID cannot be routed. If it uses an OpenAI-compatible endpoint, move it to Custom.",
     useCustomGroup: "Move to Custom",
     /** Warning on a hand-added vendor-group row whose model id MMSP cannot route — it begins with no known vendor prefix (such a row can no longer be created, only inherited). */
     vendorRowUnroutable:
@@ -2931,7 +2950,7 @@ export const en: Strings = {
     moveToCustomGroup: "Move to a custom group",
     /** Connectivity test on a hand-added row: replaces MMSP's "No client for model" sentence, which names client types the user has no way to act on. */
     testNotRoutable:
-      "Failed: this model ID cannot be routed. A vendor group only routes IDs that begin with a known vendor prefix — move it to a custom group and pick or detect its protocol.",
+      "Failed: this model ID cannot be routed. A vendor provider only routes IDs that begin with a known vendor prefix — move it to a custom provider and pick or detect its protocol.",
     addGroup: "Add group",
     addGroupTitle: "Add group",
     addGroupDesc:
@@ -3075,7 +3094,7 @@ export const en: Strings = {
     modelIdHint: "The upstream API model id, e.g. gpt-5.5",
     displayName: "Display name",
     displayNameHint: "Defaults to the model ID",
-    providerGroup: "Group",
+    providerGroup: "Provider",
     contextWindow: "Context window",
     tokenUnit: "Token",
     contextWindowHint: "Leave empty if unknown",
@@ -3124,7 +3143,7 @@ export const en: Strings = {
     detectAudioOk: "This model accepts audio. Audio input is on.",
     detectAudioNo: "This connection does not accept audio. Audio input is off.",
     detectAudioFailed: "Could not check audio support. The audio input setting is unchanged.",
-    visionOffProxyHint: "Images are read via the vision proxy model",
+    visionOffProxyHint: "The vision model reads the images",
     thinkingLevels: "Thinking levels",
     thinkingLevelsInfo:
       "The thinking-level pickers in chat and settings list only the levels selected here. The choices are the levels this model actually tells apart on its current protocol; selecting all of them means no override. Stored levels are untouched and requests go out as before.",
@@ -3172,13 +3191,15 @@ export const en: Strings = {
       const hours = peak.hours.map(([from, to]) => `${clock(from)}–${clock(to)}`).join(" and ");
       return `Off-peak rate: ${pct}% off list. Peak hours bill at list price — ${hours} Beijing time, ${days}`;
     },
-    visionModelBadge: "Proxy vision",
+    visionModelBadge: "Vision model",
     usedTokens: (v: string) => `${v} toks`,
+    cardPriceTitle: (hit: string, miss: string, output: string) =>
+      `Per 1M tokens: cache hit ${hit}, cache miss ${miss}, output ${output}`,
     usedTokensTitle: "Tokens this model has used, all time",
     visionModelHint:
       "Make this the vision model: it reads images for models without vision, and runs penguin tools i2t",
     priceUnitShort: "/M tok",
-    testConnection: "Test connection",
+    testConnection: "Test",
     testing: "Testing…",
     testOk: (ms: number): string => `Connected (${ms} ms)`,
     testFailed: (msg: string): string => `Failed: ${msg}`,
@@ -3187,6 +3208,7 @@ export const en: Strings = {
     priceOutput: "Output price",
     priceBlankHint: "Empty = not costed",
     modalityPricesToggle: "Price by modality",
+    modalityText: "Text",
     modalityImage: "Image",
     modalityVideo: "Video",
     modalityAudio: "Audio",
@@ -3197,6 +3219,12 @@ export const en: Strings = {
     modalityPriceBlank: "Same as text",
     modalityToolPriceBlank: "Not billed",
     priceUnitPerCall: "/call",
+    priceUnits: {
+      character: "/M characters",
+      byte: "/M bytes",
+      second: "/hour",
+      image: "/image",
+    },
     modalityTag: { image: "image", video: "video", audio: "audio" },
     modalityPriceLine: (name: string, prices: string): string => `${name}: ${prices}`,
     modalityPricesSeparator: "; ",
@@ -3233,6 +3261,7 @@ export const en: Strings = {
       name: "Name (A→Z)",
     },
     groupSettingsEntry: "Group settings…",
+    copyModelId: "Copy model ID",
     groupSettingsTitle: (label: string): string => `${label} settings`,
     clearGroupKey: "Clear the provider key",
     baseUrlDefault: "Leave blank to use the default base URL",
@@ -3243,14 +3272,14 @@ export const en: Strings = {
     protocolNone: "Up to the model",
     protocolRoutedById: "Routed by model ID",
     protocolEachModel: "Each model sets its own",
-    protocolFollowGroup: "Follow group",
+    protocolFollowGroup: "Follow provider",
     protocolFixedHint: (provider: string, protocol: string): string =>
       `${provider} always uses ${protocol}`,
-    inheritFromGroup: "Leave blank to use the group's setting",
+    inheritFromGroup: "Leave blank to use the provider's setting",
     keyNotReachedNote:
-      "The group key does not apply: this model's base URL is not on the group's endpoint",
+      "The provider key does not apply: this model's base URL is not on the provider's endpoint",
     details: "Details",
-    keyFromGroup: "Inherited group key",
+    keyFromGroup: "Inherited provider key",
     oauthKey: "Connect",
     connectedStatus: "Connected",
     notConnectedStatus: "Not connected",
@@ -3371,9 +3400,9 @@ export const en: Strings = {
     },
     envBaseUrlNote: (defaultBaseUrl: string, envBaseUrlKey: string): string =>
       `Requests go to ${defaultBaseUrl}, or to ${envBaseUrlKey} when it is set`,
-    confirmVisionModelTitle: "Set as proxy vision model",
+    confirmVisionModelTitle: "Set as vision model",
     confirmVisionModel: (name: string): string =>
-      `Make "${name}" the proxy vision model? Models without vision will read images through it when they call read_file, and penguin tools i2t runs on it.`,
+      `Make "${name}" the vision model? Models without vision will read images through it when they call read_file, and penguin tools i2t runs on it.`,
     addAction: "Add",
     confirmCancelPromotionTitle: "Cancel promotion",
     confirmCancelPromotion: (name: string, pct: number): string =>
@@ -3384,6 +3413,7 @@ export const en: Strings = {
     default: "Default",
     inUse: "In use",
     usedFor: (jobs: readonly string[]) => `Used for: ${jobs.join(", ")}`,
+    useJobs: (jobs: readonly string[]) => jobs.join(", "),
     useModel: "Use model",
     useHint: (jobs: readonly string[]) => `Use it in this Project for: ${jobs.join(", ")}`,
     confirmUse: (name: string, jobs: readonly string[]) => `Use "${name}" for ${jobs.join(", ")}?`,
@@ -3400,6 +3430,8 @@ export const en: Strings = {
     showModelsWithoutKey: (n: number): string =>
       `Show model${n === 1 ? "" : "s"} without a key (${n})`,
     modelIdExists: "This model id already exists",
+    /** Under an empty model id, after Add or Save: what to put there. */
+    modelIdRequired: "Enter the model id as the provider names it, such as deepseek-chat.",
     pricingAllOrNone: "Fill all three prices",
     pricingInvalid: "Must be a number",
     contextWindowInvalid: "Must be a number",

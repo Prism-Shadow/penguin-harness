@@ -3096,18 +3096,43 @@ export const zh = {
 
   models: {
     title: "模型配置",
+    /** After a model's name, in place of its "(Preview)". */
+    preview: "预览",
+    priceUnknown: "价格未知",
+    facts: {
+      handles: "能处理",
+      price: "价格，每百万 Token",
+      priceAlone: "价格",
+      context: "上下文",
+      maxOutput: "最大输出",
+      /** In place of the max output, where nobody knows it. */
+      usedAlone: "已用 Token",
+      unknown: "未知",
+      /** Under the price, while something is taken off it. */
+      listPrice: (figures: string) => `原价 ${figures}`,
+      cacheHit: (price: string) => `缓存命中 ${price}`,
+      /** Under the context: what the model has used over its whole life. */
+      used: (tokens: string) => `累计用了 ${tokens} Token`,
+      /** Under the max output, where the person set a lower one. */
+      ownCap: (tokens: string) => `已设为每次最多 ${tokens}`,
+    },
+    useAs: "用作",
+    /** Beside "Default chat model" and "Vision model" in that dialog. */
+    useAsDefault: "设为默认",
+    useAsVision: "使用",
+    advanced: "密钥、地址与高级设置",
     addCustom: "添加自定义模型",
     addToGroup: "添加模型",
     editTitle: "模型配置",
     addTitle: "新增模型",
     /** Add-dialog note for a group that pins one protocol on every entry (fed the client type): the protocol is not a choice here, and the endpoint is the user's own. */
     addProtocolHintPinned: (protocol: string): string =>
-      `本分组的模型固定使用 ${protocol} 协议，base URL 填你自己的服务地址`,
+      `这个 Provider 的模型固定使用 ${protocol} 协议，base URL 填你自己的服务地址`,
     /** The same note where the group also supplies the endpoint (a gateway, or a group whose settings name one): blank fields follow the group. */
     addProtocolHintInherit: (protocol: string): string =>
-      `本分组的模型使用 ${protocol} 协议；base URL、API key 与协议留空即继承分组`,
+      `这个 Provider 的模型使用 ${protocol} 协议；base URL、API 密钥与协议留空则沿用 Provider 的设置`,
     autoRouteNone:
-      "厂商分组按模型 ID 开头的厂商前缀（gpt-、claude-、gemini-、glm-、kimi-、deepseek-、minimax-）路由，该模型 ID 无法路由；若使用 OpenAI 兼容接口，可转为自定义模型。",
+      "模型厂商的 Provider 按模型 ID 开头的厂商前缀（gpt-、claude-、gemini-、glm-、kimi-、deepseek-、minimax-）路由，该模型 ID 无法路由；若使用 OpenAI 兼容接口，可转为自定义模型。",
     useCustomGroup: "转为自定义模型",
     /** Warning on a hand-added vendor-group row whose model id MMSP cannot route — it begins with no known vendor prefix (such a row can no longer be created, only inherited). */
     vendorRowUnroutable:
@@ -3116,7 +3141,7 @@ export const zh = {
     moveToCustomGroup: "移到自定义分组",
     /** Connectivity test on a hand-added row: replaces MMSP's "No client for model" sentence, which names client types the user has no way to act on. */
     testNotRoutable:
-      "连通失败：该模型 ID 无法路由。厂商分组只能路由以已知厂商前缀开头的模型 ID；把它移到自定义分组，并选择或检测其接口协议。",
+      "连通失败：该模型 ID 无法路由。模型厂商的 Provider 只能路由以已知厂商前缀开头的模型 ID；把它移到「自定义」，并选择或检测其接口协议。",
     addGroup: "新增分组",
     addGroupTitle: "新增分组",
     addGroupDesc:
@@ -3270,7 +3295,7 @@ export const zh = {
     modelIdHint: "上游 API 使用的模型 id，如 gpt-5.5",
     displayName: "模型名称",
     displayNameHint: "留空则展示模型 ID",
-    providerGroup: "分组",
+    providerGroup: "Provider",
     contextWindow: "上下文窗口",
     /** Unit suffix shown inside the right edge of the context-window / max-output-length inputs. */
     tokenUnit: "Token",
@@ -3325,8 +3350,8 @@ export const zh = {
     detectAudioOk: "检测通过，已开启音频输入。",
     detectAudioNo: "当前连接不支持音频输入，已关闭此选项。",
     detectAudioFailed: "无法判断该模型是否接受音频输入，音频输入设置保持不变。",
-    /** Shown only while the vision switch is OFF: images are then read via the configured vision proxy model (read_file hands them to it). */
-    visionOffProxyHint: "使用视觉代理模型读图",
+    /** Shown only while the vision switch is OFF: images are then read by the vision model (read_file hands them to it). */
+    visionOffProxyHint: "由视觉模型读图",
     /** Field label for the per-model thinking-level override in the dialog's details: which of the model's levels the thinking pickers list. */
     thinkingLevels: "思考等级",
     /** The override's meaning, behind the label's "?": it narrows the pickers and nothing else. */
@@ -3390,13 +3415,15 @@ export const zh = {
       const hours = peak.hours.map(([from, to]) => `${from}:00–${to}:00`).join("、");
       return `空闲时段价：比牌价低 ${pct}%。高峰时段按牌价计费——北京时间${days} ${hours}`;
     },
-    visionModelBadge: "视觉代理",
+    visionModelBadge: "视觉模型",
     /** Card's right-edge figure: what this model has spent over its whole life. The unit stays English and is abbreviated the way the rest of the page abbreviates it — `tok/s`, `/M tok`. */
     usedTokens: (v: string) => `${v} toks`,
+    cardPriceTitle: (hit: string, miss: string, output: string) =>
+      `每百万 Token：缓存命中 ${hit}，缓存未命中 ${miss}，输出 ${output}`,
     usedTokensTitle: "该模型累计消耗的 Token（不限时间范围）",
     visionModelHint: "设为视觉模型：不支持图片的模型读图时由它代读，penguin tools i2t 也用它",
     priceUnitShort: "/M tok",
-    testConnection: "测试连通性",
+    testConnection: "测试",
     testing: "测试中…",
     testOk: (ms: number): string => `连通正常（${ms} ms）`,
     testFailed: (msg: string): string => `连通失败：${msg}`,
@@ -3407,6 +3434,7 @@ export const zh = {
     priceBlankHint: "留空则不计算费用",
     /** The model dialog's fold under the three (text) price fields: per-modality and per-call prices. */
     modalityPricesToggle: "按模态定价",
+    modalityText: "文本",
     modalityImage: "图像",
     modalityVideo: "视频",
     modalityAudio: "音频",
@@ -3419,6 +3447,12 @@ export const zh = {
     /** Placeholder of the per-call price: blank bills tool calls at nothing. */
     modalityToolPriceBlank: "不计费",
     priceUnitPerCall: "/次",
+    priceUnits: {
+      character: "/百万字符",
+      byte: "/百万字节",
+      second: "/小时",
+      image: "/张",
+    },
     /** The modality's name before a model card's price, where a bucket shows a modality's price instead of text (as MMSP's model page names it). */
     modalityTag: { image: "图像", video: "视频", audio: "音频" },
     /** Joins the modalities in the tooltip over a card's prices. */
@@ -3437,8 +3471,8 @@ export const zh = {
     apiKeyEnterHint: "请填写 API 密钥",
     /** The API key placeholder where a blank key is called without one: an open MMSP server or a vLLM server, with no stored key, group key or set variable. */
     apiKeyKeylessHint: "留空则不使用 API 密钥",
-    keyConfigured: "已配置 key",
-    clearApiKey: "清除已存 API key",
+    keyConfigured: "已配置密钥",
+    clearApiKey: "清除已存 API 密钥",
     baseUrl: "自定义 base URL",
     /** Hover title for the base URL field: explains the in-field suffix (the protocol path the client appends to the base URL); for custom groups that suffix is also the protocol picker. */
     baseUrlSuffixTitle: "客户端会在 base URL 后追加字段右侧的协议路径",
@@ -3448,7 +3482,7 @@ export const zh = {
     contextWindowDefaultHint: (n: number): string => `留空按 ${n} 计`,
     confirmDeleteTitle: "删除模型",
     confirmDelete: (name: string): string =>
-      `确定删除「${name}」？该模型的配置与 API key 将一并移除。`,
+      `确定删除「${name}」？该模型的配置与 API 密钥将一并移除。`,
     getApiKey: "前往密钥管理",
     getModelIds: "获取模型 id",
     /** The group settings' link to the vendor's model list (the catalog's modelsUrl). */
@@ -3468,6 +3502,7 @@ export const zh = {
     } satisfies Record<ModelGroupSort, string>,
     /** The gear menu's last row, under the sort (owner only): opens the group settings dialog. */
     groupSettingsEntry: "分组设置…",
+    copyModelId: "复制模型 ID",
     groupSettingsTitle: (label: string): string => `${label} 设置`,
     /** The clear box under a stored group key. */
     clearGroupKey: "清除 Provider 密钥",
@@ -3488,17 +3523,17 @@ export const zh = {
     /** Its second line on custom and user-defined groups, where each model keeps its own. */
     protocolEachModel: "由各模型自行设置",
     /** The model dialog's protocol menu row that drops a model's own protocol and follows its group. */
-    protocolFollowGroup: "跟随分组",
+    protocolFollowGroup: "跟随 Provider",
     /** Under the group settings' base URL where the group's protocol is fixed (Penguin Go), in place of the protocol menu. */
     protocolFixedHint: (group: string, protocol: string): string => `${group} 固定使用 ${protocol}`,
     /** A model dialog's API key or base URL placeholder where the group's setting covers a blank field (no value after it). */
-    inheritFromGroup: "留空继承分组设置",
+    inheritFromGroup: "留空则沿用 Provider 的设置",
     /** The API key placeholder where the group holds a key but the model's own base URL is on another origin, so the key is not sent there. */
-    keyNotReachedNote: "分组密钥不适用：该模型的 base URL 不在分组端点上",
+    keyNotReachedNote: "Provider 密钥不适用：该模型的 base URL 不在 Provider 的端点上",
     /** The model dialogs' fold holding the fields a model rarely changes. */
     details: "详细配置",
     /** The card's hover note on a key that is the group's rather than the model's own. */
-    keyFromGroup: "继承分组密钥",
+    keyFromGroup: "沿用 Provider 的密钥",
     // Authorizing a key with the provider (a group header action): the whole PKCE flow runs on
     // the server, and the page only ever holds an opaque flow id and its status.
     oauthKey: "连接",
@@ -3627,9 +3662,9 @@ export const zh = {
     } as Record<string, string | undefined>,
     envBaseUrlNote: (defaultBaseUrl: string, envBaseUrlKey: string): string =>
       `请求发往 ${defaultBaseUrl}；环境里设置了 ${envBaseUrlKey} 时改发往该地址`,
-    confirmVisionModelTitle: "设为视觉代理模型",
+    confirmVisionModelTitle: "设为视觉模型",
     confirmVisionModel: (name: string): string =>
-      `确定把「${name}」设为视觉代理模型？不支持图片的模型用 read_file 读图时将由它代读，penguin tools i2t 也使用它。`,
+      `确定把「${name}」设为视觉模型？不支持图片的模型用 read_file 读图时将由它代读，penguin tools i2t 也使用它。`,
     /** The add-model dialog's footer verb (the settings dialog's is the common Save). */
     addAction: "添加",
     /** A save that changes a promoted row's price or identity: the server then drops the promotion. */
@@ -3644,6 +3679,7 @@ export const zh = {
     /** The tag on a model chosen for some multimodal job or tool, which its hover names. */
     inUse: "使用中",
     usedFor: (jobs: readonly string[]) => `用于：${jobs.join("、")}`,
+    useJobs: (jobs: readonly string[]) => jobs.join("、"),
     /** A model that cannot chat: chosen for every job it can do, asked first. */
     useModel: "使用模型",
     useHint: (jobs: readonly string[]) => `在本项目用于：${jobs.join("、")}`,
@@ -3658,7 +3694,7 @@ export const zh = {
     remove: "删除模型",
     readOnlyHint: "member 只读；模型与 credential 修改仅 owner 可执行",
     empty: "尚未配置任何模型",
-    noKey: "未配置 key",
+    noKey: "未配置密钥",
     /**
      * Model dialog credential slot: sits where a stored key shows its created-at line. It
      * names no variable — the slot next to it already shows that variable's value masked,
@@ -3668,6 +3704,8 @@ export const zh = {
     /** Model picker's footer toggle: lists the models hidden by the configured-key filter. */
     showModelsWithoutKey: (n: number): string => `显示未配置 key 的模型（${n} 个）`,
     modelIdExists: "该模型 id 已存在",
+    /** Under an empty model id, after Add or Save: what to put there. */
+    modelIdRequired: "请填写服务商使用的模型 id，例如 deepseek-chat。",
     pricingAllOrNone: "三项价格需一并填写",
     pricingInvalid: "必须为数字",
     contextWindowInvalid: "必须为数字",
