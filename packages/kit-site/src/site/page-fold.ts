@@ -12,17 +12,18 @@ export function usePageFold(open: boolean) {
 
   React.useLayoutEffect(() => {
     const box = page.current!
-    const beside = open ? "sidebar" : "window"
-    // Its room beside the sidebar: app.css.
-    if (box.dataset.beside === undefined || matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      box.dataset.beside = beside
-      return
+    // The bar and the page's box each have their room beside the sidebar (site-shell.tsx), by an attribute
+    // of their own: one on the box around them would have everything in it styled anew.
+    const parts = [...box.children] as HTMLElement[]
+    const stand = () => {
+      for (const part of parts) part.dataset.beside = open ? "sidebar" : "window"
     }
+    if (parts[0].dataset.beside === undefined || matchMedia("(prefers-reduced-motion: reduce)").matches) return stand()
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
         const from = still(box)
         for (const one of running.current) one.cancel()
-        box.dataset.beside = beside
+        stand()
         const moves = moved(box, from)
         const edge = box.parentElement!.querySelector(":scope > .pk-app-shell-surface")?.getAnimations()[0]
         const timing = edge?.effect?.getTiming()

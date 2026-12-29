@@ -93,7 +93,7 @@ export function SiteShell() {
           <AppShellSurface whole />
           <FoldButton />
           {/* As wide in both states (app.css); an open sidebar stands over the room that is kept here. */}
-          <SidebarInset ref={page} render={<div />} className="kit-site-page group/page">
+          <SidebarInset ref={page} render={<div />} className="kit-site-page">
             <Page onSearch={search} />
           </SidebarInset>
         </AppShellBody>
@@ -388,7 +388,7 @@ function Page({ onSearch }: { onSearch: () => void }) {
           inherit would have the whole page styled anew by a press. */}
       <header
         // Folded, the row's words start after the fold button, which reaches past the column of icons.
-        className="kit-site-bar @container/bar flex h-(--shell-row) shrink-0 items-center gap-1 max-md:border-b max-md:px-3 md:ps-3 md:pe-4 md:group-data-[beside=sidebar]/page:ps-[calc(var(--sidebar-width)-var(--sidebar-width-icon)+--spacing(4))]"
+        className="kit-site-bar @container/bar flex h-(--shell-row) shrink-0 items-center gap-1 max-md:border-b max-md:px-3 md:ps-3 md:pe-4 md:data-[beside=sidebar]:ps-[calc(var(--sidebar-width)-var(--sidebar-width-icon)+--spacing(4))]"
       >
         <SidebarTrigger aria-label={t.menu} className="md:hidden">
           <NavIcon icon={PanelRightIcon} style={{ scale: "-1 1" }} />
@@ -402,7 +402,7 @@ function Page({ onSearch }: { onSearch: () => void }) {
         </div>
       </header>
       <BarContext.Provider value={bar}>
-        <main id={PAGE_ID} tabIndex={-1} aria-label={pageTitle(pathname, lang) ?? t.siteName} data-pane-scroller className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto outline-none md:group-data-[beside=sidebar]/page:ps-[calc(var(--sidebar-width)-var(--sidebar-width-icon))]">
+        <main id={PAGE_ID} tabIndex={-1} aria-label={pageTitle(pathname, lang) ?? t.siteName} data-pane-scroller className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto outline-none md:data-[beside=sidebar]:ps-[calc(var(--sidebar-width)-var(--sidebar-width-icon))]">
           {/* The footer comes with the page: alone, it would stand at the top and be pushed down. */}
           <LoadBoundary>
             <React.Suspense fallback={<OnItsWay />}>
