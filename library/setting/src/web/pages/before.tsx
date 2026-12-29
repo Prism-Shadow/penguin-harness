@@ -2,18 +2,12 @@
  * What the Settings dialog drew, on the page that has it now. Each of these goes with the commit that
  * draws its page anew.
  */
-import { useSessionsIfAny } from "@prismshadow/penguin-web/internal";
-import { webLocale } from "@prismshadow/penguin-web-plugin";
-import type { SettingsModel } from "../settings-model";
+
 import { AppearanceSection } from "../appearance-section";
 import { ArchivedSessionsSection } from "../archived-sessions-section";
 import { GeneralSection } from "../general-section";
-import { PluginPageBody, PluginPageHeading } from "../plugin-page";
 import { PluginsSection } from "../plugins-section";
 import { ShortcutsSection } from "../shortcuts-section";
-import { contributedSections } from "../contributed-sections";
-import { pluginPageKey, pluginPages } from "../lib/plugin-pages";
-import { usePluginPagesIndex } from "../plugin-pages-index";
 import type { PageProps } from "./page";
 
 export function BeforeAccess({ model, machine }: PageProps) {
@@ -34,20 +28,4 @@ export function BeforeAppearance(_props: PageProps) {
 
 export function BeforeGeneral(_props: PageProps) {
  return <GeneralSection />;
-}
-
-/** The options of one plugin (`/settings/plugins/<package>`). */
-export function BeforePlugin({ name, model }: { name: string; model: SettingsModel }) {
- const { isAdmin } = model.viewer;
- const index = usePluginPagesIndex(true, isAdmin, useSessionsIfAny()?.machineIds);
- if (index === null) return null;
- const pages = pluginPages({ isAdmin, locale: webLocale(), sections: contributedSections(), ...index });
- const page = pages.find((p) => p.key === pluginPageKey(name));
- if (page === undefined) return null;
- return (
-  <>
-   <PluginPageHeading page={page} />
-   <PluginPageBody page={page} isAdmin={isAdmin} />
-  </>
- );
 }
