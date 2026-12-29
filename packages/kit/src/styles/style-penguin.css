@@ -2470,6 +2470,15 @@
     content: "";
   }
 
+  /* MARK: Scroll Area */
+  .pk-scroll-area-scrollbar {
+    @apply data-horizontal:h-2.5 data-horizontal:flex-col data-horizontal:border-t data-horizontal:border-t-transparent data-vertical:h-full data-vertical:w-2.5 data-vertical:border-l data-vertical:border-l-transparent;
+  }
+
+  .pk-scroll-area-thumb {
+    @apply rounded-full;
+  }
+
   /* MARK: Select */
   /* sm is the toolbar size: 13px at weight 500, the same text as the sm Button beside it. The
      default size is a form field and reads as an Input does: 14px regular, 16px under md (the
