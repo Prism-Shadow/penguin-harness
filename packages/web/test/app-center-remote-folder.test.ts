@@ -24,6 +24,7 @@ import { afterEach, expect, it } from "vitest";
 import type { AppCenterLayout, WorkbenchInfo } from "@prismshadow/penguin-server/api";
 import { PageOverlays, PageOverlaysProvider } from "@prismshadow/penguin-kit";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
+import { goAhead } from "../src/lib/page-asked";
 import { PageArrival } from "../src/lib/page-focus";
 import { WorkspaceWindows } from "./helpers/workspace-windows";
 import { setActiveStrings, zh } from "../src/lib/strings";
@@ -237,6 +238,24 @@ it("closes the folder's panel as its page is left, and leaves the address alone"
   await until(() => section("Office") !== null);
   await run(() => new Promise((resolve) => setTimeout(resolve, 50)));
   expect(document.activeElement).not.toBe(cards()[1]);
+});
+
+it("closes no folder, and changes no address, while another page is on its way", async () => {
+  const { router } = await open({ machines: [office], at: "/apps?folder=~remote" });
+  await until(() => section("Office")?.querySelector("li > button") != null);
+  const card = section("Office")!.querySelector<HTMLElement>("li > button")!;
+  const at = whereIs(router);
+  const escape = () =>
+    run(() => {
+      card.focus();
+      card.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+  await run(() => goAhead({ session: null }));
+  await escape();
+  expect(whereIs(router)).toBe(at);
+  await run(() => goAhead(null));
+  await escape();
+  expect(whereIs(router)).toBe("/apps");
 });
 
 it("filters by name across folders, never asks a machine, and opens the first match on Enter", async () => {

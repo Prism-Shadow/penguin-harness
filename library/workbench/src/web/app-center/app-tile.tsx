@@ -38,7 +38,12 @@ import {
   cn,
 } from "@prismshadow/penguin-kit";
 import { TriangleAlertIcon } from "lucide-react";
-import { S, usePageArrival, useSystemApps } from "@prismshadow/penguin-web/internal";
+import {
+  addressIsAhead,
+  S,
+  usePageArrival,
+  useSystemApps,
+} from "@prismshadow/penguin-web/internal";
 
 import type { GridApp, GridFolder, LocatedShortcut } from "./arrangement";
 import { CARD } from "./card-focus";
@@ -433,6 +438,9 @@ export function FolderCard({
             returning.current = true;
             return;
           }
+          // Left already, though still drawn: it goes with its page. Closed here it would replace
+          // the address of the page on its way.
+          if (!open && addressIsAhead()) return;
           if (open) switching.current = false;
           escaped.current = !open && details.reason === "escape-key";
           // A press on another folder switches folders (that card's own press opens it in this
