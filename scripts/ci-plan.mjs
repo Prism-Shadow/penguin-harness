@@ -120,8 +120,6 @@ const CI_ONLY = new Map([
   ["scripts/lib/kit-use.mjs", null],
   ["scripts/lib/ui-limits.mjs", null],
   ["scripts/test/ui-limits.test.mjs", null],
-  // Prints what that check counts; people run it.
-  ["scripts/scan-kit-use.mjs", null],
   ["scripts/test/table-runs.test.mjs", null],
   ["scripts/test/plugin-packs.test.mjs", null],
   // style runs it in every run too (ci.yml, "Plugin lists").

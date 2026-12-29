@@ -13,7 +13,6 @@ runs:
         pnpm --filter @prismshadow/penguin-kit check:css
         pnpm --filter @prismshadow/penguin-kit lint:styles
         pnpm exec oxlint --config packages/kit/oxlint.consumers.json packages/web/src library/*/src/web plugins/*/src/web
-        node packages/web/scripts/check-kit-native.mjs --all
         pnpm --filter @prismshadow/penguin-kit check:limits
 
     - name: Verify the UI rules

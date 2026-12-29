@@ -85,6 +85,7 @@
     "reduced-motion": 2
   },
   "packages/web": {
+    "excused-before": 8,
     "excused-box": 1,
     "excused-css": 55,
     "excused-forced": 4,

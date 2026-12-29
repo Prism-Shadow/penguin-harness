@@ -1,6 +1,6 @@
 /**
- * What is drawn by hand in this repository, read once for the scan (scripts/scan-kit-use.mjs) and
- * for the limits of the UI rules (scripts/check-ui-rules.mjs).
+ * What is drawn by hand in this repository, for the limits of the UI rules
+ * (scripts/check-ui-rules.mjs).
  *
  * It starts from every file git knows. A file is left out only by a line below that says why, and
  * whoever calls this prints those lines: a new folder is read without anybody adding it here.
@@ -12,10 +12,10 @@ import { tsImport } from "tsx/esm/api";
 
 const here = resolve(import.meta.dirname, "../..");
 const load = (file) => tsImport(join(here, "library/ui-rules/src", file), import.meta.url);
-const { HAND_KINDS, kitUse, MAKES_A_PART } = await load("kit-use.ts");
+const { HAND_KINDS, kitUse } = await load("kit-use.ts");
 const { sampleOf, samples } = await load("samples.ts");
 const { isLibrary } = await load("read/source.ts");
-export { HAND_KINDS, MAKES_A_PART };
+export { HAND_KINDS };
 
 const NOT_READ = [
   [
