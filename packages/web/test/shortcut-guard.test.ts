@@ -31,7 +31,7 @@ const ALLOWED_DIR = "lib/shortcuts";
 const EXCUSED_FILES = new Set([
   "library/workspace/src/web/workspace-finder-model.ts",
   "library/model/src/web/model-picker/model-picker-logic.ts",
-  "library/model/src/web/model-picker/model-picker-modal.tsx",
+  "library/model/src/web/model-picker/model-picker-panel.tsx",
   "library/workbench/src/web/app-center/type-to-search.ts",
   "lib/reading/markdown-reader.ts",
   "library/setting/src/web/font-dialog.tsx",
