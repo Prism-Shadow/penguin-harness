@@ -1065,7 +1065,7 @@ interface RunFormLive {
 | GET | `/steer/:steerId` | 读取一条没有任何运行投递过的消息 |
 | DELETE | `/follow-ups/:followUpId` | 撤回一个排队的后续 Task |
 | POST | `/interrupt` | 立即发出一条等待中的消息：`{followUpId}` 或 `{steerId}` → 202 |
-| POST | `/approvals/:toolCallId` | 审批决定：`{decision}`，`allow` 或 `deny` → 204 |
+| POST | `/approvals/:toolCallId` | 审批决定：`{decision, id?}`，`allow` 或 `deny`，加上所回答问题的 `id` → 204 |
 | POST | `/tool-calls/:toolCallId/background` | 把一个执行中的工具调用移入后台 → 204 |
 | POST | `/subagents/:childSessionId/message` | 向一个子 Agent 会话发送消息：`{text}` → `{outcome}` |
 | POST | `/subagents/:childSessionId/abort` | 停止一个子 Agent 会话的当前运行 |
@@ -1123,6 +1123,9 @@ type TaskInputPart =
 // POST /api/sessions/:sessionId/approvals/:toolCallId
 interface ApprovalDecisionRequest {
   decision: "allow" | "deny";
+  // 所回答的问题：它的 approval_request 的 id。省略时：以该 toolCallId 只提过一个问题才接受，
+  // 否则返回 409 approval_ambiguous
+  id?: string;
 }
 ```
 
@@ -1501,7 +1504,8 @@ Agent 在一轮中的第一条浏览器命令会为它的 Session 开始一份�
 
 ```ts
 export type ServerEvent =
-  | { type: "approval_request"; toolCall: AmspRecord<ToolCallPayload>; origin?: string[] }
+  | { type: "approval_request"; id: string; toolCall: AmspRecord<ToolCallPayload>; origin?: string[] }
+  | { type: "approval_closed"; id: string; toolCallId: string; origin?: string[] }
   | {
       type: "task_state";
       state: "idle" | "running" | "compacting";
@@ -1542,6 +1546,7 @@ export type ServerEvent =
 | 事件 | 触发时机 |
 | --- | --- |
 | `approval_request` | 工具调用需要人工审批 |
+| `approval_closed` | 工具调用不再需要审批，因为它所在的运行已停止 |
 | `task_state` | Session 的运行状态变化（`idle` / `running` / `compacting`） |
 | `session_title` | 第一轮对话后，模型生成的标题已保存 |
 | `session_state` | Session 的运行状态变化；`task_state` 在用户通道上的对应事件 |
@@ -1568,6 +1573,7 @@ export type ServerEvent =
 | `org_budget` | 员工的预算进入警告、暂停或恢复状态 |
 
 - `approval_request` 覆盖 `always-ask` 模式下的每个调用，以及 `read-only` 模式下带 `rw` 或未知权限的调用。待处理的审批会在重连时重新发送。
+- `approval_closed` 结束一个没有得到回答的 `approval_request`：提问的运行已停止。改变审批模式不会回答已经打开的问题。得到回答的审批则以 `approval_decision` 记录结束。子 Agent 的调用在它自己的流上也会收到这两个事件，不带它的 `origin`。
 - `task_state` 还携带排队的后续消息数量（`queued`）、仍在等待投递的插话消息（`pendingSteering`）、不会再有运行投递的消息（`returnedSteering`，最早的在前）、排队的后续消息本身（`pendingFollowUps`）以及活跃的子 Agent（`subagents`）。字段缺失表示没有。
 - 用户发给对话的消息，不论是启动 Task、插话还是作为后续消息排队，都在请求得到响应之前写入数据库，直到某次运行把它写入 Trace。`returnedSteering` 里是运行结束时没能投递的插话，以及运行在记录之前就失败的消息（例如图片无法保存）；服务端停止过之后，还包括当时没有被任何运行记录下来的全部消息，它们都不会自动启动。停止前刚交给某次运行的消息，先在 Trace 里核对，Trace 中没有才退回。Trace 无法读取时，消息不在 `returnedSteering` 里，读取或删除它返回 503 `not_settled`。退回的消息只属于发送它的人：其他人读取或删除时返回 409 `not_pending`。用本机 API token 发送的消息没有对应的用户，会退给打开这个对话的任意成员。发给在父 Session 内运行的子 Agent 的消息，以及服务端自己发送的输入（例如定时任务的），不保留。
 - `idle` 状态的 `task_state` 另带 `quiescent`：Session 不再欠任何后台回报时为 `true`；Agent 在后台启动的命令或子智能体还会回报时为 `false`。为 `false` 时，回报会开启 Session 的下一个 Task；若最后一份欠着的工作不经回报就落定，随后补发一条 `quiescent: true` 的 `idle` `task_state`。`penguin run` 与 `penguin session input` 在 `quiescent: true` 的空闲时退出。子 Agent 的 `task_state` 与早于该字段的服务器不带它，此时客户端以第一次空闲为结束。

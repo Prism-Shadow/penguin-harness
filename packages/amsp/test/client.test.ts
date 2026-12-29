@@ -474,6 +474,7 @@ describe("a run that fails", () => {
 describe("approvals", () => {
   const call = (id: string) => toolCall(id);
   const pending = (id: string, origin?: string[]) => ({
+    id: `question of ${id}`,
     tool_call: call(id).payload as ToolCallPayload,
     ...(origin ? { origin } : {}),
   });
@@ -505,7 +506,7 @@ describe("approvals", () => {
     const looks = fake.calls.filter((c) => c.path === APPROVALS);
     expect(looks).toHaveLength(1);
     const answers = fake.calls.filter((c) => c.path === answerPath("call_1"));
-    expect(answers.map((c) => c.body)).toEqual([{ decision: "allow" }]);
+    expect(answers.map((c) => c.body)).toEqual([{ decision: "allow", id: "question of call_1" }]);
   });
 
   it("closes the open look when the server decides the call itself, and posts nothing", async () => {
@@ -552,6 +553,7 @@ describe("approvals", () => {
     await clientOf(fake).run({ input: "x", ...(onApproval ? { onApproval } : {}) });
     expect(fake.calls.find((c) => c.path === answerPath("call_1"))?.body).toEqual({
       decision: "deny",
+      id: "question of call_1",
     });
   });
 
@@ -662,8 +664,8 @@ describe("the rest of the client", () => {
     const client = clientOf(fake);
     expect(await client.abort(SID)).toBe(true);
     expect(await client.abort(SID)).toBe(false);
-    await client.approve(SID, "call_9", "allow");
-    expect(fake.calls.at(-1)?.body).toEqual({ decision: "allow" });
+    await client.approve(SID, "call_9", "allow", "question-9");
+    expect(fake.calls.at(-1)?.body).toEqual({ decision: "allow", id: "question-9" });
   });
 
   it("parseArguments reads a call's arguments as an object, or null when they are not one", () => {

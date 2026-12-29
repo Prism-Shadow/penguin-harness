@@ -378,6 +378,12 @@ export interface RecalledMessageResponse {
 
 export interface ApprovalDecisionRequest {
   decision: "allow" | "deny";
+  /**
+   * The question that is answered: the `id` of its `approval_request`. A `tool_call_id` can repeat,
+   * so without it the answer is taken only while one single question was ever asked under this
+   * one, else 409 `approval_ambiguous`.
+   */
+  id?: string;
 }
 
 /**
@@ -1074,10 +1080,17 @@ export type SessionServerEvent =
    */
   | {
       type: "approval_request";
+      /** What the answer names (`ApprovalDecisionRequest.id`); absent from a server older than it. */
+      id?: string;
       toolCall: AmspRecord<ToolCallPayload>;
       origin?: string[];
       reason?: ApprovalReason;
     }
+  /**
+   * An `approval_request` that ended without an answer: the run that asked was stopped. No
+   * `approval_decision` follows; whoever still shows the question takes it back.
+   */
+  | { type: "approval_closed"; id?: string; toolCallId: string; origin?: string[] }
   /** Session run status flip (for toggling the input area and list); `queued` = queued follow-up count (see TaskCreateRequest.queueIfBusy). */
   | {
       type: "task_state";

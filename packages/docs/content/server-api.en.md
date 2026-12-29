@@ -1065,7 +1065,7 @@ A fork clones the retained Trace files and snapshots the source scratchpad under
 | GET | `/steer/:steerId` | Reads a message that no run delivered |
 | DELETE | `/follow-ups/:followUpId` | Recalls a queued follow-up Task |
 | POST | `/interrupt` | Sends one waiting message now: `{followUpId}` or `{steerId}` → 202 |
-| POST | `/approvals/:toolCallId` | Approval decision: `{decision}`, `allow` or `deny` → 204 |
+| POST | `/approvals/:toolCallId` | Approval decision: `{decision, id?}`, `allow` or `deny`, and the `id` of the question → 204 |
 | POST | `/tool-calls/:toolCallId/background` | Moves one executing tool call to the background → 204 |
 | POST | `/subagents/:childSessionId/message` | Sends a message to one subagent child: `{text}` → `{outcome}` |
 | POST | `/subagents/:childSessionId/abort` | Stops one subagent child's current run |
@@ -1123,6 +1123,9 @@ type TaskInputPart =
 // POST /api/sessions/:sessionId/approvals/:toolCallId
 interface ApprovalDecisionRequest {
   decision: "allow" | "deny";
+  // The question that is answered: the id of its approval_request. Omitted: taken while only one
+  // question was ever asked under this toolCallId, else 409 approval_ambiguous
+  id?: string;
 }
 ```
 
@@ -1501,7 +1504,8 @@ Default (unnamed) SSE events carry raw AMSP records as single-line JSON: the sam
 
 ```ts
 export type ServerEvent =
-  | { type: "approval_request"; toolCall: AmspRecord<ToolCallPayload>; origin?: string[] }
+  | { type: "approval_request"; id: string; toolCall: AmspRecord<ToolCallPayload>; origin?: string[] }
+  | { type: "approval_closed"; id: string; toolCallId: string; origin?: string[] }
   | {
       type: "task_state";
       state: "idle" | "running" | "compacting";
@@ -1542,6 +1546,7 @@ export type ServerEvent =
 | Event | Fired when |
 | --- | --- |
 | `approval_request` | A tool call needs human approval |
+| `approval_closed` | A tool call no longer needs the approval it asked for, because its run was stopped |
 | `task_state` | The Session's run state changes (`idle` / `running` / `compacting`) |
 | `session_title` | The model-generated title is saved after the first turn |
 | `session_state` | A Session's run state changes; the user-channel counterpart of `task_state` |
@@ -1568,6 +1573,7 @@ export type ServerEvent =
 | `org_budget` | An employee's budget was warned, paused or resumed |
 
 - `approval_request` covers every call under `always-ask`, and calls with `rw` or unknown permission under `read-only`. Pending approvals are sent again on reconnect.
+- `approval_closed` ends an `approval_request` that got no answer: the run that asked was stopped. A changed approval mode does not answer an open question. An answered one ends with its `approval_decision` record instead. For a subagent's call both are also sent on the subagent's own stream, without its `origin`.
 - `task_state` also carries the number of queued follow-ups (`queued`), the steering messages still waiting for delivery (`pendingSteering`), messages no run is going to deliver any more (`returnedSteering`, oldest first), the queued follow-ups themselves (`pendingFollowUps`) and the live subagent children (`subagents`). An absent field means none.
 - A message a person sends to a conversation, whether it starts a Task, steers one or waits as a follow-up, is written to the database before the request is answered, and stays there until a run has recorded it. `returnedSteering` holds steering that the run ended without delivering, a message whose run failed before recording it (its picture could not be saved, for example) and, after the server has stopped, every message that no run had recorded: none of them is started. A message a run was given just before the stop is looked up in the Trace first, and it is returned only when the Trace does not hold it. While the Trace can't be read, the message is not in `returnedSteering`, and reading or deleting it answers 503 `not_settled`. A returned message is there for the person who sent it: reading or deleting it answers anybody else with 409 `not_pending`. One sent with the local API token has no such person and is offered to every member who opens the conversation. Messages to a subagent that runs inside its parent Session, and inputs the server sends for itself, such as a schedule's, are not kept.
 - An `idle` `task_state` also carries `quiescent`: `true` when the Session owes no background report, `false` while a command or subagent the agent started in the background will still report. With `false`, the report starts the Session's next Task; if the last owed work settles without a report instead, a fresh `idle` `task_state` with `quiescent: true` follows. `penguin run` and `penguin session input` exit at an idle with `quiescent: true`. A subagent child's `task_state` and servers before this field omit it; a client then treats the first idle as the end.

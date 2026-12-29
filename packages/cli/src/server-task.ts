@@ -36,6 +36,8 @@ interface ServerEventFrame {
   state?: "idle" | "running" | "compacting";
   contextWindow?: number | string;
   toolCall?: AmspRecord<ToolCallPayload>;
+  /** The question an `approval_request` puts; its answer names it. */
+  id?: string;
   origin?: string[];
   /** The follow-ups queued behind the run, oldest first (`task_state`). */
   pendingFollowUps?: Array<{ id: string; text: string }>;
@@ -336,7 +338,7 @@ export async function watchTask(
         await opts.client.request(
           "POST",
           `/api/sessions/${opts.sessionId}/approvals/${encodeURIComponent(tc.payload.tool_call_id)}`,
-          { decision },
+          { decision, ...(ev.id !== undefined ? { id: ev.id } : {}) },
         );
       } catch {
         // Already decided (abort converged it) or the run ended: nothing to do.

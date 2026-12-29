@@ -707,6 +707,19 @@ describe("approval re-delivery (origin composite key + missing-card backfill)", 
     expect(h.controller.pendingApprovals.size).toBe(0);
   });
 
+  it("keeps the question's id for its answer, and drops a question that is closed without one", async () => {
+    const h = createHarness();
+    const p = h.controller.load();
+    h.resolveLoad([]);
+    await p;
+    const tc = withOrigin(toolCall({ name: "x", arguments: "{}", toolCallId: "t1" }), "c1");
+    const origin = ["c1"];
+    h.controller.handleServer({ type: "approval_request", id: "q1", toolCall: tc, origin });
+    expect([...h.controller.pendingApprovals.values()].map((a) => a.id)).toEqual(["q1"]);
+    h.controller.handleServer({ type: "approval_closed", id: "q1", toolCallId: "t1", origin });
+    expect(h.controller.pendingApprovals.size).toBe(0);
+  });
+
   it("an optimistic resolveApproval stamps this end's answer time, and the later approval_decision fills approvalAtMs without moving it", async () => {
     const h = createHarness();
     const p = h.controller.load();

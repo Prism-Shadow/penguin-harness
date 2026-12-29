@@ -6,8 +6,8 @@ import type { SessionSource } from "@prismshadow/amsp";
 import type { SessionRow } from "./repos/sessions.js";
 import type {
   AmspRecord,
+  ApprovalContext,
   ApprovalDecision,
-  ApproveFn,
   BackgroundCommandInfo,
   BackgroundSubagentInfo,
   BackgroundTaskDoneEvent,
@@ -26,7 +26,6 @@ import type {
 import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import type { ScheduleStateRow } from "./repos/schedules.js";
 import type { ScheduleDefinition } from "./schedule-file.js";
-import type { ApprovalReason as CoreApprovalReason } from "@prismshadow/penguin-core/interfaces";
 import type {
   ApprovalMode,
   ApprovalReason,
@@ -149,9 +148,20 @@ export abstract class AgentState {
   abstract current: RunStarter | null;
 }
 
+/**
+ * Core's `ApproveFn` as this port states it, with the context member by member. The context holds an
+ * AbortSignal beside its data, and an interface table names such a type of another package instead of
+ * describing it: the Session plugin's table and the host's, which reads core's source, would differ,
+ * and the plugin would not load.
+ */
+export type RunApproval = (
+  toolCall: AmspRecord<ToolCallPayload>,
+  context?: { [K in keyof ApprovalContext]: ApprovalContext[K] },
+) => Promise<ApprovalDecision>;
+
 /** The target pair plus a run's options (`approve` answers the run's tool rounds). */
 export type RunOpts = {
-  approve: ApproveFn;
+  approve: RunApproval;
   signal: AbortSignal;
 };
 
@@ -408,7 +418,7 @@ export interface RuntimeSession {
     opts?: SubagentMessageOptions,
   ): Promise<SubagentMessageOutcome>;
   /** Subscribes the host's session-lifetime fallback approval sink for child sessions (core `Session.setSubagentApprovalFallback`, which wraps it with the command policy). Optional. */
-  setSubagentApprovalFallback?(approve: ApproveFn): void;
+  setSubagentApprovalFallback?(approve: RunApproval): void;
   /** Aborts one child session's current run, keeping the session (core `Session.abortBackgroundSubagentRun`); false when unknown or idle. Optional. */
   abortBackgroundSubagentRun?(childSessionId: string): boolean;
   /** Pins one live child session's thinking level (core `Session.setBackgroundSubagentThinkingLevel`); false when the child is not live. Optional. */
@@ -431,14 +441,27 @@ export interface RuntimeSession {
 export interface Approvals {
   readonly size: number;
   list(): PendingApproval[];
-  wait(toolCall: AmspRecord<ToolCallPayload>, reason?: ApprovalReason): Promise<ApprovalDecision>;
-  decide(toolCallId: string, decision: ApprovalDecision): boolean;
+  /** `signal` withdraws the question: it is answered `deny` and leaves the list. */
+  wait(
+    toolCall: AmspRecord<ToolCallPayload>,
+    reason?: ApprovalReason,
+    signal?: AbortSignal,
+  ): Promise<ApprovalDecision>;
+  /** The questions asked under this `tool_call_id`, answered or not, each as its call's origin (`[]`: the Session's own). */
+  askedUnder(toolCallId: string): readonly (readonly string[])[];
+  /** `origin` is the subagent whose call is meant; without it, the Session's own call. */
+  decide(toolCallId: string, decision: ApprovalDecision, origin?: readonly string[]): boolean;
   denyAll(): void;
   denyMain(): void;
 }
 
 /** One pending approval, as the approval subscription replays it. */
 export interface PendingApproval {
+  /**
+   * The question's own id, made when it is asked. A `tool_call_id` comes from the provider and can
+   * repeat, so an answer names this one.
+   */
+  id: string;
   toolCall: AmspRecord<ToolCallPayload>;
   origin?: string[];
   /** Why the call asks, when the mode did not send it here (a command-policy `ask` rule). */

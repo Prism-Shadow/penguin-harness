@@ -91,6 +91,8 @@ import {
 
 /** A single pending approval (keyed by approvalKey(origin, toolCallId)). */
 export interface PendingApproval {
+  /** The question's own id, which its answer names; absent from a server older than it. */
+  id?: string;
   toolCall: AmspRecord<ToolCallPayload>;
   origin?: string[];
   /** Why it asks when the approval mode did not send it (a command-policy `ask` rule). */
@@ -726,7 +728,8 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
   // Main-session approvals only (the task-idle flip): an origin-tagged approval belongs to a
   // subagent child that outlives the parent's task — the server keeps it pending across idle
   // (see the registry's denyMain), so dropping its card here would hide a question that
-  // still blocks the child. Child cards leave via their approval_decision instead.
+  // still blocks the child. Child cards leave via their approval_decision, or via the
+  // approval_closed of a child that was stopped.
   const clearMainPending = (): void => {
     let dropped = false;
     for (const [key, entry] of [...pending]) {
@@ -770,6 +773,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
       case "approval_request": {
         const toolCallId = ev.toolCall.payload.tool_call_id;
         const entry: PendingApproval = { toolCall: ev.toolCall };
+        if (ev.id !== undefined) entry.id = ev.id;
         if (ev.origin) entry.origin = ev.origin;
         if (ev.reason) entry.reason = ev.reason;
         pending.set(approvalKey(ev.origin, toolCallId), entry);
@@ -796,6 +800,10 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         deps.onPendingChange();
         return;
       }
+      case "approval_closed":
+        // The run that asked was stopped: nothing is left to answer, and no decision follows.
+        if (pending.delete(approvalKey(ev.origin, ev.toolCallId))) deps.onPendingChange();
+        return;
       case "task_state": {
         // The in-stream task_state is the authoritative running state (the
         // server sends the current snapshot as soon as it subscribes; the list's snapshot is only a first-frame placeholder).
