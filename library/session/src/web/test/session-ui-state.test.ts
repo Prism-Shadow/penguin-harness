@@ -32,7 +32,6 @@ import {
 import {
   SessionUiStateProvider,
   clearComposerUiSnapshot,
-  deleteSessionUiSnapshot,
   deleteSessionUiSnapshotEverywhere,
   ensureSessionUiSnapshot,
   moveSessionUiSnapshot,
@@ -129,7 +128,7 @@ describe("session-ui-state store lifecycle", () => {
     const trayB = new AttachmentTray();
     const disposeB = vi.spyOn(trayB, "dispose");
     ensureSessionUiSnapshot(SCOPE, "s-b")!.composer.tray = trayB;
-    deleteSessionUiSnapshot(SCOPE, "s-b");
+    deleteSessionUiSnapshotEverywhere("s-b");
     expect(disposeB).toHaveBeenCalledTimes(1);
     expect(readSessionUiSnapshot(SCOPE, "s-b")).toBeNull();
 

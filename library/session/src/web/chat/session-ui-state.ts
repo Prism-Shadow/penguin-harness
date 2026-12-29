@@ -1,17 +1,11 @@
 /**
- * In-memory per-session UI state store for lossless session unmount.
+ * What a person changed in a conversation's page, kept while the page is not there: only a few are
+ * mounted at once. Opened again, it is as it was left: the message box, where the text stood, what
+ * was open, the panels. In memory, by workspace scope and Session; another person's or Project's goes
+ * with its scope, and its files with it.
  *
- * PageArea caps the number of mounted `<Activity>` session subtrees to keep V8 heap and DOM size
- * bounded. Everything a user adjusted inside a conversation — composer draft (live text, staged
- * references, AttachmentTray uploads, goal toggle & budget, caret), message-anchored scroll
- * position and follow state, expanded/collapsed work groups, step rows and file/memory cards,
- * cached block heights, which of the files the replies name exist, and open panel focus commands —
- * is preserved here per `(workspaceScope, sessionId)` so reopening an evicted session rebuilds it
- * identically.
- *
- * Scoped to `PageWorkspace`'s `(accountScope, scope)` lifetime: switching projects or accounts
- * drops prior scopes (disposing any stashed AttachmentTrays cleanly), and standalone tests that
- * mount components outside a provider receive `null` scope and never leak state across tests.
+ * A Session can go on under another id ({@link moveSessionUiSnapshot}): a page that knows the old
+ * one asks {@link resolveHealedSessionUiId}.
  */
 import type { RecalledMessageResponse } from "@prismshadow/penguin-server/api";
 import type { SavedLine } from "./reading-line";
@@ -40,11 +34,8 @@ const MAX_HEALED_IDS = 64;
 export interface SessionScrollUiState {
   /** Whether auto-follow at the bottom of the transcript was active. */
   following: boolean;
-  /**
-   * Top-level transcript block key (`anchor-<id>`, `turn-<id>`, `steer-<id>`) anchored at the top
-   * of the viewport when `following === false`. Anchoring by message block rather than raw pixels
-   * survives viewport resizes, font/theme changes, and virtualized spacer estimation.
-   */
+  /** The block at the top of the screen while not following: pixels alone would be off once the
+   * width or the type has changed. */
   anchorBlockKey: string | null;
   /** Offset (px) of the anchor block's top relative to the scroll viewport's top edge. */
   anchorOffsetPx: number;
@@ -116,11 +107,23 @@ export interface SessionUiContextValue {
 const SessionUiContext = createContext<SessionUiContextValue | null>(null);
 
 const scopes = new Map<string, Map<string, SessionUiSnapshot>>();
-/** Maps `${scopeKey}\0${oldId}` → healed `newId` so unmounting/cleanup closures never orphan old entries. */
+/** The id a Session goes on under, by scope and its id before. */
 const healedIds = new Map<string, string>();
+const healKey = (scopeKey: string, sessionId: string): string => `${scopeKey}\0${sessionId}`;
 
-function healKey(scopeKey: string, sessionId: string): string {
-  return `${scopeKey}\0${sessionId}`;
+/** Puts `key` last in a map that is kept in the order of use. */
+function putLast<V>(map: Map<string, V>, key: string, value: V): V {
+  map.delete(key);
+  map.set(key, value);
+  return value;
+}
+/** Takes out the oldest entries over `max`. */
+function dropOldest<V>(map: Map<string, V>, max: number, dispose: (value: V) => void = () => {}) {
+  for (const [key, value] of map) {
+    if (map.size <= max) return;
+    map.delete(key);
+    dispose(value);
+  }
 }
 
 export function resolveHealedSessionUiId(
@@ -128,52 +131,45 @@ export function resolveHealedSessionUiId(
   sessionId: string | null,
 ): string | null {
   if (!scopeKey || !sessionId) return sessionId;
-  let cur = sessionId;
-  const visited = new Set<string>();
-  while (!visited.has(cur)) {
-    visited.add(cur);
-    const next = healedIds.get(healKey(scopeKey, cur));
-    if (!next) break;
-    cur = next;
+  let id = sessionId;
+  for (const seen = new Set<string>(); !seen.has(id);) {
+    seen.add(id);
+    id = healedIds.get(healKey(scopeKey, id)) ?? id;
   }
-  return cur;
+  return id;
 }
 
-export function isSessionUiHealed(scopeKey: string | null, sessionId: string | null): boolean {
-  if (!scopeKey || !sessionId) return false;
-  return healedIds.has(healKey(scopeKey, sessionId));
-}
+export const isSessionUiHealed = (scopeKey: string | null, sessionId: string | null): boolean =>
+  Boolean(scopeKey && sessionId && healedIds.has(healKey(scopeKey, sessionId)));
 
 function disposeSnapshot(snapshot: SessionUiSnapshot): void {
   snapshot.composer.tray?.dispose();
   snapshot.composer.tray = undefined;
 }
+const disposeScope = (scope: Map<string, SessionUiSnapshot>) => scope.forEach(disposeSnapshot);
 
-function getScopeMap(scopeKey: string, create: boolean): Map<string, SessionUiSnapshot> | null {
-  const hit = scopes.get(scopeKey);
-  if (hit) {
-    // Touch LRU order
-    scopes.delete(scopeKey);
-    scopes.set(scopeKey, hit);
-    return hit;
-  }
-  if (!create) return null;
-  const created = new Map<string, SessionUiSnapshot>();
-  scopes.set(scopeKey, created);
-  while (scopes.size > MAX_STORED_SCOPES) {
-    const oldestKey = scopes.keys().next().value;
-    if (oldestKey === undefined) break;
-    const evictedScope = scopes.get(oldestKey);
-    scopes.delete(oldestKey);
-    if (evictedScope) {
-      for (const snap of evictedScope.values()) disposeSnapshot(snap);
-    }
-  }
-  return created;
+export function readSessionUiSnapshot(
+  scopeKey: string | null,
+  sessionId: string | null,
+): SessionUiSnapshot | null {
+  if (!scopeKey || !sessionId) return null;
+  const scope = scopes.get(scopeKey);
+  if (!scope) return null;
+  putLast(scopes, scopeKey, scope);
+  const snap = scope.get(sessionId);
+  return snap ? putLast(scope, sessionId, snap) : null;
 }
 
-function createEmptySnapshot(): SessionUiSnapshot {
-  return {
+export function ensureSessionUiSnapshot(
+  scopeKey: string | null,
+  sessionId: string | null,
+): SessionUiSnapshot | null {
+  if (!scopeKey || !sessionId) return null;
+  const kept = readSessionUiSnapshot(scopeKey, sessionId);
+  if (kept) return kept;
+  const scope = scopes.get(scopeKey) ?? putLast(scopes, scopeKey, new Map());
+  dropOldest(scopes, MAX_STORED_SCOPES, disposeScope);
+  const snap = putLast<SessionUiSnapshot>(scope, sessionId, {
     scroll: null,
     groups: new Map(),
     rows: new Map(),
@@ -182,98 +178,38 @@ function createEmptySnapshot(): SessionUiSnapshot {
     files: new Map(),
     composer: {},
     panels: {},
-  };
-}
-
-export function readSessionUiSnapshot(
-  scopeKey: string | null,
-  sessionId: string | null,
-): SessionUiSnapshot | null {
-  if (!scopeKey || !sessionId) return null;
-  const map = getScopeMap(scopeKey, false);
-  if (!map) return null;
-  const snap = map.get(sessionId) ?? null;
-  if (snap) {
-    map.delete(sessionId);
-    map.set(sessionId, snap);
-  }
+  });
+  dropOldest(scope, MAX_STORED_SESSIONS_PER_SCOPE, disposeSnapshot);
   return snap;
-}
-
-export function ensureSessionUiSnapshot(
-  scopeKey: string | null,
-  sessionId: string | null,
-): SessionUiSnapshot | null {
-  if (!scopeKey || !sessionId) return null;
-  const map = getScopeMap(scopeKey, true)!;
-  let snap = map.get(sessionId);
-  if (snap) {
-    map.delete(sessionId);
-    map.set(sessionId, snap);
-    return snap;
-  }
-  snap = createEmptySnapshot();
-  map.set(sessionId, snap);
-  while (map.size > MAX_STORED_SESSIONS_PER_SCOPE) {
-    const oldestId = map.keys().next().value;
-    if (oldestId === undefined) break;
-    const evicted = map.get(oldestId);
-    map.delete(oldestId);
-    if (evicted) disposeSnapshot(evicted);
-  }
-  return snap;
-}
-
-export function deleteSessionUiSnapshot(scopeKey: string | null, sessionId: string | null): void {
-  if (!scopeKey || !sessionId) return;
-  const map = scopes.get(scopeKey);
-  if (!map) return;
-  const existing = map.get(sessionId);
-  if (existing) {
-    disposeSnapshot(existing);
-    map.delete(sessionId);
-  }
 }
 
 export function deleteSessionUiSnapshotEverywhere(sessionId: string | null): void {
   if (!sessionId) return;
-  for (const map of scopes.values()) {
-    const existing = map.get(sessionId);
-    if (existing) {
-      disposeSnapshot(existing);
-      map.delete(sessionId);
-    }
+  for (const scope of scopes.values()) {
+    const snap = scope.get(sessionId);
+    if (snap) disposeSnapshot(snap);
+    scope.delete(sessionId);
   }
-  const suffix = `\0${sessionId}`;
-  for (const [hk, target] of [...healedIds]) {
-    if (target === sessionId || hk.endsWith(suffix)) {
-      healedIds.delete(hk);
-    }
-  }
+  for (const [key, target] of healedIds)
+    if (target === sessionId || key.endsWith(`\0${sessionId}`)) healedIds.delete(key);
 }
 
+/** The Session goes on under another id, and its page with it. */
 export function moveSessionUiSnapshot(
   scopeKey: string | null,
   fromSessionId: string,
   toSessionId: string,
 ): void {
   if (!scopeKey || !fromSessionId || !toSessionId || fromSessionId === toSessionId) return;
-  const hk = healKey(scopeKey, fromSessionId);
-  healedIds.delete(hk);
-  healedIds.set(hk, toSessionId);
-  while (healedIds.size > MAX_HEALED_IDS) {
-    const oldest = healedIds.keys().next().value;
-    if (oldest === undefined) break;
-    healedIds.delete(oldest);
-  }
-  const map = scopes.get(scopeKey);
-  if (!map) return;
-  const existing = map.get(fromSessionId);
-  if (!existing) return;
-  map.delete(fromSessionId);
-  const replaced = map.get(toSessionId);
-  if (replaced && replaced !== existing) disposeSnapshot(replaced);
-  map.set(toSessionId, existing);
+  putLast(healedIds, healKey(scopeKey, fromSessionId), toSessionId);
+  dropOldest(healedIds, MAX_HEALED_IDS);
+  const scope = scopes.get(scopeKey);
+  const moved = scope?.get(fromSessionId);
+  if (!scope || !moved) return;
+  scope.delete(fromSessionId);
+  const replaced = scope.get(toSessionId);
+  if (replaced) disposeSnapshot(replaced);
+  scope.set(toSessionId, moved);
 }
 
 /** The stored composer once its message has gone: empty, but for what the message left behind. */
@@ -293,17 +229,13 @@ export function clearComposerUiSnapshot(
 }
 
 export function resetAllSessionUiSnapshots(): void {
-  for (const map of scopes.values()) {
-    for (const snap of map.values()) disposeSnapshot(snap);
-  }
+  scopes.forEach(disposeScope);
   scopes.clear();
   healedIds.clear();
   resetSessionReleaseGens();
 }
 
-onSessionCacheRelease((sessionId) => {
-  deleteSessionUiSnapshotEverywhere(sessionId);
-});
+onSessionCacheRelease(deleteSessionUiSnapshotEverywhere);
 
 export function SessionUiStateProvider({
   scopeKey,
@@ -333,11 +265,7 @@ export function readGroupDisclosure(
   if (!ctx || !key) return null;
   const saved = readSessionUiSnapshot(ctx.scopeKey, ctx.sessionId)?.groups.get(key);
   if (!saved || saved.mode !== mode) return null;
-  return {
-    mode: saved.mode,
-    open: saved.open,
-    disclosures: new Map(saved.disclosures),
-  };
+  return { ...saved, disclosures: new Map(saved.disclosures) };
 }
 
 export function writeGroupDisclosure(
@@ -356,11 +284,7 @@ export function writeGroupDisclosure(
     snap.groups.delete(key);
     return;
   }
-  snap.groups.set(key, {
-    mode: value.mode,
-    open: value.open,
-    disclosures: new Map(value.disclosures),
-  });
+  snap.groups.set(key, { ...value, disclosures: new Map(value.disclosures) });
 }
 
 export function readRowDisclosure(
@@ -376,8 +300,5 @@ export function writeRowDisclosure(
   key: string | undefined,
   open: boolean,
 ): void {
-  if (!ctx || !key) return;
-  const snap = ensureSessionUiSnapshot(ctx.scopeKey, ctx.sessionId);
-  if (!snap) return;
-  snap.rows.set(key, open);
+  if (ctx && key) ensureSessionUiSnapshot(ctx.scopeKey, ctx.sessionId)?.rows.set(key, open);
 }

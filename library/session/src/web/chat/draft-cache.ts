@@ -1,24 +1,21 @@
 /**
- * Draft cache (localStorage; one entry per "user × Project" for new conversations, one per
- * "user × Session" for existing sessions): reads validate field-by-field — storage may have been
- * corrupted externally, so bad fields are dropped rather than crashing the page; writes are
- * best-effort (silently fail under quota limits/private browsing). Pure functions + injectable
- * storage: vitest runs in a Node environment (no localStorage), so unit tests inject an in-memory
- * implementation.
+ * Drafts in this browser, one for each person and Project (a new conversation) or Session. They
+ * follow the account: the synced storage sends every write to its copy on the server, and fills this
+ * one at sign-in. A key without the person would show one's draft to the next (#68).
  *
- * The drafts follow the account: the default storage is lib/account-sync's synced storage, which
- * reports every write so it reaches the account's copy on the server, and the account's drafts
- * are written into this cache when the user signs in. The cache is what a composer mounts from,
- * so typing never waits on the network.
- *
- * The key must include userId (#68): if the same browser logs into different accounts in
- * succession and the key only contains the Project/Session ID, the later user would recover the
- * previous user's text, Workspace, model selection, and handoff target — a cross-account information leak.
+ * Reads check every field and drop what isn't right; a write that is refused is let go.
  */
 import type { ApprovalMode, SessionSandbox } from "@prismshadow/penguin-server/api";
 import { syncedStorage } from "@prismshadow/penguin-web/internal";
 
-const APPROVAL_MODES: ApprovalMode[] = ["always-ask", "read-only", "allow-all", "deny-all"];
+const APPROVAL_MODES: readonly ApprovalMode[] = [
+  "always-ask",
+  "read-only",
+  "allow-all",
+  "deny-all",
+];
+const SANDBOX_MODES = ["read-only", "workspace-write", "danger-full-access"] as const;
+const NETWORKS = ["open", "local", "none"] as const;
 
 /** Goal mode in a draft, with the token budget as it was typed, if one was. */
 export type DraftGoal = true | { budget: string };
@@ -32,52 +29,27 @@ export interface DraftCache {
   text?: string;
   agentId?: string;
   workspace?: string;
-  /**
-   * The machine that workspace is on; absent means this one. A path alone is not enough to
-   * act on — `/srv/app` names a different directory on every machine — so the pair travels
-   * together from the picker all the way to Session creation.
-   */
+  /** The machine that folder is on; absent for this server. A path alone names another on each. */
   machineId?: string;
   /** The approval mode the person picked; never a default, which would come back as a pick. */
   approvalMode?: ApprovalMode;
   /** The draft's own permission picks; a half left out follows the server's sandbox settings. */
   sandbox?: Partial<SessionSandbox>;
-  /**
-   * The model selected in the draft (a paired reference; (provider, modelId) is the unique key):
-   * load validates the object shape; the old string-typed modelId field is simply dropped
-   * (product hasn't shipped, so no migration is done).
-   */
   modelRef?: { provider: string; modelId: string };
-  /** The `/agent` handoff target (chip) at the front of the input box: resolved again by id on restore, dropped if no longer valid. */
+  /** The `/agent` pick that waits for the send. */
   handoffAgentId?: string;
-  /**
-   * The `/model` switch target (the other switch chip; a paired reference, same shape as
-   * modelRef above): cached for exactly the same reason as handoffAgentId — the composer text
-   * is cached and ChatInput remounts on every session switch, so a chip left in component state
-   * would vanish while the text it belongs to came back, and the next Enter would post to the
-   * current session on the old model. Resolved again against the model list on restore and
-   * dropped when that model is no longer available.
-   */
+  /** The `/model` pick that waits for the send. */
   switchModelRef?: { provider: string; modelId: string };
-  /**
-   * Preselected skill names (written by the quick-invoke action on the Skill library page):
-   * used as the initial selection when ChatInput mounts, then trimmed to remove names not in the
-   * installed list once it's ready; cleared along with the entire draft on successful send.
-   */
   skills?: string[];
-  /** Installed skills explicitly picked for an interjection, a subset of skills. */
+  /** Of `skills`, those picked while a run was going on: a message into it takes them. */
   steeringSkills?: string[];
   /** In goal mode; cleared once the goal is sent. */
   goal?: DraftGoal;
-  /** The composer's switches on in this draft (prompt-modes.ts); on send they move to the Session it creates. */
+  /** The modes that are on (prompt-modes.ts). */
   promptHooks?: string[];
   /**
-   * This text was composed by a "Create with AI" surface (library/agent/src/web/ai-create/ai-bridge.ts), not
-   * typed by anyone: it seeds exactly one draft and dies with it. The mark rides in the cache
-   * because the draft page must survive a reload, and it makes the two owners of the slot treat
-   * the prompt differently from user content — parkActiveDraft drops it instead of parking it as
-   * a draft conversation, and the draft page clears the slot when it is left unedited and unsent.
-   * Dropped by the first edit: from then on the text is the user's and is cached like any other.
+   * "Create with AI" composed this text and nobody has edited it: it isn't parked as somebody's
+   * draft, and goes when the page is left.
    */
   aiPrefill?: true;
   /** The message that is on its way out of this draft, until its answer is in. */
@@ -126,49 +98,62 @@ export interface DraftStorage {
   removeItem(key: string): void;
 }
 
-/** Cache key for a new conversation (draft page): one per "user × Project". */
+/** Where the draft behind New chat is kept. */
 export const draftKey = (userId: string, projectId: string): string =>
   `penguin.chatDraft.${userId}.${projectId}`;
 
-/** Cache key for an existing session's input area: one per "user × Session" (only stores text and the handoff target; everything else is locked to the Session). */
+/** The same for an existing conversation. */
 export const sessionDraftKey = (userId: string, sessionId: string): string =>
   `penguin.chatDraft.session.${userId}.${sessionId}`;
 
-/**
- * A cached model reference must be a paired `{ provider, modelId }` object; anything else — the
- * old string-typed modelId, a half reference, a non-object — yields undefined and the field is
- * dropped. Shared by the two model fields (the draft's selection and the staged `/model` switch).
- */
+type Fields = Record<string, unknown>;
+const isFields = (value: unknown): value is Fields => typeof value === "object" && value !== null;
+
+/** The strings of a list; undefined for none. */
+function namesIn(value: unknown): string[] | undefined {
+  const names = Array.isArray(value) ? value.filter((v) => typeof v === "string") : [];
+  return names.length > 0 ? names : undefined;
+}
+
+/** `keys` of `o`, as far as they hold a value of that type. */
+function pickOf(o: Fields, type: "string" | "number", keys: readonly string[]): Fields {
+  return Object.fromEntries(keys.filter((k) => typeof o[k] === type).map((k) => [k, o[k]]));
+}
+
+/** `fields` without those that hold nothing. */
+const known = (fields: Fields): Fields =>
+  Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
+
 function parseModelRef(value: unknown): { provider: string; modelId: string } | undefined {
-  if (typeof value !== "object" || value === null) return undefined;
-  const r = value as Record<string, unknown>;
-  if (typeof r.provider !== "string" || typeof r.modelId !== "string") return undefined;
-  return { provider: r.provider, modelId: r.modelId };
+  if (!isFields(value)) return undefined;
+  const { provider, modelId } = value;
+  return typeof provider === "string" && typeof modelId === "string"
+    ? { provider, modelId }
+    : undefined;
 }
 
 function parseSending(value: unknown): SendingMark | undefined {
-  if (typeof value !== "object" || value === null) return undefined;
-  const o = value as Record<string, unknown>;
-  const { sentAt, text, skills, attachments, goal, to, machineId, key, body, after, already } = o;
-  if (typeof sentAt !== "string" || typeof text !== "string") return undefined;
+  if (!isFields(value)) return undefined;
+  if (typeof value.sentAt !== "string" || typeof value.text !== "string") return undefined;
+  const { skills, attachments, goal } = value;
   return {
-    sentAt,
-    text,
-    ...(Array.isArray(skills) ? { skills: skills.filter((s) => typeof s === "string") } : {}),
-    ...(Array.isArray(attachments)
-      ? { attachments: attachments.filter((s) => typeof s === "string") }
-      : {}),
+    ...pickOf(value, "string", ["sentAt", "text", "to", "machineId", "key", "body"]),
+    ...pickOf(value, "number", ["after", "already"]),
+    ...known({ skills: namesIn(skills), attachments: namesIn(attachments) }),
     ...(goal === true ? { goal } : {}),
-    ...(typeof to === "string" ? { to } : {}),
-    ...(typeof machineId === "string" ? { machineId } : {}),
-    ...(typeof key === "string" ? { key } : {}),
-    ...(typeof body === "string" ? { body } : {}),
-    ...(typeof after === "number" ? { after } : {}),
-    ...(typeof already === "number" ? { already } : {}),
-  };
+  } as SendingMark;
 }
 
-/** Parses and validates raw JSON field-by-field: null / malformed JSON / non-object / invalid fields are all dropped. */
+function parseSandbox(value: unknown): Partial<SessionSandbox> | undefined {
+  if (!isFields(value)) return undefined;
+  const { mode, network } = value;
+  const sandbox = known({
+    mode: SANDBOX_MODES.find((m) => m === mode),
+    network: NETWORKS.find((n) => n === network),
+  });
+  return Object.keys(sandbox).length > 0 ? sandbox : undefined;
+}
+
 export function parseDraft(raw: string | null): DraftCache {
   if (!raw) return {};
   try {
@@ -178,70 +163,30 @@ export function parseDraft(raw: string | null): DraftCache {
   }
 }
 
-/** Field-by-field validation of an already-parsed value (shared with the parked-drafts store, whose entries embed a draft object). */
-export function draftFromUnknown(parsed: unknown): DraftCache {
-  if (typeof parsed !== "object" || parsed === null) return {};
-  const o = parsed as Record<string, unknown>;
-  const out: DraftCache = {};
-  if (typeof o.id === "string") out.id = o.id;
-  if (typeof o.text === "string") out.text = o.text;
-  if (typeof o.agentId === "string") out.agentId = o.agentId;
-  if (typeof o.workspace === "string") out.workspace = o.workspace;
-  if (typeof o.machineId === "string" && o.machineId !== "") out.machineId = o.machineId;
-  const modelRef = parseModelRef(o.modelRef);
-  if (modelRef) out.modelRef = modelRef;
-  if (typeof o.handoffAgentId === "string") out.handoffAgentId = o.handoffAgentId;
-  const switchModelRef = parseModelRef(o.switchModelRef);
-  if (switchModelRef) out.switchModelRef = switchModelRef;
-  if (Array.isArray(o.skills)) {
-    // Elements are validated one by one: non-string items are filtered out; if empty after
-    // filtering, the whole field is omitted.
-    const skills = o.skills.filter((s): s is string => typeof s === "string");
-    if (skills.length > 0) out.skills = skills;
-    const steering = o.steeringSkills;
-    if (Array.isArray(steering)) {
-      const selected = skills.filter((name) => steering.includes(name));
-      if (selected.length) out.steeringSkills = selected;
-    }
-  }
-  if (o.aiPrefill === true) out.aiPrefill = true;
-  const budget = (o.goal as { budget?: unknown } | null | undefined)?.budget;
-  if (typeof budget === "string") out.goal = { budget };
-  else if (o.goal === true) out.goal = true;
-  const sending = parseSending(o.sending);
-  if (sending) out.sending = sending;
-  for (const list of ["tookBack", "sentOn"] as const) {
-    const ids = o[list];
-    if (!Array.isArray(ids)) continue;
-    const named = ids.filter((id): id is string => typeof id === "string");
-    if (named.length > 0) out[list] = named;
-  }
-  if (Array.isArray(o.promptHooks)) {
-    const names = o.promptHooks.filter((n): n is string => typeof n === "string");
-    if (names.length > 0) out.promptHooks = names;
-  }
-  if (
-    typeof o.approvalMode === "string" &&
-    APPROVAL_MODES.includes(o.approvalMode as ApprovalMode)
-  ) {
-    out.approvalMode = o.approvalMode as ApprovalMode;
-  }
-  if (typeof o.sandbox === "object" && o.sandbox !== null) {
-    const raw = o.sandbox as Record<string, unknown>;
-    const sandbox: Partial<SessionSandbox> = {};
-    if (
-      raw.mode === "read-only" ||
-      raw.mode === "workspace-write" ||
-      raw.mode === "danger-full-access"
-    ) {
-      sandbox.mode = raw.mode;
-    }
-    if (raw.network === "open" || raw.network === "local" || raw.network === "none") {
-      sandbox.network = raw.network;
-    }
-    if (Object.keys(sandbox).length > 0) out.sandbox = sandbox;
-  }
-  return out;
+/** What of a stored value is a draft (a parked one stands inside its entry). */
+export function draftFromUnknown(value: unknown): DraftCache {
+  if (!isFields(value)) return {};
+  const { steeringSkills, goal } = value;
+  const skills = namesIn(value.skills);
+  const budget = isFields(goal) && typeof goal.budget === "string" ? goal.budget : undefined;
+  return known({
+    ...pickOf(value, "string", ["id", "text", "agentId", "workspace", "handoffAgentId"]),
+    machineId: typeof value.machineId === "string" && value.machineId ? value.machineId : undefined,
+    modelRef: parseModelRef(value.modelRef),
+    switchModelRef: parseModelRef(value.switchModelRef),
+    skills,
+    steeringSkills: namesIn(
+      Array.isArray(steeringSkills) ? skills?.filter((s) => steeringSkills.includes(s)) : undefined,
+    ),
+    aiPrefill: value.aiPrefill === true || undefined,
+    goal: budget !== undefined ? { budget } : goal === true || undefined,
+    sending: parseSending(value.sending),
+    tookBack: namesIn(value.tookBack),
+    sentOn: namesIn(value.sentOn),
+    promptHooks: namesIn(value.promptHooks),
+    approvalMode: APPROVAL_MODES.find((mode) => mode === value.approvalMode),
+    sandbox: parseSandbox(value.sandbox),
+  }) as DraftCache;
 }
 
 export function loadDraft(key: string, storage: DraftStorage = syncedStorage): DraftCache {
@@ -260,7 +205,7 @@ export function saveDraft(
   try {
     storage.setItem(key, JSON.stringify(draft));
   } catch {
-    /* Write fails under quota limits/private browsing: draft cache is best-effort */
+    // Full, or refused: the page still has it.
   }
 }
 
@@ -268,17 +213,11 @@ export function clearDraft(key: string, storage: DraftStorage = syncedStorage): 
   try {
     storage.removeItem(key);
   } catch {
-    /* ignore */
+    // As above.
   }
 }
 
-/**
- * Drops the draft-cached model selection for this user × Project, so an open draft follows
- * a just-changed Project default model instead of pinning the old pick forever. Shared by
- * the models page and the project-settings default-model control (single implementation —
- * both surfaces flip the SAME `default_model`, so they must release the draft pin the same
- * way). Everything else in the draft is preserved; a draft with no cached pick is a no-op.
- */
+/** The Project's default model has changed: the draft behind New chat follows it again. */
 export function clearDraftModelRef(
   userId: string,
   projectId: string,
@@ -290,19 +229,9 @@ export function clearDraftModelRef(
 }
 
 /**
- * Drops the draft-cached Agent / Workspace / approval-mode selections for this user ×
- * Project — the fields the `[default_chat]` block seeds — so the next new-conversation
- * draft re-seeds from the just-saved Project defaults instead of the values a previous
- * visit pinned into the cache (the draft page persists all selections on mount, so a
- * stale cache otherwise shadows a defaults change forever). Called by the
- * project-settings save when the block actually changed. Deliberately narrower than the
- * full seeded set: typed text and staged skills are user content; modelRef is the
- * "switch-becomes-default" carry-over released only by clearDraftModelRef when the
- * default MODEL itself changes (the model is not part of the `[default_chat]` block);
- * the handoff/switch chips are explicit user staging, never default-derived. The Workspace's
- * machine goes with its path: the default Workspace is a path on this server, and a machine
- * left behind would create the next Session over there. A draft with none of these fields is a
- * no-op, never an errant write.
+ * The Project's new-chat defaults have changed: the draft behind New chat takes Agent, folder and
+ * approval mode from them again. What was written and staged stays, and so does the model, which is
+ * no part of them.
  */
 export function clearDraftChatDefaults(
   userId: string,
@@ -310,23 +239,7 @@ export function clearDraftChatDefaults(
   storage: DraftStorage = syncedStorage,
 ): void {
   const key = draftKey(userId, projectId);
-  const draft = loadDraft(key, storage);
-  if (
-    draft.agentId !== undefined ||
-    draft.workspace !== undefined ||
-    draft.machineId !== undefined ||
-    draft.approvalMode !== undefined
-  ) {
-    saveDraft(
-      key,
-      {
-        ...draft,
-        agentId: undefined,
-        workspace: undefined,
-        machineId: undefined,
-        approvalMode: undefined,
-      },
-      storage,
-    );
-  }
+  const { agentId, workspace, machineId, approvalMode, ...rest } = loadDraft(key, storage);
+  if ((agentId ?? workspace ?? machineId ?? approvalMode) !== undefined)
+    saveDraft(key, rest, storage);
 }
