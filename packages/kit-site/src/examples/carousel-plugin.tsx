@@ -60,33 +60,35 @@ export default function CarouselPlugin() {
   const handlers = useAutoplay(api)
 
   return (
-    <Carousel
-      aria-label="Autoplaying slides"
-      setApi={setApi}
-      opts={{ loop: true }}
-      className="w-full max-w-48 sm:max-w-xs"
-      {...handlers}
-    >
-      <CarouselContent>
-        {machines.map((machine) => (
-          <CarouselItem key={machine.name}>
-            <div className="p-1">
-              <Card>
-                <CardContent className="flex aspect-square flex-col items-center justify-center gap-1 p-6 text-center">
-                  <span className={cn("text-base font-semibold whitespace-nowrap sm:text-2xl", machine.host && "font-mono")}>
-                    {machine.name}
-                  </span>
-                  <span className="text-sm text-muted-foreground">
-                    {machine.detail}
-                  </span>
-                </CardContent>
-              </Card>
-            </div>
-          </CarouselItem>
-        ))}
-      </CarouselContent>
-      <CarouselPrevious />
-      <CarouselNext />
-    </Carousel>
+    <div className="w-full max-w-md px-12">
+      <Carousel
+        aria-label="Autoplaying slides"
+        setApi={setApi}
+        opts={{ loop: true }}
+        className="w-full"
+        {...handlers}
+      >
+        <CarouselContent>
+          {machines.map((machine) => (
+            <CarouselItem key={machine.name}>
+              <div className="p-1">
+                <Card>
+                  <CardContent className="flex aspect-square flex-col items-center justify-center gap-1 p-6 text-center">
+                    <span className={cn("text-base font-semibold whitespace-nowrap sm:text-2xl", machine.host && "font-mono")}>
+                      {machine.name}
+                    </span>
+                    <span className="text-sm text-muted-foreground">
+                      {machine.detail}
+                    </span>
+                  </CardContent>
+                </Card>
+              </div>
+            </CarouselItem>
+          ))}
+        </CarouselContent>
+        <CarouselPrevious />
+        <CarouselNext />
+      </Carousel>
+    </div>
   )
 }

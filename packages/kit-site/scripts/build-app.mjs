@@ -19,6 +19,7 @@
  *   node packages/kit-site/scripts/build-app.mjs
  */
 import { execFileSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -42,3 +43,5 @@ await build({
   base,
   build: { outDir: path.join(site, "dist/app"), emptyOutDir: true },
 });
+// What a file from another version gets, as beside the site's own files (public/_headers).
+fs.copyFileSync(path.join(site, "public/assets/404.html"), path.join(site, "dist/app/assets/404.html"));

@@ -58,10 +58,12 @@ function applyLook(look: Look) {
   delete root.dataset.themeBase
 }
 
+/** The language the site starts in. With nothing chosen yet, it speaks the browser's. */
+export const startLang = () => read<Lang>("lang", navigator.language.toLowerCase().startsWith("zh") ? "zh" : "en")
+
 export function PrefsProvider({ children }: { children: React.ReactNode }) {
   const [mode, setModeState] = React.useState<Mode>(() => read("mode", "system"))
-  // With nothing chosen yet, the site speaks the browser's language.
-  const [lang, setLangState] = React.useState<Lang>(() => read("lang", navigator.language.toLowerCase().startsWith("zh") ? "zh" : "en"))
+  const [lang, setLangState] = React.useState<Lang>(startLang)
   const [look, setLookState] = React.useState<Look>(() => (read<string>("look", "product") === "kit" ? "kit" : "product"))
   const worst = new URLSearchParams(location.search).get("worst") === "1"
 
@@ -93,7 +95,8 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
       },
       setLang: (l) => {
         save("lang", l)
-        setLangState(l)
+        // The page stands as it is until its text in the other language is there.
+        React.startTransition(() => setLangState(l))
       },
       setLook: (l) => {
         save("look", l)

@@ -4,6 +4,7 @@ import * as React from "react"
 import { FileCodeIcon, TerminalIcon } from "lucide-react"
 
 import {
+  ChangesPath,
   Dock,
   DockActions,
   DockClose,
@@ -51,7 +52,7 @@ export default function DockSubBarSm() {
         </DockHeader>
         <DockContent value="field" className="flex flex-col overflow-hidden">
           <DockSubBar size="sm">
-            <span className="text-muted-foreground font-mono text-xs">packages/kit/src/components/field.tsx</span>
+            <ChangesPath path="packages/kit/src/components/field.tsx" className="text-muted-foreground text-xs" />
           </DockSubBar>
           <Output>{`export function Field() {}`}</Output>
         </DockContent>

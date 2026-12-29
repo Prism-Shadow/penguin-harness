@@ -71,5 +71,5 @@
 
 - AG-UI，[Events](https://docs.ag-ui.com/concepts/events)：`SubagentStarted`、`SubagentFinished`（含 suspended 结果）和 `SubagentError`。
 - Claude Code，[Subagents](https://code.claude.com/docs/en/sub-agents)：有独立上下文的子 Agent，前台和后台运行，以及权限。
-- Visual Studio Code，[Subagents](https://code.visualstudio.com/docs/copilot/chat/subagents)：从对话里运行子 Agent 及其结果。
+- Visual Studio Code，[Subagents](https://code.visualstudio.com/docs/agents/run/subagents)：从对话里运行子 Agent 及其结果。
 - SetProduct，[AI agent UI design patterns](https://www.setproduct.com/blog/ai-agent-ui-design-patterns)：交接和后台工作。

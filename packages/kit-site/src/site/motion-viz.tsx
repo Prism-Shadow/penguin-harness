@@ -3,6 +3,7 @@ import { PlayIcon, RotateCcwIcon } from "lucide-react"
 import { frameData, MotionGlobalConfig } from "motion/react"
 import { Badge, Button, cn, Label, Segmented, SegmentedItem, Switch } from "@prismshadow/penguin-kit"
 
+import { toMs } from "./durations"
 import { usePrefs } from "./prefs"
 
 /**
@@ -68,28 +69,30 @@ const uses: Record<string, { en: string; zh: string }> = {
   "expressive.slow": { en: "A landing page’s hero arriving", zh: "落地页主视觉的入场" },
 }
 
+type Curves = { springs: Curve[]; reference: { ms: number; points: [number, number][] } }
+
 /** Every spring's curve and settle time, plus `--ease-out` over `--duration-state`, read from the
- *  computed tokens. */
-function useCurves(): { springs: Curve[]; reference: { ms: number; points: [number, number][] } | null } {
-  const [state, setState] = React.useState<ReturnType<typeof useCurves>>({ springs: [], reference: null })
-  React.useEffect(() => {
-    const cs = getComputedStyle(document.documentElement)
-    setState({
-      springs: FAMILIES.flatMap((family) =>
-        SPEEDS.map((speed) => ({
-          family,
-          speed,
-          ms: parseFloat(cs.getPropertyValue(`--duration-spring-${family}-${speed}`)) || 0,
-          points: parseLinear(cs.getPropertyValue(`--ease-spring-${family}-${speed}`)),
-        }))
-      ),
-      reference: {
-        ms: parseFloat(cs.getPropertyValue("--duration-state")) || 0,
-        points: sampleBezier(cs.getPropertyValue("--ease-out")),
-      },
-    })
-  }, [])
-  return state
+ *  computed tokens. Read before the first drawing, so the figures come at their full height. */
+function useCurves(): Curves {
+  return React.useState(readCurves)[0]
+}
+
+function readCurves(): Curves {
+  const cs = getComputedStyle(document.documentElement)
+  return {
+    springs: FAMILIES.flatMap((family) =>
+      SPEEDS.map((speed) => ({
+        family,
+        speed,
+        ms: toMs(cs.getPropertyValue(`--duration-spring-${family}-${speed}`)),
+        points: parseLinear(cs.getPropertyValue(`--ease-spring-${family}-${speed}`)),
+      }))
+    ),
+    reference: {
+      ms: toMs(cs.getPropertyValue("--duration-state")),
+      points: sampleBezier(cs.getPropertyValue("--ease-out")),
+    },
+  }
 }
 
 const copy = {
@@ -149,7 +152,9 @@ export function SpringCurves({ caption }: { caption?: React.ReactNode }) {
   React.useLayoutEffect(() => {
     const el = stage.current
     if (!el) return
-    const ro = new ResizeObserver(([e]) => setW(Math.max(300, Math.round(e.contentRect.width))))
+    const fit = () => setW(Math.max(300, Math.round(el.clientWidth)))
+    fit()
+    const ro = new ResizeObserver(fit)
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
@@ -163,7 +168,7 @@ export function SpringCurves({ caption }: { caption?: React.ReactNode }) {
   const shown = springs.filter((c) => c.family === family)
   const ticks = Array.from({ length: span / STEP + 1 }, (_, i) => i * STEP)
   return (
-    <figure className="my-6 flex flex-col gap-3" data-spring-curves={family}>
+    <figure className="@container/viz my-6 flex flex-col gap-3" data-spring-curves={family}>
       <Segmented size="sm" value={family} onValueChange={(v) => setFamily(v as Family)} aria-label={t.family} className="w-fit">
         {FAMILIES.map((f) => (
           <SegmentedItem key={f} value={f}>
@@ -195,9 +200,7 @@ export function SpringCurves({ caption }: { caption?: React.ReactNode }) {
           <text x={L - 8} y={y(1) + 4} textAnchor="end" className="fill-foreground text-[12px] font-medium">
             {t.end}
           </text>
-          {reference ? (
-            <path d={path(reference.points, reference.ms)} fill="none" className="stroke-muted-foreground" strokeWidth={1.5} strokeDasharray="3 3" />
-          ) : null}
+          <path d={path(reference.points, reference.ms)} fill="none" className="stroke-muted-foreground" strokeWidth={1.5} strokeDasharray="3 3" />
           {shown.map((c) => (
             <g key={c.speed}>
               <path d={`${path(c.points, c.ms)} L${x(span)},${y(1)}`} fill="none" className={SPEED_STROKE[c.speed]} strokeWidth={2.25} strokeLinejoin="round" strokeLinecap="round" />
@@ -213,7 +216,7 @@ export function SpringCurves({ caption }: { caption?: React.ReactNode }) {
         </svg>
         </div>
       </div>
-      <ul className="grid grid-cols-1 gap-x-4 gap-y-2 text-sm sm:grid-cols-3">
+      <ul className="grid grid-cols-1 gap-x-4 gap-y-2 text-sm @lg/viz:grid-cols-3">
         {shown.map((c) => (
           <li key={c.speed} className="flex min-w-0 gap-2">
             <span aria-hidden className={cn("mt-2 h-0.5 w-3 shrink-0 rounded-full", SPEED_BG[c.speed])} />
@@ -225,10 +228,10 @@ export function SpringCurves({ caption }: { caption?: React.ReactNode }) {
             </span>
           </li>
         ))}
-        <li className="flex min-w-0 items-center gap-2 sm:col-span-3">
+        <li className="flex min-w-0 items-center gap-2 @lg/viz:col-span-3">
           <span aria-hidden className="border-muted-foreground w-3 shrink-0 border-t-2 border-dashed" />
           <span className="text-muted-foreground text-xs">
-            <code className="text-foreground font-mono">--ease-out</code> {reference ? `${reference.ms}ms` : null}
+            <code className="text-foreground font-mono">--ease-out</code> {reference.ms}ms
           </span>
         </li>
       </ul>
@@ -405,7 +408,7 @@ export function SpringRace() {
   // The first time the race scrolls into view it runs once, so it never sits still unexplained.
   React.useEffect(() => {
     const el = ref.current
-    if (!el || !springs.length) return
+    if (!el) return
     const io = new IntersectionObserver(([e]) => {
       if (e?.isIntersecting) {
         setRun((r) => r || 1)
@@ -414,7 +417,7 @@ export function SpringRace() {
     }, { threshold: 0.6 })
     io.observe(el)
     return () => io.disconnect()
-  }, [springs.length])
+  }, [])
   const tracks: Track[] = [
     ...springs
       .filter((c) => c.family !== "expressive" || c.speed === "fast")
@@ -426,9 +429,7 @@ export function SpringRace() {
         duration: `var(--duration-spring-${c.family}-${c.speed})`,
         kind: c.family === "effects" ? ("fade" as const) : ("move" as const),
       })),
-    ...(reference
-      ? [{ name: "--ease-out", ms: reference.ms, ease: "var(--ease-out)", duration: "var(--duration-state)", kind: "move" as const, reference: true }]
-      : []),
+    { name: "--ease-out", ms: reference.ms, ease: "var(--ease-out)", duration: "var(--duration-state)", kind: "move" as const, reference: true },
   ]
   return (
     <div ref={ref} className="my-6 flex flex-col gap-4" data-spring-race={run}>

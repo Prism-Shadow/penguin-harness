@@ -3,13 +3,13 @@ title: 安装
 description: "在 React 应用中通过 Tailwind CSS v4 或预构建样式表接入组件库。"
 ---
 
-{/* en: sha256:62ab264b1c57 */}
+{/* en: sha256:016a034b503b */}
 
 组件库以包的形式直接导入，不需要运行 CLI。环境要求：React 19 和能编译 `node_modules` 里 TypeScript 的打包工具（Vite 开箱即用）。
 
 <Callout title="尚未发布到 npm">
 
-目前执行 `pnpm add @prismshadow/penguin-kit` 会返回 404，请先从 PenguinHarness 仓库安装。
+目前执行 `pnpm add @prismshadow/penguin-kit` 会返回 404，请先从 PenguinHarness 仓库安装。组件库目前在仓库的 `ui-rewrite` 分支上，`main` 分支里还没有。
 
 </Callout>
 
@@ -28,9 +28,11 @@ description: "在 React 应用中通过 Tailwind CSS v4 或预构建样式表接
 }
 ```
 
-在仓库外，用 `file:` 依赖指向本地仓库里的 `packages/kit`：
+在仓库外，先把仓库克隆到你的应用旁边，再用 `file:` 依赖指向其中的 `packages/kit`：
 
 ```bash
+{{clone}}
+cd my-app
 pnpm add @prismshadow/penguin-kit@file:../penguin-harness/packages/kit lucide-react
 ```
 
@@ -79,7 +81,7 @@ pnpm approve @prismshadow/penguin-kit
 
 ### 与 PenguinHarness 一致的外观 \{#look-like-penguinharness\}
 
-本站用 PenguinHarness 的默认主题展示 kit。在页头选「仅 kit，不加主题」，就能看到上面的导入得到的样子。要用这个主题，改用下面的导入，并在页面上写明主题：
+本站用 PenguinHarness 的默认主题展示组件库。点侧栏底部的调色板按钮，选「仅组件库，不加主题」，就能看到上面的导入得到的样子。要用这个主题，改用下面的导入，并在页面上写明主题：
 
 ```css title="src/app.css"
 @layer theme, base, components, utilities, ui-base, ui-theme, ui-accent, ui-font;
@@ -105,7 +107,7 @@ pnpm approve @prismshadow/penguin-kit
 
 ### 使用预构建样式表 \{#use-a-prebuilt-style-sheet\}
 
-如果应用不运行 Tailwind，先在仓库中执行 `pnpm --filter @prismshadow/penguin-kit build`。将上面导入 Tailwind 和组件库的两行换成下面这一行。样式表已包含基础重置、组件样式和组件使用的工具类。
+如果应用不运行 Tailwind，先在仓库中依次执行 `pnpm install` 和 `pnpm --filter @prismshadow/penguin-kit build`。将上面导入 Tailwind 和组件库的两行换成下面这一行。样式表已包含基础重置、组件样式和组件使用的工具类。
 
 ```css title="src/app.css"
 @import "@prismshadow/penguin-kit/prebuilt.css";

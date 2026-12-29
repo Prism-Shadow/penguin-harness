@@ -393,7 +393,7 @@ import { InfoPopover } from "@prismshadow/penguin-kit"
 Preview what a link points to when the pointer rests on it.
 
 - Exports: `HoverCard`, `HoverCardTrigger`, `HoverCardContent`
-- Base UI: https://base-ui.com/react/components/hover-card
+- Base UI: https://base-ui.com/react/components/preview-card
 - Full page, every example's source inline: `/docs/components/hover-card.md` on the kit site
 
 ### Usage

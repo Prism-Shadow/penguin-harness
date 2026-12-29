@@ -3,7 +3,7 @@ import { FileTextIcon } from "lucide-react"
 
 import { designPages } from "./design-pages"
 import { usePrefs } from "./prefs"
-import { hasZhDesignPage } from "./registry"
+import { hasZhPage } from "./registry"
 
 /** What the footer line calls a page's `.md`: the rules with their reasons, or the page's whole data. */
 const label: Record<string, { en: string; zh: string }> = {
@@ -23,7 +23,7 @@ export function FullRules() {
   const { lang } = usePrefs()
   const page = designPages.find((p) => p.slug === slug)
   if (!page || (!page.sections && !label[slug])) return null
-  const zh = lang === "zh" && (!!page.sections || hasZhDesignPage(slug))
+  const zh = lang === "zh" && (!!page.sections || hasZhPage("design", slug))
   const base = slug === "index" ? "design" : `design/${slug}`
   const href = `${import.meta.env.BASE_URL}${base}${zh ? ".zh" : ""}.md`
   const file = `${slug === "index" ? "design" : slug}${zh ? ".zh" : ""}.md`

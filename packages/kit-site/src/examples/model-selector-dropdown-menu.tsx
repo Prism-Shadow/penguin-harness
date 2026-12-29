@@ -62,7 +62,7 @@ export function ModelSelectorDropdownMenu() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-lg py-6">
+    <div className="@container mx-auto w-full max-w-lg py-6">
       <form ref={formRef} onSubmit={onSubmit}>
         <InputGroup>
           <InputGroupTextarea
@@ -78,7 +78,7 @@ export function ModelSelectorDropdownMenu() {
             }}
             className="p-3"
           />
-          <InputGroupAddon align="block-end">
+          <InputGroupAddon align="block-end" className="@max-xs:gap-1 @max-2xs:gap-0.5 @max-2xs:px-2">
             <InputGroupButton
               size="icon-sm"
               variant="outline"
@@ -93,7 +93,7 @@ export function ModelSelectorDropdownMenu() {
                   <InputGroupButton
                     size="sm"
                     variant="outline"
-                    className="ml-auto min-w-0 rounded-full px-3 text-sm"
+                    className="ml-auto min-w-0 rounded-full px-3 text-sm @max-xs:gap-0.5 @max-xs:px-2 @max-2xs:px-1.5"
                   />
                 }
               >
@@ -129,11 +129,11 @@ export function ModelSelectorDropdownMenu() {
                   <InputGroupButton
                     size="sm"
                     variant="outline"
-                    className="rounded-full px-3 text-sm"
+                    className="rounded-full px-3 text-sm @max-xs:gap-0.5 @max-xs:px-2 @max-2xs:px-1.5"
                   />
                 }
               >
-                <span className="text-muted-foreground max-sm:sr-only">
+                <span className="text-muted-foreground @max-md:sr-only">
                   Thinking level
                 </span>{" "}
                 {currentEffort.name}

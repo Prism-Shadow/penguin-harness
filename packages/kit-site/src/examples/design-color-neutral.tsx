@@ -8,25 +8,25 @@ export function DesignColorNeutral() {
     <ItemGroup variant="outline" className="w-full max-w-sm">
       <Item size="sm">
         <ItemContent>
-          <ItemTitle>Bump Base UI to 1.6</ItemTitle>
+          <ItemTitle lines={2}>Bump Base UI to 1.6</ItemTitle>
           <Status status="error" className="text-muted-foreground text-sm">
-            Failed · yesterday 18:40
+            Failed
           </Status>
         </ItemContent>
       </Item>
       <Item size="sm">
         <ItemContent>
-          <ItemTitle>Fix flaky e2e in session list</ItemTitle>
+          <ItemTitle lines={2}>Fix flaky e2e in session list</ItemTitle>
           <Status status="pending" className="text-muted-foreground text-sm">
-            Waiting for approval · 8 min
+            Waiting
           </Status>
         </ItemContent>
       </Item>
       <Item size="sm">
         <ItemContent>
-          <ItemTitle>Draft release notes for 0.3</ItemTitle>
+          <ItemTitle lines={2}>Draft release notes for 0.3</ItemTitle>
           <Status status="success" className="text-muted-foreground text-sm">
-            Done · 10:16
+            Done
           </Status>
         </ItemContent>
       </Item>

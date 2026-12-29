@@ -1,5 +1,7 @@
 import type { ComponentType } from "react"
 
+import { keep } from "./keep"
+
 /** Demo modules, keyed by file name without extension (`button-demo`). */
 const exampleModules = import.meta.glob<Record<string, unknown>>("../examples/*.tsx")
 /**
@@ -13,7 +15,11 @@ const exampleSources = import.meta.glob<string>("../examples/*.tsx", {
   import: "default",
 })
 
+type Lang = "en" | "zh"
+
 export interface PageModule {
+  /** The demos the page shows, by name (vite.config.ts, rehypeDemos). */
+  demos?: string[]
   /** The text names sizes in pixels (vite.config.ts, rehypeStatesPixels). */
   statesPixels?: boolean
   default: ComponentType<{ components?: Record<string, unknown> }>
@@ -31,41 +37,35 @@ export interface PageModule {
   }
 }
 
-const componentPages = import.meta.glob<PageModule>("../content/components/*.mdx")
-const componentFrontmatter = import.meta.glob<PageModule["frontmatter"]>(
-  "../content/components/*.mdx",
-  { eager: true, import: "frontmatter" }
-)
-const docPages = import.meta.glob<PageModule>("../content/docs/*.mdx")
-const docFrontmatter = import.meta.glob<PageModule["frontmatter"]>("../content/docs/*.mdx", {
-  eager: true,
-  import: "frontmatter",
-})
+/** The front matter alone (vite.config.ts, pageMeta): the lists need every page's title, and none of its text. */
+const componentFrontmatter = import.meta.glob<PageModule["frontmatter"]>("../content/components/*.mdx", { eager: true, query: "?meta", import: "default" })
+const docFrontmatter = import.meta.glob<PageModule["frontmatter"]>("../content/docs/*.mdx", { eager: true, query: "?meta", import: "default" })
+const patternFrontmatter = import.meta.glob<PageModule["frontmatter"]>("../content/patterns/*.mdx", { eager: true, query: "?meta", import: "default" })
 
-const designPageModules = import.meta.glob<PageModule>("../content/design/*.mdx")
-const patternPages = import.meta.glob<PageModule>("../content/patterns/*.mdx")
-const patternFrontmatter = import.meta.glob<PageModule["frontmatter"]>("../content/patterns/*.mdx", {
-  eager: true,
-  import: "frontmatter",
-})
+const pages = {
+  component: import.meta.glob<PageModule>("../content/components/*.mdx"),
+  doc: import.meta.glob<PageModule>("../content/docs/*.mdx"),
+  pattern: import.meta.glob<PageModule>("../content/patterns/*.mdx"),
+  design: import.meta.glob<PageModule>("../content/design/*.mdx"),
+}
+export type PageKind = keyof typeof pages
+const folders: Record<PageKind, string> = { component: "components", doc: "docs", pattern: "patterns", design: "design" }
 
 const base = (p: string) => p.replace(/^.*\//, "").replace(/\.(tsx|mdx)$/, "")
 
 export const exampleNames = new Set(Object.keys(exampleModules).map(base))
 
-export async function loadExample(name: string, lang: "en" | "zh" = "en"): Promise<ComponentType | null> {
-  const loader = (lang === "zh" ? exampleModulesZh : exampleModules)[`../examples/${name}.tsx`]
-  if (!loader) return null
-  const mod = await loader()
-  const fn = (mod.default ??
-    Object.values(mod).find((v) => typeof v === "function")) as ComponentType | undefined
-  return fn ?? null
-}
+/** A demo in the reader's language, or null for a name no file has. */
+export const loadExample = (name: string, lang: Lang = "en"): Promise<ComponentType | null> =>
+  keep(`demo:${name}:${lang}`, async () => {
+    const loader = (lang === "zh" ? exampleModulesZh : exampleModules)[`../examples/${name}.tsx`]
+    if (!loader) return null
+    const mod = await loader()
+    return ((mod.default ?? Object.values(mod).find((v) => typeof v === "function")) as ComponentType | undefined) ?? null
+  })
 
-export async function loadExampleSource(name: string): Promise<string | null> {
-  const loader = exampleSources[`../examples/${name}.tsx`]
-  return loader ? loader() : null
-}
+export const loadExampleSource = (name: string): Promise<string | null> =>
+  keep(`source:${name}`, async () => (await exampleSources[`../examples/${name}.tsx`]?.()) ?? null)
 
 export interface PageEntry {
   slug: string
@@ -108,38 +108,17 @@ export const docs = entries(docFrontmatter)
 /** Pattern pages, each in a group of src/site/pattern-groups.ts. Only written pages exist. */
 export const patterns = entries(patternFrontmatter)
 
-/** A pattern page in the reader's language: `<slug>.zh.mdx` when there is one, else the English page. */
-export function loadPatternPage(slug: string, lang: "en" | "zh" = "en") {
-  const zh = lang === "zh" ? patternPages[`../content/patterns/${slug}.zh.mdx`] : undefined
-  return (zh ?? patternPages[`../content/patterns/${slug}.mdx`])?.() ?? null
-}
+/** The drawings of the pattern and design pages. */
+export const loadArt = () => keep("art", () => import("./pattern-art"))
 
-/** A component page in the reader's language: `<slug>.zh.mdx` when there is one, else the English page. */
-export function loadComponentPage(slug: string, lang: "en" | "zh" = "en") {
-  const zh = lang === "zh" ? componentPages[`../content/components/${slug}.zh.mdx`] : undefined
-  return (zh ?? componentPages[`../content/components/${slug}.mdx`])?.() ?? null
-}
-
-/** A docs page in the reader's language: `<slug>.zh.mdx` when there is one, else the English page. */
-export function loadDocPage(slug: string, lang: "en" | "zh" = "en") {
-  const zh = lang === "zh" ? docPages[`../content/docs/${slug}.zh.mdx`] : undefined
-  return (zh ?? docPages[`../content/docs/${slug}.mdx`])?.() ?? null
-}
+/** A page in the reader's language, `<slug>.zh.mdx` when there is one, with the demos it shows; null when there is none. */
+export const loadPage = (kind: PageKind, slug: string, lang: Lang = "en"): Promise<PageModule | null> =>
+  keep(`text:${kind}:${slug}:${lang}`, async () => {
+    const file = `../content/${folders[kind]}/${slug}`
+    const page = await ((lang === "zh" ? pages[kind][`${file}.zh.mdx`] : undefined) ?? pages[kind][`${file}.mdx`])?.()
+    await Promise.all([kind === "pattern" || kind === "design" ? loadArt() : null, ...(page?.demos?.map((name) => loadExample(name, lang)) ?? [])])
+    return page ?? null
+  })
 
 /** Whether a page has a Chinese version; pages without one say so in Chinese mode. */
-export function hasZhPage(kind: "component" | "doc" | "pattern", slug: string) {
-  const dir = kind === "component" ? "components" : kind === "pattern" ? "patterns" : "docs"
-  const pages = kind === "component" ? componentPages : kind === "pattern" ? patternPages : docPages
-  return `../content/${dir}/${slug}.zh.mdx` in pages
-}
-
-/** A Design page in the reader's language (src/content/design, mostly generated from DESIGN.md). */
-export function loadDesignPage(slug: string, lang: "en" | "zh" = "en") {
-  const zh = lang === "zh" ? designPageModules[`../content/design/${slug}.zh.mdx`] : undefined
-  return (zh ?? designPageModules[`../content/design/${slug}.mdx`])?.() ?? null
-}
-
-/** Whether a Design page has a Chinese version. */
-export function hasZhDesignPage(slug: string) {
-  return `../content/design/${slug}.zh.mdx` in designPageModules
-}
+export const hasZhPage = (kind: PageKind, slug: string) => `../content/${folders[kind]}/${slug}.zh.mdx` in pages[kind]

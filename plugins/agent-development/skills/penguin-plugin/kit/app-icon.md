@@ -1,6 +1,6 @@
 # App Icon
 
-An app’s or a plugin’s full-colour icon, the same in every theme.
+An app’s or a plugin’s full-color icon, the same in every theme.
 
 Import from `@prismshadow/penguin-kit`: `AppIcon`, `AppIconOwned`, `APP_ICON_FILES`.
 

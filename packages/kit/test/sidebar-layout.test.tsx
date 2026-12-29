@@ -101,6 +101,14 @@ describe("collapsing the sidebar", () => {
     expect(sidebar().getAttribute("data-collapsible")).toBe("")
   })
 
+  it("is no Tab stop itself while folded, with nothing in it to reach", () => {
+    render("expanded")
+    const content = host!.querySelector('[data-slot="sidebar-content"]')!
+    expect(content.hasAttribute("tabindex")).toBe(false)
+    act(() => toggle())
+    expect(content.getAttribute("tabindex")).toBe("-1")
+  })
+
   it("opens from the folded search row with the caret in the field, and keeps a row's buttons beside it", () => {
     host = document.body.appendChild(document.createElement("div"))
     root = createRoot(host)

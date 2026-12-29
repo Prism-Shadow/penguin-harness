@@ -1,7 +1,7 @@
 import { Link } from "react-router"
 
 import { ThumbArt } from "../site/pattern-art"
-import { groupedPatterns, patternTitle } from "../site/patterns-nav"
+import { groupedPatterns, patternTitle } from "../site/pattern-list"
 import { usePrefs } from "../site/prefs"
 import { strings } from "../site/strings"
 

@@ -10,7 +10,7 @@
  * root and prints one line per file. `--pages components` expands to every component page;
  * `--pages all` adds the home, Design and docs pages; `--pages design` is the Design section; `--pages stress` expands to the stress index and
  * every stress page (src/stress, CJK and worst-case data for each component family); `home` is an alias of `/`. `--states` also
- * captures, for the page's first demo (or the home card wall), the keyboard focus ring on its first
+ * captures, for the page's first demo, the keyboard focus ring on its first
  * enabled focusable control (`-focus`) and its first trigger that is not already active opened
  * (`-open`; tooltips are hovered, context menus right-clicked, a tab list switches to its next tab;
  * with no trigger, a combobox input is opened with ArrowDown and a toggle is pressed).
@@ -154,7 +154,7 @@ const POPUP =
 
 /** Waits for the routed page and its demos to render: `networkidle` can hang on a dev server. */
 async function ready(page) {
-  await page.waitForSelector("[data-page], [data-cards], [data-view] > *, [data-view-block] > *", { timeout: 15000 });
+  await page.waitForSelector("[data-page], [data-view] > *, [data-view-block] > *", { timeout: 15000 });
   await page
     .waitForFunction(
       () =>
@@ -173,18 +173,18 @@ async function ready(page) {
 }
 
 /**
- * Where the states are captured: the first demo's stage, the home card wall, or the first block
+ * Where the states are captured: the first demo's stage, or the first block
  * demo's iframe. Returns a Playwright frame (the page's main frame or the iframe) plus a root selector.
  */
 async function stateScope(page) {
-  const first = page.locator(".kit-preview-stage, [data-cards]").first();
+  const first = page.locator(".kit-preview-stage").first();
   if (!(await first.count())) return null;
   const iframe = first.locator("iframe");
   if (await iframe.count()) {
     const frame = await (await iframe.elementHandle()).contentFrame();
     return frame ? { frame, root: "[data-view]", box: first } : null;
   }
-  const root = (await first.getAttribute("data-cards")) !== null ? "[data-cards]" : ".kit-preview-stage >> nth=0";
+  const root = ".kit-preview-stage >> nth=0";
   return { frame: page.mainFrame(), root, box: first };
 }
 
@@ -227,7 +227,7 @@ try {
             await page.waitForTimeout(250);
             await settle(page);
             // A reload between ready() and the shot leaves a blank page: wait for it to render again.
-            if (!(await page.locator("[data-page], [data-cards], [data-view] > *, [data-view-block] > *").count())) {
+            if (!(await page.locator("[data-page], [data-view] > *, [data-view-block] > *").count())) {
               await ready(page);
               await page.waitForTimeout(250);
               await settle(page);

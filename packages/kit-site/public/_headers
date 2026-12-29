@@ -1,0 +1,13 @@
+# Cloudflare Pages reads this file beside index.html (.github/workflows/kit-site-preview.yml deploys it
+# with the rest of dist). A file under /assets has its content's hash in its name and never changes.
+# Pages asks a browser to check everything else again each time (max-age=0, must-revalidate). A file that
+# is no longer there gets /assets/404.html, which isn't kept; without that page the answer would be
+# index.html, and kept for a year.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+/app/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+# The framed app asks here for its server's plugins, of which there are none: a name without a hash.
+/assets/modules.json
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate

@@ -121,5 +121,5 @@ Attribution and cost:
 
 - AG-UI, [Events](https://docs.ag-ui.com/concepts/events): `SubagentStarted`, `SubagentFinished` (with the suspended outcome) and `SubagentError`.
 - Claude Code, [Subagents](https://code.claude.com/docs/en/sub-agents): sub-agents with their own context, foreground and background, and permissions.
-- Visual Studio Code, [Subagents](https://code.visualstudio.com/docs/copilot/chat/subagents): sub-agents run from the chat and their results.
+- Visual Studio Code, [Subagents](https://code.visualstudio.com/docs/agents/run/subagents): sub-agents run from the chat and their results.
 - SetProduct, [AI agent UI design patterns](https://www.setproduct.com/blog/ai-agent-ui-design-patterns): handoff and background work.

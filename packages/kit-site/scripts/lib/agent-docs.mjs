@@ -27,6 +27,7 @@ import { fileURLToPath } from "node:url"
 
 import { rawSections, splitSections, stripSourceMarkers } from "./design-sections.mjs"
 import { smartQuotes, smartQuotesMarkdown } from "./smart-quotes.mjs"
+import { fillIn } from "../../src/site/repository.ts"
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 export const siteDir = path.resolve(here, "../..")
@@ -399,8 +400,9 @@ export function mdxToMarkdown(body, { origin = "", examples = "inline", kitStrin
   let step = 0
   for (const chunk of splitFences(body)) {
     if (chunk.type === "code") {
-      // {{origin}} in a fence (a prompt to paste into an agent) is the site's absolute URL.
-      out.push(fence(chunk.lang, chunk.code.replaceAll("{{origin}}", origin), keptMeta(chunk.meta)))
+      // {{origin}} in a fence (a prompt to paste into an agent) is the site's absolute URL; {{clone}}
+      // gets the repository (src/site/repository.ts).
+      out.push(fence(chunk.lang, fillIn(chunk.code, origin), keptMeta(chunk.meta)))
       continue
     }
     let text = chunk.text
