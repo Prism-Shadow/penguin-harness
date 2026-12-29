@@ -8,7 +8,7 @@ import {
   DEFAULT_ATTACHMENT_MAX_MB,
   DEFAULT_ATTACHMENT_TOTAL_MB,
 } from "../attachment-limits.js";
-import { Component, Use } from "@prismshadow/penguin-core/kernel";
+import { Component, Use } from "@prismshadow/penguin-core/plugin";
 import type { Db } from "@prismshadow/penguin-library-db";
 import type { Settings } from "../setting.js";
 

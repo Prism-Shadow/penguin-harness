@@ -3,7 +3,7 @@
  * routes go by, the credentials behind it, the flow that obtains them, and the routes.
  *
  * Subpaths:
- * - `.` - the contract, and the reading of an Agent's entries.
+ * - `.` - the contract, the reading of an Agent's entries, and the tables.
  * - `./types` - the wire shapes.
  * - `./credentials-service`, `./sign-in-service` - what implements the contract.
  * - `./repos/mcp-credentials` - the store.
@@ -24,5 +24,6 @@ export { canonicalUrl, readMcpEntries, readMcpEntry } from "./entry.js";
 export type { McpEntry } from "./entry.js";
 export { GuardedFetch } from "./guarded-fetch.js";
 export type { ConnectLookup, GuardedFetchOptions, OpenDispatcher } from "./guarded-fetch.js";
+export { MCP_SCHEMA, McpSchema } from "./schema.js";
 export { mcpServerAuth } from "./session-auth.js";
 export type * from "./types.js";

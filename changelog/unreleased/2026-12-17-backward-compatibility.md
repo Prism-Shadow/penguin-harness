@@ -2,8 +2,8 @@
 
 - **Date:** 2026-12-17
 - **Type:** refactor
-- **Scope:** `server`, `library/project`, `library/workbench`, `core`, `amsp`
-- **PR:** [#2238](https://github.com/Prism-Shadow/penguin-harness/pull/2238), [#2005](https://github.com/Prism-Shadow/penguin-harness/pull/2005), [#2241](https://github.com/Prism-Shadow/penguin-harness/pull/2241), [#2243](https://github.com/Prism-Shadow/penguin-harness/pull/2243)
+- **Scope:** `server`, `library/db`, `library/project`, `library/workbench`, `core`, `amsp`
+- **PR:** [#2238](https://github.com/Prism-Shadow/penguin-harness/pull/2238), [#2005](https://github.com/Prism-Shadow/penguin-harness/pull/2005), [#2241](https://github.com/Prism-Shadow/penguin-harness/pull/2241), [#2243](https://github.com/Prism-Shadow/penguin-harness/pull/2243), [#2506](https://github.com/Prism-Shadow/penguin-harness/pull/2506)
 
 [Chinese](2026-12-17-backward-compatibility.zh.md)
 
@@ -28,3 +28,7 @@ Live pages moved to PRFC-0029 `ScopeIds` IDs (`page-YYYY-MM-DD-<14-char Base58>`
 ## Legacy `PageSource` trace reads
 
 `isPageSource()` (`packages/amsp/src/records/page-id.ts`, `COMPAT(0.3.0)`) kept accepting PRFC-0029 and legacy `page-YYYY-MM-DD-HH-mm-ss-<8 hex>` sources so historical Traces stay readable without rewriting files; no user action needed. Not scheduled for automatic deletion at 0.3.0: L1 and Scope / Workbench maintainers (`packages/amsp`, `packages/core`, `library/scope`) hold a separate 0.3.0 policy review before optional narrowing so retained Traces are not silently misclassified.
+
+## Pre-0.3.0 SQLite upgrade and cleanup bridges
+
+`packages/server/src/hmr/compat.ts` (`COMPAT(0.3.0)`) consolidates the remaining 0.2.x SQLite upgrade bridges that do not fit declarative `DbModule.schemas` expand-only DDL, called from two sites in `packages/server/src/hmr/platform.ts`: `runPreBootDbCompat()` adds and backfills `sessions.last_active_at` once from `usage_records` (else `created_at`) before `DbModule.setup()` runs domain and plugin schemas so plugin indexes on `sessions(last_active_at)` succeed on first open of 0.2.2 databases, and `runPostBootDbCompat()` runs the two remaining obsolete-table drops (`2026-09-02-drop-goal-state`, deferred on HMR swaps, and `2026-09-16-company-mode-channels` for `org_chat_state` / `org_chat_reads`) through the forward-only `schema_migrations` ledger. No user action needed. At 0.3.0, once direct upgrades from 0.2.x databases are retired, DB and server maintainers (`packages/server`, `library/db`) delete `packages/server/src/hmr/compat.ts`, `packages/server/test/db/db-compat.test.ts`, and the two calls in `packages/server/src/hmr/platform.ts` (no public API changes in `library/db` are required).

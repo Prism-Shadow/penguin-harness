@@ -5,14 +5,17 @@ import { Agent } from "undici";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import type { MCPServerConfig } from "@prismshadow/penguin-core";
 import { handleError, HttpError } from "@prismshadow/penguin-library-http/errors";
+import { AUTH_SCHEMA } from "@prismshadow/penguin-library-auth";
 import type { SessionVia } from "@prismshadow/penguin-library-auth";
-import { openDatabase } from "../../db/src/index.js";
+import { openDatabase } from "@prismshadow/penguin-library-db";
+import { PROJECTS_SCHEMA } from "../../project/src/schema.js";
 import { McpCredentialsService } from "../src/credentials-service.js";
 import { readMcpEntries } from "../src/entry.js";
 import { GuardedFetch, type GuardedFetchOptions } from "../src/guarded-fetch.js";
 import type { McpServerRef } from "../src/mcp.js";
 import { McpCredentialsRepo } from "../src/repos/mcp-credentials.js";
 import { mcpClientDocumentRoutes, mcpOAuthCallbackRoutes, mcpOAuthRoutes } from "../src/routes.js";
+import { MCP_SCHEMA } from "../src/schema.js";
 import { McpSignInService } from "../src/sign-in-service.js";
 import type {
   McpServerSignIn,
@@ -56,7 +59,7 @@ export function answeredWith(
 }
 
 export class McpWorld {
-  readonly db = openDatabase(":memory:");
+  readonly db = openDatabase(":memory:", [AUTH_SCHEMA, PROJECTS_SCHEMA, MCP_SCHEMA]);
   readonly repo = new McpCredentialsRepo(this.db);
   now = Date.parse("2026-12-28T12:00:00.000Z");
   entries: MCPServerConfig[] = [];

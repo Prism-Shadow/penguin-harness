@@ -2,9 +2,8 @@
  * Session package code plugin (`@prismshadow/penguin-library-session`) providing `AgentOpenerModule`.
  */
 import path from "node:path";
-import { Component, Module } from "@prismshadow/penguin-core/kernel";
+import { Component, Module } from "@prismshadow/penguin-core/plugin";
 import type { Plugin } from "@prismshadow/penguin-core/plugin";
-import { Agent, readExistingAgentDirState } from "@prismshadow/penguin-core";
 import {
   AgentNotFoundError,
   AgentOpener,
@@ -32,6 +31,8 @@ export class DirectoryAgentOpener implements AgentOpener {
       throw new Error("Agent directory path must be non-empty.");
     }
     const resolvedDir = path.resolve(agentDir);
+    // Loading the opener should not initialize the Agent runtime in every Home.
+    const { Agent, readExistingAgentDirState } = await import("@prismshadow/penguin-core");
     const existing = await readExistingAgentDirState(resolvedDir);
     if (existing === null) throw new AgentNotFoundError(resolvedDir);
 

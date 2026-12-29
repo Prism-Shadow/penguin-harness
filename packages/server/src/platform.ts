@@ -1,4 +1,6 @@
+import { AgentApiSchema } from "@prismshadow/penguin-library-agent-api";
 import { DbModule } from "@prismshadow/penguin-library-db";
+import { MachineSchema } from "@prismshadow/penguin-library-machine";
 import {
   DataRootModule,
   ScopeIds,
@@ -9,6 +11,7 @@ import {
   ServerIdentity,
   ServerIdentityModule,
 } from "@prismshadow/penguin-library-scope";
+import { SettingsSchema } from "@prismshadow/penguin-library-setting";
 import {
   Bind,
   Component,
@@ -46,6 +49,7 @@ import {
   ResourceGroups,
 } from "./hmr/capabilities.js";
 import { AppInitializersHostModule } from "./runtime/app-initializers.js";
+import type { AppInitializerFn } from "@prismshadow/penguin-library-platform/app-initializers";
 import { ScryptHasher, PasswordHasher } from "@prismshadow/penguin-library-auth/password";
 import { LiveStreamRegistry, LiveStreams } from "@prismshadow/penguin-library-trace/history-stream";
 import { Messaging, MessagingTaskRunner } from "@prismshadow/penguin-library-messaging/bridge";
@@ -123,7 +127,7 @@ import { ProjectConfigServiceProvider } from "./services/project-config-service.
 import { ModelOAuthProvider } from "./services/model-oauth-service.js";
 import { McpOAuthProvider } from "./services/mcp-oauth-service.js";
 import { McpOAuthRoutes } from "./http/routes/mcp-oauth.js";
-import { McpCredentials, McpSignIn } from "@prismshadow/penguin-library-mcp";
+import { McpCredentials, McpSchema, McpSignIn } from "@prismshadow/penguin-library-mcp";
 import { PlatformAuth, PlatformAuthProvider } from "./services/platform-auth-service.js";
 import { ModelScopeAuth, ModelScopeAuthProvider } from "./services/modelscope-auth-service.js";
 import { TraceIndexServiceProvider } from "./services/trace-index.js";
@@ -226,11 +230,13 @@ import {
   ProjectEvents,
   ProjectLifecycle,
   Projects,
+  ProjectsSchema,
 } from "@prismshadow/penguin-library-project";
 import {
   ModelOAuth,
   ModelOffPeakSchedules,
   ModelProviderAuthTokens,
+  ModelSchema,
 } from "@prismshadow/penguin-library-model";
 import {
   AgentState,
@@ -239,8 +245,10 @@ import {
   SessionDrivers,
   SessionIndex,
   SessionOrigins,
+  SessionSchema,
 } from "@prismshadow/penguin-library-session";
 import { Workbenches } from "@prismshadow/penguin-library-workbench";
+import { migrateToRsiWorkbench } from "@prismshadow/penguin-library-workbench/rsi-workbench-migration";
 import { WorkbenchService } from "@prismshadow/penguin-library-workbench/service";
 import { AgentStateHistoryModule } from "@prismshadow/penguin-library-workbench/engines";
 import {
@@ -252,11 +260,17 @@ import { ThemeRoutes } from "./http/routes/themes.js";
 import {
   ErrorLog,
   Errors,
+  ObservabilitySchema,
   UsageQueries,
   UsageRecording,
   UsageStore,
 } from "@prismshadow/penguin-library-observability";
-import { TraceIndex, TraceIndexStore, Traces } from "@prismshadow/penguin-library-trace";
+import {
+  TraceIndex,
+  TraceIndexStore,
+  Traces,
+  TraceSchema,
+} from "@prismshadow/penguin-library-trace";
 import {
   AgentConfig,
   AgentLifecycle,
@@ -267,14 +281,15 @@ import { FileReveal } from "./mechanisms/workspace.js";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 import {
   Auth,
+  AuthSchema,
   AuthSessions,
   Authenticator,
   Authorizer,
   BackgroundImageStore,
   UserDraftsStore,
 } from "@prismshadow/penguin-library-auth";
-import { MessagingBindings } from "@prismshadow/penguin-library-messaging";
-import { OrgCache } from "@prismshadow/penguin-library-organization";
+import { MessagingBindings, MessagingSchema } from "@prismshadow/penguin-library-messaging";
+import { OrgCache, OrganizationSchema } from "@prismshadow/penguin-library-organization";
 import { PreviewModule, PreviewTokens } from "./http/routes/preview.js";
 import { Http, HttpModule, type HttpErrorSink } from "./http/app.js";
 import type { ProjectAccessProbe } from "@prismshadow/penguin-library-http/attribution";
@@ -303,6 +318,18 @@ import { AgentApiModule } from "./amsp/module.js";
 @Module({
   children: [
     RuntimeConfig,
+    AuthSchema,
+    SettingsSchema,
+    ProjectsSchema,
+    ModelSchema,
+    McpSchema,
+    ObservabilitySchema,
+    TraceSchema,
+    SessionSchema,
+    AgentApiSchema,
+    MessagingSchema,
+    MachineSchema,
+    OrganizationSchema,
     ScopeSchema,
     DbModule,
     DataRootModule,
@@ -694,13 +721,42 @@ export class DesktopBridgeModule {}
 export class PluginMarketModule {}
 
 /**
+ * Runs the one-time RSI workbench migration once `DbModule` initializes schema and before
+ * post-boot workbenches load.
+ */
+@Component({
+  contributes: {
+    "AppInitializersModule.init": [{ id: "workbenches.rsi-migration" }],
+  },
+})
+export class RsiWorkbenchMigrationInitializer {
+  @Use() private readonly paths!: Paths;
+  @Use() private readonly dataMigrations!: ProjectDataMigrations;
+  @Bind("workbenches.rsi-migration") migrate!: AppInitializerFn;
+
+  setup(): void {
+    this.migrate = () =>
+      migrateToRsiWorkbench({
+        ledger: this.dataMigrations,
+        root: this.paths.root,
+        log: (line) => console.log(line),
+      });
+  }
+}
+
+/**
  * Workbenches; the Agent State history behind their versions (`AgentStateHistoryModule`) sits
  * above, next to the other groups: it provides the `engines` slot a plugin contributes a faster
  * engine to (@prismshadow/penguin-library-workbench/engines), and the Agent service and the API
  * routes read it too.
  */
 @Module({
-  children: [WorkbenchPlatformTableProvider, WorkbenchService, WorkbenchRoutes],
+  children: [
+    RsiWorkbenchMigrationInitializer,
+    WorkbenchPlatformTableProvider,
+    WorkbenchService,
+    WorkbenchRoutes,
+  ],
   exports: [Workbenches],
 })
 export class WorkbenchesModule {}
