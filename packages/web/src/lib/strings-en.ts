@@ -706,11 +706,20 @@ export const en: Strings = {
     configure: "Configure",
     back: "Back",
     forward: "Forward",
+    searchPlaceholder: "Search",
+    searchLabel: "Search settings",
+    searchResults: "Search results",
+    noResults: (q: string): string => `No results for “${q}”`,
+    opensElsewhere: "Opens its own page",
     scopeServer: "Everyone on this server",
     /** This device: the `penguin` command. */
     cli: "Command-line tool",
+    /** About: the update flow's card. */
+    updates: "Software update",
     /** Account: the row beside Sign out. */
     signedInAs: (name: string): string => `Signed in as ${name}`,
+    /** Conversations: the Trace import's file row. */
+    permission: "System permission",
     sections: {
       conversations: "Conversations",
       profile: "Profile",

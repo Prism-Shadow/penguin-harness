@@ -80,6 +80,18 @@ describe("Escape in Settings", () => {
     localStorage.clear();
   });
 
+  it("clears the filled search field first, and leaves on the next press", async () => {
+    await open("/settings/account");
+    const search = field(en.settingsPage.searchLabel);
+    await focus(search);
+    await type(search, "proxy");
+    await escape();
+    expect(here()).toBe("/settings/account");
+    expect(search.value).toBe("");
+    await escape();
+    expect(here()).toBe("/chat/abc");
+  });
+
   it("leaves a setting's filled field first, its text kept, and Settings on the next press", async () => {
     await open("/settings/server");
     await waitFor(() => document.querySelector("input:enabled") !== null);
@@ -113,5 +125,15 @@ describe("Escape in Settings", () => {
     await focus(trigger);
     await escape();
     expect(here()).toBe("/chat/abc");
+  });
+
+  it("stays while an input method is composing, and where the page answered the key", async () => {
+    await open("/settings/account");
+    await focus(field(en.settingsPage.searchLabel));
+    await escape({ isComposing: true });
+    expect(here()).toBe("/settings/account");
+    await focus(named("Answers"));
+    await escape();
+    expect(here()).toBe("/settings/account");
   });
 });

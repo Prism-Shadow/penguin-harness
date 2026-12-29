@@ -1,7 +1,7 @@
 /**
- * The app's sidebar while Settings is open (lib/route-sidebar.tsx swaps it in): "Back to app",
- * then this viewer's categories in groups. Folded, every row is its icon in the same
- * place with its name as the hint. On a phone the
+ * The app's sidebar while Settings is open (lib/route-sidebar.tsx swaps it in): "Back to app", the
+ * search field, then this viewer's categories in groups. Folded, every row is its icon in the same
+ * place with its name as the hint, and the search field's icon opens the sidebar. On a phone the
  * column is the sheet's, which closes as a row is followed.
  */
 import { Link, useLocation, useNavigate } from "react-router";
@@ -13,8 +13,9 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarOpenOnly,
+  SidebarSearch,
 } from "@prismshadow/penguin-kit";
-import { ArrowLeftIcon } from "kubai-icons-react/line";
+import { ArrowLeftIcon, SearchIcon } from "kubai-icons-react/line";
 import {
   ControlIcon,
   S,
@@ -27,6 +28,7 @@ import { PageIconMark } from "./settings-kit";
 import { pageTitle } from "./page-title";
 import { useSettingsModel } from "./settings-model";
 import { leaveSettings } from "./settings-runtime";
+import { useSettingsSearchField } from "./settings-search-field";
 
 /** The category on screen, or null (`/settings` alone, or not Settings). */
 function useCurrentCategory(): string | null {
@@ -104,6 +106,7 @@ export function SettingsNavList({
 export function SettingsSidebarColumn({ onNavigate }: SidebarColumnProps) {
   const current = useCurrentCategory();
   const leave = useLeaveSettings();
+  const search = useSettingsSearchField(onNavigate);
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col">
       <SidebarHeader className="min-h-0 gap-2 md:pt-0">
@@ -126,9 +129,10 @@ export function SettingsSidebarColumn({ onNavigate }: SidebarColumnProps) {
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
+        <SidebarSearch {...search.field} icon={<ControlIcon icon={SearchIcon} />} />
       </SidebarHeader>
       <SidebarContent className="px-2 pb-3">
-        <SettingsNavList current={current} onNavigate={onNavigate} />
+        {search.results ?? <SettingsNavList current={current} onNavigate={onNavigate} />}
       </SidebarContent>
     </div>
   );
