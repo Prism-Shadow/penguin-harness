@@ -1,6 +1,7 @@
 /* The utilities the parts here use, taken from the full kit (README.md). */
 @source inline("-bottom-1");
 @source inline("-ms-2");
+@source inline("-mt-1");
 @source inline("-right-0.5");
 @source inline("-space-x-1.5");
 @source inline("-translate-x-1/2");
@@ -49,6 +50,7 @@
 @source inline("[&>*]:min-w-0");
 @source inline("[&>*]:shadow-none");
 @source inline("[&>*]:w-full");
+@source inline("[&>.pk-tooltip-arrow]:hidden");
 @source inline("[&>.sr-only]:w-auto");
 @source inline("[&>[data-has-code-block-title]]:min-w-0");
 @source inline("[&>[data-has-trace-line]]:flex");
@@ -56,6 +58,8 @@
 @source inline("[&>[data-has-trace-line]]:outline-none");
 @source inline("[&>[data-has-trace-line]]:text-left");
 @source inline("[&>[data-has-trace-line]]:w-full");
+@source inline("[&>[data-slot=attachment]]:flex-none");
+@source inline("[&>[data-slot=attachment]]:snap-start");
 @source inline("[&>[data-slot=avatar]:not([data-size=lg])_[data-slot=avatar-fallback]]:text-xs");
 @source inline("[&>[data-slot=avatar]]:ring-2");
 @source inline("[&>[data-slot=avatar]]:ring-background");
@@ -75,7 +79,9 @@
 @source inline("[&>button:last-child]:rounded-full");
 @source inline("[&>button:last-child]:size-5");
 @source inline("[&>button]:hidden");
+@source inline("[&>img]:aspect-square");
 @source inline("[&>img]:object-cover");
+@source inline("[&>img]:w-full");
 @source inline("[&>input]:flex-1");
 @source inline("[&>span:last-child]:truncate");
 @source inline("[&>span]:opacity-70");
@@ -191,6 +197,7 @@
 @source inline("bg-[light-dark(var(--sidebar),color-mix(in_oklab,var(--sidebar),var(--popover)))]");
 @source inline("bg-accent");
 @source inline("bg-background");
+@source inline("bg-background/70");
 @source inline("bg-blend-color");
 @source inline("bg-border");
 @source inline("bg-card");
@@ -297,6 +304,7 @@
 @source inline("data-[side=top]:-bottom-2.5");
 @source inline("data-[size=sm]:after:-inset-x-1");
 @source inline("data-[size=sm]:min-h-7");
+@source inline("data-[state=idle]:border-dashed");
 @source inline("data-[status=error]:[&>[data-slot=trace-icon]]:text-destructive");
 @source inline("data-[status=pending]:[&>[data-slot=trace-icon]]:opacity-60");
 @source inline("data-[status=running]:[&>.pk-trace-title]:shimmer");
@@ -335,6 +343,7 @@
 @source inline("data-wrap:whitespace-pre-wrap");
 @source inline("data-wrap:wrap-anywhere");
 @source inline("disabled:cursor-not-allowed");
+@source inline("disabled:opacity-100");
 @source inline("disabled:opacity-50");
 @source inline("disabled:pointer-events-none");
 @source inline("duration-(--duration-enter)");
@@ -351,6 +360,7 @@
 @source inline("file:border-0");
 @source inline("file:inline-flex");
 @source inline("file:text-foreground");
+@source inline("fill-current");
 @source inline("fill-foreground");
 @source inline("fixed");
 @source inline("flex");
@@ -394,6 +404,7 @@
 @source inline("grid-cols-[fit-content(40%)_minmax(0,1fr)]");
 @source inline("grid-cols-[minmax(0,1fr)]");
 @source inline("grid-cols-subgrid");
+@source inline("group-[:is([data-state=processing],[data-state=uploading])]/attachment:shimmer");
 @source inline("group-aria-expanded/accordion-trigger:rotate-180");
 @source inline("group-aria-expanded/trace-collapsible-trigger:rotate-90");
 @source inline("group-data-[align=end]/message:justify-end");
@@ -433,6 +444,8 @@
 @source inline("group-data-[size=sm]/avatar:[&>svg]:hidden");
 @source inline("group-data-[size=sm]/avatar:size-2");
 @source inline("group-data-[size=sm]/avatar:text-xs");
+@source inline("group-data-[state=error]/attachment:bg-destructive/10");
+@source inline("group-data-[state=error]/attachment:text-destructive");
 @source inline("group-data-[variant=destructive]/progress:bg-destructive");
 @source inline("group-data-[variant=success]/progress:bg-success");
 @source inline("group-data-[variant=warning]/progress:bg-warning");
@@ -445,6 +458,7 @@
 @source inline("group-hover/menu-item:opacity-100");
 @source inline("grow");
 @source inline("h-(--cell-size)");
+@source inline("h-0");
 @source inline("h-0.5");
 @source inline("h-2");
 @source inline("h-2.5");
@@ -462,6 +476,7 @@
 @source inline("has-[.recharts-surface:focus-visible]:ring-ring");
 @source inline("has-[:focus-visible]:[--menu-item-focused:1]");
 @source inline("has-[>[data-slot=select-group]]:p-0");
+@source inline("has-[>a,>button]:hover:bg-muted/50");
 @source inline("has-[>button:last-child]:pe-0.5");
 @source inline("has-[[aria-haspopup=menu][aria-expanded=true]]:bg-muted/50");
 @source inline("has-aria-expanded:bg-muted/50");
@@ -539,11 +554,13 @@
 @source inline("max-w-(--available-width)");
 @source inline("max-w-(--skeleton-width)");
 @source inline("max-w-1/2");
+@source inline("max-w-60");
 @source inline("max-w-88");
 @source inline("max-w-[calc(100vw-(--spacing(8)))]");
 @source inline("max-w-[min(var(--container-xs),90vw)]");
 @source inline("max-w-full");
 @source inline("max-w-sm");
+@source inline("max-w-xl");
 @source inline("max-w-xs");
 @source inline("mb-2");
 @source inline("md:after:inset-[calc(50%-var(--spacing-click)/2)]");
@@ -578,6 +595,8 @@
 @source inline("ml-auto");
 @source inline("motion-chevron");
 @source inline("motion-fit");
+@source inline("motion-reduce:hidden");
+@source inline("motion-reduce:inline");
 @source inline("motion-safe:animate-in");
 @source inline("motion-safe:fade-in-0");
 @source inline("ms-auto");
@@ -645,9 +664,13 @@
 @source inline("px-2");
 @source inline("px-3");
 @source inline("px-3.5");
+@source inline("px-4");
+@source inline("py-0.5");
 @source inline("py-1");
 @source inline("py-1.5");
 @source inline("py-2.5");
+@source inline("py-3");
+@source inline("py-6");
 @source inline("relative");
 @source inline("resize-none");
 @source inline("right-0");
@@ -658,8 +681,10 @@
 @source inline("ring-border");
 @source inline("ring-foreground/10");
 @source inline("rounded-(--cell-radius)");
+@source inline("rounded-3xl");
 @source inline("rounded-[22%]");
 @source inline("rounded-[calc(var(--radius-xs)/2)]");
+@source inline("rounded-[inherit]");
 @source inline("rounded-b-xl");
 @source inline("rounded-full");
 @source inline("rounded-l-(--cell-radius)");
@@ -683,6 +708,7 @@
 @source inline("scroll-m-20");
 @source inline("scroll-px-8");
 @source inline("scrollbar-gutter-stable");
+@source inline("scrollbar-none");
 @source inline("scrollbar-thin");
 @source inline("select-none");
 @source inline("self-baseline");
@@ -720,7 +746,9 @@
 @source inline("sm:mx-0");
 @source inline("sm:w-full");
 @source inline("snap-center");
+@source inline("snap-mandatory");
 @source inline("snap-start");
+@source inline("snap-x");
 @source inline("sr-only");
 @source inline("start-0");
 @source inline("sticky");
