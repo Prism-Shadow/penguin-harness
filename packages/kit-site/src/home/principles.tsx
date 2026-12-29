@@ -1,6 +1,6 @@
 import * as React from "react"
 import { Link } from "react-router"
-import { AgentAvatar, Badge, Button, StatusIcon, Switch, UsageBar, UsageBarLegend, UsageBarTrack, type RunStatus } from "@prismshadow/penguin-kit"
+import { AgentAvatar, Badge, Button, StatusIcon, Switch, UsageBar, UsageBarLegend, UsageBarTrack, toast, type RunStatus } from "@prismshadow/penguin-kit"
 
 import { type Lang, usePrefs } from "../site/prefs"
 
@@ -8,13 +8,13 @@ const copy = {
   en: {
     calm: ["Loud only when it needs you", "Running work is grey. Color comes with a question, a failure or a finished task."],
     colour: ["Color says what a thing is", "The ground stays quiet. A kind keeps its color on a tag, in a list and in a chart."],
-    both: ["Every layout holds two languages", "Chinese is never squeezed, English never cut. Both are checked at every width."],
+    both: ["Every layout holds two languages", "A label wraps where it has to, and its buttons stay whole. Each layout is checked in both, from a phone to a wide window."],
     waiting: "Waiting for you",
   },
   zh: {
     calm: ["需要你的时候才出声", "正在跑的都是灰色。有问题要问、出了错或做完了，才用颜色。"],
     colour: ["颜色说明这是什么", "底色安静。同一类东西在标签、列表和图表里是同一个颜色。"],
-    both: ["每个布局都放得下两种语言", "中文不挤，英文不截断。每个宽度两种语言都检查。"],
+    both: ["每个布局都放得下两种语言", "标签放不下就换行，按钮保持完整。每个布局从手机到宽屏，两种语言都检查。"],
     waiting: "等你审批",
   },
 } satisfies Record<Lang, unknown>
@@ -103,8 +103,8 @@ function Colour({ lang }: { lang: Lang }) {
 }
 
 const settings = {
-  zh: { name: "完成后通知我", hint: "窗口不在前面时", button: "发一条试试" },
-  en: { name: "Notify me when done", hint: "While the window is behind others", button: "Send a test" },
+  zh: { name: "完成后通知我", hint: "窗口不在前面时", button: "发一条试试", sent: "修好上传测试", body: "跑了 20 次，全部通过。" },
+  en: { name: "Notify me when done", hint: "While the window is behind others", button: "Send a test", sent: "Fixed the upload test", body: "Twenty runs, all passed." },
 }
 
 function Both() {
@@ -126,7 +126,7 @@ function Setting({ lang }: { lang: Lang }) {
         <p className="font-medium">{t.name}</p>
         <p className="text-sm text-muted-foreground">{t.hint}</p>
       </div>
-      <Button variant="outline" size="sm" disabled={!on}>
+      <Button variant="outline" size="sm" disabled={!on} onClick={() => toast.success(t.sent, { description: t.body })}>
         {t.button}
       </Button>
       <Switch aria-label={t.name} checked={on} onCheckedChange={setOn} />
