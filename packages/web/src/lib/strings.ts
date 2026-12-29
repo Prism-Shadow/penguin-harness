@@ -6494,6 +6494,8 @@ export const zh = {
     errorsUnexpected: "未预期",
     errorsExpected: "预期内",
     errorsTopCode: "最常见",
+    /** The errors panel ignores the model filter (errors carry no model): said under its title while one is set. */
+    errorsAllModels: "不按模型筛选",
     errorsColCode: "来源 · 错误码",
     errorsColKind: "类型",
     errorsColMessage: "消息",
