@@ -59,6 +59,7 @@ import { SessionsProvider } from "../state/sessions";
 import { setActiveNavigator, withPageTransitions } from "./page-transitions";
 import { AppLayout } from "./app-layout";
 import { LoginPage } from "../pages/login";
+import { SafeModeFrame } from "../rescue/safe-mode-notice";
 import { webAppDeps } from "./deps";
 /** One for all renders, so that a page whose address stands is not rendered for the shell's. */
 const renderRoute = (location: string | import("react-router").Location) => (
@@ -115,7 +116,11 @@ function RequireAuth() {
 function LoginRoute() {
   const { user } = useAuth();
   if (user) return <Navigate to="/" replace />;
-  return <LoginPage />;
+  return (
+    <SafeModeFrame>
+      <LoginPage />
+    </SafeModeFrame>
+  );
 }
 
 /**
@@ -180,7 +185,11 @@ function BarePage({ id }: { id: string }) {
   const page = useWebAppPages().find((page) => page.id === id);
   if (page === undefined) return <Navigate to="/" replace />;
   const Component = page.Component;
-  return <Component />;
+  return (
+    <SafeModeFrame>
+      <Component />
+    </SafeModeFrame>
+  );
 }
 
 /**
@@ -191,7 +200,7 @@ function BarePage({ id }: { id: string }) {
 function RouteCrash() {
   const error = useRouteError();
   return (
-    <Empty role="alert" className="h-dvh">
+    <Empty role="alert" className="h-full">
       <EmptyHeader>
         <EmptyMedia variant="icon">
           <TriangleAlertIcon />
@@ -220,7 +229,14 @@ function RouteCrash() {
  */
 function appRoutes() {
   return createRoutesFromElements(
-    <Route element={<RootFrame />} errorElement={<RouteCrash />}>
+    <Route
+      element={<RootFrame />}
+      errorElement={
+        <SafeModeFrame>
+          <RouteCrash />
+        </SafeModeFrame>
+      }
+    >
       <Route path="/login" element={<LoginRoute />} />
       {/* All signed-in routes (static/runtime bare and shell) go through one ranked auth gate so
           runtime bare pages rank fairly against static bare and shell routes and keep URL decoding.
