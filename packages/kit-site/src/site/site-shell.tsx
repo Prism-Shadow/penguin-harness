@@ -224,7 +224,7 @@ function PageTree({ section }: { section: Parameters<typeof sectionTree>[0] }) {
     const [at, box] = [row.getBoundingClientRect(), list.getBoundingClientRect()]
     // The row keeps the height of the two heads clear above it, also in a low window.
     const heads = parseFloat(getComputedStyle(row).scrollMarginTop)
-    if (at.top < box.top + heads || at.bottom > box.bottom) list.scrollTop += at.top - box.top - (box.height - at.height) / 2
+    if (at.top < box.top + heads || at.bottom > box.bottom) list.scrollTop += at.top - box.top - heads - Math.max(0, (box.height - heads - at.height) / 2)
   }, [pathname])
   return (
     <SidebarGroup ref={root} className="pt-0 pb-4 [--list-head:--spacing(9.5)]">
