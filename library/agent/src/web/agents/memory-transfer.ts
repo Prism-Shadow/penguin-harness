@@ -1,16 +1,7 @@
 /**
- * Whole-scope transfer for the Memory tab: turning a picked file into an import, and reading
- * what a refused import says is at stake. Pure — mirrors memory-chat-prompts.ts, exported for
- * unit tests.
- *
- * The export is a zip of the group's folder, so a picked zip goes up as it is (base64, as the
- * Skill and workbench archives travel) and the server, which reads it, is the one to check it
- * and to plan the import: an import that would destroy something comes back as a 409 naming
- * the memories at stake, and the tab asks about exactly those before it sends `confirm`. A JSON
- * file is a version 1 document an earlier version exported; it still imports.
- *
- * Read `S` inside the functions, never at module top level: the dictionary binding is swapped
- * on language switch.
+ * Turning a picked file into an import, and reading what a refused import says is at stake. A zip
+ * goes up as it is, for the server to check and plan; a JSON file is a version 1 document an
+ * earlier version exported.
  */
 import type {
   MemoryImportRequest,
@@ -19,10 +10,7 @@ import type {
 import { ApiError, S } from "@prismshadow/penguin-web/internal";
 /** Format marker of a version 1 document, typed against the DTO so this literal cannot drift from the server's. */
 const SCOPE_FORMAT: MemoryScopeExport["format"] = "penguin-memory-scope";
-/**
- * The JSON document an export wrote before the zip; the server still imports it. Retired with
- * the server's reader at 1.0 (the agent domain library's memory-transfer-document says what goes).
- */
+/** What exports wrote before the zip; goes with the server's reader at 1.0. */
 const SCOPE_FORMAT_VERSION: MemoryScopeExport["version"] = 1;
 
 /** A picked file that is neither a zip nor a version 1 document. Its message is already localized, so callers toast it as is. */
@@ -55,9 +43,8 @@ function isTransferFile(value: unknown): boolean {
 }
 
 /**
- * Reads a picked file as an import. A zip goes up whole; anything else must be a version 1 JSON
- * document, of which only the shape is checked here — names, sizes and counts are the server's to
- * enforce, and a second copy of those bounds would only drift.
+ * Of a JSON document only the shape is checked here; names, sizes and counts are the server's to
+ * enforce.
  */
 export function memoryUploadOf(bytes: Uint8Array): MemoryUpload {
   if (isZip(bytes)) return { dataBase64: toBase64(bytes) };
@@ -104,8 +91,7 @@ function namesIn(raw: string | undefined): string[] {
 }
 
 /**
- * The plan a refused import carries (409 `memory_import_confirm_required`), for the confirmation
- * to name; null for any other error, which the caller reports as it is.
+ * The plan of a refused import (409 `memory_import_confirm_required`); null for any other error.
  */
 export function importConfirmPlan(err: unknown): MemoryImportPlan | null {
   if (!(err instanceof ApiError) || err.code !== "memory_import_confirm_required") return null;
