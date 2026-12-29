@@ -26,6 +26,7 @@ import {
   openAgentPlugins,
   pluginRow,
   pluginRowButton,
+  searchPlugins,
 } from "./helpers/agent-plugins";
 import { button, click, dialogs, hasButton, run, unmountAll, waitFor } from "./helpers/dom";
 import { hearToasts } from "./helpers/toasts";
@@ -97,7 +98,7 @@ describe("an Agent plugin's server module", () => {
 
     await click(pluginRowButton("Charts"));
     await waitFor(() => dialogs().length === 1);
-    const line = [...dialogs()[0]!.querySelectorAll("li")].find((li) =>
+    const line = [...dialogs()[0]!.querySelectorAll('[role="listitem"]')].find((li) =>
       li.textContent?.startsWith(words.title),
     );
     expect(line?.textContent).toContain(words.state.running);
@@ -110,6 +111,7 @@ describe("an Agent plugin's server module", () => {
       library: [HYBRID, NOTES_HYBRID],
       modules: [status({ state: "running", listed: true }), status({ plugin: "notes-kit" })],
     });
+    await searchPlugins("notes");
     await click(button(`${en.skills.install} Notes kit`));
     await waitFor(() => heard.length === 1);
     const installed = `${en.plugins.installedToast("Notes kit", "Helper")}${en.agent.takesEffectSuffix}`;

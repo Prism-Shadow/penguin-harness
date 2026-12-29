@@ -74,6 +74,7 @@
  * `ToolbarTrigger`s, `SendButton` and portaled slash menus — and the model picker bound to
  * the catalog (model-select.tsx) and the context gauge (context-gauge.tsx).
  */
+import { FishingHookIcon } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -2816,7 +2817,7 @@ export function ChatInput({
                       glyph={
                         <SkillIcon
                           icon={mode.icon}
-                          fallback={ICONS.fishHook}
+                          fallback={FishingHookIcon}
                           size={13}
                           className="text-fg-muted"
                         />
@@ -2972,7 +2973,7 @@ export function ChatInput({
                     icon: (
                       <SkillIcon
                         icon={mode.icon}
-                        fallback={ICONS.fishHook}
+                        fallback={FishingHookIcon}
                         size={ICON_SIZE.inlineGlyph}
                         className="text-fg-subtle"
                       />
@@ -2990,7 +2991,7 @@ export function ChatInput({
                       icon: (
                         <SkillIcon
                           icon={mode.icon}
-                          fallback={ICONS.fishHook}
+                          fallback={FishingHookIcon}
                           size={ICON_SIZE.inlineGlyph}
                           className="text-fg-subtle"
                         />

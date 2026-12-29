@@ -1,21 +1,12 @@
 /**
- * The prompt behind the Import hook dialog's chat import (pure logic, unit tested): the lead sentence
- * derived from the pasted source, and the fixed instruction tail joined after it. The tail
- * carries what the agent cannot guess — the review step, the hook package format, the script
- * contract and where to install — and names the destination by Project and Agent id. Reads S
- * at call time (live binding), so both follow language switches like every other string
- * consumer.
+ * The prompt of the hook import by chat: what to import, then what the Agent can't guess: the
+ * review, the package's format, the scripts' contract and where to install it.
  */
 import { S } from "@prismshadow/penguin-web/internal";
 import { composeAiPrompt } from "@prismshadow/penguin-web/internal-hub";
 import { classifyImportSource } from "./skill-import-source";
 
-/**
- * Lead sentence for one source. A URL, repository or local path is something to fetch, so it
- * is wrapped in an import instruction; anything else is already free text the user wrote (a
- * description of the hook, or a hooks config block pasted from another tool) and is passed
- * through verbatim.
- */
+/** A link, repository or path is something to fetch; anything else is taken as written. */
 export function hookImportLead(input: string): string {
   const source = input.trim();
   const kind = classifyImportSource(source);
