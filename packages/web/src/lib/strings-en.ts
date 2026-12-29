@@ -5360,7 +5360,7 @@ export const en: Strings = {
       machinePill: (machine: string) => `${machine}, choose machine`,
       examplesTitle: "Examples and shortcuts",
       appsSearchPlaceholder: "Search apps…",
-      appsEmptyHint: "No apps yet. Click Build New App to make one.",
+      appsEmptyHint: "No apps yet. Click Build new app to make one.",
       appsNoMatch: "No matching apps",
     },
     shortcuts: {
@@ -5377,13 +5377,16 @@ export const en: Strings = {
         "Clicking this shortcut puts the text into the composer verbatim and sends nothing; Skills stay a separate pick in the composer.",
       titleTooLong: (max: number) => `The name may be at most ${max} characters`,
       promptTooLong: (max: number) => `The prompt may be at most ${max} characters`,
+      /** Under an empty field, after Save. */
+      titleRequired: "Enter a name; it is what the shortcut's button says.",
+      promptRequired: "Enter the prompt that clicking the shortcut puts in the composer.",
       deleteTitle: "Delete shortcut",
       deleteConfirm: (title: string) =>
         `Delete "${title}"? The shortcut disappears from every device you use.`,
     },
     exampleTasks: {
       buildApp: {
-        label: "Build New App",
+        label: "Build new app",
         desc: "Build a workbench app on the current agent and publish it to the App Center",
         prompt: `Build a new app for me as a plugin package with a workbench, install it on the current Agent and put it in the App Center. Use a modern design with commercial-product quality, and verify that the app loads and runs cleanly when done:
 <Enter your idea>
@@ -5391,7 +5394,7 @@ export const en: Strings = {
 Example: Build a PenguinHarness support app, similar to a ticket system, that answers PenguinHarness usage questions and cites the source for each answer.`,
       },
       optimizeApp: {
-        label: "Optimize App",
+        label: "Optimize app",
         desc: "Pick an existing workbench app to improve its design, usability or features",
         promptFor: (appTitle: string, agentId: string, workbenchId: string): string =>
           `Optimize the current app "${appTitle}" (workbench \`${workbenchId}\` on Agent \`${agentId}\`). If there is no benchmark, read the existing workbench code and start the optimization directly, then reload and verify the result. What to optimize:
@@ -5400,7 +5403,7 @@ Example: Build a PenguinHarness support app, similar to a ticket system, that an
 Example: Optimize the current app's interface so complete beginners with no technical background can learn to use it right away, adding a tutorial when helpful.`,
       },
       publishApp: {
-        label: "Publish App",
+        label: "Publish app",
         desc: "Pick an existing workbench app and have the agent submit it to the public apps repository and plugin index so others can install it",
         promptFor: (appTitle: string, agentId: string, workbenchId: string): string =>
           `Package the app "${appTitle}" (workbench \`${workbenchId}\` on agent \`${agentId}\`) as a plugin and publish it. Following each repository's own contribution guide, open two pull requests: one to the apps repository https://github.com/Prism-Shadow/penguin-harness-apps that adds the app, and one to the plugin index https://github.com/Prism-Shadow/penguin-harness-plugins that registers it. An index entry must point at a package that is already published and can be downloaded; if the apps repository has not released it yet, open the index pull request as a draft and say what it is waiting for. Keep personal data and secrets out of what you publish, and ask me first about anything that may be private and about decisions that are mine to make, such as the license. When you are done, send me the links to both pull requests.`,

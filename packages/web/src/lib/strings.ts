@@ -5615,6 +5615,9 @@ export const zh = {
         "点击这条快捷指令时，这段文字会原样填入输入框，不会自动发送；需要的 Skill 仍在输入框里自行勾选。",
       titleTooLong: (max: number) => `名称最多 ${max} 个字符`,
       promptTooLong: (max: number) => `提示词最多 ${max} 个字符`,
+      /** Under an empty field, after Save. */
+      titleRequired: "请填写名称，它会显示在快捷指令的按钮上。",
+      promptRequired: "请填写点击后要填入输入框的提示词。",
       deleteTitle: "删除快捷指令",
       deleteConfirm: (title: string) => `确定删除「${title}」？该快捷指令会从你的所有设备上消失。`,
     },

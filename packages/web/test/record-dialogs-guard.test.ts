@@ -18,9 +18,18 @@
  *   and the list as it was; a landed one closes it and lists the shortcut. A new shortcut
  *   opened from the composer's text can be saved as it stands, and closes untouched without a
  *   question.
+ * - Back on New chat, a shortcut saved before its list is read again stays, and so does it when the
+ *   next one is saved.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { act, createElement as h, Fragment, type ReactElement } from "react";
+import {
+  Activity,
+  act,
+  createElement as h,
+  Fragment,
+  type ComponentProps,
+  type ReactElement,
+} from "react";
 
 // The browser reaches the app's own helpers through the plugin face; this hands them over.
 import "../src/web-app/plugin-host";
@@ -36,9 +45,10 @@ import type {
 } from "@prismshadow/penguin-server/api";
 import { AddMachineDialog } from "@prismshadow/penguin-library-machine/web/add-machine-dialog";
 import { SshHostDialog } from "@prismshadow/penguin-library-machine/web/ssh-host-dialog";
+import { PromptActionRow } from "@prismshadow/penguin-library-session/web/chat/prompt-action-row";
 import { SavedPrompts } from "@prismshadow/penguin-library-session/web/chat/saved-prompts";
 import { HomepageDialog } from "../../../plugins/browser-automation/src/web/homepage-dialog";
-import { apiError, json, stubFetch } from "./helpers/fetch";
+import { apiError, holdNextRead, json, stubFetch } from "./helpers/fetch";
 import {
   button,
   click,
@@ -47,6 +57,7 @@ import {
   hasButton,
   mount,
   pressEscape,
+  run,
   settle,
   type,
   unmountAll,
@@ -233,6 +244,9 @@ describe("record dialogs", () => {
 
   describe("the shortcut editor", () => {
     const s = en.chat.shortcuts;
+    /** As New chat draws them. */
+    const drawn: ComponentProps<typeof SavedPrompts>["renderActions"] = (prompts, manage) =>
+      h(PromptActionRow, { prompts, ...(manage && { manage }) });
 
     /** The user's prefs: GET answers the stored list, PUT stores it unless told to refuse. */
     function prefsServer() {
@@ -253,6 +267,7 @@ describe("record dialogs", () => {
         refuseNext: () => {
           refuse = true;
         },
+        titles: () => stored.map((shortcut) => (shortcut as { title: string }).title),
       };
     }
 
@@ -261,6 +276,7 @@ describe("record dialogs", () => {
       await mount(
         withPrompt(
           h(SavedPrompts, {
+            renderActions: drawn,
             locale: "en",
             readComposerText: () => "Summarize the diff",
             onFill: () => {},
@@ -281,7 +297,14 @@ describe("record dialogs", () => {
           ? apiError(500, "internal")
           : json({ prefs: { draftShortcuts: [stored] } });
       });
-      await mount(h(SavedPrompts, { locale: "en", readComposerText: () => "", onFill: () => {} }));
+      await mount(
+        h(SavedPrompts, {
+          renderActions: drawn,
+          locale: "en",
+          readComposerText: () => "",
+          onFill: () => {},
+        }),
+      );
       await waitFor(() => hasButton(s.retry));
       expect(hasButton(s.new)).toBe(false);
       expect(hasButton(s.manage)).toBe(false);
@@ -304,6 +327,40 @@ describe("record dialogs", () => {
       await click(button(en.common.save));
       await waitFor(() => dialogs().length === 0);
       expect(hasButton("Diff summary")).toBe(true);
+    });
+
+    it("keeps a shortcut saved before the list read on coming back answers", async () => {
+      const server = prefsServer();
+      const at = (mode: "visible" | "hidden") =>
+        h(Activity, {
+          mode,
+          children: h(SavedPrompts, {
+            renderActions: drawn,
+            locale: "en",
+            readComposerText: () => "x",
+            onFill: () => {},
+          }),
+        });
+      const { rerender } = await mount(at("visible"));
+      await waitFor(() => hasButton(s.new));
+      await rerender(at("hidden"));
+      const read = holdNextRead("/api/me/prefs");
+      await rerender(at("visible"));
+      await waitFor(read.asked);
+      const add = async (title: string) => {
+        // With a shortcut in the list, a new one is made from the list's dialog.
+        if (hasButton(s.manage)) await click(button(s.manage));
+        await click(button(s.new));
+        await type(field(s.titleLabel), title);
+        await click(button(en.common.save));
+        await waitFor(() => dialogs().length === 0);
+      };
+      await add("First");
+      await run(read.release);
+      await settle();
+      expect(hasButton("First")).toBe(true);
+      await add("Second");
+      expect(server.titles()).toEqual(["First", "Second"]);
     });
 
     it("saves a new shortcut as the composer filled it, and closes it untouched without a question", async () => {
