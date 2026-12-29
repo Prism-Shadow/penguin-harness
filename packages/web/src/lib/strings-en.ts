@@ -4108,7 +4108,7 @@ export const en: Strings = {
       backToServer: "Back to server",
       toAgents: "Continue to Agents",
       ready: "Ready on this server",
-      thisServer: "This server",
+      thisServer: "This machine",
       installDetails: "How this affects the server",
       chooseAgent: "Choose an agent",
       chooseAgentHelp: "Choose who will use this plugin. You can add it to more than one agent.",
@@ -4157,13 +4157,15 @@ export const en: Strings = {
         "Try configuring plugin download sources or mirrors (such as npmmirror or gh-proxy.com) manually, ask an Agent to help configure it, or import from a file.",
       configureWithAi: "Configure with AI",
       configureWithAiNoAgent:
-        "No agent is available in this project to help configure downloads. Open Plugin sources to configure it manually.",
+        "No Agent is available in this project to help configure downloads. Open Plugin sources to configure it manually.",
       configureWithAiPrompt: (failed: ReadonlyArray<{ specifier: string; error: string }>) =>
         [
           "The following plugin download(s) failed. Please help diagnose connectivity and configure appropriate plugin download sources / mirrors (for example setting npm registry to npmmirror, or enabling gh-proxy.com / npm-registry / github-raw in Plugin mirrors), then let me know when to retry:",
           ...failed.map((f) => `- ${f.specifier}: ${f.error}`),
         ].join("\n"),
       batch: {
+        /** The fold over what the download changes on the machine. */
+        impactTitle: "What this affects",
         headerReview: (count: number) => `Download ${count} ${count === 1 ? "plugin" : "plugins"}`,
         headerRunning: (current: number, total: number) =>
           `Downloading ${current}/${total} ${total === 1 ? "plugin" : "plugins"}…`,
@@ -4248,7 +4250,8 @@ export const en: Strings = {
       /** A server older than the rule that an uninstall keeps workbench data: its uninstall deletes it. */
       uninstallCopies:
         "Their copies are deleted, local edits included, and so are the workbenches' data and history.",
-      uninstallCopiesKeep: "This deletes their plugin copies, local edits and workbench history.",
+      uninstallCopiesKeep:
+        "Their copies are deleted, local edits included, and so is the workbenches' history.",
       /** What the server uninstall keeps: the workbenches' data, in each Agent's folder. */
       uninstallKeptData: (agents: number, size: string) =>
         `The workbenches' data stays in each Agent's folder, under app/data/: ${size}, on ${agents} ${agents === 1 ? "Agent" : "Agents"}. Installing the plugin again finds it.`,
@@ -4521,6 +4524,10 @@ export const en: Strings = {
     importNpmWhy:
       "An npm package name, which may carry a version, range or tag; the server installs it from the npm registry.",
     importNpmLabel: "npm package name",
+    /** Under an empty npm or link field, after Install. */
+    importNpmRequired: "Enter an npm package name, such as @acme/notes.",
+    importLinkRequired:
+      "Enter a repository or tarball link, such as https://github.com/acme/notes.",
     importNpmPlaceholder: "@scope/name or name@1.2.0",
     importNpmInvalid: "Enter an npm package name. Use Link for URLs or Agent for other sources.",
     /** The link tab: an https link npm fetches, from wherever the server's network reaches. */
@@ -4532,14 +4539,17 @@ export const en: Strings = {
       "Enter a repository or tarball link. Use npm for package names or Agent for other sources.",
     /** A folder or a file inside a repository on the link tab, and the action that hands it to the agent tab. */
     importLinkSubpath: "Use Agent for a folder or file inside a repository.",
-    importLinkAskAgent: "Ask an agent",
+    importLinkAskAgent: "Ask an Agent",
     importCost:
-      "Plugins with server modules reload server plugins; running agents are not affected.",
+      "Plugins with server modules reload server plugins; running Agents are not affected.",
     /** On the npm, link and zip tabs: what installing runs, said plainly. */
     importScriptsRun: "Install scripts run on the server. Use a trusted source.",
     importAgentWhy:
-      "The agent reviews the source, converts it if needed, and installs it with penguin plugin install. Codex and Claude Code plugins are supported.",
+      "The Agent reviews the source, converts it if needed, and installs it with penguin plugin install. Codex and Claude Code plugins are supported.",
     importSourceLabel: "Plugin source",
+    /** Under an empty source, after Open chat. */
+    importSourceRequired:
+      "Enter where the plugin comes from: a link, a local path or a description.",
     importSourcePlaceholder: "Link, local path, or description",
     importSourceToken: "<plugin source>",
     /** The prompt's first sentence, by what kind of source was pasted (plugin-import-prompt.ts). */
@@ -4551,10 +4561,14 @@ export const en: Strings = {
         `Find the PenguinHarness plugin described here and install it on this server: ${source}`,
     },
     importPromptTail: (projectId: string) =>
-      `A PenguinHarness plugin is an npm package: its package.json (npm's fields: name, version, description), its \`src/index.ts\`, whose decorator declares what the plugin carries — its card, its \`skills/<name>/SKILL.md\`, its MCP servers — and the \`ifaces.json\` its build writes from that, which is what the server reads. Whatever the source, before installing anything, read its package.json, its src/index.ts and every script it ships, and say what it does and what it would run; if anything looks unsafe, stop and tell me. If the source already is such a package — on npm, at an https link to a git repository or a tarball, or in a local folder (built first: \`npm install && npm run build\`) — install it with \`penguin plugin install <npm name, https link or folder> --project-id ${projectId}\`. If it is anything else — a folder or a file inside a GitHub repository, a Codex (\`.codex-plugin\`) or Claude Code (\`.claude-plugin\`) plugin, a skills repository — read the \`plugin-porting\` skill and follow it: fetch the source at a pinned commit, build the package in a scratch folder, review it, then install that folder the same way. The plugin's MCP servers (a \`.mcp.json\` or an \`mcpServers\` map) are part of it: carry them as the module's \`mcpServers\` entries, never with a secret value in the package. Report the installed name and version, the skills and MCP servers it carries, the vault keys I must set for those servers, and what you left out.`,
+      `A PenguinHarness plugin is an npm package: its package.json (npm's fields: name, version, description), its \`src/index.ts\`, whose decorator declares what the plugin carries — its card, its \`skills/<name>/SKILL.md\`, its MCP servers — and the \`ifaces.json\` its build writes from that, which is what the server reads. Whatever the source, before installing anything, read its package.json, its src/index.ts and every script it ships, and say what it does and what it would run; if anything looks unsafe, stop and tell me. If the source already is such a package — on npm, at an https link to a git repository or a tarball, or in a local folder (built first: \`npm install && npm run build\`) — install it with \`penguin plugin install <npm name, https link or folder> --project-id ${projectId}\`. If it is anything else — a folder or a file inside a GitHub repository, a Codex (\`.codex-plugin\`) or Claude Code (\`.claude-plugin\`) plugin, a skills repository — read the \`plugin-porting\` skill and follow it: fetch the source at a pinned commit, build the package in a scratch folder, review it, then install that folder the same way. The plugin's MCP servers (a \`.mcp.json\` or an \`mcpServers\` map) are part of it: carry them as the module's \`mcpServers\` entries, never with a secret value in the package. Report the installed name and version, the skills and MCP servers it carries, the keys I must set under the Agent's Keys for those servers, and what you left out.`,
     importUploadDesc:
       "A zip, or a .tgz as npm packs it: package.json at its root or in one top-level folder; exclude node_modules.",
     importUploadAction: "Choose a zip or .tgz file",
+    /** A dropped file that is neither a zip nor a .tgz. */
+    importZipOnly: "Only a .zip or .tgz file can be imported.",
+    /** The drop target's line under its action. */
+    importUploadDrop: "or drop it here",
     importExamples: [
       {
         key: "browser-automation",
@@ -4564,7 +4578,7 @@ export const en: Strings = {
       {
         key: "data-analysis",
         label: "Data analysis",
-        description: "Analyze data and create charts",
+        description: "Analyze data, create charts",
       },
       {
         key: "humanizer",
@@ -4634,7 +4648,7 @@ export const en: Strings = {
     updatePartMcp: "MCP server",
     updatePartReplaced: "replaced",
     importMcpNote:
-      "A plugin may carry MCP servers: a stdio server is a command that runs on this server when an agent session starts, and a remote one is an address this server connects to.",
+      "A plugin may carry MCP servers: a stdio server is a command that runs on this server when an Agent session starts, and a remote one is an address this server connects to.",
   },
 
   /** The Agent settings "Plugins" tab (the agents feature's plugins-tab.tsx): the agent's plugins and the parts each brought, the agent's own parts last. */
@@ -4726,7 +4740,7 @@ export const en: Strings = {
     keptDataTitle: "These stay on the agent:",
     keptDataLine: (workbench: string, size: string) => `Data for ${workbench} (${size})`,
     keptDataNote:
-      "Removing the plugin deletes workbench history. Reinstall it to access the saved data.",
+      "Installing the plugin again finds this data. The workbenches' version history is deleted.",
     deleteDataOption: (size: string) => `Also delete its data (${size})`,
     dataMeasuring: "Measuring its workbench data…",
     /** A data folder's contents; `complete` false when the count stopped early (at least that much). */
