@@ -1,6 +1,13 @@
 /* The rules of the parts that are here, taken from the full kit (README.md). */
 .style-penguin {
   /* MARK: Scroll edges */
+  /* The scroll-fade and scroll-hint utilities, applied once for every recipe that uses them,
+     first in the file so that a recipe's own rules win. Every selector of a list weighs one
+     class (put a condition in :where): nested rules weigh as much as its heaviest. A wrapped
+     code block takes both lists; the later one counts. */
+  .pk-table-container {
+    @apply scroll-fade-x;
+  }
 
   :is(.pk-sidebar-content) {
     @apply scroll-fade-y;
@@ -18,6 +25,8 @@
   }
 
   .pk-alert-dialog-content,
+  .pk-context-menu-content,
+  .pk-context-menu-sub-content,
   .pk-dialog-content,
   .pk-dropdown-menu-content,
   .pk-dropdown-menu-sub-content,
@@ -26,6 +35,8 @@
   }
 
   .pk-alert-dialog-content::after,
+  .pk-context-menu-content::after,
+  .pk-context-menu-sub-content::after,
   .pk-dialog-content::after,
   .pk-dropdown-menu-content::after,
   .pk-dropdown-menu-sub-content::after,
@@ -44,6 +55,7 @@
 
   .pk-hinted:focus-visible,
   .pk-card[data-interactive]:has(:focus-visible),
+  .pk-entity-card:has(.pk-entity-card-link):has(:focus-visible),
   .pk-item[data-interactive]:has(:focus-visible) {
     @apply ring-2 ring-ring;
   }
@@ -55,12 +67,15 @@
 
   .pk-dialog-body:focus-visible,
   .pk-item-group-variant-outline:focus-visible,
-  .pk-sheet-body:focus-visible {
+  .pk-sheet-body:focus-visible,
+  .pk-table-container:focus-visible {
     @apply outline-2 outline-solid -outline-offset-2 outline-ring;
   }
 
   /* How what opens comes and goes, and how a marker slides to the chosen one: base.css and tokens.css say it,
      each kind once. */
+  .pk-context-menu-content,
+  .pk-context-menu-sub-content,
   .pk-dropdown-menu-content,
   .pk-dropdown-menu-sub-content,
   .pk-popover-content,
@@ -522,7 +537,7 @@
     @apply relative border-x-0 px-0 after:absolute after:inset-y-0 after:inset-x-[min(0px,calc((100%-var(--spacing-click))/2))];
   }
   /* The card surface, shared with EntityCard (MARK: Entity Card). */
-  .pk-card {
+  .pk-card, .pk-entity-card {
     @apply ring-1 ring-foreground/10 bg-card text-card-foreground;
   }
 
@@ -537,8 +552,7 @@
 
   /* A card that is one target answers with its ground: the hover wash, the pressed wash, faded
      on effects.fast (MOTION below). It keeps the ring alone and never lifts. */
-  .pk-card[data-interactive],
-  .pk-item[data-interactive] {
+  .pk-card[data-interactive], .pk-entity-card:has(.pk-entity-card-link), .pk-item[data-interactive] {
     @apply relative shadow-none;
   }
 
@@ -615,6 +629,7 @@
     @apply flex flex-1 gap-2;
   }
 
+  .pk-context-menu-separator,
   .pk-dropdown-menu-separator,
   .pk-select-separator {
     @apply bg-border -mx-1 my-1 h-px;
@@ -664,28 +679,70 @@
   }
 
   /* The surface every menu shares: context, dropdown and menubar menus and their submenus. */
+  .pk-context-menu-content,
+  .pk-context-menu-sub-content,
   .pk-dropdown-menu-content,
   .pk-dropdown-menu-sub-content {
     @apply ring-1 ring-foreground/10 shadow-16 bg-popover text-popover-foreground rounded-lg p-1 [--scroll-hint-pad:--spacing(1)];
   }
 
+  /* A right-click reaches Base UI as a click with no pointer detail, so it marks the menu
+     data-instant="click" as if it came from the keyboard. The menu still grows from the pointer:
+     only Escape (data-instant="dismiss") closes it at once. */
+  .pk-context-menu-content {
+    @apply min-w-44;
+    &[data-instant="click"] {
+      transition-property: opacity, scale;
+      @media (prefers-reduced-motion: reduce) {
+        transition-property: opacity !important;
+      }
+    }
+  }
+
+  .pk-context-menu-item {
+    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/15 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:text-destructive-ink data-[variant=destructive]:[&>svg]:text-current focus:[&>svg]:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  .pk-context-menu-checkbox-item,
+  .pk-context-menu-radio-item,
   .pk-dropdown-menu-checkbox-item,
   .pk-dropdown-menu-radio-item {
     @apply wrap-anywhere gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm data-inset:pl-7;
   }
 
+  .pk-context-menu-checkbox-item:focus,
+  .pk-context-menu-radio-item:focus,
   .pk-dropdown-menu-checkbox-item:focus,
   .pk-dropdown-menu-radio-item:focus {
     @apply bg-accent text-accent-foreground;
   }
 
+  .pk-context-menu-checkbox-item svg:not([class*="size-"]),
+  .pk-context-menu-radio-item svg:not([class*="size-"]),
   .pk-dropdown-menu-checkbox-item svg:not([class*="size-"]),
   .pk-dropdown-menu-radio-item svg:not([class*="size-"]) {
     @apply size-4;
   }
 
+  .pk-context-menu-item-indicator {
+    @apply absolute right-2;
+  }
+
+  .pk-context-menu-label,
   .pk-dropdown-menu-label {
     @apply text-muted-foreground px-1.5 py-1 text-xs font-medium data-inset:pl-7;
+  }
+
+  .pk-context-menu-shortcut {
+    @apply shrink-0 text-muted-foreground group-focus/context-menu-item:text-accent-foreground ml-auto ps-6 text-xs tracking-widest;
+  }
+
+  .pk-context-menu-sub-trigger {
+    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-open:bg-accent data-open:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  .pk-context-menu-sub-content {
+    @apply min-w-32;
   }
 
   /* MARK: Dialog */
@@ -937,10 +994,14 @@
 
   /* A finger needs more room than a pointer, and there are no keys to press. */
   @media (pointer: coarse) {
+    .pk-context-menu-item,
+    .pk-context-menu-checkbox-item,
+    .pk-context-menu-radio-item,
+    .pk-context-menu-sub-trigger,
     .pk-dropdown-menu-item,
-  .pk-dropdown-menu-checkbox-item,
-  .pk-dropdown-menu-radio-item,
-  .pk-dropdown-menu-sub-trigger {
+    .pk-dropdown-menu-checkbox-item,
+    .pk-dropdown-menu-radio-item,
+    .pk-dropdown-menu-sub-trigger {
       @apply py-2.5;
     }
     [data-slot="menu-hotkey"] {
@@ -1462,6 +1523,27 @@
     }
   }
 
+  /* A Table is a group's one child: its columns stand on the lines the rows of a group keep, and its
+     rows are of one height, whatever stands in them. */
+  .pk-inset-group-content .pk-table-head,
+  .pk-inset-group-content .pk-table-cell {
+    padding-block: var(--spacing);
+  }
+
+  .pk-inset-group-content .pk-table-cell {
+    height: calc(var(--spacing) * 10);
+  }
+
+  .pk-inset-group-content .pk-table-head:first-child,
+  .pk-inset-group-content .pk-table-cell:first-child {
+    padding-inline-start: calc(var(--spacing) * 4);
+  }
+
+  .pk-inset-group-content .pk-table-head:last-child,
+  .pk-inset-group-content .pk-table-cell:last-child {
+    padding-inline-end: calc(var(--spacing) * 4);
+  }
+
   /* MARK: Label */
   .pk-label {
     @apply gap-2 text-sm [&:not(.pk-field-label)]:leading-none font-medium group-data-[disabled=true]:opacity-50 peer-disabled:opacity-50;
@@ -1496,6 +1578,8 @@
   .pk-popover-content,
   .pk-dropdown-menu-content,
   .pk-dropdown-menu-sub-content,
+  .pk-context-menu-content,
+  .pk-context-menu-sub-content,
   .pk-select-content,
   .pk-tooltip-content {
     @apply border border-transparent;
@@ -1507,6 +1591,7 @@
   .pk-popover-content > *,
   .pk-info-popover-content > *,
   .pk-dropdown-menu-content > *,
+  .pk-context-menu-content > *,
   .pk-select-content > * {
     --available-width: initial;
     --available-height: initial;
@@ -1520,12 +1605,14 @@
      all read `--popover`. */
   .pk-popover-content:is(.dark *),
   .pk-dropdown-menu-content:is(.dark *),
+  .pk-context-menu-content:is(.dark *),
   .pk-select-content:is(.dark *),
   .pk-info-popover-content:is(.dark *) {
     --popover: var(--flyout);
   }
 
-  .pk-dropdown-menu-sub-content:is(.dark *) {
+  .pk-dropdown-menu-sub-content:is(.dark *),
+  .pk-context-menu-sub-content:is(.dark *) {
     --popover: color-mix(in oklab, var(--flyout), var(--foreground) 5%);
   }
 
@@ -2081,6 +2168,125 @@
 
   .pk-switch-thumb {
     @apply size-(--switch-thumb) transition-[translate,background-color] duration-(--duration-spring-spatial-fast) ease-(--ease-spring-spatial-fast) bg-control-thumb shadow-sm data-checked:bg-control-on-foreground dark:data-unchecked:bg-(--switch-off) rounded-full data-checked:translate-x-(--switch-thumb) data-unchecked:translate-x-0 rtl:data-checked:-translate-x-(--switch-thumb);
+  }
+
+  /* MARK: Table */
+  .pk-table-container {
+    @apply relative w-full overflow-x-auto [--scroll-fade-reveal:--spacing(4)] rounded-md outline-none;
+  }
+
+  .pk-table {
+    @apply w-full caption-bottom text-sm;
+  }
+
+  /* Row rules are drawn inside the cells: a collapsed row border is shared with the next row,
+     and a row's fill reached under it in some columns only, so the hairline broke mid-table. */
+  .pk-table-header {
+    @apply [&_th]:shadow-rule-b;
+  }
+
+  /* The cells are named: with `*` here, whatever element anywhere became the last child of its parent
+     had everything inside it styled again. */
+  .pk-table-body {
+    @apply [&_tr:last-child:not([data-drop])>:where(td,th)]:shadow-none;
+  }
+
+  /* A footer row carries its rule on top: the last body row has none. */
+  .pk-table-footer {
+    @apply bg-muted/50 font-medium [&>tr>*]:shadow-rule-t;
+  }
+
+  .pk-table-row {
+    @apply hover:bg-muted/50 data-[state=selected]:bg-muted [&>*]:shadow-rule-b;
+  }
+
+  /* Where a dragged row would land: over the rule between two rows, so no row moves for it. */
+  .pk-table-row[data-drop=before] > * {
+    box-shadow: inset 0 2px 0 var(--primary);
+  }
+
+  .pk-table-row[data-drop=after] > * {
+    box-shadow: inset 0 -2px 0 var(--primary);
+  }
+
+  .pk-table-row[data-dragging] {
+    @apply bg-popover shadow-lg;
+  }
+
+  /* A chosen column, from its head to its last cell; the rows' own hover still shows in it. */
+  :is(.pk-table-head, .pk-table-cell)[data-state=selected] {
+    @apply bg-foreground/5;
+  }
+
+  /* A header cell reads as a label, not as data: 13px in muted ink over 14px body cells, so the
+     levels hold without a heavier face (a pack may ship none). */
+  .pk-table-head {
+    @apply text-muted-foreground h-10 px-2 text-left align-middle text-13 font-medium whitespace-nowrap [&:has([role=checkbox])]:pr-0;
+  }
+
+  /* A part's heading is a title in the page's ink. Over a later part it stands clear of the rows
+     above it, and is no row of its own: no fill under the pointer. */
+  .pk-table-group-head {
+    @apply h-8 px-2 pb-1.5 text-start align-bottom text-sm font-medium whitespace-nowrap;
+  }
+
+  .pk-table-body .pk-table-group-head {
+    @apply h-12;
+  }
+
+  .pk-table-row:has(> .pk-table-group-head) {
+    @apply hover:bg-transparent;
+  }
+
+  .pk-table[data-size=lg] {
+    .pk-table-head,
+    .pk-table-cell,
+    .pk-table-group-head {
+      @apply px-1.5;
+    }
+
+    .pk-table-head:first-child,
+    .pk-table-cell:first-child,
+    .pk-table-group-head:first-child {
+      @apply ps-3;
+    }
+
+    .pk-table-head:last-child,
+    .pk-table-cell:last-child,
+    .pk-table-group-head:last-child {
+      @apply pe-3;
+    }
+
+    .pk-table-cell {
+      @apply h-9.5 py-1.5;
+    }
+
+    .pk-table-head {
+      @apply h-8 pb-1.5 align-bottom font-normal;
+    }
+  }
+
+  /* A control in a header cell (a sort button) is set in the header's own type and ink: it adds an
+     icon and a hover fill, never a second size or colour beside the plain labels. */
+  .pk-table-head :where([data-slot='button']) {
+    @apply [color:inherit] hover:text-foreground [font-size:inherit] [font-weight:inherit];
+  }
+
+  .pk-table-cell {
+    @apply p-2 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0;
+  }
+
+  /* A row that opens something: its button covers it, and shows its focus round the whole row. */
+  .pk-table-row:has(.pk-table-row-button) {
+    @apply relative;
+  }
+
+  .pk-table-row-button:focus-visible::after {
+    @apply rounded-md ring-2 ring-ring ring-inset;
+  }
+
+  .pk-table-caption {
+    @apply text-muted-foreground mt-4 text-sm;
   }
 
   /* MARK: Textarea */
@@ -2640,6 +2846,99 @@
   .pk-progress-root[data-color] .pk-progress-indicator {
     background-color: var(--hue);
   }
+  /* A card surface (Card's radius, fill and ring). With a stretched title link it is an
+     interactive card (MARK: Card) and keyboard focus rings the whole card. The surface itself is
+     in MARK: Card. */
+  .pk-entity-card {
+    @apply gap-3 rounded-xl p-4 text-sm;
+  }
+
+  .pk-entity-card:has(.pk-entity-card-link:focus-visible) {
+    @apply ring-ring ring-offset-background ring-2 ring-offset-2;
+  }
+
+  /* On hover the card takes the accent wash; the muted shapes in it take it too, so they keep
+     their step (DN). Pressed, the card's darker wash already leaves them above it. */
+  @media (hover: hover) {
+    .pk-entity-card:hover:not(:active) .pk-entity-card-media-variant-icon,
+    .pk-entity-card:hover:not(:active) .pk-badge-variant-secondary {
+      --tw-inset-shadow: inset 0 0 0 100vmax var(--pk-wash, transparent);
+      box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+    }
+  }
+
+  /* With actions, the text keeps at least 14rem: actions that would squeeze it wrap onto their
+     own row, at the card's end. The floor never exceeds the width the media leaves, so there are
+     at most two lines. They are spread apart, so in a stretched grid row the titles and the
+     actions of the cards line up. */
+  .pk-entity-card-orientation-horizontal:has(> .pk-entity-card-actions) {
+    @apply flex-wrap content-between;
+  }
+
+  .pk-entity-card-orientation-horizontal > .pk-entity-card-content:has(~ .pk-entity-card-actions) {
+    /* Room for the words, in rem as their size is */
+    @apply min-w-[min(14rem,100%-var(--media-w,0px))];
+  }
+
+  .pk-entity-card-media-variant-icon ~ .pk-entity-card-content {
+    --media-w: calc(var(--spacing) * 13);
+  }
+
+  .pk-entity-card-media-variant-image ~ .pk-entity-card-content {
+    --media-w: calc(var(--spacing) * 19);
+  }
+
+  .pk-entity-card-orientation-horizontal > .pk-entity-card-actions {
+    @apply ms-auto max-w-full self-center;
+  }
+
+  /* A footer that is the card's own child is a card-wide line under media and text, on the
+     bottom padding as above. No text floor comes with it. */
+  .pk-entity-card-orientation-horizontal:has(> .pk-entity-card-footer) {
+    @apply flex-wrap content-between;
+  }
+
+  .pk-entity-card-orientation-horizontal > .pk-entity-card-footer {
+    @apply basis-full;
+  }
+
+  .pk-entity-card-media-variant-icon {
+    @apply bg-muted text-muted-foreground size-10 rounded-lg [&_svg:not([class*='size-'])]:size-5 [&_img]:size-full [&_img]:object-cover;
+  }
+
+  .pk-entity-card-media-variant-image {
+    @apply bg-muted size-16 rounded-lg [&_img]:size-full [&_img]:object-cover;
+  }
+
+  /* In light a skeleton lets its ground through: here that is the card, not the slot's own grey. */
+  .pk-entity-card-media:has(> .pk-skeleton) {
+    @apply bg-transparent dark:bg-muted;
+  }
+
+  .pk-entity-card-orientation-vertical > .pk-entity-card-media-variant-image {
+    @apply -mx-4 -mt-4 aspect-[4/3] h-auto w-[calc(100%+--spacing(8))] rounded-none rounded-t-xl;
+  }
+
+  .pk-entity-card-content {
+    @apply min-w-0 gap-0.5;
+  }
+
+  /* A component heading: medium, as ItemTitle (DESIGN.md §Typography). */
+  .pk-entity-card-title {
+    @apply gap-1.5 font-medium;
+  }
+
+  .pk-entity-card-description {
+    @apply text-muted-foreground text-xs leading-5;
+  }
+
+  .pk-entity-card-footer {
+    @apply mt-2 gap-1.5;
+  }
+
+  .pk-entity-card-actions {
+    @apply gap-1.5;
+  }
 
   /* MARK: Find Bar */
 
@@ -2701,7 +3000,8 @@
   .pk-field-description,
   .pk-item-description,
   .pk-popover-description,
-  .pk-section-description {
+  .pk-section-description,
+  .pk-entity-card-description {
     @apply text-pretty;
   }
 }
@@ -2745,10 +3045,13 @@
   .pk-field-label-row:not(.pk-button),
   .pk-label:not(.pk-button),
   .pk-switch:not(.pk-button),
+  .pk-table-row:not(.pk-button),
+  .pk-table-cell:not(.pk-button),
   .pk-select-trigger:not(.pk-button),
   .pk-input:not(.pk-button),
   .pk-input-group:not(.pk-button),
   .pk-input-group-addon:not(.pk-button),
+  .pk-entity-card-media-variant-icon:not(.pk-button),
   .pk-item:not(.pk-button),
   .pk-empty-description > a:not(.pk-button),
   .pk-field-description > a:not(.pk-button) {
@@ -2792,17 +3095,20 @@
   /* An interactive card's hover and press: the wash over its fill, drawn as an inset shadow, which
      fades (a background-image wash cannot). The muted shapes in it take the same wash (MARK: Entity Card). */
   .pk-card[data-interactive],
+  .pk-entity-card:has(.pk-entity-card-link),
   .pk-item[data-interactive] {
     --tw-inset-shadow: inset 0 0 0 100vmax var(--pk-wash, transparent);
     transition: box-shadow var(--duration-spring-effects-fast) var(--ease-spring-effects-fast);
   }
 
   .pk-card[data-interactive]:hover,
+  .pk-entity-card:has(.pk-entity-card-link):hover,
   .pk-item[data-interactive]:hover {
     --pk-wash: var(--accent);
   }
 
   .pk-card[data-interactive]:active,
+  .pk-entity-card:has(.pk-entity-card-link):active,
   .pk-item[data-interactive]:active {
     --pk-wash: var(--accent-pressed);
   }

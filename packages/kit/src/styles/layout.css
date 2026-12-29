@@ -6,6 +6,7 @@
 @source inline("-translate-x-px");
 @source inline("-translate-y-1/2");
 @source inline("@container/card-header");
+@source inline("@container/entity-card");
 @source inline("@container/field-group");
 @source inline("@container/toast");
 @source inline("@max-xs/toast:basis-[calc(100%-(--spacing(20)))]");
@@ -21,6 +22,7 @@
 @source inline("[&>*]:first:flex-1");
 @source inline("[&>*]:first:min-w-40");
 @source inline("[&>*]:min-w-0");
+@source inline("[&>*]:shadow-none");
 @source inline("[&>*]:w-full");
 @source inline("[&>.sr-only]:w-auto");
 @source inline("[&>[data-slot=avatar]:not([data-size=lg])_[data-slot=avatar-fallback]]:text-xs");
@@ -155,6 +157,7 @@
 @source inline("data-horizontal:w-auto");
 @source inline("data-horizontal:w-full");
 @source inline("data-popup-open:bg-accent");
+@source inline("data-popup-open:bg-muted/50");
 @source inline("data-popup-open:text-accent-foreground");
 @source inline("data-starting-style:opacity-0");
 @source inline("data-vertical:self-stretch");
@@ -244,6 +247,8 @@
 @source inline("has-[:focus-visible]:[--menu-item-focused:1]");
 @source inline("has-[>[data-slot=select-group]]:p-0");
 @source inline("has-[>button:last-child]:pe-0.5");
+@source inline("has-[[aria-haspopup=menu][aria-expanded=true]]:bg-muted/50");
+@source inline("has-aria-expanded:bg-muted/50");
 @source inline("has-data-[slot=card-action]:not-data-stacked:grid-cols-[minmax(0,1fr)_auto]");
 @source inline("has-data-[slot=card-description]:grid-rows-[auto_auto]");
 @source inline("hidden");
@@ -307,6 +312,7 @@
 @source inline("min-h-8");
 @source inline("min-h-svh");
 @source inline("min-w-0");
+@source inline("min-w-20");
 @source inline("min-w-24");
 @source inline("min-w-4");
 @source inline("min-w-[max(var(--anchor-width),--spacing(36))]");
@@ -391,6 +397,7 @@
 @source inline("sm:w-full");
 @source inline("sr-only");
 @source inline("start-0");
+@source inline("sticky");
 @source inline("text-13");
 @source inline("text-background");
 @source inline("text-balance");
