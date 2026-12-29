@@ -220,6 +220,9 @@ function mentionsOf(text: string): string[] {
 const isNonEmptyString = (value: unknown): value is string =>
   typeof value === "string" && value !== "";
 
+/** An error answer of the server. */
+type Refusal = { status: number; code: string; message: string };
+
 export class FakeServer {
   /**
    * Every request, in order: the path without its query, the query on its own, the parsed body,
@@ -330,13 +333,18 @@ export class FakeServer {
   reportsOwedByTask = 0;
   /** False answers as a server from before the `quiescent` marker: no idle `task_state` carries it. */
   quiescenceMarker = true;
-  /** Runs when an approval decision is POSTed, after it is recorded: a test ends a hung turn here. */
+  /** Runs when a run is stopped. */
+  onAbort: ((session: FakeSessionState) => void) | null = null;
+  /**
+   * Runs when an approval decision is POSTed, after it is recorded: a test ends a hung turn here.
+   * An answer it returns is the server's refusal.
+   */
   onApproval:
     | ((
         session: FakeSessionState,
         toolCallId: string,
         body: Json | undefined,
-      ) => void | Promise<void>)
+      ) => Refusal | void | Promise<Refusal | void>)
     | null = null;
   /** The password `POST /api/auth/login` accepts for any account; a sign-in mints a token into `logins`. */
   password = "fake-password";
@@ -2613,14 +2621,20 @@ export class FakeServer {
       }
       if (rest === "/abort" && method === "POST") {
         session.aborts += 1;
+        this.onAbort?.(session);
         return new Response(null, { status: 202 });
       }
+      if (rest === "/approvals" && method === "GET") {
+        const approvals = this.pendingApprovals.map(({ id, toolCall }) => ({
+          id,
+          tool_call: (toolCall as { payload: Json }).payload,
+        }));
+        return this.json({ approvals });
+      }
       if (/^\/approvals\//.test(rest) && method === "POST") {
-        await this.onApproval?.(
-          session,
-          decodeURIComponent(rest.slice("/approvals/".length)),
-          body,
-        );
+        const callId = decodeURIComponent(rest.slice("/approvals/".length));
+        const refused = await this.onApproval?.(session, callId, body);
+        if (refused) return this.error(refused.status, refused.code, refused.message);
         return new Response(null, { status: 204 });
       }
     }

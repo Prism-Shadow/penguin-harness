@@ -15,11 +15,16 @@
  *   the question counts.
  * - Given several lines that come at once, then none of them answers, whatever they say, and none
  *   is left over for the question that follows; there, Enter alone answers nothing.
+ * - Given a question that is taken back while it stands there (another surface answered it, or its
+ *   run was stopped), then it answers null, also behind a pipe, whose next line stays for the next
+ *   question; what its reader was typing answers neither it nor the one that follows, which takes a
+ *   typed yes only.
  * - Given a value for what Enter alone does, then the keys the prompt offers and the reading of an
  *   empty line follow it.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PassThrough, Readable, Writable, type WritableOptions } from "node:stream";
+import { setTimeout as delay } from "node:timers/promises";
 import { toolCall } from "@prismshadow/penguin-core";
 import type { AmspRecord, ToolCallPayload } from "@prismshadow/penguin-core";
 import {
@@ -287,6 +292,62 @@ describe("a question on a terminal nobody has read yet", () => {
     await vi.waitFor(() => expect(text()).toContain(t.approvePrompt()));
     input.write("n\r");
     expect(await decision).toBe("deny");
+  });
+});
+
+describe("a question that is taken back", () => {
+  /** A terminal and the questions on it. */
+  const open = () => {
+    const keys = terminal();
+    const { stream, text } = collector();
+    const ask = (over: { signal?: AbortSignal; swapped?: boolean } = {}) =>
+      promptApproval({ input: keys, output: stream, t, ...over });
+    const asks = (n: number, keysShown: string) =>
+      vi.waitFor(() => expect(text().split(keysShown).length - 1).toBe(n), 5_000);
+    return { keys, text, ask, asks };
+  };
+
+  it("answers null and leaves the terminal as it was", async () => {
+    const { keys, text, ask, asks } = open();
+    const gone = new AbortController();
+    const question = ask({ signal: gone.signal });
+    await asks(1, "[Y/n]");
+    keys.write("y");
+    gone.abort();
+    expect(await question).toBeNull();
+    expect(keys.isRaw).toBe(false);
+    const before = text();
+    expect(await ask({ signal: gone.signal })).toBeNull();
+    expect(text()).toBe(before);
+  });
+
+  it("hands none of its keys to the next one, which Enter alone does not allow", async () => {
+    const { keys, text, ask, asks } = open();
+    const next = ask({ swapped: true });
+    keys.write("y\r");
+    await delay(SETTLE_MS / 2);
+    keys.write("y\r");
+    expect(text()).toBe("");
+    await asks(1, "[y/n]");
+    look();
+    keys.write("\r");
+    await asks(2, "[y/n]");
+    expect(text()).toContain(t.approveUnclear());
+    look();
+    keys.write("y\r");
+    expect(await next).toBe("allow");
+  });
+
+  it("goes behind a pipe too, and leaves the pipe's next line to the next question", async () => {
+    const pipe = new PassThrough();
+    const { stream, text } = collector();
+    const gone = new AbortController();
+    const question = promptApproval({ input: pipe, output: stream, t, signal: gone.signal });
+    await vi.waitFor(() => expect(text()).toContain("[y/N]"));
+    gone.abort();
+    expect(await question).toBeNull();
+    pipe.write("y\n");
+    expect(await promptApproval({ input: pipe, output: stream, t, swapped: true })).toBe("allow");
   });
 });
 

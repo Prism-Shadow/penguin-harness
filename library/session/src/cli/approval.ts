@@ -10,7 +10,7 @@ import type { ReadStream } from "node:tty";
 import { setTimeout as delay } from "node:timers/promises";
 import type { ApprovalDecision, ApproveFn } from "@prismshadow/penguin-core";
 import type { CliCommandMessages } from "@prismshadow/penguin-core/cli";
-import { answerFrom, bareEnterOn, isTerminal } from "./approval-answer.js";
+import { type BareEnter, answerFrom, bareEnterOn, isTerminal } from "./approval-answer.js";
 import {
   type SessionRuntimeText,
   sessionruntimeEn,
@@ -96,6 +96,15 @@ export interface PromptApprovalOptions {
   input?: NodeJS.ReadableStream;
   /** Stream to print the approval prompt to; defaults to `process.stdout`. */
   output?: NodeJS.WritableStream;
+  /** Aborted when the question is no longer open: the prompt goes and answers null. */
+  signal?: AbortSignal;
+  /**
+   * The question follows one that was taken back while it stood on the terminal. Keys meant for
+   * that one are dropped, and only a typed yes allows: Enter alone asks again.
+   */
+  swapped?: boolean;
+  /** Called once, as the question goes on the screen: the caller draws what it is about above it. */
+  show?: () => void;
 }
 
 /**
@@ -130,21 +139,27 @@ export const TYPE_AHEAD_MS = 30;
 
 /**
  * How long nobody has read what has just come on the screen. A yes in that time, typed or by Enter
- * alone, allows nothing: it was meant for what stood there before.
+ * alone, allows nothing: it was meant for what stood there before. After a question that was taken
+ * back, whose reader was about to answer, no key counts for as long.
  */
 export const SETTLE_MS = 700;
 
 /**
- * Reads away what was typed before the question: nothing reads the terminal while the run
+ * Reads away for `ms` what was typed before the question: nothing reads the terminal while the run
  * goes on, so it keeps those keys, and they are no answer. True when Ctrl-C was among them (raw
  * mode delivers it as a key), which denies.
  */
-function dropTypeAhead(terminal: ReadStream): Promise<boolean> {
+function dropTypeAhead(
+  terminal: ReadStream,
+  ms: number,
+  signal: AbortSignal | undefined,
+): Promise<boolean> {
   return new Promise((resolve) => {
     const wasRaw = terminal.isRaw;
     const finish = (interrupted: boolean): void => {
       if (activePromptDeny === deny) activePromptDeny = null;
       clearTimeout(timer);
+      signal?.removeEventListener("abort", stop);
       terminal.off("data", drop).off("end", stop).pause();
       terminal.setRawMode(wasRaw);
       resolve(interrupted);
@@ -154,8 +169,9 @@ function dropTypeAhead(terminal: ReadStream): Promise<boolean> {
     const drop = (chunk: Buffer | string): void => {
       if (chunk.toString().includes("\x03")) deny();
     };
-    const timer = setTimeout(stop, TYPE_AHEAD_MS);
+    const timer = setTimeout(stop, ms);
     activePromptDeny = deny;
+    signal?.addEventListener("abort", stop);
     terminal.setRawMode(true);
     // An earlier question's readline paused the stream, and a listener alone does not start it again.
     terminal.on("data", drop).on("end", stop).resume();
@@ -179,8 +195,8 @@ async function moreBehind(rl: Interface): Promise<boolean> {
   return last !== "0:";
 }
 
-/** What came at a question: a line, or, without one, that it is denied (Ctrl-C, the input ended). */
-type Typed<Line> = Line | { decision: "deny" };
+/** What came at a question: a line, or, without one, that it is denied (Ctrl-C, the input ended) or was taken back (null). */
+type Typed<Line> = Line | { decision: "deny" | null };
 
 /** What a pipe has sent past the answers read so far: its next line answers the next question. */
 const unread = new WeakMap<NodeJS.ReadableStream, string>();
@@ -190,6 +206,7 @@ function readPiped(
   input: NodeJS.ReadableStream,
   output: NodeJS.WritableStream,
   prompt: string,
+  signal: AbortSignal | undefined,
 ): Promise<Typed<{ line: string }>> {
   output.write(prompt);
   let text = unread.get(input) ?? "";
@@ -199,6 +216,7 @@ function readPiped(
   return new Promise((resolve) => {
     const finish = (typed: Typed<{ line: string }>): void => {
       if (activePromptDeny === deny) activePromptDeny = null;
+      signal?.removeEventListener("abort", gone);
       input.off("data", read).off("end", end).off("close", end).pause();
       hold.unref?.();
       unread.set(input, text);
@@ -224,9 +242,11 @@ function readPiped(
       finish(line === "" ? { decision: "deny" } : { line });
     };
     const deny = (): void => finish({ decision: "deny" });
+    const gone = (): void => finish({ decision: null });
     if (next()) return;
     if (hasEnded(input)) return end();
     activePromptDeny = deny;
+    signal?.addEventListener("abort", gone);
     hold.ref?.();
     input.setEncoding("utf8");
     input.on("data", read).on("end", end).on("close", end).resume();
@@ -241,6 +261,7 @@ function readTyped(
   input: NodeJS.ReadableStream,
   output: NodeJS.WritableStream,
   prompt: string,
+  signal: AbortSignal | undefined,
 ): Promise<Typed<TypedLine>> {
   const rl = createInterface({ input, output });
   return new Promise((resolve) => {
@@ -252,6 +273,7 @@ function readTyped(
       // Only clear our own slot: even under concurrent prompts (upstream already serializes
       // this; this is a defensive check), don't clobber someone else's deny hook.
       if (activePromptDeny === deny) activePromptDeny = null;
+      signal?.removeEventListener("abort", gone);
       resolve(typed);
       rl.close();
     };
@@ -259,7 +281,9 @@ function readTyped(
     // denyActivePrompt (no duplicate SIGINT listener registered here); input-stream EOF/close is
     // likewise treated as a deny, to avoid hanging.
     const deny = (): void => finish({ decision: "deny" });
+    const gone = (): void => finish({ decision: null });
     activePromptDeny = deny;
+    signal?.addEventListener("abort", gone);
     rl.on("close", deny);
     const shownAt = Date.now();
     rl.question(prompt, (line) => {
@@ -288,33 +312,44 @@ function readTyped(
  *
  * Input-stream EOF/close is treated as a deny, for this call and for every later one: an input
  * that has ended can answer nothing more. Ctrl-C while waiting is collapsed to a deny by the caller
- * (run) via `denyActivePrompt`.
+ * (run) via `denyActivePrompt`. Null when `signal` took the question back.
  */
-export async function promptApproval(opts: PromptApprovalOptions = {}): Promise<ApprovalDecision> {
+export async function promptApproval(
+  opts: PromptApprovalOptions = {},
+): Promise<ApprovalDecision | null> {
   // The caller's stream, or the terminal's, which this prompt releases once it is answered.
   const terminal = opts.input === undefined ? terminalInput() : null;
   const input: NodeJS.ReadableStream = terminal?.stream ?? opts.input ?? process.stdin;
   const output = opts.output ?? process.stdout;
   const t = opts.t ?? defaultApprovalMessages();
+  const { signal } = opts;
   try {
     if (!isTerminal(input)) {
+      if (signal?.aborted) return null;
+      opts.show?.();
       const bareEnter = bareEnterOn(input);
-      const typed = await readPiped(input, output, t.approvePrompt(bareEnter));
+      const typed = await readPiped(input, output, t.approvePrompt(bareEnter), signal);
       if ("decision" in typed) return typed.decision;
       return answerFrom(input, typed.line, bareEnter) ?? "deny";
     }
-    let bareEnter = bareEnterOn(input);
-    for (;;) {
-      if (!hasEnded(input) && (await dropTypeAhead(input as ReadStream))) return "deny";
+    let settle = opts.swapped === true ? SETTLE_MS : TYPE_AHEAD_MS;
+    let bareEnter: BareEnter = opts.swapped === true ? "ask" : bareEnterOn(input);
+    for (let first = true; ; first = false) {
+      if (!hasEnded(input) && (await dropTypeAhead(input as ReadStream, settle, signal))) {
+        return "deny";
+      }
+      if (signal?.aborted) return null;
+      if (first) opts.show?.();
       // A stream that ended under an earlier question says so only once: a new readline on it
       // would wait for an end that has already been.
       if (hasEnded(input)) return "deny";
-      const typed = await readTyped(input, output, t.approvePrompt(bareEnter));
+      const typed = await readTyped(input, output, t.approvePrompt(bareEnter), signal);
       if ("decision" in typed) return typed.decision;
       const decision = typed.pasted ? null : answerFrom(input, typed.line, bareEnter);
       const unread = typed.early && decision === "allow";
       if (decision !== null && !unread) return decision;
       output.write(`${unread ? t.approveTooSoon() : t.approveUnclear()}\n`);
+      settle = TYPE_AHEAD_MS;
       bareEnter = "ask";
     }
   } finally {

@@ -52,12 +52,7 @@
 import { clearLine, createInterface, cursorTo, type Interface, type Key } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import type { Command } from "commander";
-import type {
-  ApprovalDecision,
-  AmspRecord,
-  ThinkingLevelName,
-  ToolCallPayload,
-} from "@prismshadow/penguin-core";
+import type { ApprovalDecision, ThinkingLevelName } from "@prismshadow/penguin-core";
 import { buildInfo } from "@prismshadow/penguin-core";
 
 import type { BareEnter, SessionInfo, Messages } from "@prismshadow/penguin-server/cli";
@@ -109,6 +104,7 @@ import {
 } from "../server-session.js";
 import { modelReadiness, modelReadinessNotice } from "../model-readiness.js";
 import { SessionView, type SessionViewOptions } from "../session-view.js";
+import type { ApprovalPrompt } from "../server-task.js";
 import { modeAsks, UnaskedApproval } from "../unasked-approval.js";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
@@ -366,7 +362,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         sessionId,
         t,
         renderer: () => renderer,
-        approvalPrompt: (tc) => interactivePrompt(tc),
+        approvalPrompt: (tc, asked) => interactivePrompt(tc, asked),
         out,
         onBusy: () => onBusy(),
       });
@@ -440,6 +436,8 @@ export function registerChatCommand(chat: Command, t: Messages): void {
       let lastKeyAt = 0;
       /** At a question over a message being typed: the keys since are still that message's. */
       let typesOn = false;
+      /** Whoever sits here has looked up from that message: they were answering the question that went. */
+      let lookedUp = false;
       /** That message, out of the input line until the question is answered. */
       let aside = { line: "", cursor: 0 };
       /** Puts what was typed at the question into that message, where its cursor stood. */
@@ -519,7 +517,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
       /** Set while a run is followed; SIGINT posts /abort through it exactly once per run. */
       let abortTurn: (() => void) | null = null;
       let pendingLine: ((line: string | null | typeof BUSY) => void) | null = null;
-      let pendingApproval: ((decision: ApprovalDecision) => void) | null = null;
+      let pendingApproval: ((decision: ApprovalDecision | null) => void) | null = null;
       /** What Enter alone does at the open approval question. */
       let bareEnter: BareEnter = BARE_ENTER;
       /** When that question went on the screen, the last time it was asked. */
@@ -919,13 +917,13 @@ export function registerChatCommand(chat: Command, t: Messages): void {
 
       /** Stops the run at the first call that needs an approval, and ends the chat with exit 1. */
       let unasked: UnaskedApproval | null = null;
-      const stopUnasked = async (tool: string): Promise<ApprovalDecision> => {
+      const stopUnasked = async (tool: string): Promise<"stopped"> => {
         const { sessionId, approvalMode } = live();
         unasked ??= new UnaskedApproval(client, sessionId, t);
-        const decision = await unasked.stop(t.run.approvalNoTerminal(tool, approvalMode));
+        const stopped = await unasked.stop(t.run.approvalNoTerminal(tool, approvalMode));
         process.exitCode = 1;
         rl.close();
-        return decision;
+        return stopped;
       };
 
       // Interactive approval prompt: reuses the persistent readline; the tool call is
@@ -934,23 +932,41 @@ export function registerChatCommand(chat: Command, t: Messages): void {
       // for, and that line steps aside whole and comes back once the question is answered. Its
       // writer may not have looked up yet: until they pause, what they type goes on with it. The
       // Enter meant to send it may be the next key, so over a waiting message Enter alone answers
-      // nothing.
-      const interactivePrompt = async (
-        tc: AmspRecord<ToolCallPayload>,
-      ): Promise<ApprovalDecision> => {
-        if (cannotAsk()) return stopUnasked(tc.payload.name);
-        if (isTTY) await delay(TYPE_AHEAD_MS);
+      // nothing. A question that is open no longer goes, and the keys of whoever was answering it
+      // with it: they neither answer the next one, which then takes a typed yes only, nor send the
+      // message that comes back.
+      const interactivePrompt: ApprovalPrompt = async (tc, { signal, swapped, show }) => {
+        if (cannotAsk()) {
+          show();
+          return stopUnasked(tc.payload.name);
+        }
+        if (swapped) {
+          const gone = new Promise((resolve) => signal.addEventListener("abort", resolve));
+          await Promise.race([pasteFilter?.settled, gone]);
+        } else if (isTTY) await delay(TYPE_AHEAD_MS);
+        if (signal.aborted) return null;
         if (closed) return "deny";
+        show();
         return new Promise((resolve) => {
           aside = { line: rli.line, cursor: rli.cursor };
           rli.line = "";
           rli.cursor = 0;
           state = "approving";
           const waits = aside.line.length > 0 || composer.hasPending();
-          typesOn = isTTY && waits;
+          typesOn = isTTY && waits && !(swapped && lookedUp);
           askedAt = lastKeyAt = Date.now();
-          bareEnter = typesOn ? "ask" : bareEnterOn(stdin);
+          bareEnter = isTTY && (typesOn || swapped) ? "ask" : bareEnterOn(stdin);
+          const gone = (): void => {
+            // Whoever is still writing their message never saw the question: their keys count.
+            lookedUp = !typesOn || Date.now() - lastKeyAt >= TYPING_PAUSE_MS;
+            if (lookedUp) void pasteFilter?.settle(SETTLE_MS);
+            const close = pendingApproval;
+            pendingApproval = null;
+            close?.(null);
+          };
+          signal.addEventListener("abort", gone);
           pendingApproval = (decision) => {
+            signal.removeEventListener("abort", gone);
             state = "running";
             // Ctrl-C answers in the middle of the message: what was typed on is part of it.
             if (typesOn) typedOn(rli.line);
@@ -965,7 +981,9 @@ export function registerChatCommand(chat: Command, t: Messages): void {
             syncInputHold();
             resolve(decision);
             if (closed || (aside.line.length === 0 && !composer.hasPending())) return;
-            queueMicrotask(showSteeringPrompt);
+            // Behind what is said about a question that was taken back.
+            if (decision === null) setImmediate(showSteeringPrompt);
+            else queueMicrotask(showSteeringPrompt);
           };
           rl.setPrompt(t.approvePrompt(bareEnter));
           rl.prompt();

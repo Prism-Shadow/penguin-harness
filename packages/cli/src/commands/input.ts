@@ -275,6 +275,8 @@ export function registerInputCommand(session: Command, t: Messages): void {
 
       const stream = new SessionStream(client, sessionId, t);
       const renderer = json ? undefined : new StreamRenderer(out, t);
+      /** Prints the calls it asks about: under --json on stderr, as stdout holds the object alone. */
+      const asker = renderer ?? new StreamRenderer(process.stderr, t);
       const texts: string[] = [];
       progress.texts = texts;
       let interrupted = false;
@@ -323,7 +325,9 @@ export function registerInputCommand(session: Command, t: Messages): void {
           sessionId,
           t,
           ...(renderer ? { renderer } : {}),
-          approvalPrompt: () => promptApproval({ t, output: json ? process.stderr : out }),
+          asker,
+          approvalPrompt: (_toolCall, asked) =>
+            promptApproval({ t, output: json ? process.stderr : out, ...asked }),
           onAssistantText: (chunk) => {
             texts.push(chunk);
           },
@@ -350,8 +354,9 @@ export function registerInputCommand(session: Command, t: Messages): void {
           // In place of the question above, which nobody here could answer.
           ...(cannotAsk
             ? {
-                approvalPrompt: async (toolCall) => {
+                approvalPrompt: async (toolCall, { show }) => {
                   const tool = toolCall.payload.name;
+                  show();
                   return steered
                     ? unasked.leave(t.input.approvalLeft(tool, answerCommand(client, sessionId, t)))
                     : unasked.stop(t.input.approvalNoTerminal(tool, shortSessionId(sessionId)));

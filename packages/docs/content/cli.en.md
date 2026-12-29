@@ -821,6 +821,8 @@ Before an approval prompt, the terminal prints the whole call: every argument un
 
 At an approval prompt, `y` or `yes` approves the call and `n` or `no` denies it; `是`, `批准`, `否`, `不`, `拒绝` and `不批准` work too, in either language. A bare Enter approves. In the first 0.7 seconds, before you can have read the prompt, nothing approves: a yes then runs nothing and the prompt asks again, while a no counts. Any other answer, a paste of several lines included, runs nothing: the prompt says so and asks again, and from then on a bare Enter is no answer. What you typed before the prompt appeared is not its answer. In `penguin chat`, a message you were typing comes back once you have answered. Until then a bare Enter answers nothing, and what you type on without a pause goes to the message. When the input is a pipe or a file, each line answers one prompt and only a clear yes approves; when the input ends, the call is denied.
 
+A question goes away when it is answered on another surface or its run is stopped, and the terminal says which. The next question then shows as `[y/n]` after a short pause: keys typed for the old one count for nothing, and only `y` or `yes` approves. When a Task ends while a subagent it left in the background waits for an answer, the terminal says that the question stays open; answer it in the Web App.
+
 ## penguin config
 
 Manages a Project's model configuration, its groups' connections, per-agent vault environment variables and the UI language. Every subcommand except `lang` takes `--project-id <id>` (default: the default Project) and `--root <dir>`.

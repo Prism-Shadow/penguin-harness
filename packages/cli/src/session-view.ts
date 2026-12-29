@@ -14,14 +14,14 @@
  * returns to it. While idle, records are not shown (a background subagent's output, say):
  * the prompt owns the screen then.
  */
-import type { AmspRecord, ApprovalDecision, ToolCallPayload } from "@prismshadow/penguin-core";
+import type { AmspRecord } from "@prismshadow/penguin-core";
 import { isPartialPayload } from "@prismshadow/penguin-core";
 
 import type { MessagesResponse, SessionStatus } from "@prismshadow/penguin-server/api";
 import type { ServerClient, Messages } from "@prismshadow/penguin-server/cli";
 
 import type { StreamRenderer } from "./render.js";
-import { SessionStream, watchTask } from "./server-task.js";
+import { type ApprovalPrompt, SessionStream, watchTask } from "./server-task.js";
 
 /** What a join found: the history to print, and how the run under way (if any) came back. */
 export interface SessionJoin {
@@ -44,7 +44,7 @@ export interface SessionViewOptions {
   /** The renderer runs are drawn with. */
   renderer: () => StreamRenderer;
   /** Asks an approval a followed run waits on. */
-  approvalPrompt: (tc: AmspRecord<ToolCallPayload>) => Promise<ApprovalDecision>;
+  approvalPrompt: ApprovalPrompt;
   /** Where a goal's round lines go. */
   out: { write(text: string): unknown };
   /**

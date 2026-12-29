@@ -299,6 +299,8 @@ export function registerRunCommand(run: Command, t: Messages): void {
       // the authoritative snapshot.
       const stream = new SessionStream(client, session.sessionId, t);
       const renderer = json ? undefined : new StreamRenderer(out, t);
+      /** Prints the calls it asks about: under --json on stderr, as stdout holds the object alone. */
+      const asker = renderer ?? new StreamRenderer(process.stderr, t);
       const texts: string[] = [];
       progress.texts = texts;
       let interrupted = false;
@@ -340,7 +342,9 @@ export function registerRunCommand(run: Command, t: Messages): void {
           sessionId: session.sessionId,
           t,
           ...(renderer ? { renderer } : {}),
-          approvalPrompt: () => promptApproval({ t, output: json ? process.stderr : out }),
+          asker,
+          approvalPrompt: (_toolCall, asked) =>
+            promptApproval({ t, output: json ? process.stderr : out, ...asked }),
           ...(goalBudget !== null && !json ? { goal: { out } } : {}),
           ...(goalBudget !== null && json ? { goal: { out: new NullSink() } } : {}),
           onAssistantText: (text) => {
@@ -360,10 +364,12 @@ export function registerRunCommand(run: Command, t: Messages): void {
           // In place of the question above, which nobody here could answer.
           ...(cannotAsk
             ? {
-                approvalPrompt: (toolCall) =>
-                  unasked.stop(
+                approvalPrompt: (toolCall, { show }) => {
+                  show();
+                  return unasked.stop(
                     t.run.approvalNoTerminal(toolCall.payload.name, session.approvalMode),
-                  ),
+                  );
+                },
               }
             : {}),
         });
