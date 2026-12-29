@@ -42,16 +42,16 @@ export const resetpasswordEn: ResetPasswordText = {
 /** The Chinese half of this contribution's messages. */
 export const resetpasswordZh: ResetPasswordText = {
   resetPassword: {
-    desc: "重置 Web 管理员账号，下次启动服务时会打印新的首次登录链接（须先停止服务）",
+    desc: "重置 Web 管理员账户，下次启动服务时会打印新的首次登录链接（须先停止服务）",
     serverRunning: (url) =>
       `该数据根目录已有 PenguinHarness 服务在运行：${url}\n` +
       `请先停止它，再重新执行 \`penguin server reset-admin-password\`。`,
     noDatabase: (dbPath) =>
-      `${dbPath} 处没有 Web 数据库，无可重置。请先执行 \`penguin web\` 启动一次服务以创建管理员账号。`,
+      `${dbPath} 处没有 Web 数据库，无可重置。请先执行 \`penguin web\` 启动一次服务以创建管理员账户。`,
     noAdmin: () =>
-      "Web 数据库中尚无管理员账号，无可重置。请先执行 `penguin web` 启动一次服务完成种子创建。",
-    done: (root) => `数据根目录 ${root} 的管理员账号已退回未认领状态，其全部登录会话已吊销。`,
+      "Web 数据库中尚无管理员账户，无可重置。请先执行 `penguin web` 启动一次服务完成种子创建。",
+    done: (root) => `数据根目录 ${root} 的管理员账户已退回未认领状态，其全部登录会话已吊销。`,
     next: () =>
-      "启动服务（`penguin web`），它会打印一条登录链接用于认领该账号——在密码被设置之前一直有效。",
+      "启动服务（`penguin web`），它会打印一条登录链接用于认领该账户——在密码被设置之前一直有效。",
   },
 };

@@ -143,7 +143,7 @@ describe("the install across the modules' lives", () => {
     expect(choice).toMatchObject({ ok: false, code: "install_failed" });
     const message = (choice as { message: string }).message;
     expect(message).toMatch(/registry\.npmjs\.org: could not be reached/);
-    expect(message).toContain("Plugin Sources");
+    expect(message).toContain("Plugins › Plugin sources");
     expect(message).toContain("agent-desktop program path");
   });
 });
