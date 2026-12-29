@@ -39,7 +39,9 @@ import { formatFrontmatter } from "@prismshadow/skills";
 import { collectVaultRefs, resolveMCPServer } from "../environment/mcp/config.js";
 import type { HookCommand, QuickStart } from "./library.js";
 import { libraryContributions } from "./contributions.js";
-import { dirKey, fileStamp, stampSteps } from "./dir-stamp.js";
+import { dirKey, fileStamp } from "./dir-stamp.js";
+import { keptReadSteps, noteUnread } from "./kept-read.js";
+import type { KeptRead } from "./kept-read.js";
 import { isLibraryPackage, shipsServerModules } from "./kinds.js";
 import type { LibraryContributions, PluginMcpServer } from "./contributions.js";
 import { readPluginColorIcon, readPluginIcon } from "./icon.js";
@@ -174,16 +176,8 @@ export interface LibraryPlugin {
   docsDir?: string;
 }
 
-/**
- * What each root last read to, with the stamp of its package directory then (./dir-stamp.ts) and
- * the top-level directories that stamp entered, keyed by everything the read takes from the
- * root. A read whose stamp still matches is the same read: the files are the truth, and these
- * are the files it was made from.
- */
-const kept = new Map<
-  string,
-  { stamp: string; entered: ReadonlySet<string>; plugin: LibraryPlugin | null }
->();
+/** What each root last read to (./kept-read.ts), keyed by everything the read takes from the root. */
+const kept = new Map<string, KeptRead<LibraryPlugin | null>>();
 
 const keyOf = (name: string, root: LibraryRoot): string =>
   `${name}\0${root.packageName}\0${root.installed ? "installed" : "shipped"}\0${root.dir}`;
@@ -226,26 +220,16 @@ function enteredDirs(dir: string): ReadonlySet<string> | undefined {
 
 /**
  * Reads one root: a shipped plugin that will not read throws; an installed one is left out (null)
- * with a warning. A root whose files have not changed since its last read gives that read again
- * rather than reading them anew; a read that threw, or one of a directory written to in the last
- * moments (dir-stamp.ts `settled`), is never kept.
+ * with a warning. A root whose files have not changed since its last read gives that read again.
  */
-function* readRootSteps(name: string, root: LibraryRoot): Generator<void, LibraryPlugin | null> {
-  const key = keyOf(name, root);
-  const last = kept.get(key);
-  if (last !== undefined) {
-    const now = yield* stampSteps(root.dir, last.entered);
-    if (now !== null && now.stamp === last.stamp) return last.plugin;
-  }
-  const entered = enteredDirs(root.dir);
-  // Before the read, so a file changed between the two leaves a stamp the next check refuses.
-  const stamp = yield* stampSteps(root.dir, entered);
-  const plugin = readRootFresh(name, root);
-  // A directory written to a moment ago may be written again within the same clock tick.
-  if (stamp === null || !stamp.settled || entered === undefined) kept.delete(key);
-  else kept.set(key, { stamp: stamp.stamp, entered, plugin });
-  return plugin;
-}
+const readRootSteps = (name: string, root: LibraryRoot): Generator<void, LibraryPlugin | null> =>
+  keptReadSteps(
+    kept,
+    keyOf(name, root),
+    root.dir,
+    () => enteredDirs(root.dir),
+    () => readRootFresh(name, root),
+  );
 
 const readRoot = (name: string, root: LibraryRoot): LibraryPlugin | null =>
   atOnce(readRootSteps(name, root));
@@ -279,6 +263,7 @@ function readRootFresh(name: string, root: LibraryRoot): LibraryPlugin | null {
     plugin = readPluginDir(name, root);
   } catch (err) {
     if (!root.installed) throw err;
+    noteUnread(err);
     warnOnce(
       `[plugins] ${root.packageName} is installed but not listed: ${err instanceof Error ? err.message : String(err)}`,
     );
@@ -344,7 +329,8 @@ function readDirFiles(
 function isDirectory(dir: string): boolean {
   try {
     return fs.lstatSync(dir).isDirectory();
-  } catch {
+  } catch (err) {
+    noteUnread(err);
     return false;
   }
 }
@@ -482,6 +468,7 @@ function readWorkbenches(
         throw new Error("package.json must declare penguin.modules");
       workbenches.push({ name, version, files, ...(Object.keys(assets).length ? { assets } : {}) });
     } catch (error) {
+      noteUnread(error);
       warnings.push(`${rel}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
@@ -644,7 +631,8 @@ function readPluginDir(name: string, root: LibraryRoot): LibraryPlugin {
         )
           return {};
         return { docsDir: realCandidate };
-      } catch {
+      } catch (err) {
+        noteUnread(err);
         return {};
       }
     })(),
