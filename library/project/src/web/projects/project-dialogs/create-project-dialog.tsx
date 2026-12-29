@@ -56,7 +56,6 @@ export function CreateProjectDialog({
   const run = useCreateRun(() => discardUnsaved(form.scope));
   const { busy } = run;
   const askClose = useGuardedClose(onClose, form.scope);
-  const requestClose = () => run.leave(askClose, onClose);
   const nameId = useId();
 
   const suffix = idInput.trim();
@@ -123,7 +122,7 @@ export function CreateProjectDialog({
     <Dialog
       open
       onOpenChange={(next) => {
-        if (!next) requestClose();
+        if (!next) run.leave(askClose, onClose);
       }}
     >
       <DialogContent className="sm:max-w-md">
@@ -171,7 +170,7 @@ export function CreateProjectDialog({
             <FieldError>{failed}</FieldError>
           </FieldGroup>
           <DialogFooter className="mt-2">
-            <Button type="button" variant="outline" onClick={requestClose}>
+            <Button type="button" variant="outline" onClick={() => run.leave(askClose, onClose)}>
               {S.common.cancel}
             </Button>
             <Button type="submit" disabled={busy}>
