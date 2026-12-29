@@ -216,7 +216,9 @@ function PageTree({ section }: { section: Parameters<typeof sectionTree>[0] }) {
     const list = root.current?.parentElement?.closest('[data-slot="sidebar-content"]')
     if (!row || !list) return
     const [at, box] = [row.getBoundingClientRect(), list.getBoundingClientRect()]
-    if (at.top < box.top + at.height || at.bottom > box.bottom - at.height) row.scrollIntoView({ block: "center" })
+    // The row keeps the height of the two heads clear above it, also in a low window.
+    const heads = parseFloat(getComputedStyle(row).scrollMarginTop)
+    if (at.top < box.top + heads || at.bottom > box.bottom) row.scrollIntoView({ block: "center" })
   }, [pathname])
   return (
     <SidebarGroup ref={root} className="pt-0 pb-4 [--list-head:--spacing(9.5)]">
@@ -246,7 +248,7 @@ function PageRows({ pages }: { pages: NavPage[] }) {
         const here = isCurrent(p, pathname)
         return (
           <SidebarMenuItem key={p.to}>
-            <SidebarMenuButton size="compact" icon={null} isActive={here} render={<Link to={p.to} aria-current={here ? "page" : undefined} />}>
+            <SidebarMenuButton size="compact" icon={null} className="scroll-mt-19" isActive={here} render={<Link to={p.to} aria-current={here ? "page" : undefined} />}>
               <span className={cn("min-w-0 flex-1 truncate", !here && "text-sidebar-foreground/80")}>{p.title}</span>
               {p.count ? <span className="text-xs text-muted-foreground">{p.count}</span> : null}
             </SidebarMenuButton>
