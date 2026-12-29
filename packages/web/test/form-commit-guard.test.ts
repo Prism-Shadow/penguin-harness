@@ -68,9 +68,14 @@ const EXCUSED_DIALOGS: ReadonlyArray<readonly [string, string, string]> = [
     "a two-step confirmation with nothing typed",
   ],
   [
-    "library/agent/src/web/agents/memory-tab.tsx",
-    "MemoryTab",
-    "its dialogs build a chat prompt (edit, add) or pick an import mode; none of them writes config",
+    "library/agent/src/web/agents/memory-add.tsx",
+    "useMemoryAdd",
+    "builds a chat prompt; writes no config",
+  ],
+  [
+    "library/agent/src/web/agents/memory-import.tsx",
+    "useMemoryImport",
+    "picks an import mode; writes no config",
   ],
   [
     "library/organization/src/web/company/org-dialogs.tsx",

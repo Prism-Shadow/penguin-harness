@@ -2952,6 +2952,9 @@ export const zh = {
       replace: "选择文件…",
       placeholders: "占位符",
       promptHolds: "发给模型的说明",
+      /** The add button at the foot of a card of rows. */
+      showAll: (n: number): string => `显示全部 ${n} 条`,
+      showFewer: "收起",
       /** On a fold that may be closed over a text with edits. */
       unsavedInside: "有未保存的修改",
     },
@@ -3802,7 +3805,7 @@ export const zh = {
   },
 
   memory: {
-    desc: "跨 Session 的长期记忆（存于 agent_state/memory/）：agent 会在对话中自行记下值得保留的信息，你也可以直接让它记住某件事。用户记忆对本 Agent 的所有会话生效，工作区记忆按工作区隔离；记忆修改在对话中由 agent 完成。关闭开关只停止使用记忆，不删除任何文件。",
+    desc: "用户记忆对本 Agent 的所有会话生效，工作区记忆只对一个工作区生效。关闭记忆不会删除任何内容。",
     enable: "启用记忆",
     userScope: "用户记忆",
     templateMissing: "提示词模板中没有 {{MEMORY}} 占位符，记忆不会进入上下文。",
@@ -3831,14 +3834,16 @@ export const zh = {
     ],
     insertToken: "插入到光标处",
     itemCount: (n: number): string => `${n} 条`,
-    emptyScope: "这个工作区还没有记忆——agent 会在会话中自行记下值得保留的信息",
-    emptyUserScope: "还没有用户记忆——在对话里说「记住……」即可让 agent 保存",
+    emptyScope: "这个工作区还没有记忆——Agent 会在会话中自行记下值得保留的信息",
+    emptyUserScope: "还没有用户记忆——在对话里说「记住……」即可让 Agent 保存",
     add: "添加",
     /** Accessible name for the group header's add entry, which drops its visible label on a narrow row. */
     addScopeLabel: (scope: string): string => `向${scope}添加`,
     addTitle: "添加记忆",
-    addWhy: "记忆整理由 agent 在对话中完成：填写内容后打开新对话，由 agent 整理保存。",
+    addWhy: "记忆整理由 Agent 在对话中完成：填写内容后打开新对话，由 Agent 整理保存。",
     addContentLabel: "要记住的内容或来源",
+    /** Under the empty field, after Open chat. */
+    addContentRequired: "请写下要记住的内容，或它从哪里来。",
     addContentPlaceholder: "粘贴要记住的内容，或文件路径 / 链接",
     /** Prefilled draft for the add-via-chat flow, per scope kind; the required content follows on the next line. */
     addPromptLead: {
@@ -3849,11 +3854,11 @@ export const zh = {
     edit: "编辑",
     editTitle: "编辑记忆",
     editWhy:
-      "内容修改由 agent 在对话中完成：确认引导语后打开新对话，agent 会同步更新记忆文件与 MEMORY.md 索引。",
+      "内容修改由 Agent 在对话中完成：确认提示词后打开新对话，Agent 会同步更新记忆文件与 MEMORY.md 索引。",
     editRequirementLabel: "修改要求",
     editRequirementPlaceholder: "描述要怎么改，跳转后可在对话中补充",
-    editPromptLabel: "引导语预览",
-    editCopyPrompt: "复制 Prompt",
+    editPromptLabel: "提示词预览",
+    editCopyPrompt: "复制提示词",
     editOpenChat: "打开新对话",
     delete: "删除",
     deleteTitle: "删除这条记忆？",
@@ -3864,6 +3869,9 @@ export const zh = {
     deleteDone: "已删除",
     /** Count of the files a memory keeps in its folder, beside its title. */
     fileCount: (n: number): string => `${n} 个文件`,
+    /** The labelled lines of a memory: why it holds, and what to do with it. */
+    why: "原因",
+    howToApply: "怎么用",
     keptFiles: "文件",
     keptFilesHint:
       "这条记忆在同名文件夹里附带的文件：Agent 反复使用的脚本及其所需文件，正文写明各自的用途与运行方式。该 Agent 此后的每个会话都可能经 shell 运行它们，受该会话的沙盒与审批约束；Project 的每位成员都能读到它们。依赖某个脚本之前，先看看它的内容。",
@@ -3885,7 +3893,7 @@ export const zh = {
     importScopeLabel: (scope: string): string => `导入到${scope}`,
     importTitle: "导入记忆",
     importWhy:
-      "读取从本 agent 或其他 agent 导出的一组记忆：该组文件夹的 zip，含这组记忆、各自附带的文件与 MEMORY.md 索引。早先版本导出的 JSON 文件照样可以导入。",
+      "读取从本 Agent 或其他 Agent 导出的一组记忆：该组文件夹的 zip，含这组记忆、各自附带的文件与 MEMORY.md 索引。早先版本导出的 JSON 文件照样可以导入。",
     importModeLabel: "当这一组里已有同名记忆时",
     importModeSkip: "保留现有的这条",
     importModeSkipHint: "只添加这一组还没有的记忆，不会丢失任何现有内容。",
@@ -8054,6 +8062,8 @@ export const zh = {
     machines: "无法加载机器列表",
     dictation: "无法加载语音输入设置",
     vault: "无法加载密钥",
+    memory: "无法加载记忆",
+    memoryScope: "无法加载这一组记忆",
   },
   errors: {
     networkError: "网络错误，请检查连接",

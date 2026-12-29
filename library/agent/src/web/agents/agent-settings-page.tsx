@@ -429,7 +429,11 @@ export function AgentSettingsPage() {
             />
           )}
           {tab === "prompt" && <PromptTab data={data} onSave={save} />}
-          {tab === "memory" && <MemoryTab agentId={agentId} onConfigChanged={refreshConfig} />}
+          {tab === "memory" && (
+            <div className="style-penguin">
+              <MemoryTab agentId={agentId} onConfigChanged={refreshConfig} />
+            </div>
+          )}
           {tab === "runtime" && <RuntimeTab data={data} onSave={save} projectId={projectId} />}
           {tab === "tools" && (
             <div className="space-y-6">

@@ -2738,6 +2738,8 @@ export const en: Strings = {
       replace: "Choose file…",
       placeholders: "Placeholders",
       promptHolds: "What the model is told",
+      showAll: (n: number): string => `Show all ${n}`,
+      showFewer: "Show fewer",
       unsavedInside: "Unsaved changes",
     },
     /** A list row's menu of its other actions (settings, usage, export, delete). */
@@ -3523,7 +3525,7 @@ export const en: Strings = {
   },
 
   memory: {
-    desc: "Long-term memory across Sessions (stored in agent_state/memory/): the agent saves what is worth keeping as it works, and you can also just ask it to remember something. User memory applies to all of this agent's sessions; workspace memory is kept per workspace. Memory edits are made by the agent in chat. Turning the switch off only stops memory from being used and deletes nothing.",
+    desc: "User memory applies to all of this Agent's sessions; workspace memory to one workspace. Turning memory off deletes nothing.",
     enable: "Enable memory",
     userScope: "User memory",
     templateMissing:
@@ -3557,14 +3559,16 @@ export const en: Strings = {
     insertToken: "Insert at the cursor",
     itemCount: (n: number): string => (n === 1 ? "1 item" : `${n} items`),
     emptyScope:
-      "No memories for this Workspace yet — the agent saves what is worth keeping as it works",
-    emptyUserScope: 'No user memories yet — say "remember …" in a chat and the agent will save it',
+      "No memories for this Workspace yet — the Agent saves what is worth keeping as it works",
+    emptyUserScope: 'No user memories yet — say "remember …" in a chat and the Agent will save it',
     add: "Add",
     addScopeLabel: (scope: string): string => `Add to ${scope}`,
     addTitle: "Add memory",
     addWhy:
-      "The agent organizes and saves memories in a chat: fill in the content, open a new conversation, and the agent does the rest.",
+      "The Agent organizes and saves memories in a chat: fill in the content, open a new conversation, and the Agent does the rest.",
     addContentLabel: "Content or source to remember",
+    /** Under the empty field, after Open chat. */
+    addContentRequired: "Write what to remember, or where it comes from.",
     addContentPlaceholder: "Paste the content to remember, or a file path / URL",
     /** Prefilled draft for the add-via-chat flow, per scope kind; the required content follows on the next line. */
     addPromptLead: {
@@ -3575,7 +3579,7 @@ export const en: Strings = {
     edit: "Edit",
     editTitle: "Edit memory",
     editWhy:
-      "Content edits are made by the agent in a chat: confirm the prompt to open a new conversation, and the agent updates the memory file and its MEMORY.md index together.",
+      "Content edits are made by the Agent in a chat: confirm the prompt to open a new conversation, and the Agent updates the memory file and its MEMORY.md index together.",
     editRequirementLabel: "What to change",
     editRequirementPlaceholder: "Describe the change — you can finish it in the chat",
     editPromptLabel: "Prompt preview",
@@ -3590,16 +3594,19 @@ export const en: Strings = {
     deleteDone: "Deleted",
     /** Count of the files a memory keeps in its folder, beside its title. */
     fileCount: (n: number): string => (n === 1 ? "1 file" : `${n} files`),
+    /** The labelled lines of a memory: why it holds, and what to do with it. */
+    why: "Why",
+    howToApply: "How to apply",
     keptFiles: "Files",
     keptFilesHint:
       "Files this memory keeps in its folder of the same name: scripts the agent reuses and what they need, each described in the memory with how to run it. Every later session of this agent may run them through the shell, under that session's sandbox and approvals, and every Project member can read them. Look at a script before you rely on it.",
     orphanFiles: "Files without a memory",
     orphanFilesHint:
-      "A folder with no memory of its name beside it, usually left behind when its memory was deleted. Its files are listed here so none is hidden; delete them here, or ask the agent to tidy up.",
+      "A folder with no memory of its name beside it, usually left behind when its memory was deleted. Its files are listed here so none is hidden; delete them here, or ask the Agent to tidy up.",
     backToMemory: (title: string): string => `Back to "${title}"`,
     deleteFileTitle: "Delete this file?",
     deleteFileConfirm: (path: string): string =>
-      `This deletes ${path}. Whatever the memory's text says about it stays until the agent updates it. This cannot be undone.`,
+      `This deletes ${path}. Whatever the memory's text says about it stays until the Agent updates it. This cannot be undone.`,
     /** Prefilled draft for the edit-via-chat flow; the user completes the trailing requirement line before sending. */
     editPromptLead: (title: string): string => `Please update a memory: ${title}`,
     editPromptTail: "What to change: ",
@@ -3612,7 +3619,7 @@ export const en: Strings = {
     importScopeLabel: (scope: string): string => `Import into ${scope}`,
     importTitle: "Import memories",
     importWhy:
-      "Reads a memory group exported from this or another agent: a zip of the group's folder, holding its memories, the files each keeps and its MEMORY.md index. A JSON file an earlier version exported still imports.",
+      "Reads a memory group exported from this or another Agent: a zip of the group's folder, holding its memories, the files each keeps and its MEMORY.md index. A JSON file an earlier version exported still imports.",
     importModeLabel: "When this group already has a memory of the same name",
     importModeSkip: "Keep the one that is here",
     importModeSkipHint: "Adds only what this group does not have. Nothing here is lost.",
@@ -7723,6 +7730,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     machines: "Couldn't load the machines",
     dictation: "Couldn't load the dictation settings",
     vault: "Couldn't load the keys",
+    memory: "Couldn't load the memory",
+    memoryScope: "Couldn't load this group of memories",
   },
   errors: {
     networkError: "Network error, please check your connection",
