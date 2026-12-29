@@ -35,6 +35,11 @@
 @source inline("[&>*]:w-full");
 @source inline("[&>.sr-only]:w-auto");
 @source inline("[&>[data-has-code-block-title]]:min-w-0");
+@source inline("[&>[data-has-trace-line]]:flex");
+@source inline("[&>[data-has-trace-line]]:min-w-0");
+@source inline("[&>[data-has-trace-line]]:outline-none");
+@source inline("[&>[data-has-trace-line]]:text-left");
+@source inline("[&>[data-has-trace-line]]:w-full");
 @source inline("[&>[data-slot=avatar]:not([data-size=lg])_[data-slot=avatar-fallback]]:text-xs");
 @source inline("[&>[data-slot=avatar]]:ring-2");
 @source inline("[&>[data-slot=avatar]]:ring-background");
@@ -251,6 +256,9 @@
 @source inline("data-[side=top]:-bottom-2.5");
 @source inline("data-[size=sm]:after:-inset-x-1");
 @source inline("data-[size=sm]:min-h-7");
+@source inline("data-[status=error]:[&>[data-slot=trace-icon]]:text-destructive");
+@source inline("data-[status=pending]:[&>[data-slot=trace-icon]]:opacity-60");
+@source inline("data-[status=running]:[&>.pk-trace-title]:shimmer");
 @source inline("data-behind:opacity-0");
 @source inline("data-closed:overflow-hidden");
 @source inline("data-disabled:cursor-not-allowed");
@@ -338,6 +346,7 @@
 @source inline("grid-cols-[minmax(0,1fr)]");
 @source inline("grid-cols-subgrid");
 @source inline("group-aria-expanded/accordion-trigger:rotate-180");
+@source inline("group-aria-expanded/trace-collapsible-trigger:rotate-90");
 @source inline("group-data-[checked=true]/command-item:opacity-100");
 @source inline("group-data-[collapsible=icon]:w-(--sidebar-width-icon)");
 @source inline("group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4)))]");
@@ -412,6 +421,7 @@
 @source inline("hidden");
 @source inline("hover:group-data-[collapsible=offcanvas]:bg-sidebar");
 @source inline("hover:text-foreground");
+@source inline("in-[a]:cursor-pointer");
 @source inline("in-data-[side=left]:cursor-w-resize");
 @source inline("in-data-[side=right]:cursor-e-resize");
 @source inline("in-data-[slot=card-content]:bg-transparent");
@@ -435,6 +445,7 @@
 @source inline("in-data-numbered:supports-[content:counter(line)_/_'']:before:content-[counter(line)_/_'']");
 @source inline("in-data-wrap:contents");
 @source inline("in-data-wrap:min-w-0");
+@source inline("in-pointed:text-foreground");
 @source inline("inline");
 @source inline("inline-block");
 @source inline("inline-flex");
@@ -557,6 +568,7 @@
 @source inline("place-items-center");
 @source inline("placeholder-shown:text-ellipsis");
 @source inline("placeholder:text-muted-foreground");
+@source inline("pointed:text-foreground");
 @source inline("pointer-coarse:min-h-touch");
 @source inline("pointer-coarse:min-w-touch");
 @source inline("pointer-coarse:opacity-100");
@@ -644,12 +656,20 @@
 @source inline("sticky");
 @source inline("tabular-nums");
 @source inline("text-13");
+@source inline("text-accent-foreground");
 @source inline("text-background");
 @source inline("text-balance");
 @source inline("text-center");
 @source inline("text-current");
 @source inline("text-destructive");
 @source inline("text-foreground");
+@source inline("text-kind-1");
+@source inline("text-kind-2");
+@source inline("text-kind-3");
+@source inline("text-kind-4");
+@source inline("text-kind-5");
+@source inline("text-kind-6");
+@source inline("text-kind-7");
 @source inline("text-left");
 @source inline("text-muted-foreground");
 @source inline("text-popover-foreground");
