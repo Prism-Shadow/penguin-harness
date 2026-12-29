@@ -6,6 +6,7 @@
  */
 import { Bind, Module } from "@prismshadow/penguin-core/kernel";
 import { AppCenterPage } from "./app-center-page";
+import { registerAppsPaletteSource } from "./app-palette";
 import { AppCenterWindows } from "./app-center-windows";
 import { LegacyBenchmarkRedirect } from "./legacy-benchmark-redirect";
 import { SystemAppPage } from "./system-app-page";
@@ -59,4 +60,8 @@ export class AppCenterModule {
   @Bind("app-center.windows") windows = AppCenterWindows;
   @Bind("app-center.system-app") systemApp = SystemAppPage;
   @Bind("app-center.legacy-benchmark") legacyBenchmark = LegacyBenchmarkRedirect;
+  setup() {
+    // The apps are found from the search palette too.
+    registerAppsPaletteSource();
+  }
 }

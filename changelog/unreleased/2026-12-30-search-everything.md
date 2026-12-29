@@ -6,7 +6,7 @@
 
 [中文版](2026-12-30-search-everything.zh.md)
 
-The command palette now searches everything: conversations, Agents, workspaces and the files in them, pages and commands. Press ⌘K (Ctrl+K on Windows and Linux); ⌘⇧P still opens it at the commands. Without a word it lists the conversations under way, the latest ones and your last searches.
+The command palette now searches everything: conversations, Agents, workspaces and the files in them, apps, pages and commands. Press ⌘K (Ctrl+K on Windows and Linux); ⌘⇧P still opens it at the commands. Without a word it lists the conversations under way, the latest ones and your last searches.
 
 ## Details
 
