@@ -5157,6 +5157,8 @@ export const en: Strings = {
     openAgents: "Agents panel",
     newSessionMenu: "New chat",
     chooseAgent: "Choose agent",
+    /** The agent pill's accessible name: what it shows first, then what it does (WCAG 2.5.3). */
+    agentPillName: (agent: string): string => `${agent}, choose agent`,
     chooseModel: "Choose model",
     thinkingLevel: "Thinking level",
     thinkingOff: "Off",

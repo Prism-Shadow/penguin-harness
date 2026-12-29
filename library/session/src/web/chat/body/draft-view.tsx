@@ -1244,7 +1244,7 @@ export function DraftView({
                 ? remoteAgentsFailure
                 : remoteAgentsEmpty(remoteLink, null)
           }
-          failed={workspaceMachine === null && agentsFailure !== null}
+          loading={workspaceMachine === null && agentsLoading}
           machineId={workspaceMachine}
         />
         <WorkspaceSelect

@@ -326,8 +326,8 @@ describe("which picture an Agent is drawn with", () => {
         empty: "",
       }),
     );
-    const pill = () => button(en.chat.chooseAgent);
-    await waitFor(() => pill().querySelector("img.ui-avatar") !== null);
+    const pill = () => button(en.chat.agentPillName("writer"));
+    await waitFor(() => pill().querySelector("[data-agent-avatar] img") !== null);
     expect(drawn(pill())).toEqual(["/api/projects/p1/agents/writer/avatar?rev=w1"]);
     await click(pill());
     const rows = dialogs()[0]!;

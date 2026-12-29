@@ -5366,6 +5366,8 @@ export const zh = {
     openAgents: "智能体面板",
     newSessionMenu: "新建对话",
     chooseAgent: "选择 Agent",
+    /** The agent pill's accessible name: what it shows first, then what it does (WCAG 2.5.3). */
+    agentPillName: (agent: string): string => `${agent}，选择 Agent`,
     chooseModel: "选择模型",
     thinkingLevel: "思考等级",
     /** The two rows of a picker for a model that can only turn thinking off or on. */
