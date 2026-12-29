@@ -24,6 +24,7 @@ import { useMemo } from "react";
 import { S } from "./strings";
 import { useUpdateFlow } from "./use-update-flow";
 import { useVersionInfo } from "./use-version-info";
+import { joinedNote, type NavNote } from "./nav-note";
 import {
   badgeNote,
   softwareUpdate,
@@ -58,8 +59,8 @@ export type BadgedRoute = "/agents" | "/plugins" | "/models" | "/usage";
 export interface UpdateBadges {
   /** A software update this mode can act on, or null. It has no anchor of its own (the update button beside the account is that); it counts toward `any` and `note`. */
   software: SoftwareUpdate | null;
-  /** What each trail's route says (see {@link BadgedRoute}); a route absent from the map carries no dot. */
-  navNotes: Partial<Record<BadgedRoute, string>>;
+  /** What waits on each trail's route (see {@link BadgedRoute}); a route absent from the map has nothing. */
+  navNotes: Partial<Record<BadgedRoute, NavNote>>;
   /** The raised to-do of each dismissible trail, for the page that clears it; absent when down. */
   todos: Partial<Record<TodoKey, Todo>>;
   /**
@@ -127,15 +128,22 @@ export function useUpdateBadges(eager = false, admin = false): UpdateBadges {
   if (errors !== null) sources.push({ kind: "errors", count: errors.count });
   if (waitingModules > 0) sources.push({ kind: "moduleRequests", count: waitingModules });
 
-  const navNotes: Partial<Record<BadgedRoute, string>> = {};
-  if (kernelTodo !== null) navNotes["/agents"] = S.agent.kernelOutdatedHint;
-  const pluginNotes = [
-    ...(plugins !== null ? [S.todo.pluginUpdates(plugins.count)] : []),
-    ...(waitingModules > 0 ? [S.plugins.moduleRequestsNotice(waitingModules)] : []),
-  ];
-  if (pluginNotes.length > 0) navNotes["/plugins"] = pluginNotes.join(S.todo.listSeparator);
-  if (models !== null) navNotes["/models"] = S.todo.presetUpdates(models.count);
-  if (errors !== null) navNotes["/usage"] = S.todo.unexpectedErrors(errors.count);
+  const update = (text: string, count: number): NavNote => ({ text, count, updates: true });
+  const waiting = (text: string, count: number): NavNote => ({ text, count, updates: false });
+  const navNotes: Partial<Record<BadgedRoute, NavNote>> = {};
+  if (kernelTodo !== null)
+    navNotes["/agents"] = update(S.agent.kernelOutdatedHint, kernelTodo.count);
+  const pluginsNote = joinedNote([
+    ...(plugins !== null ? [update(S.todo.pluginUpdates(plugins.count), plugins.count)] : []),
+    ...(waitingModules > 0
+      ? [waiting(S.plugins.moduleRequestsNotice(waitingModules), waitingModules)]
+      : []),
+  ]);
+  if (pluginsNote !== null) navNotes["/plugins"] = pluginsNote;
+  // One button adds them all.
+  if (models !== null) navNotes["/models"] = update(S.todo.presetUpdates(models.count), 1);
+  if (errors !== null)
+    navNotes["/usage"] = waiting(S.todo.unexpectedErrors(errors.count), errors.count);
 
   return {
     software,
@@ -158,8 +166,8 @@ export function useUpdateBadges(eager = false, admin = false): UpdateBadges {
  * into {@link BadgedRoute} — the nav rows and the system apps are built from the page table and
  * only ever hold strings.
  */
-export function navNoteFor(badges: UpdateBadges, route: string): string | null {
-  return (badges.navNotes as Partial<Record<string, string>>)[route] ?? null;
+export function navNoteFor(badges: UpdateBadges, route: string): NavNote | null {
+  return (badges.navNotes as Partial<Record<string, NavNote>>)[route] ?? null;
 }
 
 /**

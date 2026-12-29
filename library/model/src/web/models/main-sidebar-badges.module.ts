@@ -4,7 +4,7 @@ import {
   navNoteFor,
   useUpdateBadges,
   joinedNote,
-  useSystemAppNotes,
+  useSystemAppNavNotes,
   useAuth,
   type NavBadge,
 } from "@prismshadow/penguin-web/internal";
@@ -36,10 +36,10 @@ function MainUpdateBadgesOwner({ children }: { children: ReactNode }) {
 export class MainSidebarBadgesModule {
   @Bind("main.badges-owner") owner = MainUpdateBadgesOwner;
   @Bind("main.agents-badge") agents: NavBadge = {
-    useNote: () => navNoteFor(useUpdateBadges(), "/agents"),
+    useNote: () => navNoteFor(useUpdateBadges(), "/agents")?.text ?? null,
   };
   @Bind("main.apps-badge") apps: NavBadge = {
-    useNote: () => joinedNote(useSystemAppNotes().values()),
+    useNote: () => joinedNote(useSystemAppNavNotes().values())?.text ?? null,
   };
   // The drawer button's hint names any waiting trail (software, the kernel, plugins, model
   // presets, unexpected errors) — `note` is the combined case; `softwareNote` says software only.

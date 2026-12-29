@@ -105,6 +105,7 @@ export * from "./lib/stat-icons";
 export * from "./lib/status-tone";
 export * from "./lib/strings";
 export * from "./lib/system-app-notes";
+export * from "./lib/nav-note";
 export { LucideByName } from "./lib/lucide-mark";
 export { markHueOf } from "./lib/app-mark-hue";
 export { useImagesSettled } from "./lib/use-images-settled";

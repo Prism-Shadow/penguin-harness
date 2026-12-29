@@ -132,7 +132,7 @@ async function client() {
     return h(
       "main",
       null,
-      h("output", { "aria-label": "Cost badge" }, badges.navNotes["/usage"] ?? "clear"),
+      h("output", { "aria-label": "Cost badge" }, badges.navNotes["/usage"]?.text ?? "clear"),
       h("output", { "aria-label": "Saved markers" }, JSON.stringify(dismissed)),
       h("button", { onClick: () => setOpen(true) }, "Open cost center"),
       open ? h(UsagePage) : null,

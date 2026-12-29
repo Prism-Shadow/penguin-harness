@@ -93,7 +93,7 @@ import {
   localizedText,
   S,
   useSystemApps,
-  useSystemAppNotes,
+  useSystemAppNavNotes,
   toastApiError,
   useLocale,
   useProject,
@@ -282,10 +282,10 @@ export function AppCenterPage() {
 
   const systemApps = useSystemApps();
   /** What waits on each system app's page, by its key: its tile's dot (lib/system-app-notes.ts). */
-  const notes = useSystemAppNotes();
+  const notes = useSystemAppNavNotes();
   /** The sentence on an app's dot: a system app's trail; a workbench has none. */
   const noteOf = (app: GridApp): string | null =>
-    app.shortcut.system === undefined ? null : (notes.get(app.shortcut.workbenchId) ?? null);
+    app.shortcut.system === undefined ? null : (notes.get(app.shortcut.workbenchId)?.text ?? null);
   /**
    * The system apps' shortcuts, the same objects from one render to the next as the server's are:
    * a running app follows its shortcut by identity (lib/running-apps.ts `keepListedApps`).
