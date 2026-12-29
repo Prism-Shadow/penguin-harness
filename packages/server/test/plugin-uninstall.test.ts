@@ -38,7 +38,7 @@ import type {
   WorkbenchInfo,
   WorkbenchVersion,
 } from "../src/api/types.js";
-import { apiClient, createTestApp, provisionUser } from "./helpers.js";
+import { apiClient, createTestApp, provisionUser, testGitEnginePlugins } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { contentTable, writePrefixPackage } from "./plugin-fixtures.js";
 
@@ -117,7 +117,7 @@ describe("uninstalling a plugin from an Agent", { timeout: 30_000 }, () => {
   let agents = 0;
 
   beforeAll(async () => {
-    t = await createTestApp();
+    t = await createTestApp({ plugins: await testGitEnginePlugins() });
     owner = apiClient(t.app, (await provisionUser(t.app, "owner_u")).cookie);
     member = apiClient(t.app, (await provisionUser(t.app, "member_u")).cookie);
     const created = await owner.post("/api/projects", { projectId: PROJECT, name: "uninstall" });
