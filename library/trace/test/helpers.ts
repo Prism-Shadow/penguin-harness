@@ -9,6 +9,7 @@ import path from "node:path";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { TRACE_SCHEMA } from "../src/schema.js";
 import type { SessionOrigins } from "@prismshadow/penguin-library-session";
 import type { PricingLookup } from "../src/cost.js";
 import type { RecordedSource } from "../src/listing.js";
@@ -94,7 +95,7 @@ export function makeTraceHarness(
   refuseIndexWrites: (refuse: boolean) => void;
   close: () => void;
 } {
-  const db = opts.db ?? openDatabase(":memory:");
+  const db = opts.db ?? openDatabase(":memory:", [TRACE_SCHEMA]);
   const sources = opts.sources ?? new SessionSources();
   const repo = wire(TraceIndexRepo, { db });
   const traceIndex = wire(TraceIndexService, { paths: { root }, repo, sources });

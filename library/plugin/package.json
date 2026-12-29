@@ -303,6 +303,10 @@
     "./system-app-relist": {
       "types": "./dist/system-app-relist.d.ts",
       "import": "./dist/system-app-relist.js"
+    },
+    "./builtins": {
+      "types": "./dist/builtins.d.ts",
+      "import": "./dist/builtins.js"
     }
   },
   "scripts": {
