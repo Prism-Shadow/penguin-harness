@@ -241,6 +241,7 @@ export function createMainChatView(
       onHandoff={onHandoff}
       initialText={sessionDraft.text ?? ""}
       {...(ownUploads ? { draftUploads: ownUploads } : {})}
+      onLeaveTray={(tray) => scope.leftFiles.take(selected.sessionId, tray)}
       onTextChange={onDraftTextChange}
       alreadySent={alreadySent}
       sendWaiting={sendWaiting}

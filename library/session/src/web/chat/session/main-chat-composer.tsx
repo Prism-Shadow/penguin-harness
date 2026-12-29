@@ -93,48 +93,40 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
     [selected, replace],
   );
 
-  // Recall a queued message back into the composer (#287): the DELETE returns the original
-  // content (text / images / files) and the input area restores it as the draft. A 409 —
-  // not_pending (steering already delivered) or follow_up_started (the follow-up already
-  // became a task) — surfaces as a toast, each with its own sentence; the queued hint
-  // retires on its own via the re-broadcast task_state. A recalled steer's row leaves the
-  // queued tray at once, as its text lands in the composer.
   const { forgetSteering } = stream;
-  const onRecallSteering = useCallback(
-    async (steerId: string) => {
+  const { noteRecalled } = scope;
+  /** Takes a queued message back into the box; null, and said why, when it is gone already. */
+  const recall = useCallback(
+    async (id: string, ask: typeof api.recallSteer) => {
       if (!selected) return null;
       try {
-        const recalled = await api.recallSteer(selected.sessionId, steerId);
-        forgetSteering(steerId);
+        const recalled = await ask(selected.sessionId, id);
+        noteRecalled(id);
         return recalled;
       } catch (e) {
         toastApiError(e);
         return null;
       }
     },
-    [selected, forgetSteering],
+    [selected, noteRecalled],
+  );
+  const onRecallFollowUp = useCallback(
+    (followUpId: string) => recall(followUpId, api.recallFollowUp),
+    [recall],
+  );
+  const onRecallSteering = useCallback(
+    async (steerId: string) => {
+      const recalled = await recall(steerId, api.recallSteer);
+      if (recalled !== null) forgetSteering(steerId);
+      return recalled;
+    },
+    [recall, forgetSteering],
   );
 
   // Interrupt on a queued steer's row: the server moves it to the head of the follow-up queue as an
   // interrupt. Its row changes queues with the event that says so (pending-steering.ts), never with
   // the answer to the click: that one can come first, and the message would be nowhere.
   const { onInterruptSteering } = scope;
-
-  const onRecallFollowUp = useCallback(
-    async (followUpId: string) => {
-      if (!selected) return null;
-      try {
-        // A queued follow-up carries no thinking level of its own: the level lives on the
-        // Session and applies per model context, so a resend goes out at whatever the Session
-        // is pinned to.
-        return await api.recallFollowUp(selected.sessionId, followUpId);
-      } catch (e) {
-        toastApiError(e);
-        return null;
-      }
-    },
-    [selected],
-  );
 
   // By the functions and not by `stream`, which is a new object on every render: the messages take
   // this with their context, and a new one draws them all again.

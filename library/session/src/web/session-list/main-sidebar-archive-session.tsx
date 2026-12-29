@@ -15,13 +15,14 @@ import { removePinnedSession, savePinnedSessions } from "./pinned-sessions";
 import {
   DRAFT_SESSION_ID,
   clearDraft,
+  loadDraft,
   sessionDraftKey,
   removeDraftSession,
   prepareNewChatDraft,
   hasUnsentDraft,
 } from "../chat";
 import { docksOnScreen, openPanel, dockWorkspace } from "../dock";
-import { AFTER_DELETE, leaveSession, pathAfterDelete } from "../lib/leaving-session";
+import { AFTER_DELETE, keepLeftWords, leaveSession, pathAfterDelete } from "../lib/leaving-session";
 import type { useMainSidebarFetchScope } from "./main-sidebar-fetch-scope";
 
 /** Consecutive live main statements 116..122, called once in original hook order. */
@@ -100,7 +101,12 @@ export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSid
       // lanes, so scheduling tricks here cannot be relied on to sequence them.
       remove(target.sessionId);
       // The session is gone, so clear its input draft too (no orphaned keys left in localStorage; keys are scoped per user, #68).
-      if (user) clearDraft(sessionDraftKey(user.userId, target.sessionId));
+      // Its page, which Back still opens, has the words that were typed.
+      if (user) {
+        const key = sessionDraftKey(user.userId, target.sessionId);
+        keepLeftWords(key, loadDraft(key).text ?? "");
+        clearDraft(key);
+      }
       // Prune its pin and manual-order entry as well (both helpers return the same
       // reference when the id wasn't present — the write is skipped then).
       const prunedPins = removePinnedSession(pinnedSessions, target.sessionId);
