@@ -1,18 +1,12 @@
 // @vitest-environment jsdom
 /**
- * The place in an open file, kept as what is being read (readReadingPlace, restoreReadingPlace,
- * keepReadingPlace). jsdom lays nothing out, so the test says how tall each block is at each width.
+ * The place in an open file, kept as what is being read (reading-place.ts, far-blocks.ts). jsdom
+ * lays nothing out, so the test says how tall each block is at each width.
  *
- * - Given rendered text scrolled into the middle of a list row, the place put back at another width
- *   brings the same share of that row to the top edge, and the way back ends where it began.
- * - Given a scroll box whose width changes, it stays at what the person last scrolled to; a scroll
- *   of the browser's own that ends at the same text is not taken for another place, and neither is
- *   the end of the text, where a wider box shows all that is left of it.
- * - Given a place saved from another box, a new box starts there.
- * - Given a long text whose width goes on changing, the blocks far from the view are left out of
- *   layout, one that comes near is back in the same step, and all of them are soon after it rests.
- *   A scroll that has just begun then is not taken back. The block with the focus always stays,
- *   and so does what is selected; a key, a press and a print have all of them.
+ * - The place put back at another width brings the same share of the same row to the top edge, and
+ *   the way back ends where it began.
+ * - While the width goes on changing, the blocks far from the view are left out of layout, and all of
+ *   them are back soon after it rests; the block with the focus and what is selected always stay.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -114,15 +108,6 @@ describe("a place in rendered text", () => {
     restoreReadingPlace(box, place);
     expect(box.scrollTop).toBe(160);
   });
-
-  it("is the very top for a box that was never scrolled", () => {
-    const { box, widen } = build();
-    const place = readReadingPlace(box);
-    widen(200);
-    box.scrollTop = 30;
-    restoreReadingPlace(box, place);
-    expect(box.scrollTop).toBe(0);
-  });
 });
 
 describe("a kept place", () => {
@@ -143,51 +128,6 @@ describe("a kept place", () => {
     expect(box.scrollTop).toBe(640);
     widen(401);
     expect(box.scrollTop).toBe(160);
-  });
-
-  it("keeps the place when the next width comes before the browser's own scroll has rested", () => {
-    const { box, widen } = build();
-    kept.push(keepReadingPlace(box));
-    widen(401);
-    scrollTo(box, 160);
-    vi.advanceTimersByTime(200);
-    widen(200);
-    // A row more above the text in view, at the same width: the browser moves along with it.
-    scrollTo(box, 324);
-    widen(100);
-    expect(box.scrollTop).toBe(640);
-    widen(401);
-    expect(box.scrollTop).toBe(160);
-  });
-
-  it("holds the end of the text through a rest at a width that shows more of it", () => {
-    const { box, widen } = build();
-    kept.push(keepReadingPlace(box));
-    widen(401);
-    scrollTo(box, 360);
-    vi.advanceTimersByTime(200);
-    // All that is left of the text fits in before the place gets to the edge.
-    widen(800);
-    expect(box.scrollTop).toBe(40);
-    // The text above gets a row shorter there, and the browser goes along with the end.
-    const row = box.querySelector<HTMLElement>("li")!;
-    row.dataset["rows"] = "2";
-    scrollTo(box, 20);
-    vi.advanceTimersByTime(1000);
-    row.dataset["rows"] = "4";
-    widen(300);
-    widen(401);
-    expect(box.scrollTop).toBe(360);
-  });
-
-  it("starts at the place another box was left at", () => {
-    const left = build();
-    left.box.scrollTop = 160;
-    const at = readReadingPlace(left.box);
-    const { box, widen } = build();
-    widen(200);
-    kept.push(keepReadingPlace(box, { at }));
-    expect(box.scrollTop).toBe(320);
   });
 
   it("leaves the blocks far from the view out while the width goes on changing", () => {

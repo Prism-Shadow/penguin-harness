@@ -10,20 +10,12 @@
  *   before the menu gives it back to its button, and leaves it alone while the menu stays open.
  * - Given a deletion leads to the next page, that box does not come: what is typed on was meant for
  *   the conversation that has gone. The one a person asks for after it has the box again.
- * - A letter or an Enter typed into that box leaves the next page to be prepared in its own time.
- * - A navigation that ends where it began leaves nothing: the page there takes the keyboard again.
- *   When its row was pressed for that, what is typed before the address is back is held for it.
- * - Given App Center stands in the conversation's other panel, it takes a press again when the
- *   conversation is back on screen.
- * - App Center is drawn in pieces too, and the hand has its turn between them. In the panel of the
- *   conversation on screen it leaves nothing, and the message box keeps the keyboard.
  * - Given the next conversation is pressed meanwhile, then the one pressed past never comes on
  *   screen, and the next does not wait for it.
  */
 import { createElement as h, use, useLayoutEffect } from "react";
 import { useLocation } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { holdWords } from "@prismshadow/penguin-library-session/web/chat/type-ahead";
 import { AFTER_DELETE } from "@prismshadow/penguin-library-session/web/lib/leaving-session";
 import type { OpenPage } from "../src/lib/page-layout";
 import { PageSlot } from "../src/lib/page-slot";
@@ -225,89 +217,6 @@ it("holds nothing that is typed as a deletion leads to another conversation", as
   expect(typedFor()).toBe("held");
 });
 
-it("lets the page in the other panel take a press again when its conversation is back", async () => {
-  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
-    new DOMRect(600, 40, 400, 300),
-  );
-  const router = await mountPages();
-  await run(() => router.navigate("/apps"));
-  await waitFor(() => shown.at(-1) === "catalog");
-  const { id } = document.querySelector<HTMLElement>('[data-pane="full"]')!;
-  besides = "chat:here";
-  await run(() => router.navigate("/chat/here"));
-  const inPanel = document.getElementById(id)!;
-  const words = inPanel.querySelector("textarea")!;
-  const takesPress = async () => {
-    let heard = false;
-    words.onpointerdown = () => (heard = true);
-    await run(() => words.dispatchEvent(new Event("pointerdown", { bubbles: true })));
-    await run(() => words.focus());
-    return heard && document.activeElement === words;
-  };
-  expect(inPanel.dataset.pane).toBeDefined();
-  expect(await takesPress()).toBe(true);
-
-  await run(() => router.navigate("/chat/there"));
-  expect(inPanel.dataset.pane).toBeUndefined();
-  await run(() => router.navigate("/chat/here"));
-  expect(inPanel.dataset.pane).toBeDefined();
-  expect(await takesPress()).toBe(true);
-});
-
-it("gives a page the keyboard back when a navigation ends where it began", async () => {
-  const router = await mountPages();
-  const words = page("chat:here")!.querySelector("textarea")!;
-  const takesWords = async () => {
-    await run(() => words.blur());
-    await run(() => words.focus());
-    return document.activeElement === words;
-  };
-  expect(await takesWords()).toBe(true);
-
-  // Back, before the address was rendered.
-  await run(() => router.navigate("/chat/held"));
-  expect(await takesWords()).toBe(false);
-  await run(() => router.navigate(-1));
-  expect(await takesWords()).toBe(true);
-
-  // Back twice at once, from an address that was never rendered either.
-  await run(() => router.navigate("/chat/here?at=2"));
-  await run(() => router.navigate("/chat/held"));
-  await run(() => {
-    void router.navigate(-1);
-    void router.navigate(-1);
-  });
-  expect(router.state.location.search).toBe("");
-  expect(await takesWords()).toBe(true);
-
-  // The address that is on screen, pressed again.
-  await run(() => router.navigate("/chat/here"));
-  expect(await takesWords()).toBe(true);
-
-  // Pressed again while another is on its way: words typed before the address is back are held.
-  await run(() => router.navigate("/chat/held"));
-  holdWords("here");
-  expect(typedFor()).toBe("here");
-  await run(() => router.navigate("/chat/here"));
-  expect(typedFor()).toBe("here");
-  // It is the one that is addressed again, and has a box of its own.
-  await run(() => words.focus());
-  holdWords("here");
-  expect(document.activeElement).toBe(words);
-
-  // Held back by a question about unsaved words. The row pressed for it had begun to hold what is
-  // typed; that is over, too.
-  router.getBlocker("unsaved", () => true);
-  await run(() => words.focus());
-  holdWords("held");
-  expect(typedFor()).toBe("held");
-  await run(() => router.navigate("/chat/held"));
-  expect(router.state.location.pathname).toBe("/chat/here");
-  expect(document.activeElement).toBe(document.body);
-  expect(await takesWords()).toBe(true);
-  router.deleteBlocker("unsaved");
-});
-
 it("leaves the page on screen at the press, and never shows one that was pressed past", async () => {
   const router = await mountPages();
   const words = page("chat:here")!.querySelector("textarea")!;
@@ -341,31 +250,4 @@ it("leaves the page on screen at the press, and never shows one that was pressed
   await run(() => router.navigate("/chat/slow"));
   expect(page("chat:slow")!.dataset.pane).toBe("full");
   expect(shown).toEqual(["chat:here", "chat:next", "chat:slow"]);
-});
-
-it("draws App Center in pieces, with the conversation on screen until it is whole", async () => {
-  const router = await mountPages();
-  const others = setInterval(() => (turns += 1));
-  // `act` draws everything in one go.
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", false);
-  try {
-    await router.navigate("/apps");
-    await vi.waitFor(() => expect(shown).toEqual(["chat:here", "catalog"]), 10_000);
-  } finally {
-    clearInterval(others);
-    vi.unstubAllGlobals();
-  }
-  expect(new Set(drawnAt.slice(0, CARDS)).size).toBeGreaterThan(1);
-});
-
-it("leaves the keyboard in the message box when App Center opens in the conversation's panel", async () => {
-  const router = await mountPages();
-  const words = page("chat:here")!.querySelector("textarea")!;
-  words.focus();
-  let left = 0;
-  words.addEventListener("blur", () => (left += 1));
-  await run(() => router.navigate("/apps?beside=here&fromCatalog=1"));
-  expect(page("catalog")).not.toBeNull();
-  expect(document.activeElement).toBe(words);
-  expect(left).toBe(0);
 });

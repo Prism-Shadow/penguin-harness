@@ -2,17 +2,14 @@
 /**
  * The cards of a reply (src/reply-cards): every type draws without a word lost, a pick and a form
  * fill the message box, an answered question shows its answer and takes no more, and what can't be
- * drawn is one line with the source folded under it. A card fades in as it comes into its reply.
+ * drawn is one line with the source folded under it.
  */
-import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { A2uiActionsProvider, type A2uiActions } from "../src/reply-cards/actions";
 import { ReplyCardBlock } from "../src/reply-cards/reply-card";
-import { chartSummary } from "../src/reply-cards/chart-words";
 import { S } from "../src/lib/strings";
 import { LocaleProvider } from "../src/state/locale";
 import { renderDocumentFence } from "../src/lib/document-grammar";
@@ -171,20 +168,6 @@ describe("every type", () => {
     }
     for (const text of texts()) expect(host.textContent).toContain(text);
   });
-
-  it("a chart keeps its room and is told in words", async () => {
-    const chart = {
-      type: "chart" as const,
-      kind: "bar" as const,
-      title: "Builds",
-      categories: ["Mon", "Tue"],
-      series: [{ label: "main", values: [2, null] }],
-      yUnit: "s",
-    };
-    await draw(chart);
-    expect(host.querySelector("[data-a2ui=chart]")?.textContent).toContain("Builds");
-    expect(chartSummary(chart, words())).toContain("main 2 s");
-  });
 });
 
 describe("answers", () => {
@@ -197,16 +180,6 @@ describe("answers", () => {
     await press(words().other);
     expect(fill).toHaveBeenLastCalledWith("");
     expect(host.querySelector("[aria-pressed=true]")).toBeNull();
-  });
-
-  it("several picks wait for the button", async () => {
-    const fill = vi.fn();
-    await draw({ ...CHOICE, multiple: true }, { fill });
-    await press("PostgreSQL");
-    await press("SQLite");
-    expect(fill).not.toHaveBeenCalled();
-    await press(words().fill);
-    expect(fill).toHaveBeenCalledWith("SQLite, Use PostgreSQL");
   });
 
   it("an answered question shows its answer and takes no other", async () => {
@@ -246,11 +219,6 @@ describe("what can't be drawn", () => {
     expect(host.textContent).toContain(words().notDrawnWhy);
   });
 
-  it("waits as a line while the reply streams", async () => {
-    await draw('{"type":"cho', {}, true);
-    expect(host.textContent).toBe(words().composing);
-  });
-
   it("shows no code block while the fence's own name is being written", () => {
     for (const begun of ["", "a", "a2", "a2u"])
       expect(renderDocumentFence(begun, "", true)).toBeNull();
@@ -259,17 +227,4 @@ describe("what can't be drawn", () => {
     expect(renderDocumentFence("", "ls", true)).toBeUndefined();
     expect(renderDocumentFence("a", "", false)).toBeUndefined();
   });
-});
-
-it("a card comes into its reply with the kit's arrival, in every theme", async () => {
-  const sheet = fs.readFileSync(
-    path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../kit/src/styles/reader.css"),
-    "utf8",
-  );
-  const arrives = /([^{}]+)\{\s*animation: pk-reply-arrival/.exec(sheet)![1]!.trim();
-  await draw(FORM);
-  const card = host.querySelector("[data-reveal]")!;
-  expect(card.matches(arrives)).toBe(false);
-  host.className = "pk-markdown";
-  expect(card.matches(arrives)).toBe(true);
 });

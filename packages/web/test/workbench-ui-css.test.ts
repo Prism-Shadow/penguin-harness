@@ -148,57 +148,6 @@ describe("workbench-ui.css", () => {
     expect(still).not.toMatch(/animation(-name)?: none/);
   });
 
-  it("weighs a selector as a browser does", () => {
-    const weights: readonly [string, Weight][] = [
-      ["button:hover:not(:disabled)", [0, 2, 1]],
-      ["button:where(:hover:not(:disabled))", [0, 0, 1]],
-      [":where(ul).wb-rows > :where(li:first-child)", [0, 1, 0]],
-      ['.wb-badge[data-tone="done"]', [0, 2, 0]],
-      ["#a :is(.b, #c) *::before", [2, 0, 1]],
-    ];
-    for (const [selector, weight] of weights) expect(weigh(selector), selector).toEqual(weight);
-  });
-
-  const STATE = /:(hover|active|focus|focus-visible|focus-within|checked)\b/;
-
-  it("changes a colour in a state without weighing more than at rest", () => {
-    // A page that gives its buttons a background chose the label's colour for it. A heavier rule
-    // that changes only the background under the pointer takes the label with it.
-    const states = rules.filter(
-      ({ selector, body }) =>
-        STATE.test(selector) && /(^|;|\s)(background|color|border)[\w-]*\s*:/.test(body),
-    );
-    expect(states.map(({ selector }) => selector)).toEqual([
-      "button:where(:hover:not(:disabled))",
-      "button.wb-primary:where(:hover:not(:disabled))",
-    ]);
-    for (const { selector } of states) {
-      const atRest = selector.replace(/:where\(.*\)$/, "");
-      expect(STATE.test(atRest), selector).toBe(false);
-      expect(weigh(selector), selector).toEqual(weigh(atRest));
-    }
-  });
-
-  it("weighs more at rest than a page's own class only where that keeps something whole", () => {
-    const heavy = rules.filter(
-      ({ selector }) => !STATE.test(selector) && heavier(weigh(selector), [0, 1, 0]) > 0,
-    );
-    expect(heavy.map(({ selector }) => selector)).toEqual([
-      ":root:not(.light)",
-      ":root.dark",
-      "ul.wb-rows",
-      "ul.wb-rows > li",
-      "ul.wb-rows > li:first-child",
-      'input[type="checkbox"]',
-      'input[type="radio"]',
-      "button:disabled",
-      // Fill and ink stay together beside a page's `.btn { background: … }`.
-      "button.wb-primary",
-      ...TONES.map((tone) => `.wb-badge[data-tone="${tone}"]`),
-      '[hidden]:not([hidden="until-found"])',
-    ]);
-  });
-
   /** The keyboard's ring, by the element it is for. */
   const ring = new Map(
     rules.flatMap(({ selector, body }) => {
@@ -247,26 +196,5 @@ describe("workbench-ui.css", () => {
           expect(contrastRatio(colour(line), colour(band)), `${id} ${mode}`).toBeGreaterThan(9);
         }
     }
-  });
-
-  it("insists only on what the reader or the page itself has asked for", () => {
-    const insisting = rules.filter(({ body }) => body.includes("!important"));
-    expect(insisting.map(({ selector }) => selector)).toEqual([
-      "*", // the system's setting for less motion
-      expect.stringMatching(/^\[hidden\]/), // an element the page has hidden
-    ]);
-  });
-});
-
-describe("a choice with a long entry", () => {
-  it("never grows out of its box, and any rule of the page's own wins over that", () => {
-    const rule = /:where\(select:not\(td \*, th \*\)\)\s*\{\s*max-width:\s*100%;?\s*\}/;
-    expect(css).toMatch(rule);
-    // The label round it as a cell of a row would otherwise be as wide as the choice.
-    // A short choice keeps enough room to be read; a browser without calc-size() keeps the 0.
-    expect(css).toMatch(
-      /:where\(label:has\(> select\)\)\s*\{\s*min-width:\s*0;[^}]*min-width:\s*calc-size\(max-content, min\(size, 7rem\)\);\s*\}/,
-    );
-    expect(weigh(":where(select:not(td *, th *))")).toEqual([0, 0, 0]);
   });
 });

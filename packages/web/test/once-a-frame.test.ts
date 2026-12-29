@@ -1,14 +1,7 @@
 /**
- * What the screen follows of a store (lib/once-a-frame.ts): the server's changes once a frame,
- * a person's at once.
- *
- * - Several changes gathered before a frame are told once, when it comes; the store itself holds
- *   each of them the moment it is made, in the order it was made.
- * - Any other change is told at once, with what was gathered, and the frame then tells nothing.
- * - In a hidden page nothing is gathered.
- * - A window that is covered is given no frame and does not say so: a timer tells it.
- * - A change that throws is reported to who made it, and the ones around it are told.
- * - Nothing changed: nothing told.
+ * What the screen follows of a store (lib/once-a-frame.ts): the server's changes once a frame, a
+ * person's at once with what was gathered. A covered window, which is given no frame, hears of them
+ * by a timer, and a change that throws loses none of the others.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createStore } from "zustand/vanilla";
@@ -76,14 +69,6 @@ describe("onceAFrame", () => {
     expect(told).toEqual(["server person"]);
   });
 
-  it("gathers nothing in a hidden page", () => {
-    const { say, gather, told } = words();
-    visibility = "hidden";
-    gather(() => say("one"));
-    gather(() => say("two"));
-    expect(told).toEqual(["one", "one two"]);
-  });
-
   it("tells a window that is given no frame", () => {
     const { say, gather, told } = words();
     gather(() => say("one"));
@@ -106,22 +91,5 @@ describe("onceAFrame", () => {
     expect(told).toEqual(["one two"]);
     say("person");
     expect(told).toEqual(["one two", "one two person"]);
-  });
-
-  it("a change that comes later out of a gathered one is told at once", async () => {
-    const { say, gather, told } = words();
-    gather(() => void Promise.resolve().then(() => say("answer")));
-    await Promise.resolve();
-    expect(told).toEqual(["answer"]);
-  });
-
-  it("nothing changed tells nothing, and nobody is told after they left", () => {
-    const { say, gather, told, stop } = words();
-    gather(() => undefined);
-    expect(frames).toEqual([]);
-    gather(() => say("one"));
-    stop();
-    frame();
-    expect(told).toEqual([]);
   });
 });

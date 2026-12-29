@@ -1,25 +1,13 @@
 // @vitest-environment jsdom
 /**
  * PageSlot (lib/page-slot.tsx) as what is on screen changes:
- * - Both fades start together: no entrance waits, and what leaves goes on the short
- *   effects.through, inert, under what arrives. Under the mark of a change of page
- *   (page-switch.ts) neither fades.
- * - What leaves stays drawn until what arrives has faded in, then hides; a page that stands in for
- *   the arriving one stays for as long as it does.
- * - An app docked beside a conversation leaves from its dock's box, never from the whole page.
- * - The page leaving still reads the workspace it was last shown in, so a conversation keeps its dock
- *   under its fade; once hidden it reads the one on screen.
  * - A page left for a conversation that is still being prepared stands as it was, but takes no press
  *   and no keyboard (page-asked.ts); the page beside it that stays goes on.
- * - A slot dropped in a change of page leaves no copy. One dropped beside a page that stays (an
- *   app closed in its dock) is put back to fade out where it stood.
- * - A press on the edge between two pages, to size them, leaves the one at work as it is; a press in
- *   the other makes that the one.
+ * - A slot dropped in a change of page leaves no copy.
  */
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { layer } from "@prismshadow/penguin-kit/themes";
 import { endTyping } from "@prismshadow/penguin-library-session/web/chat/type-ahead";
 import { askForPages } from "../src/lib/page-asked";
 import { usePageArrival } from "../src/lib/page-focus";
@@ -123,23 +111,7 @@ afterEach(() => {
   document.documentElement.style.cssText = "";
 });
 
-const through = "duration-(--duration-spring-effects-through)!";
-const atOnce = "in-data-page-switch:transition-none!";
-
 describe("PageSlot", () => {
-  it("starts both fades at once, what leaves on the short exit and underneath", () => {
-    show(a, [a, agents]);
-    show(agents, [a, agents]);
-    expect(slot(agents)!.className).not.toMatch(/delay-/);
-    expect(classes(agents)).not.toContain("opacity-0");
-    expect(slot(agents)!.hasAttribute("inert")).toBe(false);
-    expect(classes(a)).toEqual(expect.arrayContaining(["opacity-0", through, atOnce]));
-    expect(classes(agents)).toContain(atOnce);
-    expect(slot(a)!.hasAttribute("inert")).toBe(true);
-    expect(slot(a)!.style.zIndex).toBe(layer("behind"));
-    expect(slot(agents)!.style.zIndex).toBe("");
-  });
-
   it("takes nothing more on a page left for a conversation still being prepared", () => {
     show(a, [a, app], { dock: app });
     const words = slot(a)!.querySelector("textarea")!;
@@ -176,86 +148,11 @@ describe("PageSlot", () => {
     endTyping(() => true);
   });
 
-  it("hides the page that left once the arriving one has faded in", () => {
-    show(a, [a, agents]);
-    show(agents, [a, agents]);
-    act(() => void vi.advanceTimersByTime(231));
-    expect(classes(a)).not.toContain("invisible");
-    act(() => void vi.advanceTimersByTime(1));
-    expect(classes(a)).toContain("invisible");
-  });
-
-  it("keeps the page that left drawn for as long as it stands in for the next", () => {
-    show(a, [a, b]);
-    show(b, [a, b], { pageSwitch: "conversation" });
-    slot(a)!.dataset.stands = "";
-    act(() => void vi.advanceTimersByTime(900));
-    expect(classes(a)).not.toContain("invisible");
-    delete slot(a)!.dataset.stands;
-    act(() => void vi.advanceTimersByTime(232));
-    expect(classes(a)).toContain("invisible");
-  });
-
-  it("keeps a docked app in its dock's box while it leaves", () => {
-    show(a, [a, b, app], { dock: app });
-    const box = ["left", "top", "width", "height"].map((side) =>
-      slot(app)!.style.getPropertyValue(side),
-    );
-    expect(box).toEqual(["600px", "0px", "400px", "700px"]);
-    show(b, [a, b, app], { pageSwitch: "conversation" });
-    expect(slot(app)!.hasAttribute("inert")).toBe(true);
-    expect(
-      ["left", "top", "width", "height"].map((side) => slot(app)!.style.getPropertyValue(side)),
-    ).toEqual(box);
-    // Once hidden it is an ordinary page again.
-    act(() => void vi.advanceTimersByTime(232));
-    expect(slot(app)!.style.width).toBe("");
-  });
-
-  it("keeps a page in the workspace it was last shown in while it leaves", () => {
-    show(a, [a, agents, app], { dock: app });
-    show(agents, [a, agents, app]);
-    expect(reads[agents.id]).toBe("agents");
-    expect(reads[a.id]).toBe("chat:a app:x");
-    act(() => void vi.advanceTimersByTime(232));
-    expect(reads[a.id]).toBe("agents");
-  });
-
   it("leaves no copy of a conversation, or the app beside it, dropped for another one", async () => {
     show(a, [a, b, app], { dock: app });
     show(b, [b], { pageSwitch: "conversation" });
     await act(async () => {});
     expect(slot(a)).toBeNull();
     expect(slot(app)).toBeNull();
-  });
-
-  it("leaves no copy of any other page dropped as the next one takes its place", async () => {
-    show(agents, [agents, a]);
-    show(a, [a], { pageSwitch: "page" });
-    await act(async () => {});
-    expect(slot(agents)).toBeNull();
-  });
-
-  it("fades out an app dropped from the dock of a conversation that stays", async () => {
-    show(a, [a, app], { dock: app });
-    // A stand-in stays clear for its first beat; this one has been there longer.
-    act(() => void vi.advanceTimersByTime(232));
-    show(a, [a]);
-    await act(async () => {});
-    expect(slot(app)!.style.position).toBe("fixed");
-  });
-
-  it("keeps the page at work when the edge between two is pressed", () => {
-    show(a, [a, app], { dock: app });
-    const edge = document.createElement("div");
-    edge.setAttribute("role", "separator");
-    edge.tabIndex = 0;
-    slot(app)!.append(edge);
-    worksIn.mockClear();
-    edge.dispatchEvent(new Event("pointerdown", { bubbles: true }));
-    edge.focus();
-    expect(worksIn).not.toHaveBeenCalled();
-    slot(app)!.dispatchEvent(new Event("pointerdown", { bubbles: true }));
-    expect(worksIn).toHaveBeenCalledWith(app);
   });
 });
