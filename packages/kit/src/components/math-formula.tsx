@@ -87,6 +87,7 @@ function MathFormula({
           setRendered({
             source,
             variant: mode,
+            // ui-allow raw-error: KaTeX says where in the formula it stopped, for whoever wrote it
             error: error instanceof Error ? error.message : String(error),
           })
         }

@@ -198,6 +198,7 @@ function PopoverContent({
 const PopupSide = part(
   "div",
   "pk-popup-side",
+  // ui-allow hand-color: in the dark halfway between the sidebar and the popup; no name has that
   "bg-[light-dark(var(--sidebar),color-mix(in_oklab,var(--sidebar),var(--popover)))] [--accent:var(--sidebar-accent)] [--muted-foreground:var(--sidebar-muted-foreground)] [&_.pk-button-variant-ghost:not([aria-selected=true],[aria-current])]:hover:bg-sidebar-accent/50",
 )
 

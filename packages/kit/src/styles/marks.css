@@ -1,5 +1,6 @@
 .style-penguin {
   .pk-agent-avatar {
+    /* ui-allow hand-size: the corner is a share of the picture, which comes in every size */
     @apply rounded-[20%] after:rounded-[inherit];
   }
 

@@ -343,6 +343,7 @@ function CalendarDayButton({
   }, [modifiers.focused])
 
   return (
+    // ui-allow hand-resized: one day of a range joins its neighbours, and fills its cell
     <Button
       ref={ref}
       variant="ghost"

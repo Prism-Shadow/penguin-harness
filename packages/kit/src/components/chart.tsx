@@ -445,6 +445,7 @@ function ChartTooltipContent({
                         {
                           "h-2.5 w-2.5": indicator === "dot",
                           "w-1": indicator === "line",
+                          // ui-allow hand-size: two borders side by side, as strong as the line in the chart
                           "w-0 border-[1.5px] border-dashed bg-transparent": indicator === "dashed",
                           "my-0.5": nestLabel && indicator === "dashed",
                         }
