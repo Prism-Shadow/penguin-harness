@@ -53,7 +53,7 @@ import {
 } from "./asset-verify.js";
 import { firstDocument } from "./mirror-fetch.js";
 import { indexMirrorRules, PAGES_INDEX_URL } from "./mirror-settings.js";
-import { resolvePluginPackage } from "./loader.js";
+import { isShippedCopy, resolvePluginPackage } from "./loader.js";
 import type { PluginBase } from "./loader.js";
 
 // The index document's readers are core's, shared with the website's build; the registry's
@@ -417,7 +417,7 @@ export async function localPluginDisplay(
   if (found === null) return {};
   const { card, icon, colorIcon } = readPackageCard(found.dir);
   const display: PluginDisplay = {};
-  if (available && !found.base.builtin && !found.base.program) {
+  if (available && !found.base.program && !(await isShippedCopy(name, found.base))) {
     try {
       const { version } = JSON.parse(await fs.readFile(found.manifest, "utf8")) as {
         version?: unknown;
