@@ -587,6 +587,7 @@ export const zh = {
       "find.all": "在所有区域查找",
       "approval.allow": "允许等待批准的步骤",
       "approval.deny": "拒绝等待批准的步骤",
+      "notice.undo": "撤销上一步",
       "sidebar.toggle": "显示或隐藏侧栏",
       "dock.toggleRight": "显示或隐藏右侧栏",
       "dock.toggleBottom": "显示或隐藏下侧栏",
@@ -955,6 +956,7 @@ export const zh = {
       "appearance.reset": "主题、强调色、字体和侧边栏透明度回到默认，自定义主题会保留。",
       "approval.allow": "作用于快捷键亮着的那条审批，打字时也能用。",
       "approval.deny": "作用于快捷键亮着的那条审批，打字时也能用。",
+      "notice.undo": "出现带“撤销”的提示时可用。",
     } satisfies Record<CommandId, string>,
     /** A plugin's row in Settings, where the plugin does not say what it is. */
     pluginOptions: "这个插件的选项。",

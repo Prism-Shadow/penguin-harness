@@ -6,16 +6,34 @@
  * newer is undone, so what was done in a row is undone in a row. A line that closes by itself, or
  * is closed, ends them all.
  *
- * A failed undo says so; one that worked shows in the thing coming back.
+ * The `notice.undo` shortcut (Cmd+Z, Ctrl+Z) does it too while the line is up, except behind a dialog or a
+ * menu, in a terminal and in a text field with text in it or emptied since the line came: those
+ * have a use of their own for it. An empty field nobody wrote in has none, and the message box of
+ * the new chat that takes an archived one's place holds the focus. A failed undo says so; one that
+ * worked shows in the thing coming back.
  */
 import { toast } from "@prismshadow/penguin-kit";
+import { hasEscLayers } from "./esc-layers";
 
+import { CommandKbd } from "../components/ui/chord-kbd";
+import { kitLayerOverPage } from "./kit-layers";
+import { inEditable } from "./selection-copy";
+import { onCommand } from "./shortcuts/dispatcher";
 import { S } from "./strings";
 import { toastApiError } from "./toast-api-error";
 
 const ID = "offer-undo";
 /** Longer than a plain notice: the reader finds out here that the press was the wrong one. */
 const STAYS_MS = 10_000;
+
+/** Whether the key means something where the focus is. `edited`: the field last written in since. */
+function keyTaken(edited: EventTarget | null): boolean {
+  if (hasEscLayers() || kitLayerOverPage()) return true;
+  const at = document.activeElement;
+  if (at === null || !inEditable(at)) return false;
+  if (at.closest(".xterm") !== null || at === edited) return true;
+  return ("value" in at ? at.value : at.textContent) !== "";
+}
 
 interface Offer {
   /** What happened. */
@@ -29,7 +47,7 @@ let withdraw: (() => void) | null = null;
 
 /**
  * Returns what withdraws the offer, for something that did not happen after all. The offer stands at
- * once, before any older one; `after` ms later its line is drawn, or with the
+ * once, for the shortcut and before any older one; `after` ms later its line is drawn, or with the
  * next press or key, so the line of an older offer still up is never pressed in its place.
  */
 export function offerUndo(
@@ -59,6 +77,15 @@ function show(next: readonly Offer[], after = 0): void {
     show(next.slice(0, -1));
     void (async () => undo())().catch((e: unknown) => toastApiError(e));
   };
+  let edited: EventTarget | null = null;
+  const note = (event: Event) => {
+    edited = event.target;
+  };
+  document.addEventListener("input", note, true);
+  const stop = onCommand("notice.undo", () => {
+    if (keyTaken(edited)) return false;
+    run();
+  });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const drawn = () => {
     clearTimeout(timer);
@@ -69,6 +96,8 @@ function show(next: readonly Offer[], after = 0): void {
     withdraw = null;
     offers = [];
     drawn();
+    stop();
+    document.removeEventListener("input", note, true);
   };
   const draw = () => {
     drawn();
@@ -77,7 +106,12 @@ function show(next: readonly Offer[], after = 0): void {
       title: text,
       timeout: STAYS_MS,
       actionProps: {
-        children: S.common.undo,
+        children: (
+          <>
+            {S.common.undo}
+            <CommandKbd id="notice.undo" className="max-md:hidden" />
+          </>
+        ),
         onClick: run,
         // A click takes the focus from nobody: it stays in the message box, or on the card.
         onMouseDown: (event) => event.preventDefault(),

@@ -21,6 +21,7 @@ import {
   TabGroupIcon,
   TerminalIcon,
   TextSearchIcon,
+  Undo2Icon,
 } from "kubai-icons-react/line";
 import type { CommandId } from "./types";
 
@@ -32,6 +33,7 @@ export const COMMAND_ICONS: Readonly<Record<CommandId, KubaiIconComponent>> = {
   "find.all": ScanSearchIcon,
   "approval.allow": CircleCheckIcon,
   "approval.deny": CircleXIcon,
+  "notice.undo": Undo2Icon,
   "sidebar.toggle": SidebarIcon,
   "dock.toggleRight": PanelRightIcon,
   "dock.toggleBottom": PanelBottomIcon,
