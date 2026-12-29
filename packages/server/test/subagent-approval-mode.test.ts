@@ -21,6 +21,13 @@
  * - Given a row that names a parent which is no longer there, or parents that lead back to it, or
  *   more of them than any real chain has, the Session asks, whatever its own row says.
  * - Given a Session a person opened, a parent is never looked for: it stays on its own mode.
+ * - Given an allow-all Session that sends another Session's subagent a Task, the subagent asks on
+ *   its own Session, which no list shows: the sender is told so at once, and where, and so again
+ *   when it looks at the subagent later.
+ * - Given such a Task that outlives the sender's own, the sender is told how it ended, once: with
+ *   the subagent's answer when a person allowed the call, and that it was stopped when a person
+ *   stopped it. It is so whether the subagent's Session runs on its own or inside its parent, which
+ *   is told nothing. A Task the sender stopped itself is not reported to it.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type {
@@ -259,6 +266,88 @@ describe("a subagent's Session's approval mode", { timeout: 30_000 }, () => {
     }
     expect(await mode(chain[8]!)).toBe("allow-all");
     expect(await mode(chain[9]!)).toBe("always-ask");
+  });
+
+  it("tells another Session that sent it a Task, and then asks, that it waits for a person", async () => {
+    const res = await api.post(`${AGENT_URL}/sessions`, { approvalMode: "allow-all" });
+    const sender = ((await res.json()) as SessionCreateResponse).session.sessionId;
+    // The message goes out without a wait, so its answer comes before the question.
+    await run(sender, `continue ${child}`);
+    await waitFor(() => pending(child).length === 1);
+
+    await run(sender, `poll ${child}`);
+    const told = JSON.stringify(mock.requests.at(-1)?.messages?.at(-1));
+    expect(told).toContain(child);
+    expect(told).toContain("approve");
+    expect(pending(child)).toHaveLength(1);
+    expect(pending(sender)).toEqual([]);
+    await api.post(`/api/sessions/${child}/abort`);
+    await waitFor(() => t.deps.manager.statusOf(child) === "idle", 20_000);
+  });
+
+  describe("a Task that outlives the Task of the Session that sent it", () => {
+    let sender: string;
+    beforeEach(async () => {
+      const res = await api.post(`${AGENT_URL}/sessions`, { approvalMode: "allow-all" });
+      sender = ((await res.json()) as SessionCreateResponse).session.sessionId;
+    });
+    /** What each Session was told of a background Task's end, as its model read it. */
+    const reports = () =>
+      mock.requests.flatMap((request) => {
+        const said = JSON.stringify(request.messages?.at(-1) ?? "");
+        return said.includes("Background subagent ") && said.includes(child) ? [said] : [];
+      });
+    const settled = () =>
+      waitFor(
+        () => [sender, child, parent].every((id) => t.deps.manager.statusOf(id) === "idle"),
+        20_000,
+      );
+    const allow = (id: string) => {
+      const [{ toolCall }] = pending(id) as [ReturnType<typeof pending>[number]];
+      expect(t.deps.manager.decideApproval(id, toolCall.payload.tool_call_id, "allow")).toBe(true);
+    };
+
+    it("is reported to the sender with the answer, once", async () => {
+      await run(sender, `continue ${child}`);
+      expect(reports()).toEqual([]);
+      allow(child);
+      await waitFor(() => reports().length > 0, 20_000);
+      await settled();
+      const [said, ...more] = reports();
+      expect(more).toEqual([]);
+      expect(said).toContain("Background subagent finished: `look`");
+      expect(said).toContain("Done.");
+    });
+
+    it("is reported by a subagent that its parent holds, to the sender alone", async () => {
+      await run(parent, "spawn behind");
+      child = (await childrenOf(parent)).find((id) => id !== child)!;
+      await settled();
+      const before = reports().length;
+      await run(sender, `continue ${child}`);
+      allow(parent);
+      await waitFor(() => reports().length > before, 20_000);
+      await settled();
+      expect(reports().slice(before)).toHaveLength(1);
+      expect(reports().at(-1)).toContain("Background subagent finished: `look`");
+    });
+
+    it("is reported as stopped when a person stops it", async () => {
+      await run(sender, `continue ${child}`);
+      await api.post(`/api/sessions/${child}/abort`);
+      await waitFor(() => reports().length > 0, 20_000);
+      await settled();
+      expect(reports()).toHaveLength(1);
+      expect(reports()[0]).toContain("Background subagent stopped: `look`");
+    });
+
+    it("is not reported when the sender stopped it", async () => {
+      await run(sender, `continue ${child}`);
+      await run(sender, `stop ${child}`);
+      await settled();
+      expect(pending(child)).toEqual([]);
+      expect(reports()).toEqual([]);
+    });
   });
 
   it("leaves a Session a person opened on its own mode", async () => {

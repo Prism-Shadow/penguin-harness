@@ -902,7 +902,9 @@ export class Session {
       if (cutoff !== null || opts?.signal?.aborted) return cutoff;
       const wait = new QuiescenceWait({
         takeNotices: () => this.takeBackgroundNotices(),
-        outstanding: () => this.hasOutstandingBackgroundWork(),
+        // Not for a round it sent to another Session's subagent: that subagent may in turn wait
+        // for this one, and the two would wait for good.
+        outstanding: () => this.hasOutstandingBackgroundWork({ hosted: false }),
       });
       this.quiescenceWait = wait;
       let outcome: QuiescenceOutcome;
@@ -1808,9 +1810,10 @@ export class Session {
    * port (`RuntimeSession.hasOutstandingBackgroundWork`), and the method is stripped from the
    * published declarations.
    */
-  hasOutstandingBackgroundWork(): boolean {
+  hasOutstandingBackgroundWork(opts?: { hosted?: boolean }): boolean {
     return (
-      this.pendingNotices.length > 0 || (this.environment.hasReportingBackgroundWork?.() ?? false)
+      this.pendingNotices.length > 0 ||
+      (this.environment.hasReportingBackgroundWork?.(opts) ?? false)
     );
   }
 

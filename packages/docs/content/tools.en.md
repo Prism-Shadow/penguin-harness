@@ -252,7 +252,7 @@ The branch is decided by the `VisionDescriberService` that the SDK injects into 
 3. A `prompt` sent while the child is idle continues the same session with a follow-up round.
 4. `abort: true` stops the child's **current run only**. The session survives for steering and follow-ups; combined with a `prompt`, it interrupts and redirects.
 
-**Sending a message never waits for the child's work.** A call with a `prompt` returns as soon as the message is delivered, with a line saying what happened: queued as steering, follow-up round started, or interrupted and redirected. The round the message lands in reports its completion as an automatic user message, and the child's approval requests in that round go straight to the user. Only an empty-`prompt` poll waits, so `yield_time_ms` applies to polls alone. A poll that waits long can be [moved to the background](/chat#send-a-tool-call-to-the-background) like any long call.
+**Sending a message never waits for the child's work.** A call with a `prompt` returns as soon as the message is delivered, with a line saying what happened: queued as steering, follow-up round started, or interrupted and redirected. The round the message lands in reports its completion as an automatic user message, and the child's approval requests in that round go straight to the user. Only an empty-`prompt` poll waits, so `yield_time_ms` applies to polls alone. A poll that waits long can be [moved to the background](/chat#send-a-tool-call-to-the-background) like any long call. A subagent of another Session asks for approvals on its own Session, not on the caller's: when one of its calls waits for a person, `input_subagent` returns at once and names that Session. The caller is told later how the round ended, as for any other round it started.
 
 With `run_in_background: true`, the launch returns the `subagent_id` immediately, skipping the foreground window; as after the window, the completion of every round the model started arrives as an automatic user message. Rounds started from the panel and rounds ended by an explicit abort stay silent (see [Background completion reports](#background-completion-reports)).
 
@@ -315,7 +315,7 @@ When the report is delivered depends on the Session:
 No report is sent for:
 
 - a command terminated through `input_command`'s `kill`, because that call's own result already carries the outcome;
-- a subagent round ended by an explicit `abort`, because the caller that aborted it reads the outcome directly;
+- a subagent round ended by an explicit `abort`, because the caller that aborted it reads the outcome directly. A round on a subagent of another Session is reported when somebody else stops it, with `status: stopped`;
 - a round the user starts from the subagents panel, which is the user's own conversation with the child. Its answer text stays in the model-facing buffer for the next poll. Reports cover **model-initiated rounds only**: the `run_subagent` round (launched in the background or moved there when its window ended) and the rounds `input_subagent` messages start or steer.
 
 **Stopped is not failed.** A command ended on purpose reports `status: stopped`, and its marker block says plainly that nobody should restart it unasked. Deliberate stops are:

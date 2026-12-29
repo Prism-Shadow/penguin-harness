@@ -103,6 +103,7 @@ import type {
   ApproveFn,
   BackgroundCommandInfo,
   BackgroundSubagentInfo,
+  HostedRoundEnd,
   HostedSubagentAccess,
   CompactAvailability,
   ControlEnvContext,
@@ -122,6 +123,7 @@ import type {
 } from "@prismshadow/penguin-core";
 import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
 import { agentNoProxy, cliShimDir } from "./agent-env.js";
+import { HostedRound } from "./hosted-round.js";
 import {
   HttpError,
   isMissingCredential,
@@ -909,6 +911,8 @@ export class SessionManager {
   private readonly takers = new Map<string, { page: string; until: number }>();
   /** Hosted subagent children tracked while their parent entry is loaded. */
   private readonly hostedChildren = new Map<string, HostedChildState>();
+  /** Rounds sent to a subagent that another runtime drives and not over yet (accessHostedSubagent). */
+  private readonly hostedRounds = new Set<HostedRound>();
   /** The last lookup of a subagent's parent; the next one waits for it (withParent). */
   private parentLookup: Promise<void> = Promise.resolve();
   /** Runtimes the table let go of without a deletion, still being disposed (see release). */
@@ -1891,18 +1895,24 @@ export class SessionManager {
       access: async (options) => {
         if (!allowed() || !this.deps.sessions.findById(target.sessionId))
           throw new Error("The subagent Session is unavailable.");
-        return this.accessHostedSubagent(target, options, driver!);
+        return this.accessHostedSubagent(callerId, target, options, driver!);
       },
     };
     return { ...result, hosted };
   }
 
-  /** Operate through the current owner. A cold child runs under its own indexed Agent and Trace. */
+  /**
+   * Operate through the current owner. A cold child runs under its own indexed Agent and Trace, so
+   * its calls ask on its own Session (or its owner's), never on the caller's: the wait ends there,
+   * and the caller is told, since the answer is not the caller's to wait for. A round it started
+   * that goes on past this access is followed to its end for it (`ended`).
+   */
   private async accessHostedSubagent(
+    callerId: string,
     target: SessionRow,
     options: Parameters<HostedSubagentAccess["access"]>[0],
     driver: string,
-  ) {
+  ): ReturnType<HostedSubagentAccess["access"]> {
     const id = target.sessionId;
     this.assertSessionNotDeleting(id);
     let ownerId: string | undefined;
@@ -1915,18 +1925,22 @@ export class SessionManager {
         break;
       }
     }
-    const running = () =>
+    let round: HostedRound | undefined;
+    const atWork = () =>
       this.entryStatusOf(id) !== "idle" ||
       managed
         ?.listBackgroundSubagents?.()
         .some((child) => child.sessionId === id && child.running) === true;
+    // A prompt that waits its turn there is work too, though the Session rests in between.
+    const running = () => round?.open === true || atWork();
     const channel = this.deps.channels.get(
       this.entryStatusOf(id) !== "idle" ? id : (ownerId ?? id),
     );
-    const wait = (timeout: number) =>
+    const asking = () => running() && this.pendingApprovalCount(id) > 0;
+    const wait = (timeout: number, until: () => boolean = () => !running()) =>
       new Promise<void>((resolve) => {
         const done = () => {
-          if (!running() || options.signal?.aborted) finish();
+          if (until() || options.signal?.aborted) finish();
         };
         const unsubscribe = channel.subscribe(done);
         const timer = setTimeout(finish, timeout);
@@ -1937,10 +1951,13 @@ export class SessionManager {
           resolve();
         }
         options.signal?.addEventListener("abort", finish, { once: true });
+        void round?.ended.then(finish);
         done();
       });
     let action: string | undefined;
     if (options.abort) {
+      for (const sent of this.hostedRounds)
+        if (sent.what.senderId === callerId && sent.what.sessionId === id) sent.stopping();
       const stopped =
         (this.entryStatusOf(id) !== "idle" && this.abortTask(id)) ||
         managed?.abortBackgroundSubagentRun?.(id);
@@ -1953,26 +1970,87 @@ export class SessionManager {
       if (options.abort && running())
         throw new Error("The original run is still stopping. Send the follow-up after it settles.");
       const input = [userText(options.prompt, "parent_agent")];
-      if (managed && this.entryStatusOf(id) === "idle") {
-        const sent = await managed.sendToBackgroundSubagent?.(id, input);
-        if (sent !== "started" && sent !== "steered")
-          throw new Error("The subagent cannot accept input right now.");
-      } else await this.startTask(id, input, { steerIfBusy: true, driver });
+      // By its input: "send now" puts a new item for the same message into the queue.
+      const sending = new HostedRound(
+        { senderId: callerId, sessionId: id, input },
+        this.deps.channels.get(id),
+        () => this.entries.get(id)?.followUps.some((item) => item.input === input) === true,
+      );
+      this.hostedRounds.add(sending);
+      void sending.ended.then(() => this.hostedRounds.delete(sending));
+      try {
+        let steered: boolean;
+        if (managed && this.entryStatusOf(id) === "idle") {
+          const sent = await managed.sendToBackgroundSubagent?.(id, input);
+          if (sent !== "started" && sent !== "steered")
+            throw new Error("The subagent cannot accept input right now.");
+          steered = sent === "steered";
+        } else {
+          const sent = await this.startTask(id, input, { steerIfBusy: true, driver });
+          steered = sent.steered === true;
+        }
+        // A message to a round already under way starts none: that one is somebody's own.
+        if (steered) sending.drop();
+        else {
+          sending.sent(atWork());
+          round = sending;
+        }
+      } catch (err) {
+        sending.drop();
+        throw err;
+      }
     }
-    if (running() && !options.signal?.aborted) await wait(options.yieldMs);
+    if (running() && !options.signal?.aborted)
+      await wait(options.yieldMs, () => !running() || asking());
+    const say = (line: string) => {
+      action = action === undefined ? line : `${action}\n${line}`;
+    };
+    if (asking())
+      say(
+        `[subagent held: a tool call of Session ${id} waits for a person to approve it in the Web App; it goes no further until then]`,
+      );
+    // Over within this access, and no report follows: an answer is read below, anything else said.
+    const end = round?.end;
+    if (end?.status === "stopped") say("[this prompt's round was stopped before it finished]");
+    else if (end?.status === "failed") say(end.detail);
+    // From here on the end is the report's to tell: what is read below may be from before it.
+    const ended = round?.open ? this.followRound(round, target, driver) : undefined;
+    let text: string | undefined;
+    try {
+      text = await this.latestAnswerOf(target, driver, options.signal);
+    } catch (err) {
+      round?.drop();
+      throw err;
+    }
+    // Stopped meanwhile, the caller hands the end on to nobody.
+    if (options.signal?.aborted) round?.drop();
+    return {
+      running: ended !== undefined || running(),
+      ...(action ? { action } : {}),
+      ...(text ? { text } : {}),
+      ...(ended ? { ended } : {}),
+    };
+  }
+
+  /** What a Session last said, read from its Trace for `driver`. */
+  private async latestAnswerOf(
+    target: SessionRow,
+    driver: string,
+    signal?: AbortSignal,
+  ): Promise<string | undefined> {
     let cursor: MessageCursor | null = null;
     let text: string | undefined;
     do {
-      if (options.signal?.aborted) break;
+      if (signal?.aborted) break;
       if (
         !this.deps.access?.canAccess(driver, target.projectId) ||
-        !this.deps.sessions.findById(id)
+        !this.deps.sessions.findById(target.sessionId)
       )
         throw new Error("The subagent Session is unavailable.");
       const page: MessagesPageResult | undefined = await this.deps.traces?.readMessagesPage?.(
         target.projectId,
         target.agentId,
-        id,
+        target.sessionId,
         cursor ? { kind: "before", cursor, limit: 4 } : { kind: "tail", limit: 1 },
       );
       const answer = page?.messages.findLast(
@@ -1987,7 +2065,19 @@ export class SessionManager {
         text = answer.payload.text;
       cursor = page?.before ? decodeCursor(page.before) : null;
     } while (text === undefined && cursor);
-    return { running: running(), ...(action ? { action } : {}), ...(text ? { text } : {}) };
+    return text;
+  }
+
+  /** The end of a round that outlives the access that started it. */
+  private followRound(
+    round: HostedRound,
+    target: SessionRow,
+    driver: string,
+  ): Promise<HostedRoundEnd | null> {
+    // Whose access has ended meanwhile reads nothing of that Project any more.
+    return round.ended.then((end) =>
+      this.deps.access?.canAccess(driver, target.projectId) ? end : null,
+    );
   }
 
   /**
@@ -3262,6 +3352,8 @@ export class SessionManager {
     }
     entry.followUps.splice(i, 1);
     this.updateQueued(followUpId, "gone");
+    // Whoever sent it as a round is told.
+    for (const round of this.hostedRounds) if (round.what.input === queued.input) round.cutShort();
     entry.lastActivityMs = Date.now();
     this.publishState(entry, entry.status);
     return { recall: queued.recall };
@@ -3503,6 +3595,13 @@ export class SessionManager {
    * once the drive and the children's cancellation writes are done.
    */
   private disposeRemoved(entry: RuntimeEntry, reason?: unknown): Promise<void> {
+    // The rounds sent here, or to a subagent that only this runtime drives.
+    for (const round of this.hostedRounds) {
+      const to = round.what.sessionId;
+      const held = () =>
+        !round.queued() && this.entryStatusOf(to) === "idle" && this.childOwner(entry, to);
+      if (to === entry.sessionId || held()) round.cutShort();
+    }
     const runtimes = [entry.session, ...(entry.retired?.keys() ?? [])];
     const pending: Promise<void>[] = [];
     for (const runtime of runtimes) {
@@ -3700,6 +3799,8 @@ export class SessionManager {
     this.stopLooks();
     this.writeOwed();
     clearTimeout(this.refusedRowsTimer);
+    // A shutdown is no person's stop, and the senders end with it.
+    for (const round of this.hostedRounds) round.drop();
     const pending = this.releasedFor(() => true);
     for (const entry of this.entries.values()) {
       entry.approvals.denyAll();
@@ -3899,7 +4000,6 @@ export class SessionManager {
     await this.noticeModelConfigEdit(row.projectId);
   }
 
-  /** get-or-resume-or-heal: use directly on an active-table hit; otherwise load via the loader, updating the index's primary key when it answers another id. */
   /** startGoal's check before the load (goal-plugin.ts); an unknown id is left to ensureEntry's 404. */
   private async assertGoalPluginInstalled(sessionId: string): Promise<void> {
     const root = this.deps.root;
@@ -3911,6 +4011,7 @@ export class SessionManager {
     }
   }
 
+  /** get-or-resume-or-heal: use directly on an active-table hit; otherwise load via the loader, updating the index's primary key when it answers another id. */
   private async ensureEntry(
     sessionId: string,
     loadOpts?: { switchTo?: ModelRefDto },
