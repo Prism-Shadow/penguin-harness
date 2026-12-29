@@ -402,6 +402,69 @@
     @apply bg-muted text-muted-foreground h-8 min-w-8 px-1.5 rounded-full text-sm group-data-[has-lg]/avatar-group:h-10 group-data-[has-lg]/avatar-group:min-w-10 group-data-[has-sm]/avatar-group:h-6 group-data-[has-sm]/avatar-group:min-w-6 group-data-[has-sm]/avatar-group:px-1 group-data-[has-sm]/avatar-group:text-xs [&>svg]:size-4 group-data-[has-lg]/avatar-group:[&>svg]:size-5 group-data-[has-sm]/avatar-group:[&>svg]:size-3;
   }
 
+  /* App Icon (app-icon.tsx): our own drawing stands free; a third party's picture or mark sits on
+     a tile with a fixed 22% corner and the theme's shadow, which under 28px is the edge alone. */
+  .pk-app-icon {
+    position: relative;
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .pk-app-icon:not([data-form=drawing]) {
+    border-radius: 22%;
+    box-shadow: 0 0 0 1px var(--edge-soft);
+  }
+
+  .pk-app-icon[data-form=tile] {
+    box-shadow: 0 0 0 1px var(--edge-soft), var(--shadow-2);
+  }
+
+  /* The tile's ink is the icon's own: a menu row recolours all it holds while it has the focus. */
+  .pk-app-icon,
+  .pk-app-icon * {
+    color: white !important;
+  }
+
+  /* The picture never takes a press or a drag: a drag starts from what holds the icon. */
+  .pk-app-icon > img {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+
+  .pk-app-icon-owned {
+    position: relative;
+    display: flex;
+    width: fit-content;
+  }
+
+  .pk-app-icon-owner {
+    position: absolute;
+    inset: auto --spacing(-1) --spacing(-1) auto;
+    display: flex;
+    border-radius: var(--radius-md);
+    box-shadow: 0 0 0 2px var(--tile);
+    pointer-events: none;
+  }
+
+  /* A third party's mark, white over its tile, at its own size where a row sizes the icons in it. */
+  .pk-app-icon > :not(img) {
+    position: relative;
+    width: 58% !important;
+    height: 58% !important;
+  }
+
+  /* A mark that wraps its drawing in a box of its own. */
+  .pk-app-icon > :not(img) svg {
+    width: 100% !important;
+    height: 100% !important;
+  }
+
   /* MARK: Drag (lib/drag.ts). The layer covers the page, so nothing under it answers the pointer. */
   .pk-drag-layer {
     position: fixed;
