@@ -854,7 +854,11 @@ export function AgentsPage() {
     <EmptyState
       title={S.agent.firstAgentTitle}
       description={S.agent.firstAgentDesc}
-      action={<AiCreateButtons size="sm" onAi={() => setAiOpen(true)} onManual={openCreate} />}
+      action={
+        <div className="style-penguin contents">
+          <AiCreateButtons size="sm" onAi={() => setAiOpen(true)} onManual={openCreate} />
+        </div>
+      }
     />
   );
 
@@ -894,7 +898,9 @@ export function AgentsPage() {
                 </Select>
               </div>
             </div>
-            <AiCreateButtons onAi={() => setAiOpen(true)} onManual={openCreate} />
+            <div className="style-penguin contents">
+              <AiCreateButtons onAi={() => setAiOpen(true)} onManual={openCreate} />
+            </div>
             <Button size="sm" onClick={() => setImportOpen(true)}>
               <GlyphIcon d={ICONS.upload} />
               {S.agent.importAgent}
@@ -1031,7 +1037,6 @@ export function AgentsPage() {
         placeholder={S.agent.aiCreatePlaceholder}
         examples={S.agent.aiExamples}
         tail={S.agent.aiCreateTail}
-        agents={agents}
       />
 
       {/* Bulk kernel update confirmation. The body is the per-Agent confirm's own wording,

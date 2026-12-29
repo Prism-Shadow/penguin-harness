@@ -363,15 +363,19 @@ export function ImportPluginTabs({
           placeholder={S.plugins.importSourcePlaceholder}
           autoComplete="off"
         />
-        <AiExamples
-          examples={S.plugins.importExamples.map((example) => ({
-            ...example,
-            prompt: `https://github.com/Prism-Shadow/penguin-harness/tree/main/plugins/${example.key}`,
-          }))}
-          value={source}
-          onChange={(source) => form.patch({ source })}
-        />
-        <PromptFold text={prompt} />
+        <div className="style-penguin contents">
+          <AiExamples
+            examples={S.plugins.importExamples.map((example) => ({
+              ...example,
+              prompt: `https://github.com/Prism-Shadow/penguin-harness/tree/main/plugins/${example.key}`,
+            }))}
+            value={source}
+            onChange={(source) => form.patch({ source })}
+          />
+        </div>
+        <div className="style-penguin contents">
+          <PromptFold text={prompt} />
+        </div>
         <div className="flex flex-wrap gap-2">
           <Button
             size="sm"
