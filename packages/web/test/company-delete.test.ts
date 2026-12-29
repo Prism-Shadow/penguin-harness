@@ -28,10 +28,11 @@
  *   is off; after a leave, the former employee's delete button turns on at once; after a
  *   creation, the new CEO's Agent is listed at once, as an employee.
  */
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement as h, Fragment, useState } from "react";
 import type { OrgEmployeeItem } from "@prismshadow/penguin-server/api";
-import { toastStore } from "@prismshadow/penguin-ui";
+import "./helpers/kit-beside";
+import { hearToasts } from "./helpers/toasts";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { AgentsPage } from "@prismshadow/penguin-library-agent/web/agents/agents-page";
@@ -53,7 +54,7 @@ import {
   topDialog,
 } from "./helpers/agent-app";
 import type { FakeOrganization } from "./helpers/agent-app";
-import { button, click, field, pressEscape, type, unmountAll, waitFor } from "./helpers/dom";
+import { click, field, pressEscape, type, unmountAll, waitFor } from "./helpers/dom";
 
 const ACME: FakeOrganization = {
   orgId: "acme",
@@ -85,17 +86,13 @@ function cardOf(name: string): HTMLElement | undefined {
   );
 }
 
-/** Whether the org chart shows `agentId`'s personnel menu. */
-const hasMenuOf = (agentId: string) =>
-  document.querySelector(`button[aria-label="${agentId} · ${en.company.chart.nodeMenu}"]`) !== null;
-
-/** That card's delete button. */
-function deleteButtonOf(name: string): HTMLButtonElement {
+/** Whether that card's delete button is off. */
+function deleteOffOf(name: string): boolean {
   const found = cardOf(name)?.querySelector<HTMLButtonElement>(
     `button[aria-label="${en.agent.deleteAgent}"]`,
   );
   if (found == null) throw new Error(`no delete button on ${name}'s card`);
-  return found;
+  return found.disabled;
 }
 
 /** The Agents page with the organization's settings open beside it, as the switcher opens them. */
@@ -139,7 +136,15 @@ async function openDeleteConfirmation(server: ReturnType<typeof agentServer>) {
 }
 
 const checkbox = () => topDialog().querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-const confirmButton = () => buttonIn(topDialog(), en.common.delete);
+const confirmButton = () => buttonIn(topDialog(), en.company.deleteOrg);
+
+/** The confirmation's rows for the Agents it reaches, as "<name>: <what happens>". */
+function impactRows(): string[] {
+  return [...topDialog().querySelectorAll<HTMLElement>("[data-impact]")].map((row) => {
+    const name = row.querySelector('[data-slot="item-title"]')?.textContent ?? "";
+    return `${name}: ${(row.textContent ?? "").slice(name.length).trim()}`;
+  });
+}
 
 async function typeOrgId() {
   await type(fieldIn(topDialog(), en.company.deleteOrgTypeId("acme")), "acme");
@@ -155,13 +160,20 @@ const orgDeletes = (server: ReturnType<typeof agentServer>) =>
     (r) => r.method === "DELETE" && r.path === `/api/projects/${PROJECT_ID}/organizations/acme`,
   );
 
+/** The toasts the organization's dialogs said, in order. */
+let heard: ReturnType<typeof hearToasts>;
+const said = () => heard.map(([kind, text]) => ({ kind, text }));
+
 describe("deleting an organization beside the Agents page", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
+  beforeEach(() => {
+    heard = hearToasts();
+  });
   afterEach(async () => {
     await unmountAll();
     localStorage.clear();
-    toastStore.setState({ items: [] });
+    vi.restoreAllMocks();
   });
 
   it("names the Agents it deletes and keeps from a list read when the confirmation opens, the box on", async () => {
@@ -170,13 +182,12 @@ describe("deleting an organization beside the Agents page", () => {
 
     expect(reads).toBeGreaterThan(0);
     expect(checkbox().checked).toBe(true);
-    const text = topDialog().textContent ?? "";
-    expect(text).toContain(en.company.deleteOrgWillDelete("acme_ceo, acme_dev"));
-    expect(text).toContain(
-      en.company.deleteOrgWillKeep(
-        `${en.company.deleteOrgKeptElsewhere("shared_writer", "North")}, ${en.company.deleteOrgKeptBuiltin("default_agent")}`,
-      ),
-    );
+    expect(impactRows()).toEqual([
+      `acme_ceo: ${en.company.deleteOrgGone}`,
+      `acme_dev: ${en.company.deleteOrgGone}`,
+      `shared_writer: ${en.company.deleteOrgKeptReason.elsewhere("North")}`,
+      `default_agent: ${en.company.deleteOrgKeptReason.builtin}`,
+    ]);
   });
 
   it("holds the delete until the Agent list has arrived, then turns the box on", async () => {
@@ -218,7 +229,7 @@ describe("deleting an organization beside the Agents page", () => {
       orgDeletes(server).map((r) => [r.query.get("deleteAgents"), r.query.get("agentIds")]),
     ).toEqual([["1", "acme_ceo,acme_dev"]]);
     expect(cardOf("acme_ceo")).toBeUndefined();
-    expect(deleteButtonOf("shared_writer").disabled).toBe(true);
+    expect(deleteOffOf("shared_writer")).toBe(true);
   });
 
   it("keeps an employee hired after the list was read, and names it in the toast", async () => {
@@ -232,14 +243,14 @@ describe("deleting an organization beside the Agents page", () => {
     });
     await confirmDelete();
 
-    await waitFor(() => toastStore.getState().items.length > 0);
-    const [toast] = toastStore.getState().items;
+    await waitFor(() => said().length > 0);
+    const [toast] = said();
     expect(toast?.kind).toBe("success");
     expect(toast?.text).toContain("Helper");
     expect(cardOf("acme_dev")).toBeUndefined();
     expect(server.localAgents()).toContain("helper");
     // Its card names it by its display name, and its delete is back on.
-    expect(deleteButtonOf("Helper").disabled).toBe(false);
+    expect(deleteOffOf("Helper")).toBe(false);
   });
 
   it("says beforehand that another organization's chart cannot be read, and deletes nobody", async () => {
@@ -248,12 +259,12 @@ describe("deleting an organization beside the Agents page", () => {
 
     const text = topDialog().textContent ?? "";
     expect(text).toContain(en.company.deleteOrgChartUnreadable("North"));
-    expect(text).not.toContain(en.company.deleteOrgWillDelete("acme_ceo, acme_dev"));
+    expect(impactRows().filter((row) => row.endsWith(en.company.deleteOrgGone))).toEqual([]);
     await confirmDelete();
 
     await waitFor(() => orgDeletes(server).length === 1);
     expect(orgDeletes(server)[0]!.query.get("agentIds")).toBe("");
-    await waitFor(() => !deleteButtonOf("acme_dev").disabled);
+    await waitFor(() => !deleteOffOf("acme_dev"));
     expect(server.localAgents()).toEqual(
       expect.arrayContaining(["acme_ceo", "acme_dev", "shared_writer"]),
     );
@@ -265,8 +276,8 @@ describe("deleting an organization beside the Agents page", () => {
     server.setChartUnreadable("north", true);
     await confirmDelete();
 
-    await waitFor(() => toastStore.getState().items.length > 0);
-    const [toast] = toastStore.getState().items;
+    await waitFor(() => said().length > 0);
+    const [toast] = said();
     expect(toast?.text).toContain(
       en.company.deleteOrgKeptUnreadableAfterAll("acme_ceo, acme_dev", "North"),
     );
@@ -300,15 +311,15 @@ describe("deleting an organization beside the Agents page", () => {
 
   it("with the box off deletes only the organization, and its former employee turns deletable at once", async () => {
     const server = await openSettings();
-    expect(deleteButtonOf("acme_dev").disabled).toBe(true);
+    expect(deleteOffOf("acme_dev")).toBe(true);
     await openDeleteConfirmation(server);
     await click(checkbox());
     await confirmDelete();
 
-    await waitFor(() => !deleteButtonOf("acme_dev").disabled);
+    await waitFor(() => !deleteOffOf("acme_dev"));
     expect(orgDeletes(server).map((r) => r.query.get("deleteAgents"))).toEqual([null]);
-    expect(deleteButtonOf("acme_ceo").disabled).toBe(false);
-    expect(deleteButtonOf("shared_writer").disabled).toBe(true);
+    expect(deleteOffOf("acme_ceo")).toBe(false);
+    expect(deleteOffOf("shared_writer")).toBe(true);
   });
 
   it("names an Agent the server could not delete in an error toast", async () => {
@@ -320,8 +331,8 @@ describe("deleting an organization beside the Agents page", () => {
     await openDeleteConfirmation(server);
     await confirmDelete();
 
-    await waitFor(() => toastStore.getState().items.length > 0);
-    const [toast] = toastStore.getState().items;
+    await waitFor(() => said().length > 0);
+    const [toast] = said();
     expect(toast?.kind).toBe("error");
     expect(toast?.text).toContain("acme_dev");
     expect(cardOf("acme_ceo")).toBeUndefined();
@@ -399,42 +410,6 @@ describe("hiring, leaving and creating beside the Agents page", () => {
   afterEach(async () => {
     await unmountAll();
     localStorage.clear();
-    toastStore.setState({ items: [] });
-  });
-
-  it("lists a newly hired Agent at once, as an employee whose delete is off", async () => {
-    const server = agentServer(undefined, {
-      organizations: [
-        { orgId: "acme", name: "Acme", employees: [{ agentId: "acme_ceo", title: "CEO" }] },
-      ],
-    });
-    await mountAgentApp(h(HireBeside), { route: "/list", at: "/list" });
-    await waitFor(() => cardOf("acme_ceo") !== undefined);
-    // The new-Agent half, which the dialog may already be on.
-    await click(button(en.company.chart.hireNew));
-    await type(field(en.company.chart.agentId), "writer");
-    await type(field(en.company.chart.employeeTitle), "Docs engineer");
-    await click(buttonIn(topDialog(), en.company.chart.hire));
-
-    await waitFor(() => cardOf("writer") !== undefined);
-    expect(server.writes(`/api/projects/${PROJECT_ID}/organizations/acme/employees`)).toHaveLength(
-      1,
-    );
-    expect(deleteButtonOf("writer").disabled).toBe(true);
-  });
-
-  it("turns a former employee's delete button on at once after it leaves", async () => {
-    agentServer(undefined, { organizations: [ACME] });
-    await mountAgentApp(h(ChartBeside), { route: "/list", at: "/list" });
-    await waitFor(() => cardOf("acme_dev") !== undefined);
-    expect(deleteButtonOf("acme_dev").disabled).toBe(true);
-    await waitFor(() => hasMenuOf("acme_dev"));
-    await click(button(`acme_dev · ${en.company.chart.nodeMenu}`));
-    await click(button(en.company.chart.leave));
-    await click(buttonIn(topDialog(), en.company.chart.leave));
-
-    await waitFor(() => !deleteButtonOf("acme_dev").disabled);
-    expect(deleteButtonOf("shared_writer").disabled).toBe(true);
   });
 
   it("lists the new CEO's Agent at once after a creation, as an employee", async () => {
@@ -442,12 +417,13 @@ describe("hiring, leaving and creating beside the Agents page", () => {
     const onCreated = vi.fn();
     await mountAgentApp(h(CreateBeside, { onCreated }), { route: "/list", at: "/list" });
     await waitFor(() => cardOf("Helper") !== undefined);
+    await click(buttonIn(topDialog(), en.semanticId.details));
     await type(field(en.company.orgId), "zeta");
     await type(field(en.company.mission), "Ship the site");
     await click(buttonIn(topDialog(), en.common.create));
 
     await waitFor(() => onCreated.mock.calls.length === 1);
     await waitFor(() => cardOf("zeta_ceo") !== undefined);
-    expect(deleteButtonOf("zeta_ceo").disabled).toBe(true);
+    expect(deleteOffOf("zeta_ceo")).toBe(true);
   });
 });

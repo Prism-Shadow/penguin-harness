@@ -13,7 +13,7 @@
  * account to another browser.
  */
 import type { ModelRefDto } from "@prismshadow/penguin-server/api";
-import { syncedStorage } from "@prismshadow/penguin-web/internal";
+import { syncedStorage, type Currency } from "@prismshadow/penguin-web/internal";
 
 /** Minimal storage interface (the subset of localStorage used here); tests inject an in-memory one. */
 export interface DraftStorage {
@@ -30,6 +30,8 @@ export interface OrgCreateDraft {
   workspace: string;
   model: ModelRefDto | null;
   ceoBudget: string;
+  /** The currency `ceoBudget` was typed in; "" in a draft from before it was kept. */
+  currency: Currency | "";
 }
 
 export const EMPTY_ORG_DRAFT: OrgCreateDraft = {
@@ -39,6 +41,7 @@ export const EMPTY_ORG_DRAFT: OrgCreateDraft = {
   workspace: "",
   model: null,
   ceoBudget: "",
+  currency: "",
 };
 
 /** The draft's storage key. One key per (user, Project); a signed-out browser gets its own bucket. */
@@ -80,6 +83,7 @@ export function parseOrgDraft(raw: string | null): OrgCreateDraft | null {
     workspace: str(d.workspace),
     model: parseModel(d.model),
     ceoBudget: str(d.ceoBudget),
+    currency: d.currency === "USD" || d.currency === "CNY" ? d.currency : "",
   };
   return hasContent(draft) ? draft : null;
 }
@@ -97,6 +101,14 @@ export function hasContent(draft: OrgCreateDraft): boolean {
     draft.workspace.trim() !== "" ||
     draft.model !== null
   );
+}
+
+/**
+ * The budget a restored draft brings, for a form that counts in `currency`; null where the form's
+ * own default stands. An amount typed in another currency is another amount: 700 in ¥ is not $700.
+ */
+export function draftBudget(draft: OrgCreateDraft, currency: Currency): string | null {
+  return draft.ceoBudget !== "" && draft.currency === currency ? draft.ceoBudget : null;
 }
 
 export function serializeOrgDraft(draft: OrgCreateDraft): string {

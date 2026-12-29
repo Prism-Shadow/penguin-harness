@@ -6432,6 +6432,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
 
   /** Company mode: the organization switcher and dialogs, and the six organization pages. */
   company: {
+    /** Under an empty required field, after Create or Save: what to put there. */
+    nameRequired: "Enter a name for the organization.",
+    missionRequired: "Write the organization's mission: what it is there to get done.",
+    timezoneRequired: "Enter an IANA timezone, such as Asia/Shanghai.",
     modeCompany: "Company",
     modeDev: "Development",
     workMode: "Work mode",
@@ -6469,9 +6473,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     orgId: "Organization id",
     orgIdHint: "2–64 characters: a lowercase letter, then lowercase letters, digits or underscores",
     orgIdInfo:
-      "The organization id is also its directory name and cannot change once created. Select Generate with AI to derive one from the display name or the mission.",
+      "The organization id is also its directory name and cannot change once created. It is made from the display name unless you type one.",
     displayName: "Display name",
-    displayNameHint: "Leave empty to use the organization id",
     mission: "Mission",
     missionHint:
       "One sentence on why this organization exists; the CEO's first session starts from it",
@@ -6527,7 +6530,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     ceoBudget: "CEO budget",
     ceoBudgetHint: "A monthly cap; the CEO's budget is the whole company's",
     /** The create dialog's draft (org-draft.ts): restored on reopen, dropped on create or on demand. */
-    draftRestored: "Restored the draft you had not submitted",
     clearDraft: "Clear draft",
     clearDraftConfirmLabel: "Clear",
     clearDraftConfirm:
@@ -6550,7 +6552,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "How tool calls in desk and ticket sessions are approved. Unattended runs never stop to ask a person, so there is no always-ask here.",
     approvalModes: {
       "allow-all": "Allow all",
-      "read-only": "Read only",
+      "read-only": "Allow reads",
       "deny-all": "Deny all",
     } as Record<string, string>,
     status: "Status",
@@ -6568,12 +6570,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       count === null
         ? "Also delete this company's agents"
         : `Also delete this company's agents (${count})`,
-    deleteOrgWillDelete: (names: string) => `Will be deleted permanently: ${names}`,
-    deleteOrgWillKeep: (names: string) => `Will be kept: ${names}`,
-    deleteOrgKeptBuiltin: (name: string) => `${name} (built-in)`,
-    deleteOrgKeptElsewhere: (name: string, orgNames: string) =>
-      `${name} (also employed by ${orgNames})`,
-    deleteOrgKeptUnknown: (name: string) => `${name} (employment unknown)`,
     /** Under the checkbox while another organization's chart cannot be read: nobody is deleted then. */
     deleteOrgChartUnreadable: (orgNames: string) =>
       `The chart of ${orgNames} cannot be read, so nobody is known to work only here; no agent is deleted until it is fixed.`,
@@ -6588,6 +6584,22 @@ Example: Optimize the current app's interface so complete beginners with no tech
     deletedAnswerLost: (orgId: string) =>
       `Organization ${orgId} deleted, though its answer did not arrive; the lists were read again`,
     deleteOrgTypeId: (orgId: string) => `Type ${orgId} to confirm`,
+    /** The delete confirmation's title: a question that names the organization. */
+    deleteOrgTitle: (name: string) => `Delete “${name}”?`,
+    /** The confirmation's list of the Agents the deletion reaches, and what happens to each. */
+    deleteOrgImpact: "Agents this deletion reaches",
+    deleteOrgGone: "Deleted for good",
+    deleteOrgKeptReason: {
+      builtin: "Kept: built in",
+      elsewhere: (orgNames: string) => `Kept: also works for ${orgNames}`,
+      unknown: "Kept: employment unknown",
+    },
+    /** The settings dialog's groups. */
+    settingsSections: {
+      profile: "Organization",
+      runs: "How it runs",
+      lifecycle: "Pause or delete",
+    },
     deleted: (orgId: string) => `Organization ${orgId} deleted`,
     deletedWithAgents: (orgId: string, count: number) =>
       `Organization ${orgId} deleted, with ${count === 1 ? "1 agent" : `${count} agents`}`,
