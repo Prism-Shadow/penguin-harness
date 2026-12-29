@@ -1,10 +1,6 @@
 /**
- * A table's choice cell without select chrome: the current option's full title as plain text,
- * wrapping when long. Pressing it opens a small menu of the options — the kit's portaled
- * `DropdownMenu` with radio rows, like every other menu in the app — so no scrolling ancestor
- * clips it; an option this machine cannot honour stays listed, greyed out, with the reason.
- * Keyboard (the menu's): opening focuses the checked row, the arrow keys move, Enter picks, Esc
- * closes this menu only, not an enclosing dialog.
+ * A table's choice cell without select chrome: the current option's full title as text, wrapping when
+ * long, which opens a menu of the options. One this machine cannot honour is listed with the reason.
  */
 import {
   Button,

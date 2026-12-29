@@ -1,20 +1,10 @@
 /**
- * What a waiting tool call will do: the question, and under it the call itself.
- *
- * What a person has to know before anything else stands right under the question: that a path leads
- * out of the workspace and where to, that an argument is named twice, how many characters nobody
- * would have seen are drawn as marks. Then what the call acts on and does, there to the character:
- * the command, the file's whole path and the change, every other argument the call carries. A long
- * one scrolls in its box, which says how many lines are below and opens whole. The model's own
- * account of the call comes after all of that, small, and named as its word: a sentence like “look at
- * the files” can stand over any command. A long one scrolls in three rows, so that it never takes the
- * call's place beside the buttons.
- *
- * A conversation stands at its end, so of a tall card the buttons are in sight first. Their row says
- * that the call starts further up, and whether a warning stands there (`RequestStart`).
- *
- * The approval keys answer once all of this has been in view (approval-keys.ts), so nothing here
- * hides a part of the call behind a press without saying so.
+ * What a waiting call will do. First what a person must know: a path out of the Workspace, an
+ * argument named twice, characters nobody would have seen. Then the call itself, whole and to the
+ * character; a long one scrolls in its box, which says how much is below. Last and small what the
+ * model says of it, as its word: a sentence like "look at the files" can stand over any command. A
+ * conversation stands at its end, so of a tall card the buttons are in sight first: their row says
+ * that the call starts further up (`RequestStart`).
  */
 import { useEffect, useMemo, useState, type RefObject } from "react";
 import {
@@ -163,9 +153,8 @@ function scrollerOf(el: HTMLElement): HTMLElement | null {
 }
 
 /**
- * In the buttons' row while the start of `card` is above what is in sight: says so, or that a warning
- * stands there, and brings it. It keeps its place all the time, so it moves none of the buttons as it
- * comes and goes.
+ * In the row of the buttons while the start of `card` is out of sight: says so, or that a warning
+ * stands there, and brings it. It keeps its room, so no button moves.
  */
 export function RequestStart({ card }: { card: RefObject<HTMLElement | null> }) {
   const [above, setAbove] = useState(false);

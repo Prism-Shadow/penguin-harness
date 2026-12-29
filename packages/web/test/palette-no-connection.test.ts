@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * A search in the palette that could not be asked for (web-app/palette/shell-palette.tsx) is not
+ * A search in the palette that could not be asked for (web-app/palette/conversations.tsx) is not
  * one that found nothing: without a connection, as after a fault of the server's, the source can be
  * asked again. What the server refuses, for a Project or folder that is gone, is an answer.
  */
@@ -38,7 +38,7 @@ vi.mock("../src/state/sessions", async (original) => ({
   ...(await original<object>()),
   useSessions: () => list,
 }));
-import { useConversations } from "../src/web-app/palette/shell-palette";
+import { useConversations } from "../src/web-app/palette/conversations";
 
 const QUERY: PaletteQuery = {
   text: "quay",

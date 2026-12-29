@@ -8,9 +8,20 @@
  * keystroke, and once more when the answer lands.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ApiError } from "../../api/client";
 
 /** How long typing has to pause before a source asks a server. */
 export const PALETTE_DEBOUNCE_MS = 160;
+
+/**
+ * Whether a read had no answer: the server failed, or nobody was reached (status 0). A refusal (a
+ * folder that is gone) is an answer.
+ */
+export function unanswered(read: PromiseSettledResult<unknown>): boolean {
+  if (read.status === "fulfilled") return false;
+  const status = read.reason instanceof ApiError ? read.reason.status : 0;
+  return status < 400 || status >= 500;
+}
 
 export interface PaletteFetch<T> {
   /** The last answer that came, whichever key it was for. */

@@ -1,21 +1,13 @@
 /**
- * The rows of the main transcript that are mounted, with a spacer for those above and one for
- * those below.
+ * The rows of the main transcript that are mounted, with a spacer for those above and one for those
+ * below. A short transcript mounts the screen the reader lands on first and fills in the rest, a slice
+ * a frame. A longer one mounts the rows around the screen and moves that window as the reader scrolls.
  *
- * - A short transcript (up to `VIRTUALIZE_MIN_BLOCKS` rows) mounts the screen the reader lands on
- *   in the first frame and the rest in slices after it, each within a frame.
- * - A longer one mounts the rows around the screen and moves that window as the reader scrolls.
+ * Nothing moves while the reader's hands are off the page: a spacer takes exactly the room its rows
+ * took, a row is let go of further out than it is taken in, and only once the view has gone elsewhere.
  *
- * Nothing here moves while the reader's hands are off the page. A spacer takes exactly the room its
- * rows took, the space between them included; a row is let go of further out than it is taken in;
- * and rows are let go of only once the view has gone elsewhere in the conversation. Until it does,
- * the window can only grow, by rows it does not have, so it comes to rest.
- *
- * One component draws both, and the rows stand in the same place of the same tree throughout: as
- * the rest is filled in, as older history joins above and carries the transcript past the limit,
- * as the find bar mounts every row. A row on screen is never mounted twice, so it keeps what is
- * open in it and nothing flickers. The mounted range names its rows by index, so it moves along
- * with them when rows join above (`carryRange`).
+ * The rows stand in the same place of the same tree throughout, as the rest is filled in, as older
+ * history joins above, as the find bar mounts all: one on screen is never mounted twice.
  */
 import {
   startTransition,
@@ -45,26 +37,13 @@ const TAKE_IN_PX = 800;
 const LET_GO_PX = 1200;
 /** Rows a window holds at least, however tall: short ones never leave a blank band above. */
 const VIRTUAL_MIN_ROWS = 12;
-/**
- * Floor on the initial screen coverage target (px) committed synchronously on Frame 1, so
- * approximate height estimates never under-fill the scrollport before its real height is read.
- */
+/** The height a first screen covers at least, before the real one is known. */
 const FIRST_SCREEN_MIN_VIEWPORT_PX = 800;
-/**
- * Minimum estimated off-screen height (px, about two average rows) required before splitting a
- * medium transcript across frames. Below this, the overhead of an extra React commit and spacer
- * swap outweighs rendering the remaining row synchronously.
- */
+/** Less than both of these off the screen is mounted with it: a commit of its own costs more. */
 const FIRST_SCREEN_MIN_OFFSCREEN_PX = 480;
-/**
- * Minimum off-screen text volume (characters, roughly one short multi-paragraph reply) that
- * still warrants progressive slicing even when a dense row's height estimate is conservative,
- * keeping heavy off-screen Markdown parsing off Frame 1.
- */
 const FIRST_SCREEN_MIN_OFFSCREEN_CHARS = 1200;
-/** Per-slice text cap (~10–15 ms of Markdown + React commit) to keep each yielded fill ≤ 1 frame. */
+/** What a slice holds at most, by its text and its rows, to fit in a frame. */
 const FILL_SLICE_MAX_CHARS = 4800;
-/** Per-slice row count cap so short consecutive tool/text rows stay inside one frame budget. */
 const FILL_SLICE_MAX_BLOCKS = 6;
 
 /** The scrollport's height as last observed (no layout read in a commit). */
@@ -74,31 +53,13 @@ export function noteTranscriptViewport(px: number): void {
   if (px > 0) lastViewportPx = px;
 }
 
-/** Yields to the browser scheduler between incremental transcript fill slices (≤ 1 frame each). */
-async function yieldToMain(): Promise<void> {
-  const sched = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
-  if (typeof sched?.yield === "function") {
-    await sched.yield();
-    return;
-  }
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, 0);
-  });
-}
+const nextTask = (): Promise<void> => {
+  const { scheduler } = globalThis as { scheduler?: { yield?: () => Promise<void> } };
+  return scheduler?.yield?.() ?? new Promise((resolve) => setTimeout(resolve, 0));
+};
+const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
-function nextAnimationFrame(): Promise<void> {
-  if (typeof requestAnimationFrame !== "function") return Promise.resolve();
-  return new Promise<void>((resolve) => {
-    requestAnimationFrame(() => resolve());
-  });
-}
-
-/**
- * Computes the minimal initial row range covering one visible viewport around either the
- * bottom of the transcript (when following) or the restored message anchor (when scrolled up).
- * Uses cached measured heights when available and content-based estimates otherwise (zero
- * layout reads inside React commit).
- */
+/** The rows of the first frame: a screen of them around the end, or around `anchorKey`. */
 export function initialScreenRange(
   blocks: readonly { key: string; estHeight: number; estChars?: number }[],
   heights: ReadonlyMap<string, number> | null,
@@ -107,58 +68,32 @@ export function initialScreenRange(
   /** Where the anchor's row starts, from the top of the screen: negative inside a tall row. */
   anchorOffsetPx = 0,
 ): { start: number; end: number } {
-  if (blocks.length === 0) return { start: 0, end: 0 };
+  const { length } = blocks;
   const target = Math.max(viewportPx, FIRST_SCREEN_MIN_VIEWPORT_PX);
-  const hOf = (i: number) => heights?.get(blocks[i]!.key) ?? blocks[i]!.estHeight;
-  let totalH = 0;
-  for (let i = 0; i < blocks.length; i++) totalH += hOf(i);
-  if (totalH <= target) return { start: 0, end: blocks.length };
-
-  const finalize = (start: number, end: number): { start: number; end: number } => {
-    if (start <= 0 && end >= blocks.length) return { start: 0, end: blocks.length };
-    let offPx = 0;
-    let offChars = 0;
-    for (let i = 0; i < start; i++) {
-      offPx += hOf(i);
-      offChars += blocks[i]!.estChars ?? 0;
-    }
-    for (let i = end; i < blocks.length; i++) {
-      offPx += hOf(i);
-      offChars += blocks[i]!.estChars ?? 0;
-    }
-    // Don't pay an extra fill commit + layout pass for a single tiny off-screen row.
-    if (offPx < FIRST_SCREEN_MIN_OFFSCREEN_PX && offChars < FIRST_SCREEN_MIN_OFFSCREEN_CHARS) {
-      return { start: 0, end: blocks.length };
-    }
-    return { start, end };
-  };
-
-  if (anchorKey !== null) {
-    const idx = blocks.findIndex((b) => b.key === anchorKey);
-    if (idx >= 0) {
-      let end = idx;
-      let foot = anchorOffsetPx;
-      while (end < blocks.length && (foot < target || end <= idx + 1)) {
-        foot += hOf(end);
-        end += 1;
-      }
-      let start = Math.max(0, idx - 1);
-      let covered = 0;
-      for (let i = start; i < end; i++) covered += hOf(i);
-      while (start > 0 && covered < target) {
-        start -= 1;
-        covered += hOf(start);
-      }
-      return finalize(start, end);
-    }
-  }
+  const heightOf = (i: number) => heights?.get(blocks[i]!.key) ?? blocks[i]!.estHeight;
+  const at = anchorKey === null ? -1 : blocks.findIndex((b) => b.key === anchorKey);
+  let start = length;
+  let end = length;
   let covered = 0;
-  let start = blocks.length;
-  while (start > 0 && (covered < target || blocks.length - start < 2)) {
-    start -= 1;
-    covered += hOf(start);
+  if (at >= 0) {
+    end = at;
+    let foot = anchorOffsetPx;
+    while (end < length && (foot < target || end <= at + 1)) foot += heightOf(end++);
+    start = Math.max(0, at - 1);
+    for (let i = start; i < end; i++) covered += heightOf(i);
   }
-  return finalize(start, blocks.length);
+  while (start > 0 && (covered < target || length - start < 2)) covered += heightOf(--start);
+
+  let offPx = 0;
+  let offChars = 0;
+  for (let i = 0; i < length; i++) {
+    if (i >= start && i < end) continue;
+    offPx += heightOf(i);
+    offChars += blocks[i]!.estChars ?? 0;
+  }
+  const isLittle =
+    offPx < FIRST_SCREEN_MIN_OFFSCREEN_PX && offChars < FIRST_SCREEN_MIN_OFFSCREEN_CHARS;
+  return isLittle ? { start: 0, end: length } : { start, end };
 }
 
 /** The window a long transcript opens on: around the restored anchor, else its last rows. */
@@ -166,19 +101,10 @@ function rangeForAnchor(
   blocks: readonly { key: string }[],
   anchorKey: string | null,
 ): { start: number; end: number } {
-  if (anchorKey !== null) {
-    const idx = blocks.findIndex((b) => b.key === anchorKey);
-    if (idx >= 0) {
-      return {
-        start: Math.max(0, idx - 3),
-        end: Math.min(blocks.length, idx + VIRTUAL_MIN_ROWS),
-      };
-    }
-  }
-  return {
-    start: Math.max(0, blocks.length - VIRTUAL_MIN_ROWS),
-    end: blocks.length,
-  };
+  const at = anchorKey === null ? -1 : blocks.findIndex((b) => b.key === anchorKey);
+  return at >= 0
+    ? { start: Math.max(0, at - 3), end: Math.min(blocks.length, at + VIRTUAL_MIN_ROWS) }
+    : { start: Math.max(0, blocks.length - VIRTUAL_MIN_ROWS), end: blocks.length };
 }
 
 /** What a list of rows measures: a row's own height, and the space between it and the one above. */
@@ -222,9 +148,8 @@ export function rowsInReach(
 }
 
 /**
- * The space over each row as it stood under its neighbour, kept with the heights it was measured
- * with. It is the margins of what is in the rows, collapsed, so only the layout knows it. For a row
- * that has only stood under the spacer it is the space it had there: what goes when the row does.
+ * The space over each row as it stood under its neighbour, kept with the heights: the margins of what
+ * is in the rows, collapsed. For a row that has only stood under the spacer, the space it had there.
  */
 const spacesWith = new WeakMap<Map<string, number>, Map<string, number>>();
 function spacesFor(heights: Map<string, number>): Map<string, number> {
@@ -317,10 +242,9 @@ export function rangeIn(
 }
 
 /**
- * The same rows in the list as it is now: older history joined above moves them down by as many
- * rows, a row that came in among them is mounted with them, and a range that reached the end still
- * does. A short transcript that was mounted whole stays whole. In a list read afresh, with none of
- * the rows, a range at the end opens anew (null) and one in the middle keeps its place.
+ * The same rows in the list as it is now: moved down by what joined above, with what came in among
+ * them, and to the end if they reached it. In a list with none of them a range at the end opens anew
+ * (null), and one in the middle keeps its place.
  */
 export function carryRange(
   held: RowRange,
@@ -341,12 +265,9 @@ export function carryRange(
 }
 
 /**
- * The room of the rows that are not mounted. The browser keeps a reader's place by the first thing
- * it finds on screen, and never by this: a spacer an edge of which is on screen stays where it is
- * as rows of another height than estimated take its place, and the text under it would move.
- *
- * `space` is what its neighbour stood from the row that was there. As a margin it collapses with
- * the neighbour's own, as that row's did, so the neighbour stands where it stood.
+ * The room of the rows that are not mounted. The browser must not hold a reader's place by it, or the
+ * text under it moves as rows of another height take its place. `space` is what its neighbour stood
+ * from the row that was there: a margin, as it collapses with the neighbour's own like that row's.
  */
 function Spacer({ at, height, space }: { at: "top" | "bottom"; height: number; space: number }) {
   const margin = at === "top" ? { marginBottom: space } : { marginTop: space };
@@ -357,6 +278,28 @@ function Spacer({ at, height, space }: { at: "top" | "bottom"; height: number; s
       style={{ height, ...margin, overflowAnchor: "none" }}
     />
   );
+}
+
+/** What the rows need of the view they stand in (transcript-scroll.ts). */
+export interface RowsView {
+  scrollRef: RefObject<HTMLDivElement | null>;
+  /** Every row mounted, whatever is on screen: the find bar searches them. */
+  showAll: boolean;
+  isFollowing: () => boolean;
+  /** Row heights kept from an earlier visit, and for the next. */
+  savedHeights: Map<string, number> | null;
+  /** The row the reader is to be put back at, and where it starts from the top of the screen. */
+  initialAnchorKey: string | null;
+  initialAnchorOffsetPx: number;
+  hasPendingAnchorRestore: () => boolean;
+  /** Changes when that has been given up. */
+  restoreEpoch: number;
+  /** Before rows are asked for above the reader: from here on their line is held. */
+  preparePrependAnchor: () => void;
+  /** The last of them are mounted. */
+  filledAbove: () => void;
+  /** Takes the function that puts the text back on the pixels it was drawn on. */
+  evenOutRef: RefObject<(() => void) | null>;
 }
 
 export function TranscriptRows({
@@ -372,31 +315,10 @@ export function TranscriptRows({
   preparePrependAnchor,
   filledAbove,
   evenOutRef,
-}: {
-  blocks: readonly TranscriptRow[];
-  /** Every row mounted, whatever is on screen: the find bar searches them. */
-  showAll: boolean;
-  scrollRef: RefObject<HTMLDivElement | null>;
-  isFollowing: () => boolean;
-  savedHeights: Map<string, number> | null;
-  initialAnchorKey: string | null;
-  initialAnchorOffsetPx: number;
-  hasPendingAnchorRestore: () => boolean;
-  restoreEpoch: number;
-  /** Before rows are asked for above the reader: from here on their line is held. */
-  preparePrependAnchor: () => void;
-  /** The last of them are mounted. */
-  filledAbove: () => void;
-  /** Takes the function that puts the text back on the pixels it was drawn on. */
-  evenOutRef: RefObject<(() => void) | null>;
-}) {
-  const localHeightsRef = useRef<Map<string, number> | null>(null);
-  const heightsRef = useRef<Map<string, number>>(
-    savedHeights ?? (localHeightsRef.current ??= new Map<string, number>()),
-  );
-  if (savedHeights !== null && heightsRef.current !== savedHeights) {
-    heightsRef.current = savedHeights;
-  }
+}: RowsView & { blocks: readonly TranscriptRow[] }) {
+  const [ownHeights] = useState(() => new Map<string, number>());
+  const heightsRef = useRef(ownHeights);
+  heightsRef.current = savedHeights ?? ownHeights;
   const blocksRef = useRef(blocks);
   blocksRef.current = blocks;
   const windowed = blocks.length > VIRTUALIZE_MIN_BLOCKS;
@@ -428,8 +350,8 @@ export function TranscriptRows({
       setHeld(range);
     }
   }
-  // Find reads every row. The window stays whole for the commit that ends it too: the rows on
-  // screen are never taken out, and the layout effect below then closes it around them.
+  // As the find bar closes this holds for one commit more: a layout effect then closes the window
+  // around the rows on screen, which never go.
   if (showAll && (range.start > 0 || range.end < blocks.length)) {
     range = rangeIn(blocks, { start: 0, end: blocks.length });
     setHeld(range);
@@ -457,17 +379,17 @@ export function TranscriptRows({
     if (!filling) return;
     let cancelled = false;
     void (async () => {
-      // Let the first-screen commit paint before scheduling off-screen fill slices.
-      await nextAnimationFrame();
+      // The first screen is painted before that.
+      await nextFrame();
       let { start, end } = rangeRef.current;
       while (!cancelled && (start > 0 || end < listLength)) {
-        await yieldToMain();
+        await nextTask();
         if (cancelled) return;
         const list = blocksRef.current;
         // Another list is being drawn, or is drawn and has not ended this filling yet: these
         // indexes are not its own.
         if (list.length !== listLength || list[0]?.key !== listFirst) {
-          await nextAnimationFrame();
+          await nextFrame();
           continue;
         }
         let chars = 0;
@@ -495,7 +417,7 @@ export function TranscriptRows({
             return prev.start === s && prev.end === e ? prev : rangeIn(list, { start: s, end: e });
           });
         });
-        await nextAnimationFrame();
+        await nextFrame();
       }
     })();
     return () => {
@@ -531,10 +453,8 @@ export function TranscriptRows({
     [],
   );
   /**
-   * What the spacer above is taller by than the rows it stands for. When what is above the text
-   * turns out taller or shorter than it was, the browser scrolls after the text by whole device
-   * pixels: the fraction that is left is made up here, so the text stays on the pixels it is drawn
-   * on.
+   * What the spacer above is taller by than its rows: the browser scrolls after the text by whole
+   * device pixels, and the fraction that is left is made up here.
    */
   const evenRef = useRef(0);
   /** What is being read, and where it stood when the page was last looked at. */
@@ -558,10 +478,8 @@ export function TranscriptRows({
   /** Where the reader was when rows were last let go of: a row there, and the scroll position. */
   const placeRef = useRef<{ key: string; top: number; scrollTop: number } | null>(null);
   /**
-   * Whether the view has gone elsewhere in the conversation since. Rows that come in, or whose
-   * height settles, change either the scroll position (the browser holds the text where it is) or
-   * where the text stands (it does not), never both. A screen with none of the rows on it is
-   * elsewhere however it got there.
+   * Whether the view has gone elsewhere since. Rows that come in or get another height change the
+   * scroll position (the browser holds the text) or where the text stands (it doesn't), never both.
    */
   const wentElsewhere = useCallback(
     (rows: readonly StandingRow[], scrollTop: number, viewport: number) => {
@@ -587,7 +505,7 @@ export function TranscriptRows({
       setRange(next.start, next.end);
       return;
     }
-    const viewport = scroller.clientHeight || 800;
+    const viewport = scroller.clientHeight || FIRST_SCREEN_MIN_VIEWPORT_PX;
     // Before the text's new place is noted: what is above it may have got its height since (a
     // picture), and this may hear of it before the observer of the rows does.
     keepOnPixel();
@@ -598,9 +516,7 @@ export function TranscriptRows({
       height: (i) => heightOf(list[i]!),
       spaceOver: (i) => spaceOver(list[i]!),
     };
-    // While auto-following at the bottom (including initial mount and <Activity> reveal before
-    // scrollTop snaps to the bottom), stay pinned to a trailing window covering at least the
-    // viewport and what is taken in above it: counted from the end, wherever the view still is.
+    // One that follows its end is counted from there, wherever the view still is.
     if (isFollowing() && jumpTargetRef.current === null) {
       textRef.current = null;
       const last = list.length - 1;
@@ -741,15 +657,13 @@ export function TranscriptRows({
       for (const entry of entries) {
         const key = (entry.target as HTMLElement).dataset.streamBlock;
         // To the fraction: a spacer stands for many rows, and rounding each would add up.
-        const h = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height;
+        const h = entry.borderBoxSize[0]!.blockSize;
         if (key === undefined || h <= 0 || heightsRef.current.get(key) === h) continue;
         heightsRef.current.set(key, h);
         changed = true;
       }
       if (!changed) return;
-      // The layout is clean here, so this reads it for nothing. Also with the reader further up: a
-      // row above the text may get its height late (a picture), and one that folds brings the end
-      // of the window closer, and neither fires a scroll event.
+      // The layout is clean here, so this costs nothing; and no scroll event tells of it.
       computeRange();
     });
     measureRef.current = { ro, seen: new Set() };

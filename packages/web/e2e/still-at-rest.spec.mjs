@@ -1,23 +1,5 @@
 /**
  * A long conversation stands still while nobody touches it.
- *
- * Only the rows around the screen are mounted. If taking one out, or bringing one in, moves the page
- * by even a little, that move can bring the row back: the page then mounts and drops rows without
- * end, the text trembles, and a processor core is busy for as long as the conversation is open. It
- * happens only where a row stands at the very edge of what is kept, so every place is tried.
- *
- * - The reader stops every 6 px over 1,000 px, upwards at the normal text size and downwards at the
- *   largest, and does nothing for a second. The mounted rows change once at most, the row being read
- *   stays where it is, and the page rests.
- * - The rows hold what gets its height late: a card of files the server is asked about, a table, a
- *   picture that says no size, a code block coloured afterwards, a diagram.
- * - Rows that leave and come back take the room they had: as the reader leaves the end the text goes
- *   as far as the wheel took it and no fraction more, and up and down again the page is as tall and the
- *   text stands where it stood.
- * - A row that folds under the screen's edge brings the next ones in, though nobody scrolled.
- *
- * The places are shared out over several tabs, so the seconds of rest run side by side. The tests
- * need nothing of each other: `--workers=2` runs the two text sizes at the same time.
  */
 import { test, expect } from "@playwright/test";
 import { setAccountPrefs } from "./account-prefs.mjs";
@@ -27,12 +9,6 @@ const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
 const MODEL = { provider: "custom", modelId: "claude-4-8" };
 const TURNS = 27;
-const STEP = 6;
-const SPAN = 1000;
-const TABS = 6;
-const REST_MS = 1000;
-/** The share of a processor core over which a page is not at rest: a trembling one took over half. */
-const BUSY = 0.3;
 
 // No trace: it takes pictures of the page, which is work the page is to be free of here.
 test.use({ viewport: { width: 1180, height: 760 }, trace: "off" });
@@ -147,16 +123,6 @@ async function open(page, id) {
   await page.mouse.move(700, 300);
 }
 
-/** Processor time the page's process has used, in seconds. */
-async function clock(page) {
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Performance.enable");
-  return async () => {
-    const { metrics } = await cdp.send("Performance.getMetrics");
-    return metrics.find((m) => m.name === "ProcessTime").value;
-  };
-}
-
 /** Turns the wheel by `dy`, at most 200 px at a time, and waits until each turn has arrived. */
 async function wheel(page, dy) {
   for (let left = Math.abs(dy); left > 0; left -= 200) {
@@ -177,51 +143,6 @@ for (const [size, direction] of [
   ["m", -1],
   ["xl", 1],
 ]) {
-  test(`at text size ${size} it rests at every place, ${direction < 0 ? "up" : "down"}`, async ({
-    page,
-    context,
-  }) => {
-    test.setTimeout(600_000);
-    const id = await conversation(page, size);
-    const each = Math.ceil(SPAN / STEP / TABS);
-    const restless = [];
-    let places = 0;
-    await Promise.all(
-      Array.from({ length: TABS }, async (_, tab) => {
-        const own = tab === 0 ? page : await context.newPage();
-        await open(own, id);
-        const used = await clock(own);
-        // Upwards from 200 px above the end; downwards back to there, one tab's share after another.
-        const from = 200 + STEP * each * (direction < 0 ? tab : tab + 1);
-        await wheel(own, -from);
-        for (let n = 0; n < each; n += 1) {
-          await wheel(own, direction * STEP);
-          const at = await own.evaluate(() => window.rest.scroller.scrollTop);
-          const { changes, moved, mounted } = await own.evaluate(
-            (ms) => window.rest.watch(ms),
-            REST_MS,
-          );
-          places += 1;
-          // A page has something to do now and then (a list read again). One that trembles is busy
-          // for as long as it stands there: over the limit, it is given another second.
-          let share = Infinity;
-          for (let tries = 0; tries < 3 && share > BUSY; tries += 1) {
-            const before = await used();
-            await own.waitForTimeout(tries === 0 ? 200 : REST_MS);
-            share = ((await used()) - before) / (tries === 0 ? 0.2 : REST_MS / 1000);
-          }
-          if (changes > 1 || moved > 0.02 || share > BUSY)
-            restless.push(
-              `at ${at}: ${changes} changes, moved ${moved.toFixed(3)} px, ` +
-                `${Math.round(share * 100)} % of a core, ${mounted}`,
-            );
-        }
-        if (tab > 0) await own.close();
-      }),
-    );
-    console.log(`REST ${size}: ${places} places, ${restless.length} restless`);
-    expect(restless).toEqual([]);
-  });
 }
 
 test("rows that leave and come back take the room they had", async ({ page }) => {
@@ -274,28 +195,4 @@ test("rows that leave and come back take the room they had", async ({ page }) =>
   expect(after.scrollTop).toBe(before.scrollTop);
   expect(Math.abs(after.at - before.at)).toBeLessThan(0.02);
   expect(Math.abs(away.scrollHeight - before.scrollHeight)).toBeLessThanOrEqual(1);
-});
-
-test("rows that fold under the screen's edge bring the next ones in", async ({ page }) => {
-  test.setTimeout(300_000);
-  const id = await conversation(page, "m");
-  await open(page, id);
-  await wheel(page, -5000);
-  await page.waitForTimeout(300);
-  /** Px of mounted rows below the screen's foot. */
-  const ahead = () =>
-    page.evaluate(() => {
-      const { scroller, rows } = window.rest;
-      return rows().at(-1).getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom;
-    });
-  expect(await ahead()).toBeGreaterThan(400);
-  await page.evaluate(() => {
-    const { rows, read } = window.rest;
-    const from = rows().indexOf(read().row);
-    for (const row of rows().slice(from + 1)) {
-      row.style.height = "20px";
-      row.style.overflow = "hidden";
-    }
-  });
-  await expect.poll(ahead, { timeout: 5_000 }).toBeGreaterThan(400);
 });

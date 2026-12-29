@@ -1,37 +1,20 @@
 /**
- * Settings › Personal › Archived chats: the conversations that are not in the sidebar — the ones
- * the user archived, and the ones a program opened (the Agent API, a scheduled task, `penguin
- * run`) that the user has not kept. An archived conversation shows only its title and its time;
- * unarchiving returns it to the sidebar, deleting removes it for good.
- *
- * - A search box and two filters (source, Project) on top, and under them, while rows are
- *   chosen, the batch bar: both stay put while the list scrolls in its own box below, so a batch
- *   chosen far down the list is still in reach. The list holds the groups, one per Workspace of
- *   a Project, newest first, each with its count and Select all, which chooses every Session of
- *   the group, loaded or not (Deselect all once all of it is chosen). A group's head stays at the
- *   top of the list while its rows scroll under it, and the list fades out at the page's bottom
- *   edge. A group shows ten rows a page, with a pager under them once it has more than one page;
- *   while the next page loads, the page shown stays and the pager waits.
- * - A row: a box to choose it, the title and the time, the source as a word in a pill (on every
- *   row, a person's conversation included), what goes on in it (the sidebar's mark: archiving
- *   stops nothing, and an approval may wait), then a delete icon and
- *   Unarchive; at phone width the two actions are one menu at the row's end, so a row stays one
- *   line. Whatever is chosen, the one bar acts on it.
- * - An admin also sees the archived chats of the machines their Projects use: a machine's group
- *   names the machine after its Workspace (`[SSH: alias]`, as the sidebar's groups do), and a
- *   machine that could not be read is named in one muted line above the list.
- * - While one of this Project's archived chats waits for an approval, a row above the list opens
- *   it: a group may hold hundreds, and the sidebar's count on this page's button leads here.
- * - Every delete asks first, with the count — the only red on the page; unarchive does not ask. A
- *   delete that takes more than one request counts in the same dialog and can be stopped there.
- *
- * The page's state and every request live in archived-sessions-state.ts; this renders it, on the
- * kit's parts.
+ * Settings › Storage › Archived chats: what is not in the sidebar, archived by the user or opened by
+ * a program (the Agent API, a scheduled task, `penguin run`) and not kept. In groups, one per
+ * Workspace of a Project, ten rows a page; an administrator also has those of the machines their
+ * Projects use. The state and every request are in archived-sessions-state.ts.
  */
 import { Fragment, useEffect, useRef, useState } from "react";
 import type { ArchivedSessionGroup, SessionInfo } from "@prismshadow/penguin-server/api";
 import {
   Alert,
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   AlertDescription,
   Badge,
   Button,
@@ -48,19 +31,24 @@ import {
   ItemMedia,
   ItemSeparator,
   ItemTitle,
+  KeepRoom,
   Pagination,
   PaginationContent,
   PaginationItem,
   PaginationNext,
   PaginationPageField,
   PaginationPrevious,
+  Progress,
+  ProgressLabel,
   SearchInput,
   Skeleton,
+  Spinner,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
   Truncate,
   toast,
+  useSwapAnimation,
 } from "@prismshadow/penguin-kit";
 import { ArchiveIcon, ArchiveRestoreIcon, FolderIcon, Trash2Icon } from "lucide-react";
 import { useStore } from "zustand/react";
@@ -99,11 +87,11 @@ import {
   type ArchiveFilters,
   type ArchiveStore,
   type ArchiveTarget,
+  type DeleteRun,
   type GroupRows,
 } from "./archived-sessions-state";
 import { Presence } from "./lib/presence";
-import { useSwapFade } from "./lib/swap-fade";
-import { ChoiceSelect, ConfirmDialog } from "./settings-kit";
+import { ChoiceSelect } from "./settings-kit";
 
 /** How long typing in the search box rests before the page reads again. */
 const SEARCH_DEBOUNCE_MS = 250;
@@ -196,8 +184,8 @@ export function ArchivedSessionsSection() {
 
   // The list fades in what replaces the waiting rows, the empty state or the groups.
   const listRef = useRef<HTMLDivElement>(null);
-  useSwapFade(
-    [listRef],
+  useSwapAnimation(
+    listRef,
     state.groups === null ? "waiting" : state.groups.length === 0 ? "empty" : "groups",
   );
 
@@ -210,7 +198,7 @@ export function ArchivedSessionsSection() {
     setAsking(true);
   };
 
-  /** The delete the confirm asked about: reached only from its confirm button. */
+  /** Reached only from the question's Delete. */
   const deletePending = () => {
     if (pendingDelete === null) return;
     setAsking(false);
@@ -368,39 +356,95 @@ export function ArchivedSessionsSection() {
         )}
       </div>
 
-      <ConfirmDialog
+      <DeleteQuestion
         open={asking || (deleting && state.busy)}
-        title={
-          pendingDelete?.title !== undefined
-            ? S.chat.deleteSession
-            : S.archivedSessions.deleteTitle(pendingDelete?.count ?? 0)
-        }
-        confirmLabel={S.common.delete}
-        cancelLabel={S.common.cancel}
+        pending={pendingDelete}
         busy={state.busy}
-        progress={
-          state.run === null
-            ? undefined
-            : {
-                ...state.run,
-                label: state.run.stopping
-                  ? S.archivedSessions.stopping(state.run.done, state.run.total)
-                  : S.archivedSessions.deleting(state.run.done, state.run.total),
-                stopLabel: S.archivedSessions.stop,
-                onStop: () => store.getState().stop(),
-              }
-        }
-        onClose={() => (state.busy ? undefined : setAsking(false))}
+        run={state.run}
+        onClose={() => setAsking(false)}
         onConfirm={deletePending}
-      >
-        {pendingDelete === null
-          ? ""
-          : pendingDelete.title !== undefined
-            ? S.chat.deleteSessionConfirm(pendingDelete.title) +
-              (stopsRun(pendingDelete.target) ? S.archivedSessions.deleteStopsRun : "")
-            : S.archivedSessions.deleteConfirm(pendingDelete.count)}
-      </ConfirmDialog>
+        onStop={() => store.getState().stop()}
+      />
     </section>
+  );
+}
+
+/**
+ * Asks before a delete and holds until the server has answered. While a long one runs, how far it is
+ * takes the sentence's place at its height, and Stop takes Cancel's.
+ */
+function DeleteQuestion({
+  open,
+  pending,
+  busy,
+  run,
+  onClose,
+  onConfirm,
+  onStop,
+}: {
+  open: boolean;
+  /** Kept while the dialog closes, on the words it had. */
+  pending: PendingDelete | null;
+  busy: boolean;
+  run: DeleteRun | null;
+  onClose: () => void;
+  onConfirm: () => void;
+  onStop: () => void;
+}) {
+  const [counted, setCounted] = useState(run);
+  if (open && counted !== run) setCounted(run);
+  if (pending === null) return null;
+  const words = S.archivedSessions;
+  const sentence = (
+    <AlertDialogDescription>
+      {pending.title === undefined
+        ? words.deleteConfirm(pending.count)
+        : S.chat.deleteSessionConfirm(pending.title) +
+          (stopsRun(pending.target) ? words.deleteStopsRun : "")}
+    </AlertDialogDescription>
+  );
+  return (
+    <AlertDialog open={open} onOpenChange={(next) => !next && !busy && onClose()}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>
+            {pending.title !== undefined ? S.chat.deleteSession : words.deleteTitle(pending.count)}
+          </AlertDialogTitle>
+          {counted === null ? (
+            sentence
+          ) : (
+            <KeepRoom render={<div />} className="items-center" room={sentence}>
+              <Progress value={counted.done} max={counted.total}>
+                <ProgressLabel className="font-normal tabular-nums">
+                  {(counted.stopping ? words.stopping : words.deleting)(
+                    counted.done,
+                    counted.total,
+                  )}
+                </ProgressLabel>
+              </Progress>
+            </KeepRoom>
+          )}
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          {counted === null ? (
+            <AlertDialogCancel disabled={busy}>{S.common.cancel}</AlertDialogCancel>
+          ) : (
+            <Button
+              variant="outline"
+              disabled={counted.stopping}
+              focusableWhenDisabled
+              onClick={onStop}
+            >
+              {words.stop}
+            </Button>
+          )}
+          <Button variant="destructive" disabled={busy} onClick={onConfirm}>
+            {busy && <Spinner />}
+            {S.common.delete}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
@@ -456,7 +500,7 @@ function ArchiveGroup({
   const waiting = rows === undefined || (rows.loading && shown.length === 0);
   // The rows fade in over the waiting rows they replace, and over the page they turn from.
   const bodyRef = useRef<HTMLDivElement>(null);
-  useSwapFade([bodyRef], waiting ? "waiting" : page);
+  useSwapAnimation(bodyRef, waiting ? "waiting" : page);
   const heading = (
     // One line at every width, and the workspace is what it keeps: the Project's name (the same
     // in many heads) gives up its room first and drops, with its ›, once the head is narrow; the

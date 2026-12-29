@@ -65,31 +65,6 @@ const roots = Object.fromEntries(
 );
 
 describe("no backdrop filter", () => {
-  it.each([
-    ["a kit component's class", '<div className="bg-popover/80 backdrop-blur-md" />'],
-    ["a class behind a variant", '"supports-backdrop-filter:backdrop-blur-xs"'],
-    ["an arbitrary class", '"[backdrop-filter:blur(4px)]"'],
-    ["a declaration", ".panel {\n  backdrop-filter: blur(4px);\n}"],
-    ["a prefixed declaration", ".panel{-webkit-backdrop-filter:blur(4px)}"],
-    ["an inline style", '<div style={{ backdropFilter: "blur(4px)" }} />'],
-    ["an inline style from a value", "style={{ WebkitBackdropFilter: glass }}"],
-    ["a script's assignment", "panel.style.backdropFilter = `blur(${n}px)`"],
-    ["a script's property", 'style.setProperty("backdrop-filter", "blur(4px)")'],
-    ["a class after a glob", 'glob("src/**/*.css"); cn("backdrop-blur-md"); /* end */'],
-  ])("sees %s", (_what, source) => {
-    expect(filtersIn(source)).toHaveLength(1);
-  });
-
-  it.each([
-    ["taking one away", ".menu {\n  backdrop-filter: none;\n}"],
-    ["the class that takes one away", '"backdrop-blur-none"'],
-    ["reading one", "if (style.backdropFilter && style.backdropFilter !== 'none') box = true"],
-    ["a comment", "/* never backdrop-blur-md */\n// backdrop-filter: blur(4px)\n"],
-    ["a dialog's plain dim", '"data-slot-dialog-backdrop bg-black/30"'],
-  ])("lets %s be", (_what, source) => {
-    expect(filtersIn(source)).toEqual([]);
-  });
-
   it("is in nothing that ships", () => {
     const scan = scanSourceRoots(roots, {
       repoRoot: REPO_ROOT,

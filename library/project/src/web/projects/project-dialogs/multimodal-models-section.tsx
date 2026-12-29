@@ -39,13 +39,9 @@ import { DictationPolishSettings } from "./dictation-polish-settings";
 import { PROJECT_SETTINGS_SCOPE } from "./shared";
 
 /**
- * The Project's multimodal models: the rows of the Models page's Default models dialog without
- * its chat group — the multimodal defaults, then the tool defaults — built by the same hook the
- * dialog uses, so the page and the dialog list the same rows in the same order with the same
- * candidates. Each group is a card of rows: an icon, its name, then its picker (each picker commits
- * its own pick) or that no model can serve it; what to do about that is said once, on top. Dictation's polish follows, when the
- * multimodal tools plugin declares speech recognition. What the page is for is the pane
- * heading's "?".
+ * The Project's multimodal models: the rows of the Models page's Default models dialog without its
+ * chat group, from the same hook. Each picker writes its own pick. Dictation's settings follow when
+ * the multimodal tools plugin declares speech recognition.
  */
 export function MultimodalModelsSection({
   projectId,
@@ -55,18 +51,16 @@ export function MultimodalModelsSection({
   owner: boolean;
 }) {
   const navigate = useNavigate();
-  // Leaving for the Models page closes Project settings: the dialog lives in the search.
   const openModels = () => void navigate("/models");
-  const { table, bindings, sections, tableError, toolsError, saving, reload } = useDefaultModelRows(
-    {
-      projectId,
-      userId: null,
-      owner,
-      active: true,
-      onOpenModels: openModels,
-    },
-  );
-  useSaving(saving, PROJECT_SETTINGS_SCOPE);
+  const rows = useDefaultModelRows({
+    projectId,
+    userId: null,
+    owner,
+    active: true,
+    onOpenModels: openModels,
+  });
+  const { table, bindings, sections } = rows;
+  useSaving(rows.saving, PROJECT_SETTINGS_SCOPE);
   // Whose tool a row without a drawing of its own is; the library knows that plugin's picture.
   const others = new Map(
     (bindings ?? []).flatMap((b) =>
@@ -82,12 +76,12 @@ export function MultimodalModelsSection({
     );
   };
 
-  const error = toolsError || tableError;
+  const error = rows.toolsError || rows.tableError;
   const loadError = error && (
     <Alert variant="destructive">
       <AlertDescription>{error}</AlertDescription>
       <AlertAction>
-        <Button size="sm" variant="outline" onClick={reload}>
+        <Button size="sm" variant="outline" onClick={rows.reload}>
           {S.common.retry}
         </Button>
       </AlertAction>

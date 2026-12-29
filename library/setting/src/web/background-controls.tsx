@@ -211,68 +211,67 @@ export function BackgroundControls({
             )}
           </div>
         </SettingsBlock>
-        {image === null && children}
-        {image !== null && (
-          <SettingsRow
-            icon={BlendIcon}
-            label={words.transparency}
-            labelId="background-transparency"
-          >
-            <div className="flex w-56 max-w-full min-w-0 items-center gap-3 @max-md:w-full">
-              <Slider
-                className="min-w-0 flex-1"
-                min={0}
-                max={100}
-                step={1}
-                value={[settings.transparency]}
-                aria-label={words.transparency}
-                aria-valuetext={`${settings.transparency}%`}
-                disabled={busy}
-                onValueChange={(value) => {
-                  const at = Array.isArray(value) ? value[0] : value;
-                  if (typeof at === "number") {
-                    commit(() => setSettings({ ...settings, transparency: at }));
-                  }
-                }}
-              />
-              <span className="w-10 shrink-0 text-end text-sm tabular-nums">
-                {settings.transparency}%
-              </span>
-            </div>
-          </SettingsRow>
-        )}
-        {image !== null && (
-          <SettingsRow icon={ExpandIcon} label={words.mode} labelId="background-mode">
-            <Segmented
-              aria-labelledby="background-mode"
-              value={settings.mode}
-              onValueChange={(value) => {
-                const mode = BACKGROUND_MODES.find((known) => known === value);
-                if (mode !== undefined) commit(() => setSettings({ ...settings, mode }));
-              }}
+        {image === null ? (
+          children
+        ) : (
+          <>
+            <SettingsRow
+              icon={BlendIcon}
+              label={words.transparency}
+              labelId="background-transparency"
             >
-              {BACKGROUND_MODES.map((value) => (
-                <SegmentedItem key={value} value={value}>
-                  {words.modes[value]}
-                </SegmentedItem>
-              ))}
-            </Segmented>
-          </SettingsRow>
-        )}
-        {image !== null && (
-          <SettingsRow
-            icon={CrosshairIcon}
-            label={words.position}
-            labelId="background-position"
-            status={words.positions[settings.position]}
-          >
-            <AlignmentPicker
-              aria-labelledby="background-position"
-              value={settings.position}
-              onValueChange={(position) => commit(() => setSettings({ ...settings, position }))}
-              getLabel={(position) => words.positions[position]}
-            />
-          </SettingsRow>
+              <div className="flex w-56 max-w-full min-w-0 items-center gap-3 @max-md:w-full">
+                <Slider
+                  className="min-w-0 flex-1"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={[settings.transparency]}
+                  aria-label={words.transparency}
+                  aria-valuetext={`${settings.transparency}%`}
+                  disabled={busy}
+                  onValueChange={(value) => {
+                    const at = Array.isArray(value) ? value[0] : value;
+                    if (typeof at === "number") {
+                      commit(() => setSettings({ ...settings, transparency: at }));
+                    }
+                  }}
+                />
+                <span className="w-10 shrink-0 text-end text-sm tabular-nums">
+                  {settings.transparency}%
+                </span>
+              </div>
+            </SettingsRow>
+            <SettingsRow icon={ExpandIcon} label={words.mode} labelId="background-mode">
+              <Segmented
+                aria-labelledby="background-mode"
+                value={settings.mode}
+                onValueChange={(value) => {
+                  const mode = BACKGROUND_MODES.find((known) => known === value);
+                  if (mode !== undefined) commit(() => setSettings({ ...settings, mode }));
+                }}
+              >
+                {BACKGROUND_MODES.map((value) => (
+                  <SegmentedItem key={value} value={value}>
+                    {words.modes[value]}
+                  </SegmentedItem>
+                ))}
+              </Segmented>
+            </SettingsRow>
+            <SettingsRow
+              icon={CrosshairIcon}
+              label={words.position}
+              labelId="background-position"
+              status={words.positions[settings.position]}
+            >
+              <AlignmentPicker
+                aria-labelledby="background-position"
+                value={settings.position}
+                onValueChange={(position) => commit(() => setSettings({ ...settings, position }))}
+                getLabel={(position) => words.positions[position]}
+              />
+            </SettingsRow>
+          </>
         )}
       </SettingsCard>
     </FileUpload>

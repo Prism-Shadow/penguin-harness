@@ -103,7 +103,6 @@ function DrawerContent({
           ref={composedRef}
           data-slot="drawer-popup"
           render={render}
-          finalFocus={finalFocus}
           data-swipe-axis={swipeAxis}
           data-snap-points={hasSnapPoints ? "" : undefined}
           className={cn(
@@ -124,6 +123,7 @@ function DrawerContent({
             className
           )}
           {...props}
+          finalFocus={props.finalFocus ?? finalFocus}
         >
           {showSwipeHandle && <DrawerSwipeHandle />}
           <DrawerPrimitive.Content

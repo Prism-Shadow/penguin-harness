@@ -60,7 +60,7 @@ export const navAccent = new Map<KubaiIconComponent, string>([
   [BrainIcon, "#EC4899"],
   [ActivityIcon, "#EF4444"],
   [SettingsIcon, "#64748B"],
-  // Pages of Settings, as the Web App draws them (library/setting settings-kit.tsx `PAGE_ICONS`).
+  // Pages of Settings, as the Web App draws them (library/setting page-icons.tsx `PAGE_ICONS`).
   [ShieldIcon, "#22C55E"],
   [GlobeIcon, "#14B8A6"],
   [BroomIcon, "#14B8A6"],

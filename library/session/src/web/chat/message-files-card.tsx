@@ -1,18 +1,9 @@
 /**
- * File summary card for a supplied assistant-text scope: the root conversation passes a
- * completed Task's aggregated assistant text, while nested conversations — which don't produce
- * task_stats — pass one settled assistant message to preserve their existing behavior. Extracts
- * inline-code paths heuristically via isFilePathLike, normalizes them to Workspace-relative
- * paths, confirms they actually exist (named-files.ts), and renders them as the UI package's
- * ChangesCard — an "N files" card whose rows open the Files panel, folded past 3 rows.
- *
- * Nothing renders while the answer is out or when no candidate exists. What is known when the
- * messages are shown stands in their first frame, and is asked again behind it on a later visit;
- * what comes after that takes its place once the card is off the screen, so the text around it
- * never moves under the reader. A Task that ends on the screen shows its card at once. The
- * card intentionally does not claim these files were changed: opaque exec_command shells provide
- * no reliable structured edit signal, so this is only an aggregated view of text references that
- * are currently openable.
+ * The files that a finished Task's reply names, or, in a subagent's conversation, one message's:
+ * those that exist in the Workspace (named-files.ts). It doesn't say that they were changed: a
+ * shell command leaves no record of that. What is known as the messages are shown stands in their
+ * first frame; what comes later joins once the card is off the screen, so the text around it never
+ * moves.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {

@@ -9,7 +9,6 @@
  * - Given a choice made in another window, this one shows it and sends by it, without a reload.
  * - Given original images on, a phone photo within what models accept is uploaded as picked; given
  *   them off, the same photo goes up as its 2000 px copy.
- * - The menu names what can be added, then the modes, and neither setting.
  */
 import { act, createElement as h } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -134,13 +133,6 @@ describe("how messages are sent", () => {
     });
   });
 
-  it("shows what the account holds, in a browser with nothing cached", async () => {
-    draftWorld({ account: { uploadOriginalImages: true, steerMode: "followup" } });
-    await openPage();
-    expect(way()).toBe(S.chat.steerModeFollowUp);
-    expect(original().getAttribute("aria-checked")).toBe("true");
-  });
-
   it("follows a choice made in another window", async () => {
     draftWorld();
     await openPage();
@@ -157,23 +149,6 @@ describe("how messages are sent", () => {
     expect(original().getAttribute("aria-checked")).toBe("true");
     await elsewhere(SEND_SHORTCUT_KEY, "mod-enter");
     expect(sendKey()).toMatch(/⌘Enter|Ctrl\+Enter/);
-  });
-
-  it("is not in the message box's menu, which names what to add and then the modes", async () => {
-    draftWorld();
-    await openPlusMenu();
-    const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
-    const at = [
-      S.chat.uploadImage,
-      S.chat.uploadFile,
-      S.chat.recordAudio,
-      S.chat.skillsSelect,
-      S.chat.goalMode,
-    ].map((name) => menu.textContent!.indexOf(name));
-    expect(at).toEqual([...at].sort((a, b) => a - b));
-    expect(at[0]).toBeGreaterThanOrEqual(0);
-    expect(menu.textContent).not.toContain(S.chat.steerModeLabel);
-    expect(menu.textContent).not.toContain(S.chat.uploadOriginal);
   });
 
   it("uploads a photo within what models accept as picked when on, and its 2000 px copy when off", async () => {

@@ -170,7 +170,7 @@ describe("installed plugins", () => {
     expect(res.restartPending).toBe(false);
   });
 
-  it("does not show a listed plugin that only earlier builds shipped, and a rewrite keeps the entry", async () => {
+  it("leaves out a plugin that only earlier builds shipped, and keeps its entry when the list is rewritten", async () => {
     const former = "@penguinharness/agent-state-git";
     await fs.writeFile(
       listFile(),
@@ -183,7 +183,6 @@ describe("installed plugins", () => {
     );
     expect(res.status).toBe(200);
     expect(await names()).toEqual([]);
-    // An older build that opens the data again finds it listed.
     expect(await fs.readFile(listFile(), "utf8")).toContain(`"${former}" = "*"`);
   });
 

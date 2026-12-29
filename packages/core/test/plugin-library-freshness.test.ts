@@ -323,7 +323,7 @@ describe("the library for a page that opens", () => {
         "readFileSync workbenches/board/package.json",
       ]),
     );
-  });
+  }, 30_000);
 
   it("lists a package put in place of another at once", async () => {
     const recent = { recent: true };

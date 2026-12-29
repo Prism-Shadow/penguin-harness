@@ -1,14 +1,8 @@
 /**
- * Which of the files a conversation's replies name exist in its Workspace.
- *
- * The server says so beside the messages, so the file cards stand with them. The answers are kept
- * with the Session (session-ui-state): a page that shows the conversation again has its cards in the
- * first frame too, at their height, and asks the server behind it.
- * A file it did not say anything about (an older server, a slow disk) is asked for, and the messages
- * wait a little for that answer (reply-ready.ts). What comes later joins its card off the screen.
- *
- * An answer holds for the replies that had ended when it was given. A Task may write or delete a
- * file that was named before, so the reply of one that ends later asks anew (`ended`).
+ * Which files that the replies name exist in the Workspace. The server says so beside the messages,
+ * so the cards stand with them; the answers are kept with the Session, and are asked anew behind a
+ * page that shows it again. A file it said nothing of is asked for. An answer holds for the replies
+ * that had ended by then: a later Task may write or delete the file (`ended`).
  */
 import { useEffect, useMemo } from "react";
 import { api, isFilePathLike, toWorkspaceRelative } from "@prismshadow/penguin-web/internal";
@@ -29,8 +23,8 @@ export interface NamedFiles {
   /** Those of these nobody has answered for. */
   unknown: (paths: readonly string[]) => string[];
   /**
-   * Asks the server, once per page, and again for a file that does not exist once a Task has ended
-   * (it may have written it). Resolves once it has answered, or can't.
+   * Asks once per page, and again for a missing file once a Task has ended. Resolves once answered,
+   * or when that fails.
    */
   ask: (paths: readonly string[]) => Promise<void>;
 }

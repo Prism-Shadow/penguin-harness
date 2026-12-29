@@ -40,7 +40,7 @@ import { useFolderGone } from "./use-folder-gone";
 
 type Sending = ReturnType<typeof sendUnderWay>;
 
-/** Exact consecutive main ChatPage statements 129..135; called once, in original order. */
+/** What the message box of a conversation sends: messages, and the ways to stop, queue and hand on. */
 export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>) {
   const {
     navigate,
@@ -64,18 +64,17 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
     sendWaiting,
     isDraftOpen,
     allItems,
-    turnThinkingLevel,
     uiScopeKey,
     syncHealedSessionId,
     switches,
   } = scope;
-  // A folder that is gone is said by the line over the message box, not by a toast.
+  // A folder that is gone is said by the line over the message box.
   const { folder, refusedForFolder } = useFolderGone(
     scope.offlineOwner === null ? (selected?.sessionId ?? null) : null,
     stream.taskState !== "idle",
   );
   const userId = scope.user?.userId ?? null;
-  /** The composer's switches that are on (prompt-modes.ts): every Task but a goal names them. */
+  /** The modes that are on: every message but a goal names them. */
   const switchesOn = switches.on;
   const itemsRef = useRef(allItems);
   itemsRef.current = allItems;
@@ -186,6 +185,15 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
     [userId, uiScopeKey, isDraftOpen, discardSessionDraft, navigate],
   );
 
+  /** Takes a Session made for a message away again, which is not in it. */
+  const discardCreated = useCallback(
+    ({ sessionId }: SessionInfo, messageKey: string) =>
+      void discardUnstartedSession(sessionId, messageKey, {
+        remove: removeSession,
+        deleteSession: api.deleteSession,
+      }),
+    [removeSession],
+  );
   /**
    * Lists the Session made for a message, once that is in it. When another window had sent the
    * same message by then, it is in the Session made there, and this one goes.
@@ -193,14 +201,9 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
   const keepCreated = useCallback(
     (session: SessionInfo, tookId: string, messageKey: string) => {
       if (session.sessionId === tookId) addSession(session);
-      else {
-        void discardUnstartedSession(session.sessionId, messageKey, {
-          remove: removeSession,
-          deleteSession: api.deleteSession,
-        });
-      }
+      else discardCreated(session, messageKey);
     },
-    [addSession, removeSession],
+    [addSession, discardCreated],
   );
 
   /** A Task from the composer; false leaves the message in the box, to be fixed and sent again. */
@@ -212,8 +215,6 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
     ): Promise<boolean> => {
       if (!selected) return false;
       try {
-        // No thinking level rides a task: the level belongs to the model context (pinned on
-        // the Session through PATCH, see applyTurnThinkingLevel).
         const res = await sendHere(selected.sessionId, sent, postedText(input), (messageKey) =>
           api.postTask(selected.sessionId, {
             input,
@@ -227,7 +228,6 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         if (historyUnread) readHistory();
         return true;
       } catch (e) {
-        // The error copy includes the session model's upstream id.
         if (!refusedForFolder(e))
           sayNotSent(e, { provider: selected.provider, modelId: selected.modelId });
         return false;
@@ -251,212 +251,151 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         sent,
         goal ? { goal } : { ...ifBusy(switchesOn), ...promptHooksField(switchesOn) },
       ),
-    [postTask, turnThinkingLevel, switchesOn],
+    [postTask, switchesOn],
   );
 
-  // /model switch (handoff-style, mirroring onHandoff exactly): opens a NEW session for the
-  // SAME agent on the picked model via the normal createSession API — deliberately with the
-  // SOURCE session's Workspace, so files the conversation refers to stay reachable — then
-  // posts a first task whose input starts with a [model_switch_from] source block (source
-  // session id / its latest trace path / workspace / previous model pair) followed by the
-  // user's remainder text and images. The earlier history is NOT injected into the new
-  // context (some models require thinking payloads and provider fidelity byte-for-byte on
-  // history replay, which cannot cross models); the model reads the source trace file itself
-  // when it needs the context. Returns false on failure, keeping the draft so it can be
-  // resent (the empty session that never got its first message is deleted, like handoff).
+  /**
+   * Hands the message to another Agent or model (`to`): a new conversation begins with `origin`,
+   * which says where it comes from, and the message; or it goes on at an employee's `desk`. False
+   * leaves it in the box, and takes the empty Session away again.
+   */
+  const handOn = useCallback(
+    async (
+      input: TaskInputPart[],
+      sent: SentDraft,
+      {
+        to,
+        origin,
+        desk,
+        create,
+        machineId,
+        context,
+      }: {
+        to: string;
+        origin: () => string | Promise<string>;
+        desk?: (() => Promise<string | null>) | undefined;
+        create: (key: string) => ReturnType<typeof api.createSession>;
+        machineId: string | null;
+        /** The model it goes to, for a failure's words. */
+        context: Parameters<typeof toastApiError>[1];
+      },
+    ): Promise<boolean> => {
+      const sending = startSend(sent);
+      const messageKey = messageKeyFor(to, sentBody(postedText(input)), sent);
+      const first: TaskInputPart = { type: "text", text: await origin() };
+      const reloadCompany = () => {
+        void company.reloadOrgChart();
+        void company.reloadOrgSessions();
+      };
+      let created: SessionInfo | null = null;
+      let atDesk = desk !== undefined;
+      try {
+        const deskId = desk ? await desk() : null;
+        atDesk = deskId !== null;
+        if (deskId === null) created = (await create(sessionKey(messageKey))).session;
+        const id = deskId ?? created!.sessionId;
+        const on = created && machineId !== null ? { machineId } : {};
+        markDraftSending(sendingMark(sent, { to: id, key: messageKey, ...on }));
+        const res = await api.postTask(id, { input: [first, ...input], messageKey });
+        if (created) keepCreated(created, res.sessionId, messageKey);
+        else reloadCompany();
+        await goOnTo(res.sessionId, sent, sending);
+        return true;
+      } catch (e) {
+        // The model may be written and the desk renewed by now; the lists say which.
+        if (atDesk) reloadCompany();
+        if (created && !answerLost(e)) discardCreated(created, messageKey);
+        notSent(e, sent, sending);
+        sayNotSent(e, context);
+        return false;
+      }
+    },
+    [
+      startSend,
+      messageKeyFor,
+      company,
+      markDraftSending,
+      keepCreated,
+      discardCreated,
+      goOnTo,
+      notSent,
+      sayNotSent,
+    ],
+  );
+
+  /**
+   * `/model`: a new conversation of the same Agent, in the same folder. Its model can't take the
+   * history as it is (some want their own thinking back byte for byte): it reads the source's trace
+   * itself when it needs to.
+   */
   const onSwitchModel = useCallback(
     async (ref: ModelRefDto, input: TaskInputPart[], sent: SentDraft): Promise<boolean> => {
       if (!projectId || !selected) return false;
-      const sending = startSend(sent);
-      const messageKey = messageKeyFor(
-        `model:${ref.provider}/${ref.modelId}`,
-        sentBody(postedText(input)),
-        sent,
-      );
-      // The source's latest trace file path comes from the single-session GET (list rows
-      // don't carry it); best-effort — a brand-new source has no trace, the block then
-      // simply omits the line.
-      const tracePath = await api
-        .getSession(selected.sessionId)
-        .then((res) => res.session.tracePath)
-        .catch(() => undefined);
-      const origin: TaskInputPart = {
-        type: "text",
-        text: modelSwitchMessage({
-          sessionId: selected.sessionId,
-          ...(selected.title !== undefined ? { sessionTitle: selected.title } : {}),
-          ...(tracePath !== undefined ? { tracePath } : {}),
-          workspace: selected.workspace,
-          prevProvider: selected.provider,
-          prevModelId: selected.modelId,
-        }),
-      };
-      // A desk is not forked: the switch is the EMPLOYEE's. Its model goes into the chart and
-      // its desk is renewed onto it (features/company/desk-model.ts), so the organization —
-      // its sidebar, its calendar rounds, its @mentions — follows to the Session the person
-      // is now talking in, instead of staying on the old one while a stray one is opened.
-      if (selected.orgId !== undefined) {
-        try {
-          const deskId = await switchDeskModel(
-            api,
-            {
-              projectId,
-              orgId: selected.orgId,
-              agentId: selected.agentId,
-              sessionId: selected.sessionId,
-            },
-            ref,
-          );
-          if (deskId !== null) {
-            markDraftSending(sendingMark(sent, { to: deskId, key: messageKey }));
-            const res = await api.postTask(deskId, { input: [origin, ...input], messageKey });
-            void company.reloadOrgChart();
-            void company.reloadOrgSessions();
-            await goOnTo(res.sessionId, sent, sending);
-            return true;
-          }
-        } catch (e) {
-          // The model may be written and the desk renewed by now; the lists say which.
-          void company.reloadOrgChart();
-          void company.reloadOrgSessions();
-          notSent(e, sent, sending);
-          sayNotSent(e, { provider: ref.provider, modelId: ref.modelId });
-          return false;
-        }
-      }
-      let createdId: string | null = null;
-      try {
-        const created = await api.createSession(
-          projectId,
-          selected.agentId,
-          {
-            provider: ref.provider,
-            modelId: ref.modelId,
-            workspace: selected.workspace,
-            approvalMode: selected.approvalMode,
-            sandbox: selected.sandbox,
-            messageKey: sessionKey(messageKey),
-          },
-          // On the machine the source Session is on: the Workspace being carried over is a
-          // directory THERE, and this server would refuse a path it does not have
-          // ("Workspace does not exist or is inaccessible"). The machine travels with the
-          // path, here as everywhere.
-          machineForSession(selected.sessionId),
-        );
-        createdId = created.session.sessionId;
-        const machineId = machineForSession(selected.sessionId);
-        markDraftSending(
-          sendingMark(sent, {
-            to: createdId,
-            key: messageKey,
-            ...(machineId === null ? {} : { machineId }),
-          }),
-        );
-        const res = await api.postTask(createdId, { input: [origin, ...input], messageKey });
-        keepCreated(created.session, res.sessionId, messageKey);
-        await goOnTo(res.sessionId, sent, sending);
-        return true;
-      } catch (e) {
-        // Out of the list first, then off the server (unstarted-session.ts).
-        if (createdId && !answerLost(e)) {
-          void discardUnstartedSession(createdId, messageKey, {
-            remove: removeSession,
-            deleteSession: api.deleteSession,
+      const { sessionId, agentId, orgId, workspace, title, approvalMode, sandbox } = selected;
+      const { provider, modelId } = ref;
+      // The folder is one on that machine.
+      const machineId = machineForSession(sessionId);
+      return handOn(input, sent, {
+        to: `model:${provider}/${modelId}`,
+        origin: async () => {
+          const { tracePath } = await api
+            .getSession(sessionId)
+            .then((res) => res.session)
+            .catch(() => ({ tracePath: undefined }));
+          return modelSwitchMessage({
+            sessionId,
+            ...(title !== undefined ? { sessionTitle: title } : {}),
+            ...(tracePath !== undefined ? { tracePath } : {}),
+            workspace,
+            prevProvider: selected.provider,
+            prevModelId: selected.modelId,
           });
-        }
-        notSent(e, sent, sending);
-        sayNotSent(e, { provider: ref.provider, modelId: ref.modelId });
-        return false;
-      }
+        },
+        // An employee's desk isn't forked: the employee gets the model, and the organization goes
+        // on with the conversation this one continues in.
+        desk:
+          orgId === undefined
+            ? undefined
+            : () => switchDeskModel(api, { projectId, orgId, agentId, sessionId }, ref),
+        create: (messageKey) =>
+          api.createSession(
+            projectId,
+            agentId,
+            { provider, modelId, workspace, approvalMode, sandbox, messageKey },
+            machineId,
+          ),
+        machineId,
+        context: { provider, modelId },
+      });
     },
-    [
-      projectId,
-      selected,
-      keepCreated,
-      removeSession,
-      messageKeyFor,
-      markDraftSending,
-      startSend,
-      notSent,
-      sayNotSent,
-      goOnTo,
-      company,
-    ],
+    [projectId, selected, handOn],
   );
 
-  // /agent handoff: doesn't use the current Session — creates a new chat for the picked agent
-  // (approval mode carries over from the input area's current value; model/Workspace use the
-  // creation defaults). The first input = a [handoff_from] source block (current agent / Session
-  // / Workspace info) + the user's input and images; jumps to the new
-  // chat once sent.
-  // Returns false on failure, keeping the draft so it can be resent (deletes the empty Session that never got its first message sent).
+  /**
+   * `/agent`: a new conversation of that Agent, on the Project's default model. Its permission is
+   * this one's. The picker offers this server's Agents, so it is made here.
+   */
   const onHandoff = useCallback(
     async (target: AgentSummary, input: TaskInputPart[], sent: SentDraft): Promise<boolean> => {
       if (!projectId || !currentAgent || !selected) return false;
-      const origin: TaskInputPart = {
-        type: "text",
-        text: handoffMessage({
-          agentId: currentAgent.agentId,
-          ...(currentAgent.name !== undefined ? { agentName: currentAgent.name } : {}),
-          sessionId: selected.sessionId,
-          workspace: selected.workspace,
-          ...(selected.title !== undefined ? { sessionTitle: selected.title } : {}),
-        }),
-      };
-      let createdId: string | null = null;
-      const sending = startSend(sent);
-      const messageKey = messageKeyFor(
-        `agent:${target.agentId}`,
-        sentBody(postedText(input)),
-        sent,
-      );
-      try {
-        // This server's Agent list is what the /agent picker offers, so the new chat is created
-        // here, whichever machine the conversation handed off from is on.
-        const created = await api.createSession(
-          projectId,
-          target.agentId,
-          {
-            approvalMode: selected.approvalMode,
-            sandbox: selected.sandbox,
-            messageKey: sessionKey(messageKey),
-          },
-          null,
-        );
-        createdId = created.session.sessionId;
-        markDraftSending(sendingMark(sent, { to: createdId, key: messageKey }));
-        const res = await api.postTask(createdId, { input: [origin, ...input], messageKey });
-        keepCreated(created.session, res.sessionId, messageKey);
-        await goOnTo(res.sessionId, sent, sending);
-        return true;
-      } catch (e) {
-        // Out of the list first, then off the server (unstarted-session.ts).
-        if (createdId && !answerLost(e)) {
-          void discardUnstartedSession(createdId, messageKey, {
-            remove: removeSession,
-            deleteSession: api.deleteSession,
-          });
-        }
-        notSent(e, sent, sending);
-        // The new chat uses the project's default model (createSession doesn't specify a model reference), so the error copy's model context follows suit.
-        sayNotSent(e, models?.defaultModel ?? {});
-        return false;
-      }
+      const { sessionId, workspace, title, approvalMode, sandbox } = selected;
+      return handOn(input, sent, {
+        to: `agent:${target.agentId}`,
+        origin: () =>
+          handoffMessage({
+            agentId: currentAgent.agentId,
+            ...(currentAgent.name !== undefined ? { agentName: currentAgent.name } : {}),
+            sessionId,
+            workspace,
+            ...(title !== undefined ? { sessionTitle: title } : {}),
+          }),
+        create: (messageKey) =>
+          api.createSession(projectId, target.agentId, { approvalMode, sandbox, messageKey }, null),
+        machineId: null,
+        context: models?.defaultModel ?? {},
+      });
     },
-    [
-      projectId,
-      currentAgent,
-      selected,
-      keepCreated,
-      removeSession,
-      messageKeyFor,
-      markDraftSending,
-      startSend,
-      notSent,
-      sayNotSent,
-      goOnTo,
-      models,
-    ],
+    [projectId, currentAgent, selected, models, handOn],
   );
 
   const onStop = useCallback(async () => {
@@ -464,14 +403,11 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
     await api.postAbort(selected.sessionId).catch(() => undefined);
   }, [selected]);
 
-  // "Retry" on the line a failed run ended on: the Session runs once with no new input and
-  // sends the failed turn's held input on its own. A refusal surfaces as a toast — nothing held
-  // (a later message already sent it) has its own sentence, anything else reads like a failed
-  // send — and is rethrown, which enables the button again.
+  // "Retry" on the line a failed run ended on: the server sends the failed turn's input again. A
+  // refusal is thrown on, which gives the button back.
   const onRetry = useCallback(async (): Promise<void> => {
     if (!selected) return;
     try {
-      // Same shape as tasks: the response carries the Session's actual id.
       const res = await api.postRetry(selected.sessionId);
       await syncHealedSessionId(selected.sessionId, res.sessionId);
     } catch (e) {
@@ -488,28 +424,17 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
     }
   }, [selected, syncHealedSessionId, refusedForFolder]);
 
-  // Follow-up queue: post the full input with queueIfBusy — a busy session holds it
-  // server-side and auto-sends it as an ordinary next task once this run finishes (the
-  // "N queued" count arrives via task_state). Succeeds either way (queued or started
-  // directly in the completion race), so the input area clears the draft on true.
-  // The per-turn thinking level rides along exactly as it does on onSend: the level is the
-  // one picked when the follow-up was composed, and the server keeps it with the queued
-  // input and applies it at auto-start (see TaskCreateRequest.queueIfBusy).
+  /** Held by the server while the conversation is busy, and sent as the next message. */
   const onQueueFollowUp = useCallback(
     (input: TaskInputPart[], _goal: null, sent: SentDraft) =>
       postTask(input, sent, { queueIfBusy: true, ...promptHooksField(switchesOn) }),
-    [postTask, turnThinkingLevel, switchesOn],
+    [postTask, switchesOn],
   );
 
-  // Mid-run steering: the message is queued on the server and delivered between turns as a
-  // standalone `[user_steering]` user message followed by its images (visible once they
-  // arrive over SSE / from the Trace); file attachments land in the Session scratchpad and
-  // ride the steering text as `[attached file: <path>]` lines, exactly as a task's do. On
-  // "queued" the localStorage draft is discarded, like a successful send — without this a
-  // reload resurrects the already-sent text as a draft, and re-sending it duplicates the
-  // steering message (#136). "not_running" (409) means no Task is in progress anymore (race
-  // with completion): the input area then falls back to its **full** normal send path —
-  // skills and the whole draft included — rather than a text+images task.
+  /**
+   * Into the run that is under way, between two turns. "not_running" when it has just ended: the
+   * box then sends the message as any other.
+   */
   const onSteer = useCallback(
     async (
       text: string,
@@ -540,10 +465,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
     },
     [selected, sendHere, sayNotSent, refusedForFolder],
   );
-  // The Interrupt link on a queued line: the server stops the run and sends that follow-up or
-  // steering message first. A 409 (already started, already delivered) is a toast in its own
-  // words — the recall's sentences talk about taking a message back; the line retires on its
-  // own via the next task_state.
+  /** A queued line's Interrupt: the server stops the run and sends that message first. */
   const interruptWaiting = useCallback(
     async (target: InterruptRequest): Promise<boolean> => {
       if (!selected) return false;
@@ -570,10 +492,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
     (steerId: string) => interruptWaiting({ steerId }),
     [interruptWaiting],
   );
-  // Interrupt, then send: post the full input with `interrupt` — a busy session stops its run
-  // and sends this right after the turn it cut (the abort's carry-over goes out ahead of it,
-  // with the undelivered steering), an idle one just starts it. Same success contract as the
-  // queue: the input area clears the draft on true.
+  /** Stops the run and sends this right after it. */
   const onInterruptSend = useCallback(
     (input: TaskInputPart[], _goal: null, sent: SentDraft) =>
       postTask(input, sent, { interrupt: true, ...promptHooksField(switchesOn) }),

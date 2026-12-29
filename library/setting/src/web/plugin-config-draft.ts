@@ -1,8 +1,6 @@
 /**
  * A settings card's drafts: what each field's control holds between the stored value and the
- * card's Save, and what a Save sends. Only a field whose draft differs from its stored value is
- * sent — an untouched field would store its default as a value, pinning it against a later
- * change of the default. A `boolean` field is no part of a draft: it writes when flipped.
+ * card's Save, and what a Save sends. A `boolean` field is no part of a draft: it writes when flipped.
  */
 import type {
   PluginConfigEntry,

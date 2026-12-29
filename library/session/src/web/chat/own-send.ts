@@ -1,19 +1,8 @@
 /**
- * Sending takes the reader to their own message. A transcript that was scrolled up stayed where it
- * was when they sent: neither the message nor its answer came into view.
- *
- * The composer's sends go through `ownSend`, which tells the transcript beside it; the transcript
- * (`useOwnSend` in MessageStream) then goes to its end once, by the same glide as the button back
- * to the latest message, and follows the reply from there. The glide starts when the message
- * appears in the transcript, so that it has one place to go to. A message that does not appear at
- * once (steering and queued messages wait for the running turn) is not waited for: the glide
- * starts shortly after the server has taken it.
- *
- * Only a send of this window moves the view: a message from another window, a schedule or a queue
- * that starts by itself leaves a reader of history alone. So does a send that failed. And a reader
- * who moved the view while the message was on its way, by whatever means, stays where they went:
- * what they had in view then stands somewhere else, where a transcript that scrolls itself (heights
- * above the view, older history) keeps it in its place.
+ * Sending takes the reader to their own message, wherever they had scrolled to. The composer sends
+ * through `ownSend`; the transcript goes to its end once the message is in it, or shortly after the
+ * server took it, as a queued one comes later. Not for a message from elsewhere, nor for a send
+ * that failed, nor for a reader who has moved the view meanwhile.
  */
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import type { ChatItem } from "@prismshadow/penguin-web/internal";

@@ -1,9 +1,4 @@
-/**
- * Source notice for a skill invocation: the `[use_skills]` block at the start of a message isn't
- * shown verbatim, it's collapsed into one harness note (HarnessNote, on the kit's Marker): the fixed phrase "Using
- * skills" and the skills' names (book icon + static text, no navigation — skill management lives
- * on the skill library page); the body text after the block is rendered as usual by the caller.
- */
+/** The skills that a message calls, in place of its block. */
 import { BookOpenIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
 

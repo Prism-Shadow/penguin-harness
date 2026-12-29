@@ -48,13 +48,13 @@ function SheetContent(
         data-has-body={hasBody ? "" : undefined}
         initialFocus={initialFocus}
         render={render}
-        finalFocus={finalFocus}
         data-side={side}
         className={cn(
           "pk-sheet-content outline-none",
           className
         )}
         {...props}
+        finalFocus={props.finalFocus ?? finalFocus}
       >
         {children}
         {showCloseButton && <CornerClose as={SheetPrimitive.Close} recipe="pk-sheet-close" />}

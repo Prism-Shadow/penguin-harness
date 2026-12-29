@@ -21,8 +21,8 @@
  * The guard is held to its own word by a line of each kind it must refuse (BREACHES).
  *
  * What each place then draws is held by the suites that render it: the Agent's plugins
- * (agent-plugin-icons.test.ts), the dock (library/session dock-start-page.test.ts), Settings
- * (library/setting plugin-icons.test.ts) and the market (packages/web skills.spec.mjs).
+ * (agent-plugin-icons.test.ts), the dock (library/session dock-start-page.test.ts) and the market
+ * (packages/web skills.spec.mjs).
  */
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
@@ -38,7 +38,7 @@ const SIGNS: Readonly<Record<string, Listed>> = {
   Puzzle: {
     "library/agent/src/web/agents/agent-plugins-page.tsx": "an empty plugin list",
     "library/agent/src/web/agents/agents-page.tsx": "how many plugins an Agent has",
-    "library/setting/src/web/settings-kit.tsx": "the Plugins category and contributed pages",
+    "library/setting/src/web/page-icons.tsx": "the Plugins category and contributed pages",
     "library/workbench/src/web/app-center/app-icon-of.tsx": "the registry names of glyphs",
     "packages/web/src/components/ui/group-list.tsx": "the registry names of glyphs",
     "packages/web/src/web-app/sidebar/nav-icon.tsx": "the sidebar's Plugins entry",
@@ -61,7 +61,7 @@ const SIGNS: Readonly<Record<string, Listed>> = {
     "library/machine/src/web/machine-detail-view.ts": "connecting a machine",
     "library/plugin/src/web/plugin-detail.tsx": "an MCP server",
     "library/plugin/src/web/plugin-mcp.tsx": "an MCP server",
-    "library/setting/src/web/settings-kit.tsx": "a contributed page about a connection",
+    "library/setting/src/web/page-icons.tsx": "a contributed page about a connection",
     "library/trace/src/web/traces/trace-event-row.tsx": "an MCP server connecting",
     "library/workspace/src/web/workspace-finder.tsx": "a removable disk",
     "packages/web/src/lib/named-icons.ts": "the registry names of glyphs",

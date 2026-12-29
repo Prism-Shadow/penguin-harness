@@ -29,8 +29,8 @@
  * recorded finished at its creation (ProjectServiceProvider): everything it stores carries a level.
  * Each step writes only what is still unset, so a run cut short is resumed by the next start.
  *
- * BACKWARD COMPATIBILITY. Kept until 1.0. Whoever prepares 1.0 removes this file, its call in the
- * server's Startup (platform.ts), the THINKING_LEVEL_MIGRATION line in ProjectServiceProvider and
+ * BACKWARD COMPATIBILITY. Kept until 1.0. Whoever prepares 1.0 removes this file, its module in the
+ * platform's tree (platform.ts), the THINKING_LEVEL_MIGRATION line in ProjectServiceProvider and
  * test/thinking-level-migration.test.ts; see changelog/0.2.23/2026-12-14-backward-compatibility.md.
  */
 import fs from "node:fs/promises";
@@ -43,9 +43,14 @@ import {
   entryThinkingLevel,
   getModel,
   isSystemAgentConfig,
+  listProjectDirs,
   systemConfigPath,
 } from "@prismshadow/penguin-core";
 import type { ModelRef, ProjectConfig, ThinkingLevelName } from "@prismshadow/penguin-core";
+import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
+import type { AppInitializerFn } from "@prismshadow/penguin-library-platform/app-initializers";
+import type { Errors } from "@prismshadow/penguin-library-observability";
+import type { Paths } from "../hmr/capabilities.js";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 import type { ProjectConfigStore } from "@prismshadow/penguin-library-project";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
@@ -175,4 +180,43 @@ export async function migrateThinkingLevelsOnce(deps: ThinkingLevelMigrationDeps
   }
 
   ledger.finish(THINKING_LEVEL_MIGRATION, projectId, now());
+}
+
+/**
+ * Runs it for every Project while the server starts: after the stored configs' own migrations,
+ * whose module this one requires, and before anything opens a Session. A Project that fails is
+ * left unfinished for the next start; the others go on.
+ */
+@Component({
+  contributes: {
+    "AppInitializersModule.init": [{ id: "projects.thinking-level-migration" }],
+  },
+})
+export class ThinkingLevelMigration {
+  @Use() private readonly paths!: Paths;
+  @Use() private readonly projectConfig!: ProjectConfigStore;
+  @Use() private readonly sessionIndex!: SessionIndex;
+  @Use() private readonly agentApi!: AgentApi;
+  @Use() private readonly dataMigrations!: ProjectDataMigrations;
+  @Use() private readonly errors!: Errors;
+  @Bind("projects.thinking-level-migration") migrateLevels!: AppInitializerFn;
+
+  setup(): void {
+    const { root } = this.paths;
+    this.migrateLevels = async () => {
+      for (const { id } of await listProjectDirs(root).catch(() => [])) {
+        await migrateThinkingLevelsOnce({
+          ledger: this.dataMigrations,
+          root,
+          projectId: id,
+          projectConfig: this.projectConfig,
+          sessions: this.sessionIndex,
+          agentApi: this.agentApi,
+          now: () => new Date().toISOString(),
+        }).catch((err: unknown) => {
+          this.errors.record({ source: "process", err, code: "thinking_level_migration_failed" });
+        });
+      }
+    };
+  }
 }

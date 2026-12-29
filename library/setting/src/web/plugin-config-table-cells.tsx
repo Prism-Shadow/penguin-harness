@@ -2,7 +2,7 @@
  * The presets table's own cell controls: the pin toggle, the wrapping name box and the row's
  * drag handle. Every icon control in a row is the same 28px box, so a row's icons line up.
  */
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef } from "react";
 import {
   Button,
   Textarea,
@@ -15,51 +15,7 @@ import {
 import { GripVerticalIcon, PinIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
 
-/**
- * An icon toggle: the icon, filled while pressed. A real button with `aria-pressed`; its
- * tooltip says the state in words.
- */
-export function IconToggle({
-  label,
-  pressed,
-  icon,
-  tooltip,
-  disabled,
-  onPress,
-}: {
-  label: string;
-  pressed: boolean;
-  icon: ReactNode;
-  tooltip: string;
-  disabled: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Toggle
-            size="icon-sm"
-            aria-label={label}
-            pressed={pressed}
-            disabled={disabled}
-            onPressedChange={() => onPress()}
-            filled
-            className={cn(
-              "align-middle text-muted-foreground hover:text-foreground",
-              pressed && "text-foreground",
-            )}
-          />
-        }
-      >
-        {icon}
-      </TooltipTrigger>
-      <TooltipContent>{tooltip}</TooltipContent>
-    </Tooltip>
-  );
-}
-
-/** A pin toggle: the pin glyph, filled while pinned (see IconToggle). */
+/** The pin of a row: filled while pinned, and its tooltip says the state in words. */
 export function PinToggle({
   label,
   pinned,
@@ -74,23 +30,33 @@ export function PinToggle({
   onChange: (pinned: boolean) => void;
 }) {
   return (
-    <IconToggle
-      label={label}
-      pressed={pinned}
-      icon={<PinIcon />}
-      tooltip={tooltip}
-      disabled={disabled}
-      onPress={() => onChange(!pinned)}
-    />
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Toggle
+            size="icon-sm"
+            aria-label={label}
+            pressed={pinned}
+            disabled={disabled}
+            onPressedChange={() => onChange(!pinned)}
+            filled
+            className={cn(
+              "align-middle text-muted-foreground hover:text-foreground",
+              pinned && "text-foreground",
+            )}
+          />
+        }
+      >
+        <PinIcon />
+      </TooltipTrigger>
+      <TooltipContent>{tooltip}</TooltipContent>
+    </Tooltip>
   );
 }
 
 /**
- * A one-line text value that wraps instead of clipping: a name longer than the column (a
- * "Workspace Write with Ask") reads whole on two lines, where an <input> could only cut it off.
- * The box grows to its content; Enter and pasted line breaks never put a newline in the value.
- * Borderless until pointed at or focused: the row reads as a table of names, and the box shows
- * itself when it is about to be edited.
+ * A one-line text value that wraps where an <input> would cut it off. Enter and pasted line breaks
+ * put no newline in the value. Borderless until pointed at or focused.
  */
 export function WrappingNameBox({
   label,
@@ -104,9 +70,8 @@ export function WrappingNameBox({
   onChange: (value: string) => void;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
-  // Sized to its content on every change of the text AND of its width: the fixed table settles
-  // its column widths after the first paint, and a height measured at the wider first width
-  // would cut the wrapped name's last line off.
+  // The fixed table settles its column widths after the first paint: a height measured before that
+  // would cut a wrapped name's last line off.
   useLayoutEffect(() => {
     const box = ref.current;
     if (box === null) return;
@@ -147,11 +112,8 @@ export function WrappingNameBox({
 }
 
 /**
- * A row's drag handle (three lines). Pressed, it takes the pointer capture and reports the drag
- * to the table, which moves the row by transform and reorders only on the drop — so this button
- * never moves in the DOM while it holds the capture. Losing the capture or a cancelled pointer
- * puts the row back. Focused, the up and down arrow keys move the row one place. `touch-none`
- * keeps a touch drag from scrolling the page instead.
+ * A row's drag handle. The table reorders only on the drop, so this button never moves in the DOM
+ * while it holds the pointer. The up and down arrow keys move the row one place.
  */
 export function RowGrip({
   row,

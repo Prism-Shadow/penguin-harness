@@ -1,12 +1,7 @@
 /**
- * Where a sub-page is, in the pane's top bar: its category, a link back to it, and its own name.
- * The sub-page's top (settings-heroes.tsx) says its name, which only the page knows (a plugin's
- * comes with the plugin library), and it is drawn in the bar the route keeps for it; so the page's
- * own top is the same height on every page, with or without a trail. A plugin's options lead
- * back to the App Center instead, as it was left: Settings has no page of its own for the plugins.
- * So do a sandbox backend's when the App Center opened them.
- *
- * What acts on a whole page (Appearance's way back) stands at the other end of that bar.
+ * Where a sub-page is, in the pane's top bar: its category, a link back to it, and its own name. A
+ * plugin's options lead back to the App Center instead, as it was left, and so do a sandbox backend's
+ * when the App Center opened them. What acts on a whole page is at the other end of that bar.
  */
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";

@@ -1,17 +1,7 @@
 /**
- * Facts a provider's error message states in its own words, read back out of it: the records
- * carry the message (`request_end.error_message`) and not these facts on their own, so the
- * conversation's failure line and its report find them here rather than in fields of their own.
- *
- * - The HTTP status: the SDKs lead their errors with it ("503 {…}", "HTTP 429 …"), and gateways
- *   and bodies name it ("status code 502", `"status": 503`, `"code": 403`).
- * - The request id, where the provider names one for its support to look up (`"request_id":
- *   "req_…"`, "request ID req_…", `x-request-id: …`).
- * - The sentence meant for a person, when the message is a JSON body (`400 {"type":"error",
- *   "error":{…,"message":"…"}}`): what a notice shows in place of the raw body.
- * - The wait the provider asks for, which core puts at the message's end (`(Retry-After: 90 s)`).
- *
- * Null when the message does not say (the sentence: the message as it came): nothing is guessed.
+ * What a provider's error message says, read back out of it, as the records hold only the message:
+ * the HTTP status, the request's id for its support, the sentence meant for a person, and the wait
+ * it asks for, which core puts at the end. Nothing is guessed: null where it doesn't say.
  */
 import { redactSecrets } from "@prismshadow/penguin-web/internal";
 
@@ -44,11 +34,8 @@ export function requestIdOf(message: string | undefined): string | null {
 }
 
 /**
- * The sentence a provider's error says to a person. When the message is a JSON body, alone or
- * after the HTTP status an SDK leads with, that is the body's `error.message`, else its
- * `message`, else `error` or `detail` when either is a sentence. Any other message — plain text,
- * prose with a body inside it, a body holding no such sentence, one that does not parse — comes
- * back as it came.
+ * The sentence for a person: of a JSON body, alone or after a status, its `error.message`, else its
+ * `message`, `error` or `detail`. Any other message as it came.
  */
 export function providerWordsOf(message: string): string {
   const start = message.indexOf("{");
@@ -72,10 +59,8 @@ export function providerWordsOf(message: string): string {
 }
 
 /**
- * What a provider's message says went wrong, where the HTTP status alone does not: the same 400
- * or 429 stands for a wrong key, an empty account, a model that is not there and an input that is
- * too long, depending on who answers. Read from the error codes and the sentences the providers
- * send; null when none of them is there.
+ * What the message says went wrong where the status doesn't: one 400 or 429 can be a wrong key, an
+ * empty account, a missing model or an input that is too long.
  */
 export type ProviderComplaint =
   "key" | "credit" | "quota" | "model" | "tooLong" | "turnedAway" | "proxy";
@@ -112,8 +97,8 @@ const COMPLAINTS: readonly (readonly [ProviderComplaint, RegExp])[] = [
 ];
 
 /**
- * Whether the provider means a limit that passes by itself, and not an empty account: Google words
- * both alike ("exceeded your current quota"), and says when to ask again, or which limit it was.
+ * A limit that passes by itself, and no empty account: Google has one sentence for both, and says
+ * when to ask again or which limit it was.
  */
 export function limitPasses(message: string | undefined): boolean {
   return /quota exceeded for (?:quota )?metric|retry in \d|retry-after: \d/i.test(message ?? "");
@@ -125,9 +110,8 @@ export function isWebPage(message: string | undefined): boolean {
 }
 
 /**
- * Whether a refusal is about something that its code gives another name: an organization nobody has
- * verified (a missing model), or one request above the account's own limit (too many of them). Only
- * the sentence says what to do about these.
+ * A refusal whose code names another cause than it has: an organization that isn't verified (as a
+ * missing model), or one request over the account's limit (as too many).
  */
 export function namesOtherCause(message: string | undefined): boolean {
   return /must be verified|request too large for[^\n]*\blimit\b/i.test(message ?? "");
@@ -146,8 +130,7 @@ const ADDED_CODE =
   / \([a-z]+(?:_[a-z]+)*_(?:error|exceeded|found|quota|denied|parameter|value|request|api_key|unsupported|failed|disabled|expired|reached|verification)\)$/;
 
 /**
- * The provider's sentence, once and without a status, a code, a page or a body; null for none.
- * Only what came in a body or after an HTTP status is the provider's: any other message is what an
+ * The provider's sentence without status, code or body; null for none. Any other message is what an
  * SDK or Node says of an answer it could not use.
  */
 function sentenceIn(message: string | undefined): string | null {
@@ -208,7 +191,7 @@ export function faultsKey(message: string | undefined): boolean {
   return KEY_FAULTS.some((said) => said.test(words));
 }
 
-/** Whether a refusal says that the key lacks the right to what was asked for: in the sentence, for the body's own word for a 403 is "permission" whatever the cause. */
+/** The key lacks the right to what was asked for, by the sentence: the code of any 403 is "permission". */
 export function lacksPermission(message: string | undefined): boolean {
   return /permission (?:to|for)\b|not (?:authori[sz]ed|entitled|allowed|permitted) to|not have access|n[’']t have access|无权|没有权限/i.test(
     providerWordsOf(message ?? ""),
@@ -228,9 +211,8 @@ export function namesRate(message: string | undefined): boolean {
 }
 
 /**
- * Whether a "not found" means the model: the sentence is its name alone ("model: claude-…"), or says
- * that a model isn't there. Otherwise the address may be what is missing, or what the model is asked
- * through ("this model is only supported in v1/responses").
+ * Whether "not found" means the model: the sentence is its name, or says that a model isn't there.
+ * Otherwise it may be the address, or the way the model is asked.
  */
 export function missesModel(message: string | undefined): boolean {
   const words = sentenceIn(message) ?? "";
@@ -243,11 +225,8 @@ export function complaintOf(message: string | undefined): ProviderComplaint | nu
 }
 
 /**
- * What went wrong on the way where no status says it: a provider that failed or was overloaded in
- * the middle of its answer, one that went silent, an answer that broke off, or a provider that
- * could not be reached: because nothing runs at the address (its own, or a proxy's), because its
- * certificate was not accepted, or at all. Read from the words of the providers, the SDKs and
- * Node's fetch; null when none of them is there.
+ * What went wrong on the way, where no status says it, in the words of the providers, the SDKs and
+ * Node's fetch.
  */
 export type Breakdown =
   "busy" | "down" | "slow" | "garbled" | "certificate" | "notRunning" | "offline";

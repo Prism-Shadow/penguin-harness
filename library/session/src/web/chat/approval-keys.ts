@@ -1,23 +1,18 @@
 /**
- * The keys that answer a waiting approval from wherever the focus is, the message box included
- * (`approval.allow`, `approval.deny`). They carry a modifier, so nothing a person types answers.
- *
- * Nobody approves what they have not seen. One card at a time takes the keys: the one holding the
- * focus, else the first that shows, the page in front before any beside it. It answers them, and
- * its buttons show them undimmed, once
- * - each part of it has stood in view for STOOD_MS, from its title down, and so has the whole of a
- *   command that scrolls in its own box;
- * - it is in view whole, or by its buttons where it is taller than the pane.
- * Until then a press decides nothing: it brings what has not been seen. As the keys pass to another
- * card the time starts again, so a second press never answers what has only just moved up. A key
- * answers once until it is let go, whatever its repeats look like by the time they arrive.
- *
- * Enter and Space on a card's own button are such keys too. As the keyboard enters a card that fits
- * its pane, the card comes into view whole. A click, and a screen reader's press, which is no key,
- * decide as soon as the card has stood in view (lib/stood.ts): nobody has to scroll through for them.
+ * The keys that answer a waiting approval from wherever the focus is. They have a modifier, so
+ * nothing a person types answers.
+ * Nobody approves what they have not seen. One card has the keys: the one with the focus, else the
+ * first that shows, the page in front before any beside it. It answers once every part of it has
+ * stood in view for STOOD_MS, a command that scrolls in its own box included, and it is in view, or
+ * its buttons are where it is taller than the pane. Until then a press brings what has not been
+ * seen.
+ * As the keys pass to another card the time starts again, and a key answers once until it is let
+ * go: a second press never answers what has only just moved up. Enter and Space on a card's button
+ * are such keys. A click and a screen reader's press answer as soon as the card has stood in view.
  */
 import { useEffect, useSyncExternalStore } from "react";
 import type { RefObject } from "react";
+import { HEAD } from "./approval-request";
 import {
   ariaChord,
   currentPlatform,
@@ -34,8 +29,7 @@ import {
 /** How closely a card is looked over, down its side. */
 const STEP = 32;
 const EDGE = 2;
-/** What lies over a conversation's edges: a work group's head, the message box's foot. */
-const HEAD = 56;
+/** The message box over a conversation's foot. */
 const FOOT = 16;
 
 /** Each waiting card on screen, and whether its page is the one in front. */
@@ -235,9 +229,8 @@ function entered({ target }: FocusEvent): void {
 }
 
 /**
- * When each key still down was last heard. The browser marks a held key's repeats, but a copy of one
- * from an app's page has only what it was given: there, as long as a key could still be repeating,
- * it counts as held.
+ * When each key still down was last heard. The browser marks the repeats of a held key; a copy of
+ * one from an app's page doesn't have that: there it counts as held for as long as it could repeat.
  */
 const down = new Map<string, number>();
 const REPEATS_MS = 2000;

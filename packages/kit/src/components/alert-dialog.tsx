@@ -58,7 +58,6 @@ function AlertDialogContent(
         tabIndex={-1}
         initialFocus={initialFocus}
         render={render}
-        finalFocus={finalFocus}
         data-slot="alert-dialog-content"
         data-size={size}
         data-has-media={hasMedia ? "" : undefined}
@@ -68,6 +67,7 @@ function AlertDialogContent(
           className
         )}
         {...props}
+        finalFocus={props.finalFocus ?? finalFocus}
       >
         {children}
       </AlertDialogPopup>

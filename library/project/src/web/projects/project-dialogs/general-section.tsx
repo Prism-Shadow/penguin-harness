@@ -1,7 +1,6 @@
 /**
- * Project settings, General: the Project's name (typed, saved by the dialog's Save), its id, and
- * the danger zone that deletes it. The page is the kit's settings page: a field group, then the
- * danger-zone card; Save sits in the dialog's fixed action row.
+ * Project settings, General: the Project's name, saved by the dialog's Save, its id, and the card
+ * that deletes it.
  */
 import { useId, useState, type ReactNode } from "react";
 import {
@@ -47,9 +46,7 @@ export function GeneralSection({
 }) {
   const { currentProject, setCurrentProjectId, projects, reloadProjects } = useProject();
   const ids = useId();
-  /** The saved display name, with the same id fallback the switcher shows. */
   const savedName = currentProject ? projectDisplayName(currentProject) : "";
-  /** Display-name edit buffer (owner only); saving is explicit, so it stays dirty until Save. */
   const form = useFormDraft(savedName, {
     scope: PROJECT_SETTINGS_SCOPE,
     normalize: (value) => value.trim(),
@@ -96,11 +93,7 @@ export function GeneralSection({
     }
   };
 
-  /**
-   * Why the Project cannot be deleted, when it cannot: the default Project, or the last one the
-   * account can reach (deleting it would leave no Project to select, and the server refuses it
-   * with a 409), so the danger zone says so instead of offering the button.
-   */
+  /** Why it can't be deleted: the default Project, or the last one the account can reach. */
   const deleteBlocked =
     projectId === "default_project"
       ? S.project.deleteDefaultForbidden
@@ -110,20 +103,18 @@ export function GeneralSection({
 
   return (
     <SettingsSection
-      {...(isOwner
-        ? {
-            actions: (
-              <Button
-                size="sm"
-                disabled={nameBusy || !name.trim() || !form.dirty}
-                onClick={() => void saveName()}
-              >
-                {nameBusy && <Spinner />}
-                {S.common.save}
-              </Button>
-            ),
-          }
-        : {})}
+      actions={
+        isOwner ? (
+          <Button
+            size="sm"
+            disabled={nameBusy || !name.trim() || !form.dirty}
+            onClick={() => void saveName()}
+          >
+            {nameBusy && <Spinner />}
+            {S.common.save}
+          </Button>
+        ) : undefined
+      }
     >
       <FieldGroup>
         <Field data-invalid={nameError !== undefined || undefined}>
@@ -148,7 +139,6 @@ export function GeneralSection({
           )}
           {nameError !== undefined && <FieldError>{nameError}</FieldError>}
         </Field>
-        {/* The id is fixed once the Project exists: shown, not offered as a field. */}
         <Field>
           <FieldTitle>{S.project.projectIdLabel}</FieldTitle>
           <code className="font-mono text-sm text-muted-foreground select-all">{projectId}</code>
@@ -171,7 +161,6 @@ export function GeneralSection({
         </Card>
       )}
 
-      {/* Stacked above the settings dialog. */}
       <ConfirmDialog
         open={confirmDelete}
         title={S.project.deleteProject}

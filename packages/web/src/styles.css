@@ -36,6 +36,7 @@
 
 /* The desktop window's top row: inert in a browser. */
 @import "./window-chrome.css";
+@import "./window-row.css";
 
 /* The main column's ground is Frost's own. A pack built on Frost that names no main column
    has its page colour there, so an imported theme that sets only `--ui-canvas` still shows it; a

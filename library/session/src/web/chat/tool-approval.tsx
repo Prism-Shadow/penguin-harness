@@ -1,12 +1,7 @@
 /**
- * The question whether a waiting tool call may run, as the kit's Confirmation: what the call would do
- * (approval-request.tsx), the two answers, and the keys that give them (approval-keys.ts).
- *
- * It stands under the group of steps its call belongs to, at the transcript's full width, and not
- * inside the list: the list may be folded, the question is always there. What is asked about is what
- * the approval itself carries, the whole call, never a history window's folded copy of it.
- *
- * Once answered it closes up instead of vanishing, and takes no clicks while it leaves.
+ * The question whether a waiting call may run, with its answers and their keys (approval-keys.ts).
+ * It stands under the group of its call, which may be folded. It asks about the whole call, as the
+ * approval itself carries it, and never a copy that history has folded.
  */
 import { useEffect, useRef, type ReactNode } from "react";
 import { Confirmation, ConfirmationAction, ConfirmationActions } from "@prismshadow/penguin-kit";

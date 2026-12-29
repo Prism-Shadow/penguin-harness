@@ -1,22 +1,8 @@
 /**
- * Upload limits (admin only, server-global), modelled on the proxy section beside it. Two
- * whole-MB numbers — the per-file attachment cap and the per-message total — written together
- * by a single PUT to /api/admin/settings, so a rejected value writes nothing.
- *
- * The bounds quoted under each field, and the fixed limits the line under the form names, come
- * from the server (`/api/me` uploadLimits) rather than from constants here: the range is a
- * statement about what the server can survive, and a second copy of it in the browser would be a
- * copy that goes stale.
- *
- * The two boxes are a typed form (the settings commit model, the kit's Forms pattern): Save is
- * pressable whenever a value differs from the stored one. Pressing it checks both boxes against
- * the server's range and against each other; a box at fault is marked, says under it what to
- * type, takes the caret, and nothing is sent. After that first press the boxes are rechecked as
- * they change. A value the server still refuses (`invalid_attachment_limit`) is said in the same
- * place. Reset puts the stored values back. Leaving the page, or the dialog, with unsaved values asks first
- * (settings-dialog.tsx), and the dialog does not close while Save is in flight. Saving takes
- * effect immediately — the attachment validators and the request body cap both read the setting
- * per request — so there is nothing to restart and nothing to warn about.
+ * Upload limits (admin only, server-global): the per-file cap and the per-message total in whole MB,
+ * written together by one PUT, so a rejected value writes nothing. The bounds come from the server
+ * (`/api/me` uploadLimits). Save checks both boxes against them and against each other: a box at
+ * fault says so under itself and takes the caret, and nothing is sent.
  */
 import { useEffect, useId, useState } from "react";
 import type { ServerSettings } from "@prismshadow/penguin-server/api";
@@ -103,7 +89,7 @@ function LimitField({
             <NumberInputInput
               id={id}
               aria-invalid={bad || undefined}
-              {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
+              aria-describedby={describedBy}
             />
             <NumberInputIncrement />
           </NumberInputGroup>
