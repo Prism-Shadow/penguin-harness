@@ -283,7 +283,7 @@ export function ModuleApplyBody({
 }) {
   const words = S.plugins.installModel;
   return (
-    <div className="space-y-2 text-sm">
+    <div className="space-y-2 text-sm text-foreground">
       <p>
         {mode === "install"
           ? S.plugins.applyConfirmInstallBody(name)
