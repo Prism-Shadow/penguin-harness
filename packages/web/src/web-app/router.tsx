@@ -36,7 +36,8 @@ import {
   useLocation,
   useRouteError,
 } from "react-router";
-import { CrashNotice, setReportRoute } from "@prismshadow/penguin-ui";
+import { CrashNotice } from "@prismshadow/penguin-ui";
+import { setReportRoute } from "../lib/report";
 import { releaseBootWallpaper } from "@prismshadow/penguin-ui/boot";
 import { routePattern } from "../lib/route-pattern";
 import { NavigationGuard } from "../lib/unsaved/navigation-guard";

@@ -21,11 +21,12 @@ import {
   ClipboardWriterProvider,
   CodeHighlighterProvider,
   CrashBoundary,
-  ReportHost,
   Toaster,
   TooltipLayer,
 } from "@prismshadow/penguin-ui";
 import { KitBeside } from "./kit-beside/join";
+import { ReportHost } from "./lib/report";
+import { OlderPluginReports } from "./older-plugins/reports";
 import { LocaleProvider, LocaleScope } from "./state/locale";
 import { ThemeProvider } from "./state/theme";
 import { BackgroundProvider } from "./state/background";
@@ -100,6 +101,8 @@ export function App({
                     <Toaster />
                     {/* The problem report opened from a toast, a notice or a crash: one dialog. */}
                     <ReportHost />
+                    {/* The screens on penguin-ui open theirs in that library's store. */}
+                    <OlderPluginReports />
                     {/* What a deletion that went through left on disk (lib/deletion-leftovers). */}
                     <DeletionLeftoversHost />
                     {/* Long operations' progress cards, bottom right (an Agent's files being removed),

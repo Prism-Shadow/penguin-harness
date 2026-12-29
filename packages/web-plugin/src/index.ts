@@ -50,7 +50,14 @@ export type {
   Tone,
   UserChannelEvent,
 } from "./bridge";
-export type { Failure, ReportMask } from "@prismshadow/penguin-ui";
+export type {
+  ErrorReport,
+  Failure,
+  InstallKind,
+  ReportEnvironment,
+  ReportFact,
+  ReportMask,
+} from "./failure";
 export { defineStrings, webLocale } from "./strings";
 export type { WebLocale } from "./strings";
 export type {

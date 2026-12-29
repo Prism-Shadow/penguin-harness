@@ -17,7 +17,7 @@
  * own tests hand over a stand-in from `@prismshadow/penguin-web-plugin/testing`.
  */
 import type { ReactNode } from "react";
-import type { Failure, ReportMask } from "@prismshadow/penguin-ui";
+import type { Failure, ReportMask } from "./failure";
 
 /** A status tone, chosen by meaning (the Web App's lib/tone.ts holds what each one means). */
 export type Tone = "busy" | "attention" | "success" | "link" | "danger" | "muted";
