@@ -568,6 +568,27 @@
   .pk-button-variant-link.pk-button {
     @apply relative border-x-0 px-0 after:absolute after:inset-y-0 after:inset-x-[min(0px,calc((100%-var(--spacing-click))/2))];
   }
+
+  /* MARK: Button Group */
+  .pk-button-group {
+    @apply has-[>[data-slot=button-group]]:gap-2;
+  }
+
+  .pk-button-group-orientation-horizontal {
+    @apply [&>[data-slot]:not(:has(~[data-slot]))]:rounded-r-lg;
+  }
+
+  .pk-button-group-orientation-vertical {
+    @apply [&>[data-slot]:not(:has(~[data-slot]))]:rounded-b-lg;
+  }
+
+  .pk-button-group-text {
+    @apply bg-muted gap-2 rounded-lg border px-2.5 text-sm font-medium [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  .pk-button-group-separator {
+    @apply bg-input-fill;
+  }
   /* The card surface, shared with EntityCard (MARK: Entity Card). */
   .pk-card, .pk-entity-card {
     @apply ring-1 ring-foreground/10 bg-card text-card-foreground;
@@ -630,6 +651,18 @@
 
   .pk-card-footer {
     @apply bg-muted/50 rounded-b-xl border-t p-(--card-spacing);
+  }
+
+  /* MARK: Chart */
+  /* A popover surface (DESIGN.md §Elevation level 3): the popover fill, a 1px ring, shadow-md. */
+  .pk-chart-tooltip {
+    @apply bg-popover text-popover-foreground ring-foreground/10 gap-1.5 rounded-lg px-2.5 py-1.5 text-xs shadow-md ring-1;
+  }
+
+  /* The figure of a row: the UI face, medium. Its digits keep one width because the tooltip
+     follows the pointer and the value changes in place. */
+  .pk-chart-tooltip-value {
+    @apply text-foreground font-sans font-medium tabular-nums;
   }
 
   /* MARK: Checkbox */
@@ -1663,7 +1696,8 @@
   .pk-dropdown-menu-content:is(.dark *),
   .pk-context-menu-content:is(.dark *),
   .pk-select-content:is(.dark *),
-  .pk-info-popover-content:is(.dark *) {
+  .pk-info-popover-content:is(.dark *),
+  .pk-chart-tooltip:is(.dark *) {
     --popover: var(--flyout);
   }
 
@@ -1740,6 +1774,40 @@
 
   .pk-loading-dots-dot:nth-child(3) {
     animation-delay: calc(var(--duration-loading-dots) * 4 / 15);
+  }
+
+  /* MARK: Usage Bar */
+  .pk-usage-bar {
+    @apply gap-2.5;
+  }
+
+  .pk-usage-bar-track {
+    @apply bg-input-fill h-2.5 rounded-full;
+  }
+
+  .pk-usage-bar-size-sm .pk-usage-bar-track {
+    @apply h-1.5;
+  }
+
+  /* Joined parts meet at a hairline of the surface, so neighbours of close hues stay apart. */
+  .pk-usage-bar-segment {
+    @apply transition-opacity data-dimmed:opacity-30 [&+&]:border-s [&+&]:border-card;
+  }
+
+  .pk-usage-bar-legend {
+    @apply gap-x-4 gap-y-1 text-sm;
+  }
+
+  .pk-usage-bar-legend-item {
+    @apply gap-1.5 transition-opacity data-dimmed:opacity-40;
+  }
+
+  .pk-usage-bar-swatch {
+    @apply size-2.5 rounded-[3px];
+  }
+
+  .pk-usage-bar-legend-value {
+    @apply text-muted-foreground tabular-nums;
   }
 
   /* MARK: Select */
@@ -2977,6 +3045,7 @@
   }
 
   /* MARK: Meta Line */
+  .pk-timeline-time,
   .pk-stepper-description {
     @apply text-muted-foreground text-xs;
   }
@@ -3023,6 +3092,274 @@
 
   .pk-status .pk-status-icon {
     @apply size-3.5;
+  }
+
+  /* MARK: Stat */
+  /* Flex column by default, a grid with a StatAction; set here, not as utilities, so the grid wins. */
+  .pk-stat {
+    @apply flex flex-col gap-1;
+  }
+
+  /* The outline stat is a KPI tile: a card (the card's ring and padding, so its edge and its text
+     line up with the cards under it), a 14px label, a 30/36 value and a 14px footer. Its height
+     is its content's. */
+  .pk-stat-variant-outline {
+    @apply bg-card text-card-foreground ring-1 ring-foreground/10 gap-1.5 rounded-xl p-4;
+  }
+
+  /* With a StatAction the label and value take the first column, the action the trailing one. */
+  .pk-stat[data-has-action] {
+    @apply grid grid-cols-[minmax(0,1fr)_auto] content-start gap-x-2;
+  }
+
+  .pk-stat[data-has-action] > * {
+    @apply col-span-full;
+  }
+
+  .pk-stat[data-has-action] > [data-slot=stat-label],
+  .pk-stat[data-has-action] > [data-slot=stat-value] {
+    @apply col-span-1 col-start-1;
+  }
+
+  .pk-stat[data-has-action] > [data-slot=stat-label] {
+    @apply row-start-1;
+  }
+
+  .pk-stat[data-has-action] > [data-slot=stat-value] {
+    @apply row-start-2;
+  }
+
+  .pk-stat[data-has-action] > [data-slot=stat-action] {
+    @apply col-span-1 col-start-2 row-span-2 row-start-1 self-start;
+  }
+
+  .pk-stat-group {
+    gap: var(--stat-gap, calc(var(--spacing) * 4));
+    @apply grid-cols-[repeat(auto-fill,minmax(min(var(--stat-min,12rem),100%),1fr))];
+  }
+
+  /* `columns` (N): N equal columns while each is at least --stat-min, else one: never N-1 and an
+     orphan. The track's floor is the N-way share; a difference times 9999, clamped, lifts it to
+     the whole row. Four and six columns first step to half the columns (--_stat-half), six then
+     to two (--_stat-last). */
+  .pk-stat-group[data-columns] {
+    --_stat-gap: var(--stat-gap, calc(var(--spacing) * 4));
+    --_stat-min: min(var(--stat-min, 9rem), 100%);
+    --_stat-half: var(--stat-columns);
+    grid-template-columns: repeat(
+      auto-fit,
+      minmax(
+        max(
+          calc((100% - (var(--stat-columns) - 1) * var(--_stat-gap)) / var(--stat-columns)),
+          clamp(
+            0px,
+            (var(--stat-columns) * var(--_stat-min) + (var(--stat-columns) - 1) * var(--_stat-gap) - 100%) * 9999,
+            calc((100% - (var(--_stat-half) - 1) * var(--_stat-gap)) / var(--_stat-half))
+          ),
+          clamp(
+            0px,
+            (var(--_stat-half) * var(--_stat-min) + (var(--_stat-half) - 1) * var(--_stat-gap) - 100%) * 9999,
+            var(--_stat-last, 100%)
+          )
+        ),
+        1fr
+      )
+    );
+  }
+
+  .pk-stat-group[data-columns="4"] {
+    --_stat-half: 2;
+  }
+
+  .pk-stat-group[data-columns="6"] {
+    --_stat-half: 3;
+    --_stat-last: calc((100% - var(--_stat-gap)) / 2);
+  }
+
+  /* The label wraps to two lines (StatLabel); an icon sits on the first line's centre. */
+  .pk-stat-label {
+    @apply text-muted-foreground gap-1.5 text-sm [&_svg:not([class*='size-'])]:size-4 [&>svg]:shrink-0 [&>svg]:translate-y-[calc((1lh-100%)/2)];
+  }
+
+  /* A single reading keeps proportional figures (DESIGN.md §Typography). */
+  .pk-stat-value {
+    @apply font-heading gap-x-1 text-2xl leading-tight font-semibold tabular-nums @max-[11rem]/stat:text-xl @max-[8rem]/stat:text-lg;
+  }
+
+  .pk-stat-variant-outline .pk-stat-value {
+    @apply text-3xl leading-9 @max-[12.5rem]/stat:text-2xl @max-[12.5rem]/stat:leading-8 @max-[9rem]/stat:text-xl;
+  }
+
+  .pk-stat-size-lg .pk-stat-value {
+    @apply gap-x-3 text-4xl leading-10 @max-3xs/stat:text-3xl;
+  }
+
+  /* The action stands on the label's line and leaves the value the whole width. Where the two
+     don't fit it takes the next line; in a narrow stat it is under everything else. */
+  .pk-stat-size-lg[data-has-action] {
+    @apply flex flex-row flex-wrap items-center;
+  }
+
+  .pk-stat-size-lg[data-has-action] > * {
+    @apply min-w-0 basis-full;
+  }
+
+  .pk-stat-size-lg[data-has-action] > [data-slot=stat-label] {
+    @apply -order-2 max-w-full shrink-0 grow basis-auto;
+  }
+
+  .pk-stat-size-lg[data-has-action] > [data-slot=stat-action] {
+    @apply -order-1 basis-auto flex-wrap gap-2 @max-md/stat:order-last @max-md/stat:mt-3 @max-md/stat:basis-full;
+  }
+
+  .pk-stat-unit {
+    @apply text-muted-foreground font-sans text-sm font-normal;
+  }
+
+  .pk-stat-description {
+    @apply text-muted-foreground text-sm leading-snug;
+  }
+
+  .pk-stat-variant-outline .pk-stat-description {
+    @apply mt-4;
+  }
+
+  /* Facts about one thing: they are read as words, so the value is a step over the text, not a figure
+     to see from afar, and what it means stands right under it. */
+  .pk-stat-size-sm {
+    @apply gap-1 rounded-xl px-3.5 py-3;
+
+    .pk-stat-value {
+      @apply min-h-7 items-center text-xl leading-7 font-normal;
+    }
+
+    .pk-stat-description {
+      @apply mt-0 text-xs;
+    }
+  }
+
+  /* Chips update while a run streams: tabular figures keep a row of them from jittering. */
+  .pk-stat-chip {
+    @apply text-muted-foreground gap-1 text-xs tabular-nums [&_svg:not([class*='size-'])]:size-3.5;
+  }
+
+  /* MARK: Timeline */
+  .pk-timeline {
+    @apply text-sm;
+  }
+
+  .pk-timeline-item {
+    @apply gap-x-3 pb-5 last:pb-0;
+  }
+
+  /* The rail: from below this event's mark to the next event's. */
+  .pk-timeline-item:not(:last-child)::before {
+    @apply bg-border absolute top-6 -bottom-0 start-2.75 w-px content-[''];
+  }
+
+  .pk-timeline-indicator {
+    @apply text-muted-foreground mt-0.5 size-6 [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  .pk-timeline-indicator:empty::after {
+    @apply bg-muted-foreground/60 size-2 rounded-full content-[''];
+  }
+
+  .pk-timeline-content {
+    @apply gap-0.5 pt-0.5;
+  }
+
+  .pk-timeline-header {
+    @apply gap-x-3 gap-y-0.5;
+  }
+
+  .pk-timeline-title {
+    @apply font-medium;
+  }
+
+  .pk-timeline-description {
+    @apply text-muted-foreground;
+  }
+
+  .pk-timeline-lanes {
+    @apply gap-1.5 text-xs;
+  }
+
+  /* The labels stay put while the tracks scroll, so the start fade belongs at the labels' edge.
+     (`black` is the mask's opaque stop, not a colour that is drawn.) */
+  .pk-timeline-lanes:has(.pk-timeline-lane-label) {
+    --scroll-fade-s-size: --spacing(6);
+    --timeline-label-edge: var(--timeline-label, 6rem);
+    --scroll-fade-mask: linear-gradient(
+      to right,
+      black var(--timeline-label-edge),
+      transparent var(--timeline-label-edge),
+      black calc(var(--timeline-label-edge) + var(--scroll-fade-s, 0px)),
+      black calc(100% - var(--scroll-fade-e, 0px)),
+      transparent 100%
+    );
+  }
+
+  .pk-timeline-lanes:has(.pk-timeline-lane-label):where([dir="rtl"], [dir="rtl"] *) {
+    --scroll-fade-mask: linear-gradient(
+      to left,
+      black var(--timeline-label-edge),
+      transparent var(--timeline-label-edge),
+      black calc(var(--timeline-label-edge) + var(--scroll-fade-s, 0px)),
+      black calc(100% - var(--scroll-fade-e, 0px)),
+      transparent 100%
+    );
+  }
+
+  .pk-timeline-lane {
+    @apply h-5;
+  }
+
+  /* The label is as tall as its lane (its text centred), so no edge of a bar shows over or under
+     it while the bar is behind it. */
+  .pk-timeline-lane-label {
+    @apply text-muted-foreground bg-(--timeline-surface,var(--background)) content-center self-stretch pe-2 text-end;
+  }
+
+  .pk-timeline-lane-track {
+    @apply bg-muted rounded-sm;
+  }
+
+  .pk-timeline-lane:not([data-has-label]) .pk-timeline-lane-track,
+  .pk-timeline-lane-label:empty + .pk-timeline-lane-track {
+    @apply bg-transparent;
+  }
+
+  .pk-timeline-bar {
+    @apply rounded-sm;
+  }
+
+  .pk-timeline-bar-variant-default {
+    @apply bg-chart-1;
+  }
+
+  .pk-timeline-bar-variant-secondary {
+    @apply bg-chart-5/60;
+  }
+
+  .pk-timeline-bar-variant-success {
+    @apply bg-success;
+  }
+
+  .pk-timeline-bar-variant-warning {
+    @apply bg-warning;
+  }
+
+  .pk-timeline-bar-variant-destructive {
+    @apply bg-destructive;
+  }
+
+  .pk-timeline-bar-variant-live {
+    @apply bg-primary;
+  }
+
+  .pk-timeline-tick {
+    @apply text-muted-foreground leading-5 whitespace-nowrap tabular-nums;
   }
   /* A card surface (Card's radius, fill and ring). With a stretched title link it is an
      interactive card (MARK: Card) and keyboard focus rings the whole card. The surface itself is
@@ -3279,6 +3616,8 @@
   .pk-item-description,
   .pk-popover-description,
   .pk-section-description,
+  .pk-stat-description,
+  .pk-timeline-description,
   .pk-entity-card-description,
   .pk-stepper-description {
     @apply text-pretty;
