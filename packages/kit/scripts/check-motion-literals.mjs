@@ -79,17 +79,12 @@ for (const rel of files) {
   }
 }
 
-/** What the app ships, but for tests and what others wrote. */
-const SHIPPED = ["packages/kit/src", "packages/ui/src", "packages/web/src", "packages/desktop/src", "library", "plugins"]
+/** What the app ships, but for tests, what others wrote, and `packages/ui`: that library is kept as on main. */
+const SHIPPED = ["packages/kit/src", "packages/web/src", "packages/desktop/src", "library", "plugins"]
 const repo = path.resolve(root, "../..")
 const shipped = execFileSync("git", ["ls-files", ...SHIPPED], { cwd: repo, encoding: "utf8" })
   .split("\n")
   .filter((file) => /\.(?:css|tsx?|html)$/.test(file) && !/\/(?:test|testing|vendor)\//.test(file))
-/**
- * Known to paint and left as it is: the highlight across the label of Frost's running step, a look
- * the owner chose. No page of the app draws that row; one that comes to draw it needs another way.
- */
-const KEPT = { "packages/ui/src/themes/modern/recipes.css": /^ui-frost-shimmer\b/ }
 const sources = shipped.flatMap((file) => {
   const at = path.join(repo, file)
   return fs.existsSync(at) ? [[file, fs.readFileSync(at, "utf8")]] : []
@@ -100,7 +95,7 @@ for (const [file, src] of sources) if (/\.(?:css|html)$/.test(file)) keyframesOf
 for (const [file, src] of sources) {
   const endless = /\.tsx?$/.test(file) ? endlessInScript(stripComments(src), keyframes) : endlessPaints(src, keyframes)
   for (const paint of endless)
-    if (!KEPT[file]?.test(paint)) found.push(`${file}: endless animation that paints: ${paint}`)
+    found.push(`${file}: endless animation that paints: ${paint}`)
 }
 
 if (found.length) {

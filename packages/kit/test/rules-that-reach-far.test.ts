@@ -9,10 +9,10 @@ import { describe, expect, it } from "vitest"
 
 const css = readFileSync(new URL("../src/styles/style-penguin.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "")
 
-/** The sheets the Web App loads: the kit's, penguin-ui's with its themes, and its own. `site-content.css`
- * is for the sites. */
+/** The kit's sheets and the Web App's own. `site-content.css` is for the sites; `packages/ui` is kept as on
+ * main and comes only with an older plugin. */
 const packages = fileURLToPath(new URL("../../", import.meta.url))
-const sheets = globSync("{kit,ui,web}/src/**/*.css", { cwd: packages }).filter((file) => !file.endsWith("site-content.css")).map((file) => ({
+const sheets = globSync("{kit,web}/src/**/*.css", { cwd: packages }).filter((file) => !file.endsWith("site-content.css")).map((file) => ({
   file,
   selectors: [...readFileSync(packages + file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{};]+)\{/g)]
     .map((match) => match[1]!)
