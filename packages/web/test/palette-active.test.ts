@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The conversations under way in the search palette (web-app/palette/shell-palette.tsx): with
+ * The conversations under way in the search palette (web-app/palette/conversations.tsx): with
  * nothing typed those that wait for the person come first, then those that run, each with its state
  * in a word. Which they are is settled as the panel opens: a run that ends keeps its place, and its
  * word goes; so does one of another Project that is no longer among the latest there.
@@ -75,7 +75,7 @@ vi.mock("../src/state/sessions", async (original) => ({
   ...(await original<object>()),
   useSessions: () => ({ ...list }),
 }));
-import { useUnderWay } from "../src/web-app/palette/shell-palette";
+import { useUnderWay } from "../src/web-app/palette/conversations";
 
 const QUERY: PaletteQuery = {
   text: "",

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The conversations the search palette lists with nothing typed (web-app/palette/shell-palette.tsx):
+ * The conversations the search palette lists with nothing typed (web-app/palette/conversations.tsx):
  * this Project's latest first, those of the other Projects after them. Right after the app starts
  * another Project may answer before this one's own list is there. Its rows wait then: the first row
  * is the last conversation, it keeps its place once it is lit, and Enter opens it.
@@ -85,7 +85,7 @@ vi.mock("../src/state/sessions", async (original) => ({
     activityWatermarkFor: () => null,
   }),
 }));
-import { useConversations, useUnderWay } from "../src/web-app/palette/shell-palette";
+import { useConversations, useUnderWay } from "../src/web-app/palette/conversations";
 
 const QUERY: PaletteQuery = {
   text: "",

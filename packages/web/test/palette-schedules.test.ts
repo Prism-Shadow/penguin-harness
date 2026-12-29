@@ -7,7 +7,7 @@ import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import { matchItems } from "../src/lib/palette/palette-match";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
-import { schedulesItem } from "../src/web-app/palette/shell-palette";
+import { schedulesItem } from "../src/web-app/palette/commands";
 
 const agent = { agentId: "helper", displayName: "Helper" } as unknown as AgentSummary;
 afterEach(() => setActiveStrings(zh));
