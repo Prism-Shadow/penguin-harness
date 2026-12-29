@@ -2811,6 +2811,71 @@
     @apply font-sans tracking-normal;
   }
 
+  /* MARK: Toggle */
+  .pk-toggle {
+    @apply hover:text-foreground data-highlighted:bg-muted aria-pressed:bg-accent aria-pressed:text-foreground focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive data-[state=on]:bg-accent data-[state=on]:text-foreground gap-1 rounded-lg text-sm font-medium transition-[color,background-color,border-color,box-shadow] focus-visible:transition-[color,background-color,border-color] [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  .pk-toggle-variant-default {
+    @apply bg-transparent;
+  }
+
+  .pk-toggle-variant-outline {
+    @apply border-input hover:bg-muted aria-pressed:bg-sidebar-accent border bg-transparent aria-pressed:border-transparent;
+  }
+
+  /* On is `primary` in light and the ink itself in dark, whatever a pack's accent is, with the text in
+     the opposite tone: words need more contrast than a switch's knob, so not the colour of a control. */
+  .pk-toggle-variant-solid {
+    --toggle-on: var(--primary);
+    --toggle-on-text: var(--primary-foreground);
+
+    @apply border-input text-muted-foreground border bg-transparent aria-pressed:border-transparent aria-pressed:bg-(--toggle-on) aria-pressed:text-(color:--toggle-on-text);
+
+    &:is(.dark *) {
+      --toggle-on: var(--foreground);
+      --toggle-on-text: var(--background);
+    }
+  }
+
+  .pk-toggle-size-default {
+    @apply min-w-8 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2;
+    height: var(--bar-field, calc(var(--spacing) * 8));
+  }
+
+  /* The sm contract (MARK: Button): 28px, radius min(radius-md, 10px), 13px text. */
+  .pk-toggle-size-sm {
+    @apply min-w-7 rounded-[min(var(--radius-md),10px)] px-2.5 text-13 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5;
+    height: var(--bar-field, calc(var(--spacing) * 7));
+  }
+
+  .pk-toggle-size-lg {
+    @apply min-w-9 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2;
+    height: var(--bar-field, calc(var(--spacing) * 9));
+  }
+
+  /* Square, as Button's icon sizes, with an icon as large as theirs. */
+  .pk-toggle-size-icon {
+    @apply shrink-0;
+    width: var(--bar-icon, calc(var(--spacing) * 8));
+    height: var(--bar-icon, calc(var(--spacing) * 8));
+  }
+
+  .pk-toggle-size-icon-sm {
+    @apply shrink-0 rounded-[min(var(--radius-md),10px)];
+    width: var(--bar-icon, calc(var(--spacing) * 7));
+    height: var(--bar-icon, calc(var(--spacing) * 7));
+  }
+
+  /* MARK: Toggle Group */
+  .pk-toggle-group {
+    @apply rounded-lg data-[size=sm]:rounded-[min(var(--radius-md),10px)];
+  }
+
+  .pk-toggle-group-item {
+    @apply group-data-[spacing=0]/toggle-group:rounded-none group-data-[spacing=0]/toggle-group:px-2 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-end]:pr-1.5 group-data-[spacing=0]/toggle-group:has-data-[icon=inline-start]:pl-1.5 group-data-horizontal/toggle-group:data-[spacing=0]:first:rounded-l-lg group-data-vertical/toggle-group:data-[spacing=0]:first:rounded-t-lg group-data-horizontal/toggle-group:data-[spacing=0]:last:rounded-r-lg group-data-vertical/toggle-group:data-[spacing=0]:last:rounded-b-lg;
+  }
+
   /* MARK: Tooltip */
   /* Once a tooltip is open its neighbours open at once and without motion (Base UI marks them
      data-instant), so sweeping a toolbar swaps the label instead of replaying the fade. */
@@ -5052,6 +5117,11 @@
     @apply px-3 py-2;
   }
 
+  /* MARK: Modalities */
+  .pk-modality {
+    @apply inline-flex size-5.5 shrink-0 items-center justify-center rounded-md [&_svg]:size-3.25;
+  }
+
   /* MARK: Color */
   /* `color` on a part names one of the colours for kinds. One recipe for all of them: a pale ground
      of the hue under a deep tone of it, brighter for a mark than for words (tokens.css, --tint-*). */
@@ -6304,6 +6374,7 @@
   [data-slot=motion-item]:not(.pk-button),
   .pk-empty-description > a:not(.pk-button),
   .pk-field-description > a:not(.pk-button),
+  .pk-toggle > svg:not(.pk-button),
   .pk-typography a:not(.pk-button) {
     transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, box-shadow, opacity;
     transition-duration: var(--duration-spring-effects-fast);
@@ -6347,6 +6418,12 @@
     transition-property: color, background-color, border-color, box-shadow, opacity, transform !important;
     transition-duration: var(--duration-spring-effects-fast) !important;
     transition-timing-function: var(--ease-spring-effects-fast) !important;
+  }
+
+  /* An outline icon in a Toggle that fills when pressed (fill-current on aria-pressed) rests at a
+     transparent fill rather than none, so the fill can fade in. */
+  .pk-toggle > svg[fill="none"] {
+    fill: transparent;
   }
 
   /* The jump-to-end button's component transition moves and fades it; its hover fill fades too,
