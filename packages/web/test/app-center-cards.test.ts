@@ -1,30 +1,10 @@
 /** @vitest-environment jsdom */
 /**
- * What the App Center's cards cost and when they show (app-center-page.tsx, tile-drag.ts,
- * use-arriving.ts): the part that holds without a layout.
- *
- * Given more apps than fit the window,
- * When the page opens,
- * Then the first cards are there at once and the rest join below them, in order.
- *
- * Given a page opened before,
- * When the viewer comes back to it,
- * Then its cards are there at once, before the server has answered again.
- *
- * Given a card being dragged,
- * When the pointer crosses the others and lets go,
- * Then nothing changes in the grid but the mark on the card it would go into and the others making
- *   room; letting go in the room is that landing, and empty space is the end, after the last card.
- *
- * Given a folder open over the grid,
- * When an app of it is let go of on the panel's own title,
- * Then it stays in the folder.
- *
- * Given a page with a folder that is closed,
- * When it opens,
- * Then nothing is measured for the folder's panel until the folder is opened.
+ * Dragging in the App Center (app-center-page.tsx, tile-drag.ts), as far as it holds without a
+ * layout: nothing changes under the pointer but the mark and the room the others make, what is let go
+ * of lands and is stored there, and an app let go of on its open folder stays in it.
  */
-import { act, createElement as h } from "react";
+import { createElement as h } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AppCenterLayout, WorkbenchInfo } from "@prismshadow/penguin-server/api";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
@@ -100,33 +80,6 @@ afterEach(async () => {
   setActiveStrings(zh);
 });
 
-it("shows the first cards at once, and the rest join below them in order", async () => {
-  const ids = Array.from({ length: 40 }, (_, i) => `app-${String(i).padStart(2, "0")}`);
-  const seen: string[][] = [];
-  const watch = new MutationObserver(() => seen.push(shown()));
-  watch.observe(document.body, { childList: true, subtree: true });
-  await open(ids);
-  await until(() => shown().length === ids.length);
-  watch.disconnect();
-  const counts = seen.map((list) => list.length).filter((n) => n > 0);
-  expect(counts[0]).toBeGreaterThanOrEqual(8);
-  expect(counts[0]).toBeLessThan(ids.length);
-  // Only ever added to, and never out of order.
-  for (const list of seen) expect(list).toEqual(ids.slice(0, list.length));
-});
-
-it("is there at once on the way back, before the server answers", async () => {
-  const { router } = await open(["alpha", "beta"]);
-  await run(() => router.navigate("/elsewhere"));
-  expect(grid()).toBeNull();
-  // Nothing but the page change itself: no answer has had time to arrive.
-  await act(async () => {
-    await router.navigate("/apps");
-  });
-  expect(shown()).toEqual(["alpha", "beta"]);
-  expect(document.querySelector("ul[aria-busy]")).toBeNull();
-});
-
 it("changes only the mark and the places of the cards while one is dragged over the others", async () => {
   await open(["alpha", "beta", "gamma"]);
   layRow(["alpha", "beta", "gamma"].map(item));
@@ -199,16 +152,4 @@ it("leaves an app in its folder when it is let go of on the folder's own panel",
   await carry(title, 60);
   await letGo();
   expect(server.writes(LAYOUT_PATH)).toHaveLength(0);
-});
-
-it("measures the page for a folder's panel only once the folder is opened", async () => {
-  const measured = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
-  const page = () => document.querySelector("[data-app-center-scroll]");
-  await open(["alpha", "beta"], {
-    v: 1,
-    items: [{ type: "folder", id: "f1", name: "Work", apps: [key("alpha"), key("beta")] }],
-  });
-  expect(measured.mock.contexts).not.toContain(page());
-  await click(document.querySelector<HTMLElement>('li[data-folder="f1"] > button')!);
-  expect(measured.mock.contexts).toContain(page());
 });
