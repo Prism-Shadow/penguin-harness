@@ -79,22 +79,40 @@ export const zh = {
     tools: "工具",
     chatModel: "默认对话模型",
     chatHint: "新建对话时使用",
-    /** A row nothing can serve, and where it sends the reader. */
-    empty: "连接一个提供这类模型的供应商",
-    emptyAction: "前往模型库",
+    /** In the picker's place of a row nothing can serve. */
+    none: "暂无可用模型",
+    /** Said once over the rows while any of them has none, with the way to the Models page. */
+    missing: "标着「暂无可用模型」的功能，要先连接提供它的 Provider。",
+    missingAction: "前往模型库",
+    /** In place of all rows, when nothing can serve any of them. */
+    nothing: "连接一个 Provider 后可以在这里选择",
+    choose: "选择模型",
+    /** Under a default nothing is chosen for: what doesn't work until it is. By binding key. */
+    without: {
+      t2t: "工具还不能调用模型写文字",
+      t2i: "还不能生成图片",
+      vision: "不支持图片的模型还读不了图片",
+      t2v: "还不能生成视频",
+      s2t: "还不能把语音转成文字",
+      t2s: "还不能朗读文字",
+      search: "还不能搜索网页",
+      fetch: "还不能读取网页",
+    } as Record<string, string | undefined>,
+    withoutTool: (tool: string): string => `「${tool}」还不能使用`,
+    paneHintMember: "只有 Project 所有者可以更改",
     done: "完成",
     /** Text generation with nothing bound: it runs on the default chat model. */
-    followsDefault: (model: string) => `跟随默认对话模型（${model}）`,
+    followsDefault: "跟随默认对话模型",
+    /** What the picker offers in its place. */
     followDefault: "跟随默认对话模型",
     /** The first-run guide, before any chat model has a key. */
-    guideTitle: "先连接一个模型供应商",
-    guideBody:
-      "这个 Project 还没有可用的模型：没有任何对话模型配置了 API key。连接一个供应商，或在模型库填写 key，之后再选择默认模型。",
-    tokendance: "一个钱包使用多家模型，无需逐个填写 key",
+    guideTitle: "先连接一个模型 Provider",
+    guideBody: "这个 Project 还没有可用的模型，连接一个就能开始对话。",
+    tokendance: "一个钱包使用多家模型，无需逐个填写密钥",
     penguinGo: "PenguinHarness 自带的模型服务",
     connect: "连接",
-    keyText: "已有某家供应商的 API key？",
-    keyAction: "填写 API key",
+    keyText: "已有某家 Provider 的 API 密钥？",
+    keyAction: "填写 API 密钥",
     later: "稍后",
     /** The composer's notice while a new chat has no model to run on, for the owner and a member. */
     composerNone: "还没有默认模型",
