@@ -78,7 +78,7 @@ export function ModelSelectorDropdownMenu() {
             }}
             className="p-3"
           />
-          <InputGroupAddon align="block-end">
+          <InputGroupAddon align="block-end" className="@max-xs:gap-1 @max-2xs:gap-0.5 @max-2xs:px-2">
             <InputGroupButton
               size="icon-sm"
               variant="outline"
@@ -93,13 +93,13 @@ export function ModelSelectorDropdownMenu() {
                   <InputGroupButton
                     size="sm"
                     variant="outline"
-                    className="ml-auto min-w-0 rounded-full px-3 text-sm @max-xs:px-2.5"
+                    className="ml-auto min-w-0 rounded-full px-3 text-sm @max-xs:gap-0.5 @max-xs:px-2 @max-2xs:px-1.5"
                   />
                 }
               >
                 {currentModel.name}
                 <span className="sr-only">, model</span>
-                <ChevronDownIcon className="@max-xs:hidden" />
+                <ChevronDownIcon />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-48">
                 <DropdownMenuRadioGroup value={model} onValueChange={setModel}>
@@ -129,7 +129,7 @@ export function ModelSelectorDropdownMenu() {
                   <InputGroupButton
                     size="sm"
                     variant="outline"
-                    className="rounded-full px-3 text-sm @max-xs:px-2.5"
+                    className="rounded-full px-3 text-sm @max-xs:gap-0.5 @max-xs:px-2 @max-2xs:px-1.5"
                   />
                 }
               >
@@ -137,7 +137,7 @@ export function ModelSelectorDropdownMenu() {
                   Thinking level
                 </span>{" "}
                 {currentEffort.name}
-                <ChevronDownIcon className="@max-xs:hidden" />
+                <ChevronDownIcon />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-36">
                 <DropdownMenuGroup>

@@ -24,7 +24,7 @@ export function CalendarWithPresets() {
             month={currentMonth}
             onMonthChange={setCurrentMonth}
             fixedWeeks
-            className="p-0 @sm:[--cell-size:--spacing(9.5)]"
+            className="mx-auto p-0 @sm:[--cell-size:--spacing(9.5)]"
           />
         </CardContent>
         <CardFooter className="flex flex-wrap gap-2">
