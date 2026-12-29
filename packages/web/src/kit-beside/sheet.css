@@ -55,15 +55,16 @@
 
 /* The screens on the kit, one line each. */
 @source "../../../../library/project/src/web";
-@source "../../../../library/setting/src/web/settings-kit.tsx";
-@source "../../../../library/setting/src/web/paged-dialog.tsx";
 @source "../features/semantic-id";
-@source "../components/ui/{row-menu,thing-menu,list-failed,read-failed,stat-hint,when-field}.tsx";
 @source "../../../../library/sandbox/src/web";
 @source "../../../../library/auth/src/web";
+@source "../components/ui/{row-menu,thing-menu,list-failed,read-failed,stat-hint,when-field}.tsx";
 @source "../../../../library/messaging/src/web";
 @source "../../../../library/model/src/web/brand-mark.tsx";
 @source "../../../../library/observability/src/web";
 @source "../../../../library/trace/src/web";
 @source "../../../../library/workspace/src/web";
 @source "../../../../library/organization/src/web";
+@source "../../../../library/setting/src/web";
+@source "../../../../plugins/{storage,backup}/src/web";
+@source "../lib/route-sidebar.tsx";

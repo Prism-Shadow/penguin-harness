@@ -122,18 +122,21 @@ test("completed history reloads once and a follow-up completes", async ({ page }
 });
 
 async function changeActivityDisplay(page, userId, label) {
+  const conversation = page.url();
   await page
     .getByRole("complementary")
     .getByRole("button", { name: new RegExp(userId), expanded: false })
     .click();
   await page.getByRole("menuitem", { name: "设置", exact: true }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "外观", exact: true }).click();
-  const option = dialog.getByRole("button", { name: label, exact: true });
+  await page
+    .getByRole("navigation", { name: "设置分类" })
+    .getByRole("link", { name: "外观", exact: true })
+    .click();
+  const option = page.getByRole("main").getByRole("button", { name: label, exact: true });
   await option.click();
   await expect(option).toHaveAttribute("aria-pressed", "true");
-  await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
+  await page.getByRole("button", { name: "返回应用", exact: true }).click();
+  await expect(page).toHaveURL(conversation);
 }
 
 const activityRoot = (page) => page.locator(".ui-frame[data-step-view]").first();

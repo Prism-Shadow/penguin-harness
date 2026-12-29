@@ -1,0 +1,53 @@
+/**
+ * The eight pages of Settings (settings-map.ts), one folder each: `page.tsx` draws it, `strings.ts`
+ * has its texts. This file only says which component is which page.
+ */
+import type { ComponentType, ReactNode } from "react";
+import type { SettingsPageKey } from "@prismshadow/penguin-web/internal";
+import { CategoryHero } from "../settings-heroes";
+import { BeforeAccess, BeforeAccount, BeforeAppearance, BeforeGeneral, BeforeKeyboard, BeforeServer, BeforeStorage } from "./before";
+import { ContributedRest } from "./contributed";
+import type { PageProps } from "./page";
+
+interface Entry {
+  Page: ComponentType<PageProps>;
+  /** The page's own file: its `PLACES` names the contributed parts it places itself. */
+  file: { PLACES?: readonly string[]; [name: string]: unknown };
+  /** Its own sub-pages, with their tops, and whether a path is one of them. */
+  SubPage?: ComponentType<PageProps>;
+  isSubPage?: (sub: readonly string[], props: PageProps) => boolean;
+}
+
+const PAGES: Readonly<Record<SettingsPageKey, Entry>> = {
+  appearance: { Page: BeforeAppearance, file: {} },
+  chat: { Page: () => null, file: {} },
+  keyboard: { Page: BeforeKeyboard, file: {} },
+  account: { Page: BeforeAccount, file: {} },
+  access: { Page: BeforeAccess, file: {} },
+  storage: { Page: BeforeStorage, file: {} },
+  server: { Page: BeforeServer, file: {} },
+  general: { Page: BeforeGeneral, file: {} },
+};
+
+export function SettingsPageBody({
+  page,
+  contributedSubPage,
+  ...props
+}: PageProps & {
+  page: SettingsPageKey;
+  /** What a path that is no sub-page of the page's own draws: a contributed part's sub-page. */
+  contributedSubPage: ReactNode;
+}) {
+  const { Page, SubPage, isSubPage, file } = PAGES[page];
+  if (props.sub.length > 0) {
+    if (SubPage !== undefined && isSubPage?.(props.sub, props)) return <SubPage {...props} />;
+    return contributedSubPage;
+  }
+  return (
+    <>
+      <CategoryHero category={page} />
+      <Page {...props} />
+      <ContributedRest category={page} model={props.model} placed={file.PLACES ?? []} />
+    </>
+  );
+}

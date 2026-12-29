@@ -11,6 +11,13 @@ import type { PeakWindows } from "./peak-windows";
 import type { ProtocolClientType } from "./protocol-client-types";
 import type { Strings } from "./strings";
 
+/** What the text of a theme stands on. */
+const groundNames = { main: "the main area", sidebar: "the sidebar", card: "cards" };
+
+/** A label within a sentence: a language keeps its capital. */
+const inSentence = (label: string): string =>
+  /^(?:Latin|Chinese)\b/.test(label) ? label : label.charAt(0).toLowerCase() + label.slice(1);
+
 export const en: Strings = {
   appName: "PenguinHarness",
 
@@ -98,6 +105,8 @@ export const en: Strings = {
     userSettings: "User settings",
     collapseSidebar: "Collapse sidebar",
     expandSidebar: "Expand sidebar",
+    /** The column's Search row: opens the search palette. */
+    search: "Search",
     resizeSidebar: "Resize sidebar",
     back: "Back",
     forward: "Forward",
@@ -450,7 +459,6 @@ export const en: Strings = {
       sshSaid: (words: string) => `ssh: ${words}`,
     },
   },
-
   /** Keyboard shortcuts: the registry's command and group labels (lib/shortcuts/registry.ts). */
   shortcuts: {
     commands: {
@@ -467,6 +475,7 @@ export const en: Strings = {
       "terminal.close": "Close the focused terminal",
       "editor.save": "Save",
       "settings.open": "Open Settings",
+      "appearance.reset": "Restore the default look",
     },
     groups: {
       general: "General",
@@ -490,8 +499,6 @@ export const en: Strings = {
     resetAll: "Reset all",
     resetAllBody: (n: number): string =>
       n === 1 ? "Restore 1 shortcut to its default?" : `Restore ${n} shortcuts to their defaults?`,
-    conflictSame: (other: string): string =>
-      `Shares its shortcut with "${other}"; only the first in the list fires`,
     conflictShadowed: (other: string, surface: string): string =>
       `In ${surface}, "${other}" takes this shortcut first`,
     browserReserved:
@@ -500,6 +507,9 @@ export const en: Strings = {
       "The browser also uses this combination; in a browser tab it takes over that browser function",
     desktopMenuReserved: "Overrides the desktop app's menu shortcut of the same keys",
     saveFailed: "Shortcuts could not be saved to the account",
+
+    conflictSame: (other: string): string =>
+      `Shares its shortcut with "${other}"; only the first in the list fires`,
   },
 
   /** Server-side terminal (the in-app dock and the standalone /terminal page). */
@@ -600,7 +610,6 @@ export const en: Strings = {
     panelUnavailable: "This panel isn't available",
     appTab: "App",
   },
-
   archivedSessions: {
     search: "Search archived chats",
     sourceFilter: "Source",
@@ -633,20 +642,87 @@ export const en: Strings = {
     emptyHint: "This session has not produced a Trace file yet",
     loadFailed: "Failed to load traces",
   },
-
   settingsPage: {
+    title: "Settings",
+    nav: "Settings categories",
+    exit: "Back to app",
+    exitHint: "Back to app (Esc)",
+    groups: {
+      personal: "Personal",
+      agent: "Agents & data",
+      server: "Administration",
+    },
+    pages: {
+      appearance: "Appearance",
+      chat: "Chat & notifications",
+      keyboard: "Keyboard",
+      account: "Account & users",
+      access: "Agent access",
+      storage: "Storage & backup",
+      server: "Server",
+      general: "General & updates",
+    },
+    memberPages: { account: "Account", storage: "Storage" },
+    configure: "Configure",
+    back: "Back",
+    forward: "Forward",
     hints: {
       createUser: "You set their initial password; they can change it once signed in.",
     },
+    categories: {
+      account: {
+        title: "Account",
+      },
+      usage: {
+        title: "Usage & costs",
+      },
+      conversations: {
+        title: "Conversations & storage",
+      },
+      general: {
+        title: "General",
+      },
+      appearance: {
+        title: "Appearance",
+      },
+      notifications: {
+        title: "Notifications",
+      },
+      keyboard: {
+        title: "Keyboard",
+      },
+      device: {
+        title: "This device",
+      },
+      users: {
+        title: "Users & organization",
+      },
+      sandbox: {
+        title: "Agent sandbox",
+      },
+      network: {
+        title: "Network & limits",
+      },
+      backup: {
+        title: "Backup & move",
+      },
+      plugins: {
+        title: "Plugins",
+      },
+      developer: {
+        title: "Developer",
+      },
+      about: {
+        title: "About",
+      },
+    },
   },
-
   settings: {
     language: "Language",
     languageInfo: "Interface language; can follow the browser.",
     /** Sidebar user-menu row opening the Settings dialog, and that dialog's title. */
     title: "Settings",
     aboutPage: (page: string): string => `About ${page}`,
-    agentApiTitle: "Agent API",
     agentApiToggle: "Allow the Agent API",
     agentApiHint:
       "Off refuses every agent's API requests; per-agent switches, approval modes and keys are kept.",
@@ -654,40 +730,28 @@ export const en: Strings = {
     agentApiOffConfirm:
       "Every agent's API on this server refuses requests at once, and the programs calling them fail until it is on again. Per-agent switches, approval modes and keys are kept.",
     agentApiOff: "Turn off",
+    groupServer: "Server",
     /** Rail headings: the viewer's own preferences vs. the whole server's. */
     groupPersonal: "Personal",
-    groupServer: "Server",
     /** The rail's last group: a page per plugin that has options. */
     groupPlugins: "Plugins",
     /** Personal pages of the settings dialog. */
     profile: "Profile",
-    generalTitle: "General",
-    appearanceTitle: "Appearance",
-    shortcutsTitle: "Keyboard shortcuts",
     archivedTitle: "Archived chats",
     archivedInfo:
-      "Chats that are not in the sidebar: the ones you archived, and the ones a program opened (the API, scheduled tasks, penguin run) until you unarchive them. An archived chat shows only its title and time; unarchived, it returns to the sidebar and later runs leave it there.",
-    /** The Shortcuts page's "?": where bindings live, when a change reaches other browsers, and the browser's own claims. */
-    shortcutsInfo:
-      "Saved per account and per platform. A change applies here at once, and in your other browsers and the desktop app on their next load. Chords the browser reserves (Ctrl+W / ⌘W) work only in the desktop app; chords it also uses (Ctrl+P / ⌘P) replace its function in a browser tab. The list marks both.",
-    accountTitle: "Account",
+      "Chats you archived, and chats a program opened (the API, scheduled tasks, penguin run). Unarchived, a chat returns to the sidebar and stays there.",
+    /** The Shortcuts page's "?": what follows the platform, where bindings live, and the browser's own claims. */
+    shortcutsInfo: "Saved per account and per platform.",
     /** Trace import: the two pickers' accessible names, the pick-a-file action, and its outcomes. */
     importTrace: "Import Trace",
     importTraceInfo:
       "Upload a .jsonl Trace exported from another install; it becomes a conversation of the Project and Agent picked here, which need not be the open Project. To export one, open a conversation's Trace panel.",
+    importTracePick: "Choose file",
     importTraceProject: "Import into project",
     importTraceAgent: "Import into agent",
-    importTracePick: "Choose file",
     importTraceRunning: "Importing…",
     importTraceDone: (target: string) => `Trace imported into ${target}`,
     importTraceTooLarge: "The file exceeds the 14MB limit.",
-    /** Admin-only sub-page (server-global); its explanation is disclosed at the pane heading. */
-    proxyTitle: "Proxy options",
-    proxyInfo:
-      "Server-wide; applies on save, no restart. Loopback addresses always go direct. The " +
-      "reachability test sends each listed address one GET without credentials, over the saved " +
-      "settings (save edits first). Any HTTP answer, 401 and 403 included, means reachable; " +
-      "unreachable means the connection failed.",
     /** The two switches: the server's own outbound traffic / agent command subprocess environments. */
     proxyForApp: "Application uses the proxy",
     proxyForAgent: "Agent environment uses the proxy",
@@ -702,10 +766,10 @@ export const en: Strings = {
     proxyProbeRunning: "Testing…",
     /** A provider answered: the latency IS the result, so this is the only visible text. */
     proxyProbeLatency: (ms: number): string => `${ms} ms`,
-    /** The same verdict in words, read out beside the number — a bare figure does not say "reachable". */
-    proxyProbeReachableState: "Reachable",
     /** Listed but not yet measured: an absence, not a verdict. */
     proxyProbeIdle: "Not tested",
+    /** The same verdict in words, read out beside the number — a bare figure does not say "reachable". */
+    proxyProbeReachableState: "Reachable",
     /** A provider did not answer: the transport fault, each naming the state in words. */
     proxyProbeFailure: {
       timeout: "Timed out",
@@ -718,8 +782,6 @@ export const en: Strings = {
     pluginsTitle: "Plugin sources",
     /** The Plugins group's second page (admin, server-global): the sandbox Agents run in. */
     sandboxTitle: "Agent Sandbox",
-    sandboxInfo:
-      "Which sandbox new Sessions start in: the switch and the presets apply to Sessions created afterwards; existing Sessions keep the policy they were created with. Each sandbox backend plugin has a line in the checks; its own options and checks are on its plugin page.",
     /** An enum option this machine cannot honour, listed greyed out. */
     pluginOptionUnavailable: (title: string, reason: string) =>
       `${title} (not supported: ${reason})`,
@@ -733,8 +795,6 @@ export const en: Strings = {
     pluginListAdd: "Add",
     pluginPositionOn: "On",
     pluginPositionOff: "Off",
-    pluginsInfo:
-      "Where plugins install from: the npm registry, the plugin index and the mirrors. Server-global, like the plugins themselves; a save applies at once, nothing to restart.",
     /** A plugin's page in the Plugins group: its parts, the status page's blocks and words. */
     pluginPage: {
       /** The heading over the preconditions; its other end holds the one "check again". */
@@ -830,10 +890,8 @@ export const en: Strings = {
     pluginSecretClear: "Clear stored value",
     /** The Plugins settings page's machine picker: each server keeps its own plugin settings. */
     pluginConfigMachine: "Machine",
-    /** A plugin group's action: it runs once on the picked machine, and only the plugin knows what it does. */
     pluginActionTitle: "Run plugin action",
     pluginActionRun: "Run",
-    /** `machine` is the picked machine's name, null for this server. */
     pluginActionConfirm: (action: string, machine: string | null): string =>
       `Run "${action}" on ${machine ?? "this server"}? It runs on that machine right away; what it does is up to the plugin.`,
     /** Under a number field whose box does not parse; the save is not sent. */
@@ -855,12 +913,9 @@ export const en: Strings = {
     attachmentMaxMbHint: (min: number, max: number): string => `${min}–${max} MB`,
     attachmentTotalMbHint: (min: number, max: number): string =>
       `${min}–${max} MB, and not below the per-file limit`,
-    /** What these two numbers do NOT govern — disclosed at the pane heading. */
+    /** What these two numbers do NOT govern: one line under the form. */
     uploadLimitsInfo: (count: number, imageMb: number): string =>
-      `A message may carry at most ${count} attachments. Images placed inline in the ` +
-      `conversation keep a separate ${imageMb}MB limit that this setting does not raise — an ` +
-      `inline image enters the conversation and the Trace, where its size is paid again on ` +
-      `every history page and resume.`,
+      `A message carries at most ${count} attachments. Images placed inline in the chat are fixed at ${imageMb} MB, whatever is set here.`,
     /** The fold holding the fields a settings group marks advanced. */
     pluginAdvanced: "Advanced",
     /** A table cell its row does not let change, beside the lock mark. */
@@ -902,9 +957,13 @@ export const en: Strings = {
     background: {
       title: "Background",
       info: "Saved to your account, so you also see it when you sign in on another browser or in the desktop app. PNG, JPEG or WebP images up to 20 MB. The higher the transparency, the fainter the image.",
+      formats: "PNG, JPEG or WebP, up to 20 MB.",
       choose: "Choose image",
       replace: "Replace image",
       remove: "Remove",
+      none: "None",
+      own: "My picture",
+      builtin: { ice: "Ice field", sail: "Night sail", dunes: "Dunes", forest: "Forest" },
       loading: "Loading…",
       preview: "Background preview",
       transparency: "Transparency",
@@ -1005,22 +1064,22 @@ export const en: Strings = {
     toolAliasesInfo:
       'Tool cards in a conversation name the built-in tools by a short alias: read_file reads as "read". Every other tool (MCP tools included) and the Trace viewer keep the tool\'s own name, and hovering a short name shows it.',
     notifications: "Task completion notifications",
-    notificationsInfo:
-      "Shows a system notification when a Task finishes while the window is hidden or unfocused; clicking it opens that Session. Turning this on asks the system for permission on the spot and shows a confirmation notification — the system asks once, never again after a refusal, and the only way back is its own notification settings.",
-    notificationsDenied:
-      "The system has denied notifications for this app. Allow them in your system notification settings, then turn this on again.",
-    notificationsDismissed:
-      "The permission prompt was closed without an answer, so notifications stay off. Turn this on again to ask once more.",
-    notificationsUnsupported: "This browser does not support system notifications.",
     notificationsNotAllowedHere:
       "You turned notifications on elsewhere, but this browser can't show them yet. Turn this on, then choose Allow when your browser asks.",
+    notificationsUnsupported: "This browser does not support system notifications.",
+    notificationsDismissed:
+      "The permission prompt was closed without an answer, so notifications stay off. Turn this on again to ask once more.",
+    notificationsDenied:
+      "The system has denied notifications for this app. Allow them in your system notification settings, then turn this on again.",
+    notificationsInfo:
+      "Shows a system notification when a Task finishes while the window is hidden or unfocused; clicking it opens that Session. Turning this on asks the system for permission on the spot and shows a confirmation notification — the system asks once, never again after a refusal, and the only way back is its own notification settings.",
     trayIcon: "Tray icon",
     trayIconInfo:
       "The desktop app keeps an icon in the system tray — the Windows notification area, the macOS menu bar, the Linux tray — for as long as it runs: click it to come back to the window, right-click it to start a session or quit. On by default; turning it off removes the icon at once, no restart, and closing the window then no longer hides it, so the app stays in the Dock on macOS and quits on Windows and Linux.",
-    currencyFollowLanguage: "Follow language",
-    currencyFollowLanguageShort: "Auto",
     currencyInfo:
       "Follow language shows USD in English and CNY in Chinese. Amounts are stored in USD.",
+    currencyFollowLanguageShort: "Auto",
+    currencyFollowLanguage: "Follow language",
     sendShortcut: "Send with",
     sendShortcutInfo: (modified: string) =>
       `With ${modified} selected, Enter starts a new line. Shift+Enter always does.`,
@@ -1037,7 +1096,7 @@ export const en: Strings = {
     companyModeOffBody:
       "Turn off company mode? The organization scheduler stops for the whole server, nobody can open organization pages, and triggers missed meanwhile are not run when it comes back on. Organizations on disk are untouched.",
     companyModeServerInfo:
-      "The server-wide master switch, off until an admin turns it on here. Off stops the organization scheduler and every organization route and hides the mode switch for everyone. Organizations on disk are untouched, and turning it back on backfills no missed trigger. Beta: it may be unstable; please report what you hit.",
+      "Off stops every organization’s scheduler and hides company mode for everyone. Organizations on disk are kept; missed triggers are not replayed.",
     accentNames: {
       neutral: "Theme's own",
       forest: "Forest",
@@ -1867,7 +1926,6 @@ export const en: Strings = {
     claimFailedServer:
       "The first-login link stops working once the server has a password, and a restart replaces it with a new one. Sign in with your username and password below, or ask your administrator for a new sign-in link.",
   },
-
   /**
    * The Profile page of Settings, and the avatar/nickname it writes. Visible in every
    * session, the desktop shell's own window included: a profile needs no password to change.
@@ -1903,7 +1961,6 @@ export const en: Strings = {
     displayNameInfo: "1–32 characters; leave blank to clear",
     displayNamePlaceholder: "Blank shows the username",
   },
-
   account: {
     changePassword: "Change password",
     oldPassword: "Current password",
@@ -7284,6 +7341,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       machine_answered: "The machine's answer could not be used; try again.",
       trace_changed: "The conversation's Trace kept changing while it was read; try again.",
       internal: "The server hit an internal error. Please try again shortly.",
+      disk_full:
+        "The disk is full on the computer PenguinHarness runs on. Free some space and try again.",
       agent_not_found: "This agent no longer exists.",
       invalid_agent_config:
         "This agent's configuration (agent_state/system_config.yaml) is invalid or corrupted. Repair that file and try again.",

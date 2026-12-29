@@ -1,14 +1,15 @@
 /**
  * The rows of the settings pages: `SettingsCard`, a heading over one card, and the rows in it
- * (`SettingsRow` with any control, and the ready one with a switch). A row has
+ * (`SettingsRow` with any control, and the ready ones with a switch, a select or a link). A row has
  * an icon in a soft tile, its name with what it means under it, and its control at the end. A row
  * or a card named by `anchor` is where a search result or a link lands
  * (`/settings/<category>#<anchor>`, settings-anchor.ts).
  *
  * A control that applies on the spot draws no Save; a typed form has one (`SettingsFormFooter`).
  */
-import { useId, useState, type ComponentProps, type ReactNode } from "react";
-import { ControlIcon } from "@prismshadow/penguin-web/internal";
+import { useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { Link } from "react-router";
+import { ControlIcon, S } from "@prismshadow/penguin-web/internal";
 import {
   Button,
   FieldError,
@@ -26,22 +27,27 @@ import {
   ItemContent,
   ItemDescription,
   ItemMedia,
+  ItemNext,
   ItemTitle,
   ConfirmDialog as KitConfirmDialog,
+  type KindColor,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Skeleton,
   Spinner,
   Switch,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  buttonVariants,
   cn,
 } from "@prismshadow/penguin-kit";
 import type { KubaiIconComponent } from "kubai-icons-react";
 
+export * from "./page-icons";
 export * from "./paged-dialog";
 
 /**
@@ -205,13 +211,43 @@ export function SettingsCard({
 /** A Kubai line drawing (`kubai-icons-react/line`). */
 export type RowIcon = KubaiIconComponent;
 
+/**
+ * The row's mark: its line icon in a soft tile, or the caller's own (a plugin's icon, an avatar),
+ * which has its own shape and stands on the card itself.
+ */
+export function RowMedia({
+  icon,
+  color,
+  tile,
+  media,
+}: {
+  icon?: RowIcon | undefined;
+  color?: KindColor | undefined;
+  /** What stands in the soft tile where it is no line icon: the dot of a state. */
+  tile?: ReactNode;
+  media?: ReactNode;
+}) {
+  if (shown(media))
+    return (
+      <ItemMedia variant="icon" className="bg-transparent">
+        {media}
+      </ItemMedia>
+    );
+  if (icon === undefined && !shown(tile)) return null;
+  return (
+    <ItemMedia variant="icon" color={color}>
+      {icon ? <ControlIcon icon={icon} /> : tile}
+    </ItemMedia>
+  );
+}
+
 /** The ids of a row's description, status and error, which its control is described by. */
 function rowLineIds(base: string) {
   return { description: `${base}-description`, status: `${base}-status`, error: `${base}-error` };
 }
 
 /** `aria-describedby` for a row's control: whichever of its lines are on screen, in order. */
-function rowDescribedBy(
+export function rowDescribedBy(
   base: string,
   lines: { description?: ReactNode; status?: ReactNode; error?: ReactNode },
 ): string | undefined {
@@ -237,9 +273,11 @@ const UNDER_TEXT =
   "@max-lg:has-[>[data-field]]:ms-[calc(var(--spacing)*11)] @max-lg:has-[>[data-field]]:max-w-[calc(100%-var(--spacing)*11)]";
 
 export function SettingsRow({
+  rowId: givenRowId,
   icon,
   label,
   labelFor,
+  labelId,
   info,
   subject,
   description,
@@ -247,11 +285,23 @@ export function SettingsRow({
   error,
   anchor,
   disabled,
+  tile,
+  media,
+  beside,
+  className,
+  descriptionClassName,
+  actionsClassName,
   children,
 }: {
+  /**
+   * The base of the ids of the row's lines (`<rowId>-description`, `-status`, `-error`), for a
+   * control the caller draws itself; generated when omitted.
+   */
+  rowId?: string;
   icon?: RowIcon;
   label: ReactNode;
   labelFor?: string;
+  labelId?: string;
   /** What is too long to stand under the name: behind a "?" after it. */
   info?: ReactNode;
   /** What `info` explains, for the "?"'s accessible name, where `label` is no plain text. */
@@ -263,10 +313,21 @@ export function SettingsRow({
   error?: ReactNode;
   anchor?: string;
   disabled?: boolean | undefined;
+  /** What stands in the icon's tile where it is no line icon: the dot of a state. */
+  tile?: ReactNode;
+  /** A mark of the row's own in place of the line icon (an avatar, a plugin's icon). */
+  media?: ReactNode;
+  /** Its control is one short button: it stays at the row's end in a narrow card too. */
+  beside?: boolean;
+  className?: string;
+  descriptionClassName?: string;
+  /** Where the control stands, in place of the usual room beside the text. */
+  actionsClassName?: string;
   /** The control; a function receives the `aria-describedby` that names the row's lines. */
   children?: ReactNode | ((describedBy: string | undefined) => ReactNode);
 }) {
-  const rowId = useId();
+  const fallbackRowId = useId();
+  const rowId = givenRowId ?? fallbackRowId;
   const ids = rowLineIds(rowId);
   const control =
     typeof children === "function"
@@ -278,20 +339,18 @@ export function SettingsRow({
         {label}
       </label>
     ) : (
-      <span className="min-w-0 text-pretty">{label}</span>
+      <span {...(labelId !== undefined ? { id: labelId } : {})} className="min-w-0 text-pretty">
+        {label}
+      </span>
     );
   return (
     <Item
       size="sm"
       data-settings-anchor={anchor}
       data-disabled={disabled || undefined}
-      className="scroll-mt-6"
+      className={cn("scroll-mt-6", className)}
     >
-      {icon !== undefined && (
-        <ItemMedia variant="icon">
-          <ControlIcon icon={icon} />
-        </ItemMedia>
-      )}
+      <RowMedia icon={icon} tile={tile} media={media} />
       <ItemContent>
         <ItemTitle className="gap-1 font-normal">
           {name}
@@ -300,7 +359,9 @@ export function SettingsRow({
           )}
         </ItemTitle>
         {shown(description) && (
-          <ItemDescription id={ids.description}>{description}</ItemDescription>
+          <ItemDescription id={ids.description} className={descriptionClassName}>
+            {description}
+          </ItemDescription>
         )}
         {shown(status) && <ItemDescription id={ids.status}>{status}</ItemDescription>}
         <FieldError id={ids.error} className="scroll-my-6 text-xs text-balance break-keep">
@@ -308,10 +369,30 @@ export function SettingsRow({
         </FieldError>
       </ItemContent>
       {control !== undefined && control !== null && (
-        <ItemActions className={cn(BESIDE_TEXT, icon !== undefined && UNDER_TEXT)}>
+        <ItemActions
+          beside={beside}
+          className={cn(
+            actionsClassName ?? [BESIDE_TEXT, (icon ?? media) !== undefined && UNDER_TEXT],
+          )}
+        >
           {control}
         </ItemActions>
       )}
+    </Item>
+  );
+}
+
+/** A row that is on its way, as tall as the row will be. */
+export function SettingsRowSkeleton() {
+  return (
+    <Item aria-hidden size="sm">
+      <ItemMedia>
+        <Skeleton className="size-8 rounded-lg" />
+      </ItemMedia>
+      <ItemContent className="gap-1.5">
+        <Skeleton className="h-4 w-40 max-w-full" />
+        <Skeleton className="h-3 w-56 max-w-full" />
+      </ItemContent>
     </Item>
   );
 }
@@ -348,6 +429,101 @@ export function SettingsSwitchRow({
         />
       )}
     </SettingsRow>
+  );
+}
+
+/** A choice among labelled options, which commits on choice. */
+export function SettingsSelectRow<T extends string>({
+  id,
+  value,
+  options,
+  onChange,
+  ...row
+}: OwnRowProps & {
+  value: T;
+  options: ReadonlyArray<{ value: T; label: string }>;
+  onChange: (next: T) => void;
+}) {
+  const fallbackId = useId();
+  const selectId = id ?? fallbackId;
+  return (
+    <SettingsRow {...row} labelFor={selectId}>
+      {(describedBy) => (
+        <ChoiceSelect
+          id={selectId}
+          variant="plain"
+          aria-label={row.label}
+          aria-describedby={describedBy}
+          value={value}
+          options={options}
+          onChange={onChange}
+          disabled={row.disabled}
+          // Choices still on their way: the row keeps the room, and the picker is drawn with its value.
+          className={options.length === 0 ? "invisible" : undefined}
+        />
+      )}
+    </SettingsRow>
+  );
+}
+
+/**
+ * A row that opens a sub-page or another screen. The whole row is the link; at its end a value, then
+ * "Configure" (`action` names another verb) in a button's shape, or with `chevron` an arrow, for a
+ * page of many such rows.
+ */
+export function SettingsLinkRow({
+  icon,
+  color,
+  label,
+  to,
+  value,
+  action,
+  chevron = false,
+  media,
+  description,
+  anchor,
+  ariaLabel,
+}: {
+  icon?: RowIcon;
+  /** The kind of thing it leads to, where the rows of a page are of several. */
+  color?: KindColor;
+  label: ReactNode;
+  to: string;
+  value?: ReactNode;
+  /** The button's word; "Configure" when omitted. */
+  action?: string;
+  /** An arrow in place of the button. */
+  chevron?: boolean;
+  media?: ReactNode;
+  description?: ReactNode;
+  anchor?: string;
+  ariaLabel?: string;
+}) {
+  return (
+    <Item
+      size="sm"
+      render={<Link to={to} aria-label={ariaLabel} />}
+      data-settings-anchor={anchor}
+      className="group/link scroll-mt-6 text-start"
+    >
+      <RowMedia icon={icon} color={color} media={media} />
+      <ItemContent>
+        <ItemTitle className="font-normal">
+          <span className="min-w-0 text-pretty">{label}</span>
+        </ItemTitle>
+        {shown(description) && <ItemDescription>{description}</ItemDescription>}
+      </ItemContent>
+      {chevron ? (
+        <ItemNext>{value}</ItemNext>
+      ) : (
+        <ItemActions>
+          {shown(value) && <span className="text-sm text-muted-foreground">{value}</span>}
+          <span aria-hidden className={buttonVariants({ variant: "secondary", size: "sm" })}>
+            {action ?? S.settingsPage.configure}
+          </span>
+        </ItemActions>
+      )}
+    </Item>
   );
 }
 
@@ -402,4 +578,15 @@ export function SettingsFormFooter({
       </Button>
     </InsetGroupFooter>
   );
+}
+
+/** Sentences joined into one paragraph: a space after a Latin one, none after a full-width one. */
+export function sentences(...parts: ReadonlyArray<string | undefined | false>): string {
+  return parts
+    .filter((p): p is string => typeof p === "string" && p !== "")
+    .reduce(
+      (text, part) =>
+        text === "" ? part : /[　-〿＀-￯]$/.test(text) ? text + part : `${text} ${part}`,
+      "",
+    );
 }

@@ -4,5 +4,5 @@
  * `useFormDraft` gives every form a scope of its own unless it is handed one.
  */
 
-/** Every page of the Settings dialog: its rail switch and its close ask about these forms. */
+/** Every page of Settings: going to another one, and leaving, asks about these forms. */
 export const SETTINGS_SCOPE = "settings";

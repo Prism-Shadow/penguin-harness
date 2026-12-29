@@ -75,7 +75,7 @@ afterEach(async () => {
 
 async function open() {
   const { container } = await mount(
-    h(LocaleProvider, null, h(BackupSection, { openPage: () => undefined })),
+    h(LocaleProvider, null, h(BackupSection, { openPage: () => undefined, openSubPage: () => undefined, kept: new Map(), foot: () => null })),
   );
   return container;
 }

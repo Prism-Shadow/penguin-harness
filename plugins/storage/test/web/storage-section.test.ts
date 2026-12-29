@@ -89,7 +89,7 @@ async function open(usage: StorageUsage, sessionVia = "password") {
   });
   const handed: string[] = [];
   const { container } = await mount(
-    h(LocaleProvider, null, h(StorageSection, { openPage: (key: string) => handed.push(key) })),
+    h(LocaleProvider, null, h(StorageSection, { openPage: (key: string) => handed.push(key), openSubPage: () => undefined, kept: new Map(), foot: () => null })),
   );
   await waitFor(() => container.querySelector("h3") !== null);
   return { container, handed };
@@ -107,7 +107,7 @@ describe("the Storage page", () => {
     const initial = Promise.withResolvers<StorageUsage>();
     fetch = stubFetch(async () => json(await initial.promise));
     const { container } = await mount(
-      h(LocaleProvider, null, h(StorageSection, { openPage: () => undefined })),
+      h(LocaleProvider, null, h(StorageSection, { openPage: () => undefined, openSubPage: () => undefined, kept: new Map(), foot: () => null })),
     );
     const status = () => container.querySelector('[role="status"]')?.getAttribute("aria-label");
     expect(status()).toBe(S.storage.firstMeasurement);
@@ -131,7 +131,7 @@ describe("the Storage page", () => {
       return ++calls === 1 ? apiError(500, "first_read_failed") : retry.promise;
     });
     const { container } = await mount(
-      h(LocaleProvider, null, h(StorageSection, { openPage: () => undefined })),
+      h(LocaleProvider, null, h(StorageSection, { openPage: () => undefined, openSubPage: () => undefined, kept: new Map(), foot: () => null })),
     );
     await waitFor(() => container.querySelector('[role="alert"]') !== null);
     await click(button(S.storage.refresh));

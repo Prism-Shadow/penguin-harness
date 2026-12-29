@@ -16,6 +16,7 @@ import { storageSettingsPage } from "./settings-page";
       {
         id: "storage.settings",
         key: "storage",
+        category: "storage",
         group: "personal",
         visibility: "everyone",
         icon: "hardDrive",
