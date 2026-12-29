@@ -93,7 +93,7 @@ interface KeyRuleScope {
  * fails on any this table does not cover.
  *
  * These `penguin.*` strings in the source are NOT here on purpose:
- *   - `penguin.chatRouteApplied.<field>` (features/chat/body/draft-view.tsx) is `sessionStorage`,
+ *   - `penguin.chatRouteApplied.<field>` (library/session use-draft-place.ts) is `sessionStorage`,
  *     not `localStorage`: it is scoped to one tab's history and dies with the tab, so it
  *     cannot outlive a data root.
  *   - `penguin.settingsVisit` (library/setting/src/web/settings-visit.ts) is `sessionStorage` too:

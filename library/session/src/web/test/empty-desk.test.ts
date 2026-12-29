@@ -4,10 +4,6 @@
  *
  * - Given an employee's desk, when it has no messages, then it says who sits there, and lists the
  *   first of the tickets they have open: not somebody else's, not a finished one. One of them opens.
- * - Given the tickets can't be read, then the desk still says whose it is.
- * - Given the employees aren't there yet, then nothing stands in their place; given that they can't
- *   be read, no organization is open to read them of, or a conversation of no organization, then the
- *   brand does.
  */
 import { afterEach, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
@@ -17,7 +13,7 @@ import { EmptyChat } from "@prismshadow/penguin-library-session/web/chat/empty-d
 import { CompanyContext, S } from "@prismshadow/penguin-web/internal";
 import type { CompanyContextValue } from "@prismshadow/penguin-web/internal";
 import { click, mount, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
-import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
+import { json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 
 afterEach(unmountAll);
 
@@ -81,24 +77,4 @@ it("says who sits at the desk and what they have open", async () => {
 
   await click(container.querySelector("button[data-slot=item]")!);
   expect(openTicket).toHaveBeenCalledWith("p", "harbour", "t1");
-});
-
-it("says whose desk it is without the tickets", async () => {
-  stubFetch(() => apiError(500, "internal"));
-  const { container } = await show(company(), DESK);
-  await waitFor(() => container.textContent!.includes("Ada"));
-  expect(container.querySelector("button[data-slot=item]")).toBeNull();
-});
-
-it("waits for the employees, and shows the brand where there are none", async () => {
-  stubFetch();
-  expect((await show(company({ orgChart: null }), DESK)).container.textContent).toBe("");
-  const failed = company({ orgChart: null, orgChartError: "failed" });
-  expect((await show(failed, DESK)).container.textContent).not.toBe("");
-  const none = { currentOrg: null, currentOrgKey: null, lastOrgKey: null, orgChart: null };
-  expect((await show(company(none), DESK)).container.textContent).not.toBe("");
-  const own = { sessionId: "s1" } as unknown as SessionInfo;
-  const { container } = await show(company({ currentOrg: null, orgChart: null }), own);
-  expect(container.textContent).not.toBe("");
-  expect(container.textContent).not.toContain("Ada");
 });

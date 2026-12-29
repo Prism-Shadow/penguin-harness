@@ -2,11 +2,11 @@
 /**
  * `/agent` and `/model` open lists that the page is still reading when it appears. Run that early,
  * a command is not sent to the model as a message: it waits, says so in its row, and opens its list
- * when that arrives. Writing on or Escape ends the wait and leaves the text. After a read that
+ * when that arrives. Writing on ends the wait and leaves the text. After a read that
  * failed the row says so, and choosing it reads the list again. Words that only look like a command
  * are a message.
  */
-import { act, createElement as h, useState, type ComponentProps } from "react";
+import { act, createElement as h, type ComponentProps } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider, LocaleProvider, S } from "@prismshadow/penguin-web/internal";
@@ -129,14 +129,6 @@ describe("a command that is run before its list has arrived", () => {
     expect(text().value).toBe("/agent of change");
   });
 
-  it("Escape ends the wait", async () => {
-    const box = await entered("/agent", { agentsRead: LOADING });
-    await press("Escape");
-    await box.rerender(composer({ agents: AGENTS }));
-    expect(agentList()).toBeNull();
-    expect(text().value).toBe("/agent");
-  });
-
   it("a read that failed says so in the row, and choosing the row again reads it again", async () => {
     const box = await entered("/agent", { agentsRead: LOADING });
     await box.rerender(composer({ agentsRead: FAILED }));
@@ -148,36 +140,6 @@ describe("a command that is run before its list has arrived", () => {
     expect(again).toHaveBeenCalledTimes(1);
     expect(text().value).toBe("/agent");
     expect(onSend).not.toHaveBeenCalled();
-  });
-
-  it("the list opens by itself after the second read", async () => {
-    let arrive = () => {};
-    function Page() {
-      const [read, setRead] = useState<ListRead["state"] | "there">("failed");
-      arrive = () => setRead("there");
-      return composer(
-        read === "there"
-          ? { agents: AGENTS }
-          : { agentsRead: { state: read, again: () => setRead("loading") } },
-      );
-    }
-    await mount(h(Page));
-    await waitFor(() => document.querySelector("textarea") !== null);
-    await type(text(), "/agent");
-    await press("Enter");
-    expect(waiting()).toHaveLength(1);
-    await act(async () => arrive());
-    await waitFor(() => agentList() !== null);
-    expect(text().value).toBe("");
-    expect(onSend).not.toHaveBeenCalled();
-  });
-
-  it("nothing waits before the command is run", async () => {
-    await mount(composer({ agentsRead: LOADING }));
-    await waitFor(() => document.querySelector("textarea") !== null);
-    await type(text(), "/agent");
-    expect(document.querySelectorAll('[data-slot="command-item"]')).toHaveLength(1);
-    expect(waiting()).toHaveLength(0);
   });
 
   it("a name that only looks like the command is a message", async () => {

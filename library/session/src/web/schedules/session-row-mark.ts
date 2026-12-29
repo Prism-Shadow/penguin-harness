@@ -1,7 +1,4 @@
-/**
- * The alarm clock on the session list's rows (`SessionListModule.rowActions`): a conversation a
- * scheduled task will still run wears it.
- */
+/** The alarm clock on the row of a conversation that a scheduled task will still run in. */
 import { useEffect, useMemo, useRef } from "react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import {
@@ -19,42 +16,24 @@ function useScheduledLabel(): (s: SessionInfo) => string | null {
   const { currentProject } = useProject();
   const { machineIds } = useSessionsBase();
   const localShown = useLocalShown();
-  const activeSessionId = useConversationId();
-  // The Project's scheduled tasks, shared with the dock's schedules panel through one store, so
-  // that neither surface can take the other's answer away. The scope is the Project, not the
-  // current Agent: the list draws every Agent's Sessions in every grouping mode, so whether a
-  // row wears the mark must not depend on which Agent is current — the chat page moves that to
-  // whatever conversation is open, and with a per-Agent list every other Agent's rows lost their
-  // marks until the user came back to them. Re-read on every navigation: opening a conversation
-  // is the moment a task may just have been created or switched off. Read on every server whose
-  // Sessions this list draws: a task bound to a conversation on a machine is that machine's
-  // file, and only that machine lists it — once this window's own content is on screen.
-  const projectSchedules = useSchedulesAcross(
+  // The list shows every Agent's conversations, on every machine: once this window's own are on
+  // screen, the machines are asked too. Opening a conversation reads them again.
+  const items = useSchedulesAcross(
     currentProject?.projectId ?? null,
     localShown ? machineIds : [],
-    activeSessionId ?? "",
+    useConversationId() ?? "",
   );
-  // The Sessions wearing the alarm clock: one bound task with a next fire time is enough. The
-  // store re-renders these rows on every refresh (a navigation, a schedule event, a turn ending,
-  // the panel's poll), and the server recomputes `nextFireAt` on each listing, so a task that
-  // fired for the last time loses its mark at the next refresh.
   const pending = useMemo(
-    () =>
-      projectSchedules === null
-        ? null
-        : [...pendingScheduleSessions(projectSchedules)].sort().join("\n"),
-    [projectSchedules],
+    () => items && [...pendingScheduleSessions(items)].sort().join("\n"),
+    [items],
   );
-  // A null list means "this Project has not been read yet", never "this Project has no tasks":
-  // reading it as the second blanks every alarm in the list for as long as a request takes. The
-  // marks on screen stand until a real answer replaces them, which is the standing the pin and
-  // the relay glyph get for free by being fields of the row itself.
-  const lastRef = useRef("");
+  // Until another Project has answered, the marks on screen stand.
+  const last = useRef("");
   useEffect(() => {
-    if (pending !== null) lastRef.current = pending;
+    if (pending !== null) last.current = pending;
   }, [pending]);
-  const scheduled = pending ?? lastRef.current;
-  // A refresh that finds the same Sessions says so with the same function: no row is drawn again.
+  const scheduled = pending ?? last.current;
+  // The same conversations give the same function: no row is drawn again.
   return useMemo(() => {
     const ids = new Set(scheduled.split("\n"));
     return (s) => (ids.has(s.sessionId) ? S.chat.sessionScheduled : null);

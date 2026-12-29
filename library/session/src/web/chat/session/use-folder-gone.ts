@@ -1,15 +1,11 @@
 /**
- * Whether the folder a conversation works in can still be used. A Session keeps its folder for
- * good, so a conversation whose folder was deleted, may not be read or is on a drive that isn't
- * connected cannot go on: the line over its message box says which (body/folder-gone-line.tsx)
- * before anything is sent, and for as long as it is true.
+ * Whether the folder a conversation works in can still be used. A Session keeps its folder for good,
+ * so one whose folder is gone can't go on, and the line over the message box says so before
+ * anything is sent (body/folder-gone-line.tsx).
  *
- * It is asked for when the conversation opens, when a run starts or ends (a run may be what
- * deleted it), when the window comes back to the front, which is where somebody who moved the
- * folder or put it back comes from, and when the server is back; and every few seconds while it is
- * gone.
- * One look at a time: a drive that doesn't answer may take minutes to say so.
- * An answer that never came (the server or its machine out of reach) says nothing about the folder.
+ * It is looked for when the conversation opens, when a run starts or ends, when the window comes
+ * back to the front or the server is back, and every few seconds while it is gone. One look at a time:
+ * a drive can take minutes to answer. No answer says nothing about the folder.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceTrouble } from "@prismshadow/penguin-server/api";

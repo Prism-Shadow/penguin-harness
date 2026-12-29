@@ -1,18 +1,11 @@
 /**
- * A draft's new-chat defaults, and the permission it takes from them: what the server that will
- * run its Session says a new Session starts with. Each server keeps its own Sandbox switch,
- * presets and default preset, so a draft on a machine reads them from that machine's new-chat
- * defaults, never from this server's; the Project's own approval mode rides the same block, which
- * every machine holds a copy of.
+ * A draft's new-chat defaults, and the permission it takes from them. Each server keeps its own
+ * Sandbox switch and presets, so a draft on a machine reads that machine's, never this server's.
  *
- * A create request names what the person picked and leaves the rest to the server, which applies the
- * Project's mode and its own default preset as they are by then. Sending the defaults back would
- * pin whatever this page last read over a stricter setting made since. A looser one made since is
- * the other way round: nobody at this page has seen it, so the request also says what the button
- * showed, and the server starts the Session no looser than that (requestedPermission).
- *
- * A block that is late or could not be read is not known, which is never the same as a block with
- * nothing in it: nobody can say then that the Project has no approval mode of its own.
+ * A create names what the person picked and leaves the rest to the server, whose settings may be
+ * stricter by now. It also says what the button showed, and the server starts the Session no looser
+ * than that (requestedPermission). A block that could not be read is not known, which is never the
+ * same as one with nothing in it.
  */
 import { useCallback, useEffect, useState } from "react";
 import type {
@@ -55,12 +48,10 @@ const unanswered = (machine: string | null): TargetDefaults => ({
 });
 
 /**
- * The new-chat defaults of `machine`, asked while `reachable`, again after a failed try, and again
- * on `reload` (after a save changed them, or when someone wants them tried once more). Only the
- * answer for the machine asked for now is ever returned: one that lands after the draft moved to
- * another machine is dropped. When the person comes back to the page it is asked again too, the
- * old answer standing until then. `adopt` takes a block a save just answered with, which is fresher than
- * any read started before it, and asks again for what a save does not say (the sandbox view).
+ * The new-chat defaults of `machine`, asked while `reachable`, after a failed try, on `reload` and
+ * when the person comes back to the page. An answer for another machine than the draft's by now is
+ * dropped. `adopt` takes the block a save answered with, fresher than any read started before it,
+ * and asks again for what a save doesn't say (the sandbox view).
  */
 export function useTargetDefaults(
   projectId: string,

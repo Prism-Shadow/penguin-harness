@@ -100,7 +100,7 @@ const SAVED_AT_ONCE: ReadonlyArray<readonly [string, string]> = [
 /** Modules outside the model, each with the reason. */
 const EXCUSED_FILES: ReadonlyArray<readonly [string, string]> = [
   [
-    "library/session/src/web/chat/context-gauge.tsx",
+    "library/session/src/web/chat/context-threshold.tsx",
     "the compaction threshold is a confirmation whose confirm is the Save; nothing is left behind",
   ],
   [
