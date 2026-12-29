@@ -22,6 +22,7 @@ import { AppShell, Drawer, MobileTopBar, Notice, UpdateDot } from "@prismshadow/
 import * as api from "../api/endpoints";
 import { nagsAboutInitialPassword } from "../lib/account-menu";
 import { useSidebarWidth } from "../lib/sidebar-width";
+import { useCodeFontEarly } from "../lib/code-font";
 import { S } from "../lib/strings";
 import { UpdateFlowOwner } from "../lib/use-update-flow";
 import { onCommand } from "../lib/shortcuts/dispatcher";
@@ -67,6 +68,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   const fullScreen = !!usePageWorkspace()?.exitFullScreen;
   const { openAiChat } = useAiBridge();
   useEffect(() => onAiChatRequested(openAiChat), [openAiChat]);
+  useCodeFontEarly();
   const background = useBackground();
   const { user, sessionVia } = useAuth();
   const { sidebar, drafts } = webAppDeps.useDeps();
