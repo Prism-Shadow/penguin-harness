@@ -97,7 +97,7 @@ test("the workflow asks before every job, and the first one checks the rules whe
     .split(/^jobs:\n/m)[1]
     .split(/^(?= {2}[\w-]+:\n)/m)
     .filter((part) => /^ {2}[\w-]+:\n/.test(part));
-  assert.equal(others.length, 3);
+  assert.equal(others.length, 2);
   assert.match(first, /run: node scripts\/ci-how-much\.mjs\n/);
   assert.match(
     first,

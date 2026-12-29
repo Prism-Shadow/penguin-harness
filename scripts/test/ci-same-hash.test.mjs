@@ -9,14 +9,13 @@
  * - Given an earlier unfinished one, then its result is waited for: green leaves the checks out,
  *   red or cancelled runs them. A later one is never waited for, nor one that will leave something
  *   out.
- * - Given the workflow, then its jobs and the steps that say what is left out have the names that
- *   are asked for.
+ * - Given the workflow, then its jobs have the names that are asked for.
  * - Given no answer, a list without this run, or a run that never ends, then everything runs.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { JOBS, LEFT_OUT, sameHash } from "../ci-same-hash.mjs";
+import { JOBS, sameHash } from "../ci-same-hash.mjs";
 
 const ME = 20;
 const run = (id, status, conclusion = null, { branch = "kit/next", message = "", jobs } = {}) => ({
@@ -29,7 +28,7 @@ const run = (id, status, conclusion = null, { branch = "kit/next", message = "",
   jobs: jobs ?? JOBS.map((name) => job(name)),
   html_url: `https://example.test/${id}`,
 });
-const job = (name, conclusion = "success", steps = []) => ({ name, conclusion, steps });
+const job = (name, conclusion = "success") => ({ name, conclusion });
 const without = (...names) => JOBS.filter((name) => !names.includes(name)).map((name) => job(name));
 const mine = run(ME, "in_progress");
 const done = (id, conclusion, more) => run(id, "completed", conclusion, more);
@@ -118,52 +117,20 @@ test("without a clear answer everything runs", async () => {
   assert.deepEqual(once, { green: true, pictures: false, waits: 1 });
 });
 
-const SEES = [1, 2, 3].map((machine) => `What the owner sees ${machine}`);
-const said = (what) => [{ name: `${LEFT_OUT} ${what}`, conclusion: "success" }];
-
-test("a green run that left out What the owner sees does not leave it out on the line", async () => {
-  // As GitHub shows a job that was skipped as a whole, and as a run that lacks it.
-  const skipped = [
-    ...without(...SEES),
-    job("What the owner sees ${{ matrix.machine }}", "skipped"),
+test("a run that left a job out, or was itself left out, counts for nothing", async () => {
+  const few = [
+    without("Gallery and pictures"),
+    [...without("Web 1"), job("Web 1", "skipped")],
+    [job("What to check"), job("Gallery and pictures")],
   ];
-  const one = [...without(SEES[1])];
-  const marked = JOBS.map((name) =>
-    job(name, "success", name === "Types and app" ? said(SEES[0]) : []),
-  );
-  for (const jobs of [skipped, without(...SEES), one, without("Gallery and pictures"), marked])
+  for (const jobs of few)
     assert.deepEqual(await asked([[mine, done(10, "success", { branch: "kit/topic", jobs })]]), {
       ...ALL_RUNS,
       waits: 0,
     });
-});
-
-test("a job that ran nothing, or a run that was itself left out, counts for nothing", async () => {
-  const emptied = JOBS.map((name) =>
-    job(name, "success", name === "Web 1" ? said("this suite") : []),
-  );
-  assert.deepEqual(await asked([[mine, done(10, "success", { jobs: emptied })]]), {
-    ...ALL_RUNS,
-    waits: 0,
-  });
-  // The specs of one branch in the place of all, though every other job ran in full.
-  const few = JOBS.map((name) =>
-    job(name, "success", SEES.includes(name) ? said("the other specs") : []),
-  );
-  assert.deepEqual(await asked([[mine, done(10, "success", { jobs: few })]]), {
-    ...ALL_RUNS,
-    waits: 0,
-  });
-  const second = done(11, "success", {
-    jobs: [job("What to check"), job("Gallery and pictures")],
-  });
-  assert.deepEqual(await asked([[mine, second]]), { ...ALL_RUNS, waits: 0 });
   // The one that did the work is behind it.
+  const second = done(11, "success", { jobs: few[2] });
   assert.equal((await asked([[mine, second, done(10, "success")]])).green, true);
-  // A step that says what would be left out, but did not have to.
-  const not = [{ name: `${LEFT_OUT} this suite`, conclusion: "skipped" }];
-  const all = JOBS.map((name) => job(name, "success", not));
-  assert.equal((await asked([[mine, done(10, "success", { jobs: all })]])).green, true);
 });
 
 test("a topic's run is waited for only when its commit asks for everything", async () => {
@@ -186,12 +153,8 @@ test("the workflow has the jobs and the steps that are asked for", () => {
   const file = new URL("../../.github/workflows/kit-checks.yml", import.meta.url);
   const text = readFileSync(file, "utf8");
   const suites = [...text.matchAll(/^ +- suite: (.+)$/gm)].map(([, name]) => name);
-  assert.match(text, /name: What the owner sees \$\{\{ matrix\.machine \}\}\n/);
-  assert.match(text, /\n {8}machine: \[1, 2, 3\]\n/);
-  assert.ok(text.includes("owner-sees.mjs ${{ matrix.machine }}/3 "));
   assert.match(text, /\n {4}name: Gallery and pictures\n/);
-  assert.deepEqual([...suites, ...SEES, "Gallery and pictures"].sort(), [...JOBS].sort());
-  assert.equal(text.split(`name: "${LEFT_OUT} `).length - 1, 3);
+  assert.deepEqual([...suites, "Gallery and pictures"].sort(), [...JOBS].sort());
   // No other job but the first, which asks.
-  assert.equal(text.match(/^ {4}runs-on:/gm).length, 4);
+  assert.equal(text.match(/^ {4}runs-on:/gm).length, 3);
 });
