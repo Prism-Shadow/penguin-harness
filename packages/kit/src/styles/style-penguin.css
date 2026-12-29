@@ -23,7 +23,8 @@
      moves; lib/scroll.ts says how far, for a fade of 96px; the line takes it many times over, so
      it is whole at once. */
   .pk-dialog-body,
-  .pk-sheet-body {
+  .pk-sheet-body,
+  .pk-floating-panel-body {
     border-block: 1px solid transparent;
     border-top-color: color-mix(in oklab, var(--border) calc(min(1, var(--_sf-t, 0) * 50) * 100%), transparent);
     border-bottom-color: color-mix(in oklab, var(--border) calc(min(1, var(--_sf-b, 0) * 50) * 100%), transparent);
@@ -94,6 +95,7 @@
 
   .pk-tabs-trigger:focus-visible,
   .pk-segmented-item:focus-visible,
+  .pk-floating-panel-resize-grip:focus-visible,
   .pk-item:has(.pk-item-link):has(.pk-item-link:focus-visible),
   .pk-dock-tab:has([data-slot="dock-tab-trigger"]:focus-visible) {
     @apply ring-2 ring-ring ring-inset;
@@ -104,6 +106,7 @@
   .pk-sheet-body:focus-visible,
   .pk-table-container:focus-visible,
   .pk-code-block-content:focus-visible,
+  .pk-floating-panel-body:focus-visible,
   .pk-image-lightbox-img:focus-visible,
   .pk-math-formula-variant-block:focus-visible,
   .pk-mermaid-scroller:focus-visible {
@@ -120,7 +123,8 @@
   .pk-popover-content,
   .pk-info-popover-content,
   .pk-select-content,
-  .pk-tooltip-content {
+  .pk-tooltip-content,
+  .pk-floating-panel-content {
     @apply motion-popup;
   }
 
@@ -2569,7 +2573,8 @@
     transition-property: translate, filter;
   }
 
-  .pk-sheet-close {
+  .pk-sheet-close,
+  .pk-floating-panel-close {
     @apply absolute top-3 right-3;
   }
 
@@ -5550,6 +5555,39 @@
     flex-basis: 100%;
   }
 
+  /* MARK: FloatingPanel */
+  /* A floating surface, not a dialog: popover's radius step up (xl) with a panel's elevation
+     (Fluent: shadow-28, 64 in dark), the overlay ring, and it grows from the corner it is pinned to. */
+  .pk-floating-panel-content {
+    @apply bg-popover text-popover-foreground h-(--container-md) max-h-[calc(100dvh-(--spacing(8)))] min-h-48 w-96 max-w-[calc(100vw-(--spacing(8)))] min-w-72 overflow-hidden rounded-xl border border-transparent ring-1 ring-foreground/10 text-sm shadow-28 dark:shadow-64 data-[placement=bottom-left]:origin-bottom-left data-[placement=bottom-right]:origin-bottom-right data-[placement=top-left]:origin-top-left data-[placement=top-right]:origin-top-right data-resizing:select-none;
+  }
+
+  /* One surface, as a dialog: no rule under the header, no band or rule at the footer. */
+  .pk-floating-panel-header {
+    @apply gap-0.5 px-4 pt-4 in-[[data-slot=floating-panel-content][data-has-close]]:pr-11;
+  }
+
+  .pk-floating-panel-title {
+    @apply text-pretty wrap-break-word font-heading text-base leading-snug font-medium;
+  }
+
+  .pk-floating-panel-description {
+    @apply wrap-break-word text-muted-foreground text-sm;
+  }
+
+  /* A long body fades the edge it can scroll toward (32px), as DialogBody does. */
+  .pk-floating-panel-body {
+    @apply p-4 has-[+_.pk-floating-panel-footer]:pb-1 outline-none;
+  }
+
+  .pk-floating-panel-footer {
+    @apply gap-2 p-4 pt-3;
+  }
+
+  .pk-floating-panel-resize-grip {
+    @apply size-3 rounded-sm outline-none in-data-[placement=bottom-right]:cursor-nwse-resize in-data-[placement=top-left]:cursor-nwse-resize in-data-[placement=bottom-left]:cursor-nesw-resize in-data-[placement=top-right]:cursor-nesw-resize;
+  }
+
   /* MARK: FloatingBall */
   .pk-floating-ball {
     --floating-ball-size: --spacing(12);
@@ -7085,7 +7123,8 @@
   .pk-timeline-description,
   .pk-entity-card-description,
   .pk-stepper-description,
-  .pk-citation-description {
+  .pk-citation-description,
+  .pk-floating-panel-description {
     @apply text-pretty;
   }
 }

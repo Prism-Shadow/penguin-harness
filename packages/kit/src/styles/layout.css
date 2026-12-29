@@ -1,7 +1,9 @@
 /* The utilities the parts here use, taken from the full kit (README.md). */
 @source inline("-bottom-1");
+@source inline("-m-1.5");
 @source inline("-ms-2");
 @source inline("-mt-1");
+@source inline("-mt-2.75");
 @source inline("-mx-1");
 @source inline("-right-0.5");
 @source inline("-space-x-1.5");
@@ -99,7 +101,9 @@
 @source inline("[&>svg]:mx-auto");
 @source inline("[&>svg]:pointer-events-none");
 @source inline("[&>svg]:shrink-0");
+@source inline("[&>svg]:size-2.75");
 @source inline("[&>svg]:size-3.5");
+@source inline("[&>svg]:size-4");
 @source inline("[&>svg]:text-muted-foreground");
 @source inline("[&>svg]:text-warning-mark");
 @source inline("[&>svg]:w-2.5");
@@ -225,11 +229,14 @@
 @source inline("bg-blend-color");
 @source inline("bg-border");
 @source inline("bg-card");
+@source inline("bg-count");
+@source inline("bg-count-attention");
 @source inline("bg-current");
 @source inline("bg-destructive/10");
 @source inline("bg-foreground");
 @source inline("bg-foreground/10");
 @source inline("bg-foreground/6");
+@source inline("bg-info");
 @source inline("bg-muted");
 @source inline("bg-muted-foreground");
 @source inline("bg-muted/30");
@@ -242,6 +249,7 @@
 @source inline("bg-success");
 @source inline("bg-surface");
 @source inline("bg-transparent");
+@source inline("bg-warning");
 @source inline("bg-warning/12");
 @source inline("bg-white");
 @source inline("block");
@@ -261,6 +269,7 @@
 @source inline("border-x");
 @source inline("bottom-0");
 @source inline("bottom-3");
+@source inline("bottom-[calc(50%+var(--spacing)*0.875)]");
 @source inline("box-border");
 @source inline("col-span-full");
 @source inline("col-start-1");
@@ -295,6 +304,10 @@
 @source inline("data-[has-field]:w-full");
 @source inline("data-[has-inset]:bg-sidebar");
 @source inline("data-[has-textarea]:h-auto");
+@source inline("data-[placement$=left]:left-4");
+@source inline("data-[placement$=right]:right-4");
+@source inline("data-[placement^=bottom]:bottom-4");
+@source inline("data-[placement^=top]:top-4");
 @source inline("data-[position$=center]:sm:inset-x-0");
 @source inline("data-[position$=center]:sm:mx-auto");
 @source inline("data-[position$=left]:sm:left-4");
@@ -397,6 +410,7 @@
 @source inline("ease-(--ease-spring-spatial-default)");
 @source inline("empty:hidden");
 @source inline("end-0");
+@source inline("end-0.5");
 @source inline("end-3");
 @source inline("field-sizing-content");
 @source inline("file:bg-transparent");
@@ -550,6 +564,10 @@
 @source inline("hover:shadow-lift");
 @source inline("hover:text-foreground");
 @source inline("in-[a]:cursor-pointer");
+@source inline("in-data-[placement$=left]:right-0");
+@source inline("in-data-[placement$=right]:left-0");
+@source inline("in-data-[placement^=bottom]:top-0");
+@source inline("in-data-[placement^=top]:bottom-0");
 @source inline("in-data-[side=left]:cursor-w-resize");
 @source inline("in-data-[side=right]:cursor-e-resize");
 @source inline("in-data-[slot=card-content]:bg-transparent");
@@ -595,6 +613,7 @@
 @source inline("justify-end");
 @source inline("justify-start");
 @source inline("last:mt-0");
+@source inline("leading-4");
 @source inline("leading-none");
 @source inline("leading-normal");
 @source inline("leading-relaxed");
@@ -667,6 +686,7 @@
 @source inline("motion-reduce:inline");
 @source inline("motion-safe:animate-in");
 @source inline("motion-safe:fade-in-0");
+@source inline("ms-1");
 @source inline("ms-auto");
 @source inline("mt-1.5");
 @source inline("mt-2");
@@ -708,6 +728,7 @@
 @source inline("p-3");
 @source inline("p-4");
 @source inline("p-6");
+@source inline("p-px");
 @source inline("pb-1.5");
 @source inline("pb-3");
 @source inline("pe-1");
@@ -824,6 +845,7 @@
 @source inline("size-5");
 @source inline("size-6");
 @source inline("size-[1.15em]");
+@source inline("size-[round(calc(var(--spacing)*1.5),1px)]");
 @source inline("size-auto");
 @source inline("size-full");
 @source inline("sm:block");
@@ -843,6 +865,8 @@
 @source inline("snap-x");
 @source inline("sr-only");
 @source inline("start-0");
+@source inline("start-1/2");
+@source inline("start-[calc(50%+var(--spacing)*0.875)]");
 @source inline("sticky");
 @source inline("tabular-nums");
 @source inline("text-13");
