@@ -84,6 +84,7 @@ import {
 } from "@prismshadow/penguin-core";
 import type { AmspRecord, ApproveFn, PreToolUseFn } from "@prismshadow/penguin-core";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import { AgentStateStore } from "@prismshadow/penguin-library-session/runtime/agent-state";
 import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
@@ -259,7 +260,7 @@ describe("persistent goals in the session manager", () => {
     await installGoalPackage("2026.12.29.1");
     recordFile = path.join(sessionScratchpadDir(root, "p1", "a1", sessionId), "GOAL.record.json");
     await fs.mkdir(path.dirname(recordFile), { recursive: true });
-    db = openDatabase(":memory:");
+    db = openDatabase(":memory:", [SESSION_SCHEMA]);
     const sessions = wire(SessionsRepo, { db: db });
     sessions.insert(row);
     channels = new ChannelHub();

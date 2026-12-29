@@ -20,6 +20,7 @@ import {
   userText,
 } from "@prismshadow/penguin-core";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
 import type { GoalStateView } from "@prismshadow/penguin-library-session/contract";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
@@ -131,7 +132,7 @@ export class GoalSession {
       createdAt: now,
       lastActiveAt: now,
     };
-    const db = openDatabase(":memory:");
+    const db = openDatabase(":memory:", [SESSION_SCHEMA]);
     const sessions = wire(SessionsRepo, { db: db });
     sessions.insert(row);
     const channels = new ChannelHub();
