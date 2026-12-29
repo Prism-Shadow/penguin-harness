@@ -478,6 +478,14 @@ export default defineConfig({
     // MiSans comes in small slices, and a page loads the ones its text needs: inlined, all of them
     // would be in the style sheet.
     assetsInlineLimit: (file) => (file.endsWith(".woff2") ? false : undefined),
+    // The line icons are one file: as files of their own, a page asked for sixty of them.
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (/\/lucide-react\/dist\/esm\/(?:icons\/|createLucideIcon|Icon\.|shared)/.test(id)) return "icons";
+        },
+      },
+    },
   },
   // The kit's highlighting worker imports themes and grammars dynamically, so its bundle is
   // code-split, which Vite's default IIFE worker format cannot do.

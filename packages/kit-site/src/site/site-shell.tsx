@@ -41,6 +41,7 @@ import {
   SidebarRailOnly,
   SidebarSplitRow,
   SidebarTrigger,
+  Skeleton,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -398,7 +399,7 @@ function Page({ onSearch }: { onSearch: () => void }) {
         <main id={PAGE_ID} tabIndex={-1} data-pane-scroller className="kit-site-scroller min-h-0 flex-1 overflow-x-hidden overflow-y-auto outline-none">
           {/* The footer comes with the page: alone, it would stand at the top and be pushed down. */}
           <LoadBoundary>
-            <React.Suspense>
+            <React.Suspense fallback={<OnItsWay />}>
               <div className="flex min-h-full flex-col">
                 <Outlet />
                 <SiteFooter />
@@ -408,6 +409,17 @@ function Page({ onSearch }: { onSearch: () => void }) {
         </main>
       </BarContext.Provider>
     </>
+  )
+}
+
+/** What stands in a page's place on a slow line, once the site itself is there. */
+function OnItsWay() {
+  return (
+    <div aria-hidden className="mx-auto flex w-full max-w-[40rem] flex-col gap-4 px-(--site-page-px) pt-(--site-page-pt)">
+      <Skeleton className="h-9 w-2/5" />
+      <Skeleton className="h-5 w-4/5" />
+      <Skeleton className="mt-4 h-72" />
+    </div>
   )
 }
 
