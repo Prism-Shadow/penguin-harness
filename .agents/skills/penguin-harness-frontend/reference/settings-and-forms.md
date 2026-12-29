@@ -1,7 +1,7 @@
 # Settings and forms: a switch commits, a form saves, leaving asks
 
 Read this before you add or change a control that stores something. How a form looks and what its
-errors say is the kit's Forms pattern (`packages/kit/skills/penguin-kit/references/patterns/forms.md`);
+errors say is the kit's Forms pattern (`plugins/agent-development/skills/penguin-plugin/kit/flows/forms.md`);
 this page says when a value is written.
 
 Owner rule (2026-10-10), the same on every settings surface: the Settings pages, the Agent settings

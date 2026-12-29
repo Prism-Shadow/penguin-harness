@@ -46,13 +46,13 @@ Your code can only import packages your own `package.json` lists. If you import 
 | Package | Version | For |
 | --- | --- | --- |
 | `lucide-react` | `^1.0.0` | Icons. Always add it. |
-| `recharts` | `3.8.0` | [Chart](data-display.md#chart) parts such as `Bar` and `XAxis` |
+| `recharts` | `3.8.0` | [Chart](plugins/agent-development/skills/penguin-plugin/kit/chart.md) parts such as `Bar` and `XAxis` |
 | `react-day-picker` | `^9.7.0` | Calendar locales and the Persian calendar |
-| `date-fns` | `^4.1.0` | Date formatting, as in [Date Picker](forms.md#date-picker) |
-| `input-otp` | `^1.4.2` | Patterns such as `REGEXP_ONLY_DIGITS` ([Input OTP](forms.md#input-otp)) |
-| `shiki` | `^4.3.1` | Your own highlighter with `penguinCodeTheme` ([Code Block](content.md#code-block)) |
+| `date-fns` | `^4.1.0` | Date formatting, as in [Date Picker](plugins/agent-development/skills/penguin-plugin/kit/date-picker.md) |
+| `input-otp` | `^1.4.2` | Patterns such as `REGEXP_ONLY_DIGITS` ([Input OTP](plugins/agent-development/skills/penguin-plugin/kit/input-otp.md)) |
+| `shiki` | `^4.3.1` | Your own highlighter with `penguinCodeTheme` ([Code Block](plugins/agent-development/skills/penguin-plugin/kit/code-block.md)) |
 
-Add `embla-carousel-autoplay` ([Carousel](navigation.md#carousel)) or `@tanstack/react-table` ([Data Table](data-display.md#data-table)) if you use them; the kit doesn’t depend on them.
+Add `embla-carousel-autoplay` ([Carousel](plugins/agent-development/skills/penguin-plugin/kit/carousel.md)) or `@tanstack/react-table` ([Data Table](plugins/agent-development/skills/penguin-plugin/kit/data-table.md)) if you use them; the kit doesn’t depend on them.
 
 ### Import the style sheet
 

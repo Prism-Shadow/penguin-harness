@@ -29,8 +29,6 @@ import { rawSections, splitSections, stripSourceMarkers } from "./design-section
 import { smartQuotes, smartQuotesMarkdown } from "./smart-quotes.mjs"
 import { fillIn } from "../../src/site/repository.ts"
 
-export { kitExportsOf } from "../../../kit/scripts/agent-pages.mjs"
-
 const here = path.dirname(fileURLToPath(import.meta.url))
 export const siteDir = path.resolve(here, "../..")
 export const kitDir = path.resolve(siteDir, "../kit")

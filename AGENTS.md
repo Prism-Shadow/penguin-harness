@@ -17,7 +17,7 @@ If `design/AGENTS.md` exists in your checkout, read it too.
 | A blog post, a docs page, landing copy | `.agents/skills/penguin-harness-writing/SKILL.md` |
 | A changelog entry; an RFC | `.agents/skills/artspec-changelog/SKILL.md`; `.agents/skills/artspec-rfcs/SKILL.md` |
 
-A pattern page answers how a flow behaves: a delete, a form, a status, a search, an approval, an empty or loading state, which surface opens. One file per flow: `packages/kit/skills/penguin-kit/references/patterns/<flow>.md`. List that folder and read the one or two that fit, also for a small change to an existing screen.
+A pattern page answers how a flow behaves: a delete, a form, a status, a search, an approval, an empty or loading state, which surface opens. One file per flow: `plugins/agent-development/skills/penguin-plugin/kit/flows/<flow>.md`. List that folder and read the one or two that fit, also for a small change to an existing screen.
 
 **You meet something, and want to know which part draws it?** `plugins/agent-development/skills/penguin-plugin/kit/index.md`: one line for each thing somebody meets, with the parts to use and the flow to read, each in a short file beside it. It is the same index that users' Agents get, generated from the kit's docs.
 
