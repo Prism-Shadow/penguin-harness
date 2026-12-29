@@ -43,6 +43,7 @@ import {
   SquareTerminalIcon,
   TextSizeIcon,
 } from "kubai-icons-react/line";
+import { FontsCard } from "./appearance-fonts";
 import { AppearancePreview } from "./appearance-preview";
 import { BackgroundControls } from "./background-controls";
 import { useLook } from "./lib/appearance-look";
@@ -345,7 +346,7 @@ const ThemePacks = memo(ThemePacksSection);
 /** Each row takes only what it shows and is a `memo`: a choice draws its own row, not the page. */
 export function AppearancePage() {
   const { theme: chosen, appliedTheme, themePackFailed, retryThemePack } = useTheme();
-  const { look, set, changed, undo } = useLook();
+  const { look, set, changed, undo, dropFonts } = useLook();
   const [undone, setUndone] = useState(0);
   const { locale } = useLocale();
   const list = useThemePackList().value;
@@ -441,6 +442,7 @@ export function AppearancePage() {
         <TextSizeRow value={look.textSize} stage={stage} onChange={set.textSize} />
       </SettingsCard>
       <Background setImage={set.image} setSettings={set.background} undone={undone} />
+      <FontsCard look={look} set={set} theme={theme} dropFonts={dropFonts} />
       <SettingsFold id="appearance-more" title={S.settingsPage.more} holds={T.more}>
         <SettingsCard>
           <TerminalRow value={look.terminalMode} dark={dark} onChange={set.terminalMode} />
