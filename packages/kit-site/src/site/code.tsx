@@ -4,6 +4,7 @@ import { Button, cn, FileIcon, highlightCode } from "@prismshadow/penguin-kit"
 
 import { htmlLang, usePrefs } from "./prefs"
 import { strings } from "./strings"
+import { useCopy } from "./use-copy"
 
 /**
  * A docs code block. Highlighting is the kit's own (highlightCode, with the token-drawn
@@ -14,6 +15,7 @@ export function CodeView({
   lang = "tsx",
   title,
   numbered: numberedProp,
+  copy = true,
   className,
 }: {
   code: string
@@ -22,6 +24,8 @@ export function CodeView({
   title?: string
   /** `false` turns the line numbers off (a fence's `nonumbers`). */
   numbered?: boolean
+  /** `false` where the copy button is already in a bar over the code. */
+  copy?: boolean
   className?: string
 }) {
   const text = code.trimEnd()
@@ -48,6 +52,7 @@ export function CodeView({
   return (
     <div
       className={cn("kit-code group/code relative", title && "kit-code-titled", className)}
+      data-copy={copy || undefined}
       data-single-line={(!title && rows.length === 1) || undefined}
     >
       {title ? (
@@ -61,7 +66,7 @@ export function CodeView({
         tabIndex={0}
         data-language={lang}
         data-line-numbers={numbered || undefined}
-        // Over 25 lines the block stops at 32rem and scrolls, with a fade at its foot (app.css).
+        // Over 25 lines the block stops at 32rem and scrolls (app.css).
         data-tall={rows.length > 25 || undefined}
       >
         <code>
@@ -73,15 +78,16 @@ export function CodeView({
           ))}
         </code>
       </pre>
-      <CopyCode code={code} />
+      {copy ? <CopyCode code={code} className="kit-code-copy absolute top-2 right-2" /> : null}
     </div>
   )
 }
 
-function CopyCode({ code }: { code: string }) {
+/** Copies code, or the file a function loads. */
+export function CopyCode({ code, className }: { code: string | (() => Promise<string | null>); className?: string }) {
   const { lang } = usePrefs()
   const t = strings[lang]
-  const [copied, setCopied] = React.useState(false)
+  const { copied, copy } = useCopy()
   return (
     <>
       <Button
@@ -90,12 +96,8 @@ function CopyCode({ code }: { code: string }) {
         lang={htmlLang(lang)}
         aria-label={copied ? t.copied : t.copy}
         // Always shown, as on ui.shadcn.com: on a phone there is no hover to reveal it.
-        className="kit-code-copy absolute top-2 right-2"
-        onClick={async () => {
-          await navigator.clipboard.writeText(code.trimEnd())
-          setCopied(true)
-          setTimeout(() => setCopied(false), 1500)
-        }}
+        className={className}
+        onClick={() => copy(typeof code === "string" ? code.trimEnd() : code().then((source) => (source ?? "").trimEnd()))}
       >
         {copied ? <CheckIcon /> : <CopyIcon />}
       </Button>

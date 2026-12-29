@@ -125,7 +125,7 @@ function Video({ className, onKeyDown, ...props }: React.ComponentProps<"div">) 
         data-slot="video"
         data-paused={state.paused || undefined}
         data-status={state.status}
-        className={cn("pk-video group/video relative isolate flex w-full min-w-0 flex-col overflow-hidden", className)}
+        className={cn("pk-video group/video relative isolate flex w-full flex-col overflow-hidden", className)}
         onKeyDown={(event) => {
           onKeyDown?.(event)
           if (event.defaultPrevented) return
@@ -210,7 +210,8 @@ function VideoMedia({ className, onClick, ...props }: React.ComponentProps<"vide
 }
 
 /**
- * The control bar over the bottom of the video. Without children it holds every control. It hides
+ * The control bar over the bottom of the video. Without children it holds every control, and in a
+ * narrow video the time and the seek bar stand on a line above the buttons. It hides
  * while the media has failed to load, since there is nothing to play or seek.
  */
 function VideoControls({ className, children, ...props }: React.ComponentProps<"div">) {
@@ -219,15 +220,17 @@ function VideoControls({ className, children, ...props }: React.ComponentProps<"
   return (
     <div
       data-slot="video-controls"
-      className={cn("pk-video-controls absolute inset-x-0 bottom-0 z-10 flex items-center", className)}
+      className={cn("pk-video-controls absolute inset-x-0 bottom-0 z-10 flex flex-wrap items-center", className)}
       {...props}
     >
       {children ?? (
         <>
           <VideoPlayButton />
-          <VideoTime />
-          <VideoSeek />
-          <VideoMuteButton />
+          <div className="pk-video-track flex min-w-0 grow flex-wrap items-center gap-1">
+            <VideoTime />
+            <VideoSeek />
+          </div>
+          <VideoMuteButton className="ms-auto" />
           <VideoSpeed />
           <VideoFullscreenButton />
         </>

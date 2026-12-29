@@ -7,39 +7,39 @@
  * each preset is one value per mode. The selectors match only Frost's own id, not the base, so a
  * pack built on Frost lists its own presets, and a preset another theme lists paints nothing here.
  */
-:is(:root, [data-theme-scope])[data-theme="modern"][data-accent="forest"] {
+:root[data-theme="modern"][data-accent="forest"] {
   --ui-accent: #006838;
 }
-:is(:root, [data-theme-scope])[data-theme="modern"][data-accent="forest"].dark {
+:root[data-theme="modern"][data-accent="forest"].dark {
   --ui-accent: #4aa45c;
 }
-:is(:root, [data-theme-scope])[data-theme="modern"][data-accent="ocean"] {
+:root[data-theme="modern"][data-accent="ocean"] {
   --ui-accent: #3b6ea8;
 }
-:is(:root, [data-theme-scope])[data-theme="modern"][data-accent="ocean"].dark {
+:root[data-theme="modern"][data-accent="ocean"].dark {
   --ui-accent: #7fa9df;
 }
-:is(:root, [data-theme-scope])[data-theme="modern"][data-accent="clay"] {
+:root[data-theme="modern"][data-accent="clay"] {
   --ui-accent: #b8552f;
 }
-:is(:root, [data-theme-scope])[data-theme="modern"][data-accent="clay"].dark {
+:root[data-theme="modern"][data-accent="clay"].dark {
   --ui-accent: #e08a66;
 }
-:is(:root, [data-theme-scope])[data-theme="modern"][data-accent="plum"] {
+:root[data-theme="modern"][data-accent="plum"] {
   --ui-accent: #7a4d8f;
 }
-:is(:root, [data-theme-scope])[data-theme="modern"][data-accent="plum"].dark {
+:root[data-theme="modern"][data-accent="plum"].dark {
   --ui-accent: #b78fd0;
 }
-:is(:root, [data-theme-scope])[data-theme="modern"][data-accent="honey"] {
+:root[data-theme="modern"][data-accent="honey"] {
   --ui-accent: #96660f;
 }
-:is(:root, [data-theme-scope])[data-theme="modern"][data-accent="honey"].dark {
+:root[data-theme="modern"][data-accent="honey"].dark {
   --ui-accent: #d9ab4a;
 }
-:is(:root, [data-theme-scope])[data-theme="modern"][data-accent="slate"] {
+:root[data-theme="modern"][data-accent="slate"] {
   --ui-accent: #5c6470;
 }
-:is(:root, [data-theme-scope])[data-theme="modern"][data-accent="slate"].dark {
+:root[data-theme="modern"][data-accent="slate"].dark {
   --ui-accent: #9ea6b3;
 }

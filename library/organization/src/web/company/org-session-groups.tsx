@@ -448,7 +448,7 @@ function FoldGroup({
   children: ReactNode;
 }) {
   return (
-    <Collapsible open={open} onOpenChange={onOpenChange} className="group/collapsible">
+    <Collapsible open={open} onOpenChange={onOpenChange}>
       <SidebarGroup className="px-0">
         <SidebarOpenOnly>
           <SidebarGroupLabel render={<CollapsibleTrigger />} className="w-full gap-1.5">
@@ -456,7 +456,7 @@ function FoldGroup({
             {count !== undefined && <span className="tabular-nums">{count}</span>}
             <SidebarGlyph
               icon={ChevronDownIcon}
-              className="ml-auto motion-chevron group-data-open/collapsible:rotate-180"
+              className="ml-auto motion-chevron in-data-panel-open:rotate-180"
             />
           </SidebarGroupLabel>
           {action}

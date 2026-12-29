@@ -7,6 +7,9 @@
  * - The message it was left at is waited for, for as long as no message is there. When it is not among
  *   those that come, it opens at the latest one.
  * - A reader who scrolls before that has the view.
+ *
+ * And what older messages do that join above: a turn whose beginning they bring stays the row it was,
+ * and with no row left of those on screen the view stays as far from its end.
  */
 import { createElement as h, act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -83,7 +86,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const page = (items: ChatItem[]) =>
+const page = (items: ChatItem[], joined = 0) =>
   h(
     MemoryRouter,
     null,
@@ -93,7 +96,18 @@ const page = (items: ChatItem[]) =>
       h(
         SessionUiStateProvider,
         { scopeKey: "here", sessionId: "s" },
-        h(MessageStream, { items, version: items.length, ctx }),
+        h(MessageStream, {
+          items,
+          version: items.length,
+          ctx,
+          older: {
+            hasMore: false,
+            loading: false,
+            error: null,
+            prependedCount: joined,
+            onLoad: () => {},
+          },
+        }),
       ),
     ),
   );
@@ -165,4 +179,59 @@ it("leaves the view to a reader who scrolls first", async () => {
   await scrollTo(120);
   await laidOut();
   expect(scroller().scrollTop).toBe(120);
+});
+
+/** Up from the end, by the wheel. */
+const wheelTo = async (top: number) => {
+  await act(async () => {
+    scroller().dispatchEvent(new WheelEvent("wheel", { deltaY: -60, bubbles: true }));
+  });
+  await scrollTo(top);
+};
+const text = (id: number): ChatItem => ({
+  kind: "assistant_text",
+  id,
+  text: `Text ${id}`,
+  streaming: false,
+});
+const thought = (id: number): ChatItem => ({
+  kind: "thinking",
+  id,
+  thinking: `Thought ${id}`,
+  streaming: false,
+});
+
+it("keeps the row of a turn, and of the work in it, whose beginning joins above", async () => {
+  heights = { "turn-1": 2000, "anchor--1000000": 100 };
+  const end = [thought(1), text(2)];
+  const visit = await mount(page(end));
+  await laidOut();
+  await wheelTo(1300);
+  const [row] = rows();
+  const inside = [...row!.querySelectorAll("*")];
+
+  const older = [{ kind: "user_text", id: -1_000_000, text: "Prompt" } as ChatItem];
+  await visit.rerender(page([...older, text(-999_999), thought(-999_998), ...end], 1));
+  expect(rows().map((el) => el.dataset.streamBlock)).toEqual(["anchor--1000000", "turn-1"]);
+  expect(rows()[1]).toBe(row);
+  const [group, answer] = [inside[0]!, inside.find((el) => el.textContent === "Text 2")!];
+  expect(group.isConnected && answer.isConnected, "its text and its work").toBe(true);
+});
+
+it("stays as far from the end when none of the rows on screen is left", async () => {
+  heights = { "turn-1": 1000 };
+  const visit = await mount(page([text(1)]));
+  await laidOut();
+  await wheelTo(300);
+
+  const other = Array.from({ length: 6 }, (_, i): ChatItem[] => [
+    { kind: "user_text", id: 2 * i + 11, text: `Prompt ${i}` },
+    text(2 * i + 12),
+  ]).flat();
+  for (const { kind, id } of other)
+    heights[`${kind === "user_text" ? "anchor" : "turn"}-${id}`] = 250;
+  await visit.rerender(page(other, 1));
+  await laidOut();
+  expect(rows()).toHaveLength(12);
+  expect(scroller().scrollTop).toBe(3000 - SCREEN - 300);
 });

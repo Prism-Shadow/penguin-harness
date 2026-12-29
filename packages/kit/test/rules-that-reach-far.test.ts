@@ -152,13 +152,27 @@ describe("rules that look at an element's place", () => {
     expect(reachesWithin(".a tr:last-child > :where(td, th)")).toBe(false)
     expect(reachesWithin(".a > *:last-child")).toBe(false)
     expect(inAnySheet(reachesWithin)).toEqual([])
-    // As utilities: `last:*:p-0`, `[&>tr:last-child]:*:p-0`.
+    // As utilities: `last:[&>*]:p-0`, `[&>tr:last-child]:[&_*]:p-0`.
     const utilities = [...css.matchAll(/@apply ([^;]+);/g)].flatMap((match) => match[1]!.split(/\s+/))
-    expect(utilities.filter((utility) => /(^|:)(first|last|only|odd|even|nth-[^:]+|\[&[^\]]*-child[^\]]*\]):\*{1,2}:/.test(utility))).toEqual([])
+    expect(utilities.filter((utility) => /(^|:)(first|last|only|odd|even|nth-[^:]+|\[&[^\]]*-child[^\]]*\]):\[&[>_]\*\]:/.test(utility))).toEqual([])
   })
 })
 
 describe("rules that look inside an element", () => {
+  // Tailwind writes `*:p-0` as `:is(.\\*\\:p-0 > *)`: a rule that names nothing, tried on every element, three
+  // times as dear as `[&>*]:p-0`. The style lint says it for the sheets, this for the parts' own classes.
+  it("write [&>*]: and [&_*]:, not *: and **:", () => {
+    const layout = readFileSync(packages + "kit/src/styles/layout.css", "utf8")
+    expect(layout.match(/inline\("(?:[^"]*:)?\*\*?:[^"]*"\)/g) ?? []).toEqual([])
+  })
+
+  // `group-data-open/x:` becomes `.y:is(.group\\/x[data-open] *)`: whatever opens or closes, a dialog too, then
+  // has all it holds styled anew. `in-data-panel-open:` and `in-[…[data-open]]:` name the part instead.
+  it("ask for an open parent with in-, not with group-data-open", () => {
+    const layout = readFileSync(packages + "kit/src/styles/layout.css", "utf8")
+    expect((css + layout).match(/group-(?:not-)?data-(?:open|closed)\b[^\s"]*/g) ?? []).toEqual([])
+  })
+
   it("tells the two forms apart", () => {
     expect(reachesFar('.a:has(> input:disabled) > :is([data-slot="b"], [data-slot="c"])')).toBe(true)
     expect(reachesFar(".a:has(> input:disabled) > :is(.b, .c)")).toBe(false)

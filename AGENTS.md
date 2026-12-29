@@ -34,7 +34,7 @@ The app is leaving `penguin-ui`: `library/ui-rules/old-library-limits.json` coun
 
 ## Where a design question is answered
 
-Read the file; no server has to run. `packages/kit/DESIGN.md` decides how things look, `.agents/skills/penguin-harness-frontend/SKILL.md` how the Web App behaves and explains itself. Where two rules differ, the one with the later owner ruling wins (rulings carry their date), and you correct the older one in the same change instead of leaving it. With no ruling, the earlier in this list wins.
+Read the file; no server has to run. `packages/kit/DESIGN.md` decides how things look, `.agents/skills/penguin-harness-frontend/SKILL.md` how the Web App behaves and explains itself. Where two rules differ, the one decided later wins (a decision carries its date: in `DESIGN.md`, which the kit's site publishes, as "since 2026-12-24", without who asked for it), and you correct the older one in the same change instead of leaving it. With no date, the earlier in this list wins.
 
 1. `packages/kit/DESIGN.md`: color, type, density, focus, menus, motion, icons, voice. It is long: search its headings and read the section.
 2. The pattern pages above.

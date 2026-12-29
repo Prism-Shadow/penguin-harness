@@ -343,7 +343,7 @@ NavigationMenu
 
 The app’s side navigation, which collapses to icons or slides off-canvas.
 
-- Exports: `Sidebar`, `SidebarColumn`, `SidebarContent`, `SidebarFooter`, `SidebarGroup`, `SidebarGroupAction`, `SidebarGroupContent`, `SidebarGroupLabel`, `SidebarHeader`, `SidebarInput`, `SidebarInset`, `SidebarMenu`, `SidebarMenuAction`, `SidebarMenuBadge`, `SidebarMenuButton`, `SidebarMenuIcon`, `SidebarMenuItem`, `SidebarMenuSkeleton`, `SidebarMenuSub`, `SidebarMenuSubButton`, `SidebarMenuSubItem`, `SidebarOpenOnly`, `SidebarProvider`, `SidebarRail`, `SidebarRailOnly`, `SidebarSearch`, `SidebarSeparator`, `SidebarSplitRow`, `SidebarTrigger`, `useSidebar`, `sidebarMenuButtonVariants`, `SidebarResizeHandle`
+- Exports: `Sidebar`, `SidebarColumn`, `SidebarContent`, `SidebarFooter`, `SidebarGroup`, `SidebarGroupAction`, `SidebarGroupContent`, `SidebarGroupLabel`, `SidebarHeader`, `SidebarInput`, `SidebarInset`, `SidebarMenu`, `SidebarMenuAction`, `SidebarMenuBadge`, `SidebarMenuItem`, `SidebarMenuSkeleton`, `SidebarMenuSub`, `SidebarMenuSubButton`, `SidebarMenuSubItem`, `SidebarOpenOnly`, `SidebarProvider`, `SidebarRail`, `SidebarRailOnly`, `SidebarSearch`, `SidebarSeparator`, `SidebarSplitRow`, `SidebarTrigger`, `useSidebar`, `SidebarResizeHandle`, `SidebarMenuButton`, `SidebarMenuIcon`, `sidebarMenuButtonVariants`
 - Full page, every example's source inline: `/docs/components/sidebar.md` on the kit site
 
 ### Usage
@@ -558,7 +558,7 @@ Slides that scroll sideways, one or a few at a time, by swipe or buttons.
 
 - Exports: `Carousel`, `CarouselContent`, `CarouselItem`, `CarouselPrevious`, `CarouselNext`, `useCarousel`
 - Types: `CarouselApi`
-- Base UI: https://www.embla-carousel.com/get-started/react
+- Base UI: https://www.embla-carousel.com/docs/get-started/react
 - Full page, every example's source inline: `/docs/components/carousel.md` on the kit site
 
 ### Usage

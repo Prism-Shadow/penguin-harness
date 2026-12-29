@@ -184,6 +184,7 @@ export {
   FIRST_READ,
   TAIL_UNITS,
   createStreamController,
+  windowOfItem,
 } from "./lib/amsp/stream-controller";
 export type {
   HistoryTransfer,

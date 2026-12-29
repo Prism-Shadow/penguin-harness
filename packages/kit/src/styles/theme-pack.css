@@ -128,7 +128,8 @@
 }
 
 /* Two greys that are a person's pick, not a theme's ink. */
-:root:is([data-theme="modern"][data-accent="slate"], [data-theme="doodle"][data-accent="ink"]) {
+:root[data-theme="modern"][data-accent="slate"],
+:root[data-theme="doodle"][data-accent="ink"] {
   --accent-is-color: 1;
 }
 
@@ -184,7 +185,8 @@
     );
   }
 
-  :root[data-theme][data-vibrancy] :is([data-slot="sidebar"], [data-ink-part]) {
+  :root[data-theme][data-vibrancy] [data-slot="sidebar"],
+  :root[data-theme][data-vibrancy] [data-ink-part] {
     --clear: max(0, var(--sidebar-clarity, 0));
     --muted-foreground: var(--sidebar-muted-foreground);
     --sidebar-muted-foreground: color-mix(
@@ -223,25 +225,19 @@
 @media not (prefers-reduced-transparency: reduce) {
   :root[data-theme] [data-wallpaper] {
     --sidebar-over-picture: color-mix(in srgb, var(--ui-shell-field) 88%, transparent);
+    --card-over-picture: color-mix(in srgb, var(--ui-surface) 82%, transparent);
+    --muted-over-picture: color-mix(in srgb, var(--ui-surface-muted) 82%, transparent);
+    --muted-foreground-over-picture: color-mix(in srgb, var(--ui-fg-muted) 40%, var(--ui-fg));
   }
-  :root[data-theme]
-    [data-wallpaper]
-    :is(
-      [data-slot="sidebar-container"],
-      [data-slot="bubble-content"],
-      [data-slot="alert"],
-      [data-slot="alert-banner"],
-      [data-slot="confirmation"]
-    ):not([role="dialog"] *) {
+  :root[data-theme] [data-wallpaper] [data-slot="sidebar-container"]:not([role="dialog"] *),
+  :root[data-theme] [data-wallpaper] [data-slot="bubble-content"]:not([role="dialog"] *),
+  :root[data-theme] [data-wallpaper] [data-slot="alert"]:not([role="dialog"] *),
+  :root[data-theme] [data-wallpaper] [data-slot="alert-banner"]:not([role="dialog"] *),
+  :root[data-theme] [data-wallpaper] [data-slot="confirmation"]:not([role="dialog"] *) {
     --sidebar: var(--sidebar-over-picture);
-    --card: color-mix(in srgb, var(--ui-surface) 82%, transparent);
-    --muted: color-mix(in srgb, var(--ui-surface-muted) 82%, transparent);
-    --muted-foreground: color-mix(in srgb, var(--ui-fg-muted) 40%, var(--ui-fg));
-
-    /* A waiting conversation's mark is this tone halfway to the ink (web's WorkMark). */
-    &[data-slot="sidebar-container"] {
-      --warning: color-mix(in srgb, var(--ui-tone-attention-emphasis) 50%, var(--ui-fg));
-    }
+    --card: var(--card-over-picture);
+    --muted: var(--muted-over-picture);
+    --muted-foreground: var(--muted-foreground-over-picture);
 
     /* A group's label is the ink at 70% elsewhere, too thin here. */
     & .pk-sidebar-group-label {
@@ -257,6 +253,11 @@
       color: var(--foreground);
       text-decoration-line: underline;
     }
+  }
+
+  /* A waiting conversation's mark is this tone halfway to the ink (web's WorkMark). */
+  :root[data-theme] [data-wallpaper] [data-slot="sidebar-container"]:not([role="dialog"] *) {
+    --warning: color-mix(in srgb, var(--ui-tone-attention-emphasis) 50%, var(--ui-fg));
   }
 }
 

@@ -40,4 +40,4 @@ export function usePathTitle(children: React.ReactNode) {
 }
 
 // Classes for a title that holds a middle-cut path: a row, with its icon kept whole.
-export const pathTitleRow = "flex items-center *:[svg]:shrink-0"
+export const pathTitleRow = "flex items-center [&>svg]:shrink-0"

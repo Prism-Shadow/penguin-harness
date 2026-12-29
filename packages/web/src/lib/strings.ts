@@ -2712,11 +2712,9 @@ export const zh = {
     commandPolicyInvalidPattern: "正则表达式无效",
     commandPolicyRuleSwitch: (name: string) => `启用规则 ${name}`,
     commandPolicyEditRuleNamed: (name: string) => `编辑规则 ${name}`,
-    /** Save refused because the server cannot compile one rule's pattern; `reason` is the engine's own words. */
-    commandPolicyPatternRejected: (name: string, reason: string) =>
-      `规则「${name}」的正则表达式在服务器上无法编译（${reason}）。`,
+    /** On the rule a write was refused over; `reason` is the engine's own words. */
     commandPolicyPatternRejectedHint: (reason: string) =>
-      `服务器无法编译这条规则的正则表达式：${reason}。编辑或删除它后再保存。`,
+      `没有保存：服务器无法编译这条规则的正则表达式（${reason}）。请编辑或删除它，然后保存。`,
     /** A stored rule the server cannot compile: matching skips it. `reason` is the engine's own words. */
     commandPolicyRuleSkipped: (reason: string) =>
       `这台服务器编译不了这条规则的正则表达式（${reason}），匹配命令时会跳过它，它不拦截任何命令。请编辑或删除它。`,

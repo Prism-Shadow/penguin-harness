@@ -3,15 +3,19 @@ import { Link, useParams } from "react-router"
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 import { buttonVariants, cn } from "@prismshadow/penguin-kit"
 
-import { designPages, designRoute, designSequence } from "../site/design-pages"
+import { designPages, designRoute } from "../site/design-pages"
 import { agentTextOf } from "../site/design-source"
 import { DocsToc } from "../site/docs-toc"
 import { ComponentPreview } from "../site/component-preview"
+import { useKept } from "../site/keep"
 import { mdxComponents } from "../site/mdx-components"
 import { NotFound } from "../site/not-found"
 import { PageActions } from "../site/page-actions"
 import { usePrefs } from "../site/prefs"
-import { hasZhDesignPage, loadDesignPage, type PageModule } from "../site/registry"
+import { hasZhPage, loadPage } from "../site/registry"
+import { Pager } from "../site/pager"
+import { neighbours } from "../site/site-nav"
+import { PageBarActions } from "../site/site-shell"
 import { strings } from "../site/strings"
 import { TokensPage } from "./tokens"
 
@@ -27,25 +31,6 @@ const designMdxComponents = {
 /** React pages of the section, by slug (design-pages.ts `custom`). */
 const customPages: Record<string, React.ComponentType> = { tokens: TokensPage }
 
-function useDesignModule(slug: string, lang: "en" | "zh", enabled: boolean) {
-  const [page, setPage] = React.useState<PageModule | null | undefined>(undefined)
-  React.useEffect(() => {
-    if (!enabled) return
-    let live = true
-    setPage(undefined)
-    const loader = loadDesignPage(slug, lang)
-    if (!loader) {
-      setPage(null)
-      return
-    }
-    loader.then((m) => live && setPage(m))
-    return () => {
-      live = false
-    }
-  }, [slug, lang, enabled])
-  return page
-}
-
 /**
  * A page of the Design section (/design, /design/<slug>): the docs page's anatomy (a 640px column,
  * page actions, prev / next, a table of contents from xl). A page generated from DESIGN.md copies
@@ -58,23 +43,15 @@ export function DesignPage() {
   const t = strings[lang]
   const entry = designPages.find((p) => p.slug === slug)
   const Custom = entry?.custom ? customPages[slug] : undefined
-  const page = useDesignModule(slug, lang, !!entry && !Custom)
+  const page = useKept(`text:design:${slug}:${lang}`, () => loadPage("design", slug, lang))
   // In Chinese a page with no Chinese version says so, and its text is marked English.
-  const english = lang === "zh" && !Custom && !hasZhDesignPage(slug)
-
-  React.useEffect(() => {
-    window.scrollTo(0, 0)
-  }, [slug])
+  const english = lang === "zh" && !Custom && !hasZhPage("design", slug)
 
   if (!entry) return <NotFound />
-  if (!Custom && page === undefined) return <div className="min-h-[60vh]" />
   if (!Custom && !page) return <NotFound />
 
-  const sequence = designSequence().map((p) => ({ to: designRoute(p.slug), title: p.title[lang] }))
   const route = designRoute(slug)
-  const i = sequence.findIndex((p) => p.to === route)
-  const prev = i > 0 ? sequence[i - 1] : undefined
-  const next = i >= 0 && i < sequence.length - 1 ? sequence[i + 1] : undefined
+  const { prev, next } = neighbours(route, lang)
   const Content = page?.default
 
   return (
@@ -91,17 +68,17 @@ export function DesignPage() {
           data-page={`design-${slug}`}
         >
           <header className="mb-6">
-            <div className="flex items-start justify-between gap-4">
-              <h1 className="font-heading min-w-0 scroll-m-24 text-3xl font-semibold tracking-tight">{entry.title[lang]}</h1>
+            <h1 className="font-heading min-w-0 scroll-m-6 text-3xl font-semibold tracking-tight">{entry.title[lang]}</h1>
+            <PageBarActions>
               <PageActions
                 route={route}
-                zh={!Custom && hasZhDesignPage(slug)}
+                zh={!Custom && hasZhPage("design", slug)}
                 agentText={entry.sections ? agentTextOf(entry.sections) : undefined}
                 forAgents
                 prev={prev}
                 next={next}
               />
-            </div>
+            </PageBarActions>
             {/* The overview's lead says what the section is; its description is for the agents' index. */}
             {slug !== "index" ? (
               <p className="text-muted-foreground mt-2 text-base text-pretty md:max-w-[80%]">{entry.description[lang]}</p>
@@ -115,28 +92,11 @@ export function DesignPage() {
               <Content components={designMdxComponents} />
             </div>
           ) : null}
-          {prev || next ? (
-            <nav aria-label={t.pager} className="mt-12 flex h-16 items-center justify-between gap-2">
-              {prev ? (
-                <Link to={prev.to} className={buttonVariants({ variant: "secondary", size: "sm" })}>
-                  <ChevronLeftIcon data-icon="inline-start" />
-                  {prev.title}
-                </Link>
-              ) : (
-                <span />
-              )}
-              {next ? (
-                <Link to={next.to} className={buttonVariants({ variant: "secondary", size: "sm" })}>
-                  {next.title}
-                  <ChevronRightIcon data-icon="inline-end" />
-                </Link>
-              ) : null}
-            </nav>
-          ) : null}
+          <Pager prev={prev} next={next} />
         </article>
       </div>
       {Custom ? null : (
-        <aside aria-label={t.onThisPage} className="sticky top-16 hidden h-[calc(100svh-(--spacing(16)))] w-[18rem] shrink-0 overflow-y-auto px-8 pt-8 pb-8 xl:block">
+        <aside aria-label={t.onThisPage} className="sticky top-0 hidden h-[calc(100svh-var(--shell-row))] w-[18rem] shrink-0 overflow-y-auto px-8 pt-8 pb-8 xl:block">
           <DocsToc deps={page} english={english} />
         </aside>
       )}

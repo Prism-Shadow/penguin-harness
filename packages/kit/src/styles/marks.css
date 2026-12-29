@@ -4,7 +4,8 @@
     @apply rounded-[20%] after:rounded-[inherit];
   }
 
-  .pk-agent-avatar > :is(.pk-avatar-image, .pk-avatar-fallback) {
+  .pk-agent-avatar > .pk-avatar-image,
+  .pk-agent-avatar > .pk-avatar-fallback {
     @apply rounded-[inherit];
   }
 

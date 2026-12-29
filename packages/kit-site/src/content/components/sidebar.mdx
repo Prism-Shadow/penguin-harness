@@ -328,11 +328,11 @@ A section of the sidebar: a `SidebarGroupLabel`, a `SidebarGroupContent` and an 
 To make a `SidebarGroup` collapsible, wrap it in a `Collapsible`.
 
 ```tsx showLineNumbers
-<Collapsible defaultOpen className="group/collapsible">
+<Collapsible defaultOpen>
   <SidebarGroup>
     <SidebarGroupLabel render={<CollapsibleTrigger />}>
       Help
-      <ChevronDownIcon className="ml-auto motion-chevron group-data-open/collapsible:rotate-180" />
+      <ChevronDownIcon className="ml-auto motion-chevron in-data-panel-open:rotate-180" />
     </SidebarGroupLabel>
     <CollapsibleContent>
       <SidebarGroupContent />
@@ -568,7 +568,7 @@ If the list keeps a heading pinned at its top, set `--sidebar-head-room` to its 
 }
 ```
 
-`--sidebar-vibrant` is the sidebar's fill over a desktop window's own material, such as macOS vibrancy. It is `none` by default, so the sidebar stays opaque. A theme that gives it a translucent colour opts in; see [AppShell](/docs/components/app-shell#window-material).
+`--sidebar-vibrant` is the sidebar's fill over a desktop window's own material, such as macOS vibrancy. It is `none` by default, so the sidebar stays opaque. A theme that gives it a translucent color opts in; see [AppShell](/docs/components/app-shell#window-material).
 
 ## Styling
 

@@ -358,11 +358,7 @@ export function ChannelSidebar({
         </SidebarGroup>
       )}
       {groups.archived.length > 0 && (
-        <Collapsible
-          open={archivedOpen}
-          onOpenChange={setArchivedOpen}
-          className="group/collapsible"
-        >
+        <Collapsible open={archivedOpen} onOpenChange={setArchivedOpen}>
           <SidebarGroup className="px-0">
             <SidebarOpenOnly>
               <SidebarGroupLabel render={<CollapsibleTrigger />} className="w-full gap-1.5">
@@ -370,7 +366,7 @@ export function ChannelSidebar({
                 <span className="tabular-nums">{groups.archived.length}</span>
                 <SidebarGlyph
                   icon={ChevronDownIcon}
-                  className="ml-auto motion-chevron group-data-open/collapsible:rotate-180"
+                  className="ml-auto motion-chevron in-data-panel-open:rotate-180"
                 />
               </SidebarGroupLabel>
             </SidebarOpenOnly>

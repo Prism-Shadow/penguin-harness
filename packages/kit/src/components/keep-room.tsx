@@ -23,7 +23,7 @@ function KeepRoom({
     state: { slot: "keep-room" },
     props: mergeProps<"span">(
       {
-        className: "grid *:min-w-0 *:[grid-area:1/1]",
+        className: "grid [&>*]:min-w-0 [&>*]:[grid-area:1/1]",
         children: (
           <>
             {React.Children.map(room as React.ReactNode, (kept) =>

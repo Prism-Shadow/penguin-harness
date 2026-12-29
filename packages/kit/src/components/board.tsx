@@ -53,7 +53,7 @@ function BoardColumnContent({ className, ref, tabIndex, ...props }: React.Compon
       ref={composedRef}
       data-slot="board-column-content"
       tabIndex={tabIndex}
-      className={cn("no-scrollbar flex min-h-0 flex-col gap-1.5 overflow-y-auto rounded-b-xl px-1.5 pb-1.5 *:flex-none", className)}
+      className={cn("no-scrollbar flex min-h-0 flex-col gap-1.5 overflow-y-auto rounded-b-xl px-1.5 pb-1.5 [&>*]:flex-none", className)}
       {...props}
     />
   )

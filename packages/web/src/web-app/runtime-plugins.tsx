@@ -28,7 +28,6 @@ import {
   type Resources,
 } from "@prismshadow/penguin-core/kernel";
 import hostTable from "../ifaces.json";
-import { ensureKitExtraStyles } from "../lib/kit-extra-styles";
 import { setRuntimeServerModuleGates } from "../lib/module-gate";
 import { dropOlderPluginStyles, ensureOlderPluginStyles } from "../older-plugins/styles";
 import type { WebAppLayer } from "./deps";
@@ -324,9 +323,6 @@ export async function bootRuntimeWebPlugins(
     }
 
     const result = tree.api<BridgeResult>("WebAppModule", "webApp");
-    if (result.layers.length > 0 || result.pages.length > 0) {
-      await ensureKitExtraStyles();
-    }
     return {
       ...result,
       unsatisfied,
@@ -407,13 +403,9 @@ export function useRuntimeWebPlugins(
         return;
       }
 
-      // Start loading the styles only plugins need (the kit's pruned components and, for a plugin
-      // that draws with it, the old library's) concurrently with plugin module imports, and await
-      // completion before exposing plugin layers/pages so first paint is styled.
-      const stylesReady = Promise.all([
-        ensureKitExtraStyles(),
-        ...(oldLibrary ? [ensureOlderPluginStyles()] : []),
-      ]);
+      // The old library's styles, for a plugin that draws with it: loaded beside the plugins'
+      // modules, and there before their layers and pages are shown, so the first paint is styled.
+      const stylesReady = oldLibrary ? ensureOlderPluginStyles() : undefined;
 
       const settled = await Promise.allSettled(
         manifest.modules.map(async (entry) => {

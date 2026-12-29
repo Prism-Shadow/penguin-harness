@@ -154,7 +154,7 @@ it("the icon of a menu entry that deletes has the colour of its words, highlight
   for (const { on, selector } of CASES)
     if (on === "entry")
       expect(utilities(selector).join(" "), selector).toContain(
-        "data-[variant=destructive]:*:[svg]:text-current",
+        "data-[variant=destructive]:[&>svg]:text-current",
       );
 });
 

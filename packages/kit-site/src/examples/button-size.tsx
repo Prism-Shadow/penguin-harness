@@ -4,7 +4,7 @@ import { Button } from "@prismshadow/penguin-kit"
 
 export default function ButtonSize() {
   return (
-    <div className="flex flex-col items-start gap-8 sm:flex-row">
+    <div className="flex flex-wrap items-start gap-x-8 gap-y-6">
       <div className="flex items-start gap-2">
         <Button size="xs" variant="outline">
           Extra small

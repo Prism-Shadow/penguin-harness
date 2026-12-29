@@ -27,7 +27,7 @@ interface StressModule {
 }
 
 const modules = import.meta.glob<StressModule>("../stress/*.tsx")
-const metas = import.meta.glob<StressMeta>("../stress/*.tsx", { import: "meta" })
+const metas = import.meta.glob<StressMeta>("../stress/*.tsx", { query: "?meta", import: "default" })
 const base = (p: string) => p.replace(/^.*\//, "").replace(/\.tsx$/, "")
 
 export const stressNames = Object.keys(modules).map(base).sort()

@@ -66,7 +66,7 @@ const attachmentMediaVariants = cva(
       variant: {
         icon: "pk-attachment-media-variant-icon",
         image:
-          "pk-attachment-media-variant-image *:[img]:aspect-square *:[img]:w-full *:[img]:object-cover",
+          "pk-attachment-media-variant-image [&>img]:aspect-square [&>img]:w-full [&>img]:object-cover",
       },
     },
     defaultVariants: {
@@ -253,7 +253,7 @@ function AttachmentGroup({
       ref={composedRef}
       data-slot="attachment-group"
       className={cn(
-        "pk-attachment-group relative flex min-w-0 rounded-md outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring scroll-fade-x snap-x snap-mandatory scrollbar-none overflow-x-auto overscroll-x-contain *:data-[slot=attachment]:flex-none *:data-[slot=attachment]:snap-start",
+        "pk-attachment-group relative flex min-w-0 rounded-md outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring scroll-fade-x snap-x snap-mandatory scrollbar-none overflow-x-auto overscroll-x-contain [&>[data-slot=attachment]]:flex-none [&>[data-slot=attachment]]:snap-start",
         className
       )}
       {...props}

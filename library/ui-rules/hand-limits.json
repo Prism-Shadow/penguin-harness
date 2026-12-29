@@ -42,6 +42,7 @@
   "packages/kit-site": {
     "box": 180,
     "css": 1,
+    "excused-css": 1,
     "fixed-color": 23,
     "forced": 10,
     "frame": 14,
@@ -85,7 +86,7 @@
   },
   "packages/web": {
     "excused-box": 1,
-    "excused-css": 54,
+    "excused-css": 55,
     "excused-forced": 4,
     "excused-frame": 1,
     "excused-raw-control": 1,

@@ -184,8 +184,10 @@ export async function migrateThinkingLevelsOnce(deps: ThinkingLevelMigrationDeps
 
 /**
  * Runs it for every Project while the server starts: after the stored configs' own migrations,
- * whose module this one requires, and before anything opens a Session. A Project that fails is
- * left unfinished for the next start; the others go on.
+ * whose module this one requires, and before anything opens a Session. Also before the RSI workbench
+ * migration, which makes a missing `default_agent` anew: made first, that Agent would take the default
+ * model's own level and pass it on to the Sessions it had. The order is that of the modules in the
+ * platform's tree. A Project that fails is left unfinished for the next start; the others go on.
  */
 @Component({
   contributes: {

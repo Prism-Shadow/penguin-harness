@@ -83,7 +83,7 @@ function TableRow(p: React.ComponentProps<"tr"> & {
       data-slot="table-row"
       data-drop={drop}
       data-dragging={dragging || undefined}
-      className={cn("pk-table-row has-aria-expanded:bg-muted/50", dragging && "relative z-raised", joined && "*:shadow-none", className)}
+      className={cn("pk-table-row has-aria-expanded:bg-muted/50", dragging && "relative z-raised", joined && "[&>*]:shadow-none", className)}
       style={dragging ? { ...style, transform: `translateY(${dragBy}px)` } : style}
       {...props}
     />

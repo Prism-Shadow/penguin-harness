@@ -14,6 +14,11 @@ import { scanSourceRoots } from "../../ui/src/testing/source-roots";
 import { REPO_ROOT } from "./helpers/roots";
 
 const EXCEPTIONS: Readonly<Record<string, number>> = {
+  // The old library, as the sites and older plugins have it. In the app the sheet that brings it
+  // turns every one of these off (older-plugins.css).
+  "packages/ui/src/components/shell/launcher/launcher.tsx": 5,
+  "packages/ui/src/themes/modern/recipes.css": 4,
+  "packages/ui/src/wallpaper.css": 2,
   // The public sites' header, which the owner kept.
   "packages/ui/src/site.css": 1,
   // The components' reference site: its search dialog and a card. Not the app's.

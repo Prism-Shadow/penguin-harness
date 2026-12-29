@@ -55,11 +55,11 @@ const fieldVariants = cva("pk-field group/field flex w-full", {
   variants: {
     orientation: {
       vertical:
-        "pk-field-orientation-vertical flex-col *:w-full [&>.sr-only]:w-auto",
+        "pk-field-orientation-vertical flex-col [&>*]:w-full [&>.sr-only]:w-auto",
       horizontal:
-        "pk-field-orientation-horizontal flex-row *:data-[slot=field-label]:flex-auto",
+        "pk-field-orientation-horizontal flex-row [&>[data-slot=field-label]]:flex-auto",
       responsive:
-        "pk-field-orientation-responsive flex-col *:w-full @md/field-group:flex-row @md/field-group:*:w-auto @md/field-group:*:data-[slot=field-label]:flex-auto [&>.sr-only]:w-auto",
+        "pk-field-orientation-responsive flex-col [&>*]:w-full @md/field-group:flex-row @md/field-group:[&>*]:w-auto @md/field-group:[&>[data-slot=field-label]]:flex-auto [&>.sr-only]:w-auto",
     },
   },
   defaultVariants: {

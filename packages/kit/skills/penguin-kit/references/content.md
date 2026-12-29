@@ -435,7 +435,7 @@ Video
 VideoEmbed
 ```
 
-`VideoControls` without children holds every control in that order.
+`VideoControls` without children holds every control in that order. In a narrow video the time and the seek bar take a line above the buttons.
 
 ## Emoji Picker
 

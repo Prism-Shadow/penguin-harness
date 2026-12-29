@@ -1,7 +1,7 @@
 import { Link } from "react-router"
 
 import { ThumbArt } from "../site/pattern-art"
-import { groupedPatterns, patternTitle } from "../site/patterns-nav"
+import { groupedPatterns, patternTitle } from "../site/pattern-list"
 import { usePrefs } from "../site/prefs"
 import { strings } from "../site/strings"
 
@@ -46,7 +46,7 @@ export function PatternsIndex() {
                         <ThumbArt name={p.slug} />
                       </span>
                       <span className="flex flex-col gap-1 p-4">
-                        <span className="text-foreground text-[15px] font-medium">{patternTitle(p, lang)}</span>
+                        <span className="text-foreground text-[0.9375rem] font-medium">{patternTitle(p, lang)}</span>
                         {covers ? <span className="text-muted-foreground text-sm text-pretty">{covers}</span> : null}
                       </span>
                     </Link>

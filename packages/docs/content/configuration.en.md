@@ -288,7 +288,7 @@ pattern = "git push [^;|&]*--force"
 enabled = false
 ```
 
-Manage the policy on the **Security policy** tab of **Project settings** in the Web App, and turn on **Enable policy** there to put the rules into effect. Only the Project owner can edit it; members see the effective policy.
+Manage the policy on the **Security policy** tab of **Project settings** in the Web App, and turn on **Stop risky commands first** there to put the rules into effect. Only the Project owner can edit it; members see the effective policy.
 
 ### Values that cannot be read
 

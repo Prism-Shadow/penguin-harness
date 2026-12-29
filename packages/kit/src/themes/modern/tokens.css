@@ -9,8 +9,11 @@
    Tailwind's `--color-gray-*` at the theme, and `:root.dark` with what dark changes. The root is
    written `:is(:root, [data-theme-scope])` in every pack: an element with that attribute,
    `data-theme` and, for dark, `.dark` shows that theme's values inside a page of another, as
-   Settings' pictures do. Only the values: recipes know the page's root alone. */
-:is(:root, [data-theme-scope]) {
+   Settings' pictures do. Only the values: recipes know the page's root alone. This first rule
+   has nothing else to be found by, so it is written out: as one `:is()` the browser tries it on
+   every element. */
+:root,
+[data-theme-scope] {
   /* Tailwind bridge: the app's gray classes land on the cool-neutral ramp. white = the card
      surface. */
   --color-white: var(--ui-surface);

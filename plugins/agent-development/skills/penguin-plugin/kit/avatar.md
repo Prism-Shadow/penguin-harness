@@ -2,15 +2,15 @@
 
 A photo that falls back to a person glyph, or to a penguin for an Agent.
 
-Import from `@prismshadow/penguin-kit`: `AgentAvatar`, `Avatar`, `AvatarImage`, `AvatarFallback`, `AvatarGroup`, `AvatarGroupCount`, `AvatarBadge`.
+Import from `@prismshadow/penguin-kit`: `Avatar`, `AvatarImage`, `AvatarFallback`, `AvatarGroup`, `AvatarGroupCount`, `AvatarBadge`, `AgentAvatar`.
 
 ## Props
 
-- **AgentAvatar** `id: string`, `src?: string`, `size?: "default" | "lg" | "sm" | "xs" | number`
 - **Avatar** `size?: "default" | "lg" | "sm"`
 - **AvatarImage** `onLoadingStatusChange?: (status: ImageLoadingStatus) => void`, `keepMounted?: boolean`
 - **AvatarFallback** `delay?: number`, `color?: "blue" | "green" | "olive" | "orange" | "pink" | "teal" | "violet"`, `kind?: "group" | "person"`
 - **AvatarBadge** `variant?: "default" | "plain" | "success"`
+- **AgentAvatar** `id: string`, `src?: string`, `size?: "default" | "lg" | "sm" | "xs" | number`
 
 ## Usage
 

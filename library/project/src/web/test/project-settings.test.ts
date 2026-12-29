@@ -7,6 +7,7 @@
  *   meanwhile stays, unsaved.
  * - Given a misspelled approval mode, the Defaults page names it to owner and member, and Save writes
  *   the stricter mode shown.
+ * - Deleting the Project and removing a member ask first; Save on Defaults keeps every field.
  * - A new Project needs a name or a good id, and its form asks before it is dropped.
  */
 import { createElement as h } from "react";
@@ -120,6 +121,44 @@ it("names a misspelled approval mode, and Save writes the one that stands in for
   expect(server.defaultsPuts()[0]).toEqual({ thinkingLevel: "medium", approvalMode: "always-ask" });
   await waitFor(() => !shows(notice));
   expect(button(en.common.save).disabled).toBe(true);
+});
+
+it("asks before it deletes the Project or removes a member", async () => {
+  const { server, onClose } = await openGeneral();
+  const deletes = () => server.fetch.requests.filter((r) => r.method === "DELETE");
+  const inQuestion = (name: string) =>
+    [...dialogs().at(-1)!.querySelectorAll("button")].find((b) => b.textContent === name)!;
+
+  await click(button(en.project.settingsTabMembers));
+  await waitFor(() => hasButton(en.project.removeMember));
+  await click(button(en.project.removeMember));
+  expect(shows(en.project.removeMemberConfirm("mia"))).toBe(true);
+  expect(deletes()).toEqual([]);
+  await click(inQuestion(en.project.removeMember));
+  await waitFor(() => deletes().length === 1);
+  expect(deletes()[0]!.path).toBe("/api/projects/p1/members/mia");
+
+  await click(button(en.project.settingsTabGeneral));
+  await click(button(en.common.delete));
+  expect(shows(en.project.deleteConfirm)).toBe(true);
+  expect(deletes()).toHaveLength(1);
+  await click(inQuestion(en.common.delete));
+  await waitFor(() => onClose.mock.calls.length === 1);
+  expect(deletes()[1]!.path).toBe("/api/projects/p1");
+});
+
+it("keeps every stored default that wasn't touched, and takes out keys nobody knows", async () => {
+  const kept = { agentId: "helper", workspace: "/work/lab", thinkingLevel: "medium" } as const;
+  const chatDefaults = { ...kept, approvalMode: "always-ask", unknownKeys: ["modle"] } as const;
+  const server = projectSettingsServer(undefined, {
+    chatDefaults: { ...chatDefaults, unknownKeys: [...chatDefaults.unknownKeys] },
+  });
+  await openProjectSettings("defaults");
+  await waitFor(() => shows(en.project.configUnknownKeys(["modle"])));
+  await save();
+  await waitFor(() => server.defaultsPuts().length === 1);
+  expect(server.defaultsPuts()[0]).toEqual({ ...kept, approvalMode: "always-ask" });
+  await waitFor(() => !shows(en.project.configUnknownKeys(["modle"])));
 });
 
 it("creates no Project from an empty name or a broken id, and asks before Cancel", async () => {

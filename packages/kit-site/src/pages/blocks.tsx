@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Link, NavLink, useLocation, useParams } from "react-router"
+import { useParams } from "react-router"
 import { CheckIcon, CopyIcon, FullscreenIcon, MonitorIcon, RotateCwIcon, SmartphoneIcon, TabletIcon } from "lucide-react"
 import {
   Button,
@@ -18,17 +18,19 @@ import {
 } from "@prismshadow/penguin-kit"
 
 import { CodeView } from "../site/code"
-import { blockCategories, blocks, categoryTitles, loadBlock, loadBlockSource, type BlockMeta } from "../site/blocks"
+import { blocks, loadBlockSource, type BlockMeta } from "../site/blocks"
 import { NotFound } from "../site/not-found"
+import { SiteFrame } from "../site/site-frame"
 import { PageHero } from "../site/page-hero"
+import { SectionChoice } from "../site/section-choice"
+import { useKept } from "../site/keep"
+import { useCopy } from "../site/use-copy"
 import { frameQuery, htmlLang, usePrefs } from "../site/prefs"
 
 const copy = {
   en: {
     title: "Building blocks for agent tools",
     lead: "Copy a whole screen into your app.",
-    browse: "Browse blocks",
-    components: "View components",
     preview: "Preview",
     code: "Code",
     viewport: "Preview width",
@@ -52,8 +54,6 @@ const copy = {
       </>
     ),
     lead: "把整个界面复制到你的应用里。",
-    browse: "浏览区块",
-    components: "查看组件",
     preview: "预览",
     code: "代码",
     viewport: "预览宽度",
@@ -72,55 +72,19 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, "")
 const widths = { desktop: "100%", tablet: "768px", mobile: "390px" } as const
 type Viewport = keyof typeof widths
 
-/** ui.shadcn.com's /blocks: a hero, category tabs, then one viewer per block. */
+/** The blocks of one category, one viewer each. */
 export function BlocksPage() {
   const { category = "featured" } = useParams()
   const { lang } = usePrefs()
   const t = copy[lang]
   const shown = blocks.filter((b) => (category === "featured" ? b.meta.featured : b.meta.category === category))
-  const { hash } = useLocation()
   const known = category === "featured" || blocks.some((b) => b.meta.category === category)
-  // A link to one block (the search menu's) lands on it once the page has laid out.
-  React.useEffect(() => {
-    if (hash) requestAnimationFrame(() => document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" }))
-  }, [hash, category])
   if (!known) return <NotFound />
   return (
     <div className="flex flex-1 flex-col" data-page="blocks">
-      <PageHero
-        title={t.title}
-        lead={t.lead}
-        actions={
-          <>
-            <a href="#blocks" className={buttonVariants({ size: "lg" })}>
-              {t.browse}
-            </a>
-            <Link to="/docs/components" className={buttonVariants({ variant: "secondary", size: "lg" })}>
-              {t.components}
-            </Link>
-          </>
-        }
-      />
-      <div id="blocks" className="mx-auto w-full max-w-[1400px] scroll-mt-20 px-(--site-page-px) pb-20">
-        <nav aria-label={t.categories} className="scroll-fade-x -mx-1 mb-8 flex gap-1 overflow-x-auto px-1 pb-1">
-          {blockCategories
-            .filter((c) => c === "featured" || blocks.some((b) => b.meta.category === c))
-            .map((c) => (
-              <NavLink
-                key={c}
-                to={c === "featured" ? "/blocks" : `/blocks/${c}`}
-                end
-                className={({ isActive }) =>
-                  cn(
-                    "kit-nav-link shrink-0 rounded-md px-3 py-1.5 text-base transition-colors",
-                    isActive ? "text-foreground font-medium" : "text-muted-foreground hover:text-foreground"
-                  )
-                }
-              >
-                {categoryTitles[c][lang]}
-              </NavLink>
-            ))}
-        </nav>
+      <PageHero title={t.title} lead={t.lead} />
+      <div id="blocks" className="mx-auto w-full max-w-[1400px] scroll-mt-6 px-(--site-page-px) pb-20">
+        <SectionChoice section="blocks" label={t.categories} />
         <div className="flex flex-col gap-16">
           {shown.map((b) => (
             <BlockViewer key={b.name} name={b.name} meta={b.meta} />
@@ -155,22 +119,17 @@ export function BlockViewer({ name, meta }: { name: string; meta: BlockMeta }) {
   const narrow = useIsNarrow()
   const [view, setView] = React.useState<"preview" | "code">("preview")
   const [viewport, setViewport] = React.useState<Viewport>("desktop")
-  const [source, setSource] = React.useState<string | null>(null)
-  const [copied, setCopied] = React.useState(false)
+  const { copied, copy: copySource } = useCopy()
   const [reload, setReload] = React.useState(0)
   const height = meta.height ?? 720
   const src = `${base}/view/blocks/${name}?${frameQuery(prefs)}`
 
-  React.useEffect(() => {
-    loadBlockSource(name).then(setSource)
-  }, [name])
-
   const frame = (
-    <iframe key={reload} src={src} title={`${t.preview}: ${name}`} loading="lazy" className="block size-full" data-block-frame={name} />
+    <SiteFrame key={reload} src={src} title={`${t.preview}: ${name}`} inTurn data-block-frame={name} />
   )
 
   return (
-    <section id={name} className="scroll-mt-20" aria-label={meta.description[lang]} data-block={name}>
+    <section id={name} className="scroll-mt-6" aria-label={meta.description[lang]} data-block={name}>
       <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
         <Tabs value={view} onValueChange={(v) => setView(v as "preview" | "code")} className="max-md:hidden">
           <TabsList>
@@ -179,10 +138,10 @@ export function BlockViewer({ name, meta }: { name: string; meta: BlockMeta }) {
           </TabsList>
         </Tabs>
         <Separator orientation="vertical" className="h-4 max-md:hidden" />
-        <p className="min-w-0 flex-1 text-sm font-medium text-pretty">{meta.description[lang]}</p>
+        <p className="min-w-0 grow basis-60 text-sm font-medium text-pretty">{meta.description[lang]}</p>
         {/* One 32px row: the default-size tabs, a joined outline group for the
             width, a joined outline pair for open / reload and a default-size file button. */}
-        <div className="flex items-center gap-2 max-md:hidden">
+        <div className="flex flex-wrap items-center gap-2 max-md:hidden">
           <ToggleGroup
             variant="outline"
             spacing={0}
@@ -210,12 +169,7 @@ export function BlockViewer({ name, meta }: { name: string; meta: BlockMeta }) {
           <Button
             variant="outline"
             className="font-mono"
-            onClick={async () => {
-              if (!source) return
-              await navigator.clipboard.writeText(source)
-              setCopied(true)
-              setTimeout(() => setCopied(false), 1500)
-            }}
+            onClick={() => copySource(loadBlockSource(name).then((source) => source ?? ""))}
             aria-label={`${t.copySource}: ${name}.tsx`}
           >
             {copied ? <CheckIcon /> : <CopyIcon />}
@@ -231,25 +185,26 @@ export function BlockViewer({ name, meta }: { name: string; meta: BlockMeta }) {
       </div>
       {view === "code" && !narrow ? (
         // The pre fills the panel: the 32rem cap of a long CodeView (app.css [data-tall]) is lifted
-        // here, so the scroll box and its foot fade end at the panel's bottom edge.
+        // here, so the scroll box ends at the panel's bottom edge.
         <div lang="en" className="kit-block-code overflow-hidden rounded-xl border" style={{ height }}>
-          {source ? <CodeView code={source} className="h-full [&_pre]:h-full [&_pre]:max-h-none [&_pre]:overflow-auto" /> : null}
-        </div>
-      ) : narrow ? (
-        // A phone gets the block at its own phone layout: the frame is the column's width, live and
-        // scrollable, as ui.shadcn.com's block viewer is on mobile, not a 1280px desktop shrunk to 0.28.
-        <div className="overflow-hidden rounded-xl border" style={{ height }} lang={htmlLang(lang)}>
-          {frame}
+          <React.Suspense>
+            <BlockCode name={name} />
+          </React.Suspense>
         </div>
       ) : (
-        <div className="bg-muted/40 overflow-hidden rounded-xl border" style={{ height }}>
-          <div
-            className="bg-background mx-auto h-full"
-            style={{ width: widths[viewport], maxWidth: "100%", boxShadow: viewport === "desktop" ? undefined : "0 0 0 1px var(--border)" }}
-            lang={htmlLang(lang)}
-          >
-            {frame}
-          </div>
+        // A phone gets the block at its own phone layout: the frame is the column's width, live and
+        // scrollable, as ui.shadcn.com's block viewer is on mobile, not a 1280px desktop shrunk to 0.28.
+        <div className={cn("overflow-hidden rounded-xl border", !narrow && "bg-muted/40")} style={{ height }} lang={htmlLang(lang)}>
+          {narrow ? (
+            frame
+          ) : (
+            <div
+              className="bg-background mx-auto h-full"
+              style={{ width: widths[viewport], maxWidth: "100%", boxShadow: viewport === "desktop" ? undefined : "0 0 0 1px var(--border)" }}
+            >
+              {frame}
+            </div>
+          )}
         </div>
       )}
     </section>
@@ -291,18 +246,7 @@ function IconAction({
   )
 }
 
-/** /view/blocks/<name>: the block alone, filling the viewport (the iframe /blocks previews). */
-export function BlockView() {
-  const { name = "" } = useParams()
-  const [Block, setBlock] = React.useState<React.ComponentType | null | undefined>(undefined)
-  React.useEffect(() => {
-    loadBlock(name).then((b) => setBlock(() => b))
-  }, [name])
-  if (Block === undefined) return null
-  if (Block === null) return <NotFound />
-  return (
-    <div className="bg-background min-h-svh" data-view-block={name}>
-      <Block />
-    </div>
-  )
+function BlockCode({ name }: { name: string }) {
+  const source = useKept(`block-source:${name}`, () => loadBlockSource(name))
+  return source ? <CodeView code={source} className="h-full [&_pre]:h-full [&_pre]:max-h-none [&_pre]:overflow-auto" /> : null
 }

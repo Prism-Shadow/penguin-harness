@@ -34,6 +34,8 @@
  *    code block, a file the card under it lists, a picture without a size, a diagram
  *    (still-at-rest.spec parks a reader in a long conversation of them, diagram-rest.spec asks for
  *    the diagram)
+ *  - "heavy turn test" -> 70 KB of text and a tool_use, then 40 paragraphs: the first read of that
+ *    conversation begins in the middle of the turn (history-prepend-anchor.spec)
  *  - "sticky rows test" -> thinking + three tool_use(exec_command) printing long runs of numbers
  *    (sticky-rows.spec scrolls an open output under the pinned group head and tool row)
  *  - last message has tool_result -> final text (turn 2)
@@ -944,6 +946,20 @@ const server = http.createServer((req, res) => {
       ];
       block(res, 0, { type: "text", text: "" }, [{ type: "text_delta", text: parts.join("\n\n") }]);
       messageStop(res, "end_turn", 200);
+      return;
+    }
+
+    if (flat.includes("heavy turn test") && !isTitle) {
+      const words = (n) => `Part ${n}. ${"Some words to read in this turn. ".repeat(12)}`;
+      const paragraphs = Array.from({ length: hasToolResult ? 40 : 170 }, (_, i) => words(i + 1));
+      block(res, 0, { type: "text", text: "" }, [
+        { type: "text_delta", text: paragraphs.join("\n\n") },
+      ]);
+      if (!hasToolResult)
+        block(res, 1, { type: "tool_use", id: "toolu_heavy", name: "exec_command", input: {} }, [
+          { type: "input_json_delta", partial_json: '{"cmd": "true"}' },
+        ]);
+      messageStop(res, hasToolResult ? "end_turn" : "tool_use", 200);
       return;
     }
 

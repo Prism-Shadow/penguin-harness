@@ -380,7 +380,7 @@ Put the mark last in a `relative` box, and say the same in the box’s own name.
 
 A photo that falls back to a person glyph, or to a penguin for an Agent.
 
-- Exports: `AgentAvatar`, `Avatar`, `AvatarImage`, `AvatarFallback`, `AvatarGroup`, `AvatarGroupCount`, `AvatarBadge`
+- Exports: `Avatar`, `AvatarImage`, `AvatarFallback`, `AvatarGroup`, `AvatarGroupCount`, `AvatarBadge`, `AgentAvatar`
 - Base UI: https://base-ui.com/react/components/avatar
 - Full page, every example's source inline: `/docs/components/avatar.md` on the kit site
 
@@ -990,7 +990,7 @@ import { IconTile } from "@prismshadow/penguin-kit"
 
 ## App Icon
 
-An app’s or a plugin’s full-colour icon, the same in every theme.
+An app’s or a plugin’s full-color icon, the same in every theme.
 
 - Exports: `AppIcon`, `AppIconOwned`, `APP_ICON_FILES`
 - Types: `AppIconHue`

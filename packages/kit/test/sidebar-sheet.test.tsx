@@ -9,10 +9,10 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import {
   Sidebar,
   SidebarContent,
-  SidebarMenuButton,
   SidebarProvider,
   useSidebar,
 } from "../src/components/sidebar"
+import { SidebarMenuButton } from "../src/components/sidebar-menu-button"
 
 let root: Root | null = null
 let host: HTMLDivElement | null = null

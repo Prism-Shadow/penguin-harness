@@ -52,16 +52,20 @@ export interface ProjectSettingsServer {
 export function projectSettingsServer(
   rules: CommandPolicyRuleDto[] = [FACTORY_RULE],
   stored: {
+    /** Whether the policy is on; it is by default. */
+    enabled?: boolean;
     unreadPolicy?: CommandPolicyDto["unread"];
     unknownPolicyKeys?: string[];
     chatDefaults?: ChatDefaultsDto;
     models?: ModelsResponse;
+    /** What the signed-in person is in the Project; the owner by default. */
+    role?: ProjectSummary["role"];
     /** The factory rules the server names; the one factory rule here by default. */
     defaultRules?: CommandPolicyRuleDto[];
   } = {},
 ): ProjectSettingsServer {
   let policy: CommandPolicyDto = {
-    enabled: true,
+    enabled: stored.enabled ?? true,
     rules,
     defaultRules: stored.defaultRules ?? [FACTORY_RULE],
     revision: "1",
@@ -69,7 +73,12 @@ export function projectSettingsServer(
     ...(stored.unknownPolicyKeys !== undefined ? { unknownKeys: stored.unknownPolicyKeys } : {}),
   };
   let chatDefaults = stored.chatDefaults ?? {};
-  let project = PROJECT;
+  let project = { ...PROJECT, role: stored.role ?? PROJECT.role };
+  let projects = [project, { ...PROJECT, projectId: "p2", name: "Second" }];
+  let members = [
+    { userId: "admin", role: "owner" },
+    { userId: "mia", role: "member" },
+  ];
   const defaultsPuts: unknown[] = [];
   const store = (next: Partial<CommandPolicyDto>) => {
     policy = { ...policy, ...next, revision: String(Number(policy.revision) + 1) };
@@ -83,14 +92,23 @@ export function projectSettingsServer(
       await new Promise<void>((resolve) => held!.push(resolve));
     }
     if (req.path === "/api/me") return json(ADMIN_ME);
-    if (req.path === "/api/projects" && req.method === "GET") return json({ projects: [project] });
+    if (req.path === "/api/projects" && req.method === "GET") return json({ projects });
     if (req.path === "/api/projects/p1" && req.method === "PATCH") {
       project = { ...project, ...(req.body as { name: string }) };
+      projects = [project, ...projects.slice(1)];
       return json({ project });
+    }
+    if (req.path === "/api/projects/p1" && req.method === "DELETE") {
+      projects = projects.slice(1);
+      return json({});
     }
     if (req.path === "/api/projects/p1/agents") return json({ agents: [] });
     if (req.path === "/api/projects/p1/members") {
-      return json({ members: [{ userId: "admin", role: "owner" }] });
+      return json({ members });
+    }
+    if (req.path === "/api/projects/p1/members/mia" && req.method === "DELETE") {
+      members = members.slice(0, 1);
+      return json({});
     }
     if (req.path === "/api/projects/p1/chat-defaults") {
       if (req.method === "PUT") {

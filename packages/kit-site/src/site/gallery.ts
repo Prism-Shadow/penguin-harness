@@ -16,7 +16,6 @@ import {
   type SurfaceGroupId,
   type SurfaceId,
 } from "../../../ui-gallery/src/app/surfaces"
-import captures from "./gallery-captures.json"
 
 export { SURFACE_GROUPS, SURFACES, type Surface, type SurfaceId }
 
@@ -35,8 +34,8 @@ export const surfaceCopy: Record<SurfaceId, { title: L; description: L }> = {
   chat: {
     title: { en: "Chat", zh: "对话" },
     description: {
-      en: "A finished task: thinking, three tool calls, a diff, and a Markdown answer with a table and code.",
-      zh: "一次完成的任务：思考、三次工具调用、一处差异，以及带表格和代码的 Markdown 回答。",
+      en: "A finished task: thinking, three tool calls, a diff, and an answer with a table and code.",
+      zh: "一次完成的任务：思考、三次工具调用、一处差异，以及带表格和代码的回答。",
     },
   },
   "chat-running": {
@@ -68,10 +67,10 @@ export const surfaceCopy: Record<SurfaceId, { title: L; description: L }> = {
     },
   },
   "chat-harness": {
-    title: { en: "Chat · harness rows", zh: "对话 · harness 写入的行" },
+    title: { en: "Chat · system rows", zh: "对话 · 系统写入的行" },
     description: {
-      en: "Every row the harness writes: handoffs, Skills, MCP, background tasks, schedules, reconnects, errors, compaction and goal mode.",
-      zh: "harness 写入的每一种行：交接、Skill、MCP、后台任务、定时触发、重连、报错、压缩与目标模式。",
+      en: "Every row the app itself adds: handoffs, Skills, MCP, background tasks, schedules, reconnects, errors, compaction and goal mode.",
+      zh: "应用自己写入的每一种行：交接、Skill、MCP、后台任务、定时触发、重连、报错、压缩与目标模式。",
     },
   },
   "chat-org": {
@@ -267,9 +266,6 @@ export type View = keyof typeof VIEWS
 
 export type CaptureSet = "before" | "after"
 
-/** What each still set shows: the commit it was captured at and when (written by the capture script). */
-export const captureInfo = captures as Partial<Record<CaptureSet, { commit: string | null; capturedAt: string }>>
-
 const base = import.meta.env.BASE_URL.replace(/\/$/, "")
 
 /** The framed app's address for a surface, in a mode and language. */
@@ -286,8 +282,43 @@ export function stillSrc(set: CaptureSet, view: View, id: SurfaceId, mode: "ligh
   return `${base}/gallery/${set}/${view}/${mode}-${lang}/${id}.webp`
 }
 
-export function thumbSrc(id: SurfaceId, mode: "light" | "dark", lang: "en" | "zh") {
-  return `${base}/gallery/thumbs/${mode}-${lang}/${id}.webp`
+/**
+ * What a card of the index shows of its surface: the phone's picture from this far down, in px of its
+ * 844. A phone's window is as wide as a card, so its words can be read there.
+ */
+export const subjects: Record<SurfaceId, number> = {
+  "agent-settings": 85,
+  agents: 300,
+  apps: 195,
+  "benchmark-detail": 545,
+  benchmark: 560,
+  "chat-approval": 222,
+  "chat-harness": 252,
+  "chat-new": 200,
+  "chat-org": 50,
+  "chat-rsi": 45,
+  "chat-running": 32,
+  "chat-streaming": 215,
+  "chat-thinking": 32,
+  chat: 120,
+  "company-calendar": 255,
+  "company-channel": 140,
+  "company-chart": 105,
+  "company-finance": 240,
+  "company-handbook": 30,
+  "company-overview": 395,
+  "company-tickets": 222,
+  "desktop-window": 0,
+  login: 270,
+  machines: 205,
+  models: 260,
+  plugins: 405,
+  schedules: 100,
+  "settings-appearance": 425,
+  "settings-storage": 115,
+  settings: 140,
+  tasks: 230,
+  usage: 540,
 }
 
 /** Every surface in index order, for the pager. */

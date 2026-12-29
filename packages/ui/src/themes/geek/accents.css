@@ -8,36 +8,36 @@
  * orange holds across modes (black ink on it clears 4.5:1 in dark) and has no dark rule. The
  * selectors match only Console's root, so a preset another theme lists paints nothing here.
  */
-:is(:root, [data-theme-scope])[data-theme="geek"][data-accent="orange"] {
+:root[data-theme="geek"][data-accent="orange"] {
   --ui-accent: #e32a01;
 }
-:is(:root, [data-theme-scope])[data-theme="geek"][data-accent="phosphor"] {
+:root[data-theme="geek"][data-accent="phosphor"] {
   --ui-accent: #1f7a1f;
 }
-:is(:root, [data-theme-scope])[data-theme="geek"][data-accent="phosphor"].dark {
+:root[data-theme="geek"][data-accent="phosphor"].dark {
   --ui-accent: #3ddc84;
 }
-:is(:root, [data-theme-scope])[data-theme="geek"][data-accent="cyan"] {
+:root[data-theme="geek"][data-accent="cyan"] {
   --ui-accent: #0e7490;
 }
-:is(:root, [data-theme-scope])[data-theme="geek"][data-accent="cyan"].dark {
+:root[data-theme="geek"][data-accent="cyan"].dark {
   --ui-accent: #22d3ee;
 }
-:is(:root, [data-theme-scope])[data-theme="geek"][data-accent="magenta"] {
+:root[data-theme="geek"][data-accent="magenta"] {
   --ui-accent: #b0177e;
 }
-:is(:root, [data-theme-scope])[data-theme="geek"][data-accent="magenta"].dark {
+:root[data-theme="geek"][data-accent="magenta"].dark {
   --ui-accent: #ff6ac1;
 }
-:is(:root, [data-theme-scope])[data-theme="geek"][data-accent="gold"] {
+:root[data-theme="geek"][data-accent="gold"] {
   --ui-accent: #8a6d00;
 }
-:is(:root, [data-theme-scope])[data-theme="geek"][data-accent="gold"].dark {
+:root[data-theme="geek"][data-accent="gold"].dark {
   --ui-accent: #f2c230;
 }
-:is(:root, [data-theme-scope])[data-theme="geek"][data-accent="cobalt"] {
+:root[data-theme="geek"][data-accent="cobalt"] {
   --ui-accent: #003ee9;
 }
-:is(:root, [data-theme-scope])[data-theme="geek"][data-accent="cobalt"].dark {
+:root[data-theme="geek"][data-accent="cobalt"].dark {
   --ui-accent: #5696fd;
 }

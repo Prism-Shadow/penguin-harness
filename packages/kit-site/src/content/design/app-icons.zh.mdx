@@ -1,11 +1,11 @@
 ---
 title: App icons
 titleZh: 应用图标
-description: Our apps wear their own full-colour drawings; any other app names a Lucide icon in its manifest.
+description: Our apps wear their own full-color drawings; any other app names a Lucide icon in its manifest.
 descriptionZh: 我们的应用用自己的全彩图形；其他应用在清单里声明一个 Lucide 图标。
 ---
 
-{/* en: sha256:e39aa465c3b3 */}
+{/* en: sha256:cb2de20c6612 */}
 
 <ComponentPreview name="design-app-icon-tiles" />
 
@@ -72,4 +72,4 @@ PenguinHarness 自带的每个应用和插件都有自己的扁平全彩图形�
 </Dont>
 </DoDont>
 
-在代码里，每个应用图标都是 kit 的[应用图标](/docs/components/app-icon) App Icon：我们的应用写 `<AppIcon app="models" />`，声明了图标的写 `<AppIcon mark={ReceiptIcon} hue="green" />`，默认图标写 `<AppIcon app={appId} />`。我们新增的应用或插件加一个 SVG 文件 `packages/kit/src/assets/app-icons/<name>.svg`：240 × 240 的画布，图形在中间 220 以内，只用纯色的普通路径，底色透明。没有图形之前用默认图标。
+在代码里，每个应用图标都是组件库的[应用图标](/docs/components/app-icon) App Icon：我们的应用写 `<AppIcon app="models" />`，声明了图标的写 `<AppIcon mark={ReceiptIcon} hue="green" />`，默认图标写 `<AppIcon app={appId} />`。我们新增的应用或插件加一个 SVG 文件 `packages/kit/src/assets/app-icons/<name>.svg`：240 × 240 的画布，图形在中间 220 以内，只用纯色的普通路径，底色透明。没有图形之前用默认图标。

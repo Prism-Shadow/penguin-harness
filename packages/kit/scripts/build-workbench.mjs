@@ -50,7 +50,6 @@ import {
 import { optimizeSurely } from "../../../scripts/tailwind-optimize.mjs";
 import { dropDeadDeclarations, dropUnreadTailwindVariables } from "./dedupe-declarations.mjs";
 import { leanTypes } from "./lean-types.mjs";
-import { optimizeBlinkSelectors } from "./optimize-selectors.mjs";
 
 const KIT = fileURLToPath(new URL("..", import.meta.url));
 const OUT = path.join(KIT, "dist/workbench");
@@ -357,9 +356,7 @@ async function buildStylesheet() {
     { file: "penguin-kit.css", minify: true },
     import.meta.url,
   );
-  const { code } = dropUnreadTailwindVariables(
-    dropDeadDeclarations(optimizeBlinkSelectors(minified).code).code,
-  );
+  const { code } = dropUnreadTailwindVariables(dropDeadDeclarations(minified).code);
   writeFileSync(path.join(OUT, "penguin-kit.css"), code);
 }
 

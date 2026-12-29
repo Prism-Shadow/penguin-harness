@@ -333,11 +333,11 @@ describe("over the reader's own picture", () => {
     const ink = read("--ui-fg");
     const over = ({ token, part }: { token: string; part: number }, under: Rgba) =>
       composite({ ...read(token), a: part }, under);
-    for (const name of ["--sidebar-over-picture", "--card", "--muted"]) {
+    for (const name of ["--sidebar-over-picture", "--card-over-picture", "--muted-over-picture"]) {
       const planes = [BLACK, WHITE].map((picture) => over(mix(name), picture));
       for (const plane of planes) {
         least(ink, plane, 4.5, `ink on ${name}`);
-        least(over(mix("--muted-foreground"), ink), plane, 4.5, `quiet on ${name}`);
+        least(over(mix("--muted-foreground-over-picture"), ink), plane, 4.5, `quiet on ${name}`);
         if (name !== "--sidebar-over-picture") {
           least(read("--ui-tone-attention-fg"), plane, 3, `a warning on ${name}`);
           continue;

@@ -1,5 +1,6 @@
-import { Attachment, AttachmentContent, AttachmentMedia, AttachmentTitle, Markdown } from "@prismshadow/penguin-kit"
+import { Attachment, AttachmentContent, AttachmentMedia, AttachmentTitle, Link, Markdown, toast } from "@prismshadow/penguin-kit"
 import { FileIcon } from "lucide-react"
+import type { ComponentProps } from "react"
 
 import { monthCost, usd } from "../blocks/demo-data"
 
@@ -7,6 +8,15 @@ const source = `I wrote the report to [usage-2026-06.csv](files/usage-2026-06.cs
 
 - The raw export is in [export.json](files/export.json).
 - Nothing else changed.`
+
+// A file is no page of the site: your viewer opens it here.
+const components = {
+  a: ({ href, children }: ComponentProps<"a">) => (
+    <Link render={<button type="button" />} onClick={() => toast(href)}>
+      {children}
+    </Link>
+  ),
+}
 
 // Defined once, outside the component: the trailer is asked again whenever its identity changes.
 function trailer(hrefs: string[]) {
@@ -30,7 +40,7 @@ function trailer(hrefs: string[]) {
 
 export function MarkdownBlockTrailer() {
   return (
-    <Markdown className="w-full max-w-xl" blockTrailer={trailer}>
+    <Markdown className="w-full max-w-xl" components={components} blockTrailer={trailer}>
       {source}
     </Markdown>
   )

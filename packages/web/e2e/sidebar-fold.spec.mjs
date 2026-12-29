@@ -129,7 +129,7 @@ test("nothing jumps as the sidebar folds and unfolds, and the reader stays on th
   const view = page.locator('[data-find-region="conversation"]');
   const below = () => view.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
   await page.setViewportSize({ width: 900, height: 860 });
-  for (const up of [40, 200]) {
+  const comesBack = async (up) => {
     await view.evaluate((el) => el.scrollTo(0, el.scrollHeight));
     await expect.poll(below).toBeLessThan(1.5);
     await page.mouse.wheel(0, -up);
@@ -144,14 +144,27 @@ test("nothing jumps as the sidebar folds and unfolds, and the reader stays on th
     expect(Math.abs((await below()) - before), `${up} px from the end: another line`).toBeLessThan(
       2,
     );
-  }
+  };
+  for (const up of [40, 200]) await comesBack(up);
 
-  // The bar has another form beside the open sidebar here, and stands under the notice.
-  await setAccountPrefs(page.request, { initialPasswordBannerDismissed: false });
+  // The notice above, in English, has a line less beside the folded sidebar: the transcript's view gets
+  // taller and its text shorter at once, and the browser pulls the view back from its end.
+  await setAccountPrefs(page.request, { initialPasswordBannerDismissed: false, lang: "en" });
   await page.reload();
-  await page.locator("[data-shell-notices] [data-banner]").waitFor();
+  const notice = page.locator("[data-shell-notices] [data-banner]");
+  await notice.waitFor();
   await page.locator('[data-slot="markdown"] p').last().waitFor();
   await page.setViewportSize({ width: 768, height: 860 });
+  await page.waitForTimeout(600);
+  await page.locator('[data-slot="markdown"] p').last().hover();
+  const tall = (await notice.boundingBox()).height;
+  await fold(page);
+  expect((await notice.boundingBox()).height, "the notice has a line less").toBeLessThan(tall - 10);
+  await fold(page);
+  await page.waitForTimeout(1200);
+  for (const up of [40, 120]) await comesBack(up);
+
+  // The bar has another form beside the open sidebar here, and stands under the notice.
   await page.keyboard.press("ControlOrMeta+f");
   await page.getByRole("search").waitFor();
   await page.waitForTimeout(600);

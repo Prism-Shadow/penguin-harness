@@ -5,7 +5,7 @@
   "description": "The PenguinHarness kit site: docs, demos and the surface the review loop screenshots.",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && node scripts/build-app.mjs",
+    "build": "vite build && node scripts/build-app.mjs && node scripts/check-built.mjs",
     "capture:gallery": "node scripts/capture-gallery.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
@@ -22,7 +22,8 @@
     "check:copy": "node scripts/check-copy.mjs",
     "check:look": "node scripts/check-look.mjs",
     "check:icons": "node scripts/check-icons.mjs",
-    "test": "node --test scripts/lib/smart-quotes.test.mjs scripts/lib/agent-docs.test.mjs scripts/lib/block-details-row.test.mjs ../../scripts/test/check-agent-guides.test.mjs && node scripts/check-look.mjs && node scripts/check-frontmatter.mjs && node scripts/check-snippets.mjs && node scripts/check-demo-zh.mjs && node scripts/check-glossary.mjs && node scripts/gen-glossary.mjs --check && node scripts/check-copy.mjs && node scripts/check-icons.mjs && node scripts/check-design-zh.mjs && node scripts/check-zh-pages.mjs && node scripts/check-links.mjs && node scripts/gen-skill.mjs --check && node scripts/gen-agent-kit.mjs --check && node scripts/check-served.mjs"
+    "check:fit": "node scripts/check-fit.mjs",
+    "test": "node --test scripts/lib/smart-quotes.test.mjs scripts/lib/agent-docs.test.mjs scripts/lib/copy-text.test.mjs scripts/lib/block-details-row.test.mjs scripts/lib/internal-notes.test.mjs ../../scripts/test/check-agent-guides.test.mjs && node scripts/check-look.mjs && node scripts/check-frontmatter.mjs && node scripts/check-snippets.mjs && node scripts/check-demo-zh.mjs && node scripts/check-glossary.mjs && node scripts/gen-glossary.mjs --check && node scripts/check-copy.mjs && node scripts/check-icons.mjs && node scripts/check-design-zh.mjs && node scripts/check-zh-pages.mjs && node scripts/check-links.mjs && node scripts/gen-skill.mjs --check && node scripts/gen-agent-kit.mjs --check && node scripts/check-served.mjs"
   },
   "dependencies": {
     "@prismshadow/penguin-kit": "workspace:*",

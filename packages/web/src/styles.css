@@ -138,21 +138,18 @@
      the container, which is styled once, and nothing under it is. The boxes and rows of the frame
      that do read it (window-chrome.css) hold the stop on what they hold. */
   /* ui-allow hand-css: it draws nothing: the drag of the sidebar's edge restyles nothing under these */
-  .ui-shell
-    :is(
-      [data-slot="message-scroller-content"],
-      [data-slot="page-frame-content"],
-      [data-slot="prompt-input-dock"] > *,
-      [data-slot="window-nav"],
-      [data-slot="app-shell-header"],
-      [data-slot="page-header-actions"],
-      [data-slot="page-bar-row"] > * > * > *,
-      [data-top-row] > * > *,
-      [data-dock-content] > :not([data-slot="dock-header"]),
-      [data-slot="dock-header"] > *,
-      [data-slot="sidebar-content"] > *,
-      [data-icon-cell] > *
-    ) {
+  .ui-shell [data-slot="message-scroller-content"],
+  .ui-shell [data-slot="page-frame-content"],
+  .ui-shell [data-slot="prompt-input-dock"] > *,
+  .ui-shell [data-slot="window-nav"],
+  .ui-shell [data-slot="app-shell-header"],
+  .ui-shell [data-slot="page-header-actions"],
+  .ui-shell [data-slot="page-bar-row"] > * > * > *,
+  .ui-shell [data-top-row] > * > *,
+  .ui-shell [data-dock-content] > :not([data-slot="dock-header"]),
+  .ui-shell [data-slot="dock-header"] > *,
+  .ui-shell [data-slot="sidebar-content"] > *,
+  .ui-shell [data-icon-cell] > * {
     --sidebar-width: initial;
   }
 }

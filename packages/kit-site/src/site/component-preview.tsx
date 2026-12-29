@@ -1,26 +1,12 @@
 import * as React from "react"
-import { Button, cn, DirectionProvider, Toaster } from "@prismshadow/penguin-kit"
+import { Button, cn, DirectionProvider, FileIcon, ScrollArea, ScrollBar } from "@prismshadow/penguin-kit"
 
-import { CodeView } from "./code"
-import { frameQuery, htmlLang, type Lang, usePrefs } from "./prefs"
+import { CodeView, CopyCode } from "./code"
+import { useKept } from "./keep"
+import { frameQuery, htmlLang, usePrefs } from "./prefs"
 import { loadExample, loadExampleSource } from "./registry"
+import { SiteFrame } from "./site-frame"
 import { strings } from "./strings"
-
-function useExample(name: string, lang: Lang) {
-  const [state, setState] = React.useState<{ Comp: React.ComponentType | null; source: string | null } | null>(
-    null
-  )
-  React.useEffect(() => {
-    let live = true
-    Promise.all([loadExample(name, lang), loadExampleSource(name)]).then(([Comp, source]) => {
-      if (live) setState({ Comp, source })
-    })
-    return () => {
-      live = false
-    }
-  }, [name, lang])
-  return state
-}
 
 class DemoBoundary extends React.Component<{ name: string; children: React.ReactNode }, { error: Error | null }> {
   state = { error: null as Error | null }
@@ -45,9 +31,7 @@ class DemoBoundary extends React.Component<{ name: string; children: React.React
  */
 export function ExampleView({ name }: { name: string }) {
   const { lang } = usePrefs()
-  const example = useExample(name, lang)
-  if (!example) return null
-  const { Comp } = example
+  const Comp = useKept(`demo:${name}:${lang}`, () => loadExample(name, lang))
   if (!Comp) {
     return (
       <p className="text-muted-foreground text-sm" data-demo-missing={name}>
@@ -88,7 +72,7 @@ const blockPrefixes = ["app-shell-"]
  * A sidebar lays out against its own viewport, and the docs column (638px at 1024 and 1440) is under
  * the kit's 768px mobile breakpoint, so it would show only its phone sheet. Between a phone and that
  * breakpoint, a sidebar-* frame renders at the breakpoint, at real size, and the stage scrolls
- * sideways (with a fade at the cut edge). The app-shell-* blocks follow the same rule, so the sheet and
+ * sideways, its scrollbar in sight. The app-shell-* blocks follow the same rule, so the sheet and
  * the desktop sidebar (both from md) show. It is not scaled to fit: 638/768 would paint a 14px label
  * at 11.6px, and no UI text in a preview goes under 12px. The sidebar is at the frame's start, so it
  * is whole; the inset's end is what scrolls. On a phone the stage is the phone layout.
@@ -115,21 +99,17 @@ function BlockFrame({ name, className }: { name: string; className?: string }) {
   // The demo inside speaks the site language, like every other demo (see ComponentPreview).
   const q = frameQuery(prefs)
   return (
-    <div
-      ref={ref}
-      className={cn("relative h-[36rem] w-full", wide ? "scroll-fade-e overflow-x-auto overflow-y-hidden" : "overflow-hidden", className)}
-      data-block-stage={wide ? "scroll" : undefined}
-    >
+    <ScrollArea ref={ref} className={cn("h-[36rem] w-full", className)} data-block-stage={wide ? "scroll" : undefined}>
       {size && (
-        <iframe
+        <SiteFrame
           src={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/view/${name}?${q}`}
           title={`${t.preview}: ${name}`}
-          className={cn("start-0 top-0 block", wide ? "relative" : "absolute")}
           style={{ width: wide ? BLOCK_DESKTOP_WIDTH : width, height: size.height }}
           data-block-frame={name}
         />
       )}
-    </div>
+      <ScrollBar orientation="horizontal" />
+    </ScrollArea>
   )
 }
 
@@ -158,6 +138,7 @@ export function ComponentPreview({
   compact,
   caption,
   frameClassName,
+  scroll,
 }: {
   name: string
   className?: string
@@ -173,24 +154,24 @@ export function ComponentPreview({
   frameClassName?: string
   /** Renders the stage in this direction: sets `dir` on it and wraps it in a `DirectionProvider`. */
   direction?: "ltr" | "rtl"
-  /** Shows the demo alone: no source peek and no View Code under the stage. */
+  /** Shows the demo alone: no bar with its source under the stage. */
   hideCode?: boolean
   /** The stage hugs its demo (32px padding, no minimum height): the Design pages' examples. */
   compact?: boolean
   /** One muted line under the stage saying what the example shows. */
   caption?: React.ReactNode
   description?: string
+  /** For a demo that is wide by nature, such as a board: the stage scrolls sideways, its scrollbar in sight. */
+  scroll?: boolean
 }) {
   const { lang } = usePrefs()
-  const t = strings[lang]
-  const example = useExample(name, lang)
   const block = type === "block" || isBlockExample(name)
 
   // A demo speaks the site language: its copy (registry.ts `loadExample`) and its kit strings (Close,
   // Loading, sr-only labels) alike, and the stage says so in `lang`, so a screen reader reads a demo
   // in one voice. Component names and the source under View Code stay English.
   const demo = frame ? (
-    <div className={cn("kit-preview-window", frames[frame])} data-preview-window={frame}>
+    <div className={cn("kit-preview-window", frames[frame], scroll && "md:min-w-2xl")} data-preview-window={frame}>
       <ExampleView name={name} />
     </div>
   ) : width ? (
@@ -200,7 +181,7 @@ export function ComponentPreview({
   ) : (
     <ExampleView name={name} />
   )
-  const stage = block ? (
+  const plain = block ? (
     <div lang={htmlLang(lang)} className="kit-preview-stage overflow-hidden">
       <BlockFrame name={name} className={frameClassName} />
     </div>
@@ -210,6 +191,7 @@ export function ComponentPreview({
       dir={direction}
       className={cn(
         "kit-preview-stage flex w-full justify-center",
+        scroll && "min-w-min",
         compact ? "px-4 py-6 sm:p-8" : "min-h-72 px-4 py-6 sm:p-10",
         align === "start" ? "items-start" : align === "end" ? "items-end" : "items-center",
         previewClassName
@@ -223,6 +205,15 @@ export function ComponentPreview({
     </div>
   )
 
+  const stage = scroll ? (
+    <ScrollArea>
+      {plain}
+      <ScrollBar orientation="horizontal" />
+    </ScrollArea>
+  ) : (
+    plain
+  )
+
   // hideCode shows the demo alone, without the Preview / Code tabs (as on ui.shadcn.com).
   if (hideCode) {
     return (
@@ -233,76 +224,48 @@ export function ComponentPreview({
     )
   }
 
-  // ui.shadcn.com's preview: the demo on top and its source attached underneath, cut to a few lines
-  // behind a "View Code" button until it is opened. The demo and the controls follow the site
-  // language; the source is English.
+  // The demo, and under it a bar with its file: the name, the code, a copy. The demo and the controls
+  // follow the site language; the source is English.
   return (
     <div lang={htmlLang(lang)} className={cn("kit-preview my-6", className)} data-preview={name}>
       <div className="kit-preview-frame">
         {stage}
-        <PreviewCode source={example?.source ?? null} />
+        <PreviewCode name={name} />
       </div>
       {caption ? <p className="text-muted-foreground mt-3 text-sm text-pretty">{caption}</p> : null}
     </div>
   )
 }
 
-/**
- * The collapsed peek starts at the component's own imports, as ui.shadcn.com's does: a leading
- * `"use client"` and the `import * as React` line are boilerplate, so they are left out of the peek.
- * The opened code is the whole file.
- */
-export function peekSource(source: string) {
-  const lines = source.split("\n")
-  let i = 0
-  const boilerplate = /^\s*(?:["']use client["'];?|import \* as React from ["']react["'];?)\s*$/
-  while (i < lines.length && (boilerplate.test(lines[i]) || !lines[i].trim())) i++
-  return lines.slice(i).join("\n")
-}
-
-function PreviewCode({ source }: { source: string | null }) {
+/** The bar under a demo, one height whether the code is open or not, and the code it opens. */
+function PreviewCode({ name }: { name: string }) {
   const { lang } = usePrefs()
   const t = strings[lang]
   const [open, setOpen] = React.useState(false)
   const id = React.useId()
-  const region = React.useRef<HTMLDivElement>(null)
-  // Opening removes the View Code button, so focus moves to the code it revealed (not <body>).
-  const opened = React.useRef(false)
-  React.useEffect(() => {
-    if (open && opened.current) region.current?.querySelector<HTMLElement>("pre")?.focus({ preventScroll: true })
-  }, [open])
-  if (!source) return null
   return (
-    <div className="kit-preview-code" data-open={open || undefined} lang="en">
-      <div
-        ref={region}
-        id={id}
-        inert={!open}
-        className={cn(!open && "max-h-[5.75rem] overflow-hidden [mask-image:linear-gradient(to_bottom,black,transparent)]")}
-      >
-        <CodeView code={open ? source : peekSource(source)} />
-      </div>
-      {open ? null : (
-        <div className="absolute inset-0 flex items-center justify-center">
-          <Button
-            variant="outline"
-            lang={htmlLang(lang)}
-            aria-expanded={false}
-            aria-controls={id}
-            onClick={() => {
-              opened.current = true
-              setOpen(true)
-            }}
-            className="bg-background px-3"
-          >
-            {t.viewCode}
+    <div className="border-t">
+      {/* The name keeps room for its words: at the largest text on a phone the buttons go under it. */}
+      <div className="flex min-h-11 flex-wrap items-center justify-end gap-x-2 py-1.5 ps-4 pe-2 text-sm">
+        <span lang="en" className="flex min-w-[min(7rem,100%)] flex-1 items-center gap-2 py-1 font-mono text-xs leading-tight text-muted-foreground">
+          <FileIcon name={`${name}.tsx`} aria-hidden className="size-4 shrink-0" />
+          <span className="min-w-0 break-words">{name}.tsx</span>
+        </span>
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" size="sm" aria-expanded={open} aria-controls={id} onClick={() => React.startTransition(() => setOpen(!open))}>
+            {open ? t.hideCode : t.viewCode}
           </Button>
+          <CopyCode code={() => loadExampleSource(name)} />
         </div>
-      )}
+      </div>
+      <div id={id} lang="en" className="kit-preview-code">
+        {open ? <PreviewSource name={name} /> : null}
+      </div>
     </div>
   )
 }
 
-export function SiteToaster() {
-  return <Toaster />
+function PreviewSource({ name }: { name: string }) {
+  const source = useKept(`source:${name}`, () => loadExampleSource(name))
+  return source ? <CodeView code={source} copy={false} /> : null
 }
