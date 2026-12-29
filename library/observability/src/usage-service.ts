@@ -26,13 +26,12 @@ import type {
   UsageQuery,
   UsageErrorsQuery,
   UsageErrorsClearQuery,
-  UsageAgentSeries,
+  UsageEntitySeriesCounts,
   UsageBucket,
   UsageErrors,
   UsageErrorsPage,
   UsageGranularity,
   UsageGroupRow,
-  UsageModelSeries,
   UsageModelTotals,
   UsageResponse,
   UsageSeriesPoint,
@@ -50,7 +49,6 @@ import type {
   UsageGroupModelSums,
   UsageSeriesModelSums,
   UsageToolModelSums,
-  UsageAgentBucketCount,
   UsageFilter,
   PeakTier,
 } from "./repos/usage.js";
@@ -269,6 +267,11 @@ export class UsageService implements UsageQueries {
       tiers,
     );
     const totalRows = this.usage.bucketByModel(projectId, { ...win(q.from, q.to), ...ts }, tiers);
+    const beforeFilter = this.spanBefore(q, today);
+    const beforeRows =
+      beforeFilter === null
+        ? null
+        : this.usage.bucketByModel(projectId, { ...base, ...beforeFilter }, tiers);
     // An Agent or a Session row is that Agent's or Session's: a tool request with no Session
     // counts toward the Project's totals alone.
     const perSession = q.groupBy === "agent" || q.groupBy === "session";
@@ -322,23 +325,28 @@ export class UsageService implements UsageQueries {
       ...(q.to !== undefined ? { to: q.to } : {}),
       ...ts,
     };
-    const agentBucketRows = this.usage.agentSeries(projectId, granularity, {
-      ...agentFree,
-      from: seriesFrom,
-      to: seriesTo,
-      withSession: true,
-    });
+    const agentBucketRows = this.usage.agentSeries(
+      projectId,
+      granularity,
+      { ...agentFree, from: seriesFrom, to: seriesTo, withSession: true },
+      tiers,
+    );
     // With no model filter set, dropping the model filter leaves exactly the
     // query `seriesRows` already ran: reuse its rows instead of running the
     // heaviest query on this route (bucket x model) a second time.
     const modelFiltered = q.provider !== undefined || q.modelId !== undefined;
     const modelBucketRows = modelFiltered
-      ? this.usage.seriesByModel(projectId, granularity, {
-          ...(q.agentId !== undefined ? { agentId: q.agentId } : {}),
-          from: seriesFrom,
-          to: seriesTo,
-          ...ts,
-        })
+      ? this.usage.seriesByModel(
+          projectId,
+          granularity,
+          {
+            ...(q.agentId !== undefined ? { agentId: q.agentId } : {}),
+            from: seriesFrom,
+            to: seriesTo,
+            ...ts,
+          },
+          tiers,
+        )
       : seriesRows;
     // Error statistics: likewise not affected by the model filter (HTTP / process errors have no Model dimension), but still affected by the date + agent filter — and by the trailing window, like every other range-scoped aggregate.
     const errorFilter: ErrorFilter = {
@@ -358,8 +366,11 @@ export class UsageService implements UsageQueries {
       ...todayRows,
       ...last7dRows,
       ...totalRows,
+      ...(beforeRows ?? []),
       ...groupRows,
       ...seriesRows,
+      ...agentBucketRows,
+      ...modelBucketRows,
       ...toolRows,
     ]) {
       allRefs.set(refKey(r.provider, r.modelId), { provider: r.provider, modelId: r.modelId });
@@ -373,13 +384,26 @@ export class UsageService implements UsageQueries {
         today: this.foldBucket(todayRows, rates),
         last7d: this.foldBucket(last7dRows, rates),
         total: this.foldBucket(totalRows, rates),
+        ...(beforeRows === null ? {} : { before: this.foldBucket(beforeRows, rates) }),
       },
       groupBy: q.groupBy,
       groups: this.foldGroups(groupRows, rates, q.groupBy),
       granularity,
       series: this.foldSeries(bucketKeys, seriesRows, rates),
-      byAgentSeries: foldAgentSeries(bucketKeys, agentBucketRows),
-      byModelSeries: foldModelSeries(bucketKeys, modelBucketRows),
+      byAgentSeries: foldEntitySeries(
+        bucketKeys,
+        agentBucketRows,
+        rates,
+        (r) => r.agentId,
+        (r) => ({ agentId: r.agentId }),
+      ),
+      byModelSeries: foldEntitySeries(
+        bucketKeys,
+        modelBucketRows,
+        rates,
+        (r) => refKey(r.provider, r.modelId),
+        (r) => ({ provider: r.provider, modelId: r.modelId }),
+      ),
       tools: this.foldTools(toolRows, rates),
       errors: this.foldErrors(projectId, errorFilter, q.utcOffsetMinutes),
       agentIds: this.usage.distinctAgentIds(projectId),
@@ -501,6 +525,33 @@ export class UsageService implements UsageQueries {
       }
     }
     return this.foldGroups(rows, rates, "session")[0] ?? null;
+  }
+
+  /** The span right before a bounded range, as long as the range and as far along as it is. */
+  private spanBefore(q: UsageQuery, today: string): UsageFilter | null {
+    if (q.fromTs !== undefined && q.toTs !== undefined) {
+      const [from, to] = [Date.parse(q.fromTs), Date.parse(q.toTs)];
+      if (!(to > from)) return null;
+      // The range's own first instant is the range's: the filter takes both of its ends in.
+      return {
+        fromTs: new Date(2 * from - to).toISOString(),
+        toTs: new Date(from - 1).toISOString(),
+      };
+    }
+    if (q.from === undefined || q.to === undefined) return null;
+    const day = 86_400_000;
+    const at = (date: string) => Date.parse(`${date}T00:00:00Z`);
+    const days = Math.round((at(q.to) - at(q.from)) / day) + 1;
+    if (!(days > 0)) return null;
+    const back = (date: string) => new Date(at(date) - days * day).toISOString().slice(0, 10);
+    const now = this.clock.now();
+    const then = new Date(now);
+    then.setDate(then.getDate() - days);
+    return {
+      from: back(q.from),
+      to: back(q.to),
+      ...(q.to >= today ? { toTs: then.toISOString() } : {}),
+    };
   }
 
   private foldBucket(
@@ -651,55 +702,43 @@ const sumOf = (a: number[]) => a.reduce((s, v) => s + v, 0);
 const zeros = (n: number) => new Array<number>(n).fill(0);
 
 /**
- * Per-Agent counts aligned index-for-index with the bucket skeleton, sorted by
- * total requests descending (the requests chart takes the head and folds the
- * tail into an "other" series client-side).
+ * Per-entity counts, Tokens and cost, aligned index-for-index with the bucket skeleton and sorted
+ * by total requests descending. `keyOf` names the entity a row belongs to, `idOf` its identity in
+ * the response.
  */
-function foldAgentSeries(keys: string[], rows: UsageAgentBucketCount[]): UsageAgentSeries[] {
+function foldEntitySeries<R extends UsageSeriesModelSums, Id>(
+  keys: string[],
+  rows: R[],
+  rates: Map<string, TieredRates | undefined>,
+  keyOf: (row: R) => string,
+  idOf: (row: R) => Id,
+): (Id & UsageEntitySeriesCounts)[] {
   const idx = new Map(keys.map((k, i) => [k, i]));
-  const byAgent = new Map<string, UsageAgentSeries>();
+  const byEntity = new Map<string, Id & UsageEntitySeriesCounts>();
   for (const r of rows) {
     const i = idx.get(r.key);
     if (i === undefined) continue;
-    let s = byAgent.get(r.agentId);
+    let s = byEntity.get(keyOf(r));
     if (!s) {
       s = {
-        agentId: r.agentId,
+        ...idOf(r),
         requests: zeros(keys.length),
         completed: zeros(keys.length),
         denominator: zeros(keys.length),
+        tokens: zeros(keys.length),
+        cost: new Array<number | null>(keys.length).fill(null),
+        hasUncosted: false,
       };
-      byAgent.set(r.agentId, s);
+      byEntity.set(keyOf(r), s);
     }
     s.requests[i]! += r.requests;
     s.completed[i]! += r.completed;
     s.denominator[i]! += r.denominator;
+    // A tool request adds its request and its cost only, as in the Token trend.
+    if (!r.tool) s.tokens[i]! += r.total;
+    const rate = rates.get(refKey(r.provider, r.modelId));
+    if (rate) s.cost[i] = (s.cost[i] ?? 0) + costOf(r, rate);
+    else s.hasUncosted = true;
   }
-  return [...byAgent.values()].sort((a, b) => sumOf(b.requests) - sumOf(a.requests));
-}
-
-/** Per-Model counts aligned with the bucket skeleton (entity identity is the (provider, modelId) pair), sorted by total requests descending. */
-function foldModelSeries(keys: string[], rows: UsageSeriesModelSums[]): UsageModelSeries[] {
-  const idx = new Map(keys.map((k, i) => [k, i]));
-  const byModel = new Map<string, UsageModelSeries>();
-  for (const r of rows) {
-    const i = idx.get(r.key);
-    if (i === undefined) continue;
-    const key = refKey(r.provider, r.modelId);
-    let s = byModel.get(key);
-    if (!s) {
-      s = {
-        provider: r.provider,
-        modelId: r.modelId,
-        requests: zeros(keys.length),
-        completed: zeros(keys.length),
-        denominator: zeros(keys.length),
-      };
-      byModel.set(key, s);
-    }
-    s.requests[i]! += r.requests;
-    s.completed[i]! += r.completed;
-    s.denominator[i]! += r.denominator;
-  }
-  return [...byModel.values()].sort((a, b) => sumOf(b.requests) - sumOf(a.requests));
+  return [...byEntity.values()].sort((a, b) => sumOf(b.requests) - sumOf(a.requests));
 }
