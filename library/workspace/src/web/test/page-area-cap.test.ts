@@ -9,7 +9,6 @@ import {
   AuthProvider,
   S,
   PageWorkspaceContext,
-  usePageWorkspace,
   type OpenPage,
 } from "@prismshadow/penguin-web/internal";
 import {
@@ -91,7 +90,7 @@ describe("the Files panel come back to", () => {
           null,
           h(
             PageWorkspaceContext.Provider,
-            { value: { accountScope, scope: "p" } as ReturnType<typeof usePageWorkspace> },
+            { value: { accountScope, scope: "p" } as never },
             h(WorkspaceBrowser, {
               scope: { kind: "session", sessionId: SESSION },
               active: true,
