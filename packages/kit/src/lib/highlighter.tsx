@@ -5,7 +5,7 @@ import { getHighlighter, languages } from "./shiki"
 
 export { penguinCodeTheme } from "./shiki"
 
-const aliases: Record<string, keyof typeof languages> = {
+const aliases: Record<string, string> = {
   js: "javascript",
   md: "markdown",
   py: "python",
@@ -21,7 +21,7 @@ function getLanguage(language: string) {
   const name = language.toLowerCase()
 
   if (name === "ansi") return name
-  if (name in languages) return name as keyof typeof languages
+  if (name in languages) return name
   return aliases[name] ?? null
 }
 

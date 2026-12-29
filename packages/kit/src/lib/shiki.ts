@@ -1,10 +1,10 @@
 // What the page and the worker colour code with. Types only at the top: shiki's core and its regex
 // engine load in getHighlighter, so an app pays nothing for them until its first code block, whose
 // plain lines stand in the same box until then.
-import type { HighlighterCore, ThemeRegistration } from "shiki/core"
+import type { HighlighterCore, LanguageRegistration, ThemeRegistration } from "shiki/core"
 
 // Add the languages you need. Each one loads the first time it is used.
-export const languages = {
+export const languages: Record<string, () => Promise<{ default: LanguageRegistration[] }>> = {
   bash: () => import("shiki/langs/shellscript.mjs"),
   css: () => import("shiki/langs/css.mjs"),
   diff: () => import("shiki/langs/diff.mjs"),
@@ -20,12 +20,10 @@ export const languages = {
   yaml: () => import("shiki/langs/yaml.mjs"),
 }
 
-/**
- * The kit's syntax theme. Its colours are CSS variables from tokens.css (`--code-keyword`,
- * `--code-string`…), so one theme serves light and dark and follows a theme's tokens: keywords
- * ink at 600, strings glacier, tags teal, constants violet, comments muted, and red only for a
- * diff's deleted lines.
- */
+// The kit's syntax theme. Its colours are CSS variables from tokens.css (`--code-keyword`,
+// `--code-string`…), so one theme serves light and dark and follows a theme's tokens: keywords
+// ink at 600, strings glacier, tags teal, constants violet, comments muted, and red only for a
+// diff's deleted lines.
 export const penguinCodeTheme: ThemeRegistration = {
   name: "penguin",
   type: "light",

@@ -381,28 +381,28 @@ function stepButton<P extends { className?: string; children?: React.ReactNode }
   }
 }
 
-const QuestionnairePrevious = stepButton<React.ComponentProps<typeof QuestionnairePrimitive.Previous>>(
+const QuestionnairePrevious: Of<React.ComponentProps<typeof QuestionnairePrimitive.Previous> & ButtonLook> = stepButton(
   QuestionnairePrimitive.Previous,
   "pk-questionnaire-previous",
   "col-start-1 justify-self-start",
   "questionnairePrevious",
   "outline"
 )
-const QuestionnaireSkip = stepButton<React.ComponentProps<typeof QuestionnairePrimitive.Skip>>(
+const QuestionnaireSkip: Of<React.ComponentProps<typeof QuestionnairePrimitive.Skip> & ButtonLook> = stepButton(
   QuestionnairePrimitive.Skip,
   "pk-questionnaire-skip",
   "col-start-2 justify-self-end",
   "skip",
   "outline"
 )
-const QuestionnaireNext = stepButton<React.ComponentProps<typeof QuestionnairePrimitive.Next>>(
+const QuestionnaireNext: Of<React.ComponentProps<typeof QuestionnairePrimitive.Next> & ButtonLook> = stepButton(
   QuestionnairePrimitive.Next,
   "pk-questionnaire-next",
   "col-start-3 justify-self-end",
   "questionnaireNext",
   "default"
 )
-const QuestionnaireSubmit = stepButton<React.ComponentProps<typeof QuestionnairePrimitive.Submit>>(
+const QuestionnaireSubmit: Of<React.ComponentProps<typeof QuestionnairePrimitive.Submit> & ButtonLook> = stepButton(
   QuestionnairePrimitive.Submit,
   "pk-questionnaire-submit",
   "col-start-3 justify-self-end",

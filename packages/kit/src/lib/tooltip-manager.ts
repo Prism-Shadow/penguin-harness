@@ -187,4 +187,4 @@ export function tooltipManager(config: () => { delay: number; closeDelay: number
 }
 
 // For a list outside any TooltipProvider.
-export const OUTSIDE = tooltipManager(() => ({ delay: DELAY, closeDelay: 0, timeout: TIMEOUT }))
+export const OUTSIDE: TooltipManager = tooltipManager(() => ({ delay: DELAY, closeDelay: 0, timeout: TIMEOUT }))

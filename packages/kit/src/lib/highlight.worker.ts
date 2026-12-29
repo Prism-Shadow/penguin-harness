@@ -80,7 +80,7 @@ scope.onmessage = (event) => {
     try {
       const shiki = await getHighlighter()
       if (lang !== "ansi") {
-        const loader = languages[lang as keyof typeof languages]
+        const loader = languages[lang]
         if (!loader) {
           scope.postMessage({ id })
           return
