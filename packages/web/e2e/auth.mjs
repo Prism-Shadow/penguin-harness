@@ -7,7 +7,7 @@
  * (reuses the user if it already exists) so a single spec can be rerun on its
  * own.
  */
-import { request } from "@playwright/test";
+import { request, test } from "@playwright/test";
 
 const BASE = process.env.BASE_URL;
 export const ADMIN_ID = "admin";
@@ -15,7 +15,13 @@ export const ADMIN_PASSWORD = "penguin-2026";
 
 /** Log in: the cookie lands in the given request context (page.request is the browser context); returns user. */
 export async function login(ctx, userId, password) {
-  const res = await ctx.post(`${BASE}/api/auth/login`, { data: { userId, password } });
+  const post = () => ctx.post(`${BASE}/api/auth/login`, { data: { userId, password } });
+  let res = await post();
+  // The page is served before the API is: until then the server answers 503 "starting".
+  for (let tries = 0; res.status() === 503 && tries < 60; tries++) {
+    await new Promise((done) => setTimeout(done, 500));
+    res = await post();
+  }
   if (!res.ok()) {
     throw new Error(`login ${userId} failed: ${res.status()} ${await res.text()}`);
   }
@@ -37,4 +43,14 @@ export async function provisionUser(userId, password) {
 export async function provisionAndLogin(ctx, userId, password) {
   await provisionUser(userId, password);
   return login(ctx, userId, password);
+}
+
+/**
+ * A user name for this try of the test: `--repeat-each` and `--retries` run a test again against the
+ * same data root, where the Projects, Agents and drafts of the run before already exist, so each
+ * run provisions its own user.
+ */
+export function userFor(base) {
+  const { repeatEachIndex, retry } = test.info();
+  return `${base}${repeatEachIndex || ""}${retry ? `_retry${retry}` : ""}`;
 }
