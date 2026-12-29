@@ -2703,11 +2703,16 @@ describe("preset sync: add new models / restore defaults", () => {
       });
       const preset = (await (await api.get(url())).json()) as ModelsResponse;
       const kept = asEntries(preset).filter((m) => m.provider !== provider);
-      const drop = () =>
-        api.put(url(), {
-          models: kept,
-          providers: { [provider]: { baseUrl: null, clientType: null, clearApiKey: true } },
-        });
+      const store = t.deps.projectConfigService;
+      /** The Project as one that never had this gateway: no row, no table. */
+      const drop = async () => {
+        const raw = await store.readRaw(projectId);
+        const { [provider]: _gone, ...providers } = raw.providers as Record<string, unknown>;
+        const models = (raw.models as Record<string, unknown>[]).filter(
+          (m) => m.provider !== provider,
+        );
+        await store.writeRaw(projectId, { ...raw, providers, models });
+      };
       const writers = {
         route: () => api.put(`${url()}/providers/${provider}`, { apiKey: "sk-made-up-0011" }),
         save: () =>
@@ -2716,14 +2721,12 @@ describe("preset sync: add new models / restore defaults", () => {
             providers: { [provider]: { apiKey: "sk-made-up-0011" } },
           }),
         signIn: async () => {
-          await t.deps.projectConfigService.setGroupApiKey(projectId, provider, "sk-made-up-0011");
+          await store.setGroupApiKey(projectId, provider, "sk-made-up-0011");
           return api.get(url());
         },
       };
       for (const [name, write] of Object.entries(writers)) {
-        expect(
-          ((await (await drop()).json()) as ModelsResponse).providers[provider],
-        ).toBeUndefined();
+        await drop();
         expect((await write()).status, name).toBe(200);
         const body = (await (await sync("add")).json()) as PresetSyncResponse;
         const rows = body.models.filter((m) => m.provider === provider);
