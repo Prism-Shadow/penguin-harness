@@ -8,6 +8,9 @@
  *
  *   node packages/kit-site/scripts/check-served.mjs
  *
+ * No file may tell who asked for a rule or which review it came from (lib/internal-notes.mjs);
+ * check-built.mjs reads the whole build for the same.
+ *
  * check-links.mjs checks the same links statically; this one checks what a server really sends.
  */
 import fs from "node:fs";
@@ -17,6 +20,7 @@ import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 
 import { agentFiles, designZhPath, loadDesign } from "./lib/agent-docs.mjs";
+import { internalNotes } from "./lib/internal-notes.mjs";
 
 const site = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const server = await createServer({ root: site, configFile: path.join(site, "vite.config.ts"), logLevel: "error", server: { port: 0, strictPort: false } });
@@ -54,6 +58,7 @@ try {
     const res = await fetch(base + p);
     const type = res.headers.get("content-type") ?? "";
     if (res.status !== 200 || !/^text\/(markdown|plain)/.test(type)) problems.push(`${p}: ${res.status} ${type} (from ${from})`);
+    else for (const note of internalNotes(await res.text())) problems.push(`${p} publishes an internal note: “${note}”`);
   }
   for (const p of ["/references/chat.md", "/docs/components/no-such-page.md", "/patterns/no-such-pattern.md", "/nope.txt"]) {
     const res = await fetch(base + p);
