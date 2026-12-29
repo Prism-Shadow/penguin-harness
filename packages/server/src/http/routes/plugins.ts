@@ -143,6 +143,7 @@ export class PluginRegistryRoutes {
   @Use() private readonly config!: Config;
   @Use() private readonly hmr!: Hmr;
   @Use() private readonly sources!: IndexSources;
+  @Use() private readonly library!: PluginLibrary;
   @Use() private readonly clock!: Clock;
   @Bind("PluginRegistryRoutes.routes") routes!: Hono<AppEnv>;
   private cache: CachedRegistry | null = null;
@@ -158,6 +159,7 @@ export class PluginRegistryRoutes {
       bases: () => pluginBases(this.config.root, this.hmr.assetsDir()),
       prefix: () => pluginsPrefix(this.config.root),
       offline: () => offlineArchives(pluginBases(this.config.root, this.hmr.assetsDir())),
+      library: this.library,
       clock: this.clock,
       seed: parked ?? null,
       onCache: (cache, url) => {
