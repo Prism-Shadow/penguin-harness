@@ -1,5 +1,13 @@
 /* The rules of the parts that are here, taken from the full kit (README.md). */
 .style-penguin {
+  /* MARK: Scroll edges */
+
+  /* The focus ring of a control: outside it, over a gap in the page's colour; inside one that is cut or
+     that has a neighbour; and inside the edge of a region that scrolls. Written once for all of them, first,
+     so that a part's own rule still wins. */
+  .pk-button:focus-visible {
+    @apply ring-2 ring-ring ring-offset-2 ring-offset-background;
+  }
 
   /* MARK: Drag (lib/drag.ts). The layer covers the page, so nothing under it answers the pointer. */
 
@@ -13,6 +21,188 @@
     }
   }
 
+  /* MARK: Badge */
+  .pk-badge {
+    @apply h-5 gap-1 rounded-4xl border border-transparent px-2 py-0.5 text-xs font-medium has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&>svg]:size-3!;
+  }
+
+  .pk-badge-variant-default {
+    @apply bg-primary text-primary-foreground [a]:hover:bg-primary/80;
+  }
+
+  .pk-badge-variant-secondary {
+    @apply bg-secondary text-secondary-foreground [a]:hover:bg-secondary/80;
+  }
+
+  .pk-badge-variant-outline {
+    @apply border-border text-foreground [a]:hover:bg-muted [a]:hover:text-muted-foreground;
+  }
+
+  .pk-badge-variant-destructive {
+    /* As the button below: the deeper the fill, the further the text steps toward ink. */
+    @apply bg-destructive/10 [a]:hover:bg-destructive/20 text-destructive-label [a]:hover:text-destructive-ink dark:bg-destructive/15;
+  }
+
+  /* Status badges: a 12% tint of the status hue with text pulled 30% toward ink, so every pair
+     stays above 4.5:1 on the canvas, card and popover in both modes (warning included). */
+  .pk-badge-variant-success {
+    @apply bg-success/12 text-success-ink [a]:hover:bg-success/20;
+  }
+
+  .pk-badge-variant-warning {
+    @apply bg-warning/12 text-warning-ink [a]:hover:bg-warning/20;
+  }
+
+  .pk-badge-variant-info {
+    @apply bg-info/12 text-info-ink [a]:hover:bg-info/20;
+  }
+
+  .pk-badge-variant-ghost {
+    @apply hover:bg-muted hover:text-muted-foreground dark:hover:bg-muted/50;
+  }
+
+  .pk-badge-variant-link,
+  .pk-button-variant-link {
+    @apply text-primary underline-offset-4;
+  }
+
+  @media (hover: hover) {
+    .pk-badge-variant-link:hover,
+    .pk-button-variant-link:hover {
+      @apply underline;
+    }
+  }
+
+  /* MARK: Button */
+ /* A label never overflows or truncates: a button stops at its container's width and its label
+     wraps there, so the button grows taller (sizes set a minimum height, not a height). */
+  .pk-button {
+    @apply max-w-full shrink-0 justify-center text-center text-pretty wrap-break-word focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive rounded-lg border border-transparent bg-clip-padding text-sm font-medium [transition:background-color_var(--duration-state)_var(--ease-out),color_var(--duration-state)_var(--ease-out),border-color_var(--duration-state)_var(--ease-out),box-shadow_var(--duration-state)_var(--ease-out),opacity_var(--duration-state)_var(--ease-out),scale_var(--duration-press)_var(--ease-out)] [&:active:not(:focus-visible)]:not-aria-[haspopup]:scale-[0.98] focus-visible:border-transparent [&_svg:not([class*='size-'])]:size-4;
+
+    /* The keyboard focus ring (a box-shadow) appears at once: it is not in the list while the
+       button is focus-visible. A keyboard press never scales, so the press lane goes too. */
+    &:focus-visible {
+      transition-property: background-color, color, border-color, opacity;
+    }
+  }
+
+  .pk-button-variant-default {
+    @apply bg-primary text-primary-foreground hover:bg-primary/90;
+  }
+
+  /* `dark:border-input` would outrank the base invalid border, so an invalid outline button (a
+     DatePicker or Combobox trigger in a form) restates it for both modes: the same 1px destructive
+     edge as an invalid Input. */
+  .pk-button-variant-outline {
+    @apply border-input bg-background hover:bg-accent hover:text-foreground dark:bg-input-fill/30 dark:border-input dark:hover:bg-input-fill/50 aria-expanded:bg-muted aria-expanded:text-foreground dark:aria-invalid:border-destructive;
+  }
+
+  /* variant="field": a button that opens a picker in a form wears the SelectTrigger's surface,
+     type and paddings, so every picker in a form column has one look. */
+  .pk-button-variant-field {
+    @apply border-input bg-transparent text-foreground font-normal text-left pr-2 pl-2.5 text-base/5 md:text-sm dark:bg-input-fill/30 dark:hover:bg-input-fill/50 [&>svg:last-child]:ms-auto [&>svg:last-child]:text-muted-foreground;
+  }
+
+  .pk-button-variant-secondary {
+    @apply bg-secondary text-secondary-foreground hover:bg-secondary-hover aria-expanded:bg-secondary aria-expanded:text-secondary-foreground;
+  }
+
+  .pk-button-variant-ghost {
+    @apply hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground aria-current:bg-accent aria-current:text-foreground aria-selected:bg-sidebar-accent aria-selected:inset-ring aria-selected:inset-ring-edge-soft;
+  }
+
+  /* A trigger whose popup shows is filled (`data-popup-open`); one that discloses a panel in
+     place (`data-panel-open`) is not: its chevron says it. */
+  .pk-button-variant-ghost[data-panel-open] {
+    @apply bg-transparent dark:bg-transparent hover:bg-muted dark:hover:bg-muted/50;
+  }
+
+  .pk-button-variant-destructive {
+    /* The deeper the fill, the further the label steps toward ink (snow in dark), so that it keeps
+       4.5:1 on a page, card, dialog, muted fill and popup in every pack (packages/web/test/danger-words.test.ts). */
+    @apply bg-destructive/10 hover:bg-destructive/20 dark:bg-destructive/15 text-destructive-label hover:text-destructive-label-hover dark:hover:bg-destructive/24;
+  }
+
+  .pk-button-size-xs {
+    @apply gap-1 rounded-[min(var(--radius-md),10px)] px-2 text-xs in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3;
+    height: var(--bar-field, auto);
+    min-height: var(--bar-inset, calc(var(--spacing) * 6));
+    padding-block: var(--bar-inset, calc(var(--spacing) * 0.5));
+  }
+
+  /* The sm size is one contract across controls: 28px at the stock unit, radius
+     min(radius-md, 10px), 13px text. Button, SelectTrigger, NativeSelect, InputGroup, Input and
+     Segmented share it, so a toolbar of sm controls sits on one height and one text size. */
+  .pk-button-size-sm {
+    @apply gap-1 rounded-[min(var(--radius-md),10px)] px-2.5 text-13 in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5;
+    height: var(--bar-field, auto);
+    min-height: var(--bar-inset, calc(var(--spacing) * 7));
+    padding-block: var(--bar-inset, calc(var(--spacing) * 0.5));
+  }
+
+  .pk-button-size-default {
+    @apply gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2;
+    height: var(--bar-field, auto);
+    min-height: var(--bar-inset, calc(var(--spacing) * 8));
+    padding-block: var(--bar-inset, calc(var(--spacing) * 1));
+  }
+
+  .pk-button-size-lg {
+    @apply gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2;
+    height: var(--bar-field, auto);
+    min-height: var(--bar-inset, calc(var(--spacing) * 9));
+    padding-block: var(--bar-inset, calc(var(--spacing) * 1.5));
+  }
+
+  .pk-button-size-icon-xs {
+    @apply rounded-[min(var(--radius-md),10px)] in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3;
+    width: var(--bar-icon, calc(var(--spacing) * 6));
+    height: var(--bar-icon, calc(var(--spacing) * 6));
+  }
+
+  .pk-button-size-icon-sm {
+    @apply rounded-[min(var(--radius-md),10px)] in-data-[slot=button-group]:rounded-lg;
+    width: var(--bar-icon, calc(var(--spacing) * 7));
+    height: var(--bar-icon, calc(var(--spacing) * 7));
+  }
+
+  .pk-button-size-icon {
+    width: var(--bar-icon, calc(var(--spacing) * 8));
+    height: var(--bar-icon, calc(var(--spacing) * 8));
+  }
+
+  .pk-button-size-icon-lg {
+    width: var(--bar-icon, calc(var(--spacing) * 9));
+    height: var(--bar-icon, calc(var(--spacing) * 9));
+  }
+
+  /* A bar thinner than the controls' own sizes names theirs: --bar-control for a button that is
+     only an icon, --bar-field for what has a fill or an edge, and --bar-inset: 0px for the
+     padding and least height they have elsewhere. */
+  .pk-button {
+    --bar-icon: var(--bar-field);
+  }
+
+  .pk-button-variant-ghost {
+    --bar-icon: var(--bar-control);
+  }
+
+  /* Round ends take a little of the room beside the words, so a pill has more of it. */
+  .pk-button-shape-pill.pk-button {
+    @apply rounded-full;
+
+    &:is(.pk-button-size-default, .pk-button-size-sm, .pk-button-size-lg) {
+      @apply px-3;
+    }
+  }
+
+  /* A link is its words: it starts and ends where they do, in a sentence, under a paragraph or at
+     the end of a row. Its height is that of its size; a word narrower than a click needs takes the
+     click a little to both sides of itself. */
+  .pk-button-variant-link.pk-button {
+    @apply relative border-x-0 px-0 after:absolute after:inset-y-0 after:inset-x-[min(0px,calc((100%-var(--spacing-click))/2))];
+  }
+
   /* MARK: Context Menu */
   /* What an open menu is about, inside an area whose menu is for many things (a word, a picture, a
      message): the fill a row has under the pointer, over whatever ground the thing has. The caller sets
@@ -24,6 +214,24 @@
   :is(a, [data-slot="image-lightbox-trigger"])[data-menu-about] {
     @apply box-decoration-clone;
     box-shadow: 0 0 0 3px var(--accent);
+  }
+
+  /* MARK: Loading Dots */
+  .pk-loading-dots {
+    @apply h-[1em] gap-[0.2em];
+  }
+
+  .pk-loading-dots-dot {
+    @apply size-[0.3em] rounded-full bg-current opacity-30;
+    animation: pk-loading-dot var(--duration-loading-dots) steps(4) infinite;
+  }
+
+  .pk-loading-dots-dot:nth-child(2) {
+    animation-delay: calc(var(--duration-loading-dots) * 2 / 15);
+  }
+
+  .pk-loading-dots-dot:nth-child(3) {
+    animation-delay: calc(var(--duration-loading-dots) * 4 / 15);
   }
 
   /* MARK: Sidebar */
@@ -143,6 +351,15 @@
     --hue: var(--kind-7);
   }
 
+  :is(.pk-badge, .pk-avatar-fallback, .pk-icon-tile, .pk-entity-card-media, .pk-item-media, .pk-empty-media, .pk-modality)[data-color] {
+    background-color: color-mix(in oklab, var(--hue) var(--tint-share), var(--tint-ground, transparent));
+    color: oklch(from var(--hue) var(--tint-mark) calc(c * var(--tint-mark-chroma)) h);
+  }
+
+  .pk-badge[data-color] {
+    color: oklch(from var(--hue) var(--tint-word) calc(c * var(--tint-word-chroma)) h);
+  }
+
   /* MARK: Find Bar */
 
   @container find-row ((width < 20rem) or (24rem <= width < 32rem)) {
@@ -191,6 +408,46 @@
   &::highlight(pk-find-current) {
     background-color: var(--find-current);
     color: inherit;
+  }
+}
+
+/* Up and down each on the ease-out curve, held by the stops between, since each stretch runs in
+   steps (tokens.css, --animate-spin). */
+@keyframes pk-loading-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.3;
+    transform: translateY(0);
+  }
+  10% {
+    opacity: 0.914;
+    transform: translateY(-0.132em);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-0.15em);
+  }
+  40% {
+    opacity: 0.386;
+    transform: translateY(-0.018em);
+  }
+}
+
+/* MOTION: every timing is a token from tokens.css (DESIGN.md §Motion). */
+.style-penguin {
+
+  /* State fades on effects.fast, there and back: one list instead of a transition per recipe.
+     The keyboard-highlighted row of a menu, select, combobox or command list is left out on
+     purpose: it follows the arrow keys at once. */
+  .pk-badge:not(.pk-button) {
+    transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, box-shadow, opacity;
+    transition-duration: var(--duration-spring-effects-fast);
+    transition-timing-function: var(--ease-spring-effects-fast);
+
+    &:focus-visible {
+      transition-property: color, background-color, text-decoration-color, opacity;
+    }
   }
 }
 /* ==== END MOTION ============================================================================ */

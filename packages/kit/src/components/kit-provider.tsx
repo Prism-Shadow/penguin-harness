@@ -1,0 +1,73 @@
+"use client"
+
+import * as React from "react"
+import { restOutOfSight } from "../lib/out-of-sight"
+
+type KitLocale = "en" | "zh"
+
+/**
+ * Every default string the kit renders on its own: sr-only labels, aria-labels and default button
+ * text. Props that take the same text (`title`, `text`, children) still win.
+ */
+const en = {
+  loading: "Loading",
+  clear: "Clear",
+  find: "Find",
+}
+
+type KitStrings = Record<keyof typeof en, string>
+
+const zh: KitStrings = {
+  loading: "加载中",
+  clear: "清除",
+
+  find: "查找",
+}
+
+/** The built-in dictionaries. Spread one to start a custom set: `{ ...kitStrings.en, close: "Dismiss" }`. */
+const kitStrings: Record<KitLocale, KitStrings> = { en, zh }
+
+const KitStringsContext = React.createContext<KitStrings>(en)
+const KitLocaleContext = React.createContext<KitLocale>("en")
+
+/**
+ * Sets the language of the kit's own strings. Without a provider the kit speaks English.
+ *
+ * ```tsx
+ * <KitProvider locale="zh">…</KitProvider>
+ * <KitProvider locale="en" strings={{ close: "Dismiss" }}>…</KitProvider>
+ * ```
+ */
+function KitProvider({
+  locale = "en",
+  strings,
+  children,
+}: {
+  locale?: KitLocale
+  /** Overrides on top of the `locale` dictionary. */
+  strings?: Partial<KitStrings>
+  children?: React.ReactNode
+}) {
+  const value = React.useMemo(
+    () => (strings ? { ...kitStrings[locale], ...strings } : kitStrings[locale]),
+    [locale, strings]
+  )
+  React.useEffect(restOutOfSight, [])
+  return (
+    <KitLocaleContext.Provider value={locale}>
+      <KitStringsContext.Provider value={value}>{children}</KitStringsContext.Provider>
+    </KitLocaleContext.Provider>
+  )
+}
+
+/** The kit strings in effect: the nearest `KitProvider`'s, or English. */
+function useKitStrings(): KitStrings {
+  return React.useContext(KitStringsContext)
+}
+
+/** The locale in effect: the nearest `KitProvider`'s, or `"en"`. Calendar formats dates with it. */
+function useKitLocale(): KitLocale {
+  return React.useContext(KitLocaleContext)
+}
+
+export { KitProvider, kitStrings, useKitLocale, useKitStrings, type KitLocale, type KitStrings }
