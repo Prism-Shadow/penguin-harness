@@ -519,6 +519,22 @@ export class TranscriptScroll {
     this.syncJump();
   }
 
+  /**
+   * On the fold's way, once its line has been held: what stands above the view, as the notice, can
+   * find its lines after that. The text stays where it is on the screen, and the line is held there.
+   */
+  private staysUnderHead(el: HTMLDivElement): void {
+    const { line, place } = this;
+    if (line === null || place === null) return;
+    const edges = edgesOf(el);
+    const shift = edgeShift(edges, place);
+    // The browser may have done it: a view that gets taller at its end is pulled back by as much.
+    if (shift !== 0) el.scrollTop = place.took + shift;
+    this.lastTop = line.put = el.scrollTop;
+    this.place = placeOf(el, edges);
+    this.follow.placed(metricsOf(el));
+  }
+
   private scrolled(el: HTMLDivElement): void {
     // The place it was left at is not taken yet: whoever scrolled now has the view.
     if (this.pending !== null) this.dropRestore(false);
@@ -656,7 +672,8 @@ export class TranscriptScroll {
       // While the sidebar folds the text is drawn on its way, and where the reader's line is drawn says
       // nothing. The fold tells when it stands (`HOLD_PLACE`).
       const isOnItsWay = !this.follow.snaps && el.closest("[data-page-folding]") !== null;
-      if (!isOnItsWay) this.resized(el, entries);
+      if (isOnItsWay) this.staysUnderHead(el);
+      else this.resized(el, entries);
     });
     observer.observe(el);
     observer.observe(el.firstElementChild!);
