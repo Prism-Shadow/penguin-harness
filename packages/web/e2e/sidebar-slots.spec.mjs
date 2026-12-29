@@ -83,11 +83,15 @@ test("sidebar slots: the row menu's contributed entry, and the list surviving a 
   const search = sidebar.getByRole("searchbox", { name: "搜索对话" });
   await search.fill("alpha");
   await expect(row).toBeVisible();
-  const modeSwitch = page.getByRole("group", { name: "工作模式" });
-  await modeSwitch.getByRole("button", { name: /^公司/ }).click();
+  // The work mode is a radio group in the switcher's menu at the column's head.
+  const switcherMenu = () =>
+    sidebar.locator('[data-sidebar="header"] button[aria-haspopup="menu"]').first().click();
+  await switcherMenu();
+  await page.getByRole("menuitemradio", { name: /^公司/ }).click();
   await expect(page).toHaveURL(/\/org/);
   await expect(row).toHaveCount(0);
-  await modeSwitch.getByRole("button", { name: "开发", exact: true }).click();
+  await switcherMenu();
+  await page.getByRole("menuitemradio", { name: "开发", exact: true }).click();
   await expect(search).toHaveValue("alpha");
   await expect(row).toBeVisible();
 });

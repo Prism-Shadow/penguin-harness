@@ -144,9 +144,11 @@ export const zh = {
     userSettings: "用户设置",
     collapseSidebar: "收起侧栏",
     expandSidebar: "展开侧栏",
+    /** The handle on the pinned sidebar's edge: its accessible name and tooltip. */
+    /** The pinned sidebar's fixed block and company mode's page rows, as a landmark. */
+    mainNav: "主导航",
     /** The column's Search row: opens the search palette. */
     search: "搜索",
-    /** The handle on the pinned sidebar's edge: its accessible name and tooltip. */
     resizeSidebar: "调整侧栏宽度",
     /** The rows of the account menu, whose Help opens the documentation, and of the foot's help menu; the role beside the account's name. */
     docs: "使用文档",
@@ -2248,7 +2250,7 @@ export const zh = {
     countUpdates: (n: number) => `${n} 个更新`,
     /** …or some of them only waiting to be looked at (errors, requests). */
     countWaiting: (n: number) => `${n} 项待处理`,
-    /** Several trails' sentences under one dot (the App Center's entry, a folder), or a tile's name with its trail's. */
+    /** Several trails' sentences behind one entry (the App Center's, a folder's), or a tile's name with its trail's. */
     joined: (parts: readonly string[]) => parts.join("；"),
     /** Combined anchor whose trails are not all updates — an unexpected error is not one. */
     pending: "有待处理事项",
@@ -7950,7 +7952,7 @@ export const zh = {
      * and as the notice a person gets the first time they enter the mode.
      */
     beta: "内测版",
-    betaTitle: "公司模式是内测功能，可能有不稳定的现象",
+    betaTitle: "公司模式是内测功能，可能不稳定，遇到问题请反馈。",
     betaNotice: "内测功能：可能有不稳定的现象，遇到问题请反馈。",
     /** The organization switcher that replaces the Project switcher in company mode. */
     switcher: "组织",

@@ -3,14 +3,14 @@
  * The three-item nav (PRFC-0033): the real sidebar column and rail over the one fake server, with
  * the page table the features contribute (test/helpers/system-app-pages.ts).
  *
- * - Given development mode, an administrator's column holds New chat, Agents and the App Center
- *   in its fixed block, and nothing to star, drag or fold; the scroll area holds no nav rows. The
+ * - Given development mode, an administrator's column holds New chat, Agents, the App Center
+ *   and Search in its fixed block, and nothing to star, drag or fold; the scroll area holds no nav rows. The
  *   rail holds the last conversation, New chat, Agents and the App Center. The system apps are
  *   not among them, though an administrator may open every one.
- * - Given company mode, the organization's rows are plain links at the top of the scroll area,
- *   above the mode's channel list, with nothing to star or fold; there is no fixed block.
+ * - Given company mode, the organization's rows are plain links in the same fixed block,
+ *   above the mode's channel list, with nothing to star or fold.
  * - Given the favourites and fold choices an earlier build stored in this browser, the nav is the
- *   same three rows, and the stored choices are left where they are, unread.
+ *   same rows, and the stored choices are left where they are, unread.
  * - A column row shows its name, so hovering it shows no hint; the rail draws icons only, so
  *   hovering one of its entries names it.
  */
@@ -127,9 +127,14 @@ afterEach(async () => {
   localStorage.clear();
 });
 
-it("shows New chat, Agents and the App Center, and on the rail the same after the last conversation", async () => {
+it("shows New chat, Agents, the App Center and Search, and on the rail the same after the last conversation", async () => {
   await open();
-  expect(fixedRows()).toEqual([en.chat.newSessionMenu, en.nav.agents, en.appCenter.title]);
+  expect(fixedRows()).toEqual([
+    en.chat.newSessionMenu,
+    en.nav.agents,
+    en.appCenter.title,
+    en.nav.search,
+  ]);
   expect(scrollArea().textContent).toBe("");
   expect(pinOrFold()).toBe(false);
   expect(railEntries()).toEqual([
@@ -149,23 +154,22 @@ it("names an entry on hover only on the rail, where it is an icon: the column's 
   expect(await hoverHint(entry("Rail"))).toBe(en.appCenter.title);
 });
 
-it("draws company mode's rows as plain links at the top of the scroll area, above its channels", async () => {
+it("draws company mode's rows as plain links in the fixed block, above its channels", async () => {
   await open(COMPANY, CHANNELS);
-  // No fixed block: every nav of the column scrolls with the lists.
-  expect([...column().querySelectorAll("nav")].every((nav) => scrollArea().contains(nav))).toBe(
-    true,
+  expect([...column().querySelectorAll("nav")].some((nav) => scrollArea().contains(nav))).toBe(
+    false,
   );
-  const rows = [...scrollArea().querySelectorAll("nav a")];
+  const rows = [...column().querySelectorAll("nav a")];
   expect(rows.map((a) => [a.textContent?.trim(), a.getAttribute("href")])).toEqual([
     ["Overview", "/org/proj/acme/overview"],
     ["Org Chart", "/org/proj/acme/chart"],
   ]);
-  const text = scrollArea().textContent ?? "";
+  const text = column().textContent ?? "";
   expect(text.indexOf("Org Chart")).toBeLessThan(text.indexOf("Channel list"));
   expect(pinOrFold()).toBe(false);
 });
 
-it("keeps the three rows whatever favourites and fold an earlier build stored, and leaves them stored", async () => {
+it("keeps the rows whatever favourites and fold an earlier build stored, and leaves them stored", async () => {
   const stored = {
     "penguin.sidebarNavPinned": '{"agents":false,"apps":false}',
     "penguin.sidebarNavGroupCollapsed": "collapsed",
@@ -173,7 +177,12 @@ it("keeps the three rows whatever favourites and fold an earlier build stored, a
   };
   for (const [key, value] of Object.entries(stored)) localStorage.setItem(key, value);
   await open();
-  expect(fixedRows()).toEqual([en.chat.newSessionMenu, en.nav.agents, en.appCenter.title]);
+  expect(fixedRows()).toEqual([
+    en.chat.newSessionMenu,
+    en.nav.agents,
+    en.appCenter.title,
+    en.nav.search,
+  ]);
   expect(scrollArea().textContent).toBe("");
   for (const [key, value] of Object.entries(stored)) expect(localStorage.getItem(key)).toBe(value);
 });

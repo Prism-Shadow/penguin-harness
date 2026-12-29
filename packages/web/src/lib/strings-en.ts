@@ -129,6 +129,8 @@ export const en: Strings = {
     expandSidebar: "Expand sidebar",
     /** The column's Search row: opens the search palette. */
     search: "Search",
+    /** The pinned sidebar's fixed block and company mode's page rows, as a landmark. */
+    mainNav: "Main navigation",
     resizeSidebar: "Resize sidebar",
     /** The rows of the account menu, whose Help opens the documentation, and of the foot's help menu; the role beside the account's name. */
     docs: "Documentation",
@@ -2093,7 +2095,7 @@ export const en: Strings = {
     countUpdates: (n: number) => (n === 1 ? "1 update" : `${n} updates`),
     /** …or some of them only waiting to be looked at (errors, requests). */
     countWaiting: (n: number) => `${n} waiting`,
-    /** Several trails' sentences under one dot (the App Center's entry, a folder), or a tile's name with its trail's. */
+    /** Several trails' sentences behind one entry (the App Center's, a folder's), or a tile's name with its trail's. */
     joined: (parts: readonly string[]) => parts.join("; "),
     /** Combined anchor whose trails are not all updates — an unexpected error is not one. */
     pending: "Something needs attention",
@@ -7558,7 +7560,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
      * and as the notice a person gets the first time they enter the mode.
      */
     beta: "Beta",
-    betaTitle: "Company mode is in beta and may be unstable.",
+    betaTitle: "Company mode is in beta and may be unstable; please report what you hit.",
     betaNotice: "Beta: it may be unstable; please report what you hit.",
     /** The organization switcher that replaces the Project switcher in company mode. */
     switcher: "Organization",

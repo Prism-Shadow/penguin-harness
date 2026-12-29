@@ -113,6 +113,8 @@ const marked = (el: Element) => el.querySelector("[data-tile-words]") !== null;
 /** What a card's mark says where its words have room, and where they have none. */
 const markSays = (el: Element) =>
   [...el.querySelectorAll("[data-tile-words] [class*='@max-xs/apps']")].map((e) => e.textContent);
+/** The count and its word at the open entry's end. */
+const words = () => appCenterEntry().querySelector("[data-nav-count]")?.textContent ?? null;
 /** What the sidebar's entry names: its label, then what waits behind its count. */
 const entryName = () => appCenterEntry()?.getAttribute("aria-label");
 
@@ -143,8 +145,10 @@ it("carries the system apps' trails on the App Center's entry and their tiles, a
   const both = en.todo.joined([plugin, error]);
   await waitFor(() => entryName() === `${en.appCenter.title} · ${both}`, 60);
 
-  // The entry: one mark, both trails named.
+  // The entry: one count, both trails named.
   expect(appCenterEntry().getAttribute("aria-label")).toBe(`${en.appCenter.title} · ${both}`);
+  expect(words()).toBe(en.todo.countWaiting(2));
+  expect(document.querySelector("aside [data-update-dot]")).toBeNull();
 
   // Each tile its own trail; the folder the trails of the apps inside it.
   await waitFor(() => tile(USAGE) !== null && folder() !== null, 40);
@@ -175,6 +179,7 @@ it("carries the system apps' trails on the App Center's entry and their tiles, a
   await waitFor(() => hasButton(en.todo.markRead), 40);
   await click(button(en.todo.markRead));
   await waitFor(() => entryName() === `${en.appCenter.title} · ${plugin}`, 40);
+  expect(words()).toBe(en.todo.countUpdates(1));
   await click(appCenterEntry());
   await waitFor(() => tile(USAGE) !== null, 40);
   expect(await hint(tile(USAGE))).toBeNull();

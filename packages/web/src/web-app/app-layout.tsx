@@ -240,9 +240,11 @@ function ShellLayout({ renderRoute }: LayoutProps) {
       {!fullScreen && (
         <MobileTopBar
           title={S.appName}
-          menuLabel={column.menuNote !== null ? `${drawerName} · ${column.menuNote}` : drawerName}
+          menuLabel={
+            column.menuNote !== null ? `${drawerName} · ${column.menuNote.text}` : drawerName
+          }
           {...(column.menuNote !== null
-            ? { menuHint: column.menuNote, menuBadge: <UpdateDot /> }
+            ? { menuHint: column.menuNote.text, menuBadge: <UpdateDot /> }
             : {})}
           onMenu={() => setDrawerOpen(true)}
         />

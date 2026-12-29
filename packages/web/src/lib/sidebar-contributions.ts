@@ -5,6 +5,7 @@
  * same split as state/user-events.ts for the sessions module's handlers.
  */
 import type { ComponentType, ReactNode, RefObject } from "react";
+import type { NavNote } from "./nav-note";
 
 /** What the frame hands a section's scope. */
 export interface SidebarScopeProps {
@@ -27,8 +28,12 @@ export interface SidebarSection {
   Scope?: ComponentType<SidebarScopeProps>;
   /** Mounted in the column's overlay slot for as long as the column is, inside every scope. */
   Overlays?: ComponentType;
-  /** The block itself, mounted only while its mode is current. */
-  Full: ComponentType<{ onNavigate?: () => void }>;
+  /**
+   * The block itself, mounted only while its mode is current. `modes`, given to a `header`
+   * section: the work mode's choice, a `DropdownMenuGroup` the switcher's menu ends with; absent
+   * while there is only one mode.
+   */
+  Full: ComponentType<{ onNavigate?: () => void; modes?: ReactNode }>;
   /** The rail's form of the block, below the rail's page entries; absent = not on the rail. */
   Rail?: ComponentType;
 }
@@ -74,8 +79,8 @@ export interface SidebarMode {
 }
 
 export interface NavBadge {
-  /** A React hook: what the anchor's dot says; null = no dot. */
-  useNote?(): string | null;
+  /** A React hook: what waits behind the anchor, which shows its count; null = nothing. */
+  useNote?(): NavNote | null;
   /** Drawn at the anchor's trailing edge in the pinned column (the rail has no room for it). */
   Mark?: ComponentType;
 }

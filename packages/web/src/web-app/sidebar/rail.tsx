@@ -109,7 +109,7 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
           ...item,
           /** The resolved drawing: the contribution names the glyph in the registry. */
           icon: glyphOf(item.icon),
-          note: notes.get(item.key) ?? null,
+          note: notes.get(item.key)?.text ?? null,
         }))
       : navKeysFor(navPages, user?.isAdmin === true).flatMap((key) => {
           const page = navPages.find((page) => page.key === key);
@@ -122,7 +122,7 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
                   // A page names itself in the interface's language (PageData.title / titleZh).
                   label: pageTitle(page, locale),
                   icon: glyphOf(page.icon ?? key),
-                  note: notes.get(key) ?? null,
+                  note: notes.get(key)?.text ?? null,
                   childPaths: (childKeys.get(key) ?? []).flatMap(
                     (child) => navPages.find((page) => page.key === child)?.path ?? [],
                   ),
@@ -161,12 +161,12 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
    */
   const accountName = user?.displayName ?? user?.userId;
   const avatarName =
-    (notes.get("account") ?? null) !== null
-      ? `${accountName ?? ""} · ${notes.get("account") ?? null}`
+    (notes.get("account")?.text ?? null) !== null
+      ? `${accountName ?? ""} · ${notes.get("account")?.text ?? null}`
       : (accountName ?? S.auth.admin);
   const avatarTooltip =
-    (notes.get("account") ?? null) !== null
-      ? `${S.nav.userSettings} · ${notes.get("account") ?? null}`
+    (notes.get("account")?.text ?? null) !== null
+      ? `${S.nav.userSettings} · ${notes.get("account")?.text ?? null}`
       : S.nav.userSettings;
   const expandTitle = useShortcutTitle(S.nav.expandSidebar, "sidebar.toggle");
 
