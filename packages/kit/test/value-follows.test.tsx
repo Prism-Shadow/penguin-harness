@@ -29,6 +29,7 @@ import { Select, SelectTrigger, SelectValue } from "../src/components/select"
 import { Slider } from "../src/components/slider"
 import { Switch } from "../src/components/switch"
 import { Tabs, TabsList, TabsTrigger } from "../src/components/tabs"
+import { TagInput } from "../src/components/tag-input"
 import { Textarea } from "../src/components/textarea"
 import { TimeWheels } from "../src/components/time-wheels"
 import { Toggle } from "../src/components/toggle"
@@ -121,6 +122,16 @@ const PARTS: Record<string, Part> = {
     a: ["one", "one"], b: ["two", "two"], none: "",
     read: (el) => el.querySelector("[data-slot=editable-text]")?.textContent?.match(/one|two/)?.[0] ?? "",
     draw: (v, set) => <EditableText aria-label="Name" allowEmpty placeholder="Name" value={v} onValueChange={set} />,
+  },
+  TagInput: {
+    a: [["one"], "one"], b: [["two"], "two"], none: "", mine: "mine",
+    // By what it posts: a tag taken back is still drawn while it fades out.
+    read: (el) => [...el.querySelectorAll<HTMLInputElement>("input[type=hidden]")].map((x) => x.value).join(),
+    use: (el) => {
+      type("mine")(el)
+      one(el, "[data-slot=tag-input-input]").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }))
+    },
+    draw: (v, set) => <TagInput name="tags" aria-label="Tags" value={v} onValueChange={set} />,
   },
   InputOTP: {
     a: ["12", "12"], b: ["34", "34"], none: "", mine: "56", read: box, use: type("56"),
@@ -232,7 +243,7 @@ it("a default stands until a value is given, also beside `value={undefined}`", a
   expect(box(el)).toBe("68.5")
 })
 
-it.each(["InputOTP", "TimeWheels"])("%s takes null for none, as the guide says", async (name) => {
+it.each(["TagInput", "InputOTP", "TimeWheels"])("%s takes null for none, as the guide says", async (name) => {
   const part = PARTS[name]!
   const { el, give } = mount(part, true)
   for (const [value, shown] of [[null, part.none], part.a, [null, part.none]] as const) {
