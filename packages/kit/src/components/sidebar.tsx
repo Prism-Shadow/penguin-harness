@@ -492,9 +492,12 @@ function SidebarContent({
   keepRows?: boolean
 }) {
   const fadeRef = useScrollFade<HTMLDivElement>("y")
+  const { state, isMobile } = useSidebar()
   return (
     <div
       ref={useComposedRefs(ref, fadeRef)}
+      // A browser takes a box that scrolls and holds nothing to focus as a Tab stop. Folded, its list is out of reach.
+      tabIndex={state === "collapsed" && !isMobile && !keepRows ? -1 : undefined}
       data-slot="sidebar-content"
       data-sidebar="content"
       data-keep-rows={keepRows ? "" : undefined}
