@@ -4,9 +4,9 @@ import { Button, cn, Collapsible, CollapsibleContent, CollapsibleTrigger } from 
 
 import { CodeView } from "./code"
 import { ExampleView } from "./component-preview"
-import { ExampleArt, hasArt, HeroArt } from "./pattern-art"
+import { useKept } from "./keep"
 import { htmlLang, usePrefs } from "./prefs"
-import { loadExampleSource } from "./registry"
+import { loadArt, loadExampleSource } from "./registry"
 import { strings } from "./strings"
 
 /**
@@ -31,8 +31,11 @@ import { strings } from "./strings"
  * text and its links are checked like any other link.
  */
 
+const useArt = () => useKept("art", loadArt)
+
 export function Hero({ name }: { name: string }) {
   const { lang } = usePrefs()
+  const { HeroArt } = useArt()
   return (
     <figure
       lang={htmlLang(lang)}
@@ -102,6 +105,7 @@ function Example({
   children?: React.ReactNode
 }) {
   const { lang } = usePrefs()
+  const { ExampleArt, hasArt } = useArt()
   const t = strings[lang]
   const Icon = kind === "do" ? CircleCheckIcon : CircleXIcon
   return (

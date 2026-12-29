@@ -1,51 +1,31 @@
-import * as React from "react"
 import { Link, useParams } from "react-router"
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 import { buttonVariants, cn } from "@prismshadow/penguin-kit"
 
 import { DocsToc } from "../site/docs-toc"
+import { useKept } from "../site/keep"
 import { mdxComponents } from "../site/mdx-components"
 import { NotFound } from "../site/not-found"
 import { usePrefs } from "../site/prefs"
 import { PageActions } from "../site/page-actions"
 import { groupedPatterns, patternTitle } from "../site/pattern-list"
-import { components, docs, hasZhPage, loadComponentPage, loadDocPage, loadPatternPage, type PageModule } from "../site/registry"
+import { components, docs, hasZhPage, loadPage } from "../site/registry"
 import { PageBarActions } from "../site/site-shell"
 import { SizesNote } from "../site/sizes"
 import { strings } from "../site/strings"
 
 type Kind = "component" | "doc" | "pattern"
 
-function usePage(kind: Kind, slug: string, lang: "en" | "zh") {
-  const [page, setPage] = React.useState<PageModule | null | undefined>(undefined)
-  React.useEffect(() => {
-    let live = true
-    setPage(undefined)
-    const loader =
-      kind === "component" ? loadComponentPage(slug, lang) : kind === "pattern" ? loadPatternPage(slug, lang) : loadDocPage(slug, lang)
-    if (!loader) {
-      setPage(null)
-      return
-    }
-    loader.then((m) => live && setPage(m))
-    return () => {
-      live = false
-    }
-  }, [kind, slug, lang])
-  return page
-}
-
 export function DocsPage({ kind }: { kind: Kind }) {
   const params = useParams()
   const slug = params.name ?? params.slug ?? "index"
   const { lang } = usePrefs()
-  const page = usePage(kind, slug, lang)
+  const page = useKept(`text:${kind}:${slug}:${lang}`, () => loadPage(kind, slug, lang))
   // In Chinese mode a page with no Chinese version says so, and its English text is marked as such.
   const english = lang === "zh" && !hasZhPage(kind, slug)
   const t = strings[lang]
 
-  if (page === undefined) return <div className="min-h-[60vh]" />
-  if (page === null) return <NotFound />
+  if (!page) return <NotFound />
 
   const Content = page.default
   const fm = page.frontmatter ?? {}

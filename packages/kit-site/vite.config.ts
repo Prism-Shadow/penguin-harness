@@ -12,6 +12,7 @@ import remarkFrontmatter from "remark-frontmatter";
 import remarkGfm from "remark-gfm";
 import remarkMdxFrontmatter from "remark-mdx-frontmatter";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -22,6 +23,9 @@ import { hasCjk, smartQuotes, smartQuotesFrontmatter } from "./scripts/lib/smart
 import { translateSource } from "./scripts/lib/demo-i18n.mjs";
 
 import { createSlugger } from "./src/site/slug";
+
+/** The YAML parser the pages' front matter is read with (remark-mdx-frontmatter's own). */
+const { parse: parseYaml } = createRequire(createRequire(import.meta.url).resolve("remark-mdx-frontmatter"))("yaml") as { parse: (text: string) => unknown };
 
 type HastNode = { type: string; tagName?: string; value?: string; properties?: Record<string, unknown>; children?: HastNode[] };
 const textOf = (n: HastNode): string => (n.type === "text" ? (n.value ?? "") : (n.children ?? []).map(textOf).join(""));
@@ -400,6 +404,59 @@ function fontLicenses(): Plugin {
 }
 
 /**
+ * Exports `demos`, the names of the demos a page shows, so they are loaded together with its text and
+ * the page is drawn whole.
+ */
+function rehypeDemos() {
+  type Jsx = HastNode & { name?: string; attributes?: { name?: string; value?: unknown }[] };
+  const attribute: Record<string, string> = { ComponentPreview: "name", Do: "example", Dont: "example" };
+  return (tree: HastNode) => {
+    const names = new Set<string>();
+    const walk = (n: Jsx) => {
+      const value = n.attributes?.find((a) => a.name === attribute[n.name ?? ""])?.value;
+      if (typeof value === "string") names.add(value);
+      n.children?.forEach(walk);
+    };
+    walk(tree);
+    const init = { type: "ArrayExpression", elements: [...names].map((value) => ({ type: "Literal", value, raw: JSON.stringify(value) })) };
+    const declaration = { type: "VariableDeclaration", kind: "const", declarations: [{ type: "VariableDeclarator", id: { type: "Identifier", name: "demos" }, init }] };
+    const body = [{ type: "ExportNamedDeclaration", specifiers: [], source: null, attributes: [], declaration }];
+    tree.children!.unshift({ type: "mdxjsEsm", value: "", data: { estree: { type: "Program", sourceType: "module", body } } } as HastNode);
+  };
+}
+
+/**
+ * `<file>?meta` is what a list needs of a file, and none of the rest: a page's front matter, or the
+ * `meta` a block or a stress page exports. Every list of the site reads these at the start; the files
+ * themselves come when they are opened.
+ */
+function pageMeta(): Plugin {
+  const mark = "\0kit-meta:";
+  return {
+    name: "kit-page-meta",
+    enforce: "pre",
+    async resolveId(source, importer) {
+      if (!/\.(mdx|tsx)\?meta$/.test(source)) return null;
+      const file = await this.resolve(source.slice(0, -"?meta".length), importer, { skipSelf: true });
+      return file && `${mark}${file.id}.js`;
+    },
+    load(id) {
+      if (!id.startsWith(mark)) return null;
+      const file = id.slice(mark.length, -".js".length);
+      this.addWatchFile(file);
+      const text = fs.readFileSync(file, "utf8");
+      if (file.endsWith(".mdx")) {
+        const yaml = /^---\n([\s\S]*?)\n---/.exec(text)?.[1] ?? "";
+        return `export default ${JSON.stringify(parseYaml(isZhPage({ path: file }) ? yaml : smartQuotesFrontmatter(yaml)) ?? {})};`;
+      }
+      const meta = /^export const meta(?:: \w+)? = (\{\n[\s\S]*?\n\})/m.exec(text)?.[1];
+      if (!meta) this.error(`${file} exports no plain \`meta\`.`);
+      return `export default ${meta};`;
+    },
+  };
+}
+
+/**
  * Exports `statesPixels` from a page whose text names a size in pixels, so the page can say at which
  * spacing unit (src/site/sizes.tsx). Code blocks don't count: they are to be copied.
  */
@@ -426,6 +483,7 @@ export default defineConfig({
   // code-split, which Vite's default IIFE worker format cannot do.
   worker: { format: "es" },
   plugins: [
+    pageMeta(),
     {
       enforce: "pre",
       ...mdx({
@@ -433,7 +491,7 @@ export default defineConfig({
         include: /\.mdx$/,
         remarkPlugins: [remarkGfm, remarkFrontmatter, remarkSmartQuotesFrontmatter, [remarkMdxFrontmatter, { name: "frontmatter" }]],
         // Smart quotes after the heading ids, so an anchor (#the-kit-s-own-strings) does not move.
-        rehypePlugins: [rehypeHeadingIds, rehypeFenceTitle, rehypeKeepQuotes, rehypePunctAfterCode, rehypeSmartQuotes, rehypeZhTail, rehypeStatesPixels],
+        rehypePlugins: [rehypeHeadingIds, rehypeFenceTitle, rehypeKeepQuotes, rehypePunctAfterCode, rehypeSmartQuotes, rehypeZhTail, rehypeStatesPixels, rehypeDemos],
         providerImportSource: undefined,
       }),
     },

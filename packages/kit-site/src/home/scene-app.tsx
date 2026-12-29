@@ -1,7 +1,8 @@
 import * as React from "react"
-import { CodeBlock, CodeBlockContent, CodeBlockLine, Skeleton, cn, useHighlightedCode } from "@prismshadow/penguin-kit"
+import { CodeBlock, CodeBlockContent, CodeBlockLine, Skeleton, useHighlightedCode } from "@prismshadow/penguin-kit"
 
-import { AGENT_APP_READY, AGENT_APP_RESET, loadAgentAppSource } from "../site/agent-apps"
+import { AGENT_APP_RESET, loadAgentAppSource } from "../site/agent-apps"
+import { SiteFrame } from "../site/site-frame"
 import { frameQuery, type Lang, usePrefs } from "../site/prefs"
 import { Arrives, Asked, Did, Hanging, Pointer, useSpareTime } from "./parts"
 import { at, lengthOf, type Script } from "./use-script"
@@ -75,7 +76,7 @@ export function AppScene({ step, lang, shown, playing, onReady, onHold }: { step
     return () => clearTimeout(timer)
   }, [shown, lang])
   return (
-    <div className="grid h-full grid-cols-1 grid-rows-[auto_minmax(0,1fr)] @xl/stage:grid-cols-[17rem_minmax(0,1fr)] @xl/stage:grid-rows-1">
+    <div className="grid h-full grid-cols-1 grid-rows-[auto_minmax(0,1fr)] @xl/stage:grid-cols-[minmax(17rem,1fr)_minmax(0,46rem)] @xl/stage:grid-rows-1">
       <AppChat asked={step >= S.ask} answered={step >= S.code} lines={source.split("\n").length - 1} lang={lang} />
       <div className="relative min-h-0 overflow-hidden border-t bg-background @xl/stage:border-s @xl/stage:border-t-0">
         <AppFrame ref={frame} shown={shown} name={apps[lang]} title={copy[lang].frame} onReady={onReady} onHold={onHold} />
@@ -206,7 +207,8 @@ const CodePane = React.memo(function CodePane({ source, open, playing }: { sourc
       className="absolute inset-y-0 end-0 w-full overflow-hidden border-s bg-surface transition-transform duration-(--duration-spring-spatial-slow) ease-(--ease-spring-spatial-slow) motion-reduce:transition-none @xl/stage:w-3/5"
     >
       <div ref={file}>
-        <CodeBlock className="rounded-none">
+        {/* A line that goes on is cut at the pane's edge: no letter fades. */}
+        <CodeBlock className="rounded-none [--scroll-fade-size:0px]">
           <CodeBlockContent>
             {Array.from({ length: there }, (_, i) => (
               <Piece key={i} lines={lines} from={i * PIECE} />
@@ -222,7 +224,7 @@ const Piece = React.memo(function Piece({ lines, from }: { lines: React.ReactNod
   return lines.slice(from, from + PIECE).map((line, i) => <CodeBlockLine key={i}>{line}</CodeBlockLine>)
 })
 
-/** The app in a frame of its own, as the App Center opens it. */
+/** The app in a frame of its own, as the App Center opens it, at its real size: no word of it is under 12px. */
 const AppFrame = React.memo(function AppFrame({
   ref,
   name,
@@ -240,40 +242,26 @@ const AppFrame = React.memo(function AppFrame({
 }) {
   const prefs = usePrefs()
   const src = `${base}/view/apps/${name}?${frameQuery(prefs)}`
-  const [ready, setReady] = React.useState("")
-  React.useEffect(() => {
-    const frame = ref.current!
-    const tell = () => {
-      setReady(src)
-      onReady()
-      // Told by the reader's own hand and keys only: a press of ours is a click and no more.
-      frame.contentWindow!.addEventListener("pointerdown", onHold)
-      frame.contentWindow!.addEventListener("keydown", onHold)
-    }
-    frame.addEventListener(AGENT_APP_READY, tell)
-    return () => frame.removeEventListener(AGENT_APP_READY, tell)
-  }, [ref, src, onReady, onHold])
-  const here = ready === src
+  const tell = (frame: HTMLIFrameElement) => {
+    onReady()
+    // Told by the reader's own hand and keys only: a press of ours is a click and no more.
+    frame.contentWindow!.addEventListener("pointerdown", onHold)
+    frame.contentWindow!.addEventListener("keydown", onHold)
+  }
   return (
-    <>
-      {here ? null : (
-        <div className="absolute inset-0 grid gap-5 p-6 @xl/stage:grid-cols-[2fr_3fr]">
+    <SiteFrame
+      ref={ref}
+      key={src}
+      title={title}
+      src={src}
+      tabIndex={shown ? undefined : -1}
+      onReady={tell}
+      waiting={
+        <div className="grid h-full grid-rows-[3fr_2fr] gap-5 p-6">
           <Skeleton />
-          <div className="grid gap-5 @max-xl/stage:hidden">
-            <Skeleton />
-            <Skeleton />
-          </div>
+          <Skeleton />
         </div>
-      )}
-      <iframe
-        ref={ref}
-        key={src}
-        title={title}
-        src={src}
-        tabIndex={shown ? undefined : -1}
-        className={cn(// A little smaller than life beside the chat, so that the whole of it is in sight.
-          "relative block size-full origin-top-left transition-opacity duration-(--duration-spring-effects-default) @xl/stage:h-[calc(100%/0.85)] @xl/stage:w-[calc(100%/0.85)] @xl/stage:scale-85", !here && "opacity-0")}
-      />
-    </>
+      }
+    />
   )
 })

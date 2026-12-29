@@ -1,53 +1,23 @@
 import "./app.css"
 
 import * as React from "react"
+import { flushSync } from "react-dom"
 import { createRoot } from "react-dom/client"
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from "react-router"
 import { TooltipProvider } from "@prismshadow/penguin-kit"
 
-import { AgentAppView } from "./pages/agent-app"
-import { BlocksPage, BlockView } from "./pages/blocks"
-import { ChartsPage } from "./pages/charts"
-import { ComponentsIndex } from "./pages/components-index"
-import { DesignPage } from "./pages/design-page"
-import { DocsPage } from "./pages/docs-page"
-import { GalleryIndex, GallerySurface } from "./pages/gallery"
-import { HomePage } from "./pages/home"
-import { PatternsIndex } from "./pages/patterns-index"
-import { ExampleView, isBlockExample, SiteToaster } from "./site/component-preview"
 import { DocumentTitle } from "./site/document-title"
 import { NotFound } from "./site/not-found"
-import { PrefsKitProvider, PrefsProvider } from "./site/prefs"
+import { PrefsKitProvider, PrefsProvider, startLang } from "./site/prefs"
+import { Page, preload } from "./site/routes"
 import { SiteShell } from "./site/site-shell"
-import { StressIndex, StressRoute } from "./site/stress"
+import { SiteToaster } from "./site/toaster"
 
 /** An old top-level page that moved into Design: keeps the query (?mode, ?lang) and the #hash. */
 function Moved({ to }: { to: string }) {
   const { search, hash } = useLocation()
   const [path, toHash] = to.split("#")
   return <Navigate replace to={{ pathname: path, search, hash: hash || (toHash ? `#${toHash}` : "") }} />
-}
-
-function ViewPage() {
-  const { name = "" } = useParams()
-  // The frame is a page of its own, so it gets an h1 (hidden: the demo is what is shown).
-  const heading = <h1 className="sr-only">{name.replace(/-/g, " ")}</h1>
-  // A block (a whole app shell) fills the frame edge to edge, as in ui.shadcn.com's view route. It
-  // brings its own <main> (SidebarInset), so the heading sits in a banner instead.
-  if (isBlockExample(name)) {
-    return (
-      <div className="bg-background min-h-svh" data-view={name}>
-        <header className="sr-only">{heading}</header>
-        <ExampleView name={name} />
-      </div>
-    )
-  }
-  return (
-    <main className="flex min-h-svh items-center justify-center p-10" data-view={name}>
-      {heading}
-      <ExampleView name={name} />
-    </main>
-  )
 }
 
 function App() {
@@ -57,34 +27,36 @@ function App() {
       <TooltipProvider>
         <BrowserRouter basename={import.meta.env.BASE_URL}>
           <DocumentTitle />
+          <React.Suspense>
           <Routes>
-            <Route path="/view/:name" element={<ViewPage />} />
-            <Route path="/view/blocks/:name" element={<BlockView />} />
-            <Route path="/view/apps/:name" element={<AgentAppView />} />
-            <Route path="/stress" element={<StressIndex />} />
-            <Route path="/stress/:name" element={<StressRoute />} />
+            <Route path="/view/:name" element={<Page of="demo" />} />
+            <Route path="/view/blocks/:name" element={<Page of="block" />} />
+            <Route path="/view/apps/:name" element={<Page of="app" />} />
+            <Route path="/stress" element={<Page of="stresses" />} />
+            <Route path="/stress/:name" element={<Page of="stress" />} />
             <Route element={<SiteShell />}>
-              <Route index element={<HomePage />} />
+              <Route index element={<Page of="home" />} />
               <Route path="/tokens" element={<Moved to="/design/tokens" />} />
               <Route path="/motion" element={<Moved to="/design/motion" />} />
-              <Route path="/blocks" element={<BlocksPage />} />
-              <Route path="/blocks/:category" element={<BlocksPage />} />
+              <Route path="/blocks" element={<Page of="blocks" />} />
+              <Route path="/blocks/:category" element={<Page of="blocks" />} />
               <Route path="/colors" element={<Moved to="/design/color#palette" />} />
-              <Route path="/charts" element={<ChartsPage />} />
-              <Route path="/charts/:type" element={<ChartsPage />} />
-              <Route path="/gallery" element={<GalleryIndex />} />
-              <Route path="/gallery/:id" element={<GallerySurface />} />
-              <Route path="/design" element={<DesignPage />} />
-              <Route path="/design/:slug" element={<DesignPage />} />
-              <Route path="/patterns" element={<PatternsIndex />} />
-              <Route path="/patterns/:slug" element={<DocsPage kind="pattern" />} />
-              <Route path="/docs" element={<DocsPage kind="doc" />} />
-              <Route path="/docs/components" element={<ComponentsIndex />} />
-              <Route path="/docs/components/:name" element={<DocsPage kind="component" />} />
-              <Route path="/docs/:slug" element={<DocsPage kind="doc" />} />
+              <Route path="/charts" element={<Page of="charts" />} />
+              <Route path="/charts/:type" element={<Page of="charts" />} />
+              <Route path="/gallery" element={<Page of="gallery" />} />
+              <Route path="/gallery/:id" element={<Page of="surface" />} />
+              <Route path="/design" element={<Page of="design" />} />
+              <Route path="/design/:slug" element={<Page of="design" />} />
+              <Route path="/patterns" element={<Page of="patterns" />} />
+              <Route path="/patterns/:slug" element={<Page of="docs" kind="pattern" />} />
+              <Route path="/docs" element={<Page of="docs" kind="doc" />} />
+              <Route path="/docs/components" element={<Page of="components" />} />
+              <Route path="/docs/components/:name" element={<Page of="docs" kind="component" />} />
+              <Route path="/docs/:slug" element={<Page of="docs" kind="doc" />} />
               <Route path="*" element={<NotFound />} />
             </Route>
           </Routes>
+          </React.Suspense>
         </BrowserRouter>
         <SiteToaster />
       </TooltipProvider>
@@ -93,8 +65,41 @@ function App() {
   )
 }
 
-createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>
-)
+/** After a new version went out, a page asked for from the old one is no longer there: the site starts again, once. */
+addEventListener("vite:preloadError", (event) => {
+  const last = Number(sessionStorage.getItem("kit-restarted") ?? 0)
+  if (Date.now() - last < 10_000) return
+  event.preventDefault()
+  sessionStorage.setItem("kit-restarted", String(Date.now()))
+  location.reload()
+})
+
+/**
+ * The first page is drawn once, with its text in it and in its own letters: both are waited for, and one
+ * that takes long is shown as far as it is.
+ */
+const PATIENCE = { page: 4000, letters: 800 }
+const within = (ms: number, what: Promise<unknown>) => Promise.race([what.catch(() => undefined), new Promise((done) => setTimeout(done, ms))])
+
+async function start() {
+  const root = document.getElementById("root")!
+  await within(PATIENCE.page, preload(location.pathname.slice(import.meta.env.BASE_URL.length - 1), startLang()))
+  root.style.visibility = "hidden"
+  flushSync(() =>
+    createRoot(root).render(
+      <React.StrictMode>
+        <App />
+      </React.StrictMode>
+    )
+  )
+  // Which slices of the font the page needs is known once it is laid out.
+  root.getBoundingClientRect()
+  await within(PATIENCE.letters, document.fonts.ready)
+  root.style.visibility = ""
+  // The Latin letters in the weights and the faces a page uses, so the next one comes in them at once.
+  const css = getComputedStyle(document.documentElement)
+  for (const family of [getComputedStyle(document.body).fontFamily, css.getPropertyValue("--font-mono"), css.getPropertyValue("--font-heading")])
+    for (const weight of [400, 500, 600]) if (family) void document.fonts.load(`${weight} 1em ${family}`, LATIN).catch(() => undefined)
+}
+const LATIN = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,:;!?’“”·–—()/%$#@&+-…"
+void start()

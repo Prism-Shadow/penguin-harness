@@ -31,28 +31,19 @@ import {
 import { NotFound } from "../site/not-found"
 import { PageHero } from "../site/page-hero"
 import { chartTypes } from "../site/chart-types"
+import { loadCharts, loadChartSource, type Chart } from "../site/charts"
 import { CodeView } from "../site/code"
+import { useKept } from "../site/keep"
 import { SectionChoice } from "../site/section-choice"
 import { usePrefs, type Lang } from "../site/prefs"
 
 /**
  * The chart gallery: a page per chart type (`/charts/<type>`), the type's interactive chart across the
- * page, then a grid of variants. Each
- * variant is one self-contained file under src/charts (`<type>-<variant>.tsx`) exporting the chart
+ * page, then a grid of variants. Each variant is one self-contained file under src/charts (`<type>-<variant>.tsx`) exporting the chart
  * as its default, a `title` and a `description`; the grid reads them by globbing, so a new file
  * appears with no registration. Like the component demos, a chart speaks the site language: the
  * `?zh` import is the same file with its copy swapped for the Chinese in src/examples/zh.json.
  */
-
-interface ChartModule {
-  default: React.ComponentType
-  title?: string
-  description?: string
-}
-
-const modules = import.meta.glob<ChartModule>("../charts/*.tsx", { eager: true })
-const modulesZh = import.meta.glob<ChartModule>("../charts/*.tsx", { eager: true, query: "?zh" })
-const sources = import.meta.glob<string>("../charts/*.tsx", { eager: true, query: "?raw", import: "default" })
 
 /**
  * The eyebrow over each card names its variant, as ui.shadcn.com does ("Area Chart - Stacked"): the
@@ -88,20 +79,6 @@ function variantOf(title: string) {
   const v = (title.split(" - ")[1] ?? "Basic").toLowerCase()
   return { en: v.charAt(0).toUpperCase() + v.slice(1), zh: variantZh[v] ?? v }
 }
-
-const isPlain = (n: string) => /-(default|simple)$/.test(n)
-const name = (p: string) => p.replace(/^.*\//, "").replace(/\.tsx$/, "")
-
-const charts = Object.entries(modules)
-  .map(([p, m]) => ({
-    name: name(p),
-    Comp: { en: m.default, zh: modulesZh[p]?.default ?? m.default } satisfies Record<Lang, React.ComponentType>,
-    title: m.title ?? name(p),
-    variant: variantOf(m.title ?? ""),
-    source: sources[p] ?? "",
-  }))
-  // The plain chart of each type leads its grid, as on ui.shadcn.com; the variants follow by name.
-  .sort((a, b) => Number(isPlain(b.name)) - Number(isPlain(a.name)) || a.name.localeCompare(b.name))
 
 const icons: Record<string, LucideIcon> = {
   area: AreaChartIcon,
@@ -143,7 +120,7 @@ export function ChartsPage() {
   const { type: param } = useParams()
   const found = TYPES.find((x) => x.id === param)
   const type = found ?? TYPES[0]
-  const ofType = charts.filter((c) => c.name.startsWith(`${type.id}-`))
+  const ofType = useKept(`charts:${type.id}:${lang}`, () => loadCharts(type.id, lang))
   const hero = ofType.find((c) => c.name.endsWith("-interactive"))
   const rest = ofType.filter((c) => c !== hero)
   if (param && !found) return <NotFound />
@@ -163,7 +140,7 @@ export function ChartsPage() {
         <SectionChoice section="charts" label={t.types} />
         <div className="flex flex-col gap-10">
           {hero ? <ChartCell chart={hero} type={type} /> : null}
-          <div className="grid gap-x-6 gap-y-10 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid gap-x-6 gap-y-10 grid-cols-[repeat(auto-fill,minmax(min(20rem,100%),1fr))]">
             {rest.map((c) => (
               <ChartCell key={c.name} chart={c} type={type} />
             ))}
@@ -174,14 +151,15 @@ export function ChartsPage() {
   )
 }
 
-function ChartCell({ chart, type }: { chart: (typeof charts)[number]; type: (typeof TYPES)[number] }) {
+function ChartCell({ chart, type }: { chart: Chart; type: (typeof TYPES)[number] }) {
   const { lang } = usePrefs()
   const t = STRINGS[lang]
   const [copied, setCopied] = React.useState(false)
   const Icon = type.icon
-  const Comp = chart.Comp[lang]
+  const variant = variantOf(chart.title)
+  const { Comp } = chart
   const copy = async () => {
-    await navigator.clipboard.writeText(chart.source)
+    await navigator.clipboard.writeText(await loadChartSource(chart.name))
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
   }
@@ -190,7 +168,7 @@ function ChartCell({ chart, type }: { chart: (typeof charts)[number]; type: (typ
       <div className="flex items-center gap-2">
         <span className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-sm">
           <Icon className="size-3.5 shrink-0" aria-hidden />
-          <span className="truncate">{chart.variant[lang]}</span>
+          <span>{variant[lang]}</span>
         </span>
         <Tooltip>
           <TooltipTrigger
@@ -210,7 +188,9 @@ function ChartCell({ chart, type }: { chart: (typeof charts)[number]; type: (typ
               <SheetDescription className="font-mono text-xs">src/charts/{chart.name}.tsx</SheetDescription>
             </SheetHeader>
             <div lang="en" className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
-              <CodeView code={chart.source} className="[&_pre]:max-h-none" />
+              <React.Suspense>
+                <ChartCode name={chart.name} />
+              </React.Suspense>
             </div>
           </SheetContent>
         </Sheet>
@@ -220,4 +200,8 @@ function ChartCell({ chart, type }: { chart: (typeof charts)[number]; type: (typ
       </div>
     </div>
   )
+}
+
+function ChartCode({ name }: { name: string }) {
+  return <CodeView code={useKept(`chart-source:${name}`, () => loadChartSource(name))} className="[&_pre]:max-h-none" />
 }

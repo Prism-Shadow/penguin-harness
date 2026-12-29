@@ -3,6 +3,7 @@ import { BlocksIcon, BookOpenIcon, ChartBarIcon, ImageIcon, LayoutDashboardIcon,
 
 import { blockCategories, blocks, categoryTitles } from "./blocks"
 import { chartTypes } from "./chart-types"
+import { chartNames } from "./charts"
 import { groupedComponents } from "./component-list"
 import { designGroups, designPages, designRoute } from "./design-pages"
 import { SURFACE_GROUPS, groupTitles, surfaceCopy, surfaceSequence } from "./gallery"
@@ -13,8 +14,6 @@ import { strings } from "./strings"
 
 export type SectionKey = "docs" | "components" | "patterns" | "blocks" | "charts" | "gallery" | "design"
 
-/** Every chart's file, counted and never loaded here. */
-const chartFiles = Object.keys(import.meta.glob("../charts/*.tsx"))
 
 /**
  * The site's places, in the order the sidebar lists them. Each has its own colour, and a count where the
@@ -25,7 +24,7 @@ const sections: { key: SectionKey; to: string; icon: KubaiIconComponent; color: 
   { key: "components", to: "/docs/components", icon: BlocksIcon, color: "#3B82F6", count: components.length },
   { key: "patterns", to: "/patterns", icon: WorkflowIcon, color: "#F59E0B", count: patterns.length },
   { key: "blocks", to: "/blocks", icon: LayoutDashboardIcon, color: "#8B5CF6", count: blocks.length },
-  { key: "charts", to: "/charts", icon: ChartBarIcon, color: "#22C55E", count: chartFiles.length },
+  { key: "charts", to: "/charts", icon: ChartBarIcon, color: "#22C55E", count: chartNames.length },
   { key: "gallery", to: "/gallery", icon: ImageIcon, color: "#0EA5E9", count: surfaceSequence.length },
   { key: "design", to: "/design", icon: PaletteIcon, color: "#EC4899" },
 ]
@@ -98,7 +97,7 @@ export function sectionTree(key: SectionKey, lang: Lang): { pages: NavPage[]; fo
         pages: chartTypes.map((c, i) => ({
           to: i === 0 ? "/charts" : `/charts/${c.id}`,
           title: c.label[lang],
-          count: chartFiles.filter((f) => f.startsWith(`../charts/${c.id}-`)).length,
+          count: chartNames.filter((n) => n.startsWith(`${c.id}-`)).length,
         })),
         folders: [],
       }

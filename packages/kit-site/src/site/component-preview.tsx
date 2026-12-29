@@ -1,26 +1,12 @@
 import * as React from "react"
-import { Button, cn, DirectionProvider, Toaster } from "@prismshadow/penguin-kit"
+import { Button, cn, DirectionProvider, FileIcon } from "@prismshadow/penguin-kit"
 
-import { CodeView } from "./code"
-import { frameQuery, htmlLang, type Lang, usePrefs } from "./prefs"
+import { CodeView, CopyCode } from "./code"
+import { useKept } from "./keep"
+import { frameQuery, htmlLang, usePrefs } from "./prefs"
 import { loadExample, loadExampleSource } from "./registry"
+import { SiteFrame } from "./site-frame"
 import { strings } from "./strings"
-
-function useExample(name: string, lang: Lang) {
-  const [state, setState] = React.useState<{ Comp: React.ComponentType | null; source: string | null } | null>(
-    null
-  )
-  React.useEffect(() => {
-    let live = true
-    Promise.all([loadExample(name, lang), loadExampleSource(name)]).then(([Comp, source]) => {
-      if (live) setState({ Comp, source })
-    })
-    return () => {
-      live = false
-    }
-  }, [name, lang])
-  return state
-}
 
 class DemoBoundary extends React.Component<{ name: string; children: React.ReactNode }, { error: Error | null }> {
   state = { error: null as Error | null }
@@ -45,9 +31,7 @@ class DemoBoundary extends React.Component<{ name: string; children: React.React
  */
 export function ExampleView({ name }: { name: string }) {
   const { lang } = usePrefs()
-  const example = useExample(name, lang)
-  if (!example) return null
-  const { Comp } = example
+  const Comp = useKept(`demo:${name}:${lang}`, () => loadExample(name, lang))
   if (!Comp) {
     return (
       <p className="text-muted-foreground text-sm" data-demo-missing={name}>
@@ -121,10 +105,10 @@ function BlockFrame({ name, className }: { name: string; className?: string }) {
       data-block-stage={wide ? "scroll" : undefined}
     >
       {size && (
-        <iframe
+        <SiteFrame
           src={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/view/${name}?${q}`}
           title={`${t.preview}: ${name}`}
-          className={cn("start-0 top-0 block", wide ? "relative" : "absolute")}
+          className={cn("start-0 top-0", wide ? "relative" : "absolute")}
           style={{ width: wide ? BLOCK_DESKTOP_WIDTH : width, height: size.height }}
           data-block-frame={name}
         />
@@ -173,7 +157,7 @@ export function ComponentPreview({
   frameClassName?: string
   /** Renders the stage in this direction: sets `dir` on it and wraps it in a `DirectionProvider`. */
   direction?: "ltr" | "rtl"
-  /** Shows the demo alone: no source peek and no View Code under the stage. */
+  /** Shows the demo alone: no bar with its source under the stage. */
   hideCode?: boolean
   /** The stage hugs its demo (32px padding, no minimum height): the Design pages' examples. */
   compact?: boolean
@@ -182,8 +166,6 @@ export function ComponentPreview({
   description?: string
 }) {
   const { lang } = usePrefs()
-  const t = strings[lang]
-  const example = useExample(name, lang)
   const block = type === "block" || isBlockExample(name)
 
   // A demo speaks the site language: its copy (registry.ts `loadExample`) and its kit strings (Close,
@@ -233,76 +215,45 @@ export function ComponentPreview({
     )
   }
 
-  // ui.shadcn.com's preview: the demo on top and its source attached underneath, cut to a few lines
-  // behind a "View Code" button until it is opened. The demo and the controls follow the site
-  // language; the source is English.
+  // The demo, and under it a bar with its file: the name, the code, a copy. The demo and the controls
+  // follow the site language; the source is English.
   return (
     <div lang={htmlLang(lang)} className={cn("kit-preview my-6", className)} data-preview={name}>
       <div className="kit-preview-frame">
         {stage}
-        <PreviewCode source={example?.source ?? null} />
+        <PreviewCode name={name} />
       </div>
       {caption ? <p className="text-muted-foreground mt-3 text-sm text-pretty">{caption}</p> : null}
     </div>
   )
 }
 
-/**
- * The collapsed peek starts at the component's own imports, as ui.shadcn.com's does: a leading
- * `"use client"` and the `import * as React` line are boilerplate, so they are left out of the peek.
- * The opened code is the whole file.
- */
-export function peekSource(source: string) {
-  const lines = source.split("\n")
-  let i = 0
-  const boilerplate = /^\s*(?:["']use client["'];?|import \* as React from ["']react["'];?)\s*$/
-  while (i < lines.length && (boilerplate.test(lines[i]) || !lines[i].trim())) i++
-  return lines.slice(i).join("\n")
-}
-
-function PreviewCode({ source }: { source: string | null }) {
+/** The bar under a demo, one height whether the code is open or not, and the code it opens. */
+function PreviewCode({ name }: { name: string }) {
   const { lang } = usePrefs()
   const t = strings[lang]
   const [open, setOpen] = React.useState(false)
   const id = React.useId()
-  const region = React.useRef<HTMLDivElement>(null)
-  // Opening removes the View Code button, so focus moves to the code it revealed (not <body>).
-  const opened = React.useRef(false)
-  React.useEffect(() => {
-    if (open && opened.current) region.current?.querySelector<HTMLElement>("pre")?.focus({ preventScroll: true })
-  }, [open])
-  if (!source) return null
   return (
-    <div className="kit-preview-code" data-open={open || undefined} lang="en">
-      <div
-        ref={region}
-        id={id}
-        inert={!open}
-        className={cn(!open && "max-h-[5.75rem] overflow-hidden [mask-image:linear-gradient(to_bottom,black,transparent)]")}
-      >
-        <CodeView code={open ? source : peekSource(source)} />
+    <div className="border-t">
+      <div className="flex h-11 items-center gap-2 ps-4 pe-2 text-sm">
+        <FileIcon name={`${name}.tsx`} aria-hidden className="size-4 shrink-0" />
+        <span lang="en" className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
+          {name}.tsx
+        </span>
+        <Button variant="ghost" size="sm" aria-expanded={open} aria-controls={id} onClick={() => React.startTransition(() => setOpen(!open))}>
+          {open ? t.hideCode : t.viewCode}
+        </Button>
+        <CopyCode code={() => loadExampleSource(name)} />
       </div>
-      {open ? null : (
-        <div className="absolute inset-0 flex items-center justify-center">
-          <Button
-            variant="outline"
-            lang={htmlLang(lang)}
-            aria-expanded={false}
-            aria-controls={id}
-            onClick={() => {
-              opened.current = true
-              setOpen(true)
-            }}
-            className="bg-background px-3"
-          >
-            {t.viewCode}
-          </Button>
-        </div>
-      )}
+      <div id={id} lang="en" className="kit-preview-code">
+        {open ? <PreviewSource name={name} /> : null}
+      </div>
     </div>
   )
 }
 
-export function SiteToaster() {
-  return <Toaster />
+function PreviewSource({ name }: { name: string }) {
+  const source = useKept(`source:${name}`, () => loadExampleSource(name))
+  return source ? <CodeView code={source} copy={false} /> : null
 }

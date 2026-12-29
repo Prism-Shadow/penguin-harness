@@ -50,10 +50,13 @@ import {
 
 import { brandMark } from "./brand-mark"
 import { pageTitle } from "./document-title"
+import { LoadBoundary } from "./load-boundary"
 import { GITHUB_URL, Logo } from "./logo"
 import { NavIcon } from "./nav-icon"
 import { PAGE_ID, usePageScroll } from "./page-scroller"
-import { type Look, usePrefs } from "./prefs"
+import { usePageFold } from "./page-fold"
+import { type Lang, type Look, usePrefs } from "./prefs"
+import { preload } from "./routes"
 import { SiteFooter } from "./site-footer"
 import { isCurrent, mainNav, sectionOf, sectionTree, type NavFolder, type NavPage } from "./site-nav"
 import { SiteSearch } from "./site-search"
@@ -67,6 +70,7 @@ import { strings } from "./strings"
 export function SiteShell() {
   const [searching, setSearching] = React.useState(false)
   const [open, setOpen] = useKeptOpen()
+  const page = usePageFold(open)
   const search = () => setSearching(true)
   return (
     <SidebarProvider
@@ -76,7 +80,7 @@ export function SiteShell() {
     >
       <AppShell variant="panes" className="[--shell-row:--spacing(12)] md:pointer-fine:[--shell-row:--spacing(9)]">
         <AppShellSkipLink target={PAGE_ID} />
-        <AppShellBody>
+        <AppShellBody className="kit-site-body">
           <AppShellSurface />
           <Sidebar collapsible="icon" layout="expanded">
             <SidebarColumn>
@@ -85,7 +89,8 @@ export function SiteShell() {
           </Sidebar>
           <AppShellSurface whole />
           <FoldButton />
-          <SidebarInset render={<div />}>
+          {/* As wide in both states (app.css); an open sidebar stands over the room that is kept here. */}
+          <SidebarInset ref={page} render={<div />} className="kit-site-page">
             <Page onSearch={search} />
           </SidebarInset>
         </AppShellBody>
@@ -178,7 +183,7 @@ function SiteSidebar({ onSearch }: { onSearch: () => void }) {
                     icon={<NavIcon icon={n.icon} color={n.color} />}
                     tooltip={n.label}
                     isActive={active}
-                    render={<Link to={n.to} aria-current={pathname === n.to ? "page" : section === n.key ? "true" : undefined} />}
+                    render={<Link to={n.to} aria-current={pathname === n.to ? "page" : section === n.key ? "true" : undefined} onPointerEnter={() => ahead(n.to, lang)} />}
                   >
                     {/* The place that holds the open page, whose own row in the list is the one that is lit. */}
                     <span className={cn("min-w-0 flex-1 truncate", section === n.key ? "font-semibold" : section && "text-sidebar-foreground/80")}>{n.label}</span>
@@ -190,7 +195,8 @@ function SiteSidebar({ onSearch }: { onSearch: () => void }) {
           </SidebarMenu>
         </nav>
       </SidebarHeader>
-      <SidebarContent className="gap-0">
+      {/* A list that goes on ends at a plain edge: the kit's fade takes its size from here. */}
+      <SidebarContent className="gap-0 [--scroll-fade-size:0px]">
         <SidebarOpenOnly list>
           <nav aria-label={t.nav[shown]}>
             <PageTree key={shown} section={shown} />
@@ -218,7 +224,7 @@ function PageTree({ section }: { section: Parameters<typeof sectionTree>[0] }) {
     const [at, box] = [row.getBoundingClientRect(), list.getBoundingClientRect()]
     // The row keeps the height of the two heads clear above it, also in a low window.
     const heads = parseFloat(getComputedStyle(row).scrollMarginTop)
-    if (at.top < box.top + heads || at.bottom > box.bottom) row.scrollIntoView({ block: "center" })
+    if (at.top < box.top + heads || at.bottom > box.bottom) list.scrollTop += at.top - box.top - (box.height - at.height) / 2
   }, [pathname])
   return (
     <SidebarGroup ref={root} className="pt-0 pb-4 [--list-head:--spacing(9.5)]">
@@ -238,17 +244,21 @@ function PageTree({ section }: { section: Parameters<typeof sectionTree>[0] }) {
   )
 }
 
+/** A page is loaded while the pointer is on the way to it. One that fails is asked for again by the press. */
+const ahead = (to: string, lang: Lang) => void preload(to, lang).catch(() => undefined)
+
 const HEAD = "sticky -mx-2 bg-sidebar px-2"
 
 function PageRows({ pages }: { pages: NavPage[] }) {
   const { pathname } = useLocation()
+  const { lang } = usePrefs()
   return (
     <SidebarMenu compact indicator>
       {pages.map((p) => {
         const here = isCurrent(p, pathname)
         return (
           <SidebarMenuItem key={p.to}>
-            <SidebarMenuButton size="compact" icon={null} className="scroll-mt-19" isActive={here} render={<Link to={p.to} aria-current={here ? "page" : undefined} />}>
+            <SidebarMenuButton size="compact" icon={null} className="scroll-mt-19" isActive={here} render={<Link to={p.to} aria-current={here ? "page" : undefined} onPointerEnter={() => ahead(p.to, lang)} />}>
               <span className={cn("min-w-0 flex-1 truncate", !here && "text-sidebar-foreground/80")}>{p.title}</span>
               {p.count ? <span className="text-xs text-muted-foreground">{p.count}</span> : null}
             </SidebarMenuButton>
@@ -365,17 +375,13 @@ export function PageBarActions({ children }: { children: React.ReactNode }) {
 function Page({ onSearch }: { onSearch: () => void }) {
   const { lang } = usePrefs()
   const t = strings[lang]
-  const { state } = useSidebar()
   const [bar, setBar] = React.useState<HTMLElement | null>(null)
   usePageScroll()
   return (
     <>
       <header
-        className={cn(
-          "flex h-(--shell-row) shrink-0 items-center gap-1 px-3 max-md:border-b md:px-4",
-          // Folded, the row's words start after the fold button, which reaches past the column of icons.
-          state === "collapsed" && "md:ps-3"
-        )}
+        // Folded, the row's words start after the fold button, which reaches past the column of icons.
+        className="kit-site-bar flex h-(--shell-row) shrink-0 items-center gap-1 max-md:border-b max-md:px-3 md:pe-4"
       >
         <SidebarTrigger aria-label={t.menu} className="md:hidden">
           <NavIcon icon={PanelRightIcon} style={{ scale: "-1 1" }} />
@@ -389,11 +395,16 @@ function Page({ onSearch }: { onSearch: () => void }) {
         </div>
       </header>
       <BarContext.Provider value={bar}>
-        <main id={PAGE_ID} tabIndex={-1} data-pane-scroller className="min-h-0 flex-1 overflow-y-auto outline-none">
-          <div className="flex min-h-full flex-col">
-            <Outlet />
-            <SiteFooter />
-          </div>
+        <main id={PAGE_ID} tabIndex={-1} data-pane-scroller className="kit-site-scroller min-h-0 flex-1 overflow-x-hidden overflow-y-auto outline-none">
+          {/* The footer comes with the page: alone, it would stand at the top and be pushed down. */}
+          <LoadBoundary>
+            <React.Suspense>
+              <div className="flex min-h-full flex-col">
+                <Outlet />
+                <SiteFooter />
+              </div>
+            </React.Suspense>
+          </LoadBoundary>
         </main>
       </BarContext.Provider>
     </>

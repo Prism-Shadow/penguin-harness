@@ -15,7 +15,8 @@ const en = {
   preview: "Preview",
   englishOnly: "",
   code: "Code",
-  viewCode: "View Code",
+  viewCode: "View code",
+  hideCode: "Hide code",
   copy: "Copy",
   copied: "Copied",
   copyPage: "Copy page",
@@ -47,6 +48,8 @@ const en = {
     docs: "Go to docs",
     components: "Browse components",
   },
+  notLoaded: { title: "This page didn’t load", body: "Check the connection, then load it again.", again: "Load again" },
+  nothingHere: { title: "Nothing here", body: "No demo has this name.", home: "Go to Penguin Kit" },
 }
 
 export type Strings = typeof en
@@ -67,6 +70,7 @@ const zh: Strings = {
   englishOnly: "本页内容暂为英文。",
   code: "代码",
   viewCode: "查看代码",
+  hideCode: "收起代码",
   copy: "复制",
   copied: "已复制",
   copyPage: "复制本页",
@@ -98,6 +102,8 @@ const zh: Strings = {
     docs: "前往文档",
     components: "浏览组件",
   },
+  notLoaded: { title: "页面没有加载出来", body: "检查网络后再试一次。", again: "重新加载" },
+  nothingHere: { title: "这里没有内容", body: "没有叫这个名字的示例。", home: "前往 Penguin Kit" },
 }
 
 export const strings: Record<Lang, Strings> = { en, zh }

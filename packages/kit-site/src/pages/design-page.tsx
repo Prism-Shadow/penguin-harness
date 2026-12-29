@@ -7,11 +7,12 @@ import { designPages, designRoute, designSequence } from "../site/design-pages"
 import { agentTextOf } from "../site/design-source"
 import { DocsToc } from "../site/docs-toc"
 import { ComponentPreview } from "../site/component-preview"
+import { useKept } from "../site/keep"
 import { mdxComponents } from "../site/mdx-components"
 import { NotFound } from "../site/not-found"
 import { PageActions } from "../site/page-actions"
 import { usePrefs } from "../site/prefs"
-import { hasZhDesignPage, loadDesignPage, type PageModule } from "../site/registry"
+import { hasZhPage, loadPage } from "../site/registry"
 import { PageBarActions } from "../site/site-shell"
 import { strings } from "../site/strings"
 import { TokensPage } from "./tokens"
@@ -28,25 +29,6 @@ const designMdxComponents = {
 /** React pages of the section, by slug (design-pages.ts `custom`). */
 const customPages: Record<string, React.ComponentType> = { tokens: TokensPage }
 
-function useDesignModule(slug: string, lang: "en" | "zh", enabled: boolean) {
-  const [page, setPage] = React.useState<PageModule | null | undefined>(undefined)
-  React.useEffect(() => {
-    if (!enabled) return
-    let live = true
-    setPage(undefined)
-    const loader = loadDesignPage(slug, lang)
-    if (!loader) {
-      setPage(null)
-      return
-    }
-    loader.then((m) => live && setPage(m))
-    return () => {
-      live = false
-    }
-  }, [slug, lang, enabled])
-  return page
-}
-
 /**
  * A page of the Design section (/design, /design/<slug>): the docs page's anatomy (a 640px column,
  * page actions, prev / next, a table of contents from xl). A page generated from DESIGN.md copies
@@ -59,12 +41,11 @@ export function DesignPage() {
   const t = strings[lang]
   const entry = designPages.find((p) => p.slug === slug)
   const Custom = entry?.custom ? customPages[slug] : undefined
-  const page = useDesignModule(slug, lang, !!entry && !Custom)
+  const page = useKept(`text:design:${slug}:${lang}`, () => loadPage("design", slug, lang))
   // In Chinese a page with no Chinese version says so, and its text is marked English.
-  const english = lang === "zh" && !Custom && !hasZhDesignPage(slug)
+  const english = lang === "zh" && !Custom && !hasZhPage("design", slug)
 
   if (!entry) return <NotFound />
-  if (!Custom && page === undefined) return <div className="min-h-[60vh]" />
   if (!Custom && !page) return <NotFound />
 
   const sequence = designSequence().map((p) => ({ to: designRoute(p.slug), title: p.title[lang] }))
@@ -92,7 +73,7 @@ export function DesignPage() {
             <PageBarActions>
               <PageActions
                 route={route}
-                zh={!Custom && hasZhDesignPage(slug)}
+                zh={!Custom && hasZhPage("design", slug)}
                 agentText={entry.sections ? agentTextOf(entry.sections) : undefined}
                 forAgents
                 prev={prev}

@@ -18,6 +18,5 @@ const sourceByName = new Map(Object.entries(sources).map(([file, load]) => [file
 
 export const loadAgentAppSource = async (name: string) => (await sourceByName.get(name)?.()) ?? null
 
-/** What a frame with an app in it is told, and what it tells: /view/apps/<name> (pages/agent-app.tsx). */
+/** Tells a frame with an app in it to begin anew: /view/apps/<name> (pages/agent-app.tsx). */
 export const AGENT_APP_RESET = "agent-app-reset"
-export const AGENT_APP_READY = "agent-app-ready"

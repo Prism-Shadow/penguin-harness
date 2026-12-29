@@ -1,5 +1,5 @@
 import * as React from "react"
-import { useLocation, useParams } from "react-router"
+import { useParams } from "react-router"
 import { CheckIcon, CopyIcon, FullscreenIcon, MonitorIcon, RotateCwIcon, SmartphoneIcon, TabletIcon } from "lucide-react"
 import {
   Button,
@@ -18,10 +18,12 @@ import {
 } from "@prismshadow/penguin-kit"
 
 import { CodeView } from "../site/code"
-import { blocks, loadBlock, loadBlockSource, type BlockMeta } from "../site/blocks"
+import { blocks, loadBlockSource, type BlockMeta } from "../site/blocks"
 import { NotFound } from "../site/not-found"
+import { SiteFrame } from "../site/site-frame"
 import { PageHero } from "../site/page-hero"
 import { SectionChoice } from "../site/section-choice"
+import { useKept } from "../site/keep"
 import { frameQuery, htmlLang, usePrefs } from "../site/prefs"
 
 const copy = {
@@ -75,12 +77,7 @@ export function BlocksPage() {
   const { lang } = usePrefs()
   const t = copy[lang]
   const shown = blocks.filter((b) => (category === "featured" ? b.meta.featured : b.meta.category === category))
-  const { hash } = useLocation()
   const known = category === "featured" || blocks.some((b) => b.meta.category === category)
-  // A link to one block (the search menu's) lands on it once the page has laid out.
-  React.useEffect(() => {
-    if (hash) requestAnimationFrame(() => document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" }))
-  }, [hash, category])
   if (!known) return <NotFound />
   return (
     <div className="flex flex-1 flex-col" data-page="blocks">
@@ -121,18 +118,13 @@ export function BlockViewer({ name, meta }: { name: string; meta: BlockMeta }) {
   const narrow = useIsNarrow()
   const [view, setView] = React.useState<"preview" | "code">("preview")
   const [viewport, setViewport] = React.useState<Viewport>("desktop")
-  const [source, setSource] = React.useState<string | null>(null)
   const [copied, setCopied] = React.useState(false)
   const [reload, setReload] = React.useState(0)
   const height = meta.height ?? 720
   const src = `${base}/view/blocks/${name}?${frameQuery(prefs)}`
 
-  React.useEffect(() => {
-    loadBlockSource(name).then(setSource)
-  }, [name])
-
   const frame = (
-    <iframe key={reload} src={src} title={`${t.preview}: ${name}`} loading="lazy" className="block size-full" data-block-frame={name} />
+    <SiteFrame key={reload} src={src} title={`${t.preview}: ${name}`} loading="lazy" data-block-frame={name} />
   )
 
   return (
@@ -177,8 +169,7 @@ export function BlockViewer({ name, meta }: { name: string; meta: BlockMeta }) {
             variant="outline"
             className="font-mono"
             onClick={async () => {
-              if (!source) return
-              await navigator.clipboard.writeText(source)
+              await navigator.clipboard.writeText((await loadBlockSource(name)) ?? "")
               setCopied(true)
               setTimeout(() => setCopied(false), 1500)
             }}
@@ -197,9 +188,11 @@ export function BlockViewer({ name, meta }: { name: string; meta: BlockMeta }) {
       </div>
       {view === "code" && !narrow ? (
         // The pre fills the panel: the 32rem cap of a long CodeView (app.css [data-tall]) is lifted
-        // here, so the scroll box and its foot fade end at the panel's bottom edge.
+        // here, so the scroll box ends at the panel's bottom edge.
         <div lang="en" className="kit-block-code overflow-hidden rounded-xl border" style={{ height }}>
-          {source ? <CodeView code={source} className="h-full [&_pre]:h-full [&_pre]:max-h-none [&_pre]:overflow-auto" /> : null}
+          <React.Suspense>
+            <BlockCode name={name} />
+          </React.Suspense>
         </div>
       ) : narrow ? (
         // A phone gets the block at its own phone layout: the frame is the column's width, live and
@@ -257,18 +250,7 @@ function IconAction({
   )
 }
 
-/** /view/blocks/<name>: the block alone, filling the viewport (the iframe /blocks previews). */
-export function BlockView() {
-  const { name = "" } = useParams()
-  const [Block, setBlock] = React.useState<React.ComponentType | null | undefined>(undefined)
-  React.useEffect(() => {
-    loadBlock(name).then((b) => setBlock(() => b))
-  }, [name])
-  if (Block === undefined) return null
-  if (Block === null) return <NotFound />
-  return (
-    <div className="bg-background min-h-svh" data-view-block={name}>
-      <Block />
-    </div>
-  )
+function BlockCode({ name }: { name: string }) {
+  const source = useKept(`block-source:${name}`, () => loadBlockSource(name))
+  return source ? <CodeView code={source} className="h-full [&_pre]:h-full [&_pre]:max-h-none [&_pre]:overflow-auto" /> : null
 }

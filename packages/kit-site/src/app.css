@@ -57,6 +57,26 @@
   }
 }
 
+/* The page beside the sidebar has one box, from the column of icons to the window's end, and its start
+   edge is room inside that box: a fold gives it another width once, and page-fold.ts carries it there. */
+/* ui-allow hand-css: the sidebar's place beside the page is always the narrow one, as in the Web App (window-chrome.css) */
+.kit-site-body > [data-slot="sidebar"] > [data-slot="sidebar-gap"] {
+  width: var(--sidebar-width-icon);
+  transition: none;
+}
+/* On the two boxes themselves. A variable they inherit would have the whole page styled anew by a press. */
+@media (width >= 48rem) {
+  .kit-site-bar {
+    padding-inline-start: --spacing(3);
+  }
+  .kit-site-page[data-beside="sidebar"] > .kit-site-bar {
+    padding-inline-start: calc(var(--sidebar-width) - var(--sidebar-width-icon) + --spacing(4));
+  }
+  .kit-site-page[data-beside="sidebar"] > .kit-site-scroller {
+    padding-inline-start: calc(var(--sidebar-width) - var(--sidebar-width-icon));
+  }
+}
+
 /* Site-only styles: prose, code and the preview stage. Components never use these. */
 @layer components {
   /* ui.shadcn.com's docs type: 15px on a 1.75 line. */
@@ -361,47 +381,27 @@
   .kit-preview-frame > .kit-preview-stage {
     @apply rounded-none border-0;
   }
-  .kit-preview-code {
-    @apply relative border-t;
-  }
   .kit-preview-code .kit-code {
-    @apply rounded-none border-0;
+    @apply rounded-none border-t;
   }
 
-  /* ui.shadcn.com's code: the code fill with no edge, 18px corners, 14px on a 1.75 line. A block of
-     three lines or more numbers its lines (a counter in a 64px gutter). This is the docs site's own
-     well; the kit's CodeBlock shares its corners, fill and 16px inset, plus AI Elements' 5% ring.
-     The fill is on the well (.kit-code), and the code scrolls in a box that stops 44px short of its
-     right edge: the copy button sits in that strip, so no line ever runs under it (it used to cover
-     the first line of long code), and the code fades out where the strip starts. The fade is at full
-     strength until the last 16px of scroll (the default reveal of 96px left a line that overflows by
-     a little sliced at a hard edge). A block of 25 lines or fewer is as tall as its code; a longer
-     one stops at 32rem and also fades at its bottom edge (32px), so no line is cut through its
-     glyphs (DESIGN.md §Long content). */
+  /* A docs code well: the code fill with no edge, 18px corners, 14px on a 1.75 line. A block of three
+     lines or more numbers its lines (a counter in a 64px gutter). This is the docs site's own well; the
+     kit's CodeBlock shares its corners, fill and 16px inset. The fill is on the well (.kit-code), and
+     the code scrolls in a box that stops 44px short of its right edge: the copy button sits in that
+     strip, so no line ever runs under it. Every edge is plain: a line that goes on is cut there, and
+     no letter fades. A block of 25 lines or fewer is as tall as its code; a longer one stops at 32rem. */
   .kit-code {
     @apply bg-code text-code-foreground rounded-2xl;
   }
   .kit-code-plain {
-    @apply scroll-fade-e mr-11 overflow-auto py-3.5 ps-4 pe-2 font-mono text-sm leading-[1.75] [--scroll-fade-reveal:--spacing(4)];
+    @apply overflow-auto py-3.5 ps-4 pe-2 font-mono text-sm leading-[1.75];
+  }
+  .kit-code[data-copy] > .kit-code-plain {
+    @apply mr-11;
   }
   .kit-code-plain[data-tall] {
     @apply max-h-[32rem];
-    --_scroll-fade-size-b: --spacing(8);
-    -webkit-mask-image: var(--scroll-fade-mask), linear-gradient(to bottom, #000 calc(100% - var(--scroll-fade-b, 0px)), transparent);
-    mask-image: var(--scroll-fade-mask), linear-gradient(to bottom, #000 calc(100% - var(--scroll-fade-b, 0px)), transparent);
-    @supports (animation-timeline: scroll()) {
-      animation:
-        scroll-fade-reveal-e 1ms ease-in-out,
-        scroll-fade-reveal-b 1ms ease-in-out;
-      animation-timeline: scroll(self inline), scroll(self y);
-      animation-range:
-        calc(100% - var(--scroll-fade-reveal)) 100%,
-        calc(100% - var(--scroll-fade-reveal)) 100%;
-      animation-fill-mode: both;
-    }
-    @supports not (animation-timeline: scroll()) {
-      --scroll-fade-b: var(--_scroll-fade-size-b);
-    }
   }
   .kit-code-plain[data-line-numbers] {
     @apply ps-0;
@@ -422,14 +422,6 @@
   [data-single-line] > .kit-code-copy {
     @apply top-[calc(50%-0.875rem)]!;
   }
-  /* A collapsed preview peek is inert: no button, so no strip for it. */
-  .kit-preview-code:not([data-open]) .kit-code-plain {
-    @apply mr-0;
-  }
-  .kit-preview-code:not([data-open]) .kit-code-copy {
-    @apply hidden!;
-  }
-
   /* Pattern pages (src/site/pattern-template.tsx). The anatomy list under the hero carries the
      same numbered pins as the hero (Pin in src/site/pattern-art.tsx), in two columns from sm. */
   .kit-anatomy > ol {
