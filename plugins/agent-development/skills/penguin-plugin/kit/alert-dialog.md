@@ -7,13 +7,13 @@ Import from `@prismshadow/penguin-kit`: `AlertDialog`, `AlertDialogAction`, `Ale
 ## Props
 
 - **AlertDialog** `onOpenChange?: (open: boolean) => void`, `open?: boolean`, `defaultOpen?: boolean`, `onOpenChangeComplete?: (open: boolean) => void`, `triggerId?: string`, `defaultTriggerId?: string`
-- **AlertDialogAction** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `shape?: "cell" | "default" | "pill"`, `align?: "center" | "start"`, `touch?: boolean`, `unchanged?: boolean`
+- **AlertDialogAction** `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `shape?: "cell" | "default" | "pill"`, `align?: "center" | "start"`, `touch?: boolean`, `unchanged?: boolean`, `focusableWhenDisabled?: boolean`
 - **AlertDialogCancel** `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`
-- **AlertDialogContent** `initialFocus?`, `finalFocus?`, `size?: "default" | "sm"`
+- **AlertDialogContent** `size?: "default" | "sm"`, `initialFocus?`, `finalFocus?`
 - **AlertDialogMedia** `variant?: "default" | "destructive"`
 - **AlertDialogOverlay** `forceRender?: boolean`
 - **AlertDialogPortal** `keepMounted?: boolean`, `container?: HTMLElement | RefObject<HTMLElement | ShadowRoot | null> | ShadowRoot`
-- **AlertDialogTrigger** `id?: string`, `payload?: unknown`
+- **AlertDialogTrigger** `payload?: unknown`, `id?: string`
 
 ## Usage
 

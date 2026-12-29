@@ -6,10 +6,10 @@ Import from `@prismshadow/penguin-kit`: `Pagination`, `PaginationContent`, `Pagi
 
 ## Props
 
-- **PaginationLink** `isActive?: boolean`, `disabled?: boolean`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`
-- **PaginationNext** `isActive?: boolean`, `disabled?: boolean`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `text?: string`
+- **PaginationLink** `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `isActive?: boolean`, `disabled?: boolean`
+- **PaginationNext** `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `isActive?: boolean`, `disabled?: boolean`, `text?: string`
 - **PaginationPageField** `page: number`, `pageCount: number`, `onPageChange: (page: number) => void`
-- **PaginationPrevious** `isActive?: boolean`, `disabled?: boolean`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `text?: string`
+- **PaginationPrevious** `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `isActive?: boolean`, `disabled?: boolean`, `text?: string`
 
 ## Usage
 

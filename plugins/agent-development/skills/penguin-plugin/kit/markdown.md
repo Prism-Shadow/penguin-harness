@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `Markdown`, `MarkdownProvider`, `markdow
 
 ## Props
 
-- **Markdown** `size?: "default" | "sm"`, `pipeline?: MarkdownPipeline`, `renderFence?: MarkdownFence`, `components?: Components`, `remarkPlugins?: PluggableList`, `rehypePlugins?: PluggableList`, `blockRehypePlugins?: (start: number, end: number) => PluggableList | undefined`, `leftOut?: (blocks: readonly (readonly [number, number])[]) => readonly MarkdownLeftOut[]`, `blockRoots?: RefObject<number[]>`, `citations?: CitationItem[]`, `blockTrailer?: MarkdownBlockTrailer`, `after?`, `streaming?: boolean`
+- **Markdown** `pipeline?: MarkdownPipeline`, `renderFence?: MarkdownFence`, `components?: Components`, `remarkPlugins?: PluggableList`, `rehypePlugins?: PluggableList`, `blockRehypePlugins?: (start: number, end: number) => PluggableList | undefined`, `leftOut?: (blocks: readonly (readonly [number, number])[]) => readonly MarkdownLeftOut[]`, `blockRoots?: RefObject<number[]>`, `citations?: CitationItem[]`, `blockTrailer?: MarkdownBlockTrailer`, `after?`, `streaming?: boolean`, `size?: "default" | "sm"`
 - **MarkdownProvider** `pipeline?: MarkdownPipeline`, `renderFence?: MarkdownFence`, `components?: Components`, `remarkPlugins?: PluggableList`, `rehypePlugins?: PluggableList`, `blockRehypePlugins?: (start: number, end: number) => PluggableList | undefined`, `leftOut?: (blocks: readonly (readonly [number, number])[]) => readonly MarkdownLeftOut[]`, `blockRoots?: RefObject<number[]>`, `citations?: CitationItem[]`, `blockTrailer?: MarkdownBlockTrailer`
 
 ## Usage

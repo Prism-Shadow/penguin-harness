@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `Compaction`, `CompactionTrigger`, `Comp
 
 ## Props
 
-- **Compaction** `disabled?: boolean`, `onOpenChange?: (open: boolean) => void`, `defaultOpen?: boolean`, `variant?: "default" | "group"`, `sticky?: boolean`, `open?: `, `status?: "done" | "error" | "running"`, `errorText?: string`, `before?: number`, `after?: number`
+- **Compaction** `status?: "done" | "error" | "running"`, `errorText?: string`, `before?: number`, `after?: number`, `variant?: "default" | "group"`, `sticky?: boolean`, `open?: `, `defaultOpen?: boolean`, `onOpenChange?: (open: boolean) => void`, `disabled?: boolean`
 - **CompactionTrigger** `matched?: boolean`
 - **CompactionContent** `hiddenUntilFound?: boolean`, `keepMounted?: boolean`
 - **CompactionGroup** `kind: "dropped" | "kept" | "pinned" | "summarized"`, `title?`

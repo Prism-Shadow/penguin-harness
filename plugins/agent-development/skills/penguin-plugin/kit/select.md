@@ -7,12 +7,12 @@ Import from `@prismshadow/penguin-kit`: `Select`, `SelectContent`, `SelectGroup`
 ## Props
 
 - **Select** `inputRef?`, `name?: string`, `form?: string`, `autoComplete?: string`, `id?: string`, `required?: boolean`, `readOnly?: boolean`, `disabled?: boolean`, `multiple?: Multiple`, `highlightItemOnHover?: boolean`, `defaultOpen?: boolean`, `onOpenChange?: (open: boolean) => void`, `onOpenChangeComplete?: (open: boolean) => void`, `open?: boolean`, `modal?: boolean`, `items?`, `itemToStringLabel?: (itemValue: Value) => string`, `itemToStringValue?: (itemValue: Value) => string`, `isItemEqualToValue?: (itemValue: Value, value: Value) => boolean`, `defaultValue?: SelectInputValue<Value, Multiple>`, `value?: SelectInputValue<Value, Multiple>`, `onValueChange?`
-- **SelectContent** `finalFocus?`, `align?: "center" | "end" | "start"`, `alignOffset?: OffsetFunction | number`, `side?: "bottom" | "inline-end" | "inline-start" | "left" | "right" | "top"`, `sideOffset?: OffsetFunction | number`, `collisionPadding?`, `alignItemWithTrigger?: boolean`
+- **SelectContent** `side?: "bottom" | "inline-end" | "inline-start" | "left" | "right" | "top"`, `sideOffset?: OffsetFunction | number`, `align?: "center" | "end" | "start"`, `alignOffset?: OffsetFunction | number`, `collisionPadding?`, `finalFocus?`, `alignItemWithTrigger?: boolean`
 - **SelectItem** `value?: any`, `disabled?: boolean`, `label?: string`
 - **SelectScrollDownButton** `keepMounted?: boolean`
 - **SelectScrollUpButton** `keepMounted?: boolean`
 - **SelectSeparator** `orientation?: "horizontal" | "vertical"`
-- **SelectTrigger** `disabled?: boolean`, `size?: "default" | "sm"`, `wrap?: boolean`, `variant?: "default" | "plain"`
+- **SelectTrigger** `size?: "default" | "sm"`, `wrap?: boolean`, `variant?: "default" | "plain"`, `disabled?: boolean`
 - **SelectValue** `placeholder?`
 
 ## Usage

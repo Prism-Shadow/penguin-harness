@@ -6,12 +6,12 @@ Import from `@prismshadow/penguin-kit`: `ColorPicker`, `ColorPickerArea`, `Color
 
 ## Props
 
-- **ColorPicker** `modal?: "trap-focus" | boolean`, `onOpenChange?: (open: boolean) => void`, `open?: boolean`, `defaultOpen?: boolean`, `onOpenChangeComplete?: (open: boolean) => void`, `triggerId?: string`, `defaultTriggerId?: string`, `value?: string`, `defaultValue?: string`, `onValueChange?: (value: string) => void`, `disabled?: boolean`
-- **ColorPickerContent** `initialFocus?`, `finalFocus?`, `align?: "center" | "end" | "start"`, `anchor?`, `alignOffset?: OffsetFunction | number`, `side?: "bottom" | "inline-end" | "inline-start" | "left" | "right" | "top"`, `sideOffset?: OffsetFunction | number`, `collisionPadding?`, `collisionAvoidance?: SideFlipMode | SideShiftMode`, `animateSize?: boolean`, `variant?: "default" | "surface"`
-- **ColorPickerHue** `defaultValue?: number | readonly number[]`, `form?: string`, `disabled?: boolean`, `name?: string`, `orientation?: "horizontal" | "vertical"`, `max?: number`, `min?: number`, `format?: NumberFormatOptions`, `step?: number`, `locale?: Locale | readonly (string | Locale)[] | string`, `minStepsBetweenValues?: number`, `largeStep?: number`, `thumbAlignment?: "center" | "edge" | "edge-client-only"`, `thumbCollisionBehavior?: "none" | "push" | "swap"`, `onValueCommitted?: (value: number | readonly number[]) => void`
-- **ColorPickerTrigger** `id?: string`, `payload?: unknown`, `openOnHover?: boolean`, `delay?: number`, `closeDelay?: number`
-- **ColorSwatch** `value: any`, `disabled?: boolean`, `required?: boolean`, `readOnly?: boolean`, `inputRef?`, `color?: string`
-- **ColorSwatches** `form?: string`, `disabled?: boolean`, `name?: string`, `readOnly?: boolean`, `required?: boolean`, `inputRef?`, `value?: string`, `defaultValue?: string`, `onValueChange?: (value: string) => void`
+- **ColorPicker** `value?: string`, `defaultValue?: string`, `onValueChange?: (value: string) => void`, `disabled?: boolean`, `defaultOpen?: boolean`, `open?: boolean`, `onOpenChange?: (open: boolean) => void`, `onOpenChangeComplete?: (open: boolean) => void`, `modal?: "trap-focus" | boolean`, `triggerId?: string`, `defaultTriggerId?: string`
+- **ColorPickerContent** `animateSize?: boolean`, `variant?: "default" | "surface"`, `anchor?`, `side?: "bottom" | "inline-end" | "inline-start" | "left" | "right" | "top"`, `sideOffset?: OffsetFunction | number`, `align?: "center" | "end" | "start"`, `alignOffset?: OffsetFunction | number`, `collisionPadding?`, `collisionAvoidance?: SideFlipMode | SideShiftMode`, `initialFocus?`, `finalFocus?`
+- **ColorPickerHue** `defaultValue?: number | readonly number[]`, `disabled?: boolean`, `format?: NumberFormatOptions`, `locale?: Locale | readonly (string | Locale)[] | string`, `max?: number`, `min?: number`, `minStepsBetweenValues?: number`, `name?: string`, `form?: string`, `orientation?: "horizontal" | "vertical"`, `step?: number`, `largeStep?: number`, `thumbAlignment?: "center" | "edge" | "edge-client-only"`, `thumbCollisionBehavior?: "none" | "push" | "swap"`, `onValueCommitted?: (value: number | readonly number[]) => void`
+- **ColorPickerTrigger** `payload?: unknown`, `id?: string`, `openOnHover?: boolean`, `delay?: number`, `closeDelay?: number`
+- **ColorSwatch** `color?: string`, `value: any`, `disabled?: boolean`, `required?: boolean`, `readOnly?: boolean`, `inputRef?`
+- **ColorSwatches** `value?: string`, `defaultValue?: string`, `onValueChange?: (value: string) => void`, `disabled?: boolean`, `readOnly?: boolean`, `required?: boolean`, `name?: string`, `form?: string`, `inputRef?`
 
 ## Usage
 

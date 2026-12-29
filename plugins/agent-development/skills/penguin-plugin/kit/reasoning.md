@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `Reasoning`, `ReasoningTrigger`, `Reason
 
 ## Props
 
-- **Reasoning** `disabled?: boolean`, `variant?: "default" | "group"`, `sticky?: boolean`, `isStreaming?: boolean`, `duration?: number`, `open?: boolean`, `defaultOpen?: boolean`, `onOpenChange?: (open: boolean) => void`
+- **Reasoning** `isStreaming?: boolean`, `duration?: number`, `open?: boolean`, `defaultOpen?: boolean`, `onOpenChange?: (open: boolean) => void`, `variant?: "default" | "group"`, `sticky?: boolean`, `disabled?: boolean`
 - **ReasoningTrigger** `matched?: boolean`
 - **ReasoningContent** `hiddenUntilFound?: boolean`, `keepMounted?: boolean`
 

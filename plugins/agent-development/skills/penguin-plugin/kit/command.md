@@ -7,7 +7,7 @@ Import from `@prismshadow/penguin-kit`: `Command`, `CommandDialog`, `CommandInpu
 ## Props
 
 - **Command** `variant?: "default" | "plain"`
-- **CommandDialog** `modal?: "trap-focus" | boolean`, `disablePointerDismissal?: boolean`, `onOpenChange?: (open: boolean) => void`, `open?: boolean`, `defaultOpen?: boolean`, `onOpenChangeComplete?: (open: boolean) => void`, `triggerId?: string`, `defaultTriggerId?: string`, `title?: string`, `description?: string`, `showCloseButton?: boolean`, `variant?: "default" | "search"`
+- **CommandDialog** `title?: string`, `description?: string`, `showCloseButton?: boolean`, `variant?: "default" | "search"`, `open?: boolean`, `defaultOpen?: boolean`, `modal?: "trap-focus" | boolean`, `onOpenChange?: (open: boolean) => void`, `onOpenChangeComplete?: (open: boolean) => void`, `disablePointerDismissal?: boolean`, `triggerId?: string`, `defaultTriggerId?: string`
 - **CommandItem** `indicator?: boolean`
 
 ## Usage

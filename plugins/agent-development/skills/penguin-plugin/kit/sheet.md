@@ -8,7 +8,7 @@ Import from `@prismshadow/penguin-kit`: `Sheet`, `SheetTrigger`, `SheetClose`, `
 
 - **Sheet** `open?: boolean`, `defaultOpen?: boolean`, `modal?: "trap-focus" | boolean`, `onOpenChange?: (open: boolean) => void`, `onOpenChangeComplete?: (open: boolean) => void`, `disablePointerDismissal?: boolean`, `triggerId?: string`, `defaultTriggerId?: string`
 - **SheetTrigger** `payload?: unknown`, `id?: string`
-- **SheetContent** `initialFocus?`, `finalFocus?`, `side?: "bottom" | "left" | "right" | "top"`, `showCloseButton?: boolean`
+- **SheetContent** `side?: "bottom" | "left" | "right" | "top"`, `showCloseButton?: boolean`, `initialFocus?`, `finalFocus?`
 
 ## Usage
 

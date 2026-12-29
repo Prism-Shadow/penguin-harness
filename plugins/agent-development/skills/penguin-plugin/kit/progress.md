@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `Progress`, `ProgressTrack`, `ProgressIn
 
 ## Props
 
-- **Progress** `aria-valuetext?: string`, `value: number`, `max?: number`, `min?: number`, `format?: NumberFormatOptions`, `locale?: Locale | readonly (string | Locale)[] | string`, `getAriaValueText?: (formattedValue: string, value: number | null) => string`, `color?: "blue" | "green" | "olive" | "orange" | "pink" | "teal" | "violet"`, `variant?: "default" | "destructive" | "success" | "warning"`
+- **Progress** `variant?: "default" | "destructive" | "success" | "warning"`, `color?: "blue" | "green" | "olive" | "orange" | "pink" | "teal" | "violet"`, `aria-valuetext?: string`, `format?: NumberFormatOptions`, `getAriaValueText?: (formattedValue: string, value: number | null) => string`, `locale?: Locale | readonly (string | Locale)[] | string`, `max?: number`, `min?: number`, `value: number`
 
 ## Usage
 

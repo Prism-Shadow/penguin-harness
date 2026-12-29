@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `Switch`.
 
 ## Props
 
-- **Switch** `id?: string`, `checked?: boolean`, `defaultChecked?: boolean`, `disabled?: boolean`, `inputRef?`, `name?: string`, `form?: string`, `onCheckedChange?`, `readOnly?: boolean`, `required?: boolean`, `value?: string`, `uncheckedValue?: string`, `size?: "default" | "sm"`
+- **Switch** `size?: "default" | "sm"`, `id?: string`, `checked?: boolean`, `defaultChecked?: boolean`, `disabled?: boolean`, `inputRef?`, `name?: string`, `form?: string`, `onCheckedChange?`, `readOnly?: boolean`, `required?: boolean`, `value?: string`, `uncheckedValue?: string`
 
 ## Usage
 

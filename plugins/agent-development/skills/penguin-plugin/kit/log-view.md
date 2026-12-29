@@ -7,7 +7,7 @@ Import from `@prismshadow/penguin-kit`: `LogView`, `LogViewHeader`, `LogViewTitl
 ## Props
 
 - **LogViewContent** `lines: readonly string[]`, `wrap?: boolean`, `lineNumbers?: boolean`, `startLine?: number`, `highlightLast?: boolean`
-- **LogFold** `disabled?: boolean`, `onOpenChange?: (open: boolean) => void`, `open?: boolean`, `defaultOpen?: boolean`, `lines: readonly string[]`, `running?: boolean`, `copyLabel?: string`
+- **LogFold** `lines: readonly string[]`, `running?: boolean`, `copyLabel?: string`, `open?: boolean`, `defaultOpen?: boolean`, `onOpenChange?: (open: boolean) => void`, `disabled?: boolean`
 
 ## Usage
 

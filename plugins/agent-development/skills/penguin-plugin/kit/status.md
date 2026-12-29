@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `Status`, `StatusIcon`, `StatusDot`, `St
 
 ## Props
 
-- **Status** `status?: "error" | "idle" | "pending" | "running" | "stopped" | "success" | "warning"`, `variant?: "dot" | "icon"`
+- **Status** `variant?: "dot" | "icon"`, `status?: "error" | "idle" | "pending" | "running" | "stopped" | "success" | "warning"`
 - **StatusIcon** `status?: "error" | "idle" | "pending" | "running" | "stopped" | "success" | "warning"`, `glyph?: ComponentClass<SVGProps<SVGSVGElement>, any> | FunctionComponent<SVGProps<SVGSVGElement>>`
 - **StatusDot** `status?: "error" | "idle" | "pending" | "running" | "stopped" | "success" | "warning"`
 
