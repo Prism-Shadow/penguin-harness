@@ -23,7 +23,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import { flushSync } from "react-dom";
-import type { ModelRefDto } from "@prismshadow/penguin-server/api";
+import type { ModelInfo } from "@prismshadow/penguin-server/api";
 import {
   PromptInput,
   PromptInputBody,
@@ -595,7 +595,7 @@ export function ChatInput(props: ChatInputProps) {
   const agent = agents.find((a) => a.agentId === props.currentAgentId);
   const pickerActions = useStable({
     openModels: setModelsOpen,
-    pickModel: (model: ModelRefDto) => {
+    pickModel: (model: ModelInfo) => {
       setModelsOpen(false);
       focusBody();
       if (pick.pickModel(model)) goal.leave();

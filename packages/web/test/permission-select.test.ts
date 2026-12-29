@@ -182,7 +182,10 @@ describe("PermissionSelect — read-only approval guidance & accessibility", () 
   });
 
   it("can't pick a preset over the server's ceiling, unless an admin picks", async () => {
-    const presets = BUILTIN_PRESETS.map((p) => ({ ...p, aboveCeiling: p.id === "full-access" }));
+    const presets = BUILTIN_PRESETS.map((p) => ({
+      ...p,
+      ...(p.id === "full-access" && { aboveCeiling: true as const }),
+    }));
     const sandbox: SessionSandbox = {
       mode: "read-only",
       network: "open",

@@ -22,19 +22,19 @@ export const BoxPickers = memo(function BoxPickers({
   actions,
 }: {
   modelsOpen: boolean;
-  models: readonly ModelInfo[] | undefined;
-  modelRef: ModelRefDto;
-  defaultModel: ModelRefDto | null | undefined;
+  models: ModelInfo[] | undefined;
+  modelRef: ModelRefDto | null;
+  defaultModel: ModelRefDto | undefined;
   skillsOpen: boolean;
-  skills: readonly SkillMetadataItem[];
-  selectedSkills: readonly string[];
+  skills: SkillMetadataItem[];
+  selectedSkills: string[];
   isSubagent: boolean;
   direction: "up" | "down";
   plusRef: RefObject<HTMLButtonElement | null>;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   actions: {
     openModels: (open: boolean) => void;
-    pickModel: (model: ModelRefDto) => void;
+    pickModel: (model: ModelInfo) => void;
     openSkills: (open: boolean) => void;
     toggleSkill: (name: string) => void;
   };
