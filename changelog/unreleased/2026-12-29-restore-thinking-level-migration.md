@@ -3,6 +3,7 @@
 - **Date:** 2026-12-29
 - **Type:** fix
 - **Scope:** `server`
+- **PR:** [#2583](https://github.com/Prism-Shadow/penguin-harness/pull/2583)
 
 [Chinese](2026-12-29-restore-thinking-level-migration.zh.md)
 
