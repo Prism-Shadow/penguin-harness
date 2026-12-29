@@ -58,3 +58,23 @@ export async function fetchTextPreview(
   const shown = truncated ? utf8Complete(bytes.subarray(0, TEXT_PREVIEW_LIMIT)) : bytes;
   return { content: new TextDecoder().decode(shown), truncated, version };
 }
+
+/**
+ * What the server says of the file of this download URL: gone, or the version it has now. Null when
+ * it says neither. The first byte is asked for: a name the file system matches in its own way
+ * (another case) is there, and nothing more is read. An empty file has no first byte: the refusal
+ * (416) names its version.
+ */
+export async function fileState(url: string): Promise<"gone" | { version: string } | null> {
+  const res = await fetch(url, {
+    credentials: "same-origin",
+    headers: { Range: "bytes=0-0" },
+  }).catch(() => null);
+  if (res === null) return null;
+  if (res.ok || res.status === 416) {
+    void res.body?.cancel();
+    const version = res.headers.get("etag");
+    return version === null ? null : { version };
+  }
+  return (await responseFailure(res, url)).code === "path_not_found" ? "gone" : null;
+}

@@ -80,6 +80,16 @@ export * from "./lib/read-store";
 export { redactSecrets } from "@prismshadow/penguin-ui";
 export * from "./lib/running-apps";
 export * from "./lib/defer-after-paint";
+export { documentGrammar, renderDocumentFence } from "./lib/document-grammar";
+export { LiveSize, useLiveSize } from "./lib/live-size";
+export { useCodeLayout } from "./lib/highlight/use-code-layout";
+export { caretAfterReplace, lineStartOffset } from "./lib/reading/caret";
+export { readCodePlace, restoreCodePlace, type CodePlace } from "./lib/reading/code-place";
+export { leaveFarTextOut } from "./lib/reading/far-blocks";
+export { bodyWithoutFrontmatter } from "./lib/reading/frontmatter";
+export { useMarkdownReader, type MarkdownReaderState } from "./lib/reading/markdown-reader";
+export { keepReadingPlace, type KeptPlace, type ReadingPlace } from "./lib/reading/reading-place";
+export * from "./lib/passing-failure";
 export * from "./lib/schedule-when";
 export * from "./lib/semantic-id";
 export { WhenField, type WhenFieldProps } from "./components/ui/when-field";
@@ -459,5 +469,10 @@ export * from "@prismshadow/penguin-library-trace/web";
 // Leaf bindings consumed by the moved schedules/skills/ai-create/admin web halves:
 export * from "./lib/install-scope";
 export { ReportEnvironmentSync } from "./lib/report-environment";
+export {
+  useCodeHighlighter,
+  languageForFileName,
+  type CodeHighlighter,
+} from "@prismshadow/penguin-ui";
 export * from "./lib/strings-en";
 export * from "./lib/unsaved/unsaved-prompt";
