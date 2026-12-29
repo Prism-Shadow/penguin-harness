@@ -101,6 +101,7 @@
 @source inline("[&>svg]:w-2.5");
 @source inline("[&>svg]:w-3");
 @source inline("[&>svg]:w-3.5");
+@source inline("[&[aria-orientation=horizontal]>div]:rotate-90");
 @source inline("[&[hidden]]:opacity-0");
 @source inline("[&_.pk-button-variant-ghost:not([aria-selected=true],[aria-current])]:hover:bg-sidebar-accent/50");
 @source inline("[&_.recharts-cartesian-grid_line[stroke='#ccc']]:stroke-border/50");
@@ -162,6 +163,7 @@
 @source inline("after:-inset-2");
 @source inline("after:-inset-x-3");
 @source inline("after:-inset-y-2");
+@source inline("after:-translate-x-1/2");
 @source inline("after:absolute");
 @source inline("after:bg-muted");
 @source inline("after:border");
@@ -172,18 +174,28 @@
 @source inline("after:inset-[calc(50%-var(--spacing-click)/2)]");
 @source inline("after:inset-y-0");
 @source inline("after:left-0");
+@source inline("after:left-1/2");
 @source inline("after:right-0");
 @source inline("after:select-none");
 @source inline("after:start-1/2");
 @source inline("after:top-0");
 @source inline("after:top-full");
 @source inline("after:w-0.5");
+@source inline("after:w-1");
 @source inline("after:w-4");
 @source inline("after:w-full");
 @source inline("align-super");
 @source inline("animate-none");
 @source inline("animate-pulse");
 @source inline("animate-spin");
+@source inline("aria-[orientation=horizontal]:after:-translate-y-1/2");
+@source inline("aria-[orientation=horizontal]:after:h-1");
+@source inline("aria-[orientation=horizontal]:after:left-0");
+@source inline("aria-[orientation=horizontal]:after:translate-x-0");
+@source inline("aria-[orientation=horizontal]:after:w-full");
+@source inline("aria-[orientation=horizontal]:h-px");
+@source inline("aria-[orientation=horizontal]:w-full");
+@source inline("aria-[orientation=vertical]:flex-col");
 @source inline("aria-disabled:opacity-50");
 @source inline("aria-disabled:pointer-events-none");
 @source inline("aria-expanded:opacity-100");
@@ -192,6 +204,7 @@
 @source inline("aria-selected:text-muted-foreground");
 @source inline("aspect-square");
 @source inline("aspect-video");
+@source inline("auto-cols-[minmax(0,max-content)]");
 @source inline("auto-rows-min");
 @source inline("basis-full");
 @source inline("before:content-[attr(data-room)]");
@@ -219,6 +232,7 @@
 @source inline("bg-surface");
 @source inline("bg-transparent");
 @source inline("bg-warning/12");
+@source inline("bg-white");
 @source inline("block");
 @source inline("border");
 @source inline("border-(--color-border)");
@@ -381,6 +395,7 @@
 @source inline("focus-visible:-outline-offset-2");
 @source inline("focus-visible:aria-invalid:ring-destructive");
 @source inline("focus-visible:outline-2");
+@source inline("focus-visible:outline-hidden");
 @source inline("focus-visible:outline-ring");
 @source inline("focus-visible:outline-solid");
 @source inline("focus-visible:ring-2");
@@ -411,6 +426,7 @@
 @source inline("grid-cols-[fit-content(40%)_minmax(0,1fr)]");
 @source inline("grid-cols-[minmax(0,1fr)]");
 @source inline("grid-cols-subgrid");
+@source inline("grid-flow-col");
 @source inline("group-[:is([data-state=processing],[data-state=uploading])]/attachment:shimmer");
 @source inline("group-aria-expanded/accordion-trigger:rotate-180");
 @source inline("group-aria-expanded/trace-collapsible-trigger:rotate-90");
@@ -549,6 +565,7 @@
 @source inline("leading-none");
 @source inline("leading-normal");
 @source inline("leading-snug");
+@source inline("left-0");
 @source inline("left-1/2");
 @source inline("line-clamp-2");
 @source inline("line-clamp-3");
@@ -587,6 +604,7 @@
 @source inline("min-h-7");
 @source inline("min-h-8");
 @source inline("min-h-9");
+@source inline("min-h-96");
 @source inline("min-h-full");
 @source inline("min-h-lh");
 @source inline("min-h-svh");
@@ -695,6 +713,7 @@
 @source inline("ring-background");
 @source inline("ring-border");
 @source inline("ring-foreground/10");
+@source inline("ring-offset-background");
 @source inline("rounded-(--cell-radius)");
 @source inline("rounded-3xl");
 @source inline("rounded-[22%]");
@@ -741,6 +760,7 @@
 @source inline("sidebar-icon:overflow-hidden");
 @source inline("size-(--cell-size)");
 @source inline("size-(--icon-tile)");
+@source inline("size-0");
 @source inline("size-3.5");
 @source inline("size-4");
 @source inline("size-4.5");
@@ -829,6 +849,7 @@
 @source inline("w-fit");
 @source inline("w-full");
 @source inline("w-max");
+@source inline("w-px");
 @source inline("whitespace-normal");
 @source inline("whitespace-nowrap");
 @source inline("whitespace-pre");

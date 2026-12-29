@@ -63,6 +63,7 @@
   .pk-info-popover-trigger:focus-visible,
   .pk-radio-group-item:focus-visible,
   .pk-select-trigger:focus-visible,
+  .pk-file-upload-dropzone:focus-visible,
   .pk-link-variant-standalone:focus-visible,
   .pk-image-lightbox-trigger:focus-visible,
   .pk-calendar-dropdown-root:has(:focus),
@@ -70,6 +71,7 @@
     @apply ring-2 ring-ring ring-offset-2 ring-offset-background;
   }
 
+  .pk-breadcrumb-link:focus-visible,
   .pk-hinted:focus-visible,
   .pk-citation-trigger:focus-visible,
   .pk-citation-source:focus-visible,
@@ -508,6 +510,36 @@
     .pk-button-variant-link:hover {
       @apply underline;
     }
+  }
+
+  /* MARK: Breadcrumb */
+  .pk-breadcrumb-list {
+    @apply text-muted-foreground gap-1.5 text-sm;
+  }
+
+  .pk-breadcrumb-item {
+    /* An icon button around the ellipsis (a menu trigger) keeps the trail's rhythm: its padding
+       beyond the 20px ellipsis is cancelled. */
+    @apply gap-1 [&>button:has([data-slot=breadcrumb-ellipsis])]:-mx-1 [&>button:has([data-slot=breadcrumb-ellipsis])]:max-w-none;
+  }
+
+  .pk-breadcrumb-link {
+    /* The ring sits on a 4px pad (cancelled by a negative margin, so the trail does not move)
+       instead of an offset: on bare text an offset ring paints over the neighbouring glyphs. The
+       2px over and under the line make the link 24px tall to the pointer. */
+    @apply hover:text-foreground -mx-1 -my-0.5 rounded-sm px-1 py-0.5 outline-none;
+  }
+
+  .pk-breadcrumb-page {
+    @apply text-foreground font-normal;
+  }
+
+  .pk-breadcrumb-separator {
+    @apply [&>svg]:size-3.5;
+  }
+
+  .pk-breadcrumb-ellipsis {
+    @apply size-5 [&>svg]:size-4;
   }
 
   /* MARK: Button */
@@ -2151,6 +2183,39 @@
     @apply bg-control-on-foreground absolute top-1/2 left-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full;
   }
 
+  /* MARK: Resizable */
+  /* `sizing`, over the shares that the library writes inline: those stay as they are for when a panel
+     takes them up again. Beside a panel with its own width the others have the rest. */
+  .pk-resizable-panel-group > [data-sizing="whole"],
+  .pk-resizable-panel-group > [data-sizing="own"] ~ [data-panel] {
+    flex-grow: 1 !important;
+  }
+
+  .pk-resizable-panel-group > [data-sizing="none"],
+  .pk-resizable-panel-group > [data-sizing="own"] {
+    flex-grow: 0 !important;
+  }
+
+  .pk-resizable-panel-group > [data-sizing="none"] {
+    overflow: hidden !important;
+    content-visibility: hidden;
+  }
+
+  .pk-resizable-panel-group > [data-sizing="own"] {
+    flex-shrink: 0 !important;
+    flex-basis: auto !important;
+  }
+
+  .pk-resizable-handle-icon {
+    @apply bg-border h-6 w-1 rounded-lg;
+  }
+
+  /* Held, the divider lies over its panels: a web page in one of them would take the pointer. */
+  .pk-resizable-handle[data-separator="active"]::before {
+    @apply fixed inset-0 z-[2147483647];
+    content: "";
+  }
+
   /* MARK: Select */
   /* sm is the toolbar size: 13px at weight 500, the same text as the sm Button beside it. The
      default size is a form field and reads as an Input does: 14px regular, 16px under md (the
@@ -3608,6 +3673,63 @@
   /* MARK: Password Input */
   .pk-password-input-toggle {
     @apply text-muted-foreground;
+  }
+
+  /* MARK: File Upload */
+  .pk-file-upload-dropzone {
+    @apply border-muted-foreground/30 bg-card text-muted-foreground gap-1 rounded-xl border border-dashed px-6 py-8 text-sm transition-colors hover:bg-muted/50 data-dragging:border-ring data-dragging:bg-ring/5 dark:bg-input-fill/10;
+  }
+
+  .pk-file-upload-dropzone-icon {
+    @apply bg-muted text-foreground mb-2 size-9 rounded-lg [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  .pk-file-upload-dropzone-title {
+    @apply text-foreground font-medium wrap-break-word;
+  }
+
+  .pk-file-upload-dropzone-description {
+    @apply text-xs wrap-break-word;
+  }
+
+  .pk-file-upload-overlay {
+    @apply motion-safe:animate-in motion-safe:fade-in-0 duration-(--duration-enter);
+  }
+
+  .pk-file-upload-overlay-variant-veil {
+    @apply bg-background/80 p-6;
+  }
+
+  .pk-file-upload-overlay-variant-veil .pk-file-upload-overlay-card {
+    @apply bg-card w-full max-w-sm gap-2 rounded-xl border border-dashed p-6 text-center text-balance;
+  }
+
+  .pk-file-upload-overlay-variant-veil .pk-file-upload-overlay-icon {
+    @apply bg-muted text-foreground mb-2 size-8 justify-center rounded-lg [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  .pk-file-upload-overlay-variant-veil .pk-file-upload-overlay-title {
+    @apply font-heading text-sm font-medium tracking-tight wrap-break-word;
+  }
+
+  .pk-file-upload-overlay-description {
+    @apply text-muted-foreground text-sm/relaxed wrap-break-word;
+  }
+
+  .pk-file-upload-overlay-variant-frame {
+    @apply before:border-ring before:bg-background/40 before:absolute before:inset-1 before:rounded-lg before:border-2 before:border-dashed p-3;
+  }
+
+  .pk-file-upload-overlay-variant-frame .pk-file-upload-overlay-card {
+    @apply bg-background relative gap-1 rounded-4xl border px-2 py-0.5 text-xs font-medium;
+  }
+
+  .pk-file-upload-overlay-variant-frame .pk-file-upload-overlay-icon {
+    @apply [&_svg:not([class*='size-'])]:size-3;
+  }
+
+  .pk-file-upload-overlay-variant-frame .pk-file-upload-overlay-title {
+    @apply truncate;
   }
 
   /* MARK: Date Picker */
@@ -5383,6 +5505,55 @@
     @apply text-muted-foreground gap-1 text-xs tabular-nums [&_svg:not([class*='size-'])]:size-3.5;
   }
 
+  /* MARK: File Icon */
+  /* Muted by default. The color variant gives each group of kinds a hue of the palette for kinds, never a status hue. */
+  .pk-file-icon {
+    @apply [&:not([class*='size-'])]:size-4;
+    stroke-width: 1.75;
+  }
+
+  .pk-file-icon-variant-default {
+    @apply text-muted-foreground;
+  }
+
+  /* Two colors for kinds (each 3:1 on the background in both modes) and the foreground; the rest
+     keep the muted default. */
+  .pk-file-icon-variant-color {
+    @apply text-muted-foreground data-[kind=code]:text-kind-1 data-[kind=markdown]:text-kind-1 data-[kind=folder]:text-kind-1 data-[kind=data]:text-kind-3 data-[kind=spreadsheet]:text-kind-3 data-[kind=database]:text-kind-3 data-[kind=config]:text-foreground data-[kind=shell]:text-foreground;
+  }
+
+  /* MARK: Tree */
+  .pk-tree {
+    @apply text-sm;
+  }
+
+  /* The row carries the look; the treeitem (which holds its children too) carries focus, drawn on
+     its own row as an inset ring. The selected row takes the accent fill and medium weight of a
+     selected nav item, with no marker. */
+  .pk-tree-item-label {
+    @apply relative h-7 gap-1.5 rounded-md pe-2 ps-[calc(var(--tree-depth)*1rem+0.25rem)] select-none hover:bg-muted [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  .pk-tree-item:focus-visible > .pk-tree-item-label {
+    @apply ring-ring ring-2 ring-inset;
+  }
+
+  .pk-tree-item[data-selected] > .pk-tree-item-label {
+    @apply bg-accent text-accent-foreground font-medium;
+  }
+
+  .pk-tree-item[data-disabled] > .pk-tree-item-label {
+    @apply pointer-events-none opacity-50;
+  }
+
+  .pk-tree-item-indicator {
+    @apply text-muted-foreground size-4 [&_svg]:motion-chevron rtl:[&_svg]:-scale-x-100;
+  }
+
+  .pk-tree-item[aria-expanded='true'] > .pk-tree-item-label > .pk-tree-item-indicator svg {
+    @apply rotate-90 rtl:-rotate-90;
+  }
+
   /* MARK: Timeline */
   .pk-timeline {
     @apply text-sm;
@@ -6345,6 +6516,7 @@
   .pk-sidebar-group-label:not(.pk-button),
   .pk-sidebar-menu-badge:not(.pk-button),
   .pk-link:not(.pk-button),
+  .pk-breadcrumb-link:not(.pk-button),
   .pk-badge:not(.pk-button),
   .pk-citation-trigger:not(.pk-button),
   .pk-citation-source:not(.pk-button),
@@ -6360,6 +6532,7 @@
   .pk-markdown-task-box:not(.pk-button),
   .pk-table-row:not(.pk-button),
   .pk-table-cell:not(.pk-button),
+  .pk-tree-item-label:not(.pk-button),
   .pk-combobox-chip-remove:not(.pk-button),
   .pk-select-trigger:not(.pk-button),
   .pk-input:not(.pk-button),
