@@ -2255,12 +2255,12 @@ export const en: Strings = {
     confirmSaveBody:
       "Save these changes? They will be written to the configuration files on the server.",
     /**
-     * The one prompt every way of leaving a form with unsaved edits shows (the shared UI
-     * package's UnsavedChangesHost): its accessible name, the question, the danger button that
-     * discards and leaves, and the button that stays with the edits.
+     * The one prompt every way of leaving a form with unsaved edits shows (lib/unsaved/
+     * unsaved-prompt.tsx): its title, which asks, the line under it saying what is lost, the
+     * destructive button that discards and leaves, and the button that stays with the edits.
      */
-    discardTitle: "Discard unsaved changes",
-    discardBody: "Discard unsaved changes? What you typed will be lost.",
+    discardTitle: "Discard unsaved changes?",
+    discardBody: "What you typed will be lost.",
     discard: "Discard changes",
     keepEditing: "Keep editing",
     /** A page form's button beside Save: puts every field back to what is stored, without asking. */

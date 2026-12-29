@@ -15,6 +15,7 @@ import {
 } from "@prismshadow/penguin-ui";
 import {
   S,
+  leaveRunningPages,
   projectDisplayName,
   useProject,
   useOpenProjectSettings,
@@ -63,7 +64,7 @@ export function ProjectSwitcher() {
             trailing={<Badge>{p.role}</Badge>}
             checked={p.projectId === currentProject?.projectId}
             onSelect={() => {
-              setCurrentProjectId(p.projectId);
+              void leaveRunningPages(() => setCurrentProjectId(p.projectId), p.projectId);
               setProjectOpen(false);
             }}
           />
@@ -97,7 +98,9 @@ export function ProjectSwitcher() {
               return;
             }
             setCreateProjectOpen(false);
-            void reloadProjects().then(() => setCurrentProjectId(projectId));
+            void reloadProjects().then(() =>
+              leaveRunningPages(() => setCurrentProjectId(projectId), projectId),
+            );
           }}
         />
       )}

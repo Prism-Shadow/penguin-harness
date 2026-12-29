@@ -4,6 +4,7 @@ import { useNavigate } from "react-router";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import { DRAFT_SESSION_ID, prepareNewChatDraft } from "@prismshadow/penguin-library-session/web";
 import { agentSettingsPath } from "../../lib/agent-location";
+import { leaveRunningPages } from "../../lib/frame-unsaved";
 import { machineForSession } from "../../lib/session-machines";
 import { useAuth } from "../../state/auth";
 import { rememberProject, rememberSelection, useProject } from "../../state/project";
@@ -36,9 +37,11 @@ export function useShellActions(): ShellActions {
      */
     const inProject = (target: string | undefined, go: () => void) => {
       if (target === undefined || target === projectId) return go();
-      rememberProject(target);
-      setCurrentProjectId(target);
-      setTimeout(go, 0);
+      void leaveRunningPages(() => {
+        rememberProject(target);
+        setCurrentProjectId(target);
+        setTimeout(go, 0);
+      }, target);
     };
     return {
       openSession: (s) =>
