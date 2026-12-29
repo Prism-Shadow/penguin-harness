@@ -24,6 +24,7 @@ export type WorkbenchTab = {
   title: string;
   titleZh?: string;
   pointerLock?: true;
+  editText?: true;
   /** The machine whose server holds the workbench (the Agent's Session runs there); null = this server. */
   machineId: string | null;
   /** The workbench's package name, for the frame's bar. */
@@ -92,37 +93,6 @@ export function runningWorkbenches(list: {
   return list.workbenches.filter((w) => w.enabled !== false);
 }
 
-/** An optional Web build input. The Workbench archive stays at its publisher until installation. */
-export type PreviewArchive = {
-  name: string;
-  title: string;
-  titleZh?: string;
-  readExtensions: string[];
-  url: string;
-  integrity: string;
-  bytes: number;
-};
-
-export function previewArchiveFor(
-  extension: string,
-  installed: readonly WorkbenchInfo[] | undefined,
-  releases: readonly PreviewArchive[] = import.meta.env.PENGUIN_FILE_PREVIEWS ?? [],
-) {
-  if (!installed || !extension) return;
-  const [release, other] = releases.filter((item) => item.readExtensions.includes(extension));
-  if (!release || other) return;
-  // A disabled or broken workbench still owns its id. Never install over the user's choice.
-  if (
-    installed.some(
-      (w) =>
-        w.id.toLowerCase() === release.name ||
-        w.tabs.some((tab) => tab.readExtensions?.includes(extension)),
-    )
-  )
-    return;
-  return release;
-}
-
 /** A file page is mounted by Files, not launched as a standalone app. */
 export function workbenchTabsOf(
   workbenches: readonly WorkbenchInfo[],
@@ -136,6 +106,7 @@ export function workbenchTabsOf(
       const shared = {
         tabId: w.id + "/" + tab.key,
         workbenchId: w.id,
+        ...(extension && tab.editText === true ? { editText: true as const } : {}),
         key: tab.key,
         title: tab.title,
         ...(tab.titleZh === undefined ? {} : { titleZh: tab.titleZh }),

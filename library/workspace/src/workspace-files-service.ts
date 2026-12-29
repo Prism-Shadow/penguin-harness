@@ -432,6 +432,7 @@ export class WorkspaceFilesService implements WorkspaceFiles {
             kind: stat.isDirectory() ? "dir" : "file",
             sizeBytes: stat.size,
             mtime: stat.mtime.toISOString(),
+            ...(stat.isFile() ? { version: fileVersion(stat) } : {}),
           };
         } catch {
           return null;

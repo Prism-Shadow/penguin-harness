@@ -50,7 +50,14 @@ interface FrameProps extends FrameLocation {
   tab: WorkbenchTab;
   /** The page asked to fill the app; absent where it already does (the full page). */
   onFillApp?: () => void;
-  file?: { path: string; name: string; fileUrl: string };
+  file?: {
+    path: string;
+    name: string;
+    fileUrl: string;
+    version?: string;
+    addReference?: (anchor: string, excerpt: string, version?: string) => void;
+    saveText?: (text: string, ifVersion: string) => Promise<string | null>;
+  };
 }
 
 export function WorkbenchFrame({
@@ -102,6 +109,15 @@ export function WorkbenchFrame({
   const [shownKey, setShownKey] = useState<string | null>(null);
   const detachKeys = useRef<() => void>(() => undefined);
   useEffect(() => () => detachKeys.current(), []);
+  // Forward a metadata change, not another delivery of the file. Keep the selected
+  // document (including unsaved edits) alive until the user asks to review it.
+  const delivered = useRef<{ version?: string; changes: EventTarget } | null>(null);
+  useEffect(() => {
+    const page = delivered.current;
+    if (!page || !file?.version || page.version === file.version) return;
+    page.version = file.version;
+    page.changes.dispatchEvent(new Event("change"));
+  }, [file?.version]);
   const onFrameLoad = useCallback(() => {
     applyTheme();
     // The page's keys reach the app too, so the palette still answers after focus moves into it.
@@ -110,11 +126,38 @@ export function WorkbenchFrame({
     const frame = frameRef.current;
     const doc = frame?.contentDocument;
     if (file && doc && doc.URL === frame?.src) {
-      Object.assign(doc, { penguinFile: { ...file, readOnly: true } });
+      const active = () => {
+        if (
+          frameRef.current?.contentDocument !== doc ||
+          !frame?.isConnected ||
+          !doc.defaultView?.navigator.userActivation.isActive
+        )
+          throw Error("Inactive file preview");
+      };
+      const write = tab.editText === true ? file.saveText : undefined;
+      const page = {
+        ...file,
+        readOnly: !write,
+        changes: new EventTarget(),
+        addReference:
+          file.addReference &&
+          ((anchor: string, excerpt: string, version?: string) => {
+            active();
+            file.addReference!(anchor, excerpt, version);
+          }),
+        saveText:
+          write &&
+          ((text: string, version: string) => {
+            active();
+            return write(text, version);
+          }),
+      };
+      delivered.current = page;
+      Object.assign(doc, { penguinFile: page });
       doc.dispatchEvent(new Event("penguin:file"));
     }
     setShownKey(frameKey);
-  }, [applyTheme, frameKey, file]);
+  }, [applyTheme, frameKey, file, tab.editText]);
   useEffect(() => {
     const id = setTimeout(() => setShownKey(frameKey), FRAME_REVEAL_TIMEOUT_MS);
     return () => clearTimeout(id);

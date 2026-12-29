@@ -141,7 +141,13 @@ function askChatModel(op, current) {
   });
 }
 
-/** A file selected by Files is attached to this document, never to a shareable URL. */
+/**
+ * A file selected by Files belongs to this document, never a shareable URL. Read
+ * fileUrl once. changes fires "change" when the listing reports a new version;
+ * the page decides when to re-read. User actions may stage an unsent quote with
+ * addReference(anchor, excerpt, version) or saveText(text, previousETag).
+ * Both capabilities are optional and bound to this selection, not a supplied path.
+ */
 export function onFileContext(listener) {
   const deliver = () => listener(document.penguinFile);
   if (document.penguinFile) deliver();

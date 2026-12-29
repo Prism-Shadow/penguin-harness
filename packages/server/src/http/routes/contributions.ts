@@ -60,6 +60,8 @@ export interface WebShellSlots {
    */
   sessionTabs: {
     readExtensions?: string[];
+    /** Request version-checked text saves in Files. A reader is read-only by default. */
+    editText?: true;
     key: string;
     title: string;
     titleZh?: string;

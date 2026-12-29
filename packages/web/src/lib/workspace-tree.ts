@@ -551,6 +551,8 @@ export type ComposerReference = WorkspaceReference | ExcerptReference;
 export interface WorkspaceReference {
   /** Which glyph the chip wears, and what its label means. */
   kind: "file" | "dir" | "quote";
+  /** An in-file location, for example #C3. Not part of the file path. */
+  anchor?: string;
   /** Workspace-relative path: the chip's label comes from its last segment, its tooltip from the whole. */
   path: string;
   /** What goes into the message. */

@@ -12,6 +12,8 @@ export interface WorkspaceFileEntry {
   kind: "dir" | "file";
   sizeBytes: number;
   mtime: string;
+  /** Same opaque validator as the content response, for files in a directory listing. */
+  version?: string;
 }
 
 export interface WorkspaceFilesResponse {

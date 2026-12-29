@@ -74,9 +74,18 @@ export function useAgentWorkbenches(
     result?.scope === scope
       ? result
       : { rows: safe ? [] : null, failure: null, installed: undefined };
-  function afterInstall() {
-    reload.current?.();
-    return atSelection();
+  // Installation itself sends update events. If one supersedes the explicit
+  // refresh, use its result rather than taking an empty selection for a miss.
+  async function afterInstall() {
+    const refresh = reload.current;
+    refresh?.();
+    while (refresh && refresh === reload.current) {
+      const request = latest.current;
+      const list = await request;
+      if (request === latest.current && list?.scope === scope) return list.rows;
+      if (!request || request === latest.current) break;
+    }
+    return [];
   }
   return { ...current, atSelection, afterInstall };
 }

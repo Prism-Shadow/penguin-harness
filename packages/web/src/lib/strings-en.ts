@@ -6014,7 +6014,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     previewTruncated: "File too large; preview truncated, download for the full file",
     htmlRendered: "Preview",
     originalFile: "Original",
-    installPreview: (format: string, size: string) => `Install ${format} preview (${size})`,
+    installPreview: (format: string, size: string) =>
+      `Install ${format} preview` + (size ? " (" + size + ")" : ""),
+    adminPreview: "Ask an admin to install",
     installingPreview: "Installing…",
     installPreviewHint: (title: string) =>
       `Install “${title}” for the current agent and preview this file`,

@@ -20,6 +20,7 @@ import type { ComposerReference } from "@prismshadow/penguin-web/internal";
 function referenceParts(reference: ComposerReference): { name: string; lines: string } {
   if (reference.kind === "excerpt") return { name: excerptLabel(reference.excerpt), lines: "" };
   const name = reference.path.split("/").pop() ?? reference.path;
+  if (reference.kind === "quote" && reference.anchor) return { name, lines: reference.anchor };
   const lines =
     reference.fromLine === undefined || reference.toLine === undefined
       ? ""

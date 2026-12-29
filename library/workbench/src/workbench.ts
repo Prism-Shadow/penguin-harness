@@ -98,6 +98,8 @@ export interface WorkbenchTabIcon {
 
 export interface WorkbenchTab {
   readExtensions?: string[];
+  /** Request version-checked text saves in Files. A reader is read-only by default. */
+  editText?: true;
   id: string;
   /** Unique within the workbench; the tab's stable name (it appears in the full-page URL). */
   key: string;

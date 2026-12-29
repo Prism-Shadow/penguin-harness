@@ -176,8 +176,6 @@ import {
   useProjectIfAny,
   startDownload,
   extOf,
-  installWorkbenchArchive,
-  previewArchiveFor,
   workbenchTabsOf,
 } from "@prismshadow/penguin-web/internal";
 import {
@@ -188,6 +186,7 @@ import {
 } from "@prismshadow/penguin-library-session/web";
 import { WorkbenchFrame } from "@prismshadow/penguin-library-workbench/web";
 import { useAgentWorkbenches } from "./use-agent-workbenches";
+import { usePreviewPlugin } from "@prismshadow/penguin-library-plugin/web";
 import { PreviewDownload } from "./preview-download";
 import type {
   FilesScope,
@@ -2256,14 +2255,21 @@ export function WorkspaceBrowser({
   );
 
   const extension = preview?.name.includes(".") ? extOf(preview.name) : "";
-  const offer = !handler && previewArchiveFor(extension, installed);
-  const acquire = preview && owner && offer && (
+  const claimed = installed?.some((w) =>
+    w.tabs.some((tab) => tab.readExtensions?.includes(extension)),
+  );
+  const offer = usePreviewPlugin(
+    owner && installed && !claimed && !handler ? extension : "",
+    files.machineId,
+  );
+  const available = offer && !installed?.some((w) => w.id.toLowerCase() === offer.workbenchId);
+  const acquire = preview && owner && available && (
     <PreviewDownload
       key={preview.nonce}
-      archive={offer}
+      offer={offer}
       extension={extension}
       emptyPane={preview.kind === "unsupported"}
-      onInstall={async (blob, signal) => {
+      onInstall={async (signal) => {
         const request = previewSeq;
         const current = () =>
           request === previewSeq &&
@@ -2272,25 +2278,11 @@ export function WorkspaceBrowser({
           selectedPathRef.current === preview.path &&
           !editorRef.current &&
           reachRef.current.reading === null;
-        const dataBase64 = await blobToBase64(blob);
-        if (signal.aborted || !current()) return;
-        const { workbench } = await installWorkbenchArchive(
-          owner.projectId,
-          owner.agentId,
-          { dataBase64 },
-          files.machineId,
-        );
-        // Only the explicit install click may continue, and only for that exact selection
-        // and revision. A background install, a conflict, or switching files never hands it over.
+        const receipt = await offer.install({ ...owner, machineId: files.machineId }, signal);
+        // Only the same selection can hand the file over, and only to the installed page.
         if (!current()) return;
         const tab = handlerFor(preview.name, await afterInstall());
-        if (workbench.error) throw Error(workbench.error);
-        if (
-          current() &&
-          tab?.workbenchId === offer.name &&
-          workbench.id === offer.name &&
-          tab.revision === workbench.revision
-        ) {
+        if (current() && tab?.workbenchId === receipt.name) {
           setRichView("rendered");
           setPreview({
             path: preview.path,
@@ -2474,6 +2466,13 @@ export function WorkspaceBrowser({
   /** What the preview pane draws for the file on screen. */
   const previewViewOf = (p: Preview): PreviewView => {
     if (filePage && owner) {
+      const dir = parentDir(p.path);
+      const version = listings.get(dir)?.find((e) => e.name === p.name)?.version;
+      const current = () =>
+        scopeKeyRef.current === scopeKey &&
+        previewRef.current?.nonce === p.nonce &&
+        selectedPathRef.current === p.path &&
+        !editorRef.current;
       return {
         kind: "embed",
         node: (
@@ -2481,7 +2480,44 @@ export function WorkspaceBrowser({
             key={p.nonce}
             {...owner}
             tab={filePage}
-            file={{ path: p.path, name: p.name, fileUrl: files.fileUrl(p.path) }}
+            file={{
+              path: p.path,
+              name: p.name,
+              fileUrl: files.fileUrl(p.path),
+              version,
+              addReference:
+                onAddReference &&
+                ((anchor, excerpt, revision) => {
+                  if (
+                    !current() ||
+                    typeof anchor !== "string" ||
+                    typeof excerpt !== "string" ||
+                    anchor.length > 256 ||
+                    /[\r\n]/.test(anchor)
+                  )
+                    throw Error("Invalid reference");
+                  const selection =
+                    (revision ? "ETag: " + revision + "\n" : "") + excerpt.slice(0, 3000);
+                  onAddReference({
+                    kind: "quote",
+                    path: p.path,
+                    anchor,
+                    text: selectionBlock({ path: p.path + anchor, language: "", selection }),
+                  });
+                }),
+              saveText: async (text, expected) => {
+                if (typeof expected !== "string" || !expected || typeof text !== "string")
+                  throw Error("Missing file version");
+                const blob = new Blob([text]);
+                if (blob.size > WORKSPACE_UPLOAD_LIMIT_MB * MB_BYTES)
+                  throw Error(S.files.saveTooLarge(WORKSPACE_UPLOAD_LIMIT_MB));
+                const data = await blobToBase64(blob);
+                if (!current()) throw Error("File selection changed");
+                const written = await files.write(p.path, data, expected);
+                if (current()) void loadDir(dir);
+                return written;
+              },
+            }}
           />
         ),
       };

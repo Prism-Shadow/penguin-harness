@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
 import {
   appPageTab,
-  previewArchiveFor,
   workbenchAppPath,
   workbenchTabsOf,
   workbenchUiUrl,
@@ -38,25 +37,9 @@ describe("workbench pages", () => {
     expect(workbenchTabsOf(list, null, "csv").map((t) => t.key)).toEqual(["sheet"]);
     expect(workbenchTabsOf(list, "peer", "tsv")[0]?.machineId).toBe("peer");
     expect(workbenchTabsOf(list, null, "png")).toEqual([]);
-  });
-
-  it("offers one pinned file preview only after checking the Agent's existing workbenches", () => {
-    const csv = {
-      name: "csv-preview",
-      title: "Tables",
-      readExtensions: ["csv", "tsv"],
-      url: "https://example.org/csv.zip",
-      bytes: 42,
-      integrity: "sha384-" + "A".repeat(64),
-    };
-    expect(previewArchiveFor("tsv", [], [csv])).toBe(csv);
-    expect(previewArchiveFor("csv", undefined, [csv])).toBeUndefined();
-    expect(previewArchiveFor("gif", [], [csv])).toBeUndefined();
-    expect(previewArchiveFor("csv", [], [csv, { ...csv, name: "another" }])).toBeUndefined();
-    const disabled = info({ id: csv.name, enabled: false, tabs: [] });
-    const reader = info({ tabs: [{ ...tab("table", "index.html"), readExtensions: ["csv"] }] });
-    expect(previewArchiveFor("csv", [disabled], [csv])).toBeUndefined();
-    expect(previewArchiveFor("csv", [reader], [csv])).toBeUndefined();
+    expect(workbenchTabsOf(list, null, "csv")[0]?.editText).toBeUndefined();
+    const editor = info({ tabs: [{ ...reader, editText: true }] });
+    expect(workbenchTabsOf([editor], null, "csv")[0]?.editText).toBe(true);
   });
 
   it("shows one page per contribution, keeping the workbench's load error", () => {

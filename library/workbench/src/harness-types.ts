@@ -102,6 +102,9 @@ headers, declare its return type (\`Promise<WorkbenchResponse>\`) so they are no
       "renderer": { "iframe": { "src": "ui/index.html" } } }
   ]
 }
+// readExtensions (optional): ["csv", "tsv"] opens the page inside Files, not the launcher.
+// The page receives the selected file through onFileContext. To edit the selected text,
+// also set editText: true and pass the last content ETag to the context's saveText.
 // icon (optional): { "kind": "svg", "data": "<svg ..." } or { "kind": "png", "data": "<base64>" } —
 // the FIRST tab that names one is this workbench's app icon (what installing carries); the
 // tab strip itself draws no icon.

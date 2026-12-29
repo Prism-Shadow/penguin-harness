@@ -6301,7 +6301,9 @@ export const zh = {
     previewTruncated: "内容过大，预览已截断，请下载查看完整文件",
     htmlRendered: "预览",
     originalFile: "原件",
-    installPreview: (format: string, size: string) => `安装 ${format} 预览（${size}）`,
+    installPreview: (format: string, size: string) =>
+      `安装 ${format} 预览` + (size ? "（" + size + "）" : ""),
+    adminPreview: "请管理员安装预览",
     installingPreview: "正在安装…",
     installPreviewHint: (title: string) => `为当前智能体安装「${title}」并预览此文件`,
     previewInstallFailed: "未能安装预览。可重试或下载原件。",
