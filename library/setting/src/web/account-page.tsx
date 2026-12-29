@@ -1,18 +1,10 @@
 /**
- * Settings › Account: the avatar and nickname the account shows itself by, its password, and
- * signing out — what the Profile page, the Account page and the account menu's Sign out held.
- *
- * The profile exists in every session, the desktop shell's own window included (a profile is
- * display data, so there is no old password for the server to check). The password row is there
- * only where a password can be changed (`offersChangePassword`), and Sign out only outside the
+ * Settings › Account: the avatar and nickname the account shows itself by, its password, and signing
+ * out. The password row is there only where a password can be changed, Sign out only outside the
  * desktop shell's own window, whose session is the window itself.
  *
- * Choosing an image applies it at once: a picture is direct manipulation with nothing to review.
- * The nickname is typed, so it saves explicitly: the card's footer (Reset, Save) unfolds while the
- * trimmed text differs from the stored nickname; a blank box saved clears it (the line under
- * its name says what is shown then). Leaving the page with an unsaved nickname asks first (the app's
- * NavigationGuard). The avatar's Restore default asks first: it deletes the uploaded picture. Nothing is applied
- * optimistically: a write that fails leaves the screen agreeing with the server and says so.
+ * An image applies at once; the nickname is typed, so it has a Save, and a blank one clears it.
+ * Nothing is applied before the server has it: a write that fails leaves the screen as it is.
  */
 import { useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
@@ -41,7 +33,6 @@ import {
   offersChangePassword,
   useAuth,
 } from "@prismshadow/penguin-web/internal";
-import { profileControls } from "./lib/profile-form";
 import { SETTINGS_SCOPE } from "./lib/unsaved/scopes";
 import { ConfirmDialog, SettingsCard, SettingsFormFooter, SettingsRow } from "./settings-kit";
 import { ImageIcon, KeyRoundIcon, LogOutIcon, UserPenIcon } from "kubai-icons-react/line";
@@ -63,10 +54,7 @@ export function AccountPage() {
   const [confirmingLogout, setConfirmingLogout] = useState(false);
   useSaving(pending === "nickname", SETTINGS_SCOPE);
 
-  /**
-   * One patch out, and the row that comes back becomes the auth state: the sidebar's account
-   * row and the account menu read it, so they change with this call.
-   */
+  /** One patch out; what comes back is the auth state, which the sidebar and the menus read. */
   const send = async (patch: UpdateProfileRequest): Promise<UserInfo | null> => {
     try {
       const res = await api.updateProfile(patch);
@@ -92,13 +80,12 @@ export function AccountPage() {
   };
 
   if (!user) return null;
-  const controls = profileControls(user, nickname.draft);
   const busy = pending !== null;
 
   const saveNickname = () =>
     void run("nickname", async () => {
       // The stored value becomes the field's only once it landed, so a failed save keeps the text.
-      const stored = await send({ displayName: controls.nicknameToStore });
+      const stored = await send({ displayName: nickname.draft.trim() || null });
       if (stored !== null) nickname.adopt(stored.displayName ?? "");
     });
 
@@ -133,7 +120,7 @@ export function AccountPage() {
           </Avatar>
           <AvatarPicker
             size="sm"
-            hasPicture={controls.canRestoreAvatar}
+            hasPicture={user.avatar !== undefined}
             busy={busy}
             run={(work) => run("avatar", work)}
             save={async (avatar) => {
@@ -155,7 +142,7 @@ export function AccountPage() {
             <div data-field className="w-56 max-w-full @max-lg:w-full">
               <Input
                 id="account-nickname"
-                {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
+                aria-describedby={describedBy}
                 maxLength={32}
                 value={nickname.draft}
                 disabled={busy}
@@ -165,7 +152,7 @@ export function AccountPage() {
                 }}
                 onKeyDown={(e) => {
                   // The form's only typed field: Enter is its Save.
-                  if (e.key === "Enter" && !busy && controls.canSaveNickname) saveNickname();
+                  if (e.key === "Enter" && !busy && nickname.dirty) saveNickname();
                 }}
               />
             </div>

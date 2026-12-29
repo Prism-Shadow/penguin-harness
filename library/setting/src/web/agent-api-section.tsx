@@ -1,146 +1,32 @@
 /**
- * Settings › Server › Agent API (admin only): "Allow the Agent API", the server-wide switch over
- * every Agent's public API (`agentApiEnabled` in /api/admin/settings, on by default). Off, every
- * request to the API is refused; each Agent's own switch, approval mode and keys are kept.
- *
- * The switch applies on the flip, like Chrome extension connections'. Turning it on writes at
- * once. Turning it off asks first, in the danger tone — every program calling an Agent fails from
- * then on — and the knob stays on until the answer is yes. A write that fails puts the knob back
- * on the stored value and says why under it.
+ * Settings › Server › Agent API (admin only): the switch over every Agent's public API. Off, every
+ * request to it is refused; each Agent's own switch, approval mode and keys are kept.
  */
-import { useEffect, useState, type ReactNode } from "react";
-import type { ServerSettingsResponse } from "@prismshadow/penguin-server/api";
-import { Alert, AlertDescription } from "@prismshadow/penguin-kit";
-import * as api from "@prismshadow/penguin-web/internal";
-import { S, toastApiError, failureNode } from "@prismshadow/penguin-web/internal";
+import { S } from "@prismshadow/penguin-web/internal";
 import { WebhookIcon } from "kubai-icons-react/line";
-import { ConfirmDialog, SettingsCard, SettingsSwitchRow } from "./settings-kit";
-
-/** Turns the switch off on the server. Reached only through the confirm. */
-const switchOffAgentApiServer = (): Promise<ServerSettingsResponse> =>
-  api.adminPutSettings({ agentApiEnabled: false });
-
-/**
- * The question before the switch goes off: the danger tone and what follows. Answered yes, it
- * says the write began, writes the switch off, and hands the outcome on: the stored value, or
- * the failure.
- */
-export function AgentApiServerOffConfirm({
-  open,
-  onClose,
-  onWriting,
-  onSettled,
-}: {
-  open: boolean;
-  onClose: () => void;
-  onWriting: () => void;
-  onSettled: (outcome: { enabled: boolean } | { error: unknown }) => void;
-}) {
-  return (
-    <ConfirmDialog
-      open={open}
-      title={S.settings.agentApiOffTitle}
-      onClose={onClose}
-      onConfirm={() => {
-        onClose();
-        onWriting();
-        switchOffAgentApiServer().then(
-          (res) => onSettled({ enabled: res.settings.agentApiEnabled }),
-          (error: unknown) => onSettled({ error }),
-        );
-      }}
-      confirmLabel={S.settings.agentApiOff}
-      cancelLabel={S.common.cancel}
-    >
-      {S.settings.agentApiOffConfirm}
-    </ConfirmDialog>
-  );
-}
+import { ServerSwitchCard } from "./server-switch";
 
 export function AgentApiSection() {
-  /** The last value the server confirmed; null until the settings load. */
-  const [stored, setStored] = useState<boolean | null>(null);
-  /** What the switch shows: the stored value, or the pending one while a write is in flight. */
-  const [enabled, setEnabled] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<ReactNode>(undefined);
-  const [confirmOff, setConfirmOff] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    void api
-      .adminGetSettings()
-      .then((res) => {
-        if (cancelled) return;
-        setStored(res.settings.agentApiEnabled);
-        setEnabled(res.settings.agentApiEnabled);
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) toastApiError(e);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  /** Where a write landed: the stored value, or back to the last one with the reason. */
-  const settle = (outcome: { enabled: boolean } | { error: unknown }, previous: boolean) => {
-    if ("enabled" in outcome) {
-      setStored(outcome.enabled);
-      setEnabled(outcome.enabled);
-    } else {
-      setEnabled(previous);
-      setError(failureNode(outcome.error, { what: "the Agent API could not be switched" }));
-    }
-    setBusy(false);
-  };
-
-  const turnOn = () => {
-    if (stored === null || busy) return;
-    setEnabled(true);
-    setError(undefined);
-    setBusy(true);
-    api.adminPutSettings({ agentApiEnabled: true }).then(
-      (res) => settle({ enabled: res.settings.agentApiEnabled }, stored),
-      (err: unknown) => settle({ error: err }, stored),
-    );
-  };
-
+  const words = S.settings;
   return (
-    <>
-      <SettingsCard
-        title={S.settingsPage.sections.agentApi}
-        description={S.settingsPage.scopeServer}
-        footnote={S.settingsPage.agentApiPerAgent}
-      >
-        <SettingsSwitchRow
-          anchor="agent-api"
-          icon={WebhookIcon}
-          label={S.settings.agentApiToggle}
-          description={S.settings.agentApiHint}
-          checked={enabled}
-          onChange={(next) => {
-            if (next) turnOn();
-            else setConfirmOff(true);
-          }}
-          disabled={stored === null || busy}
-        />
-      </SettingsCard>
-      {error !== undefined && (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-      <AgentApiServerOffConfirm
-        open={confirmOff}
-        onClose={() => setConfirmOff(false)}
-        onWriting={() => {
-          setEnabled(false);
-          setError(undefined);
-          setBusy(true);
-        }}
-        onSettled={(outcome) => settle(outcome, stored ?? true)}
-      />
-    </>
+    <ServerSwitchCard
+      setting="agentApiEnabled"
+      unread
+      failed="the Agent API could not be switched"
+      title={S.settingsPage.sections.agentApi}
+      description={S.settingsPage.scopeServer}
+      footnote={S.settingsPage.agentApiPerAgent}
+      row={{
+        anchor: "agent-api",
+        icon: WebhookIcon,
+        label: words.agentApiToggle,
+        description: words.agentApiHint,
+      }}
+      off={{
+        title: words.agentApiOffTitle,
+        body: words.agentApiOffConfirm,
+        confirm: words.agentApiOff,
+      }}
+    />
   );
 }
