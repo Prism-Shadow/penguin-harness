@@ -1,5 +1,6 @@
 /**
- * Settings › Appearance: how the app looks. Everything applies on the spot and follows
+ * Settings › Appearance: how the app looks. A small window of the app stands at the top and wears
+ * every choice as it is made (appearance-preview.tsx). Everything applies on the spot and follows
  * the account, so there is no Save; one button in the page's top row puts everything as it was when
  * the page was opened.
  */
@@ -9,6 +10,7 @@ import {
   ColorSwatch,
   ColorSwatches,
   FieldError,
+  InsetGroupLabel,
   PictureChoice,
   PictureChoiceLabel,
   PictureChoiceMedia,
@@ -41,6 +43,7 @@ import {
   SquareTerminalIcon,
   TextSizeIcon,
 } from "kubai-icons-react/line";
+import { AppearancePreview } from "./appearance-preview";
 import { BackgroundControls } from "./background-controls";
 import { useLook } from "./lib/appearance-look";
 import { useHoldInPlace } from "./lib/hold-in-place";
@@ -335,6 +338,7 @@ const TerminalRow = memo(function TerminalRow({
   );
 });
 
+const Preview = memo(AppearancePreview);
 const Background = memo(BackgroundControls);
 const ThemePacks = memo(ThemePacksSection);
 
@@ -399,6 +403,16 @@ export function AppearancePage() {
           {S.settings.undoChanges}
         </Button>
       </SettingsActions>
+      <InsetGroupLabel className="-mb-4">{S.settings.preview.title}</InsetGroupLabel>
+      <Preview
+        label={S.settings.preview.describe({
+          theme: themeName(theme, locale),
+          dark,
+          accent: S.settings.accentNames[accent] ?? accent,
+          size: S.settings.textSizeNames[look.textSize],
+        })}
+        stage={stage}
+      />
       <SettingsCard title={<span id="appearance-theme">{S.settings.theme}</span>}>
         <SettingsBlock anchor="theme" className="py-4">
           <div className="grid grid-cols-2 gap-3 @2xs:grid-cols-3 @xl:grid-cols-5">
