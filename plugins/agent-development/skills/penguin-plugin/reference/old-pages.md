@@ -6,7 +6,8 @@ under *The page*. One library per workbench: never both on its pages.
 
 ## TSX with `@prismshadow/penguin-ui`
 
-The components and their props are in [components.md](components.md).
+The components and their props are in the workbench's own folder since its page was first loaded: search
+`.harness/ui/node_modules/@prismshadow/penguin-ui/index.d.ts` for the name; it is too long to read whole.
 
 Once `ui/` holds a `.tsx` file, every HTML page under it gets the components' stylesheet instead of `/workbench-ui.css`, so plain pages beside it lose their `wb-*` look: convert a workbench's pages together.
 
