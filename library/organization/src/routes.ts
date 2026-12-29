@@ -52,6 +52,7 @@ import type {
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { ProjectLifecycle } from "@prismshadow/penguin-library-project";
+import { daysOf } from "@prismshadow/penguin-library-session/schedules";
 import { deleteOrganizationWithAgents } from "./organization-deletion.js";
 import type { OrganizationDeletionDeps } from "./organization-deletion.js";
 import { isTicketId, TICKET_ID_MAX_LENGTH } from "./ticket-id.js";
@@ -544,6 +545,7 @@ export function organizationRoutes(deps: OrgRouteDeps): Hono<AppEnv> {
     if (typeof body.enabled !== "boolean") throw badRequest("enabled must be a boolean.");
     const title = optionalString(body, "title", { minLen: 1, maxLen: 200 });
     const period = optionalString(body, "period", { minLen: 1, maxLen: 20 });
+    const days = daysOf(body);
     const endAt = optionalString(body, "endAt", { minLen: 1, maxLen: 100 });
     return {
       ...(title !== undefined ? { title } : {}),
@@ -551,6 +553,7 @@ export function organizationRoutes(deps: OrgRouteDeps): Hono<AppEnv> {
       enabled: body.enabled,
       startAt: requireString(body, "startAt", { minLen: 1, maxLen: 100 }),
       ...(period !== undefined ? { period } : {}),
+      ...(days !== undefined ? { days } : {}),
       ...(endAt !== undefined ? { endAt } : {}),
     };
   };
