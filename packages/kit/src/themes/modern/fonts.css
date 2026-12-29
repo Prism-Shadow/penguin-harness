@@ -1,0 +1,7 @@
+/* Frost's faces: MiSans 400 and 500, Latin and Chinese in one family, cut into `unicode-range`
+   slices by `scripts/build-misans.py`; and JetBrains Mono, declared once in Primer's
+   `fonts.css`. MiSans's licence (`fonts/LICENSES/misans.txt`) asks the software to credit it,
+   forbids adapting it, and forbids offering it for download on its own. The recipes turn weight
+   synthesis off: a 600 renders in Medium, not as a smeared bold. Imported by `fonts/index.css`,
+   so the faces stay out of the published `styles.css`. */
+@import "../../fonts/misans/misans.css";

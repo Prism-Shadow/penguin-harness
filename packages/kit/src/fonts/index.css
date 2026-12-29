@@ -1,0 +1,16 @@
+/* Font faces for every theme, bundled so that the desktop build renders offline. A browser
+   fetches a font file only when an element names its family and the text falls in its
+   `unicode-range`, so a session downloads the active theme's faces alone. The declarations stand
+   here for every theme, about 94 KB gzipped: that lets the reader pair any of these families
+   under any theme. A consumer's build must not inline the font files (`assetsInlineLimit`).
+   README.md has the families, licences, sources and bytes. The Latin faces are declared by hand
+   (latin + latin-ext, normal, woff2): fontsource's own sheets would bundle the other slices and
+   formats. Their `url()`s are paths into this package's own node_modules, relative to the file
+   that holds them: a bare `@fontsource…` specifier would be resolved from the consumer's
+   stylesheet, and the consumer does not depend on fontsource. */
+@import "../themes/github/fonts.css";
+@import "../themes/modern/fonts.css";
+@import "../themes/geek/fonts.css";
+@import "../themes/doodle/fonts.css";
+@import "./shantell-sans.css";
+@import "./cjk.css";
