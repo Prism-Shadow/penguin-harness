@@ -22,6 +22,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { createElement as h, Fragment, type ReactElement } from "react";
 
 // The browser reaches the app's own helpers through the plugin face; this hands them over.
+import "./helpers/kit-beside";
 import "../src/web-app/plugin-host";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
