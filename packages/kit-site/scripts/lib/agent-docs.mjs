@@ -671,13 +671,18 @@ export async function agentFiles({ origin = "" } = {}) {
   // to `skills/references/x.md`: followed from /skills.md they reach /skills/references/x.md.
   const skillDir = path.join(kitDir, "skills/penguin-kit")
   if (fs.existsSync(path.join(skillDir, "SKILL.md"))) {
-    const skill = fs.readFileSync(path.join(skillDir, "SKILL.md"), "utf8")
+    // In the repository the skill names a page by its path from the root. Here it is the site's own.
+    const read = (file) =>
+      fs
+        .readFileSync(file, "utf8")
+        .replace(/\]\(plugins\/agent-development\/skills\/penguin-plugin\/kit\/(flows\/)?/g, (_, flow) => (flow ? "](/patterns/" : "](/docs/components/"))
+    const skill = read(path.join(skillDir, "SKILL.md"))
     files.set("skills/SKILL.md", skill)
     files.set("skills.md", skill.replace(/\]\((?!#|[a-z][a-z0-9+.-]*:|\/)([^)\s]+)\)/gi, "](skills/$1)"))
     const refs = path.join(skillDir, "references")
     if (fs.existsSync(refs))
       for (const f of fs.readdirSync(refs, { recursive: true }).filter((f) => f.endsWith(".md")))
-        files.set(`skills/references/${f.split(path.sep).join("/")}`, fs.readFileSync(path.join(refs, f), "utf8"))
+        files.set(`skills/references/${f.split(path.sep).join("/")}`, read(path.join(refs, f)))
   }
   return files
 }
