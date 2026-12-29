@@ -27,6 +27,7 @@ export function shortcutOfWorkbench(
     title: declared?.title ?? first?.title ?? workbench.name,
     ...(titleZh !== undefined ? { titleZh } : {}),
     ...(workbench.icon !== undefined ? { icon: workbench.icon } : {}),
+    ...(workbench.lucide !== undefined ? { lucide: workbench.lucide } : {}),
     ...(workbench.colorIcon !== undefined ? { colorIcon: workbench.colorIcon } : {}),
     path: workbenchAppPath(projectId, agent.agentId, workbench.id, declared?.tab, machineId),
     ...(tab !== undefined ? { tab } : {}),

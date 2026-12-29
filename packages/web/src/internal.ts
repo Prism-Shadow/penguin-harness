@@ -105,6 +105,10 @@ export * from "./lib/stat-icons";
 export * from "./lib/status-tone";
 export * from "./lib/strings";
 export * from "./lib/system-app-notes";
+export { LucideByName } from "./lib/lucide-mark";
+export { markHueOf } from "./lib/app-mark-hue";
+export { useImagesSettled } from "./lib/use-images-settled";
+export { useEscapeLeaves } from "./lib/escape-leaves";
 export * from "./lib/system-apps";
 export * from "./lib/todo-dismissals";
 export * from "./lib/offer-undo";
@@ -301,7 +305,7 @@ export {
   useModuleGates,
 } from "./lib/module-gate";
 export * from "./lib/page-agent";
-export { PageIdentity, usePaneFocus } from "./lib/page-focus";
+export { PageIdentity, usePageArrival, usePaneFocus } from "./lib/page-focus";
 export { PAGE_DRAG_TYPE, pageSessionId } from "./lib/page-layout";
 export type { OpenPage } from "./lib/page-layout";
 export * from "./lib/canvas-view";
@@ -386,7 +390,6 @@ export {
   menusClosed,
 } from "./lib/kit-layers";
 export * from "./lib/shortcuts/platform";
-export { useEscapeLeaves } from "./lib/escape-leaves";
 export * from "./lib/shortcuts/use-keymap";
 export * from "./lib/shortcuts/types";
 export { currentModeIndex, sectionsIn } from "./lib/sidebar-modes";
