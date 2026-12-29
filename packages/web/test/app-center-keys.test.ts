@@ -151,6 +151,22 @@ it("hides the focused app with Backspace, goes on to the next card, and Undo bri
   expect(shown()).toEqual(["alpha", "beta", "gamma", "delta"]);
 });
 
+it("puts an app hidden out of a group of two back into it", async () => {
+  await open(GROUPED);
+  await click(group());
+  await pressOn(card("beta"), "Delete");
+  await waitFor(() => !shown().includes("Work"));
+  expect(shown()).toEqual(["alpha", "gamma", "delta"]);
+  expect(focused()).toBe("gamma");
+
+  await undo();
+  await waitFor(() => shown().includes("Work"));
+  expect(shown()).toEqual(["alpha", "Work", "delta"]);
+  expect(server.appCenterLayout()).toEqual(GROUPED);
+  // The card that had the focus is in the group again.
+  expect(focused()).toBe("f1");
+});
+
 it("puts an app back into its group of two when the server refuses to hide it", async () => {
   await open(GROUPED);
   await click(group());
