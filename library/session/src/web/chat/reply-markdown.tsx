@@ -21,14 +21,14 @@ import {
   useSessionUiContext,
   writeRowDisclosure,
 } from "./session-ui-state";
-import { pinArrivals, rehypeStreamArrivals } from "./stream/stream-arrivals";
+import { pinArrival, pinArrivals, rehypeStreamArrivals } from "./stream/stream-arrivals";
 import { useStreamStyle } from "./stream/stream-style";
 import { useStreamReveal } from "./stream/use-stream-reveal";
 
-type BlockPluginsCache = Map<
-  number,
-  { end: number; sig: string; plugins: NonNullable<MarkdownOptions["rehypePlugins"]> }
->;
+type RehypePlugins = NonNullable<MarkdownOptions["rehypePlugins"]>;
+
+/** Longer than the veil takes to clear. */
+const VEIL_MS = 450;
 
 /**
  * Whether the transcript around a reply has been painted since it came on screen. A reply that
@@ -61,17 +61,11 @@ export const ReplyMarkdown = memo(function ReplyMarkdown({
   const [wasLive, setWasLive] = useState(live);
   if (wasLive !== live) {
     setWasLive(live);
-    setSettling(!live);
+    setSettling(!live && reveal === "fade");
   }
-  // The theme's reveal (`data-reveal`) is for a reply arriving while the reader watches: set while
-  // it streams, settles or still has runs fading in, and never on a finished reply, which a
-  // conversation shown again (a switch, a return from `<Activity hidden>`, which restarts CSS
-  // animations) renders settled. Where the block itself fades in on arrival (a theme that shows
-  // the stream at once), that runs once: the attribute goes when it has played, and that is kept
-  // with the conversation, whose page unmounts when it is left, so a return to one still streaming
-  // does not play it again. A fading theme reveals by the run and a
-  // typewriter theme by the character instead: the attribute stays, for the reader sheet
-  // (packages/kit/src/styles/reader.css), which fades the block of an `instant` theme alone.
+  // The theme's reveal is for a reply that arrives while the reader watches, never for a finished
+  // one. A theme that shows the text at once fades the whole reply in, once: that it has played is
+  // kept with the conversation, for a return to it. The others fade by the run or type, and keep it.
   const arriving = live || settling || arrivals.length > 0;
   const uiCtx = useSessionUiContext();
   const [opening] = useState(() => streaming && painted?.current === false);
@@ -99,116 +93,30 @@ export const ReplyMarkdown = memo(function ReplyMarkdown({
     arriving && !(blockRevealed && reveal !== "fade" && reveal !== "typewriter")
       ? reveal
       : undefined;
-  // Pin newly added or changed `[data-arrive]` elements via `MutationObserver` before paint,
-  // setting exact `animation.startTime = at` without scanning untouched elements each frame.
-  // A reply shown again (`<Activity>`) has no runs left: what was there stands in full ink. Also
-  // calls `pinArrivals` once when `arrivals` clears so observers/listeners disconnect (D4).
-  const hadArrivalsRef = useRef(false);
   useLayoutEffect(() => {
-    const el = host.current;
-    if (!el) return;
-    if (arrivals.length > 0) {
-      hadArrivalsRef.current = true;
-      pinArrivals(el);
-    } else if (hadArrivalsRef.current && !live) {
-      hadArrivalsRef.current = false;
-      pinArrivals(el);
-    }
-  }, [arrivals, revealed, live]);
-  // If unmounted mid-stream while arrivals are still live, disconnect observers once React
-  // finishes detaching the host from the document.
-  useLayoutEffect(() => {
-    const el = host.current;
-    return () => {
-      if (el && hadArrivalsRef.current) {
-        queueMicrotask(() => {
-          if (!el.isConnected) pinArrivals(el);
-        });
-      }
-    };
-  }, []);
-  // Hold `data-settling` until the `--pk-stream-veil` reverse transition finishes. Do NOT clear on
-  // `transitioncancel`: a short reply (< 232ms) interrupts the 0->1 veil transition and starts the
-  // reverse transition, firing `transitioncancel` for the old forward transition while the reverse
-  // one is still running.
+    if (host.current && arrivals.length > 0) pinArrivals(host.current);
+  }, [arrivals, revealed]);
+  // The veil over the last lines clears once the reply has ended (`--pk-stream-veil`, reader.css).
   useEffect(() => {
     if (!settling) return;
-    const el = host.current;
-    if (!el || reveal !== "fade") {
-      setSettling(false);
-      return;
-    }
-    const reduced =
-      document.documentElement.getAttribute("data-motion") === "reduced" ||
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    if (reduced) {
-      setSettling(false);
-      return;
-    }
-    let active = true;
-    const done = () => {
-      if (active) setSettling(false);
-    };
-    const onEnd = (event: TransitionEvent) => {
-      if (event.target === el && event.propertyName === "--pk-stream-veil") done();
-    };
-    el.addEventListener("transitionend", onEnd);
-    const timer = window.setTimeout(done, 450);
-    return () => {
-      active = false;
-      el.removeEventListener("transitionend", onEnd);
-      window.clearTimeout(timer);
-    };
-  }, [settling, reveal]);
-  // Scope `rehypeStreamArrivals` to the 1-2 blocks that overlap active arrival offsets, keeping a
-  // stable plugin-array identity per block so settled blocks bail out of React.memo every frame.
-  // Keyed on block `start` (not `${start}:${end}`) and pruned as arrivals advance so the map stays
-  // bounded to O(active arriving blocks) instead of growing on every stream frame.
-  const blockCacheRef = useRef<BlockPluginsCache>(new Map());
-  if (arrivals.length === 0) {
-    if (blockCacheRef.current.size > 0) blockCacheRef.current.clear();
-  } else {
-    const oldestStart = arrivals[0]!.start;
-    for (const [blockStart, entry] of blockCacheRef.current) {
-      if (entry.end <= oldestStart) blockCacheRef.current.delete(blockStart);
-    }
-  }
-  const blockRehypePlugins = useCallback<NonNullable<MarkdownOptions["blockRehypePlugins"]>>(
-    (start, end) => {
-      if (arrivals.length === 0 || arrivals[0]!.start >= end) {
-        blockCacheRef.current.delete(start);
-        return undefined;
-      }
-      const local: Array<{ start: number; at: number }> = [];
-      let ownerAt: number | null = null;
-      for (let i = 0; i < arrivals.length; i++) {
-        const a = arrivals[i]!;
-        if (a.start >= end) break;
-        if (a.start <= start) {
-          ownerAt = a.at;
-        } else {
-          if (ownerAt !== null) {
-            local.push({ start: 0, at: ownerAt });
-            ownerAt = null;
-          }
-          local.push({ start: a.start - start, at: a.at });
-        }
-      }
-      if (ownerAt !== null) local.push({ start: 0, at: ownerAt });
-      if (local.length === 0) {
-        blockCacheRef.current.delete(start);
-        return undefined;
-      }
-      let sig = "";
-      for (let i = 0; i < local.length; i++) {
-        sig += `${local[i]!.start}:${local[i]!.at};`;
-      }
-      const prev = blockCacheRef.current.get(start);
-      if (prev !== undefined && prev.end === end && prev.sig === sig) return prev.plugins;
-      const plugins: NonNullable<MarkdownOptions["rehypePlugins"]> = [
-        [rehypeStreamArrivals, { arrivals: local }],
-      ];
-      blockCacheRef.current.set(start, { end, sig, plugins });
+    const timer = window.setTimeout(setSettling, VEIL_MS, false);
+    return () => window.clearTimeout(timer);
+  }, [settling]);
+  // Each block gets the runs that fall in it, and the same plugins for as long as those are the
+  // same: a block without any is not drawn again.
+  const blockPlugins = useRef(new Map<number, { runs: string; plugins: RehypePlugins }>());
+  if (arrivals.length === 0) blockPlugins.current.clear();
+  const blockRehypePlugins = useCallback(
+    (start: number, end: number): RehypePlugins | undefined => {
+      const local = arrivals
+        .filter((run, i) => run.start < end && !((arrivals[i + 1]?.start ?? Infinity) <= start))
+        .map((run) => ({ start: Math.max(0, run.start - start), at: run.at }));
+      if (local.length === 0) return undefined;
+      const runs = JSON.stringify(local);
+      const kept = blockPlugins.current.get(start);
+      if (kept?.runs === runs) return kept.plugins;
+      const plugins: RehypePlugins = [[rehypeStreamArrivals, { arrivals: local }]];
+      blockPlugins.current.set(start, { runs, plugins });
       return plugins;
     },
     [arrivals],
@@ -218,6 +126,8 @@ export const ReplyMarkdown = memo(function ReplyMarkdown({
       ref={host}
       className="my-3"
       data-reveal={revealAttr}
+      // A run whose fade begins anew goes on from where it was.
+      onAnimationStart={(event: AnimationEvent) => pinArrival(event.target as Element)}
       onAnimationEnd={(event: AnimationEvent<HTMLDivElement>) => {
         // The reply's own box has one animation, its arrival; its words' are their own elements'.
         if (event.target !== event.currentTarget) return;

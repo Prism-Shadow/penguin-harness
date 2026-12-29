@@ -1,13 +1,7 @@
 /**
- * The Task's subagents over the conversation on display, as the kit's SubagentTree: the main
- * session, and under each Agent the ones it started. A row says who, what for, how long and how it
- * stands, always at reading size; more rows than fit scroll.
- *
- * The tree is always open. A press on an Agent shows its conversation, and would fold its own
- * subagents away in the same moment otherwise.
- *
- * Each child shows its wall-clock elapsed time (ticking while it runs, frozen at its last activity
- * when done, never a sum of its items); the root carries no stamps and shows none.
+ * The Task's subagents over the conversation on display: who, what for, how long and how it stands.
+ * The tree is always open, as a press on an Agent shows its conversation and would fold its own
+ * subagents away.
  */
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import {

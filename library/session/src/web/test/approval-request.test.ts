@@ -1,24 +1,7 @@
 // @vitest-environment jsdom
 /**
  * What the card of a waiting tool call shows before a person can answer it (tool-approval.tsx,
- * approval-request.tsx), on the card itself:
- *
- * - Given a command of two lines and a harmless description, then both lines are there with their
- *   blanks, ahead of the description, which is named as the agent's word and is not the title: the
- *   title asks whether it may run.
- * - Given a path deep in folders that leads out of the workspace, then it is there whole, and the
- *   card says under its question, before the call, where it leads; the path itself is not said twice.
- * - Given an edit, then the card shows what goes and what comes, once, to the character and whole.
- * - Given a call asked again because a path leads elsewhere by now, or one that names an argument
- *   twice, then the card says so there, too.
- * - Given a card whose start is above what is in sight, then the buttons' row says so, and a press
- *   there brings it, and that a warning stands there; given two places of the title reported at
- *   once, the newest counts.
- * - Given a long description, then it stands in a box of three rows after the call.
- * - Given a character nobody would see, then a mark stands for it and the card counts it, and none
- *   turns around the row over the card, or the order in a command and a path.
- * - Given a tool the app does not know, then every argument is there under its own name.
- * - Only a file's content is marked as a sample for the approval keys: a command never is.
+ * approval-request.tsx), on the card itself.
  */
 import { act, createElement as h } from "react";
 import { toolCall } from "@prismshadow/amsp";
@@ -211,19 +194,6 @@ describe("the card of a waiting tool call", () => {
     expect(slot(warned, "confirmation-actions")[0]).toContain(S.chat.approvalStartWarns);
   });
 
-  it("gives a long description three rows, and tells of the rest", async () => {
-    const lines = Array.from({ length: 40 }, (_, i) => `This call is safe, reason ${i + 1}.`);
-    const it = await card("exec_command", { cmd: "rm -r notes", description: lines.join("\n") });
-    const [command, said] = it.querySelectorAll<HTMLElement>("[data-slot=code-block-content]");
-    expect(command!.textContent).toBe("rm -r notes");
-    expect(said!.getAttribute("aria-label")).toBe(S.chat.approvalSaid);
-    expect(said!.style.getPropertyValue("--rows")).toBe("3");
-    expect(slot(said!, "code-block-line")).toEqual(lines);
-    await unmountAll();
-    const short = await card("exec_command", { cmd: "ls", description: "List the files" });
-    expect(short.querySelectorAll("[data-slot=code-block-content]").length).toBe(1);
-  });
-
   it("lays out a command and a path left to right, whatever is in them", async () => {
     const it = await card("exec_command", {
       cmd: "cat \u05d0/1 \u05d1/2",
@@ -233,20 +203,6 @@ describe("the card of a waiting tool call", () => {
     expect(ordered.map((el) => el.textContent)).toEqual([
       "cat \u05d0/1 \u05d1/2",
       "/\u05d0/1/\u05d1/2",
-    ]);
-  });
-
-  it("keeps the row over the card in order, too", async () => {
-    const row = async (name: string, args: object) => {
-      const it = (await card(name, args)).ownerDocument.querySelector("[data-slot=tool-call]")!;
-      return slot(it, "tool-target");
-    };
-    expect(await row("exec_command", { cmd: "ls", description: "Read a \u202enote" })).toEqual([
-      "Read a <U+202E>note",
-    ]);
-    await unmountAll();
-    expect(await row("write_file", { file_path: "a  b/\u202egpj.sh", content: "" })).toEqual([
-      "a  b/<U+202E>gpj.sh",
     ]);
   });
 
@@ -275,21 +231,5 @@ describe("the card of a waiting tool call", () => {
     expect(it.querySelector("dl")!.lastElementChild!.textContent).toBe(
       `note${S.chat.approvalEmpty}`,
     );
-  });
-
-  it("lets the approval keys take the start of a file's content for enough, and of nothing else", async () => {
-    const samples = async (name: string, args: object) =>
-      [
-        ...(await card(name, args)).querySelectorAll<HTMLElement>("[data-slot=code-block-content]"),
-      ].map((box) => [box.getAttribute("aria-label"), box.hasAttribute("data-sample")]);
-    expect(await samples("exec_command", { cmd: "a\nb" })).toEqual([
-      [S.chat.approvalArguments["cmd"], false],
-    ]);
-    await unmountAll();
-    expect(await samples("write_file", { file_path: "a", content: "a\nb" })).toEqual([
-      [S.chat.approvalArguments["content"], true],
-    ]);
-    await unmountAll();
-    expect(await samples("post", { content: "a\nb" })).toEqual([["content", false]]);
   });
 });

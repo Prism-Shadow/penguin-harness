@@ -1,7 +1,6 @@
 /**
- * Which subagent the Agents panel shows, and that its question can be read once somebody has asked
- * for it. Only a press changes the choice: a question that arrives while the panel is open marks
- * its subagent and leaves what is being read alone.
+ * Which subagent the Agents panel shows. Only a press changes it: a question that arrives marks its
+ * subagent and leaves alone what is being read.
  */
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
@@ -24,8 +23,8 @@ function questionIn(scroller: HTMLElement | null): HTMLElement | null {
 }
 
 /**
- * Whether the question can be read at the transcript's end, where the last block stands: from its
- * title down to its buttons, clear of the heads that stay pinned over it.
+ * Whether the question can be read whole at the transcript's end, clear of the heads pinned over
+ * it.
  */
 function fits(scroller: HTMLElement, block: HTMLElement): boolean {
   const title = block.querySelector('[data-slot="confirmation-title"]') ?? block;
@@ -130,10 +129,9 @@ export function useShownSubagent({
 }
 
 /**
- * Brings the question a press asked for into view. Once it is drawn, the transcript goes to its end,
- * where it stands, and is held there while the panel takes its size. A bottom panel too low for it
- * covers the conversation (the panel's own full screen, whose button takes it back): only ever after
- * a press, so a question that is gone by then is forgotten.
+ * Brings the question that a press asked for into view: the transcript goes to its end once it is
+ * drawn, and is held there while the panel takes its size. A bottom panel too low for it goes full
+ * screen, and only after a press.
  */
 export function useAskedQuestion({
   asked,

@@ -1,19 +1,8 @@
 /**
- * MCP connect row: between mcp_connect_begin and mcp_connect_end the first run is
- * connecting the configured MCP Servers — without this row the pre-first-request wait
- * reads as a silent hang. One ActivityGroup of the event kind across all states (the activity
- * card, shared with the work group and the compaction row): connecting shows the server list
- * with a live tick; once settled the header leads with the discovered-tool count (failed
- * servers are named, but only named — reasons live in the server rows).
- * Expanding shows ONE ROW PER SERVER, hung off the banner's head as a work group's steps hang
- * off its header — status icon, tool count / per-server connect time — and expanding a row
- * shows that server's tool list, or the full failure detail for a server that could not
- * connect (non-fatal either way, matching core's warn-and-skip stance). A server that was not
- * contacted at all — the Agent's vault lacks a key it needs, or it needs an OAuth sign-in —
- * reads as waiting on the user rather than as a failed connection, with the keys in its detail:
- * its row's mark is the hourglass, and the header names it apart from the failed servers and
- * stays settled rather than failed — an Agent with such a server shows the row at the start of
- * every conversation, and a red mark there would be an alarm about nothing that went wrong.
+ * The wait for the Agent's MCP servers before the first request. Its line says how many tools came,
+ * and names the servers that failed; it opens to one row a server, with its tools or its failure. A
+ * server that was not asked, for a missing key or sign-in, waits for the person and is no failure:
+ * an Agent with one shows it at the start of every conversation.
  */
 import { Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
 import { S, toldNode } from "@prismshadow/penguin-web/internal";
@@ -29,9 +18,8 @@ import type {
 } from "@prismshadow/penguin-web/internal";
 
 /**
- * Owner server of a prefixed tool name (`mcp__<server>__<tool>`), matched against the
- * known server list rather than split on "__": server names may themselves contain
- * underscores, so the longest matching prefix wins.
+ * The server of `mcp__<server>__<tool>`: the longest known name that fits, as names may hold
+ * underscores.
  */
 function serverOf(toolName: string, servers: string[]): string | null {
   let best: string | null = null;
@@ -41,11 +29,7 @@ function serverOf(toolName: string, servers: string[]): string | null {
   return best;
 }
 
-/**
- * One server's row: a disclosure row of the connection event, whose body is its tool list or
- * its failure detail; a server with nothing to show is the same line, held still. The row has
- * the server's name as its title and its counts after it.
- */
+/** One server: its tools or its failure in its body; with neither, a line that stands still. */
 function ServerGroup({
   outcome,
   tools,
@@ -68,9 +52,8 @@ function ServerGroup({
       : outcome.errorCode === "mcp_sign_in_required"
         ? S.chat.mcpServerSignIn
         : S.chat.mcpServerFailed;
-  // A server that could not connect offers 「[报告问题]」 after its error; its report carries the
-  // server's words masked — a stdio child can print its command line, a URL or an environment
-  // value. One waiting on a vault value or a sign-in is a state, not a failure.
+  // The report masks the server's words: a child process can print its command line or an
+  // environment value.
   const body = !expandable ? undefined : failed ? (
     <p className="font-mono text-xs break-all">
       {skipped || outcome.error === undefined

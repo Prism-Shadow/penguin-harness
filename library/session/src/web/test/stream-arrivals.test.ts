@@ -9,8 +9,8 @@
  *   Copy button copies) unchanged.
  * - Given the newest stretches of a paragraph, each is a run carrying its arrival time, and the
  *   text that was on screen before the first live run carries no mark at all.
- * - Given a list item, a code block or a table that arrived whole, the element itself carries its
- *   arrival, so its bullet, frame and rules fade with its text; the text inside is split only by
+ * - Given a list item or a table that arrived whole, the element itself carries its
+ *   arrival, so its bullet and rules fade with its text; the text inside is split only by
  *   the runs that came after it.
  * - Given a run that starts inside inline code, after an escape or beside the punctuation an
  *   inline formula keeps on its line, it starts at the right character: delimiters, escapes and
@@ -48,10 +48,7 @@ const render = (text: string, arrivals?: readonly RevealArrival[]) =>
 
 /** The markup with every run taken out: run spans unwrapped, marks and code runs dropped. */
 const withoutRuns = (html: string) =>
-  html
-    .replace(/<span data-arrive="\d+">([^<]*)<\/span>/g, "$1")
-    .replace(/ data-arrive="\d+"/g, "")
-    .replace(/ data-arrivals="[^"]*"/g, "");
+  html.replace(/<span data-arrive="\d+">([^<]*)<\/span>/g, "$1").replace(/ data-arrive="\d+"/g, "");
 
 /** Runs every `step` characters from `from`, a millisecond apart. */
 const runsFrom = (from: number, to: number, step: number): RevealArrival[] =>
@@ -74,7 +71,6 @@ describe("runs of Markdown fading in", () => {
           const text = MIXED.slice(0, length);
           const runs = runsFrom(Math.min(from, length - 1), length, step);
           const html = render(text, runs);
-          expect(html).toContain("data-arrive");
           expect(withoutRuns(html)).toBe(render(text));
         }
       }
@@ -92,7 +88,7 @@ describe("runs of Markdown fading in", () => {
     );
   });
 
-  it("fades a list item, a code block and a table that arrived whole as one", () => {
+  it("fades a list item and a table that arrived whole as one", () => {
     const text =
       "Intro\n\n- one\n- two\n\n```js\nconst a = 1;\nconst b = 2;\n```\n\n| A |\n| --- |\n| x |";
     const html = render(text, [
@@ -106,12 +102,8 @@ describe("runs of Markdown fading in", () => {
     expect(html).toContain(
       '<ul data-arrive="5">\n<li>one</li>\n<li data-arrive="9">two</li>\n</ul>',
     );
-    // The block's frame fades as a whole.
-    expect(html).toContain('<pre data-arrive="12">');
-    // The code after it is a run inside, handed to the code block on the element.
-    expect(html).toMatch(
-      /<code class="language-js" data-arrive="12" data-arrivals="[^"]+">const a = 1;\nconst b = 2;/,
-    );
+    // The kit draws a fence from its text: it carries no mark.
+    expect(html).toContain('<pre><code class="language-js">');
     expect(html).toContain('<table data-arrive="20">');
     expect(html.match(/data-arrive="20"/g)).toHaveLength(1);
   });

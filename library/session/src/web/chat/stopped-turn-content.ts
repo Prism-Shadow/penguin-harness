@@ -1,13 +1,7 @@
 /**
- * A stopped message's images and files read back into bytes, in the shape the composer restores
- * a recalled message from (RecalledMessageResponse): images as `data:` URLs (an http(s) address
- * the person sent stays one), files as named `data:` URLs.
- *
- * The transcript shows a sent image from a Trace reference (`/api/sessions/<id>/trace-image?…`)
- * or the Session's scratchpad, and names a sent file by its scratchpad path; none of those is
- * something a new message can carry, so each is fetched — from the machine the Session lives on,
- * as the transcript's own `<img>` is. One that cannot be read any more is left out, as a recall
- * leaves out an attachment that disappeared meanwhile.
+ * The images and files of a stopped message as bytes, as the message box takes them: the transcript
+ * has only references to them, which no new message can carry. They are read from the machine of
+ * the Session; one that can't be read any more is left out.
  */
 import type { RecalledMessageResponse } from "@prismshadow/penguin-server/api";
 import { attachedFileUrl, attachmentFileName } from "@prismshadow/penguin-web/internal";

@@ -1,38 +1,11 @@
 /**
- * Conversation minimap, in two shapes sharing one data model (outline-model.ts):
- *
- * - `ConversationOutline` — a tick rail overlaying the left gutter of the message stream:
- *   one tick per exchange, the reading position emphasized; hovering (or focusing) a tick
- *   opens the kit HoverCard beside it (question bold over a truncated reply preview), clicking
- *   jumps. It costs the conversation no width, and the card mounts only while open — at rest
- *   the rail duplicates no message text into the DOM (which would pollute text lookup for
- *   assistive tech and tests alike). The overlay is
- *   hit-transparent (pointer events only on the ticks), so wheel scrolling anywhere in
- *   the gutter keeps scrolling the stream. Rendered into MessageStream's relative wrapper
- *   via its `outline` slot, so the rail spans exactly the stream area — never the composer.
- *   Long conversations don't stack every turn: the rail renders a sliding window of ticks
- *   around the reading position (`windowOutline`, its width sized to the measured rail
- *   height so the stack can never spill over the toolbar or composer), tiny edge dots
- *   standing in for the turns hidden past it, and labels keep their global turn numbers.
- *
- * - `OutlineMenuButton` — the fallback for when the rail cannot show: a toolbar icon
- *   button (top right) opening a dropdown index of the same entries, tap to jump. Phones
- *   are the primary case (no hover pointer, no gutter), but it also covers a desktop
- *   window whose gutter a docked panel has eaten — navigation stays reachable either way.
- *   The dropdown list scrolls, so it stays complete — no windowing here.
- *
- * Which shape shows is the owner's call via `useOutlineRailFit`: the rail needs a
- * hover-capable pointer and a live-measured gutter (ResizeObserver — window resizes and
- * panel drags both count), and the menu button renders exactly when the rail cannot.
- * Below OUTLINE_MIN_TURNS turns neither shape renders at all — that short a conversation
- * needs no index.
- *
- * Jump targets are the [data-outline-anchor] wrappers MessageItems stamps at the top
- * level only, queried scoped to the stream's scroll container (item ids repeat across
- * nested subagent models, so document-wide lookups would be ambiguous). The active-entry
- * computation considers only anchors that ARE entries: banner-only messages, merged image
- * fragments and later goal rounds carry anchors too, and crossing one of those must
- * highlight the entry that covers it rather than nothing.
+ * The way through a long conversation, one entry an exchange (outline-model.ts), in one of two
+ * shapes. `ConversationOutline` is a rail of ticks in the left margin, a window around the reading
+ * position; the pointer passes through it but for the ticks. `OutlineMenuButton` is a menu in the
+ * header, for where the rail has no room or there is no hover. The page picks one
+ * (`useOutlineRailFit`); a short conversation has neither.
+ * Only an anchor that is an entry counts for the reading position: banners and later rounds of a
+ * goal have anchors too.
  */
 import {
   memo,
@@ -78,11 +51,7 @@ const READING_LINE_PX = 96;
 /** How long the hover card waits before opening: short, since the rail is scrubbed. */
 const CARD_DELAY_MS = 150;
 
-/**
- * Minimum free left gutter (the stream's left padding plus the margin the centred max-w-3xl
- * column leaves) for the rail to show: below this the ticks would sit on top of assistant
- * text instead of blank margin.
- */
+/** The free margin the rail needs: with less the ticks would stand on the text. */
 const GUTTER_MIN_PX = 56;
 
 /** The stream column cap the gutter derives from (Tailwind max-w-3xl = 48rem). */
@@ -92,8 +61,7 @@ const COLUMN_MAX_REM = 48;
 const HOVER_QUERY = "(hover: hover) and (pointer: fine)";
 
 /**
- * What the page measures for the two shapes, outside React: only they render when the rail comes or
- * goes (`useRailShown`), not the page, which would do it in the sidebar's fold or a panel's drag.
+ * Measured outside React: only the two shapes render when the rail comes or goes, and not the page.
  */
 export interface OutlineRailFit {
   /** The free margin left of the column. */
@@ -187,10 +155,8 @@ function useRailShown(fit: OutlineRailFit): boolean {
 let lastGutter: number | null = null;
 
 /**
- * Live rail-fit measurement, owned by the page so the toolbar fallback can render exactly
- * when the rail cannot. Keyed on `version` and `loading` besides the ref: the scroll container
- * remounts on a session switch (keyed subtree) without the page remounting, and comes in with the
- * history, whose rows show before the version moves on; the observer must attach to it then.
+ * Whether the rail fits, measured live. On `version` and `loading` too: the scroller comes anew
+ * with another conversation and with its history.
  */
 export function useOutlineRailFit(
   scrollRef: RefObject<HTMLDivElement | null>,
@@ -205,10 +171,8 @@ export function useOutlineRailFit(
     const measure = (entry?: ResizeObserverEntry) => {
       const tall = entry?.contentRect ? entry.contentRect.height : el.clientHeight;
       const rem = getRootRem();
-      // The left margin the column actually has: the stream's padding plus half the room the
-      // column leaves inside it. The right padding is not always the left's — it grows to keep
-      // clear of the floating dock launcher — so the margin is not simply half the spare width.
-      // Read after layout (the observer's callback), so the computed style costs no reflow.
+      // The stream's padding and half the room beside the column. The padding on the right may be
+      // another.
       const style = getComputedStyle(el);
       // While the sidebar unfolds, the stream's box reaches back under it (window-chrome.css) and is
       // padded by as much: that is no room of the column's.
@@ -253,11 +217,8 @@ export function useOutlineRailFit(
 }
 
 /**
- * The entry whose exchange the reading position is inside: the last ENTRY anchor above the
- * reading line — anchors that aren't entries (banner-only messages, image fragments merged
- * into their entry, goal rounds past 1) resolve to the entry covering them by simply being
- * skipped. At (or near) the bottom the newest entry wins outright: a short last turn never
- * crosses the reading line on its own.
+ * The last entry above the reading line; at the bottom the newest, as a short last turn never
+ * crosses the line.
  */
 function computeActiveAnchor(container: HTMLElement, entryIds: ReadonlySet<number>): number | null {
   const anchors = container.querySelectorAll<HTMLElement>("[data-outline-anchor]");
@@ -279,10 +240,8 @@ function computeActiveAnchor(container: HTMLElement, entryIds: ReadonlySet<numbe
 let flash: Animation | null = null;
 
 /**
- * Landing feedback: the message takes the kit's `accent` fill (the neutral of a selected row),
- * holds it for one effects-slow beat and fades out on the next. Web Animations, not a class:
- * the anchor wrapper's className belongs to React, and a stream re-render mid-flash would
- * strip a class. No colour but the theme's own neutral.
+ * The message that was jumped to lights up once. No class: React owns the element's, and a render
+ * would strip it.
  */
 function washLanded(anchor: HTMLElement): void {
   if (typeof anchor.animate !== "function") return;
@@ -315,12 +274,7 @@ function jumpToAnchor(container: HTMLElement | null, id: number): void {
   washLanded(anchor);
 }
 
-/**
- * Edge hint for the rail's sliding window: a tiny vertical ellipsis of dots where turns
- * are hidden past the window. Purely decorative and non-interactive — it never re-enables
- * pointer events inside the hit-transparent overlay, and it hides from assistive tech
- * (the ticks' global turn numbers already tell that story).
- */
+/** Turns are hidden past the window. */
 function RailOverflowMark({ edge }: { edge: "above" | "below" }) {
   return (
     <div
@@ -393,10 +347,8 @@ function OutlineTick({
           />
         }
       >
-        {/* The visible tick: a short bar, longer and darker at the reading position
-            (the button is the real hit target — pitch-tall and wider than the bar).
-            Only the colour eases; the length snaps, since tweening a width is layout
-            motion. */}
+        {/* The mark is smaller than the button, which is as tall as the pitch. Its length
+            snaps: a width in motion is layout. */}
         {/* ui-allow hand-box: the tick of a figure, on the pitch that the number of turns gives it */}
         <span
           className={`h-0.5 rounded-full transition-colors ${
@@ -445,10 +397,8 @@ export const ConversationOutline = memo(function ConversationOutline({
 }: {
   entries: OutlineEntry[];
   /**
-   * Turns that exist BEFORE the loaded history window (windowed loading): added to every
-   * tick's global turn number, counted toward the visibility gate, and >0 keeps the
-   * "more above" edge dots on — numbering never lies about unloaded turns, and the rail
-   * signals that scrolling up will reveal them.
+   * Turns before the loaded part: the ticks' numbers count them, and the dots at the top say that
+   * there are more.
    */
   turnOffset?: number;
   /** Stream repaint signal: re-runs the scrollspy as content grows or the stream remounts. */
@@ -463,9 +413,8 @@ export const ConversationOutline = memo(function ConversationOutline({
   const [activeId, setActiveId] = useState<number | null>(null);
   const shown = useRailShown(fit);
 
-  // Scrollspy: recomputed on scroll (rAF-throttled) and on every version bump — streaming
-  // growth moves anchors without firing a scroll event. Always defer the initial read to rAF so
-  // mounting/switching never forces synchronous layout inside commit/effect.
+  // On scroll and as the content grows, which moves the anchors without a scroll. In a frame, so
+  // that no commit has to lay the page out.
   useEffect(() => {
     const el = scrollRef.current;
     if (!shown || !el || !outlineVisible(turnOffset, entries.length)) return;
@@ -489,11 +438,8 @@ export const ConversationOutline = memo(function ConversationOutline({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown, scrollRef, entries.length, turnOffset, version]);
 
-  // The rail renders a sliding window around the reading position, not every turn: an
-  // unbounded stack would outgrow the rail (and creep over the toolbar and composer) no
-  // matter how hard the pitch compresses. The half-width adapts to the measured rail
-  // height so the stack always fits; `start` is the windowed ticks' global offset —
-  // labels and active tracking stay in global turn numbers.
+  // As many ticks as the rail has height for. `start` is the first one's number in the whole
+  // conversation.
   const half = useLiveSize(fit.height, (height) => railWindowHalf(height ?? 0));
   const { start, end } = windowOutline(
     entries.length,
@@ -512,17 +458,13 @@ export const ConversationOutline = memo(function ConversationOutline({
   if (!shown || !outlineVisible(turnOffset, entries.length)) return null;
 
   return (
-    // Hit-transparent overlay (pointer events only on the tick buttons): the wheel keeps
-    // scrolling the stream everywhere in the gutter. On the `raised` layer with the
-    // back-to-bottom control, below the menus.
+    // The pointer passes through it to the stream.
     <nav
       aria-label={S.chat.outlineTitle}
       data-outline-rail
       className="pointer-events-none absolute inset-y-0 left-0 z-raised flex flex-col items-start justify-center"
     >
-      {/* max-h + clip is a safety net only: the height-adaptive window keeps the stack
-          inside the rail by construction, and this guarantees a mismeasure still can't
-          push ticks (which take pointer events) out over the toolbar or composer. */}
+      {/* If the height was mismeasured, no tick lies over the header or the message box. */}
       <div className="max-h-full overflow-hidden">
         {/* "More above" also covers turns not yet LOADED (turnOffset > 0): the dots tell
             the same story either way — earlier turns exist beyond the rendered ticks. */}
@@ -552,10 +494,8 @@ export const ConversationOutline = memo(function ConversationOutline({
 });
 
 /**
- * Toolbar fallback, there exactly when the rail cannot show: an icon
- * button opening a kit DropdownMenu index of the exchanges — question bold, truncated reply
- * preview under it, the exchange at the reading position highlighted (computed once per
- * open; the list isn't live while a dropdown covers the stream) — tap to jump and close.
+ * The menu in the header, there when the rail can't be. Where the reader is, is worked out as it
+ * opens.
  */
 export function OutlineMenuButton({
   fit,
@@ -571,7 +511,7 @@ function OutlineMenu({
   running,
 }: {
   entries: OutlineEntry[];
-  /** Turns before the loaded window (windowed loading): gates visibility on the WHOLE conversation; the list itself shows loaded turns only. */
+  /** Turns before the loaded part: they count for whether there is a menu, which lists the loaded ones. */
   turnOffset?: number;
   scrollRef: RefObject<HTMLDivElement | null>;
   running: boolean;
