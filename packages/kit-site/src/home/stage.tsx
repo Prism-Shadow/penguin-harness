@@ -10,10 +10,11 @@ import { useSpareTime } from "./parts"
 import { lengthOf, useScript, type Script } from "./use-script"
 
 type SceneProps = { step: number; go: (step: number) => void; lang: Lang; shown: boolean; playing: boolean; onReady: () => void; onHold: () => void }
-const scenes: { id: string; title: Record<Lang, string>; script: Script; Scene: React.ComponentType<SceneProps> }[] = [
-  { id: "app", title: { en: "An app an Agent wrote", zh: "Agent 写的应用" }, script: appScript, Scene: React.memo(AppScene) },
-  { id: "many", title: { en: "Six at once", zh: "六个一起跑" }, script: manyScript, Scene: React.memo(ManyScene) },
-  { id: "fix", title: { en: "One chat, start to finish", zh: "一次对话，从头到尾" }, script: fixScript, Scene: React.memo(FixScene) },
+/** `short` stands in the tab where the three whole titles have no room. */
+const scenes: { id: string; title: Record<Lang, string>; short: Record<Lang, string>; script: Script; Scene: React.ComponentType<SceneProps> }[] = [
+  { id: "app", title: { en: "An app an Agent wrote", zh: "Agent 写的应用" }, short: { en: "An app", zh: "应用" }, script: appScript, Scene: React.memo(AppScene) },
+  { id: "many", title: { en: "Six at once", zh: "六个一起跑" }, short: { en: "Six at once", zh: "六个一起跑" }, script: manyScript, Scene: React.memo(ManyScene) },
+  { id: "fix", title: { en: "One chat, start to finish", zh: "一次对话，从头到尾" }, short: { en: "One chat", zh: "一次对话" }, script: fixScript, Scene: React.memo(FixScene) },
 ]
 
 const copy = {
@@ -55,9 +56,12 @@ export function Stage() {
       <div className="flex h-12 items-center gap-2 border-b bg-sidebar ps-1.5 pe-2">
         <Tabs value={scenes[scene].id} onValueChange={(id) => setScene(scenes.findIndex((s) => s.id === id))} className="min-w-0 flex-1">
           <TabsList>
-            {scenes.map((s) => (
-              <TabsTrigger key={s.id} value={s.id}>
-                {s.title[lang]}
+            {/* Every label stands whole: the title, a shorter one, and at the largest text on a phone a number. */}
+            {scenes.map((s, i) => (
+              <TabsTrigger key={s.id} value={s.id} aria-label={s.title[lang]}>
+                <span className="@max-xl/stage:hidden">{s.title[lang]}</span>
+                <span className="@max-3xs/stage:hidden @xl/stage:hidden">{s.short[lang]}</span>
+                <span className="px-2 @3xs/stage:hidden">{i + 1}</span>
               </TabsTrigger>
             ))}
           </TabsList>

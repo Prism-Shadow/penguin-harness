@@ -3,6 +3,7 @@ import { BarChart, CartesianGrid, ReferenceArea, XAxis, YAxis } from "recharts"
 import {
   AgentAvatar,
   AnimatedNumber,
+  Button,
   ChartBar,
   ChartContainer,
   ChartKey,
@@ -111,6 +112,8 @@ const copy = {
     none: "No chats found",
     noneHint: "Try another word or another day.",
     chart: "Dollars a day, by Agent",
+    all: (n: number) => `Show all ${n} chats`,
+    fewer: "Show fewer",
   },
   zh: {
     total: "两周花费",
@@ -127,6 +130,8 @@ const copy = {
     none: "没有找到对话",
     noneHint: "换个词，或换一天试试。",
     chart: "每天的花费，按 Agent",
+    all: (n: number) => `显示全部 ${n} 个对话`,
+    fewer: "收起",
   },
 } satisfies Record<Lang, unknown>
 
@@ -203,13 +208,10 @@ export function UsageScreen() {
           <ChartKey items={agentKeys} />
         </div>
       </div>
-      <div className="flex h-[27rem] min-w-0 flex-col gap-3 @3xl/page:h-auto">
+      {/* As high with few rows as with the first ones of many: what is under it keeps its place. */}
+      <div className="flex min-h-[29rem] min-w-0 flex-col gap-3">
         <SearchInput aria-label={t.search} placeholder={t.search} value={query} onValueChange={setQuery} />
-        <div className="relative min-h-0 flex-1">
-          <div className="absolute inset-0 overflow-y-auto">
-            <Chats rows={rows} swapKey={`${listed.who} ${listed.day} ${listed.query}`} />
-          </div>
-        </div>
+        <Chats rows={rows} swapKey={`${listed.who} ${listed.day} ${listed.query}`} />
       </div>
     </div>
   )
@@ -301,7 +303,10 @@ const Bars = React.memo(function Bars({ daily, day, onDay }: { daily: Day[]; day
   )
 })
 
-/** A long list comes in slices, a frame each: the first fills the box, the rest is below its edge. */
+/** The list is a part of the page and has no scrolling of its own: the newest rows, and all of them when asked for. */
+const FEW = 8
+
+/** A long list comes in slices, a frame each. */
 function useSlices(total: number, of: string) {
   const [shown, setShown] = React.useState({ of, n: SLICE })
   if (shown.of !== of) setShown({ of, n: SLICE })
@@ -312,10 +317,11 @@ function useSlices(total: number, of: string) {
   }, [shown, total])
   return shown.n
 }
-const SLICE = 9
+const SLICE = 8
 
 const Chats = React.memo(function Chats({ rows, swapKey }: { rows: Chat[]; swapKey: string }) {
-  const shown = useSlices(rows.length, swapKey)
+  const [all, setAll] = React.useState(false)
+  const shown = useSlices(all ? rows.length : Math.min(FEW, rows.length), swapKey)
   const { lang } = usePrefs()
   const t = copy[lang]
   return (
@@ -329,7 +335,7 @@ const Chats = React.memo(function Chats({ rows, swapKey }: { rows: Chat[]; swapK
           </TableRow>
         </TableHeader>
         <TableBody swapKey={swapKey}>
-          {rows.slice(0, shown).map((c) => (
+          {rows.slice(0, all ? shown : FEW).map((c) => (
             <TableRow key={c.key}>
               <TableCell className="whitespace-normal">
                 <span className="flex items-center gap-2.5">
@@ -343,6 +349,11 @@ const Chats = React.memo(function Chats({ rows, swapKey }: { rows: Chat[]; swapK
           ))}
         </TableBody>
       </Table>
+      {rows.length > FEW ? (
+        <Button variant="ghost" size="sm" className="self-start" aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? t.fewer : t.all(rows.length)}
+        </Button>
+      ) : null}
       {rows.length === 0 ? (
         <Empty>
           <EmptyHeader>

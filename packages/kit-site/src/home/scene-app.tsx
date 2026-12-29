@@ -41,7 +41,7 @@ const copy = {
     looks: "the page",
     done: "It is ready. Enter today’s reading and press Save: the month follows.",
     show: "Show me the code.",
-    file: (lines: number) => `It is one file, ${lines} lines, all from the kit. You can use the app right here.`,
+    file: (lines: number) => `It is one file, ${lines} lines, drawn with the kit, its chart by Recharts, its icons from Lucide. You can use the app right here.`,
     frame: "The app the Agent wrote",
   },
   zh: {
@@ -53,7 +53,7 @@ const copy = {
     looks: "页面",
     done: "做好了。交件前的三项勾完，点「修好了」，琴就挪到「等人来取」。",
     show: "给我看看代码。",
-    file: (lines: number) => `就这一个文件，${lines} 行，组件都来自组件库。应用在这一页里就能用，试试看。`,
+    file: (lines: number) => `就这一个文件，${lines} 行，界面用组件库画，图标来自 Lucide。应用在这一页里就能用，试试看。`,
     frame: "Agent 写的应用",
   },
 } satisfies Record<Lang, unknown>
@@ -118,9 +118,9 @@ const AppChat = React.memo(function AppChat({ asked, answered, lines, lang }: { 
   )
 })
 
-/** The app's own control with this label: the first, where there are several. */
+/** The app's own control with this label that can be pressed: the first, where there are several. */
 const target = (doc: Document | null | undefined, label: string) =>
-  [...(doc?.querySelectorAll<HTMLElement>("label, button") ?? [])].find((el) => (el.getAttribute("aria-label") ?? el.textContent)?.trim() === label)
+  [...(doc?.querySelectorAll<HTMLElement>("label, button:enabled") ?? [])].find((el) => (el.getAttribute("aria-label") ?? el.textContent)?.trim() === label)
 
 /** Where the hand is over the app; on a press step it presses the app's own button. */
 function useHand(frame: React.RefObject<HTMLIFrameElement | null>, step: number, lang: Lang) {
@@ -245,8 +245,16 @@ const AppFrame = React.memo(function AppFrame({
   const tell = (frame: HTMLIFrameElement) => {
     onReady()
     // Told by the reader's own hand and keys only: a press of ours is a click and no more.
-    frame.contentWindow!.addEventListener("pointerdown", onHold)
-    frame.contentWindow!.addEventListener("keydown", onHold)
+    const app = frame.contentWindow!
+    app.addEventListener("pointerdown", onHold)
+    app.addEventListener("keydown", onHold)
+    // Whoever scrolls the page goes past the app. It scrolls for the one who uses it, until the pointer leaves it.
+    const root = app.document.documentElement
+    const scrolls = (it: boolean) => (root.style.overflow = it ? "" : "hidden")
+    scrolls(false)
+    app.addEventListener("click", (e) => e.isTrusted && scrolls(true))
+    app.addEventListener("keydown", () => scrolls(true))
+    frame.addEventListener("pointerleave", () => scrolls(false))
   }
   return (
     <SiteFrame
