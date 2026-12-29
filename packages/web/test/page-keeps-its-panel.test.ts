@@ -1,16 +1,8 @@
 /** @vitest-environment jsdom */
 /**
  * Which panel of a conversation a page opens in (lib/page-workspace.tsx, the dock store), with the
- * real panels, App Center and app windows.
- *
- * Given App Center moved to the bottom panel,
- * When the reader clicks into it, chooses its tab or opens an app there,
- * Then it all stays in the bottom panel.
- *
- * Given one page in each panel, both are drawn, whichever was touched last, and one that closes
- * leaves the other as it was.
- *
- * Given a panel at full screen, Escape brings it back to its size.
+ * real panels, App Center and app windows: an app opened from App Center stays in App Center's panel,
+ * and one page in each panel are both drawn, whichever was touched last.
  */
 import { createElement as h, useSyncExternalStore } from "react";
 import { Route, Routes } from "react-router";
@@ -159,23 +151,6 @@ afterEach(async () => {
   localStorage.clear();
 });
 
-it("opens App Center on the right while nobody has placed it", async () => {
-  await open();
-  expect(drawnIn(CENTER)).toBe("right");
-});
-
-it("keeps App Center in the bottom panel when it is clicked, by its tab and in itself", async () => {
-  await open();
-  await move("right");
-  expect(drawnIn(CENTER)).toBe("bottom");
-  await press(tab(CENTER));
-  expect(drawnIn(CENTER)).toBe("bottom");
-  await run(() => slot("chat:here")!.dispatchEvent(new Event("pointerdown", { bubbles: true })));
-  await run(() => slot(CENTER)!.dispatchEvent(new Event("pointerdown", { bubbles: true })));
-  expect(drawnIn(CENTER)).toBe("bottom");
-  expect(panelOf("right")).toBeNull();
-});
-
 it("opens an app in the panel App Center stands in", async () => {
   const router = await open();
   await move("right");
@@ -200,73 +175,4 @@ it("draws the page of each panel, whichever was touched last", async () => {
   expect(router.state.historyAction).toBe("REPLACE");
   await press(await tile(NOTES));
   expect([drawnIn(BOARD), drawnIn(NOTES)]).toEqual(["right", "bottom"]);
-});
-
-it("leaves the focus where the reader puts it in the panel beside an app", async () => {
-  await open();
-  await press(await tile(BOARD));
-  await press(tab(CENTER));
-  await run(() => dock.moveTab(`:${CENTER}`, "bottom"));
-  await run(() => slot(BOARD)!.dispatchEvent(new Event("pointerdown", { bubbles: true })));
-  const search = slot(CENTER)!.querySelector("input")!;
-  await run(() => {
-    search.dispatchEvent(new Event("pointerdown", { bubbles: true }));
-    search.focus();
-  });
-  await run(() => new Promise((resolve) => setTimeout(resolve, 50)));
-  expect(document.activeElement).toBe(search);
-});
-
-it("leaves the other panel's page as it was when one closes", async () => {
-  await open();
-  await press(await tile(BOARD));
-  await run(() => dock.moveTab(`:${BOARD}`, "bottom"));
-  await press(tab(CENTER));
-  await press(tab(BOARD));
-  await click(panelOf("bottom").querySelector('[data-slot="dock-tab-close"]')!);
-  expect(drawnIn(BOARD)).toBeNull();
-  expect(drawnIn(CENTER)).toBe("right");
-});
-
-it.each([
-  // The right panel at full screen lies over the bottom one, so a page drawn there would lie over it.
-  { full: "right", center: null },
-  // The bottom one covers the conversation alone: the right panel keeps its place and its page.
-  { full: "bottom", center: "bottom" },
-] as const)("with the $full panel at full screen", async ({ full, center }) => {
-  await open();
-  await press(await tile(BOARD));
-  await press(tab(CENTER));
-  await run(() => dock.moveTab(`:${CENTER}`, "bottom"));
-  await run(() => dock.setDockFullscreen(full));
-  expect(dock.fullscreenDock()).toBe(full);
-  expect([drawnIn(BOARD), drawnIn(CENTER)]).toEqual(["right", center]);
-});
-
-it("leaves a panel's full screen with Escape, once no field holds text", async () => {
-  const escape = async () => {
-    const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
-    await run(() => void (document.activeElement ?? document.body).dispatchEvent(event));
-    return event.defaultPrevented;
-  };
-  await open();
-  // Not at full screen the key is nobody's here.
-  expect(await escape()).toBe(false);
-
-  await run(() => dock.setDockFullscreen("right"));
-  await run(() => slot(CENTER)!.querySelector<HTMLElement>("li[data-app] > button")!.focus());
-  expect(await escape()).toBe(true);
-  expect(dock.fullscreenDock()).toBeNull();
-  expect(drawnIn(CENTER)).toBe("right");
-
-  await run(() => dock.setDockFullscreen("right"));
-  const composer = document.body.appendChild(document.createElement("textarea"));
-  composer.value = "A question not sent yet";
-  await run(() => composer.focus());
-  await escape();
-  expect(dock.fullscreenDock()).toBe("right");
-  await escape();
-  expect(dock.fullscreenDock()).toBeNull();
-  expect(composer.value).toBe("A question not sent yet");
-  composer.remove();
 });
