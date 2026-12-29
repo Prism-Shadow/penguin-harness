@@ -127,6 +127,7 @@ import { agentNoProxy, cliShimDir } from "./agent-env.js";
 import { HostedRound } from "./hosted-round.js";
 import {
   HttpError,
+  isHttpError,
   isMissingCredential,
   modelCredentialMissing,
   refusedByDisk,
@@ -163,7 +164,7 @@ import type { QuiescenceEvent } from "./quiescence-watchers.js";
 
 export type { QuiescenceEvent } from "./quiescence-watchers.js";
 import type { LiveRun, LiveTail } from "@prismshadow/penguin-library-session/runtime/live-tail";
-import { unrunSource } from "@prismshadow/penguin-library-session/runtime/session-sources";
+import { unrunSource } from "@prismshadow/penguin-library-session/listing";
 import { StreamErrorWatcher } from "@prismshadow/penguin-library-session/runtime/stream-error-watcher";
 import { decodeCursor } from "@prismshadow/penguin-library-trace/message-window";
 import type { TitleNotifier } from "@prismshadow/penguin-library-session/runtime/title-generator";
@@ -178,17 +179,17 @@ import {
   type Json,
   type Opaque,
 } from "@prismshadow/penguin-core/kernel";
-import { Sandbox } from "@prismshadow/penguin-library-sandbox/service";
-import { SandboxModule } from "@prismshadow/penguin-library-sandbox/module";
+import type { Sandbox, SandboxService } from "@prismshadow/penguin-library-sandbox/service";
 import { enforceable } from "@prismshadow/penguin-library-sandbox/dimensions";
-import { agentWritableRoots } from "@prismshadow/penguin-library-workbench/data-dirs";
-import { SANDBOX_GROUP } from "@prismshadow/penguin-library-sandbox/settings-store";
+import { agentWritableRoots } from "@prismshadow/penguin-library-http/data-dirs";
 import {
+  SANDBOX_GROUP,
   sandboxEnabledOf,
   sandboxPresetsOf,
   sandboxStartOf,
 } from "@prismshadow/penguin-library-sandbox/policy";
-import { PluginConfig, resolveTable } from "@prismshadow/penguin-library-plugin/config";
+import type { PluginConfig } from "@prismshadow/penguin-library-plugin/config";
+import { resolveTable } from "@prismshadow/penguin-library-plugin/config-table";
 import {
   AgentOpener,
   isAgentNotFoundError,
@@ -202,10 +203,9 @@ import {
   type SessionListPaging,
   type SessionService as SessionServiceImpl,
 } from "@prismshadow/penguin-library-session/session-service";
-import { ModelScopeAuth } from "@prismshadow/penguin-library-model/modelscope-auth-service";
+import type { ModelScopeAuth } from "@prismshadow/penguin-library-model/modelscope-auth-service";
 import { TitleGenerator } from "@prismshadow/penguin-library-session/runtime/title-generator";
 import { loopbackHostRoles } from "./preview-token.js";
-import type { SandboxService } from "@prismshadow/penguin-library-sandbox/service";
 import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import type { SessionSource } from "@prismshadow/amsp";
 import type { ListingView } from "@prismshadow/penguin-library-trace/listing";
@@ -496,7 +496,7 @@ function modelConfigFingerprint(cfg: ProjectConfig): string {
 
 /** A plain Error thrown by core recovery/self-heal rebuild → 409 (preserving the original, actionable message). */
 function toUnrecoverableError(err: unknown, code = "session_unrecoverable"): HttpError {
-  if (err instanceof HttpError) return err;
+  if (isHttpError(err)) return err;
   return new HttpError(
     409,
     code,
@@ -2420,7 +2420,7 @@ export class SessionManager {
       const started = await entry.session
         .runUserPromptHook?.("goal", objective, { budget: args.budget })
         .catch((err: unknown) => {
-          if (err instanceof HttpError) throw err;
+          if (isHttpError(err)) throw err;
           const reason = err instanceof Error ? err.message : String(err);
           throw new HttpError(
             409,
@@ -3796,7 +3796,7 @@ export class SessionManager {
       } catch (err) {
         // A delete that began while the runtime was loading: ensureEntry re-checks after it.
         if (
-          err instanceof HttpError &&
+          isHttpError(err) &&
           ["session_not_found", "session_deleting", "agent_deleting"].includes(err.code)
         ) {
           return;
@@ -3942,7 +3942,7 @@ export class SessionManager {
     } catch (err) {
       if (
         switchTo === undefined ||
-        !(err instanceof HttpError) ||
+        !isHttpError(err) ||
         err.code === "agent_not_found" ||
         err.code === "invalid_agent_config"
       ) {
@@ -5662,7 +5662,7 @@ export class SessionsModule {
   @Use() private readonly traces!: Traces;
   @Use() private readonly traceStore!: TraceIndexStore;
   @Use() private readonly access!: Access;
-  @Use(SandboxModule) private readonly sandbox!: Sandbox;
+  @Use() private readonly sandbox!: Sandbox;
   /** The Sandbox card's presets live in the sandbox's settings group. */
   @Use() private readonly pluginConfig!: PluginConfig;
   @Use() private readonly projectEvents!: ProjectEvents;

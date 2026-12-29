@@ -41,7 +41,7 @@ import {
 } from "@prismshadow/penguin-library-session/resources";
 import { Hono } from "hono";
 import type { MiddlewareHandler } from "hono";
-import { HttpError, badRequest } from "@prismshadow/penguin-library-http/errors";
+import { HttpError, isHttpError, badRequest } from "@prismshadow/penguin-library-http/errors";
 import { readableSession } from "@prismshadow/penguin-library-session/access";
 import type { TerminalManager } from "./manager.js";
 import type { IdentifiedUser, Identity } from "./identity.js";
@@ -177,7 +177,7 @@ export function terminalRoutes(
         return json((await manager.create({ ...options, cwd: session.workspace })).info());
       } catch (error) {
         // A deleted Workspace still permits a shell in this machine's home directory.
-        if (!(error instanceof HttpError) || !error.code.startsWith("cwd_not_")) throw error;
+        if (!isHttpError(error) || !error.code.startsWith("cwd_not_")) throw error;
         return json((await manager.create({ ...options, cwd: "~" })).info());
       }
     });

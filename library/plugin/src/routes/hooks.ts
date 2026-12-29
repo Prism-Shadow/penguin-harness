@@ -36,7 +36,7 @@ import type { HookCommand, HookManifest } from "@prismshadow/penguin-core";
 import type { AgentHooksResponse, HookItem } from "../types.js";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { PluginsRouteDeps } from "./plugins.js";
-import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { HttpError, isHttpError } from "@prismshadow/penguin-library-http/errors";
 import {
   badRequest,
   readJson,
@@ -186,7 +186,7 @@ function parseHookArchive(archive: Buffer): ArchiveHook {
     });
   } catch (err) {
     // A cap the filter tripped is the answer; anything else means the bytes are not a zip.
-    if (err instanceof HttpError) throw err;
+    if (isHttpError(err)) throw err;
     throw badRequest("dataBase64 is not a valid zip archive.");
   }
   const files = Object.entries(entries);

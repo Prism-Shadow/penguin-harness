@@ -106,7 +106,7 @@ import {
   archiveWorkspaceGroup,
   countWorkspaceGroup,
 } from "@prismshadow/penguin-library-workspace/workspace-archive";
-import { HttpError, refusedByDisk } from "@prismshadow/penguin-library-http/errors";
+import { HttpError, isHttpError, refusedByDisk } from "@prismshadow/penguin-library-http/errors";
 import { assertStillWanted } from "@prismshadow/penguin-library-http/given-up";
 import { SentMessages, messageIdOf } from "../../services/sent-messages.js";
 import { sseEndpoint, streamRevocation } from "../sse.js";
@@ -128,10 +128,12 @@ import {
 import type { ServerConfig } from "../../config.js";
 import { normalizePenguinGoOrigin } from "../../config.js";
 import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
-import type { MessagingBridge } from "@prismshadow/penguin-library-messaging/bridge";
+import type { Messaging, MessagingBridge } from "@prismshadow/penguin-library-messaging/bridge";
 import type {
   SessionManager,
   RecallStore,
+  Sessions as ManagerIface,
+  SessionServiceIface,
 } from "@prismshadow/penguin-library-platform/session-manager";
 import type { PreviewTokenSigner } from "@prismshadow/penguin-library-platform/preview-token";
 import type {
@@ -194,11 +196,6 @@ import type { AttachmentLimits } from "@prismshadow/penguin-library-setting/atta
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import { Channels, Clock, Config } from "../../hmr/capabilities.js";
-import {
-  Sessions as ManagerIface,
-  SessionServiceIface,
-} from "@prismshadow/penguin-library-platform/session-manager";
-import { Messaging } from "@prismshadow/penguin-library-messaging/bridge";
 
 import {
   agentDeletionsRoutes,
@@ -842,7 +839,7 @@ export function sessionsBatchRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         results.push({
           agentId,
           ok: false,
-          reason: err instanceof HttpError && err.status === 404 ? "absent" : "error",
+          reason: isHttpError(err) && err.status === 404 ? "absent" : "error",
         });
       }
     }

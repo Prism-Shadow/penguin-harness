@@ -40,11 +40,25 @@ const built = packages.filter((pkg) => pkg.tsup).map((pkg) => pkg.dir);
 
 /** The directories whose tsup config, loaded with `env`, has a build that makes declarations. */
 function buildsDeclarations(env) {
+  // A library's config (tsup.library.ts) is imported by its built name, finds tsup from the package
+  // it is run in, and empties that package's `dist`: here it is only read.
   const script = `
+    import fs from "node:fs";
+    import { registerHooks } from "node:module";
+    const root = ${JSON.stringify(pathToFileURL(ROOT).href)};
+    registerHooks({
+      resolve(name, context, next) {
+        if (name.endsWith("/tsup.library.js")) return next(name.replace(/js$/, "ts"), context);
+        const shared = context.parentURL === root + "/tsup.library.ts" && !name.startsWith(".");
+        return next(name, shared ? { ...context, parentURL: root + "/library/http/x.js" } : context);
+      },
+    });
+    fs.rmSync = () => {};
     const found = [];
     for (const dir of ${JSON.stringify(built)}) {
+      process.chdir(${JSON.stringify(ROOT)} + "/" + dir);
       const { default: config } = await import(
-        ${JSON.stringify(pathToFileURL(ROOT).href)} + "/" + dir + "/tsup.config.ts"
+        root + "/" + dir + "/tsup.config.ts"
       );
       const configs = [typeof config === "function" ? await config({}) : config].flat();
       if (configs.some((c) => c.dts || c.experimentalDts)) found.push(dir);
