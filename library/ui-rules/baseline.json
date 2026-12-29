@@ -90,11 +90,6 @@
         "tile.style.zIndex = \"1\";"
       ]
     },
-    "packages/kit/src/components/field.tsx raw-error": {
-      "the form's own words for this field, not what a program threw": [
-        "error?.message && <li key={index}>{error.message}</li>"
-      ]
-    },
     "packages/kit/src/components/math-formula.tsx raw-error": {
       "KaTeX says where in the formula it stopped, for whoever wrote it": [
         "error: error instanceof Error ? error.message : String(error),"
