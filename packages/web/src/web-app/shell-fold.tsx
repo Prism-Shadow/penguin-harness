@@ -17,7 +17,7 @@ import { carry, type Carried } from "./fold-carry";
 import { GROWN } from "./fold-compare";
 import { begunNow, edgeNow, edgeOf, type Edge } from "./fold-edge";
 import { runParts } from "./fold-parts";
-import { holdReading, snapshot, type Snapshot } from "./fold-snapshot";
+import { holdPlaces, holdReading, snapshot, type Snapshot } from "./fold-snapshot";
 
 /** With less than this part of the edge's way left, the page takes its own time. */
 const LATE = 0.5;
@@ -281,7 +281,10 @@ class Fold {
     this.shell.removeAttribute("data-page-folding");
     for (const part of this.parts) part.cancel();
     this.parts = [];
-    this.carried?.end();
+    if (this.carried !== null) {
+      this.carried.end();
+      holdPlaces(this.shell);
+    }
     this.carried = null;
     this.late = false;
     this.arrived = false;

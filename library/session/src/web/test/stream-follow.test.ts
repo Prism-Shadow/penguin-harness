@@ -55,6 +55,16 @@ describe("createStreamFollow", () => {
         expect(f.stick, read).toBe(true);
       }
     });
+
+    it("does not take a reader near the end for one who came back to it", () => {
+      const f = createStreamFollow();
+      f.scrolled(before);
+      f.wheel(-3);
+      f.scrolled({ ...before, scrollTop: 4391 });
+      // Wrapped to fewer lines, and more of them above the reader's line than below it.
+      f.scrolled({ ...before, clientWidth: 1100, scrollHeight: 5270, scrollTop: 4510 });
+      expect(f.stick).toBe(false);
+    });
   });
 });
 

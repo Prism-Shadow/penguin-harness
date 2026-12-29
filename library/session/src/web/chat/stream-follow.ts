@@ -92,9 +92,10 @@ export function createStreamFollow(
       return;
     }
     // Only the way down, and nearer to the end: content that grew above the text takes the view
-    // along by whole pixels, so a fraction doesn't count.
+    // along by whole pixels, so a fraction doesn't count. Nor does a new width, which can bring the
+    // end up to a reader who has scrolled away from it.
     const nearer = !regrown || dist <= 1 || dist < prevDist - 1;
-    if (dist < 80 && m.scrollTop > prev && nearer) stick = true;
+    if (dist < 80 && m.scrollTop > prev && nearer && !rewrapped) stick = true;
   };
   return {
     get stick() {
