@@ -8,7 +8,6 @@ import { createStore } from "zustand/vanilla";
 import {
   DRAFT_SESSION_ID,
   forgetDraftUploads,
-  hasDraftUploads,
   parkDraftUploads,
   randomHex,
   subscribeAccountApplied,
@@ -24,7 +23,6 @@ import {
   type DraftCache,
   type DraftStorage,
 } from "./draft-cache";
-import { moveSentWords } from "./on-its-way";
 
 export interface DraftSessionEntry {
   /** Route id (`draft-<8 hex>`). */
@@ -122,7 +120,7 @@ export function parkActiveDraft(
   }
   const activeKey = draftKey(userId, projectId);
   const draft = loadDraft(activeKey, storage);
-  if (!draft.text?.trim() && !(files && hasDraftUploads(userId, projectId))) return null;
+  if (!draft.text?.trim() && !files) return null;
   const emptySlot = () => {
     if (draft.modelRef) saveDraft(activeKey, { modelRef: draft.modelRef }, storage);
     else clearDraft(activeKey, storage);
@@ -143,7 +141,6 @@ export function parkActiveDraft(
     forgetDraftUploads(userId, projectId, dropped.id);
   // Written in its new place before it leaves the old one.
   writeEntries(key, entries.slice(0, MAX_DRAFTS), storage);
-  moveSentWords(activeKey, entry.id);
   emptySlot();
   return entry.id;
 }

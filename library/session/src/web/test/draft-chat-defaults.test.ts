@@ -1,33 +1,33 @@
 // @vitest-environment jsdom
 /**
  * A new conversation waits for its Project's new-chat defaults (chat/body/draft-view.tsx,
- * chat/draft-permission.ts): the Workspace of the first message and the approval mode shown beside
- * it come from them, so a message sent before they are known, or after a read that failed, never
- * goes out as if there were none.
+ * chat/draft-permission.ts): the approval mode and the Workspace a message starts with are read
+ * from them, so a message sent before they are known, or after a read that failed, never goes out
+ * as if there were none.
  *
- * - Given defaults still on their way, a message sent creates nothing and stays in the box, and the
- *   page says what it waits for; when they arrive, one Session is created in the Project's
- *   Workspace.
- * - Given a Project that asks, the create says so and names no approval mode, whether the message
- *   was sent before the defaults arrived or after: nobody picked one, so the server applies the
- *   Project's.
- * - Given such a waiting message, editing it or opening the folder picker takes the send back:
- *   nothing goes out by itself.
+ * - Given a draft that knows its Agent and defaults still on their way, a message sent creates
+ *   nothing; when they arrive, one Session is created in the Project's Workspace, its approval mode
+ *   left to the server, which starts it in the Project's.
+ * - Given such a waiting message, editing it or opening the picker of the folder or the Agent takes
+ *   the send back: nothing goes out by itself.
  * - Given a first read that fails, they are read again and the waiting message goes out with them.
  * - Given every read failing, nothing is created, the text stays, and the page says so with a way
- *   to try again; the message sent after that starts in the Project's Workspace.
+ *   to try again. Trying again takes the notice back and puts the keyboard in the text box, and
+ *   the message sent after that goes out.
+ * - Given defaults on their way, the permission button says its level is not known yet and cannot be
+ *   opened.
  * - Given the page left before they arrived, the next visit still starts in the Project's
  *   Workspace.
- * - The same for the Agents and the models, which a Session is created for: Send is on while they
- *   are on their way, and a message sent then says what it waits for and goes out once. Agents that
- *   can't be read end the wait: the text stays, and the page says so with a way to try again. The
- *   models are read until they come, and the message goes out then. Models that arrive with none to
- *   start with end the wait, and the page says that a default one is missing.
+ * - Given defaults that arrived once, the next visit's chips name the same Agent and Workspace from
+ *   the first frame, before they are read again; nothing is sent until they are.
+ * - Given a machine whose copy of the Project holds an older approval mode, the create names the
+ *   Project's own.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
-import { toastStore } from "@prismshadow/penguin-ui";
-import type { ChatDefaultsDto, ModelsResponse } from "@prismshadow/penguin-server/api";
+import { toast } from "@prismshadow/penguin-kit";
+import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
+import type { ChatDefaultsDto } from "@prismshadow/penguin-server/api";
 import { S } from "@prismshadow/penguin-web/internal";
 import { draftKey, saveDraft } from "@prismshadow/penguin-library-session/web";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
@@ -45,7 +45,7 @@ import {
 import { apiError } from "@prismshadow/penguin-web/test-helpers/fetch";
 import {
   AGENT_ID,
-  MODELS,
+  MACHINE,
   PROJECT_ID,
   draftWorld,
   mountDraft,
@@ -60,7 +60,6 @@ vi.mock("@prismshadow/penguin-web/test/socket-stand-in", async (importActual) =>
 });
 
 const DRAFT_KEY = draftKey(ADMIN_ME.user.userId, PROJECT_ID);
-const TEXT = "Look at the build";
 /** What the Project's owner set for new conversations. */
 const DEFAULTS: ChatDefaultsDto = {
   approvalMode: "always-ask",
@@ -69,38 +68,25 @@ const DEFAULTS: ChatDefaultsDto = {
 };
 
 const composer = () => document.querySelector("textarea")!;
-const page = () => document.body.textContent;
-/** Each create so far: the Workspace it named. */
+const permission = () =>
+  document.querySelector<HTMLButtonElement>(`button[aria-label^="${S.chat.permission.label}:"]`)!;
+let toasts: ReturnType<typeof hearToasts>;
+const errorToasts = () => toasts.filter(([kind]) => kind === "error");
+/** Each create so far: the server it reached, the approval mode and the Workspace it named. */
 const creates = (world: DraftWorld) =>
-  world.creates().map((r) => (r.body as { workspace?: string }).workspace);
-
-/** Something read that arrives, or fails, when the test says so; a read after that one succeeds. */
-function lateRead<T>(value: T) {
-  let settle: (fails: boolean) => void = () => {};
-  let isFirst = true;
-  const read = () => {
-    if (!isFirst) return Promise.resolve(value);
-    isFirst = false;
-    return new Promise<T>((resolve, reject) => {
-      settle = (fails) => (fails ? reject(new Error("no answer")) : resolve(value));
-    });
-  };
-  return { read, arrive: () => settle(false), fail: () => settle(true) };
-}
-
-/** Defaults that arrive when the test says so. */
-function late() {
-  let arrive: () => void = () => {};
-  const defaults = new Promise<ChatDefaultsDto>((resolve) => {
-    arrive = () => resolve(DEFAULTS);
+  world.creates().map((r) => {
+    const body = r.body as { approvalMode?: string; workspace?: string };
+    return [r.machine, body.approvalMode, body.workspace];
   });
-  return { defaults, arrive };
-}
+const defaultsReads = (world: DraftWorld) =>
+  world.fetch.requests.filter((r) => r.path.endsWith("/chat-defaults")).length;
 
-/** The draft page as a returning person finds it: its Agent known at once, its text in the box. */
-async function draftReady() {
-  saveDraft(DRAFT_KEY, { agentId: AGENT_ID, text: TEXT });
+/** The draft page as a returning person finds it, its Agent known at once, with text typed. */
+async function draftReady(draft: Parameters<typeof saveDraft>[1] = {}) {
+  saveDraft(DRAFT_KEY, { agentId: AGENT_ID, ...draft });
   const router = await mountDraft();
+  await waitFor(() => composer() !== null);
+  await type(composer(), "Look at the build");
   await waitFor(() => hasButton(S.chat.send) && !button(S.chat.send).disabled, 40);
   return router;
 }
@@ -116,7 +102,7 @@ async function pass(ms: number) {
   });
 }
 
-beforeEach(() => toastStore.setState({ items: [] }));
+beforeEach(() => (toasts = hearToasts()));
 afterEach(async () => {
   vi.useRealTimers();
   await unmountAll();
@@ -126,83 +112,77 @@ afterEach(async () => {
 
 describe("a new conversation and its Project's defaults", () => {
   it("holds the message until they are known, then starts with them", async () => {
-    const { defaults, arrive } = late();
-    const world = draftWorld({ chatDefaults: () => defaults });
+    let answer: (defaults: ChatDefaultsDto) => void = () => {};
+    const late = new Promise<ChatDefaultsDto>((resolve) => {
+      answer = resolve;
+    });
+    const world = draftWorld({ chatDefaults: () => late });
     const router = await draftReady();
 
     await click(button(S.chat.send));
     await settle();
     expect(creates(world)).toEqual([]);
-    expect(composer().value).toBe(TEXT);
-    expect(page()).toContain(S.chat.newChatDefaultsWaiting);
+    expect(whereIs(router)).toBe("/chat/new");
 
-    await run(arrive);
+    await run(() => answer(DEFAULTS));
     await waitFor(() => whereIs(router) === "/chat/session-1", 40);
-    expect(creates(world)).toEqual(["/srv/default"]);
+    expect(creates(world)).toEqual([[null, undefined, "/srv/default"]]);
   });
 
-  it.each(["before", "after"])(
-    "leaves the approval mode to the server when sent %s they arrive",
-    async (sent) => {
-      const { defaults, arrive } = late();
-      const world = draftWorld({ chatDefaults: () => defaults });
-      const router = await draftReady();
-      if (sent === "after") await run(arrive);
-      await click(button(S.chat.send));
-      if (sent === "before") await run(arrive);
-      await waitFor(() => whereIs(router) === "/chat/session-1", 40);
-      expect(creates(world)).toEqual(["/srv/default"]);
-      expect(world.creates()[0]!.body).not.toHaveProperty("approvalMode");
-      expect(world.creates()[0]!.body).toHaveProperty("shownApprovalMode", "always-ask");
-    },
-  );
-
-  it("sends nothing by itself once the folder picker was opened", async () => {
-    const { defaults, arrive } = late();
-    const world = draftWorld({ chatDefaults: () => defaults });
+  it.each<[string, () => Promise<unknown>, string]>([
+    [
+      "the folder picker was opened",
+      () =>
+        click(document.querySelector<HTMLElement>(`button[aria-label$=", ${S.chat.workspace}"]`)!),
+      "Look at the build",
+    ],
+    [
+      "the Agent picker was opened",
+      () =>
+        click(
+          [...document.querySelectorAll<HTMLElement>('button[aria-haspopup="dialog"]')].find(
+            (b) => b.getAttribute("aria-label") === S.chat.agentPillName("Helper"),
+          )!,
+        ),
+      "Look at the build",
+    ],
+    ["it was edited", () => type(composer(), "Look at the build, then"), "Look at the build, then"],
+  ])("sends nothing by itself once %s", async (_, change, text) => {
+    let answer: (defaults: ChatDefaultsDto) => void = () => {};
+    const late = new Promise<ChatDefaultsDto>((resolve) => {
+      answer = resolve;
+    });
+    const world = draftWorld({ chatDefaults: () => late });
     await draftReady();
     await click(button(S.chat.send));
-    await click(button(`${S.chat.workspaceAuto}, ${S.chat.workspace}`));
-    expect(page()).not.toContain(S.chat.newChatDefaultsWaiting);
+    await waitFor(() => hasButton(S.chat.sendWaiting));
+    await change();
+    await waitFor(() => !hasButton(S.chat.sendWaiting));
 
-    await run(arrive);
+    await run(() => answer(DEFAULTS));
     await settle();
     expect(creates(world)).toEqual([]);
-    expect(composer().value).toBe(TEXT);
-  });
-
-  it("sends nothing by itself once the waiting message was edited", async () => {
-    const { defaults, arrive } = late();
-    const world = draftWorld({ chatDefaults: () => defaults });
-    const router = await draftReady();
-    await click(button(S.chat.send));
-    await type(composer(), `${TEXT}, then`);
-    expect(page()).not.toContain(S.chat.newChatDefaultsWaiting);
-
-    await run(arrive);
-    await settle();
-    expect(creates(world)).toEqual([]);
-    expect(composer().value).toBe(`${TEXT}, then`);
-
-    await click(button(S.chat.send));
-    await waitFor(() => whereIs(router) === "/chat/session-1", 40);
-    expect(creates(world)).toEqual(["/srv/default"]);
+    expect(composer().value).toBe(text);
+    expect(errorToasts()).toEqual([]);
   });
 
   it("reads them again when the read fails, and the message goes out with them", async () => {
-    let failures = 2;
+    let failures = 1;
     const world = draftWorld({
       chatDefaults: () => (failures-- > 0 ? apiError(503, "server_unavailable") : DEFAULTS),
     });
     fakeClock();
-    const router = await draftReady();
+    saveDraft(DRAFT_KEY, { agentId: AGENT_ID, text: "Look at the build" });
+    const router = await mountDraft();
+    await waitFor(() => hasButton(S.chat.send) && !button(S.chat.send).disabled, 40);
     await click(button(S.chat.send));
     await pass(1);
     expect(creates(world)).toEqual([]);
 
-    await pass(8_000);
+    await pass(2_000);
     expect(whereIs(router)).toBe("/chat/session-1");
-    expect(creates(world)).toEqual(["/srv/default"]);
+    expect(creates(world)).toEqual([[null, undefined, "/srv/default"]]);
+    expect(errorToasts()).toEqual([]);
   });
 
   it("creates nothing while they cannot be read, says so, and reads them again when asked", async () => {
@@ -211,164 +191,51 @@ describe("a new conversation and its Project's defaults", () => {
       chatDefaults: () => (down ? apiError(503, "server_unavailable") : DEFAULTS),
     });
     fakeClock();
-    const router = await draftReady();
+    saveDraft(DRAFT_KEY, { agentId: AGENT_ID, text: "Look at the build" });
+    const router = await mountDraft();
+    await waitFor(() => hasButton(S.chat.send) && !button(S.chat.send).disabled, 40);
     await click(button(S.chat.send));
     await pass(12_000);
     expect(creates(world)).toEqual([]);
     expect(whereIs(router)).toBe("/chat/new");
-    expect(composer().value).toBe(TEXT);
-    expect(page()).toContain(S.chat.newChatDefaultsFailed);
+    expect(composer().value).toBe("Look at the build");
+    expect(errorToasts().map(([, text]) => text)).toEqual([S.chat.sendDefaultsNotRead]);
+    expect(document.body.textContent).toContain(S.chat.start.defaultsNotRead);
 
     down = false;
+    const close = vi.spyOn(toast, "close");
+    const before = defaultsReads(world);
     await click(button(S.common.retry));
+    expect(document.activeElement).toBe(composer());
+    expect(close.mock.calls).toEqual([[vi.mocked(toast.error).mock.results[0]!.value]]);
     await pass(1);
-    expect(page()).not.toContain(S.chat.newChatDefaultsFailed);
-    expect(creates(world)).toEqual([]);
+    expect(defaultsReads(world)).toBe(before + 1);
+    expect(document.body.textContent).not.toContain(S.chat.start.defaultsNotRead);
     await click(button(S.chat.send));
     await pass(1_000);
     expect(whereIs(router)).toBe("/chat/session-1");
-    expect(creates(world)).toEqual(["/srv/default"]);
+    expect(creates(world)).toEqual([[null, undefined, "/srv/default"]]);
   });
 
-  /** One of the lists is late; the page is a first visit's, with no Agent chosen yet. */
-  const lists = {
-    models: () => {
-      const { read, ...late } = lateRead(MODELS);
-      return { world: draftWorld({ readModels: read }), ...late };
-    },
-    agents: () => {
-      const { read, ...late } = lateRead<Response | void>(undefined);
-      const beforeAgents = () => read().catch(() => apiError(503, "server_unavailable"));
-      return { world: draftWorld({ beforeAgents }), ...late };
-    },
-  };
-  /** A press on Send, or Enter in the box. */
-  const presses = {
-    Send: () => click(button(S.chat.send)),
-    Enter: () =>
-      run(() =>
-        composer().dispatchEvent(
-          new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
-        ),
-      ),
-  };
-  /** The lists are read again by themselves after a while: time passes, really. */
-  const until = async (ready: () => boolean) => {
-    for (const end = Date.now() + 10_000; !ready() && Date.now() < end;)
-      await run(() => new Promise((resolve) => setTimeout(resolve, 20)));
-    expect(ready()).toBe(true);
-  };
-  const mountTyped = async () => {
-    saveDraft(DRAFT_KEY, { text: TEXT });
-    const router = await mountDraft();
-    await waitFor(() => hasButton(S.chat.send), 40);
-    await settle();
-    return router;
-  };
-
-  it.each([
-    ["models", "Send"],
-    ["models", "Enter"],
-    ["agents", "Send"],
-    ["agents", "Enter"],
-  ] as const)("holds the message until the %s are known when sent by %s", async (list, how) => {
-    const { world, arrive } = lists[list]();
-    const router = await mountTyped();
-    expect(button(S.chat.send).disabled).toBe(false);
-    await presses[how]();
-    await settle();
-    expect(creates(world)).toHaveLength(0);
-    expect(composer().value).toBe(TEXT);
-    expect(page()).toContain(
-      list === "models" ? S.chat.newChatModelsWaiting : S.chat.newChatAgentWaiting,
+  it("shows the permission as not known yet, never as a level, until they arrive", async () => {
+    let answer: (defaults: ChatDefaultsDto) => void = () => {};
+    const late = new Promise<ChatDefaultsDto>((resolve) => {
+      answer = resolve;
+    });
+    draftWorld({ chatDefaults: () => late });
+    await draftReady();
+    expect(permission().getAttribute("aria-label")).toBe(
+      `${S.chat.permission.label}: ${S.chat.permission.reading}`,
     );
+    expect(permission().getAttribute("aria-busy")).toBe("true");
+    await click(permission());
+    expect(document.querySelector('[role="menu"]')).toBeNull();
 
-    await run(arrive);
-    await waitFor(() => whereIs(router) === "/chat/session-1", 40);
-    expect(creates(world)).toHaveLength(1);
-  });
-
-  it("goes on waiting when the models cannot be read, and sends once they are", async () => {
-    const { world, fail } = lists.models();
-    const router = await mountTyped();
-    await click(button(S.chat.send));
-    await run(fail);
-    await settle();
-    expect(page()).toContain(S.chat.newChatModelsWaiting);
-    expect(composer().value).toBe(TEXT);
-    expect(creates(world)).toHaveLength(0);
-    // They are asked for again by themselves, a second later.
-    await until(() => whereIs(router) === "/chat/session-1");
-    expect(creates(world)).toHaveLength(1);
-  });
-
-  it("offers to read the models again when they cannot be read, and sends nothing by that", async () => {
-    const { world, fail } = lists.models();
-    const router = await mountTyped();
-    await run(fail);
-    await waitFor(() => page()!.includes(S.chat.newChatListsFailed), 40);
-
-    await click(button(S.common.retry));
-    await waitFor(() => !page()!.includes(S.chat.newChatListsFailed), 40);
-    await settle();
-    expect(creates(world)).toHaveLength(0);
-    await click(button(S.chat.send));
-    await waitFor(() => whereIs(router) === "/chat/session-1", 40);
-    expect(creates(world)).toHaveLength(1);
-  });
-
-  it("reads the models again for a message sent after they could not be read", async () => {
-    const { world, fail } = lists.models();
-    const router = await mountTyped();
-    await run(fail);
-    await waitFor(() => page()!.includes(S.chat.newChatListsFailed), 40);
-    await click(button(S.chat.send));
-    await waitFor(() => whereIs(router) === "/chat/session-1", 40);
-    expect(creates(world)).toHaveLength(1);
-  });
-
-  /** The Agents cannot be read until `up`. */
-  const agentsDown = () => {
-    let down = true;
-    const beforeAgents = async () => (down ? apiError(503, "server_unavailable") : undefined);
-    return { world: draftWorld({ beforeAgents }), up: () => (down = false) };
-  };
-
-  it("sends the waiting message when a read of the agents that failed is made up for", async () => {
-    const { world, up } = agentsDown();
-    const router = await mountTyped();
-    await click(button(S.chat.send));
-    expect(page()).toContain(S.chat.newChatAgentWaiting);
-    up();
-    await until(() => whereIs(router) === "/chat/session-1");
-    expect(creates(world)).toHaveLength(1);
-  });
-
-  it("keeps the message while the agents cannot be read, and reads them again for the next one", async () => {
-    const { world, up } = agentsDown();
-    const router = await mountTyped();
-    await click(button(S.chat.send));
-    await until(() => page()!.includes(S.chat.newChatListsFailed));
-    expect(creates(world)).toHaveLength(0);
-    expect(composer().value).toBe(TEXT);
-
-    up();
-    await click(button(S.chat.send));
-    await waitFor(() => whereIs(router) === "/chat/session-1", 40);
-    expect(creates(world)).toHaveLength(1);
-  });
-
-  it("says that a default model is missing when the models arrive without one", async () => {
-    const { read, arrive } = lateRead({ ...MODELS, defaultModel: undefined } as ModelsResponse);
-    const world = draftWorld({ readModels: read });
-    await mountTyped();
-    await click(button(S.chat.send));
-    await run(arrive);
-    await waitFor(() => page()!.includes(S.defaultModels.composerNone), 40);
-    expect(page()).not.toContain(S.chat.newChatModelsWaiting);
-    expect(button(S.chat.send).disabled).toBe(true);
-    expect(creates(world)).toHaveLength(0);
-    expect(composer().value).toBe(TEXT);
+    await run(() => answer(DEFAULTS));
+    await waitFor(() => permission().getAttribute("aria-busy") === null);
+    expect(permission().getAttribute("aria-description")).toContain(
+      S.chat.approvalModeNames["always-ask"],
+    );
   });
 
   it("keeps the Project's Workspace for a draft left before they arrived", async () => {
@@ -381,9 +248,51 @@ describe("a new conversation and its Project's defaults", () => {
 
     answers = true;
     const router = await mountDraft();
+    await waitFor(() => composer() !== null);
+    await type(composer(), "Look at the build");
     await waitFor(() => hasButton(S.chat.send) && !button(S.chat.send).disabled, 40);
     await click(button(S.chat.send));
     await waitFor(() => whereIs(router) === "/chat/session-1", 40);
-    expect(creates(world)).toEqual(["/srv/default"]);
+    expect(creates(world)).toEqual([[null, undefined, "/srv/default"]]);
+  });
+
+  it("draws the next visit's chips from the last ones, and still sends nothing before its own", async () => {
+    let answers = true;
+    const world = draftWorld({
+      chatDefaults: () => (answers ? DEFAULTS : new Promise<ChatDefaultsDto>(() => {})),
+    });
+    /** The Agent's, the Workspace's and the machine's words, not the permission's behind them. */
+    const chips = () =>
+      Array.from(
+        document.querySelectorAll("[data-leave], [data-shorten]"),
+        (chip) => chip.textContent,
+      ).slice(0, 4);
+    await mountDraft();
+    await waitFor(() => chips().some((chip) => chip === "default"));
+    const known = chips();
+    await unmountAll();
+    localStorage.clear();
+
+    answers = false;
+    await mountDraft();
+    await waitFor(() => composer() !== null);
+    expect(chips()).toEqual(known);
+    await type(composer(), "Look at the build");
+    await waitFor(() => hasButton(S.chat.send) && !button(S.chat.send).disabled, 40);
+    await click(button(S.chat.send));
+    await settle();
+    expect(creates(world)).toEqual([]);
+  });
+
+  it("names the Project's own mode over an older one in a machine's copy", async () => {
+    const world = draftWorld({
+      chatDefaults: (machine) =>
+        machine === null ? DEFAULTS : { ...DEFAULTS, approvalMode: "allow-all" },
+    });
+    const router = await draftReady({ workspace: "/srv/app", machineId: MACHINE });
+    await waitFor(() => permission().getAttribute("aria-disabled") !== "true");
+    await click(button(S.chat.send));
+    await waitFor(() => whereIs(router) === "/chat/session-1", 40);
+    expect(creates(world)).toEqual([[MACHINE, "always-ask", "/srv/app"]]);
   });
 });

@@ -18,12 +18,6 @@ import { S } from "@prismshadow/penguin-web/internal";
 import { WorkspaceFinder } from "./workspace-finder";
 import { baseName } from "./workspace-finder-model";
 
-/** The Agent picker beside the pill wears its look until that one is on the kit. */
-export const pillClass =
-  "flex min-w-0 max-w-[min(16rem,100%)] items-center gap-1.5 rounded-[var(--ui-radius-pill)] border border-line-emphasis " +
-  "bg-control py-1 pl-1.5 pr-2 text-xs text-fg-muted transition-colors duration-150 " +
-  "hover:bg-control-hover hover:text-fg";
-
 /**
  * Workspace selection: the trigger shows the selected directory's name (empty = a temporary
  * workspace, or the host's `emptyLabel`) and opens the finder. Callers get `onChange(path,
@@ -192,10 +186,10 @@ export function WorkspaceSelect({
           aria-haspopup="dialog"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className="max-w-[min(16rem,100%)] min-w-0 font-normal"
+          className="max-w-full min-w-0 font-normal"
         >
           <FolderIcon className="text-muted-foreground" />
-          <span className={cn("min-w-0 truncate", trimmed && "font-mono")}>{label}</span>
+          <span className={cn("min-w-0 max-w-52 truncate", trimmed && "font-mono")}>{label}</span>
           <ChevronDownIcon className="text-muted-foreground" />
         </Button>,
       )}

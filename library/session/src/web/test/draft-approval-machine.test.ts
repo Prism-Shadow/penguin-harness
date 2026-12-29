@@ -4,12 +4,8 @@
  * (features/chat/draft-permission.ts): each server keeps its own Sandbox default preset, and the
  * server creating the Session applies it when the request names no approval mode.
  *
- * - Given a Project pin and a draft on this server, the button shows the pin and the create says
- *   so without naming a mode, so the server applies the pin the Project has by then, never looser
- *   than the button; a picked one is named.
  * - Given a draft on a machine whose default preset asks, with nothing picked and no Project
- *   pin, the permission button shows the machine's default and the create names it, for a machine
- *   on an older version; one that runs without asking is left to it.
+ *   pin, the permission button shows the machine's default and the create names no approval mode.
  * - Given a draft on a machine that does not answer for its defaults, and a Project pin on this
  *   server, the create still goes out, naming the pin.
  * - Given a draft that moved from a machine to this server while the machine's defaults were
@@ -73,9 +69,6 @@ afterEach(async () => {
   sessionStorage.clear();
 });
 
-/** Whether the page can send, and knows what the permission button shows. */
-const ready = () => hasButton(S.chat.send) && !send().disabled && !held();
-
 /** The draft page on the machine's Workspace, with text typed and its Send live. */
 async function draftOnMachine() {
   saveDraft(DRAFT_KEY, { agentId: AGENT_ID, workspace: "/srv/app", machineId: MACHINE });
@@ -86,57 +79,23 @@ async function draftOnMachine() {
   return router;
 }
 
-/** Each create so far: the server it reached, the approval mode it named and the default shown. */
+/** Each create so far: the server it reached and the approval mode it named. */
 const creates = (world: DraftWorld) =>
-  world.creates().map((r) => {
-    const body = r.body as { approvalMode?: string; shownApprovalMode?: string };
-    return [r.machine, body.approvalMode, body.shownApprovalMode];
-  });
+  world.creates().map((r) => [r.machine, (r.body as { approvalMode?: string }).approvalMode]);
 
 describe("a new conversation's approval mode", () => {
-  it("is left to this server with what the button showed, unless the person picks one", async () => {
+  it("is left to the machine's default preset when nothing is picked or pinned", async () => {
     const world = draftWorld({
-      chatDefaults: () => ({ approvalMode: "always-ask", ...startsWith("allow-all") }),
+      chatDefaults: (machine) => startsWith(machine === null ? "allow-all" : "always-ask"),
     });
-    saveDraft(DRAFT_KEY, { agentId: AGENT_ID, text: "Look at the build" });
-    const router = await mountDraft();
-    await waitFor(ready, 40);
+    const router = await draftOnMachine();
+    await waitFor(() => !held());
     expect(shows("always-ask")).toBe(true);
+
     await click(send());
     await waitFor(() => whereIs(router) === "/chat/session-1", 40);
-    await unmountAll();
-
-    saveDraft(DRAFT_KEY, { agentId: AGENT_ID, text: "And again", approvalMode: "read-only" });
-    const next = await mountDraft();
-    await waitFor(ready, 40);
-    expect(shows("read-only")).toBe(true);
-    await click(send());
-    await waitFor(() => whereIs(next) !== "/chat/new", 40);
-    expect(creates(world)).toEqual([
-      [null, undefined, "always-ask"],
-      [null, "read-only", undefined],
-    ]);
+    expect(creates(world)).toEqual([[MACHINE, undefined]]);
   });
-
-  it.each([
-    { mode: "always-ask", named: "always-ask" },
-    { mode: "allow-all", named: undefined },
-  ] as const)(
-    "is the machine's default preset's, $mode, when nothing is picked or pinned",
-    async ({ mode, named }) => {
-      const world = draftWorld({
-        chatDefaults: (machine) =>
-          startsWith(machine !== null ? mode : mode === "allow-all" ? "always-ask" : "allow-all"),
-      });
-      const router = await draftOnMachine();
-      await waitFor(() => !held());
-      expect(shows(mode)).toBe(true);
-
-      await click(send());
-      await waitFor(() => whereIs(router) === "/chat/session-1", 40);
-      expect(creates(world)).toEqual([[MACHINE, named, undefined]]);
-    },
-  );
 
   it("is the Project's pin when the machine does not answer for its defaults", async () => {
     const world = draftWorld({
@@ -148,7 +107,7 @@ describe("a new conversation's approval mode", () => {
 
     await click(send());
     await waitFor(() => whereIs(router) === "/chat/session-1", 40);
-    expect(creates(world)).toEqual([[MACHINE, "read-only", undefined]]);
+    expect(creates(world)).toEqual([[MACHINE, "read-only"]]);
   });
 
   it("ignores the machine's answer once the draft has moved to this server", async () => {
@@ -173,7 +132,7 @@ describe("a new conversation's approval mode", () => {
     await waitFor(() => hasButton(S.chat.send) && !send().disabled, 40);
     await click(send());
     await waitFor(() => whereIs(router) === "/chat/session-1", 40);
-    expect(creates(world)).toEqual([[null, undefined, "allow-all"]]);
+    expect(creates(world)).toEqual([[null, undefined]]);
   });
 
   it("is set on the machine's own Sandbox page from the menu's More…", async () => {
@@ -182,7 +141,6 @@ describe("a new conversation's approval mode", () => {
     });
     await draftOnMachine();
     await waitFor(() => !held());
-
     const requested: string[] = [];
     const stop = onSettingsRequest((path) => requested.push(path));
 

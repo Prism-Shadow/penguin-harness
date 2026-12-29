@@ -145,6 +145,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                   key={`draft:${projectId}:${parkedDraftId ?? location.key}`}
                   projectId={projectId}
                   models={models}
+                  {...(modelsRead ? { onModelsNeeded: modelsRead.again } : {})}
                   modelsRead={modelsRead}
                   {...(parkedDraftId !== null ? { draftId: parkedDraftId } : {})}
                   composerRef={composerRef}

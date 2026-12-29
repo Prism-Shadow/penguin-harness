@@ -5,8 +5,8 @@
  * - Given a message sent from a conversation, then the Project switched and switched back, which
  *   takes the page down and opens a new one: the box shows the message and Enter does not send it
  *   again. When it has gone, the box is empty, also when it went while another page was shown.
- * - Given Enter before New chat has the models, the page says that the message waits for them, and
- *   it goes once they are in. A model list that fails is asked for again.
+ * - Given Enter before New chat has the models, Send says that the message waits, and it goes once
+ *   they are in. A model list that fails is asked for again.
  * - Given New chat pressed while its message is on its way, the same words can be sent again, and
  *   no draft of the first one stays in the sidebar.
  * - Given words typed after Enter, they are in the box of the conversation the message opens, with
@@ -28,8 +28,8 @@ const newChat = (page) => page.keyboard.press("ControlOrMeta+Alt+n");
 async function newChatReady(page, text) {
   await page.goto("/chat/new");
   await box(page).fill(text);
-  await expect(page.getByRole("button", { name: "Choose model" })).toHaveText("claude-4-8");
-  await expect(page.getByRole("button", { name: "Choose agent" })).toHaveText("General Agent");
+  await expect(page.getByRole("button", { name: /^claude-4-8.*, Choose model$/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "General Agent, choose agent" })).toBeVisible();
 }
 
 /** Gives a Project the mock model, and `count` conversations; resolves their ids. */
@@ -139,8 +139,7 @@ async function newChatReadingModels(page, user, answer) {
   await expect.poll(() => asked).toBeGreaterThan(0);
   return frames;
 }
-const waitsForModels = (page) =>
-  page.getByText("Reading the Project's models. The message goes out right after.");
+const waits = (page) => page.getByRole("button", { name: "Waiting to send" });
 
 test("Enter before New chat has the models sends the message once they are in", async ({
   page,
@@ -151,7 +150,7 @@ test("Enter before New chat has the models sends the message once they are in", 
     return table;
   });
   await box(page).press("Enter");
-  await expect.soft(waitsForModels(page)).toBeVisible();
+  await expect(waits(page)).toBeVisible();
   await expect(box(page)).toHaveValue("alpha once");
   known.resolve();
   await page.waitForURL(/\/chat\/session-/);
@@ -168,7 +167,7 @@ test("the models are asked for again when the list fails, and the message goes",
     well ? table : failure,
   );
   await box(page).press("Enter");
-  await expect.soft(waitsForModels(page)).toBeVisible();
+  await expect(waits(page)).toBeVisible();
   well = true;
   await page.waitForURL(/\/chat\/session-/, { timeout: 40_000 });
   expect(frames.calls.filter(isTask)).toHaveLength(1);

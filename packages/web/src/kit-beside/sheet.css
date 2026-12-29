@@ -91,5 +91,5 @@
 @source "../../../../library/session/src/web/chat/context-parts.ts";
 @source "../../../../library/session/src/web/chat/voice";
 @source "../../../../library/session/src/web/chat/composer";
-@source "../../../../library/session/src/web/chat/body/{composer-footer,detail-tip,folder-gone-line,machine-fact}.tsx";
+@source "../../../../library/session/src/web/chat/body/{composer-footer,detail-tip,draft-view,folder-gone-line,machine-fact}.tsx";
 @source "../../../../library/session/src/web/schedules";

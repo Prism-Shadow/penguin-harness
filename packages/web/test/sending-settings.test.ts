@@ -13,6 +13,7 @@
 import { act, createElement as h } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { UiPrefs } from "@prismshadow/penguin-server/api";
+import { ifBusy } from "@prismshadow/penguin-library-session/web/chat/steer-mode";
 import { ChatPage } from "../../../library/setting/src/web/pages/chat/page";
 import { flushAccountSync } from "../src/lib/account-sync/sync";
 import {
@@ -70,12 +71,7 @@ async function openPlusMenu() {
   await waitFor(() => document.querySelector("textarea") !== null);
   await waitFor(() => hasButton(S.chat.plusMenu), 40);
   await click(button(S.chat.plusMenu));
-  await waitFor(
-    () =>
-      document.querySelector(`button[role="switch"][aria-label="${S.chat.uploadOriginal}"]`) !==
-      null,
-    40,
-  );
+  await waitFor(() => document.querySelector('[role="menu"] [role^="menuitem"]') !== null, 40);
 }
 
 /** The preference writes the account received, merged in order. */
@@ -122,12 +118,12 @@ describe("how messages are sent", () => {
     await openPage();
     expect(way()).toBe(S.chat.steerModeSteer);
     expect(original().getAttribute("aria-checked")).toBe("false");
-    expect(steerModeNow()).toBe("steer");
+    expect(ifBusy([])).toEqual({ steerIfBusy: true });
 
     await click(ways().find((el) => el.textContent === S.chat.steerModeInterrupt)!);
     expect(way()).toBe(S.chat.steerModeInterrupt);
     expect(row("send-mode").textContent).toContain(S.chat.steerModeInterruptHint);
-    expect(steerModeNow()).toBe("interrupt");
+    expect(ifBusy([])).toEqual({ queueIfBusy: true });
     await click(original());
     expect(original().getAttribute("aria-checked")).toBe("true");
     await flushAccountSync();
@@ -148,6 +144,7 @@ describe("how messages are sent", () => {
     await elsewhere(STEER_MODE_KEY, "followup");
     expect(way()).toBe(S.chat.steerModeFollowUp);
     expect(steerModeNow()).toBe("followup");
+    expect(ifBusy([])).toEqual({ queueIfBusy: true });
     await elsewhere(UPLOAD_ORIGINAL_KEY, "1");
     expect(original().getAttribute("aria-checked")).toBe("true");
     await elsewhere(SEND_SHORTCUT_KEY, "mod-enter");

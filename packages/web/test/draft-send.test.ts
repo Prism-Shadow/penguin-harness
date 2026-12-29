@@ -20,7 +20,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
-import { toastStore } from "@prismshadow/penguin-ui";
+import { hearToasts } from "./helpers/toasts";
 import { currentDockScope } from "@prismshadow/penguin-library-session/web/dock/dock-state";
 import { LISTING_CHANGE_DELAY_MS } from "../src/state/sessions-store";
 import { S } from "../src/lib/strings";
@@ -56,14 +56,17 @@ const DRAFT_KEY = draftKey(ADMIN_ME.user.userId, PROJECT_ID);
 /** The Send button's name in the active language (the locale follows the browser's). */
 const send = () => button(S.chat.send);
 
-beforeEach(() => toastStore.setState({ items: [] }));
+let heard: ReturnType<typeof hearToasts>;
+beforeEach(() => {
+  heard = hearToasts();
+});
 afterEach(async () => {
   await unmountAll();
   localStorage.clear();
   sessionStorage.clear();
 });
 
-const errorToasts = () => toastStore.getState().items.filter((t) => t.kind === "error");
+const errorToasts = () => heard.filter(([kind]) => kind === "error");
 const composer = () => document.querySelector("textarea")!;
 
 /** The draft page with `text` typed, its Send live. `onMachine` puts the Workspace on the machine. */
@@ -144,8 +147,8 @@ describe("a new conversation's first send", () => {
     expect(listedRows()).toEqual([]);
     expect(whereIs(router)).toBe("/chat/new");
     expect(composer().value).toBe("Look at the build");
-    expect(errorToasts()[0]?.text).toBe(S.errors.invalidAgentConfig(AGENT_ID));
-    expect(errorToasts()[0]?.text).not.toBe(S.errors.byCode.agent_not_found);
+    expect(errorToasts()[0]?.[1]).toBe(S.errors.invalidAgentConfig(AGENT_ID));
+    expect(errorToasts()[0]?.[1]).not.toBe(S.errors.byCode.agent_not_found);
 
     // Retry after fixing the config sends the preserved draft.
     await click(send());
@@ -160,8 +163,9 @@ describe("a new conversation's first send", () => {
     const router = await draftReady("Look at the build");
     world.hold("task");
     await click(send());
-    // The server announced the new Session: the list has the row while the task is pending.
-    await waitFor(() => listedRows().includes("session-1"), 40);
+    // The server announced the new Session: the list has the row while the task is pending, once the
+    // changes it gathers for LISTING_CHANGE_DELAY_MS are in. A round takes about a millisecond.
+    await waitFor(() => listedRows().includes("session-1"), 10 * LISTING_CHANGE_DELAY_MS);
 
     world.refuseNext("task", { status: 400, code: "invalid_request" });
     // The list applies the server's deletion after its short batching window: the clock is
@@ -188,8 +192,11 @@ describe("a new conversation's first send", () => {
     const world = draftWorld();
     const router = await draftReady("Look at the build");
     world.hold("create");
-    await click(send());
-    await click(send());
+    // The same button both times: it says that the message waits once that has taken a moment.
+    const pressed = send();
+    await click(pressed);
+    await click(pressed);
+    expect(pressed.isConnected).toBe(true);
     world.release();
     await waitFor(() => whereIs(router) === "/chat/session-1", 40);
     expect(world.creates()).toHaveLength(1);

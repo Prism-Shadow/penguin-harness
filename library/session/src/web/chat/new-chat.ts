@@ -1,6 +1,6 @@
 /**
  * What every "New chat" entry point starts: the sidebar's pinned button, its header button and
- * group-header "+", the collapsed rail, the chat page's empty state, an Agent card and a plugin's
+ * group-header "+", the chat page's empty state, an Agent card and a plugin's
  * quick start all land on the new-chat draft (/chat/new) through the two rules here.
  *
  * Where a draft field comes from, highest first: what the entry point names in route state (an
@@ -58,8 +58,9 @@ export function hasUnsentDraft(user: string, project: string): boolean {
  * a new chat carries over, the model (as after any park or send) and staged skills. Everything
  * else a text-less draft left there is released: its Agent / Workspace / approval-mode
  * selections, so the draft seeds them afresh. The slot is rebuilt from what stays rather than
- * stripped of what goes, so a field the cache gains later starts released too. `files` parks files
- * without words too, for a caller that brings its own. Returns the parked entry's id, or null when
+ * stripped of what goes, so a field the cache gains later starts released too. `files`: files
+ * wait there (draftUploadsWait) that have to be parked without words too, for a caller that brings
+ * its own. Returns the parked entry's id, or null when
  * nothing was parked.
  */
 export function prepareNewChatDraft(

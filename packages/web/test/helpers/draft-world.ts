@@ -106,6 +106,10 @@ export interface DraftWorld {
   sessionsOn(machine: string | null): string[];
   /** The page has read the model table (a world made with `modelsLate`). */
   modelsRead(): void;
+  /** The model table the page holds from now on (null: not read, or not readable); the caller settles it. */
+  giveModels(models: ModelsResponse | null): void;
+  /** Times the page asked for the model table again. */
+  modelAsks(): number;
   /** Creates (POST …/sessions), on any server, so far. */
   creates(): FetchRequest[];
   /** Tasks (POST /api/sessions/:id/tasks), on any server, so far. */
@@ -131,7 +135,9 @@ export interface DraftWorld {
 }
 
 /** The model table the current world's Project answers with, and the draft is handed. */
-let projectModels: ModelsResponse = MODELS;
+let projectModels: ModelsResponse | null = MODELS;
+/** Times the page asked for it again. */
+let modelAsks = 0;
 /** Whether the page has read that table yet, and the drafts that wait to be told. */
 let modelsKnown = true;
 const modelReaders = new Set<() => void>();
@@ -156,19 +162,20 @@ export function draftWorld(
     chatDefaults?:
       | ChatDefaultsDto
       | ((machine: string | null) => ChatDefaultsDto | Response | Promise<ChatDefaultsDto>);
-    models?: ModelsResponse;
+    models?: ModelsResponse | null;
     modelsLate?: boolean;
     readModels?: () => Promise<ModelsResponse>;
     beforeAgents?: () => Promise<Response | void>;
     role?: ProjectRole;
     plugins?: { library: PluginItem[]; hooks: string[] };
     account?: UiPrefs;
-    agents?: () => Response | undefined;
+    agents?: () => Response | Promise<Response> | undefined;
     extra?: (request: FetchRequest) => Response | Promise<Response> | undefined;
   } = {},
 ): DraftWorld {
   socketWorld.reset();
-  projectModels = options.models ?? MODELS;
+  projectModels = options.models === undefined ? MODELS : options.models;
+  modelAsks = 0;
   modelsKnown = options.modelsLate !== true;
   readModels = options.readModels;
   /** Every Session by id, with the server that holds it (null = this one). */
@@ -258,7 +265,7 @@ export function draftWorld(
     }
     if (path === `${project}/models`) return json(projectModels);
     if (path === `${project}/agents` && method === "GET") {
-      const answered = options.agents?.();
+      const answered = machine === null ? await options.agents?.() : undefined;
       if (answered !== undefined) return answered;
       const instead = await options.beforeAgents?.();
       if (instead) return instead;
@@ -316,6 +323,7 @@ export function draftWorld(
           agentId: AGENT_ID,
           sessionId,
           source: "user",
+          session: info,
         });
       }
       return json({ session: info }, 201);
@@ -367,6 +375,11 @@ export function draftWorld(
       modelsKnown = true;
       for (const tell of [...modelReaders]) tell();
     },
+    giveModels: (models) => {
+      projectModels = models;
+      for (const tell of [...modelReaders]) tell();
+    },
+    modelAsks: () => modelAsks,
     creates: ofKind((r) => r.method === "POST" && r.path.endsWith(`/agents/${AGENT_ID}/sessions`)),
     tasks: ofKind((r) => r.method === "POST" && /^\/api\/sessions\/[^/]+\/tasks$/.test(r.path)),
     deletes: ofKind((r) => r.method === "DELETE" && r.path.startsWith("/api/sessions/")),
@@ -435,6 +448,10 @@ function Draft() {
   return h(DraftView, {
     projectId: currentProject.projectId,
     models,
+    onModelsNeeded: () => {
+      modelAsks += 1;
+      again();
+    },
     modelsRead: readModels && models === null ? { state, again } : undefined,
     ownsDocks: true,
   });

@@ -5595,8 +5595,12 @@ export const zh = {
       waiting: "等你确认",
       waitingCount: (count: number) => `${count} 项等你确认`,
       review: "去确认",
+      /** The machine picker under the message box: this server, and the picker's name. */
+      thisMachine: "本机",
       machine: "机器",
       machinePill: (machine: string) => `${machine}，选择机器`,
+      /** The composer's notice once the Project's new-chat defaults could not be read. */
+      defaultsNotRead: "没能读取这个 Project 的新对话默认值，暂时发不出消息",
       examplesTitle: "示例与快捷指令",
       appsSearchPlaceholder: "搜索应用…",
       appsEmptyHint: "还没有应用，先点「构建新应用」做一个",
@@ -5655,7 +5659,7 @@ export const zh = {
     defaultSessionTitle: "新对话",
     agent: "Agent",
     model: "Model",
-    workspace: "Workspace",
+    workspace: "工作区",
     approvalMode: "审批模式",
     /** The composer's permission button: one colored shield for the level, a menu of Fs / Network / More. */
     permission: {
@@ -6781,25 +6785,15 @@ export const zh = {
     answerLost: "连接中断，正在确认消息是否送达。",
     /** Toast: what that check found, when the message did not arrive. */
     notArrived: "消息没有送达，还在输入框里。",
+    /** Toasts: the page was left while a message waited, so it was not sent; where its text is. */
     notSentInNewChat: "消息没有发出，还在「新建对话」里。",
     notSentInDrafts: "消息没有发出，已存为侧栏里的草稿。",
     /** Toast: a message sent before the new conversation's Agent was known, which never came. */
     sendAgentNotReady: "还没取到这个对话的 Agent，消息还在输入框里，稍后再发送。",
     /** Toast: a message that waited for the Project's new-chat defaults, which could not be read. */
     sendDefaultsNotRead: "没能读取这个 Project 的新对话默认值，消息没有发出，还在输入框里。",
-    /** Composer's top band after Send, while the Project's new-chat defaults are still being read. */
-    newChatDefaultsWaiting: "正在读取 Project 的新对话默认值，读到后自动发送。",
-    /** The same band, while the Project's models, then the Agents, are still being read. */
-    newChatModelsWaiting: "正在读取 Project 的模型，读到后自动发送。",
-    newChatAgentWaiting: "正在读取 Agent 列表，读到后自动发送。",
-    /** Composer's top band once they could not be read; with a Retry button. */
-    newChatDefaultsFailed: "无法读取 Project 的新对话默认值，读到之前不会发送消息。",
-    /** The same two bands for the lists of Agents and models, which a first message needs as well. */
-    newChatListsFailed: "无法读取 Agent 或模型，读到之前不会发送消息。",
     /** Toast on send while an attachment is still being processed or uploaded. */
     attachmentsPending: "附件还在处理或上传，完成后再发送。",
-    /** Toast: the page was left while such a message waited, so it was not sent. */
-    notSentIsDraft: "消息没有发送，已存为草稿。",
     /** Toast on send while an attachment stopped on an error. */
     attachmentsFailed: "有附件未能上传，重试或移除后再发送。",
     /** A staged tile's state, for its hint and accessible name. */

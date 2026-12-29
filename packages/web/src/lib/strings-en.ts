@@ -5358,8 +5358,12 @@ export const en: Strings = {
       waiting: "Waiting for you",
       waitingCount: (count: number) => `${count} waiting for you`,
       review: "Review",
+      thisMachine: "This machine",
       machine: "Machine",
       machinePill: (machine: string) => `${machine}, choose machine`,
+      /** The composer's notice once the Project's new-chat defaults could not be read. */
+      defaultsNotRead:
+        "This Project's new-chat defaults couldn't be read, so messages can't be sent yet.",
       examplesTitle: "Examples and shortcuts",
       appsSearchPlaceholder: "Search apps…",
       appsEmptyHint: "No apps yet. Click Build new app to make one.",
@@ -6420,6 +6424,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     answerLost: "Connection lost. Checking whether your message arrived.",
     /** Toast: what that check found, when the message did not arrive. */
     notArrived: "Your message did not arrive. It is still in the message box.",
+    /** Toasts: the page was left while a message waited, so it was not sent; where its text is. */
     notSentInNewChat: "Your message was not sent. It is still in New chat.",
     notSentInDrafts: "Your message was not sent. It is in the drafts in the sidebar.",
     /** Toast: a message sent before the new conversation's Agent was known, which never came. */
@@ -6428,18 +6433,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Toast: a message that waited for the Project's new-chat defaults, which could not be read. */
     sendDefaultsNotRead:
       "Not sent: this Project's new-chat defaults couldn't be read. Your message is still in the box.",
-    newChatDefaultsWaiting:
-      "Reading the Project's new chat defaults. The message goes out right after.",
-    newChatModelsWaiting: "Reading the Project's models. The message goes out right after.",
-    newChatAgentWaiting: "Reading the list of Agents. The message goes out right after.",
-    newChatDefaultsFailed:
-      "The Project's new chat defaults could not be read. No message is sent until they are.",
-    newChatListsFailed:
-      "The Agents or models could not be read. No message is sent until they are.",
     /** Toast on send while an attachment is still being processed or uploaded. */
     attachmentsPending: "Attachments are still processing or uploading; send once they finish.",
-    /** Toast: the page was left while such a message waited, so it was not sent. */
-    notSentIsDraft: "Your message was not sent. It is saved as a draft.",
     /** Toast on send while an attachment stopped on an error. */
     attachmentsFailed: "Some attachments did not upload; retry or remove them before sending.",
     /** A staged tile's state, for its hint and accessible name. */
