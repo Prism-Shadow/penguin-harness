@@ -26,6 +26,7 @@ import type {
  * entries.
  */
 import { useLocation } from "react-router";
+import { SidebarOpenOnly } from "@prismshadow/penguin-kit";
 import { RailDivider } from "@prismshadow/penguin-ui";
 
 import { useCompany } from "./company-state";
@@ -33,8 +34,14 @@ import { CompanyBetaBadge } from "./company-beta";
 import { COMPANY_NAV_ICONS } from "./company-nav-icons";
 
 import { NoOrganizationsSidebar, OrgSwitcher } from "./org-switcher";
-import { ChannelRailRows, ChannelSidebar, DefaultChannelRailRow } from "./channel-sidebar";
-import { DeskRailRows, OrgSessionGroups, TempSessionRailRows } from "./org-session-groups";
+import { ChannelSidebar } from "./channel-sidebar";
+import { OrgSessionGroups } from "./org-session-groups";
+import {
+  ChannelRailRows,
+  DefaultChannelRailRow,
+  DeskRailRows,
+  TempSessionRailRows,
+} from "./older-rail";
 
 /** The organization the sidebar points at: the open one, else the one last opened (the switcher names the same). */
 function useNavOrg(): { projectId: string; orgId: string } | null {
@@ -101,7 +108,12 @@ export const companySwitcher: SidebarSection = { Full: OrgSwitcher };
 function Channels({ onNavigate }: { onNavigate?: () => void }) {
   const navOrg = useNavOrg();
   // No organization to list: the create block, not an empty channel list.
-  if (navOrg === null) return <NoOrganizationsSidebar {...(onNavigate ? { onNavigate } : {})} />;
+  if (navOrg === null)
+    return (
+      <SidebarOpenOnly>
+        <NoOrganizationsSidebar {...(onNavigate ? { onNavigate } : {})} />
+      </SidebarOpenOnly>
+    );
   return (
     <ChannelSidebar
       projectId={navOrg.projectId}

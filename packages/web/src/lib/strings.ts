@@ -8004,7 +8004,7 @@ export const zh = {
     budgetStoredAs: (amount: string): string => `存为 ${amount} / 月`,
     /** The 工位 group under the company sidebar's channel list: one row per employee. */
     sessionList: {
-      desks: (n: number): string => `工位（${n}）`,
+      desks: "工位",
       deskOf: (name: string): string => `${name} 的工位`,
       /** An empty desk: the tickets its employee has open, and those past the first few. */
       deskTickets: (name: string): string => `${name} 未完成的工单`,
@@ -8014,7 +8014,7 @@ export const zh = {
       untitledSession: "未命名会话",
       loadFailed: "员工列表加载失败",
       /** The group below the desks listing the ticket sessions opened from a ticket, each kept until removed. */
-      temporary: (n: number): string => `临时（${n}）`,
+      temporary: "临时",
       /** A Temporary entry's name on the collapsed rail, where no group header says where it belongs. */
       temporaryEntry: (title: string): string => `临时 · ${title}`,
       closeTemporary: "从「临时」中移除",

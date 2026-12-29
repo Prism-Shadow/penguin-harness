@@ -7644,7 +7644,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     budgetStoredAs: (amount: string): string => `Stored as ${amount} / month`,
     /** The 工位 group under the company sidebar's channel list: one row per employee. */
     sessionList: {
-      desks: (n: number): string => `Desks (${n})`,
+      desks: "Desks",
       deskOf: (name: string): string => `${name}'s desk`,
       deskTickets: (name: string): string => `${name}'s open tickets`,
       moreTickets: (n: number): string => `${n} more on the board`,
@@ -7652,7 +7652,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       noEmployees: "This organization has no employees yet",
       untitledSession: "Untitled session",
       loadFailed: "The employee list could not be loaded",
-      temporary: (n: number): string => `Temporary (${n})`,
+      temporary: "Temporary",
       temporaryEntry: (title: string): string => `Temporary · ${title}`,
       closeTemporary: "Remove from Temporary",
       closeAllTemporary: "Close all",
