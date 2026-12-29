@@ -1,5 +1,5 @@
 import * as React from "react"
-import { BarChart, CartesianGrid, ReferenceArea, ReferenceLine, XAxis, YAxis } from "recharts"
+import { BarChart, CartesianGrid, ReferenceArea, XAxis, YAxis } from "recharts"
 import {
   AgentAvatar,
   AnimatedNumber,
@@ -133,6 +133,16 @@ const copy = {
 const dollars = (n: number) => `$${n.toFixed(2)}`
 const config: ChartConfig = Object.fromEntries(agents.map((a) => [a.id, { label: a.name, color: a.color }]))
 
+const dateOf = (i: number, lang: Lang) => dayOf(i).toLocaleDateString(lang === "zh" ? "zh-CN" : "en", { month: "short", day: "numeric" })
+/** The top of the chart, in dollars. */
+const TOP = 15
+
+interface Day {
+  day: number
+  sum: number
+  [agent: string]: number
+}
+
 /** What the Agents cost: the chart, the filters, the limit and the table are one screen and act on each other. */
 export function UsageScreen() {
   const { lang } = usePrefs()
@@ -141,52 +151,33 @@ export function UsageScreen() {
   const [query, setQuery] = React.useState("")
   const [day, setDay] = React.useState<number | null>(null)
   const [limit, setLimit] = React.useState(8)
-  const date = (i: number) => dayOf(i).toLocaleDateString(lang === "zh" ? "zh-CN" : "en", { month: "short", day: "numeric" })
+  // The control answers first; the table and then the chart follow it, each in a step of its own.
+  const asked = React.useMemo(() => ({ who, query, day }), [who, query, day])
+  const listed = React.useDeferredValue(asked)
+  const drawn = React.useDeferredValue(listed)
 
-  const found = chats.filter((c) => (who === "all" || c.agent === who) && c.title[lang].toLowerCase().includes(query.trim().toLowerCase()))
-  const rows = found.filter((c) => day === null || c.day === day).sort((a, b) => b.day - a.day || b.cost - a.cost)
-  const daily = spent.map((_, i) => {
-    const of = found.filter((c) => c.day === i)
-    return {
-      day: i,
-      sum: of.reduce((sum, c) => sum + c.cost, 0),
-      ...Object.fromEntries(agents.map((a) => [a.id, of.filter((c) => c.agent === a.id).reduce((sum, c) => sum + c.cost, 0)])),
-    }
-  })
+  const rows = React.useMemo(
+    () => find(listed.who, listed.query, lang).filter((c) => listed.day === null || c.day === listed.day).sort((a, b) => b.day - a.day || b.cost - a.cost),
+    [listed, lang]
+  )
+  const daily = React.useMemo(() => byDay(find(drawn.who, drawn.query, lang)), [drawn.who, drawn.query, lang])
   const over = daily.filter((d) => d.sum > limit).length
-  const dayItems = [{ value: "all", label: t.days }, ...spent.map((_, i) => ({ value: String(i), label: date(i) })).reverse()]
+  const dayItems = React.useMemo(
+    () => [{ value: "all", label: t.days }, ...spent.map((_, i) => ({ value: String(i), label: dateOf(i, lang) })).reverse()],
+    [t, lang]
+  )
+  const pickDay = React.useCallback((i: number) => setDay((was) => (was === i ? null : i)), [])
 
   return (
     <div className="grid gap-x-10 gap-y-8 @3xl/page:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
       <div className="flex min-w-0 flex-col gap-6">
-        <div className="flex flex-wrap items-center gap-2">
-          <Segmented value={who} onValueChange={(v) => setWho(v as typeof who)} aria-label={t.who}>
-            <SegmentedItem value="all">{t.everyone}</SegmentedItem>
-            {agents.map((a) => (
-              <SegmentedItem key={a.id} value={a.id}>
-                {a.name}
-              </SegmentedItem>
-            ))}
-          </Segmented>
-          <Select items={dayItems} value={day === null ? "all" : String(day)} onValueChange={(v) => setDay(v === "all" || v === null ? null : Number(v))}>
-            <SelectTrigger aria-label={t.day}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {dayItems.map((d) => (
-                <SelectItem key={d.value} value={d.value}>
-                  {d.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        <Filters who={who} setWho={setWho} day={day} setDay={setDay} dayItems={dayItems} t={t} />
         <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
           <div>
             <p className="text-5xl leading-none tabular-nums">
-              <AnimatedNumber value={rows.reduce((sum, c) => sum + c.cost, 0)} formatter={dollars} />
+              <Sum value={rows.reduce((sum, c) => sum + c.cost, 0)} />
             </p>
-            <p className="mt-2 text-sm text-muted-foreground">{day === null ? t.total : t.onDay(date(day))}</p>
+            <p className="mt-2 text-sm text-muted-foreground">{day === null ? t.total : t.onDay(dateOf(day, lang))}</p>
           </div>
           <div className="flex w-56 flex-col gap-2.5">
             <p className="flex justify-between gap-3 text-sm">
@@ -199,68 +190,167 @@ export function UsageScreen() {
           </div>
         </div>
         <div className="flex flex-col gap-3">
-          <ChartContainer config={config} aria-label={t.chart} className="aspect-auto h-64 w-full">
-            <BarChart
-              accessibilityLayer
-              data={daily}
-              margin={{ left: 0, right: 0, top: 8 }}
-              onClick={({ activeTooltipIndex }) => {
-                const i = Number(activeTooltipIndex)
-                if (activeTooltipIndex != null) setDay((was) => (was === i ? null : i))
-              }}
-              className="cursor-pointer"
-            >
-              <CartesianGrid vertical={false} />
-              <XAxis dataKey="day" tickFormatter={date} tickLine={false} axisLine={false} minTickGap={20} />
-              <YAxis tickFormatter={(n) => `$${n}`} tickLine={false} axisLine={false} width={36} domain={[0, 15]} ticks={[0, 5, 10, 15]} />
-              {day === null ? null : <ReferenceArea x1={day} x2={day} fill="var(--foreground)" fillOpacity={0.08} radius={8} zIndex={-1} />}
-              {agents.map((a, i) => (
-                <ChartBar key={a.id} dataKey={a.id} stackId="day" fill={a.color} maxBarSize={36} radius={i === agents.length - 1 ? [4, 4, 0, 0] : 0} />
-              ))}
-              <ReferenceLine y={limit} stroke="var(--foreground)" strokeDasharray="4 4" />
-            </BarChart>
-          </ChartContainer>
-          <ChartKey items={agents.map((a) => ({ key: a.id, label: a.name, color: a.color }))} />
+          <div className="relative h-64">
+            <Bars daily={daily} day={drawn.day} onDay={pickDay} />
+            {/* Over the chart's own field (inside its axes), as high as it: a step of the slider moves one layer. */}
+            <div aria-hidden className="pointer-events-none absolute start-9 end-0 top-2 bottom-7.5">
+              <div
+                className="h-full border-t border-dashed border-foreground transition-[translate] duration-(--duration-spring-spatial-fast) ease-(--ease-spring-spatial-fast) motion-reduce:transition-none"
+                style={{ translate: `0 ${(1 - limit / TOP) * 100}%` }}
+              />
+            </div>
+          </div>
+          <ChartKey items={agentKeys} />
         </div>
       </div>
       <div className="flex h-[27rem] min-w-0 flex-col gap-3 @3xl/page:h-auto">
         <SearchInput aria-label={t.search} placeholder={t.search} value={query} onValueChange={setQuery} />
         <div className="relative min-h-0 flex-1">
           <div className="absolute inset-0 overflow-y-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t.chat}</TableHead>
-                  <TableHead className="w-20">{t.day}</TableHead>
-                  <TableHead className="w-16 text-end">{t.cost}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody swapKey={`${who} ${day} ${query}`}>
-                {rows.map((c) => (
-                  <TableRow key={c.key}>
-                    <TableCell className="max-w-0">
-                      <span className="flex items-center gap-2.5">
-                        <AgentAvatar id={c.agent} size="xs" />
-                        <span className="truncate">{c.title[lang]}</span>
-                      </span>
-                    </TableCell>
-                    <TableCell className="text-muted-foreground">{date(c.day)}</TableCell>
-                    <TableCell className="text-end tabular-nums">{dollars(c.cost)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-            {rows.length === 0 ? (
-              <Empty>
-                <EmptyHeader>
-                  <EmptyTitle>{t.none}</EmptyTitle>
-                  <EmptyDescription>{t.noneHint}</EmptyDescription>
-                </EmptyHeader>
-              </Empty>
-            ) : null}
+            <Chats rows={rows} swapKey={`${listed.who} ${listed.day} ${listed.query}`} />
           </div>
         </div>
       </div>
     </div>
   )
 }
+
+const find = (who: "all" | AgentId, query: string, lang: Lang) =>
+  chats.filter((c) => (who === "all" || c.agent === who) && c.title[lang].toLowerCase().includes(query.trim().toLowerCase()))
+
+const byDay = (found: Chat[]) =>
+  spent.map((_, i): Day => {
+    const of = found.filter((c) => c.day === i)
+    return {
+      day: i,
+      sum: of.reduce((sum, c) => sum + c.cost, 0),
+      ...Object.fromEntries(agents.map((a) => [a.id, of.filter((c) => c.agent === a.id).reduce((sum, c) => sum + c.cost, 0)])),
+    }
+  })
+
+const agentKeys = agents.map((a) => ({ key: a.id, label: a.name, color: a.color }))
+
+const Sum = React.memo(function Sum({ value }: { value: number }) {
+  return <AnimatedNumber value={value} formatter={dollars} />
+})
+
+const Filters = React.memo(function Filters({
+  who,
+  setWho,
+  day,
+  setDay,
+  dayItems,
+  t,
+}: {
+  who: "all" | AgentId
+  setWho: (who: "all" | AgentId) => void
+  day: number | null
+  setDay: (day: number | null) => void
+  dayItems: { value: string; label: string }[]
+  t: (typeof copy)[Lang]
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Segmented value={who} onValueChange={(v) => setWho(v as typeof who)} aria-label={t.who}>
+        <SegmentedItem value="all">{t.everyone}</SegmentedItem>
+        {agents.map((a) => (
+          <SegmentedItem key={a.id} value={a.id}>
+            {a.name}
+          </SegmentedItem>
+        ))}
+      </Segmented>
+      <Select items={dayItems} value={day === null ? "all" : String(day)} onValueChange={(v) => setDay(v === "all" || v === null ? null : Number(v))}>
+        <SelectTrigger aria-label={t.day}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {dayItems.map((d) => (
+            <SelectItem key={d.value} value={d.value}>
+              {d.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  )
+})
+
+const Bars = React.memo(function Bars({ daily, day, onDay }: { daily: Day[]; day: number | null; onDay: (day: number) => void }) {
+  const { lang } = usePrefs()
+  return (
+    <ChartContainer config={config} aria-label={copy[lang].chart} className="aspect-auto size-full">
+      <BarChart
+        accessibilityLayer
+        data={daily}
+        margin={{ left: 0, right: 0, top: 8 }}
+        onClick={({ activeTooltipIndex }) => {
+          if (activeTooltipIndex != null) onDay(Number(activeTooltipIndex))
+        }}
+        className="cursor-pointer"
+      >
+        <CartesianGrid vertical={false} />
+        <XAxis dataKey="day" tickFormatter={(i) => dateOf(i, lang)} tickLine={false} axisLine={false} minTickGap={20} />
+        {/* The scale stands whatever is found, also when nothing is. */}
+        <YAxis tickFormatter={(n) => `$${n}`} tickLine={false} axisLine={false} width={36} domain={[0, TOP]} ticks={[0, 5, 10, TOP]} allowDataOverflow />
+        {day === null ? null : <ReferenceArea x1={day} x2={day} fill="var(--foreground)" fillOpacity={0.08} radius={8} zIndex={-1} />}
+        {agents.map((a, i) => (
+          <ChartBar key={a.id} dataKey={a.id} stackId="day" fill={a.color} maxBarSize={36} radius={i === agents.length - 1 ? [4, 4, 0, 0] : 0} />
+        ))}
+      </BarChart>
+    </ChartContainer>
+  )
+})
+
+/** A long list comes in slices, a frame each: the first fills the box, the rest is below its edge. */
+function useSlices(total: number, of: string) {
+  const [shown, setShown] = React.useState({ of, n: SLICE })
+  if (shown.of !== of) setShown({ of, n: SLICE })
+  React.useEffect(() => {
+    if (shown.n >= total) return
+    const frame = requestAnimationFrame(() => setShown((was) => ({ ...was, n: was.n + SLICE })))
+    return () => cancelAnimationFrame(frame)
+  }, [shown, total])
+  return shown.n
+}
+const SLICE = 9
+
+const Chats = React.memo(function Chats({ rows, swapKey }: { rows: Chat[]; swapKey: string }) {
+  const shown = useSlices(rows.length, swapKey)
+  const { lang } = usePrefs()
+  const t = copy[lang]
+  return (
+    <>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{t.chat}</TableHead>
+            <TableHead className="w-20">{t.day}</TableHead>
+            <TableHead className="w-16 text-end">{t.cost}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody swapKey={swapKey}>
+          {rows.slice(0, shown).map((c) => (
+            <TableRow key={c.key}>
+              <TableCell className="whitespace-normal">
+                <span className="flex items-center gap-2.5">
+                  <AgentAvatar id={c.agent} size="xs" />
+                  <span className="min-w-0 wrap-break-word">{c.title[lang]}</span>
+                </span>
+              </TableCell>
+              <TableCell className="text-muted-foreground">{dateOf(c.day, lang)}</TableCell>
+              <TableCell className="text-end tabular-nums">{dollars(c.cost)}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      {rows.length === 0 ? (
+        <Empty>
+          <EmptyHeader>
+            <EmptyTitle>{t.none}</EmptyTitle>
+            <EmptyDescription>{t.noneHint}</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      ) : null}
+    </>
+  )
+})
