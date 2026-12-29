@@ -6,8 +6,13 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { ServerSettingsUpdateRequest } from "@prismshadow/penguin-server/api";
 import { Alert, AlertDescription } from "@prismshadow/penguin-kit";
-import { S, adminGetSettings, adminPutSettings } from "@prismshadow/penguin-web/internal";
-import { failureNode, toastApiError } from "@prismshadow/penguin-web/internal";
+import {
+  S,
+  adminGetSettings,
+  adminPutSettings,
+  failureNode,
+  toastApiError,
+} from "@prismshadow/penguin-web/internal";
 import { ConfirmDialog, SettingsCard, SettingsSwitchRow, type RowIcon } from "./settings-kit";
 
 export function ServerSwitchCard({
