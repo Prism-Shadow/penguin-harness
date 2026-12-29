@@ -56,6 +56,7 @@ import { useSessionPanelOpener } from "./session-panel-opener";
 import { S, toneInk } from "@prismshadow/penguin-web/internal";
 
 import { useSessionShortcuts } from "./session-shortcuts";
+import { drawnAt } from "./panel-meta";
 import { useDockPanels } from "./panel-registry";
 import { dockVersion, isDockVisible, isNarrow, subscribeDock } from "./dock-state";
 import {
@@ -445,11 +446,9 @@ function FloatingLauncher({
     key: entry.key,
     label: entry.label,
     glyphAt: (size) => (
-      <GlyphIcon
-        d={entry.glyph}
-        size={size}
-        className={entry.key === "hide" ? toneInk.muted : undefined}
-      />
+      <span className={entry.key === "hide" ? toneInk.muted : undefined}>
+        {drawnAt(entry.icon, size)}
+      </span>
     ),
     badge: entry.key === "agents" && agentsPending,
     testId: entry.key === "hide" ? "dock-launcher-hide" : `dock-launcher-open-${entry.key}`,

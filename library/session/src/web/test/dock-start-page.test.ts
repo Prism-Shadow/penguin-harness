@@ -13,6 +13,7 @@
  *   like every other tile: only the App Center draws an app on its tile.
  */
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { SquareIcon, SquareTerminalIcon } from "lucide-react";
 import { createElement as h, useSyncExternalStore } from "react";
 import { click, mount, run, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
 
@@ -53,7 +54,7 @@ beforeEach(() => {
       registerDockPanel({
         id,
         label: () => `Panel ${id}`,
-        glyph: "M4 4h16v16H4z",
+        icon: SquareIcon,
         order,
         Body: () => h("p", null, id),
       }),
@@ -108,7 +109,7 @@ it("a Session tool's tile draws its \"+\" row's glyph bare, with no app tile beh
     registerDockPanel({
       id: "terminal",
       label: () => "Terminal",
-      glyph: "M5 7l5 5-5 5M12 17h7",
+      icon: SquareTerminalIcon,
       order: 0,
       Body: () => h("p", null, "terminal"),
     }),

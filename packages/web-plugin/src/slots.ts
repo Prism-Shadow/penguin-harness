@@ -34,7 +34,7 @@ export interface DockPanelData {
   /** The panel's name on its tab and in the docks' menus, in English and in Chinese. */
   title: string;
   titleZh: string;
-  /** Its mark: a key of the UI package's icon registry (`ICONS`). */
+  /** Its icon, by name (`packages/web/src/lib/named-icons.ts`). */
   icon: string;
   /** Its place in the docks' menus, ascending. */
   order: number;
@@ -66,8 +66,8 @@ export interface DockPanelDefinition {
   id: string;
   /** Its name, read at call time (the language on screen). */
   label: () => string;
-  /** Its glyph's path (an `ICONS` value). */
-  glyph: string;
+  /** Its mark: an icon component sized by the slot it sits in. */
+  icon: ComponentType<{ className?: string }>;
   order: number;
   /** @deprecated As `DockPanelData.lead`: read by nothing. */
   lead?: boolean;

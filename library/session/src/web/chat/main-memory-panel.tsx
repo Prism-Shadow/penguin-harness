@@ -1,5 +1,5 @@
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@prismshadow/penguin-kit";
-import { ICONS } from "@prismshadow/penguin-ui";
+import { BrainIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
 
 import { panelLabel, type DockPanelBodyProps, type PanelId } from "../dock/index";
@@ -45,7 +45,7 @@ function MemoryPanelBody({ active }: DockPanelBodyProps) {
 export const mainPanelDefinition = {
   id: "memory",
   label: () => S.chat.memoryViewTitle,
-  glyph: ICONS.brain,
+  icon: BrainIcon,
   order: 30,
   Body: MemoryPanelBody,
 };

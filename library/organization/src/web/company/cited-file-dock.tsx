@@ -8,7 +8,7 @@
  */
 import { useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@prismshadow/penguin-kit";
-import { ICONS } from "@prismshadow/penguin-ui";
+import { FileTextIcon } from "lucide-react";
 import { S, useChatSession, type DockPanelDefinition } from "@prismshadow/penguin-web/internal";
 import { openPanel } from "@prismshadow/penguin-library-session/web";
 import { CitedFilePreview, type CitedFile } from "./cited-file-preview";
@@ -84,7 +84,7 @@ function CitedFilePanelBody() {
 export const citedFilePanelDefinition: DockPanelDefinition = {
   id: CITED_FILE_PANEL,
   label: () => S.company.citedFile.panel,
-  glyph: ICONS.file,
+  icon: FileTextIcon,
   order: 25,
   offered: () => shown !== null,
   subscribeOffered: subscribe,

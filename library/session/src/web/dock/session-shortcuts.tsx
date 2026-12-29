@@ -1,5 +1,6 @@
-import { useContext, useSyncExternalStore } from "react";
-import { ICONS, toastInfo } from "@prismshadow/penguin-ui";
+import { useContext, useSyncExternalStore, type ComponentType } from "react";
+import { EyeIcon, EyeOffIcon, LayoutGridIcon } from "lucide-react";
+import { toastInfo } from "@prismshadow/penguin-ui";
 import {
   ChatSessionContext,
   PageIdentity,
@@ -27,7 +28,8 @@ export interface SessionShortcut {
   key: string;
   label: string;
   name: string;
-  glyph: string;
+  /** Its line icon, sized by the place that draws it. */
+  icon: ComponentType<{ className?: string }>;
   shortcut?: CommandId;
   choose: () => void;
 }
@@ -53,7 +55,7 @@ export function useSessionShortcuts(
     key: panel.id,
     label: panel.label(),
     name: panel.label(),
-    glyph: panel.glyph,
+    icon: panel.icon,
     ...(panel.shortcut !== undefined ? { shortcut: panel.shortcut } : {}),
     choose: () => openPanel(panel.id, position, panel.defaultPosition),
   }));
@@ -69,7 +71,7 @@ export function useSessionShortcuts(
       key: "app-center",
       label: S.dock.openAppCenter,
       name: S.appCenter.title,
-      glyph: ICONS.tiles,
+      icon: LayoutGridIcon,
       choose: () =>
         workspace.openAppCenterBesideSession(
           selected.sessionId,
@@ -87,7 +89,7 @@ export function useSessionShortcuts(
     key: "hide",
     label: hidden ? S.dock.launcherShow : S.dock.launcherHide,
     name: hidden ? S.dock.launcherShow : S.dock.launcherHide,
-    glyph: hidden ? ICONS.eye : ICONS.eyeOff,
+    icon: hidden ? EyeIcon : EyeOffIcon,
     choose: () => {
       writeLauncherHidden(!hidden);
       if (!hidden) toastInfo(S.dock.launcherHiddenToast);

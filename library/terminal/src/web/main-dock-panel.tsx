@@ -3,7 +3,7 @@ import {
   subscribeTerminalPanelOffered,
   terminalPanelOffered,
 } from "@prismshadow/penguin-library-session/web";
-import { ICONS } from "@prismshadow/penguin-ui";
+import { SquareTerminalIcon } from "lucide-react";
 
 import { terminalApiSupported, watchTerminals } from "./terminal-list";
 import { TerminalPanelBox } from "./terminal-kit-box";
@@ -19,7 +19,7 @@ import { TerminalPanelBox } from "./terminal-kit-box";
 export const mainPanelDefinition = {
   id: "terminal",
   label: () => S.terminal.shellEntry,
-  glyph: ICONS.terminalWindow,
+  icon: SquareTerminalIcon,
   order: 15,
   defaultPosition: "bottom",
   shortcut: "terminal.toggle",

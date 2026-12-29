@@ -3,7 +3,7 @@ import { PageIdentity, S, useChatSession } from "@prismshadow/penguin-web/intern
 import { panelLabel } from "@prismshadow/penguin-library-session/web";
 import type { DockPanelBodyProps, PanelId } from "@prismshadow/penguin-library-session/web";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@prismshadow/penguin-kit";
-import { ICONS } from "@prismshadow/penguin-ui";
+import { FolderIcon } from "lucide-react";
 
 import { WorkspaceBrowser } from "./index";
 /** A panel with nothing to show yet: its name, and what would bring it something. */
@@ -77,7 +77,7 @@ function WorkspacePanelBody({ active, scope }: DockPanelBodyProps) {
 export const mainPanelDefinition = {
   id: "workspace",
   label: () => S.chat.workspacePanel,
-  glyph: ICONS.folder,
+  icon: FolderIcon,
   order: 20,
   Body: WorkspacePanelBody,
 };

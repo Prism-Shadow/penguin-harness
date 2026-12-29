@@ -58,7 +58,6 @@ import {
   GlyphIcon,
   ICONS,
   ICON_SIZE,
-  LaunchGlyph,
   Menu,
   MenuItem,
   ResizeHandle,
@@ -99,8 +98,14 @@ import {
   type PanelBodyProps,
 } from "./dock-panel-bodies";
 import type { ComponentProps } from "react";
-import { panelGlyph, panelLabel } from "./panel-meta";
-import { dockPanelDefinition, useDockPanels, type PanelId } from "./panel-registry";
+import { drawnAt } from "./panel-meta";
+import {
+  dockPanelDefinition,
+  panelIcon,
+  panelLabel,
+  useDockPanels,
+  type PanelId,
+} from "./panel-registry";
 import { bottomDockHeight, bottomDockMaxHeight } from "./bottom-dock-size";
 import { composerHeight, useComposerHeight } from "./composer-height";
 
@@ -484,7 +489,7 @@ export function DockPanel({
           key: definition.id,
           label: definition.label(),
           name: definition.label(),
-          glyph: definition.glyph,
+          icon: definition.icon,
           ...(definition.shortcut !== undefined ? { shortcut: definition.shortcut } : {}),
           choose: () => openNativePanel(definition.id, position, definition.defaultPosition),
         }));
@@ -511,7 +516,7 @@ export function DockPanel({
           <MenuItem
             key={entry.key}
             data-testid={`dock-add-${entry.key}`}
-            glyph={<GlyphIcon d={entry.glyph} size={ICON_SIZE.inlineGlyph} />}
+            glyph={drawnAt(entry.icon, ICON_SIZE.inlineGlyph)}
             label={entry.label}
             onSelect={() => {
               setAddOpen(false);
@@ -587,7 +592,7 @@ export function DockPanel({
     return {
       key: tabKey(tab),
       label: page?.title ?? panelLabel(tab.panel),
-      glyph: panelGlyph(panel, ICON_SIZE.inlineGlyph),
+      glyph: drawnAt(panelIcon(panel), ICON_SIZE.inlineGlyph),
       badge: panelBadges?.[tab.panel] === true,
       closeLabel: S.dock.closeTab,
       ...(appKey !== null &&
@@ -614,7 +619,14 @@ export function DockPanel({
   const startChoices: DockPickerChoice[] = actions.map((action) => ({
     key: action.key,
     name: action.name,
-    icon: (size) => <LaunchGlyph d={action.glyph} size={size} />,
+    icon: (size) => (
+      <span
+        className="grid shrink-0 place-items-center text-fg"
+        style={{ width: size, height: size }}
+      >
+        {drawnAt(action.icon, size / 2)}
+      </span>
+    ),
     ...(action.shortcut !== undefined ? { hint: shortcutTitle(action.name, action.shortcut) } : {}),
     onLaunch: action.choose,
   }));

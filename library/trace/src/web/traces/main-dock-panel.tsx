@@ -1,5 +1,6 @@
+import { EyeIcon } from "lucide-react";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@prismshadow/penguin-kit";
-import { NAV_ICONS, S, useChatSession } from "@prismshadow/penguin-web/internal";
+import { S, useChatSession } from "@prismshadow/penguin-web/internal";
 import { panelLabel, DockPanelBodyProps, PanelId } from "@prismshadow/penguin-web/internal-hub";
 import { TracePanel } from "./trace-panel";
 function draftPlaceholder(id: PanelId) {
@@ -32,7 +33,7 @@ function TracePanelBody({ active }: DockPanelBodyProps) {
 export const mainPanelDefinition = {
   id: "trace",
   label: () => S.nav.traces,
-  glyph: NAV_ICONS.traces,
+  icon: EyeIcon,
   order: 40,
   Body: TracePanelBody,
 };

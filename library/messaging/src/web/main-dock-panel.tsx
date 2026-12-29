@@ -1,5 +1,5 @@
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@prismshadow/penguin-kit";
-import { ICONS } from "@prismshadow/penguin-ui";
+import { SendIcon } from "lucide-react";
 import { S, useChatSession } from "@prismshadow/penguin-web/internal";
 import { panelLabel } from "@prismshadow/penguin-web/internal-hub";
 import type { DockPanelBodyProps, PanelId } from "@prismshadow/penguin-web/internal-hub";
@@ -30,7 +30,7 @@ function MessagingPanelBody({ active }: DockPanelBodyProps) {
 export const mainPanelDefinition = {
   id: "messaging",
   label: () => S.messaging.panelTitle,
-  glyph: ICONS.paperPlane,
+  icon: SendIcon,
   order: 50,
   Body: MessagingPanelBody,
 };

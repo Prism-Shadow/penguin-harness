@@ -21,6 +21,7 @@ import { createElement as h, useEffect, useSyncExternalStore } from "react";
 import { MemoryRouter } from "react-router";
 import { toastStore } from "@prismshadow/penguin-ui";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { SquareIcon } from "lucide-react";
 import type { MachineInfo, MachinesResponse } from "@prismshadow/penguin-library-machine/contract";
 import type { HistoryStreamHandlers, HistoryStreamQuery } from "@prismshadow/penguin-web/internal";
 import {
@@ -186,7 +187,7 @@ beforeEach(() => {
     registerDockPanel({
       id: "test-files",
       label: () => "Files",
-      glyph: "M4 4h16v16H4z",
+      icon: SquareIcon,
       order: 1,
       Body: FilesBody,
     }),
