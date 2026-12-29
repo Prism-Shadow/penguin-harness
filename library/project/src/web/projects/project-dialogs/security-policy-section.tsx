@@ -14,7 +14,7 @@ import {
   Segmented,
   SegmentedItem,
   Spinner,
-  useFieldReturnFocus,
+  confirmDiscard,
   toast,
   useFormDraft,
   useSaving,
@@ -44,16 +44,21 @@ function refusedPattern(
   return { index, reason: err.details?.reason ?? "" };
 }
 
-/** An empty description is none, and a rule without an action refuses. */
-function sameRule(a: CommandPolicyRuleDto, b: CommandPolicyRuleDto): boolean {
+/**
+ * The same rule, switched on or off: an empty description is none, and a rule without an action
+ * refuses.
+ */
+function sameText(a: CommandPolicyRuleDto, b: CommandPolicyRuleDto): boolean {
   return (
     a.name === b.name &&
     a.pattern === b.pattern &&
     (a.description ?? "") === (b.description ?? "") &&
-    a.enabled === b.enabled &&
     (a.action ?? "deny") === (b.action ?? "deny")
   );
 }
+
+const sameRule = (a: CommandPolicyRuleDto, b: CommandPolicyRuleDto): boolean =>
+  sameText(a, b) && a.enabled === b.enabled;
 
 function RuleEditor({
   initial,
@@ -91,7 +96,10 @@ function RuleEditor({
   /** Checked on Apply, and from then on as the fields change. */
   const [submitted, setSubmitted] = useState(false);
   const ids = useId();
-  useFieldReturnFocus();
+  /** Escape leaves the rule alone, not the dialog, and asks first when something was typed. */
+  const leave = async () => {
+    if (!form.dirty || (await confirmDiscard())) onCancel();
+  };
   const nameError =
     submitted && name.trim() === "" ? S.project.commandPolicyRuleNameRequired : undefined;
   const patternError =
@@ -126,6 +134,7 @@ function RuleEditor({
 
   return (
     <FieldGroup className="gap-4 p-4">
+      <EscapeStep onEscape={() => void leave()} />
       <div className="flex flex-col gap-4 sm:flex-row">
         <Field className="sm:w-44" data-invalid={nameError !== undefined || undefined}>
           <FieldLabel htmlFor={`${ids}-name`}>{S.project.commandPolicyRuleName}</FieldLabel>
@@ -133,13 +142,14 @@ function RuleEditor({
             id={`${ids}-name`}
             required
             aria-invalid={nameError !== undefined || undefined}
+            aria-describedby={nameError !== undefined ? `${ids}-name-error` : undefined}
             value={name}
             maxLength={64}
             // Opened by a press on Add or Edit; the focus also scrolls the form into a low window.
             autoFocus
             onChange={(e) => form.patch({ name: e.target.value })}
           />
-          {nameError !== undefined && <FieldError>{nameError}</FieldError>}
+          <FieldError id={`${ids}-name-error`}>{nameError}</FieldError>
         </Field>
         <Field className="min-w-0 flex-1" data-invalid={patternError !== undefined || undefined}>
           <FieldLabel htmlFor={`${ids}-pattern`}>{S.project.commandPolicyRulePattern}</FieldLabel>
@@ -150,6 +160,7 @@ function RuleEditor({
             value={pattern}
             maxLength={512}
             aria-invalid={patternError !== undefined || undefined}
+            aria-describedby={patternError !== undefined ? `${ids}-pattern-error` : undefined}
             onChange={(e) => {
               form.patch({ pattern: e.target.value });
               if (err) setErr(undefined);
@@ -158,7 +169,7 @@ function RuleEditor({
               if (e.key === "Enter") apply();
             }}
           />
-          {patternError !== undefined && <FieldError>{patternError}</FieldError>}
+          <FieldError id={`${ids}-pattern-error`}>{patternError}</FieldError>
         </Field>
       </div>
       <Field>
@@ -235,7 +246,12 @@ export function SecurityPolicySection({
   /** The master switch: written alone, with the stored rules, and adopted as the new stored policy. */
   const policySwitch = useInstantSetting(saved?.enabled ?? false, async (next) => {
     if (saved === null) return;
-    setSaved(await api.putCommandPolicy(projectId, { enabled: next, rules: saved.rules }));
+    try {
+      setSaved(await api.putCommandPolicy(projectId, { enabled: next, rules: saved.rules }));
+      setRejected(null);
+    } catch (e) {
+      if (!markRefused(e, saved.rules)) throw e;
+    }
   });
   const enabled = policySwitch.value;
   /** A rule's switch is being written; the next press waits for it. */
@@ -244,7 +260,7 @@ export function SecurityPolicySection({
   const [editing, setEditing] = useState<number | "new" | null>(null);
   /** "Restore defaults" awaiting confirmation: it replaces every rule in the list. */
   const [confirmRestore, setConfirmRestore] = useState(false);
-  /** The rule the last Save was refused over, marked on its row until that row changes. */
+  /** The rule the last write was refused over, marked on its row until that row changes. */
   const [rejected, setRejected] = useState<RejectedRule | null>(null);
   const rejectedAt = rejected === null ? -1 : rules.indexOf(rejected.rule);
   useEffect(() => {
@@ -252,7 +268,7 @@ export function SecurityPolicySection({
     document
       .querySelector(`[data-settings-anchor="${ruleAnchor(rejectedAt)}"]`)
       ?.scrollIntoView({ block: "nearest" });
-  }, [rejectedAt]);
+  }, [rejected, rejectedAt]);
 
   const restoreDefaults = () => {
     if (saved === null) return;
@@ -267,7 +283,8 @@ export function SecurityPolicySection({
 
   /** What the file states and nobody can read; saving writes the policy shown here in its place. */
   const unread = saved?.unread;
-  const savable = form.dirty || unread !== undefined;
+  const unknownKeys = saved?.unknownKeys;
+  const savable = form.dirty || unread !== undefined || unknownKeys !== undefined;
   /** What was not understood in the Project's file, a line each. */
   const notes: string[] = [];
   if (unread?.enabled !== undefined)
@@ -276,21 +293,19 @@ export function SecurityPolicySection({
   if (unread?.noPattern !== undefined) {
     notes.push(S.project.commandPolicyRulesNoPattern(unread.noPattern));
   }
-  if (saved?.unknownKeys !== undefined) notes.push(S.project.configUnknownKeys(saved.unknownKeys));
+  if (unknownKeys !== undefined) notes.push(S.project.configUnknownKeys(unknownKeys));
 
   /**
-   * What a refused write says. A pattern the server cannot compile may sit out of sight: its row is
-   * marked and scrolled to, so the toast's rule name has somewhere to point.
+   * One rule whose pattern the server can't compile refuses every write, whichever switch was
+   * pressed: that rule's row says why, and is scrolled to. False when no row can say it, for a
+   * toast to do so.
    */
-  const refuse = (e: unknown, sent: CommandPolicyRuleDto[], shown: CommandPolicyRuleDto[]) => {
+  const markRefused = (e: unknown, sent: CommandPolicyRuleDto[]): boolean => {
     const refused = refusedPattern(e, sent);
-    const row = refused === null ? undefined : shown.find((r) => sameRule(r, sent[refused.index]!));
-    if (refused === null || row === undefined) {
-      toastApiError(e);
-      return;
-    }
+    const row = refused === null ? undefined : rules.find((r) => sameText(r, sent[refused.index]!));
+    if (refused === null || row === undefined) return false;
     setRejected({ rule: row, reason: refused.reason });
-    toast.error(S.project.commandPolicyPatternRejected(row.name, refused.reason));
+    return true;
   };
 
   /**
@@ -314,7 +329,7 @@ export function SecurityPolicySection({
     } catch (e) {
       setSaved(saved);
       setRules((list) => list.map((x) => (x === flipped ? rule : x)));
-      refuse(e, sent, rules);
+      if (!markRefused(e, sent)) toastApiError(e);
     } finally {
       setToggling(false);
     }
@@ -330,7 +345,7 @@ export function SecurityPolicySection({
       setRejected(null);
       toast.success(S.common.saved);
     } catch (e) {
-      refuse(e, rules, rules);
+      if (!markRefused(e, rules)) toastApiError(e);
     } finally {
       setBusy(false);
     }
@@ -384,77 +399,72 @@ export function SecurityPolicySection({
             disabled={!isOwner || busy || toggling || policySwitch.busy}
           />
         </SettingsCard>
-        {/* Off, the rules hold nothing back, so there is nothing to show: except a list with
-            unsaved edits, which stays until it is saved or put back. */}
-        {(enabled || form.dirty || editing !== null) && (
-          <>
-            {editing !== null && <EscapeStep onEscape={() => setEditing(null)} />}
-            {/* A new rule goes to the head of the list; the order decides nothing. */}
-            {editing === "new" && (
-              <SettingsCard title={S.project.commandPolicyAddRule}>
-                <RuleEditor
-                  initial={null}
-                  onApply={(nr) => {
-                    setRules([nr, ...rules]);
-                    setEditing(null);
-                  }}
-                  onCancel={() => setEditing(null)}
-                />
-              </SettingsCard>
-            )}
-            {rules.length === 0 && editing !== "new" ? (
-              <Empty>
-                <EmptyHeader>
-                  <EmptyDescription>{S.project.commandPolicyEmpty}</EmptyDescription>
-                </EmptyHeader>
-              </Empty>
-            ) : (
-              <RuleCards
-                rules={rules}
-                factory={saved.defaultRules}
-                isOwner={isOwner}
-                locked={busy || toggling || policySwitch.busy}
-                editing={editing}
-                rejected={rejected}
-                editor={(i) => (
-                  <RuleEditor
-                    initial={rules[i]!}
-                    onApply={(nr) => {
-                      setRules(rules.map((x, j) => (j === i ? nr : x)));
-                      setEditing(null);
-                    }}
-                    onCancel={() => setEditing(null)}
-                    onDelete={() => {
-                      setRules(rules.filter((_, j) => j !== i));
-                      setEditing(null);
-                    }}
-                  />
-                )}
-                onToggle={(i, v) => void toggleRule(i, v)}
-                onEdit={setEditing}
+        {/* Off, the rules hold nothing back: they are dimmed, and can be read. */}
+        {/* A new rule goes to the head of the list; the order decides nothing. */}
+        {editing === "new" && (
+          <SettingsCard title={S.project.commandPolicyAddRule}>
+            <RuleEditor
+              initial={null}
+              onApply={(nr) => {
+                setRules([nr, ...rules]);
+                setEditing(null);
+              }}
+              onCancel={() => setEditing(null)}
+            />
+          </SettingsCard>
+        )}
+        {rules.length === 0 && editing !== "new" ? (
+          <Empty>
+            <EmptyHeader>
+              <EmptyDescription>{S.project.commandPolicyEmpty}</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        ) : (
+          <RuleCards
+            rules={rules}
+            factory={saved.defaultRules}
+            isOwner={isOwner}
+            off={!enabled}
+            locked={busy || toggling || policySwitch.busy}
+            editing={editing}
+            rejected={rejected}
+            editor={(i) => (
+              <RuleEditor
+                initial={rules[i]!}
+                onApply={(nr) => {
+                  setRules(rules.map((x, j) => (j === i ? nr : x)));
+                  setEditing(null);
+                }}
+                onCancel={() => setEditing(null)}
+                onDelete={() => {
+                  setRules(rules.filter((_, j) => j !== i));
+                  setEditing(null);
+                }}
               />
             )}
-            {isOwner && (
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={busy || editing !== null}
-                  onClick={() => setEditing("new")}
-                >
-                  {S.project.commandPolicyAddRule}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={busy || editing !== null || atDefaults}
-                  onClick={() => setConfirmRestore(true)}
-                >
-                  {S.project.commandPolicyRestore}
-                </Button>
-              </div>
-            )}
-          </>
+            onToggle={(i, v) => void toggleRule(i, v)}
+            onEdit={setEditing}
+          />
+        )}
+        {isOwner && (
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy || !enabled || editing !== null}
+              onClick={() => setEditing("new")}
+            >
+              {S.project.commandPolicyAddRule}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={busy || !enabled || editing !== null || atDefaults}
+              onClick={() => setConfirmRestore(true)}
+            >
+              {S.project.commandPolicyRestore}
+            </Button>
+          </div>
         )}
       </div>
       <ConfirmDialog

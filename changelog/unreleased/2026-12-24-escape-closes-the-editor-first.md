@@ -6,7 +6,7 @@
 
 [中文版](2026-12-24-escape-closes-the-editor-first.zh.md)
 
-Pressing Escape while you edited a command rule closed the whole Project settings window. Now it closes that rule and leaves it as it was. The next Escape closes the window.
+Pressing Escape while you edited a command rule closed the whole Project settings window. Now it closes that rule only, and asks first if you changed something in it. The next Escape closes the window.
 
 ## Details
 

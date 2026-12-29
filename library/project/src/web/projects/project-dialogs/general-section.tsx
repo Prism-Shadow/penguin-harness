@@ -125,6 +125,7 @@ export function GeneralSection({
               className="sm:max-w-sm"
               value={name}
               aria-invalid={nameError !== undefined || undefined}
+              aria-describedby={nameError !== undefined ? `${ids}-name-error` : undefined}
               maxLength={100}
               onChange={(e) => {
                 form.setDraft(e.target.value);
@@ -137,7 +138,7 @@ export function GeneralSection({
           ) : (
             <Input id={`${ids}-name`} className="sm:max-w-sm" value={savedName} readOnly />
           )}
-          {nameError !== undefined && <FieldError>{nameError}</FieldError>}
+          <FieldError id={`${ids}-name-error`}>{nameError}</FieldError>
         </Field>
         <Field>
           <FieldTitle>{S.project.projectIdLabel}</FieldTitle>

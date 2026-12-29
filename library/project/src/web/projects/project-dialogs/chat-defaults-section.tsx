@@ -115,6 +115,7 @@ export function ChatDefaultsSection({
   const blockDirty =
     saved !== null &&
     (unreadApproval !== undefined ||
+      unknownKeys !== undefined ||
       agentId !== stored.agentId ||
       workspace.trim() !== stored.workspace ||
       approval !== stored.approval ||
