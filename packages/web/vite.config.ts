@@ -29,6 +29,7 @@ import type { Plugin } from "vite";
 import { dropNonWoff2FontSources, penguinUi } from "../ui/src/vite-plugin";
 import { WEB_APP_CSP } from "../../library/http/src/page-csp";
 import { penguinManifest } from "./scripts/penguin-manifest";
+import { minifySurely } from "../../scripts/tailwind-optimize.mjs";
 import { penguinSharedRuntime } from "./scripts/plugin-shared-runtime";
 
 /**
@@ -237,7 +238,9 @@ export default defineConfig({
     penguinUi({ workbenchRuntime: true }),
     penguinSharedRuntime(),
     react(),
-    tailwindcss(),
+    // Minified behind Tailwind instead of by it: its minifier drops a rule now and then.
+    tailwindcss({ optimize: false }),
+    minifySurely(import.meta.url, /\/src\/(?:styles|kit-beside\/sheet)\.css$/),
     katexWoff2Only(),
   ],
   // The module classes (`module.ts`, web-root.ts) use standard decorators, which no browser
