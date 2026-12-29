@@ -39,8 +39,9 @@ export interface Script {
   final2?: number;
   without2?: number[];
   having2?: number[];
-  /** Whether the first version, a letter, has its main figure wrong; the better one has it right. */
+  /** Whether the first version, a letter, has its main figure wrong, and up to which quality others do. */
   wrongFigure?: boolean;
+  wrongUpTo?: number;
   /** Tries that put their program into a folder of their own, or forget it once. */
   inFolder?: number[];
   forgets?: number[];
@@ -94,6 +95,10 @@ export class Stage {
   forbids = false;
   /** Runs just before the main Agent does the user's task. */
   beforeFirst: () => void = () => {};
+  /** Whether the model fails every request. */
+  down = false;
+  /** Runs when a subagent has done its job, before it is reported. */
+  after: (step: string) => void = () => {};
   /** Runs before a subagent does its job. */
   before: (step: string, job: Job) => void = () => {};
 
@@ -244,8 +249,8 @@ export class Stage {
       if (answer?.decision !== "continue") return;
       this.event_({ type: "task_begin" });
       this.text(this.trace, "user", answer.input!, "harness");
-      this.obey(answer);
-      this.event_({ type: "request_end", status: "completed" });
+      if (!this.down) this.obey(answer);
+      this.event_({ type: "request_end", status: this.down ? "failed" : "completed" });
       answer = this.hook("stop.mjs", { hook: "stop" });
     }
     throw new Error("the stop hook never let go");
@@ -315,9 +320,11 @@ export class Stage {
       return true;
     }
     this.before(free.step, free);
-    this.perform(free);
+    const failed = this.down;
+    if (!failed) this.perform(free);
+    this.after(free.step);
     this.working.delete(free.id);
-    this.over(free.id);
+    this.over(free.id, failed ? "failed" : "completed");
     return true;
   }
   over(id: string, status = "completed") {
@@ -365,7 +372,9 @@ export class Stage {
     for (const row of rows)
       for (const label of Object.keys(row.right)) {
         // The row behind the checks is that of the main figure.
-        const figure = !this.script.wrongFigure || quality(label) !== this.script.first;
+        const { wrongFigure, first, wrongUpTo = first } = this.script;
+        const figure = !wrongFigure || quality(label) > wrongUpTo;
+        if ("figure" in row) row.figure = "Monday; two others came to Monday as well.";
         row.right[label] = row.n > N ? figure : row.n <= quality(label);
         if (!row.right[label]) row.came[label] = "a question mark";
       }

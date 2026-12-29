@@ -45,8 +45,9 @@ const LIMIT_HARDER = { minutes: 65, tokens: 4_000_000 };
 const WORK_MINUTES = [12, 8];
 const ROUND_MINUTES = 10;
 const PROOF_MINUTES = 9;
-/** So long the two others are waited for once the first version is there. */
+/** So long the two others are waited for once the first version is there, and so long they have at least. */
 const OTHERS_MS = 2 * 60_000;
+const OTHERS_LEAST_MS = 6 * 60_000;
 /** A first version with this share of the open checks right is good already. */
 const GOOD = 0.9;
 const TRIES = 4;
@@ -163,7 +164,8 @@ export function freezeFirst(run, answer) {
 export function endRun(run, status, reason, outcome) {
   Object.assign(run, { status, reason, finished_at: new Date().toISOString(), used: used(run) });
   if (outcome) run.outcome = outcome;
-  if (status !== "dropped") run.tell.push("end");
+  // The last message has the better version in it, where he was not told of it before.
+  if (status !== "dropped") run.tell = [...run.tell.filter((t) => t !== "better"), "end"];
   releaseAgent(run.agent_dir, run.run);
 }
 
@@ -180,6 +182,8 @@ export const used = (run) => ({
 
 // ---------------------------------------------------------------- jobs
 
+/** So long after a failure of the model somebody else is tried. */
+const AGAIN_MS = 60_000;
 const LIVE = new Set(["called", "started"]);
 export const live = (run) => run.jobs.filter((j) => LIVE.has(j.state));
 const jobsOf = (run, step) =>
@@ -190,8 +194,11 @@ const isDone = (run, step) => jobsOf(run, step).some((j) => j.state === "done");
 function want(run, step) {
   const jobs = jobsOf(run, step);
   if (jobs.some((j) => j.state !== "lost")) return;
-  if (jobs.length >= 2) return cutShort(run, `lost:${jobs.at(-1).why}`);
-  run.jobs.push({ id: randomId(), pass: run.passes.length, step, state: "due" });
+  const why = jobs.at(-1)?.why;
+  if (jobs.length >= 2) return cutShort(run, why === "model" ? why : `lost:${why}`);
+  const later =
+    why === "model" ? { not_before: new Date(Date.now() + AGAIN_MS).toISOString() } : {};
+  run.jobs.push({ id: randomId(), pass: run.passes.length, step, state: "due", ...later });
 }
 /** Has a step done that the run can do without: once, and no more. */
 const wantOnce = (run, step) => jobsOf(run, step).length === 0 && want(run, step);
@@ -200,7 +207,10 @@ const wantOnce = (run, step) => jobsOf(run, step).length === 0 && want(run, step
 function cutShort(run, reason) {
   const p = passOf(run);
   if (p.refused && !p.verdict) {
+    // The second go was not graded, so nothing is said of it but that.
     p.verdict = p.refused;
+    delete p.refused;
+    p.cut = reason;
     return endRun(run, "done", "no gain", "kept");
   }
   if (p.proof) return endRun(run, "done", "lesson", "rolled_back");
@@ -286,6 +296,7 @@ const COLLECT = {
       rows: marks.map((row, i) => ({
         ...checks[i],
         ...(row.void ? { void: row.void } : {}),
+        ...(row.figure ? { right: row.figure } : {}),
         first: { right: row.right[first], came: came(row, first) },
         final: { right: row.right[final], came: came(row, final) },
       })),
@@ -444,9 +455,9 @@ function better(run, p, at) {
     return p.refused ? cutShort(run, "same") : endRun(run, "done", "same", "kept");
   if (!isDone(run, nth("sealed"))) return false;
   want(run, nth("grade"));
-  if (!p.verdict) return false;
+  if (!p.verdict || run.status !== "running") return false;
   // Where the first version was good, only its errors were corrected: that needs no lead.
-  if (p.good && p.verdict.lost.length === 0) p.verdict.gain = true;
+  if (p.good && p.verdict.lost.length === 0 && !p.verdict.wrongKey) p.verdict.gain = true;
   if (p.verdict.gain) {
     p.accepted = true;
     if (p.kind === "own") run.pending = "deliver";
@@ -511,7 +522,9 @@ function watch(run, quiet) {
   for (const job of live(run).filter((j) => j.state === "started")) {
     const sign = Math.max(lastWrite(run.agent_dir, job.session), Date.parse(job.at));
     const first = Date.parse(run.passes[job.pass - 1].first_at);
-    const late = OTHERS.includes(job.step) && Date.now() > first + OTHERS_MS;
+    const late =
+      OTHERS.includes(job.step) &&
+      Date.now() > Math.max(first + OTHERS_MS, Date.parse(job.at) + OTHERS_LEAST_MS);
     if (late || (job.until && Date.now() > Date.parse(job.until) + 60_000)) {
       collect(run, job);
       job.leave = true;

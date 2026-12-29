@@ -170,11 +170,12 @@ export const withKey = (checks, text) => [
 export const writeForm = (file, checks, labels) =>
   writeJson(
     file,
-    checks.map(({ n, tried }) => ({
+    checks.map(({ n, tried, key }) => ({
       n,
       tried,
       right: Object.fromEntries(labels.map((l) => [l, null])),
       came: Object.fromEntries(labels.map((l) => [l, ""])),
+      ...(key ? { figure: "" } : {}),
       void: "",
     })),
   );
@@ -186,11 +187,21 @@ export function readMarks(file, checks, labels) {
   const marks = checks.map((c) => {
     const row = rows.find((r) => Number(r?.n) === c.n) ?? {};
     const why = typeof row.void === "string" ? row.void.trim() : "";
-    return { n: c.n, right: row.right ?? {}, came: row.came ?? {}, ...(why ? { void: why } : {}) };
+    const figure = c.key ? { figure: String(row.figure ?? "").trim() } : {};
+    return {
+      n: c.n,
+      right: row.right ?? {},
+      came: row.came ?? {},
+      ...figure,
+      ...(why ? { void: why } : {}),
+    };
   });
   const open = marks.filter((m) => !m.void && labels.some((l) => typeof m.right[l] !== "boolean"));
   if (open.length > 0)
     return { error: `\`right\` is not true or false yet in ${open.map((m) => m.n).join(", ")}` };
+  // The user is told of a wrong main figure, and with what it was compared.
+  const bare = marks.find((m) => m.figure === "" && !m.void && labels.some((l) => !m.right[l]));
+  if (bare) return { error: `\`figure\` is empty in ${bare.n}` };
   return { marks };
 }
 
@@ -208,21 +219,24 @@ export function compare(checks, marks, from, to) {
   const lost = valid.filter((m) => m.right[from] && !m.right[to]).map((m) => m.n);
   const wishLost = checks.some((c) => c.wish && lost.includes(c.n));
   const key = checks.find((c) => c.key)?.n;
+  const wrongKey = valid.some((m) => m.n === key && !m.right[to]);
   return {
     from: tally(marks, from),
     to: tally(marks, to),
     won,
     lost,
     wishLost,
+    wrongKey,
     /**
      * Chance alone gives this lead between two readings of one and the same work in about 3 of 100.
      * One wish the first version missed is enough where nothing is lost: he has asked for it. So is
-     * a wrong main figure put right where no more is lost than won, and one made wrong is never good.
+     * a wrong main figure put right where no more is lost than won. With a wrong one nothing is
+     * better, whatever else it wins: the user would decide by it.
      */
     gain:
       valid.length >= FEWEST &&
       !wishLost &&
-      !lost.includes(key) &&
+      !wrongKey &&
       ((won.includes(key) && won.length >= lost.length) ||
         (won.length - lost.length >= 3 && won.length >= 2 * lost.length) ||
         (lost.length === 0 && checks.some((c) => c.wish && won.includes(c.n)))),

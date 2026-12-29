@@ -35,6 +35,10 @@ const TEXT = {
     beside: (files, folder) =>
       `You have changed files since, so it lies beside yours in \`${folder}/\`: ${files.join(", ")}.`,
     declined: "It was not put into your Workspace, because that was not allowed.",
+    remains: (n) => `What it still gets wrong${n ? ` (and ${n} more)` : ""}:`,
+    doubt: (r) =>
+      `**The main figure or conclusion of what you have is in doubt.** It says: ${r.came}. Worked out anew: ${r.right}. Have it checked before you rely on it.`,
+    unfinished: " A further attempt came to nothing.",
     why: "Why the first version lost points:",
     still: "What the first version gets wrong by these checks:",
     row: (r) => `- ${r.tried} Came out: ${r.came || "something else"}. Now right: ${r.right}`,
@@ -58,12 +62,12 @@ const TEXT = {
     },
     same: "The first version stays. The work on it found nothing to change.",
     noGain: (v, twice) =>
-      `The first version stays. ${twice ? "Two attempts at a better one were refused. The last" : "A second one"} passed ${v.to.passed} of ${v.to.of} hidden checks, the first version ${v.from.passed}: that is no clear gain.`,
+      `The first version stays. ${twice ? "Two attempts at a better one were refused. The last" : "A second one"} passed ${v.to.passed} of ${v.to.of} hidden checks, the first version ${v.from.passed}${v.wrongKey ? ", but its main figure or conclusion is wrong, so it was not handed over" : ": that is no clear gain"}.`,
     early: "Self-evolution ended early",
     failed: {
       limit: "it reached its limit of time or Tokens",
       taken: "another conversation took over the Agent",
-      model: "the model could not be reached",
+      model: "the model did not answer (its connection, key or credit)",
       lost: "a subagent did not hand in work that can be used",
     },
     keeps: "What you have stays as it is.",
@@ -96,6 +100,10 @@ const TEXT = {
     beside: (files, folder) =>
       `你后来改过文件，所以它放在旁边的 \`${folder}/\` 里：${files.join("、")}。`,
     declined: "没有放进你的 Workspace，因为这一步没有获得允许。",
+    remains: (n) => `它还有这些错${n ? `（另外还有 ${n} 处）` : ""}：`,
+    doubt: (r) =>
+      `**你手上这份结果的主要数字或结论有疑问。**它写的是：${r.came}。重新核算的结果是：${r.right}。请先核实，再据此做决定。`,
+    unfinished: "之后又试了一次，也没有结果。",
     why: "初版为什么丢分：",
     still: "按这些检查题，初版还有这些错：",
     row: (r) => `- ${r.tried} 当时的结果：${r.came || "不对"}。现在是对的：${r.right}`,
@@ -116,12 +124,12 @@ const TEXT = {
     },
     same: "保留初版。改进的过程中没有发现需要改的地方。",
     noGain: (v, twice) =>
-      `保留初版。${twice ? "两次改进都没有通过，最后一次" : "第二版"}通过了 ${v.to.of} 道保密检查题中的 ${v.to.passed} 道，初版通过 ${v.from.passed} 道，算不上明确的提高。`,
+      `保留初版。${twice ? "两次改进都没有通过，最后一次" : "第二版"}通过了 ${v.to.of} 道保密检查题中的 ${v.to.passed} 道，初版通过 ${v.from.passed} 道，${v.wrongKey ? "但它的主要数字或结论是错的，所以没有交给你" : "算不上明确的提高"}。`,
     early: "自进化提前结束了",
     failed: {
       limit: "达到了时间或 Token 的上限",
       taken: "另一个对话接管了这个 Agent",
-      model: "连不上模型",
+      model: "模型没有应答（网络、密钥或余额的问题）",
       lost: "有一个子智能体没有交回可用的结果",
     },
     keeps: "你已有的结果不变。",
@@ -152,6 +160,20 @@ const wonRows = (v) =>
   keyFirst(v.rows.filter((r) => v.won.includes(r.n))).map((r) =>
     told(r.key ? { ...r, right: r.final.came } : r, r.first.came),
   );
+/** What the better version still gets wrong, what the first one had right before the rest. */
+function remains(v, t) {
+  const rows = v.rows
+    .filter((r) => !r.void && !r.final.right)
+    .sort((a, b) => v.lost.includes(b.n) - v.lost.includes(a.n));
+  if (rows.length === 0) return "";
+  const shown = rows.slice(0, SHOWN).map((r) => t.fault(told(r, r.final.came)));
+  return [t.remains(rows.length - shown.length), ...shown].join("\n");
+}
+/** That the main figure of the version he keeps is wrong by those who worked it out anew. */
+function doubt(v, t) {
+  const row = v.rows.find((r) => r.key && !r.void && !r.first.right);
+  return row ? t.doubt(told(row, row.first.came)) : "";
+}
 /** Without the main figure: which one is right is known only where a version has it. */
 const faultsOf = (v) =>
   keyFirst(v.rows.filter((r) => !r.void && !r.key && !r.first.right)).map((r) =>
@@ -215,6 +237,7 @@ function betterText(run, p, t) {
     `${t.better(v)}${v.lost.length ? t.lost(v.lost.length) : ""}${p.refused ? t.second_go : ""}${where ? ` ${where}` : ""}`,
     words === answerOf(at.first) ? "" : words,
     [t.why, ...wonRows(v).map(t.row)].join("\n"),
+    remains(v, t),
   ];
 }
 
@@ -222,18 +245,24 @@ function endText(run, t) {
   const p = passOf(run);
   if (run.status === "failed") {
     const why = t.failed[run.reason.split(":")[0]] ?? t.failed.lost;
+    const untold = p.verdict?.gain && p.kind === "own" && !run.told?.includes("better");
     return [
+      ...(untold ? betterText(run, p, t) : []),
       `${t.early}${t.because}${why}${t.end}${t.keeps} ${t.stays(run.baseline_version)}${t.end}`,
     ];
   }
   const v = p.verdict;
-  const told = run.told?.includes("better") || run.tell.includes("better");
+  const told = run.told?.includes("better");
   const first = [];
   if (v && p.kind === "harder")
     first.push(v.gain ? t.onHarder(p.title, v) : t.noGain(v, p.refused));
   else if (v?.gain && !told) first.push(...betterText(run, p, t));
   else if (v && !v.gain)
-    first.push(t.noGain(v, p.refused), [t.still, ...faultsOf(v).map(t.fault)].join("\n"));
+    first.push(
+      doubt(v, t),
+      `${t.noGain(v, p.refused)}${p.cut ? t.unfinished : ""}`,
+      faultsOf(v).length ? [t.still, ...faultsOf(v).map(t.fault)].join("\n") : "",
+    );
   else if (run.reason === "same") first.push(t.same);
   const why = t.ends[run.reason]?.(run, p);
   const stays = t.stays(run.baseline_version);
@@ -274,8 +303,16 @@ function tellText(run, what) {
 export function takeNews(run) {
   const text = run.tell.map((what) => tellText(run, what)).join("\n\n");
   run.told = [...(run.told ?? []), ...run.tell];
+  run.telling = run.tell;
   run.tell = [];
   return text;
+}
+/** The model failed before the message was out: the user has not been told. */
+export function untell(run) {
+  const news = run.telling ?? [];
+  run.told = (run.told ?? []).filter((what) => !news.includes(what));
+  run.tell = [...new Set([...news, ...run.tell])];
+  delete run.telling;
 }
 
 /** What became of an undo; its reasons are in English, for the main Agent to put into his words. */

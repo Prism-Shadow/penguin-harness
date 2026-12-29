@@ -10,7 +10,7 @@ import path from "node:path";
 import { callFor } from "./briefs.mjs";
 import { readInput } from "./files.mjs";
 import { enter } from "./lock.mjs";
-import { takeNews } from "./report.mjs";
+import { takeNews, untell } from "./report.mjs";
 import {
   advance,
   collect,
@@ -45,6 +45,8 @@ const SOON_S = 30;
 const WORDY = 300;
 /** So often is the main Agent asked for the same thing before the run goes on without it. */
 const ASKS = 2;
+/** So often is a model that does not answer tried again, over about twenty minutes. */
+const FAILURES = 10;
 const OURS = "Self-evolution:";
 
 const input = readInput();
@@ -84,8 +86,9 @@ const startJob = (job) =>
     { calls_only: true, subagent_workspace: path.join(jobDir(run, job), "work") },
   );
 
+const unanswered = (end) => end === "failed" || end === "shutdown";
 /** What became of the subagent the last turn was to start. */
-function started(session) {
+function started(session, end) {
   for (const job of run.jobs.filter((j) => j.state === "called")) {
     const call = toolCalls(session).findLast(
       (c) => c.name === "run_subagent" && c.args.includes(job.id),
@@ -94,6 +97,7 @@ function started(session) {
     const [, id] = /Session ID: ([\w.-]*[\w-])/.exec(call?.output ?? "") ?? [];
     if (subagent && id) Object.assign(job, { state: "started", subagent, session: id });
     else if (/^Tool call denied by user/.test(call?.output ?? "")) endRun(run, "stopped", "user");
+    else if (unanswered(end)) job.state = "due";
     else {
       job.refused = (job.refused ?? 0) + 1;
       if (job.refused > 5) lose(job, "it could not be started");
@@ -114,7 +118,9 @@ function cameHome(session) {
     if (job.state !== "started") continue;
     // The user stopped it by hand: he wants no more of the run.
     if (over.get(job.subagent) === "stopped") return endRun(run, "stopped", "user");
-    collect(run, job);
+    // What a model that failed left behind is half done: it is neither graded nor handed on.
+    if (over.get(job.subagent) === "failed") lose(job, "model");
+    else collect(run, job);
   }
 }
 
@@ -125,13 +131,15 @@ function cameHome(session) {
  * version. If it did the task at once, that is the first version, and the others start behind it.
  */
 function firstVersion(task, end) {
-  if (asked) return answer();
+  // A start that failed with the model is tried again; otherwise only the end of a turn counts here.
+  if (asked && !(input.wake && run.unreached && !run.told_first)) return answer();
   const words = lastSaid(task);
   const dropped = () => {
     endRun(run, "dropped", end);
     return answer();
   };
-  if (end !== "completed") return dropped();
+  if (end === "aborted" || (end !== "completed" && run.told_first)) return dropped();
+  if (end !== "completed") return;
   const { origin } = placesOf(run, passOf(run));
   const early =
     !run.told_first &&
@@ -154,18 +162,30 @@ const task = lastTask(records);
 const end = asked ? "completed" : endOf(task);
 if (over() && run.reported && live(run).length === 0) process.exit(0);
 const session = readSession(agentDir, run.session);
-started(session);
+started(session, end);
 cameHome(session);
 if (!over() && !run.first_at) firstVersion(task, end);
 const ours = !asked && harnessTexts(task).some((text) => text.startsWith(OURS));
 if (end === "aborted" && ours && !over()) endRun(run, "stopped", "user");
-if (end === "aborted") answer();
-if (end === "failed" || end === "shutdown") {
+if (end === "aborted") {
+  delete run.telling;
+  answer();
+}
+if (unanswered(end)) {
+  untell(run);
+  if (run.pending && run.asks) run.asks -= 1;
   run.unreached = (run.unreached ?? 0) + 1;
-  if (run.unreached > 10 && !over()) endRun(run, "failed", "model");
+  if (run.unreached > FAILURES) {
+    // He hears of it behind his next message, when the model answers again.
+    if (!over()) endRun(run, "failed", "model");
+    answer({}, 0);
+  }
   answer({}, SOON_S * Math.min(run.unreached, 5));
 }
-if (!asked) delete run.unreached;
+if (!asked) {
+  delete run.unreached;
+  delete run.telling;
+}
 advance(run, input.wake === true);
 
 const leave = run.jobs.filter((j) => j.subagent && !j.home && (over() || j.leave));
@@ -183,7 +203,10 @@ const job = over() ? null : nextJob(run);
 if (job) startJob(job);
 
 // A stopped run was answered when it was stopped; a user who pressed the button needs no word.
-if (run.status === "stopped") run.tell = [];
+if (run.status === "stopped") {
+  run.tell = [];
+  delete run.pending;
+}
 const WORDS = "make it your message to him, word for word, with nothing before or after it";
 if (run.pending) {
   run.asks = run.asked_for === run.pending ? run.asks + 1 : 1;

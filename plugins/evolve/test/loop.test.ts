@@ -18,6 +18,7 @@ describe("a program that gets better", () => {
     expect(better).toContain("from 50 to 90 of 100");
     expect(better).toContain("Asks for 11 in secret. Came out: a question mark. Now right: 22");
     expect(better).toContain("a similar task that tests the same weak points");
+    expect(better).toContain("What it still gets wrong:\n- Asks for 19 in secret");
     expect(better).toContain('"values":[50,90]');
     expect(stage.file("double.sh")).toBe(doubles(18));
   });
@@ -217,6 +218,28 @@ describe("the main figure of a text", () => {
     expect(stage.said[1]).toMatch(/lost points:\n- The main figure or conclusion/);
   });
 
+  it("still wrong is no better version, and he is told what others came to", () => {
+    on(LETTER, { first: 10, final: 18, final2: 19, wrongFigure: true, wrongUpTo: 19 }).evolve();
+    expect(stage.started).toContain("work-2");
+    expect(stage.run().outcome).toBe("kept");
+    const last = stage.said.at(-1)!;
+    expect(last).toContain("is in doubt");
+    expect(last).toContain("two others came to Monday");
+    expect(last).toContain("so it was not handed over");
+    expect(stage.said.join("\n")).not.toContain("went from");
+  });
+
+  it("reaches the second go, which can still put it right", () => {
+    on(LETTER, { first: 10, final: 16, final2: 19, wrongFigure: true, wrongUpTo: 16 });
+    let known = "";
+    stage.before = (step, { dir }) => {
+      if (step === "work-2") known = fs.readFileSync(path.join(dir, "work/refused.md"), "utf8");
+    };
+    stage.evolve();
+    expect(known).toContain("two others came to Monday");
+    expect(stage.said.join("\n")).toContain("Your result went from");
+  });
+
   it("wrong is never called good, however many checks pass", () => {
     on(LETTER, { first: 20, final: 21, wrongFigure: true }).evolve();
     expect(stage.said.join("\n")).not.toContain("already good");
@@ -331,6 +354,52 @@ describe("the run", () => {
     expect(stage.run().status).toBe("stopped");
   });
 
+  describe("when the model stops answering", () => {
+    const steps = ["open", "settle", "work", "sibling", "grade", "try-3", "judge"];
+    const fails = (at: "before" | "after", from: string, script = GAIN) => {
+      on(PROGRAM, script);
+      stage[at] = (step: string) => {
+        if (step === from) stage.down = true;
+      };
+      stage.evolve();
+    };
+    it.each(steps.flatMap((s) => [["before", s] as const, ["after", s] as const]))(
+      "%s %s, ends and says what is true",
+      (at, from) => {
+        fails(at, from);
+        const { status, passes } = stage.run();
+        expect(status).toBe("failed");
+        const graded = passes[0].verdict !== undefined;
+        expect(graded).toBe(steps.indexOf(from) + (at === "after" ? 1 : 0) > 4);
+        // Nobody could be told anything. The user writes again when the model is back.
+        stage.down = false;
+        const said = stage.said.length;
+        stage.send("Hello", { mode: false });
+        stage.endTurn("Hello!");
+        const news = stage.said.slice(said + 1).join("\n");
+        expect(stage.file("double.sh")).toBe(doubles(graded ? 18 : 10));
+        expect(stage.said.join("\n").includes("from 50 to 90")).toBe(graded);
+        expect(news).toMatch(/the model did not answer|now at version 5/);
+        expect(news).not.toMatch(/not allowed|is now tried/);
+        expect(stage.version()).toBe(news.includes("now at version 5") ? 5 : 4);
+        expect(stage.atWork()).toEqual([]);
+      },
+    );
+
+    it("for a moment, goes on where it was", () => {
+      on(PROGRAM, GAIN);
+      const once = new Set(["settle", "grade", "try-2"]);
+      stage.after = () => {
+        stage.down = false;
+      };
+      stage.before = (step) => {
+        if (once.delete(step)) stage.down = true;
+      };
+      stage.evolve();
+      expect(stage.version()).toBe(5);
+    });
+  });
+
   it("does the work of a lost subagent once more", () => {
     on(PROGRAM, { ...GAIN, empty: { sealed: 1, "try-6": 1 } }).evolve();
     expect(stage.started.filter((s) => s === "sealed")).toHaveLength(2);
@@ -359,6 +428,13 @@ describe("the run", () => {
     on(PROGRAM, { ...GAIN, empty: { sealed: 2 } }).evolve();
     expect(stage.run().status).toBe("failed");
     expect(stage.said.at(-1)).toContain("ended early");
+    expect(stage.file("double.sh")).toBe(doubles(10));
+  });
+
+  it("says of a second go that was not graded no more than that it came to nothing", () => {
+    on(PROGRAM, { first: 10, final: 11, final2: 18, empty: { "grade-2": 2 } }).evolve();
+    expect(stage.said.at(-1)).toContain("A further attempt came to nothing");
+    expect(stage.said.at(-1)).not.toContain("Two attempts");
     expect(stage.file("double.sh")).toBe(doubles(10));
   });
 

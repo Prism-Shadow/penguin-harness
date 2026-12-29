@@ -149,7 +149,7 @@ ${task(request)}
     key
       ? `
 
-Row ${key} asks whether a version has right what everything in it hangs on. \`figures-1.md\` and \`figures-2.md\` are what two others worked out for the task alone, before there was any version. Where they, a version or the \`right\` of a check differ, work it out yourself; a check that rests on a wrong figure is void. In row ${key}, \`came\` gives the figure or conclusion of each version in a few words, also where it is right.`
+Row ${key} asks whether a version has right what everything in it hangs on. \`figures-1.md\` and \`figures-2.md\` are what two others worked out for the task alone, before there was any version. Where they, a version or the \`right\` of a check differ, work it out yourself; a check that rests on a wrong figure is void. In row ${key}, \`came\` gives the figure or conclusion of each version in a few words, also where it is right, and \`figure\` says in one plain sentence for the user what is right by your own working and, where there are such files, what the two others came to.`
       : ""
   }
 ${FORM(evolve)}`,
