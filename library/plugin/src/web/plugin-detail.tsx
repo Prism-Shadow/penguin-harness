@@ -416,9 +416,7 @@ function PluginOverview({
 
       <DetailSection title={S.plugins.detailDetails}>
         <div className="flex flex-col gap-3">
-          <div className="flex flex-wrap gap-1.5">
-            {pluginTags(row, { categoryTitle: head.categoryTitle })}
-          </div>
+          <div className="flex flex-wrap gap-1.5">{pluginTags(row, head.categoryTitle)}</div>
           <PackageFacts row={row} head={head} />
         </div>
       </DetailSection>

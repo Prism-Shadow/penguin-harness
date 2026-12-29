@@ -1,18 +1,10 @@
 /**
- * The marks a plugin's card and its detail dialog share: the status glyph with its word, the tag
- * pills (and the card's set of them, which an Agent's plugin row shows too), and the reading of a
- * row — its title, icon, version, descriptions and the package's own details (author, license,
- * links) — library and server-module plugins alike, so the two kinds read as one family.
+ * The marks a plugin's row and its detail share, and the reading of a row: its title, icon,
+ * version, descriptions and its package's details, library plugins and server modules alike.
  *
  * What a package does not carry stays missing rather than invented: no display name reads as the
- * plugin's name, no description as the "no description" placeholder (in muted ink in the dialog),
- * and a homepage or repository a browser cannot safely open is no link at all.
- *
- * Status follows the house rule for status chrome: the glyph carries the tone, the word beside it
- * stays muted ink (never red text), and the hover sentence says what the status means for this
- * plugin — the failure reason, the machines it runs on, how many Agents are behind. A plugin's
- * mark composes the kit's `Status`, `StatusIcon` (with a lucide glyph override), `StatusLabel`,
- * and `Tooltip` for the sentence.
+ * plugin's name, and a homepage a browser cannot safely open is no link at all. A status is a glyph
+ * in its tone with a muted word beside it, and its sentence on hover.
  */
 import type { ComponentType, ReactNode, SVGProps } from "react";
 import {
@@ -74,62 +66,42 @@ const STATUS_TONE: Record<PluginStatus, Tone | undefined> = {
   available: undefined,
 };
 
-/**
- * A glyph, its word and the sentence on hover. `wordless` keeps the word for assistive technology
- * alone, and the hover then names the mark before it means it.
- */
+/** A glyph, its word and the sentence on hover. */
 function GlyphMark({
   glyph,
   tone,
   label,
   hint,
-  wordless = false,
   testId,
 }: {
   glyph: Glyph;
   tone: Tone | undefined;
   label: string;
-  hint: string | undefined;
-  wordless?: boolean;
+  hint: string;
   testId: string;
 }) {
-  const tooltip = wordless ? (hint === undefined ? label : `${label} · ${hint}`) : hint;
   const mark = (
     <Status status={tone ?? "idle"} data-testid={testId} className="shrink-0">
       <StatusIcon glyph={glyph} />
-      <StatusLabel className={wordless ? "sr-only" : undefined}>{label}</StatusLabel>
+      <StatusLabel>{label}</StatusLabel>
     </Status>
   );
-  if (tooltip === undefined) return mark;
   return (
     <Tooltip>
       <TooltipTrigger render={mark} />
-      <TooltipContent>{tooltip}</TooltipContent>
+      <TooltipContent>{hint}</TooltipContent>
     </Tooltip>
   );
 }
 
-/**
- * A plugin's status as a mark: its glyph in its tone, its word, `hint` on hover. `wordless` is
- * the cover card's: the glyph alone, the word leading the hover sentence and staying the
- * accessible text (the card shares its facts line with its controls).
- */
-export function PluginStatusMark({
-  status,
-  hint,
-  wordless = false,
-}: {
-  status: PluginStatus;
-  hint: string;
-  wordless?: boolean;
-}) {
+/** A plugin's status as a mark: its glyph in its tone, its word, `hint` on hover. */
+export function PluginStatusMark({ status, hint }: { status: PluginStatus; hint: string }) {
   return (
     <GlyphMark
       glyph={STATUS_GLYPH[status]}
       tone={STATUS_TONE[status]}
       label={S.plugins.status[status]}
       hint={hint}
-      wordless={wordless}
       testId="plugin-status"
     />
   );
@@ -244,20 +216,8 @@ export function ModuleStatusMark({
 }
 
 /** One tag on a row's tag line: a category, "built in", where it runs. */
-export function PluginTag({
-  children,
-  title,
-  id,
-}: {
-  children: ReactNode;
-  title?: string;
-  id?: string;
-}) {
-  const tag = (
-    <Badge variant="secondary" {...(id !== undefined ? { id } : {})}>
-      {children}
-    </Badge>
-  );
+function PluginTag({ children, title }: { children: ReactNode; title?: string }) {
+  const tag = <Badge variant="secondary">{children}</Badge>;
   if (title === undefined) return tag;
   return (
     <Tooltip>
@@ -267,21 +227,9 @@ export function PluginTag({
   );
 }
 
-/**
- * A row's tags, the one set the Plugins page's card and an Agent's plugin row both show: its
- * category, "built in", "installed on server", "link" and "shared by all machines", each where it
- * applies and with its hover sentence. The category is left out without `categoryTitle` (a card in
- * its category's own section, whose head names it); `sharedTagId` is the shared tag's id, for a
- * control it describes.
- */
-export function pluginTags(
-  row: PluginRow,
-  { categoryTitle, sharedTagId }: { categoryTitle?: string | undefined; sharedTagId?: string } = {},
-): ReactNode[] {
-  const tags: ReactNode[] = [];
-  if (categoryTitle !== undefined) {
-    tags.push(<PluginTag key="category">{categoryTitle}</PluginTag>);
-  }
+/** A row's tags, each where it applies and with its sentence on hover. */
+export function pluginTags(row: PluginRow, categoryTitle: string): ReactNode[] {
+  const tags = [<PluginTag key="category">{categoryTitle}</PluginTag>];
   // A workbench installation is removable even when its package ships with the host.
   if (rowBuiltin(row) && !row.library?.workbenches?.length) {
     tags.push(
@@ -310,7 +258,7 @@ export function pluginTags(
   }
   if (row.module?.shared === true) {
     tags.push(
-      <PluginTag key="shared" id={sharedTagId} title={S.plugins.sharedHint}>
+      <PluginTag key="shared" title={S.plugins.sharedHint}>
         {S.plugins.sharedTag}
       </PluginTag>,
     );

@@ -44,8 +44,6 @@ export { PluginTile } from "./plugin-tile";
 export {
   ModuleStatusMark,
   PluginStatusMark,
-  PluginTag,
-  pluginTags,
   rowBuiltin,
   rowInstalledOnServer,
   rowShortDescription,

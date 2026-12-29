@@ -14,7 +14,8 @@ import { defaultLocation, readInstallHistory, recordInstall } from "./install-hi
 import { heldReason, sharedMachine } from "./install-target";
 import type { PluginCardProps } from "./plugin-card-props";
 import type { ServerStep } from "./plugin-install-flow";
-import { InstallGuide, type GuideAdds, type GuideTarget } from "./plugin-install-guide";
+import type { GuideTarget } from "./guide-location";
+import { InstallGuide, type GuideAdds } from "./plugin-install-guide";
 import { rowDetails, rowShortDescription, rowVersion } from "./plugin-marks";
 import { StdioInstallBody } from "./plugin-mcp";
 import { PluginSourceLine, pluginSource } from "./plugin-source";
