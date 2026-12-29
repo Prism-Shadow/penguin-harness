@@ -7,3 +7,7 @@
   Cache-Control: public, max-age=31536000, immutable
 /app/assets/*
   Cache-Control: public, max-age=31536000, immutable
+# The framed app asks here for its server's plugins, of which there are none: a name without a hash.
+/assets/modules.json
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate
