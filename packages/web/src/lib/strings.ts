@@ -6389,8 +6389,10 @@ export const zh = {
     contextRefusedHandoff: {
       reason: (said: boolean): string =>
         said ? "服务商拒绝了上一次请求：" : "服务商拒绝了上一次请求。",
+      /** The notice's title: the cause, ahead of the provider's words and the advice. */
+      title: "对话超出了模型的上下文窗口",
       advice:
-        "本对话已改由 Trace 交接说明接续。多半是因为留给压缩的空间不足：请在模型配置中更正该模型的上下文窗口，或调低本 Agent 的压缩阈值（可拖动上下文面板里的虚线）。",
+        "Provider 拒绝了上一次请求，对话已从 Trace 交接说明继续。请核对模型的上下文窗口，或调低 Agent 的压缩阈值。",
     },
     slashHint: "输入 / 使用命令",
     /** `/agent` handoff: command description, picker title, search box, no-match hint, and the staged target's description and remove button. */

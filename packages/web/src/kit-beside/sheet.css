@@ -87,7 +87,7 @@
 @source "../web-app/page-strip.tsx";
 @source "../web-app/server-away-notice.tsx";
 @source "../lib/report";
-@source "../../../../library/session/src/web/chat/{audio-tile,context-gauge,context-threshold,drop-zone,permission-select,queued-steering,reference-chip}.tsx";
+@source "../../../../library/session/src/web/chat/{audio-tile,context-gauge,context-threshold,drop-zone,permission-select,queued-steering,reference-chip,refused-handoff-notice}.tsx";
 @source "../../../../library/session/src/web/chat/context-parts.ts";
 @source "../../../../library/session/src/web/chat/voice";
 @source "../../../../library/session/src/web/chat/composer";

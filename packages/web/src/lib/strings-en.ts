@@ -6078,13 +6078,15 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** The notice's title: the cause, ahead of the sentence that says what to change. */
     contextWindowUnderThresholdTitle: "Compaction starts earlier than you set",
     contextWindowUnderThresholdFix: (startsAt: string): string => `Change to ${startsAt}`,
-    contextWindowUnderThresholdAction: "Open agent settings",
+    contextWindowUnderThresholdAction: "Open Agent settings",
     contextWindowUnderThresholdDismiss: "Dismiss",
     contextRefusedHandoff: {
       reason: (said: boolean): string =>
         said ? "The provider refused the last request:" : "The provider refused the last request.",
+      /** The notice's title: the cause, ahead of the provider's words and the advice. */
+      title: "The conversation outgrew the model's context window",
       advice:
-        "This conversation continued from a Trace hand-off note. Most likely too little room was left for compaction: correct this model's context window in the model settings, or lower this agent's compaction threshold (drag the dashed mark in the context panel).",
+        "The provider refused the last request, so the conversation continued from a Trace note. Check the model's context window or lower the Agent's compaction threshold.",
     },
     slashHint: "Type / for commands",
     switchAgent: "Hand off to another agent — opens a new session on send",
