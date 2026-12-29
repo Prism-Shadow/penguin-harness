@@ -1376,6 +1376,8 @@ export const zh = {
     empty: "工作台是 Agent 托管、嵌在对话旁的页面。Agent 创建的工作台会出现在这里。",
     /** A tile whose current files failed to load: it still opens, and its menu shows the error. */
     broken: "加载失败",
+    /** A live tile whose latest reload failed: the prior instance keeps serving. */
+    brokenServing: "重新加载失败（上一版本运行中）",
     /** A tile whose app is still being built: it opens once the build is done. */
     building: "构建中",
     /** A tile whose app is running behind the grid, its window minimized. */
@@ -1385,6 +1387,8 @@ export const zh = {
       `${title}，来自 ${agent}。构建中，完成后即可打开`,
     failedTip: (title: string, agent: string) =>
       `${title}，来自 ${agent}。加载失败，菜单中可查看错误`,
+    failedServingTip: (title: string, agent: string) =>
+      `${title}，来自 ${agent}。重新加载失败，上一版本仍在运行，菜单中可查看错误`,
     /** A tile's accessible name: the title it shows, then its Agent and, when it has one, its state. */
     tileName: (title: string, agent: string, state: string | null) =>
       state === null ? `${title}，${agent}` : `${title}，${agent}，${state}`,
@@ -7358,6 +7362,8 @@ export const zh = {
     },
     modelCredentialMissing: (modelId: string) =>
       `模型 ${modelId} 还没有可用的 API key，请先在「模型」页为它配置`,
+    invalidAgentConfig: (agentId: string) =>
+      `Agent ${agentId} 的配置（agent_state/system_config.yaml）无效或已损坏，请修复该文件后重试。`,
     noDefaultModel: "该 Project 还没有默认模型，请先在模型库的「默认模型设置」中设置",
     /** Localized text for the common server error codes (server error messages are English-only); looked up by ApiError.code in apiErrorText, falling back to the raw message for unmapped codes. */
     byCode: {
@@ -7390,6 +7396,8 @@ export const zh = {
       trace_changed: "读取期间这个对话的 Trace 一再变化，请重试。",
       internal: "服务器内部错误，请稍后重试。",
       agent_not_found: "该 Agent 已不存在。",
+      invalid_agent_config:
+        "该 Agent 的配置（agent_state/system_config.yaml）无效或已损坏，请修复该文件后重试。",
       job_running: "这台机器上有任务在执行，请等它完成。",
       password_refused:
         "那台机器拒绝了保存的密码——请在机器的 SSH 设置里重新填写，保存后会自动重试。",

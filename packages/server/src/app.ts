@@ -62,13 +62,9 @@ import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import { ErrorsRepo } from "@prismshadow/penguin-library-observability/repos/errors";
 import { SchedulesRepo } from "@prismshadow/penguin-library-session/repos/schedules";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
-import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
-import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
-import {
-  authMiddleware,
-  jsonOnlyWrites,
-  sameOriginWrites,
-} from "@prismshadow/penguin-library-auth/middleware";
+import { UsersRepo } from "@prismshadow/penguin-library-principal";
+import type { UserRow } from "@prismshadow/penguin-library-principal";
+import { jsonOnlyWrites, sameOriginWrites } from "@prismshadow/penguin-library-auth/middleware";
 import type { Http } from "./http/app.js";
 import { legacyOwnOrigin } from "./hmr/legacy-browser.js";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
@@ -101,7 +97,6 @@ import { STREAM_IDLE_MS } from "./http/sse.js";
 import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import { ErrorRecorder } from "@prismshadow/penguin-library-observability/error-recorder";
 import {
-  createCoreSessionLoader,
   SessionLoader,
   SessionManager,
 } from "@prismshadow/penguin-library-platform/session-manager";
@@ -111,7 +106,6 @@ import {
   TitleGenerator,
   TitleNotifier,
 } from "@prismshadow/penguin-library-session/runtime/title-generator";
-import { AdminService } from "@prismshadow/penguin-library-auth/admin-service";
 import { DesktopService } from "@prismshadow/penguin-library-setting/desktop-service";
 import { DesktopLink, publishDesktopLink } from "@prismshadow/penguin-library-setting/desktop-link";
 import { wireShellUpdatePort } from "@prismshadow/penguin-library-setting/desktop-update-port";
@@ -148,7 +142,6 @@ import { MembersRepo } from "@prismshadow/penguin-library-project/repos/members"
 import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
 import { TraceIndexRepo } from "@prismshadow/penguin-library-trace/repos/trace-index";
 import { UsageRepo } from "@prismshadow/penguin-library-observability/repos/usage";
-import { adminUsersRoutes } from "./http/routes/admin.js";
 import { meRoutes } from "./http/routes/me.js";
 import { eventsRoutes, userChannelKey } from "./http/routes/events.js";
 import { projectsRoutes } from "@prismshadow/penguin-library-project/projects-routes";
@@ -327,7 +320,7 @@ export async function bootAppDeps(
     // Pre-boot, so the Log mechanism is not up yet: a ConsoleLog replacement (the double a
     // test hands the tree) is honoured here too, and the process's own console otherwise.
     const logDouble = replacements.find(([cls]) => cls === ConsoleLog)?.[1] as Log | undefined;
-    const shimLog = (line: string): void => (logDouble ?? new ConsoleLog()).line(line);
+    const shimLog = (line: string): void => (logDouble ?? new ConsoleLog()).info(line);
     // Which entry `penguin` is, answered once by the shared procedure rather than privately
     // here: this server's own entry — the record decides only whether a pushed bundle rides
     // with it. Asked pre-boot for the same reason the shim is written pre-boot — it describes

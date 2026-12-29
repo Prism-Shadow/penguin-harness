@@ -54,7 +54,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { mainWorktreePath } from "./git-worktree.js";
-import { agentsDir, memoryScopeDir } from "./paths.js";
+import { agentDir, agentsDir, memoryScopeDirFrom, workspacesDirFrom } from "./paths.js";
 
 /** Per-scope index file name, also excluded from a scope's topic listing. */
 export const MEMORY_INDEX_FILENAME = "MEMORY.md";
@@ -186,6 +186,16 @@ async function workspaceMemoryIdentity(dir: string) {
  * subagent inherits its parent's Workspace as an explicit argument — including when that
  * Workspace is the parent's temporary one.
  */
+async function isTemporaryWorkspaceInAgentDir(
+  agentDirPath: string,
+  workspaceDir: string,
+): Promise<boolean> {
+  const real = await realPathOrResolve(workspaceDir);
+  const base = await realPathOrResolve(workspacesDirFrom(agentDirPath));
+  const rel = path.relative(base, real);
+  return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
+}
+
 export async function isTemporaryWorkspace(
   root: string,
   projectId: string,
@@ -235,18 +245,16 @@ export async function readScopeIndex(dir: string): Promise<string> {
  *
  * Never touches topic files or an existing index — those are the model's to maintain.
  */
-export async function ensureWorkspaceMemoryDir(args: {
-  root: string;
-  projectId: string;
-  agentId: string;
-  workspaceKey: string;
-  workspacePath: string;
-}): Promise<string> {
-  const dir = memoryScopeDir(args.root, args.projectId, args.agentId, args.workspaceKey);
+async function ensureWorkspaceMemoryDirIn(
+  agentDirPath: string,
+  workspaceKey: string,
+  workspacePath: string,
+): Promise<string> {
+  const dir = memoryScopeDirFrom(agentDirPath, workspaceKey);
   await fs.mkdir(dir, { recursive: true });
   await ensureScopeIndex(dir);
   const marker = path.join(dir, WORKSPACE_MARKER_FILENAME);
-  const line = `${args.workspacePath}\n`;
+  const line = `${workspacePath}\n`;
   try {
     if ((await fs.readFile(marker, "utf8")) === line) return dir;
   } catch {
@@ -256,9 +264,30 @@ export async function ensureWorkspaceMemoryDir(args: {
   return dir;
 }
 
+export async function ensureWorkspaceMemoryDir(args: {
+  root: string;
+  projectId: string;
+  agentId: string;
+  workspaceKey: string;
+  workspacePath: string;
+}): Promise<string> {
+  return ensureWorkspaceMemoryDirIn(
+    agentDir(args.root, args.projectId, args.agentId),
+    args.workspaceKey,
+    args.workspacePath,
+  );
+}
+
 /** Absolute path of the User scope's topic directory (`memory/user/`). */
 export function userMemoryDir(root: string, projectId: string, agentId: string): string {
-  return memoryScopeDir(root, projectId, agentId, USER_SCOPE_KEY);
+  return memoryScopeDirFrom(agentDir(root, projectId, agentId), USER_SCOPE_KEY);
+}
+
+async function ensureUserMemoryDirIn(agentDirPath: string): Promise<string> {
+  const dir = memoryScopeDirFrom(agentDirPath, USER_SCOPE_KEY);
+  await fs.mkdir(dir, { recursive: true });
+  await ensureScopeIndex(dir);
+  return dir;
 }
 
 /**
@@ -273,10 +302,7 @@ export async function ensureUserMemoryDir(
   projectId: string,
   agentId: string,
 ): Promise<string> {
-  const dir = userMemoryDir(root, projectId, agentId);
-  await fs.mkdir(dir, { recursive: true });
-  await ensureScopeIndex(dir);
-  return dir;
+  return ensureUserMemoryDirIn(agentDir(root, projectId, agentId));
 }
 
 /** Reads the Workspace path recorded in a Memory directory's marker; `undefined` when the marker is missing or empty. */
@@ -286,6 +312,43 @@ export async function readWorkspaceMarker(dir: string): Promise<string | undefin
     return raw.length > 0 ? raw : undefined;
   } catch {
     return undefined;
+  }
+}
+
+/** Resolves the Memory a Session should run with directly under an already-resolved Agent directory. */
+export async function resolveSessionMemoryFrom(args: {
+  agentDir: string;
+  workspaceDir: string;
+  enabled: boolean;
+  /** Optional legacy project scope so a cross-agent subagent inheriting a sibling's temp workspace still skips workspace memory. */
+  legacyScope?: { root: string; projectId: string };
+}): Promise<SessionMemory | null> {
+  if (!args.enabled) return null;
+  try {
+    const userDir = await ensureUserMemoryDirIn(args.agentDir);
+    const userIndex = await readScopeIndex(userDir);
+    const isTemp =
+      (await isTemporaryWorkspaceInAgentDir(args.agentDir, args.workspaceDir)) ||
+      (args.legacyScope !== undefined &&
+        (await isTemporaryWorkspace(
+          args.legacyScope.root,
+          args.legacyScope.projectId,
+          args.workspaceDir,
+        )));
+    if (isTemp) return { userDir, userIndex };
+    const identity = await workspaceMemoryIdentity(args.workspaceDir);
+    const dir = await ensureWorkspaceMemoryDirIn(
+      args.agentDir,
+      identity.workspaceKey,
+      identity.workspacePath,
+    );
+    return {
+      userDir,
+      userIndex,
+      workspace: { key: identity.workspaceKey, dir, index: await readScopeIndex(dir) },
+    };
+  } catch {
+    return null;
   }
 }
 
@@ -306,28 +369,12 @@ export async function resolveSessionMemory(args: {
   workspaceDir: string;
   enabled: boolean;
 }): Promise<SessionMemory | null> {
-  if (!args.enabled) return null;
-  try {
-    const userDir = await ensureUserMemoryDir(args.root, args.projectId, args.agentId);
-    const userIndex = await readScopeIndex(userDir);
-    if (await isTemporaryWorkspace(args.root, args.projectId, args.workspaceDir)) {
-      return { userDir, userIndex };
-    }
-    const identity = await workspaceMemoryIdentity(args.workspaceDir);
-    const dir = await ensureWorkspaceMemoryDir({
-      root: args.root,
-      projectId: args.projectId,
-      agentId: args.agentId,
-      ...identity,
-    });
-    return {
-      userDir,
-      userIndex,
-      workspace: { key: identity.workspaceKey, dir, index: await readScopeIndex(dir) },
-    };
-  } catch {
-    return null;
-  }
+  return resolveSessionMemoryFrom({
+    agentDir: agentDir(args.root, args.projectId, args.agentId),
+    workspaceDir: args.workspaceDir,
+    enabled: args.enabled,
+    legacyScope: { root: args.root, projectId: args.projectId },
+  });
 }
 
 /**
