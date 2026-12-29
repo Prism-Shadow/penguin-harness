@@ -67,8 +67,9 @@ const toasts = () => toastStore.getState().items.map((t) => t.text);
 /** What an avatar element draws: its picture's path and query, or "default". */
 const drawnBy = (el: Element | null): string => {
   if (el === null) return "none";
-  if (el.tagName !== "IMG") return "default";
-  const url = new URL((el as HTMLImageElement).src);
+  const img = el.tagName === "IMG" ? (el as HTMLImageElement) : el.querySelector("img");
+  if (img === null) return "default";
+  const url = new URL(img.src);
   return url.pathname + url.search;
 };
 
@@ -307,7 +308,8 @@ describe("which picture an Agent is drawn with", () => {
   }
 
   /** What each avatar in `root` draws, in order. */
-  const drawn = (root: Element) => [...root.querySelectorAll(".ui-avatar")].map(drawnBy);
+  const drawn = (root: Element) =>
+    [...root.querySelectorAll(".ui-avatar, [data-agent-avatar]")].map(drawnBy);
 
   it("is the Agent's own picture outside an organization, else its default", async () => {
     await inProject(
@@ -345,7 +347,7 @@ describe("which picture an Agent is drawn with", () => {
       ),
     );
     const root = () => document.querySelector("[data-faces]")!;
-    await waitFor(() => root().querySelectorAll("img.ui-avatar").length === 2);
+    await waitFor(() => root().querySelectorAll("[data-agent-avatar] img").length === 2);
     expect(drawn(root())).toEqual([
       "/api/projects/p1/organizations/acme/employees/writer/avatar?rev=e1",
       "/api/projects/p1/agents/reviewer/avatar?rev=r1",

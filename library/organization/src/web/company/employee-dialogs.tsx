@@ -81,10 +81,10 @@ import { StdioDisclosure, stdioServers } from "@prismshadow/penguin-library-plug
 
 import { useCompany } from "./company-state";
 
-import { InfoFieldLabel, MoneyPerMonthInput } from "./shared";
+import { InfoFieldLabel, MoneyPerMonthInput } from "./older-shared";
 import { fromStoredUsd, isBudgetText, toStoredUsd } from "./budget-input";
 import { deskRenewPlan } from "./desk-renew";
-import { EmployeeAvatar } from "./employee-avatar";
+import { EmployeeAvatar } from "./older-employee-avatar";
 import { managerCandidates } from "./org-chart-tree";
 
 /** The plugins a new employee starts with: the organization procedures and the development skills. */

@@ -96,7 +96,7 @@ import { SemanticIdField } from "@prismshadow/penguin-web/features/semantic-id";
 
 import { useCompany } from "./company-state";
 
-import { ErrorLine, InfoFieldLabel, MoneyPerMonthInput, OrgStatusPill } from "./shared";
+import { ErrorLine, InfoFieldLabel, MoneyPerMonthInput, OrgStatusPill } from "./older-shared";
 
 import { fromStoredUsd, isBudgetText, toStoredUsd } from "./budget-input";
 

@@ -30,7 +30,7 @@ import { SemanticIdField } from "@prismshadow/penguin-web/features/semantic-id";
 
 import { channelIdProblem, type ChannelIdProblem } from "./channel-list";
 
-import { ErrorLine } from "./shared";
+import { ErrorLine } from "./older-shared";
 
 /** The error codes that are about the id the user typed; every other failure is the form's. */
 const ID_ERROR_CODES = new Set(["channel_exists", "bad_request"]);

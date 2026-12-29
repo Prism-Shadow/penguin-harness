@@ -82,7 +82,7 @@ import { TrendChart } from "@prismshadow/penguin-library-observability/web";
 
 import { useCompany } from "./company-state";
 
-import { EmployeeAvatar } from "./employee-avatar";
+import { EmployeeAvatar } from "./older-employee-avatar";
 
 import { OrgPage, OrgPageSkeleton, useOrg } from "./org-layout";
 import {
@@ -94,7 +94,7 @@ import {
   TicketStatusBadge,
   TitleButton,
   principalLabel,
-} from "./shared";
+} from "./older-shared";
 import { fromStoredUsd, isBudgetText, toStoredUsd } from "./budget-input";
 import { FinanceGauge, SpendMeter } from "./finance-gauge";
 import {

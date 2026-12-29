@@ -64,9 +64,9 @@ import {
   type Currency,
 } from "@prismshadow/penguin-web/internal";
 
-import { EmployeeAvatar } from "./employee-avatar";
+import { EmployeeAvatar } from "./older-employee-avatar";
 import { budgetTone } from "./finance-tree";
-import { INVALID_ICON } from "./shared";
+import { INVALID_ICON } from "./older-shared";
 import { CHART_NODE_H, CHART_NODE_W, workspaceTail } from "./org-chart-tree";
 import { employeeStateTone } from "./chart-view";
 

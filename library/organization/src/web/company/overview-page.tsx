@@ -88,7 +88,7 @@ import {
   SpendRing,
   TitleButton,
   principalLabel,
-} from "./shared";
+} from "./older-shared";
 import { agentPrincipal } from "./principals";
 import { liveEmployeeStates } from "./org-sessions";
 import { timeLabel } from "./calendar-geom";

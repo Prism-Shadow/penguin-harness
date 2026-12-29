@@ -80,9 +80,9 @@ import { createStreamFollow, stickToBottom } from "@prismshadow/penguin-library-
 
 import { useCompany, useCompanyEvents } from "./company-state";
 
-import { EmployeeAvatar, FACE_PX } from "./employee-avatar";
+import { EmployeeAvatar, FACE_PX } from "./older-employee-avatar";
 import { useOrg } from "./org-layout";
-import { principalLabel } from "./shared";
+import { principalLabel } from "./older-shared";
 
 import { ChannelComposer } from "./channel-composer";
 import { useChannelDraft } from "./channel-draft";
