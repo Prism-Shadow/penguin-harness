@@ -13,9 +13,10 @@ import {
   Module,
   Provide,
   type ClassCtx,
+  type LanguageContribution,
+  type LanguageGrammar,
   type Slot,
 } from "@prismshadow/penguin-core/plugin";
-import type { LanguageContribution, LanguageGrammar } from "@prismshadow/penguin-core/plugin";
 import type { LanguageIndexResponse, LanguageSummary } from "./types.js";
 
 export type { LanguageIndexResponse, LanguageSummary };
