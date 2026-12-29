@@ -46,32 +46,23 @@ export function ListNote({ children }: { children: ReactNode }) {
 
 /**
  * A "more"-style row: a small, muted menu button; while it loads it says so, does nothing and
- * keeps the keyboard's focus. It is a
- * `MotionItem`, so put it in a `MotionList`: it fades in and out with the rows it reveals.
- * `layoutDependency` names the rows above it, as the session rows' does: it glides when they
- * change, and sits still through a re-render that moved nothing of the list (the sidebar folding
- * or unfolding).
+ * keeps the keyboard's focus. In a `MotionList` it fades in and out with the rows it reveals, and
+ * it glides with them (glide.tsx).
  */
 export function ListMoreRow({
   label,
   pending = false,
   reveals = false,
-  layoutDependency,
   onClick,
 }: {
   label: string;
   pending?: boolean;
   /** Whether it shows more rows above itself, and not fewer. */
   reveals?: boolean;
-  layoutDependency?: string;
   onClick: () => void;
 }) {
   return (
-    <MotionItem
-      // motion's own prop, passed through to the row's motion element.
-      {...(layoutDependency === undefined ? {} : ({ layoutDependency } as object))}
-      render={<SidebarMenuItem />}
-    >
+    <MotionItem layoutDependency="" render={<SidebarMenuItem />}>
       <SidebarMenuButton
         // The rows' own size, so its words start where their titles do in every theme.
         size="compact"

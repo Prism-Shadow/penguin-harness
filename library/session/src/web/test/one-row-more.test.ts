@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 /**
  * A list that gets or loses a conversation (main-sidebar-render-rows.tsx) draws that row alone. The
- * others only move, so the set of rows reaches what moves them and nothing else in them, and a row
- * that is on its way out is told of no later change.
+ * others only move.
  */
 import { createElement as h } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -16,7 +15,6 @@ import {
 } from "@prismshadow/penguin-library-session/web/session-list/main-sidebar-render-rows";
 import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
-const told = vi.hoisted(() => new Map<string, unknown>());
 /** The rows whose place in the motion was worked out. */
 const placed = vi.hoisted(() => new Set<string>());
 vi.mock("@prismshadow/penguin-kit", async (original) => {
@@ -27,10 +25,7 @@ vi.mock("@prismshadow/penguin-kit", async (original) => {
       const row = JSON.stringify(props.children, (key, value) =>
         key.startsWith("_") ? undefined : (value as unknown),
       ).match(/"data-session-id":"(\w+)"/)?.[1];
-      if (row !== undefined) {
-        told.set(row, props.layoutDependency);
-        placed.add(row);
-      }
+      if (row !== undefined) placed.add(row);
       return kit.MotionItem(props);
     },
   };
@@ -44,7 +39,6 @@ beforeEach(() =>
   })),
 );
 afterEach(async () => {
-  told.clear();
   placed.clear();
   await unmountAll();
   vi.unstubAllGlobals();
@@ -100,24 +94,14 @@ async function list(first: LaidOutSession[]) {
 
 it("draws a new conversation's row alone, and moves the others", async () => {
   const show = await list([a!, b!, c!]);
-  const before = told.get("a");
-  expect(before).toBeDefined();
   expect(await show([d!, a!, b!, c!])).toEqual(["d"]);
-  expect(told.get("a")).not.toBe(before);
-  expect(new Set(told.values()).size).toBe(1);
 });
 
-it("draws no row for one that leaves, nor for another order, which the rows' motion sits out", async () => {
+it("draws no row for one that leaves, nor for another order", async () => {
   const show = await list([a!, b!, c!]);
-  const before = told.get("a");
   expect(await show([c!, a!, b!])).toEqual([]);
-  expect(told.get("a")).toBe(before);
   expect(await show([c!, a!])).toEqual([]);
-  expect(told.get("a")).not.toBe(before);
-  // The one on its way out: neither its own leaving nor what comes after it.
-  expect(told.get("b")).toBe(before);
   expect(await show([d!, c!, a!])).toEqual(["d"]);
-  expect(told.get("b")).toBe(before);
 });
 
 it("leaves the others alone, their motion too, when one says something new or the order changes", async () => {

@@ -18,7 +18,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { MotionList, SidebarMenuItem } from "@prismshadow/penguin-kit";
 
 import { drawQueue } from "../draw-later";
-import { GlidingRows } from "./list-motion";
+import { GlidingRows } from "./glide";
 
 /** How many rows one change draws at once: more than an ordinary insert or a list's first page. */
 const AT_ONCE = 12;
@@ -34,10 +34,8 @@ const Allowance = createContext<{ left: number } | null>(null);
 
 /**
  * One list's rows, `order` being their keys: skipped while out of view, drawn over some frames for
- * the rows that ask `useDrawn`. A row fades in where it lands, fades out as it leaves, and glides
- * when the order changes (a conversation that just ran rises to the top): `GlidingRows` moves the
- * rows on a pure reorder, the `MotionList` on an insert or a removal. `instant` does all of it
- * without motion.
+ * the rows that ask `useDrawn`. `MotionList` fades the rows in and out, `GlidingRows` moves them.
+ * `instant` does all of it without motion.
  */
 export function GradualRows({
   order,

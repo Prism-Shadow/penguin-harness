@@ -1,6 +1,6 @@
 import type { LaidOutSession } from "@prismshadow/penguin-web/internal";
 import { ListNote, ListWaiting } from "./list-parts";
-import { CrossFade, rowSet } from "./list-motion";
+import { CrossFade } from "./list-motion";
 import {
   S,
   SIDEBAR_PAGE_SIZE,
@@ -175,13 +175,7 @@ export function GroupBody({
           </>
         )}
       </CrossFade>
-      {reveal !== null && (
-        <RevealRows
-          shown={reveal}
-          acts={acts}
-          layoutDependency={`${kind}\n${rowSet(list.rows.map((s) => s.sessionId))}`}
-        />
-      )}
+      {reveal !== null && <RevealRows shown={reveal} acts={acts} />}
     </>
   );
 }

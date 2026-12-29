@@ -67,16 +67,7 @@ export interface RevealActs {
   showLess: (listKey: string, agents: string[]) => void;
 }
 
-export function RevealRows({
-  shown,
-  layoutDependency,
-  acts,
-}: {
-  shown: RevealShown;
-  /** What the rows above show (their ids, the group's state): the reveal rows move only when it changes. */
-  layoutDependency: string;
-  acts: RevealActs;
-}) {
+export function RevealRows({ shown, acts }: { shown: RevealShown; acts: RevealActs }) {
   const { listKey, hidden, agents } = shown;
   const list = useRef<HTMLUListElement>(null);
   /** The conversation above the reveal row while the focus is on it, as last drawn. */
@@ -121,7 +112,6 @@ export function RevealRows({
               shown.unread ? S.chat.expandRestFailed(hidden) : S.chat.expandRestSessions(hidden)
             }
             pending={shown.pending}
-            layoutDependency={layoutDependency}
             onClick={() => acts.showRest(listKey, agents, shown.canFetch)}
           />
         )}
@@ -129,7 +119,6 @@ export function RevealRows({
           <ListMoreRow
             key="less"
             label={S.chat.showLess}
-            layoutDependency={layoutDependency}
             onClick={() => acts.showLess(listKey, agents)}
           />
         )}
