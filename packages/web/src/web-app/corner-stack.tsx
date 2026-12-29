@@ -12,5 +12,11 @@ import { useCornerPlace } from "../lib/corner-clearance";
 export function CornerStack() {
   const place = useCornerPlace();
   const downloads = useDownloadsPanelShown();
-  return <ProgressToasts after={downloads ? <DownloadsPanel /> : null} place={place} />;
+  // On the kit: its styles hold inside this class (kit-beside/scope.ts).
+  const window = (
+    <div className="style-penguin contents">
+      <DownloadsPanel />
+    </div>
+  );
+  return <ProgressToasts after={downloads ? window : null} place={place} />;
 }

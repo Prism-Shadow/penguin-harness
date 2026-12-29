@@ -90,6 +90,7 @@
 @source "../../../../library/project/src/web";
 @source "../features/semantic-id";
 @source "../components/palette";
+@source "../components/downloads";
 @source "../components/account/update-notice.tsx";
 @source "../../../../library/sandbox/src/web";
 @source "../../../../library/auth/src/web";
