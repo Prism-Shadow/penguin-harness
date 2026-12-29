@@ -20,11 +20,10 @@ import {
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { bundlePages, root } from "./pages.mjs";
 import { decodePng, encodePng, greyOut, resize } from "./png.mjs";
 import { zip } from "./zip.mjs";
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dist = path.join(root, "dist");
 const { version } = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
 
@@ -34,12 +33,7 @@ mkdirSync(path.join(dist, "icons"), { recursive: true });
 
 await build({
   absWorkingDir: root,
-  entryPoints: {
-    background: "src/background.ts",
-    "pages/pair": "pages/pair.ts",
-    "pages/popup": "pages/popup.ts",
-    "pages/consent": "pages/consent.ts",
-  },
+  entryPoints: { background: "src/background.ts" },
   outdir: dist,
   bundle: true,
   format: "esm",
@@ -47,6 +41,8 @@ await build({
   legalComments: "none",
   logLevel: "warning",
 });
+for (const file of (await bundlePages({ outdir: dist, format: "esm" })).outputFiles)
+  writeFileSync(file.path, file.contents);
 
 const manifest = JSON.parse(readFileSync(path.join(root, "manifest.json"), "utf8"));
 const numeric = /^\d+(\.\d+){0,3}/.exec(version)?.[0];
