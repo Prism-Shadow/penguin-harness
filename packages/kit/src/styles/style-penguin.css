@@ -14,12 +14,20 @@
     @apply ring-2 ring-ring;
   }
 
+  .pk-segmented-item:focus-visible {
+    @apply ring-2 ring-ring ring-inset;
+  }
+
   /* How what opens comes and goes, and how a marker slides to the chosen one: base.css and tokens.css say it,
      each kind once. */
   .pk-popover-content,
   .pk-info-popover-content,
   .pk-tooltip-content {
     @apply motion-popup;
+  }
+
+  .pk-segmented-indicator {
+    @apply motion-indicator;
   }
 
   /* MARK: Avatar */
@@ -226,8 +234,7 @@
     --bar-icon: var(--bar-control);
   }
 
-  .pk-input-group > :not(.pk-input-group-addon),
-  .pk-input-group-addon > * {
+  .pk-input-group > :not(.pk-input-group-addon), .pk-input-group-addon > *, .pk-segmented > * {
     --bar-control: initial;
     --bar-field: initial;
     --bar-inset: initial;
@@ -260,6 +267,128 @@
   :is(a, [data-slot="image-lightbox-trigger"])[data-menu-about] {
     @apply box-decoration-clone;
     box-shadow: 0 0 0 3px var(--accent);
+  }
+
+  /* MARK: Field */
+  .pk-field-set {
+    @apply gap-4 has-[>[data-slot=checkbox-group]]:gap-3 has-[>[data-slot=radio-group]]:gap-3;
+  }
+
+  /* The legend heads the group: 12px to the first field, clearly more than the 8px between a
+     label and its control, so it does not read as a second label. A label-sized legend (a
+     checkbox or radio group's name) keeps the label gap. */
+  .pk-field-legend {
+    @apply mb-3 font-medium data-[variant=label]:mb-1.5 data-[variant=label]:text-sm data-[variant=legend]:text-base;
+  }
+
+  .pk-field-group {
+    @apply gap-5 data-[slot=checkbox-group]:gap-3 [&>[data-slot=field-group]]:gap-4;
+  }
+
+  /* An invalid field marks its control's edge and its FieldError, not its label or value
+     (DESIGN.md §Focus and state). */
+  .pk-field {
+    @apply gap-2;
+
+    --opacity: 1;
+  }
+
+  /* Side by side, a label alone centres on its control; a description or an error under it turns
+     the row to top alignment. A checkbox, radio or switch always sits on the label's first line:
+     it drops by half the difference between a label line and its own height. */
+  .pk-field-orientation-horizontal {
+    align-items: center;
+
+    &:has(> [data-slot="field-content"] > :is([data-slot="field-description"], [data-slot="field-error"])) {
+      align-items: flex-start;
+    }
+
+    &:has(> :is([role="checkbox"], [role="radio"], [role="switch"])) {
+      align-items: flex-start;
+    }
+
+    & > [role="checkbox"],
+    & > [role="radio"] {
+      margin-top: calc((var(--text-sm) * var(--leading-snug) - var(--spacing) * 4) / 2);
+    }
+
+    & > [role="switch"] {
+      margin-top: calc((var(--text-sm) * var(--leading-snug) - var(--switch-thumb) - 4px) / 2);
+    }
+  }
+
+  @container field-group (width >= 28rem) {
+    .pk-field-orientation-responsive {
+      align-items: center;
+
+      &:has(> [data-slot="field-content"] > :is([data-slot="field-description"], [data-slot="field-error"])) {
+        align-items: flex-start;
+      }
+
+      &:has(> :is([role="checkbox"], [role="radio"], [role="switch"])) {
+        align-items: flex-start;
+      }
+
+      & > [role="checkbox"],
+      & > [role="radio"] {
+        margin-top: calc((var(--text-sm) * var(--leading-snug) - var(--spacing) * 4) / 2);
+      }
+
+      & > [role="switch"] {
+        margin-top: calc((var(--text-sm) * var(--leading-snug) - var(--switch-thumb) - 4px) / 2);
+      }
+    }
+  }
+
+  /* A checkbox, radio or switch inside a choice card (a FieldLabel holding a Field) draws no ring
+     of its own: the card carries the one focus ring. A plain rule, because Tailwind's group-has
+     variant has less weight than the control's own focus-visible ring and loses to it. */
+  .pk-field-label[data-has-field] .pk-switch:focus-visible {
+    box-shadow: none;
+  }
+
+  .pk-field-content {
+    @apply gap-0.5;
+  }
+
+  /* A field whose own control is disabled dims its label and its text with it. Only its direct
+     control counts, so a disabled one deeper in dims its own field once and no other. */
+  .pk-field:not([data-disabled="true"]):has(
+      > :is([data-slot="checkbox"], [data-slot="switch"], [data-slot="radio-group-item"])[data-disabled],
+      > :is(input, textarea, select, button):disabled
+    ) {
+    --opacity: 0.5;
+  }
+
+  .pk-field > .pk-field-label,
+  .pk-field > .pk-field-title,
+  .pk-field > .pk-field-label-row,
+  .pk-field > .pk-field-content {
+    opacity: var(--opacity);
+  }
+
+  .pk-field-label {
+    @apply has-data-checked:bg-control-on/5 has-data-checked:border-control-on dark:has-data-checked:bg-control-on/10 gap-2 leading-snug group-data-[disabled=true]/field:opacity-50 data-[has-field]:rounded-lg data-[has-field]:border data-[has-field]:not-has-[:disabled,[data-disabled]]:hover:bg-muted/50 data-[has-field]:data-[focus-visible]:ring-ring data-[has-field]:data-[focus-visible]:ring-2 data-[has-field]:data-[focus-visible]:ring-offset-2 data-[has-field]:data-[focus-visible]:ring-offset-background [&>[data-slot=field]]:p-2.5;
+  }
+
+  .pk-field-title {
+    @apply gap-2 leading-snug text-sm font-medium group-data-[disabled=true]/field:opacity-50;
+  }
+
+  .pk-field-description {
+    @apply wrap-break-word text-muted-foreground text-left text-sm [[data-variant=legend]+&]:-mt-2.5;
+  }
+
+  .pk-field-separator {
+    @apply -my-2 h-5 text-sm group-data-[variant=outline]/field-group:-mb-2;
+  }
+
+  .pk-field-separator-content {
+    @apply text-muted-foreground px-2;
+  }
+
+  .pk-field-error {
+    @apply wrap-break-word text-destructive text-sm;
   }
 
   /* MARK: Input */
@@ -352,6 +481,16 @@
   /* As wide as its text up to 18rem; a short breakdown stays narrow. */
   .pk-info-popover-content {
     @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground w-max max-w-[min(18rem,calc(100vw-(--spacing(8))))] max-h-[70vh] overflow-y-auto rounded-lg px-3 py-2 text-sm leading-relaxed text-pretty wrap-break-word shadow-md [&_a]:underline [&_a]:underline-offset-4 [&_a:hover]:text-primary [&_p:not(:first-child)]:mt-2;
+  }
+
+  /* FieldLabel `optional`: the marker after the label's text, a word space from it. */
+  .pk-field-optional {
+    @apply font-normal text-muted-foreground -ms-1;
+  }
+
+  /* A FieldLabel with `info`: the label and its "?" side by side, the "?" outside the <label>. */
+  .pk-field-label-row {
+    @apply flex w-fit items-center gap-1.5 group-data-[disabled=true]/field:opacity-50;
   }
 
   /* MARK: Progress */
@@ -588,6 +727,83 @@
     @apply rounded-none border-0 bg-transparent py-2 shadow-none ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 disabled:bg-transparent aria-invalid:ring-0 dark:bg-transparent dark:disabled:bg-transparent;
   }
 
+  /* MARK: Segmented */
+  /* The well is the muted tabs list; the chosen option is the raised chip of the default tabs. */
+  /* An option keeps its label whole, on one line. Where the row is too narrow for all of them, the
+     component wraps between options (`data-wrap`, even rows of --cols across the full width); only
+     an option wider than that whole width breaks its label, between words. */
+  .pk-segmented {
+    @apply inline-grid w-fit max-w-full min-w-0 whitespace-nowrap auto-cols-[minmax(auto,1fr)] grid-flow-col bg-muted relative isolate rounded-lg p-rim gap-rim;
+  }
+
+  .pk-segmented[data-wrap] {
+    @apply w-full grid-flow-row grid-cols-[repeat(var(--cols),minmax(0,1fr))] whitespace-normal;
+    /* All its rows, also in a column that has too little room: a height of its size would let them out. */
+    min-height: max-content;
+  }
+
+  /* Beside a label in a row, the label asks for 12rem. Where that and the options do not fit one
+     line, the control goes under the label and spans the row: in a settings card from the text's
+     start, past the icon tile (the clamp is that indent under the label and 0 beside it). */
+  .pk-field-orientation-horizontal:has(> .pk-segmented) {
+    flex-wrap: wrap;
+  }
+
+  .pk-field-orientation-horizontal > :has(+ .pk-segmented) {
+    flex: 9999 1 min(12rem, 100% - var(--spacing) * 11) !important;
+  }
+
+  :is(.pk-item-actions, .pk-field-orientation-horizontal) > .pk-segmented {
+    flex-grow: 1;
+  }
+
+  .pk-segmented-size-sm {
+    @apply rounded-[min(var(--radius-md),10px)] px-0.5 gap-0.5;
+    height: var(--bar-field, auto);
+    min-height: var(--bar-inset, calc(var(--spacing) * 7));
+    padding-block: var(--bar-inset, calc(var(--spacing) * 0.5));
+  }
+
+  .pk-segmented-size-default {
+    height: var(--bar-field, auto);
+    min-height: var(--bar-inset, calc(var(--spacing) * 8));
+    padding-block: var(--bar-inset, 3px);
+  }
+
+  .pk-segmented-size-lg {
+    height: var(--bar-field, auto);
+    min-height: var(--bar-inset, calc(var(--spacing) * 9));
+    padding-block: var(--bar-inset, 3px);
+  }
+
+  .pk-segmented-item {
+    @apply inline-flex items-center justify-center text-center break-keep wrap-break-word outline-none data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 text-muted-foreground gap-1.5 rounded-md border border-transparent px-2.5 py-0.5 text-sm leading-tight font-medium hover:text-foreground data-checked:text-foreground [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  /* The chosen option is one raised chip that slides to it (lib/indicator.ts), on spatial.fast;
+     the labels change ink on the same spring, so the new label darkens as the chip arrives. Until
+     the chip is placed (the first frame, a server render), the option carries it itself. */
+  .pk-segmented-indicator {
+    @apply rounded-md border border-transparent;
+  }
+
+  .pk-segmented-indicator, .pk-segmented:not([data-indicator]) > .pk-segmented-item[data-checked] {
+    @apply bg-background shadow-2;
+  }
+
+  .pk-segmented-indicator:is(.dark *),
+  .pk-segmented:not([data-indicator]) > .pk-segmented-item[data-checked]:is(.dark *) {
+    @apply border-input bg-input-fill/30;
+  }
+
+  .pk-segmented-size-sm > * {
+    @apply rounded-[min(var(--radius-md),8px)];
+  }
+
+  .pk-segmented-item[data-size=sm] {
+    @apply px-2 text-13 [&_svg:not([class*='size-'])]:size-3.5;
+  }
+
   /* MARK: Chat Header */
   /* The height of every pane's top bar, 48px at the stock unit: panes side by side read this one
      token, so their rules meet on one line. */
@@ -765,6 +981,7 @@
   /* MARK: Descriptions */
   /* Descriptions and agent prose wrap with text-wrap: pretty, as titles already do, so no
      paragraph ends on one character ("…状/态。") or one short word. */
+  .pk-field-description,
   .pk-popover-description {
     @apply text-pretty;
   }
@@ -800,11 +1017,15 @@
      The keyboard-highlighted row of a menu, select, combobox or command list is left out on
      purpose: it follows the arrow keys at once. */
   .pk-badge:not(.pk-button),
+  .pk-field-label:not(.pk-button),
+  .pk-field-title:not(.pk-button),
+  .pk-field-label-row:not(.pk-button),
   .pk-label:not(.pk-button),
   .pk-switch:not(.pk-button),
   .pk-input:not(.pk-button),
   .pk-input-group:not(.pk-button),
-  .pk-input-group-addon:not(.pk-button) {
+  .pk-input-group-addon:not(.pk-button),
+  .pk-field-description > a:not(.pk-button) {
     transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, box-shadow, opacity;
     transition-duration: var(--duration-spring-effects-fast);
     transition-timing-function: var(--ease-spring-effects-fast);
@@ -812,6 +1033,19 @@
     &:focus-visible {
       transition-property: color, background-color, text-decoration-color, opacity;
     }
+  }
+
+  /* The labels over a sliding indicator (a segmented option, a tab, a dock tab) change ink on the
+     indicator's own spring, so a label is fully dark as the chip arrives under it, not before. */
+  .pk-segmented-item {
+    transition-property: color, background-color, border-color, box-shadow, opacity;
+    transition-duration: var(--duration-spring-spatial-fast);
+    transition-timing-function: var(--ease-spring-spatial-fast);
+  }
+
+  .pk-segmented-item:focus-visible,
+  .pk-segmented-item:has(:focus-visible) {
+    transition-property: color, background-color, opacity;
   }
 }
 /* ==== END MOTION ============================================================================ */
