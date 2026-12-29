@@ -1,6 +1,6 @@
 /**
  * Notes that are for the people who work here and not for a reader of the site: who asked for a rule, their
- * words, the number of a review. DESIGN.md, the component pages and the examples' comments are published as
+ * words, the number of a review, the plans in docs/ui-rewrite. DESIGN.md, the component pages and the examples' comments are published as
  * they are written (Markdown variants, llms-full.txt, the skill), so such a note gets out from any of them.
  * The rule and its reason stay; a date may stay as "(since 2026-12-24)" or 「（自 2026-12-24 起）」.
  */
@@ -18,6 +18,8 @@ const NOTES = [
   new RegExp(String.raw`[（(][^（()）\n"'{]{0,60}${DAY}(?:-\d\d)?[^（()）\n"'{]{0,60}[:：] ?(?:\\?["“「])`),
   // A review and its number: "review d1", "D9", "V3R5-cc-010", "d1 评审".
   /\breview [a-z]\d+\b|\b[a-z]\d+ 评审|\bV\dR\d+-[a-z]+-\d+/i,
+  // The plans of the work, which a reader of the site has not got.
+  /docs\/ui-rewrite/,
 ]
 
 /** The notes in a text, each with the words around it. */
