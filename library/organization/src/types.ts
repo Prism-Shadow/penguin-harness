@@ -164,6 +164,8 @@ export interface OrganizationSummary {
   /** proposed + in_progress + review. */
   openTickets: number;
   blockedTickets: number;
+  /** All of them, the closed ones too. Absent from a server older than this field. */
+  ticketCount?: number;
   createdBy: string;
   spend: OrgSpendSummary;
   /** Present when `org_config.toml` / `org_chart.yaml` fail validation: the organization is listed but every automatic trigger is held until it is fixed. */
@@ -332,6 +334,8 @@ export interface OrgTicketItem {
   blockedBy?: string;
   /** Contributing session ids, in the order they were attached. */
   sessions: string[];
+  /** When it was last moved to `done` or `rejected`; only on a ticket that stands there. */
+  closedAt?: string;
   /** Any contributing session has a Task in progress. */
   running: boolean;
   /** Period cost of the contributing sessions (a session attached to n tickets counts 1/n here). */
@@ -560,7 +564,7 @@ export interface OrganizationDetail extends OrganizationSummary {
 export interface OrgInbox {
   mentions: OrgChannelMessage[];
   blockedTickets: OrgTicketItem[];
-  doneTickets: Array<OrgTicketItem & { closedAt?: string }>;
+  doneTickets: OrgTicketItem[];
 }
 
 export interface OrganizationCreateRequest {
