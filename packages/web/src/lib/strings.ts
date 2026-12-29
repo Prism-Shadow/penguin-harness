@@ -778,6 +778,9 @@ export const zh = {
       general: "通用与更新",
     },
     memberPages: { account: "账户", storage: "存储" },
+    /** A page's fold: what more of the same is under, and what is for experts. */
+    more: "更多",
+    advanced: "高级",
     /** A row's button to its sub-page. */
     configure: "设置",
     back: "后退",
@@ -1170,8 +1173,7 @@ export const zh = {
     accentInfo:
       "界面强调色。每个主题有自己的一组强调色，换主题后不在新主题里的颜色会暂时按「随主题」显示。",
     launcher: "快捷方式悬浮球",
-    launcherInfo:
-      "在对话正文右缘浮动的圆形按钮，展开后是工作台各块面板与终端的快捷方式；这里关掉后它就不再出现，展开里的「隐藏悬浮球」同样会关掉它。",
+    launcherInfo: "对话右缘的圆形按钮，提供各面板和终端的快捷入口。",
     toolAliases: "工具短名",
     activityDisplayMode: "思考显示方式",
     activityDisplayModeInfo:
@@ -1180,7 +1182,7 @@ export const zh = {
     activityDisplayExpanded: "展开",
     activityDisplayCompact: "紧凑",
     toolAliasesInfo:
-      "对话里的工具卡片用短名称呼内置工具，read_file 显示为「读取」。其余工具（含 MCP 工具）与轨迹观测始终是工具原本的名字；悬停短名也能看到它。",
+      "只有内置工具使用短名（read_file 显示为「读取」）；MCP 工具和 Trace 查看器保留工具原名。",
     notifications: "任务完成通知",
     /** The account wants notifications, but this browser was never granted permission to show them. */
     notificationsNotAllowedHere:
