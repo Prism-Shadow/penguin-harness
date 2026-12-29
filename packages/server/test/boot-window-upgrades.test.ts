@@ -50,20 +50,22 @@ async function listen(
 
 /**
  * How one API socket ends: served (a call made on it was answered), closed by the server before
- * any answer, or refused at the handshake with a status.
+ * any answer, or refused at the handshake with a status. `opened` hears that it was let in.
  */
 function handshake(
   port: number,
   cookie: string,
+  opened?: () => void,
 ): Promise<"served" | { closed: number; reason: string } | { refused: number }> {
   const ws = new WebSocket(`ws://127.0.0.1:${port}${apiSocketPath()}`, {
     headers: { host: `localhost:${port}`, cookie },
   });
   ws.on("error", () => undefined);
   return new Promise((resolve) => {
-    ws.once("open", () =>
-      ws.send(JSON.stringify({ id: 1, call: { method: "GET", path: "/api/me" } })),
-    );
+    ws.once("open", () => {
+      opened?.();
+      ws.send(JSON.stringify({ id: 1, call: { method: "GET", path: "/api/me" } }));
+    });
     ws.once("message", () => {
       resolve("served");
       ws.close();
@@ -166,17 +168,19 @@ describe("a handshake while a swap has the running tree disposed", () => {
     try {
       expect(await handshake(port, cookie)).toBe("served");
       // Enter the real swap after the old tree is disposed, before its successor is live.
-      let checked = false;
+      let asked: ReturnType<typeof handshake> | undefined;
       duringSwap = async () => {
         expect(() => t.boot.tree.api("IdentityModule", "Auth")).toThrow(
           "no api 'Auth' on module 'IdentityModule'",
         );
-        expect(await handshake(port, cookie)).toBe("served");
+        // Let in at once; its call waits for the successor, as there is no App to enter yet.
+        await new Promise<void>((opened) => {
+          asked = handshake(port, cookie, opened);
+        });
         expect(await handshake(port, "penguin_session=forged")).toEqual({ refused: 401 });
-        checked = true;
       };
       expect(await t.reload()).toBe(true);
-      expect(checked).toBe(true);
+      expect(await asked).toBe("served");
       expect(await handshake(port, cookie)).toBe("served");
     } finally {
       await close();
