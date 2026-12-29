@@ -18,6 +18,9 @@ const en = {
   submit: "Submit",
   clear: "Clear",
   remove: "Remove",
+  // actions & forms build-out
+  search: "Search",
+  clearSearch: "Clear search",
   done: "Done",
   cancel: "Cancel",
   message: "Message",
@@ -43,6 +46,9 @@ const zh: KitStrings = {
   submit: "提交",
   clear: "清除",
   remove: "移除",
+  // actions & forms build-out
+  search: "搜索",
+  clearSearch: "清除搜索",
   done: "完成",
   cancel: "取消",
   message: "消息",

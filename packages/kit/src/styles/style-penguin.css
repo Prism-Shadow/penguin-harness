@@ -2063,6 +2063,11 @@
     @apply px-2 text-13 [&_svg:not([class*='size-'])]:size-3.5;
   }
 
+  /* MARK: Search Input */
+  .pk-search-input-clear {
+    @apply text-muted-foreground;
+  }
+
   /* MARK: Chat Header */
   /* The height of every pane's top bar, 48px at the stock unit: panes side by side read this one
      token, so their rules meet on one line. */
