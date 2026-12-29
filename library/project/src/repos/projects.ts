@@ -90,19 +90,21 @@ export class ProjectsRepo implements Projects {
     return rows.map((r) => mapRow(r as Record<string, unknown>));
   }
 
-  /** Projects owned by or shared with the current user (including their role), ascending by creation time. */
-  listAccessible(userId: string): AccessibleProjectRow[] {
+  /** Admins have member access without a grant. Only the actual owner gets the owner role. */
+  listAccessible(userId: string, projectId?: string): AccessibleProjectRow[] {
     const rows = this.db
       .prepare(
         `SELECT p.project_id, p.owner_user_id, p.created_at,
                 CASE WHEN p.owner_user_id = :uid THEN 'owner' ELSE 'member' END AS role
          FROM projects p
-         WHERE p.owner_user_id = :uid
-            OR EXISTS (SELECT 1 FROM project_members m
-                       WHERE m.project_id = p.project_id AND m.user_id = :uid)
+         WHERE ${projectId === undefined ? "" : "p.project_id = :pid AND "}
+               (p.owner_user_id = :uid
+                OR EXISTS (SELECT 1 FROM users WHERE user_id = :uid AND is_admin = 1)
+                OR EXISTS (SELECT 1 FROM project_members m
+                       WHERE m.project_id = p.project_id AND m.user_id = :uid))
          ORDER BY p.created_at ASC, p.project_id ASC`,
       )
-      .all({ uid: userId });
+      .all(projectId === undefined ? { uid: userId } : { uid: userId, pid: projectId });
     return rows.map((r) => ({
       ...mapRow(r),
       role: r.role as ProjectRole,

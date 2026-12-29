@@ -101,7 +101,7 @@ export abstract class Projects {
   abstract insert(row: ProjectRow): void;
   abstract findById(projectId: string): ProjectRow | null;
   abstract listAll(): ProjectRow[];
-  abstract listAccessible(userId: string): AccessibleProjectRow[];
+  abstract listAccessible(userId: string, projectId?: string): AccessibleProjectRow[];
   abstract listByOwner(userId: string): ProjectRow[];
   abstract delete(projectId: string): void;
 }

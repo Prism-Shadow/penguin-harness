@@ -26,7 +26,7 @@ import { Hono } from "hono";
 import fs from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { MeResponse, SessionCreateResponse } from "../src/api/types.js";
+import type { MeResponse, ProjectsResponse, SessionCreateResponse } from "../src/api/types.js";
 import {
   apiTokenPath,
   readApiToken,
@@ -49,6 +49,8 @@ import {
   desktopLoginCookie,
   loginAdmin,
   makeTempRoot,
+  provisionUser,
+  tokenClient,
   remoteSessionCookie,
 } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
@@ -98,6 +100,26 @@ describe("local API token", () => {
       const mode = fs.statSync(apiTokenPath(t.root)).mode & 0o777;
       expect(mode).toBe(0o600);
     }
+  });
+
+  it("lists and opens private projects as admin without becoming their owner", async () => {
+    const alice = apiClient(t.app, (await provisionUser(t.app, "alice")).cookie);
+    await provisionUser(t.app, "bob");
+    const agent = tokenClient(t.app, token);
+    const admin = apiClient(t.app, (await loginAdmin(t.app)).cookie);
+    const path = "/api/projects/bob-default_project";
+    expect((await alice.get(path + "/models")).status).toBe(404);
+    for (const client of [agent, admin]) {
+      expect((await client.get(path + "/models")).status).toBe(200);
+      const list = (await (await client.get("/api/projects")).json()) as ProjectsResponse;
+      expect(list.projects).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ projectId: "alice-default_project", ownerUserId: "alice" }),
+          expect.objectContaining({ projectId: "bob-default_project", ownerUserId: "bob" }),
+        ]),
+      );
+    }
+    expect((await admin.patch(path, { name: "Not mine" })).status).toBe(403);
   });
 
   it("a valid Bearer authenticates as the admin (sessionVia 'token'), with no cookie at all", async () => {

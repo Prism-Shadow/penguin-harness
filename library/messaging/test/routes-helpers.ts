@@ -69,7 +69,7 @@ export function makeStores() {
   const projectConfig = wire(ProjectConfigService, {
     paths: { root: "/nonexistent-messaging-test-root" },
   });
-  const access = wire(ProjectAccess, { projects, members, projectConfig });
+  const access = wire(ProjectAccess, { projects, projectConfig });
   return { db, sessionsRepo, messagingRepo, projects, members, access, close: () => db.close() };
 }
 

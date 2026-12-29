@@ -125,7 +125,7 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
     promotions: undefined,
     providerAuthTokens: undefined,
   });
-  const access = wire(ProjectAccess, { projects, members, projectConfig: projectConfigService });
+  const access = wire(ProjectAccess, { projects, projectConfig: projectConfigService });
   const projectService = wire(ProjectService, {
     paths: { root },
     access,

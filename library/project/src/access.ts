@@ -1,12 +1,12 @@
 /**
- * Who may see a Project: the owner / member decision, in ONE place.
+ * Who may see a Project: the owner, member and administrator decision, in ONE place.
  *
  * Split from ProjectService so that access control sits below everything that runs a
  * Session: nearly every route checks access first, and the session runtime is what
  * project LIFECYCLE (delete, destroy) depends on — the two cannot live in one module
  * without a cycle. Lifecycle stays in ProjectService and delegates its checks here.
  */
-import type { ProjectRole, Access, Members, ProjectConfigStore, Projects } from "./project.js";
+import type { ProjectRole, Access, ProjectConfigStore, Projects } from "./project.js";
 import type { ProjectSummary } from "@prismshadow/penguin-library-session";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { ProjectRow } from "./repos/projects.js";
@@ -15,23 +15,14 @@ import { Component, Use } from "@prismshadow/penguin-core/kernel";
 @Component()
 export class ProjectAccess implements Access {
   @Use() private readonly projects!: Projects;
-  @Use() private readonly members!: Members;
   /** Display names come from each project's own config file. */
   @Use() private readonly projectConfig!: ProjectConfigStore;
 
-  /**
-   * The sole implementation of the owner / member check: the row with a role when
-   * accessible, otherwise null. Every other member here is a wrapper around it.
-   */
+  /** Use the same visibility and effective role as the Project list. */
   find(userId: string, projectId: string): (ProjectRow & { role: ProjectRole }) | null {
-    const row = this.projects.findById(projectId);
-    if (!row) return null;
-    if (row.ownerUserId === userId) return { ...row, role: "owner" };
-    if (this.members.isMember(projectId, userId)) return { ...row, role: "member" };
-    return null;
+    return this.projects.listAccessible(userId, projectId)[0] ?? null;
   }
 
-  /** Accessible by owner or member; otherwise 404 (does not leak Project existence). */
   requireProjectAccess(userId: string, projectId: string): ProjectRow & { role: ProjectRole } {
     const row = this.find(userId, projectId);
     if (!row) {
@@ -62,12 +53,12 @@ export class ProjectAccess implements Access {
     return row;
   }
 
-  /** Every project_id the user may reach (owned + granted). */
+  /** Every project_id the user may reach. */
   accessibleProjectIds(userId: string): string[] {
     return this.projects.listAccessible(userId).map((p) => p.projectId);
   }
 
-  /** Owned + granted Projects with their display names. */
+  /** Accessible Projects with their display names. */
   async listProjects(userId: string): Promise<ProjectSummary[]> {
     const rows = this.projects.listAccessible(userId);
     return Promise.all(
