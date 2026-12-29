@@ -255,6 +255,7 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
           sessionStats: async () => ({ sessionCount: 0, activity: [] }),
         },
         sessionsRepo: sessions,
+        projectEvents: { notifyProjectUsers: () => undefined },
         traceIndex: { removeAgent: () => undefined },
         workbenches: { releaseAgent: async () => undefined },
         drafts: { deleteByAgent: () => undefined },
