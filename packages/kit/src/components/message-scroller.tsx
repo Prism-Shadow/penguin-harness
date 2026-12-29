@@ -9,8 +9,8 @@ import {
   useMessageScrollerVisibility,
 } from "@shadcn/react/message-scroller"
 import { usePointedRow } from "../lib/pointed-row"
-import { useComposedRefs } from "../lib/text"
 import { part } from "../lib/part"
+import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
@@ -22,21 +22,11 @@ function MessageScrollerProvider(
   return <MessageScrollerPrimitive.Provider {...props} />
 }
 
-function MessageScroller({
-  className,
-  ...props
-}: React.ComponentProps<typeof MessageScrollerPrimitive.Root>) {
-  return (
-    <MessageScrollerPrimitive.Root
-      data-slot="message-scroller"
-      className={cn(
-        "pk-message-scroller group/message-scroller relative flex size-full min-h-0 flex-col overflow-hidden",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const MessageScroller = part<React.ComponentProps<typeof MessageScrollerPrimitive.Root>>(
+  MessageScrollerPrimitive.Root,
+  "pk-message-scroller",
+  "group/message-scroller relative flex size-full min-h-0 flex-col overflow-hidden"
+)
 
 const STICKY_HEAD = "[data-sticky-head]"
 const STICKY_OPEN =

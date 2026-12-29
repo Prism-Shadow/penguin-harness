@@ -4,6 +4,7 @@ import * as React from "react"
 import { NumberField as NumberFieldPrimitive } from "@base-ui/react/number-field"
 import { MinusIcon, PlusIcon } from "lucide-react"
 import { useFollowed } from "../lib/controlled"
+import { part } from "../lib/part"
 import { cn } from "../lib/utils"
 
 import { useKitStrings } from "./kit-provider"
@@ -61,15 +62,7 @@ function NumberInput({
   )
 }
 
-function NumberInputGroup({ className, ...props }: NumberFieldPrimitive.Group.Props) {
-  return (
-    <NumberFieldPrimitive.Group
-      data-slot="number-input-group"
-      className={cn("pk-number-input-group flex w-full min-w-0 items-stretch", className)}
-      {...props}
-    />
-  )
-}
+const NumberInputGroup = part<NumberFieldPrimitive.Group.Props>(NumberFieldPrimitive.Group, "pk-number-input-group", "flex w-full min-w-0 items-stretch")
 
 function NumberInputInput({ className, onKeyDown, ...props }: NumberFieldPrimitive.Input.Props) {
   const { setId } = React.useContext(NumberInputIdContext)
@@ -152,26 +145,14 @@ function NumberInputIncrement({
 }
 
 /** A unit drawn inside the box after the value ("tokens", "MB"). Not part of the value. */
-function NumberInputUnit({ className, ...props }: React.ComponentProps<"span">) {
-  return (
-    <span
-      data-slot="number-input-unit"
-      className={cn("pk-number-input-unit flex shrink-0 items-center select-none", className)}
-      {...props}
-    />
-  )
-}
+const NumberInputUnit = part("span", "pk-number-input-unit", "flex shrink-0 items-center select-none")
 
 /** A label that changes the value when dragged sideways (Base UI's ScrubArea). */
-function NumberInputScrubArea({ className, ...props }: NumberFieldPrimitive.ScrubArea.Props) {
-  return (
-    <NumberFieldPrimitive.ScrubArea
-      data-slot="number-input-scrub-area"
-      className={cn("pk-number-input-scrub-area w-fit cursor-ew-resize select-none", className)}
-      {...props}
-    />
-  )
-}
+const NumberInputScrubArea = part<NumberFieldPrimitive.ScrubArea.Props>(
+  NumberFieldPrimitive.ScrubArea,
+  "pk-number-input-scrub-area",
+  "w-fit cursor-ew-resize select-none"
+)
 
 export {
   NumberInput,

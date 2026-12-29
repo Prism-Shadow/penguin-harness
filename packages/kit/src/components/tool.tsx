@@ -11,6 +11,7 @@ import {
   ShieldQuestionIcon,
 } from "lucide-react"
 import { useSwapAnimation } from "../lib/presence"
+import { part } from "../lib/part"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
@@ -277,15 +278,7 @@ function ToolHeader({
  * ToolHeader; it sits on its own line under the row, outside the line's button. Use small buttons
  * (`size="xs"`).
  */
-function ToolAction({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="tool-action"
-      className={cn("pk-tool-action flex shrink-0 items-center", className)}
-      {...props}
-    />
-  )
-}
+const ToolAction = part("div", "pk-tool-action", "flex shrink-0 items-center")
 
 /** The tool's name as a word or two, in the UI face ("Read", "Ran", "Web search"). */
 function ToolTitle(props: React.ComponentProps<typeof TraceTitle>) {
@@ -311,18 +304,7 @@ function ToolDescription(props: React.ComponentProps<typeof TraceDescription>) {
   return <TraceDescription data-slot="tool-description" {...props} />
 }
 
-function ToolContent({
-  className,
-  ...props
-}: React.ComponentProps<typeof TraceCollapsibleContent>) {
-  return (
-    <TraceCollapsibleContent
-      data-slot="tool-content"
-      className={cn("pk-tool-content flex flex-col", className)}
-      {...props}
-    />
-  )
-}
+const ToolContent = part<React.ComponentProps<typeof TraceCollapsibleContent>>(TraceCollapsibleContent, "pk-tool-content", "flex flex-col")
 
 function stringify(value: unknown) {
   if (typeof value === "string") return value

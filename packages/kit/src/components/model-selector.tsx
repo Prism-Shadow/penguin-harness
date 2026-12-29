@@ -3,6 +3,7 @@
 import * as React from "react"
 import { BoxIcon, ChevronDownIcon } from "lucide-react"
 import { useShown } from "../lib/controlled"
+import { part } from "../lib/part"
 import { useComposedRefs, useOverflowTitle } from "../lib/text"
 import { BRAND_GROUND } from "../lib/brand-ground"
 import { cn } from "../lib/utils"
@@ -345,15 +346,7 @@ function ModelSelectorLogo({
 }
 
 /** Several provider marks, overlapping: a model served by more than one provider. */
-function ModelSelectorLogoGroup({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="model-selector-logo-group"
-      className={cn("pk-model-selector-logo-group flex shrink-0 items-center", className)}
-      {...props}
-    />
-  )
-}
+const ModelSelectorLogoGroup = part("div", "pk-model-selector-logo-group", "flex shrink-0 items-center")
 
 // It takes its content width (basis auto), so a button sized to the name never cuts it by a
 // rounding error. With `wrap` it is cut only when the row cannot hold the name and one badge.
@@ -413,15 +406,7 @@ function ModelSelectorItemId({ className, ref, children, ...props }: React.Compo
  * room they collapse from the end, whole badges at a time, and the first one stays. A row with
  * badges keeps the one-line pitch of a row without.
  */
-function ModelSelectorBadges({ className, ...props }: React.ComponentProps<"span">) {
-  return (
-    <span
-      data-slot="model-selector-badges"
-      className={cn("pk-model-selector-badges flex items-center", className)}
-      {...props}
-    />
-  )
-}
+const ModelSelectorBadges = part("span", "pk-model-selector-badges", "flex items-center")
 
 export {
   ModelSelector,

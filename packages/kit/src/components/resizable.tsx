@@ -1,26 +1,17 @@
 "use client"
 
+import { part } from "../lib/part"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import * as ResizablePrimitive from "react-resizable-panels"
 
 type PanelSizing = "share" | "whole" | "none" | "own"
 
-function ResizablePanelGroup({
-  className,
-  ...props
-}: ResizablePrimitive.GroupProps) {
-  return (
-    <ResizablePrimitive.Group
-      data-slot="resizable-panel-group"
-      className={cn(
-        "pk-resizable-panel-group flex h-full w-full aria-[orientation=vertical]:flex-col",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const ResizablePanelGroup = part<ResizablePrimitive.GroupProps>(
+  ResizablePrimitive.Group,
+  "pk-resizable-panel-group",
+  "flex h-full w-full aria-[orientation=vertical]:flex-col"
+)
 
 /**
  * One panel. `sizing` sets its share of the group aside while keeping it: `whole` and `none` for a

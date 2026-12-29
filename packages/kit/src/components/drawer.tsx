@@ -3,6 +3,7 @@
 import * as React from "react"
 import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import { popupOfPage, portalOfPage, staysWithPage } from "../lib/page-overlays"
+import { part, slotted } from "../lib/part"
 import { useReturnFocus } from "../lib/return-focus"
 import { useScrollFocusable } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
@@ -59,33 +60,14 @@ function Drawer({
   )
 }
 
-function DrawerTrigger({ ...props }: DrawerPrimitive.Trigger.Props) {
-  return <DrawerPrimitive.Trigger data-slot="drawer-trigger" {...props} />
-}
-
-function DrawerPortal({ ...props }: DrawerPrimitive.Portal.Props) {
-  return <PagePortal data-slot="drawer-portal" {...props} />
-}
-
-function DrawerClose({ ...props }: DrawerPrimitive.Close.Props) {
-  return <DrawerPrimitive.Close data-slot="drawer-close" {...props} />
-}
-
-function DrawerOverlay({
-  className,
-  ...props
-}: DrawerPrimitive.Backdrop.Props) {
-  return (
-    <DrawerPrimitive.Backdrop
-      data-slot="drawer-overlay"
-      className={cn(
-        "pk-drawer-overlay fixed inset-0 z-50 min-h-dvh opacity-[max(var(--drawer-overlay-min-opacity,0),calc(1-var(--drawer-swipe-progress)))] transition-opacity duration-(--duration-spring-effects-default) ease-(--ease-spring-effects-default) select-none data-ending-style:pointer-events-none data-ending-style:opacity-0 data-ending-style:duration-(--duration-spring-effects-fast) data-ending-style:ease-(--ease-spring-effects-fast) data-snap-points:[--drawer-overlay-min-opacity:0.5] data-starting-style:opacity-0 data-swiping:duration-0 supports-[-webkit-touch-callout:none]:absolute",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const DrawerTrigger = slotted<DrawerPrimitive.Trigger.Props>(DrawerPrimitive.Trigger, "drawer-trigger")
+const DrawerPortal = slotted<DrawerPrimitive.Portal.Props>(PagePortal, "drawer-portal")
+const DrawerClose = slotted<DrawerPrimitive.Close.Props>(DrawerPrimitive.Close, "drawer-close")
+const DrawerOverlay = part<DrawerPrimitive.Backdrop.Props>(
+  DrawerPrimitive.Backdrop,
+  "pk-drawer-overlay",
+  "fixed inset-0 z-50 min-h-dvh opacity-[max(var(--drawer-overlay-min-opacity,0),calc(1-var(--drawer-swipe-progress)))] transition-opacity duration-(--duration-spring-effects-default) ease-(--ease-spring-effects-default) select-none data-ending-style:pointer-events-none data-ending-style:opacity-0 data-ending-style:duration-(--duration-spring-effects-fast) data-ending-style:ease-(--ease-spring-effects-fast) data-snap-points:[--drawer-overlay-min-opacity:0.5] data-starting-style:opacity-0 data-swiping:duration-0 supports-[-webkit-touch-callout:none]:absolute"
+)
 
 function DrawerSwipeHandle({
   className,
@@ -212,28 +194,8 @@ function DrawerFooter({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-function DrawerTitle({ className, ...props }: DrawerPrimitive.Title.Props) {
-  return (
-    <DrawerPrimitive.Title
-      data-slot="drawer-title"
-      className={cn("pk-drawer-title pk-font-heading", className)}
-      {...props}
-    />
-  )
-}
-
-function DrawerDescription({
-  className,
-  ...props
-}: DrawerPrimitive.Description.Props) {
-  return (
-    <DrawerPrimitive.Description
-      data-slot="drawer-description"
-      className={cn("pk-drawer-description text-balance", className)}
-      {...props}
-    />
-  )
-}
+const DrawerTitle = part<DrawerPrimitive.Title.Props>(DrawerPrimitive.Title, "pk-drawer-title", "pk-font-heading")
+const DrawerDescription = part<DrawerPrimitive.Description.Props>(DrawerPrimitive.Description, "pk-drawer-description", "text-balance")
 
 export {
   Drawer,

@@ -14,6 +14,7 @@ import {
   SquareIcon,
   XIcon,
 } from "lucide-react"
+import { part } from "../lib/part"
 import { useComposedRefs } from "../lib/text"
 import { usePresence } from "../lib/presence"
 import { useDetailsFit, usePromptInputLayout } from "../lib/prompt-input-layout"
@@ -645,18 +646,7 @@ function PromptInputFooter({
 /**
  * The footer's leading cluster. On a narrow composer it scrolls sideways.
  */
-function PromptInputTools({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="prompt-input-tools"
-      className={cn(
-        "pk-prompt-input-tools flex min-w-0 flex-1 items-center overflow-x-auto scrollbar-none",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const PromptInputTools = part("div", "pk-prompt-input-tools", "flex min-w-0 flex-1 items-center overflow-x-auto scrollbar-none")
 
 /** A toolbar button: icon-only (`icon-sm`) when its only child is an icon, else `sm`. */
 function PromptInputButton({

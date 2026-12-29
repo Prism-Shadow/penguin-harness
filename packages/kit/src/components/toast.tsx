@@ -4,6 +4,7 @@ import { CircleCheckIcon, InfoIcon, Loader2Icon, OctagonXIcon, TriangleAlertIcon
 import * as React from "react"
 import { Toast as ToastPrimitive } from "@base-ui/react/toast"
 import { useAncestorFlag } from "../lib/dom-flag"
+import { slotted } from "../lib/part"
 import { useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
@@ -156,9 +157,7 @@ function ToastProvider({ ...props }: ToastPrimitive.Provider.Props) {
   return <ToastPrimitive.Provider {...props} />
 }
 
-function ToastPortal({ ...props }: ToastPrimitive.Portal.Props) {
-  return <ToastPrimitive.Portal data-slot="toast-portal" {...props} />
-}
+const ToastPortal = slotted<ToastPrimitive.Portal.Props>(ToastPrimitive.Portal, "toast-portal")
 
 type ToastPosition =
   | "top-left"

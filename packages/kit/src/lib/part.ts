@@ -5,13 +5,20 @@ import { cn } from "./utils"
 export type Part<T extends keyof React.JSX.IntrinsicElements> = (props: React.ComponentProps<T>) => React.ReactElement
 
 /**
- * Builds a Part from its recipe class: `<Tag data-slot={recipe minus "pk-"} className="{recipe}
- * {extra} {className}" />`. The recipe is passed whole (`part("div", "pk-inset-group")`), never
- * built as `pk-${name}`: the web build's dead-class scanner reads class names from the bundle's
- * string literals, and a template would hide every recipe behind a bare "pk-" prefix.
+ * Builds a part from its recipe class: `<Tag data-slot={recipe minus "pk-"} className="{recipe}
+ * {extra} {className}" />`. For a component as the tag, name its props: `part<Title.Props>(Title, …)`.
+ * The recipe is passed whole, never built as `pk-${name}`: the web build's dead-class scanner reads
+ * class names from the bundle's string literals.
  */
-export function part<T extends keyof React.JSX.IntrinsicElements>(tag: T, recipe: `pk-${string}`, extra = ""): Part<T> {
+export function part<T extends keyof React.JSX.IntrinsicElements>(tag: T, recipe: `pk-${string}`, extra?: string): Part<T>
+export function part<P>(tag: React.ElementType, recipe: `pk-${string}`, extra?: string): (props: P) => React.ReactElement
+export function part(tag: React.ElementType, recipe: string, extra = "") {
   const slot = recipe.slice(3)
   return ({ className, ...props }: { className?: string }) =>
     React.createElement(tag, { "data-slot": slot, className: cn(recipe, extra, className), ...props })
+}
+
+/** A part that only gives a component its `data-slot`. */
+export function slotted<P>(tag: React.ElementType, slot: string): (props: P) => React.ReactElement {
+  return (props) => React.createElement(tag, { "data-slot": slot, ...props })
 }

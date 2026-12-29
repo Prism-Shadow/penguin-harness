@@ -2,6 +2,7 @@
 
 import { Collapsible as CollapsiblePrimitive } from "@base-ui/react/collapsible"
 import { ChevronRightIcon } from "lucide-react"
+import { slotted } from "../lib/part"
 import { showOpened } from "../lib/show-opened"
 import { cn } from "../lib/utils"
 import { buttonVariants } from "./button"
@@ -11,14 +12,11 @@ import { buttonVariants } from "./button"
  * it opens. It is a Collapsible with a ghost-button trigger, for secondary content with no title of
  * its own to hang a "?" on.
  */
-function Fold({ ...props }: CollapsiblePrimitive.Root.Props) {
-  return <CollapsiblePrimitive.Root data-slot="fold" {...props} />
-}
+const Fold = slotted<CollapsiblePrimitive.Root.Props>(CollapsiblePrimitive.Root, "fold")
 
 /**
- * The toggle: a chevron and its label, aligned with the text above it (the ghost button's start
- * padding is pulled back). It carries `aria-expanded` and `aria-controls`. Pressed at the lower edge
- * of a scroller, it brings what it opens into view.
+ * The toggle: a chevron and its label, aligned with the text above it. Pressed at the lower edge of a
+ * scroller, it brings what it opens into view.
  */
 function FoldTrigger({
   className,

@@ -1,29 +1,10 @@
 "use client"
 
 import { Collapsible as CollapsiblePrimitive } from "@base-ui/react/collapsible"
-import { cn } from "../lib/utils"
+import { part, slotted } from "../lib/part"
 
-function Collapsible({ ...props }: CollapsiblePrimitive.Root.Props) {
-  return <CollapsiblePrimitive.Root data-slot="collapsible" {...props} />
-}
-
-function CollapsibleTrigger({ ...props }: CollapsiblePrimitive.Trigger.Props) {
-  return (
-    <CollapsiblePrimitive.Trigger data-slot="collapsible-trigger" {...props} />
-  )
-}
-
-function CollapsibleContent({
-  className,
-  ...props
-}: CollapsiblePrimitive.Panel.Props) {
-  return (
-    <CollapsiblePrimitive.Panel
-      data-slot="collapsible-content"
-      className={cn("pk-collapsible-content", className)}
-      {...props}
-    />
-  )
-}
+const Collapsible = slotted<CollapsiblePrimitive.Root.Props>(CollapsiblePrimitive.Root, "collapsible")
+const CollapsibleTrigger = slotted<CollapsiblePrimitive.Trigger.Props>(CollapsiblePrimitive.Trigger, "collapsible-trigger")
+const CollapsibleContent = part<CollapsiblePrimitive.Panel.Props>(CollapsiblePrimitive.Panel, "pk-collapsible-content")
 
 export { Collapsible, CollapsibleTrigger, CollapsibleContent }

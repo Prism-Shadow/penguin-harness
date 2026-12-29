@@ -4,6 +4,7 @@ import * as React from "react"
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
 import { ExternalLinkIcon, GlobeIcon } from "lucide-react"
 import { closesWithPage } from "../lib/page-overlays"
+import { part } from "../lib/part"
 import { useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
@@ -136,8 +137,6 @@ function CitationTitle({ className, ref, ...props }: React.ComponentProps<"div">
 }
 
 /** An excerpt from the source. It is cut after four lines. */
-function CitationDescription({ className, ...props }: React.ComponentProps<"p">) {
-  return <p data-slot="citation-description" className={cn("pk-citation-description line-clamp-4 wrap-break-word", className)} {...props} />
-}
+const CitationDescription = part("p", "pk-citation-description", "line-clamp-4 wrap-break-word")
 
 export { Citation, CitationTrigger, CitationContent, CitationSource, CitationTitle, CitationDescription }

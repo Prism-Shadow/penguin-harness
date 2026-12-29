@@ -19,6 +19,7 @@ import {
   type HourCycle,
 } from "../lib/date-time"
 import { useControllableValue } from "../lib/controlled"
+import { part } from "../lib/part"
 import { cn } from "../lib/utils"
 
 import { Button } from "./button"
@@ -291,15 +292,7 @@ function DatePicker(props: DatePickerProps) {
   )
 }
 
-function DatePickerFooter({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="date-picker-footer"
-      className={cn("pk-date-picker-footer flex flex-wrap items-center", className)}
-      {...props}
-    />
-  )
-}
+const DatePickerFooter = part("div", "pk-date-picker-footer", "flex flex-wrap items-center")
 
 function SinglePanel({
   value,
