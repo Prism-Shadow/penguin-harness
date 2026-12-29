@@ -29,6 +29,11 @@ describe("the open pages in a browser window", () => {
     expect(switched.pages).toMatchObject([a, x, y]);
     expect(switched.visible).toEqual([x.id]);
   });
+  it("shows a page that had the focus before it was in sight", () => {
+    // Full screen from App Center: the app's window takes the keyboard first.
+    const state = visitPage(visitPage(emptyLayout, x), apps);
+    expect(visitPage({ ...state, focus: x.id }, x).visible).toEqual([x.id]);
+  });
   it("reorders open pages without changing the visible one", () => {
     const state = visitPage(visitPage(emptyLayout, a), b);
     const next = reorderPage(state, b.id, a.id);
