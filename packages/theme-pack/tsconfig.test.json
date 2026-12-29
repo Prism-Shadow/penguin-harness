@@ -5,5 +5,5 @@
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "jsx": "react-jsx"
   },
-  "include": ["src", "test"]
+  "include": ["src", "test", "../kit/src/fonts/raw-text.d.ts"]
 }
