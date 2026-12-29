@@ -15,13 +15,14 @@ import { backupSettingsPage } from "./settings-page";
       {
         id: "backup.settings",
         key: "backup",
-        category: "storage",
         group: "server",
         visibility: "admin",
         // The data as a whole; Archived chats has the archive box, Storage the hard drive.
         icon: "database",
         // After Users (170): the last page of the group.
         order: 180,
+        // Settings › Storage & backup.
+        category: "backup",
       },
     ],
   },

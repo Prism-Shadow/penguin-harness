@@ -3,8 +3,8 @@
  * routes (`/api/admin/backup/restore/*`). The backup plugin's `./types` entry: its server, web and
  * CLI halves and the component gallery's mock speak them.
  *
- * A backup holds one part or all four, in this order, which is also the order a restore writes
- * them in: a Project before the plugins it lists, an Agent after its Project, a conversation after
+ * A backup holds one part, several or all four, in this order, which is also the order a restore
+ * writes them in: a Project before the plugins it lists, an Agent after its Project, a conversation after
  * its Agent.
  */
 
@@ -14,10 +14,24 @@ export type BackupPart = "projects" | "plugins" | "agent-state" | "traces";
 /** The four parts in their write order, which is also the restore order. */
 export const BACKUP_PARTS: readonly BackupPart[] = ["projects", "plugins", "agent-state", "traces"];
 
-/** What a download or a restore names: one part, or the four in one file. */
+/** What a restore names, and a command: one part, or everything in one file. */
 export type BackupScope = BackupPart | "all";
 
 export const BACKUP_SCOPES: readonly BackupScope[] = [...BACKUP_PARTS, "all"];
+
+/** The name of a choice of parts in the download's address: `all`, or the parts in their order, `projects,traces`. */
+export function choiceName(parts: readonly BackupPart[]): string {
+  const chosen = BACKUP_PARTS.filter((part) => parts.includes(part));
+  return chosen.length === BACKUP_PARTS.length ? "all" : chosen.join(",");
+}
+
+/** The parts such a name stands for, in their order; null when one of them does not exist. */
+export function partsOfChoice(name: string): BackupPart[] | null {
+  if (name === "all") return [...BACKUP_PARTS];
+  const named = name.split(",");
+  if (!named.every((part) => (BACKUP_PARTS as readonly string[]).includes(part))) return null;
+  return BACKUP_PARTS.filter((part) => named.includes(part));
+}
 
 /** `backup.json`, the file's first entry. */
 export interface BackupManifest {
