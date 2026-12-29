@@ -1161,6 +1161,27 @@ describe("a new chat over a pipe, in a Project that asks", () => {
     expect(decisions).toEqual(["deny"]);
   });
 
+  it.each([
+    ["without --approve", []],
+    ["with --approve allow-all", ["--approve", "allow-all"]],
+  ])("stops at a call that a command-policy rule asks about, %s", async (_name, argv) => {
+    server.pinnedApprovalMode = null;
+    server.onTask = (session) => {
+      server.emitServerEvent(session.sessionId, {
+        type: "approval_request",
+        toolCall: toolCall({ name: "exec_command", arguments: "{}", toolCallId: "c1" }),
+        reason: { kind: "policy", rule: "gh-pr-merge" },
+      });
+      return [];
+    };
+    const chat = startChat(argv);
+    chat.type("merge it\n");
+    await chat.done;
+    expect(said).toContain(t.run.approvalRule("exec_command", "gh-pr-merge"));
+    expect(process.exitCode).toBe(1);
+    expect(decisions).toEqual(["deny"]);
+  });
+
   it("shows a run that never asks to its end, though the input is over", async () => {
     asks = false;
     const chat = startChat([]);
