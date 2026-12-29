@@ -237,9 +237,9 @@ describe("the palette panel", () => {
         field().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
       });
 
-    it("opens what is lit on the page when a better find lands under the press", async () => {
+    it("opens what is lit on the page when its answer has just been replaced", async () => {
       await search();
-      await landsUnderEnter("commands", { items: [QUEUE!] });
+      await landsUnderEnter("conversations", { items: items("conversations", ["Upload"]) });
       expect(ran).toEqual([lit]);
     });
 
