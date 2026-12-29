@@ -990,7 +990,7 @@ import { IconTile } from "@prismshadow/penguin-kit"
 
 ## App Icon
 
-An app’s or a plugin’s full-colour icon, the same in every theme.
+An app’s or a plugin’s full-color icon, the same in every theme.
 
 - Exports: `AppIcon`, `AppIconOwned`, `APP_ICON_FILES`
 - Types: `AppIconHue`
