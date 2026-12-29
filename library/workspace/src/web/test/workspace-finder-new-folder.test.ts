@@ -26,6 +26,9 @@
  *   disabled, with the reason under it.
  * - From the keyboard, the list's menu key opens that menu with New folder first and focused,
  *   and Ctrl+Shift+N (⇧⌘N on a Mac) opens the name row outright.
+ * - In the filter and in the name, the caret keys are the field's own and leave the list's selection
+ *   alone; from the filter ↓ steers the list, and Ctrl+↓ and Ctrl+↑ (⌘ on a Mac) open a folder
+ *   and go to the one around it.
  * - Given the page around the finder is left and comes back, the finder is in the folder it was
  *   in, with the name half typed.
  */
@@ -517,5 +520,40 @@ describe("new folder in the Workspace finder", () => {
     await press(nameField(), "Enter");
     await waitFor(() => selectedRow() === "drafts");
     expect(server.creates()).toHaveLength(1);
+  });
+
+  it("leaves the caret keys to the text fields", async () => {
+    world();
+    await openFinder();
+    const filter = field(S.chat.finder.filter);
+    await press(filter, "ArrowDown");
+    const selected = selectedRow();
+    expect(selected).not.toBeNull();
+    await startNewFolder();
+
+    /** Whether the browser may do with the key what it does in a text field. */
+    const isFieldsOwn = async (target: Element, key: string) => {
+      const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+      await run(() => target.dispatchEvent(event));
+      return !event.defaultPrevented;
+    };
+    for (const target of [filter, nameField()])
+      for (const key of ["ArrowLeft", "ArrowRight", "Home", "End"])
+        expect(await isFieldsOwn(target, key), key).toBe(true);
+    expect(selectedRow()).toBe(selected);
+  });
+
+  it("opens a folder and goes back up from the filter, where the focus starts", async () => {
+    world();
+    await openFinder({ workspace: "/home/me/projects" });
+    const here = () => document.querySelector('[aria-current="page"]')?.textContent;
+    const filter = field(S.chat.finder.filter);
+    expect(document.activeElement).toBe(filter);
+    expect(here()).toBe("me");
+
+    await press(filter, "ArrowDown", { ctrlKey: true });
+    await waitFor(() => here() === "projects");
+    await press(field(S.chat.finder.filter), "ArrowUp", { ctrlKey: true });
+    await waitFor(() => here() === "me");
   });
 });
