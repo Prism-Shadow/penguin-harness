@@ -12,10 +12,10 @@
  * CSP that forbids it, a construction that throws — the work falls back to this thread, which is
  * exactly the old behaviour and still correct, only blocking.
  */
-import type { HighlightOptions } from "@prismshadow/penguin-ui";
+import { isRuntimeLanguage, resolveLanguage } from "./code-languages";
+import type { HighlightOptions } from "./highlight-options";
 import type { HighlightRequest, HighlightResponse } from "./highlighter.worker";
-import { isRuntimeLanguage, resolveLanguage } from "@prismshadow/penguin-ui";
-import type { RuntimeGrammar } from "@prismshadow/penguin-ui/highlighter";
+import type { RuntimeGrammar } from "./highlighter-core";
 
 /** undefined: not tried yet. null: unavailable here, use the main thread. */
 let worker: Worker | null | undefined;
@@ -57,8 +57,8 @@ function getWorker(): Worker | null {
 /**
  * Highlights `code` as `language`, returning Shiki's dual-theme HTML, or undefined when the
  * language isn't one this bundle carries. Rejects only on an unexpected failure (chunk fetch,
- * grammar error); callers fall back to unhighlighted text either way. The shape is the shared UI
- * package's `CodeHighlighter`, which is what the app hands its code surfaces (code-highlight.ts).
+ * grammar error); callers fall back to unhighlighted text either way. The shape is
+ * `CodeHighlighter`, which is what the app hands its code surfaces (code-highlight.ts).
  */
 export async function highlightToHtml(
   code: string,
@@ -78,7 +78,7 @@ export async function highlightToHtml(
     // Imported here and not at the top: the engine is already in the worker's bundle, and a
     // static import would put a second copy of it on the main thread for every reader whose
     // worker works — which is all of them.
-    const { highlight } = await import("@prismshadow/penguin-ui/highlighter");
+    const { highlight } = await import("./highlighter-core");
     return highlight(code, language, options, runtime);
   }
   const id = (nextId += 1);
