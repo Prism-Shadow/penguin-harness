@@ -8,9 +8,16 @@
  *   download window never covers its send button.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createElement as h, useRef } from "react";
-import { useCornerPlace, useKeepCornerClear } from "../src/lib/corner-clearance";
+import { createElement as h, useEffect, useRef } from "react";
+import { followCornerPlace, useKeepCornerClear } from "../src/lib/corner-clearance";
 import { mount, run, unmountAll } from "./helpers/dom";
+
+vi.mock("../src/components/downloads/downloads-panel", () => ({
+  DownloadsPanel: () => null,
+  useDownloadsPanelShown: () => false,
+}));
+
+const { CornerStack } = await import("../src/web-app/corner-stack");
 
 /** A ResizeObserver that reports only the boxes it was asked to watch. */
 const watched = new Set<Element>();
@@ -40,7 +47,7 @@ let bottom: number | null = null;
 function Page() {
   const ref = useRef<HTMLDivElement>(null);
   useKeepCornerClear(ref);
-  bottom = useCornerPlace()?.bottom ?? null;
+  useEffect(() => followCornerPlace((place) => (bottom = place?.bottom ?? null)), []);
   return h(
     "div",
     { id: "conversation" },
@@ -77,5 +84,23 @@ describe("the corner column beside a composer that moves", () => {
     composerTop = 300;
     await resized(document.getElementById("conversation")!);
     expect(bottom).toBe(768 - 300 + 8);
+  });
+
+  it("keeps the kit's notices above it, those that come later too", async () => {
+    vi.stubGlobal("innerWidth", 1024);
+    vi.stubGlobal("innerHeight", 768);
+    const viewport = () => {
+      const element = document.createElement("div");
+      element.dataset.slot = "toast-viewport";
+      element.dataset.position = "bottom-right";
+      return document.body.appendChild(element);
+    };
+    const first = viewport();
+    await mount(h("div", null, h(Page), h(CornerStack)));
+    expect(first.style.bottom).toBe(`${768 - 600 + 8}px`);
+    const later = viewport();
+    await vi.waitFor(() => expect(later.style.bottom).toBe(`${768 - 600 + 8}px`));
+    first.remove();
+    later.remove();
   });
 });
