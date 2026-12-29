@@ -23,6 +23,7 @@ import {
   type SessionHistoryDeps,
 } from "../src/session-history.js";
 import { sessionStreamImage } from "../src/stream-image.js";
+import type { WorkspaceLook } from "../src/named-files.js";
 import type { StreamImages } from "@prismshadow/penguin-library-session/runtime/stream-images";
 import { makeTempRoot, makeTraceHarness, removeTempRoot } from "./helpers.js";
 
@@ -160,6 +161,7 @@ export interface TraceApp {
 export async function makeTraceApp(opts: {
   users: UserRow[];
   access?: StubAccess;
+  workspaceFiles?: WorkspaceLook;
 }): Promise<TraceApp> {
   const users = new Map(opts.users.map((u) => [u.userId, u]));
   const sessions = new InMemorySessions();
@@ -182,7 +184,12 @@ export async function makeTraceApp(opts: {
     await next();
   });
 
-  const historyDeps = { traces: service, manager, channels };
+  const historyDeps = {
+    traces: service,
+    manager,
+    channels,
+    ...(opts.workspaceFiles !== undefined ? { workspaceFiles: opts.workspaceFiles } : {}),
+  };
   const resolveSession = (c: Context<AppEnv>): SessionRow =>
     readableSession(sessions.findById(c.req.param("sessionId") ?? ""), c.var.user, access);
   const sessionDeps: SessionHistoryDeps = { traceService: service, manager, channels };
