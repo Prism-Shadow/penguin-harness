@@ -130,7 +130,7 @@ export interface DockTogglesProps {
   agents: SubagentQuestions | null;
 }
 
-/** The switches in the window's top row, at its end on every page with panels (window-chrome.css). */
+/** The switches in the window's top row, at its end on every page with panels (window-row.css). */
 export function PanelSwitches(props: DockTogglesProps) {
   return (
     <div data-no-drag="" data-panel-switches="" className="panel-switches">
