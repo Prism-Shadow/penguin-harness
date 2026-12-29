@@ -68,11 +68,17 @@ export function createStreamFollow(): StreamFollow {
   let stick = true;
   let held = false;
   let lastTop: number | null = null;
+  let lastHeight = 0;
+  let lastDist = 0;
   let touchY: number | null = null;
   const scrolled = (m: ScrollMetrics) => {
     const dist = m.scrollHeight - m.scrollTop - m.clientHeight;
     const prev = lastTop;
+    const prevDist = lastDist;
+    const resized = m.scrollHeight !== lastHeight;
     lastTop = m.scrollTop;
+    lastHeight = m.scrollHeight;
+    lastDist = dist;
     if (prev === null) {
       stick = dist < 80;
       return;
@@ -81,7 +87,10 @@ export function createStreamFollow(): StreamFollow {
       stick = false;
       return;
     }
-    if (dist < 80 && m.scrollTop !== prev) stick = true;
+    // The browser moves the view too: up when there is less to scroll, and down by what grew above
+    // the text, in whole pixels. That brings the end no nearer, but for a fraction of a pixel.
+    const nearer = !resized || dist <= 1 || dist < prevDist - 1;
+    if (dist < 80 && m.scrollTop > prev && nearer) stick = true;
   };
   return {
     get stick() {
