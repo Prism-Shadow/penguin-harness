@@ -26,7 +26,8 @@ import { jsonValidators } from "@prismshadow/penguin-library-http/json-validator
 import { bodyLimitBytes } from "@prismshadow/penguin-library-setting/attachment-limits";
 import { isAgentImport, MAX_PACKAGE_BYTES } from "@prismshadow/penguin-library-agent/agent-zip";
 import { declined } from "../hmr/hono-seam.js";
-import type { Authenticator, Users } from "@prismshadow/penguin-library-auth";
+import type { Authenticator } from "@prismshadow/penguin-library-auth";
+import type { Users } from "@prismshadow/penguin-library-principal";
 import type { Access } from "@prismshadow/penguin-library-project";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 import type { Settings } from "@prismshadow/penguin-library-setting";
@@ -133,14 +134,21 @@ export class HttpModule {
         auth: c.data.auth === "user" ? ("user" as const) : ("none" as const),
         code: c.code as WebSocketUpgrade,
       })),
-      { authenticator: this.authenticator, rule: originRule(this.config), log: (line) => this.log.line(line) },
+      {
+        authenticator: this.authenticator,
+        rule: originRule(this.config),
+        log: (line) => this.log.info(line),
+      },
     );
 
     // The HTTP surface, gated on the cookie; and the same surface once per socket user,
     // gated on that user — assembled lazily, since most users never open a socket, and kept,
     // since the one who did opens it on every page load. Hono copies a group's routes into
     // each parent it is mounted on, so mounting the groups twice shares handlers, not state.
-    const cookieGated = this.assemble(routes, authMiddleware(this.authenticator, this.config.trustProxy));
+    const cookieGated = this.assemble(
+      routes,
+      authMiddleware(this.authenticator, this.config.trustProxy),
+    );
     const asUser = new Map<string, Hono<AppEnv>>();
     const enteredAs = (userId: string): Hono<AppEnv> => {
       let app = asUser.get(userId);
@@ -205,7 +213,7 @@ export class HttpModule {
     app.use("*", async (c, next) => {
       const start = performance.now();
       await next();
-      this.log.line(
+      this.log.info(
         `${c.req.method} ${c.req.path} ${c.res.status} ${Math.round(performance.now() - start)}ms`,
       );
     });

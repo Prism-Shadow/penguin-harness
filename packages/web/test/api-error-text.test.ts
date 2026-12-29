@@ -40,6 +40,31 @@ describe("apiErrorText", () => {
     }
   });
 
+  it("distinguishes invalid_agent_config from agent_not_found and names the config file in both locales", () => {
+    for (const dict of [ZH, EN]) {
+      setActiveStrings(dict);
+      const missing = apiErrorText(
+        new ApiError(404, "agent_not_found", "RAW ENGLISH SERVER MESSAGE"),
+      );
+      const withAgent = apiErrorText(
+        new ApiError(409, "invalid_agent_config", "RAW ENGLISH SERVER MESSAGE", undefined, {
+          projectId: "proj",
+          agentId: "helper",
+        }),
+      );
+      const withoutDetails = apiErrorText(serverError("invalid_agent_config"));
+
+      for (const text of [withAgent, withoutDetails]) {
+        expect(text).not.toBe("RAW ENGLISH SERVER MESSAGE");
+        expect(text).not.toBe(missing);
+        expect(text).toContain("agent_state/system_config.yaml");
+        expect(text).not.toMatch(/reset|重置/i);
+      }
+      expect(withAgent).toContain("helper");
+      expect(withoutDetails).toBe(S.errors.byCode.invalid_agent_config);
+    }
+  });
+
   it("localizes each compaction refusal separately in both locales", () => {
     const codes = ["compaction_not_configured", "nothing_to_compact", "already_compacted"];
 

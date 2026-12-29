@@ -10,11 +10,12 @@
  */
 import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
+import { sinkLog } from "@prismshadow/penguin-library-log";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx, Contributed } from "@prismshadow/penguin-core/kernel";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Authenticator } from "@prismshadow/penguin-library-auth";
-import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
+import type { UserRow } from "@prismshadow/penguin-library-principal";
 import { HttpModule } from "../src/http/app.js";
 import { WebModule } from "../src/http/routes/contributions.js";
 import {
@@ -32,29 +33,6 @@ const USER: UserRow = {
   avatar: null,
   createdAt: "",
 };
-
-function authenticatorStub(
-  asks: { apiTokens: string[]; cookies: string[] },
-  onBearer?: () => void,
-): Authenticator {
-  return {
-    verifyRequest: (creds) => {
-      if (creds.bearer !== undefined && creds.bearer !== null) {
-        onBearer?.();
-        return asks.apiTokens.includes(creds.bearer)
-          ? { user: USER, context: { principalId: USER.userId, isAdmin: false, amr: ["token"] }, via: "token" }
-          : null;
-      }
-      if (creds.apiTokenOnly) return null;
-      const hit = creds.cookies?.some((c) => asks.cookies.includes(c.token));
-      return hit
-        ? { user: USER, context: { principalId: USER.userId, isAdmin: false, amr: ["remote"] }, via: "remote" }
-        : null;
-    },
-    authenticate: () => Promise.reject(new Error("unused")),
-    logout: () => {},
-  };
-}
 
 interface Group {
   id: string;
@@ -82,11 +60,26 @@ function assemble(groups: Group[]): {
   let authentications = 0;
   const http = wire(HttpModule, {
     config: { trustProxy: false },
-    log: { line: () => {} },
-    authenticator: authenticatorStub({ apiTokens: [TOKEN], cookies: ["remote-cookie"] }, () => {
-      authentications += 1;
-    }),
-    users: { findById: (id: string) => (id === USER.userId ? USER : null) } as never,
+    log: sinkLog(() => {}),
+    authenticator: {
+      verifyRequest({ bearer, apiTokenOnly, cookies }) {
+        let via: "token" | "remote";
+        if (bearer != null) {
+          authentications += 1;
+          if (bearer !== TOKEN) return null;
+          via = "token";
+        } else {
+          if (apiTokenOnly || !cookies?.some(({ token }) => token === "remote-cookie")) return null;
+          via = "remote";
+        }
+        return {
+          user: USER,
+          via,
+          context: { principalId: USER.userId, isAdmin: false, amr: [via] },
+        };
+      },
+    } satisfies Pick<Authenticator, "verifyRequest">,
+    users: { findById: (id: string) => (id === USER.userId ? USER : null) },
     errors: { record: () => {} },
     settings: {
       getAttachmentLimitsMb: () => ({

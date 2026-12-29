@@ -65,6 +65,7 @@ export class AgentServiceProvider {
       snapshots: this.snapshots,
       library: {
         list: () => library.list(),
+        current: () => library.current(),
         get: (name: string) => library.get(name),
         defaultInstalled: () => library.defaultInstalled(),
         resolve: (names: readonly string[]) => resolveLibraryPlugins(library, names),

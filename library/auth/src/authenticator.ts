@@ -5,12 +5,13 @@ import { Component, Interface, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx, Opaque, Slot } from "@prismshadow/penguin-core/kernel";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { tokensEqual } from "./api-token.js";
-import type { AuthSessions, SessionVia, Users } from "./auth.js";
+import { ADMIN_USER_ID } from "@prismshadow/penguin-library-principal";
+import type { UserRow, Users } from "@prismshadow/penguin-library-principal";
+import type { Clock } from "@prismshadow/penguin-library-sys";
+import type { AuthSessions, SessionVia } from "./auth.js";
 import { assertValidAmrTag, sessionTokenHash } from "./repos/auth-sessions.js";
-import type { UserRow } from "./repos/users.js";
 import type { AuthRuntimeState } from "./runtime-state.js";
-import { ADMIN_USER_ID } from "./service.js";
-import type { AuthClock, AuthConfig } from "./service.js";
+import type { AuthConfig } from "./service.js";
 
 /** Host-only session tags that contributed login factors may not mint. */
 const RESERVED_FACTOR_AMR = new Set(["setup", "desktop", "remote", "token", "human"]);
@@ -58,7 +59,6 @@ export interface AuthOutcome {
 /** Pluggable authentication factor (e.g. "password", "webauthn", "oidc"). */
 @Interface()
 export abstract class AuthFactor {
-  abstract readonly id: string;
   abstract verify(payload: unknown): Promise<{
     readonly principalId: string;
     readonly amr: string;
@@ -99,22 +99,15 @@ export class AuthenticatorService implements Authenticator {
   @Use() private readonly users!: Users;
   @Use() private readonly state!: AuthRuntimeState;
   @Use() private readonly config!: AuthConfig;
-  @Use() private readonly clock!: AuthClock;
+  @Use() private readonly clock!: Clock;
 
   private readonly factors = new Map<string, AuthFactor>();
 
-  setup(ctx?: ClassCtx): void {
-    // Contribution IDs are checked for global uniqueness by the kernel before setup() runs.
-    for (const c of ctx?.contributions?.factors ?? []) {
-      this.factors.set(c.id, c.code as AuthFactor);
+  setup({ contributions }: Pick<ClassCtx, "contributions">): void {
+    // The kernel has checked IDs before setup, including the built-in password contribution.
+    for (const { id, code } of contributions.factors ?? []) {
+      this.factors.set(id, code as AuthFactor);
     }
-  }
-
-  registerFactor(factor: AuthFactor): void {
-    if (this.factors.has(factor.id)) {
-      throw new Error(`Duplicate AuthFactor id: "${factor.id}".`);
-    }
-    this.factors.set(factor.id, factor);
   }
 
   verifyRequest(credentials: RequestCredentials): VerifiedAuth | null {
@@ -194,7 +187,7 @@ export class AuthenticatorService implements Authenticator {
   ): VerifiedAuth | null {
     const tokenHash = sessionTokenHash(cookie.token);
     const session = this.authSessions.findByTokenHash(tokenHash);
-    if (!session) return null;
+    if (!session || session.amr.length === 0) return null;
     const nowMs = this.clock.now().getTime();
     const expiresAt = Date.parse(session.expiresAt);
     if (!(expiresAt > nowMs)) {

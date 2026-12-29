@@ -1,0 +1,140 @@
+/**
+ * The notification for a finished conversation (src/notices.ts, and its page's end in
+ * src/notice-bridge.ts).
+ *
+ * - Given several windows whose pages all report a finish, there is one notification; the next
+ *   finish of that conversation makes the next one, in place of the first.
+ * - Given a window of the App in front, there is none, and a late report from another window makes
+ *   none either once the person has looked away.
+ * - Given a click, the window that shows the conversation comes forward; with none, the main window
+ *   does and is told to go there. No other window hears of it.
+ * - Given a message from a page that is not the App's, or one that is no notice, nothing happens.
+ */
+import { describe, expect, it } from "vitest";
+import { NOTICE_CHANNEL, noticeBridge } from "../src/notice-bridge.js";
+import { LATE_REPORT_MS, installNotices } from "../src/notices.js";
+
+const CHAT = "session-2026-12-23-03-16-00-0a1b2c3d";
+
+/** The shell with the main window and more, each with a page that carries the bridge. */
+function shell(...paths: string[]) {
+  const seen = {
+    now: 0,
+    front: false,
+    raised: [] as Array<{ body: string; click: () => void; up: boolean }>,
+    forward: [] as string[],
+    opened: [] as string[],
+  };
+  let receive!: (event: { page: object | null }, value: unknown) => void;
+  const windows = paths.map((path, index) => ({ name: index === 0 ? "main" : `w${index}`, path }));
+  installNotices<(typeof windows)[number], { page: object | null }>(
+    { on: (_channel, listener) => void (receive = listener) },
+    {
+      ownPage: (event) => event.page,
+      watched: () => seen.front,
+      windows: () => windows,
+      pathOf: (window) => window.path,
+      raise: ({ body }, click) => {
+        const notification = { body, click, up: true };
+        seen.raised.push(notification);
+        return () => void (notification.up = false);
+      },
+      bringForward: (window) => void seen.forward.push(window.name),
+      openInMain: (sessionId) => void seen.opened.push(sessionId),
+      now: () => seen.now,
+    },
+  );
+  const pageOf = (page: object | null) =>
+    noticeBridge({ on: () => undefined, send: (_channel, value) => receive({ page }, value) });
+  const pages = windows.map((window) => pageOf(window));
+  const finished = (body = "done") => ({ sessionId: CHAT, title: "Finished", body });
+  return {
+    seen,
+    windows,
+    pages,
+    stranger: pageOf(null),
+    finished,
+    receive: (v: unknown) => receive({ page: {} }, v),
+  };
+}
+
+describe("a conversation that finishes", () => {
+  it("is told once, however many windows are open", () => {
+    const { seen, pages, finished } = shell("/", "/agents", "/chat/new");
+    for (const page of pages) page.finished(finished());
+    expect(seen.raised).toHaveLength(1);
+  });
+
+  it("is told again the next time, in place of the first", () => {
+    const { seen, pages, finished } = shell("/", "/agents");
+    for (const page of pages) page.finished(finished("first"));
+    seen.now += 15_000;
+    // The windows need not report in the same order.
+    for (const page of pages.toReversed()) page.finished(finished("second"));
+    expect(seen.raised.map(({ body, up }) => [body, up])).toEqual([
+      ["first", false],
+      ["second", true],
+    ]);
+  });
+
+  it("is told by a window opened since, when the one that told the last is gone", () => {
+    const { seen, pages, finished } = shell("/", "/agents");
+    pages[0]!.finished(finished());
+    seen.now += LATE_REPORT_MS;
+    pages[1]!.finished(finished());
+    expect(seen.raised).toHaveLength(2);
+  });
+
+  it("is not told while the person looks at the App, nor afterwards by a late window", () => {
+    const { seen, pages, finished } = shell("/", "/agents");
+    seen.front = true;
+    pages[0]!.finished(finished());
+    seen.front = false;
+    seen.now += 5_000;
+    pages[1]!.finished(finished());
+    expect(seen.raised).toEqual([]);
+  });
+});
+
+describe("a click on the notification", () => {
+  it("brings the window forward that shows the conversation, and moves no page", () => {
+    const { seen, pages, finished } = shell("/", "/agents", `/chat/${CHAT}`);
+    pages[1]!.finished(finished());
+    seen.raised[0]!.click();
+    expect([seen.forward, seen.opened]).toEqual([["w2"], []]);
+  });
+
+  it("goes by what the windows show at that moment, and else to the main window", () => {
+    const { seen, windows, pages, finished } = shell("/", `/chat/${CHAT}`);
+    pages[1]!.finished(finished());
+    windows[1]!.path = "/agents";
+    seen.raised[0]!.click();
+    expect([seen.forward, seen.opened]).toEqual([[], [CHAT]]);
+  });
+});
+
+it("tells the page which conversation to show, until it stops listening", () => {
+  let deliver!: (event: unknown, ...args: unknown[]) => void;
+  const bridge = noticeBridge({
+    on: (channel, listener) => {
+      expect(channel).toBe(NOTICE_CHANNEL.open);
+      deliver = listener;
+    },
+    send: () => undefined,
+  });
+  const opened: string[] = [];
+  const stop = bridge.onOpen((sessionId) => opened.push(sessionId));
+  deliver({}, CHAT);
+  deliver({}, { sessionId: CHAT });
+  stop();
+  deliver({}, CHAT);
+  expect(opened).toEqual([CHAT]);
+});
+
+it("takes nothing from another page, and nothing that is no notice", () => {
+  const { seen, stranger, finished, receive } = shell("/");
+  stranger.finished(finished());
+  for (const value of [null, "done", {}, { ...finished(), sessionId: "../settings" }])
+    receive(value);
+  expect(seen.raised).toEqual([]);
+});
