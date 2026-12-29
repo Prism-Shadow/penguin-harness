@@ -65,7 +65,6 @@ const roots = Object.fromEntries(
 );
 
 describe("no backdrop filter", () => {
-
   it("is in nothing that ships", () => {
     const scan = scanSourceRoots(roots, {
       repoRoot: REPO_ROOT,
