@@ -16,7 +16,7 @@
  * - Given no server answers, or an answer that is not a pairing, nothing is stored.
  * - Given the server runs a newer minor release than the extension, the page says to update.
  * - Given the form on the settings page, a wrong code is explained and gets the focus; the right one
- *   pairs, the server is listed, and Remove forgets it.
+ *   pairs, the server is listed with its http:// or https://, and Remove forgets it.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { deviceName, isUpdateAvailable, normalizeServerUrl, pair } from "../src/pairing.js";
@@ -190,6 +190,7 @@ describe("the form on the settings page", () => {
     const copy = stringsFor("en");
     const { requests } = installFetch({ status: 200, body: PAIRED });
     const page = await openPage("pair");
+    expect(page.text()).toContain(copy.pairedNone);
     page.type(copy.serverUrlLabel, "ph.example.com");
     page.type(copy.codeLabel, "too-short");
     await page.press(copy.connect);
@@ -202,10 +203,12 @@ describe("the form on the settings page", () => {
     expect(requests.map((request) => request.body)).toMatchObject([{ code: CODE }]);
     expect(page.text()).toContain(copy.paired("ph.example.com"));
     expect(page.text()).not.toContain(copy.errorCode);
+    expect(page.text()).toContain("https://ph.example.com");
 
     await page.press(copy.remove);
     expect(await readServers()).toEqual([]);
     expect(page.has(copy.remove)).toBe(false);
+    expect(page.text()).toContain(copy.pairedNone);
   });
 });
 

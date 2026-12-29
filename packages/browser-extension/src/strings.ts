@@ -47,8 +47,9 @@ const en = {
 
   pairHeading: "PenguinHarness Browser",
   pairIntro:
-    "Agents in PenguinHarness can use the Chrome tabs you hand them, with your sign-ins. They can’t see your other tabs or your history, or read Chrome’s cookies directly.",
+    "Agents in PenguinHarness can use the Chrome tabs you hand them and the tabs they open in the Penguin group, with your sign-ins. They can’t see your other tabs or your history, or read Chrome’s cookies directly.",
   pairedTitle: "Paired servers",
+  pairedNone: "No server is paired yet",
   pairedBy: (user: string) => `Paired by ${user}`,
   remove: "Remove",
   removeHint:
@@ -57,6 +58,7 @@ const en = {
   serverUrlLabel: "Server address",
   serverUrlPlaceholder: "https://penguin.example.com",
   codeLabel: "Pairing code",
+  codePlaceholder: "Paste the code from the Web App",
   codeHint:
     "Both are in PenguinHarness: open the Browser panel and choose Connect your Chrome. The code works once, for 10 minutes.",
   connect: "Connect",
@@ -147,8 +149,9 @@ const zh: Strings = {
 
   pairHeading: "PenguinHarness Browser",
   pairIntro:
-    "PenguinHarness 里的 Agent 可以使用你交给它们的 Chrome 标签页，并沿用你的登录状态。它们看不到你的其他标签页和浏览历史，也不能直接读取 Chrome 的 Cookie。",
+    "PenguinHarness 里的 Agent 可以使用你交给它们的 Chrome 标签页，以及它们在 Penguin 标签组里打开的标签页，并沿用你的登录状态。它们看不到你的其他标签页和浏览历史，也不能直接读取 Chrome 的 Cookie。",
   pairedTitle: "已配对的服务器",
+  pairedNone: "还没有配对任何服务器",
   pairedBy: (user) => `由 ${user} 配对`,
   remove: "移除",
   removeHint: "只在这里忘记该服务器。请同时在 Web App 的「设置 › Agent 权限」中撤销。",
@@ -156,6 +159,7 @@ const zh: Strings = {
   serverUrlLabel: "服务器地址",
   serverUrlPlaceholder: "https://penguin.example.com",
   codeLabel: "配对码",
+  codePlaceholder: "粘贴 Web App 给出的配对码",
   codeHint:
     "两者都在 PenguinHarness 里：打开浏览器面板，选择「连接你的 Chrome」。配对码只能用一次，10 分钟内有效。",
   connect: "连接",
