@@ -6705,7 +6705,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       opens: (page: string): string => `Open ${page}`,
     },
     calendarOutcomes: {
-      fired: "Fired",
+      fired: "Ran",
       queued: "Queued",
       paused: "Paused",
       missed: "Missed",
@@ -6846,36 +6846,45 @@ Example: Optimize the current app's interface so complete beginners with no tech
       filterEmployee: "Filter by employee",
       create: "New event",
       createTitle: "New calendar event",
-      editTitle: (name: string): string => `Edit event "${name}"`,
+      editTitle: (title: string): string => `Edit “${title}”`,
       employee: "Employee",
-      name: "Name",
+      name: "File",
+      titlePlaceholder: "For example: Morning tide check",
       nameHint: "The file name (without .toml); fixed once created",
-      prompt: "Prompt",
+      prompt: "What to do",
       enabled: "Enabled",
+      /** The editor's checks on Save, each with its fix (the kit's Forms pattern). */
+      errEmployee: "Choose the employee the event belongs to.",
+      errTitle: "Give the event a name.",
+      errPrompt: "Enter what the employee should do at this time.",
       startAt: "Start",
       endAt: "End",
       period: "Period",
       periodHint: "30m / 12h / 7d, empty for a one-off; 5m at the shortest",
       delete: "Delete event",
-      deleteConfirm: (name: string): string => `Delete event "${name}"?`,
+      deleteConfirm: (name: string): string => `Delete event “${name}”?`,
       outcome: "Outcome",
-      lastFired: "Last fired",
-      nextFire: "Next fire",
+      lastFired: "Last ran",
+      nextFire: "Next run",
       past: "Past",
-      pausedNote: "Paused: due slots are skipped, not fired",
+      pausedNote: "Paused: due runs are skipped",
       disabledNote: "Disabled",
       invalidFiles: "Calendar files that failed to parse",
       empty: "No events yet",
       emptyHint:
-        "Calendar events drive employees' desk sessions to check the board and push tickets on time; use New event, top right, to schedule one for an employee.",
+        "At an event’s time the employee starts work by itself, such as checking the board every morning.",
       moreEvents: (n: number): string => `${n} more`,
       /** The month cell's "+N more" is a button: its accessible name, and the day panel it opens. */
       moreEventsExpand: (n: number): string => `${n} more, expand`,
+      /** A month cell on a phone: the day and how many events it holds; pressing it opens the day. */
+      dayEvents: (day: string, n: number): string =>
+        n === 0
+          ? `${day}, no events, open day`
+          : `${day}, ${n} ${n === 1 ? "event" : "events"}, open day`,
       openDay: "Open the day",
       weekdays: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as readonly string[],
       allDay: "All day",
-      promptHint:
-        "What the employee should sweep at this moment, e.g. check the board, push its tickets, report in a channel",
+      promptHint: "For example: check the board, push your tickets, report in the channel",
       monthTitle: (year: number, month: number): string =>
         `${
           [
@@ -7308,6 +7317,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     usage: "Couldn't load the costs",
     orgChart: "Couldn't load the org chart",
     orgBoard: "Couldn't load the ticket board",
+    orgCalendar: "Couldn't load the calendar",
     orgEmployees: "Couldn't load the employees",
     orgTicket: "Couldn't load this ticket",
   },
