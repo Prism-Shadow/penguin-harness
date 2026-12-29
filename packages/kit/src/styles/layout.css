@@ -892,6 +892,7 @@
 @source inline("w-4");
 @source inline("w-56");
 @source inline("w-6.5");
+@source inline("w-60");
 @source inline("w-8");
 @source inline("w-80");
 @source inline("w-[calc(100%-var(--sidebar-row-end))]");

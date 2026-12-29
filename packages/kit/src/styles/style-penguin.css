@@ -64,11 +64,16 @@
   .pk-radio-group-item:focus-visible,
   .pk-select-trigger:focus-visible,
   .pk-file-upload-dropzone:focus-visible,
+  .pk-color-picker-trigger:focus-visible,
+  .pk-color-swatch:focus-visible,
   .pk-link-variant-standalone:focus-visible,
   .pk-image-lightbox-trigger:focus-visible,
   .pk-calendar-dropdown-root:has(:focus),
   .pk-slider-thumb:has(:focus-visible),
-  .pk-bubble-content:is(button, a):focus-visible {
+  .pk-bubble-content:is(button, a):focus-visible,
+  .pk-color-picker-area-thumb:focus-visible,
+  .pk-color-picker-hue-thumb:has(:focus-visible),
+  .pk-color-picker-input:has(input:focus-visible) {
     @apply ring-2 ring-ring ring-offset-2 ring-offset-background;
   }
 
@@ -3802,6 +3807,66 @@
 
   .pk-file-upload-overlay-variant-frame .pk-file-upload-overlay-title {
     @apply truncate;
+  }
+
+  /* MARK: Color Picker */
+  .pk-color-picker-trigger {
+    @apply border-input dark:bg-input-fill/30 rounded-lg border bg-transparent transition-colors h-8 gap-2 pr-2.5 pl-1.5 text-sm hover:bg-accent aria-expanded:bg-muted;
+  }
+
+  .pk-color-picker-swatch {
+    @apply size-5 rounded-sm inset-ring inset-ring-border;
+  }
+
+  .pk-color-picker-value {
+    @apply text-13;
+  }
+
+  .pk-color-picker-content {
+    @apply gap-3 p-3;
+  }
+
+  .pk-color-picker-area {
+    @apply aspect-[4/3] rounded-md data-disabled:opacity-50;
+  }
+
+  /* The two washes that make a hue into a saturation × brightness plane. Functional colour, not
+     decoration: this is the one place the kit paints a gradient. */
+  .pk-color-picker-area-saturation {
+    @apply bg-[linear-gradient(to_right,white,transparent)];
+  }
+
+  .pk-color-picker-area-brightness {
+    @apply bg-[linear-gradient(to_top,black,transparent)] inset-ring inset-ring-border;
+  }
+
+  .pk-color-picker-area-thumb,
+  .pk-color-picker-hue-thumb {
+    @apply size-4 rounded-full border-2 border-picker-handle shadow-handle;
+  }
+
+  .pk-color-picker-hue-control {
+    @apply h-4;
+  }
+
+  .pk-color-picker-hue-track {
+    @apply h-3 rounded-full bg-[image:var(--picker-hue-gradient)] inset-ring inset-ring-border;
+  }
+
+  .pk-color-picker-input {
+    @apply border-input dark:bg-input-fill/30 rounded-lg border bg-transparent transition-colors h-8 gap-2 pl-1.5;
+  }
+
+  .pk-color-picker-input-control {
+    @apply pr-2.5 text-13;
+  }
+
+  .pk-color-swatches {
+    @apply gap-1.5;
+  }
+
+  .pk-color-swatch {
+    @apply size-5 rounded-full inset-ring inset-ring-border transition-shadow hover:shadow-swatch data-checked:shadow-swatch-checked;
   }
 
   /* MARK: Date Picker */
