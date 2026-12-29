@@ -1,7 +1,7 @@
 ---
 name: computer-use
 description: "Operate the desktop apps on the user's computer from the shell with `penguin computer`: read an app's window as an accessibility tree, click, type, select, toggle and wait through each element's accessibility API, take window screenshots, and launch or quit apps, on macOS, Windows and Linux. Use it for any task in a desktop app (not a website) that the user asks you to do on their computer, such as working a calculator, filling a native form, or reading a value from a settings window."
-version: 2026.11.23.1
+version: 2026.12.25.1
 ---
 
 # Computer use
@@ -16,7 +16,7 @@ If the user's message only names this skill without a task, ask what they want d
 
 Who may use it: by default only administrators of this server, and Agents in a conversation an administrator drives; an administrator can allow every member with **Allow members**. You count as the signed-in person whose message this conversation is working on right now (a scheduled run: the person who saved the schedule), so run `penguin computer` from this conversation's shell as it is — its `PENGUIN_SESSION_ID` names the conversation; never point it at another conversation. The Project must also have the plugin enabled on this server. Otherwise every command refuses with one line you pass on to the user:
 
-- `error: admin_only: …` — the conversation is driven by someone who is not an administrator, and members are not allowed. An administrator can turn on **Allow members** in **Settings → Plugins → Computer Use**.
+- `error: admin_only: …` — the conversation is driven by someone who is not an administrator, and members are not allowed. An administrator can turn on **Allow members** in **Plugins › Computer Use › Options**.
 - an error naming `plugin_not_enabled` — this Project has not enabled Computer Use on this server. Installing the plugin on one of the Project's Agents enables it (or asks an administrator to).
 - an error naming `session_required` — the command did not name this conversation (`PENGUIN_SESSION_ID` was unset or removed). Run it from your own shell without changing that variable.
 - an error naming `driver_unknown` — this run was not started by a signed-in person (a schedule nobody signed for, the Agent API, company mode, a goal), someone else wrote into it, or that person cannot open the Project. Tell the user; a person sending their own message here makes it work for that run.
@@ -29,12 +29,12 @@ penguin computer status
 
 Exit code 0 and `data.penguin.ready: true` mean you can start. Otherwise read `data.penguin.reason` and tell the user, then stop — never guess what a window shows:
 
-- `disabled`: Computer Use is switched off on this server. An administrator turns it on in **Settings → Plugins → Computer Use**.
+- `disabled`: Computer Use is switched off on this server. An administrator turns it on in **Plugins › Computer Use › Options**.
 - `installing`: agent-desktop is still being installed on the server; try again in a minute.
-- `install_failed`, `not_installed`: agent-desktop could not be installed; `data.penguin.install.detail` says why. Tell the user an administrator can pick another npm registry (or the npm registry mirror) under **Settings → Plugins → Plugin Sources** and select **Retry** on the Computer Use card, or give an agent-desktop installed by other means in the card's advanced **agent-desktop program path**.
+- `install_failed`, `not_installed`: agent-desktop could not be installed; `data.penguin.install.detail` says why. Tell the user an administrator can pick another npm registry (or the npm registry mirror) under **Plugins › Plugin sources** and select **Retry** under **Plugins › Computer Use › Options**, or give an agent-desktop installed by other means in its advanced **agent-desktop program path**.
 - `unsupported`: this machine is not one agent-desktop runs on (macOS, Windows or Linux with glibc 2.35 or later, on x64 or arm64).
 - `admin_only`: see above.
-- `checks`: `data.penguin.checks` lists what is missing (`ok: false`), each with what to do: on macOS the Accessibility permission for PenguinHarness (the card has **Open System Settings**), on Linux a desktop session with a window manager, on Windows the signed-in user's desktop.
+- `checks`: `data.penguin.checks` lists what is missing (`ok: false`), each with what to do: on macOS the Accessibility permission for PenguinHarness (**Plugins › Computer Use › Options** has **Open System Settings**), on Linux a desktop session with a window manager, on Windows the signed-in user's desktop.
 
 `data.penguin.settings` says what the administrator allows beyond the defaults: `allowMembers`, `physicalInput`, `clipboardRead`, `notificationRead` (all off unless allowed), and `pauseWhileUserActive` (off unless enabled).
 

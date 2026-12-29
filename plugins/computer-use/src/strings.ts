@@ -35,7 +35,7 @@ Name apps exactly as list-apps prints them. By default only administrators (and 
 working for one) may use this; an administrator can allow members.
 When "Pause while the user is active" is on, commands that change the desktop pause during user input
 (user_active): stop and ask them.
-Off unless an administrator allows it (Settings → Plugins → Computer Use): physical input
+Off unless an administrator allows it (Plugins › Computer Use › Options): physical input
 (--headed, mouse-*, hover, drag, double-click, focus, scroll), clipboard-get, list-notifications.
 Never run from here: sandbox, mcp, cursor-overlay, session, trace, notification actions,
 open-system-surface, and any command aimed at PenguinHarness itself.
@@ -70,7 +70,7 @@ penguin computer 自己的参数：
 按 list-apps 打印的名称逐字指明应用。缺省只有管理员（及为其工作的 Agent）可以使用，
 管理员可以允许成员使用。
 开启「用户操作时暂停」后，用户正在用键盘或鼠标时，作用于桌面的命令会暂停（user_active）：停下来问用户。
-需管理员允许才可用（设置 › 插件 › Computer Use）：物理输入（--headed、mouse-*、hover、
+需管理员允许才可用（插件市场 › 电脑操作 › 选项）：物理输入（--headed、mouse-*、hover、
 drag、double-click、focus、scroll）、clipboard-get、list-notifications。
 一律不在此运行：sandbox、mcp、cursor-overlay、session、trace、通知操作、
 open-system-surface，以及任何以 PenguinHarness 自身为目标的命令。
