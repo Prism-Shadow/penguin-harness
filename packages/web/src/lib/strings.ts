@@ -947,7 +947,9 @@ export const zh = {
       terminalMaxOpen: "每位用户运行的终端数上限",
       browserMaxOpen: "每个内置浏览器后端的页数上限",
       restore: "恢复默认",
-      invalid: "请输入大于零的安全整数。",
+      invalid: "须为 1 或更大的整数。",
+      /** Under each box: the values it takes. */
+      range: "1 或更大的整数",
     },
     uploadLimitsTitle: "上传限制",
     /** Its two number fields, both in whole MB. */

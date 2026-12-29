@@ -838,7 +838,8 @@ export const en: Strings = {
       terminalMaxOpen: "Maximum active terminals per user",
       browserMaxOpen: "Maximum pages per built-in browser backend",
       restore: "Restore defaults",
-      invalid: "Enter a positive whole number within the safe integer range.",
+      invalid: "Must be a whole number, 1 or more.",
+      range: "A whole number, 1 or more",
     },
     uploadLimitsTitle: "Upload limits",
     /** Its two number fields, both in whole MB. */

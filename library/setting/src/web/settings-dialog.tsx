@@ -293,7 +293,11 @@ export function SettingsDialog({
         {current === "account" && <AccountSection />}
         {current === "proxy" && <ProxySection />}
         {current === "uploads" && <UploadsSection />}
-        {current === "resourceLimits" && <ResourceLimitsSection />}
+        {current === "resourceLimits" && (
+          <div className="style-penguin">
+            <ResourceLimitsSection />
+          </div>
+        )}
         {current === "company" && <CompanySection />}
         {current === "agentApi" && <AgentApiSection />}
         {current === "plugins" && (
