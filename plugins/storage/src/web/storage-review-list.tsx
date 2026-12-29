@@ -1,17 +1,7 @@
 /**
- * The review list both Storage reviews show: what is about to be removed, laid out to be checked
- * before anything goes. The review acts on the choice and counts it in its foot; the list only
- * shows it and changes it.
- *
- * - A card per group. Over it: its name, how many items and their size together, what removing them
- *   costs where that is worth a line, and Select all at the end (Deselect all once every item that
- *   can be chosen is). An empty group is not drawn.
- * - A row per thing, the whole row its checkbox's label: the box, the title with its marks
- *   (`trail`), where it lives and when it was last used under it, and its size at the end.
- * - An item that cannot be chosen keeps its row with its box disabled; the box's tooltip says why.
- *   Select all passes it by, and it is never in the choice handed back.
- * - An item set apart (`apart`) is ticked by itself only: Select all passes it by, Deselect all does
- *   not.
+ * The list both Storage reviews show: a card per group with Select all, and a row per thing. An item
+ * that cannot be chosen says why on its box. One set apart is ticked by itself only: Select all
+ * passes it by, Deselect all does not.
  */
 import type { ReactNode } from "react";
 import {

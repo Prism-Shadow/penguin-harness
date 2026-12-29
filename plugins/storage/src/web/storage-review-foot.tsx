@@ -1,9 +1,4 @@
-/**
- * What both Storage reviews share at the bottom: the foot — what is chosen, and the one destructive
- * button, off while nothing is chosen, the list is not settled or a delete runs — and the
- * confirmation it opens. Their words are each review's own, since each says what goes. The foot is a
- * card under the page, outside what scrolls (`SettingsPageProps.foot`).
- */
+/** The foot of both Storage reviews (what is chosen, and Delete), and the question Delete opens. */
 import { useId, useState } from "react";
 import {
   AlertDialog,

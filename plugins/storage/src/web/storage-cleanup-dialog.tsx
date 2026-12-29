@@ -1,21 +1,9 @@
 /**
- * Clean up temporary files (Settings › Storage & backup): the review of what the server says
- * can be removed safely now, then the removal. A page of its own (settings-page.ts) in the reviews'
- * frame (storage-review-body.tsx), which goes back to the Storage page when it is done.
- *
- * - On top, the idle age; changing it reviews again once typing rests. A review measures first, so
- *   it can take a while: the first one shows placeholders and a line saying so, a later one keeps
- *   the list on screen. The review, the age and the choice are kept while the reader is on another
- *   page; coming back reviews again and keeps the choice on what is still there.
- * - The review list (storage-review-list.tsx), grouped in this order, empty groups hidden:
- *   scratchpads of deleted chats, scratchpads of idle chats (with what removing them costs),
- *   orphaned temporary workspaces, Agent caches (with what removing them costs), and the server's
- *   caches (an admin's alone). A scratchpad is named by its chat's title (never by its folder,
- *   whose name is an id), the rest by their folder's name; each row says where it lives and
- *   when it was last used. What the server picks is chosen to begin with.
- * - The foot counts the choice and its size; Delete asks first (the count and the size), then
- *   removes, says what went, what it freed and what was left, and goes back to the page, which
- *   reads its usage again (the server measures what the cleanup touched).
+ * Clean up temporary files (Settings › Storage & backup): the review of what the server says can be
+ * removed safely now, then the removal. Changing the idle age reviews again once typing rests. A
+ * review measures first, so it can take a while: a later one keeps the list on screen. What the
+ * server picks is chosen to begin with. The review, the age and the choice are kept while the reader
+ * is on another page.
  */
 import { useEffect, useId, useRef, useState } from "react";
 import {
