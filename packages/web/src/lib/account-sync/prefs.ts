@@ -17,7 +17,7 @@
  * against an in-memory store (sync.ts does the I/O).
  */
 import type { UiPrefs } from "@prismshadow/penguin-server/api";
-import { BACKGROUND_STORAGE_KEYS, THEME_STORAGE_KEYS } from "@prismshadow/penguin-ui/boot";
+import { BACKGROUND_STORAGE_KEYS, THEME_STORAGE_KEYS } from "@prismshadow/penguin-kit/boot";
 
 import {
   ACTIVITY_DISPLAY_MODE_KEY,
@@ -51,6 +51,10 @@ export type SyncedPrefField =
   | "textSize"
   | "fontLatin"
   | "fontCjk"
+  | "fontMono"
+  | "ownFonts"
+  | "ownThemes"
+  | "ownTheme"
   | "lang"
   | "currency"
   | "terminalTheme"
@@ -92,7 +96,7 @@ const flag = (field: SyncedPrefField, key: string): SyncedPref => ({
   toCache: (value) => (value === true ? "1" : value === false ? "0" : null),
 });
 
-/** An object cached as its JSON text (the background's display settings). */
+/** An object cached as its JSON text (the background's display settings, the own fonts). */
 const object = (field: SyncedPrefField, key: string): SyncedPref => ({
   field,
   key,
@@ -112,6 +116,21 @@ const object = (field: SyncedPrefField, key: string): SyncedPref => ({
       : null,
 });
 
+/** A list cached as its JSON text (the own themes). */
+const list = (field: SyncedPrefField, key: string): SyncedPref => ({
+  field,
+  key,
+  toAccount: (cached) => {
+    try {
+      const parsed: unknown = JSON.parse(cached);
+      return Array.isArray(parsed) ? parsed : undefined;
+    } catch {
+      return undefined;
+    }
+  },
+  toCache: (value) => (Array.isArray(value) ? JSON.stringify(value) : null),
+});
+
 export const SYNCED_PREFS: readonly SyncedPref[] = [
   token("themeMode", THEME_STORAGE_KEYS.mode),
   token("themeId", THEME_STORAGE_KEYS.themeId),
@@ -119,6 +138,10 @@ export const SYNCED_PREFS: readonly SyncedPref[] = [
   token("textSize", THEME_STORAGE_KEYS.textSize),
   token("fontLatin", THEME_STORAGE_KEYS.fontLatin),
   token("fontCjk", THEME_STORAGE_KEYS.fontCjk),
+  token("fontMono", THEME_STORAGE_KEYS.fontMono),
+  object("ownFonts", THEME_STORAGE_KEYS.ownFonts),
+  list("ownThemes", THEME_STORAGE_KEYS.ownThemes),
+  token("ownTheme", THEME_STORAGE_KEYS.ownTheme),
   token("lang", LANG_KEY),
   token("currency", CURRENCY_KEY),
   token("terminalTheme", TERMINAL_THEME_KEY),

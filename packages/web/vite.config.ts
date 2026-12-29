@@ -26,7 +26,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import type { Plugin } from "vite";
-import { scopeKitSheet } from "./src/kit-beside/scope";
+import { scopeKitSheet, themeInPictures } from "./src/kit-beside/scope";
 import { dropNonWoff2FontSources, penguinUi } from "../ui/src/vite-plugin";
 import { WEB_APP_CSP } from "../../library/http/src/page-csp";
 import { penguinManifest } from "./scripts/penguin-manifest";
@@ -165,6 +165,12 @@ const kitAliases = [
     find: /^@prismshadow\/penguin-kit$/,
     replacement: fileURLToPath(new URL("../kit/src/index.ts", import.meta.url)),
   },
+  // The themes' code stands outside the kit's index: what runs before the first paint, and the
+  // packs' names and manifests (packages/kit/package.json, `exports`).
+  ...Object.entries({ boot: "themes/boot.ts", themes: "themes/entry.ts" }).map(([name, file]) => ({
+    find: new RegExp(`^@prismshadow/penguin-kit/${name}$`),
+    replacement: fileURLToPath(new URL(`../kit/src/${file}`, import.meta.url)),
+  })),
   {
     find: /^lucide-react$/,
     replacement: path.join(packageDir("lucide-react"), "dist/esm/lucide-react.mjs"),
@@ -247,7 +253,7 @@ export default defineConfig({
     // package (its toasts, tooltips and Esc layers) and one face holding the app's handed-over host.
     dedupe: ["react", "react-dom", "@prismshadow/penguin-ui", "@prismshadow/penguin-web-plugin"],
   },
-  css: { postcss: { plugins: [scopeKitSheet] } },
+  css: { postcss: { plugins: [scopeKitSheet, themeInPictures] } },
   plugins: [
     penguinManifest(),
     penguinUi({ workbenchRuntime: true }),

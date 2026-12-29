@@ -125,6 +125,12 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "exact",
+    key: "penguin.sidebarClarity",
+    scope: "browser",
+    why: "How much of the desktop shows through the sidebar on this Mac (the key lives in @prismshadow/penguin-kit/boot); pure appearance, not kept in the account.",
+  },
+  {
+    kind: "exact",
     key: "penguin.theme",
     scope: "browser",
     why: "Colour-scheme choice for this browser; names nothing on the server.",
@@ -170,6 +176,36 @@ export const KEY_RULES: readonly KeyRule[] = [
     key: "penguin.fontCjk",
     scope: "browser",
     why: "CJK font face chosen over the theme's own; pure appearance.",
+  },
+  {
+    kind: "exact",
+    key: "penguin.fontMono",
+    scope: "browser",
+    why: "Whether code is written in the reader's own font; pure appearance.",
+  },
+  {
+    kind: "exact",
+    key: "penguin.ownFonts",
+    scope: "browser",
+    why: "The reader's own fonts by name or file id; pure appearance, the files are the account's.",
+  },
+  {
+    kind: "exact",
+    key: "penguin.ownThemes",
+    scope: "browser",
+    why: "The reader's own themes, a name and a few values each; pure appearance.",
+  },
+  {
+    kind: "exact",
+    key: "penguin.ownTheme",
+    scope: "browser",
+    why: "Which of the reader's own themes shows; pure appearance.",
+  },
+  {
+    kind: "exact",
+    key: "penguin.ownThemePaint",
+    scope: "browser",
+    why: "The values the shown own theme sets, for the first frame; pure appearance.",
   },
   {
     kind: "exact",
