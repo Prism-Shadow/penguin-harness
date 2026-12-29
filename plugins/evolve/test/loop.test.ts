@@ -240,6 +240,14 @@ describe("what is written before the first version", () => {
     expect(known).not.toContain("pass-1");
   });
 
+  it("counts also when the first version takes so long that their reports have to wait", () => {
+    on(PROGRAM, GAIN);
+    stage.beforeFirst = () => stage.timePasses(12 * 60);
+    stage.evolve();
+    expect(stage.started.filter((s) => s === "open" || s === "sealed")).toHaveLength(2);
+    expect(stage.version()).toBe(5);
+  });
+
   it("comes afterwards when the main Agent did the task at once", () => {
     on(PROGRAM, GAIN);
     stage.send(PROGRAM);

@@ -387,11 +387,11 @@ function whileFirst(run) {
   for (const step of OTHERS) wantOnce(run, step);
 }
 
-/** Moves a run as far as it goes now. */
-export function advance(run) {
+/** Moves a run as far as it goes now. `quiet`: the main Agent is idle, and every report has come in. */
+export function advance(run, quiet) {
   if (run.status !== "running" || !run.first_at || run.pending) return;
   if (!holdsAgent(run.agent_dir, run.run)) return endRun(run, "failed", "taken");
-  watch(run);
+  watch(run, quiet);
   const { minutes, tokens } = used(run);
   if (minutes > run.limit.minutes || tokens > run.limit.tokens) return cutShort(run, "limit");
   const p = passOf(run);
@@ -409,7 +409,7 @@ export function advance(run) {
     if (p.kind === "harder") return endRun(run, "done", "good", "kept");
     Object.assign(run, { limit: LIMIT_HARDER });
     run.passes.push({ kind: "harder" });
-    return advance(run);
+    return advance(run, quiet);
   }
   if (p.good && p.flawless) return endRun(run, "done", "good", "kept");
   if (!p.accepted && !better(run, p, at)) return;
@@ -503,8 +503,11 @@ function proofFits(run, p, task) {
   return p.proof_fits[task - 1];
 }
 
-/** Takes over the work of a worker whose time is up, and gives up on whoever has long been silent. */
-function watch(run) {
+/**
+ * Takes over the work of a worker whose time is up, and gives up on whoever has long been silent:
+ * only in a quiet moment, for while the main Agent is busy nobody's end is reported.
+ */
+function watch(run, quiet) {
   for (const job of live(run).filter((j) => j.state === "started")) {
     const sign = Math.max(lastWrite(run.agent_dir, job.session), Date.parse(job.at));
     const first = Date.parse(run.passes[job.pass - 1].first_at);
@@ -512,7 +515,7 @@ function watch(run) {
     if (late || (job.until && Date.now() > Date.parse(job.until) + 60_000)) {
       collect(run, job);
       job.leave = true;
-    } else if (Date.now() - sign > SILENT_MS) {
+    } else if (quiet && Date.now() - sign > SILENT_MS) {
       lose(job, "silent");
       job.leave = true;
     }

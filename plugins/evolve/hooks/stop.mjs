@@ -166,7 +166,7 @@ if (end === "failed" || end === "shutdown") {
   answer({}, SOON_S * Math.min(run.unreached, 5));
 }
 if (!asked) delete run.unreached;
-advance(run);
+advance(run, input.wake === true);
 
 const leave = run.jobs.filter((j) => j.subagent && !j.home && (over() || j.leave));
 if (leave.length > 0) {

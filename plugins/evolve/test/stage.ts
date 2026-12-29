@@ -291,9 +291,13 @@ export class Stage {
 
   // -------------------------------------------------------------- time and the subagents
 
+  /** Time passes in which nobody gives a sign of life. */
+  timePasses(seconds: number) {
+    this.ahead += 1000 * seconds;
+  }
   /** Time passes without anything else, and the hook is asked if it wanted to be. */
   pass(seconds: number) {
-    this.ahead += 1000 * seconds;
+    this.timePasses(seconds);
     // Whoever is at work gives a sign of life now and then.
     for (const { session } of this.working.values())
       this.event_({ type: "request_end", status: "completed" }, this.childFile(session));
