@@ -1,10 +1,5 @@
-/**
- * Renaming a folder: one field under the settings commit model. Save is live once the name,
- * trimmed, is new and not empty; the one field means Enter saves; closing with a changed name
- * asks before it is thrown away. The form is mounted only while the dialog is open, so it always
- * starts from the folder's current name.
- */
-import { useId, useState } from "react";
+/** Renaming a folder: Save is on once the name has changed. */
+import { useId, useState, type ComponentProps } from "react";
 import {
   Button,
   Dialog,
@@ -27,7 +22,43 @@ import {
 } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 /** The layout's bound on a folder name, in characters (code points). */
-export const FOLDER_NAME_MAX = 40;
+const FOLDER_NAME_MAX = 40;
+
+/** Whether a trimmed name can be a folder's. */
+export const isFolderName = (name: string) => name !== "" && [...name].length <= FOLDER_NAME_MAX;
+
+/** A folder's name; what is wrong with it is said once it was pressed Save or Create on (`checked`). */
+export function FolderNameField({
+  checked,
+  value,
+  ...input
+}: { id: string; value: string; checked: boolean } & Pick<
+  ComponentProps<typeof Input>,
+  "onFocus" | "onChange"
+>) {
+  const name = value.trim();
+  const error =
+    !checked || isFolderName(name)
+      ? undefined
+      : name === ""
+        ? S.appCenter.folderNameRequired
+        : S.appCenter.folderNameTooLong;
+  const hint = `${input.id}-hint`;
+  return (
+    <Field data-invalid={error !== undefined || undefined}>
+      <FieldLabel htmlFor={input.id}>{S.appCenter.folderNameLabel}</FieldLabel>
+      <Input
+        {...input}
+        aria-invalid={error !== undefined || undefined}
+        value={value}
+        maxLength={FOLDER_NAME_MAX * 2}
+        aria-describedby={hint}
+      />
+      <FieldDescription id={hint}>{S.appCenter.folderNameHint}</FieldDescription>
+      {error !== undefined && <FieldError>{error}</FieldError>}
+    </Field>
+  );
+}
 
 export function FolderNameDialog({
   name,
@@ -62,19 +93,11 @@ function FolderNameForm({
   const form = useFormDraft(name, { normalize: (value) => value.trim() });
   const requestClose = useGuardedClose(onClose, form.scope);
   const next = form.draft.trim();
-  const valid = next !== "" && [...next].length <= FOLDER_NAME_MAX;
-  // Checked on Save (the kit's Forms pattern); after the first press, as the name changes.
   const [submitted, setSubmitted] = useState(false);
-  const error =
-    !submitted || valid
-      ? undefined
-      : next === ""
-        ? S.appCenter.folderNameRequired
-        : S.appCenter.folderNameTooLong;
   const submit = () => {
     if (!form.dirty) return;
     setSubmitted(true);
-    if (!valid) {
+    if (!isFolderName(next)) {
       document.getElementById(id)?.focus();
       return;
     }
@@ -103,21 +126,14 @@ function FolderNameForm({
           }}
           className="flex flex-col gap-4"
         >
-          <Field data-invalid={error !== undefined || undefined}>
-            <FieldLabel htmlFor={id}>{S.appCenter.folderNameLabel}</FieldLabel>
-            <Input
-              id={id}
-              aria-invalid={error !== undefined || undefined}
-              value={form.draft}
-              // The whole old name is chosen, so typing replaces it.
-              onFocus={(e) => e.currentTarget.select()}
-              maxLength={FOLDER_NAME_MAX * 2}
-              aria-describedby={`${id}-hint`}
-              onChange={(e) => form.setDraft(e.target.value)}
-            />
-            <FieldDescription id={`${id}-hint`}>{S.appCenter.folderNameHint}</FieldDescription>
-            {error !== undefined && <FieldError>{error}</FieldError>}
-          </Field>
+          <FolderNameField
+            id={id}
+            value={form.draft}
+            checked={submitted}
+            // The whole old name is chosen, so typing replaces it.
+            onFocus={(e) => e.currentTarget.select()}
+            onChange={(e) => form.setDraft(e.target.value)}
+          />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={requestClose}>
               {S.common.cancel}

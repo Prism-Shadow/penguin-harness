@@ -1,8 +1,4 @@
-/**
- * An app's tab in a conversation's panel while its window is not up: that the app is opening, or
- * that the App Center has no such app (removed or hidden since the tab was left), with the way to
- * the App Center. A tab brought back by a reload stays and says so; its × closes it.
- */
+/** An app's tab in a conversation's panel while its window is not up: opening, or gone. */
 import {
   Button,
   Empty,
