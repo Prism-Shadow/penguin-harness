@@ -8,6 +8,7 @@ export {
   detachDockPage,
   dockActiveKey,
   keptDockPage,
+  offerPanel,
   openPanel,
   revealDockPage,
   setSessionPanelOpener,

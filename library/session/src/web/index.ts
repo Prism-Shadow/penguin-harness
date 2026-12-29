@@ -99,6 +99,7 @@ export {
   keptDockPage,
   launcherHiddenVersion,
   noteShells,
+  offerPanel,
   openPanel,
   ownTerminals,
   panelLabel,

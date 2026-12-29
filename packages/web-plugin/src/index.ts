@@ -23,6 +23,7 @@ export {
   formatRelativeShort,
   isTabShown,
   navigate,
+  offerPanel,
   openPanel,
   pinnedSessions,
   requestSettings,
