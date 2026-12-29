@@ -251,4 +251,27 @@ describe("Settings as a route", () => {
     await click(button(en.common.retry));
     await waitFor(() => !document.body.textContent!.includes(reason));
   });
+
+  it("gives a phone's list its title and a search over every setting", async () => {
+    const width = window.innerWidth;
+    window.innerWidth = 390;
+    try {
+      server(ADMIN_ME);
+      await open("/settings");
+      expect(heroTitle()).toBe(en.settingsPage.title);
+      expect(document.querySelector("h1")?.classList.contains("sr-only")).toBe(false);
+      const search = () => field(en.settingsPage.searchLabel);
+      expect(document.querySelector('a[href="/settings/server"]')).not.toBeNull();
+      await type(search(), "proxy address");
+      expect(document.querySelector('a[href="/settings/server"]')).toBeNull();
+      expect(document.querySelector('a[href="/settings/server#proxy-address"]')).not.toBeNull();
+      await run(() =>
+        search().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })),
+      );
+      await settle();
+      expect(here()).toBe("/settings/server#proxy-address");
+    } finally {
+      window.innerWidth = width;
+    }
+  });
 });

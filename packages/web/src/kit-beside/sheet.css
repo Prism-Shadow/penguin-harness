@@ -71,3 +71,4 @@
 @source "../../../../plugins/browser-automation/src/web/{browser-kit,browser-*section,chrome-extension-section,chrome-confirm,pairing-dialog}.tsx";
 @source "../components/waiting-chats.tsx";
 @source "../components/account/{app-info-dialog,change-password-dialog,release-notes-list,credits-list}.tsx";
+@source "../web-app/sidebar/nav-icon.tsx";

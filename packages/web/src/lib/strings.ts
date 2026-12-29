@@ -827,11 +827,21 @@ export const zh = {
     configure: "设置",
     back: "后退",
     forward: "前进",
+    searchPlaceholder: "搜索",
+    searchLabel: "搜索设置",
+    searchResults: "搜索结果",
+    noResults: (q: string): string => `没有找到“${q}”`,
+    /** A result that opens a screen of its own, outside Settings. */
+    opensElsewhere: "在其页面中打开",
     scopeServer: "对本服务端的所有用户",
     /** This device: the `penguin` command. */
     cli: "命令行工具",
+    /** About: the update flow's card. */
+    updates: "软件更新",
     /** Account: the row beside Sign out. */
     signedInAs: (name: string): string => `已登录：${name}`,
+    /** Notifications: what this device lets the app do. */
+    permission: "系统权限",
     /** Section headings the pages share. */
     sections: {
       conversations: "对话",
