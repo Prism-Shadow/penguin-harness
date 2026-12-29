@@ -3288,7 +3288,7 @@ export const zh = {
     detectedProtocolAndUrl: (protocol: string, url: string): string =>
       `已检测为 ${protocol}，base URL 已整理为 ${url}`,
     /** The ONE failure toast: 所有失败情形共用，只讲用户能动手改的两件事。 */
-    detectFailedBody: "无法检测接口协议，请检查 API Key 与 base URL。",
+    detectFailedBody: "无法检测接口协议，请检查 API 密钥与 base URL。",
     /** 保存时检测无结果：按兼容协议继续保存。 */
     detectFellBack: "未检测到协议，已按 OpenAI Chat Completions 保存",
     /** Add-dialog note for custom / user-defined groups (protocol selectable): replaces the fixed-OpenAI wording. */
@@ -3412,19 +3412,19 @@ export const zh = {
     currency: "币种",
     currencyUsd: "美元 $",
     currencyCny: "人民币 ¥",
-    apiKey: "API key",
-    apiKeyKeepHint: "留空保留现有 key",
+    apiKey: "API 密钥",
+    apiKeyKeepHint: "留空保留现有密钥",
     apiKeyEnvHint: (envKey: string): string => `留空则使用环境变量 ${envKey}`,
     /** The API key placeholder where nothing covers a blank field: no stored key, no group key that reaches the model, no environment variable the server reports set. */
-    apiKeyEnterHint: "请填写 API key",
+    apiKeyEnterHint: "请填写 API 密钥",
     /** The API key placeholder where a blank key is called without one: an open MMSP server or a vLLM server, with no stored key, group key or set variable. */
-    apiKeyKeylessHint: "留空则不使用 API key",
+    apiKeyKeylessHint: "留空则不使用 API 密钥",
     keyConfigured: "已配置 key",
     clearApiKey: "清除已存 API key",
     baseUrl: "自定义 base URL",
     /** Hover title for the base URL field: explains the in-field suffix (the protocol path the client appends to the base URL); for custom groups that suffix is also the protocol picker. */
     baseUrlSuffixTitle: "客户端会在 base URL 后追加字段右侧的协议路径",
-    baseUrlRequired: "必须填写 base URL",
+    baseUrlRequired: "请填写接口的 base URL，例如 https://api.example.com/v1。",
     /** A base URL that is set but is not an absolute http(s) URL (the group settings refuse to save it). */
     baseUrlInvalid: "base URL 须为以 http:// 或 https:// 开头的完整地址",
     contextWindowDefaultHint: (n: number): string => `留空按 ${n} 计`,
@@ -3450,19 +3450,21 @@ export const zh = {
     } satisfies Record<ModelGroupSort, string>,
     /** The gear menu's last row, under the sort (owner only): opens the group settings dialog. */
     groupSettingsEntry: "分组设置…",
-    groupSettingsTitle: (label: string): string => `${label} 分组设置`,
+    groupSettingsTitle: (label: string): string => `${label} 设置`,
     /** The clear box under a stored group key. */
-    clearGroupKey: "清除分组密钥",
+    clearGroupKey: "清除 Provider 密钥",
     /** The base URL placeholder where no group setting fills a blank field and none is required; it names no URL. */
     baseUrlDefault: "留空使用默认 base URL",
+    /** The same in a built-in provider's settings while no protocol is chosen: its own address brings one. */
+    baseUrlAndProtocolDefault: "留空使用默认 base URL 和协议",
     /** The base URL placeholder where the field is required and empty: an example of the form, since a blank one cannot be saved. */
     baseUrlExample: "https://api.example.com/v1",
     /** The base URL placeholder where the field is required and empty: a blank one cannot be saved. */
     baseUrlEnterHint: "请填写 base URL",
     /** The group settings' Detect while neither the field nor the group holds a base URL. */
     detectNeedsBaseUrl: "先填写 base URL",
-    /** The protocol menu's first row in the group settings: the group sets none. */
-    protocolNone: "未设置",
+    /** The protocol menu's first row in the group settings, checked while the group sets none. */
+    protocolNone: "由模型决定",
     /** Its second line on a built-in group: a model with no protocol of its own is routed by its id. */
     protocolRoutedById: "按模型 id 路由",
     /** Its second line on custom and user-defined groups, where each model keeps its own. */
@@ -3597,9 +3599,9 @@ export const zh = {
     // wherever the env fallback hint appears.
     providerEnvNotes: {
       zhipu:
-        "缺省端点为 Z.AI 国际版（api.z.ai）；智谱开放平台（bigmodel.cn）的 key 需在环境中同时设置 ZAI_BASE_URL=https://open.bigmodel.cn/api/paas/v4，或在此填写 key 并填该 base URL",
+        "缺省端点为 Z.AI 国际版（api.z.ai）；智谱开放平台（bigmodel.cn）的密钥需在环境中同时设置 ZAI_BASE_URL=https://open.bigmodel.cn/api/paas/v4，或在此填写密钥并填该 base URL",
       moonshot:
-        "缺省端点为国内版（api.moonshot.cn）；platform.kimi.com（国际）的 key 需在环境中同时设置 MOONSHOT_BASE_URL=https://api.moonshot.ai/v1，或在此填写 key 并填该 base URL",
+        "缺省端点为国内版（api.moonshot.cn）；platform.kimi.com（国际）的密钥需在环境中同时设置 MOONSHOT_BASE_URL=https://api.moonshot.ai/v1，或在此填写密钥并填该 base URL",
     } as Record<string, string | undefined>,
     envBaseUrlNote: (defaultBaseUrl: string, envBaseUrlKey: string): string =>
       `请求发往 ${defaultBaseUrl}；环境里设置了 ${envBaseUrlKey} 时改发往该地址`,

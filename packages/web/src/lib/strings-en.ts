@@ -3200,7 +3200,7 @@ export const en: Strings = {
     baseUrl: "Custom base URL",
     baseUrlSuffixTitle:
       "The client appends the protocol path shown at the field's right edge to the base URL",
-    baseUrlRequired: "A base URL is required",
+    baseUrlRequired: "Enter the endpoint's base URL, such as https://api.example.com/v1.",
     baseUrlInvalid: "The base URL must be a full URL starting with http:// or https://",
     contextWindowDefaultHint: (n: number): string => `Defaults to ${n} if empty`,
     confirmDeleteTitle: "Delete model",
@@ -3218,18 +3218,19 @@ export const en: Strings = {
       name: "Name (A→Z)",
     },
     groupSettingsEntry: "Group settings…",
-    groupSettingsTitle: (label: string): string => `${label} group settings`,
-    clearGroupKey: "Clear the group key",
+    groupSettingsTitle: (label: string): string => `${label} settings`,
+    clearGroupKey: "Clear the provider key",
     baseUrlDefault: "Leave blank to use the default base URL",
+    baseUrlAndProtocolDefault: "Leave blank for the default base URL and protocol",
     baseUrlExample: "https://api.example.com/v1",
     baseUrlEnterHint: "Enter a base URL",
     detectNeedsBaseUrl: "Enter a base URL first",
-    protocolNone: "Not set",
+    protocolNone: "Up to the model",
     protocolRoutedById: "Routed by model ID",
     protocolEachModel: "Each model sets its own",
     protocolFollowGroup: "Follow group",
-    protocolFixedHint: (group: string, protocol: string): string =>
-      `${group} always uses ${protocol}`,
+    protocolFixedHint: (provider: string, protocol: string): string =>
+      `${provider} always uses ${protocol}`,
     inheritFromGroup: "Leave blank to use the group's setting",
     keyNotReachedNote:
       "The group key does not apply: this model's base URL is not on the group's endpoint",
