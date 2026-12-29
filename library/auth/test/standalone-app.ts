@@ -31,6 +31,8 @@ import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { authRoutes } from "../src/auth-routes.js";
 import { meRoutes } from "../src/me-routes.js";
 import { AuthService } from "../src/service.js";
+import { AuthenticatorService } from "../src/authenticator.js";
+import { PasswordFactor } from "../src/factors/password.js";
 import { newAuthRuntimeState } from "../src/runtime-state.js";
 import { UsersRepo } from "@prismshadow/penguin-library-principal";
 import { AuthSessionsRepo } from "../src/repos/auth-sessions.js";
@@ -100,6 +102,7 @@ export interface AuthTestApp {
   db: DatabaseSync;
   config: AuthTestConfigCapability;
   authService: AuthService;
+  authenticator: AuthenticatorService;
   root: string;
   /** Initial password of the seeded admin (null when seeding generated a random one). */
   adminPassword: string | null;
@@ -139,14 +142,29 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
   const serverSettingsRepo = wire(ServerSettingsRepo, { db });
   const clock = { now: options.now ?? (() => new Date()) };
 
+  const state = newAuthRuntimeState();
+  const hasher = { hash: (password: string) => hashPassword(password, TEST_PASSWORD_HASH_COST) };
+  const passwordFactor = wire(PasswordFactor, { users, hasher, clock });
+  const authenticator = wire(AuthenticatorService, {
+    authSessions,
+    users,
+    state,
+    config,
+    clock,
+  });
+  authenticator.setup({
+    contributions: { factors: [{ id: "password", from: "test", data: {}, code: passwordFactor }] },
+  });
   const authService = wire(AuthService, {
     users,
     authSessions,
-    state: newAuthRuntimeState(),
+    authenticator,
+    passwordThrottle: passwordFactor,
+    state,
     provisioner: { provisionInitialProject: async () => {} },
     config,
     clock,
-    hasher: { hash: (password: string) => hashPassword(password, TEST_PASSWORD_HASH_COST) },
+    hasher,
   });
 
   const app = new Hono<AppEnv>();
@@ -155,10 +173,10 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
   app.use("/api/*", sameOriginWrites(origins));
   app.use("/api/*", jsonOnlyWrites(origins));
 
-  app.route("/api/auth", authRoutes({ authService, config }));
+  app.route("/api/auth", authRoutes({ authService, authenticator, config }));
 
   const meGated = new Hono<AppEnv>();
-  meGated.use("*", authMiddleware(authService, config.trustProxy));
+  meGated.use("*", authMiddleware(authenticator, config.trustProxy));
   meGated.route(
     "/",
     meRoutes({
@@ -194,6 +212,7 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
     db,
     config,
     authService,
+    authenticator,
     root,
     adminPassword: config.seedAdminPassword,
     /** Closes the database; a root the harness created is removed with it. */
