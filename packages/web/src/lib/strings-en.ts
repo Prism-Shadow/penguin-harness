@@ -1722,6 +1722,7 @@ export const en: Strings = {
 
   common: {
     save: "Save",
+    open: "Open",
     cancel: "Cancel",
     undo: "Undo",
     close: "Close",
@@ -1733,6 +1734,8 @@ export const en: Strings = {
     /** Sole button of a dialog that only informs: it has nothing to confirm or cancel, so the label acknowledges rather than agrees (and does not repeat the header X's "close"). */
     gotIt: "Got it",
     loading: "Loading…",
+    /** Under a list that was read before, when reading it again failed: what stands may be old. */
+    refreshFailed: "Couldn’t refresh. This is the last list loaded.",
     saved: "Saved",
     saving: "Saving…",
     /** Clicking save with nothing changed: an info toast instead of a silent no-op. */
@@ -6099,9 +6102,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
     refresh: "Refresh",
     /** The Workspace root, as the breadcrumbs and the drop overlay name it. "." is what a
      *  shell calls the working directory, so it needs no translation. */
-    root: ".",
+    root: "Workspace",
     empty: "Empty directory",
     previewUnsupported: "Preview not supported for this type; download instead",
+    /** A file that was there when its row was drawn, and is not when it is opened. */
+    previewGone: "This file is no longer here. It may have been moved or deleted.",
     previewUnplayable: "The browser can't play this file; download instead",
     uploadedCount: (n: number): string => (n === 1 ? "1 file uploaded" : `${n} files uploaded`),
     uploading: (done: number, total: number): string => `Uploading ${done}/${total}…`,
@@ -6118,6 +6123,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     previewTruncated: "File too large; preview truncated, download for the full file",
     htmlRendered: "Preview",
     htmlSource: "Source",
+    /** The rendered / source switch's accessible name. */
+    viewLabel: "View as",
     backToList: "Back to list",
     /** The tree pane: its accessible name and the toolbar toggle's two states. */
     treeLabel: "File tree",
@@ -6127,6 +6134,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     treeWidth: "Resize the file tree",
     /** The search box above the tree; it reaches only as far as the lazy tree has been loaded. */
     searchPlaceholder: "Search files",
+    searchShort: "Search",
     searchClear: "Clear search",
     searchNoMatch: "No matches in the Workspace",
     /** The walk is server-side and covers the whole Workspace, so it is not instant on a large one. */
@@ -6141,6 +6149,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Soft-wrap toggle, shared by the source view and the editor: off means long lines scroll sideways. */
     wrapLines: "Wrap",
     unsaved: "Unsaved changes",
+    unsavedShort: "Unsaved",
     /** The editor's ✓: writes the draft and goes back to the preview (the save shortcut saves and stays). */
     saveAndClose: "Save and close",
     editTooLarge: (kb: number): string =>
@@ -6184,6 +6193,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     overwriteAnyway: "Overwrite",
     /** The tree header's New menu, a folder's menu and the blank space under the tree. */
     newMenu: "New",
+    /** The tree header's one menu while its column is too narrow for each action: refresh, new, upload. */
+    treeActions: "More actions",
     newTextFile: "New text file",
     newFolder: "New folder",
     newFileName: "File name",
