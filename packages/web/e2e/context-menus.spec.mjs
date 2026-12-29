@@ -8,8 +8,9 @@
  *   entry's work, only while the menu is open. Deleting asks; an archive can be taken back.
  * - Archiving moves nobody who has opened another conversation by then; a refused one says so.
  * - A conversation archived while it waits for an approval says so there, and is counted.
- * - A folder's menu; what is typed at once after its New chat is in the new chat, every letter, and
- *   the conversation that was left keeps its draft.
+ * - A folder's menu, from its row and from its button.
+ * - No menu eats what is typed next, nor stays over the page that Back leads to: what is typed at
+ *   once after New chat is in the new chat, and the conversation that was left keeps its draft.
  * - In a conversation the menu is about the thing under the pointer.
  * - A terminal, its tab and the files of the Files panel; what ends or deletes something asks.
  */
@@ -390,28 +391,37 @@ test("archiving a conversation that waits for an approval says that it still doe
   await page.request.delete(url);
 });
 
-test("words typed at once after New chat in a folder's menu are in the new chat", async ({
-  page,
-}) => {
+test("no menu takes what is typed next, or stays as the page changes", async ({ page }) => {
   await openApp(page);
+  await page.goto(`${BASE}/chat/${ids[REPLIED]}`);
+  // Not the stand-in that takes what is typed while New chat is on its way.
   const message = page.locator('[data-pane] [data-slot="composer"] textarea');
-  const slow = await page.context().newCDPSession(page);
-  await page.goto(`${BASE}/chat/${ids[QUIET]}`);
-  await message.fill("the old draft");
+  await message.fill("Compare");
+  for (const close of [
+    () => page.keyboard.press("c"),
+    () => page.keyboard.press("Escape"),
+    () => page.mouse.click(900, 200),
+  ]) {
+    await rightClick(page, chat(page, QUIET));
+    await close();
+    // With no wait: the menu is still fading out.
+    await page.keyboard.type(" it");
+  }
+  await expect(message).toHaveValue("Compare it it it");
+
   await rightClick(page, folderRow(page, "harbour"));
-  await slow.send("Emulation.setCPUThrottlingRate", { rate: 6 });
   await page.keyboard.press("n");
   await page.keyboard.type("every letter of it", { delay: 20 });
-  await slow.send("Emulation.setCPUThrottlingRate", { rate: 1 });
   await expect(page).toHaveURL(/\/chat\/new/);
-  await expect(message).toHaveCount(1);
   await expect(message).toHaveValue("every letter of it");
-  await message.fill("");
-  await chat(page, QUIET).click();
-  await expect(page).toHaveURL(new RegExp(ids[QUIET]));
-  await expect(message).toHaveCount(1);
-  await expect(message).toHaveValue("the old draft");
-  await message.fill("");
+
+  await rightClick(page, chat(page, QUIET));
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(ids[REPLIED]));
+  await expect(page.locator('[role="menu"]')).toHaveCount(0);
+  await expect(message).toHaveValue("Compare it it it");
+  await page.keyboard.type("a");
+  await expect(chat(page, QUIET)).toBeVisible();
 });
 
 test("in a conversation the menu is about what is under the pointer", async ({ page }) => {
