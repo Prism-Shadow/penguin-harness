@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { Outlet, useLocation, type Location } from "react-router";
 import {
   ErrorBoundary,
@@ -6,6 +6,9 @@ import {
   RescuePanel,
   S,
   PageSlot,
+  useEscapeLeaves,
+  usePaletteActions,
+  type PaletteAction,
   useRunningAppRecords,
   usePageReloads,
   usePageWorkspace,
@@ -15,22 +18,27 @@ import { WorkbenchExitBall } from "@prismshadow/penguin-library-workbench/web";
 import { ScopedChat } from "./scoped-chat";
 import { useAppDockDrop } from "./app-dock-drop";
 import { WorkbenchDirectory } from "./workbench-directory";
+import { usePresence } from "../motion";
+import { HOLDING } from "./composer-hold";
+import { giveKeyboard } from "./give-keyboard";
+import { pageOnScreen, usePageSwitch } from "./page-switch";
 
 /** A hidden page keeps its own history entry. DraftView uses that entry's key to
- * distinguish an explicit New chat from resuming the already-open draft. */
-function PageRoute({
+ * distinguish an explicit New chat from resuming the already-open draft. The page area renders for
+ * much that no page shows (a page left is let go, a drag over it): a page whose address stands
+ * is not rendered again for it. */
+export const PageRoute = memo(function PageRoute({
   path,
-  active,
   location,
   renderRoute,
 }: {
   path: string;
-  active: boolean;
-  location: Location;
+  /** Where the app is, for the page that shows it; null for the others. */
+  location: Location | null;
   renderRoute: (location: string | Location) => ReactNode;
 }) {
   const entry = useRef<Location | null>(null);
-  if (active) {
+  if (location) {
     const resumeDraft = location.pathname === "/chat/new" && location.state?.workspaceRequest;
     if (!resumeDraft || !entry.current) {
       const address = new URL(path, window.location.origin);
@@ -43,10 +51,36 @@ function PageRoute({
     }
   }
   return renderRoute(entry.current ?? path);
-}
+});
+
+/** The id of the page area's <main>: where the shell's skip link moves focus. */
+export const PAGE_MAIN_ID = "page-main";
 
 /** The pages that work without a Project. */
-const OUTSIDE_PROJECTS = /^\/tasks(\/|$)/;
+const OUTSIDE_PROJECTS = /^\/(settings|tasks)(\/|$)/;
+
+let mountedPageViewports = 0;
+
+/** The way out of a system app's full screen, as the command palette lists it. */
+function useFullPageExit(exit: (() => void) | undefined): PaletteAction[] {
+  const latest = useRef(exit);
+  latest.current = exit;
+  const active = exit !== undefined;
+  return useMemo(
+    () =>
+      active
+        ? [
+            {
+              id: "exit-full-page",
+              label: S.workbenches.exitToWindow,
+              keywords: ["exit", "leave", "full page", "app", "window"],
+              run: () => latest.current?.(),
+            },
+          ]
+        : [],
+    [active],
+  );
+}
 
 export function PageArea({
   renderRoute,
@@ -55,6 +89,16 @@ export function PageArea({
   renderRoute: (location: string | Location) => ReactNode;
   layers: ReactNode;
 }) {
+  useLayoutEffect(() => {
+    mountedPageViewports += 1;
+    document.documentElement.setAttribute("data-has-page-viewport", "");
+    return () => {
+      mountedPageViewports = Math.max(0, mountedPageViewports - 1);
+      if (mountedPageViewports === 0) {
+        document.documentElement.removeAttribute("data-has-page-viewport");
+      }
+    };
+  }, []);
   const workspace = usePageWorkspace()!;
   const location = useLocation();
   const apps = useRunningAppRecords();
@@ -63,6 +107,8 @@ export function PageArea({
   const { current, layout } = workspace;
   // A pointer landing inside a live frame transfers focus to its browsing context, so
   // its pointer event never reaches the wrapper in this document.
+  const blurCtxRef = useRef({ workspace, layout });
+  blurCtxRef.current = { workspace, layout };
   useEffect(() => {
     const onBlur = () => {
       window.setTimeout(() => {
@@ -70,38 +116,89 @@ export function PageArea({
         if (!(target instanceof HTMLIFrameElement)) return;
         const id = target.closest<HTMLElement>("[data-pane][data-workspace-page]")?.dataset
           .workspacePage;
-        const page = layout.pages.find((item) => item.id === id);
-        if (page && page.id !== layout.focus) workspace.focus(page);
+        const { workspace: ws, layout: lo } = blurCtxRef.current;
+        const page = lo.pages.find((item) => item.id === id);
+        if (page && page.id !== lo.focus) ws.focus(page);
       }, 0);
     };
     window.addEventListener("blur", onBlur);
     return () => window.removeEventListener("blur", onBlur);
-  }, [workspace, layout]);
-  // The list of Projects could not be read: no page that works inside one can stand, so this is said
-  // in their place. The address stays, and with the list the page opens as if it had been there at
-  // once.
+  }, []);
+  const here = location.pathname + location.search + location.hash;
+  const mainRef = useRef<HTMLElement>(null);
+  usePageSwitch(
+    mainRef,
+    workspace.exitFullScreen ? current : pageOnScreen(layout, current),
+    location.pathname,
+  );
+  // The list of Projects could not be read: no page that works inside one can stand, so the shell
+  // says it in their place. The address stays, and with the list the page opens as if it had been
+  // there at once.
   const lists = useProjectIfAny();
   const unread = OUTSIDE_PROJECTS.test(location.pathname) ? null : (lists?.projectsFailure ?? null);
-  const here = location.pathname + location.search + location.hash;
+  const wasUnread = useRef(false);
+  useLayoutEffect(() => {
+    // Retry goes with the message: the focus it leaves on nothing goes to the page.
+    if (wasUnread.current && unread === null && document.activeElement === document.body)
+      mainRef.current?.focus({ preventScroll: true });
+    wasUnread.current = unread !== null;
+  }, [unread]);
+  // The full-page exit fades in with the full page and out when it ends; it keeps its last way
+  // out while it leaves.
+  const ballBox = useRef<HTMLDivElement>(null);
+  const exitFullScreen = workspace.exitFullScreen;
+  const lastExit = useRef(exitFullScreen);
+  if (exitFullScreen) lastExit.current = exitFullScreen;
+  const ballShown = usePresence(ballBox, !!exitFullScreen);
+  const leave = () => exitFullScreen?.();
+  useEscapeLeaves(leave, !!exitFullScreen);
+  // The keyboard is the app's as its full screen begins and as it ends: with what held it before the
+  // way out was pressed, else with the page itself, and not with the conversation beside it.
+  const wholePage = exitFullScreen ? (current?.id ?? null) : null;
+  const wasWhole = useRef<string | null>(null);
+  const heldBefore = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    const app = wholePage ?? wasWhole.current;
+    wasWhole.current = wholePage;
+    const before = heldBefore.current;
+    heldBefore.current = null;
+    if (app === null) return;
+    return giveKeyboard(app, before);
+  }, [wholePage]);
+  // An app's window offers its own way out in the palette (app-center-window.tsx).
+  usePaletteActions(useFullPageExit(current?.kind === "system" ? exitFullScreen : undefined));
   // An app has its page here until its window is up. Out of sight that page is idle, and starts nothing.
   const pages = layout.pages.filter(
     (page) => page.kind !== "window" || !apps.some((app) => "app:" + app.key === page.id),
   );
   return (
-    <main data-page-viewport className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
+    <main
+      ref={mainRef}
+      id={PAGE_MAIN_ID}
+      // The shell's skip link lands here; a container that holds focus, not a stop in the Tab order.
+      tabIndex={-1}
+      data-page-viewport
+      // Clipped rather than hidden: hidden can still be scrolled, and focus going into a page that
+      // stands a pixel over its panel's edge would move every page.
+      className={`relative isolate min-h-0 min-w-0 flex-1 overflow-clip outline-none ${HOLDING}`}
+    >
       {unread !== null && (
-        <ListFailedState
-          failure={{
-            of: "projects",
-            cause: unread.cause,
-            retry: async () => lists?.reloadProjects().catch(() => undefined),
-          }}
-        />
+        <div data-page-route="" className="relative h-full">
+          <ListFailedState
+            failure={{
+              of: "projects",
+              cause: unread.cause,
+              retry: async () => lists?.reloadProjects().catch(() => undefined),
+            }}
+          />
+        </div>
       )}
       {unread === null && !current && (
-        <ErrorBoundary key={location.pathname} fallback={(error) => <RescuePanel error={error} />}>
-          <Outlet />
-        </ErrorBoundary>
+        <div key={location.pathname} data-page-route="" className="relative h-full">
+          <ErrorBoundary fallback={(error) => <RescuePanel error={error} />}>
+            <Outlet />
+          </ErrorBoundary>
+        </div>
       )}
       {(unread === null ? pages : []).map((page) => (
         <PageSlot
@@ -122,8 +219,7 @@ export function PageArea({
               <ScopedChat page={page}>
                 <PageRoute
                   path={page.path}
-                  active={page.path === here || page.id === current?.id}
-                  location={location}
+                  location={page.path === here || page.id === current?.id ? location : null}
                   renderRoute={renderRoute}
                 />
               </ScopedChat>
@@ -133,11 +229,17 @@ export function PageArea({
       ))}
       {layers}
       {appDrop}
-      {workspace.exitFullScreen && (
-        <WorkbenchExitBall
-          label={S.workbenches.exitFullPageButton}
-          onExit={workspace.exitFullScreen}
-        />
+      {ballShown && lastExit.current && (
+        <div
+          ref={ballBox}
+          onPointerDownCapture={() => (heldBefore.current = document.activeElement)}
+          inert={!exitFullScreen}
+          // ui-allow hand-reach, hand-forced: for the length of one change
+          // Leaving, the ball fades where it stands: the page resizing under it does not slide it.
+          className={`pointer-events-none absolute inset-0 ${exitFullScreen ? "" : "[&_*]:transition-none!"}`}
+        >
+          <WorkbenchExitBall label={S.workbenches.exitFullPageButton} onExit={lastExit.current} />
+        </div>
       )}
     </main>
   );
