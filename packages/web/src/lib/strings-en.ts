@@ -1468,8 +1468,8 @@ export const en: Strings = {
     repairAgentsFailed: (reason: string) =>
       `Couldn’t read the Agents to hand the repair to: ${reason}`,
     history: "History",
-    /** The full-page route while it is still finding out which page it should show. */
-    loadingPage: "Opening the page…",
+    /** An app that has been opening for a few seconds: only a first opening, which compiles it, takes so long. */
+    preparingPage: "Getting the app ready. The first opening takes a little longer…",
     noHistory: "No versions recorded yet.",
     current: "current",
     restore: "Restore",
@@ -1480,8 +1480,6 @@ export const en: Strings = {
     remove: "Remove",
     exitToWindow: "Exit full screen (back to the app window)",
     exitFullPageButton: "Exit full screen",
-    exitBallTuck: "Tuck to the edge",
-    exitBallShow: "Show the exit button",
     retryHistory: "Retry",
     exitHint: (palette: string | null): string =>
       palette === null
@@ -1549,8 +1547,6 @@ export const en: Strings = {
     removeWorkbench: "Remove workbench",
     /** A full page's command in the palette: the app, then what it does. */
     paletteAction: (app: string, action: string): string => `${app}: ${action}`,
-    /** The full page's way out when it was opened from the App Center. */
-    exitToAppCenter: "Exit full page (back to the App Center)",
   },
   pageWorkspace: {
     restore: "Restore",

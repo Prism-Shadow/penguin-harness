@@ -1,8 +1,12 @@
+export { AppOpening } from "./app-opening";
+
 export { WorkbenchFrame } from "./workbench-frame";
 
 export { useAppPageTab } from "./use-app-page-tab";
 
 export { WorkbenchExitBall } from "./exit-ball";
+
+export { FullPage } from "./full-page";
 
 export type { AppPageTabQuery } from "./use-app-page-tab";
 

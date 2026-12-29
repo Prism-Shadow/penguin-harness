@@ -1,6 +1,6 @@
 /**
  * What an app's pane shows while it has no page to draw, in the window and on the full page:
- * that it is opening, why its Agent's list could not be read, that the workbench is switched off,
+ * that it is opening (./app-opening.tsx), why its Agent's list could not be read, that the workbench is switched off,
  * or that it has no page. A workbench that is listed but drew nothing says why (its load error,
  * when it has one) and offers Reload on the spot, since nothing else in the pane can.
  *
@@ -12,14 +12,26 @@
  */
 import { useMemo, type ReactNode } from "react";
 import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
-import { Button, FailureText } from "@prismshadow/penguin-ui";
 import {
+  Button,
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  Spinner,
+} from "@prismshadow/penguin-kit";
+import { CircleAlertIcon, PowerOffIcon, RotateCwIcon } from "lucide-react";
+import {
+  failureWords,
   toldFailure,
   S,
   useWorkbenchActions,
   workbenchLoadFailure,
   type FailedWorkbench,
 } from "@prismshadow/penguin-web/internal";
+import { AppOpening } from "./app-opening";
 
 export function WorkbenchPageStatus({
   projectId,
@@ -63,39 +75,47 @@ export function WorkbenchPageStatus({
           ),
     [loadError, workbenchId, machineId],
   );
+  if (loading) return <AppOpening>{children}</AppOpening>;
+  const describe =
+    failure ??
+    (off
+      ? S.workbenches.offPage
+      : loadFailure !== null
+        ? failureWords(loadFailure)
+        : S.workbenches.noSuchPage);
+  const reloadable = !off && workbench !== null;
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center text-sm text-fg-muted">
-      {loadError !== null && workbench !== null && (
-        <p className="font-medium text-fg">{S.appCenter.errorTitle(workbench.name)}</p>
+    <Empty className="h-full">
+      <EmptyHeader>
+        <EmptyMedia variant="icon">{off ? <PowerOffIcon /> : <CircleAlertIcon />}</EmptyMedia>
+        {loadError !== null && workbench !== null && (
+          <EmptyTitle>{S.appCenter.errorTitle(workbench.name)}</EmptyTitle>
+        )}
+        <EmptyDescription role="status" className="whitespace-pre-wrap break-words">
+          {describe}
+        </EmptyDescription>
+      </EmptyHeader>
+      {(reloadable || children) && (
+        <EmptyContent>
+          {reloadable && (
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button disabled={busy} onClick={() => reload(workbench)}>
+                {busy ? <Spinner /> : <RotateCwIcon />}
+                {S.workbenches.reload}
+              </Button>
+              {loadError !== null &&
+                repair?.({
+                  workbenchId: workbench.id,
+                  name: workbench.name,
+                  agentId,
+                  machineId,
+                  error: loadError,
+                })}
+            </div>
+          )}
+          {children}
+        </EmptyContent>
       )}
-      <p role="status" className="max-w-prose whitespace-pre-wrap break-words">
-        {loading
-          ? S.workbenches.loadingPage
-          : (failure ??
-            (off ? (
-              S.workbenches.offPage
-            ) : loadFailure !== null ? (
-              <FailureText failure={loadFailure} />
-            ) : (
-              S.workbenches.noSuchPage
-            )))}
-      </p>
-      {!loading && !off && workbench !== null && (
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          <Button size="sm" variant="primary" disabled={busy} onClick={() => reload(workbench)}>
-            {S.workbenches.reload}
-          </Button>
-          {loadError !== null &&
-            repair?.({
-              workbenchId: workbench.id,
-              name: workbench.name,
-              agentId,
-              machineId,
-              error: loadError,
-            })}
-        </div>
-      )}
-      {children}
-    </div>
+    </Empty>
   );
 }
