@@ -416,7 +416,7 @@ export function popupOfPage<T>(popup: T): T {
   const Popup = popup as Part<FocusProps>
   function PopupOfPage(props: FocusProps) {
     const { opener, ...focus } = React.useContext(FocusContext)
-    return <Popup {...props} {...focus} {...(opener && !("finalFocus" in props) && { finalFocus: opener })} />
+    return <Popup {...props} {...focus} {...(opener && props.finalFocus === undefined && { finalFocus: opener })} />
   }
   return PopupOfPage as T
 }

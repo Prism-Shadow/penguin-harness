@@ -56,7 +56,6 @@ function AlertDialogContent(
       <AlertDialogPopup
         ref={composedRef}
         tabIndex={-1}
-        initialFocus={initialFocus}
         render={render}
         data-slot="alert-dialog-content"
         data-size={size}
@@ -67,6 +66,7 @@ function AlertDialogContent(
           className
         )}
         {...props}
+        initialFocus={initialFocus}
         finalFocus={props.finalFocus ?? finalFocus}
       >
         {children}

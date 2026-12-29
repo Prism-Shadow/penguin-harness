@@ -37,7 +37,7 @@ type Focus = React.ComponentProps<typeof DialogContent>["initialFocus"]
 const KINDS = {
   dialog: (open: boolean, content: React.ReactNode, initialFocus?: Focus) => (
     <Dialog open={open}>
-      <DialogContent id="window" {...(initialFocus !== undefined && { initialFocus })}>
+      <DialogContent id="window" initialFocus={initialFocus} finalFocus={undefined}>
         <DialogTitle>
           Defaults <InfoPopover subject="Defaults">What they are for</InfoPopover>
         </DialogTitle>
@@ -51,7 +51,7 @@ const KINDS = {
   ),
   sheet: (open: boolean, content: React.ReactNode) => (
     <Sheet open={open}>
-      <SheetContent id="window">
+      <SheetContent id="window" initialFocus={undefined} finalFocus={undefined}>
         <SheetTitle>Machine</SheetTitle>
         <SheetBody>{content}</SheetBody>
       </SheetContent>

@@ -172,7 +172,6 @@ function PopoverContent({
           ref={composedRef}
           data-slot="popover-content"
           data-anchor-footprint={position.footprint}
-          initialFocus={(openType) => initialFocusInPopover(popupRef.current, openType)}
           {...focus}
           className={cn(
             "pk-popover-content z-50 max-w-(--available-width) origin-(--transform-origin) outline-hidden",
@@ -181,6 +180,7 @@ function PopoverContent({
           )}
           {...(triggerId !== undefined && { "aria-labelledby": triggerId })}
           {...props}
+          initialFocus={props.initialFocus ?? ((openType) => initialFocusInPopover(popupRef.current, openType))}
         >
           <PopupAnchorReset>{children}</PopupAnchorReset>
         </PagePopup>

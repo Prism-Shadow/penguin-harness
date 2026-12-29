@@ -46,7 +46,6 @@ function SheetContent(
         data-slot="sheet-content"
         data-has-close={showCloseButton ? "" : undefined}
         data-has-body={hasBody ? "" : undefined}
-        initialFocus={initialFocus}
         render={render}
         data-side={side}
         className={cn(
@@ -54,6 +53,7 @@ function SheetContent(
           className
         )}
         {...props}
+        initialFocus={initialFocus}
         finalFocus={props.finalFocus ?? finalFocus}
       >
         {children}

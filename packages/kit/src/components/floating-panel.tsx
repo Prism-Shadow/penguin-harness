@@ -72,17 +72,17 @@ function FloatingPanelContent({
         data-slot="floating-panel-content"
         data-placement={placement}
         data-has-close={showCloseButton ? "" : undefined}
-        // The panel itself takes focus on open (no ring: it is not a control), unless a control in
-        // it asks for focus with `autoFocus` / `data-autofocus`. A scrolling body is a tab stop for
-        // the keyboard, and shows its ring only when Tab reaches it.
-        initialFocus={() =>
-          popupRef.current?.querySelector<HTMLElement>("[autofocus], [data-autofocus]") ?? popupRef.current ?? true
-        }
         className={cn(
           "pk-floating-panel-content fixed z-50 flex flex-col outline-none data-[placement^=bottom]:bottom-4 data-[placement^=top]:top-4 data-[placement$=left]:left-4 data-[placement$=right]:right-4",
           className
         )}
         {...props}
+        // The panel itself takes focus on open (no ring: it is not a control), unless a control in
+        // it asks for focus with `autoFocus` / `data-autofocus`. A scrolling body is a tab stop for
+        // the keyboard, and shows its ring only when Tab reaches it.
+        initialFocus={props.initialFocus ?? (() =>
+          popupRef.current?.querySelector<HTMLElement>("[autofocus], [data-autofocus]") ?? popupRef.current ?? true)
+        }
       >
         {children}
         {showCloseButton && <CornerClose as={FloatingPanelPrimitive.Close} recipe="pk-floating-panel-close" />}

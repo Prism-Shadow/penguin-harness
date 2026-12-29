@@ -65,7 +65,6 @@ function DialogContent(
         data-has-close={showCloseButton ? "" : undefined}
         data-has-body={hasBody ? "" : undefined}
         data-has-footer={hasFooter ? "" : undefined}
-        initialFocus={initialFocus}
         render={render}
         className={cn(
           "pk-dialog-content fixed left-1/2 z-50 flex w-full flex-col -translate-x-1/2 outline-none",
@@ -73,6 +72,7 @@ function DialogContent(
           className
         )}
         {...props}
+        initialFocus={initialFocus}
         finalFocus={props.finalFocus ?? finalFocus}
       >
         {children}
