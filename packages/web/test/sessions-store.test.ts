@@ -134,14 +134,11 @@ import type {
   SessionSource,
   SessionsResponse,
 } from "@prismshadow/penguin-server/api";
-import {
-  LISTING_CHANGE_DELAY_MS,
-  MACHINE_REST_MIN_MS,
-  applyUserEvent,
-  createSessionsStore,
-  liveSessionStatuses,
-  watermarkFor,
-} from "../src/state/sessions";
+import { MACHINE_REST_MIN_MS } from "../src/state/machine-rest";
+import { applyUserEvent } from "../src/state/session-events";
+import { watermarkFor } from "../src/state/session-pages";
+import { liveSessionStatuses } from "../src/state/sessions";
+import { LISTING_CHANGE_DELAY_MS, createSessionsStore } from "../src/state/sessions-store";
 import {
   SIDEBAR_PAGE_SIZE,
   aggregateWorkspaceCounts,

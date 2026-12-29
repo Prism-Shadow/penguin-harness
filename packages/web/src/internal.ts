@@ -455,6 +455,7 @@ export { useVersionInfo } from "./lib/use-version-info";
 export * from "./lib/workspace-machines";
 export * from "./lib/workspace-tree";
 export * from "./state/sessions";
+export { createSessionsStore } from "./state/sessions-store";
 export * from "./rescue/safe-mode";
 export { DRAFT_SESSION_ID } from "@prismshadow/penguin-server/api";
 export { modelCalledKeyless, providerInfo } from "@prismshadow/penguin-server/model-catalog";
