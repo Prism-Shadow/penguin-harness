@@ -170,9 +170,10 @@ export async function readPluginClosure(
   machineId: string | null = null,
 ): Promise<string[]> {
   const out: string[] = [];
+  const bases = pluginBases(root, null);
   for (const projectId of await listProjectIds(root)) {
     for (const specifier of await readProjectPluginList(root, projectId, machineId)) {
-      if (!out.includes(specifier)) out.push(specifier);
+      if (!out.includes(specifier) && !isFormerBuiltin(specifier, bases)) out.push(specifier);
     }
   }
   return out;
@@ -735,6 +736,17 @@ export async function loadPluginSpecifiers(
     }
   }
   return { loaded, failed };
+}
+
+/** Shipped and listed in every new Project by earlier builds; agent-state-gix took its place. */
+const FORMER_BUILTIN = "@penguinharness/agent-state-git";
+
+/**
+ * Whether a Project lists a plugin only because an earlier build shipped it. Nobody can mend that
+ * by installing it, so it is no error. The entry stays, for an earlier build that opens the data.
+ */
+export function isFormerBuiltin(specifier: string, bases: readonly PluginBase[]): boolean {
+  return specifier === FORMER_BUILTIN && resolvePlugin(specifier, bases) === null;
 }
 
 export async function loadPlugins(

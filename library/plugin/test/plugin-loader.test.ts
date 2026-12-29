@@ -248,6 +248,21 @@ describe("plugin loading", () => {
     expect(result.failed.get("@nope/definitely-not-installed")).toBeTruthy();
   });
 
+  it("a plugin that only earlier builds shipped is not asked for, unless it is installed", async () => {
+    const former = "@penguinharness/agent-state-git";
+    await writeConfig({ plugins: [former] });
+    expect(await readPluginClosure(root)).toEqual([]);
+
+    const prefix = path.join(root, "plugins");
+    await writeClassPackage(path.join(prefix, "node_modules", ...former.split("/")), {
+      name: former,
+      module: "Kept",
+    });
+    await writeFile(path.join(prefix, "package.json"), '{"private":true}');
+    expect(await readPluginClosure(root)).toEqual([former]);
+    expect((await loadPlugins(root)).loaded.map((p) => p.specifier)).toEqual([former]);
+  });
+
   it("a default export that is not a list of classes is a load failure that says so", async () => {
     const file = await writePackage(
       "@acme/half",
