@@ -6214,6 +6214,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     errorsUnexpected: "Unexpected",
     errorsExpected: "Expected",
     errorsTopCode: "Most common",
+    errorsAllModels: "Not filtered by model",
     errorsColCode: "Source · code",
     errorsColKind: "Type",
     errorsColMessage: "Message",

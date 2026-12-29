@@ -536,26 +536,30 @@ export function UsagePage() {
       {/* Tool requests over the selected range, by what they were for (only while there are any) */}
       {data && data.tools.length > 0 && (
         <ChartCard title={S.usage.toolRequests}>
-          <ToolRequests tools={data.tools} currency={currency} />
+          <div className="style-penguin">
+            <ToolRequests tools={data.tools} currency={currency} />
+          </div>
         </ChartCard>
       )}
 
       {/* Errors (a single full-width panel: stats + a recent-errors table) */}
       {data && (
         <ChartCard title={S.usage.errors}>
-          <ErrorsPanel
-            errors={data.errors}
-            projectId={projectId}
-            filters={errorFilters}
-            preset={loaded.preset === "custom" ? undefined : loaded.preset}
-            // Clearing the log is a Project-level management operation, gated on the owner
-            // by the route; a member reads the panel without the action.
-            canClear={currentProject?.role === "owner"}
-            // Reload both the table and its notice after clearing the log.
-            onCleared={() => {
-              void load();
-            }}
-          />
+          <div className="style-penguin">
+            <ErrorsPanel
+              errors={data.errors}
+              projectId={projectId}
+              filters={errorFilters}
+              preset={loaded.preset === "custom" ? undefined : loaded.preset}
+              // Clearing the log is a Project-level management operation, gated on the owner
+              // by the route; a member reads the panel without the action.
+              canClear={currentProject?.role === "owner"}
+              // Reload both the table and its notice after clearing the log.
+              onCleared={() => {
+                void load();
+              }}
+            />
+          </div>
         </ChartCard>
       )}
 
