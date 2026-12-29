@@ -1,11 +1,19 @@
 /**
- * No global command runs behind an open dialog or menu: they all join the UI package's Escape layer
- * stack. The package cannot reach the app's dispatcher, so the entry (main.tsx) joins the two,
- * before the mount.
+ * No global command runs behind an open dialog or menu: they are the component kit's
+ * open layers (lib/kit-layers.ts) or join the app's own stack (lib/esc-layers.ts). Neither can
+ * reach the dispatcher, so the entry (main.tsx) joins the three, before the mount.
  */
-import { hasEscLayers, watchEscLayers } from "@prismshadow/penguin-ui";
+import { hasEscLayers, watchEscLayers } from "../esc-layers";
+import { kitLayerOpen, kitMenuOpen, watchKitLayers } from "../kit-layers";
 import { setShortcutBlocker } from "./dispatcher";
 
 export function holdCommandsBehindLayers(): void {
-  setShortcutBlocker(hasEscLayers, watchEscLayers);
+  setShortcutBlocker(
+    // An open menu has the keyboard to itself: it holds back what opens over a dialog, too.
+    () => (kitMenuOpen() ? "menu" : hasEscLayers() || kitLayerOpen()),
+    (changed) => {
+      const stops = [watchEscLayers(changed), watchKitLayers(changed)];
+      return () => stops.forEach((stop) => stop());
+    },
+  );
 }

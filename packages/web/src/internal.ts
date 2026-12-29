@@ -502,6 +502,7 @@ export * from "./lib/settings-map";
 export * from "./lib/route-sidebar";
 export * from "./lib/shortcuts/format";
 export { COMMAND_ICONS } from "./lib/shortcuts/command-icons";
+export * from "./lib/shortcuts/plain-key";
 export * from "./lib/shortcuts/registry";
 export * from "./lib/shortcuts/reserved";
 export * from "./lib/shortcuts/store";
