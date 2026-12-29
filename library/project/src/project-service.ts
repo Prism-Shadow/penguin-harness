@@ -260,11 +260,12 @@ export class ProjectService implements ProjectLifecycle {
       return;
     }
     const projectId = DEFAULT_PROJECT_ID;
-    // A deferred first boot may have stopped after inserting the row but before
-    // listing built-ins or copying their seeds. Both steps leave existing data alone.
+    // The row reserves the id, not completion. A restart may still owe the
+    // model configuration or the first app files. Never delete a resumed row.
     const existing = this.projects.findById(projectId);
     if (existing) {
       if (existing.ownerUserId !== user.userId) throw new Error("Initial Project owner mismatch");
+      await this.projectConfig.ensurePresetModels(projectId);
       return this.seedProjectApps(projectId);
     }
     const adopted = await dirExists(projectDir(this.root, projectId));
@@ -275,19 +276,19 @@ export class ProjectService implements ProjectLifecycle {
     // A directory made just now is in the Self-Evolution Workbench's shape; an adopted one may be
     // older, and the startup migration looks at it.
     if (!adopted) this.dataMigrations.recordMigrated(projectId, new Date().toISOString());
-    // Adopting an existing directory doesn't go through writeInitialConfig: preset
-    // models and the default model are backfilled instead (only when there are no
-    // models at all; a default_project already configured via the CLI is left
-    // as-is).
-    const seeded = await this.projectConfig.ensurePresetModels(projectId);
     this.projects.insert({
       projectId,
       ownerUserId: user.userId,
       createdAt: new Date().toISOString(),
     });
-    // Presets written just now bring their promotions, once the row they reference exists; a
-    // Project that kept its own models keeps its own pricing.
-    if (seeded) await this.projectConfig.seedPresetPromotions(projectId);
+    // As in createProject, reserve the row before seeding. An adopted directory is not
+    // ours to remove if initialization fails.
+    try {
+      await this.projectConfig.ensurePresetModels(projectId);
+    } catch (err) {
+      this.projects.delete(projectId);
+      throw err;
+    }
     // Adopted, it is a new Project here: it lists the preinstalled modules (PRFC-0030), then gets
     // the system apps' seeds of the built-in packages its table lists, where their names are free.
     await this.seedProjectApps(projectId);
