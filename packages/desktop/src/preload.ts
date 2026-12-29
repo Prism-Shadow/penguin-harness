@@ -16,6 +16,8 @@
  *   the page's clear parts, which its theme asks for and the shell grants (window-material.ts);
  * - `setAppearance(mode)`: the page's light/dark choice ("light", "dark" or "system"), which the
  *   window's appearance, and the material with it, follows (window-material.ts);
+ * - `hasAssistiveTechnology()` and `onAssistiveTechnologyChange(listener)`: whether a screen reader
+ *   or the like is reading the app (assistive-technology.ts);
  * - `downloads`: hand the shell a URL on the page's own origin to download, hear each download's
  *   state as it changes, list them, and cancel, retry, open, show in the file manager or forget
  *   one by the id it was reported under (shell-downloads.ts). The main window's alone: a second
@@ -42,6 +44,7 @@ import {
 } from "./title-bar.js";
 import type { WindowControlAction } from "./title-bar.js";
 import { WINDOW_CONTROL_CHANNEL } from "./window-controls.js";
+import { ASSISTIVE_CHANNEL } from "./assistive-technology.js";
 import { WINDOW_MATERIAL_CHANNEL } from "./window-material.js";
 import { DOWNLOAD_CHANNEL } from "./download-channel.js";
 import type { ShellDownload, ShellDownloadAction } from "./download-channel.js";
@@ -87,6 +90,8 @@ const vibrant = windowState(
   WINDOW_MATERIAL_CHANNEL.isVibrant,
 );
 
+const assistive = windowState(ASSISTIVE_CHANNEL.changed, ASSISTIVE_CHANNEL.inUse);
+
 const send = (action: WindowControlAction) => (): void =>
   ipcRenderer.send(WINDOW_CONTROL_CHANNEL[action]);
 
@@ -129,6 +134,8 @@ contextBridge.exposeInMainWorld("penguinWindow", {
       ipcRenderer.send(WINDOW_MATERIAL_CHANNEL.setAppearance, mode);
   },
   onVibrancyChange: vibrant.onChange,
+  hasAssistiveTechnology: assistive.is,
+  onAssistiveTechnologyChange: assistive.onChange,
   ...(process.argv.includes(SECOND_WINDOW_ARGUMENT) ? {} : { downloads }),
 });
 
