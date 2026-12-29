@@ -11,3 +11,5 @@
 export * from "./machine.js";
 export * from "./browser-extensions.js";
 export * from "./builtin-browser-vocab.js";
+export { MACHINE_SCHEMA, MachineSchema } from "./schema.js";
+export { default } from "./plugin.js";

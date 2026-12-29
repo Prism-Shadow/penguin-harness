@@ -27,6 +27,7 @@ import {
   systemConfigPath,
 } from "@prismshadow/penguin-core";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
 import { apiClient, createTestApp, loginAdmin, type TestApp } from "./helpers.js";
 
 let t: TestApp | undefined;
@@ -58,7 +59,7 @@ describe("a server start on a data root in the old layout", () => {
           "tmp-0a1b2c3d",
         );
         await fs.mkdir(oldWorkspace, { recursive: true });
-        const db = openDatabase(path.join(root, "web.db"));
+        const db = openDatabase(path.join(root, "web.db"), [SESSION_SCHEMA]);
         db.prepare(
           "INSERT INTO sessions (session_id, project_id, agent_id, provider, model_id, workspace, created_at) VALUES (?, 'default_project', 'default_agent', 'deepseek', 'deepseek-flash', ?, ?)",
         ).run(SESSION, oldWorkspace, "2026-11-01T10:00:00.000Z");

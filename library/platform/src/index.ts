@@ -6,3 +6,4 @@
  */
 export * from "./session-manager.js";
 export { McpCatalogs } from "./mcp-catalogs.js";
+export { default } from "./plugin.js";
