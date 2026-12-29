@@ -17,6 +17,7 @@ import { SettingsRuntime } from "./settings-runtime";
 import { SettingsRoutePage } from "./settings-route";
 import { SettingsSidebarColumn } from "./settings-sidebar";
 import { setContributedSections } from "./contributed-sections";
+import { registerSettingsPaletteSource } from "./settings-palette";
 import type { SettingsPages } from "./iface";
 
 @Module({
@@ -58,6 +59,8 @@ export class SettingsModule {
       match: isSettingsPath,
       Column: SettingsSidebarColumn,
     });
+    // The rows the Settings search finds are found from the search palette too.
+    registerSettingsPaletteSource();
     this.pages = {};
   }
 }

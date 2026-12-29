@@ -153,10 +153,12 @@ const PAGE_ROWS: readonly SearchRow[] = [
 /** The shortcut commands, one row each on the Keyboard page. */
 const COMMANDS = [
   "palette.toggle",
+  "search.open",
   "sessions.search",
   "chat.new",
   "find.open",
   "find.all",
+  "notice.undo",
   "sidebar.toggle",
   "dock.toggleRight",
   "dock.toggleBottom",
