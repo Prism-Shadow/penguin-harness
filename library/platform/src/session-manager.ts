@@ -831,6 +831,7 @@ function stripApprovalOrigin(
       toolCall,
       ...(restOrigin.length > 0 ? { origin: restOrigin } : {}),
       ...(pending.reason !== undefined ? { reason: pending.reason } : {}),
+      ...(pending.outside !== undefined ? { outside: pending.outside } : {}),
     },
   };
 }
@@ -1932,6 +1933,7 @@ export class SessionManager {
       toolPermission: (name) => entry.session.toolPermission(name),
       registry: entry.approvals,
       unattended: () => this.deps.sessions.findById(entry.sessionId)?.client === "org",
+      workspace: () => this.deps.sessions.findById(entry.sessionId)?.workspace,
       publishRequest: (pending) =>
         this.publishQuestion(entry.sessionId, "approval_request", pending),
     });
@@ -1958,7 +1960,13 @@ export class SessionManager {
     type: "approval_request" | "approval_closed",
     question: PendingApproval,
   ): void {
-    const event = ({ id, toolCall, origin, reason }: PendingApproval): SessionServerEvent =>
+    const event = ({
+      id,
+      toolCall,
+      origin,
+      reason,
+      outside,
+    }: PendingApproval): SessionServerEvent =>
       type === "approval_request"
         ? {
             type,
@@ -1966,6 +1974,7 @@ export class SessionManager {
             toolCall,
             ...(origin !== undefined ? { origin } : {}),
             ...(reason !== undefined ? { reason } : {}),
+            ...(outside !== undefined ? { outside } : {}),
           }
         : {
             type,

@@ -94,6 +94,18 @@ export interface PendingApproval {
   id?: string;
   tool_call: ToolCallPayload;
   origin?: MessageOrigin[];
+  /** The path arguments that lead outside the Session's workspace; absent when none does. */
+  outside?: OutsidePath[];
+}
+
+/** Where a path argument really leads. */
+export interface OutsidePath {
+  /** The argument that names it. */
+  argument: string;
+  /** The absolute path it leads to, links followed. */
+  path: string;
+  /** The call was allowed before the path led here, so it is asked again. */
+  moved?: true;
 }
 
 /** `GET …/sessions/:id/approvals[?wait=<1–60>]`: the calls waiting for a decision now. */

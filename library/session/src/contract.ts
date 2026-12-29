@@ -11,6 +11,7 @@ import type {
 } from "@prismshadow/penguin-core";
 import type {
   ApprovalReason as CoreApprovalReason,
+  OutsidePath,
   ThinkingLevelName,
 } from "@prismshadow/penguin-core/interfaces";
 import type { SkippedPath, SkippedPaths } from "@prismshadow/penguin-library-http/types";
@@ -1085,6 +1086,8 @@ export type SessionServerEvent =
       toolCall: AmspRecord<ToolCallPayload>;
       origin?: string[];
       reason?: ApprovalReason;
+      /** The path arguments that lead outside the Session's workspace; absent when none does. */
+      outside?: OutsidePath[];
     }
   /**
    * An `approval_request` that ended without an answer: the run that asked was stopped. No
