@@ -2299,6 +2299,36 @@
     @apply px-2 text-13 [&_svg:not([class*='size-'])]:size-3.5;
   }
 
+  /* MARK: Number Input */
+  .pk-number-input-group {
+    @apply border-input dark:bg-input-fill/30 rounded-lg border bg-transparent transition-[color,background-color,border-color,box-shadow] h-8 has-aria-invalid:border-destructive has-[input:disabled]:bg-input-fill/50 dark:has-[input:disabled]:bg-input-fill/80 data-disabled:opacity-50 has-[input:focus-visible]:border-ring has-[input:focus-visible]:ring-3 has-[input:focus-visible]:ring-ring/30 has-[input:focus-visible]:ring-offset-1 has-[input:focus-visible]:ring-offset-ring has-[input:focus-visible]:has-aria-invalid:border-destructive has-[input:focus-visible]:has-aria-invalid:ring-destructive/30 has-[input:focus-visible]:has-aria-invalid:ring-offset-destructive;
+  }
+
+  .pk-number-input-input {
+    @apply px-2 text-center text-base md:text-sm;
+  }
+
+  .pk-number-input-button {
+    @apply text-muted-foreground w-8 transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50 [&_svg:not([class*='size-'])]:size-3.5;
+  }
+
+  /* A hairline parts a button from whatever sits beside it, in any order of the parts. */
+  .pk-number-input-button {
+    @apply border-border not-first:border-l not-last:border-r first:rounded-l-[calc(var(--radius-lg)-1px)] last:rounded-r-[calc(var(--radius-lg)-1px)];
+  }
+
+  .pk-number-input-button + .pk-number-input-button {
+    @apply border-l-0;
+  }
+
+  .pk-number-input-unit {
+    @apply text-muted-foreground pr-2 text-sm;
+  }
+
+  .pk-number-input-scrub-area {
+    @apply text-sm font-medium;
+  }
+
   /* MARK: Search Input */
   .pk-search-input-clear {
     @apply text-muted-foreground;

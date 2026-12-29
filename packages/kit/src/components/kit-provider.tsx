@@ -24,6 +24,8 @@ const en = {
   // actions & forms build-out
   search: "Search",
   clearSearch: "Clear search",
+  increment: "Increase",
+  decrement: "Decrease",
   done: "Done",
   cancel: "Cancel",
   message: "Message",
@@ -56,6 +58,8 @@ const zh: KitStrings = {
   // actions & forms build-out
   search: "搜索",
   clearSearch: "清除搜索",
+  increment: "增加",
+  decrement: "减少",
   done: "完成",
   cancel: "取消",
   message: "消息",

@@ -108,6 +108,7 @@
 @source inline("content-start");
 @source inline("contents");
 @source inline("cursor-default");
+@source inline("cursor-ew-resize");
 @source inline("cursor-text");
 @source inline("dark:bg-destructive/20");
 @source inline("data-[align-trigger=true]:[--motion-from-scale:1]");
@@ -269,6 +270,7 @@
 @source inline("isolate");
 @source inline("items-center");
 @source inline("items-start");
+@source inline("items-stretch");
 @source inline("justify-between");
 @source inline("justify-center");
 @source inline("justify-end");
