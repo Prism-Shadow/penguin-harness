@@ -18,6 +18,7 @@ import {
   saveDraft,
   sessionDraftKey,
 } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
+import { useSending } from "@prismshadow/penguin-library-session/web/chat/on-its-way";
 import { useSessionDraft } from "@prismshadow/penguin-library-session/web/chat/use-session-draft";
 import {
   channelDraftKey,
@@ -63,8 +64,10 @@ afterEach(async () => {
 });
 
 let draft: ReturnType<typeof useSessionDraft>;
+let begin: ReturnType<typeof useSending>["begin"];
 function OpenConversation() {
   draft = useSessionDraft("session-1");
+  ({ begin } = useSending(draft.box, "", { current: null }, () => undefined));
   return h("p", null, "open");
 }
 
@@ -124,7 +127,11 @@ describe.each(Object.entries(LEAVING))("%s right after a key", (_name, leave) =>
   it("does not bring back the text of a message that has gone", async () => {
     await openConversation();
     await now(() => draft.onTextChange("Sent"));
-    await now(() => draft.discard());
+    await now(() => {
+      const message = begin("Sent");
+      draft.discard();
+      message.end(true);
+    });
     await now(leave);
     expect(loadDraft(CONVERSATION).text).toBeUndefined();
   });
