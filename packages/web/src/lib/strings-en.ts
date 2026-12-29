@@ -5356,6 +5356,8 @@ export const en: Strings = {
       waiting: "Waiting for you",
       waitingCount: (count: number) => `${count} waiting for you`,
       review: "Review",
+      machine: "Machine",
+      machinePill: (machine: string) => `${machine}, choose machine`,
       examplesTitle: "Examples and shortcuts",
       appsSearchPlaceholder: "Search apps…",
       appsEmptyHint: "No apps yet. Click Build New App to make one.",
@@ -5779,6 +5781,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** The hint on a sent image that did not load (its file was removed, or its machine is out of reach). */
     imageUnavailable: "This image could not be loaded",
     toolImageAlt: "Image from tool output",
+    /** At the end of "Upload image" in the "+" menu, on a model that can't see pictures. */
+    imagesAsFileNote: "No vision: sent as a file",
     imagesAsPathHint:
       "This model cannot view images directly: on send, images are saved to the session scratchpad and passed as file paths (viewed via read_file)",
     audioAsFileHint:
@@ -5788,6 +5792,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     uploadFileAudioDesc: "Includes WAV and MP3",
     recordAudioDesc: "Record and preview",
     recordAudioUnsupported: "Audio not supported",
+    /** At the end of "Upload file" there, on a model that hears audio. */
+    uploadFileAudioNote: "Hears WAV, MP3",
     recordingFull: "The recording stopped at ten minutes and is attached.",
     recordingSilent: "The microphone picked up no sound.",
     cancelRecording: "Cancel recording",

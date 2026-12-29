@@ -5593,6 +5593,8 @@ export const zh = {
       waiting: "等你确认",
       waitingCount: (count: number) => `${count} 项等你确认`,
       review: "去确认",
+      machine: "机器",
+      machinePill: (machine: string) => `${machine}，选择机器`,
       examplesTitle: "示例与快捷指令",
       appsSearchPlaceholder: "搜索应用…",
       appsEmptyHint: "还没有应用，先点「构建新应用」做一个",
@@ -6048,6 +6050,8 @@ export const zh = {
     /** The hint on a sent image that did not load (its file was removed, or its machine is out of reach). */
     imageUnavailable: "图片无法加载",
     toolImageAlt: "工具输出的图片",
+    /** At the end of "Upload image" in the "+" menu, on a model that can't see pictures. */
+    imagesAsFileNote: "模型看不了图，作为文件发送",
     imagesAsPathHint:
       "当前模型不支持直接查看图片：发送时图片将保存到会话临时目录，以文件路径转交（模型经 read_file 查看）",
     /** Shown while an audio file is attached on a model without audio input (PRFC-0041). */
@@ -6058,6 +6062,8 @@ export const zh = {
     uploadFileAudioDesc: "可附加文件和 WAV、MP3 音频",
     recordAudioDesc: "录制一段语音，发送前可以试听",
     recordAudioUnsupported: "当前模型不支持音频输入",
+    /** At the end of "Upload file" there, on a model that hears audio. */
+    uploadFileAudioNote: "能听 WAV、MP3",
     recordingFull: "录音满十分钟，已停止并附加到消息。",
     recordingSilent: "麦克风没有收到声音。",
     /** The cancel control of a running clip recording. */

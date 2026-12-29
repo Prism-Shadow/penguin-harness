@@ -91,4 +91,5 @@
 @source "../../../../library/session/src/web/chat/context-parts.ts";
 @source "../../../../library/session/src/web/chat/voice";
 @source "../../../../library/session/src/web/chat/composer";
+@source "../../../../library/session/src/web/chat/body/{detail-tip,machine-fact}.tsx";
 @source "../../../../library/session/src/web/schedules";
