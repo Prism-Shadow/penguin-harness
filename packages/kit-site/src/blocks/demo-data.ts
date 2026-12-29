@@ -1,5 +1,5 @@
 /**
- * The facts the blocks and the home cards share, so every screen tells the same story: one person,
+ * The facts the blocks share, so every screen tells the same story: one person,
  * the same three machines in the same states, the same model names, and totals that add up. A block
  * reads its numbers from here instead of writing its own; its copy (labels, sentences) stays in the
  * block. Not a block itself: src/site/blocks.ts globs only `*.tsx`.
@@ -85,7 +85,7 @@ export const projectPath = (p: Project) => `~/Developer/${p}`
 export type SessionStatus = "running" | "waiting" | "done" | "failed"
 
 /**
- * Every session a block or a home card shows, so the same session has the same title, model,
+ * Every session a block shows, so the same session has the same title, model,
  * machine, state and age on every screen. It is Tuesday, June 30, 11:16. `ago` is minutes since the
  * session last did something (started, for a running one; asked, for a waiting one; finished,
  * for the rest); a session from an earlier day gives its day instead. `tokensK` is thousands of

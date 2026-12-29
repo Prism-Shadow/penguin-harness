@@ -19,7 +19,7 @@
  * What is read, with the TypeScript parser so the checks see real prop values:
  *   - the kit's components (37) and its default strings in kit-provider.tsx (38);
  *   - the site's demos (src/examples, their Chinese from src/examples/zh.json), charts, blocks, the
- *     home cards (src/cards), the pages and site strings, and the MDX front matter and first paragraph.
+ *     pages and site strings, and the MDX front matter and first paragraph.
  * Copy is found two ways. In JSX, a `*Description` part is paired with the `*Title` or `*Label`
  * beside it, a `TooltipContent` with its `TooltipTrigger`, and `description`/`lead`/`hint` props with
  * `title`/`label`. In a copy table (`const copy = { en: {…}, zh: {…} }`, or `const en`/`const zh`),
@@ -463,8 +463,8 @@ const SURFACES = [
   ["kit", ls(path.join(kit, "src/components"), /\.tsx$/), ["en"]],
   ["examples", ls(path.join(src, "examples"), /\.tsx$/), ["en", "zh"]],
   ["charts", ls(path.join(src, "charts"), /\.tsx$/), ["en"]],
+  ["home", ls(path.join(src, "home"), /\.tsx?$/), ["en", "zh"]],
   ["blocks", ls(path.join(src, "blocks"), /\.tsx$/), ["en", "zh"]],
-  ["cards", ls(path.join(src, "cards"), /\.tsx?$/), ["en", "zh"]],
   ["pages", [...ls(path.join(src, "pages"), /\.tsx$/), path.join(src, "site/strings.ts")], ["en", "zh"]],
 ]
 const allUnits = []

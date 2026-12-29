@@ -5,7 +5,7 @@
  *   node packages/kit-site/scripts/check-links.mjs
  *
  * Scans every MDX page under src/content and the site's own TS/TSX (src/main.tsx, src/site,
- * src/pages, src/cards, src/stress) for internal links: Markdown `](…)` links, reference definitions
+ * src/pages, src/home, src/stress) for internal links: Markdown `](…)` links, reference definitions
  * (`[r]: /…`), `href` / `to` attributes in double or single quotes or `{"…"}` braces, and
  * `to:` / `href:` / `url:` / `path:` keys in objects. In TS/TSX every string literal that starts
  * with a route's first segment (/docs, /view, /stress, /tokens …) is a link wherever it appears (an
@@ -101,7 +101,7 @@ for (const f of (await agentFiles()).keys()) routes.add(`/${f}`);
 const files = [
   ...walk(path.join(src, "content")).filter((f) => f.endsWith(".mdx")),
   path.join(src, "main.tsx"),
-  ...["site", "pages", "cards", "stress"].flatMap((d) => walk(path.join(src, d))).filter((f) => /\.tsx?$/.test(f)),
+  ...["site", "pages", "home", "stress"].flatMap((d) => walk(path.join(src, d))).filter((f) => /\.tsx?$/.test(f)),
 ];
 
 // Blank out code (keeping newlines, so line numbers hold) before looking for links.

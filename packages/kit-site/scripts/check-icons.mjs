@@ -3,7 +3,7 @@
  * Guards DESIGN.md §Iconography in the site's code:
  *
  * 1. No hand-drawn marks. An inline `<svg>` that holds a `<path` in src/examples, src/blocks,
- *    src/site, src/stress, src/cards or src/pages fails, unless its file is listed below as a
+ *    src/site, src/stress, src/home or src/pages fails, unless its file is listed below as a
  *    non-brand drawing. Brand marks come from Simple Icons through src/site/brand-mark.tsx.
  * 2. `simple-icons` is imported only by that helper, so every mark goes through it (and its
  *    initial fallback for a brand Simple Icons lacks).
@@ -53,7 +53,7 @@ function drawnSvgs(src) {
 const problems = []
 const rel = (p, from = site) => path.relative(from, p).split(path.sep).join("/")
 
-const files = ["examples", "blocks", "site", "stress", "cards", "pages"].flatMap((d) =>
+const files = ["examples", "blocks", "site", "stress", "home", "pages"].flatMap((d) =>
   walk(path.join(site, "src", d), [".tsx", ".ts", ".jsx"])
 )
 // The destinations that take Kubai's colour style: the icons nav-icon.tsx gives an accent.
