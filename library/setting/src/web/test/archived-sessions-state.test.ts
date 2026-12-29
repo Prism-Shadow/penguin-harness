@@ -30,6 +30,8 @@
  *   it goes out with the time its row was read, a read that shows it changed unticks it, and what
  *   the server kept is reported and stays on the page. A delete without an answer is reported as
  *   one that may still go on; one the server refused is not.
+ * - Given a question about the selection, and rows used, unarchived or deleted elsewhere while it is
+ *   open, the delete leaves them alone, unticked, and says what became of each one it asked about.
  * - Given a row unticked after Select all, the rest stay chosen and the action leaves that row
  *   out; Deselect all shows once every Session of the group is chosen, picked one by one or not.
  * - Given a row's own button acting on a row of a group chosen whole, the selection counts that
@@ -226,12 +228,13 @@ function serve(request: FetchRequest): Response {
       .map((s) => s.sessionId);
     // A whole group's delete stops at its limit and says that more is left.
     const limit = (body.filter?.limit as number | undefined) ?? Infinity;
-    const free = ids.filter((id) => !kept.includes(id));
+    const held = new Set(rows.map((s) => s.sessionId));
+    const free = ids.filter((id) => held.has(id) && !kept.includes(id));
     const went = free.slice(0, limit);
     rows = rows.filter((s) => !went.includes(s.sessionId));
     return json({
       done: went.length,
-      missing: [],
+      missing: ids.filter((id) => !held.has(id)),
       ...(free.length > went.length ? { more: true } : {}),
       ...(kept.length > 0 ? { kept } : {}),
     });
@@ -775,6 +778,21 @@ describe("the archive page", () => {
       fetch.requests.length = 0;
       await store.getState().remove({ kind: "selection" });
       expect(fetch.requests[0]!.body).toEqual({ sessionIds: ["a-00"], until });
+    });
+
+    it("is accounted for as the question counted it, whatever was read while it was open", async () => {
+      const stayed: unknown[] = [];
+      const { store, until } = await pickedThenUsed(undefined, (counts) => stayed.push(counts));
+      store.getState().toggle(groupKey({ projectId: "p", workspace: "/a" }), "a-02");
+      const asked = store.getState().selection;
+      rows = rows.filter((s) => s.sessionId !== "a-02");
+      await store.getState().refresh();
+      expect(selectedCount(store.getState())).toBe(1);
+      fetch.requests.length = 0;
+      expect(await store.getState().remove({ kind: "selection", asked })).toBe(true);
+      expect(fetch.requests[0]!.body).toEqual({ sessionIds: ["a-00"], until });
+      expect(ids(rows)).toEqual(["a-01"]);
+      expect(stayed).toEqual([{ kept: 1, failed: 0, gone: 1 }]);
     });
 
     it("is stopped only if something ran in it when it was picked and still does", async () => {
