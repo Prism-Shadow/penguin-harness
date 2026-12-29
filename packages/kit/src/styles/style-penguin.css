@@ -5,6 +5,7 @@
      first in the file so that a recipe's own rules win. Every selector of a list weighs one
      class (put a condition in :where): nested rules weigh as much as its heaviest. A wrapped
      code block takes both lists; the later one counts. */
+  .pk-code-block-content,
   .pk-tabs-list:is(:where(.group\/tabs[data-orientation="horizontal"]) *),
   .pk-table-container,
   .pk-page-frame-bleed,
@@ -12,6 +13,7 @@
     @apply scroll-fade-x;
   }
 
+  .pk-code-block-content:where([data-wrap]),
   :is(.pk-sidebar-content) {
     @apply scroll-fade-y;
   }
@@ -61,11 +63,14 @@
   .pk-info-popover-trigger:focus-visible,
   .pk-select-trigger:focus-visible,
   .pk-link-variant-standalone:focus-visible,
+  .pk-image-lightbox-trigger:focus-visible,
   .pk-calendar-dropdown-root:has(:focus) {
     @apply ring-2 ring-ring ring-offset-2 ring-offset-background;
   }
 
   .pk-hinted:focus-visible,
+  .pk-citation-trigger:focus-visible,
+  .pk-citation-source:focus-visible,
   .pk-clamped-text-trigger:focus-visible,
   .pk-card[data-interactive]:has(:focus-visible),
   .pk-entity-card:has(.pk-entity-card-link):has(:focus-visible),
@@ -83,7 +88,11 @@
   .pk-dialog-body:focus-visible,
   .pk-item-group-variant-outline:focus-visible,
   .pk-sheet-body:focus-visible,
-  .pk-table-container:focus-visible {
+  .pk-table-container:focus-visible,
+  .pk-code-block-content:focus-visible,
+  .pk-image-lightbox-img:focus-visible,
+  .pk-math-formula-variant-block:focus-visible,
+  .pk-mermaid-scroller:focus-visible {
     @apply outline-2 outline-solid -outline-offset-2 outline-ring;
   }
 
@@ -102,12 +111,14 @@
   }
 
   .pk-alert-dialog-content,
-  .pk-dialog-content {
+  .pk-dialog-content,
+  .pk-image-lightbox-content {
     @apply motion-modal;
   }
 
   .pk-alert-dialog-overlay,
-  .pk-sheet-overlay {
+  .pk-sheet-overlay,
+  .pk-image-lightbox-overlay {
     @apply motion-scrim;
   }
 
@@ -936,6 +947,12 @@
      and takes the attribute. */
   [data-menu-about] {
     background-image: linear-gradient(var(--accent), var(--accent));
+  }
+
+  /* Words and pictures have no edge of their own for it to end at. */
+  [data-slot="markdown"][data-menu-about] {
+    @apply rounded-sm;
+    box-shadow: 0 0 0 6px var(--accent);
   }
 
   :is(a, [data-slot="image-lightbox-trigger"])[data-menu-about] {
@@ -2808,6 +2825,76 @@
     @apply rounded-none border-0 bg-transparent py-2 shadow-none ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 disabled:bg-transparent aria-invalid:ring-0 dark:bg-transparent dark:disabled:bg-transparent;
   }
 
+  /* MARK: Code Block */
+  /* AI Elements' code well: 18px corners (14px nested in a tool or an approval), no border, a 1px
+     ring of foreground at 5%, padded 16px. The docs site's own well (kit-site app.css) shares the
+     corners, the fill and the 16px inset. */
+  .pk-code-block {
+    @apply rounded-2xl text-sm in-data-[slot=tool]:rounded-xl in-data-[slot=confirmation]:rounded-xl in-data-[slot=card]:rounded-xl data-[size=sm]:text-xs;
+  }
+
+  .pk-code-block-variant-default {
+    @apply bg-code text-foreground ring-1 ring-foreground/5;
+  }
+
+  .pk-code-block-variant-destructive {
+    /* Status on an icon or a word only (DESIGN.md §Color): the output keeps the code surface, ink
+       text and the neutral ring. No colored outline, no side stripe (principle 3). */
+    @apply bg-code text-foreground ring-1 ring-foreground/5;
+  }
+
+  .pk-code-block-header {
+    @apply gap-2 px-4 pt-4 text-muted-foreground group-data-[size=sm]/code-block:px-2.5 group-data-[size=sm]/code-block:pt-2.5;
+  }
+
+  .pk-code-block-footer {
+    @apply gap-2 px-4 pb-4 text-muted-foreground group-data-[size=sm]/code-block:px-2.5 group-data-[size=sm]/code-block:pb-2.5;
+  }
+
+  /* In a destructive block the title word (and an icon in it) is the only thing in the status
+     hue: the header and its actions stay muted, as in every other block. */
+  .pk-code-block-title {
+    @apply font-sans text-sm font-medium text-foreground group-data-[variant=destructive]/code-block:text-destructive [&>svg]:me-1.5 [&_svg:not([class*='size-'])]:size-3.5 group-data-[size=sm]/code-block:text-xs;
+  }
+
+  .pk-code-block-actions {
+    @apply -my-1 -me-1.5 gap-1 [[data-slot=code-block]>&]:m-0 [[data-slot=code-block]>&]:top-2 [[data-slot=code-block]>&]:end-2 [[data-slot=code-block]>&]:[&>button]:bg-background [[data-slot=code-block]>&]:[&>button]:ring-1 [[data-slot=code-block]>&]:[&>button]:ring-foreground/10;
+  }
+
+  /* A tab stop only while it overflows (useScrollFocusable); its focus is the scroll-region
+     recipe: an inset 2px outline that follows the well's corners. */
+  .pk-code-block-content {
+    @apply rounded-[inherit] group-data-[has-header]/code-block:rounded-t-none group-data-[has-footer]/code-block:rounded-b-none outline-none px-4 py-4 leading-relaxed group-data-[has-header]/code-block:pt-2 group-data-[has-footer]/code-block:pb-2 group-data-[size=sm]/code-block:px-2.5 group-data-[size=sm]/code-block:py-2.5 group-data-[size=sm]/code-block:group-data-[has-header]/code-block:pt-1.5;
+  }
+
+  /* A group is as wide as its lines, which reach into the well's padding: it clips what it draws. */
+  .pk-code-block-line, .pk-code-block-group {
+    @apply -mx-4 px-4;
+  }
+
+  .pk-code-block-line:is(:where(.group\/code-block)[data-size="sm"] *),
+  .pk-code-block-group:is(:where(.group\/code-block)[data-size="sm"] *) {
+    @apply -mx-2.5 px-2.5;
+  }
+
+  .pk-code-block-line {
+    @apply in-data-numbered:gap-x-3 before:min-w-6 before:text-end before:text-muted-foreground after:start-1 after:text-muted-foreground;
+  }
+
+  /* The code-highlight step, not muted: on the light code well muted is a shade apart. */
+  .pk-code-block-line-variant-highlighted {
+    @apply bg-code-highlight;
+  }
+
+  /* Mirrors the removed line: a 12% band of the syntax green and a green mark. */
+  .pk-code-block-line-variant-added {
+    @apply bg-(--code-inserted)/12 after:text-(--code-inserted) after:content-['+'];
+  }
+
+  .pk-code-block-line-variant-removed {
+    @apply bg-destructive/10 after:text-destructive after:content-['−'];
+  }
+
   /* MARK: Copy Button */
   .pk-copy-button-icon {
     @apply transition-[scale,opacity] duration-(--duration-state) ease-(--ease-out);
@@ -3094,6 +3181,12 @@
 
   .pk-model-selector-badges {
     @apply gap-1 flex-wrap h-5 overflow-hidden shrink-[99999];
+  }
+
+  /* MARK: Context */
+
+  .pk-text-variant-muted {
+    @apply text-sm text-muted-foreground;
   }
 
   /* MARK: Chat Header */
@@ -4194,6 +4287,114 @@
     @apply gap-1.5;
   }
 
+  /* MARK: Image */
+  .pk-image {
+    @apply rounded-lg object-cover;
+  }
+
+  .pk-image-variant-default {
+    @apply bg-muted;
+  }
+
+  .pk-image-variant-outline {
+    @apply bg-muted border;
+  }
+
+  /* The fit is said on the frame: `object-contain` there shows the picture whole. */
+  .pk-image-img {
+    object-fit: inherit;
+  }
+
+  .pk-image[data-state='loading'] {
+    @apply animate-pulse;
+  }
+
+  .pk-image[data-state='loading'] .pk-image-img {
+    @apply opacity-0;
+  }
+
+  .pk-image[data-state='loaded'] .pk-image-img {
+    @apply opacity-100 transition-opacity duration-(--duration-enter);
+  }
+
+  /* The container is this layer, which lies over the frame, and never the frame: a container takes
+     no width from what is in it, and a frame without a width of its own is as wide as its picture. */
+  .pk-image-error {
+    @apply @container/image text-muted-foreground gap-1.5 p-2 text-center text-xs [&_svg]:size-4 @[6rem]/image:[&_svg]:size-5;
+  }
+
+  /* Small frames keep the icon only: the words need room. */
+  .pk-image-error-text {
+    @apply hidden line-clamp-2 @[6rem]/image:block;
+  }
+
+  .pk-image-grid {
+    @apply auto-rows-fr gap-1.5 [&>*]:min-h-0 [&>*]:min-w-0;
+  }
+
+  .pk-image-grid[data-count='1'] {
+    @apply grid-cols-1;
+  }
+
+  .pk-image-grid[data-count='2'] {
+    @apply grid-cols-2;
+  }
+
+  .pk-image-grid[data-count='3'] {
+    @apply grid-cols-2 grid-rows-2 [&>*:first-child]:row-span-2;
+  }
+
+  .pk-image-grid[data-count='4'] {
+    @apply grid-cols-2;
+  }
+
+  .pk-image-grid[data-count='many'] {
+    @apply grid-cols-3;
+  }
+
+  .pk-image-lightbox-trigger {
+    @apply block rounded-lg outline-none;
+  }
+
+  /* A dark scrim in both modes: a picture reads best on near-black. */
+  .pk-image-lightbox-overlay {
+    @apply bg-lightbox-scrim;
+  }
+
+  .pk-image-lightbox-content {
+    @apply gap-3 p-4 sm:p-10;
+  }
+
+  /* Fitted, the stage lets clicks through to the scrim layer that closes; at actual size it takes
+     them, so it scrolls. */
+  .pk-image-lightbox-stage {
+    @apply pointer-events-none;
+  }
+
+  .pk-image-lightbox-content[data-zoom='actual'] .pk-image-lightbox-stage {
+    @apply pointer-events-auto;
+  }
+
+  .pk-image-lightbox-img {
+    @apply cursor-zoom-in rounded-md object-contain outline-none;
+  }
+
+  .pk-image-lightbox-content[data-zoom='fit'] .pk-image-lightbox-img {
+    @apply max-h-full max-w-full;
+  }
+
+  .pk-image-lightbox-content[data-zoom='actual'] .pk-image-lightbox-img {
+    @apply max-w-none cursor-zoom-out;
+  }
+
+  .pk-image-lightbox-caption {
+    @apply max-w-prose text-center text-sm text-lightbox-ink;
+  }
+
+  .pk-image-lightbox-close {
+    @apply end-4 top-4;
+  }
+
   /* MARK: Stepper */
   .pk-stepper {
     @apply text-sm;
@@ -4265,6 +4466,50 @@
     @apply bg-primary;
   }
 
+  /* MARK: Citation */
+  /* The word joiners around the chip forbid a line break and must take no room. On a Chinese page
+     the joiner before a 。 was drawn a full em wide, which pushed the full stop away from its
+     sentence, so the marker is set in the Latin stack, where U+2060 has no width. */
+  .pk-citation-marker {
+    font-family: var(--font-sans-latin);
+  }
+
+  /* A small numbered chip riding the text. Its negative margins keep it from ever changing the
+     line's height, whatever the text's size. It sits 2px after the word it cites and flush against
+     what follows (a space or the sentence's punctuation). */
+  .pk-citation-trigger {
+    @apply bg-muted text-muted-foreground hover:bg-accent hover:text-foreground data-popup-open:bg-accent data-popup-open:text-foreground -my-1 ms-0.5 h-4 min-w-4 rounded-sm px-1 text-xs leading-none font-medium tabular-nums outline-none;
+  }
+
+  .pk-citation-content {
+    @apply gap-1.5 p-3;
+  }
+
+  .pk-citation-source {
+    @apply text-muted-foreground hover:text-foreground -mx-1 gap-1.5 rounded-sm px-1 text-xs outline-none;
+  }
+
+  .pk-citation-source-icon {
+    @apply [&_img]:size-3.5 [&_img]:rounded-sm [&_svg]:size-3.5;
+  }
+
+  .pk-citation-source-open {
+    @apply size-3 opacity-0 transition-opacity;
+  }
+
+  .pk-citation-source:hover .pk-citation-source-open,
+  .pk-citation-source:focus-visible .pk-citation-source-open {
+    @apply opacity-100;
+  }
+
+  .pk-citation-title {
+    @apply font-medium leading-5;
+  }
+
+  .pk-citation-description {
+    @apply text-muted-foreground text-xs leading-relaxed;
+  }
+
   /* MARK: Clamped Text */
   .pk-clamped-text {
     @apply gap-1;
@@ -4280,6 +4525,375 @@
   }
 
   /* content build-out */
+  /* MARK: Typography */
+  /* shadcn/ui's typography recipes, applied to plain elements inside the reading box. :where()
+     keeps every rule at zero specificity, so a class on a child wins. Blockquotes are not italic:
+     CJK has no italic, and a synthesized slant reads as a rendering fault. */
+  .pk-typography {
+    @apply text-foreground;
+
+    &:where(.pk-typography-size-default) {
+      @apply text-15 leading-[1.7];
+    }
+
+    &:where(.pk-typography-size-sm) {
+      @apply text-sm leading-relaxed;
+    }
+
+    & :where(h1):not([data-slot]),
+    & :where(h2):not([data-slot]),
+    & :where(h3):not([data-slot]),
+    & :where(h4):not([data-slot]),
+    & :where(h5):not([data-slot]),
+    & :where(h6):not([data-slot]) {
+      @apply scroll-m-20 font-heading font-semibold text-pretty text-foreground;
+    }
+
+    & :where(h1:not(.not-prose *)) {
+      @apply mt-8 mb-4 text-3xl leading-tight tracking-tight;
+    }
+
+    & :where(h2:not(.not-prose *)) {
+      @apply mt-8 mb-3 border-b pb-2 text-2xl leading-snug tracking-tight;
+    }
+
+    & :where(h3:not(.not-prose *)) {
+      @apply mt-6 mb-2 text-xl leading-snug;
+    }
+
+    & :where(h4:not(.not-prose *)) {
+      @apply mt-5 mb-2 text-base leading-snug;
+    }
+
+    & :where(h5:not(.not-prose *)),
+    & :where(h6:not(.not-prose *)) {
+      @apply mt-4 mb-1.5 text-sm leading-snug;
+    }
+
+    &:where(.pk-typography-size-sm) :where(h1:not(.not-prose *)) {
+      @apply mt-6 mb-3 text-xl;
+    }
+
+    &:where(.pk-typography-size-sm) :where(h2:not(.not-prose *)) {
+      @apply mt-6 mb-2 pb-1.5 text-lg;
+    }
+
+    &:where(.pk-typography-size-sm) :where(h3:not(.not-prose *)) {
+      @apply mt-5 mb-1.5 text-base;
+    }
+
+    &:where(.pk-typography-size-sm) :where(h4:not(.not-prose *)),
+    &:where(.pk-typography-size-sm) :where(h5:not(.not-prose *)),
+    &:where(.pk-typography-size-sm) :where(h6:not(.not-prose *)) {
+      @apply mt-4 mb-1 text-sm;
+    }
+
+    /* The boundary of the prose: whatever stands inside `not-prose` (a card of a reply), and a
+       part's own text and lists (they carry a slot), keep their own look. */
+    & :where(p:not([data-slot], .not-prose *)) {
+      @apply my-4;
+    }
+
+    &:where(.pk-typography-size-sm) :where(p:not([data-slot], .not-prose *)) {
+      @apply my-3;
+    }
+
+    & :where(a:not([data-slot])) {
+      @apply rounded-xs font-medium text-foreground underline decoration-foreground/30 underline-offset-4 outline-none hover:decoration-foreground focus-visible:bg-ring/15 focus-visible:decoration-ring focus-visible:decoration-2;
+    }
+
+    & :where(strong) {
+      @apply font-semibold;
+    }
+
+    & :where(blockquote:not(.not-prose *)) {
+      @apply my-4 border-l-2 ps-4 text-muted-foreground;
+    }
+
+    & :where(ul:not([data-slot], .not-prose *)),
+    & :where(ol:not([data-slot], .not-prose *)) {
+      @apply my-4 ms-6;
+    }
+
+    & :where(ul:not([data-slot], .not-prose *)) {
+      @apply list-disc;
+    }
+
+    & :where(ol:not([data-slot], .not-prose *)) {
+      @apply list-decimal;
+    }
+
+    & :where(li:not([data-slot], .not-prose *)) {
+      @apply mt-1.5 ps-1 marker:text-muted-foreground;
+    }
+
+    & :where(li > ul),
+    & :where(li > ol) {
+      @apply my-1.5;
+    }
+
+    /* A GFM task list: the checkbox takes the bullet's place. */
+    & :where(ul.contains-task-list) {
+      @apply ms-1 list-none;
+    }
+
+    & :where(li.task-list-item > input[type="checkbox"]) {
+      @apply me-2 size-3.5 translate-y-0.5 accent-control-on;
+    }
+
+    /* A chip of code with no space in it (a token: 'penguin-kit', a path) moves to the next line
+       whole; only one longer than the line wraps, inside its own box. So 'penguin-kit' never
+       splits at its hyphen. */
+    & :where(:not(pre) > code:not([data-slot])) {
+      @apply inline-block max-w-full rounded-sm bg-muted px-[0.3em] py-[0.15em] align-baseline font-mono text-inline-code leading-snug font-medium wrap-anywhere;
+    }
+
+    /* A span of code with a space in it (a command, a phrase; MarkdownInlineCode sets data-wrap)
+       flows with the sentence: it breaks at its spaces, and only there, and every line's piece
+       keeps the chip's fill, padding and corners. */
+    & :where(:not(pre) > code:not([data-slot])[data-wrap]) {
+      @apply inline box-decoration-clone wrap-break-word;
+    }
+
+    /* Its words never split at a hyphen ('--repeat-each'): each moves whole, and only a word
+       longer than the line wraps inside itself. */
+    & :where(:not(pre) > code:not([data-slot])[data-wrap] > [data-code-word]) {
+      @apply inline-block max-w-full wrap-anywhere;
+    }
+
+    & :where(hr:not(.not-prose *)) {
+      @apply my-8 border-t;
+    }
+
+    & :where(img:not(.not-prose *)),
+    & :where(video:not(.not-prose *)) {
+      @apply my-4 max-w-full rounded-xl;
+    }
+
+    & :where(kbd:not([data-slot])) {
+      @apply rounded-sm border bg-muted px-1 font-mono text-[0.8125em];
+    }
+
+    & :where(table:not([data-slot])) {
+      @apply w-full border-collapse text-sm;
+    }
+
+    & :where(th:not([data-slot])),
+    & :where(td:not([data-slot])) {
+      @apply border px-3 py-1.5 text-start align-top [&[align=center]]:text-center [&[align=right]]:text-end;
+    }
+
+    & :where(th:not([data-slot])) {
+      @apply bg-muted/50 align-middle font-semibold;
+    }
+
+    & :where(tr:not([data-slot]):nth-child(even) td) {
+      @apply bg-muted/30;
+    }
+
+    & :where(dl:not([data-slot], .not-prose *)) {
+      @apply my-4;
+    }
+
+    & :where(dt:not([data-slot], .not-prose *)) {
+      @apply mt-3 font-semibold;
+    }
+
+    & :where(dd:not([data-slot], .not-prose *)) {
+      @apply ms-4 text-muted-foreground;
+    }
+
+    /* Footnotes (GFM): small, under a rule. */
+    & :where(section.footnotes) {
+      @apply mt-8 border-t pt-4 text-sm text-muted-foreground;
+    }
+
+    & :where(sup) {
+      @apply leading-none;
+    }
+
+    /* The box brings its own inset: its first and last block take no outer margin. */
+    & > :where(:first-child) {
+      @apply mt-0;
+    }
+
+    & > :where(:last-child) {
+      @apply mb-0;
+    }
+
+    /* Kit blocks inside prose keep their own look and take the paragraph rhythm. */
+    & > :where([data-slot]) {
+      @apply my-4;
+    }
+
+    &:where(.pk-typography-size-sm) > :where([data-slot]) {
+      @apply my-3;
+    }
+  }
+
+  .pk-heading {
+    @apply text-foreground;
+  }
+
+  .pk-heading-level-1 {
+    @apply text-4xl leading-tight tracking-tight text-balance;
+  }
+
+  .pk-heading-level-2 {
+    @apply text-3xl leading-tight tracking-tight;
+  }
+
+  .pk-heading-level-3 {
+    @apply text-2xl leading-snug tracking-tight;
+  }
+
+  .pk-heading-level-4 {
+    @apply text-xl leading-snug;
+  }
+
+  .pk-heading-level-5 {
+    @apply text-base leading-snug;
+  }
+
+  .pk-heading-level-6 {
+    @apply text-sm leading-snug;
+  }
+
+  .pk-text-variant-default {
+    @apply leading-7;
+  }
+
+  .pk-text-variant-lead {
+    @apply text-xl leading-relaxed text-muted-foreground;
+  }
+
+  .pk-text-variant-large {
+    @apply text-lg font-semibold;
+  }
+
+  .pk-text-variant-small {
+    @apply text-sm leading-none font-medium;
+  }
+
+  .pk-text-variant-caption {
+    @apply text-xs leading-snug text-muted-foreground;
+  }
+
+  /* A token moves to the next line whole; only a chip longer than the line wraps, inside its own
+     box. A span with a space in it (data-wrap) flows with the sentence, breaking at its spaces,
+     each line's piece a chip of its own. */
+  .pk-inline-code {
+    @apply inline-block max-w-full rounded-sm bg-muted px-[0.3em] py-[0.15em] align-baseline text-inline-code leading-snug font-medium;
+  }
+
+  .pk-inline-code[data-wrap] {
+    @apply inline box-decoration-clone wrap-break-word;
+  }
+
+  .pk-inline-code[data-wrap] > [data-code-word] {
+    @apply inline-block max-w-full wrap-anywhere;
+  }
+
+  /* MARK: Markdown */
+  /* A GFM table cell is free text, so it wraps (DESIGN.md §Long content: tables). */
+  .pk-markdown-table-head,
+  .pk-markdown-table-cell {
+    @apply min-w-24 align-middle whitespace-normal wrap-break-word;
+  }
+
+  /* A header that wraps keeps the body cells' 8px above and below; on one line it is TableHead's
+     40px row with the label centred. */
+  .pk-markdown-table-head {
+    @apply py-2;
+  }
+
+  /* A GFM task's box: the Checkbox recipe (16px, 4px corners, control edge; checked fills
+     with the colour of a control that is on and a 14px check), read-only but never dimmed. Centred on the item's first line. */
+  .pk-markdown-task-box {
+    @apply me-2 inline-flex size-4 shrink-0 translate-y-[calc((1lh-100%)/2)] items-center justify-center rounded-mark border border-control-edge align-top text-control-on-foreground dark:bg-input-fill/30 data-checked:border-control-on data-checked:bg-control-on dark:data-checked:bg-control-on [&>svg]:size-3.5;
+  }
+
+  /* A code chip keeps the punctuation after it on its own line (rehypePunctAfterCode). */
+  .pk-markdown-code-punct {
+    @apply whitespace-nowrap;
+
+    /* The chip is an inline-block that can take the whole line, so leave room (in the chip's smaller
+       font) for a mark on either side; otherwise it runs past the column and a clipping parent cuts it. */
+    & > code {
+      @apply max-w-[calc(100%-2.5em)] whitespace-normal;
+    }
+
+    /* A span that flows (data-wrap) breaks at its own spaces; the mark stays on its last piece. */
+    & > code[data-wrap] {
+      @apply max-w-none;
+    }
+
+    /* The word next to the mark is plain inline text, so the boundary is between characters, where
+       no line may break before a closing mark or after an opening one. */
+    & > code[data-wrap] > [data-code-word]:is(:first-child, :last-child) {
+      @apply inline;
+    }
+  }
+
+  /* The streaming caret: a thin bar after the last text while the reply arrives, unless that fades in. */
+  .pk-markdown[data-streaming]:not([data-reveal="fade"]) {
+    & > :where(p):last-child::after,
+    & > :where(h1):last-child::after,
+    & > :where(h2):last-child::after,
+    & > :where(h3):last-child::after,
+    & > :where(h4):last-child::after,
+    & > :where(h5):last-child::after,
+    & > :where(h6):last-child::after,
+    & > :where(blockquote):last-child::after,
+    & > :where(ul, ol):last-child > li:last-child::after {
+      /* Hung from the line's top: standing on the baseline, it would make the last line taller, and
+         the text would drop as the reply ends. */
+      @apply ms-0.5 inline-block h-[1.1em] w-0.5 translate-y-[calc((1lh-1.1em)/2)] align-top animate-pulse rounded-full bg-foreground/60 content-[''];
+    }
+  }
+
+  /* MARK: Math Formula */
+  .pk-math-formula-variant-block {
+    @apply rounded-sm py-1 text-center outline-none;
+
+    & :where(.katex-display) {
+      @apply m-0;
+    }
+  }
+
+  .pk-math-formula-source {
+    @apply text-inline-code text-muted-foreground;
+  }
+
+  .pk-math-formula[data-invalid] .pk-math-formula-source {
+    @apply text-destructive underline decoration-wavy decoration-destructive/50;
+  }
+
+  .pk-math-formula-variant-block .pk-math-formula-source {
+    @apply block text-start whitespace-pre-wrap;
+  }
+
+  /* MARK: Mermaid */
+  /* The well: border, fill and corners. It never scrolls, so a scroll fade never dims its edge. */
+  .pk-mermaid-diagram {
+    @apply overflow-hidden rounded-xl border bg-card;
+  }
+
+  /* The drawing scrolls inside the well, padded as the well's content; the fade and the keyboard
+     focus (an inset outline following the well's inner corners) are its own. */
+  .pk-mermaid-scroller {
+    @apply rounded-[calc(var(--radius-xl)-1px)] px-4 py-3 outline-none;
+  }
+
+  /* A drawing at its 12px floor fits the well but not inside the padding: the padding gives way
+     (evenly, to what is left) so it fits whole instead of scrolling a few pixels under a fade. */
+  .pk-mermaid-scroller[data-tight] {
+    padding-inline: max(0px, calc((100% - var(--mermaid-floor, 0px)) / 2 - 0.5px));
+  }
+
+  .pk-mermaid-skeleton {
+    @apply rounded-xl;
+  }
 
   /* MARK: Find Bar */
 
@@ -4359,7 +4973,8 @@
   .pk-stat-description,
   .pk-timeline-description,
   .pk-entity-card-description,
-  .pk-stepper-description {
+  .pk-stepper-description,
+  .pk-citation-description {
     @apply text-pretty;
   }
 }
@@ -4399,6 +5014,8 @@
   .pk-sidebar-menu-badge:not(.pk-button),
   .pk-link:not(.pk-button),
   .pk-badge:not(.pk-button),
+  .pk-citation-trigger:not(.pk-button),
+  .pk-citation-source:not(.pk-button),
   .pk-clamped-text-trigger:not(.pk-button),
   .pk-field-label:not(.pk-button),
   .pk-field-title:not(.pk-button),
@@ -4406,6 +5023,7 @@
   .pk-label:not(.pk-button),
   .pk-checkbox:not(.pk-button),
   .pk-switch:not(.pk-button),
+  .pk-markdown-task-box:not(.pk-button),
   .pk-table-row:not(.pk-button),
   .pk-table-cell:not(.pk-button),
   .pk-combobox-chip-remove:not(.pk-button),
@@ -4418,7 +5036,8 @@
   .pk-entity-card-media-variant-icon:not(.pk-button),
   .pk-item:not(.pk-button),
   .pk-empty-description > a:not(.pk-button),
-  .pk-field-description > a:not(.pk-button) {
+  .pk-field-description > a:not(.pk-button),
+  .pk-typography a:not(.pk-button) {
     transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, box-shadow, opacity;
     transition-duration: var(--duration-spring-effects-fast);
     transition-timing-function: var(--ease-spring-effects-fast);

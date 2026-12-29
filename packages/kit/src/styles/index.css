@@ -10,6 +10,7 @@
 @import "./base.css";
 @import "./tokens.css";
 @import "./style-penguin.css" layer(components.recipes);
+@import "./reader.css" layer(components.recipes);
 @import "./marks.css" layer(components.recipes);
 
 @import "./layout.css";

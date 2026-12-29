@@ -92,11 +92,25 @@ const en = {
   statusIdle: "Not started",
   expandText: "Show more",
   collapseText: "Show less",
+  imageError: "Image failed to load",
+  viewImage: "View image",
+  actualSize: "Actual size",
+  citationSource: "Source {index}",
+  openSource: "Open source",
+  // A CitationContent without number and title.
+  citation: "Source",
   stepCompleted: "Completed",
   stepFailed: "Failed",
+  // content build-out
+  diagram: "Diagram",
+  diagramError: "The diagram couldn’t be drawn",
   find: "Find",
+  source: "Source",
   qrCode: "QR code",
   qrCodeExpired: "QR code expired",
+  // Read before a task list item's text.
+  taskDone: "Done:",
+  taskToDo: "To do:",
 }
 
 type KitStrings = Record<keyof typeof en, string>
@@ -180,12 +194,24 @@ const zh: KitStrings = {
   statusIdle: "未开始",
   expandText: "展开",
   collapseText: "收起",
+  imageError: "图片加载失败",
+  viewImage: "查看图片",
+  actualSize: "实际大小",
+  citationSource: "来源 {index}",
+  openSource: "打开来源",
+  citation: "来源",
   stepCompleted: "已完成",
   stepFailed: "失败",
 
+  // content build-out
+  diagram: "图表",
+  diagramError: "图表无法绘制",
   find: "查找",
+  source: "源代码",
   qrCode: "二维码",
   qrCodeExpired: "二维码已过期",
+  taskDone: "已完成：",
+  taskToDo: "待办：",
 }
 
 /** The built-in dictionaries. Spread one to start a custom set: `{ ...kitStrings.en, close: "Dismiss" }`. */
