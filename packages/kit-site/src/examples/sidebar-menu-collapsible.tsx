@@ -158,13 +158,12 @@ export default function AppSidebar() {
                 {items.map((item, index) => (
                   <Collapsible
                     key={index}
-                    className="group/collapsible"
                     defaultOpen={index === 0}
                     render={<SidebarMenuItem />}
                   >
                     <CollapsibleTrigger render={<SidebarMenuButton />}>
                       <span>{item.title}</span>
-                      <ChevronRightIcon className="ml-auto motion-chevron group-data-open/collapsible:rotate-90" />
+                      <ChevronRightIcon className="ml-auto motion-chevron in-data-panel-open:rotate-90" />
                     </CollapsibleTrigger>
                     <CollapsibleContent>
                       <SidebarMenuSub>

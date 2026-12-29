@@ -166,6 +166,13 @@ describe("rules that look inside an element", () => {
     expect(layout.match(/inline\("(?:[^"]*:)?\*\*?:[^"]*"\)/g) ?? []).toEqual([])
   })
 
+  // `group-data-open/x:` becomes `.y:is(.group\\/x[data-open] *)`: whatever opens or closes, a dialog too, then
+  // has all it holds styled anew. `in-data-panel-open:` and `in-[…[data-open]]:` name the part instead.
+  it("ask for an open parent with in-, not with group-data-open", () => {
+    const layout = readFileSync(packages + "kit/src/styles/layout.css", "utf8")
+    expect((css + layout).match(/group-(?:not-)?data-(?:open|closed)\b[^\s"]*/g) ?? []).toEqual([])
+  })
+
   it("tells the two forms apart", () => {
     expect(reachesFar('.a:has(> input:disabled) > :is([data-slot="b"], [data-slot="c"])')).toBe(true)
     expect(reachesFar(".a:has(> input:disabled) > :is(.b, .c)")).toBe(false)
