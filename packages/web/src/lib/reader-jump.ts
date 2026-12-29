@@ -10,3 +10,11 @@ export const READER_JUMP = "penguin:reader-jump";
 export function sayReaderJump(to: Element | null | undefined): void {
   to?.dispatchEvent(new Event(READER_JUMP));
 }
+
+/**
+ * Said on a transcript that keeps its reader's place itself (`data-holds-place`), after the page has
+ * been laid out anew: it puts its view there now. By itself it does so as the frame ends, which is too
+ * late for the sidebar's fold: that has to know where everything stands, and then draws the text on
+ * its way there (web-app/fold-snapshot.ts).
+ */
+export const HOLD_PLACE = "penguin:hold-place";

@@ -268,6 +268,7 @@ export const MessageStream = memo(function MessageStream({
       aria-label={S.chat.transcriptLabel}
       ref={attach}
       data-find-region={findRegion}
+      data-holds-place=""
       {...(older?.hasMore ? { [FIND_MORE_ATTR]: "true" } : {})}
       className={fromFoot ? `content-end-safe ${TRANSCRIPT_SIDES}` : TRANSCRIPT_SIDES}
       // The scrollport has no padding of its own: a group's head sticks to its very top. At the end the

@@ -6,7 +6,8 @@
  *   turned back halfway.
  * - Folded, the column of icons stays, the foot's three among them, and the page's surface has the
  *   whole window.
- * - Somebody who has scrolled up stays on their line.
+ * - Somebody who has scrolled up stays on their line, or is back on it where the folded page has too
+ *   little text below it.
  */
 import { test, expect } from "@playwright/test";
 import { openShellPage, shellPages, standInBridge } from "./shell-pages.mjs";
@@ -59,6 +60,15 @@ const fold = (page, turnAt = null) =>
       least: Math.min(...steps),
       most: Math.max(...steps),
       line: Math.max(...frames.map((f) => Math.abs(f.line.top - first.line.top))),
+      // How far the text goes past where it stood and where it ends up standing.
+      past: Math.max(
+        ...frames.map(({ line: { top } }) =>
+          Math.max(
+            Math.min(first.line.top, last.line.top) - top,
+            top - Math.max(first.line.top, last.line.top),
+          ),
+        ),
+      ),
       apart: Math.max(
         ...frames.map((f) => Math.abs(f.line.left - f.box - (first.line.left - first.box))),
       ),
@@ -108,4 +118,25 @@ test("nothing jumps as the sidebar folds and unfolds, and the reader stays on th
   const back = await fold(page, 6);
   stands(back, "turned back");
   expect(Math.abs(back.way), "turned back, it ends where it began").toBeLessThan(0.6);
+
+  // In a narrow window the text wraps anew.
+  const view = page.locator('[data-find-region="conversation"]');
+  const below = () => view.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+  await page.setViewportSize({ width: 900, height: 860 });
+  for (const up of [40, 200]) {
+    await view.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    await expect.poll(below).toBeLessThan(1.5);
+    await page.mouse.wheel(0, -up);
+    await page.waitForTimeout(600);
+    const before = await below();
+    expect(before).toBeGreaterThan(up - 2);
+    for (const way of ["folding", "unfolding"]) {
+      expect((await fold(page)).past, `${way}, ${up} px from the end: a jump`).toBeLessThan(3);
+      // Longer than the conversation holds a line by itself after a change of width.
+      await page.waitForTimeout(1200);
+    }
+    expect(Math.abs((await below()) - before), `${up} px from the end: another line`).toBeLessThan(
+      2,
+    );
+  }
 });
