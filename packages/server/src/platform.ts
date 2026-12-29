@@ -273,6 +273,7 @@ import {
   Snapshots,
 } from "@prismshadow/penguin-library-agent/contract";
 import { FileReveal } from "./mechanisms/workspace.js";
+import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 import {
   Auth,
   AuthSchema,
