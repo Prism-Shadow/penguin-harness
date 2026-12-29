@@ -1940,6 +1940,24 @@
     padding-inline-end: calc(var(--spacing) * 4);
   }
 
+  /* MARK: Kbd */
+  .pk-kbd {
+    @apply bg-foreground/8 text-foreground/85 in-data-[slot=tooltip-content]:bg-background/20 in-data-[slot=tooltip-content]:text-background h-5.5 w-fit min-w-5.5 gap-1 rounded-sm px-1 text-xs leading-none font-normal [&_svg:not([class*='size-'])]:size-3;
+    /* A picture of a key, not text of the page: the system's own face, in every theme and beside any
+       font of a person's own. Segoe UI stands before system-ui, which is a Chinese face on a Chinese
+       Windows. */
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  }
+
+  /* On a filled button the ink is the ground: the key takes the button's own ink. */
+  .pk-button-variant-default .pk-kbd {
+    @apply bg-current/16 text-current;
+  }
+
+  .pk-kbd-group {
+    @apply gap-rim;
+  }
+
   /* MARK: Label */
   .pk-label {
     @apply gap-2 text-sm [&:not(.pk-field-label)]:leading-none font-medium group-data-[disabled=true]:opacity-50 peer-disabled:opacity-50;
@@ -5179,6 +5197,41 @@
 
   [data-slot="page-header-intro"] > .pk-page-header-description {
     @apply mt-0;
+  }
+
+  /* MARK: Settings Hero */
+  /* The top of a settings page: the page's large icon beside its title, a line under the title.
+     The title and the line are a page header's (pk-page-header-title / -description). */
+  .pk-settings-hero {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    column-gap: calc(var(--spacing) * 3);
+  }
+
+  /* The icon is centred on the title's first line, whatever is under it: laid out at no height, it
+     never stretches the title's row, so every page's icon and title stand at the same height. */
+  .pk-settings-hero-media {
+    /* The title's own type, so `lh` is its line. */
+    @apply text-xl leading-tight;
+    grid-row: 1;
+    height: 0;
+    margin-top: 0.5lh;
+    display: flex;
+    align-items: center;
+  }
+
+  /* Without an icon the title stands over the cards' own text. */
+  .pk-settings-hero:not(:has(> .pk-settings-hero-media)) {
+    column-gap: calc(var(--spacing) * 4);
+  }
+
+  .pk-settings-hero > :not(.pk-settings-hero-media) {
+    grid-column: 2;
+  }
+
+  .pk-settings-hero-actions {
+    @apply mt-3 flex flex-wrap gap-2;
   }
 
   /* MARK: Section */

@@ -203,6 +203,7 @@
 @source inline("aria-expanded:opacity-100");
 @source inline("aria-invalid:border-destructive");
 @source inline("aria-pressed:[&_svg]:fill-current");
+@source inline("aria-selected:bg-highlight");
 @source inline("aria-selected:text-muted-foreground");
 @source inline("aspect-square");
 @source inline("aspect-video");
@@ -228,6 +229,7 @@
 @source inline("bg-muted/50");
 @source inline("bg-popover");
 @source inline("bg-primary/20");
+@source inline("bg-ring/15");
 @source inline("bg-sidebar");
 @source inline("bg-sidebar-border");
 @source inline("bg-success");
@@ -255,6 +257,7 @@
 @source inline("col-span-full");
 @source inline("col-start-1");
 @source inline("contain-content");
+@source inline("contain-strict");
 @source inline("content-start");
 @source inline("contents");
 @source inline("cursor-default");
@@ -343,6 +346,7 @@
 @source inline("data-folded:w-(--sidebar-width-icon)");
 @source inline("data-fresh:[content-visibility:visible]");
 @source inline("data-hidden:hidden");
+@source inline("data-highlighted:bg-highlight");
 @source inline("data-horizontal:flex-col");
 @source inline("data-horizontal:h-full");
 @source inline("data-horizontal:h-px");
@@ -654,6 +658,7 @@
 @source inline("my-0.5");
 @source inline("no-scrollbar");
 @source inline("not-aria-pressed:hover:bg-muted");
+@source inline("not-aria-selected:hover:bg-muted/50");
 @source inline("nth-last-2:-mt-1");
 @source inline("object-contain");
 @source inline("object-cover");
@@ -746,6 +751,7 @@
 @source inline("rounded-r-(--cell-radius)");
 @source inline("rounded-sm");
 @source inline("rounded-xl");
+@source inline("rounded-xs");
 @source inline("row-start-1");
 @source inline("rtl:-scale-x-100");
 @source inline("rtl:-translate-x-1/2");
@@ -837,6 +843,7 @@
 @source inline("top-1/2");
 @source inline("top-1/3");
 @source inline("top-2");
+@source inline("top-[0.14em]");
 @source inline("touch-none");
 @source inline("touch-pan-y");
 @source inline("tracking-normal");
