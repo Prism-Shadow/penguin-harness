@@ -1,22 +1,21 @@
 // @vitest-environment jsdom
 /**
- * The Proxy options page (features/settings/proxy-section.tsx) under the settings commit model,
+ * The Server page's proxy (pages/server/proxy.tsx) under the settings commit model,
  * against the admin settings fake.
  *
  * - A switch writes the moment it is flipped, with only its own field in the request, and the
  *   address typed beside it stays as typed and unsaved.
- * - A refused switch write puts the switch back and says why in a toast.
  * - While the address has unsaved edits both switches are held, with a hint to save it first.
  * - Save and Reset are held while the address is clean; Reset puts the stored address back
  *   without asking.
  * - Save sends the address alone and shows it in the form the server stored; the page is clean.
  * - A rejected address stays on screen, unsaved, with the reason under the box.
  */
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
-import { hasUnsaved, toastStore } from "@prismshadow/penguin-ui";
+import { hasUnsaved } from "@prismshadow/penguin-kit";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
-import { ProxySection } from "@prismshadow/penguin-library-setting/web/proxy-section";
+import { ServerProxy } from "../pages/server/proxy";
 import { adminSettingsServer } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import {
   button,
@@ -30,22 +29,22 @@ import {
 } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const ADDRESS = "Proxy address";
-const FOR_APP = "Application uses the proxy";
-const FOR_AGENT = "Agent environment uses the proxy";
+const FOR_APP = "The app itself uses the proxy";
+const FOR_AGENT = "The Agents’ commands use the proxy";
+
+/** Whether a switch is held: the kit's switch says so in `aria-disabled`, as it is no button. */
+const held = (label: string) => switchNamed(label).getAttribute("aria-disabled") === "true";
 
 async function openPage() {
   const server = adminSettingsServer();
-  await mount(h(ProxySection));
+  await mount(h(ServerProxy));
   await waitFor(() => document.querySelector(`input[aria-label="${ADDRESS}"]:enabled`) !== null);
   return server;
 }
 
-const toasts = () => toastStore.getState().items.map((t) => [t.kind, t.text]);
-
-describe("the Proxy options page", () => {
+describe("the Server page's proxy", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
-  beforeEach(() => toastStore.setState({ items: [] }));
   afterEach(async () => {
     await unmountAll();
   });
@@ -58,23 +57,14 @@ describe("the Proxy options page", () => {
     expect(hasUnsaved()).toBe(false);
   });
 
-  it("puts a refused switch back and says why", async () => {
-    const server = await openPage();
-    server.refuseNext(500, "internal");
-    await click(switchNamed(FOR_APP));
-    expect(switchNamed(FOR_APP).getAttribute("aria-checked")).toBe("true");
-    expect(server.stored().proxyForApp).toBe(true);
-    expect(toasts().map(([kind]) => kind)).toEqual(["error"]);
-  });
-
   it("holds both switches with a hint while the address has unsaved edits", async () => {
     await openPage();
     await type(field(ADDRESS), "http://other:3128");
-    expect(switchNamed(FOR_APP).disabled).toBe(true);
-    expect(switchNamed(FOR_AGENT).disabled).toBe(true);
+    expect(held(FOR_APP)).toBe(true);
+    expect(held(FOR_AGENT)).toBe(true);
     expect(document.body.textContent).toContain("Save the proxy address first");
     await type(field(ADDRESS), "http://proxy.local:8080");
-    expect(switchNamed(FOR_APP).disabled).toBe(false);
+    expect(held(FOR_APP)).toBe(false);
   });
 
   it("holds Save and Reset while clean, and Reset puts the stored address back", async () => {

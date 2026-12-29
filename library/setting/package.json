@@ -199,7 +199,6 @@
     "./web/plugin-config-table-cells": "./src/web/plugin-config-table-cells.tsx",
     "./web/plugin-module-requests": "./src/web/plugin-module-requests.tsx",
     "./web/plugins-section": "./src/web/plugins-section.tsx",
-    "./web/proxy-section": "./src/web/proxy-section.tsx",
     "./web/settings-anchor": "./src/web/settings-anchor.ts",
     "./web/settings-heroes": "./src/web/settings-heroes.tsx",
     "./web/settings-kit": "./src/web/settings-kit.tsx",

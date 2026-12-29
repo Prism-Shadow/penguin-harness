@@ -668,18 +668,24 @@ export const en: Strings = {
     configure: "Configure",
     back: "Back",
     forward: "Forward",
+    scopeServer: "Everyone on this server",
     /** Account: the row beside Sign out. */
     signedInAs: (name: string): string => `Signed in as ${name}`,
     sections: {
       profile: "Profile",
       signIn: "Sign-in",
+      agentApi: "Agent API",
     },
     hints: {
       nickname: "Shown in the sidebar and chats; blank shows your username.",
       password: "After a change, you sign in with the new one.",
       signOut: "To come back, you sign in again with your username and password.",
+      proxyForApp:
+        "The server's own outbound requests use it, such as model calls and plugin downloads.",
+      proxyForAgent: "Commands the Agents run get HTTP(S)_PROXY in their environment.",
       createUser: "You set their initial password; they can change it once signed in.",
     },
+    agentApiPerAgent: "Each Agent’s own API is turned on in that Agent’s settings, under API.",
     categories: {
       account: {
         title: "Account",
@@ -801,7 +807,7 @@ export const en: Strings = {
     proxyForAgent: "Agent environment uses the proxy",
     /** The shared explicit proxy address (empty = follow the proxy environment variables). */
     proxyAddress: "Proxy address",
-    proxyAddressPlaceholder: "Empty = follow system proxy",
+    proxyAddressPlaceholder: "System proxy",
     /** Under the address box: Save has sent nothing, as the password would become another part of it. */
     proxyLoginMisplaced:
       "The password goes between “:” and “@”. Neither it nor the user name can contain / ? # or \\.",

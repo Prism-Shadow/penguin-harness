@@ -42,7 +42,6 @@ import {
   type CurrencyPref,
 } from "@prismshadow/penguin-web/internal";
 
-import { AgentStateEngineRow } from "./agent-state-engine-row";
 import { TraceImportRow } from "./trace-import-row";
 
 export function GeneralSection() {
@@ -145,7 +144,6 @@ export function GeneralSection() {
         />
       )}
       <TraceImportRow />
-      <AgentStateEngineRow />
     </SettingsGroup>
   );
 }

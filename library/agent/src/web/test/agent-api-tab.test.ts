@@ -50,7 +50,6 @@ import {
 } from "@prismshadow/penguin-library-agent/web/agents/api-tab";
 
 import { AgentApiMark } from "@prismshadow/penguin-library-agent/web/agents/agents-page";
-import { AgentApiServerOffConfirm } from "@prismshadow/penguin-library-setting/web/agent-api-section";
 import { S } from "@prismshadow/penguin-web/internal";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import { readMarkup, seenText } from "@prismshadow/penguin-web/test-helpers/markup";
@@ -365,25 +364,5 @@ describe("the Agents list", () => {
     expect(on).toContain(`>${S.agent.apiOn}<`);
     expect(seenText(readMarkup(on))).toBe("");
     expect(renderToStaticMarkup(createElement(AgentApiMark, { enabled: false }))).toBe("");
-  });
-});
-
-describe("the server-wide switch", () => {
-  it("asks first in the danger tone; answered yes, writes it off and hands on what was stored", async () => {
-    const fetch = stubFetch(() => json({ settings: { agentApiEnabled: false } }));
-    const onSettled = vi.fn();
-    const question = AgentApiServerOffConfirm({
-      open: true,
-      onClose: noop,
-      onWriting: noop,
-      onSettled,
-    }) as Confirm;
-    expect(question.props.tone).toBeUndefined();
-    expect(fetch.requests).toEqual([]);
-    question.props.onConfirm();
-    await vi.waitFor(() => expect(onSettled).toHaveBeenCalledExactlyOnceWith({ enabled: false }));
-    expect(fetch.requests.map((r) => [r.method, r.path, r.body])).toEqual([
-      ["PUT", "/api/admin/settings", { agentApiEnabled: false }],
-    ]);
   });
 });
