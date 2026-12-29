@@ -15,6 +15,8 @@ export function Arrives({ here, acts, className, ...props }: React.ComponentProp
       className={cn(
         "transition-[opacity,translate] duration-(--duration-spring-spatial-default) ease-(--ease-spring-spatial-default) motion-reduce:transition-none",
         !here && "translate-y-2 opacity-0",
+        // Over what waits unseen in the same place.
+        acts && here && "z-raised",
         className
       )}
       {...props}

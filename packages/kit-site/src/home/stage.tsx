@@ -47,6 +47,13 @@ export function Stage() {
   const there = 1 + useSpareTime(scenes.length - 1, ready)
   const playing = useInSight(root) && wanted && ready
   const atEnd = !wanted && still()
+  // A stage that stands still has no wheel that turns.
+  React.useEffect(() => {
+    if (playing) return
+    const wheels = root.current!.getAnimations({ subtree: true }).filter((a) => a instanceof CSSAnimation && a.playState === "running")
+    wheels.forEach((a) => a.pause())
+    return () => wheels.forEach((a) => a.play())
+  }, [playing, there])
   const next = React.useCallback(() => setScene((n) => (n + 1) % scenes.length), [])
   return (
     <Card ref={root} role="group" aria-label={t.scenes} flush className="@container/stage gap-0" data-stage={scenes[scene].id} data-playing={playing || undefined}>

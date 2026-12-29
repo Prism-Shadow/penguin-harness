@@ -1,7 +1,6 @@
 import * as React from "react"
 import {
   AgentAvatar,
-  AnimatedNumber,
   Button,
   Card,
   StatusIcon,
@@ -143,7 +142,7 @@ export function ManyScene({ step, go, lang }: { step: number; go: (step: number)
           {t.waiting}
         </p>
         <p className="ms-auto text-sm text-muted-foreground tabular-nums @max-xl/stage:hidden">
-          <AnimatedNumber value={184_200 + tick * 7_430} /> {t.tokens}
+          {(184_200 + tick * 7_430).toLocaleString("en")} {t.tokens}
         </p>
       </div>
       <ul className="grid min-h-0 flex-1 gap-3 @max-xl/stage:grid-rows-3 @xl/stage:grid-cols-3 @xl/stage:grid-rows-2">
