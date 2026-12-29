@@ -100,6 +100,7 @@ import {
 } from "@prismshadow/penguin-web/features/semantic-id";
 
 import { useCompany } from "./company-state";
+import { TextField } from "./form-fields";
 import { OrgPage, useOrg } from "./org-layout";
 import { PrincipalChip, TitleButton, principalLabel } from "./shared";
 import {
@@ -128,7 +129,6 @@ import {
   NotifyField,
   PriorityField,
   TicketSelectField,
-  TicketTextField,
   useProjectMemberIds,
 } from "./ticket-dialog";
 import { agentPrincipal, splitPrincipalList } from "./principals";
@@ -800,16 +800,16 @@ function CreateTicketForm({
         >
           <DialogBody>
             <FieldGroup className="gap-4">
-              <TicketTextField
+              <TextField
                 id={`${ids}-title`}
                 label={S.company.tickets.ticketTitle}
                 required
                 value={title}
                 autoFocus
-                {...(errors.title !== undefined ? { error: errors.title } : {})}
+                error={errors.title}
                 onChange={(v) => form.patch({ title: v })}
               />
-              <TicketTextField
+              <TextField
                 label={S.company.tickets.goal}
                 optional
                 rows={3}
@@ -817,7 +817,7 @@ function CreateTicketForm({
                 info={S.company.tickets.goalHint}
                 onChange={(v) => form.patch({ goal: v })}
               />
-              <TicketTextField
+              <TextField
                 label={S.company.tickets.acceptance}
                 optional
                 rows={3}
@@ -858,13 +858,13 @@ function CreateTicketForm({
               />
               {/* Made from the title when left empty; folded away for who wants a certain one. */}
               <DetailsFold needed={errors.slug !== undefined}>
-                <TicketTextField
+                <TextField
                   id={`${ids}-slug`}
                   label={S.company.tickets.slug}
                   optional
                   value={slug}
                   info={S.company.tickets.slugHint}
-                  {...(errors.slug !== undefined ? { error: errors.slug } : {})}
+                  error={errors.slug}
                   mono
                   onChange={(v) => form.patch({ slug: v })}
                 />

@@ -1,22 +1,16 @@
 /**
- * The org chart's personnel dialogs. Hire: a new employee takes only a name, the id is made from it,
- * and everything that can stay as it is stands folded under Details (title, manager, duties, plugins
- * defaulting to agent-company and agent-development, thinking level, budget, workspace, id); an
- * existing Agent of the Project is picked instead. Edit: one form for everything the organization
- * says about a person (picture, name, manager, budget and thinking level), whose Save writes only
- * what changed. The desk renewal writes the workspace and opens a fresh desk session in one
- * confirm. Hire and Save write at once. Hire and Renew are always pressable and Save once the
- * value differs from the stored one; pressing one checks the form (the kit's Forms pattern):
- * each empty or malformed field says what to type under it, the caret goes to the first, and
- * nothing is sent; after that the fields are rechecked as they change. Optional fields say so. A hire asks first only when a new Agent's picked plugin
- * brings a stdio MCP server, showing the command it runs on this server. The renewal is its own
- * confirmation. Closing any of them with unsaved edits asks first.
+ * The org chart's personnel dialogs. Hire: a new employee takes only a name, and everything that can
+ * stay as it is stands folded under Details; an existing Agent of the Project is picked instead. Edit:
+ * one form for everything the organization says about a person, whose Save writes only what changed.
+ * The desk renewal writes the workspace and opens a fresh desk session in one confirm.
  *
- * The thinking level is not the chart's: a desk reads it from the employee's Agent config at
- * every new model context, and a ticket session opens on it, so that config is what the edit
- * writes — the same write the development draft's picker makes. A level picked inside the desk
- * session pins only that session, which then no longer follows the config; the dialog says so
- * when the current desk is pinned.
+ * The buttons are pressable and check the form when pressed; closing with unsaved edits asks first. A
+ * hire asks first only when a new Agent's plugin brings a stdio MCP server, showing the command it
+ * runs on this server.
+ *
+ * The thinking level is not the chart's: a desk reads it from the employee's Agent config at every new
+ * model context, so that config is what the edit writes. A level picked inside the desk session pins
+ * only that session, which the dialog says when the current desk is pinned.
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
@@ -50,23 +44,15 @@ import {
   DialogHeader,
   DialogTitle,
   Field,
-  FieldDescription,
   FieldError,
   FieldGroup,
   FieldLabel,
-  Input,
   Popover,
   PopoverContent,
   PopoverTrigger,
   Segmented,
   SegmentedItem,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
   Spinner,
-  Textarea,
   discardUnsaved,
   toast,
   useFormDraft,
@@ -117,12 +103,9 @@ import {
 } from "@prismshadow/penguin-library-agent/web/skills";
 import { StdioDisclosure, stdioServers } from "@prismshadow/penguin-library-plugin/web";
 
-import {
-  DialogPresence,
-  type DialogPresenceProps,
-} from "@prismshadow/penguin-library-workspace/web/dialog-presence";
+import type { DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 import { useCompany } from "./company-state";
-
+import { SelectField, TextField } from "./form-fields";
 import { MoneyPerMonthInput } from "./shared";
 import { formatOrgMoney, fromStoredUsd, isBudgetText, toStoredUsd } from "./budget-input";
 import { deskRenewPlan } from "./desk-renew";
@@ -139,145 +122,6 @@ const DEFAULT_EMPLOYEE_PLUGINS = ["agent-company", "agent-development"];
 function firstFormControl(): HTMLElement | null {
   return inOpenDialog(
     '[data-slot="dialog-body"] :is(input:not([aria-hidden="true"]), textarea, [data-slot="select-trigger"]):not([disabled])',
-  );
-}
-
-/**
- * A text box with its title, the line under it (what to type; the error takes its place once
- * something typed is wrong), and the "?" when there is more to say.
- */
-function TextField({
-  label,
-  value,
-  onChange,
-  required = false,
-  optional = false,
-  description,
-  info,
-  error,
-  placeholder,
-  maxLength,
-  disabled = false,
-  autoFocus = false,
-  mono = false,
-  rows,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  /** The control's own `required`, for assistive technology; nothing is drawn for it. */
-  required?: boolean;
-  /** Says "(optional)" after the label (the kit's Forms pattern). */
-  optional?: boolean;
-  description?: string;
-  info?: ReactNode;
-  error?: ReactNode;
-  placeholder?: string;
-  maxLength?: number;
-  disabled?: boolean;
-  autoFocus?: boolean;
-  mono?: boolean;
-  /** A textarea of this many rows instead of a one-line box. */
-  rows?: number;
-}) {
-  const id = useId();
-  const under = `${id}-under`;
-  const invalid = error !== undefined && error !== null && error !== false;
-  const common = {
-    id,
-    value,
-    required,
-    disabled,
-    autoFocus,
-    autoComplete: "off",
-    "aria-invalid": invalid || undefined,
-    ...(invalid || description !== undefined ? { "aria-describedby": under } : {}),
-    ...(placeholder !== undefined ? { placeholder } : {}),
-    ...(maxLength !== undefined ? { maxLength } : {}),
-    className: mono ? "font-mono" : undefined,
-  };
-  return (
-    <Field data-invalid={invalid || undefined}>
-      <FieldLabel
-        htmlFor={id}
-        {...(info !== undefined ? { info, infoSubject: label } : {})}
-        optional={optional}
-      >
-        {label}
-      </FieldLabel>
-      {rows !== undefined ? (
-        <Textarea {...common} rows={rows} onChange={(e) => onChange(e.target.value)} />
-      ) : (
-        <Input {...common} onChange={(e) => onChange(e.target.value)} />
-      )}
-      {invalid ? (
-        <FieldError id={under}>{error}</FieldError>
-      ) : (
-        description !== undefined && <FieldDescription id={under}>{description}</FieldDescription>
-      )}
-    </Field>
-  );
-}
-
-/** A pick-one list with its title: the kit's Select, as wide as the form. */
-function SelectField({
-  label,
-  info,
-  value,
-  items,
-  onChange,
-  disabled = false,
-  placeholder,
-  description,
-  error,
-}: {
-  label: string;
-  info?: ReactNode;
-  value: string;
-  items: readonly { value: string; label: string }[];
-  onChange: (value: string) => void;
-  disabled?: boolean;
-  /** What the box says while nothing is chosen. */
-  placeholder?: string;
-  description?: string;
-  error?: ReactNode;
-}) {
-  const id = useId();
-  const under = `${id}-under`;
-  const invalid = error !== undefined;
-  return (
-    <Field data-invalid={invalid || undefined}>
-      <FieldLabel htmlFor={id} {...(info !== undefined ? { info, infoSubject: label } : {})}>
-        {label}
-      </FieldLabel>
-      <Select
-        items={items}
-        value={value === "" ? null : value}
-        disabled={disabled}
-        onValueChange={(next) => onChange(String(next ?? ""))}
-      >
-        <SelectTrigger
-          id={id}
-          aria-invalid={invalid || undefined}
-          {...(invalid || description !== undefined ? { "aria-describedby": under } : {})}
-          className="w-full"
-        >
-          <SelectValue placeholder={placeholder} />
-        </SelectTrigger>
-        <SelectContent>
-          {items.map((item) => (
-            <SelectItem key={item.value} value={item.value}>
-              {item.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      {!invalid && description !== undefined ? (
-        <FieldDescription id={under}>{description}</FieldDescription>
-      ) : (
-        <FieldError id={under}>{invalid ? error : null}</FieldError>
-      )}
-    </Field>
   );
 }
 
@@ -324,7 +168,7 @@ function AgentField({
           disabled={none}
           required
           aria-invalid={error !== undefined || undefined}
-          {...(error !== undefined ? { "aria-describedby": under } : {})}
+          aria-describedby={error !== undefined ? under : undefined}
           placeholder={
             !none
               ? S.company.chart.agentSearch
@@ -428,36 +272,6 @@ function FormDialog({
 /** A library plugin as a picker row, keeping what the hire confirmation reads: its title and its MCP servers. */
 type HirePluginItem = PickableItem & Pick<PluginItem, "title" | "titleZh" | "mcpServers">;
 
-/**
- * A personnel dialog's form, mounted while the dialog is open and kept through its exit
- * (`DialogPresence`), so every opening starts from a fresh form and every close plays the kit's
- * modal exit. The caller's own `onOpenChangeComplete`, when it keeps the dialog mounted as well,
- * hears the same end.
- */
-function FormPresence({
-  open,
-  onOpenChangeComplete,
-  children,
-}: {
-  open: boolean;
-  onOpenChangeComplete?: ((open: boolean) => void) | undefined;
-  children: (presence: Required<DialogPresenceProps>) => ReactNode;
-}) {
-  return (
-    <DialogPresence when={open}>
-      {(_, presence) =>
-        children({
-          open: presence.open,
-          onOpenChangeComplete: (next) => {
-            presence.onOpenChangeComplete(next);
-            onOpenChangeComplete?.(next);
-          },
-        })
-      }
-    </DialogPresence>
-  );
-}
-
 /** The hire form's fields, as typed. */
 interface HireDraft {
   source: "new" | "existing";
@@ -479,7 +293,6 @@ interface HireDraft {
 }
 
 interface HireDialogProps extends DialogPresenceProps {
-  open: boolean;
   projectId: string;
   orgId: string;
   /** The employee the new hire reports to unless Details says otherwise. */
@@ -495,37 +308,8 @@ interface HireDialogProps extends DialogPresenceProps {
   onHired: () => void;
 }
 
-export function HireDialog({ open, onOpenChangeComplete, ...props }: HireDialogProps) {
-  const [library, setLibrary] = useState<HirePluginItem[] | null>(null);
-
-  // The plugin library is fetched the first time the dialog opens, for the picker.
-  useEffect(() => {
-    if (!open || library !== null) return;
-    let cancelled = false;
-    void api
-      .getPluginLibrary(null)
-      .then((res) => {
-        if (cancelled) return;
-        setLibrary(res.groups.flatMap((g) => g.plugins));
-      })
-      .catch(() => {
-        if (!cancelled) setLibrary([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [open, library]);
-
-  // The form is mounted only while the dialog is open (and through its exit), so every opening
-  // starts blank.
-  return (
-    <FormPresence open={open} onOpenChangeComplete={onOpenChangeComplete}>
-      {(presence) => <HireForm {...props} {...presence} library={library} />}
-    </FormPresence>
-  );
-}
-
-function HireForm({
+/** The page mounts it per opening and through its exit (DialogPresence), like the two below. */
+export function HireDialog({
   projectId,
   orgId,
   manager,
@@ -533,11 +317,24 @@ function HireForm({
   employees,
   onClose,
   onHired,
-  library,
   open,
   onOpenChangeComplete,
-}: Omit<HireDialogProps, "open"> &
-  Required<DialogPresenceProps> & { library: HirePluginItem[] | null }) {
+}: HireDialogProps) {
+  /** The plugin library, for the picker; null while it is read. */
+  const [library, setLibrary] = useState<HirePluginItem[] | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void api
+      .getPluginLibrary(null)
+      .then((res) => res.groups.flatMap((g) => g.plugins))
+      .catch(() => [])
+      .then((plugins) => {
+        if (!cancelled) setLibrary(plugins);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const { agents, agentsLoading, reloadAgents } = useProject();
   const { currency: shownCurrency } = useTheme();
   /** The currency the form was opened in: a number typed never changes its money. */
@@ -778,7 +575,7 @@ function HireForm({
               value={name}
               maxLength={64}
               disabled={busy}
-              {...(shown.name !== undefined ? { error: shown.name } : {})}
+              error={shown.name}
               onChange={(next) => form.patch({ name: next })}
             />
           )}
@@ -872,12 +669,12 @@ function HireForm({
                     {
                       value: PROJECT_LEVEL,
                       label: S.company.chart.thinkingLevelDefault(
-                        levelName(levels.row, levels.effective ?? ""),
+                        thinkingLevelName(levels.row, levels.effective ?? ""),
                       ),
                     },
                     ...pickerLevels(levels.row).map((value) => ({
                       value,
-                      label: levelName(levels.row, value),
+                      label: thinkingLevelName(levels.row, value),
                     })),
                   ]}
                   onChange={(next) => form.patch({ level: next === PROJECT_LEVEL ? "" : next })}
@@ -970,13 +767,6 @@ interface ThinkingLevelReading {
   row: ThinkingRow | undefined;
 }
 
-/**
- * A level as the reader sees it on the employee's model: the level it applies as there, by the
- * name the model's picker gives it (thinkingLevelName).
- */
-const levelName = (row: ThinkingRow | undefined, level: string): string =>
-  thinkingLevelName(row, level);
-
 /** Stands for the Project's own level in the newcomer's list; no level has this name. */
 const PROJECT_LEVEL = "project-default";
 
@@ -1022,15 +812,11 @@ const menuLevel = (row: ThinkingRow | undefined, effective: string): string => {
 };
 
 /**
- * What the organization says about one person, in one form: the picture and the name (the
- * organization's, not the Agent's, which may be someone else elsewhere), whom they report to,
- * their monthly budget and their thinking level. Save writes only what changed. The picture is
- * the exception, written as it is picked (the picker re-encodes it to fit): there is nothing to
- * review first, and Restore default asks. The CEO reports to nobody, and an employee whose Agent
- * was deleted has no level to set; both forms leave that field out.
+ * What the organization says about one person, in one form. Save writes only what changed; the picture
+ * is written as it is picked. The CEO reports to nobody, and an employee whose Agent was deleted has
+ * no level to set: the form leaves that field out.
  */
 interface EmployeeEditDialogProps extends DialogPresenceProps {
-  open: boolean;
   projectId: string;
   orgId: string;
   employee: OrgEmployeeItem;
@@ -1043,20 +829,6 @@ interface EmployeeEditDialogProps extends DialogPresenceProps {
 }
 
 export function EmployeeEditDialog({
-  open,
-  onOpenChangeComplete,
-  ...props
-}: EmployeeEditDialogProps) {
-  // Mounted only while open (and through its exit), so every opening starts from what is stored;
-  // a re-read of the chart, which a picture write triggers, leaves what is being typed alone.
-  return (
-    <FormPresence open={open} onOpenChangeComplete={onOpenChangeComplete}>
-      {(presence) => <EmployeeEditForm key={props.employee.agentId} {...props} {...presence} />}
-    </FormPresence>
-  );
-}
-
-function EmployeeEditForm({
   projectId,
   orgId,
   employee,
@@ -1066,7 +838,7 @@ function EmployeeEditForm({
   onChanged,
   open,
   onOpenChangeComplete,
-}: Omit<EmployeeEditDialogProps, "open"> & Required<DialogPresenceProps>) {
+}: EmployeeEditDialogProps) {
   const { currency: shownCurrency } = useTheme();
   /** The currency the form was opened in: a number typed never changes its money. */
   const [currency] = useState(shownCurrency);
@@ -1247,7 +1019,7 @@ function EmployeeEditForm({
             placeholder={chart.chooseManager}
             disabled={busy || managers.length === 0}
             items={managers.map((m) => ({ value: m.agentId, label: `${m.name} · ${m.title}` }))}
-            {...(managers.length === 0 ? { error: chart.reportsToCycle } : {})}
+            error={managers.length === 0 ? chart.reportsToCycle : undefined}
             onChange={(reportsTo) => form.patch({ reportsTo })}
           />
         )}
@@ -1280,20 +1052,22 @@ function EmployeeEditForm({
             disabled={busy || levels === null || noLevels}
             // A model with fewer than two levels has nothing to choose: its box says so, as wide
             // and as high as the list, so the form keeps its size when the answer arrives.
-            {...(noLevels ? { placeholder: chart.thinkingLevelNoChoice } : {})}
+            placeholder={noLevels ? chart.thinkingLevelNoChoice : undefined}
             items={pickerLevels(levels?.row).map((level) => ({
               value: level,
               // Nothing set for this employee: the level in effect is the Project's.
               label:
                 levels?.own === "" && level === storedLevel
-                  ? chart.thinkingLevelDefault(levelName(levels.row, level))
-                  : levelName(levels?.row, level),
+                  ? chart.thinkingLevelDefault(thinkingLevelName(levels.row, level))
+                  : thinkingLevelName(levels?.row, level),
             }))}
-            {...(levelsFailed !== undefined ? { error: levelsFailed } : {})}
+            error={levelsFailed}
             // Said when a level is picked, the moment it matters: read on opening, it would move the form.
-            {...(picked !== null && levels !== null && levels.pinned !== ""
-              ? { description: chart.thinkingLevelPinned(levelName(levels.row, levels.pinned)) }
-              : {})}
+            description={
+              picked !== null && levels !== null && levels.pinned !== ""
+                ? chart.thinkingLevelPinned(thinkingLevelName(levels.row, levels.pinned))
+                : undefined
+            }
             onChange={setPicked}
           />
         )}
@@ -1303,19 +1077,12 @@ function EmployeeEditForm({
 }
 
 /**
- * The desk renewal: one confirm that both re-points the workspace and opens a fresh desk
- * session.
- *
- * The two were separate menu rows, but the pair a reader wants is "give this employee a
- * different working directory, then start its desk over there" — a workspace change reaches
- * the employee at its next desk session anyway. The field is prefilled with the current spec,
- * so confirming without touching it is the plain renewal (desk-renew.ts decides); a changed
- * spec is written first and its 400 lands under the field, leaving the desk alone. A renewal
- * that fails after the chart was already rewritten keeps the dialog open and asks the page to
- * reload, so what is on screen never disagrees with the file.
+ * The desk renewal: one confirm that re-points the workspace and opens a fresh desk session there.
+ * Confirming without touching the prefilled field is the plain renewal (desk-renew.ts decides); a
+ * changed workspace is written first and its refusal lands under the field, leaving the desk alone. A
+ * renewal that fails after that asks the page to reload, so the screen never disagrees with the file.
  */
 interface DeskRenewDialogProps extends DialogPresenceProps {
-  open: boolean;
   projectId: string;
   orgId: string;
   employee: OrgEmployeeItem;
@@ -1326,22 +1093,7 @@ interface DeskRenewDialogProps extends DialogPresenceProps {
   onRenewed: (sessionId: string) => void;
 }
 
-export function DeskRenewDialog({ open, onOpenChangeComplete, ...props }: DeskRenewDialogProps) {
-  // Mounted only while open (and through its exit), so the field starts from the current spec
-  // every time.
-  return (
-    <FormPresence open={open} onOpenChangeComplete={onOpenChangeComplete}>
-      {(presence) => <DeskRenewForm {...props} {...presence} />}
-    </FormPresence>
-  );
-}
-
-/**
- * The renewal is valid untouched (a plain renewal), so its button is always pressable; pressed
- * with the field emptied, it says what to type under it. A changed workspace is an edit, which a
- * close asks about.
- */
-function DeskRenewForm({
+export function DeskRenewDialog({
   projectId,
   orgId,
   employee,
@@ -1350,7 +1102,7 @@ function DeskRenewForm({
   onRenewed,
   open,
   onOpenChangeComplete,
-}: Omit<DeskRenewDialogProps, "open"> & Required<DialogPresenceProps>) {
+}: DeskRenewDialogProps) {
   const form = useFormDraft(employee.workspace, { normalize: (value) => value.trim() });
   const workspace = form.draft;
   /** What the server refused about the workspace; cleared by the next keystroke. */
@@ -1421,7 +1173,7 @@ function DeskRenewForm({
         placeholder="."
         description={S.company.chart.workspaceHint}
         info={S.company.chart.renewDeskExplain}
-        {...(error !== undefined ? { error } : {})}
+        error={error}
         autoFocus
         onChange={(next) => {
           form.setDraft(next);

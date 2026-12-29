@@ -11,7 +11,7 @@
  * "you are not a member" notice and the sidebar row's own Join — so the two cannot ask
  * different questions.
  */
-import { createContext, useContext, useId, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   DialogPresence,
   type DialogPresenceProps,
@@ -19,27 +19,14 @@ import {
 
 import type { OrgChannelItem } from "@prismshadow/penguin-library-organization/types";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   Button,
   Dialog,
   DialogContent,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  Field,
-  FieldError,
   FieldGroup,
-  FieldLabel,
-  Input,
   Spinner,
-  Textarea,
   discardUnsaved,
   useFormDraft,
   useGuardedClose,
@@ -61,113 +48,29 @@ import {
 
 import { channelIdProblem, type ChannelIdProblem } from "./channel-list";
 
+import { ConfirmDialog, TextField } from "./form-fields";
 import { ErrorLine } from "./shared";
-
-/**
- * One text field of a channel dialog: its label with the "?" that says what it means, and the
- * box beneath — one line, or a short paragraph.
- */
-function TextField({
-  label,
-  info,
-  value,
-  onChange,
-  multiline = false,
-  rows = 2,
-  required = false,
-  autoFocus = false,
-  disabled = false,
-  optional = false,
-  error,
-  onEnter,
-}: {
-  label: string;
-  info?: string;
-  value: string;
-  onChange: (value: string) => void;
-  multiline?: boolean;
-  rows?: number;
-  required?: boolean;
-  autoFocus?: boolean;
-  disabled?: boolean;
-  /** Says "(optional)" after the label (the kit's Forms pattern). */
-  optional?: boolean;
-  /** What is wrong with the value, under the field. */
-  error?: string | undefined;
-  onEnter?: () => void;
-}) {
-  const id = useId();
-  const under = `${id}-error`;
-  const common = {
-    id,
-    value,
-    autoFocus,
-    disabled,
-    required,
-    autoComplete: "off",
-    "data-1p-ignore": true,
-    "aria-invalid": error !== undefined || undefined,
-    ...(error !== undefined ? { "aria-describedby": under } : {}),
-  } as const;
-  return (
-    <Field data-invalid={error !== undefined || undefined}>
-      <FieldLabel htmlFor={id} info={info} optional={optional}>
-        {label}
-      </FieldLabel>
-      {multiline ? (
-        <Textarea {...common} rows={rows} onChange={(e) => onChange(e.target.value)} />
-      ) : (
-        <Input
-          {...common}
-          onChange={(e) => onChange(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && onEnter !== undefined) {
-              e.preventDefault();
-              onEnter();
-            }
-          }}
-        />
-      )}
-      <FieldError id={under}>{error}</FieldError>
-    </Field>
-  );
-}
-
-/**
- * The open state of the dialog a form is mounted in (DialogPresence): the form stays mounted
- * through the dialog's exit, which this hands to the kit Dialog's root.
- */
-const FormPresence = createContext<Required<DialogPresenceProps> | null>(null);
-
-/** Mounts `form` while `open` and through its exit, so every opening starts afresh. */
-function Presence({ open, children }: { open: boolean; children: ReactNode }) {
-  return (
-    <DialogPresence when={open}>
-      {(_, presence) => <FormPresence.Provider value={presence}>{children}</FormPresence.Provider>}
-    </DialogPresence>
-  );
-}
 
 /** A form dialog's frame: the kit Dialog, closed only through the guarded close. */
 function FormDialog({
+  presence,
   title,
   requestClose,
   footer,
   children,
 }: {
+  presence: Required<DialogPresenceProps>;
   title: string;
   requestClose: () => void;
   footer: ReactNode;
   children: ReactNode;
 }) {
-  const presence = useContext(FormPresence);
   return (
     <Dialog
-      open={presence?.open ?? true}
+      {...presence}
       onOpenChange={(open) => {
         if (!open) requestClose();
       }}
-      {...(presence ? { onOpenChangeComplete: presence.onOpenChangeComplete } : {})}
     >
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
@@ -199,22 +102,22 @@ interface NewChannelDialogProps {
 }
 
 export function NewChannelDialog({ open, ...props }: NewChannelDialogProps) {
-  // No draft is kept: the form is mounted only while the dialog is open (and through its exit),
-  // so it starts empty.
+  // Mounted only while open (and through its exit): every opening starts empty.
   return (
-    <Presence open={open}>
-      <NewChannelForm {...props} />
-    </Presence>
+    <DialogPresence when={open}>
+      {(_, presence) => <NewChannelForm {...props} presence={presence} />}
+    </DialogPresence>
   );
 }
 
 function NewChannelForm({
+  presence,
   projectId,
   orgId,
   taken,
   onClose,
   onCreated,
-}: Omit<NewChannelDialogProps, "open">) {
+}: Omit<NewChannelDialogProps, "open"> & { presence: Required<DialogPresenceProps> }) {
   const form = useFormDraft({ channelId: "", name: "", purpose: "" });
   const { channelId, name, purpose } = form.draft;
   /** What the server refused about the id; cleared by the next edit of it. */
@@ -271,6 +174,7 @@ function NewChannelForm({
 
   return (
     <FormDialog
+      presence={presence}
       title={S.company.channels.createTitle}
       requestClose={requestClose}
       footer={
@@ -290,6 +194,7 @@ function NewChannelForm({
         <TextField
           label={S.company.channels.nameField}
           value={name}
+          glides
           error={submitted && nameMissing ? S.company.channels.nameRequired : undefined}
           autoFocus
           disabled={busy}
@@ -298,7 +203,8 @@ function NewChannelForm({
         <TextField
           label={S.company.channels.purpose}
           optional
-          multiline
+          glides
+          rows={2}
           value={purpose}
           info={S.company.channels.purposeHint}
           disabled={busy}
@@ -347,13 +253,14 @@ interface ChannelTextDialogProps {
 export function ChannelTextDialog({ open, ...props }: ChannelTextDialogProps) {
   // Mounted only while open (and through its exit): every opening starts from what is stored now.
   return (
-    <Presence open={open}>
-      <ChannelTextForm {...props} />
-    </Presence>
+    <DialogPresence when={open}>
+      {(_, presence) => <ChannelTextForm {...props} presence={presence} />}
+    </DialogPresence>
   );
 }
 
 function ChannelTextForm({
+  presence,
   title,
   label,
   info,
@@ -362,7 +269,7 @@ function ChannelTextForm({
   required = false,
   onClose,
   onSubmit,
-}: Omit<ChannelTextDialogProps, "open">) {
+}: Omit<ChannelTextDialogProps, "open"> & { presence: Required<DialogPresenceProps> }) {
   const form = useFormDraft(initial, { normalize: (text) => text.trim() });
   const value = form.draft;
   const [formError, setFormError] = useState<ReactNode>(null);
@@ -395,6 +302,7 @@ function ChannelTextForm({
 
   return (
     <FormDialog
+      presence={presence}
       title={title}
       requestClose={requestClose}
       footer={
@@ -412,9 +320,9 @@ function ChannelTextForm({
       <FieldGroup className="gap-4">
         <TextField
           label={label}
-          {...(info !== undefined ? { info } : {})}
-          multiline={multiline}
-          rows={3}
+          glides
+          info={info}
+          rows={multiline ? 3 : undefined}
           required={required}
           value={value}
           error={error}
@@ -446,25 +354,15 @@ export function JoinChannelConfirm({
   onConfirm: () => void;
 }) {
   return (
-    <AlertDialog
+    <ConfirmDialog
       open={open}
-      onOpenChange={(next) => {
-        if (!next && !busy) onClose();
-      }}
+      title={S.company.channels.joinTitle}
+      confirmLabel={S.company.channels.join}
+      busy={busy}
+      onClose={onClose}
+      onConfirm={onConfirm}
     >
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{S.company.channels.joinTitle}</AlertDialogTitle>
-          <AlertDialogDescription>{S.company.channels.joinConfirm}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>{S.common.cancel}</AlertDialogCancel>
-          <AlertDialogAction disabled={busy} onClick={onConfirm}>
-            {busy && <Spinner />}
-            {S.company.channels.join}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+      {S.company.channels.joinConfirm}
+    </ConfirmDialog>
   );
 }
