@@ -393,7 +393,9 @@
 @source inline("scroll-fade");
 @source inline("scroll-px-8");
 @source inline("select-none");
+@source inline("self-baseline");
 @source inline("self-center");
+@source inline("self-stretch");
 @source inline("shadow-8");
 @source inline("shadow-none");
 @source inline("shrink");
