@@ -95,7 +95,7 @@ export function PromptInputInputGroup() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-lg py-6">
+    <div className="@container mx-auto w-full max-w-lg py-6">
       <form ref={formRef} onSubmit={onSubmit}>
         <input
           ref={inputRef}
@@ -162,16 +162,16 @@ export function PromptInputInputGroup() {
                   <InputGroupButton
                     size="sm"
                     variant="outline"
-                    className="ml-auto rounded-full px-3"
+                    className="ml-auto rounded-full px-3 @max-xs:px-2.5"
                   />
                 }
               >
-                {/* On a phone the short name, without the mark, keeps the toolbar on one line. */}
-                {brandMark(currentModel.provider, { className: "max-sm:hidden" })}
-                <span className="max-sm:hidden">{currentModel.name}</span>
-                <span className="sm:hidden">{currentModel.short}</span>
+                {/* In a narrow box the short name, without the mark, keeps the toolbar on one line. */}
+                {brandMark(currentModel.provider, { className: "@max-lg:hidden" })}
+                <span className="@max-lg:hidden">{currentModel.name}</span>
+                <span className="@lg:hidden">{currentModel.short}</span>
                 <span className="sr-only">, model</span>
-                <ChevronDownIcon />
+                <ChevronDownIcon className="@max-xs:hidden" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-48">
                 <DropdownMenuRadioGroup value={model} onValueChange={setModel}>
@@ -202,13 +202,13 @@ export function PromptInputInputGroup() {
                   <InputGroupButton
                     size="sm"
                     variant="outline"
-                    className="rounded-full px-3"
+                    className="rounded-full px-3 @max-xs:px-2.5"
                   />
                 }
               >
-                <span className="text-muted-foreground max-sm:sr-only">Thinking level</span>{" "}
+                <span className="text-muted-foreground @max-lg:sr-only">Thinking level</span>{" "}
                 {currentEffort.name}
-                <ChevronDownIcon />
+                <ChevronDownIcon className="@max-xs:hidden" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-36">
                 <DropdownMenuGroup>

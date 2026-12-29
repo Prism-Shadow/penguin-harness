@@ -4,7 +4,7 @@ import { Badge, Button, Item, ItemContent, ItemDescription, ItemTitle } from "@p
 
 export function DesignLongClip() {
   return (
-    <div className="flex w-64 flex-col gap-4">
+    <div className="flex w-full max-w-64 flex-col gap-4">
       <Item variant="outline" size="sm">
         <ItemContent className="min-w-0">
           <div className="flex min-w-0 items-center gap-2">

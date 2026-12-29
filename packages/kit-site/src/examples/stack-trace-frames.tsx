@@ -60,7 +60,7 @@ export function StackTraceFrames() {
           <p className="font-mono text-xs text-destructive">{error}</p>
           <Trace>
             {appFrames.map((frame) => (
-              <a key={frame.line} href={`#${frame.file}:${frame.lineNumber}`}>
+              <a key={frame.line} className="min-w-0" href={`#${frame.file}:${frame.lineNumber}`}>
                 <TraceLine>
                   <TraceIcon>
                     <FileCodeIcon />
@@ -68,8 +68,9 @@ export function StackTraceFrames() {
                   <TraceTitle className="flex-none">
                     <code className="font-mono">{frame.name}</code>
                   </TraceTitle>
-                  <TraceDescription title={`${frame.file}:${frame.lineNumber}`} className="min-w-0 truncate font-mono text-xs">
-                    {frame.file?.split("/").pop()}:{frame.lineNumber}
+                  <TraceDescription title={`${frame.file}:${frame.lineNumber}`} className="flex min-w-0 shrink font-mono text-xs">
+                    <span className="truncate">{frame.file?.split("/").pop()}</span>
+                    <span>:{frame.lineNumber}</span>
                   </TraceDescription>
                 </TraceLine>
               </a>

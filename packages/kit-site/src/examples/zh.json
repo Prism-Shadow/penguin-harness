@@ -1349,7 +1349,6 @@
  "Output tokens": "输出 Token",
  "Overview": "概览",
  "no errors": "没有错误",
- "packages/kit/src/components/field.tsx": "packages/kit/src/components/field.tsx",
  "PENGUIN_MACHINE_TOKEN=your-machine-token": "PENGUIN_MACHINE_TOKEN=your-machine-token",
  "PIN": "PIN 码",
  "PNG or JPG, up to {0} MB": "PNG 或 JPG，最大 {0} MB",

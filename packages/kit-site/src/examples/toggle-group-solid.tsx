@@ -19,6 +19,7 @@ export function ToggleGroupSolid() {
       multiple
       variant="solid"
       spacing={1}
+      className="flex-wrap justify-center"
       defaultValue={["mon", "tue", "thu", "fri"]}
       aria-label="Days of the week"
     >
