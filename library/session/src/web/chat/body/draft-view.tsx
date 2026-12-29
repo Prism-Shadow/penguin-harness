@@ -1089,12 +1089,13 @@ export function DraftView({
   }, []);
   const readComposerText = useCallback(() => textRef.current, []);
   useEffect(() => {
-    // Where it ends without a send, the band over the composer says why.
+    // Where it ends without a send, the band over the composer says why. The models are read until
+    // they come (main-chat-lifecycle.tsx), so a read of them that failed ends nothing.
     if (!sendWaiting) return;
-    if (!sendReady && !defaultsFailed && !listsFailed && !noModel) return;
+    if (!sendReady && !defaultsFailed && !agentsFailed && !noModel) return;
     setSendWaiting(false);
     if (sendReady) composerRef.current?.send();
-  }, [sendWaiting, sendReady, defaultsFailed, listsFailed, noModel, composerRef]);
+  }, [sendWaiting, sendReady, defaultsFailed, agentsFailed, noModel, composerRef]);
   // Leaving takes the send back too: a message must not go by itself when the page is shown again.
   const waitingRef = useRef(sendWaiting);
   waitingRef.current = sendWaiting;

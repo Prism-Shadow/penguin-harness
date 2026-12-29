@@ -39,6 +39,7 @@ import { LocaleProvider } from "../../src/state/locale";
 import { ProjectProvider, useProject } from "../../src/state/project";
 import { MachinesProvider } from "../../src/state/machines";
 import { SessionsProvider, useSessions } from "../../src/state/sessions";
+import { readUntilAnswered } from "@prismshadow/penguin-library-session/web/chat/session/main-chat-helpers";
 import { DraftView } from "@prismshadow/penguin-library-session/web/chat/body/draft-view";
 import { ADMIN_ME } from "./admin-settings";
 import { socketWorld } from "./api-socket-world";
@@ -419,7 +420,16 @@ function Draft() {
     setState("loading");
     readModels?.().then(setRead, () => setState("failed"));
   };
-  useEffect(again, []);
+  // As the page reads them: until they come (main-chat-lifecycle.tsx).
+  useEffect(() => {
+    if (!readModels) return;
+    let ended = false;
+    const failed = () => setState("failed");
+    void readUntilAnswered(readModels, () => ended, failed).then((res) => res && setRead(res));
+    return () => {
+      ended = true;
+    };
+  }, []);
   if (currentProject === null) return null;
   const models = readModels ? read : known;
   return h(DraftView, {

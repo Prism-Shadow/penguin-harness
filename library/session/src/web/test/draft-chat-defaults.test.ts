@@ -19,9 +19,10 @@
  * - Given the page left before they arrived, the next visit still starts in the Project's
  *   Workspace.
  * - The same for the Agents and the models, which a Session is created for: Send is on while they
- *   are on their way, a message sent then says what it waits for and goes out once, and a read that
- *   fails keeps the text and says so with a way to try again. Models that arrive with none to start
- *   with end the wait, and the page says that a default one is missing.
+ *   are on their way, and a message sent then says what it waits for and goes out once. Agents that
+ *   can't be read end the wait: the text stays, and the page says so with a way to try again. The
+ *   models are read until they come, and the message goes out then. Models that arrive with none to
+ *   start with end the wait, and the page says that a default one is missing.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
@@ -251,6 +252,12 @@ describe("a new conversation and its Project's defaults", () => {
         ),
       ),
   };
+  /** The lists are read again by themselves after a while: time passes, really. */
+  const until = async (ready: () => boolean) => {
+    for (const end = Date.now() + 10_000; !ready() && Date.now() < end;)
+      await run(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(ready()).toBe(true);
+  };
   const mountTyped = async () => {
     saveDraft(DRAFT_KEY, { text: TEXT });
     const router = await mountDraft();
@@ -281,14 +288,25 @@ describe("a new conversation and its Project's defaults", () => {
     expect(creates(world)).toHaveLength(1);
   });
 
-  it("keeps the message when the models cannot be read, and reads them again when asked", async () => {
+  it("goes on waiting when the models cannot be read, and sends once they are", async () => {
     const { world, fail } = lists.models();
     const router = await mountTyped();
     await click(button(S.chat.send));
     await run(fail);
-    await waitFor(() => page()!.includes(S.chat.newChatListsFailed), 40);
-    expect(creates(world)).toHaveLength(0);
+    await settle();
+    expect(page()).toContain(S.chat.newChatModelsWaiting);
     expect(composer().value).toBe(TEXT);
+    expect(creates(world)).toHaveLength(0);
+    // They are asked for again by themselves, a second later.
+    await until(() => whereIs(router) === "/chat/session-1");
+    expect(creates(world)).toHaveLength(1);
+  });
+
+  it("offers to read the models again when they cannot be read, and sends nothing by that", async () => {
+    const { world, fail } = lists.models();
+    const router = await mountTyped();
+    await run(fail);
+    await waitFor(() => page()!.includes(S.chat.newChatListsFailed), 40);
 
     await click(button(S.common.retry));
     await waitFor(() => !page()!.includes(S.chat.newChatListsFailed), 40);
@@ -309,12 +327,6 @@ describe("a new conversation and its Project's defaults", () => {
     expect(creates(world)).toHaveLength(1);
   });
 
-  /** The Agents are read again by themselves (read-until-listed.ts): time passes, really. */
-  const until = async (ready: () => boolean) => {
-    for (const end = Date.now() + 10_000; !ready() && Date.now() < end;)
-      await run(() => new Promise((resolve) => setTimeout(resolve, 20)));
-    expect(ready()).toBe(true);
-  };
   /** The Agents cannot be read until `up`. */
   const agentsDown = () => {
     let down = true;
