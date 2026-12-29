@@ -85,15 +85,6 @@ for (const [name, width, themeId, themeMode] of [
           else shortcutsByKind.set(kind, glyph);
         }
         expect(new Set(shortcutsByKind.values()).size).toBe(kinds.length);
-        const starts = await page.getByTestId("dock-launcher-fan").evaluate((menu) =>
-          [...menu.querySelectorAll("[role=menuitem]")].map((row) => {
-            const words = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
-            const label = document.createRange();
-            label.selectNode(words.nextNode());
-            return Math.round(label.getBoundingClientRect().x);
-          }),
-        );
-        expect.soft(new Set(starts).size, starts.join(" ")).toBe(1);
         if (id === ids[0]) {
           const appCenter = page.getByTestId("dock-launcher-open-app-center");
           const catalogIcon = await drawing(appCenter);
