@@ -1,7 +1,8 @@
 /**
  * The models page, a system app (an App Center tile, lib/system-apps.ts), the pinned group's
- * balance on the sidebar's account row, and the Project's Default model settings dialog with the
- * first-run guide before it, mounted beside every page.
+ * balance on the sidebar's account row, and what is mounted beside every page: the Project's
+ * Default model settings dialog with the first-run guide before it, and the place a model's key is
+ * changed over the page that asked.
  */
 import { Bind, Module } from "@prismshadow/penguin-core/kernel";
 import type { NavBadge } from "@prismshadow/penguin-web/internal";
@@ -28,7 +29,9 @@ import { DefaultModelsLayer } from "./default-models-layer";
       },
     ],
     "SidebarModule.navBadges": [{ id: "models.balance", anchor: "account", order: 20 }],
-    "WebAppModule.layers": [{ id: "models.defaults", order: 27 }],
+    "WebAppModule.layers": [
+      { id: "models.defaults", order: 27 },
+    ],
   },
 })
 export class ModelsModule {

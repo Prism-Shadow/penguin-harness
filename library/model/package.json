@@ -37,7 +37,6 @@
     "./web/models/group-settings-menu": "./src/web/models/group-settings-menu.tsx",
     "./web/models/main-sidebar-badges.module": "./src/web/models/main-sidebar-badges.module.ts",
     "./web/models/model-dialog-details": "./src/web/models/model-dialog-details.tsx",
-    "./web/models/model-group-expansion": "./src/web/models/model-group-expansion.ts",
     "./web/models/model-group-pins": "./src/web/models/model-group-pins.ts",
     "./web/models/model-sort": "./src/web/models/model-sort.ts",
     "./web/models/models-page": "./src/web/models/models-page.tsx",
@@ -48,7 +47,6 @@
     "./web/models/protocol-types": "./src/web/models/protocol-types.ts",
     "./web/models/provider-settings-dialog": "./src/web/models/provider-settings-dialog.tsx",
     "./web/models/speed-test": "./src/web/models/speed-test.ts",
-    "./web/models/tokendance-banner": "./src/web/models/tokendance-banner.tsx",
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"

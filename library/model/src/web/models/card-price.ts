@@ -33,11 +33,6 @@ export function cardPriceText(slot: CardPriceSlot, currency: Currency): string {
 
 const BUCKETS = ["cacheRead", "cacheWrite", "output"] as const;
 
-/** The card's line: cache hit, cache miss and output, in that order. */
-export function cardPriceLine(rates: UsageRates, currency: Currency): string {
-  return BUCKETS.map((b) => cardPriceText(cardPriceSlot(rates, b), currency)).join(" / ");
-}
-
 /** The text output price, where the line shows what the model makes in its place. */
 function hiddenTextOutput(rates: UsageRates): number | undefined {
   return rates.output !== 0 && cardPriceSlot(rates, "output").tag !== undefined

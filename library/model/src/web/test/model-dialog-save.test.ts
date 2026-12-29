@@ -6,6 +6,9 @@
  *   cancels the running promotion asks first.
  * - Nothing that costs money happens unasked: adding probes nothing, Detect asks once a click, the
  *   speed test leaves a video model out. An answer for an old connection is dropped.
+ * - Given a dialog left open, a failed request's link to another model asks about its edits, and then
+ *   opens that model with its own values; a second opening of one model never has the first's edits.
+ * - A provider that signs in and whose models work on keys of their own still offers Sign in.
  * - "Use model" chooses a tool model for every job it can do, after naming them.
  * - An import writes the ticked models once, with the connection once; the second click of a
  *   double-click imports nothing. A list read with another key, URL or protocol is hidden.
@@ -14,7 +17,7 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useNavigate, type NavigateFunction } from "react-router";
 import type {
   EndpointModelListRequest,
   EndpointModelListResponse,
@@ -257,15 +260,23 @@ function modelsServer(
 
 /** The card whose name reads `name`, or undefined when the list shows none. */
 const card = (name: string) =>
-  [...document.querySelectorAll<HTMLElement>("button span.font-medium")]
-    .find((s) => s.textContent === name)
-    ?.closest("button") ?? undefined;
+  [...document.querySelectorAll<HTMLButtonElement>("[data-model] button")].find(
+    (b) => b.textContent === name,
+  );
+
+/** Goes to an address as a link elsewhere in the app does. */
+let go: NavigateFunction;
+function Links() {
+  go = useNavigate();
+  return null;
+}
 
 const mountModelsPage = (at = "/models") =>
   mount(
     h(
       MemoryRouter,
       { initialEntries: [at] },
+      h(Links),
       h(
         LocaleProvider,
         null,
@@ -334,6 +345,21 @@ async function pickProtocol(protocol: string) {
     );
   await waitForMotion(() => row() !== undefined);
   await click(row()!);
+}
+
+/** Leaves the search for one provider of the list, which is unfolded where it is not in view. */
+async function openProvider(id: string) {
+  await type(searchBox(), "");
+  const entry = () => document.querySelector<HTMLElement>(`[data-group="${id}"] button`);
+  if (entry() === null) await click(document.querySelector<HTMLElement>('[data-slot="fold"]')!);
+  await click(entry()!);
+}
+
+/** Runs one of a provider's actions: its "⋯" menu, then the row named `verb`. */
+async function groupAction(verb: string, provider: string) {
+  await openProvider(provider);
+  await click(button(`${en.models.moreActions} ${providerInfo(provider)!.label}`));
+  await click(menuItem(verb));
 }
 
 /** The add dialog for an endpoint, from its way in the header's menu. */
@@ -430,7 +456,7 @@ describe("the model config dialog", () => {
 
   async function addCustomModel() {
     const server = await openModelsPage();
-    await click(button(`${en.models.addToGroup} ${providerInfo("custom")!.label}`));
+    await groupAction(en.models.addToGroup, "custom");
     await type(field(en.models.modelId), "nova-2");
     await type(field(en.models.baseUrl), "https://nova.example/v1");
     return server;
@@ -522,6 +548,19 @@ describe("the model config dialog", () => {
     expect(button(en.models.addAction).disabled).toBe(false);
   });
 
+  it("reads the table once when it changed elsewhere, and the defaults follow it", async () => {
+    const server = await openModelsPage();
+    await type(searchBox(), "");
+    await click(button(en.models.defaultsEntry));
+    await waitFor(() => document.querySelector('[data-default-row="chat"]') !== null);
+    const before = server.reads();
+    server.become([]);
+    await run(() => notifyModelsChanged("p1"));
+    await waitFor(() => document.body.textContent!.includes(en.defaultModels.nothing));
+    await run(() => new Promise((done) => setTimeout(done, 50)));
+    expect(server.reads()).toBe(before + 1);
+  });
+
   it("asks before Esc or Cancel drop an edit, and closes an untouched dialog at once", async () => {
     await openModelsPage();
     await editAtlas();
@@ -589,6 +628,85 @@ describe("the model config dialog", () => {
     expect(field(en.models.groupNameLabel).value).toBe("acme");
   });
 
+  it("opens on the key from a refused request, and on the facts from the table", async () => {
+    modelsServer();
+    await mountModelsPage(modelEditPath("custom", "atlas-1"));
+    await waitFor(() => dialogs().length === 1);
+    expect(button(en.models.advanced).getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(field(en.models.apiKey));
+    await unmountAll();
+    await openModelsPage();
+    await click(card("Atlas")!);
+    await waitFor(() => dialogs().length === 1);
+    expect(button(en.models.advanced).getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("asks about the open dialog's edits when a link names another model, and opens that one with its own", async () => {
+    const borealis = model({ ...ATLAS, modelId: "borealis-2", displayName: "Borealis" });
+    const server = await openModelsPage([ATLAS, borealis]);
+    await editAtlas();
+    await type(field(en.models.displayName), "Atlas Prime");
+    await run(() => go(modelEditPath("custom", "borealis-2")));
+    await waitFor(promptOpen);
+    await click(button(en.common.discard));
+    await waitFor(() => field(en.models.displayName).value === "Borealis");
+    await type(field(en.models.displayName), "Borealis Prime");
+    await click(button(en.common.save));
+    await waitFor(() => server.puts.length === 1);
+    expect(server.puts[0]!.models.map((m) => [m.modelId, m.displayName])).toEqual([
+      ["atlas-1", "Atlas"],
+      ["borealis-2", "Borealis Prime"],
+    ]);
+  });
+
+  it("deletes the model that a link opened over another one's dialog", async () => {
+    const borealis = model({ ...ATLAS, modelId: "borealis-2", displayName: "Borealis" });
+    const server = await openModelsPage([ATLAS, borealis]);
+    await editAtlas();
+    await run(() => go(modelEditPath("custom", "borealis-2")));
+    await waitFor(() => field(en.models.displayName).value === "Borealis");
+    await click(button(en.models.remove));
+    const asked = () => dialogs().at(-1)!;
+    await waitFor(() => asked().textContent!.includes(en.models.confirmDeleteTitle));
+    await click(
+      [...asked().querySelectorAll("button")].find((b) => b.textContent === en.models.remove)!,
+    );
+    await waitFor(() => server.puts.length === 1);
+    expect(server.puts[0]!.models.map((m) => m.modelId)).toEqual(["atlas-1"]);
+  });
+
+  it("keeps the dialog and its edits when the question is answered with going on", async () => {
+    const borealis = model({ ...ATLAS, modelId: "borealis-2", displayName: "Borealis" });
+    await openModelsPage([ATLAS, borealis]);
+    await editAtlas();
+    await type(field(en.models.displayName), "Atlas Prime");
+    await run(() => go(modelEditPath("custom", "borealis-2")));
+    await waitFor(promptOpen);
+    await click(button(en.common.keepEditing));
+    await waitFor(() => !promptOpen());
+    expect(field(en.models.displayName).value).toBe("Atlas Prime");
+  });
+
+  it("offers Sign in beside models that work on keys of their own", async () => {
+    await openModelsPage([
+      ATLAS,
+      model({
+        provider: "tokendance",
+        modelId: "seed-evolving",
+        credential: { apiKeyMasked: "sk-o…0001" },
+        effective: { baseUrlSource: "model", clientTypeSource: "model", apiKeySource: "model" },
+      }),
+      model({ provider: "tokendance", modelId: "seedance-lite" }),
+    ]);
+    await openProvider("tokendance");
+    const words = (id: string) =>
+      document.querySelector(`[data-model="tokendance/${id}"] [data-word="key"]`)?.textContent;
+    expect(words("seed-evolving")).toContain(en.models.ownKey);
+    expect(words("seedance-lite")).toBe(en.models.noKey);
+    expect(hasButton(en.models.signInAction)).toBe(true);
+    expect(hasButton(en.models.groupSettingsEntry)).toBe(true);
+  });
+
   it("offers Set as default model for a chat model, Use model then Stop using model for a tool model", async () => {
     const parakeet = model({
       provider: "custom",
@@ -628,7 +746,7 @@ describe("the model config dialog", () => {
         .filter((words) =>
           [en.models.useAsDefault, en.models.useModel, en.models.stopUsing].includes(words),
         );
-    const tagsOf = (name: string) => card(name)!.closest('[data-slot="card"]')!.textContent ?? "";
+    const tagsOf = (name: string) => card(name)!.closest("[data-model]")!.textContent ?? "";
 
     // A tool model bound to web search wears In use, like any other binding.
     await waitFor(() => tagsOf("Seeker Search").includes(en.models.inUse));
@@ -691,8 +809,8 @@ describe("the model config dialog", () => {
       [],
       [binding("s2t", parakeet), binding("t2v", reel)],
     );
-    const tagsOf = (name: string) => card(name)!.closest('[data-slot="card"]')!.textContent ?? "";
-    await click(button(`${en.models.speedTest} ${providerInfo("custom")!.label}`));
+    const tagsOf = (name: string) => card(name)!.closest("[data-model]")!.textContent ?? "";
+    await groupAction(en.models.speedTest, "custom");
     await click(button(en.models.speedTestStart));
     await waitFor(() => tagsOf("Parakeet").includes("820ms") && tagsOf("Atlas").includes("600ms"));
 
@@ -877,6 +995,36 @@ describe("the model config dialog", () => {
     await waitFor(() => said.some(([, text]) => text === en.models.groupManualTestOk("m-x", 820)));
     expect(server.puts).toHaveLength(0);
     expect(dialogs()).toHaveLength(1);
+  });
+
+  it("shows no key that the provider's answer repeats", async () => {
+    const answer = "Token sk-proj-AbCdEfGh1234567890abcdefXYZ is disabled";
+    const shown = "Token [redacted] is disabled";
+    const toasts = () => said.map(([, text]) => text);
+
+    // The new group's listing, then the test of a typed id.
+    let server = await openImport({ ok: false, message: answer });
+    server.failTests(answer);
+    await click(button(en.models.groupImportFetch));
+    await waitFor(() => dialogs()[0]!.textContent!.includes(en.models.groupImportFailed(shown)));
+    await type(field(en.models.groupManualIds), "m-x");
+    await click(button(en.models.testConnection));
+    await waitFor(() => toasts().includes(en.models.groupManualTestFailed("m-x", shown)));
+    await unmountAll();
+
+    // A saved model's test, then the group's speed test.
+    server = await openModelsPage();
+    server.failTests(answer);
+    await editAtlas();
+    await click(button(en.models.testConnection));
+    await waitFor(() => toasts().includes(en.models.testFailed(shown)));
+    await pressEscape();
+    await waitFor(() => dialogs().length === 0);
+    await groupAction(en.models.speedTest, "custom");
+    await click(button(en.models.speedTestStart));
+    await waitFor(() => document.body.textContent!.includes(en.models.speedFailed));
+    expect(document.body.innerHTML).toContain(shown);
+    expect(document.body.innerHTML + toasts().join()).not.toContain("sk-proj");
   });
 
   it("keeps the typed ids when the key changes, and a listing that then lands hides the box", async () => {

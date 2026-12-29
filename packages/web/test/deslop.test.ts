@@ -69,10 +69,9 @@ const ALLOWLIST: DeslopAllowlist = {
   "plugins/browser-automation/src/web/strings.ts": { 24: [6, "W10"] },
   "library/session/src/web/chat/archived-session-stub.tsx": { 24: [1, "W10"] },
   "library/model/src/web/models/group-balance.tsx": { 24: [2, "W10"] },
-  "library/model/src/web/models/preset-sync.tsx": { 24: [1, "W10"] },
   "library/trace/src/web/traces/trace-panel.tsx": { 24: [1, "W10"] },
-  "lib/strings-en.ts": { 24: [24, "W10"] },
-  "lib/strings.ts": { 24: [24, "W10"] },
+  "lib/strings-en.ts": { 24: [23, "W10"] },
+  "lib/strings.ts": { 24: [23, "W10"] },
 };
 
 /**

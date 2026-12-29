@@ -1,18 +1,23 @@
 /**
- * A group's balance where it is shown: in its header on the models page — one control, the
- * amount with a small chevron, opening a menu — and beside the user name in the sidebar's user
- * row. Both read the one store in balance.ts, and both show the amount in the display currency
- * the cost center and the model prices use.
- *
- * The header's menu is three short lines: pin the balance at the sidebar's bottom-left (beside
- * the user name), refresh it, and — not a row to choose — when it was read, or why the last read
- * failed. A balance that cannot be read is a muted dash, never red text: it is information about
- * an account, not an error the user made on this page.
+ * A provider's balance: in its header, with a menu to pin and refresh it, and beside the user name.
+ * One that can't be read is a muted dash, not an error: nobody here made a mistake.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef } from "react";
+import { ChevronDownIcon } from "lucide-react";
 import { type ModelProviderInfo, providerInfo } from "../../model-catalog/index";
-
-import { ChevronDown, Dropdown, Menu, MenuItem, ProviderLogo } from "@prismshadow/penguin-ui";
+import type { ProviderConnectionDto } from "@prismshadow/penguin-server/api";
+import {
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  IconText,
+  Spinner,
+  toast,
+} from "@prismshadow/penguin-kit";
 import {
   S,
   formatDateTime,
@@ -20,28 +25,25 @@ import {
   useProject,
   useTheme,
   Currency,
+  MENU_KEY,
 } from "@prismshadow/penguin-web/internal";
 import {
   displayBalance,
   formatBalance,
   isPinned,
+  readBalance,
   requestBalance,
   setPinnedBalance,
   useBalance,
   usePinnedBalance,
   type BalanceState,
 } from "./balance";
-
-import { HEADER_TEXT } from "./group-header";
+import { ProviderMark } from "../brand-mark";
 
 /** How often the pinned balance is read again while the app is open (plus once per page load). */
 export const PINNED_BALANCE_REFRESH_MS = 5 * 60 * 1000;
 
-/**
- * What a balance reads as: the text shown — the amount in the display currency — the sentence
- * spoken behind it (the vendor's own figures and the read time, or why there is no balance),
- * and the balance menu's last line: when it was read, or why the read failed.
- */
+/** The amount, the sentence spoken behind it, and when it was read or why it wasn't. */
 export function balanceView(
   state: BalanceState | undefined,
   label: string,
@@ -76,12 +78,7 @@ export function balanceView(
   return { text: "—", title: failed, updated: failed };
 }
 
-/**
- * The balance menu's body, three lines: pin (or unpin) at the sidebar's bottom-left, refresh,
- * and when the balance was read (or why the read failed). The pin is per account, so a
- * member's menu holds it too. The last line sits outside the `menu` role: it is information,
- * not a row to choose.
- */
+/** Pin, refresh, and when it was read. The pin is per account, so members have it too. */
 export function BalanceMenu({
   pinned,
   updated,
@@ -95,79 +92,93 @@ export function BalanceMenu({
   onRefresh: () => void;
 }) {
   return (
-    <>
-      <Menu density="sm">
-        <MenuItem label={pinned ? S.models.unpinBalance : S.models.pinBalance} onSelect={onPin} />
-        <MenuItem label={S.models.balanceRefresh} onSelect={onRefresh} />
-      </Menu>
-      <p className="border-t border-line-muted px-3 py-1.5 text-xs text-fg-muted">{updated}</p>
-    </>
+    <DropdownMenuContent align="end" className="w-56">
+      <DropdownMenuGroup>
+        <DropdownMenuItem hotkey={MENU_KEY.pin} onClick={onPin}>
+          {pinned ? S.models.unpinBalance : S.models.pinBalance}
+        </DropdownMenuItem>
+        <DropdownMenuItem hotkey={MENU_KEY.reload} onClick={onRefresh}>
+          {S.models.balanceRefresh}
+        </DropdownMenuItem>
+      </DropdownMenuGroup>
+      <DropdownMenuSeparator />
+      <p data-slot="balance-updated" className="text-muted-foreground px-2 py-1.5 text-xs">
+        {updated}
+      </p>
+    </DropdownMenuContent>
   );
 }
 
-/**
- * A group's balance in its header: the amount and a chevron, opening the balance menu, in the
- * header's one box (group-header.ts). Read once when the header mounts, again from the menu's
- * refresh, which skips the server's cache.
- */
+/** Read again when the connection changes: the old reading is then another account's. */
 export function GroupBalance({
   projectId,
   provider,
+  connection,
 }: {
   projectId: string;
   provider: ModelProviderInfo;
+  /** The group's stored connection. */
+  connection: ProviderConnectionDto | undefined;
 }) {
   const state = useBalance(projectId, provider.id);
   const pinned = isPinned(usePinnedBalance(), projectId, provider.id);
   const { currency } = useTheme();
-  const [open, setOpen] = useState(false);
+  const connected = JSON.stringify([
+    connection?.baseUrl,
+    connection?.clientType,
+    connection?.apiKeyMasked,
+    connection?.createdAt,
+  ]);
+  const asked = useRef<{ projectId: string; connected: string } | null>(null);
   useEffect(() => {
-    void requestBalance(projectId, provider.id);
-  }, [projectId, provider.id]);
+    const before = asked.current;
+    asked.current = { projectId, connected };
+    const changed = before?.projectId === projectId && before.connected !== connected;
+    void requestBalance(projectId, provider.id, changed);
+  }, [projectId, provider.id, connected]);
   const { text, title, updated } = balanceView(state, provider.label, currency);
   const refreshing = state?.loading === true && state.answer !== undefined;
+  // Without a figure there is nothing to show: the "…" menu asks again and says why. A pinned one
+  // stays, so that it can be unpinned here.
+  if (state?.answer?.ok !== true && !pinned) return null;
   return (
-    <Dropdown
-      open={open}
-      setOpen={setOpen}
-      className="flex shrink-0"
-      menuClass="w-56 max-w-[calc(100vw-2rem)] origin-top-right"
-      portal={{ direction: "down", align: "right" }}
-      button={
-        <button
-          type="button"
-          aria-haspopup="menu"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-          className={`${HEADER_TEXT} gap-1 whitespace-nowrap rounded-control tabular-nums text-gray-500 transition-colors duration-150 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200${refreshing ? " opacity-60" : ""}`}
-        >
-          {text}
-          <span className="sr-only"> · {title}</span>
-          <ChevronDown size={10} />
-        </button>
-      }
-    >
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-busy={refreshing || undefined}
+            className="text-muted-foreground tabular-nums"
+          />
+        }
+      >
+        {text}
+        <span className="sr-only"> · {title}</span>
+        {refreshing ? <Spinner /> : <ChevronDownIcon data-icon="inline-end" />}
+      </DropdownMenuTrigger>
       <BalanceMenu
         pinned={pinned}
         updated={updated}
-        onPin={() => {
-          setOpen(false);
-          setPinnedBalance(pinned ? null : { projectId, provider: provider.id });
-        }}
-        onRefresh={() => {
-          setOpen(false);
-          void requestBalance(projectId, provider.id, true);
-        }}
+        onPin={() => setPinnedBalance(pinned ? null : { projectId, provider: provider.id })}
+        onRefresh={() => void requestBalance(projectId, provider.id, true)}
       />
-    </Dropdown>
+    </DropdownMenu>
   );
 }
 
-/**
- * The pinned balance as the sidebar shows it, or null when nothing is pinned or the pinned
- * Project is no longer one this user can open. Reads it when mounted — once per page load —
- * and every five minutes after that; never faster.
- */
+/** Asks for a balance that isn't on screen, and says why when there is still none. */
+export async function askBalance(
+  projectId: string,
+  provider: ModelProviderInfo,
+  currency: Currency,
+): Promise<void> {
+  await requestBalance(projectId, provider.id, true);
+  const state = readBalance(projectId, provider.id);
+  if (state?.answer?.ok !== true) toast.info(balanceView(state, provider.label, currency).updated);
+}
+
+/** Null when none is pinned or its Project is out of reach. Read again every five minutes. */
 export function usePinnedBalanceView(): { provider: string; text: string; title: string } | null {
   const pin = usePinnedBalance();
   const { projects } = useProject();
@@ -191,19 +202,23 @@ export function usePinnedBalanceView(): { provider: string; text: string; title:
   return { provider, ...balanceView(state, providerInfo(provider)?.label ?? provider, currency) };
 }
 
-/**
- * The pinned balance beside the user name: the group's logo and the amount, muted. It sits
- * inside the account menu's trigger, so it carries no hint of its own; the sentence behind it
- * is spoken with the trigger's name.
- */
+/** Part of the account menu's trigger, so it has no hint of its own. */
 export function PinnedBalanceBadge() {
   const view = usePinnedBalanceView();
   if (view === null) return null;
   return (
-    <span className="flex shrink-0 items-center gap-1 text-xs tabular-nums text-gray-500 dark:text-gray-400">
-      <ProviderLogo provider={view.provider} className="h-3.5 w-3.5 shrink-0" />
+    <IconText
+      className="style-penguin shrink-0 text-xs text-muted-foreground tabular-nums"
+      icon={
+        <ProviderMark
+          id={view.provider}
+          label={providerInfo(view.provider)?.label ?? view.provider}
+          className="size-3.5"
+        />
+      }
+    >
       {view.text}
       <span className="sr-only"> · {view.title}</span>
-    </span>
+    </IconText>
   );
 }

@@ -2913,6 +2913,14 @@ export const en: Strings = {
 
   models: {
     title: "Models",
+    /** The list's first entry: which models are used where none is named. */
+    defaultsEntry: "Used by default",
+    usableNow: "Ready to use",
+    notConnectedYet: "Not connected yet",
+    /** The way back to the list, on a narrow page. */
+    allProviders: "All providers",
+    allMatches: "All results",
+    /** The table's columns. */
     columns: {
       model: "Model",
       reads: "Also reads",
@@ -2949,8 +2957,26 @@ export const en: Strings = {
     useAsDefault: "Set as default",
     useAsVision: "Use",
     advanced: "Key, address and advanced settings",
+    /** The provider's key by its mask, under its name. */
+    keyLine: (mask: string, from?: string): string =>
+      `API key ${mask}${from === undefined ? "" : `, ${from}`}`,
+    noKeyNeeded: "No key needed",
+    keysPerModel: "Keys are set on its models",
     /** A row whose key is its own, not its provider's. */
     ownKey: "Own key",
+    connectByKey: "Enter an API key to use it",
+    connectBySignIn: (label: string): string => `Sign in to ${label} to use it`,
+    connectOrKey: "Or enter an API key",
+    pasteKey: "Paste the key",
+    getKey: "Get a key",
+    changeKey: "Change key",
+    signInAction: "Sign in",
+    signInHint: "Signing in fetches the key",
+    apiKeyRequired: "Enter an API key.",
+    connectedNow: (label: string): string => `Connected ${label}`,
+    ownAddress: "Endpoint",
+    ownAddressHint: "The address of your own service, and its key if it needs one",
+    ownAddressAction: "Set address",
     addProvider: "Add provider",
     addProviderForm: "Enter address and key",
     addProviderFormHint: "Reads the model list from the endpoint; import the ones you pick",
@@ -2958,9 +2984,9 @@ export const en: Strings = {
     addProviderNamesHint: "Name it, then fill in each model",
     addProviderAi: "Let AI add it",
     addProviderAiHint: "Give it a web page, or say it in a sentence",
-    addCustom: "Add custom model",
+    addPresets: "Add built-in models",
+    balanceAsk: "Check balance",
     addToGroup: "Add model",
-    editTitle: "Model settings",
     addTitle: "Add model",
     addProtocolHintPinned: (protocol: string): string =>
       `Models in this provider always use the ${protocol} protocol; set the base URL to your own server`,
@@ -2971,17 +2997,14 @@ export const en: Strings = {
     useCustomGroup: "Move to Custom",
     /** Warning on a hand-added vendor-group row whose model id MMSP cannot route — it begins with no known vendor prefix (such a row can no longer be created, only inherited). */
     vendorRowUnroutable:
-      "This model ID cannot be routed and will fail at request time: a vendor group only routes IDs that begin with a known vendor prefix.",
+      "This model ID cannot be routed and will fail at request time: a vendor provider only routes IDs that begin with a known vendor prefix.",
     /** The way out offered beside that warning: opens the config dialog with the row already in the custom group. */
-    moveToCustomGroup: "Move to a custom group",
+    moveToCustomGroup: "Move to a custom provider",
     /** Connectivity test on a hand-added row: replaces MMSP's "No client for model" sentence, which names client types the user has no way to act on. */
     testNotRoutable:
       "Failed: this model ID cannot be routed. A vendor provider only routes IDs that begin with a known vendor prefix — move it to a custom provider and pick or detect its protocol.",
-    addGroup: "Add group",
     addGroupTitle: "Add provider",
     addGroupDesc: "It appears in the list once its first model is saved.",
-    groupModeCreate: "Create only",
-    groupModeImport: "Import models",
     groupImportFetch: "Fetch model list",
     groupImportPicked: (n: number): string => (n === 1 ? "Import 1 model" : `Import ${n} models`),
     groupImportPickTitle: "Models to import",
@@ -3022,73 +3045,77 @@ export const en: Strings = {
     groupNameLabel: "Provider name",
     groupNameShown: (id: string): string =>
       id === "" ? "Shown as an ID, such as my-gateway" : `Shown as ${id}`,
-    groupNameHint: "Starts with a lowercase letter / digit; may contain - and _",
-    groupNameInvalid:
-      "Group names may only use lowercase letters, digits, - and _ (starting with a letter or digit), up to 32 characters",
     groupNameExists: "This name is taken by a built-in provider or an existing entry",
     /** Under an empty group name, after Confirm or Fetch: what to put there. */
     groupNameRequired: "Enter a name for the provider, such as my-gateway.",
     /** Import pressed with no model ticked. */
     groupImportPickNone: "Tick at least one model to import.",
-    groupEmptyHint: "No models in this group yet; use “Add model” to create one",
-    deleteGroup: "Delete group",
-    deleteGroupTitle: "Delete group",
+    groupEmptyHint: "This provider has no models yet",
+    deleteGroup: "Delete provider",
+    deleteGroupTitle: "Delete provider",
     deleteGroupConfirm: (label: string, n: number): string =>
-      `Delete the group “${label}”? ${n === 1 ? "Its 1 model and its" : `Its ${n} models and their`} API key configuration will be removed.`,
-    groupDeleted: (n: number): string => `Group deleted (${n === 1 ? "1 model" : `${n} models`})`,
-    searchPlaceholder: "Search models: id / name / provider",
+      `Delete the provider “${label}”? ${n === 1 ? "Its 1 model and its" : `Its ${n} models and their`} API key configuration will be removed.`,
+    groupDeleted: (n: number): string =>
+      `Provider deleted (${n === 1 ? "1 model" : `${n} models`})`,
+    searchPlaceholder: "Search models",
+    searchLabel: "Search models or providers",
     noSearchResults: "No matching models",
+    syncCount: (n: number): string => (n === 1 ? "Add 1 new model" : `Add ${n} new models`),
     syncNewPresets: "Add new models",
     syncNewPresetsHint:
-      "Adds only the built-in presets this Project lacks; the models already here, the models you added yourself, group settings and API keys are left as they are",
+      "Adds only the built-in presets this Project lacks; the models already here, the models you added yourself, provider settings and API keys are left as they are",
     presetsAdded: (n: number): string =>
       n === 1 ? "Added 1 preset model" : `Added ${n} preset models`,
     presetsNone: "No new preset models",
     restoreDefaults: "Restore defaults",
+    /** The page header's overflow menu, which holds Restore defaults. */
+    moreActions: "More actions",
+    /** Empties the search box from the no-results state. */
+    clearSearch: "Clear search",
     restoreDefaultsTitle: "Restore default model settings",
     restoreDefaultsBody:
-      "Only API keys are kept. Every other model setting returns to the built-in defaults, and the models and groups you added are deleted. This cannot be undone.",
+      "Only API keys are kept. Every other model setting returns to the built-in defaults, and the models and providers you added are deleted. This cannot be undone.",
     restoredDefaults: "Model settings restored to defaults",
-    aiAddTitle: "Add a model group with AI",
+    aiAddTitle: "Let AI add a provider",
     aiAddIntro:
-      "Give the agent a model listing page or a description of the service, and it adds the models as one group. For an OpenAI-compatible endpoint, Add group → Import models is faster.",
+      "Give the agent a model listing page or a description of the service, and it adds the models as one provider. For an OpenAI-compatible endpoint, Add provider → Import models is faster.",
     aiAddPlaceholder:
       "Paste the URL of a model listing page, or describe the service to connect (gateway URL, authentication, model ids)…",
     aiAddExamples: [
       {
         key: "openrouter",
         label: "OpenRouter's popular models",
-        description: "Reads the listing page, adds a group of your own",
+        description: "Reads the listing page into a new provider",
         prompt:
-          "Add the popular models on https://openrouter.ai/models as a group of my own (ask me for the API key first).",
+          "Add the popular models on https://openrouter.ai/models as a provider of my own (ask me for the API key first).",
       },
       {
         key: "vllm",
         label: "A self-hosted vLLM server",
         description: "OpenAI-compatible endpoint plus a model id",
         prompt:
-          "Connect my self-hosted vLLM server at http://10.0.0.5:8000/v1, model id qwen3-32b, as a vllm group.",
+          "Connect my self-hosted vLLM server at http://10.0.0.5:8000/v1, model id qwen3-32b, as a vllm provider.",
       },
       {
         key: "ollama",
         label: "Local Ollama",
-        description: "Adds the models already pulled locally",
+        description: "Adds the models you have pulled",
         prompt:
-          "Add the models already available on my local Ollama (http://localhost:11434) as an ollama group.",
+          "Add the models already available on my local Ollama (http://localhost:11434) as an ollama provider.",
       },
       {
         key: "deepseek",
         label: "DeepSeek's official model",
-        description: "Into the deepseek group, set as the default",
+        description: "Added and made the default model",
         prompt:
-          "Add DeepSeek's official deepseek-v4-pro to the deepseek group and make it the default model.",
+          "Add DeepSeek's official deepseek-v4-pro to the deepseek provider and make it the default model.",
       },
     ],
     aiAddTail: (projectId: string): string =>
       [
         "Use the penguin-config skill for the configuration above:",
         "- Every command below carries `--root <data root>`: the App Data Dir in your Environment section is `<data root>/projects/<project id>`, so the data root is the directory two levels above it. Your command environment does not name that root, so a command without `--root` configures a different one and nothing reaches this Project.",
-        `- Run \`penguin config model add --provider <group> --model-id <upstream id> --project-id ${projectId} --root <data root> [--base-url <endpoint>] [--client-type openai] [--api-key <key>] [--context-window <n>] [--price-cache-read <n> --price-cache-write <n> --price-output <n>]\` once per model: \`--provider\` is mandatory, \`--model-id\` takes the gateway's own model id, and an OpenAI-compatible endpoint gets \`--client-type openai --base-url <endpoint>\`.`,
+        `- Run \`penguin config model add --provider <provider> --model-id <upstream id> --project-id ${projectId} --root <data root> [--base-url <endpoint>] [--client-type openai] [--api-key <key>] [--context-window <n>] [--price-cache-read <n> --price-cache-write <n> --price-output <n>]\` once per model: \`--provider\` is mandatory, \`--model-id\` takes the gateway's own model id, and an OpenAI-compatible endpoint gets \`--client-type openai --base-url <endpoint>\`.`,
         "- When the source is a web page, fetch it first: add the models I named, or the most popular ones when I named none, about 10 at most.",
         "- When an API key is needed and I did not give one, ask me once; if I do not provide it, leave the key empty and tell me to fill it in on the Models page.",
         "- Never read or edit .project_config.toml; configuration goes through penguin commands only.",
@@ -3111,7 +3138,7 @@ export const en: Strings = {
     speedTestStop: "Stop speed test",
     speedTestTitle: "Speed test",
     speedTestConfirm: (n: number): string =>
-      `This sends one real request to ${n === 1 ? "the model in this group" : `each of the ${n} models in this group, one at a time,`} to measure time-to-first-token (TTFT) and output rate (TPS). It consumes a small amount of API quota. Continue?`,
+      `This sends one real request to ${n === 1 ? "the model in this provider" : `each of the ${n} models in this provider, one at a time,`} to measure time-to-first-token (TTFT) and output rate (TPS). It consumes a small amount of API quota. Continue?`,
     speedTestStart: "Start",
     speedPending: "Testing…",
     speedFailed: "Test failed",
@@ -3145,7 +3172,6 @@ export const en: Strings = {
       "google-genai": "Google GenAI (generateContent)",
       mmsp: "MMSP",
     } satisfies Record<ProtocolClientType, string> as Record<string, string | undefined>,
-    protocolTriggerTitle: (name: string): string => `Protocol: ${name}. Click to change it.`,
     /** Suffix placeholder while no protocol is selected — never a protocol name, so nothing looks pre-chosen. */
     protocolUnset: "Select protocol",
     detectProtocol: "Detect",
@@ -3208,7 +3234,7 @@ export const en: Strings = {
     recommendedGroup: "Recommended",
     pinGroup: "Add to favorites",
     unpinGroup: "Remove from favorites",
-    foldedGroups: (n: number): string => (n === 1 ? "1 more group" : `${n} more groups`),
+    foldedGroups: (n: number): string => `${n} more`,
     discountBadge: (pct: number): string => `${pct}% off`,
     discountTitle: (pct: number): string => `Promotion: ${pct}% off the list price`,
     offPeakTitle: (pct: number, peak: PeakWindows): string => {
@@ -3225,13 +3251,11 @@ export const en: Strings = {
       return `Off-peak rate: ${pct}% off list. Peak hours bill at list price — ${hours} Beijing time, ${days}`;
     },
     visionModelBadge: "Vision model",
-    usedTokens: (v: string) => `${v} toks`,
+    usedTokens: (v: string) => `${v} tokens`,
     cardContextUnknown: "Context unknown",
+    cardPrice: (input: string, output: string) => `in ${input} / out ${output}`,
     cardPriceTitle: (hit: string, miss: string, output: string) =>
       `Per 1M tokens: cache hit ${hit}, cache miss ${miss}, output ${output}`,
-    usedTokensTitle: "Tokens this model has used, all time",
-    visionModelHint:
-      "Make this the vision model: it reads images for models without vision, and runs penguin tools i2t",
     priceUnitShort: "/M tok",
     testConnection: "Test",
     testing: "Testing…",
@@ -3253,12 +3277,7 @@ export const en: Strings = {
     modalityPriceBlank: "Same as text",
     modalityToolPriceBlank: "Not billed",
     priceUnitPerCall: "/call",
-    priceUnits: {
-      character: "/M characters",
-      byte: "/M bytes",
-      second: "/hour",
-      image: "/image",
-    },
+    priceUnits: { character: "/M characters", byte: "/M bytes", second: "/hour", image: "/image" },
     modalityTag: { image: "image", video: "video", audio: "audio" },
     modalityPriceLine: (name: string, prices: string): string => `${name}: ${prices}`,
     modalityPricesSeparator: "; ",
@@ -3286,22 +3305,20 @@ export const en: Strings = {
     getApiKey: "Manage keys",
     getModelIds: "Get model IDs",
     modelList: "Model list",
-    groupSettings: "Settings",
-    groupMenuTitle: (sort: string): string => `Settings · Sort: ${sort}`,
     sortHeading: "Sort",
     sortModes: {
+      newest: "Newest first",
       "price-asc": "Price (low to high)",
       "price-desc": "Price (high to low)",
       name: "Name (A→Z)",
     },
-    groupSettingsEntry: "Group settings…",
+    groupSettingsEntry: "Provider settings…",
     copyModelId: "Copy model ID",
     groupSettingsTitle: (label: string): string => `${label} settings`,
     clearGroupKey: "Clear the provider key",
     baseUrlDefault: "Leave blank to use the default base URL",
     baseUrlAndProtocolDefault: "Leave blank for the default base URL and protocol",
     baseUrlExample: "https://api.example.com/v1",
-    baseUrlEnterHint: "Enter a base URL",
     detectNeedsBaseUrl: "Enter a base URL first",
     protocolNone: "Up to the model",
     protocolRoutedById: "Routed by model ID",
@@ -3316,12 +3333,11 @@ export const en: Strings = {
     keyFromGroup: "Inherited provider key",
     oauthKey: "Connect",
     connectedStatus: "Connected",
-    notConnectedStatus: "Not connected",
     syncModels: "Sync models",
     reconnect: "Reconnect",
     disconnect: "Disconnect",
     disconnectConfirm: (label: string): string =>
-      `Disconnect ${label}? This deletes the group key; models that use it stop working, models with their own key are unaffected.`,
+      `Disconnect ${label}? This deletes the provider key; models that use it stop working, models with their own key are unaffected.`,
     disconnected: (label: string): string => `Disconnected ${label}`,
     connectDefaultSwitchTitle: "Switch default model",
     connectDefaultOffer: (current: string, model: string): string =>
@@ -3351,15 +3367,13 @@ export const en: Strings = {
     balanceErrors: {
       no_key: "no API key to read it with",
       upstream_failed: "the provider returned no balance",
-      unsupported: "this group has no balance to read",
+      unsupported: "this provider has no balance to read",
     } as Record<string, string | undefined>,
     /** Appended when the vendor answered with an HTTP error. */
     balanceStatus: (status: number): string => ` (HTTP ${status})`,
     /** The balance menu's pin: keeps it beside the user name at the sidebar's bottom-left, one at a time. */
     pinBalance: "Pin to bottom-left",
     unpinBalance: "Unpin",
-    /** The banner above every group: TokenDance's own connect flow, pitched as the way to skip keys. */
-    tokenDanceBanner: "Connect your TokenDance wallet — no model keys to set by hand",
     oauthTitle: (label: string): string => `Authorize a new ${label} API key`,
     oauthIntro: (label: string, n: number): string =>
       `A new API key will be created on your ${label} account and set as this provider's key, which ${n === 1 ? "1 model uses" : `${n} models use`}; models with a key of their own are unaffected.`,
@@ -3393,9 +3407,9 @@ export const en: Strings = {
         "A key was created but could not be saved. Authorize again, then delete the unused key in the provider's console.",
     },
     platformKeyIntro: (n: number): string =>
-      `Authorization automatically obtains a Penguin Go API key and sets it as this group's key, which ${n === 1 ? "1 model uses" : `${n} models use`}; models with a key of their own are unaffected.`,
+      `Authorization automatically obtains a Penguin Go API key and sets it as this provider's key, which ${n === 1 ? "1 model uses" : `${n} models use`}; models with a key of their own are unaffected.`,
     platformKeyAppliedBody: (n: number): string =>
-      `Authorized. The Penguin Go group key is set, and ${n === 1 ? "1 model uses" : `${n} models use`} it — ready to go.`,
+      `Authorized. The Penguin Go provider key is set, and ${n === 1 ? "1 model uses" : `${n} models use`} it — ready to go.`,
     platformKeyStarting: "Starting authorization…",
     platformKeyApplying: "Authorization completed. Writing the key to the model provider…",
     platformKeyErrors: {
@@ -3406,15 +3420,15 @@ export const en: Strings = {
       locked: "The authorization was locked. Start again.",
       already_delivered: "That authorization was already delivered. Start again.",
       apply_failed:
-        "The API key was received but could not be written to the model group. Retry without authorizing again.",
+        "The API key was received but could not be written to the model provider. Retry without authorizing again.",
     },
     // ModelScope goes through the authorization bridge: the harness never talks to ModelScope
     // itself, and the bridge holds the client secret that buys an api-inference token. The
     // access token is written as the group key; the refresh token stays in the server DB.
     modelScopeKeyIntro: (n: number): string =>
-      `Authorization automatically obtains a ModelScope API token and sets it as this group's key, which ${n === 1 ? "1 model uses" : `${n} models use`}; models with a key of their own are unaffected. Later requests renew it silently on the server, and repeated renewal failures prompt you to authorize again.`,
+      `Authorization automatically obtains a ModelScope API token and sets it as this provider's key, which ${n === 1 ? "1 model uses" : `${n} models use`}; models with a key of their own are unaffected. Later requests renew it silently on the server, and repeated renewal failures prompt you to authorize again.`,
     modelScopeKeyAppliedBody: (n: number): string =>
-      `Authorized. The ModelScope group token is set, and ${n === 1 ? "1 model uses" : `${n} models use`} it — ready to go.`,
+      `Authorized. The ModelScope provider token is set, and ${n === 1 ? "1 model uses" : `${n} models use`} it — ready to go.`,
     modelScopeKeyErrors: {
       unreachable:
         "The authorization bridge could not be reached. Check the network and start again.",
@@ -3424,7 +3438,7 @@ export const en: Strings = {
       locked: "The authorization was locked. Start again.",
       already_delivered: "That authorization was already delivered. Start again.",
       apply_failed:
-        "The API token was received but could not be written to the model group. Retry without authorizing again.",
+        "The API token was received but could not be written to the model provider. Retry without authorizing again.",
     },
     providerEnvNotes: {
       zhipu:
@@ -3447,9 +3461,9 @@ export const en: Strings = {
     default: "Default",
     inUse: "In use",
     usedFor: (jobs: readonly string[]) => `Used for: ${jobs.join(", ")}`,
+    useLabel: "Use",
     useJobs: (jobs: readonly string[]) => jobs.join(", "),
     useModel: "Use model",
-    useHint: (jobs: readonly string[]) => `Use it in this Project for: ${jobs.join(", ")}`,
     confirmUse: (name: string, jobs: readonly string[]) => `Use "${name}" for ${jobs.join(", ")}?`,
     used: (jobs: readonly string[]) => `Now used for: ${jobs.join(", ")}`,
     stopUsing: "Stop using model",

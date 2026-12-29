@@ -1,17 +1,6 @@
 /**
- * What a provider group's header offers on its right side, decided in one place so the models
- * page renders it and the tests pin it without a DOM.
- *
- * The actions stand in a fixed order: the balance (where the catalog declares one), then a
- * divider, the connection (groups whose key comes from an authorization flow: "Not connected",
- * which connects when pressed, or one "Connected" menu holding Sync models, Reconnect and
- * Disconnect), Add model (groups that take hand-added models; an icon), Delete group
- * (user-defined groups), the speed test, and the gear last — every owner's group ends on the
- * speed test and the gear, so the pair stands at the same right edge down the page. The gear
- * opens a menu (group-settings-menu.tsx): the group's sort, then the group settings. The group
- * key is set in the settings (or by Connect); the header has no field of its own for it. A
- * member sees what they can read — the balance with its menu, the connection status as plain
- * text — and the gear, whose menu holds the sort alone; every action that writes is the owner's.
+ * What a provider's page offers beside its models. Members see what they can read and the menu's
+ * sort; what writes is the owner's.
  */
 import {
   MODEL_PROVIDERS,
@@ -19,20 +8,7 @@ import {
   isAddableGroup,
   type ModelProviderInfo,
 } from "../../model-catalog/index";
-
 import type { ProviderConnectionDto } from "@prismshadow/penguin-server/api";
-
-/**
- * One box for everything on the header's right side, so its items share one height, one inset
- * and one centre line: Button's `icon` size insets its glyph by 1.5 on every side, the plain
- * items (the balance, the connection status) take the same inset, and the header's single gap-2
- * spaces them all. A label rides inside its button at its neighbours' text rung and gives way
- * on a narrow header.
- */
-export const HEADER_BUTTON = "h-7 shrink-0";
-export const HEADER_SQUARE = "h-7 w-7 shrink-0";
-export const HEADER_TEXT = "flex h-7 shrink-0 items-center px-1.5 text-xs";
-export const HEADER_LABEL = "hidden text-xs @3xl:inline";
 
 export type GroupHeaderAction =
   "balance" | "connect" | "addModel" | "deleteGroup" | "speedTest" | "settings";
@@ -42,10 +18,7 @@ export type ConnectedMenuItem = "syncModels" | "reconnect" | "disconnect";
 
 /** A row as far as the environment is concerned (GET /models' preview). */
 export interface EnvKeyedRowLike {
-  /**
-   * The masked environment key the row falls back to: reported only when neither the row nor
-   * its group holds a key and the environment lends one on the row's effective endpoint.
-   */
+  /** The environment's, masked, where it would be used. */
   envKeyMasked?: string | undefined;
 }
 
@@ -54,11 +27,7 @@ export function hasConnectFlow(provider: ModelProviderInfo): boolean {
   return provider.oauth !== undefined || provider.bridgeAuth !== undefined;
 }
 
-/**
- * Whether the group holds its own key (`[providers.<id>]`) — what "connected" means, however the
- * key got there (a connect flow or the group settings). A key typed on one model is
- * that model's alone and does not count: the group's other models cannot use it.
- */
+/** "Connected": a key of the provider's own. One typed on a model is that model's alone. */
 export function groupKeyStored(group: ProviderConnectionDto | undefined): boolean {
   return Boolean(group?.apiKeyMasked);
 }
@@ -70,15 +39,6 @@ export function groupKeyStored(group: ProviderConnectionDto | undefined): boolea
  */
 export function groupKeyFromEnv(rows: readonly EnvKeyedRowLike[]): boolean {
   return rows.some((row) => Boolean(row.envKeyMasked));
-}
-
-/** The group's connection status, or null for a group that has no connect flow. */
-export function connectionStatus(
-  provider: ModelProviderInfo,
-  group: ProviderConnectionDto | undefined,
-): "connected" | "notConnected" | null {
-  if (!hasConnectFlow(provider)) return null;
-  return groupKeyStored(group) ? "connected" : "notConnected";
 }
 
 export interface GroupHeaderFacts {
@@ -94,7 +54,7 @@ export interface GroupHeaderFacts {
   balancePinned: boolean;
 }
 
-/** The header's actions, in the order they stand. */
+/** The provider's actions. */
 export function groupHeaderActions(
   provider: ModelProviderInfo,
   { isOwner, keyStored, keyFromEnv = false, balancePinned }: GroupHeaderFacts,
@@ -110,8 +70,6 @@ export function groupHeaderActions(
   if (isAddableGroup(provider.id)) actions.push("addModel");
   // A built-in group is catalog identity; a user-defined one exists only through its rows.
   if (!MODEL_PROVIDERS.some((p) => p.id === provider.id)) actions.push("deleteGroup");
-  // The last two on every group, custom included, so the speed test and the gear line up down
-  // the page's right edge.
   actions.push("speedTest", "settings");
   return actions;
 }
