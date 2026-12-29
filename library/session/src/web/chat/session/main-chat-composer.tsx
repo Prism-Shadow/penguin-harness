@@ -159,13 +159,11 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
   );
 
   const onApprove = useCallback(
-    async (toolCallId: string, decision: "allow" | "deny", origin: string[]) => {
+    async (toolCallId: string, decision: "allow" | "deny", origin: string[], id?: string) => {
       if (!selected) return;
       // A decision clicked locally is marked "manual"; removed from the pending table keyed by the origin composite key.
       stream.markLocalDecision(toolCallId);
       const key = approvalKey(origin, toolCallId);
-      // The question's own id: the same call can be asked about again, and this answers one.
-      const id = stream.pendingApprovals.get(key)?.id;
       try {
         await api.postApproval(selected.sessionId, toolCallId, {
           decision,
@@ -173,6 +171,8 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
         });
         stream.resolveApproval(key, id);
       } catch (e) {
+        // Somebody else answered first, or the answer never arrived: it is not this person's.
+        stream.forgetLocalDecision(origin, toolCallId);
         if (e instanceof ApiError && e.status === 404) stream.resolveApproval(key, id);
         else toastApiError(e);
       }

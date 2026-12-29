@@ -12,6 +12,7 @@
  * result and the mock answers with its turn-2 text.
  */
 import { test, expect } from "@playwright/test";
+import { answer } from "./approvals.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 
@@ -55,7 +56,7 @@ async function startSlowRun(page, sessionId) {
   await ta.fill("slow stream test");
   await page.getByRole("button", { name: "发送" }).click();
   await expect(page.getByText("执行命令").first()).toBeVisible();
-  await page.getByRole("button", { name: "允许" }).click();
+  await answer(page.getByRole("button", { name: "仅本次允许", exact: true }));
   return ta;
 }
 

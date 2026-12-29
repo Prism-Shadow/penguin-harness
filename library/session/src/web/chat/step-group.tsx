@@ -33,6 +33,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import type { ChatItem } from "@prismshadow/penguin-web/internal";
 
+import { ToolApproval } from "./tool-approval";
 import { toolHeaderDetails } from "./tool-call-card";
 import { toolActivity } from "./tool-activity";
 import type { StreamRenderContext } from "./message-stream";
@@ -154,8 +155,9 @@ export function SessionStepGroup({
   const appearance = useActivityAppearance();
   const toolAliases = appearance?.toolAliases ?? false;
   // `pending` forces the body open without touching the group's own open state, so the reader's
-  // choice is back once the reason is gone: an approval or retry waiting inside, or a search of
-  // this region, which can only see the rows while they are mounted.
+  // choice is back once the reason is gone: a retry or a child's approval inside, or a search of
+  // this region, which can only see the rows while they are mounted. A question that can be
+  // answered here stands under the group and opens nothing.
   const revealedForFind = useContext(FindRevealContext);
   const { steps: count } = summarizeWork(steps);
   const lastStep = live ? steps.at(-1) : undefined;
@@ -171,16 +173,30 @@ export function SessionStepGroup({
     })),
     ...after,
   ];
-  return (
+  const group = (
     <ActivityGroup
       {...head}
       displayMode={appearance?.activityDisplayMode ?? DEFAULT_ACTIVITY_DISPLAY_MODE}
       count={count ? S.chat.workGroupSteps(count, refused ? 0 : denied.length) : undefined}
       pending={
-        revealedForFind || steps.some((item) => needsAction(item) || hasChildApproval(item, ctx))
+        revealedForFind ||
+        steps.some(
+          (item) => (item.kind === "reconnect" && needsAction(item)) || hasChildApproval(item, ctx),
+        )
       }
       stepNavigation={{ elapsed: S.chat.workElapsed, revealAll: revealedForFind }}
       {...(rows.length > 0 || expandable ? { rows } : {})}
     />
+  );
+  return (
+    <>
+      {group}
+      <div className="style-penguin">
+        {steps.map(
+          (item) =>
+            item.kind === "tool_call" && <ToolApproval key={item.id} item={item} ctx={ctx} />,
+        )}
+      </div>
+    </>
   );
 }

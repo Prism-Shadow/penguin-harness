@@ -109,6 +109,8 @@ export { keepReadingPlace, type KeptPlace, type ReadingPlace } from "./lib/readi
 export * from "./lib/passing-failure";
 export { usePrefersReducedMotion } from "./lib/use-reduced-motion";
 export * from "./lib/reader-jump";
+export * from "./lib/stood";
+export * from "./lib/approval-request";
 export * from "./lib/schedule-when";
 export * from "./lib/semantic-id";
 export { WhenField, type WhenFieldProps } from "./components/ui/when-field";
@@ -153,6 +155,7 @@ export { probeSession } from "./api/session-probe";
 export * from "./api/socket";
 export { VersionStamp } from "./components/account/version-stamp";
 export * from "./components/ui/chord-kbd";
+export * from "./components/ui/exact-text";
 export * from "./components/ui/group-list";
 export * from "./components/ui/session-row-menu";
 export * from "./components/ui/row-menu";
@@ -341,7 +344,7 @@ export {
   useModuleGates,
 } from "./lib/module-gate";
 export * from "./lib/page-agent";
-export { PageIdentity, usePageArrival, usePaneFocus } from "./lib/page-focus";
+export { PageIdentity, PaneFocus, usePageArrival, usePaneFocus } from "./lib/page-focus";
 export { goAhead, isSessionLeft, useIsPageLeft, usePageSession } from "./lib/page-asked";
 export { PAGE_DRAG_TYPE, pageSessionId } from "./lib/page-layout";
 export type { OpenPage } from "./lib/page-layout";

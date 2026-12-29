@@ -19,6 +19,9 @@ holds, so a seeded `penguin.themeId` or `penguin.lang` gives way to what an earl
 same user left there. Keys that stay in the browser, such as `penguin.sidebarGroupMode`, are
 still seeded with `addInitScript`.
 
+A question for approval is answered with `answer(button)` from `approvals.mjs`: a press that comes
+as the question appears decides nothing, for a person either.
+
 PR CI runs `smoke.spec.mjs`, three browser scenarios against the real HTTP server and core:
 sign-in and its cookie across reload; a pending approval that must not write until allowed;
 and completed history plus a working follow-up after reload. The last scenario covers the

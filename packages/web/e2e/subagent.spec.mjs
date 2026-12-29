@@ -23,6 +23,7 @@
  * (registration auto-provisions a `project-<8hex>`), independent of chat.spec's execution order.
  */
 import { test, expect } from "@playwright/test";
+import { answer } from "./approvals.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 
@@ -379,7 +380,7 @@ test("an approval inside the subagent stays discoverable via the chip badge and 
     .click();
 
   // Approve the parent's run_subagent in the main stream.
-  await page.getByRole("button", { name: "允许" }).click();
+  await answer(page.getByRole("button", { name: "仅本次允许", exact: true }));
 
   // The child's exec_command approval surfaces on the chip (待审批 joins its accessible name)
   // and as an amber dot on the right-dock toggle — discoverable with the panel closed.
@@ -396,7 +397,7 @@ test("an approval inside the subagent stays discoverable via the chip badge and 
     page.getByRole("tab", { name: "智能体面板", exact: true, selected: true }),
   ).toBeVisible();
   await expect(page.getByText("执行命令").first()).toBeVisible();
-  await page.getByRole("button", { name: "允许" }).click();
+  await answer(page.getByRole("button", { name: "仅本次允许", exact: true }));
 
   // The child completes inside the panel, and the parent's turn then runs to completion.
   await expect(page.getByTestId("dock").getByText("Subagent report: 3 TODOs")).toBeVisible();

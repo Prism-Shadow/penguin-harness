@@ -122,7 +122,11 @@ it("reads no variable that nobody sets, with every class of the screens", async 
         set.add(line.prop);
     });
   }
-  const code = ["../kit/src/**/*.{ts,tsx}", "../kit/node_modules/@base-ui/react/**/*.js"]
+  const code = [
+    "src/components/ui/*.tsx",
+    "../kit/src/**/*.{ts,tsx}",
+    "../kit/node_modules/@base-ui/react/**/*.js",
+  ]
     .flatMap((files) => globSync(files))
     .map((file) => readFileSync(file, "utf8"))
     .join("\n");

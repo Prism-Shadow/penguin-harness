@@ -56,6 +56,7 @@ const waitingOn = (calls: ToolCallItem[]) =>
     calls.map((item) => [
       approvalKey([], item.toolCallId),
       {
+        id: `question ${item.id}`,
         toolCall: toolCall({
           toolCallId: item.toolCallId,
           name: item.name,
@@ -252,25 +253,6 @@ describe("work display modes", () => {
     },
   );
 
-  it("opens by itself on a step waiting for approval, and the reader can still close it", async () => {
-    mode("compact");
-    const item = call(1);
-    const pendingApprovals = waitingOn([item]);
-    const onApprove = vi.fn(async () => {});
-    const ctx = { ...context, pendingApprovals, onApprove };
-    const view = await mount(group([think(0, "Plan"), item], ctx));
-    expect(header().getAttribute("aria-expanded")).toBe("true");
-    expect(hasButton(S.chat.approve)).toBe(true);
-    expect(hasButton(S.chat.deny)).toBe(true);
-    await click(header());
-    expect(hasButton(S.chat.approve)).toBe(false);
-    await view.rerender(group([think(0, "Plan"), item, think(2, "Still waiting")], ctx));
-    expect(hasButton(S.chat.approve)).toBe(false);
-    await click(header());
-    await click(button(S.chat.approve));
-    expect(onApprove).toHaveBeenCalledWith(item.toolCallId, "allow", []);
-  });
-
   it("exposes outstanding parallel approvals and an active retry without duplicating any action", async () => {
     mode("compact");
     const calls = [call(1), call(2)];
@@ -296,7 +278,12 @@ describe("work display modes", () => {
     for (let i = 0; i < calls.length; i++) {
       const item = calls[i]!;
       await click(button(S.chat.approve));
-      expect(onApprove).toHaveBeenLastCalledWith(item.toolCallId, "allow", []);
+      expect(onApprove).toHaveBeenLastCalledWith(
+        item.toolCallId,
+        "allow",
+        [],
+        `question ${item.id}`,
+      );
       pendingApprovals.delete(approvalKey([], item.toolCallId));
       await view.rerender(group(items, ctx));
     }

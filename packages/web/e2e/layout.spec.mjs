@@ -43,6 +43,7 @@
  *   left of 中文.
  */
 import { test, expect } from "@playwright/test";
+import { answer } from "./approvals.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 
@@ -715,7 +716,8 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
   // busiest here — this is the state the toolbar overflowed in.
   await page.getByPlaceholder(/Type a message/).fill("Help me set up @theme");
   await page.locator('button[aria-label="Send"]').click();
-  await page.getByRole("button", { name: /^Allow$/ }).waitFor();
+  const allow = page.getByRole("button", { name: "Allow once", exact: true });
+  await allow.waitFor();
   // Skills are deliberately locked mid-run; the rest must still open.
   await expect(page.locator('button[aria-label="Skills"]')).toBeDisabled();
   for (const label of ["Approval mode", "More input options", "Thinking level"]) {
@@ -740,43 +742,30 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
     d390.clientWidth,
   );
   // Single line = ~33px (py-2 + one text line); a wrapped header would measure ~48px+.
-  const workHeader = page
-    .locator("[data-step-view]")
-    .filter({ has: page.getByRole("button", { name: "Allow", exact: true }) })
-    .locator("[data-group-header]");
+  const workHeader = page.locator("[data-step-view] [data-group-header]").first();
   expect(
     await workHeader.evaluate((el) => el.clientHeight),
     "work-group header stays single-line @390",
   ).toBeLessThanOrEqual(40);
-  await expect(page.getByRole("button", { name: /^Allow$/ })).toBeVisible();
+  await expect(allow).toBeVisible();
   await expect(page.getByRole("button", { name: /^Deny$/ })).toBeVisible();
   // The words themselves are rendered — not a glyph with an aria-label.
-  await expect(page.getByRole("button", { name: /^Allow$/ })).toHaveText("Allow", {
-    useInnerText: true,
-  });
+  await expect(allow).toHaveText(/^Allow once/, { useInnerText: true });
   await expect(page.getByRole("button", { name: /^Deny$/ })).toHaveText("Deny", {
     useInnerText: true,
   });
   expect(await textOverlapCount(page), "running @390 no overlapping text").toBe(0);
 
-  // While PENDING the one-line rule yields on purpose: the user must read the whole command
-  // before deciding, so below sm the preview wraps in full (pre-wrap, no truncation, the block
-  // may grow) instead of clipping.
-  const pendingPreview = page.getByText("$ ls -la").first();
-  await expect(pendingPreview, "full command shown while pending @390").toBeVisible();
-  const pv = await pendingPreview.evaluate((el) => ({
-    whiteSpace: getComputedStyle(el).whiteSpace,
-    clipped: el.scrollWidth > el.clientWidth + 1,
-  }));
-  expect(pv.whiteSpace, "pending preview wraps below sm").toBe("pre-wrap");
-  expect(pv.clipped, "pending preview not clipped @390").toBe(false);
+  // The question shows the command whole.
+  const command = page.getByRole("group", { name: "Run this command?" }).getByText("ls -la");
+  await expect(command, "full command shown while pending @390").toBeVisible();
 
   // Approve and let the turn finish: the per-reply stats footer must keep to its one fixed
   // line at 390 (it used to wrap its chips onto a clipped second row that painted over the
   // content below). On phones the row is slimmed to FIT: TPS is dropped and cost/elapsed use
   // compact decimals, the hidden-scrollbar sideways scroll remaining only as a fallback; the
   // copy button sits outside the scroll area so it can't scroll out of reach.
-  await page.getByRole("button", { name: /^Allow$/ }).click();
+  await answer(allow);
   await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible();
   const footer = page.getByRole("button", { name: "Copy reply" }).first().locator("xpath=..");
   // Below sm the footer is ALWAYS visible at rest (no hover on touch screens — hover-gated

@@ -66,7 +66,7 @@ test("aborting before any turn completes: /compact says so instead of doing noth
   // and the Session would stay stuck at running: the frontend's /compact is gated behind
   // `!running`, so pressing it would do nothing at all (see the abort pre-check in core's
   // generative-model).
-  await expect(page.getByRole("button", { name: "允许" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "仅本次允许", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "停止" }).click();
   // The abort must converge back to idle (don't wait for "发送" ("Send") — it only appears

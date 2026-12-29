@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { answer } from "./approvals.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 
@@ -59,9 +60,8 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   await ta.fill("Help me set up @theme");
   await page.getByRole("button", { name: "发送" }).click();
 
-  // The tool name is shown on the collapsed tool row + in the pending-approval block, as the
-  // short display name the Appearance switch turns on by default (`exec_command` itself stays
-  // in the tooltip of both, which is not text).
+  // The group's line names the tool by the short display name that the Appearance switch turns on
+  // by default (`exec_command` itself stays in the row's tooltip, which is not text).
   await expect(page.getByText("执行命令").first()).toBeVisible();
   // Thinking + tool calls are wrapped in a work group; header shows running/done status.
   await expect(page.getByText("运行中").first()).toBeVisible();
@@ -108,27 +108,23 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   const toolCard = page
     .locator("button[aria-expanded]:not([data-group-header])")
     .filter({ hasText: "执行命令" });
+  await group.click();
   await toolCard.click();
   await expect(toolCard).toHaveAttribute("aria-expanded", "true");
 
-  // Desktop keeps the one-line pending preview (truncate); only phones wrap the command in
-  // full while pending (asserted at 390 in layout.spec).
-  expect(
-    await page
-      .getByText("$ ls -la")
-      .first()
-      .evaluate((el) => getComputedStyle(el).whiteSpace),
-    "pending preview stays one line at desktop",
-  ).toBe("nowrap");
+  // The question shows the command whole.
+  await expect(
+    page.getByRole("group", { name: "允许运行这条命令？" }).getByText("ls -la"),
+  ).toBeVisible();
 
-  await page.getByRole("button", { name: "允许" }).click();
+  await answer(page.getByRole("button", { name: "仅本次允许", exact: true }));
 
   // Final assistant answer (turn 2 from mock).
   await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible();
 
-  // The group folds as the turn ends; opened again, the call is still open. How it was decided is
+  // The call is still open as the turn ends. How it was decided is
   // the name of its status mark, and no visible word (the theme draws no mark on a finished call).
-  await group.click();
+  if ((await group.getAttribute("aria-expanded")) !== "true") await group.click();
   await expect(toolCard).toHaveAttribute("aria-expanded", "true");
   await expect(page.locator('[aria-label="已批准 · 手动"]')).toBeAttached();
   await expect(page.getByText(/已批准/).filter({ visible: true })).toHaveCount(0);

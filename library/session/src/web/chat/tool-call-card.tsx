@@ -93,30 +93,6 @@ export function shortenPath(p: string): string {
 }
 
 /**
- * Argument preview (same approach as the CLI's tool-render): exec_command shows `$ <cmd>`,
- * the file tools show their shortened file path, other tools show a single-line
- * `name(args)` prefix. Arguments may be incomplete JSON (mid-stream), so extraction is done
- * leniently. The preview deliberately keeps the real arguments (not the model-written
- * description): it heads the approval row, and the user must approve the actual command,
- * not the model's summary of it.
- */
-export function previewArguments(name: string, argsJson: string): string {
-  if (name === "exec_command") {
-    // The schema names `cmd`; core also runs a call carrying the text as `command` (its alias,
-    // see core's exec-command.ts), and a call that runs must preview — and be approved — as
-    // the command it is.
-    const cmd = extractStringField(argsJson, "cmd") ?? extractStringField(argsJson, "command");
-    if (cmd !== null) return `$ ${cmd.value.replace(/\s+/g, " ").trim()}`;
-  }
-  const pathArg = pathArgument(name);
-  if (pathArg !== null) {
-    const filePath = extractStringField(argsJson, pathArg);
-    if (filePath !== null) return shortenPath(filePath.value.replace(/\s+/g, " ").trim());
-  }
-  return argsJson.replace(/\s+/g, " ").trim();
-}
-
-/**
  * Read a call's header from the arguments as they stream: the model-written `description`
  * argument and, for the file tools, the file path. Wait for each field's closing quote before
  * showing it (#137), unless the call ended before closing the string. The compact header shows
@@ -282,47 +258,6 @@ export function showsBackgroundAction(
   );
 }
 
-/**
- * Decoded file-tool payload for the pending-approval block: the user is approving a
- * concrete rewrite (old_string/new_string/content), so the bare path is not enough — the
- * actual arguments are rendered in the scrollable expanded style while the call is PENDING.
- * Null for other tools or unparseable arguments (arguments are complete by approval time).
- */
-export function pendingFilePayload(name: string, argsJson: string): string | null {
-  if (!FILE_TOOLS.has(name)) return null;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(argsJson);
-  } catch {
-    return null;
-  }
-  if (parsed === null || typeof parsed !== "object") return null;
-  const args = parsed as Record<string, unknown>;
-  const sections: string[] = [];
-  const push = (label: string, value: unknown): void => {
-    if (value === undefined) return;
-    if (typeof value === "string" && value.includes("\n")) {
-      sections.push(`${label}:\n${value}`);
-    } else {
-      sections.push(`${label}: ${typeof value === "string" ? value : JSON.stringify(value)}`);
-    }
-  };
-  push("file_path", args["file_path"]);
-  if (name === "read_file") {
-    push("offset", args["offset"]);
-    push("limit", args["limit"]);
-    // The image branch's question is sent to the vision model, so it is part of what is approved.
-    push("prompt", args["prompt"]);
-  } else if (name === "edit_file") {
-    push("old_string", args["old_string"]);
-    push("new_string", args["new_string"]);
-    if (args["replace_all"] === true) push("replace_all", true);
-  } else if (name === "write_file") {
-    push("content", args["content"]);
-  }
-  return sections.join("\n");
-}
-
 /** A string field read from possibly-incomplete JSON: the value seen so far, and whether its closing quote has arrived (mirrors the CLI's PartialField). */
 interface PartialField {
   value: string;
@@ -405,9 +340,6 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
     item.argumentsText,
     !item.callStreaming,
   );
-  // What is approved is what the approval itself carries: the whole call, never a history
-  // window's folded copy of it.
-  const approvalArguments = pending?.toolCall.payload.arguments ?? item.argumentsText;
   // Escape sequences are stripped at render time only (the stored stream/trace data keeps its
   // raw bytes): hardened child envs should no longer produce any, but historical traces and
   // force-color programs still can (#102). Memoized — the aggregated output can be large and
@@ -478,26 +410,6 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
               label: S.chat.sendToBackground,
               hint: S.chat.sendToBackgroundHint,
               onClick: () => void sendToBackground(item.toolCallId),
-            }
-          : undefined
-      }
-      pending={
-        pending
-          ? {
-              preview: previewArguments(item.name, approvalArguments),
-              payload: pendingFilePayload(item.name, approvalArguments),
-              // A command-policy rule asked, not the approval mode: the block says which one,
-              // or a person who allowed everything would not know why this call stopped.
-              ...(pending.reason?.kind === "policy"
-                ? {
-                    reason: {
-                      text: S.chat.approvalPolicyReason(pending.reason.rule),
-                      hint: S.chat.approvalPolicyReasonHint,
-                    },
-                  }
-                : {}),
-              onDecide: (decision) => ctx.onApprove(item.toolCallId, decision, ctx.origin),
-              labels: { allow: S.chat.approve, deny: S.chat.deny },
             }
           : undefined
       }

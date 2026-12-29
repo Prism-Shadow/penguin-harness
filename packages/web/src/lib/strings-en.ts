@@ -496,6 +496,8 @@ export const en: Strings = {
       "chat.new": "New chat",
       "find.open": "Find in page",
       "find.all": "Find in all areas",
+      "approval.allow": "Allow the waiting step",
+      "approval.deny": "Deny the waiting step",
       "sidebar.toggle": "Show or hide the sidebar",
       "dock.toggleRight": "Show or hide the right sidebar",
       "dock.toggleBottom": "Show or hide the bottom panel",
@@ -798,6 +800,8 @@ export const en: Strings = {
       "editor.save": "Save the file you are editing.",
       "settings.open": "Appearance, keyboard, account and every other option.",
       "appearance.reset": "Theme, accent, fonts, sidebar transparency. Keeps your own themes.",
+      "approval.allow": "Acts on the approval whose keys are lit, even while you type.",
+      "approval.deny": "Acts on the approval whose keys are lit, even while you type.",
     },
     pluginOptions: "This plugin’s options.",
     open: "Open",
@@ -5590,11 +5594,91 @@ Example: Optimize the current app's interface so complete beginners with no tech
     stop: "Stop",
     compact: "Compact context",
     /** No scope choice on the card, so the button names the scope (glossary: allow). */
-    approve: "Allow",
+    approve: "Allow once",
     deny: "Deny",
-    approvalPolicyReason: (rule: string) => `Confirmation required by command-policy rule ${rule}`,
+    /** Around the rule name, which is set in the code face. */
+    approvalPolicyReason: ["Confirmation required by command-policy rule ", ""] as [string, string],
     approvalPolicyReasonHint:
       "This rule of the Project's command policy asks a person every time, whatever the approval mode. Change it on the security page of the Project settings.",
+    /**
+     * The question over the approval card. `file`: before and after the file's name; `ends`: a call that
+     * stops the work it names; `other`: a plugin's or an MCP server's tool, by its name.
+     */
+    approvalAsk: {
+      tool: {
+        read_file: "Read this file?",
+        write_file: "Write this file?",
+        edit_file: "Edit this file?",
+        exec_command: "Run this command?",
+        input_command: "Follow up on this running command?",
+        run_subagent: "Start a subagent?",
+        input_subagent: "Send this subagent a message?",
+      } as Record<string, string>,
+      file: {
+        read_file: ["Read ", "?"],
+        write_file: ["Write ", "?"],
+        edit_file: ["Edit ", "?"],
+      } as Record<string, [string, string]>,
+      ends: {
+        input_command: "End this running command?",
+        input_subagent: "Stop this subagent?",
+      } as Record<string, string>,
+      other: (name: string) => `Use “${name}”?`,
+    },
+    /** The built-in tools' arguments on the approval card, by their own names. */
+    approvalArguments: {
+      file_path: "Path",
+      content: "Content",
+      old_string: "Text",
+      new_string: "Becomes",
+      replace_all: "Replace every match",
+      offset: "From line",
+      limit: "Lines to read",
+      cmd: "Command",
+      command: "Command",
+      workdir: "Runs in",
+      yield_time_ms: "Waits at most (ms)",
+      run_in_background: "In the background",
+      process_id: "Process",
+      chars: "Input",
+      kill: "End the process",
+      prompt: "Task",
+      agent_id: "Agent",
+      model_id: "Model",
+      provider: "Provider",
+      thinking_level: "Thinking level",
+      subagent_id: "Subagent",
+      abort: "Stop it",
+    } as Record<string, string>,
+    /** What such an argument says where it is yes or no. */
+    approvalAnswers: { true: "Yes", false: "No" } as Record<string, string>,
+    /** Under the question: a path leads out of the Session's workspace, and where to. */
+    approvalOutside: (path: string) => `Outside the workspace: ${path}`,
+    /** The same where that is the path the card shows already. */
+    approvalOutsideNamed: "This path is outside the workspace",
+    /** The same for a path that has come to lead there since the person allowed the call. */
+    approvalMoved: (path: string) =>
+      `Asked again: this path now leads outside the workspace, to ${path}`,
+    /** Arguments the call names more than once, `names` separated by commas. */
+    approvalRepeated: (names: string) =>
+      `Unusual: given more than once, only the last counts: ${names}`,
+    /** Before the model's own description of a waiting call: its word, not what runs. */
+    approvalSaid: "The agent says: ",
+    /** Under the question, when characters of the call are drawn as marks. */
+    approvalHidden: (count: number) =>
+      count === 1
+        ? "1 character here would not be seen. It is shown as a mark."
+        : `${count} characters here would not be seen. They are shown as marks.`,
+    approvalStart: "Starts above",
+    /** The same where the card warns of something there. */
+    approvalStartWarns: "Warning above",
+    approvalNoArguments: "Called without arguments",
+    /** The name of the arguments when they are no JSON object, shown as they were sent. */
+    approvalRaw: "arguments, as sent",
+    approvalEmpty: "empty",
+    /** Under a text that runs on below its box: how many rows are not in sight. */
+    linesBelow: (rows: number) => `${rows} more ${rows === 1 ? "line" : "lines"} below`,
+    showWhole: "Show all",
     /** What was decided about a tool call, and by whom where that is known. */
     approved: "Approved",
     denied: "Denied",
@@ -6238,6 +6322,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       run_subagent: "subagent",
       input_subagent: "communicate",
     } as Record<string, string>,
+    toolParamChange: "Change",
     workRunning: "Running",
     awaitingAnswer: "Waiting for the answer",
     workDone: "Done",

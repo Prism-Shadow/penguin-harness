@@ -13,6 +13,7 @@
  * - once the right dock opens, the ball goes and the column gives the gutter back.
  */
 import { test, expect } from "@playwright/test";
+import { answer } from "./approvals.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 
@@ -24,8 +25,8 @@ const PROMPT = "launcher clearance check";
 const REPLY = "Command finished; the result looks as expected.";
 
 const COPY = {
-  zh: { placeholder: /输入消息/, allow: "允许" },
-  en: { placeholder: /Type a message/, allow: "Allow" },
+  zh: { placeholder: /输入消息/, allow: "仅本次允许" },
+  en: { placeholder: /Type a message/, allow: "Allow once" },
 };
 
 async function openSession(page, userId, lang) {
@@ -139,7 +140,7 @@ for (const lang of ["zh", "en"]) {
       await expect.poll(() => overlaps(page), { message: `pending ${width}` }).toEqual([]);
     }
 
-    await allow.click();
+    await answer(allow);
     await expect(page.getByText(REPLY, { exact: true })).toBeVisible();
     await expect(page.locator('[data-find-region="conversation"] table')).toBeVisible();
     for (const width of WIDTHS) {

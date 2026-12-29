@@ -10,13 +10,14 @@
  *   its answer counts.
  */
 import { test, expect } from "@playwright/test";
+import { answer } from "./approvals.mjs";
 import { watchSocket } from "./api-socket.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 
 const BASE = process.env.BASE_URL;
 const REFUSED = { status: 500, body: { error: { code: "internal", message: "out of order" } } };
 const line = (page) => page.locator("[data-history-unread]");
-const allow = (page) => page.getByRole("button", { name: "允许", exact: true });
+const allow = (page) => page.getByRole("button", { name: "仅本次允许", exact: true });
 const box = (page) => page.getByPlaceholder(/输入消息|留言/);
 const transcript = (page) => page.locator('[data-find-region="conversation"]');
 const sentMessages = (page) => transcript(page).getByText(/^the (first|second) message$/);
@@ -84,7 +85,7 @@ test("a message sent meanwhile stands at the end at once, and once", async ({ pa
 
 test("a question asked meanwhile can be answered, here or elsewhere", async ({ page }) => {
   const { unread, api } = await conversation(page, "unreadasked", "always-ask");
-  await allow(page).click();
+  await answer(allow(page));
   await expect(replies(page)).toHaveCount(1);
   await atRest(page);
   const read = await unread();
@@ -112,7 +113,7 @@ test("an open question stays, and its answer counts", async ({ page }) => {
   await expect(allow(page)).toBeVisible();
   await read();
   await expect(allow(page)).toBeVisible();
-  await allow(page).click();
+  await answer(allow(page));
   await expect(replies(page)).toHaveCount(1);
   await atRest(page);
 });

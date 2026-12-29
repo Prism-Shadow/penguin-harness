@@ -119,6 +119,8 @@ export interface SessionStreamState {
   pendingApprovals: ReadonlyMap<string, PendingApproval>;
   /** Recorded when this client clicks an approval decision (marks it as "manual"). */
   markLocalDecision: (toolCallId: string) => void;
+  /** The answer marked by `markLocalDecision` did not count. */
+  forgetLocalDecision: (origin: readonly string[], toolCallId: string) => void;
   /** Removed from the pending table immediately after this client submits a decision (optimistic update; keyed by approvalKey). */
   resolveApproval: (key: string, id: string | undefined) => void;
   /** History load failure message (paired with retry to show a retry entry point). */
@@ -433,6 +435,9 @@ export function useSessionStream(
   const markLocalDecision = useCallback((toolCallId: string) => {
     controllerRef.current?.markLocalDecision(toolCallId);
   }, []);
+  const forgetLocalDecision = useCallback((origin: readonly string[], toolCallId: string) => {
+    controllerRef.current?.forgetLocalDecision(origin, toolCallId);
+  }, []);
 
   const resolveApproval = useCallback((key: string, id: string | undefined) => {
     controllerRef.current?.resolveApproval(key, id);
@@ -487,6 +492,7 @@ export function useSessionStream(
     subagents,
     pendingApprovals: controllerRef.current?.pendingApprovals ?? EMPTY_PENDING,
     markLocalDecision,
+    forgetLocalDecision,
     resolveApproval,
     error,
     errorCause,

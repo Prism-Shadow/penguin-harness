@@ -583,6 +583,8 @@ export const zh = {
       "chat.new": "新建对话",
       "find.open": "页内查找",
       "find.all": "在所有区域查找",
+      "approval.allow": "允许等待批准的步骤",
+      "approval.deny": "拒绝等待批准的步骤",
       "sidebar.toggle": "显示或隐藏侧栏",
       "dock.toggleRight": "显示或隐藏右侧栏",
       "dock.toggleBottom": "显示或隐藏下侧栏",
@@ -927,6 +929,8 @@ export const zh = {
       "editor.save": "保存你正在编辑的文件。",
       "settings.open": "外观、键盘、账户等所有选项。",
       "appearance.reset": "主题、强调色、字体和侧边栏透明度回到默认，自定义主题会保留。",
+      "approval.allow": "作用于快捷键亮着的那条审批，打字时也能用。",
+      "approval.deny": "作用于快捷键亮着的那条审批，打字时也能用。",
     } satisfies Record<CommandId, string>,
     /** A plugin's row in Settings, where the plugin does not say what it is. */
     pluginOptions: "这个插件的选项。",
@@ -5817,12 +5821,88 @@ export const zh = {
     stop: "停止",
     compact: "压缩上下文",
     /** No scope choice on the card, so the button names the scope (glossary: allow). */
-    approve: "允许",
+    approve: "仅本次允许",
     deny: "拒绝",
     /** The approval block's muted line when a command-policy `ask` rule, not the approval mode, sent the call to a person. */
-    approvalPolicyReason: (rule: string) => `由命令策略规则「${rule}」要求确认`,
+    /** Around the rule name, which is set in the code face. */
+    approvalPolicyReason: ["由命令策略规则 ", " 要求确认"] as [string, string],
     approvalPolicyReasonHint:
       "Project 命令策略中这条规则要求每次都由人确认，不受当前审批模式影响。可在 Project 设置的安全策略页修改。",
+    /**
+     * The question over the approval card. `file`: before and after the file's name; `ends`: a call that
+     * stops the work it names; `other`: a plugin's or an MCP server's tool, by its name.
+     */
+    approvalAsk: {
+      tool: {
+        read_file: "允许读取这个文件？",
+        write_file: "允许写入这个文件？",
+        edit_file: "允许修改这个文件？",
+        exec_command: "允许运行这条命令？",
+        input_command: "允许跟进这条正在运行的命令？",
+        run_subagent: "允许启动一个子 Agent？",
+        input_subagent: "允许给这个子 Agent 发消息？",
+      } as Record<string, string>,
+      file: {
+        read_file: ["允许读取 ", "？"],
+        write_file: ["允许写入 ", "？"],
+        edit_file: ["允许修改 ", "？"],
+      } as Record<string, [string, string]>,
+      ends: {
+        input_command: "允许结束这条正在运行的命令？",
+        input_subagent: "允许停止这个子 Agent？",
+      } as Record<string, string>,
+      other: (name: string) => `允许使用「${name}」？`,
+    },
+    /** The built-in tools' arguments on the approval card, by their own names. */
+    approvalArguments: {
+      file_path: "路径",
+      content: "内容",
+      old_string: "原文",
+      new_string: "改为",
+      replace_all: "替换所有相同的地方",
+      offset: "从第几行开始",
+      limit: "读取行数",
+      cmd: "命令",
+      command: "命令",
+      workdir: "运行目录",
+      yield_time_ms: "最多等待（毫秒）",
+      run_in_background: "在后台运行",
+      process_id: "进程",
+      chars: "输入",
+      kill: "结束进程",
+      prompt: "任务",
+      agent_id: "Agent",
+      model_id: "模型",
+      provider: "Provider",
+      thinking_level: "思考等级",
+      subagent_id: "子 Agent",
+      abort: "停止运行",
+    } as Record<string, string>,
+    /** What such an argument says where it is yes or no. */
+    approvalAnswers: { true: "是", false: "否" } as Record<string, string>,
+    /** Under the question: a path leads out of the Session's workspace, and where to. */
+    approvalOutside: (path: string) => `在工作区之外：${path}`,
+    /** The same where that is the path the card shows already. */
+    approvalOutsideNamed: "这个路径在工作区之外",
+    /** The same for a path that has come to lead there since the person allowed the call. */
+    approvalMoved: (path: string) => `再次询问：这个路径现在指向工作区之外：${path}`,
+    /** Arguments the call names more than once, `names` separated by commas. */
+    approvalRepeated: (names: string) => `异常：重复给出，只有最后一个生效：${names}`,
+    /** Before the model's own description of a waiting call: its word, not what runs. */
+    approvalSaid: "Agent 的说明：",
+    /** Under the question, when characters of the call are drawn as marks. */
+    approvalHidden: (count: number) => `这里有 ${count} 个看不见的字符，已用标记显示`,
+    /** Beside the buttons while the start of a tall card is out of sight; a press brings it. */
+    approvalStart: "开头在上方",
+    /** The same where the card warns of something there. */
+    approvalStartWarns: "上方有提醒",
+    approvalNoArguments: "调用时没有参数",
+    /** The name of the arguments when they are no JSON object, shown as they were sent. */
+    approvalRaw: "参数原文",
+    approvalEmpty: "空",
+    /** Under a text that runs on below its box: how many rows are not in sight. */
+    linesBelow: (rows: number) => `下面还有 ${rows} 行`,
+    showWhole: "全部显示",
     /** What was decided about a tool call, and by whom where that is known. */
     approved: "已批准",
     denied: "已拒绝",
@@ -6562,6 +6642,7 @@ export const zh = {
       run_subagent: "子智能体",
       input_subagent: "交流",
     } as Record<string, string>,
+    toolParamChange: "修改",
     workRunning: "运行中",
     /** The row under a message the model has not answered yet; its time follows after a few seconds. */
     awaitingAnswer: "等待回答",
