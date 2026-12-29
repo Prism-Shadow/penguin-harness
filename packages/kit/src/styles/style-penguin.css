@@ -1,0 +1,196 @@
+/* The rules of the parts that are here, taken from the full kit (README.md). */
+.style-penguin {
+
+  /* MARK: Drag (lib/drag.ts). The layer covers the page, so nothing under it answers the pointer. */
+
+  /* The place a dragged thing left, and the one it would take: quiet, with nothing in it. */
+  [data-lifted] {
+    border-radius: var(--drag-place-radius, var(--radius-md));
+    background: oklch(from var(--foreground) l c h / 0.035);
+
+    & > * {
+      opacity: 0;
+    }
+  }
+
+  /* MARK: Context Menu */
+  /* What an open menu is about, inside an area whose menu is for many things (a word, a picture, a
+     message): the fill a row has under the pointer, over whatever ground the thing has. The caller sets
+     and takes the attribute. */
+  [data-menu-about] {
+    background-image: linear-gradient(var(--accent), var(--accent));
+  }
+
+  :is(a, [data-slot="image-lightbox-trigger"])[data-menu-about] {
+    @apply box-decoration-clone;
+    box-shadow: 0 0 0 3px var(--accent);
+  }
+
+  /* MARK: Sidebar */
+
+  /* Secondary text on the sidebar's ground, which is darker than the page's. */
+  .bg-sidebar:not([data-slot="sidebar"] *) {
+    --muted-foreground: var(--sidebar-muted-foreground);
+  }
+
+  /* MARK: Chat Header */
+  /* The height of every pane's top bar, 48px at the stock unit: panes side by side read this one
+     token, so their rules meet on one line. */
+  & {
+    --pane-header-height: calc(var(--spacing) * 12);
+  }
+}
+
+/* app shell build-out */
+.style-penguin {
+  /* MARK: TitleBar */
+
+  /* A box of the app's own that drags the window, in a window with no TitleBar (the top row of the
+     panes): the same rule as the bar's. */
+  [data-window-drag] {
+    -webkit-app-region: drag;
+    app-region: drag;
+  }
+
+  :is(.pk-title-bar, .pk-title-bar-controls, [data-window-drag]) button,
+  :is(.pk-title-bar, .pk-title-bar-controls, [data-window-drag]) a,
+  :is(.pk-title-bar, .pk-title-bar-controls, [data-window-drag]) input,
+  :is(.pk-title-bar, .pk-title-bar-controls, [data-window-drag]) select,
+  :is(.pk-title-bar, .pk-title-bar-controls, [data-window-drag]) textarea,
+  :is(.pk-title-bar, .pk-title-bar-controls, [data-window-drag]) [role="button"],
+  :is(.pk-title-bar, .pk-title-bar-controls, [data-window-drag]) [role="tab"],
+  :is(.pk-title-bar, .pk-title-bar-controls, [data-window-drag]) [role="separator"],
+  :is(.pk-title-bar, .pk-title-bar-controls, [data-window-drag]) [tabindex],
+  :is(.pk-title-bar, .pk-title-bar-controls, [data-window-drag]) [data-no-drag] {
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
+
+  /* What floats over such a box stays usable: a region of the page counts in the document's order,
+     whatever paints on top. A dock's header is dragged itself, to move the dock. */
+  [role="dialog"],
+  [role="alertdialog"],
+  [role="menu"],
+  [role="listbox"],
+  [role="tooltip"],
+  [data-no-drag] {
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
+
+  /* MARK: AppShell */
+
+  /* Over a window's own material (macOS vibrancy, `data-vibrancy` set by the app): the page is
+     clear from the window down to the shell, whose translucent fill makes the sidebar, the title
+     bar and the gaps around a sheet one plane. The content side stays opaque. Never under
+     "Reduce transparency". */
+  @media not (prefers-reduced-transparency: reduce) {
+    :root[data-vibrancy]:has(&) {
+      background-color: transparent;
+    }
+  }
+
+  /* MARK: SidebarColumn */
+
+  /* On a phone the sidebar is a sheet, which is never folded. */
+  [data-only="rail"]:not([data-slot="sidebar-column"] *) {
+    display: none;
+  }
+
+  /* MARK: Dock */
+
+  /* In a window narrower than 38rem a right dock lies over its parent, which is its containing
+     block. Zero specificity, so a parent that positions itself keeps its own position. The
+     inside is capped at the parent's width. */
+  @media (width < 38rem) {
+    :where([data-dock-host]) {
+      position: relative;
+    }
+  }
+}
+
+/* data display build-out */
+.style-penguin {
+
+  /* MARK: Color */
+  /* `color` on a part names one of the colours for kinds. One recipe for all of them: a pale ground
+     of the hue under a deep tone of it, brighter for a mark than for words (tokens.css, --tint-*). */
+  [data-color="blue"] {
+    --hue: var(--kind-1);
+  }
+
+  [data-color="orange"] {
+    --hue: var(--kind-2);
+  }
+
+  [data-color="teal"] {
+    --hue: var(--kind-3);
+  }
+
+  [data-color="violet"] {
+    --hue: var(--kind-4);
+  }
+
+  [data-color="olive"] {
+    --hue: var(--kind-5);
+  }
+
+  [data-color="pink"] {
+    --hue: var(--kind-6);
+  }
+
+  [data-color="green"] {
+    --hue: var(--kind-7);
+  }
+
+  /* MARK: Find Bar */
+
+  @container find-row ((width < 20rem) or (24rem <= width < 32rem)) {
+    [data-fit="row"] {
+      display: none !important;
+    }
+  }
+
+  @container find-row ((20rem <= width < 24rem) or (width >= 36rem)) {
+    [data-fit="menu"] {
+      display: none !important;
+    }
+  }
+
+  @media not (pointer: coarse) {
+    @container find-row (32rem <= width < 36rem) {
+      [data-fit="menu"] {
+        display: none !important;
+      }
+    }
+  }
+
+  @media (pointer: coarse) {
+
+    @container find-row (32rem <= width < 36rem) {
+      [data-fit="row"] {
+        display: none !important;
+      }
+    }
+  }
+
+  /* Hits are painted with the CSS Custom Highlight API (useFind), so only colour can change. The
+     rules are on the styled root alone and inherited: a bare `::highlight()` is styled again
+     with every element on every change. useFind covers an engine that does not inherit
+     highlights. */
+  & {
+    --find-hit: color-mix(in oklab, var(--ring) 22%, transparent);
+    --find-current: color-mix(in oklab, var(--ring) 55%, transparent);
+  }
+
+  &::highlight(pk-find) {
+    background-color: var(--find-hit);
+    color: inherit;
+  }
+
+  &::highlight(pk-find-current) {
+    background-color: var(--find-current);
+    color: inherit;
+  }
+}
+/* ==== END MOTION ============================================================================ */
