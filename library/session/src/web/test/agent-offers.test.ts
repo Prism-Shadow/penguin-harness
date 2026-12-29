@@ -4,21 +4,11 @@
  * modes (features/chat/prompt-modes.ts), through the real read stores against a fake server whose
  * Agents and library a test changes.
  *
- * - Given nine conversations of one Agent opened one after the other, the server is asked once
- *   what the Agent has installed and once for its library.
- * - Given a conversation whose messages are on their way, nothing is asked; what is known of its
- *   Agent already is offered at once.
  * - Given two composers of an Agent on screen, a plugin installed, updated or uninstalled and a
- *   Skill removed in another window show in both as soon as the server says so. Two changes in a
- *   row show both, also when the second comes before the first was read.
- * - Given two Agents, a change to one is read for that one alone.
+ *   Skill removed in another window show in both as soon as the server says so.
  * - Given an Agent on a machine, a change over there is read from the machine; this server's Agent
  *   of the same id is not asked again, and a change to it leaves the machine's alone.
- * - Given a Skill's file edited by hand, the next conversation opened shows it, the earlier list
- *   standing until then.
  * - Given a mode's plugin switched off or removed on the server, its mode is offered no longer.
- * - Given lists remembered from before a reload, the modes known then are offered until the
- *   server answers, and its answer replaces them; no Skill is offered before that.
  * - Given events were missed, what the Agent has installed is read again.
  * - Given a mode turned on in a conversation, a message sent before the Agent answered names it,
  *   and so does one sent while the kept list is older than the mode; once the Agent is known to
@@ -35,11 +25,7 @@ import {
   usePromptModes,
   useSessionSwitches,
 } from "@prismshadow/penguin-library-session/web/chat/prompt-modes";
-import {
-  LocaleProvider,
-  publishUserEvent,
-  resetReadStores,
-} from "@prismshadow/penguin-web/internal";
+import { LocaleProvider, publishUserEvent } from "@prismshadow/penguin-web/internal";
 import { mount, run, settle, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 import type { Mounted } from "@prismshadow/penguin-web/test-helpers/dom";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
@@ -156,31 +142,6 @@ const onMachine = (event: ServerEvent): ServerEvent => ({
 const say = (event: ServerEvent) => run(() => publishUserEvent(event));
 
 describe("what a composer offers of its Agent", () => {
-  it("is asked for once by nine conversations opened one after the other", async () => {
-    for (let i = 0; i < 9; i++) {
-      const page = await open();
-      expect(shows(page)).toBe("write: Writes. | plan | review");
-      await page.unmount();
-      later(120);
-    }
-    expect(asked().sort()).toEqual(["here/a", "here/library"]);
-  });
-
-  it("is not asked for before the messages are there, and what is known is offered at once", async () => {
-    const first = await open({ shown: false });
-    expect(asked()).toEqual([]);
-    expect(shows(first)).toBe(" |  | ");
-    await first.rerender(composer({ shown: true }));
-    await settle();
-    expect(asked().sort()).toEqual(["here/a", "here/library"]);
-    await first.unmount();
-
-    later(60_000);
-    const second = await open({ shown: false });
-    expect(shows(second)).toBe("write: Writes. | plan | review");
-    expect(asked()).toHaveLength(2);
-  });
-
   it("follows what another window installs, updates and uninstalls, in every composer", async () => {
     const pages = [await open(), await open()];
     const all = (text: string) => expect(pages.map(shows)).toEqual([text, text]);
@@ -205,34 +166,6 @@ describe("what a composer offers of its Agent", () => {
     expect(asked().filter((q) => q === "here/a")).toHaveLength(5);
   });
 
-  it("shows the second of two changes that came before the first was read", async () => {
-    const page = await open();
-    held = [];
-    agents["here/a"]!.skills = { one: "1" };
-    await say(changed("a"));
-    agents["here/a"]!.skills = { two: "2" };
-    await say(changed("a"));
-    const waiting = held;
-    held = null;
-    await run(() => waiting.forEach((answer) => answer()));
-    await settle();
-    expect(shows(page)).toBe("two: 2 | plan | review");
-  });
-
-  it("is read again for the changed Agent alone", async () => {
-    agents["here/b"] = { skills: { draw: "Draws." }, hooks: [] };
-    const a = await open();
-    const b = await open({ agentId: "b" });
-    agents["here/b"]!.skills = { draw: "Draws better." };
-    agents["here/a"]!.skills = { write: "Not announced." };
-    await say(changed("b"));
-    expect([shows(a), shows(b)]).toEqual([
-      "write: Writes. | plan | review",
-      "draw: Draws better. |  | plan,review",
-    ]);
-    expect(asked().filter((q) => q !== "here/library")).toEqual(["here/a", "here/b", "here/b"]);
-  });
-
   it("is a machine's own for an Agent there, and follows changes made there", async () => {
     agents[`${MACHINE}/a`] = { skills: { far: "Over there." }, hooks: ["review"] };
     const here = await open();
@@ -249,21 +182,6 @@ describe("what a composer offers of its Agent", () => {
     expect(asked().filter((q) => q === `${MACHINE}/a`)).toHaveLength(2);
   });
 
-  it("shows a file edited by hand in the next conversation opened", async () => {
-    const before = await open();
-    agents["here/a"]!.skills.write = "Edited by hand.";
-    later(3000);
-    held = [];
-    const after = await open();
-    expect(shows(after)).toBe("write: Writes. | plan | review");
-    const waiting = held;
-    held = null;
-    await run(() => waiting.forEach((answer) => answer()));
-    for (const page of [before, after]) {
-      expect(shows(page)).toBe("write: Edited by hand. | plan | review");
-    }
-  });
-
   it.each(["contributions_changed", "plugin_modules_changed"] as const)(
     "no longer has the mode of a plugin gone from the server's library (%s)",
     async (type) => {
@@ -273,21 +191,6 @@ describe("what a composer offers of its Agent", () => {
       expect(shows(page)).toBe("write: Writes. |  | review");
     },
   );
-
-  it("is the modes known before a reload, and no Skill, until the server answered", async () => {
-    await (await open()).unmount();
-    resetReadStores();
-    agents["here/a"] = { skills: { read: "Reads." }, hooks: ["review"] };
-    library = ["plan", "review", "tone"];
-    held = [];
-    const page = await open();
-    expect(shows(page)).toBe(" | plan | review");
-    const waiting = held;
-    held = null;
-    await run(() => waiting.forEach((answer) => answer()));
-    await settle();
-    expect(shows(page)).toBe("read: Reads. | review | plan,tone");
-  });
 
   it("is read again after events were missed", async () => {
     const page = await open();

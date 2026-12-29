@@ -181,6 +181,24 @@ describe("PermissionSelect — read-only approval guidance & accessibility", () 
     expect(document.getElementById(rowDescId)?.textContent).toContain("also opens network access");
   });
 
+  it("can't pick a preset over the server's ceiling, unless an admin picks", async () => {
+    const presets = BUILTIN_PRESETS.map((p) => ({ ...p, aboveCeiling: p.id === "full-access" }));
+    const sandbox: SessionSandbox = {
+      mode: "read-only",
+      network: "open",
+      switchOn: true,
+      confinementSupported: true,
+      presets,
+    };
+    for (const isAdmin of [false, true]) {
+      await renderPicker({ approvalMode: "allow-all", sandbox, isAdmin });
+      await settle();
+      await click(document.querySelector("button")!);
+      expect(menuItem("Full access").getAttribute("aria-disabled")).toBe(isAdmin ? null : "true");
+      await unmountAll();
+    }
+  });
+
   it("stays silent on the confined Read Only preset (`approvalMode: allow-all`) and other non-read-only modes", async () => {
     await renderPicker({
       approvalMode: "allow-all",
