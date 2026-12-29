@@ -25,8 +25,8 @@ export const PanelNowContext = createContext<PanelNow>({
 });
 
 /** The list's box, the same before its rows are there: the panel never changes size. */
-// ui-allow hand-size: what a low window leaves for it under the field, the row and the tabs
 export const LIST_BOX =
+  // ui-allow hand-size: what a low window leaves for it under the field, the row and the tabs
   "h-92 max-h-[calc(100dvh-16rem)] overflow-x-hidden overflow-y-auto no-scrollbar";
 /*
  * One left edge for all that is read down the panel: 1.25rem in for headings, the meta row and the
