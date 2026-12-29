@@ -7,8 +7,14 @@
  * Project file (synchronized across machines in company mode, while exposure is one server's).
  */
 import { Interface } from "@prismshadow/penguin-core/kernel";
-import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
-import type { ApprovalMode, ModelRefDto } from "@prismshadow/penguin-library-session";
+import type {
+  AgentApiKeyInfo,
+  AgentApiSettings,
+  AgentApiUpdateRequest,
+  ModelRefDto,
+} from "./types.js";
+
+export type { AgentApiKeyInfo, AgentApiSettings, AgentApiUpdateRequest, ModelRefDto };
 
 /** The default for API admission, preserved for Agents configured before this setting existed. */
 export const DEFAULT_API_CONCURRENT_RUNS = 4;
@@ -40,68 +46,6 @@ export interface AgentApiKeyRow {
 
 /** The fields a settings write may change; omitted ones keep their stored value. */
 export type AgentApiPatch = AgentApiUpdateRequest;
-
-/** AgentApi: the mechanism AgentApiRepo implements. */
-/**
- * From packages/server (api/types.ts): a provider+model pair. The definition lives with the
- * session contract (SessionInfo names it, services+http+cli restack S14); re-exported here
- * unchanged.
- */
-export { type ModelRefDto } from "@prismshadow/penguin-library-session";
-
-/** From packages/server (api/types.ts): the agent API tab's settings and the patch the
- * admin PATCH takes. The contract names them, so the types live with the contract. */
-
-/** One API key of an Agent, as listed: the secret itself is shown once, at creation, and never again. */
-export interface AgentApiKeyInfo {
-  keyId: string;
-  /** 1-64 characters, given by whoever created it. */
-  name: string;
-  /** The key's first 16 characters (`penguin_` + 8), enough to tell keys apart. */
-  prefix: string;
-  /** user_id of the Project owner who created it. */
-  createdBy: string;
-  createdAt: string;
-  /** Last run request that authenticated with it; null = never used. */
-  lastUsedAt: string | null;
-}
-
-/**
- * One Agent's public API settings — this server's, kept in web.db, never in the Agent State or
- * the Project file, so the Agent cannot expose itself or loosen its own approvals. An Agent
- * never configured reads as disabled, keyed, allow-all, with no keys.
- */
-export interface AgentApiSettings {
-  /** The API tab's switch; off = every AMSP request for this Agent is 404 `agent_not_found`. */
-  enabled: boolean;
-  /** Keyless access: a request without `Authorization` is accepted; off = 401 `unauthorized`. */
-  open: boolean;
-  /**
-   * The approval mode an API Session is created with. It is copied onto each API Session when
-   * that Session is created, and the Session's own mode is what every decision reads, so a
-   * change here applies to API Sessions created afterwards.
-   */
-  approvalMode: ApprovalMode;
-  /** Null follows the Project's default model. Applied only to new API Sessions. */
-  model: ModelRefDto | null;
-  /** Null follows the Agent/Project thinking configuration. */
-  thinkingLevel: ThinkingLevelName | null;
-  /** Null creates a temporary Workspace for each new API Session. */
-  workspace: string | null;
-  /** Positive integer. Checked for each API run; defaults to four concurrent Agent sessions. */
-  maxConcurrentRuns: number;
-  keys: AgentApiKeyInfo[];
-}
-
-export interface AgentApiUpdateRequest {
-  enabled?: boolean;
-  open?: boolean;
-  approvalMode?: ApprovalMode;
-  model?: ModelRefDto | null;
-  thinkingLevel?: ThinkingLevelName | null;
-  workspace?: string | null;
-  maxConcurrentRuns?: number;
-}
 
 @Interface()
 export abstract class AgentApi {

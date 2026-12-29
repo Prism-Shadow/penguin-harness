@@ -451,7 +451,6 @@ async function listProjectPlugins(resources: PlatformResources, tree: ModuleTree
       "PluginModulePreinstallsRepo",
       "PluginModulePreinstalls",
     );
-    const now = () => new Date().toISOString();
     const log = (line: string) => console.log(line);
     await listPreinstalledOnce({
       preinstalls,
@@ -459,10 +458,9 @@ async function listProjectPlugins(resources: PlatformResources, tree: ModuleTree
       root: caps.config.root,
       bases,
       machineId,
-      now,
       log,
     });
-    await relistSystemAppModules({ ledger, root: caps.config.root, bases, machineId, now, log });
+    await relistSystemAppModules({ ledger, root: caps.config.root, bases, machineId, log });
   }
   const desired = (await readPluginClosure(caps.config.root, machineId)).filter(
     (name) => !requiredSet.has(name),
@@ -917,7 +915,7 @@ async function createInner(
   const logNode = business?.api<Log>("RuntimeModule", "Log") ?? null;
 
   return {
-    log: (line) => (logNode !== null ? logNode.line(line) : console.log(line)),
+    log: (line) => (logNode !== null ? logNode.info(line) : console.log(line)),
     park: () => {
       const modules = tree.park();
       // The top-level fields are written for every platform that reads them: a bare
@@ -954,10 +952,11 @@ async function createInner(
       bindTerminalStream(ws, ref, url, log);
     },
     business: () => business,
-    // Process exit wants the manager's graceful ≤5s drain, which a synchronous dispose
-    // effect cannot await — exposed for index.ts's shutdown to call before disposing.
+    // Process exit wants the manager's graceful ≤5s drain, and the shells' own end, which a
+    // synchronous dispose effect cannot await — exposed for index.ts's shutdown to call before
+    // disposing.
     shutdown: async () => {
-      if (manager !== null) await manager.shutdown(DRAIN_GRACE_MS);
+      await Promise.all([manager?.shutdown(DRAIN_GRACE_MS), terminals.hangUpAll()]);
     },
     drained: () => undefined,
   };
