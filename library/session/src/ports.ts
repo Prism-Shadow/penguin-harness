@@ -10,6 +10,7 @@ import type {
   ModelRefDto,
   RuntimeSession,
   SessionBackgroundTasks,
+  SessionUnsaved,
   SessionStatus,
 } from "./session.js";
 import type { SessionRow } from "./repos/sessions.js";
@@ -27,6 +28,7 @@ export type {
   SessionServiceEvent,
   SessionStateEvent,
   SessionTitleEvent,
+  SessionUnsavedEvent,
 } from "./contract.js";
 
 /**
@@ -43,6 +45,7 @@ export abstract class SessionRuntimes {
   abstract pendingApprovalCount(sessionId: string): number;
   abstract pendingFollowUpCount(sessionId: string): number;
   abstract backgroundTasksOf(sessionId: string): SessionBackgroundTasks | undefined;
+  abstract unsavedOf(sessionId: string): SessionUnsaved | undefined;
   abstract pendingModel(sessionId: string): ModelRefDto | undefined;
   abstract noticeModelConfigEdit(projectId: string): Promise<void>;
 }

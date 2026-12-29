@@ -30,6 +30,11 @@ export class BodyCache {
     return value;
   }
 
+  clear(): void {
+    this.#values.clear();
+    this.#chars = 0;
+  }
+
   has(ref: string): boolean {
     return this.#values.has(ref);
   }

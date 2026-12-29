@@ -12,7 +12,7 @@ import { Interface } from "@prismshadow/penguin-core/kernel";
 export interface WorkInProgress {
   /** Sessions answering or compacting, or with a subagent still working in the background. */
   chats: number;
-  /** Messages waiting for a run to end before they are sent. */
+  /** Messages a person sent that wait for a run to end; not what the server sends for itself. */
   messages: number;
   /** Commands Sessions left running in the background. */
   commands: number;

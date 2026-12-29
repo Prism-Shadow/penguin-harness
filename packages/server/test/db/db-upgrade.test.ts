@@ -29,6 +29,9 @@
  *   on two Sessions, and an enabled binding still holds its account afterwards.
  * - Given a database from a newer build, unknown tables, columns and indexes survive the open;
  *   a defaultless NOT NULL column or a new unique index still breaks this build's writes.
+ * - Given a database from before the queues' rows, the schemas alone, which are all a hot update
+ *   brings, add their table; a message goes with its Session or its sender, and follows a Session
+ *   whose id changes.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { existsSync } from "node:fs";
@@ -1195,6 +1198,39 @@ describe("openDatabase tolerates a database from a newer build", () => {
       expect(() => repo.insert({ ...row, sessionId: "s2" })).toThrow(/UNIQUE constraint failed/);
     } finally {
       reopenedIndexed.close();
+    }
+  });
+});
+
+describe("a database from before the queues' rows", () => {
+  it("gets the table from the schemas alone, and a Session's messages go where it goes", async () => {
+    const db = openBareDatabase(await copyOfFormed("pre-queues.db"));
+    try {
+      db.exec("DROP TABLE queued_messages");
+      applySchemas(db, ALL_PLATFORM_SCHEMAS);
+      const session = db.prepare(
+        "INSERT INTO sessions (session_id, project_id, agent_id, provider, model_id, workspace, approval_mode, created_at)" +
+          " VALUES (?, 'p1', 'a1', 'custom', 'm1', '/w', 'always-ask', '2026-12-22T00:00:00.000Z')",
+      );
+      const message = db.prepare(
+        "INSERT INTO queued_messages (id, session_id, sender, recall, sent_at) VALUES (?, ?, ?, '{}', '2026-12-22T00:00:00.000Z')",
+      );
+      db.exec(
+        "INSERT INTO users (user_id, password_hash, created_at) VALUES ('ben', 'x', '2026-12-22T00:00:00.000Z')",
+      );
+      for (const id of ["s1", "s2"]) {
+        session.run(id);
+        message.run(`message of ${id}`, id, null);
+      }
+      message.run("message of ben", "s2", "ben");
+      db.exec("DELETE FROM sessions WHERE session_id = 's1'");
+      db.exec("DELETE FROM users WHERE user_id = 'ben'");
+      db.exec("UPDATE sessions SET session_id = 's3' WHERE session_id = 's2'");
+      expect(db.prepare("SELECT id, session_id FROM queued_messages").all()).toEqual([
+        { id: "message of s2", session_id: "s3" },
+      ]);
+    } finally {
+      db.close();
     }
   });
 });

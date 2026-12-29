@@ -48,6 +48,7 @@ export function createMainChatView(
     onDraftTextChange,
     onDraftHandoffChange,
     onDraftPendingModelChange,
+    draftBox,
     onDraftSkillsChange,
     inputHistory,
     turnThinkingLevel,
@@ -68,6 +69,7 @@ export function createMainChatView(
     onInterruptSteering,
     composerRef,
     onRecallSteering,
+    returned,
     onRecallFollowUp,
     onChangePermission,
     onCompact,
@@ -150,6 +152,7 @@ export function createMainChatView(
       pendingSteering={stream.pendingSteering}
       onInterruptSteering={onInterruptSteering}
       returnedSteering={stream.returnedSteering}
+      returned={returned}
       onRecallSteering={onRecallSteering}
       onQueueFollowUp={onQueueFollowUp}
       onInterruptSend={onInterruptSend}
@@ -208,6 +211,7 @@ export function createMainChatView(
       initialSteeringSkills={sessionDraft.steeringSkills}
       onSkillsChange={onDraftSkillsChange}
       onHandoff={onHandoff}
+      box={draftBox}
       initialText={sessionDraft.text ?? ""}
       onTextChange={onDraftTextChange}
       {...(folder.trouble !== null

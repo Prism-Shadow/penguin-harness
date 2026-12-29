@@ -23,9 +23,14 @@
  * and what hangs off it. A Session whose deletion stopped on an unexpected error is therefore
  * still listed and still opens, and deleting it again picks up where this one stopped; one whose
  * row is gone was deleted, whatever it left on disk.
+ *
+ * The one error that is expected there is a full disk: what the files leave can be taken by another
+ * program before the row goes. The Session is deleted all the same, and stays closed to new Tasks;
+ * its row goes as soon as there is room for that.
  */
 import path from "node:path";
 import { scratchpadDir } from "@prismshadow/penguin-core";
+import { isDiskFull } from "@prismshadow/penguin-library-http/errors";
 import { removeTree } from "@prismshadow/penguin-library-http/remove-tree";
 import type { SkippedPath } from "@prismshadow/penguin-library-http/remove-tree";
 import { recordSkipped } from "@prismshadow/penguin-library-http/skipped-paths";
@@ -66,6 +71,9 @@ export interface DeletedSession {
 /** How long a deletion waits for an aborted run's interrupt cleanup before removing its files. */
 const RUN_SETTLE_MS = 5000;
 
+/** How long until a write the full disk refused is tried again. */
+const ROOM_RETRY_MS = 3000;
+
 /** Recursion backstop for the child walk (a tampered Trace could point at an ancestor). */
 const MAX_CHILD_DEPTH = 4;
 
@@ -95,6 +103,37 @@ export async function deleteSessionTree(
   return skipped;
 }
 
+/**
+ * The Sessions whose files are gone and whose rows wait for room. They stay closed to new Tasks
+ * until the rows go: a message taken in between would go with them.
+ */
+const waitForRoom = new Set<string>();
+
+/**
+ * Whether `write` is made at once. On a full disk it is not: it is tried again until there is room,
+ * and `written` hears of it. Any other error is thrown, or ends the later tries (the database is
+ * closed, and the server is ending).
+ */
+function writesNow(write: () => void, written: () => void): boolean {
+  try {
+    write();
+    return true;
+  } catch (err) {
+    if (!isDiskFull(err)) throw err;
+  }
+  const retry = setInterval(() => {
+    try {
+      write();
+    } catch (err) {
+      if (isDiskFull(err)) return;
+    }
+    clearInterval(retry);
+    written();
+  }, ROOM_RETRY_MS);
+  retry.unref();
+  return false;
+}
+
 async function deleteOne(
   deps: SessionDeletionDeps,
   row: DeletedSession,
@@ -103,7 +142,13 @@ async function deleteOne(
   depth: number,
   skipped: SkippedPath[],
 ): Promise<void> {
+  // Deleted a second time meanwhile: there is nothing left to do, and nothing to open again.
+  if (waitForRoom.has(row.sessionId)) return onDeleted(row.sessionId);
   const runnings = deps.manager.beginSessionDeletion(row.sessionId);
+  const end = () => {
+    waitForRoom.delete(row.sessionId);
+    deps.manager.endSessionDeletion(row.sessionId);
+  };
   try {
     // Interrupt cleanup writes the Trace asynchronously: wait for it (capped) before reading
     // the pointers and removing the files, or a late write would recreate what was deleted.
@@ -158,17 +203,20 @@ async function deleteOne(
     skipped.push(
       ...(await deps.traces.deleteSessionTraces(row.projectId, row.agentId, row.sessionId)),
     );
-    deps.sessions.deleteById(row.sessionId);
-    // A bound Session takes its messaging bindings with it: close the channel connection and
-    // drop every channel's row (bulk Agent/Project deletes are reconciled by the bridge's next
-    // start()).
-    deps.unbindMessaging(row.sessionId);
-    // Session ids are never reused, so a stale entry would never be matched; dropped anyway.
-    deps.sources.delete(row.sessionId);
-    // A draft of a Session that is gone has nowhere to be sent, in any user's browser.
-    deps.drafts.deleteBySession(row.sessionId);
+    const written = writesNow(() => {
+      deps.sessions.deleteById(row.sessionId);
+      // A bound Session takes its messaging bindings with it: close the channel connection and
+      // drop every channel's row (bulk Agent/Project deletes are reconciled by the bridge's next
+      // start()).
+      deps.unbindMessaging(row.sessionId);
+      // Session ids are never reused, so a stale entry would never be matched; dropped anyway.
+      deps.sources.delete(row.sessionId);
+      // A draft of a Session that is gone has nowhere to be sent, in any user's browser.
+      deps.drafts.deleteBySession(row.sessionId);
+    }, end);
+    if (!written) waitForRoom.add(row.sessionId);
     onDeleted(row.sessionId);
   } finally {
-    deps.manager.endSessionDeletion(row.sessionId);
+    if (!waitForRoom.has(row.sessionId)) end();
   }
 }

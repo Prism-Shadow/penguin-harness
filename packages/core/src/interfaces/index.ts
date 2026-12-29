@@ -3,10 +3,10 @@
  * `./llm.ts` (the model request), `./environment.ts` (tool execution and the environment's
  * management plane), and `./shared.ts` (the vocabulary both genuinely need). Beside them,
  * `./history-elision.ts` is the one rule a server and the Web App share for folding a history
- * record's bulky values (it is not an engine contract; it lives here because this is the
- * subpath the Web App may import at run time). This barrel is
- * the published `@prismshadow/penguin-core/interfaces` entry and re-exports all three, so
- * every existing import path keeps working.
+ * record's bulky values, and `./record-unsaved.ts` the mark of a record the disk refused
+ * (neither is an engine contract; they live here because this is the subpath the Web App may
+ * import at run time). This barrel is the published `@prismshadow/penguin-core/interfaces` entry
+ * and re-exports them all, so every existing import path keeps working.
  *
  * `context_engine` only handles AMSP records: the content crossing all three boundaries is
  * records and nothing else. What crosses alongside them is the **control plane** —
@@ -27,3 +27,4 @@ export type * from "./shared.js";
 export * from "./llm.js";
 export * from "./environment.js";
 export * from "./history-elision.js";
+export * from "./record-unsaved.js";

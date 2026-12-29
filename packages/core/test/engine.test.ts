@@ -16,6 +16,7 @@ import {
   assistantText,
   emptyTokenCounts,
   imageUrlMessage,
+  inlineData,
   isCompleteModelMessage,
   partialText,
   partialToolCall,
@@ -50,6 +51,7 @@ import { Writer, readTrace } from "../src/trace/index.js";
 import { ContextEngine, reconnectDelayMs } from "../src/engine/context-engine.js";
 
 import { parseUserSteeringText } from "@prismshadow/amsp/markers";
+import { audioToScratchpadPaths } from "../src/internal/audio-input.js";
 import { imagesToScratchpadPaths } from "../src/internal/session-support.js";
 
 /** A real 1x1 PNG data URL: the non-vision fold actually decodes and writes it to disk. */
@@ -3186,6 +3188,52 @@ describe("ContextEngine mid-run steering ([user_steering])", () => {
       expect(inner[1]).toMatch(/^\[attached image: .+\]$/);
       // Both files really landed in the scratchpad.
       expect(await readdir(scratch)).toHaveLength(2);
+    } finally {
+      await rm(scratch, { recursive: true, force: true });
+    }
+  });
+
+  it("steers with audio clips: each entry is one block naming the saved clip, no bytes sent on", async () => {
+    const scratch = await mkdtemp(join(tmpdir(), "penguin-steer-audio-"));
+    try {
+      for (const hears of [true, false]) {
+        let engineRef: ContextEngine | null = null;
+        const inputs: AmspRecord[][] = [];
+        const llm: LLMInterface = {
+          async *streamGenerate(params): AsyncGenerator<AmspRecord, LLMOutcome> {
+            inputs.push(params.newMessages);
+            if (inputs.length === 1) {
+              const clip = () => inlineData("user", "UklGRg==", "audio/wav");
+              // A recording alone, then words alone, then both: the host counts one block an entry.
+              expect(engineRef!.steer([clip()])).toBe(true);
+              expect(engineRef!.steer([userText("and quickly")])).toBe(true);
+              expect(engineRef!.steer([userText("listen"), clip()])).toBe(true);
+            }
+            yield assistantText("done");
+            return { status: "completed" };
+          },
+        };
+        const engine = new ContextEngine({
+          llm,
+          environment: steeringEnvironment(),
+          foldInputImages: (messages) => audioToScratchpadPaths(messages, scratch, hears),
+        });
+        engineRef = engine;
+        await collectRun(engine, [userText("go")], allowAll);
+
+        const types = inputs[1]!.map((m) => (m.payload as { type: string }).type);
+        expect(types).toEqual(
+          hears ? ["text", "inline_data", "text", "text", "inline_data"] : ["text", "text", "text"],
+        );
+        const blocks = inputs[1]!
+          .filter((m) => (m.payload as { type: string }).type === "text")
+          .map((m) => parseUserSteeringText((m.payload as { text: string }).text));
+        expect(blocks[0]).toMatch(/^\[attached file: .+\.wav\]$/);
+        expect(blocks[1]).toBe("and quickly");
+        expect(blocks[2]).toMatch(/^listen\n\n\[attached file: .+\.wav\]$/);
+        expect(JSON.stringify(inputs[1])).not.toContain("UklGRg==");
+      }
+      expect(await readdir(scratch)).toHaveLength(4);
     } finally {
       await rm(scratch, { recursive: true, force: true });
     }

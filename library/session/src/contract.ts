@@ -7,6 +7,7 @@ import type {
   BackgroundCommandInfo,
   BackgroundSubagentInfo,
   CompactAvailability,
+  UnsavedReason,
 } from "@prismshadow/penguin-core";
 import type {
   ApprovalReason as CoreApprovalReason,
@@ -59,7 +60,10 @@ export interface SessionContextParts {
   contextClosed: boolean;
 }
 
-/** Immutable location of one record in a Session's append-only Trace. */
+/**
+ * Location of one record in a Session's append-only Trace. It never changes, but for one case: a
+ * record that a nearly full disk refused is written later, ahead of those already there.
+ */
 export interface TracePosition {
   /** Trace shard index (`001` on disk becomes `1`). */
   fileIndex: number;
@@ -190,6 +194,8 @@ export interface SessionCreateResponse {
 export interface SessionForkRequest {
   /** The final root assistant text record of the completed Task to keep. */
   position: TracePosition;
+  /** When that record was written (its `timestamp`, ms): a position that has another record by now is refused. */
+  atMs?: number;
 }
 
 export interface SessionForkResponse {
@@ -350,6 +356,9 @@ export interface SubagentMessageResponse {
  * longer queued, with a code per endpoint because the reasons read differently to the user:
  * `not_pending` — the steering message already reached the model; `follow_up_started` — the
  * follow-up already auto-started as a task of its own (unknown ids land on the same code).
+ *
+ * GET /api/sessions/:id/steer/:steerId answers the same about a message no run delivered
+ * (`returnedSteering`), and leaves it and its files where they are.
  */
 export interface RecalledMessageResponse {
   text: string;
@@ -600,6 +609,13 @@ export interface SessionSandbox {
  */
 export type ApprovalReason = CoreApprovalReason;
 
+/** Why part of a Session is not on disk, and since when (see SessionInfo.unsaved). */
+export interface SessionUnsaved {
+  reason: UnsavedReason;
+  /** ISO time of the first write the disk refused. */
+  since: string;
+}
+
 /** The background-task counts of one Session (see SessionInfo.backgroundTasks). */
 export interface SessionBackgroundTasks {
   /** Background command sessions whose process is still running. */
@@ -735,6 +751,12 @@ export interface SessionInfo {
    * channel; list rows and the single-session GET carry the same field.
    */
   backgroundTasks?: SessionBackgroundTasks;
+  /**
+   * Present while the disk refuses some of this Session's Trace (full, or not writable): those
+   * records are in the server's memory alone, are tried again every few seconds, and are gone if
+   * the server ends before they land. Changes are pushed as `session_unsaved` on the user channel.
+   */
+  unsaved?: SessionUnsaved;
 }
 
 /** The single-session GET's response: one Session (the server's api/types.ts re-exports it so the API contract keeps spelling it). */
@@ -1034,6 +1056,7 @@ export type SessionServiceEvent =
   | SessionTitleEvent
   | SessionStateEvent
   | SessionBackgroundEvent
+  | SessionUnsavedEvent
   | SessionApprovalsEvent;
 
 /**
@@ -1117,6 +1140,17 @@ export type SessionBackgroundEvent = {
   sessionId: string;
   processes: number;
   subagents: number;
+};
+
+/**
+ * The disk began to refuse a Session's Trace, refuses it for another reason, or took all of it
+ * again (`unsaved` null). Published to the user channels of the Project's owner and members, like
+ * `session_state`: the list and the open conversation read the row's `unsaved`.
+ */
+export type SessionUnsavedEvent = {
+  type: "session_unsaved";
+  sessionId: string;
+  unsaved: SessionUnsaved | null;
 };
 
 /**

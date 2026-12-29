@@ -101,11 +101,14 @@ export interface SseEndpointOptions {
    * Every other stream of a channel writes its records as published.
    */
   imageLinks?: { images: Pick<StreamImages, "linkedData">; sessionId: string };
+  /** What this reader is told of a server event, given its data; as published when absent. */
+  serverEventData?: (data: string) => string;
 }
 
 /** A channel event's data as this stream writes it. */
 function writtenData(evt: ChannelEvent, opts: SseEndpointOptions): string {
   if (opts.amsp === true && opts.amspData) return opts.amspData(evt.data);
+  if (evt.event === "server_event" && opts.serverEventData) return opts.serverEventData(evt.data);
   const links = opts.imageLinks;
   return links === undefined ? evt.data : links.images.linkedData(evt, links.sessionId);
 }

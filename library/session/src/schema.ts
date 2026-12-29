@@ -1,4 +1,4 @@
-/** Session index and schedule runtime state tables contributed to `DbModule.schemas`. */
+/** Session index, queued message and schedule runtime state tables contributed to `DbModule.schemas`. */
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
 import {
   AddColumn,
@@ -36,6 +36,19 @@ CREATE TABLE IF NOT EXISTS sessions (
   new AddColumn("ALTER TABLE sessions ADD COLUMN kept_at TEXT;"),
   new CreateIndex(
     `CREATE INDEX IF NOT EXISTS idx_sessions_agent_created ON sessions(project_id, agent_id, created_at DESC);`,
+  ),
+  new CreateTable(`
+CREATE TABLE IF NOT EXISTS queued_messages ( -- user data: what a person sent and no run has recorded yet; the runtime's queues are the live copy, these rows are what a stopped server leaves of them
+  seq        INTEGER PRIMARY KEY AUTOINCREMENT,
+  id         TEXT NOT NULL UNIQUE,            -- the recall handle, as task_state names it
+  session_id TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE ON UPDATE CASCADE,
+  sender     TEXT REFERENCES users(user_id) ON DELETE CASCADE, -- who sent it and takes it back; NULL when nobody signed in did
+  recall     TEXT NOT NULL,                   -- JSON RecallStore { text, images, audio?, files }: the message as the composer sent it; the files' bytes are in the Session scratchpad
+  taken_at   TEXT,                            -- when a run was given it; NULL while it waits. The Trace says whether that run recorded it
+  sent_at    TEXT NOT NULL                    -- the timestamp of the message's own record, which the Trace keeps
+);`),
+  new CreateIndex(
+    `CREATE INDEX IF NOT EXISTS idx_queued_messages_session ON queued_messages(session_id);`,
   ),
   new CreateTable(`
 CREATE TABLE IF NOT EXISTS schedule_state (
