@@ -6,12 +6,12 @@ import {
   Sidebar,
   SidebarColumn,
   SidebarContent,
-  SidebarMenuButton,
   SidebarProvider,
   SidebarSearch,
   SidebarSplitRow,
   useSidebar,
 } from "../src/components/sidebar"
+import { SidebarMenuButton } from "../src/components/sidebar-menu-button"
 
 // Collapsing the sidebar answers a press, so it does no work per row: a menu button stands through
 // it, and with `layout="expanded"` the sidebar's own marks do as well, which every row's styles

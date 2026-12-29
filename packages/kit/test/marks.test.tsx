@@ -2,7 +2,8 @@
 import { act, type ReactNode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeAll, beforeEach, expect, it } from "vitest"
-import { AgentAvatar, AvatarBadge } from "../src/components/avatar"
+import { AgentAvatar } from "../src/components/agent-avatar"
+import { AvatarBadge } from "../src/components/avatar"
 import { Tree, TreeItem, TreeItemLabel } from "../src/components/tree"
 
 let host: HTMLDivElement

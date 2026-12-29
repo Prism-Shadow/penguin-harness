@@ -3,7 +3,6 @@
 import * as React from "react"
 import { Avatar as AvatarPrimitive } from "@base-ui/react/avatar"
 import { UserRoundIcon, UsersRoundIcon } from "lucide-react"
-import { AgentMascot } from "../lib/agent-mascot"
 import { hasChildElement, useAncestorFlag } from "../lib/dom-flag"
 import type { Colored } from "../lib/kind-color"
 import { part, type Of } from "../lib/part"
@@ -70,54 +69,6 @@ function AvatarFallback({
   )
 }
 
-const AGENT_AVATAR_PX = { xs: 16, sm: 24, default: 32, lg: 40 } as const
-
-/** A stable Agent identity, with a generated penguin when the picture is missing or fails. */
-function AgentAvatar({
-  id,
-  src,
-  size = "default",
-  className,
-  children,
-}: {
-  id: string
-  src?: string | undefined
-  /** `xs` is as large as the icon beside a line of text and grows with it; a number is pixels. */
-  size?: "xs" | "sm" | "default" | "lg" | number
-  className?: string
-  children?: React.ReactNode
-}) {
-  const [failed, setFailed] = React.useState<string>()
-  const px = typeof size === "number" ? size : AGENT_AVATAR_PX[size]
-  return (
-    <Avatar
-      aria-hidden
-      data-agent-avatar=""
-      size={typeof size === "number" ? "default" : size === "xs" ? "sm" : size}
-      className={cn("pk-agent-avatar", size === "xs" && "size-4", className)}
-      style={typeof size === "number" ? { width: size, height: size } : undefined}
-    >
-      {src && src !== failed ? (
-        <img
-          key={src}
-          data-slot="avatar-image"
-          className="pk-avatar-image aspect-square size-full object-cover"
-          src={src}
-          alt=""
-          draggable={false}
-          onError={() => setFailed(src)}
-          onLoad={() => setFailed(undefined)}
-        />
-      ) : (
-        <AvatarFallback>
-          <AgentMascot id={id} size={px} />
-        </AvatarFallback>
-      )}
-      {children}
-    </Avatar>
-  )
-}
-
 /**
  * A mark at the avatar's corner. `variant="success"` says that somebody is online, or an Agent runs;
  * `plain` stands on the page's ground, for an icon that brings its own color.
@@ -176,7 +127,6 @@ function AvatarGroup({ className, children, ...props }: React.ComponentProps<"di
 const AvatarGroupCount = part("div", "pk-avatar-group-count", "relative flex shrink-0 items-center justify-center ring-2 ring-background ")
 
 export {
-  AgentAvatar,
   Avatar,
   AvatarImage,
   AvatarFallback,

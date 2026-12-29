@@ -92,9 +92,14 @@ export function readKitStrings() {
   return dicts
 }
 
-/** The names a kit component file exports, in source order (values and types). */
-export function kitExportsOf(slug) {
-  const file = path.join(kitDir, "src/components", `${slug}.tsx`)
+/** The pages whose parts stand in more than one file. */
+const FILES_OF = { avatar: ["avatar", "agent-avatar"], sidebar: ["sidebar", "sidebar-menu-button"] }
+
+/** The names a page's component files export, in source order (values and types). */
+export const kitExportsOf = (slug) => (FILES_OF[slug] ?? [slug]).flatMap(exportsOfFile)
+
+function exportsOfFile(name) {
+  const file = path.join(kitDir, "src/components", `${name}.tsx`)
   if (!fs.existsSync(file)) return []
   const sf = ts.createSourceFile(file, fs.readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
   const names = []

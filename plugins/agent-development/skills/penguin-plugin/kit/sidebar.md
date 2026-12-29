@@ -2,7 +2,7 @@
 
 The app’s side navigation, which collapses to icons or slides off-canvas.
 
-Import from `@prismshadow/penguin-kit`: `Sidebar`, `SidebarColumn`, `SidebarContent`, `SidebarFooter`, `SidebarGroup`, `SidebarGroupAction`, `SidebarGroupContent`, `SidebarGroupLabel`, `SidebarHeader`, `SidebarInput`, `SidebarInset`, `SidebarMenu`, `SidebarMenuAction`, `SidebarMenuBadge`, `SidebarMenuButton`, `SidebarMenuIcon`, `SidebarMenuItem`, `SidebarMenuSkeleton`, `SidebarMenuSub`, `SidebarMenuSubButton`, `SidebarMenuSubItem`, `SidebarOpenOnly`, `SidebarProvider`, `SidebarRail`, `SidebarRailOnly`, `SidebarSearch`, `SidebarSeparator`, `SidebarSplitRow`, `SidebarTrigger`, `useSidebar`, `sidebarMenuButtonVariants`, `SidebarResizeHandle`.
+Import from `@prismshadow/penguin-kit`: `Sidebar`, `SidebarColumn`, `SidebarContent`, `SidebarFooter`, `SidebarGroup`, `SidebarGroupAction`, `SidebarGroupContent`, `SidebarGroupLabel`, `SidebarHeader`, `SidebarInput`, `SidebarInset`, `SidebarMenu`, `SidebarMenuAction`, `SidebarMenuBadge`, `SidebarMenuItem`, `SidebarMenuSkeleton`, `SidebarMenuSub`, `SidebarMenuSubButton`, `SidebarMenuSubItem`, `SidebarOpenOnly`, `SidebarProvider`, `SidebarRail`, `SidebarRailOnly`, `SidebarSearch`, `SidebarSeparator`, `SidebarSplitRow`, `SidebarTrigger`, `useSidebar`, `SidebarResizeHandle`, `SidebarMenuButton`, `SidebarMenuIcon`, `sidebarMenuButtonVariants`.
 
 ## Props
 
@@ -10,7 +10,6 @@ Import from `@prismshadow/penguin-kit`: `Sidebar`, `SidebarColumn`, `SidebarCont
 - **SidebarContent** `keepRows?: boolean`
 - **SidebarMenu** `indicator?: boolean`, `compact?: boolean`
 - **SidebarMenuAction** `showOnHover?: boolean`
-- **SidebarMenuButton** `isActive?: boolean`, `tooltip?`, `icon?`, `variant?: "default" | "filled" | "outline"`, `size?: "compact" | "default" | "lg" | "sm"`
 - **SidebarMenuSkeleton** `showIcon?: boolean`
 - **SidebarMenuSubButton** `size?: "md" | "sm"`, `isActive?: boolean`
 - **SidebarOpenOnly** `list?: boolean`
@@ -20,6 +19,7 @@ Import from `@prismshadow/penguin-kit`: `Sidebar`, `SidebarColumn`, `SidebarCont
 - **SidebarSplitRow** `actions`
 - **SidebarTrigger** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `shape?: "cell" | "default" | "pill"`, `align?: "center" | "start"`, `touch?: boolean`, `unchanged?: boolean`
 - **SidebarResizeHandle** `onReset?: ReactEventHandler<HTMLDivElement> & (() => void)`, `min?: number`, `max?: number`, `step?: number`, `defaultWidth?: number`, `onValueChange?: (width: number) => void`, `onValueCommitted?: (width: number) => void`
+- **SidebarMenuButton** `isActive?: boolean`, `tooltip?`, `icon?`, `variant?: "default" | "filled" | "outline"`, `size?: "compact" | "default" | "lg" | "sm"`
 
 ## Usage
 
