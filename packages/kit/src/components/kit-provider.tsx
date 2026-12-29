@@ -11,10 +11,14 @@ type KitLocale = "en" | "zh"
  */
 const en = {
   close: "Close",
+  closeToast: "Close notification",
+  notifications: "Notifications",
   loading: "Loading",
+  somethingWentWrong: "Something went wrong",
   submit: "Submit",
   clear: "Clear",
   remove: "Remove",
+  done: "Done",
   cancel: "Cancel",
   message: "Message",
   // InfoPopover, without and with a subject.
@@ -28,10 +32,14 @@ type KitStrings = Record<keyof typeof en, string>
 
 const zh: KitStrings = {
   close: "关闭",
+  closeToast: "关闭通知",
+  notifications: "通知",
   loading: "加载中",
+  somethingWentWrong: "出错了",
   submit: "提交",
   clear: "清除",
   remove: "移除",
+  done: "完成",
   cancel: "取消",
   message: "消息",
   moreInfo: "说明",
