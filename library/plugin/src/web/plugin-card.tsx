@@ -27,7 +27,6 @@ import { CardDetail } from "./card-detail";
 import { CardInstallGuide } from "./card-guide";
 import { sharedMachine, targetName } from "./install-target";
 import type { PluginCardProps } from "./plugin-card-props";
-import { onboardingWorkbench } from "./plugin-status";
 import { packageUpdate } from "./plugin-package-update";
 import { MarketPluginCard, type PluginStateBadge } from "./plugin-market-card";
 import { marketAction } from "./market-action";
@@ -49,7 +48,12 @@ import {
   rowVersion,
   statusHint,
 } from "./plugin-marks";
-import { agentInstallable, pluginComplete, stdioServers } from "./plugin-status";
+import {
+  agentInstallable,
+  onboardingWorkbench,
+  pluginComplete,
+  stdioServers,
+} from "./plugin-status";
 import { PluginUpdateParts } from "./plugin-update-parts";
 import { DialogPresence } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
