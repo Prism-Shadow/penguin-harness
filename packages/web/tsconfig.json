@@ -6,6 +6,10 @@
     "jsx": "react-jsx",
     "useDefineForClassFields": true,
     "paths": {
+      "@prismshadow/penguin-kit": ["../kit/node_modules/.cache/penguin-kit-types/src/index.d.ts"],
+      "lucide-react": ["./node_modules/lucide-react/dist/lucide-react.d.ts"],
+      "kubai-icons-react": ["./node_modules/kubai-icons-react/dist/index.d.ts"],
+      "kubai-icons-react/line": ["./node_modules/kubai-icons-react/dist/line/index.d.ts"],
       "@prismshadow/penguin-library-agent/types": ["../../library/agent/dist/types.d.ts"],
       "@prismshadow/penguin-library-agent/web": ["../../library/agent/src/web/index.ts"],
       "@prismshadow/penguin-library-agent/web/*": ["../../library/agent/src/web/*"],

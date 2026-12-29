@@ -353,6 +353,79 @@ Email: mengfanqi@xiaomi.com
 
 </details>
 
+## Kubai Icons — drawings in the web assets
+
+Present wherever the Web App ships: every release archive, the desktop application, the assets the
+server serves, and the npm server package's `web-dist/`.
+
+Screens drawn with the component kit use Kubai Icons (`kubai-icons-react` and `kubai-icons`), compiled
+into the application's JavaScript. Some of its line icons may contain material of Lucide (ISC) and
+Feather (MIT). Its style engine and its Agent Skill have other licences and are not used here.
+
+**License: MIT**, reproduced in full:
+
+```text
+MIT License
+
+Copyright (c) 2026 Kubai087 and the Kubai Icons contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+Source: <https://github.com/kubai087/kubai-icons> — the version resolved in `pnpm-lock.yaml`
+
+## shadcn/ui — the component kit
+
+Adapted into this repository's source, so present wherever the Web App ships.
+
+The components in `packages/kit/src/components/` and the style sheets
+`packages/kit/src/styles/style-penguin.css` and `base.css` started as ports of shadcn/ui at commit
+`c666d3c` and have changed since.
+
+**License: MIT**, reproduced in full:
+
+```text
+MIT License
+
+Copyright (c) 2023 shadcn
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+Source: <https://github.com/shadcn-ui/ui>
+
 ## GenericAgent — the built-in browser's page scripts
 
 Adapted into this repository's source, so present wherever the browser-automation plugin ships:

@@ -41,6 +41,8 @@
  *   browser smoke.
  * - Given the web-plugin SDK's sources change, when planning CI, then the web side runs without
  *   expanding the package's dependents into the server.
+ * - Given the component kit's sources change, when planning CI, then the Web App and the gallery,
+ *   which no package.json ties to it, are checked too.
  * - Given a library package's change, when planning CI, then a web-half change checks the web
  *   side without the server, a server-half change checks the server side without the web or the
  *   browser smoke, and a root barrel or manifest checks both sides; the server half reaches
@@ -337,6 +339,7 @@ describe("affected CI", { concurrency: false }, () => {
         return pkgName;
       })(),
       addPackage("web-plugin"),
+      addPackage("kit"),
       addPackage("sandbox-example", ["core"], "plugins"),
       addPackage("catalog-only", [], "plugins", false),
       addPackage("panel", [], "plugins", true, {
@@ -1156,6 +1159,15 @@ describe("affected CI", { concurrency: false }, () => {
     );
     assert.ok(!plan.packages.includes(name("server")), "no server-side package reads the SDK");
     assert.equal(plan.installer, false);
+  });
+
+  it("the component kit's sources run the web side, which no package.json names", () => {
+    const plan = changed("packages/kit/src/button.js");
+    assert.equal(plan.full, false);
+    assert.deepEqual(
+      new Set(plan.packages),
+      names("kit", "web", "ui-gallery", "desktop", "landing"),
+    );
   });
 
   it("the goal hooks' scripts run under core and server", () => {
