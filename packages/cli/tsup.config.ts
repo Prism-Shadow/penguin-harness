@@ -2,9 +2,10 @@ import { defineConfig } from "tsup";
 // Inlines this checkout's git identity into the artifact — see the helper's module doc:
 // the penguin binary bundles core, and a shipped bundle has no path back to the checkout it came from.
 import { buildGitDefine } from "../../scripts/build-git-stamp.mjs";
+import { namedEntries } from "../../scripts/named-entries.mjs";
 
 export default defineConfig({
-  entry: ["src/penguin.ts", "src/penguin-hmr.ts"],
+  entry: namedEntries(["src/penguin.ts", "src/penguin-hmr.ts"]),
   format: ["esm"],
   target: "node24",
   platform: "node",
