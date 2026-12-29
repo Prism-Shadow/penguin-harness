@@ -363,6 +363,8 @@ export function checkIfaces(
   const firstQuestionLine = lines.length - asked.length;
   const options: import("typescript").CompilerOptions = {
     strict: true,
+    // Check both generated declarations, not TypeScript’s own standard library on every reload.
+    skipDefaultLibCheck: true,
     noEmit: true,
     types: [],
     target: ts.ScriptTarget.ES2022,

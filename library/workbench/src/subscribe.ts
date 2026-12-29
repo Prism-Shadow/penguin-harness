@@ -21,6 +21,7 @@
  * channel to the hub's own idle reclaim.
  */
 import type { Channels } from "@prismshadow/penguin-library-http/host-ports";
+import type { Clock } from "@prismshadow/penguin-library-sys";
 import { isAmspRecord } from "./ports.js";
 import type { WorkbenchRecord } from "./workbench.js";
 
@@ -33,8 +34,8 @@ export interface WorkbenchSubscriptionDeps {
   channels: Pick<Channels, "get">;
   /** The Session's run status; `idle` when no task runs. */
   statusOf(sessionId: string): string;
-  /** Milliseconds since the epoch. */
-  now(): number;
+  /** Wall clock for idle-window timestamps. */
+  clock: Clock;
   /** One line to the server log; the caller prefixes the workbench. */
   log(line: string): void;
 }
@@ -94,9 +95,13 @@ export class WorkbenchSubscriptions {
         failed(err);
       }
     };
-    const sub: Subscription = { sessionId, lastSeen: this.deps.now(), end: () => {} };
+    const sub: Subscription = {
+      sessionId,
+      lastSeen: this.deps.clock.now().getTime(),
+      end: () => {},
+    };
     const off = this.deps.channels.get(sessionId).subscribe((evt) => {
-      sub.lastSeen = this.deps.now();
+      sub.lastSeen = this.deps.clock.now().getTime();
       if (!isAmspRecord(evt)) return;
       const data = evt.data;
       queueMicrotask(() => deliver(data));
@@ -118,7 +123,7 @@ export class WorkbenchSubscriptions {
 
   /** Ends each subscription whose Session is idle and has published nothing for {@link IDLE_RELEASE_MS}. */
   sweep(): void {
-    const now = this.deps.now();
+    const now = this.deps.clock.now().getTime();
     for (const sub of [...this.open]) {
       if (now - sub.lastSeen < IDLE_RELEASE_MS) continue;
       if (this.deps.statusOf(sub.sessionId) !== "idle") continue;

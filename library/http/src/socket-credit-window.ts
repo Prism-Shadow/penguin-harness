@@ -9,6 +9,8 @@
  * both ends can count without encoding anything.
  */
 
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
+
 /** The window's parameters: a starting size, its bounds, and how it follows the rate. */
 export const CREDIT_WINDOW = {
   initial: 64 * 1024,
@@ -29,10 +31,10 @@ export class CreditWindow {
   #size: number = CREDIT_WINDOW.initial;
   /** Ack samples, oldest first; the first is the baseline the rate is measured from. */
   readonly #samples: { at: number; acked: number }[] = [];
-  readonly #now: () => number;
+  readonly #clock: Clock;
 
-  constructor(now: () => number = Date.now) {
-    this.#now = now;
+  constructor(clock: Clock = systemClock) {
+    this.#clock = clock;
   }
 
   /** The window now. */
@@ -60,7 +62,7 @@ export class CreditWindow {
     const acked = Math.min(cumulative, this.#sent);
     if (acked <= this.#acked) return;
     this.#acked = acked;
-    const at = this.#now();
+    const at = this.#clock.now().getTime();
     this.#samples.push({ at, acked });
     // Keep one sample at or before the measuring span's start: the baseline.
     while (this.#samples.length > 2 && this.#samples[1]!.at <= at - CREDIT_WINDOW.sampleMs) {
