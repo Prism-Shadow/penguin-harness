@@ -15,7 +15,13 @@ import git from "isomorphic-git";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { agentDir, agentStateDir } from "@prismshadow/penguin-core";
 import type { WorkbenchInfo } from "../src/api/types.js";
-import { apiClient, createTestApp, loginAdmin, makeTempRoot } from "./helpers.js";
+import {
+  apiClient,
+  createTestApp,
+  loginAdmin,
+  makeTempRoot,
+  testGitEnginePlugins,
+} from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 const PROJECT = "default_project";
@@ -64,7 +70,7 @@ describe("a Workbench with a file that cannot be read", { timeout: 60_000 }, () 
     })) {
       await fs.writeFile(path.join(dirOf(id), rel), text);
     }
-    t = await createTestApp({ config: { root } });
+    t = await createTestApp({ config: { root }, plugins: await testGitEnginePlugins() });
     return apiClient(t.app, (await loginAdmin(t.app)).cookie);
   }
   const one = async (client: Awaited<ReturnType<typeof start>>, id: string) =>
