@@ -9,3 +9,4 @@ export type { AuthContext } from "./authenticator.js";
 export { Authorizer } from "./authorizer.js";
 export { UserDraftsStore, BackgroundImageStore, UserFontsStore } from "./account-data.js";
 export type { DraftWrite } from "./account-data.js";
+export { AUTH_SCHEMA, AuthSchema } from "./schema.js";

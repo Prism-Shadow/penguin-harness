@@ -78,3 +78,4 @@ export type {
   SessionUnsavedEvent,
   SessionApprovalsEvent,
 } from "./ports.js";
+export { SESSION_SCHEMA, SessionSchema } from "./schema.js";
