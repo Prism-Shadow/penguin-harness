@@ -1,13 +1,8 @@
 /**
- * What the dock tells the modules that contribute to it: the conversation on screen changed
- * (`DockModule.scopeListeners`), and a dock surface took one more step into or out of full screen
- * (`DockModule.layoutListeners`). The dock module fills both lists at boot from its slots
- * (module.ts), in `order`; the scope layer and the dock panel announce (dock-scope.tsx,
- * dock-panel.tsx). The dock names none of its listeners.
- *
- * Neither is gated on a contributor's server module (lib/module-gate.ts): they keep a
- * contributor's own state in step with the screen, and a listener skipped while the gate is
- * closed would start from a stale scope once it opens.
+ * What the dock tells the modules that contribute to it: the conversation on screen changed, and a
+ * dock took one more step into or out of full screen. module.ts fills both lists at boot. Neither
+ * waits for a contributor's server module: a listener skipped meanwhile would start from a stale
+ * scope.
  */
 import type {
   DockLayoutListener,

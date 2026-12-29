@@ -1,11 +1,8 @@
 /**
- * Gives the keyboard to a page of the page area that could not have it yet: it is drawn only after a
- * reload, its panel is laid out only after the shell is back, or the command palette that led here
- * is still fading with the caret in its field. The page's box takes the focus itself, as a frame
- * does, so that the message box beside it leaves it there (composer-focus-rule.ts).
- *
- * A page may draw its content anew for the panel, and the field that had the caret is gone with it:
- * the keyboard is looked after for as long as that takes, and the page has it again.
+ * Gives the keyboard to a page that could not have it yet: it is drawn only after a reload, its
+ * panel is laid out only after the shell is back, or the command palette is still fading. The
+ * page's box takes the focus itself, as a frame does, so the message box beside it leaves it there
+ * (composer-focus-rule.ts). A page may draw its content anew, so it is looked after for a while.
  */
 import { afterPalette, slotDomId } from "@prismshadow/penguin-web/internal";
 
@@ -16,10 +13,9 @@ const WAIT_MS = 2000;
 const has = (element: Element) => element.contains(document.activeElement);
 
 /**
- * Focuses `before` when it is an element of the page `id`, else the page's box, as soon as the page
- * takes it, and the box again when what had it is gone. Off as soon as the person presses anything,
- * where a dialog is open, and once something else has taken it from the page. Returns the way to
- * call it off.
+ * Focuses `before` when it is in the page `id`, else the page's box, as soon as the page takes it,
+ * and again when what had it is gone. Off once the person presses anything, a dialog is open or
+ * something else has taken the focus. Returns the way to call it off.
  */
 export function giveKeyboard(id: string, before: Element | null = null): () => void {
   const until = performance.now() + WAIT_MS;

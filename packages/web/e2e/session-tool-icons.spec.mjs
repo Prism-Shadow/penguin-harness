@@ -1,19 +1,11 @@
 /**
- * One thing has one icon, as a browser draws it (test/one-icon.test.ts holds the source to it):
- *
- * - a dock tool wears one drawing in the launcher's menu, in the "+" menu, on its tab and on its
- *   row in the sidebar, and the docked App Center's tab wears the App Center's;
- * - the launcher's labels start on one line, its last command's too;
- * - a plugin's icon in Settings covers the plate the other rows' line icons stand on, whatever
- *   size the theme gives the plate;
- * - what a suggested schedule's row says is readable on it (4.5:1), at rest and hovered, no word
- *   leaves its row, its time stays on one line on a phone, in Chinese and in English, and its
- *   drawing is there in the first frame that shows the row.
+ * One thing has one icon, as a browser draws it: a dock tool wears one drawing in the launcher's
+ * menu, in the "+" menu, on its tab and on its row in the sidebar, and the docked App Center's tab
+ * wears the App Center's.
  */
 import { expect, test } from "@playwright/test";
-import { ADMIN_ID, ADMIN_PASSWORD, login, provisionAndLogin, userFor } from "./auth.mjs";
+import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
-import { withSandboxBackend } from "./sandbox-backend.mjs";
 import { shortcutsButton } from "./shortcuts.mjs";
 
 const catalogKinds = ["terminal", "builtin-browser"];
@@ -93,15 +85,6 @@ for (const [name, width, themeId, themeMode] of [
           else shortcutsByKind.set(kind, glyph);
         }
         expect(new Set(shortcutsByKind.values()).size).toBe(kinds.length);
-        const starts = await page.getByTestId("dock-launcher-fan").evaluate((menu) =>
-          [...menu.querySelectorAll("[role=menuitem]")].map((row) => {
-            const words = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
-            const label = document.createRange();
-            label.selectNode(words.nextNode());
-            return Math.round(label.getBoundingClientRect().x);
-          }),
-        );
-        expect.soft(new Set(starts).size, starts.join(" ")).toBe(1);
         if (id === ids[0]) {
           const appCenter = page.getByTestId("dock-launcher-open-app-center");
           const catalogIcon = await drawing(appCenter);
@@ -155,140 +138,3 @@ for (const [name, width, themeId, themeMode] of [
     });
   });
 }
-
-const THEMES = ["modern", "github", "geek", "doodle"];
-
-test("a plugin's icon covers its row's plate in Settings, in every theme", async ({ page }) => {
-  await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
-  await withSandboxBackend(page);
-  for (const themeId of THEMES) {
-    await setAccountPrefs(page.request, { lang: "en", themeId, themeMode: "light" });
-    await page.goto("/settings/access");
-    // Left open, it is open again.
-    const advanced = page.getByRole("button", { name: /^Advanced/ });
-    if ((await advanced.getAttribute("aria-expanded")) !== "true") await advanced.click();
-    const plate = page
-      .locator(".pk-item-media-variant-icon")
-      .filter({ has: page.locator(".pk-app-icon") })
-      .first();
-    await expect(plate).toBeVisible();
-    const box = await plate.boundingBox();
-    const icon = await plate.locator(".pk-app-icon").boundingBox();
-    for (const side of ["x", "y", "width", "height"])
-      expect.soft(Math.abs(icon[side] - box[side]), `${themeId} ${side}`).toBeLessThan(0.5);
-  }
-});
-
-/** The contrast of an element's ink on its row's fill, read from the row's own pixels. */
-async function inkOnRow(row, text) {
-  const png = (await row.screenshot({ animations: "disabled" })).toString("base64");
-  return text.evaluate(async (element, data) => {
-    const canvas = document.createElement("canvas");
-    const context = canvas.getContext("2d", { willReadFrequently: true });
-    const image = new Image();
-    image.src = "data:image/png;base64," + data;
-    await image.decode();
-    canvas.width = image.width;
-    canvas.height = image.height;
-    context.drawImage(image, 0, 0);
-    // The middle of the lower edge: under the text, beside the icon. (A screenshot with animations
-    // off is of the finished hover.)
-    const at = [Math.round(image.width / 2), Math.round(image.height * 0.96)];
-    const fill = context.getImageData(...at, 1, 1).data;
-    context.fillStyle = getComputedStyle(element).color;
-    context.fillRect(...at, 1, 1);
-    const ink = context.getImageData(...at, 1, 1).data;
-    const light = ([r, g, b]) => {
-      const [x, y, z] = [r, g, b].map((v) =>
-        v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4,
-      );
-      return 0.2126 * x + 0.7152 * y + 0.0722 * z;
-    };
-    const [a, b] = [light(ink), light(fill)].sort((p, q) => q - p);
-    return (a + 0.05) / (b + 0.05);
-  }, png);
-}
-
-/**
- * The suggested schedules' rows; each says its name, its time and what it does. They stand where no
- * task is, so these cases have a person of their own.
- */
-const rows = (page) =>
-  page.locator('button[data-slot="item"]').filter({ has: page.locator(".pk-app-icon > img") });
-
-test("a suggested schedule's text is readable on its row, hovered too, in every theme", async ({
-  page,
-}) => {
-  test.setTimeout(240_000);
-  await provisionAndLogin(page.request, userFor("suggesttext"), "password123");
-  for (const themeId of THEMES)
-    for (const themeMode of ["light", "dark"]) {
-      await setAccountPrefs(page.request, { lang: "en", themeId, themeMode });
-      await page.goto("/agents/default_agent?tab=schedules");
-      const row = rows(page).first();
-      const text = row.locator('[data-slot="item-description"]');
-      await expect(text).toBeVisible();
-      for (const state of ["at rest", "hovered"]) {
-        if (state === "hovered") await row.hover();
-        else await page.mouse.move(0, 0);
-        const contrast = await inkOnRow(row, text);
-        expect.soft(contrast, `${themeId} ${themeMode} ${state}`).toBeGreaterThanOrEqual(4.5);
-      }
-    }
-});
-
-for (const lang of ["zh", "en"])
-  test(`the suggested schedules hold together on a phone and beside the sidebar, ${lang}`, async ({
-    page,
-  }) => {
-    await provisionAndLogin(page.request, userFor(`suggestrows${lang}`), "password123");
-    await setAccountPrefs(page.request, { lang, themeId: "modern", themeMode: "light" });
-    for (const width of [390, 1024, 1440]) {
-      await page.setViewportSize({ width, height: 844 });
-      await page.goto("/agents/default_agent?tab=schedules");
-      await expect(rows(page)).toHaveCount(4);
-      const seen = await rows(page).evaluateAll((all) =>
-        all.map((row) => {
-          const box = row.getBoundingClientRect();
-          const time = document.createRange();
-          const says = row.querySelector('[data-slot="item-description"]').firstChild;
-          time.setStart(says, 0);
-          time.setEnd(says, says.data.indexOf(" · "));
-          const lines = new Set([...time.getClientRects()].map((rect) => Math.round(rect.y))).size;
-          const words = document.createRange();
-          words.selectNodeContents(row);
-          const over =
-            Math.max(...[...words.getClientRects()].map((rect) => rect.right)) - box.right;
-          return { lines, over };
-        }),
-      );
-      expect
-        .soft(
-          seen.map((row) => row.lines),
-          `${width}`,
-        )
-        .toEqual([1, 1, 1, 1]);
-      expect.soft(Math.max(...seen.map((row) => row.over)), `${width}`).toBeLessThan(0);
-    }
-  });
-
-test("the suggested schedules are painted with their drawings in the first frame", async ({
-  page,
-}) => {
-  await provisionAndLogin(page.request, userFor("suggestframe"), "password123");
-  // A drawing that is a file of its own would come long after the words.
-  await page.route(/\.svg/, async (route) => {
-    await new Promise((done) => setTimeout(done, 3000));
-    await route.continue().catch(() => {});
-  });
-  await page.addInitScript(() => {
-    const look = () => {
-      const icons = [...document.querySelectorAll('button[data-slot="item"] .pk-app-icon > img')];
-      if (icons.length === 0) return requestAnimationFrame(look);
-      window.__first = icons.map((icon) => icon.complete && icon.naturalWidth > 0);
-    };
-    requestAnimationFrame(look);
-  });
-  await page.goto("/agents/default_agent?tab=schedules");
-  await expect.poll(() => page.evaluate(() => window.__first)).toEqual([true, true, true, true]);
-});

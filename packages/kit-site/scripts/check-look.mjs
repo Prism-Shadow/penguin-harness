@@ -31,7 +31,8 @@ fs.rmSync(path.dirname(bare), { recursive: true })
  */
 const names = (text) => text.match(/--[\w-]+/g) ?? []
 const readHere = new Set(siteSheet.rules.flatMap((r) => r.declarations.flatMap(([, value]) => names(value))))
-for (const name of names(fs.readFileSync(path.join(web, "src/window-chrome.css"), "utf8"))) readHere.delete(name)
+for (const sheet of ["window-chrome", "window-row"])
+  for (const name of names(fs.readFileSync(path.join(web, `src/${sheet}.css`), "utf8"))) readHere.delete(name)
 /** What the page itself gives the text and boxes in it; its height is each page's own matter. */
 const LOOK = /^(color|background|font|line-height|letter-spacing|text|scrollbar|outline|border|-webkit-font|-moz-osx)/
 

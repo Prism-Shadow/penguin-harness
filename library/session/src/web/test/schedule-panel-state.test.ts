@@ -1,17 +1,13 @@
 /**
  * The scheduled-tasks panel's pure rules (library/session/src/web/schedules/schedule-panel-state.ts and
- * schedule-upsert.ts): which tasks belong to the conversation on screen, how the chips bucket
- * the display statuses, what the search matches, and the whole-file toggle body.
+ * schedule-upsert.ts): which tasks belong to the conversation on screen, what the
+ * filter and the search leave, and the whole-file toggle body.
  */
 import { describe, expect, it } from "vitest";
 import type { ProjectScheduleItem, ScheduleItem } from "@prismshadow/penguin-server/api";
 import {
-  SCHEDULE_FILTERS,
   pendingScheduleSessions,
-  filterBucket,
   filterSchedules,
-  matchesQuery,
-  scheduleTone,
   sessionSchedules,
 } from "@prismshadow/penguin-library-session/web/schedules/schedule-panel-state";
 import {
@@ -92,45 +88,13 @@ describe("pendingScheduleSessions", () => {
   });
 });
 
-describe("filterBucket / scheduleTone", () => {
-  it("puts an armed task under 'active' and a switched-off one under 'paused'; a settled task or an invalid file fits no chip", () => {
-    expect(filterBucket("active")).toBe("active");
-    expect(filterBucket("disabled")).toBe("paused");
-    // The scheduler archives settled tasks; one still listed shows under "all" only.
-    for (const status of ["done", "expired", "missed", "invalid"] as const) {
-      expect(filterBucket(status), status).toBeNull();
-    }
-    // Every non-"all" chip is a bucket some status lands in.
-    const landed = (["active", "disabled"] as const).map((s) => filterBucket(s));
-    for (const chip of SCHEDULE_FILTERS.filter((f) => f !== "all")) {
-      expect(landed).toContain(chip);
-    }
-  });
-
-  it("marks an armed task, a paused one, a settled one, a missed fire and an invalid file apart", () => {
-    expect(scheduleTone("active")).toBe("success");
-    expect(scheduleTone("disabled")).toBe("idle");
-    expect(scheduleTone("done")).toBe("stopped");
-    expect(scheduleTone("expired")).toBe("stopped");
-    expect(scheduleTone("missed")).toBe("warning");
-    expect(scheduleTone("invalid")).toBe("error");
-  });
-});
-
-describe("matchesQuery / filterSchedules", () => {
+describe("filterSchedules", () => {
   const items = [
     item({ name: "daily_brief", prompt: "Morning summary" }),
     item({ name: "watch_docs", prompt: "Check the docs page", status: "disabled" }),
     item({ name: "reminder", prompt: "Follow up with Kim", status: "done" }),
     item({ name: "broken", prompt: "", status: "invalid" }),
   ];
-
-  it("matches the name or the prompt, case-insensitively; a blank query matches all", () => {
-    expect(matchesQuery(items[0]!, "BRIEF")).toBe(true);
-    expect(matchesQuery(items[1]!, "docs page")).toBe(true);
-    expect(matchesQuery(items[2]!, "docs")).toBe(false);
-    expect(matchesQuery(items[2]!, "  ")).toBe(true);
-  });
 
   it("combines the chip and the query, and shows a settled task or an invalid file under 'all' only", () => {
     expect(filterSchedules(items, "all", "").map((i) => i.name)).toEqual([
@@ -142,6 +106,7 @@ describe("matchesQuery / filterSchedules", () => {
     expect(filterSchedules(items, "active", "").map((i) => i.name)).toEqual(["daily_brief"]);
     expect(filterSchedules(items, "paused", "").map((i) => i.name)).toEqual(["watch_docs"]);
     expect(filterSchedules(items, "all", "kim").map((i) => i.name)).toEqual(["reminder"]);
+    expect(filterSchedules(items, "all", "BRIEF").map((i) => i.name)).toEqual(["daily_brief"]);
     expect(filterSchedules(items, "active", "docs")).toEqual([]);
   });
 });

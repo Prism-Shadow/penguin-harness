@@ -1,11 +1,4 @@
-/**
- * The frame both Storage reviews share (Clean up temporary files, the chats list), each a page of
- * its own under Conversations & storage; Settings draws its top and the trail back.
- *
- * - `ReviewPage`: what narrows the list, and the review. The foot is Settings' to place, under what
- *   scrolls (`SettingsPageProps.foot`).
- * - The empty or failed state, and the placeholder rows while the first read runs.
- */
+/** What both Storage reviews share: the frame, the empty or failed state, the placeholder rows. */
 import { useRef, type ReactNode } from "react";
 import {
   Empty,
@@ -18,8 +11,8 @@ import {
   ItemMedia,
   Skeleton,
   Spinner,
+  useSwapAnimation,
 } from "@prismshadow/penguin-kit";
-import { useSwapFade } from "./swap-fade";
 
 export function ReviewPage({
   label,
@@ -36,7 +29,7 @@ export function ReviewPage({
   children: ReactNode;
 }) {
   const body = useRef<HTMLDivElement>(null);
-  useSwapFade([body], view);
+  useSwapAnimation(body, view);
   return (
     <section data-slot="storage-review" aria-label={label} className="flex flex-col gap-6">
       {controls}

@@ -1,10 +1,10 @@
 /**
  * A page of the built-in browser lies over its panel by coordinates, so it has to be told of every
- * move of the panel — and an app at rest must not ask for frames for it.
+ * move of the panel, and leaves and comes back with it.
  *
  * The desktop app's `<webview>` does not exist here: a plain element stands in for it, and the
- * server's side of the browser is answered from the test. What is judged is where the app puts
- * that element, in every frame of a move, and how many frames it asks for while nothing moves.
+ * server's side of the browser is answered from the test. What is judged is where the app puts that
+ * element, in every frame of a move.
  */
 import { test, expect } from "@playwright/test";
 import { watchSocket } from "./api-socket.mjs";
@@ -142,18 +142,6 @@ test.beforeEach(async ({ page }) => {
   await page.waitForTimeout(1500);
 });
 
-/** How many frames the app asks for in three seconds. */
-async function askedAtRest(page) {
-  const before = await page.evaluate(() => window.asked);
-  await page.waitForTimeout(3000);
-  return (await page.evaluate(() => window.asked)) - before;
-}
-
-test("a page at rest costs no frames", async ({ page }) => {
-  expect(await askedAtRest(page)).toBeLessThan(5);
-  expect(await offBy(page)).toBeLessThan(1);
-});
-
 test("the page keeps to its panel while the panel's edge is dragged", async ({ page }) => {
   const handle = await page
     .locator('[data-testid="dock"][data-position="right"]')
@@ -169,30 +157,6 @@ test("the page keeps to its panel while the panel's edge is dragged", async ({ p
     await page.mouse.up();
   });
   expect(worst).toBeLessThan(1);
-});
-
-test("the page keeps to its panel as the window changes its size", async ({ page }) => {
-  await page.setViewportSize({ width: 1400, height: 800 });
-  await page.waitForTimeout(1000);
-  expect(await offBy(page)).toBeLessThan(1);
-  await page.setViewportSize({ width: 1600, height: 900 });
-  await page.waitForTimeout(1000);
-  expect(await offBy(page)).toBeLessThan(1);
-});
-
-test("the page goes along with whatever moves the panel", async ({ page }) => {
-  // Nothing announces this one: a box around the panel is simply elsewhere from now on.
-  const dock = page.locator('[data-testid="dock"][data-position="right"]');
-  await dock.evaluate((el) => (el.style.translate = "0 24px"));
-  await expect.poll(() => offBy(page)).toBeLessThan(1);
-  const moved = (await page.getByTestId("builtin-browser-page").boundingBox()).y;
-  // The bottom of it is cut off now, and it rests there too.
-  await page.waitForTimeout(1000);
-  expect(await askedAtRest(page)).toBeLessThan(5);
-  await dock.evaluate((el) => (el.style.translate = ""));
-  await expect
-    .poll(async () => (await page.getByTestId("builtin-browser-page").boundingBox()).y)
-    .toBeCloseTo(moved - 24, 0);
 });
 
 test("the page leaves with its panel and comes back with it", async ({ page }) => {

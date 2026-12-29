@@ -1,8 +1,7 @@
 /**
- * Where the reader is in a transcript, kept across a commit that changes what stands above: the
- * elements on screen and how far below the top of the scroll container each one is. A transcript
- * read again keeps the elements of everything it had (its items keep their ids), so one of them
- * says how far the text went.
+ * Where the reader is, kept across a commit that changes what stands above: elements on screen and
+ * how far each is below the top. A transcript read again keeps its elements, so one of them says
+ * how far the text went.
  */
 export type ReadingPlace = readonly { el: HTMLElement; top: number }[];
 
@@ -13,17 +12,15 @@ const topIn = (scroller: HTMLElement, el: Element): number =>
 const inFlow = (el: Element): boolean =>
   !["sticky", "absolute", "fixed"].includes(getComputedStyle(el).position);
 
-/**
- * The marks of the place, the best first: the innermost element at the top of the screen, those it
- * is in, then the other rows, from the nearest below to the furthest above.
- */
+/** The best first: the innermost element at the top, those it is in, then the other rows. */
 export function readingPlace(scroller: HTMLElement): ReadingPlace {
   const mark = (el: Element) => ({ el: el as HTMLElement, top: topIn(scroller, el) });
   const reaches = (el: Element) => {
     const { height, bottom } = el.getBoundingClientRect();
     return height > 0 && bottom > scroller.getBoundingClientRect().top + 1 && inFlow(el);
   };
-  const rows = [...(scroller.firstElementChild?.children ?? [])];
+  // Of the messages alone: the line over them, and the room of those not drawn, stay at the top.
+  const rows = [...scroller.querySelectorAll("[data-stream-block]")];
   const first = rows.findIndex(reaches);
   if (first < 0) return rows.reverse().map(mark);
   const inner: Element[] = [];

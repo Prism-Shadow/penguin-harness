@@ -1,21 +1,8 @@
 /**
- * The Runtime part's form (agent-runtime.tsx) as pure functions: the draft a loaded config
- * opens with, the value a Save would send (what dirtiness compares), the errors a draft carries,
- * and the update a Save sends.
- *
- * The six numbers are typed as text, so a box can be cleared and retyped. A box's value is the
- * number it holds, `undefined` when it is blank, or its text when that is not a number at all —
- * which differs from every stored value, so an unparsable box is dirty (and invalid) rather than
- * slipping past the leave guard as "no change".
- *
- * The server takes each number as an integer that is > 0 or exactly -1, except the compaction's
- * tool rounds, which are any integer of 0 or more (0 allows none). It cannot drop a stored
- * override: blanking a box that holds a saved value is therefore an error, not a request to go
- * back to the default.
- *
- * The three texts — the compaction prompt, the per-round reminder and the hand-off note — compare
- * exactly, whitespace included, and a blank one is a value of its own (no reminder; the quoted
- * data alone), so it is sent like any other edit.
+ * The Runtime part's form as pure functions. The numbers are typed as text; a box that holds no
+ * number keeps its text as its value, so it is dirty and invalid rather than "no change". The
+ * server can't drop a stored override, so blanking a saved box is an error, not a way back to the
+ * default.
  */
 import type {
   AgentCompactionConfigDto,
@@ -98,9 +85,8 @@ const changed = (draft: RuntimeDraft, baseline: RuntimeDraft, field: RuntimeNumb
   runtimeNumberOf(draft[field]) !== runtimeNumberOf(baseline[field]);
 
 /**
- * The errors of the boxes that differ from the baseline (null when there are none). A box left
- * as it was is never judged: Save sends only what changed, so a stored value the server once
- * accepted cannot block an edit elsewhere.
+ * Only boxes that differ from the baseline are judged: a stored value the server once took cannot
+ * block an edit elsewhere.
  */
 export function runtimeErrors(
   draft: RuntimeDraft,
@@ -116,10 +102,7 @@ export function runtimeErrors(
   return Object.keys(errors).length > 0 ? errors : null;
 }
 
-/**
- * The config update a Save sends: only the keys that differ from the baseline. Call it on a
- * draft without errors; a box that does not hold a number is left out.
- */
+/** Only the keys that differ from the baseline. A box that holds no number is left out. */
 export function runtimeUpdateOf(
   draft: RuntimeDraft,
   baseline: RuntimeDraft,

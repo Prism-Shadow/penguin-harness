@@ -13,11 +13,10 @@ import { bringIntoView } from "./bring-into-view";
 const STILL_MOVING_MS = 600;
 
 /**
- * Shows where the open conversation is: when it changes by anything but a click on its row (the
- * search, a link, a new conversation), its folder opens and its row comes into view. A list the
- * reader is moving, or has moved since, stays where they have it, and so does one they deleted the
- * open conversation from: the next one opened by itself. At the start only the scrolling happens: a
- * folder found closed is one the reader closed.
+ * Shows where the open conversation is when it changes by anything but a click on its row: its
+ * folder opens and its row comes into view. Not in a list the reader is moving or has moved since,
+ * nor after a deletion there. At the start it only scrolls: a folder found closed is one the reader
+ * closed.
  */
 export function useMainSidebarShowOpen(scope: ReturnType<typeof useMainSidebarOpenSession>) {
   const {

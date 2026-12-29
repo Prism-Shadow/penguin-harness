@@ -1,12 +1,4 @@
-/**
- * The price line on a model card, read the way MMSP's model page reads its price columns: each of
- * the three buckets is a per-million figure in the display currency, two decimals from 1 up and
- * three significant digits below, trailing zeros dropped. The output shows the price of what the
- * model makes, an image or video model's images or video. That price, and one standing in for a
- * text price of 0 (cardPriceSlot), comes after the modality's full name, and a per-call price ends
- * in the per-call unit.
- * Design: specs/06-PROTOTYPE.md「模型配置页」.
- */
+/** What a model costs, as figures to show: per million Tokens in the display currency. */
 import {
   S,
   USD_TO_CNY,
@@ -20,11 +12,7 @@ import { modalityPricesNote } from "./model-modality-prices";
 
 const CURRENCY_SYMBOL: Record<Currency, string> = { USD: "$", CNY: "¥" };
 
-/**
- * A price as the card prints it: 216.666667 as 216.67, 0.0028 as 0.0028, 2.501 as 2.5. The stored
- * figure keeps its six decimals; only the display rounds, so a per-second rate stored per million
- * Tokens does not read as a price quoted to the ten-thousandth.
- */
+/** Two decimals from 1 up, three digits below; the stored one keeps its six decimals. */
 function figure(v: number): string {
   if (!Number.isFinite(v) || v === 0) return "0";
   return String(v >= 1 ? Math.round(v * 100) / 100 : Number(v.toPrecision(3)));
@@ -45,11 +33,6 @@ export function cardPriceText(slot: CardPriceSlot, currency: Currency): string {
 
 const BUCKETS = ["cacheRead", "cacheWrite", "output"] as const;
 
-/** The card's line: cache hit, cache miss and output, in that order. */
-export function cardPriceLine(rates: UsageRates, currency: Currency): string {
-  return BUCKETS.map((b) => cardPriceText(cardPriceSlot(rates, b), currency)).join(" / ");
-}
-
 /** The text output price, where the line shows what the model makes in its place. */
 function hiddenTextOutput(rates: UsageRates): number | undefined {
   return rates.output !== 0 && cardPriceSlot(rates, "output").tag !== undefined
@@ -57,11 +40,7 @@ function hiddenTextOutput(rates: UsageRates): number | undefined {
     : undefined;
 }
 
-/**
- * Whether the hover note listing a row's modality and per-call prices says anything the line does
- * not. Each price the note would list is already on the line when the bucket's slot shows it under
- * its own modality, or when it is 0 and the slot reads 0.
- */
+/** Whether the note says anything that the line doesn't. */
 function noteAddsToLine(rates: UsageRates): boolean {
   if (hiddenTextOutput(rates) !== undefined) return true;
   const onLine = (bucket: (typeof BUCKETS)[number], usd: number, tag: CardPriceSlot["tag"]) => {
@@ -78,13 +57,7 @@ function noteAddsToLine(rates: UsageRates): boolean {
   return call !== undefined && !onLine("output", call, "tool");
 }
 
-/**
- * The hover note on the card's price line: every modality and per-call price the row carries
- * (modalityPricesNote), after the text output price where the line shows another in its place.
- * Undefined for a row priced as text throughout, and for one whose note would only repeat the
- * line — a search tool's single per-call price, a speech model's audio input prices — since a
- * tooltip that restates what is in view adds nothing to read.
- */
+/** Every modality's price; undefined where it would only repeat the line. */
 export function cardPriceNote(rates: UsageRates, currency: Currency): string | undefined {
   if (!noteAddsToLine(rates)) return undefined;
   const note = modalityPricesNote(pickModalityPrices(rates), (usd) =>

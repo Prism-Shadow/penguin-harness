@@ -3,6 +3,7 @@
 import { MinusIcon } from "lucide-react"
 import * as React from "react"
 import { useShown } from "../lib/controlled"
+import { part } from "../lib/part"
 import { cn } from "../lib/utils"
 import { OTPInput, OTPInputContext } from "input-otp"
 
@@ -45,15 +46,7 @@ function InputOTP({
   )
 }
 
-function InputOTPGroup({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="input-otp-group"
-      className={cn("pk-input-otp-group flex items-center", className)}
-      {...props}
-    />
-  )
-}
+const InputOTPGroup = part("div", "pk-input-otp-group", "flex items-center")
 
 function InputOTPSlot({
   index,

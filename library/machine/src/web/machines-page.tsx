@@ -1,29 +1,11 @@
 /**
- * Machines: the fleet as machine rows (machine-card.tsx) in one kit `InsetGroup`, as a settings
- * page's rows; a row opens the Machine sheet.
+ * Machines: one row per machine (machine-card.tsx), this server first, then the machines in use by
+ * name; a row opens the Machine sheet (machine-detail-dialog.tsx), which holds every verb. A verb that
+ * stops or removes something asks first.
  *
- * A row's actions: Use starts a new conversation in the machine's temporary workspace, and More
- * actions holds Settings (the Machine sheet), Sync config (a connected machine on this
- * server's build) and Delete, which takes the machine off this Project after a confirmation that
- * says plainly what happens: the connection drops, and the program and its data stay on the
- * machine, its host in the ssh config. The Machine sheet holds every other verb
- * (machine-detail-dialog.tsx). While the server brings a machine back, or after it stopped trying,
- * the row's footer and the sheet show the retry status, with its Retry.
- *
- * One row per machine, this server first, then the machines in use by name. A row says the state
- * once, as a kit `Status` beside the name. While machines in use carry another build, an alert
- * under the title counts them and updates them all at once, after a confirmation. What lasts until
- * someone fixes this server — no build to push, a failed checkout build — is a warning banner
- * across the top of the page.
- *
- * Add machine, the page's one primary action at the end of the title row, opens the add dialog (add-machine-dialog.tsx): a host from the ssh config, or a new one
- * by hand. A machine added there has a row at once — enabling, it shows its progress; added only,
- * its sheet offers Enable — and keeps it, a failed first install included, until it is deleted.
- *
- * The list is the one live account of the machines (state/machines.tsx): the server says when
- * it changed and the page reads it again, so a job's steps advance as they happen. While a job is
- * on its way the page also reads it every few seconds, in case a word from the server was lost.
- * The servers are re-probed on a widening schedule (probe-schedule.ts) so a machine that went
+ * The list is the one live account of the machines (state/machines.tsx): the server says when it
+ * changed. While a job is on its way the page also reads it every few seconds, in case a word was
+ * lost, and the servers are probed on a widening schedule (probe-schedule.ts), so a machine that went
  * quiet is noticed without a tap.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -703,10 +685,7 @@ export function MachinesPage() {
 /** How many placeholder rows stand in while the list loads. */
 const PLACEHOLDERS = 3;
 
-/**
- * While the list has not been read: rows of the machine row's own parts in `Skeleton`s — the
- * icon, the title and facts, the actions — so nothing moves when the machines arrive.
- */
+/** While the list has not been read: rows in the machine row's own measures. */
 function MachineListLoading() {
   return (
     <InsetGroupContent aria-busy="true">
@@ -728,11 +707,7 @@ function MachineListLoading() {
   );
 }
 
-/**
- * The one confirmation every verb that stops, removes or replaces something asks through (kit
- * `AlertDialog`): its title, what happens in words, and the verb in the destructive look — or the
- * default look for an update. Only `onConfirm` runs the verb.
- */
+/** The one confirmation every verb that stops, removes or replaces something asks through. */
 function VerbConfirm({
   open = true,
   onOpenChangeComplete,

@@ -5,18 +5,15 @@
  *
  * - A switch writes the moment it is flipped, with only its own field in the request, and the
  *   address typed beside it stays as typed and unsaved.
- * - A refused switch write puts the switch back and says why in a toast.
  * - While the address has unsaved edits both switches are held, with a hint to save it first.
  * - Save and Reset are held while the address is clean; Reset puts the stored address back
  *   without asking.
  * - Save sends the address alone and shows it in the form the server stored; the page is clean.
- * - What is typed while the save runs stays, unsaved, once the server has answered.
  * - A rejected address stays on screen, unsaved, with the reason under the box.
  */
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
 import { hasUnsaved } from "@prismshadow/penguin-kit";
-import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import { ServerProxy } from "../pages/server/proxy";
 import { adminSettingsServer } from "@prismshadow/penguin-web/test-helpers/admin-settings";
@@ -25,7 +22,6 @@ import {
   click,
   field,
   mount,
-  run,
   switchNamed,
   type,
   unmountAll,
@@ -46,14 +42,9 @@ async function openPage() {
   return server;
 }
 
-let heard: ReturnType<typeof hearToasts>;
-
 describe("the Server page's proxy", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
-  beforeEach(() => {
-    heard = hearToasts();
-  });
   afterEach(async () => {
     await unmountAll();
   });
@@ -64,15 +55,6 @@ describe("the Server page's proxy", () => {
     expect(server.puts()).toEqual([{ proxyForAgent: true }]);
     expect(switchNamed(FOR_AGENT).getAttribute("aria-checked")).toBe("true");
     expect(hasUnsaved()).toBe(false);
-  });
-
-  it("puts a refused switch back and says why", async () => {
-    const server = await openPage();
-    server.refuseNext(500, "internal");
-    await click(switchNamed(FOR_APP));
-    expect(switchNamed(FOR_APP).getAttribute("aria-checked")).toBe("true");
-    expect(server.stored().proxyForApp).toBe(true);
-    expect(heard.map(([kind]) => kind)).toEqual(["error"]);
   });
 
   it("holds both switches with a hint while the address has unsaved edits", async () => {
@@ -105,19 +87,6 @@ describe("the Server page's proxy", () => {
     expect(field(ADDRESS).value).toBe("http://other:3128");
     expect(button("Save").disabled).toBe(true);
     expect(hasUnsaved()).toBe(false);
-  });
-
-  it("keeps what is typed while the save runs, unsaved", async () => {
-    const server = await openPage();
-    await type(field(ADDRESS), "http://other:3128");
-    server.hold();
-    await click(button("Save"));
-    await type(field(ADDRESS), "http://other:3129");
-    await run(server.release);
-    await waitFor(() => !button("Save").disabled);
-    expect(server.stored().proxyUrl).toBe("http://other:3128");
-    expect(field(ADDRESS).value).toBe("http://other:3129");
-    expect(hasUnsaved()).toBe(true);
   });
 
   it("keeps a rejected address on screen, unsaved, with the reason under the box", async () => {

@@ -28,9 +28,9 @@ export const NOT_CLASSES = new Set([
 ]);
 
 /**
- * The words of the list that stand in a `className`, or in a string handed to cn, cva or part. A
- * constant of the same file counts where it is used as one: `const ROW = "table w-full"`, or a
- * table of sizes a prop looks up.
+ * The words of the list that stand in a `className`, or in a string handed to cn, cva, part or
+ * slotted. A constant of the same file counts where it is used as one: `const ROW = "table w-full"`,
+ * or a table of sizes a prop looks up.
  */
 export function classWordsUsed(file, text) {
   const used = new Set();
@@ -67,7 +67,7 @@ function holdsClasses(node, child, inClass) {
   if (ts.isJsxAttribute(node))
     return child === node.initializer && /class/i.test(node.name.getText());
   if (ts.isCallExpression(node))
-    return child !== node.expression && /^(cn|clsx|cva|part|twMerge)$/.test(node.expression.getText());
+    return child !== node.expression && /^(cn|clsx|cva|part|slotted|twMerge)$/.test(node.expression.getText());
   // `cn(variant === "outline" && "border")`: what is compared is not a class.
   if (ts.isBinaryExpression(node) && /^[=!]==?$/.test(node.operatorToken.getText())) return false;
   // `defaultVariants: { variant: "outline" }` names a variant.

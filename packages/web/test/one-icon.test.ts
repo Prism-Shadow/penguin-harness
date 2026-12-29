@@ -20,9 +20,9 @@
  *
  * The guard is held to its own word by a line of each kind it must refuse (BREACHES).
  *
- * What each place then draws is held by the suites that render it: the Agent's plugins
- * (agent-plugin-icons.test.ts), the dock (library/session dock-start-page.test.ts), Settings
- * (library/setting plugin-icons.test.ts) and the market (packages/web skills.spec.mjs).
+ * What each place then draws is held by the suites that render it: the dock (library/session
+ * dock-start-page.test.ts) and the market
+ * (packages/web skills.spec.mjs).
  */
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
@@ -37,8 +37,7 @@ type Listed = Readonly<Record<string, string>>;
 const SIGNS: Readonly<Record<string, Listed>> = {
   Puzzle: {
     "library/agent/src/web/agents/agent-plugins-page.tsx": "an empty plugin list",
-    "library/agent/src/web/agents/agents-page.tsx": "how many plugins an Agent has",
-    "library/setting/src/web/settings-kit.tsx": "the Plugins category and contributed pages",
+    "library/setting/src/web/page-icons.tsx": "the Plugins category and contributed pages",
     "library/workbench/src/web/app-center/app-icon-of.tsx": "the registry names of glyphs",
     "packages/web/src/components/ui/group-list.tsx": "the registry names of glyphs",
     "packages/web/src/web-app/sidebar/nav-icon.tsx": "the sidebar's Plugins entry",
@@ -47,7 +46,6 @@ const SIGNS: Readonly<Record<string, Listed>> = {
     "plugins/browser-automation/src/web/pairing-dialog.tsx": "Chrome's extension",
   },
   Anvil: {
-    "library/agent/src/web/agents/agents-page.tsx": "how many workbenches an Agent has",
     "library/agent/src/web/agents/plugins-tab.tsx": "an empty workbench list",
     "packages/web/src/lib/named-icons.ts": "the registry names of glyphs",
     "packages/web/src/lib/session-source-mark.ts": "a chat some workbench started",
@@ -55,13 +53,13 @@ const SIGNS: Readonly<Record<string, Listed>> = {
   Plug: {
     "library/agent/src/web/agents/agent-plugin-actions.tsx": "an MCP server",
     "library/agent/src/web/agents/agent-plugin-detail.tsx": "an MCP server",
-    "library/agent/src/web/agents/agents-page.tsx": "how many MCP servers an Agent has",
+    "library/agent/src/web/agents/agent-row.tsx": "an Agent whose public API is on",
     "library/agent/src/web/agents/mcp-server-dialog.tsx": "connecting an MCP server",
     "library/agent/src/web/agents/mcp-servers-section.tsx": "an MCP server",
     "library/machine/src/web/machine-detail-view.ts": "connecting a machine",
     "library/plugin/src/web/plugin-detail.tsx": "an MCP server",
     "library/plugin/src/web/plugin-mcp.tsx": "an MCP server",
-    "library/setting/src/web/settings-kit.tsx": "a contributed page about a connection",
+    "library/setting/src/web/page-icons.tsx": "a contributed page about a connection",
     "library/trace/src/web/traces/trace-event-row.tsx": "an MCP server connecting",
     "library/workspace/src/web/workspace-finder.tsx": "a removable disk",
     "packages/web/src/lib/named-icons.ts": "the registry names of glyphs",
@@ -78,7 +76,7 @@ const COLOR_ICON_READERS: Listed = {
   "library/workbench/src/web/app-center/app-tile.tsx": "draws an app",
   "library/plugin/src/web/plugin-market.ts": "picks a row's pictures for PluginIcon",
   "library/plugin/src/web/plugin-marks.tsx": "picks a row's pictures for PluginIcon",
-  "library/session/src/web/dock/dock-state.ts": "keeps what TileIcon draws a tab's app from",
+  "library/session/src/web/dock/dock-layout.ts": "keeps what TileIcon draws a tab's app from",
   "library/session/src/web/session-list/main-sidebar-apps.tsx": "hands a sidebar row to TileIcon",
   "library/session/src/web/session-list/use-sidebar-apps.ts": "reads a sidebar row's app",
   "packages/web/src/api/machine-icons.ts": "re-roots a machine's icons",

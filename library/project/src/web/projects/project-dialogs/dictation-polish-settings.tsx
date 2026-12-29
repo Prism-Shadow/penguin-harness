@@ -30,11 +30,9 @@ import {
 import { PROJECT_SETTINGS_SCOPE } from "./shared";
 
 /**
- * Dictation's polish, under the operation rows — the multimodal tools plugin's transcript editing
- * (`…/multimodal-tools/voice-polish/settings`): the switch (it commits on click) with the text
- * generation model it uses as its hint — polishing shares that binding's model rather than
- * choosing one of its own — and the instructions, folded, saved by the card's last row.
- * Read again when the bindings change (`refreshKey`), since the model in the hint is one of them.
+ * Dictation's polish, a setting of the multimodal tools plugin: the switch, which writes at once and
+ * names the text model it shares with the row above, and the instructions, folded, with a Save of
+ * their own. Read again when the bindings change (`refreshKey`): that model is one of them.
  */
 export function DictationPolishSettings({
   projectId,
@@ -100,10 +98,6 @@ export function DictationPolishSettings({
   );
 }
 
-/**
- * The card over loaded settings: the switch's row, then the instructions in the kit's
- * Fold (a real button with `aria-expanded`; its panel kept in the DOM, hidden, while folded).
- */
 function PolishForm({
   settings,
   owner,
@@ -120,7 +114,6 @@ function PolishForm({
   const { enabled, prompt, defaultPrompt, model } = settings;
   const form = useFormDraft(prompt, { scope: PROJECT_SETTINGS_SCOPE });
   useSaving(busy, PROJECT_SETTINGS_SCOPE);
-  const restore = () => form.setDraft(defaultPrompt);
   const submit = async () => {
     const next = form.draft.trim();
     if (await onSave({ prompt: next && next !== defaultPrompt ? next : null })) {
@@ -173,7 +166,7 @@ function PolishForm({
                   size="sm"
                   variant="ghost"
                   disabled={busy || form.draft === defaultPrompt}
-                  onClick={restore}
+                  onClick={() => form.setDraft(defaultPrompt)}
                 >
                   {S.voice.restorePrompt}
                 </Button>

@@ -211,7 +211,7 @@ before any request. The helpers decide, so a call site never does:
 - A long list draws what is in view: `content-visibility` with the height its rows will have
   (`library/session/src/web/session-list/gradual-rows.tsx`), or the kit's `MessageScroller` and `LogView`.
 - An attribute that turns on a large wrapper can have everything below it styled again.
-  `packages/web/e2e/fold-restyle.spec.mjs` shows how to count that in a trace.
+  Count that in a trace: `elementCount` of each `UpdateLayoutTree` event (`devtools.timeline`).
 - `:has()` stands on the element it styles, never on something around it. After `.row:has(.menu) .title` the
   browser goes through all that is in the row with each word that arrives; in a reply of 3,000 lines that
   took 3 ms a frame. Write `.title:has(~ .menu)`, or let the row set a variable that the title reads.

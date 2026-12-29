@@ -123,7 +123,7 @@ export function WorkbenchDirectory({ path }: { path: string }) {
                   }}
                 >
                   <ItemMedia>
-                    <TileIcon shortcut={shortcut} title={title} size={24} />
+                    <TileIcon shortcut={shortcut} size={24} />
                   </ItemMedia>
                   <ItemContent>
                     <ItemTitle>{title}</ItemTitle>

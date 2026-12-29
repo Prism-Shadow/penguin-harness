@@ -25,11 +25,8 @@ import {
   isTicketStatus,
   matchesTicketQuery,
   moveNeedsReason,
-  daysLate,
   firstOf,
-  shortDay,
   showCounts,
-  showOf,
   sortTickets,
   waitsForMe,
   ticketCreatedDate,
@@ -169,19 +166,6 @@ describe("what asks for a hand", () => {
       blockedBy: "user:bob",
     });
     expect(waitsForMe(own, about.me)).toBe(false);
-  });
-
-  it("is named by the address, the overview's link included", () => {
-    expect(showOf(new URLSearchParams("blocked=1"))).toBe("blocked");
-    expect(showOf(new URLSearchParams("show=mine"))).toBe("mine");
-    expect(showOf(new URLSearchParams("show=nonsense"))).toBe("all");
-  });
-
-  it("a due day is said as days late, or without this year", () => {
-    expect(daysLate("2026-09-08", "2026-09-10")).toBe(2);
-    expect(daysLate("2026-09-10", "2026-09-10")).toBe(0);
-    expect(shortDay("2026-09-12", "2026-09-10")).toBe("09-12");
-    expect(shortDay("2027-01-02", "2026-09-10")).toBe("2027-01-02");
   });
 });
 

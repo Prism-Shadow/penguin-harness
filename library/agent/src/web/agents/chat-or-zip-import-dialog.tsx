@@ -1,23 +1,8 @@
 /**
- * The import dialog behind the Import of each kind sub-page of the Agent settings Plugins tab,
- * one for each kind — Skill, hook package, workbench: two ways behind a `Segmented` choice, the
- * recommended chat import first and the zip upload second, one shown at a time with its own
- * footer (Cancel and the way's one action), as the Agent import dialog. The upload is a
- * `FileUpload` target a zip is picked or dropped on; Import then sends it. Each kind's dialog (agent-skills.tsx, agent-hooks.tsx,
- * agent-workbenches.tsx) hands in what differs by kind — the title and the words, the prompt
- * builder, the upload call with the code of the 409 that asks before overwriting, and the file
- * type the picker accepts — and the rest is the same for every kind.
- *
- * The chat import takes a source (a web page, a repository, a local path, an install command, a
- * description …) and builds a review-then-import prompt from it, which can be copied or prefilled
- * into a new chat with this Agent, on the machine the Agent lives on. Both are disabled until a
- * source is typed: a blank chat would drop the prompt the dialog just built.
- *
- * The dialog is mounted only while it is open, so every opening starts with nothing typed. The
- * source is its draft under the settings commit model (compared without the spaces around it):
- * closing the dialog with one typed (Esc, the ×, a press outside) asks first, and nothing closes
- * it while an upload is in flight. Opening the chat hands the source over, so the draft is
- * forgotten before the page moves to the conversation.
+ * Importing a Skill, a hook package or a workbench: through a chat, which reviews any source before
+ * it installs it, or as a zip. The caller hands in the words, the prompt, the upload and the code
+ * of the refusal that asks before overwriting. Closing with a source typed asks first, and nothing
+ * closes it during an upload.
  */
 import { useId, useState, type ReactNode } from "react";
 
@@ -52,10 +37,7 @@ import { ApiError, useAgentLocation, S, failureNode } from "@prismshadow/penguin
 import { useAiBridge } from "@prismshadow/penguin-web/internal-hub";
 import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
-/**
- * The dialog's words, under the names each kind's dictionary section gives them, so a caller
- * passes its section (`S.skills`, `S.hooks`, `S.workbenches`) as it is. Read at render time.
- */
+/** A caller's own strings section (`S.skills`, `S.hooks`, `S.workbenches`), as it is. */
 export interface ChatOrZipImportStrings {
   importChatTitle: string;
   importChatWhy: string;
@@ -158,15 +140,10 @@ export function ChatOrZipImportDialog<T>({
   const sourceHintId = useId();
   const promptId = useId();
 
-  /**
-   * "Open a new chat" with this Agent: the AI bridge prefills the composer with the generated
-   * prompt (parking typed-but-unsent draft text first) and clears a stale handoff target and
-   * skill pre-selection along with it. The source goes with the chat, so nothing typed is left
-   * to lose: it is forgotten first, or the leave guard would hold the move to the conversation.
-   */
   /** Open chat was pressed with no source; cleared as soon as one is typed. */
   const [sourceMissing, setSourceMissing] = useState(false);
   const sourceError = sourceMissing && trimmedSource === "";
+  // The source goes with the chat: it is forgotten first, or the leave guard would hold the move.
   const openChat = () => {
     if (trimmedSource === "") {
       // Checked on the press (the kit's Forms pattern): said under the source, caret in it.
@@ -179,11 +156,7 @@ export function ChatOrZipImportDialog<T>({
     onClose();
   };
 
-  /**
-   * POST the zip. A 409 `conflictCode` pops the overwrite confirm for the name the answer carries
-   * (`fallbackName` — the picked file's stem — covers an answer without one). Success hands over
-   * to the tab, which closes the dialog and re-fetches its list.
-   */
+  /** A 409 `conflictCode` asks whether to overwrite the name it carries, else `fallbackName`. */
   const send = async (dataBase64: string, fallbackName: string, overwrite: boolean) => {
     setUploading(true);
     setUploadError(null);

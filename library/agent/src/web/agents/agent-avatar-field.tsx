@@ -1,29 +1,14 @@
 /**
- * An Agent's own picture, changed in its profile dialog the way a person changes theirs: a field
- * above the name holding the avatar's preview and the profile row's two controls (the shared
- * AvatarPicker), in its order — Change avatar opens the crop dialog and the crop is saved on
- * confirm; Restore default asks first, since it deletes the picture. A machine's Agent is written
- * through that machine.
- *
- * The field sits in the tab's form but outside its draft. A picture is direct manipulation, with
- * nothing to review before committing, so it is written the moment the crop is confirmed, while
- * the name and description beside it wait for the tab's Save. A write here therefore leaves the
- * form's typed text, its Save and Reset, and the leave guard exactly as they were.
- *
- * Every surface shows what is stored: a write that lands has the Agent list the picture is looked
- * up in (lib/agent-avatar.ts) read again — this server's, or the machine's — so the preview, the
- * page's header, the Agents list and every row that draws the Agent change together. A write
- * that fails says why in a toast and leaves the picture as it was.
+ * An Agent's own picture in its profile dialog. It is written as the crop is confirmed, not with
+ * the form's Save, so the text typed beside it stays as it is. After a write the Agents list is
+ * read again, which every place that draws the picture looks it up in.
  */
 import { useState } from "react";
 
 import { AgentAvatar, FieldLegend, FieldSet, toast } from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
 import { AvatarPicker, S, toastApiError } from "@prismshadow/penguin-web/internal";
-/**
- * The avatar's rung, in the field and in the page's header: the kit's large avatar (40px), the
- * profile row's preview — the subject of what stands beside it, one step above it, not a hero.
- */
+/** In the field and in the page's header. */
 export const AGENT_AVATAR_PREVIEW_SIZE = "lg" as const;
 
 export function AgentAvatarField({

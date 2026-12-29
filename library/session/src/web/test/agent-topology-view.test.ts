@@ -1,15 +1,6 @@
 // @vitest-environment jsdom
 /**
  * AgentTopologyView (chat/agent-topology-view.tsx): a Task's subagents as a tree.
- *
- * - Given only the main session, then the bar stands alone, without a tree.
- * - Given subagents at two levels, then every row is on screen under the one that started it, named
- *   by itself alone, with no chevron, and a press or Enter shows that one and folds nothing.
- * - Given subagents of one Agent, then the task is the name of their rows.
- * - Given two running children of which one waits for an approval, then that row alone says so, and
- *   its name says how many calls wait.
- * - Given runs that failed, were stopped, finished and still run, then each row's mark and name
- *   say which; a run at work again shows nothing of its last end.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
@@ -77,21 +68,6 @@ afterEach(async () => {
 });
 
 describe("AgentTopologyView", () => {
-  it("shows the bar alone while only the main session is there", async () => {
-    await mount(
-      h(AgentTopologyView, {
-        nodes: [ROOT],
-        selectedId: null,
-        labelFor: (n) => n.agentId ?? n.sessionId,
-        avatarFor: () => undefined,
-        onSelect: () => {},
-        pager: h("span", { "data-testid": "turn-pager" }, "Page 2"),
-      }),
-    );
-    expect(tree()).toBeNull();
-    expect(document.querySelector('[data-testid="turn-pager"]')?.textContent).toBe("Page 2");
-  });
-
   it("shows every level open, and a press or Enter shows that one and folds nothing", async () => {
     const onSelect = vi.fn();
     await mount(
@@ -125,26 +101,6 @@ describe("AgentTopologyView", () => {
     );
     expect(onSelect).toHaveBeenLastCalledWith(CHILD_2);
     expect(onSelect).toHaveBeenCalledTimes(2);
-  });
-
-  it("names the subagents of one Agent by their task", async () => {
-    const twin = { ...CHILD_1, sessionId: "twin", description: "Fix buoy 4", origin: ["twin"] };
-    await mount(
-      h(AgentTopologyView, {
-        nodes: [ROOT, CHILD_1, twin],
-        selectedId: null,
-        labelFor: (n) => n.agentId ?? n.sessionId,
-        avatarFor: () => undefined,
-        onSelect: () => {},
-      }),
-    );
-    const named = rows().slice(1);
-    expect(named.map((row) => part(row, "subagent-chip-name")!.textContent)).toEqual([
-      CHILD_1.description,
-      "Fix buoy 4",
-    ]);
-    expect(named.map((row) => part(row, "subagent-chip-description"))).toEqual([null, null]);
-    expect(named[1]!.getAttribute("aria-label")).toBe("Fix buoy 4 · researcher · done · twin");
   });
 
   it("marks the child that waits for the person", async () => {

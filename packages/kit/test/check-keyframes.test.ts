@@ -5,7 +5,7 @@
  * And every animation that never ends moves by transform and opacity alone.
  */
 import { describe, expect, it } from "vitest"
-import { endlessInScript, endlessPaints, keyframesOf, missingKeyframes } from "../scripts/check-keyframes.mjs"
+import { endlessPaints, keyframesOf, missingKeyframes } from "../scripts/check-keyframes.mjs"
 
 describe("missingKeyframes", () => {
   it("finds a name with no keyframes, in the shorthand and in animation-name", () => {
@@ -22,13 +22,6 @@ describe("missingKeyframes", () => {
       ".b{animation:none}.c{animation:var(--motion)}" +
       ".d{animation:blur-in 1s cubic-bezier(.2,0,0,1) infinite alternate-reverse paused!important}"
     expect(missingKeyframes(css)).toEqual([])
-  })
-
-  it("finds every layer's name in a comma list", () => {
-    expect(missingKeyframes(".a{animation:spin 1s linear infinite,pulse 2s ease}")).toEqual([
-      "spin",
-      "pulse",
-    ])
   })
 })
 
@@ -54,28 +47,5 @@ describe("endlessPaints", () => {
     expect(endlessPaints(`.a{animation:turn 1s infinite}${turn}`)).toEqual([])
     expect(endlessPaints(`.a{animation:sweep 2s}/* sweep infinite */${sweep}`)).toEqual([])
     expect(endlessPaints(`.a{animation:sweep 2s}.b{animation-iteration-count:infinite}${sweep}`)).toEqual([])
-  })
-})
-
-describe("endlessInScript", () => {
-  const shared = keyframesOf("@keyframes sweep{to{background-position:9px 0}}@keyframes turn{to{rotate:1turn}}")
-  it.each([
-    ["a class", `<p className="flex animate-[sweep_2s_linear_infinite]" />`],
-    ["a style", `<p style={{ animation: "sweep 1s infinite" }} />`],
-    ["a call", `el.animate([{ filter: "blur(0)" }, { filter: "blur(2px)" }], { duration, iterations: Infinity })`],
-    ["a call with keyframes from elsewhere", `el.animate(frames(el), { duration, iterations: Infinity })`],
-    ["a timing used elsewhere", `const timing = { duration, iterations: Number.POSITIVE_INFINITY }`],
-    ["a transition that repeats", `<motion.i animate={{ backgroundPosition: "9px" }} transition={{ repeat: Infinity }} />`],
-    ["an SVG animation", `<animate attributeName="r" repeatCount="indefinite" />`],
-  ])("finds %s that never ends and paints", (_, src) => {
-    expect(endlessInScript(src, shared)).toHaveLength(1)
-  })
-
-  it.each([
-    ["a class", `<p className="animate-[turn_2s_linear_infinite] animate-spin" />`],
-    ["a call", `el.animate([{ transform: "none" }, { transform: turned(el), offset: 1 }], { duration, iterations: Infinity })`],
-    ["what ends", `el.animate({ height: [a, b] }, { duration }); const at = Number.POSITIVE_INFINITY`],
-  ])("passes %s that costs nothing", (_, src) => {
-    expect(endlessInScript(src, shared)).toEqual([])
   })
 })

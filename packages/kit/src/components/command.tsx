@@ -4,6 +4,7 @@ import { CheckIcon, SearchIcon } from "lucide-react"
 import * as React from "react"
 import { Command as CommandPrimitive, useCommandState } from "cmdk"
 import { hasChildElement, useAncestorFlag } from "../lib/dom-flag"
+import { part, type Of } from "../lib/part"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
@@ -187,10 +188,8 @@ function CommandList({
   // cmdk names the listbox from `label` (default "Suggestions") and writes it after the props, so
   // a plain `aria-label` would be overwritten. Either prop names the list.
   const listLabel = label ?? ariaLabel
-  // A listbox must own at least one option. When nothing matches, cmdk still renders
-  // role="listbox" (after the props, so it cannot be overridden), leaving an empty, invalid
-  // listbox. While empty, the role is taken off the element, so the list is a plain container and
-  // CommandEmpty's text reads as text; it comes back as soon as an item matches.
+  // cmdk renders role="listbox" also when nothing matches, and an empty one is invalid: the role comes
+  // off meanwhile, so CommandEmpty's text reads as text.
   const empty = useCommandState((state) => state.filtered.count === 0)
   const listRef = React.useRef<HTMLDivElement | null>(null)
   React.useLayoutEffect(() => {
@@ -228,11 +227,8 @@ function CommandEmpty({
   ref,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.Empty>) {
-  // The visible text keeps cmdk's role="presentation"; screen readers hear it from the root's
-  // status region (see CommandStatus), which exists before the text arrives. Without a Command
-  // root (a bare cmdk root), nothing is announced, as in cmdk. The region gets the rendered
-  // element's text, never its nodes: a "Create …" button inside the empty state would otherwise
-  // be duplicated there, as a second, invisible tab stop with the same id.
+  // The visible text keeps cmdk's role="presentation"; screen readers hear it from the root's status
+  // region, which gets the text, never the nodes: a "Create …" button would be there twice.
   const setEmptyText = React.useContext(CommandEmptyTextContext)
   const element = React.useRef<HTMLDivElement | null>(null)
   const announce = React.useCallback(() => {
@@ -314,21 +310,12 @@ function CommandGroup({
   )
 }
 
-function CommandSeparator({
-  className,
-  ...props
-}: React.ComponentProps<typeof CommandPrimitive.Separator>) {
-  return (
-    <CommandPrimitive.Separator
-      data-slot="command-separator"
-      // A listbox may only own options and groups; inside one the rule is decoration. cmdk sets
-      // role="separator" after the props, so it is hidden from the tree instead.
-      aria-hidden="true"
-      className={cn("pk-command-separator", className)}
-      {...props}
-    />
-  )
-}
+const CommandSeparator: Of<React.ComponentProps<typeof CommandPrimitive.Separator>> = part(
+  CommandPrimitive.Separator,
+  "pk-command-separator",
+  "",
+  { "aria-hidden": "true" }
+)
 
 function CommandItem({
   className,

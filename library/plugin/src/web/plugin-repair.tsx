@@ -1,9 +1,6 @@
 /**
- * "Fix with AI" for an installed plugin the running build cannot fully run (the server's
- * `InstalledPlugin.unsatisfied`): a confirm that says what is about to happen, then the same
- * hand-off every "with AI" surface uses — a new chat in a temporary Workspace with the repair
- * prompt in its composer, never sent on the user's behalf. The repair may change an
- * installed plugin, so reading the prompt and pressing send stays the user's step.
+ * "Fix with AI" for a plugin this build can't fully run: after a question, a new chat in a
+ * temporary Workspace with the prompt in its composer, unsent.
  */
 import { useState, type ReactNode } from "react";
 
@@ -43,13 +40,7 @@ export interface RepairTarget {
   machineId?: string | null;
 }
 
-/**
- * The chat a repair opens: the Agent that carries the preinstalled library (see
- * pickDefaultAgent) among `agents` — those of the server the plugin is installed on, so a
- * machine's plugin is repaired by one of that machine's Agents, on that machine — the temporary
- * Workspace — the plugin is not in any Workspace of the user's, and a repair must not start
- * inside one — and the prompt. Null when that server has no Agent to hand it to.
- */
+/** With an Agent of the server the plugin is on; null when it has none. */
 export function repairChatRequest(
   target: RepairTarget,
   agents: readonly AgentSummary[],

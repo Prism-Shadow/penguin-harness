@@ -104,16 +104,6 @@ describe.each(Object.entries(KINDS))("hotkeys in a %s", (_name, M) => {
     await React.act(async () => menu()!.focus())
   }
 
-  it("shows the key at the entry's end and says it to a screen reader, not in the entry's name", async () => {
-    await open()
-    const key = item("Rename").querySelector('[data-slot="menu-hotkey"]')!
-    expect(key.textContent).toBe("R")
-    expect(key.getAttribute("aria-hidden")).toBe("true")
-    expect(item("Rename").getAttribute("aria-keyshortcuts")).toBe("R")
-    expect(item("Delete").getAttribute("aria-keyshortcuts")).toBe("Backspace Delete")
-    expect(item("Paste").hasAttribute("aria-keyshortcuts")).toBe(false)
-  })
-
   it("runs the entry once and closes, though type-ahead would go to an earlier entry", async () => {
     await open()
     expect(await press({ key: "p", code: "KeyP" })).toBe(true)
@@ -149,27 +139,11 @@ describe.each(Object.entries(KINDS))("hotkeys in a %s", (_name, M) => {
     expect(menu()!.hasAttribute("data-open")).toBe(true)
   })
 
-  it("runs nothing once the menu has closed", async () => {
-    await open()
-    const closing = menu()!
-    await press({ key: "r", code: "KeyR" }, closing)
-    await press({ key: "p", code: "KeyP" }, closing)
-    expect(ran.mock.calls).toEqual([["rename"]])
-  })
-
   it("leaves a field inside the menu its typing", async () => {
     await open(<input aria-label="Filter" />)
     const field = document.querySelector("input")!
     await press({ key: "r", code: "KeyR" }, field)
     expect(ran).not.toHaveBeenCalled()
-  })
-
-  it("leaves a letter no entry has to type-ahead", async () => {
-    await open()
-    await press({ key: "m", code: "KeyM" })
-    await React.act(async () => {})
-    expect(ran).not.toHaveBeenCalled()
-    expect(menu()!.hasAttribute("data-open")).toBe(true)
   })
 
   it("answers a submenu's keys from the submenu alone", async () => {

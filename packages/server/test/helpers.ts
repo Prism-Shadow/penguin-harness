@@ -12,7 +12,7 @@ import type { AmspRecord } from "@prismshadow/penguin-core";
 import { usePreinstallExclusions } from "@prismshadow/penguin-core";
 import { bootAppDeps, createApp } from "../src/app.js";
 import type { ServerBoot } from "../src/app.js";
-import type { ModuleTree, ModuleClass } from "@prismshadow/penguin-core/kernel";
+import type { ModuleTree, ModuleClass, ModuleCtx } from "@prismshadow/penguin-core/kernel";
 import type { DatabaseSync } from "node:sqlite";
 import { HmrHost } from "@prismshadow/penguin-hmr";
 import {
@@ -251,6 +251,7 @@ export interface TestDeps {
   prefsRepo: UiPrefsRepo;
   serverSettingsRepo: ServerSettingsRepo;
   authService: AuthService;
+  authenticator: import("@prismshadow/penguin-library-auth").Authenticator;
   adminService: AdminService;
   projectService: ProjectService;
   access: ProjectAccess;
@@ -298,6 +299,7 @@ export function flattenForTests(boot: ServerBoot): TestDeps {
     prefsRepo: api("SettingsModule", "UiPrefsStore"),
     serverSettingsRepo: api("SettingsModule", "Settings"),
     authService: api("IdentityModule", "Auth"),
+    authenticator: api("IdentityModule", "Authenticator"),
     adminService: api("IdentityModule", "Admin"),
     projectService: api("ProjectsModule", "ProjectLifecycle"),
     access: api("ProjectsModule", "Access"),
@@ -310,7 +312,7 @@ export function flattenForTests(boot: ServerBoot): TestDeps {
     traceService: api("TracesModule", "Traces"),
     traceIndex: api("TracesModule", "TraceIndex"),
     usageService: api("ObservabilityModule", "UsageQueries"),
-    updateCheck: api("ApiModule", "UpdateCheck"),
+    updateCheck: api("DesktopBridgeModule", "UpdateCheck"),
     workspaceFiles: api("WorkspaceFilesModule", "WorkspaceFiles"),
     previewTokens: api("WorkspaceModule", "PreviewTokens"),
     snapshots: api("AgentsModule", "Snapshots"),
@@ -505,6 +507,7 @@ export function replacementsFor(
       {
         orgService: o.orgService,
         orgScheduler: { start: async () => {}, stop: () => {} },
+        startScheduler: () => undefined,
       },
     ]);
   }
@@ -527,6 +530,9 @@ export function replacementsFor(
     const history = wired?.history;
     // Closed with the App, as the module's own generation closes it (test cleanup).
     if (wired !== null && root !== undefined) replacedHistorySyncs.set(root, wired.sync);
+    // The supplied instance stands in for the module's own: bind the same fire-and-forget
+    // reconnect callback (`machines.reconnect`) that `MachinesModule` contributes to
+    // `AppInitializersModule.ready`.
     out.push([
       MachinesModule,
       {
@@ -534,6 +540,9 @@ export function replacementsFor(
         routes: machinesRoutes({ machines, access: accessDouble(), events }),
         serverProxyRoutes: machinesServerProxyRoutes(machines, { sockets, events, history }),
         sessionForward: machineSessionForward(machines, { sockets, events, history }),
+        reconnect: () => {
+          void machines.start().catch(() => {});
+        },
       },
     ]);
   }
@@ -711,7 +720,7 @@ function disposeApp(deps: TestDeps, configRoot: string): void {
 export function desktopLoginCookie(t: TestApp, now: Date = new Date()): string {
   const { token } = wire(AuthSessionsRepo, { db: t.deps.db }).issue({
     userId: "admin",
-    via: "desktop",
+    amr: ["desktop"],
     now,
     ttlMs: 30 * DAY_MS,
   });

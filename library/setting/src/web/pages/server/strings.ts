@@ -56,7 +56,7 @@ const en: typeof zh = {
   },
 };
 
-/** Both languages, for the search (search.ts). */
+/** Both languages, for the search (settings-search-rows.ts). */
 export const TEXTS = { zh, en };
 
 export const T = defineStrings(TEXTS);

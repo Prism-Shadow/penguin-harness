@@ -1,9 +1,7 @@
 /**
- * The Agents panel where it is too low for the call graph over a conversation (the bottom panel of
- * a narrow window, above all): one line in place of the graph and the identity strip. It names the
- * subagent on display with what it is doing, and its menu lists them all. Which of the two shows is
- * the panel's height to say, in CSS (agents-low.ts), so a question that arrives moves
- * nothing.
+ * The Agents panel where it is too low for the call graph over a conversation: one line that names
+ * the subagent on display, with all of them in its menu. The panel's height decides, in CSS
+ * (agents-low.ts), so a question that arrives moves nothing.
  */
 import type { ReactNode } from "react";
 import { ChevronDownIcon, SquareArrowOutUpRightIcon } from "lucide-react";
@@ -28,9 +26,8 @@ import { NodeMark, labelsShared, nodeState } from "./agent-topology-view";
 import { SHOWN_WHEN_LOW } from "./agents-low";
 
 /**
- * The way to a subagent that waits while another one is on display: the sidebar's mark with its
- * words where the panel is wide enough for them, always in the button's name and hint. Its room is
- * kept while nobody waits, so the name beside it is not cut shorter as a question arrives.
+ * The way to a subagent that waits while another is on display. Its room is kept while none does,
+ * so the name beside it isn't cut as a question arrives.
  */
 export function WaitingSign({ count, onShow }: { count: number; onShow: () => void }) {
   const words = sessionWorkLabel({ kind: "approvals", count: Math.max(1, count) });

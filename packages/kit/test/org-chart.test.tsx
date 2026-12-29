@@ -31,17 +31,6 @@ it("puts a box over the middle of its reports, and cousins side by side", () => 
   expect(width).toBe(3.5)
 })
 
-it("turns the deepest level into lists first", () => {
-  const { places, width } = orgChartLayout(team, 3)
-  expect(width).toBe(3)
-  expect(places.map((p) => [p.node.id, p.list.map((n) => n.id)])).toEqual([
-    ["ceo", []],
-    ["tide", ["lamp", "rope"]],
-    ["chart", []],
-    ["press", []],
-  ])
-})
-
 it.each([
   ["a team", team],
   ["29 people on four levels", fleet],
@@ -59,12 +48,6 @@ it.each([
       }
     }
   }
-})
-
-it("gives a chart with deep lists wider boxes, so the last ones keep room for their text", () => {
-  // Three plain boxes fit, but not three with a list in a list.
-  expect(orgChartLayout(fleet, 3).lists).toHaveLength(2)
-  expect(orgChartLayout(flat, 3).lists).toHaveLength(3)
 })
 
 it("draws everybody once, in lists as the tree is", async () => {

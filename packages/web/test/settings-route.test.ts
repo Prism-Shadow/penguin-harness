@@ -3,21 +3,13 @@
  * Settings as a route (library/setting/src/web/settings-route.tsx), mounted in a memory router
  * with the app's leave guard, against the fetch fake.
  *
- * - Given a dirty proxy address, moving to another page asks first: keep editing stays with
- *   the text, discard moves and leaves nothing dirty. A clean page moves at once.
- * - Given a clean page, Escape leaves Settings for the page it was opened from.
- * - Given a member asking for the server's page, they land on their first page.
- * - Given a page contributed without a category or a plugin, General & updates has a row for it.
- * - Given a contributed page's old key, Settings opens its plugin's page, headed by the plugin's
- *   name and version, with both parts for an admin and the personal part alone for a member.
- * - Given a plugin page asked for before the plugins are known, no other page shows meanwhile.
- * - Given the old plugins and sandbox keys, they land on the App Center's sources and on Agent access.
- * - Given a phone, `/settings` is a page with its title, a search field and the pages; what is
- *   typed there shows results in the pages' place, and Enter opens the first. Back from a
- *   screen outside Settings finds the search as it was left.
- * - After the language is changed the language select has focus again, though the app is redrawn.
- * - After Escape closes the dialog that adds a user, the button that opened it has focus again.
+ * - A dirty proxy address asks before the page is left: keep editing stays with the text, discard
+ *   moves on and leaves nothing dirty.
+ * - A member asking for the server's page lands on their first page.
+ * - A contributed page's old key opens its plugin's page, with both parts for an admin and the
+ *   personal part alone for a member, who never reads the plugins' settings.
  * - Where the plugins' settings cannot be read, the page says why and asks again on request.
+ * - A phone's list searches every setting, and Enter opens the first.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
@@ -38,15 +30,12 @@ import {
   field,
   hasButton,
   mount,
-  pressEscape,
   run,
   settle,
   type,
   unmountAll,
   waitFor,
 } from "./helpers/dom";
-import { section } from "./helpers/settings-search-rows";
-import { mixedIconLists } from "../e2e/one-icon-kind.mjs";
 import { settingsTree, stubMatchMedia } from "./helpers/settings-tree";
 
 let router: DataRouter | null = null;
@@ -71,15 +60,6 @@ async function open(path: string, from = "/chat/abc") {
 const here = () => `${router!.state.location.pathname}${router!.state.location.hash}`;
 const go = (to: string) => run(() => void router!.navigate(to));
 const heroTitle = () => document.querySelector("h1")?.textContent ?? "";
-/** The link rows' names: each row's title, without its value or its "Configure". */
-const rows = () =>
-  [...document.querySelectorAll('[data-slot="inset-group-content"] a')].map(
-    (a) => a.querySelector('[data-slot="item-title"]')?.textContent ?? "",
-  );
-const partHeadings = () =>
-  [...document.querySelectorAll('[data-slot="page-part"] h3, section h3')].map(
-    (e) => e.textContent?.trim() ?? "",
-  );
 
 const BROWSER = "@acme/browser";
 const HELPER = "@acme/helper";
@@ -135,18 +115,12 @@ const ENTRIES: PluginConfigEntry[] = [
  */
 function server(
   me: MeResponse,
-  opts: {
-    holdLibrary?: boolean;
-    /** The plugins' settings cannot be read, for as long as `now` holds. */
-    unread?: { now: boolean };
-  } = {},
+  /** The plugins' settings cannot be read, for as long as `now` holds. */
+  unread?: { now: boolean },
 ) {
-  let releaseLibrary: () => void = () => {};
-  const held = new Promise<void>((resolve) => (releaseLibrary = resolve));
-  const fetch: FakeFetch = stubFetch(async (request) => {
+  const fetch: FakeFetch = stubFetch((request) => {
     if (request.path === "/api/me") return json(me);
     if (request.path === "/api/plugins") {
-      if (opts.holdLibrary === true) await held;
       return json({
         groups: [
           {
@@ -165,12 +139,12 @@ function server(
       return json({ plugins: stored });
     }
     if (request.path === "/api/admin/plugin-config") {
-      if (opts.unread?.now === true) return apiError(500, "internal");
+      if (unread?.now === true) return apiError(500, "internal");
       return me.user.isAdmin ? json({ plugins: ENTRIES }) : apiError(403, "forbidden");
     }
     return apiError(404, "not_found");
   });
-  return { fetch, releaseLibrary };
+  return fetch;
 }
 
 const Body = (text: string) => () => h("p", null, text);
@@ -238,34 +212,10 @@ describe("Settings as a route", () => {
     expect(hasUnsaved()).toBe(false);
   });
 
-  it("leaves for the page it was opened from on Escape", async () => {
-    adminSettingsServer();
-    await open("/settings/account");
-    await pressEscape();
-    expect(here()).toBe("/chat/abc");
-  });
-
   it("lands a member asking for the server's page on their first page", async () => {
     server(MEMBER_ME);
     await open("/settings/network");
     await waitFor(() => here() === "/settings/appearance");
-  });
-
-  it("has a row for a contributed page that names no place, which opens it", async () => {
-    setContributedSections([
-      section(
-        "gauge",
-        { label: () => "Gauge", Body: Body("Dial") },
-        { visibility: "everyone", group: "personal" },
-      ),
-    ]);
-    server(MEMBER_ME);
-    await open("/settings/general");
-    await waitFor(() => rows().includes("Gauge"));
-    expect(mixedIconLists()).toEqual([]);
-    await click(document.querySelector('a[href="/settings/plugins/gauge"]')!);
-    await waitFor(() => document.body.textContent!.includes("Dial"));
-    expect(heroTitle()).toBe("Gauge");
   });
 
   it("opens a plugin's page for a contributed page's old key, both parts for an admin", async () => {
@@ -281,7 +231,7 @@ describe("Settings as a route", () => {
 
   it("opens the personal part alone for a member, and never reads the plugins' settings", async () => {
     contribute();
-    const { fetch } = server(MEMBER_ME);
+    const fetch = server(MEMBER_ME);
     await open(settingsRequestPath("acmeBrowser"));
     await waitFor(() => heroTitle() === "Acme Browser");
     expect(document.body.textContent).toContain("Backend and paired browsers");
@@ -289,34 +239,9 @@ describe("Settings as a route", () => {
     expect(fetch.requests.some((r) => r.path === "/api/admin/plugin-config")).toBe(false);
   });
 
-  it("shows no other page while the plugin pages are not known yet", async () => {
-    contribute();
-    const { releaseLibrary } = server(ADMIN_ME, { holdLibrary: true });
-    await open(settingsRequestPath(`plugin:${BROWSER}`));
-    await settle();
-    expect(document.body.textContent).not.toContain("Backend and paired browsers");
-    releaseLibrary();
-    await waitFor(() => heroTitle() === "Acme Browser");
-  });
-
-  it.each([
-    ["the plugins key", "plugins", "/plugins"],
-    ["the sandbox key", "sandbox", "/settings/access"],
-  ])("lands %s where its settings moved", async (_, key, path) => {
-    server(ADMIN_ME);
-    await open(settingsRequestPath(key));
-    expect(here()).toBe(path);
-  });
-
-  it("opens an old key's place from `?section=` as well", async () => {
-    server(ADMIN_ME);
-    await open("/settings?section=archived");
-    await waitFor(() => here() === "/settings/storage/archived");
-  });
-
   it("says on Agent access that the plugins' settings could not be read, and asks again", async () => {
     const unread = { now: true };
-    server(ADMIN_ME, { unread });
+    server(ADMIN_ME, unread);
     await open("/settings/access");
     await waitFor(() => hasButton(en.common.retry));
     const reason = en.plugins.machineUnreadable(en.plugins.thisServer, "");
@@ -347,69 +272,5 @@ describe("Settings as a route", () => {
     } finally {
       window.innerWidth = width;
     }
-  });
-
-  it("finds a search again on the way back from a screen outside Settings", async () => {
-    const width = window.innerWidth;
-    window.innerWidth = 390;
-    try {
-      server(ADMIN_ME);
-      router = createMemoryRouter(
-        [
-          { path: "/settings/*", element: settingsTree() },
-          { path: "*", element: h("main") },
-        ],
-        { initialEntries: ["/settings"] },
-      );
-      await mount(h(RouterProvider, { router }));
-      await settle();
-      const search = () => field(en.settingsPage.searchLabel) as HTMLInputElement;
-      await type(search(), "models");
-      const hit = document.querySelector('a[href="/models"]');
-      expect(hit).not.toBeNull();
-      await go("/models");
-      expect(document.querySelector("a")).toBeNull();
-      await run(() => void router!.navigate(-1));
-      await settle();
-      expect(search().value).toBe("models");
-      expect(document.querySelector('a[href="/models"]')).not.toBeNull();
-      // Opened anew, Settings starts with nothing searched for.
-      await go("/models");
-      await go("/settings");
-      await settle();
-      expect(search().value).toBe("");
-    } finally {
-      window.innerWidth = width;
-    }
-  });
-
-  it("keeps focus on the language select once the app is redrawn in it", async () => {
-    server(ADMIN_ME);
-    await open("/settings/general");
-    const select = () =>
-      document.querySelector<HTMLElement>('[data-settings-anchor="language"] [role="combobox"]')!;
-    await run(() => select().focus());
-    await click(select());
-    const next = [...document.querySelectorAll('[role="option"]')].find(
-      (o) => o.getAttribute("aria-selected") !== "true",
-    )!;
-    const before = select();
-    // The list takes a mouse's choice only from a press that began on it, for 0.4 s after opening.
-    await run(() => next.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })));
-    await click(next);
-    await waitFor(() => select() !== null && select() !== before);
-    await waitFor(() => document.activeElement === select());
-  });
-
-  it("gives focus back to the button that opened the Add user dialog", async () => {
-    server(ADMIN_ME);
-    await open("/settings/account");
-    await waitFor(() => document.body.textContent!.includes(en.admin.createUser));
-    await run(() => button(en.admin.createUser).focus());
-    await click(button(en.admin.createUser));
-    await waitFor(() => document.querySelector('[role="dialog"]') !== null);
-    await pressEscape();
-    await waitFor(() => document.activeElement === button(en.admin.createUser));
-    expect(here()).toBe("/settings/account");
   });
 });

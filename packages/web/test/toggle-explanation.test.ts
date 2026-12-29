@@ -40,8 +40,6 @@ const SCAN = scanSourceRoots(
 const TOGGLE_ROW_HOMES = new Set([
   "packages/ui/src/components/forms/toggle-row/toggle-row.tsx",
   "packages/ui/src/components/chat/menu-select/menu-toggle-row.tsx",
-  // The rewrite's Settings toggle row (SwitchField): its label with the "?" (`info`), the switch.
-  "library/setting/src/web/settings-kit.tsx",
   // The browser plugin's copy of that row (SwitchRow), which a plugin cannot import: on the
   // Settings route a row's meaning is its description under the name (owner, 2026-12-22).
   "plugins/browser-automation/src/web/browser-kit.tsx",
@@ -59,7 +57,7 @@ const TITLED_BY_HAND: Readonly<Record<string, readonly string[]>> = {
   "library/session/src/web/schedules/schedule-form-modal.tsx": [
     "the task form's Enabled switch: a name only, in the form's field style",
   ],
-  "library/model/src/web/models/models-page.tsx": [
+  "library/model/src/web/models/model-dialog-fields.tsx": [
     "the add dialog pairs each input switch with its own Detect button",
     "Fast mode in the model dialog: FieldLabel and its '?' beside the switch",
   ],

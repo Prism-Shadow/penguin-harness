@@ -2,8 +2,8 @@
  * The sidebar's icons (DESIGN.md §Iconography): a place's own drawing, else Kubai in two of its
  * styles.
  *
- * - A place that has a drawing (Agents, the App Center) wears it (the kit's `AppIcon`, owner
- *   2026-12-24), as it does in the dock and the search. `pageApp` says which pages have one.
+ * - A place that has a drawing (Agents, the App Center) wears it (the kit's `AppIcon`),
+ *   as it does in the dock and the search. `pageApp` says which pages have one.
  * - The other destinations (a company page, a page some module adds) use Kubai's layered colour
  *   style, each in its own accent, so places read apart at a glance. A page names its icon in its
  *   data (`PageData.icon`, a name like `robot`); `destinationIcon` maps that name
@@ -15,8 +15,7 @@
  * control side by side match, and all follow the reader's text size.
  *
  * No icon plays Kubai's hover motion (`trigger="none"`; lib/kubai-runtime.js stops it for every
- * other call site too): its tween runs far outside the kit's motion tokens (DESIGN.md §Motion,
- * the motion audit's ML6). The icon takes its control's ink, which fades with the control.
+ * other call site too): its tween runs far outside the kit's motion tokens (DESIGN.md §Motion). The icon takes its control's ink, which fades with the control.
  */
 import type { CSSProperties } from "react";
 import type { KubaiIconComponent } from "kubai-icons-react";

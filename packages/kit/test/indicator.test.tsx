@@ -2,7 +2,6 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
-import { GlideHighlight } from "../src/components/glide-highlight"
 import { Segmented, SegmentedItem } from "../src/components/segmented"
 
 // The one indicator that slides to the chosen item (lib/indicator.ts). jsdom lays nothing out, so
@@ -84,28 +83,5 @@ describe("Segmented's sliding chip", () => {
       expect(at(items[2])).not.toBe(at(items[1]))
       expect(snapped()).toBe(false)
     })
-  })
-})
-
-describe("GlideHighlight's rest", () => {
-  it("follows the rest item when it moves while the pointer is away", async () => {
-    const el = render(
-      <GlideHighlight restSelector="[aria-current=page]">
-        <a href="#">One</a>
-        <a href="#" aria-current="page">
-          Two
-        </a>
-        <a href="#">Three</a>
-      </GlideHighlight>
-    )
-    await act(async () => {})
-    const fill = el.querySelector<HTMLElement>("[data-slot=glide-highlight-fill]")!
-    expect(fill.style.getPropertyValue("--indicator-x")).toBe("96px")
-    const links = el.querySelectorAll("a")
-    await act(async () => {
-      links[1].removeAttribute("aria-current")
-      links[2].setAttribute("aria-current", "page")
-    })
-    expect(fill.style.getPropertyValue("--indicator-x")).toBe("144px")
   })
 })

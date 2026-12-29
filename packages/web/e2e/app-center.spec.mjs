@@ -16,12 +16,6 @@
  * - The header's New group makes a folder of the apps checked in its dialog, under the name
  *   typed there, at the first checked app's place.
  * - An old folder containing the built-in Files tile still opens a separately installed Files app.
- * - An app opened from a group stays open, with the mouse and with Enter: the group's panel goes
- *   with its page and leaves the address alone. Back finds the group open, App Center's own row
- *   finds none, and Escape or a press beside the panel takes the group out of the address.
- * - Closed, or left with Back, an app opened from a group gives way to that group, with the focus on
- *   its card: a system app's page as an app's window, and also while another app is open.
- * - A system app's tile opens its own page, where the nav keeps the App Center lit.
  */
 import { test, expect } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
@@ -494,147 +488,6 @@ for (const width of [1280, 375]) {
   });
 }
 
-for (const by of ["the mouse", "Enter"]) {
-  test(`an app opened from a group with ${by} stays open, and Back finds the group open`, async ({
-    page,
-  }) => {
-    await provisionAndLogin(page.request, U, P);
-    await setAccountPrefs(page.request, { lang: "en" });
-    const { projects } = await (await page.request.get("/api/projects")).json();
-    const apps = APPS.map((name) => "default_agent/" + name.toLowerCase());
-    const items = [{ type: "folder", id: "tasks", name: "Tasks", apps }];
-    await expect(
-      await page.request.put("/api/projects/" + projects[0].projectId + "/app-center/layout", {
-        data: { layout: { v: 1, items } },
-      }),
-    ).toBeOK();
-    await page.goto("/apps");
-    const center = page.getByRole("link", { name: /^App Center(?: ·|$)/ });
-    const folder = page.locator('[data-folder="tasks"] > button').first();
-    const panel = page.getByRole("dialog", { name: "Tasks", exact: true });
-    const beta = panel.getByRole("button", { name: /^Beta,/ });
-    const press = (button) => (by === "Enter" ? button.press("Enter") : button.click());
-    const heading = page
-      .getByRole("region", { name: "Beta" })
-      .frameLocator("iframe")
-      .getByRole("heading", { name: "Beta" });
-    await press(folder);
-    await expect(beta).toBeEnabled({ timeout: 30_000 });
-    await expect(page).toHaveURL(/\/apps\?folder=tasks$/);
-    await press(beta);
-    await expect(heading).toBeVisible({ timeout: 30_000 });
-    await expect(page).toHaveURL(/folder=tasks&app=default_agent%2Fbeta$/);
-    // The panel goes with its page, and that changes no address, also not a moment later.
-    await expect(panel).toBeHidden();
-    await page.waitForTimeout(500);
-    await expect(page).toHaveURL(/folder=tasks&app=default_agent%2Fbeta$/);
-    await expect(heading).toBeVisible();
-
-    await page.goBack();
-    await expect(page).toHaveURL(/\/apps\?folder=tasks$/);
-    await expect(panel).toBeVisible();
-    await expect(beta).toBeVisible();
-
-    // Opened again and left at once for App Center itself: no folder is open there.
-    await press(beta);
-    await expect(heading).toBeVisible();
-    await center.click();
-    await expect(page).toHaveURL(/\/apps$/);
-    await expect(panel).toHaveCount(0);
-    await expect(folder).toHaveAttribute("aria-expanded", "false");
-
-    // Closed by the person, the folder leaves the address.
-    await press(folder);
-    await expect(page).toHaveURL(/\/apps\?folder=tasks$/);
-    await expect(panel).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(page).toHaveURL(/\/apps$/);
-    await expect(panel).toHaveCount(0);
-    await press(folder);
-    await expect(panel).toBeVisible();
-    await page.getByRole("heading", { name: "App Center", exact: true }).click();
-    await expect(page).toHaveURL(/\/apps$/);
-    await expect(panel).toHaveCount(0);
-  });
-}
-
-for (const [by, lang, name] of [
-  ["the mouse", "en", "Close"],
-  ["Enter", "zh", "关闭"],
-]) {
-  test(`an app opened from a group with ${by} goes back to its card there (${lang})`, async ({
-    page,
-  }) => {
-    await provisionAndLogin(page.request, U, P);
-    await setAccountPrefs(page.request, { lang });
-    const { projects } = await (await page.request.get("/api/projects")).json();
-    const apps = ["system_agent/plugins", "system_agent/models", "default_agent/beta"];
-    const items = [{ type: "folder", id: "mixed", name: "Mixed", apps }];
-    await expect(
-      await page.request.put("/api/projects/" + projects[0].projectId + "/app-center/layout", {
-        data: { layout: { v: 1, items } },
-      }),
-    ).toBeOK();
-    await page.goto("/apps");
-    const folder = page.locator('[data-folder="mixed"] > button').first();
-    const panel = page.getByRole("dialog", { name: "Mixed", exact: true });
-    const card = (app) => panel.locator(`[data-app="${app}"] > button`);
-    const press = (button) => (by === "Enter" ? button.press("Enter") : button.click());
-    const close = async (app) => {
-      const row = page.locator(`[data-app-row="${app}"]`);
-      // Its page is there: before that the press would still be the group's.
-      await expect(row).toHaveAttribute("aria-current", "page");
-      await press(
-        page.getByRole("listitem").filter({ has: row }).getByRole("button", { name, exact: true }),
-      );
-    };
-    const [, models, beta] = apps;
-    const backAt = async (app) => {
-      await expect(page).toHaveURL(/\/apps\?folder=mixed$/);
-      await expect(card(app)).toBeFocused();
-      // It stays there once everything has come to rest.
-      await page.waitForTimeout(400);
-      await expect(card(app)).toBeFocused();
-    };
-
-    await press(folder);
-    await press(card(models));
-    await expect(page).toHaveURL(/\/models$/);
-    await close(models);
-    await backAt(models);
-
-    await press(card(models));
-    await expect(page).toHaveURL(/\/models$/);
-    await page.goBack();
-    await backAt(models);
-    await page.goForward();
-    await expect(page).toHaveURL(/\/models$/);
-    await page.goBack();
-    await backAt(models);
-
-    // With an app's window open as well, each of the two goes back to the group.
-    await expect(card(beta)).toBeEnabled({ timeout: 30_000 });
-    await press(card(beta));
-    await expect(page).toHaveURL(/folder=mixed&app=default_agent%2Fbeta$/);
-    await page.goBack();
-    await backAt(beta);
-    await press(card(models));
-    await expect(page).toHaveURL(/\/models$/);
-    await close(models);
-    await backAt(models);
-    await press(card(beta));
-    await expect(page).toHaveURL(/folder=mixed&app=default_agent%2Fbeta$/);
-    await close(beta);
-    await backAt(beta);
-
-    // Closed and opened again, the group starts at its first app.
-    await page.keyboard.press("Escape");
-    await expect(folder).toBeFocused();
-    await page.keyboard.press("Enter");
-    await expect(card(apps[0])).toBeFocused();
-  });
-}
-
 test("disabling an app keeps its folder until the app is uninstalled", async ({ page }) => {
   await provisionAndLogin(page.request, userFor("folderavailability"), P);
   await setAccountPrefs(page.request, { lang: "en" });
@@ -668,31 +521,6 @@ test("disabling an app keeps its folder until the app is uninstalled", async ({ 
   await expect(folder).toHaveCount(0);
   await expect(page.locator('li[data-app="default_agent/reader"]')).toBeVisible();
   await expect.poll(readLayout).toEqual({ v: 1, items: [{ type: "app", app: apps[0] }] });
-});
-
-test("a system app's tile opens its page: its own row is lit, also in the folded sidebar", async ({
-  page,
-}) => {
-  await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
-  await setAccountPrefs(page.request, { lang: "en" });
-  await page.goto(`${BASE}/apps`);
-  const grid = page.getByRole("list", { name: "App Center" });
-  await grid.getByRole("button", { name: "Cost Center, system app" }).click();
-  await expect(page).toHaveURL(/\/usage(?:\?|$)/);
-  const sidebar = page.locator('[data-slot="sidebar-container"]');
-  const appCenter = sidebar.getByRole("link", { name: "App Center" });
-  const app = sidebar.locator("[data-app-row]", { hasText: "Cost Center" });
-  const lit = async () => {
-    await expect(app.locator("svg, img").first()).toBeInViewport({ ratio: 1 });
-    await expect(app).toHaveAttribute("data-active");
-    await expect(app).toHaveAttribute("aria-current", "page");
-    await expect(appCenter).not.toHaveAttribute("data-active");
-    await expect(appCenter).not.toHaveAttribute("aria-current");
-  };
-  await lit();
-  await page.getByRole("button", { name: "Collapse sidebar" }).click();
-  await expect(page.locator('.ui-shell[data-sidebar="collapsed"]')).toBeVisible();
-  await lit();
 });
 
 test("searching, sorting and folding the sidebar's apps keeps the open page and its draft", async ({

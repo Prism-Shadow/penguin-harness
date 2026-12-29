@@ -58,10 +58,8 @@ export const TERMINAL_PANEL = "terminal";
 const HOME_CWD = "~";
 
 /**
- * The conversation the page's docks belong to, as the surface that knows it publishes it (the
- * chat page for a Session, the draft page for the Workspace picked there) rather than read from
- * a store, because the terminal commands run from module-scope handlers with no React context to
- * consult.
+ * The conversation the page's docks belong to, as its page publishes it: the terminal commands run
+ * outside React.
  */
 export interface DockConversation {
   /** The owning Project for a Session-scoped first open from a native dock. */
@@ -115,10 +113,7 @@ export function subscribeDockSession(listener: () => void): () => void {
   };
 }
 
-/**
- * The Session of the docks a component stands in: its own page's, also while that page is being
- * left; outside a chat page, dockSessionId as a render reads it.
- */
+/** The Session of the docks a component stands in, also while that page is being left. */
 export function useDockSessionId(): string | null {
   const owner = useDockOwner();
   const onScreen = useSyncExternalStore(subscribeDockSession, dockSessionId);
@@ -145,11 +140,9 @@ export function selectTerminal(id: string, group?: SessionWorkbenchScope): void 
 }
 
 /**
- * The shell the panel shows: the one last shown here while it is still one of the
- * conversation's live shells, else the newest; null when it has none. With `docked`, `group` is
- * the Session the docks on screen belong to, and their arrangement keeps which shell was shown.
- * `ended` are shells of it that are gone but still listed; one is shown when it was shown last, or
- * when no other is left.
+ * The shell the panel shows: the one last shown here while it lives, else the newest; null when it
+ * has none. With `docked`, the docks' arrangement keeps which. `ended` are shells that are gone but
+ * still listed: one is shown when it was shown last, or when no other is left.
  */
 export function shownTerminalId(
   group?: SessionWorkbenchScope,
@@ -163,8 +156,8 @@ export function shownTerminalId(
 }
 
 /**
- * Conversations whose terminal has had a shell since the window's load, and how it was left: with
- * one ("open"), or after the reader saw the last one end or closed it ("closed").
+ * Conversations whose terminal has had a shell since the window's load: left with one ("open"), or
+ * after the reader saw the last one end ("closed").
  */
 const leftWith = new Map<string, "open" | "closed">();
 
@@ -175,9 +168,9 @@ export function noteShells(sessionId: string, left: "open" | "closed"): void {
 }
 
 /**
- * What a panel without a shell does: one just opened starts a shell ("start"). One that came back
- * and had a shell starts none; it says that it "ended" meanwhile (a restart ends them all), unless
- * the reader knows ("none"). Until the page knows its conversation, one that came back waits.
+ * What a panel without a shell does: one just opened starts a shell. One that came back and had a
+ * shell says that it "ended" meanwhile, unless the reader knows ("none"); until the page knows its
+ * conversation it waits.
  */
 export function emptyTerminal(
   group?: SessionWorkbenchScope,
@@ -194,10 +187,9 @@ export function emptyTerminal(
 }
 
 /**
- * Whether the panel is offered here: a server with terminals, and a Session to own them. From one
- * conversation to the next the docks go first, and the conversation is there some frames later: the
- * offer stands in between, or the panel would leave every list and come back, and the whole shell
- * render for it twice.
+ * Whether the panel is offered here: a server with terminals, and a Session to own them. Between
+ * two conversations the offer stands: the docks go first, and the panel would leave every list and
+ * come back.
  */
 export function terminalPanelOffered(): boolean {
   const from = conversation.sessionId;

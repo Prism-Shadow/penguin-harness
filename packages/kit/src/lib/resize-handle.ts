@@ -1,5 +1,5 @@
 import * as React from "react"
-import { hasNativeRO } from "./env"
+import { onSize } from "./observe-size"
 
 // Plain comments, since the kit's declarations have a size limit and an app cannot import this.
 interface Options {
@@ -67,6 +67,16 @@ export function holdPointer(
   return () => finish("cut off")
 }
 
+// The size a key asks of a handle that has the focus, if it is one of the handle's keys.
+export function sizeByKey(
+  key: string,
+  [grow, shrink]: readonly [string, string],
+  size: number,
+  { min, max, step }: { min: number; max: number; step: number }
+): number | undefined {
+  return { [grow]: size + step, [shrink]: size - step, Home: min, End: max }[key]
+}
+
 // What the sidebar's handle and the dock's share. During a drag the handle writes the size and the
 // value it reports to the DOM and renders nothing; React hears of the size at the end.
 //
@@ -88,10 +98,7 @@ export function useResizeHandle(options: Options) {
       // A hidden box measures nothing, and in a drag the handle reports for itself.
       if (px >= 1 && !end.current) setSize(Math.round(px))
     }
-    if (!hasNativeRO()) return keep(box.getBoundingClientRect()[axis])
-    const observer = new ResizeObserver(([entry]) => keep(entry!.contentRect[axis]))
-    observer.observe(box)
-    return () => observer.disconnect()
+    return onSize([box], (entries) => keep((entries ? entries[0]!.contentRect : box.getBoundingClientRect())[axis]))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown, axis])
 

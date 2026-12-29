@@ -6,9 +6,8 @@ import { cn } from "./utils"
 const REMOVE = "backspace"
 
 /**
- * The one key of a press: what it types when that is a Latin letter or a digit (so Dvorak and
- * AZERTY get the letter printed on the key), else the key's place on the board (so it holds with a
- * Chinese input method on, or on a Cyrillic layout).
+ * What a press types when that is a Latin letter or a digit (Dvorak and AZERTY get what is printed on
+ * the key), else the key's place on the board (a Chinese input method, a Cyrillic layout).
  */
 function pressedKey(event: { key: string; code: string }) {
   const key = event.key.toLowerCase()
@@ -24,9 +23,8 @@ function entryOf(menu: Element, event: { key: string; code: string }) {
 }
 
 // A menu's `onKeyDownCapture`: a press of an entry's `hotkey` runs that entry, before Base UI's
-// type-ahead sees the letter. It reads the entries from the page, so an open menu renders nothing
-// for it. A submenu is another popup and answers for its own entries; a field inside a menu keeps
-// its typing; a held key runs nothing twice.
+// type-ahead sees the letter. A submenu answers for its own entries, a field in a menu keeps its
+// typing.
 function runMenuHotkey(event: React.KeyboardEvent<HTMLElement>) {
   const menu = event.currentTarget
   const target = event.target as HTMLElement

@@ -1,17 +1,11 @@
 /**
- * The Keyboard page: every rebindable command in its group, each row a recorder showing the current
- * chord. General is open; the other groups are in the page's fold, and an address or a search that
- * names one of their rows opens it. Everything applies on the spot — the store
- * writes the browser mirror and the account's prefs — so there is no Save button: Undo changes, in
- * the bar over the page, puts back what this visit changed. The trailing action row only holds
- * "Reset all", which asks first however many shortcuts it would put back: it takes the user's own
- * setup, of earlier visits too. What a row has to say about its current state comes in two forms. A
- * conflict with another command names that command, so it is said in the line under the row's name,
- * in place of what the command does: the rows stay where they are under a pointer that has just
- * chosen the keys. A claim on the chord from outside the page (a browser tab never receives ⌘W; ⌘P
- * takes over the browser's Print; the desktop menu also carries ⌘R) is the same sentence on every
- * row it applies to, so it is one small mark after the command, the sentence in its tooltip and its
- * name, and what the marks mean is said once over the list.
+ * The Keyboard page: every rebindable command in its group, each row a recorder showing its keys.
+ * Everything applies on the spot; Undo changes puts back what this visit changed, "Reset all", which
+ * asks first, takes the user's own setup of earlier visits too.
+ *
+ * A conflict with another command is said in the line under the row's name, in place of what the
+ * command does, so no row moves under the pointer. A claim from outside the page (a browser tab never
+ * receives ⌘W) is a small mark after the name.
  */
 import { useRef, useState, type ReactNode } from "react";
 import {

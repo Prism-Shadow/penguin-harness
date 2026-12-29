@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { onSize } from "../lib/observe-size"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import { GAP, ITEM_MIN, orgChartLayout, under, type OrgChartNode } from "../lib/org-chart-layout"
@@ -40,10 +41,7 @@ function OrgChart<T extends OrgChartNode>({
       if (width > 0) setRoom(Math.max(1, Math.floor(((width / rem + GAP) / (ITEM_MIN + GAP)) * 2) / 2))
     }
     measure()
-    if (typeof ResizeObserver === "undefined") return
-    const observer = new ResizeObserver(measure)
-    observer.observe(root)
-    return () => observer.disconnect()
+    return onSize([root], measure)
   }, [])
   const layout = React.useMemo(() => orgChartLayout(nodes, room), [nodes, room])
 

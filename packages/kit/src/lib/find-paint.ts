@@ -3,10 +3,9 @@ const painted = new Map<object, { all: readonly Range[]; current: Range | null }
 
 let reachChecked = false
 /**
- * Before the first paint: the styles colour the styled root's highlights, and an engine that does
- * not hand them down (css-pseudo's highlight inheritance) would paint nothing on `text`, the
- * element of a hit. There the same colours go on every element. Asking for a name nobody styles
- * tells an answer from no answer.
+ * The styles colour the styled root's highlights, and an engine that does not hand them down would
+ * paint nothing: there the same colours go on every element. A name nobody styles tells an answer from
+ * no answer.
  */
 function reachEveryElement(text: Element) {
   if (reachChecked || !("adoptedStyleSheets" in document)) return

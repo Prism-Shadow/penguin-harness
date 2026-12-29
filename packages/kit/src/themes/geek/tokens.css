@@ -1,65 +1,17 @@
-/**
- * Console (`geek`) — as plain as a terminal. The interface and its reading text are set in IBM
- * Plex Sans; JetBrains Mono is kept for code and for the marks that are technical on purpose —
- * the status-line tags, a step's label, a chart's axis labels. Paper-white light
- * and warm near-black dark with no fill on a card or a row (a card is the page), one accent —
- * black and white by default, the interface orange and five terminal hues as presets — square
- * corners everywhere, no shadow anywhere, hairlines only where they carry structure, a
- * ruled full-bleed window, a standalone frame a plain hairline box, the selected navigation row
- * set in the bold cut, a block caret, motion that jumps in steps, and the agent's work rendered
- * as a transcript — `└` steps, mono capitals. References: opencode.ai (the paper and the warm
- * black, the ruled column, the underline tabs, the calm dark), e2b.dev (the orange, the square
- * shapes, the stepped signals), claude.dev's blog (the tree, the progress line, the near-boxless
- * dark) and a Linux console (the owner's ask of 2026-09-29: as minimal as possible, no
- * decoration).
- *
- * Status of each group:
- * - Light is opencode's paper (`#fdfcfc` page, `rgb(29 29 31)` ink, `rgb(100 98 98)` muted),
- *   stepped one shade so cards read as a lighter step on the page; dark is opencode's warm
- *   near-black (`#131010`) with the same steps upward, and its ink set calm but not dim
- *   (2026-09-29): the body at about 12:1 on the canvas, the near-white kept for headings, the
- *   muted ink about 6.2:1 and the subtle 4.7:1 on the muted surface — a first pass at
- *   opencode's `rgb(184 178 178)` (8.7:1) read too dim to the owner. The theme's own accent is
- *   monochrome (owner's call, 2026-09-30): the ink in light under a white label, a warm
- *   near-white in dark under black ink, as every dark fill here takes; E2B's orange, the accent
- *   the theme shipped with, stays as its first preset. The rest of the family derives from
- *   `--ui-accent` (hover and active shaded, the wash and the line at an alpha), so a preset sets
- *   the one value per mode.
- * - Semantic tones are a hairline and its ink on E2B's code hues, with no tint (a badge is a
- *   ruled word, never a coloured shape), tuned so every tone reads at 4.5:1 as text on the page
- *   and 3:1 as a mark on every surface; the line and the solid fill of a tone are its ink,
- *   declared once; dark danger is lifted to `#ff5252` so it reads on the warm black.
- * - Fonts (owner's call, 2026-09-30): IBM Plex Sans is the main face — navigation, controls,
- *   labels, headings and reading text alike — and JetBrains Mono the mono face, with Noto Sans
- *   SC behind both for Han (`fonts.css`; JetBrains Mono is declared once for every theme in
- *   Primer's `fonts.css`). The mono face is kept for code and for the few marks that are technical
- *   on purpose, each named in its recipe (`recipes.css`); everywhere else the sans takes over from the
- *   monospaced chrome (Commit Mono) the theme had before. The Plex Sans Condensed face the old
- *   uppercase h1 used is still declared and no longer named here; drop its dependency with the
- *   next install.
- * - Radius is 0 everywhere, badges, counters, avatars and controls included (`--ui-radius-pill`
- *   and `--ui-radius-control` are 0). State dots and the switch knob stay round and the switch
- *   track stays a pill: those components use Tailwind's literal `rounded-full`, which no token
- *   re-points.
- * - Density and type are Console's own: a 0.225rem space unit (10% under Tailwind's 0.25rem, so
- *   every `h-8` and `px-2` shrinks with it) and a 0.8125rem body rung. Medium weight is 400 and
- *   strong the 700 cut: the recipes emphasise with colour, not with a middle weight.
- * - Lines and fills (2026-09-29): a rule is drawn only where it carries structure, and a fill
- *   nowhere but a hover. The window's columns are ruled off each other and a standalone frame
- *   keeps a plain hairline box (the earlier TUI head — the title standing in the top rule — was
- *   decoration and went); a frame that holds a tree or sits in one gives its box up, a tree row
- *   hangs off a `└` alone (no `│` between siblings — the indent already says the level), an
- *   overlay's own 1px line is its edge (no ring around it), a step of the agent's work is a bare
- *   row, and the card surface is the page itself.
- *
- * Shape of the file (the same in every built-in pack): the base rule, which defines every name in
- * tokens.ts in its group order with its light value, after the gray bridge that re-points
- * Tailwind's `--color-gray-*` / `--color-white` so the app's existing palette classes follow the
- * theme; then the dark rule, which declares only what dark changes. The pack's index.css serves
- * the file in `ui-theme`, above Frost's values in `ui-base`, so the base rule beats Frost's dark
- * rule by layer and the dark mode starts from this file's own values. The file stays complete —
- * every name in both modes — so nothing of Frost's shows through it.
- */
+/* Console (`geek`): as plain as a terminal. IBM Plex Sans for the interface and reading;
+   JetBrains Mono for code and the marks that are technical on purpose. Paper white, or a warm
+   near-black; no shadow, square corners, a hairline only where it carries structure, a fill only
+   under the pointer, motion in steps. - Dark ink is calm but not dim: the body at about 12:1 on
+   the canvas, the near-white for headings, muted about 6.2:1 and subtle 4.7:1 on the muted
+   surface. - The accent is black and white; hover, active, wash and line derive from
+   `--ui-accent`, so a preset sets one value per mode. - A tone is a hairline and its ink, no
+   tint: 4.5:1 as text on the page, 3:1 as a mark on every surface. - Radius is 0, badges and
+   controls included. State dots, the switch's knob and its track use Tailwind's literal
+   `rounded-full` and stay round. - The space unit is 0.225rem and the body 0.8125rem. Medium
+   weight is 400: the recipes emphasise with colour. The base rule names every token in the order
+   of tokens.ts, after the gray bridge that points Tailwind's `--color-gray-*` at the theme; the
+   dark rule declares only what dark changes. Every name is here, so nothing of Frost's shows
+   through. */
 /* Light: paper. */
 :is(:root, [data-theme-scope])[data-theme="geek"] {
   /* Tailwind bridge. white = the surface. */
@@ -103,12 +55,9 @@
   --ui-line-emphasis: #bdb8b8;
   --ui-divider: #efeded;
 
-  /* Colour — accent: the ink itself under a white label — the default is black and white,
-     and a hue is a preset. The family derives from it: hover and active shade toward black
-     (away from the white label, so they only gain contrast; on the ink the step is slight,
-     and a fill that barely moves is this theme's way), the wash and the line are the accent
-     at an alpha, and the tint is the wash's strength mixed into the page. A preset sets
-     `--ui-accent` alone; its label ink is the theme's for the mode. */
+  /* Colour, accent: the ink itself under a white label. Hover and active shade toward black, the
+     wash and the line are the accent at an alpha, the tint the wash's strength mixed into the
+     page. */
   --ui-accent: #1d1d1f;
   --ui-accent-hover: color-mix(in srgb, var(--ui-accent) 86%, #000000);
   --ui-accent-active: color-mix(in srgb, var(--ui-accent) 74%, #000000);
@@ -155,11 +104,9 @@
      one value on paper and on black */
   --ui-mark-new: #ff5252;
 
-  /* Charts: terminal hues in the roles (indigo, ochre, cobalt, crimson, phosphor, magenta,
-     cyan, orange — the presets' own hues, deep enough for paper), the reference curve in the
-     muted ink, the token-kind blues, and a plotter's geometry — thin solid bars with square
-     tops outlined 1px in the ink, 1px lines directly connecting points, small square points, next
-     to no fill under a line. */
+  /* Charts: the presets' hues, deep enough for paper, and a plotter's geometry: thin bars with
+     square tops outlined 1px, 1px lines straight from point to point, next to no fill under a
+     line. */
   --ui-chart-1: #5b3fd6;
   --ui-chart-2: #a87d00;
   --ui-chart-3: #2f6bd8;
@@ -251,21 +198,17 @@
   --ui-switch-knob-on: var(--ui-accent-fg);
   --ui-switch-knob-line: rgb(0 0 0 / 0.1);
 
-  /* Badges: one tag. The tones have no tint, so a soft tag draws the same 1px inset rule in its
-     tone's line as an outlined one — the two weights are one ruled word, and a solid tag is the
-     tone's ink filled in; the regular cut (the weight scale has no middle step to give a tag),
-     in the chrome face a step under the small rung (11px on a 16px line at the 16px root); and
-     the md tag takes the sm tag's padding, so a row of tags and counts is one height. */
+  /* Badges: a soft tag has no tint and draws a 1px inset rule in its tone's line, as an outlined
+     one; a solid tag is the tone's ink filled in. Regular weight, 11px on 16px at the 16px root;
+     the md tag takes the sm tag's padding, so a row of tags has one height. */
   --ui-badge-soft-ring: 1px;
   --ui-badge-weight: var(--ui-weight-body);
   --ui-badge-pad-md: 1px calc(var(--ui-space-unit) * 1.5);
   --ui-badge-size: 0.6875rem;
   --ui-badge-lh: 1rem;
 
-  /* Typography — families. Latin face first, so ASCII always renders in the theme's face; the
-     chrome and reading text share Plex Sans — the chrome reads the sans by name, so a chosen
-     Latin face reaches it as in every theme — with Noto behind it for Han, and JetBrains Mono
-     is the code face. */
+  /* Typography, families. The Latin face first, so ASCII is always in the theme's face; the
+     chrome reads the sans by name, so a chosen Latin face reaches it. */
   --ui-font-cjk: "Noto Sans SC Variable", "PingFang SC", "Microsoft YaHei";
   --ui-font-sans:
     "IBM Plex Sans Variable", var(--ui-font-cjk), ui-sans-serif, system-ui, sans-serif;
@@ -357,12 +300,10 @@
   --ui-stack-3: 1.25rem;
   --ui-stack-4: 2rem;
 
-  /* Motion: colour changes stay quick and smooth (E2B's 100ms held to the 120ms floor every
-     theme's state changes share); everything that appears, leaves or resizes jumps. A layer
-     enters in three frames over 120ms and leaves in two over 60ms, with no slide, no scale and
-     no blur; an appended chunk or row is simply there (a zero reveal — a streaming reply is
-     paced by the typewriter below instead); the sidebar's width jumps through four steps;
-     the live signals tick. A change of page cross-fades on the kit's effects.default spring, as in every pack. */
+  /* Motion: colour changes stay smooth; what appears, leaves or resizes jumps. A layer enters in
+     three frames over 120ms and leaves in two over 60ms, without slide, scale or blur; the
+     sidebar's width takes four steps; the live signals tick. A page still cross-fades on
+     effects.default. */
   --ui-dur-fast: 120ms;
   --ui-dur-base: 150ms;
   --ui-dur-slow: 260ms;

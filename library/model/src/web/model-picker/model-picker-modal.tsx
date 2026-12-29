@@ -1,12 +1,7 @@
 /**
- * The popups that hold the model picker (model-picker-panel.tsx): a popover on the control that
- * opens it, a dialog where nothing does (the in-session `/model` switch, a workbench asking for a
- * model), and for both, in a window narrower than the picker, a sheet of the window's width at its
- * bottom.
- *
- * The list's height is settled as the popup opens (use-model-picker.ts): searching or choosing
- * another provider changes what is in it, and nothing around it moves. The popup is as high as the
- * list, the search box and the foot need together, and never higher than there is room for.
+ * The popups that hold the model picker: a popover on its control, a dialog where nothing opens it,
+ * and a sheet in a window narrower than the picker. The height is settled as it opens, so a search
+ * moves nothing.
  */
 import {
   createContext,
@@ -72,8 +67,8 @@ interface ModelPickerPopupProps extends ModelPickerOptions {
 const Picker = createContext<ModelPicker | null>(null);
 
 /**
- * The picker's state stays above the popup and reaches the panel past it, so an arrow key or a
- * letter draws what is in the popup and leaves the popup, its place and its button alone.
+ * The state stays above the popup and reaches the panel past it: a key press draws the panel, not
+ * the popup.
  */
 export function ModelPickerPopup(props: ModelPickerPopupProps) {
   const narrow = useSyncExternalStore(onNarrow, narrowNow, () => false);
@@ -182,10 +177,7 @@ function PickerFrame({
   );
 }
 
-/**
- * The search box takes the keyboard as the picker opens; under a finger the popup itself does, so
- * no keyboard comes up over the list.
- */
+/** The search box, or under a finger the popup itself, so that no keyboard covers the list. */
 function firstFocus(popup: "sheet-content" | "dialog-content"): HTMLElement | true {
   const touch =
     typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;

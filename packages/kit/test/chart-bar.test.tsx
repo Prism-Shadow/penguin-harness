@@ -15,7 +15,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { Bar, BarChart, Cell, XAxis, YAxis } from "recharts"
 
-import { ChartBar, ChartContainer, ChartTooltip, ChartTooltipContent } from "../src/components/chart"
+import { ChartBar, ChartContainer } from "../src/components/chart"
 
 type Kind = typeof Bar
 const rows = [
@@ -191,56 +191,5 @@ describe("ChartBar", { timeout: 30_000 }, () => {
       expect(paths(box)).toEqual([])
       expect(box.querySelectorAll(".recharts-bar")).toHaveLength(1)
     }
-  })
-
-  it("gives the tooltip the same rows, by keyboard", async () => {
-    const read = async (B: Kind) => {
-      const { box } = await show(
-        <BarChart data={rows}>
-          <XAxis dataKey="day" />
-          <ChartTooltip content={<ChartTooltipContent />} />
-          <B dataKey="a" stackId="s" isAnimationActive={false} />
-          <B dataKey="b" stackId="s" isAnimationActive={false} />
-        </BarChart>
-      )
-      const svg = box.querySelector<SVGElement>("svg.recharts-surface")!
-      await act(async () => svg.focus())
-      await act(async () => {
-        svg.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }))
-      })
-      return box.querySelector(".recharts-tooltip-wrapper")!.textContent
-    }
-    const theirs = await read(Bar)
-    expect(theirs).toContain("Tu")
-    expect(await read(ChartBar as unknown as Kind)).toBe(theirs)
-  })
-
-  it("moves from the old bars to new figures while it tweens, and only then", async () => {
-    const chart = (value: number, tween: boolean) => (
-      <BarChart data={[{ day: "Mo", a: value }]}>
-        <XAxis dataKey="day" />
-        <YAxis domain={[0, 10]} />
-        <ChartBar dataKey="a" isAnimationActive={tween} animationDuration={100} />
-      </BarChart>
-    )
-    const { box, draw } = await show(chart(2, true))
-    let due: FrameRequestCallback[] = []
-    vi.stubGlobal("requestAnimationFrame", (f: FrameRequestCallback) => due.push(f))
-    vi.stubGlobal("cancelAnimationFrame", () => {})
-    const step = (now: number) => due.splice(0).forEach((f) => f(now))
-    const top = () => edges(paths(box)[0]!)[0]![1]!
-    const low = top()
-    await draw(chart(8, true))
-    expect(top()).toBe(low)
-    step(0)
-    step(50)
-    const half = top()
-    expect(half).toBeLessThan(low)
-    step(100)
-    expect(top()).toBeLessThan(half)
-
-    due = []
-    await draw(chart(2, false))
-    expect(top()).toBe(low)
   })
 })

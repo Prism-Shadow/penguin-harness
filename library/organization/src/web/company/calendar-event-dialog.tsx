@@ -26,7 +26,6 @@ import {
   FieldError,
   FieldGroup,
   FieldLabel,
-  Input,
   Link,
   Select,
   SelectContent,
@@ -35,7 +34,6 @@ import {
   SelectValue,
   Spinner,
   Switch,
-  Textarea,
   useFormDraft,
   useGuardedClose,
 } from "@prismshadow/penguin-kit";
@@ -52,6 +50,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 
 import { EmployeeAvatar } from "./employee-avatar";
+import { TextField } from "./form-fields";
 
 /** What the dialog edits. */
 export interface EventDraft {
@@ -105,12 +104,9 @@ function eventErrors(draft: EventDraft): EventErrors {
 
 /**
  * The event dialog, mounted once per opening: its fields are a draft of the event it opened on (a
- * blank one at the clicked time, or the stored event). The name leads and is the one thing to
- * invent; the event's file is named after it (eventFileName). Save — Create for a new event — is
- * always pressable (the kit's Forms pattern): it checks the form, puts each problem under its field
- * and focuses the first, and otherwise writes at once (an unchanged event just closes); closing
- * with unsaved edits asks first, and nothing closes it while a write is in flight. Delete hands the
- * event to the page's own AlertDialog. Exported for test/company-dialogs-guard.test.ts.
+ * blank one at the clicked time, or the stored event), and the event's file is named after its name
+ * (eventFileName). An unchanged event just closes on Save; nothing closes it while a write is in
+ * flight. Exported for test/company-dialogs-guard.test.ts.
  */
 export function CalendarEventDialog({
   opening,
@@ -149,11 +145,9 @@ export function CalendarEventDialog({
   const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
   const ids = useId();
   const id = (part: string) => `${ids}-${part}`;
-  // Nothing is checked until the first press of Save; after it, each field is rechecked as it
-  // changes (the kit's Forms pattern).
+  // Checked on the first press of Save, and from then on as each field changes.
   const [submitted, setSubmitted] = useState(false);
   const errors = submitted ? eventErrors(draft) : {};
-  const errorId = (part: keyof EventErrors) => (errors[part] ? id(`${part}-error`) : undefined);
   // An edit that leaves the time alone sends it back as it was written, also a time that has passed.
   const kept =
     event !== undefined && JSON.stringify(draft.when) === JSON.stringify(whenOf(event))
@@ -211,20 +205,14 @@ export function CalendarEventDialog({
           )}
           {/* While it is written nothing can be typed: a write that lands closes the form. */}
           <FieldGroup id={id("fields")} inert={busy}>
-            <Field data-invalid={errors.title ? true : undefined}>
-              <FieldLabel htmlFor={id("title")}>{S.common.name}</FieldLabel>
-              <Input
-                id={id("title")}
-                required
-                aria-invalid={errors.title ? true : undefined}
-                aria-describedby={errorId("title")}
-                value={draft.title}
-                onChange={(e) => set({ title: e.target.value })}
-                placeholder={S.company.calendar.titlePlaceholder}
-                autoComplete="off"
-              />
-              {errors.title && <FieldError id={errorId("title")}>{errors.title}</FieldError>}
-            </Field>
+            <TextField
+              label={S.common.name}
+              required
+              error={errors.title}
+              value={draft.title}
+              onChange={(title) => set({ title })}
+              placeholder={S.company.calendar.titlePlaceholder}
+            />
             <Field data-invalid={errors.agentId ? true : undefined}>
               <FieldLabel htmlFor={id("employee")}>{S.company.calendar.employee}</FieldLabel>
               <Select
@@ -238,7 +226,7 @@ export function CalendarEventDialog({
                   className="w-full"
                   aria-required
                   aria-invalid={errors.agentId ? true : undefined}
-                  aria-describedby={errorId("agentId")}
+                  aria-describedby={errors.agentId ? id("employee-error") : undefined}
                 >
                   <SelectValue />
                 </SelectTrigger>
@@ -251,22 +239,19 @@ export function CalendarEventDialog({
                   ))}
                 </SelectContent>
               </Select>
-              {errors.agentId && <FieldError id={errorId("agentId")}>{errors.agentId}</FieldError>}
+              {errors.agentId && (
+                <FieldError id={id("employee-error")}>{errors.agentId}</FieldError>
+              )}
             </Field>
-            <Field data-invalid={errors.prompt ? true : undefined}>
-              <FieldLabel htmlFor={id("prompt")}>{S.company.calendar.prompt}</FieldLabel>
-              <Textarea
-                id={id("prompt")}
-                required
-                aria-invalid={errors.prompt ? true : undefined}
-                aria-describedby={errorId("prompt")}
-                rows={3}
-                value={draft.prompt}
-                onChange={(e) => set({ prompt: e.target.value })}
-                placeholder={S.company.calendar.promptHint}
-              />
-              {errors.prompt && <FieldError id={errorId("prompt")}>{errors.prompt}</FieldError>}
-            </Field>
+            <TextField
+              label={S.company.calendar.prompt}
+              required
+              error={errors.prompt}
+              rows={3}
+              value={draft.prompt}
+              onChange={(prompt) => set({ prompt })}
+              placeholder={S.company.calendar.promptHint}
+            />
             <WhenField
               value={draft.when}
               onValueChange={(when) => set({ when })}

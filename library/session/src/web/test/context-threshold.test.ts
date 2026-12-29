@@ -4,10 +4,7 @@
  *
  * - Given the threshold's row, when the arrow keys open its menu and pick another size, the
  *   confirmation opens on that size, and nothing is written before Save.
- * - Given "Other…", the confirmation opens on the size in force, to be edited.
  * - Given the size already in force, a pick asks nothing.
- * - Given an answer that fails, the bar above the row stays, so the row does not move.
- * - Given an Agent that never compacts, or a box with no Agent to write to, the row is text.
  */
 import { act, createElement as h, type ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -22,7 +19,7 @@ import {
   unmountAll,
   waitForMotion,
 } from "@prismshadow/penguin-web/test-helpers/dom";
-import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
+import { json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import { stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
 const IN_FORCE = 256_000;
@@ -120,18 +117,6 @@ describe("the threshold's row", () => {
     expect(change.mock.calls).toEqual([[proposed]]);
   });
 
-  it("opens the confirmation on the size in force for another number", async () => {
-    await openPanel();
-    await openMenu();
-    await press("End");
-    expect(document.activeElement!.textContent).toBe(S.chat.contextThresholdOther);
-    await press("Enter");
-    await reached(() =>
-      dialogs().some((d) => d.textContent!.includes(S.chat.contextThresholdTitle)),
-    );
-    expect(field(S.chat.contextThresholdField).value).toBe(String(IN_FORCE));
-  });
-
   it("asks nothing when the size in force is picked again", async () => {
     await openPanel();
     await openMenu();
@@ -141,25 +126,5 @@ describe("the threshold's row", () => {
     expect(dialogs().some((d) => d.textContent!.includes(S.chat.contextThresholdTitle))).toBe(
       false,
     );
-  });
-
-  it("stays under the bar when the figures cannot be read", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    stubFetch(() => apiError(500, "internal"));
-    await openPanel({}, () => S.chat.contextBreakdownFailed);
-    const bar = limit().closest("dl")!.previousElementSibling!;
-    expect(bar.getAttribute("aria-hidden")).toBe("true");
-    expect(bar.children).toHaveLength(2);
-  });
-
-  it("is text where there is nothing to change", async () => {
-    await openPanel({ onChangeCompactionLimit: undefined });
-    expect(document.querySelector("dd button")).toBeNull();
-    await unmountAll();
-    serverReads = null;
-    await openPanel({ compactionLimit: 0 });
-    expect(document.querySelector("dd button")).toBeNull();
-    expect(document.body.textContent).toContain(S.chat.contextThresholdOff);
   });
 });

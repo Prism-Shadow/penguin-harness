@@ -1,28 +1,9 @@
 /**
- * The conversation's own context menu: a secondary click — or Shift+F10, or the keyboard's
- * Menu key — inside the message stream. This half finds what the gesture is about (a web link, a
- * file, a picture, the selected text, a code block, a message) and draws the entries for it;
- * which entries those are, and what each does, is stream-menu.tsx. Which gestures the menu takes
- * on text and links, and where a keyboard-opened one hangs, are the pure rules of
- * lib/selection-menu.ts.
- *
- * The things are read off the page at the gesture, from what they already say there: a link's
- * address, `data-file-path` on a row that stands for a file, `data-stream-block` on the stream's
- * blocks. So a message carries no menu of its own and renders nothing for one; what the menu is
- * about is marked on the page while it is open, as a whole reply is copied from any of its lines.
- *
- * The menu uses the clicked point or the thing itself as a virtual anchor. The stream restores
- * the selection when the menu takes focus. Electron raises no context menu of its own, so in the
- * desktop app this is the only one.
- *
- * Whatever has no entries is left to the browser untouched: `preventDefault` runs only once
- * there is a menu to open, inside the stream's own handler, so a right-click on a field, on a
- * tool's row or on a selection that runs out of the stream still gets the native menu. A touch or
- * pen press-and-hold is declined outright — the OS selection and link menus own that gesture —
- * which is why none of the hook's press-and-hold handlers are spread here.
- *
- * Copy writes what ⌘C writes from the same selection: its text as plain text, and nothing else
- * (lib/selection-copy.ts holds that rule for both).
+ * The conversation's context menu, by a right-click or the keyboard. This finds what is meant and
+ * draws the entries; which they are is in stream-menu.tsx. It is read off the page as it is asked
+ * for (`data-file-path`, `data-stream-block`), so a message renders nothing for it. Where there is
+ * nothing to offer, in a field or on a tool's row, the browser's own menu comes. A finger's long
+ * press is the system's.
  */
 import {
   useCallback,
@@ -79,10 +60,7 @@ interface ContextMenuEventLike {
   clientY: number;
 }
 
-/**
- * Where a context menu hangs: at the pointer for a secondary click, else (the keyboard's menu
- * key, which reports no pointer) from the box the gesture is about.
- */
+/** At the pointer, or at the box in question when the keyboard asked. */
 function contextMenuAnchor(e: ContextMenuEventLike, fallback: AnchorRect): AnchorRect {
   const pointer = (e.button === 2 || e.ctrlKey) && !(e.clientX === 0 && e.clientY === 0);
   return pointer
@@ -99,16 +77,12 @@ function isContextMenuKey(e: { key: string; shiftKey: boolean }): boolean {
 export interface CapturedSelection {
   /** What was selected, as the selection itself reads it. */
   text: string;
-  /**
-   * The range, cloned at the gesture: the live one follows the document's selection, which the
-   * composer clears the moment it takes focus to receive the excerpt.
-   */
+  /** A copy: the live one is gone the moment the message box takes the focus. */
   range: Range;
 }
 
 /**
- * The open menu's entries. Mounted only while the menu is open, so the stream itself neither
- * renders again on a contributor's changes nor needs the session to render.
+ * Mounted only while the menu is open, so the stream isn't drawn again for a contributor's change.
  */
 function StreamMenuRows({
   target,
@@ -160,8 +134,8 @@ function linkAt(node: Node, host: Node): HTMLAnchorElement | null {
 const pageOrigin: string | null = typeof location === "undefined" ? null : location.origin;
 
 /**
- * What the node stands for besides a web link and the selection: the file, the picture, the code
- * block or the message it lies in. A tool's row and a run's work have no menu of their own.
+ * What the node belongs to besides a link and the selection. A tool's row and a run's steps have no
+ * menu.
  */
 function thingAt(
   node: Element,
@@ -314,9 +288,7 @@ export function useStreamSelectionMenu(
   items: readonly ChatItem[],
   ctx: StreamRenderContext,
 ): StreamSelectionMenu {
-  // The anchor the menu hangs from, and the stream it belongs to. A person who goes to scroll closes
-  // the menu, which lies over the page and takes the wheel from the stream. A scroll of the page's
-  // own doesn't: it keeps the text where it is while a reply grows, or is the last step after its end.
+  // A person who scrolls closes the menu; the page's own scroll, as a reply grows, doesn't.
   const host = useRef<HTMLElement | null>(null);
   const [anchor, setAnchor] = useState<AnchorRect | null>(null);
   const [captured, setCaptured] = useState<CapturedMenu | null>(null);
@@ -352,15 +324,13 @@ export function useStreamSelectionMenu(
     host.current = el;
   }, []);
   /**
-   * The pointer that last pressed inside the stream. A `contextmenu` event is a PointerEvent in
-   * current Chromium, which names its pointer itself; elsewhere it is a plain MouseEvent, and
-   * the press that preceded it is the only witness to whether a finger raised it.
+   * The pointer that last pressed here: `contextmenu` is a plain MouseEvent in some browsers, which
+   * doesn't say that a finger raised it.
    */
   const lastPointer = useRef("");
   /**
-   * What was selected as that press began. A Mac selects the word under a right-click before it
-   * asks for the menu; that word is nobody's selection, and the message under it is meant. So is
-   * the thing under a press that lands beside what a person has selected.
+   * What was selected as the press began. A Mac selects the word under a right-click, and nobody
+   * means that word.
    */
   const selectedBefore = useRef<Range | null>(null);
 
@@ -373,10 +343,7 @@ export function useStreamSelectionMenu(
     ...(onFork && origin.length === 0 ? { onFork: (to) => void onFork(to) } : {}),
   };
 
-  /**
-   * Opens the menu on the link the gesture landed on and on the document's selection, as far
-   * as the rules take them; returns whether it opened.
-   */
+  /** Opens the menu on what the gesture met; whether it did. */
   const openMenu = (
     target: EventTarget | null,
     gesture: ContextMenuEventLike,

@@ -355,9 +355,10 @@ export function FindBar() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slots]);
   useLayoutEffect(() => {
-    if (!open || slot === null) return;
+    if (!open) return;
+    // Also where it begins to float: the field is a new one in each place.
     if (typingRef.current) inputRef.current?.focus();
-    return openSlot(slot);
+    return slot === null ? undefined : openSlot(slot);
   }, [open, slot]);
 
   // Focus the query field when the bar opens (and hand focus back when it closes).

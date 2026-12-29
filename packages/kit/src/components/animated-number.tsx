@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { prefersReducedMotion } from "../lib/presence"
 import { cn } from "../lib/utils"
 import { spring as springs, type SpringPreset } from "../lib/spring"
 import { useKitLocale } from "./kit-provider"
@@ -36,10 +37,6 @@ function stepSpring(
     x += v * 0.001
   }
   return { x, v }
-}
-
-function prefersReducedMotion() {
-  return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
 }
 
 /**
@@ -81,7 +78,7 @@ function AnimatedNumber({
   const { stiffness, damping, mass } = spring
 
   React.useEffect(() => {
-    if (value === state.current.x || prefersReducedMotion()) {
+    if (value === state.current.x || prefersReducedMotion(document.documentElement)) {
       state.current = { x: value, v: 0 }
       setDisplay(value)
       return

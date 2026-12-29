@@ -68,9 +68,14 @@ const EXCUSED_DIALOGS: ReadonlyArray<readonly [string, string, string]> = [
     "a two-step confirmation with nothing typed",
   ],
   [
-    "library/agent/src/web/agents/memory-tab.tsx",
-    "MemoryTab",
-    "its dialogs build a chat prompt (edit, add) or pick an import mode; none of them writes config",
+    "library/agent/src/web/agents/memory-add.tsx",
+    "useMemoryAdd",
+    "builds a chat prompt; writes no config",
+  ],
+  [
+    "library/agent/src/web/agents/memory-import.tsx",
+    "useMemoryImport",
+    "picks an import mode; writes no config",
   ],
   [
     "library/organization/src/web/company/org-dialogs.tsx",
@@ -78,12 +83,7 @@ const EXCUSED_DIALOGS: ReadonlyArray<readonly [string, string, string]> = [
     "its draft is kept in the browser on every keystroke and restored on reopen (spec 06), so a close loses nothing",
   ],
   [
-    "library/model/src/web/models/models-page.tsx",
-    "ModelsPage",
-    "the speed-test confirmation: nothing typed",
-  ],
-  [
-    "library/model/src/web/models/models-page.tsx",
+    "library/model/src/web/models/model-oauth-dialog.tsx",
     "ModelOAuthDialog",
     "an authorization flow: closing abandons the flow, and its one code field is submitted by its own button",
   ],
@@ -100,12 +100,20 @@ const SAVED_AT_ONCE: ReadonlyArray<readonly [string, string]> = [
 /** Modules outside the model, each with the reason. */
 const EXCUSED_FILES: ReadonlyArray<readonly [string, string]> = [
   [
-    "library/session/src/web/chat/context-gauge.tsx",
+    "library/session/src/web/chat/context-threshold.tsx",
     "the compaction threshold is a confirmation whose confirm is the Save; nothing is left behind",
   ],
   [
     "features/chat/workspace-browser.tsx",
     "the Workspace file editor keeps its own guard and its file-naming discard prompt",
+  ],
+  [
+    "library/agent/src/web/agents/api-keys.tsx",
+    "a new key's name, which the tab around it registers",
+  ],
+  [
+    "library/model/src/web/models/model-dialog-confirms.tsx",
+    "the model dialog's question before a save; the dialog registers the form",
   ],
   [
     "library/messaging/src/web/messaging-binding-editor.tsx",

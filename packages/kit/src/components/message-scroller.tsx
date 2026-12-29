@@ -9,8 +9,8 @@ import {
   useMessageScrollerVisibility,
 } from "@shadcn/react/message-scroller"
 import { usePointedRow } from "../lib/pointed-row"
+import { part, type Of } from "../lib/part"
 import { useComposedRefs } from "../lib/text"
-import { part } from "../lib/part"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
@@ -22,21 +22,11 @@ function MessageScrollerProvider(
   return <MessageScrollerPrimitive.Provider {...props} />
 }
 
-function MessageScroller({
-  className,
-  ...props
-}: React.ComponentProps<typeof MessageScrollerPrimitive.Root>) {
-  return (
-    <MessageScrollerPrimitive.Root
-      data-slot="message-scroller"
-      className={cn(
-        "pk-message-scroller group/message-scroller relative flex size-full min-h-0 flex-col overflow-hidden",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const MessageScroller: Of<React.ComponentProps<typeof MessageScrollerPrimitive.Root>> = part(
+  MessageScrollerPrimitive.Root,
+  "pk-message-scroller",
+  "group/message-scroller relative flex size-full min-h-0 flex-col overflow-hidden"
+)
 
 const STICKY_HEAD = "[data-sticky-head]"
 const STICKY_OPEN =
@@ -74,10 +64,8 @@ function useStuckHeads<T extends HTMLElement>() {
       const scrollTop = viewport.scrollTop
       const states: Array<{ head: HTMLElement; stuck: boolean; bottom: number }> = []
       for (const head of open) {
-        // A head is stuck from the moment it reaches its sticky line until it has fully left it:
-        // pinned at its `top` offset, and also while the end of its own row pushes it up past
-        // that line, so it keeps its fill over what slides under it. Fully above the line (an
-        // inner head gone under its group's head, a head scrolled off) it is not.
+        // Stuck from the moment a head reaches its sticky line until it has fully left it, also while
+        // the end of its own row pushes it up.
         const style = getComputedStyle(head)
         const offset = style.position === "sticky" ? parseFloat(style.top) : NaN
         const rect = head.getBoundingClientRect()
@@ -260,14 +248,10 @@ function MessageScrollerItem({
   const painted = React.useContext(PaintedContext)
   const local = React.useRef<HTMLDivElement | null>(null)
   const composedRef = useComposedRefs(ref, local)
-  // Decided once, before the first paint: a row appended at the end of a painted conversation
-  // enters; rows present on load, and history prepended above, do not. A new row also renders
-  // in full on its first frames (`data-fresh`): under `content-visibility: auto` it would be laid
-  // out at the 10rem placeholder first, and the scroller would anchor against that height and
-  // then jump. Rows present on load render in full on their first frames too: the scroller sets
-  // its default position (the end) before the browser has laid out any `content-visibility: auto`
-  // row, so it would measure the placeholders, and at a narrow width the real heights would then
-  // leave it short of the end. `contain-intrinsic-size: auto` keeps the rendered size afterwards.
+  // Decided once, before the first paint: a row appended to a painted conversation enters; rows present
+  // on load, and history prepended above, do not. A row renders in full on its first frames
+  // (`data-fresh`): under `content-visibility: auto` it would be laid out at the placeholder's height,
+  // and the scroller would anchor against that and then jump.
   React.useLayoutEffect(() => {
     const el = local.current
     if (!el || !painted) return

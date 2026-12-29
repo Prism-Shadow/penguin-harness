@@ -1,24 +1,13 @@
 /**
- * The composer's switches. A plugin whose card sets `composerMode` (`PluginItem.composerMode`)
- * offers its hook package as a switch in the "+" menu of every conversation whose Agent has that
- * package installed. While a switch is on, every Task the composer sends names the package in
- * `TaskCreateRequest.promptHooks`: the server runs the package's `trigger: "host"` `user_prompt`
- * command and sends its context right behind the message, where the conversation shows it as a
- * folded "injected by harness" card. Nothing here knows a package by name.
+ * The message box's modes, such as plan mode. A plugin whose card says `composerMode` offers its
+ * hook package as a switch in the "+" menu; while one is on, every Task the box sends names it in
+ * `promptHooks`, and the server runs it with the message. The names are the plugins' own.
  *
- * Which switches are on is the composer's state for one conversation, kept in this browser: a
- * draft carries it in its cache (`DraftCache.promptHooks`), a Session under a key of its own, since
- * a Session's draft is discarded on every send and a switch stays on until it is turned off. A
- * switch the Agent no longer offers is neither shown nor sent; until it is known what the Agent
- * offers, every switch turned on is sent (`modesOn`).
+ * What is on belongs to one conversation and is kept in this browser: in the draft's cache for a
+ * new one, under a key of its own for a Session, since a mode stays on after a send. A mode the
+ * Agent has no package for is offered with an install.
  *
- * After a reload the composer starts from the modes known last time on this device, so its "+" menu
- * is complete before the server answers; the answer then replaces them.
- *
- * A composer mode the Agent lacks is offered too: listed greyed with an install, which goes
- * through the same path as goal mode's (hook-plugin-install.ts). Existing Agents get no sweep
- * when a mode becomes a default install, so this offer is how they find it (PRFC-0033, compat C5
- * option a, pending the user's choice: `promptModeOffers` is the one place that decides it).
+ * After a reload the menu starts from the modes last seen, until the server has answered.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
@@ -37,7 +26,6 @@ import {
 
 import { hookPluginInstall } from "./hook-plugin-install";
 
-/** One switch as the composer shows it. */
 export interface PromptMode {
   /** The plugin, which names its hook package too: what a Task lists in `promptHooks`. */
   name: string;
@@ -53,74 +41,56 @@ export interface PromptModeOffer extends PromptMode {
   installing: boolean;
 }
 
-/** What the Agent offers the composer: its switches, the modes it could install, and the install. */
 export interface PromptModes {
   modes: PromptMode[];
   offers: PromptModeOffer[];
   /** The Agent has answered, and nothing changed since. */
   settled: boolean;
-  /** The Agent, as what it has installed is asked for (`installsKey`); null without one. */
+  /** The Agent, as `installsKey` names it. */
   agent: string | null;
-  /**
-   * Installs an offered mode on the Agent. Resolves true once its switch is offered on the same
-   * Agent; false when the install was refused (the reason is toasted) or the composer has moved
-   * to another Agent meanwhile.
-   */
+  /** True once the same Agent offers it; false when that was refused, or the box has moved on. */
   install: (name: string) => Promise<boolean>;
 }
 
-/** The composer's side of the switches: the ones the Agent offers, the ones on, and the change. */
+/** The modes as the message box takes them. */
 export interface ComposerSwitches {
   modes: PromptMode[];
   on: string[];
   onChange: (names: string[]) => void;
-  /** The modes the Agent lacks, each with an install (none without an Agent to install on). */
   offers?: PromptModeOffer[];
   install?: (name: string) => Promise<boolean>;
 }
 
-type ModeSource = Pick<
-  PluginItem,
-  | "name"
-  | "title"
-  | "titleZh"
-  | "description"
-  | "descriptionZh"
-  | "shortDescription"
-  | "shortDescriptionZh"
-  | "composerCommand"
-  | "icon"
->;
+const CARD_FIELDS = [
+  "name",
+  "title",
+  "titleZh",
+  "description",
+  "descriptionZh",
+  "shortDescription",
+  "shortDescriptionZh",
+  "composerCommand",
+  "icon",
+] as const satisfies readonly (keyof PluginItem)[];
+type ModeSource = Pick<PluginItem, (typeof CARD_FIELDS)[number]>;
 
-/** The library's composer-mode plugins, in library order. */
 export const composerModePlugins = (library: PluginLibraryResponse): ModeSource[] =>
   library.groups.flatMap((group) => group.plugins).filter((plugin) => plugin.composerMode === true);
 
-/** The storage key of the composer modes a server's library held: this server's under `-`. */
 const libraryModesKey = (machineId: string | null): string =>
   `penguin.libraryModes.${machineId ?? "-"}`;
 
-/** Remembers a server's library, as much of it as its composer modes need. */
 function rememberLibraryModes(machineId: string | null, library: PluginLibraryResponse): void {
-  const cards = composerModePlugins(library).map((plugin) => ({
-    name: plugin.name,
-    title: plugin.title,
-    titleZh: plugin.titleZh,
-    description: plugin.description,
-    descriptionZh: plugin.descriptionZh,
-    shortDescription: plugin.shortDescription,
-    shortDescriptionZh: plugin.shortDescriptionZh,
-    composerCommand: plugin.composerCommand,
-    icon: plugin.icon,
-  }));
+  const cards = composerModePlugins(library).map((plugin) =>
+    Object.fromEntries(CARD_FIELDS.map((field) => [field, plugin[field]])),
+  );
   try {
     localStorage.setItem(libraryModesKey(machineId), JSON.stringify(cards));
   } catch {
-    /* Storage refused or full: the next page load waits for the server. */
+    // Full, or refused: the next page waits for the server.
   }
 }
 
-/** The composer modes a server's library was last seen holding; null when none are remembered. */
 function rememberedLibraryModes(machineId: string | null): ModeSource[] | null {
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(libraryModesKey(machineId)) ?? "null");
@@ -135,7 +105,7 @@ function rememberedLibraryModes(machineId: string | null): ModeSource[] | null {
 const hookNames = (installs: AgentPluginsInstallResponse): Set<string> =>
   new Set(installs.hooks.map((hook) => hook.name));
 
-/** Of a library's composer modes, those whose hook package the Agent has, in library order. */
+/** Those the Agent has the package of. */
 export function promptModeSources(
   cards: readonly ModeSource[],
   installs: AgentPluginsInstallResponse,
@@ -144,10 +114,7 @@ export function promptModeSources(
   return cards.filter((plugin) => installed.has(plugin.name));
 }
 
-/**
- * Of a library's composer modes, those the Agent lacks, in library order: what the "+" menu offers
- * to install. Compat C5 (a), pending the user's choice: return none here to offer nothing.
- */
+/** Those it lacks. */
 export function promptModeOffers(
   cards: readonly ModeSource[],
   installs: AgentPluginsInstallResponse,
@@ -156,19 +123,15 @@ export function promptModeOffers(
   return cards.filter((plugin) => !installed.has(plugin.name));
 }
 
-/** The modes installed, or being installed, in this mount, per Agent key. */
+/** The modes installed, or being installed, since the box came, for one Agent. */
 interface Installed {
   key: string;
   names: readonly string[];
 }
 
 /**
- * The switches the Agent offers and the modes it lacks, from the server that holds it
- * (`machineId`, null = this one): none without an Agent. Until that server said what the Agent has
- * installed and what its library offers, they are the ones known last time on this device. Every conversation of the Agent shares the first
- * answer and every one on that server the second (`useInstalledOn`, `usePluginLibrary`); an
- * install brings the Agent's lists back, so its mode moves from the offers to the switches at
- * once. `ask` false asks nothing yet, while a conversation's messages are on their way.
+ * What the Agent offers, as the server it is on says: every conversation of the Agent shares the
+ * answers. `ask` false asks nothing yet, while a conversation's messages are on their way.
  */
 export function usePromptModes(
   projectId: string | null,
@@ -189,7 +152,6 @@ export function usePromptModes(
   );
   const [installed, setInstalled] = useState<Installed>({ key, names: [] });
   const [installing, setInstalling] = useState<Installed>({ key, names: [] });
-  /** The Agent the composer is on now, for an install that answers after it moved on. */
   const current = useRef(key);
   current.current = key;
   const { locale } = useLocale();
@@ -223,8 +185,7 @@ export function usePromptModes(
   const agent = projectId && agentId ? installsKey(projectId, machineId, agentId) : null;
   const offering = useMemo(() => {
     const busy = installing.key === key ? installing.names : [];
-    // A mode installed while this menu is up goes after the switches it already showed, so none
-    // of them moves; the next mount lists them all in library order.
+    // One installed meanwhile goes after the others: none of them moves in the open menu.
     const added = [...(installed.key === key ? installed.names : []), ...busy];
     const known = key !== "" && cards !== null && onAgent !== null;
     const sources = known ? promptModeSources(cards, onAgent) : [];
@@ -257,15 +218,13 @@ export function usePromptModes(
   return useMemo(() => ({ ...offering, settled, agent }), [offering, settled, agent]);
 }
 
-/** The names among `names` that `modes` offers. */
 export function offered(names: readonly string[], modes: readonly PromptMode[]): string[] {
   return names.filter((name) => modes.some((mode) => mode.name === name));
 }
 
 /**
- * The switches on, of the `names` turned on: those the Agent offers. While that is not settled, all
- * of them: a message sent early must not go without one, and the server refuses a message that
- * names one the Agent lacks.
+ * Of the modes turned on, those the Agent offers. Until that is known, all: a message must not go
+ * without one, and the server refuses a name the Agent lacks.
  */
 export function modesOn(
   names: readonly string[],
@@ -274,10 +233,7 @@ export function modesOn(
   return settled ? offered(names, modes) : [...names];
 }
 
-/**
- * {@link modesOn} on screen. A name the Agent doesn't offer stays on while the Agent is asked
- * again, too; a composer with no such name doesn't render for the asking.
- */
+/** The same on screen: a name that isn't offered counts again while the Agent is asked anew. */
 export function useModesOn(names: readonly string[], offer: PromptModes): string[] {
   const { modes, settled, agent } = offer;
   const lacks = settled && offered(names, modes).length < names.length;
@@ -288,21 +244,17 @@ export function useModesOn(names: readonly string[], offer: PromptModes): string
   );
 }
 
-/** The `promptHooks` part of a Task request: the switches on, or nothing when none is. */
 export function promptHooksField(on: readonly string[]): { promptHooks?: string[] } {
   return on.length > 0 ? { promptHooks: [...on] } : {};
 }
 
-/** `names` with `name` turned on, or off when it was on. */
 export function toggled(names: readonly string[], name: string): string[] {
   return names.includes(name) ? names.filter((n) => n !== name) : [...names, name];
 }
 
-/** The storage key of one Session's switches: per account, so another sign-in never inherits them. */
 const sessionKey = (userId: string, sessionId: string): string =>
   `penguin.promptModes.${userId}.${sessionId}`;
 
-/** A Session's switches as stored; none when nothing is stored or storage cannot be read. */
 export function loadSessionPromptModes(userId: string, sessionId: string): string[] {
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(sessionKey(userId, sessionId)) ?? "[]");
@@ -312,17 +264,15 @@ export function loadSessionPromptModes(userId: string, sessionId: string): strin
   }
 }
 
-/** Stores a Session's switches (none removes the key); a refused write keeps them for this page only. */
 export function saveSessionPromptModes(userId: string, sessionId: string, names: string[]): void {
   try {
     if (names.length === 0) localStorage.removeItem(sessionKey(userId, sessionId));
     else localStorage.setItem(sessionKey(userId, sessionId), JSON.stringify(names));
   } catch {
-    /* Storage refused (quota, blocked site data): the switches hold until the page goes. */
+    // Full, or refused: they hold until the page goes.
   }
 }
 
-/** One Session's switches: the ones turned on, as stored for the Session, and what the Agent offers. */
 export function useSessionSwitches(
   userId: string | null,
   sessionId: string | null,
@@ -334,7 +284,7 @@ export function useSessionSwitches(
     names: userId && sessionId ? loadSessionPromptModes(userId, sessionId) : [],
   });
   const [stored, setStored] = useState(read);
-  // Another Session (the page keeps this hook across conversations): read its own switches now.
+  // The page keeps this hook across conversations.
   let current = stored;
   if (stored.key !== key) {
     current = read();

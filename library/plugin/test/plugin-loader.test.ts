@@ -258,14 +258,10 @@ describe("plugin loading", () => {
     expect(result.failed.get("@nope/definitely-not-installed")).toBeTruthy();
   });
 
-  it("a plugin that earlier builds shipped is passed over in silence, unless it is installed here", async () => {
+  it("a plugin that only earlier builds shipped is no failure, and loads where it is installed", async () => {
     const former = "@penguinharness/agent-state-git";
     await writeConfig({ plugins: [former] });
-    const listed = await readFile(path.join(root, "projects", "p1", PLUGINS_FILE), "utf8");
-    const result = await loadPlugins(root);
-    expect(result).toEqual({ loaded: [], failed: new Map() });
-    // An older build that opens the data again finds it listed.
-    expect(await readFile(path.join(root, "projects", "p1", PLUGINS_FILE), "utf8")).toBe(listed);
+    expect(await loadPlugins(root)).toEqual({ loaded: [], failed: new Map() });
 
     const prefix = path.join(root, "plugins");
     await writeClassPackage(path.join(prefix, "node_modules", ...former.split("/")), {
@@ -273,9 +269,7 @@ describe("plugin loading", () => {
       module: "Kept",
     });
     await writeFile(path.join(prefix, "package.json"), '{"private":true}');
-    const installed = await loadPlugins(root);
-    expect([...installed.failed]).toEqual([]);
-    expect(installed.loaded.map((p) => p.specifier)).toEqual([former]);
+    expect((await loadPlugins(root)).loaded.map((p) => p.specifier)).toEqual([former]);
   });
 
   it("a default export that is not a list of classes is a load failure that says so", async () => {

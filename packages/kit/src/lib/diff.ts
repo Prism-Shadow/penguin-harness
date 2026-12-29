@@ -1,12 +1,7 @@
-// Ported from PenguinHarness packages/ui (diff-viewer/diff.ts).
-// The diff viewer's model, as pure functions: a line diff of two texts (or a unified patch read as
-// given) grouped into hunks, the changed words of each paired line, and the side-by-side rows of a
-// split view.
-//
-// The line diff is Myers' O(ND) algorithm over the lines between the common head and tail, so an
-// edit costs time in proportion to its size, not the file's. Its trace grows with the square of
-// the edit distance, so past `MAX_EDIT` changed lines the middle is shown as replaced
-// outright — a diff that large reads as "rewritten", not line by line.
+// The diff viewer's model: a line diff of two texts (or a unified patch) grouped into hunks, the
+// changed words of each paired line, and the rows of a split view. The line diff is Myers' O(ND)
+// between the common head and tail; past `MAX_EDIT` changed lines the middle is shown as replaced
+// outright, as its trace grows with the square of the distance.
 
 export type DiffLineKind = "context" | "add" | "del"
 

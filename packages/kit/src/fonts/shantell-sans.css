@@ -1,13 +1,7 @@
-/**
- * Shantell Sans, Doodle's (`doodle`) chrome and reading face: variable `wght` 300–800, latin +
- * latin-ext — @fontsource-variable/shantell-sans, OFL-1.1. A marker hand drawn for legibility,
- * which holds up at the 13–14px rungs where the other hand faces tried crowd or sprawl.
- *
- * Declared here with the app's shared faces rather than in the pack's `fonts.css`: a pack's
- * `fonts.css` names only the pack's own `fonts/*.woff2`, and these files are the font package's,
- * as Console's Latin faces are. Only Doodle's tokens name the family, so no other theme
- * downloads it. The `url()`s are relative to this file on purpose — see `index.css`.
- */
+/* Shantell Sans, Doodle's chrome and reading face: variable `wght` 300–800, latin + latin-ext,
+   OFL-1.1, from @fontsource-variable/shantell-sans. Declared here and not in the pack's
+   `fonts.css`, which names only the pack's own files. The `url()`s are relative to this file on
+   purpose: see `index.css`. */
 
 @font-face {
   font-family: "Shantell Sans Variable";

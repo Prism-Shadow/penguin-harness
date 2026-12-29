@@ -1,4 +1,3 @@
-import * as React from "react"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "../lib/utils"
@@ -12,10 +11,9 @@ import { part } from "../lib/part"
 const Section = part("section", "pk-section", "flex min-w-0 flex-col")
 
 /**
- * The title row and its rule: the title and description at the start, a SectionAction at the end of
- * the title's line. It lays out by its own width, not the viewport's: when the title and the action
- * do not fit on one line, the action moves under the title, so a pair of buttons never squeezes the
- * title into breaking inside its words.
+ * The title row and its rule: the title and description at the start, a SectionAction at the end of the
+ * title's line. By its own width, not the viewport's, the action moves under the title when the two do
+ * not fit on one line.
  */
 const SectionHeader = part("div", "pk-section-header", "flex flex-wrap items-center")
 

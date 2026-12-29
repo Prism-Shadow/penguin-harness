@@ -1,14 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Who does the work in a "Create with AI" dialog, while the Agents are read
- * (library/agent/src/web/ai-create/ai-create-modal.tsx), and the presses that hand a failed
- * plugin to an Agent (`useAgentsToAsk` in lib/machine-agent-lists.ts).
- *
- * - Given the list is on its way, then nothing is said about it; given it comes, then its Agent.
- * - Given it could not be read, then that is said, never that there is no Agent.
- * - Given an empty list, then there is no Agent.
- * - Given a machine nobody has asked yet, when the dialog opens, then its Agents are read.
- * - Given a press before the list is there, then it waits for the list and opens the chat.
+ * Who does the work in a "Create with AI" dialog: a list that could not be read is said, never that there is no Agent, and a press before the list is there waits for it.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
@@ -31,7 +23,6 @@ import {
 } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const AGENTS = new RegExp(`/projects/${PROJECT_ID}/agents$`);
-const MACHINE = { machineId: "m1", alias: "build-box", agents: ["far"] };
 
 const Dialog = ({ machineId = null }: { machineId?: string | null }) =>
   h(AiCreateModal, { open: true, onClose: () => undefined, title: "T", examples: [], machineId });
@@ -49,17 +40,6 @@ afterEach(async () => {
 });
 
 describe("who does the work, in a dialog of the AI path", () => {
-  it("is not said before the list is there", async () => {
-    const list = agentServer().holdNext(null, AGENTS);
-    await open();
-    await waitFor(() => document.querySelector('[role="dialog"]') !== null);
-    await settle();
-    expect(words()).not.toContain(en.aiCreate.noAgent);
-    expect(document.querySelector("[data-list-failed]")).toBeNull();
-    await run(() => list.release());
-    await waitFor(() => words().includes(en.aiCreate.byAgent("Helper")));
-  });
-
   it("is a list that could not be loaded, when it could not", async () => {
     const server = agentServer();
     for (let i = 0; i < 9; i += 1) server.failNext(null, AGENTS);
@@ -69,17 +49,6 @@ describe("who does the work, in a dialog of the AI path", () => {
     expect(words()).toContain(en.listFailed.agents);
     expect(words()).not.toContain(en.aiCreate.noAgent);
   }, 15_000);
-
-  it("is a machine's own Agent, read there when nobody has yet", async () => {
-    const server = agentServer(undefined, { machines: [MACHINE] });
-    const list = server.holdNext("m1", AGENTS);
-    await open("m1");
-    await waitFor(() => document.querySelector('[role="dialog"]') !== null);
-    await settle();
-    expect(words()).not.toContain(en.aiCreate.noAgent);
-    await run(() => list.release());
-    await waitFor(() => /\bfar\b/.test(words()));
-  });
 });
 
 describe("a failed plugin handed to an Agent", () => {

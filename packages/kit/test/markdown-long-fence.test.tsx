@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import * as React from "react"
 import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
@@ -91,7 +90,7 @@ describe("a Markdown block that is one fence", () => {
       draw("```\nanother\nfence")
       draw(text.slice(0, end))
     }
-  })
+  }, 30_000)
 
   it("shows and copies the code as it was written", async () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)

@@ -3,18 +3,11 @@ import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
 import { useAncestorFlag } from "../lib/dom-flag"
+import { part } from "../lib/part"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
-function BubbleGroup({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="bubble-group"
-      className={cn("pk-bubble-group flex min-w-0 flex-col", className)}
-      {...props}
-    />
-  )
-}
+const BubbleGroup = part("div", "pk-bubble-group", "flex min-w-0 flex-col")
 
 const bubbleVariants = cva(
   "pk-bubble group/bubble relative flex w-fit min-w-0 flex-col",

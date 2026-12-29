@@ -1,7 +1,4 @@
-/**
- * Where a conversation is forked from: the Trace position of one finished reply, read from the
- * conversation's history (a fork always sends the position, never display text or a timestamp).
- */
+/** The Trace position of a finished reply, which is what a fork sends. */
 import type { MessagesResponse } from "@prismshadow/penguin-server/api";
 import {
   api,

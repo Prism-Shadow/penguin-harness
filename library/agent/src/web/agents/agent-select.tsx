@@ -1,12 +1,6 @@
 /**
- * A searchable Agent chooser, in the row under the message box (the kit's `PromptInputDetails`):
- * the chosen Agent's mark and name, opening a command list of the
- * Agents — searched by name, id and description, an organization's employees grouped last —
- * where a click or Enter on a row commits the pick and closes it. Escape clears the search first,
- * then closes it without a pick, as a press outside does. A row is the avatar, the name, up to
- * two lines of the description, and one muted line of what the Agent holds, in words and only
- * where there is something to count. Hovering a row's text shows its whole description and
- * employment lines.
+ * The Agent chooser in the row under the message box: searched by name, id and description, an
+ * organization's employees grouped last. Esc clears the search first, then closes.
  */
 import { useState, type ReactNode } from "react";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
@@ -43,10 +37,7 @@ function holdings(agent: AgentSummary): string[] {
   return parts;
 }
 
-/**
- * A row's whole text for its hover hint — the name, the full description and every employment
- * line — or null when the row has only its name, which the search box and the pill already say.
- */
+/** Null when the row has only its name. */
 function rowHint(agent: AgentSummary): ReactNode {
   const employments = agent.employments ?? [];
   if (!agent.description && employments.length === 0) return null;

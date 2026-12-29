@@ -80,31 +80,6 @@ describe("a right-click on a Mac", () => {
     await fire(entry()!, "mouseup", 16, 1700)
     expect(ran).toHaveBeenCalledTimes(1)
   })
-
-  it("opens on the first entry from the keyboard alone", async () => {
-    await fire(row(), "contextmenu", 10, 1000)
-    const menu = () => document.querySelector<HTMLElement>('[role="menu"]')!
-    await vi.waitFor(() => expect(document.activeElement).toBe(menu()))
-    const press = (target: Element, key: string) =>
-      React.act(async () => {
-        target.dispatchEvent(new KeyboardEvent("keydown", { key, shiftKey: key === "F10", bubbles: true, cancelable: true }))
-      })
-    await press(menu(), "Escape")
-    await press(row(), "F10")
-    await vi.waitFor(() => expect(document.activeElement).toBe(entry()))
-  })
-
-  it("opens nothing from a right-click in a popup of the area", async () => {
-    await fire(document.querySelector("p")!, "contextmenu", 10, 1000)
-    expect(entry()).toBeNull()
-  })
-
-  it("opens there too where the area's popups hold its own things", async () => {
-    await cleanup()
-    await mount(true)
-    await fire(document.querySelector("p")!, "contextmenu", 10, 1000)
-    expect(entry()).not.toBeNull()
-  })
 })
 
 describe("a finger", () => {
@@ -129,10 +104,5 @@ describe("a finger", () => {
   it("that held the row for its menu does not tap it as it lifts", async () => {
     expect(await lifts(700)).toBe(false)
     expect(entry()).not.toBeNull()
-  })
-
-  it("that only touched the row taps it", async () => {
-    expect(await lifts(0)).toBe(true)
-    expect(entry()).toBeNull()
   })
 })

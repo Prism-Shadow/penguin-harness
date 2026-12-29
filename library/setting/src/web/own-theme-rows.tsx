@@ -1,8 +1,7 @@
 /**
  * Themes of the reader's own on the Appearance page: the last picture of the theme's choices, which
- * leads to the editor (own-theme-page.tsx) or brings one in from a file, and the row with what can
- * be done with the one that shows. Such a file is values and names (web, lib/own-theme.ts): what is
- * not one of them is left out and named.
+ * leads to the editor (own-theme-page.tsx) or brings one in from a file, and the row with what can be
+ * done with the one that shows. What is not a theme's value in such a file is left out and named.
  */
 import { memo, useState } from "react";
 import { useNavigate } from "react-router";
@@ -50,10 +49,7 @@ const NO_FILES: File[] = [];
 const fileName = (name: string): string =>
   `${name.replace(/[^\p{L}\p{N} _-]/gu, "").trim() || "theme"}.json`;
 
-/**
- * The last picture of the theme's choices: the ways to a theme of one's own. A theme file can also
- * be dropped on it.
- */
+/** The ways to a theme of one's own. A theme file can also be dropped on it. */
 export const OwnThemeTile = memo(function OwnThemeTile({
   themes,
   own,

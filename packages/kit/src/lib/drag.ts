@@ -4,22 +4,14 @@ import * as React from "react"
 import { flushSync } from "react-dom"
 import { prefersReducedMotion, timingOf } from "./presence"
 
-/*
- * Dragging, for everything in the product that a person moves by hand: a card in a grid, a row in a
- * list, a tab, a ticket. It runs on pointer events, not on the browser's drag and drop: the picture
- * that browser makes is cut out of the page, with whatever lies beside the thing in it.
- *
- * - The picture is the thing alone, drawn as it looks at rest, rounded, over a soft shadow. It lifts
- *   under the pointer and follows it at once. Let go, it glides to where the thing now stands, or
- *   into what it was dropped on; Escape takes it home.
- * - The thing it is a picture of carries `data-lifted` until then: its place, drawn quiet.
- * - A mouse or a pen lifts by moving a few pixels, so a press that stays put is still a click. A
- *   finger lifts by holding still, and only where `touch` is set: moving first scrolls the page.
- * - Held near the edge of something that scrolls, that scrolls, in both directions; the wheel works too.
- *
- * `useDrag` knows nothing of lists: what is under the pointer and what a drop there means is the
- * caller's. `DragRoom` (drag-room.ts) is the helper for a sorted list or grid that makes room.
- */
+/* Dragging, for everything that a person moves by hand: a card in a grid, a row in a list, a tab. On
+   pointer events: the picture the browser's own drag and drop makes is cut out of the page, with
+   whatever lies beside the thing in it. The picture is the thing alone; let go, it glides to where the
+   thing now stands, or into what it was dropped on, and Escape takes it home. The thing carries
+   `data-lifted` until then. A mouse lifts by moving a few pixels, a finger by holding still, and only
+   where `touch` is set.
+   `useDrag` knows nothing of lists: what is under the pointer and what a drop there means is the
+   caller's. `DragRoom` helps a sorted list or grid. */
 
 /** How far, in px, a pressed mouse moves before it drags; under it the press is a click. */
 const SLOP = 6

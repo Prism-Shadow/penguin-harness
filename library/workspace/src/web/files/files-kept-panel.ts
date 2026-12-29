@@ -1,9 +1,6 @@
 /**
- * What the last few Files panels had on screen, for one that mounts again: the listings, the open
- * file's text and the search with its hits. Beside files-view-state.ts, which says what was open,
- * this holds what was read, so the panel of a conversation come back to is whole in its first frame
- * and reads everything anew behind it. It holds what the panels had read already, copies nothing,
- * watches nothing, and goes with the window.
+ * What the last few Files panels had read (files-view-state.ts says what was open), so that one come
+ * back to is whole in its first frame and reads everything anew behind it.
  */
 import type { WorkspaceSearchHit } from "@prismshadow/penguin-library-workspace/types";
 import type { Listings } from "@prismshadow/penguin-web/internal";

@@ -1,16 +1,11 @@
 /**
- * The grid a terminal takes while its box is still moving.
+ * The grid a terminal takes while its box is still moving. The screen is refitted as it goes, but
+ * the shell hears of a size only once the box rests (terminal-view.tsx), so nothing would put back
+ * what the screen lost on the way: xterm cuts the line the cursor is on, and drops the rows under the
+ * cursor as the screen gets shorter. The grid stops where either would lose text.
  *
- * Under a drag the screen is refitted as it goes, and the shell is told once, when the box rests
- * (terminal-view.tsx): each size it hears of is a SIGWINCH and a prompt drawn again. So a drag can
- * end on the size it began with and the shell never hears of it, and nothing would put back what
- * the screen lost on the way. xterm wraps finished lines again and loses nothing by it, with two
- * exceptions: it cuts the line the cursor is on, and it drops the rows under the cursor as the
- * screen gets shorter. The grid therefore stops where either would lose text.
- *
- * A program that is drawing knows only the size the shell was told. In a narrower grid its lines
- * take more rows than it counts, and a progress bar that goes up to draw itself again leaves the
- * old one behind each time. So whatever is written is written at the size it was made for, and the
+ * A program that is drawing counts on the size the shell was told: in a narrower grid a progress bar
+ * leaves the old one behind each time. So everything is written at the size it was made for, and the
  * grid does not follow while a program draws (`followScreen`).
  */
 import type { IBuffer } from "@xterm/xterm";

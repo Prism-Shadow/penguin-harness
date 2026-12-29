@@ -14,13 +14,10 @@ export interface ListHand {
 }
 
 /**
- * Watches whether the reader has a hand on the sidebar: the pointer over it, a finger on it,
- * something of it being dragged, the keyboard on something in it or a menu of it open. `onGone` is
- * called a moment after the last of them ends, which is when rows may change place without another
- * one coming under the press.
- *
- * One hand is enough to say where the reader is: a pointer at rest does not count while they type,
- * the list's own search box included, nor the keyboard's focus once the pointer moves elsewhere.
+ * Watches whether the reader has a hand on the sidebar: the pointer over it, a finger, a drag, the
+ * keyboard in it or a menu of it open. `onGone` is called a moment after the last of them ends. A
+ * pointer at rest does not count while they type, nor the keyboard's focus once the pointer moves
+ * elsewhere.
  */
 export function watchHand(root: HTMLElement, onGone: () => void): ListHand {
   const doc = root.ownerDocument;

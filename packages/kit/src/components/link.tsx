@@ -1,6 +1,5 @@
 "use client"
 
-import * as React from "react"
 import { useRender } from "@base-ui/react/use-render"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { ArrowUpRightIcon } from "lucide-react"

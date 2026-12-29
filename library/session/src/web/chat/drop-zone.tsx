@@ -1,40 +1,12 @@
 /**
- * Drop target for composer attachments (#311), scoped to the chat area: dragging OS files
- * over the conversation + composer column shows a "drop to attach" overlay bounded to that
- * column, and releasing hands the batch to the composer's existing intake (images → the
- * pasted-image pipeline, everything else → the file-attachment pipeline; same validation,
- * same errors).
+ * Files dropped on the chat area (#311): dragged over it they bring up a notice bounded to that
+ * column, and released they go to the composer's intake, as pasted ones do.
  *
- * Two pieces, because the region and the composer are not the same element:
- *   - `ChatDropRegion` wraps the chat column (chat-page.tsx) and publishes its DOM node
- *     through context. It is the only element a drop counts on: the sidebar, the mobile top
- *     bar, the chat toolbar and the docked Files/Subagents panels sit outside it and are
- *     inert, and pages with no chat column never render one.
- *   - `FileDropZone` stays mounted by ChatInput, which keeps "dropping works exactly when
- *     there is a composer to attach to" true by construction — chat page and draft page
- *     alike, and while a Task runs just the same. With no region above it (nothing does that
- *     today) it renders nothing and listens for nothing, rather than falling back to the
- *     window.
- *
- * The listeners are on `window` even though the target is a region, because the region only
- * needs to be the *subject* of the hit test, not the receiver: a window listener still sees
- * the drag after it has moved off the chat column — over the sidebar, over a docked panel,
- * out of the window — which is exactly when the overlay has to come down. Every event is
- * tested against the region with `contains`, so where the pointer is decides everything and
- * no state accumulates (see dropRegionAction in lib/file-drop.ts for why that matters).
- *
- * The overlay is the UI package's `DropOverlay` veil, pure feedback: `pointer-events-none` (so
- * it never becomes the drag target itself and the hit test keeps seeing the real element
- * underneath), `aria-hidden` — it exists only during a pointer drag, and the accessible entry
- * point stays the "+" menu — and `absolute inset-0` portaled into the region, on the
- * `window-overlay` layer.
- *
- * Interplay with the app-shell guard (see lib/file-drop.ts): over the chat area this
- * component claims the drag — preventDefault on dragover plus a copy cursor — so the guard's
- * no-drop fallback stands aside; everywhere else the guard alone runs, silently cancelling
- * the browser's navigate-to-file default so a stray drop is inert instead of destructive,
- * while non-file drags keep their native behavior. Both orders of the two window listeners
- * converge on the same outcome, so mount order cannot matter.
+ * `ChatDropRegion` is the column, the only element a drop counts on. `FileDropZone` is mounted by
+ * the composer, so dropping works exactly when there is a composer. It listens on `window`, to
+ * see the drag that has left the column and take the notice down, and tests every event against the
+ * region (dropRegionAction in lib/file-drop.ts). Elsewhere the app shell's guard cancels the drop.
+ * The notice takes no pointer: it would become the drag's target itself.
  */
 import {
   createContext,
@@ -57,10 +29,8 @@ import type { DragSignal, DropRegionAction } from "@prismshadow/penguin-web/inte
 const ChatDropRegionContext = createContext<RefObject<HTMLElement | null> | null>(null);
 
 /**
- * Marks the chat column as the one region file drops apply to. `relative` is the caller's
- * job (the overlay is positioned against this element). A ref and no state: the drop zone, in
- * here, reads it in an effect, when it is there. State set by a ref has React render once more
- * before the paint, and with it runs every effect of the page that is arriving in that same frame.
+ * The one region file drops apply to; the caller makes it `relative`. A ref and no state, which
+ * would have React render the arriving page once more before its first paint.
  */
 export function ChatDropRegion({
   className,
@@ -90,9 +60,8 @@ export function FileDropZone({ onFiles }: { onFiles: (files: File[]) => void }) 
     onFilesRef.current = onFiles;
   });
 
-  // Before the paint: a file dropped in the frame in which the page comes is the page's too, or it
-  // would be gone without a word. The region is around this and has its ref after it, so it is asked
-  // for when a drag is there.
+  // Before the paint: a file dropped in the page's first frame would be gone without a word. The
+  // region gets its ref after this, so it is asked for when a drag is there.
   useLayoutEffect(() => {
     if (!regionRef) return;
     /** Is this node the chat area or inside it? A null relatedTarget (drag left the window) is not. */

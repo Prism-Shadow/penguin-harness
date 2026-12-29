@@ -11,6 +11,7 @@ import {
   periodFirst,
   timeValue,
 } from "../lib/date-time"
+import { prefersReducedMotion } from "../lib/presence"
 import { useShown } from "../lib/controlled"
 import { cn } from "../lib/utils"
 
@@ -90,7 +91,7 @@ function WheelColumn({
     if (!el) return
     const top = row * rowHeight()
     if (Math.abs(el.scrollTop - top) < 1) return
-    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    const reduced = prefersReducedMotion(el)
     if (smooth && !reduced && typeof el.scrollTo === "function") el.scrollTo({ top, behavior: "smooth" })
     else el.scrollTop = top
   }

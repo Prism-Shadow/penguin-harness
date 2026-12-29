@@ -1,23 +1,9 @@
 /**
- * What a model request that failed says in the conversation: one sentence while it is tried again,
- * or, once the run ended on it, what happened over what to do about it (failure-help.ts), with the
- * button that does it.
- *
- * A retry ladder is one notice from its first failure on: what happened, and the attempt it is at
- * (`request_end.attempt` counts every attempt, the first request included). Between one attempt
- * and the next only the count and the end of the sentence change, and its two presses, Retry now
- * and Stop retrying (granted in the main session only), keep their places:
- *
- * - waiting, a live countdown running: 「…，23 秒后再试（第 3 次尝试）」, and whose wait it is when
- *   the provider asked for it: 「…。它要求等 90 秒。23 秒后再试（第 3 次尝试）」;
- * - the attempt running, or its wait too short to count: 「…，正在再试（第 3 次尝试）」, Retry now
- *   held, since it has nothing to skip;
- * - over, something having followed it: the record of a ladder that recovered;
- * - the run ended on it (the attempts ran out, or a stop came during a wait): the same notice a
- *   fatal error leaves, and how often it was tried.
- *
- * The provider's message is the failure details' (`RequestFailure`, the notice's 「详情」). Its
- * sentence is on the notice only where nobody can say for certain what happened.
+ * What a failed model request says in the conversation: one sentence while it is tried again, and
+ * once the run has ended on it what happened and what to do about it (failure-help.ts). All
+ * attempts are one notice: only the count and the end of its sentence change, and its presses stay
+ * in place. The provider's own words are in the details; they are here only where nobody can say
+ * for certain what happened.
  */
 import { S } from "@prismshadow/penguin-web/internal";
 import type {
@@ -43,10 +29,7 @@ export interface RequestRetryPresses {
 /** One of the two presses a retry ladder offers. */
 export interface RetryAction {
   label: string;
-  /**
-   * The press. A returned promise keeps it spinning until it settles; one that rejects releases
-   * the press, so a refused request can be tried again.
-   */
+  /** A promise keeps it spinning until it settles; one that rejects lets it be pressed again. */
   onClick: () => unknown;
   /** Something else is in flight on this surface: the press is not taken. */
   disabled?: boolean;
@@ -62,10 +45,7 @@ export interface RequestNotice {
   text: string;
   /** `waiting`: the line for a number of seconds left; null otherwise. */
   countdown: ((seconds: number) => string) | null;
-  /**
-   * While it goes on: the sentence at its longest, the wait's. Whoever draws the notice keeps room for
-   * it, so that the notice has one height whichever of the two it says.
-   */
+  /** The longest its sentence gets: the notice keeps room for it, so its height stays. */
   longest: string | null;
   /** `waiting`: when the next attempt runs (epoch ms); null otherwise. */
   nextAt: number | null;
@@ -93,8 +73,8 @@ const NO_WAIT = {
 } as const;
 
 /**
- * Whether a ladder still goes on: it waits for its next attempt, or that attempt runs and nothing
- * has come of it. `last`: the transcript's last step, in a run that is still going.
+ * It waits for the next attempt, or that runs with nothing come of it. `last`: it is the last step
+ * of a run that goes on.
  */
 export function ladderGoesOn(item: ReconnectItem, last: boolean): boolean {
   return item.gaveUp !== true && (!item.retrying || last);
@@ -164,8 +144,8 @@ const failedOf = (item: ReconnectItem | LlmErrorItem) => ({
 });
 
 /**
- * What to do about it, or what the provider says where nobody knows what happened. A line without
- * the button, as in a subagent's own view (`helps` false), asks for nothing.
+ * What to do about it, or what the provider says where nobody knows. Without the button (`helps`)
+ * nothing is asked for.
  */
 const helpText = ({ words, todo }: FailureHelp, helps: boolean): string =>
   words !== null ? S.chat.failure.itSays(words) : helps ? todo : "";
@@ -203,11 +183,7 @@ export function fatalFailure(item: LlmErrorItem): RequestFailure {
   };
 }
 
-/**
- * The refused request behind a hand-off, as its details report it: the compaction row carries the
- * refused request's error pair. `retryable` is that request_end's own status: the run went on, in
- * a new context.
- */
+/** The refused request behind a hand-off. `retryable`, as the run went on in a new context. */
 export function handoffFailure(item: CompactionItem): RequestFailure {
   return {
     phase: "handoff",

@@ -7,10 +7,10 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  cardPriceLine,
+  cardPriceText,
   cardPriceNote,
 } from "@prismshadow/penguin-library-model/web/models/card-price";
-import { en, setActiveStrings, zh } from "@prismshadow/penguin-web/internal";
+import { cardPriceSlot, en, setActiveStrings, zh } from "@prismshadow/penguin-web/internal";
 
 /** A speech-recognition model billed ¥0.78 an hour by the second, its seconds counted as audio prompt Tokens (USD per million, stored at 7 CNY/USD). */
 const ASR = {
@@ -27,6 +27,12 @@ const BANANA = { cacheRead: 1.5, cacheWrite: 1.5, output: 7.5, image: { output: 
 const SEARCH = { cacheRead: 0, cacheWrite: 0, output: 0, tool: { output: 0.000714286 } };
 
 afterEach(() => setActiveStrings(zh));
+
+/** What a model costs, bucket by bucket. */
+const cardPriceLine = (rates: Parameters<typeof cardPriceSlot>[0], currency: "CNY" | "USD") =>
+  (["cacheRead", "cacheWrite", "output"] as const)
+    .map((bucket) => cardPriceText(cardPriceSlot(rates, bucket), currency))
+    .join(" / ");
 
 describe("a model card's price line", () => {
   it("names an audio model's modality in full and prints its per-million price to the cent", () => {

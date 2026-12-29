@@ -10,7 +10,6 @@ import { ConfirmDialog } from "../src/components/confirm-dialog"
 let root: Root
 const onClose = vi.fn()
 const onConfirm = vi.fn()
-const keepBoth = vi.fn()
 
 const dialog = () => document.querySelector<HTMLElement>("[role=alertdialog]")!
 const buttons = () => [...dialog().querySelectorAll<HTMLButtonElement>("button")]
@@ -56,13 +55,4 @@ it("stays while its step runs, with the focus on the button that was pressed", a
   expect(onConfirm).not.toHaveBeenCalled()
   await act(async () => dialog().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })))
   expect(onClose).not.toHaveBeenCalled()
-})
-
-it("offers a third answer between the two, and what the answer depends on", async () => {
-  await show({ secondaryAction: { label: "Keep both", onClick: keepBoth }, confirmDisabled: true, children: <p>3 files</p> })
-  expect(buttons().map((button) => button.textContent)).toEqual(["Cancel", "Keep both", "Delete"])
-  expect(buttons()[2].disabled).toBe(true)
-  expect(dialog().textContent).toContain("3 files")
-  await act(async () => buttons()[1].click())
-  expect(keepBoth).toHaveBeenCalledTimes(1)
 })

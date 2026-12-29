@@ -1,9 +1,6 @@
 /**
- * What a screen reader hears from the main conversation, politely and once: a reply finishing
- * or breaking off, and a tool call starting to wait for the person. A request that failed is an alert of
- * its own (NoticeLine). Not the streamed text, token by token.
- * What is on screen when the stream mounts (history, an approval already waiting) is the
- * baseline, and is not announced.
+ * What a screen reader hears of the main conversation, once: a reply that ends or breaks off, and a
+ * call that starts to wait. What is there as it mounts is not told.
  */
 import { useEffect, useRef, useState } from "react";
 import { S } from "@prismshadow/penguin-web/internal";

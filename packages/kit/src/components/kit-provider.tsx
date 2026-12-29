@@ -3,357 +3,13 @@
 import * as React from "react"
 import { restOutOfSight } from "../lib/out-of-sight"
 
-/**
- * Every user-visible default string the kit renders on its own: sr-only labels, aria-labels and
- * default button text. Props that take the same text (`title`, `text`, children) still win.
- * The site's i18n page lists them in both languages. The notes on single ones are for who writes or
- * translates them here, so they are plain comments, which the emitted types leave out.
- */
-interface KitStrings {
-  // Close button of dialogs, sheets and the dialog footer.
-  close: string
-  // Close button of a toast.
-  closeToast: string
-  // Landmark name of the toast region.
-  notifications: string
-  // Spinner's accessible name.
-  loading: string
-  // Default title of a `toast.promise` that rejects without an `error` option.
-  somethingWentWrong: string
-  copy: string
-  copied: string
-  commandPalette: string
-  commandPaletteDescription: string
-  sidebar: string
-  sidebarDescription: string
-  toggleSidebar: string
-  breadcrumb: string
-  // BreadcrumbTrail's "…" button, which opens the folded crumbs.
-  showHiddenCrumbs: string
-  more: string
-  moreActions: string
-  pagination: string
-  previous: string
-  next: string
-  goToPreviousPage: string
-  goToNextPage: string
-  morePages: string
-  // PaginationPageField's name, and the total it reads after the number; `{count}` is replaced.
-  goToPage: string
-  ofPages: string
-  // `aria-roledescription` of a Carousel. Not its name: pass `aria-label` to say what it shows.
-  carousel: string
-  slide: string
-  // Name of each carousel slide; `{index}` and `{count}` are replaced.
-  slideLabel: string
-  previousSlide: string
-  nextSlide: string
-  scrollToEnd: string
-  // MessageScrollerViewport: the name of the scrolling region.
-  messages: string
-  scrollToStart: string
-  skip: string
-  submit: string
-  // Questionnaire progress text; `{current}` and `{total}` are filled in.
-  // QuestionnairePrevious / QuestionnaireNext: a reader moves between questions, not pages.
-  questionnairePrevious: string
-  questionnaireNext: string
-  questionnaireProgress: string
-  questionnaireProgressLabel: string
-  // Questionnaire error under a required question left blank.
-  questionnaireRequired: string
-  // Questionnaire error under an optional question left blank.
-  questionnaireOptional: string
-  // Icon-only button that opens a combobox's list.
-  showOptions: string
-  // Button that clears a combobox's value.
-  clear: string
-  // Button that removes a combobox chip; followed by the chip's text when it is plain text.
-  remove: string
-  // Name of a button that removes one named item; `{label}` is replaced.
-  removeItem: string
-  // Name of a button that closes one named tab; `{label}` is replaced.
-  closeItem: string
-  // Joins the items of a list read aloud, with the language's own punctuation: ", " in English,
-  // 「，」 in Chinese.
-  listSeparator: string
-  // Joins names on screen: ", " in English, 「、」 in Chinese.
-  nameSeparator: string
-  // What a model takes in or gives back (Modalities).
-  modalityText: string
-  modalityImage: string
-  modalityVideo: string
-  modalityAudio: string
-  modalityFile: string
-  modalityEmbedding: string
-  // A UsageBar's name with its parts read out; `{label}` and `{parts}` are replaced.
-  usageBarSummary: string
-  // actions & forms build-out
-  // Accessible name of a SearchInput without its own label.
-  search: string
-  // SearchInput's clear button.
-  clearSearch: string
-  // PasswordInput's reveal button, in each state.
-  showPassword: string
-  hidePassword: string
-  // NumberInput's plus button.
-  increment: string
-  // NumberInput's minus button.
-  decrement: string
-  // HotkeyInput's placeholder while it holds no shortcut.
-  recordHotkey: string
-  // HotkeyInput's text while it listens for a shortcut.
-  pressKeys: string
-  // ColorPicker trigger's name when it has no label.
-  pickColor: string
-  // The ColorPicker's saturation and brightness area.
-  colorArea: string
-  hue: string
-  // The ColorPicker's hex box.
-  hexColor: string
-  // FileUploadDropzone's default title.
-  dropFiles: string
-  // FileUploadDropzone's default description.
-  dropFilesDescription: string
-  // EditableText's button that starts editing.
-  edit: string
-  // Name of one Rating step; `{value}` and `{max}` are replaced.
-  ratingLabel: string
-  pickDate: string
-  pickTime: string
-  pickDateTime: string
-  pickDateRange: string
-  today: string
-  done: string
-  cancel: string
-  apply: string
-  hour: string
-  minute: string
-  dayPeriod: string
-  time: string
-  startDate: string
-  endDate: string
-  // TagInput's placeholder.
-  addTag: string
-  // TagInput's announcements; `{tag}` is replaced.
-  tagAdded: string
-  tagRemoved: string
-  // chat & agent build-out
-  // PromptInputSubmit while there is something to send.
-  send: string
-  // PromptInputSubmit while a reply streams and can be stopped.
-  stop: string
-  // PromptInputActionAddAttachments and the attach button's name.
-  addAttachments: string
-  // PromptInputSpeechButton at rest.
-  dictate: string
-  // PromptInputSpeechButton while it records: a press finishes.
-  finishRecording: string
-  // PromptInputSpeechButton while the microphone opens or the recording is transcribed.
-  transcribing: string
-  // PromptInputMicrophoneMeter's name.
-  microphoneLevel: string
-  // The meter's value text while the latest reading is silence.
-  quiet: string
-  // The meter's value text while it is not.
-  soundDetected: string
-  // Shown instead of the meter when no level can be read.
-  recording: string
-  // ReasoningTrigger while the model thinks.
-  thinking: string
-  // ReasoningTrigger once done, with a duration; `{duration}` is replaced.
-  thoughtFor: string
-  // ReasoningTrigger once done, with no duration.
-  thought: string
-  // Tool states, the status icon's name.
-  toolPending: string
-  toolRunning: string
-  toolAwaitingApproval: string
-  toolApproved: string
-  toolCompleted: string
-  toolError: string
-  toolDenied: string
-  toolCancelled: string
-  toolExited: string
-  // ToolInput's heading.
-  toolParameters: string
-  // ToolOutput's heading.
-  toolResult: string
-  // ConfirmationScope's name.
-  approvalScope: string
-  // ConfirmationQueueNext's label; `{count}` is replaced.
-  approvalsWaiting: string
-  // PermissionRuleEffect's text for each effect.
-  permissionAllow: string
-  permissionAsk: string
-  permissionDeny: string
-  // PermissionRuleExample's hidden word for a command the rule matches, and one it doesn't.
-  permissionMatches: string
-  permissionNoMatch: string
-  // ContextTrigger's name; `{percent}`, `{used}` and `{max}` are replaced.
-  contextUsage: string
-  // ModelSelectorInput's placeholder.
-  searchModels: string
-  // ModelSelectorEmpty's text.
-  noModelsFound: string
-  // A folded list's toggle; `{count}` is replaced.
-  showMore: string
-  showLess: string
-  // PlanTrigger's progress; `{done}` and `{total}` are replaced.
-  planProgress: string
-  // PromptInputTextarea's default accessible name.
-  message: string
-  // ModelSelectorContent and ModelSelectorDialog's name.
-  chooseModel: string
-  // ModelSelectorDialog's description, read after its name.
-  chooseModelDescription: string
-  // Read after the chosen model's name in ModelSelectorTrigger ("GPT-5, model").
-  modelSuffix: string
-  // ContextContent's name.
-  contextWindow: string
-  // The Context usage rows' labels.
-  contextInput: string
-  contextOutput: string
-  contextReasoning: string
-  contextCache: string
-  // app shell build-out
-  // TitleBar window controls.
-  minimizeWindow: string
-  maximizeWindow: string
-  restoreWindow: string
-  closeWindow: string
-  // SidebarResizeHandle's accessible name.
-  resizeSidebar: string
-  // AppShellSkipLink's text.
-  skipToContent: string
-  // InfoPopover's accessible name, and with a subject; `{subject}` is replaced.
-  moreInfo: string
-  moreInfoAbout: string
-  // UnsavedChangesPrompt: the question, what is lost, and its two answers.
-  discardTitle: string
-  discardBody: string
-  discardChanges: string
-  keepEditing: string
-  // FieldLabel's `optional` marker, after the label's text.
-  optional: string
-  // The menu of every tab at the end of a TabsList that is too narrow for them.
-  allTabs: string
-  // DockTab's close button when the tab has no text (with text it is "Close README.md").
-  closeTab: string
-  // FloatingPanel's resize grip.
-  resizePanel: string
-  // FloatingBall's × that tucks the ball into the edge.
-  hideToEdge: string
-  // The handle a tucked FloatingBall leaves on its edge.
-  showFloatingBall: string
-  // data display build-out
-  // StatusIcon and StatusMark words, also each icon's default accessible name.
-  statusRunning: string
-  statusPending: string
-  statusSuccess: string
-  statusWarning: string
-  statusError: string
-  statusStopped: string
-  statusIdle: string
-  // ClampedText's toggle.
-  expandText: string
-  collapseText: string
-  // PromptInputExpand: the message box fills its room, and back.
-  expandInput: string
-  collapseInput: string
-  // Image's fallback when its source fails to load.
-  imageError: string
-  // Name of the button that opens an image larger, and of the lightbox dialog.
-  viewImage: string
-  // The enlarged picture as a switch: pressed, it is shown at its own size.
-  actualSize: string
-  // Toc's default heading and landmark name.
-  onThisPage: string
-  // Citation marker's accessible name; `{index}` is replaced.
-  citationSource: string
-  openSource: string
-  // CitationContent's name when the citation has no number and no CitationTitle.
-  citation: string
-  // SortableList's drag handle, and its screen reader announcements. `{item}`, `{position}` and `{count}` are replaced.
-  dragToReorder: string
-  // The handle of a named item; `{item}` is replaced.
-  dragToReorderItem: string
-  sortableGrabbed: string
-  sortableMoved: string
-  sortableDropped: string
-  sortableCanceled: string
-  // Stepper's sr-only state of a finished or failed step.
-  stepCompleted: string
-  stepFailed: string
-
-  // content build-out
-  // Name of a Mermaid diagram.
-  diagram: string
-  // Shown over a diagram's source when Mermaid cannot draw it and gives no message.
-  diagramError: string
-  // Name of a citation marker; `{marker}` is replaced by its number or label.
-  // FindField: the input's placeholder and name.
-  find: string
-  previousMatch: string
-  nextMatch: string
-  closeFind: string
-  // FindField: no match for the query.
-  noResults: string
-  // FindField: the counter read aloud; `{index}` and `{count}` are replaced.
-  matchCount: string
-  // Diff: the change summary read aloud; `{added}` and `{removed}` are replaced.
-  diffStat: string
-  // Diff: a fold of unchanged lines; `{count}` is replaced.
-  unchangedLines: string
-  // LogView: the button that scrolls back to the newest line and follows it again.
-  jumpToLatest: string
-  codeEditor: string
-  // HtmlPreview: the two views and the frame's name.
-  preview: string
-  source: string
-  htmlPreview: string
-  qrCode: string
-  qrCodeExpired: string
-  // Video controls.
-  play: string
-  pause: string
-  mute: string
-  unmute: string
-  volume: string
-  seek: string
-  fullscreen: string
-  exitFullscreen: string
-  // The speed button's name with the current rate; `{rate}` is replaced.
-  playbackSpeedRate: string
-  videoError: string
-  // EmojiPicker.
-  searchEmoji: string
-  // EmojiPicker: the grid's name.
-  emoji: string
-  noEmojiFound: string
-  skinTone: string
-  matchCase: string
-  // Diff: two identical texts.
-  noChanges: string
-  // Markdown: a task list item's state, read before its text.
-  taskDone: string
-  taskToDo: string
-  // Compaction: the line a compaction leaves, its figures ({before}, {after}) and its groups.
-  compacting: string
-  compacted: string
-  compactionFailed: string
-  compactionFigures: string
-  compactionPinned: string
-  compactionKept: string
-  compactionSummarized: string
-  compactionDropped: string
-  // SubagentTree: the tree's default name.
-  subagents: string
-}
-
 type KitLocale = "en" | "zh"
 
-const en: KitStrings = {
+/**
+ * Every default string the kit renders on its own: sr-only labels, aria-labels and default button
+ * text. Props that take the same text (`title`, `text`, children) still win.
+ */
+const en = {
   close: "Close",
   closeToast: "Close notification",
   notifications: "Notifications",
@@ -378,6 +34,7 @@ const en: KitStrings = {
   morePages: "More pages",
   goToPage: "Go to page",
   ofPages: "of {count}",
+  // `aria-roledescription`, not its name.
   carousel: "carousel",
   slide: "slide",
   slideLabel: "{index} of {count}",
@@ -388,6 +45,7 @@ const en: KitStrings = {
   scrollToStart: "Scroll to start",
   skip: "Skip",
   submit: "Submit",
+  // A reader moves between questions, not pages.
   questionnairePrevious: "Previous",
   questionnaireNext: "Next",
   questionnaireProgress: "Question {current} of {total}",
@@ -399,6 +57,7 @@ const en: KitStrings = {
   remove: "Remove",
   removeItem: "Remove {label}",
   closeItem: "Close {label}",
+  // Between items read aloud; `nameSeparator` between names on screen.
   listSeparator: ", ",
   nameSeparator: ", ",
   modalityText: "Text",
@@ -416,7 +75,9 @@ const en: KitStrings = {
   increment: "Increase",
   decrement: "Decrease",
   recordHotkey: "Record a shortcut",
+  // HotkeyInput while it listens.
   pressKeys: "Press keys…",
+  // ColorPicker's trigger without a label.
   pickColor: "Pick a color",
   colorArea: "Saturation and brightness",
   hue: "Hue",
@@ -450,8 +111,10 @@ const en: KitStrings = {
   finishRecording: "Finish recording",
   transcribing: "Transcribing",
   microphoneLevel: "Microphone level",
+  // What the microphone meter says of its level.
   quiet: "Quiet",
   soundDetected: "Sound detected",
+  // Where no level can be read.
   recording: "Recording",
   thinking: "Thinking",
   thoughtFor: "Thought for {duration}",
@@ -472,6 +135,7 @@ const en: KitStrings = {
   permissionAllow: "Allow",
   permissionAsk: "Ask",
   permissionDeny: "Deny",
+  // Hidden words before a command the rule matches, or doesn't.
   permissionMatches: "Matches:",
   permissionNoMatch: "Doesn’t match:",
   contextUsage: "Context {percent} used, {used} of {max} tokens",
@@ -483,6 +147,7 @@ const en: KitStrings = {
   message: "Message",
   chooseModel: "Choose a model",
   chooseModelDescription: "Type to search; Enter picks the highlighted model.",
+  // Read after the chosen model's name.
   modelSuffix: ", model",
   contextWindow: "Context window",
   contextInput: "Input",
@@ -496,6 +161,7 @@ const en: KitStrings = {
   closeWindow: "Close window",
   resizeSidebar: "Resize sidebar",
   skipToContent: "Skip to content",
+  // InfoPopover, without and with a subject.
   moreInfo: "More info",
   moreInfoAbout: "More info: {subject}",
   discardTitle: "Discard unsaved changes?",
@@ -504,8 +170,10 @@ const en: KitStrings = {
   keepEditing: "Keep editing",
   optional: "(optional)",
   allTabs: "All tabs",
+  // A DockTab without text.
   closeTab: "Close tab",
   resizePanel: "Resize panel",
+  // FloatingBall: tucks it into the edge, and takes it out again.
   hideToEdge: "Hide to edge",
   showFloatingBall: "Show",
   // data display build-out
@@ -526,6 +194,7 @@ const en: KitStrings = {
   onThisPage: "On this page",
   citationSource: "Source {index}",
   openSource: "Open source",
+  // A CitationContent without number and title.
   citation: "Source",
   dragToReorder: "Drag to reorder",
   dragToReorderItem: "Drag to reorder: {item}",
@@ -535,7 +204,6 @@ const en: KitStrings = {
   sortableCanceled: "Reorder canceled. {item} is back at position {position}.",
   stepCompleted: "Completed",
   stepFailed: "Failed",
-
   // content build-out
   diagram: "Diagram",
   diagramError: "The diagram couldn’t be drawn",
@@ -570,8 +238,10 @@ const en: KitStrings = {
   skinTone: "Skin tone",
   matchCase: "Match case",
   noChanges: "No changes",
+  // Read before a task list item's text.
   taskDone: "Done:",
   taskToDo: "To do:",
+  // The line a compaction leaves, its figures and its groups.
   compacting: "Compacting the context",
   compacted: "Compacted the context",
   compactionFailed: "Couldn’t compact the context",
@@ -582,6 +252,8 @@ const en: KitStrings = {
   compactionDropped: "Dropped",
   subagents: "Sub-agents",
 }
+
+type KitStrings = Record<keyof typeof en, string>
 
 const zh: KitStrings = {
   close: "关闭",

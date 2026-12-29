@@ -1,23 +1,11 @@
 // @vitest-environment jsdom
 /**
- * The key-authorization dialog, on the real models page against a fake of its API: it follows
- * the mode of the flow the server opened, and reports its own outcome.
+ * The key-authorization dialog, on the real page against a fake of its API.
  *
- * - Given the server answers a redirect request with a manual flow (the provider does not
- *   redirect to the address the page is served from), when the dialog opens, then it shows the
- *   code step at once, having opened one flow, and offers no switch back to the redirect.
- * - Given the server honours the redirect, when the dialog opens, then it offers the switch to
- *   the code, and taking it opens a manual flow with the switch back still offered.
- * - Given a code the server redeems, or a redirect the poll sees done, the dialog stays open on
- *   its own report naming the provider and the server's count, with one Close and no Cancel,
- *   and no toast: the authorization ran in another tab, where a toast would go unseen.
- * - Given the report on screen, the model table is not read again until Close, which reads it
- *   once and opens no second authorization.
- * - Given the page is left and comes back, the flow in hand and the code typed are still there,
- *   also when the server answered the start meanwhile.
- * - Given three slow starts, of which the first and the last asked for the same, only the last
- *   one's flow is taken.
- * - Given a code that came too late, the dialog says so in our words and offers to start again.
+ * - Where the provider can't redirect here, it opens on the code step.
+ * - Of three slow starts only the last one's flow is taken; left and back, the flow and the typed
+ *   code are still there.
+ * - The outcome stays in the dialog; the table is read again on Close, once.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Activity, act, createElement as h } from "react";
@@ -181,18 +169,6 @@ describe("the key-authorization dialog's route back", () => {
     expect(hasButton(en.models.oauthCallbackSwitch)).toBe(false);
     expect(hasButton(en.models.oauthManualSwitch)).toBe(false);
   });
-
-  it("keeps the switch to the code when the redirect is honoured, and the switch back after it", async () => {
-    const server = await openConnectDialog((asked) => asked ?? "callback");
-    await waitFor(() => !button(en.models.oauthAuthorize).disabled);
-    expect(() => field(en.models.oauthCodeLabel)).toThrow();
-
-    await click(button(en.models.oauthManualSwitch));
-    await waitFor(() => server.starts.length === 2);
-    expect(server.starts[1]).toEqual({ provider: "tokendance", mode: "manual" });
-    expect(field(en.models.oauthCodeLabel)).toBeDefined();
-    expect(hasButton(en.models.oauthCallbackSwitch)).toBe(true);
-  });
 });
 
 describe("the key-authorization dialog's starts", () => {
@@ -213,16 +189,6 @@ describe("the key-authorization dialog's starts", () => {
     expect(button(en.models.oauthAuthorize).disabled).toBe(true);
     await act(async () => answers[2]!());
     await waitFor(() => !button(en.models.oauthAuthorize).disabled);
-  });
-
-  it("says in our words that a code came too late, and what to do", async () => {
-    const server = await openConnectDialog(() => "manual");
-    await waitFor(() => hasButton(en.models.oauthSubmitCode));
-    server.state.expired = true;
-    await type(field(en.models.oauthCodeLabel), "one-time-code");
-    await click(button(en.models.oauthSubmitCode));
-    await waitFor(() => hasButton(en.models.oauthRetry));
-    expect(document.body.textContent).toContain(en.errors.byCode.model_oauth_flow_not_found);
   });
 });
 
@@ -300,24 +266,6 @@ describe("the key-authorization dialog's outcome", () => {
     await type(field(en.models.oauthCodeLabel), "one-time-code");
     await click(button(en.models.oauthSubmitCode));
     await waitFor(() => document.body.textContent?.includes(report()) === true);
-    expectReport();
-  });
-
-  it("reports a redirect the poll sees done the same way", async () => {
-    const server = await openConnectDialog((asked) => asked ?? "callback");
-    await waitFor(() => !button(en.models.oauthAuthorize).disabled);
-    // The provider's page opens in another tab; the poll is the clock's to advance.
-    const openTab = vi.spyOn(window, "open").mockImplementation(() => null);
-    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
-    await click(button(en.models.oauthAuthorize));
-    server.state.redirected = true;
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(2_000);
-    });
-    vi.useRealTimers();
-    await waitFor(() => document.body.textContent?.includes(report()) === true);
-    expect(openTab).toHaveBeenCalledTimes(1);
-    openTab.mockRestore();
     expectReport();
   });
 

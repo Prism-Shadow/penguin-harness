@@ -9,6 +9,7 @@ import { cjkFriendlyExtension } from "micromark-extension-cjk-friendly"
 import { type VariantProps } from "class-variance-authority"
 import { useHighlightedCode } from "../hooks/use-highlighted-code"
 import { beginsWith } from "../lib/begins-with"
+import { codeWords } from "../lib/code-words"
 import { keepPictureSize, pictureAhead, pictureSize, placeOf, sizeOf, type PictureSize } from "../lib/picture-size"
 import { useNearViewport } from "../lib/scroll"
 import { cn } from "../lib/utils"
@@ -181,6 +182,12 @@ function rehypePunctAfterCode() {
     n?.type === "element" &&
     n.tagName === "span" &&
     (n.properties?.className as string[] | undefined)?.includes("pk-markdown-code-punct")
+  const pair = (children: HastNode[]): HastNode => ({
+    type: "element",
+    tagName: "span",
+    properties: { className: ["pk-markdown-code-punct"] },
+    children,
+  })
   const walk = (node: HastNode) => {
     if (!node.children || node.tagName === "pre") return
     const out: HastNode[] = []
@@ -191,28 +198,16 @@ function rehypePunctAfterCode() {
         const v = prev.value!
         out.pop()
         if (v.length > 1) out.push({ type: "text", value: v.slice(0, -1) })
-        out.push({
-          type: "element",
-          tagName: "span",
-          properties: { className: ["pk-markdown-code-punct"] },
-          children: [{ type: "text", value: v.slice(-1) }, child],
-        })
+        out.push(pair([{ type: "text", value: v.slice(-1) }, child]))
       } else if (
         child.type === "text" &&
         CLOSE.test(child.value ?? "") &&
         ((prev?.type === "element" && prev.tagName === "code") || (isPair(prev) && prev!.children!.at(-1)?.tagName === "code"))
       ) {
         // A closing mark stays with the chip before it, so a line never opens with 「。」.
-        if (isPair(prev)) prev!.children!.push({ type: "text", value: child.value![0] })
-        else {
-          out.pop()
-          out.push({
-            type: "element",
-            tagName: "span",
-            properties: { className: ["pk-markdown-code-punct"] },
-            children: [prev!, { type: "text", value: child.value![0] }],
-          })
-        }
+        const mark = { type: "text", value: child.value![0] }
+        if (isPair(prev)) prev!.children!.push(mark)
+        else out[out.length - 1] = pair([prev!, mark])
         if (child.value!.length > 1) out.push({ type: "text", value: child.value!.slice(1) })
       } else {
         walk(child)
@@ -300,17 +295,6 @@ function MarkdownPre({ children }: React.ComponentProps<"pre"> & ExtraProps) {
   return <MarkdownCode code={code} language={language} complete={!streaming} />
 }
 
-/** A flowing code span's words, each moving whole (see InlineCode in typography.tsx). */
-function codeWords(text: string) {
-  return text.split(/(\s+)/).map((part, i) =>
-    part === "" ? null : /^\s+$/.test(part) ? part : (
-      <span key={i} data-code-word="">
-        {part}
-      </span>
-    )
-  )
-}
-
 function MarkdownInlineCode({ className, children, node: _node, ...props }: React.ComponentProps<"code"> & ExtraProps) {
   const { streaming } = React.useContext(BlockContext)
   if (!streaming && className?.includes("math-inline")) return <MathFormula>{textOf(children)}</MathFormula>
@@ -367,14 +351,6 @@ function MarkdownSup({ node: _node, children, ...props }: React.ComponentProps<"
   if (index && item) return <MarkdownCitation index={index} item={item} />
   if (marker) return <>[{marker}]</>
   return <sup {...props}>{children}</sup>
-}
-
-/** The hast shape walked for a block trailer. */
-interface HastNode {
-  type: string
-  tagName?: string
-  properties?: Record<string, unknown>
-  children?: HastNode[]
 }
 
 /** The hrefs of the links in a block, skipping inner blocks (a list item's own paragraphs and lists). */
@@ -708,40 +684,22 @@ function repairTail(block: string) {
  * unmounts only that span instead of shifting `data-arrive` and text across every surviving span.
  */
 function stabilizeArrivalChildren(node: React.ReactNode): React.ReactNode {
-  if (Array.isArray(node)) {
-    let counts: Map<string, number> | null = null
-    let changed = false
-    const next = node.map((child) => {
-      if (!React.isValidElement<{ "data-arrive"?: unknown; children?: React.ReactNode }>(child)) {
-        return child
-      }
-      const arrive = child.type === "span" ? child.props["data-arrive"] : undefined
-      if (typeof arrive === "string") {
-        counts ??= new Map()
-        const seq = counts.get(arrive) ?? 0
-        counts.set(arrive, seq + 1)
-        changed = true
-        return React.cloneElement(child, { key: `a-${arrive}-${seq}` })
-      }
-      const inner = child.props.children
-      if (inner === undefined) return child
-      const nextInner = stabilizeArrivalChildren(inner)
-      if (nextInner === inner) return child
-      changed = true
-      return React.cloneElement(child, { children: nextInner })
-    })
-    return changed ? next : node
+  const seen = new Map<string, number>()
+  const stable = (one: React.ReactNode) => {
+    if (!React.isValidElement<{ "data-arrive"?: unknown; children?: React.ReactNode }>(one)) return one
+    const arrive = one.type === "span" ? one.props["data-arrive"] : undefined
+    if (typeof arrive === "string") {
+      const nth = seen.get(arrive) ?? 0
+      seen.set(arrive, nth + 1)
+      return React.cloneElement(one, { key: `a-${arrive}-${nth}` })
+    }
+    const inner = one.props.children
+    const next = stabilizeArrivalChildren(inner)
+    return next === inner ? one : React.cloneElement(one, { children: next })
   }
-  if (!React.isValidElement<{ "data-arrive"?: unknown; children?: React.ReactNode }>(node)) {
-    return node
-  }
-  if (node.type === "span" && typeof node.props["data-arrive"] === "string") {
-    return React.cloneElement(node, { key: `a-${node.props["data-arrive"]}-0` })
-  }
-  const inner = node.props.children
-  if (inner === undefined) return node
-  const nextInner = stabilizeArrivalChildren(inner)
-  return nextInner === inner ? node : React.cloneElement(node, { children: nextInner })
+  if (!Array.isArray(node)) return stable(node)
+  const next = node.map(stable)
+  return next.some((one, i) => one !== node[i]) ? next : node
 }
 
 const MarkdownBlock = React.memo(function MarkdownBlock({
@@ -797,6 +755,14 @@ const MarkdownBlock = React.memo(function MarkdownBlock({
     </BlockContext.Provider>
   )
 })
+
+/** A pipeline replaces the grammar, not the typesetting: the kit's pass runs after its plugins, too. */
+function useRehype(base?: RehypePluginList, inherited?: RehypePluginList, own?: RehypePluginList) {
+  return React.useMemo(
+    () => (base || inherited || own ? [...(base ?? []), ...BASE_REHYPE_PLUGINS, ...(inherited ?? []), ...(own ?? [])] : BASE_REHYPE_PLUGINS),
+    [base, inherited, own]
+  )
+}
 
 /**
  * Markdown rendered in the kit's reading box (Typography): GFM tables, task lists, footnotes and
@@ -859,26 +825,11 @@ function Markdown({
     ],
     [cited?.length, inherited.remarkPlugins, remarkPlugins, pipeline]
   )
-  const settledBase = pipeline ? pipeline.rehypePlugins : undefined
-  const streamingBase = pipeline ? pipeline.streamingRehypePlugins : undefined
-  // A pipeline replaces the grammar, not the typesetting: a chip keeps its punctuation in every
-  // Markdown, settled or streaming, so the kit's pass always runs after the pipeline's.
-  const settledRehype = React.useMemo(
-    () =>
-      settledBase || inherited.rehypePlugins || rehypePlugins
-        ? [...(settledBase ?? []), ...BASE_REHYPE_PLUGINS, ...(inherited.rehypePlugins ?? []), ...(rehypePlugins ?? [])]
-        : BASE_REHYPE_PLUGINS,
-    [settledBase, inherited.rehypePlugins, rehypePlugins]
-  )
-  const streamingRehype = React.useMemo(
-    () =>
-      streamingBase === settledBase
-        ? settledRehype
-        : streamingBase || inherited.rehypePlugins || rehypePlugins
-          ? [...(streamingBase ?? []), ...BASE_REHYPE_PLUGINS, ...(inherited.rehypePlugins ?? []), ...(rehypePlugins ?? [])]
-          : BASE_REHYPE_PLUGINS,
-    [streamingBase, settledBase, settledRehype, inherited.rehypePlugins, rehypePlugins]
-  )
+  const settledBase = pipeline?.rehypePlugins
+  const streamingBase = pipeline?.streamingRehypePlugins
+  const settledRehype = useRehype(settledBase, inherited.rehypePlugins, rehypePlugins)
+  const ownStreaming = useRehype(streamingBase, inherited.rehypePlugins, rehypePlugins)
+  const streamingRehype = streamingBase === settledBase ? settledRehype : ownStreaming
   const blockRehype = blockRehypePlugins ?? inherited.blockRehypePlugins
   const source = children ?? ""
   const blocks = React.useMemo<[number, number][]>(

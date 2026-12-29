@@ -1,7 +1,6 @@
 /**
- * A part of the conversation page that comes on screen as a whole: with the page, or once its
- * history is read. For its first two frames it carries `data-arriving`, under which a part that
- * fades in when a narrow row makes room for it (`motion-fit`) stands there at once instead.
+ * A part of the page that comes as a whole. For two frames it carries `data-arriving`, under which
+ * nothing that fades in for want of room (`motion-fit`) does so.
  */
 import { useLayoutEffect, useRef, type ComponentProps, type RefObject } from "react";
 
@@ -24,10 +23,7 @@ export function useArrival(root: RefObject<HTMLElement | null>): void {
   }, [root]);
 }
 
-/**
- * The same mark around the transcript (`scroller`'s parent) while older messages are read into it,
- * and for the two frames after: they are not new, so nothing in them fades in when they join.
- */
+/** The same mark on the transcript while older messages join it: they are not new. */
 export function useOlderArriving(scroller: RefObject<HTMLElement | null>, coming: boolean): void {
   const frame = useRef(0);
   useLayoutEffect(() => {

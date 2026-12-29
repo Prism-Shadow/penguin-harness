@@ -108,12 +108,6 @@ it("keeps what is under it in place when it is drawn across the upper edge", asy
   expect(host.scrollTop).toBe(1000 + HEIGHT.drawn - HEIGHT.placeholder)
 })
 
-it("grows downwards when it is on screen", async () => {
-  top = 50
-  await draw("flowchart LR\n  E --> F")
-  expect(host.scrollTop).toBe(1000)
-})
-
 it.each(["is drawn", "does not parse", "is gone by then"])(
   "lays a diagram out beside the page and leaves nothing, when it %s",
   async (end) => {

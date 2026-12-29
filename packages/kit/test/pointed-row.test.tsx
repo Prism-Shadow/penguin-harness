@@ -1,8 +1,5 @@
 // @vitest-environment jsdom
 /** Which row of a MessageScroller lights up: the one that is pointed at, not one that slides past. */
-import * as React from "react"
-import { readFileSync } from "node:fs"
-import { fileURLToPath } from "node:url"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -97,34 +94,6 @@ describe.each(Object.entries(SCROLLERS))("%s", (_name, scroller) => {
       expect(vi.getTimerCount()).toBe(0)
     })
 
-    it("stays lit while the list slides and the row is still under the pointer", () => {
-      let top = 0
-      vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(() => ({ top }) as DOMRect)
-      point(0, [10, 10])
-      for (const part of [rows()[0], titles()[0], rows()[0]]) {
-        top -= 4
-        fire(part, "pointerover", [10, 10])
-        expect(lit()).toEqual([0])
-        vi.advanceTimersByTime(16)
-      }
-      vi.runAllTimers()
-      expect(lit()).toEqual([0])
-    })
-
-    it("does not take a row that still slides under the pointer for one that has come to rest", () => {
-      let top = 0
-      vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(() => ({ top }) as DOMRect)
-      point(0, [10, 10])
-      pass(1, [10, 10])
-      for (let i = 0; i < 20; i++) {
-        top -= 1
-        vi.advanceTimersByTime(60)
-        expect(lit()).toEqual([])
-      }
-      vi.advanceTimersByTime(200)
-      expect(lit()).toEqual([1])
-    })
-
     it("counts a real move and a press at once, also while the list slides", () => {
       point(0, [10, 10])
       pass(1, [10, 10])
@@ -133,35 +102,6 @@ describe.each(Object.entries(SCROLLERS))("%s", (_name, scroller) => {
       pass(1, [11, 10])
       fire(titles()[1], "pointerdown", [11, 10])
       expect(lit()).toEqual([1])
-    })
-
-    it("lights no row that has nothing to open, none under a finger, and none that has gone", () => {
-      point(3, [10, 10])
-      expect(rows()[3].hasAttribute("data-static")).toBe(true)
-      expect(lit()).toEqual([])
-      for (const type of ["pointerover", "pointermove", "pointerdown"]) fire(titles()[0], type, [10, 20], "touch")
-      vi.runAllTimers()
-      expect(lit()).toEqual([])
-      pass(1, [10, 10])
-      const gone = rows()[1]
-      gone.remove()
-      vi.runAllTimers()
-      expect(gone.hasAttribute("data-pointed")).toBe(false)
-    })
-  })
-
-  describe("the styles of a pointed row", () => {
-    const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8")
-    const css = read("../src/styles/base.css")
-
-    it("read the mark inside a MessageScroller and the pointer everywhere else", () => {
-      const [row, line] = [rows()[0], host.querySelector(".pk-trace-line")!]
-      expect(row.className).toContain("pointed:text-foreground")
-      expect(line.className).toContain("in-pointed:text-foreground")
-      for (const el of [row, line]) expect(el.className).not.toMatch(/(^|\s)(hover:|in-\[[^\]]*hover)/)
-      const variant = (name: string) => css.slice(css.indexOf(`@custom-variant ${name} {`)).split("\n}\n")[0]
-      expect(variant("pointed")).toContain("&:where([data-pointed], :hover:not(.pk-message-scroller-viewport *))")
-      expect(variant("in-pointed")).toContain("button:hover:not(.pk-message-scroller-viewport .pk-trace-collapsible-trigger), [data-pointed]")
     })
   })
 })

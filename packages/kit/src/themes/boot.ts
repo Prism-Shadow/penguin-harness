@@ -1,18 +1,9 @@
 /**
- * Theme attributes on <html>, applied twice: once before the first paint by {@link BOOT_SCRIPT}
- * (inlined into the app's index.html), and from then on by the app's theme provider through
- * {@link applyThemeAttributes}.
- *
- * The pre-paint pass is what keeps a dark page, or one in any theme but the base's, from flashing
- * the base (Frost, what a bare root paints) while the bundle loads, keeps the first frame from
- * rendering at the browser's 16px root and reflowing once React applies the stored text size,
- * keeps a chosen font pairing from swapping in after the first paint, and lays a stored custom
- * background on the boot layer (wallpaper.css) until the first screen of the app mounts, so a
- * reload never shows the bare page colour where the image will be. A stored imported pack the
- * browser has cached is linked before the first paint too ({@link readCachedThemePack}).
- *
+ * Theme attributes on <html>, applied twice: before the first paint by {@link BOOT_SCRIPT} (inlined
+ * into the app's index.html), and from then on by the app's theme provider. The first pass keeps a
+ * reload from flashing the base theme, another text size, another font or a bare page where the
+ * reader's picture will be.
  * The inline copy in index.html must equal {@link BOOT_SCRIPT} byte for byte; a test asserts it.
- * Change the constants here, then paste the regenerated string there.
  */
 import {
   ACCENT_PRESET_IDS,
@@ -25,12 +16,9 @@ import {
 import type { AccentPreset, ThemeBase, ThemeId } from "./tokens";
 
 /**
- * localStorage keys. `penguin.theme` predates themes and stores the MODE (light / dark / system).
- * `penguin.fontScale` is the key of the retired three-step size: {@link readTextSize} reads it
- * once, maps it and removes it; nothing writes it. Drop it with the next minor version.
- * `penguin.themePacks` is the browser's copy of the server's imported packs, a JSON array of the
- * server's pack entries ({@link readCachedThemePack} reads what the first frame needs of one); it
- * is a cache of the server's list, never synced to the account.
+ * localStorage keys. `penguin.theme` stores the MODE (light / dark / system). `penguin.fontScale` is
+ * the retired three-step size, which {@link readTextSize} maps and removes. `penguin.themePacks` is the
+ * browser's cache of the server's imported packs.
  */
 export const THEME_STORAGE_KEYS = {
   mode: "penguin.theme",
@@ -82,10 +70,8 @@ export function isTextSize(value: unknown): value is TextSize {
 }
 
 /**
- * The stored text size, or the default. A store that still holds the retired three-step scale
- * and no text size is migrated on this read: the step is mapped by its pixels, written under the
- * new key and the old key removed (an unrecognised old value is removed without a write), so the
- * next read is a plain lookup. The pre-paint script does the same before the first frame.
+ * The stored text size, or the default. The retired three-step scale is mapped by its pixels and
+ * written under the new key on this read. The pre-paint script does the same.
  */
 export function readTextSize(storage: PreferenceStorage): TextSize {
   const stored = storage.getItem(THEME_STORAGE_KEYS.textSize);
@@ -103,10 +89,8 @@ export function readTextSize(storage: PreferenceStorage): TextSize {
 // ---------------------------------------------------------------------------
 
 /**
- * One face a user may pair: its id (the `data-font-latin` / `data-font-cjk` value, and what is
- * stored) and its display label — a proper name, the same in both languages. `theme` (the
- * theme's own face, no attribute) and `system` (the platform's face) are not names: a consumer
- * words those two from its own dictionary and shows the label of every other entry as it is.
+ * One face a user may pair: its id (the attribute's value, and what is stored) and its display label, a
+ * proper name. `theme` and `system` are not names: a consumer words those two itself.
  */
 export interface FontOption {
   readonly id: string;
@@ -225,9 +209,8 @@ export function applyThemePaint(root: HTMLElement, values: Readonly<Record<strin
 export const OWN_FONTS_ATTR = "data-own-fonts";
 
 /**
- * The Latin faces, only those the app already bundles (`fonts/*.css`). They replace the reading
- * and chrome sans (`--ui-font-sans`, which every theme's `--ui-font-ui` follows); a theme's mono
- * face is replaced only by a code font of the reader's own ({@link FontMono}).
+ * The Latin faces, only those the app already bundles. They replace the reading and chrome sans; a
+ * theme's mono face is replaced only by a code font of the reader's own ({@link FontMono}).
  */
 export const FONT_LATIN_OPTIONS = [
   { id: "theme", label: "Theme default" },
@@ -265,11 +248,7 @@ export function isFontCjk(value: unknown): value is FontCjk {
 // The themes' own faces
 // ---------------------------------------------------------------------------
 
-/**
- * The display name of every bundled family → the family its `@font-face` declares
- * (`fonts/*.css`). The pairing options and the themes' own faces are named by the display
- * names, which is also what the credits and the Fonts page print.
- */
+/** The display name of every bundled family → the family its `@font-face` declares. */
 export const BUNDLED_FONT_FAMILIES = {
   "Mona Sans": "Mona Sans Variable",
   "IBM Plex Sans": "IBM Plex Sans Variable",
@@ -301,9 +280,8 @@ function fontName(family: string): ThemeFontName {
 }
 
 /**
- * Each theme's own faces, as display names — what the Fonts page states as a theme's defaults
- * beside the user's choice. Read from each pack's manifest (`fonts`, the family each stack names
- * first), which a test holds to the pack's stacks; `System` = a stack that names no bundled family.
+ * Each theme's own faces, as display names, read from its manifest; `System` = a stack that names no
+ * bundled family.
  */
 export const THEME_FONTS: Readonly<Record<ThemeId, ThemeFonts>> = /* @__PURE__ */ (() =>
   Object.fromEntries(
@@ -318,10 +296,10 @@ export const THEME_FONTS: Readonly<Record<ThemeId, ThemeFonts>> = /* @__PURE__ *
 // ---------------------------------------------------------------------------
 
 /**
- * How much of the macOS material shows through the sidebar, 0 (none) to 100 (most). It belongs to
- * this device's screen and desktop, so it does not follow the account. The value goes on the root
- * as {@link SIDEBAR_CLARITY_PROPERTY}, -1 to 1 with 0 the theme's own tint; the kit's
- * theme-pack.css says what the two ends are. The default is stored and set as nothing at all.
+ * How much of the macOS material shows through the sidebar, 0 (none) to 100 (most). It belongs to this
+ * device's screen, so it does not follow the account. On the root it is {@link
+ * SIDEBAR_CLARITY_PROPERTY}, -1 to 1 with 0 the theme's own tint; the default is stored and set as
+ * nothing at all.
  */
 export const SIDEBAR_CLARITY_KEY = "penguin.sidebarClarity";
 export const SIDEBAR_CLARITY_PROPERTY = "--sidebar-clarity";
@@ -342,9 +320,8 @@ export const sidebarClarityValue = (clarity: number): string => String(clarity /
 // ---------------------------------------------------------------------------
 
 /**
- * The browser-scoped keys of the custom background: the image bytes and the display settings,
- * apart so a slider never rewrites the image. The app's background provider reads and writes
- * them; the pre-paint script reads them so a reload paints the image from the first frame.
+ * The keys of the custom background: the image bytes and the display settings, apart so a slider never
+ * rewrites the image.
  */
 export const BACKGROUND_STORAGE_KEYS = {
   image: "penguin.background.image",
@@ -406,9 +383,8 @@ export function isBackgroundImage(value: unknown): value is string {
 }
 
 /**
- * The stored background: the reader's own image when it is a valid one, and the settings with every field the
- * store lacks or garbles taken from the defaults. Storage that throws, or settings that do not
- * parse, never keep the app from opening.
+ * The stored background: the reader's own image when it is a valid one, and the settings with the
+ * defaults for what the store lacks or garbles. Nothing in it keeps the app from opening.
  */
 export function readBackground(storage: Pick<Storage, "getItem">): {
   image: string | null;
@@ -467,9 +443,8 @@ export function backgroundLayerStyle(
 }
 
 /**
- * The custom properties the pre-paint script writes on `<html>` for a stored image, read by the
- * boot layer (`:root[data-boot-wallpaper]::before`, wallpaper.css): the layer that stands in for
- * the shell's own wallpaper until a screen of the app has mounted.
+ * What the pre-paint script writes on `<html>` for a stored image, read by the boot layer
+ * (wallpaper.css) until a screen of the app has mounted.
  */
 export const BOOT_WALLPAPER_PROPERTIES = {
   image: "--boot-wallpaper-image",
@@ -479,11 +454,7 @@ export const BOOT_WALLPAPER_PROPERTIES = {
   opacity: "--boot-wallpaper-opacity",
 } as const;
 
-/**
- * Ends the boot layer: called once the first screen of the app has mounted — the shell, which
- * paints its own wallpaper in the same frame, or a screen outside it (sign-in, a standalone
- * terminal), which shows none. Idempotent.
- */
+/** Ends the boot layer: called once the first screen of the app has mounted. Idempotent. */
 export function releaseBootWallpaper(root: HTMLElement): void {
   delete root.dataset.bootWallpaper;
   for (const property of Object.values(BOOT_WALLPAPER_PROPERTIES)) {
@@ -496,12 +467,9 @@ export function releaseBootWallpaper(root: HTMLElement): void {
 // ---------------------------------------------------------------------------
 
 /**
- * `neutral` is the stored value for "no preset": the theme's own accent, no `data-accent`. Any
- * other known id is written to the root as it is, whichever theme is active: a theme's preset
- * rules match only their own theme, so an id the active theme does not list paints nothing (the
- * theme's own accent shows) and takes effect again when the user returns to a theme that lists
- * it. The resolution lives in the CSS, and `resolveAccent` (tokens.ts) only mirrors it for a
- * picker.
+ * `neutral` is the stored value for "no preset": the theme's own accent, no `data-accent`. Any other
+ * known id is written to the root whichever theme is active: one the theme does not list paints
+ * nothing, and takes effect again under a theme that lists it.
  */
 export type AccentChoice = "neutral" | AccentPreset;
 
@@ -511,9 +479,8 @@ export interface ThemeAttributes {
   /** A built-in pack's id ({@link ThemeId}) or an imported pack's: either is written as it is. */
   themeId: string;
   /**
-   * What the pack builds on, written beside the id as `data-theme-base`. Left out, a built-in
-   * pack's manifest says, and any other pack builds on Frost (`modern`), as a manifest does that
-   * names no base.
+   * What the pack builds on, written beside the id as `data-theme-base`. Left out, a built-in pack's
+   * manifest says, and any other pack builds on Frost.
    */
   themeBase?: ThemeBase;
   accent: AccentChoice;
@@ -525,10 +492,8 @@ export interface ThemeAttributes {
 }
 
 /**
- * The accent and the two faces share one rule: the value that means "the theme's own" (no
- * preset, the theme's face) is the ABSENCE of the attribute, so a pack's plain selectors match it
- * and nothing has to name a default. The theme itself is always named: `data-theme` is written
- * for every pack, the base included.
+ * The value that means "the theme's own" (no preset, the theme's face) is the ABSENCE of the attribute.
+ * The theme itself is always named, the base included.
  */
 function setOrDrop(root: HTMLElement, key: string, value: string, own: string): void {
   if (value === own) delete root.dataset[key];
@@ -540,11 +505,7 @@ function baseOf(themeId: string, themeBase: ThemeBase | undefined): ThemeBase {
   return themeBase ?? (isThemeId(themeId) ? builtinPack(themeId).base : "modern");
 }
 
-/**
- * Writes the given attributes onto `root`. Each field is optional so a provider can reconcile one
- * preference per effect; an absent field is left as it is. A theme id writes `data-theme` and,
- * for a pack built on Frost, `data-theme-base="modern"` (absent for one on the foundation alone).
- */
+/** Writes the given attributes onto `root`; an absent field is left as it is. */
 export function applyThemeAttributes(root: HTMLElement, attrs: Partial<ThemeAttributes>): void {
   if (attrs.dark !== undefined) root.classList.toggle("dark", attrs.dark);
   if (attrs.themeId !== undefined) {
@@ -586,12 +547,10 @@ export function themePackHref(id: string, v: string): string {
 }
 
 /**
- * The cached imported pack a stored theme id names, or null: an id the build does not ship, found
- * in {@link THEME_STORAGE_KEYS.themePacks} (the first entry with that id), whose theme API this
- * build implements and whose version is a digest. Anything else — no cache, a cache that does not
- * parse, an entry that fails a check — is null, and the id reads as the theme a browser starts
- * in. The stylesheet's address is built from the id and the version, never read from the cache,
- * so a cache entry cannot point the page anywhere else. The pre-paint script mirrors this.
+ * The cached imported pack a stored theme id names, or null: one whose theme API this build implements
+ * and whose version is a digest. The stylesheet's address is built from the id and the version, never
+ * read from the cache, so a cache entry cannot point the page anywhere else. The pre-paint script
+ * mirrors this.
  */
 export function readCachedThemePack(
   storage: Pick<Storage, "getItem">,
@@ -641,27 +600,18 @@ const B = BACKGROUND_STORAGE_KEYS;
 const P = BOOT_WALLPAPER_PROPERTIES;
 
 /**
- * The pre-paint script: a classic, dependency-free IIFE (no globals leak) that mirrors
- * {@link applyThemeAttributes} and {@link readTextSize} for the stored preferences. It validates
- * every stored value the way the provider's initializers do, so an unknown value renders exactly
- * as the provider will, and it swallows everything — storage can throw (disabled cookies,
- * sandboxed frames) and the page must still render. The text-size migration writes storage last
- * and in its own try, so a store that reads but refuses writes still paints the migrated size.
- *
- * A stored id the build does not ship is looked up among the cached imported packs
- * ({@link readCachedThemePack}); when found, the script writes the pack's stylesheet link with
- * `document.write`, which during parsing blocks the first paint as the bundled sheet does (an
- * appended link would not), and the pack's presets join the accents it accepts. A browser that has
- * never seen the server's list paints the base for one frame, and the app switches once the list
- * arrives.
+ * The pre-paint script: a classic IIFE that mirrors {@link applyThemeAttributes} and {@link
+ * readTextSize}. It validates every stored value as the provider does, and it swallows everything:
+ * storage can throw and the page must still render. The text-size migration writes storage last, so a
+ * store that refuses writes still paints the migrated size.
+ * A stored id the build does not ship is looked up among the cached imported packs; its stylesheet is
+ * written with `document.write`, which blocks the first paint as an appended link would not.
  */
 export const BOOT_SCRIPT = /* @__PURE__ */ prePaint(servedTheme());
 
 /**
- * The pre-paint script for a page no theme server stands behind — the gallery's static frames:
- * {@link BOOT_SCRIPT} without the cached-pack branch. Such a page has no `/api/themes` to link a
- * pack from, so a stored id the build does not ship reads as the theme a browser starts in, and
- * only a built-in theme's presets are accepted; everything else it paints the same.
+ * {@link BOOT_SCRIPT} without the cached-pack branch, for a page no theme server stands behind: the
+ * gallery's static frames.
  */
 export const STATIC_BOOT_SCRIPT = /* @__PURE__ */ prePaint(staticTheme());
 

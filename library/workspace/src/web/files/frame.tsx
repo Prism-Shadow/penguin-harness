@@ -1,31 +1,8 @@
 /**
- * The Files panel's frame, on the kit: whatever a browser of files that reads and edits in place
- * draws around its tree and its preview. Four pieces, each the caller's to place inside its own
- * root (which carries its drop handlers and its dialogs):
- *
- * - `useFilesLayout` measures the root's own width — a dock may give the panel far less room than
- *   the window — and decides whether the tree and the preview share the row, with the tree pane's
- *   width within the bounds that width allows.
- * - `FilesToolbar` is the one header row: the way back to the tree while one column shows the
- *   preview, else the tree's show/hide toggle; the path of what is open, read out and not
- *   navigable (the tree beside it is what navigates), folding its leading crumbs into a "…" so the
- *   row never wraps; then whatever the open file offers. An open find bar takes the path's place;
- *   in one column it takes a second line under the row instead, and the path stays. The toggle
- *   (a file-tree glyph, unlike the app's sidebar toggle that can sit beside it) keeps one name,
- *   "file tree", with its state on `aria-pressed` alone.
- * - `FilesPanes` lays the two out: wide, the tree and the preview share a kit `Resizable` group
- *   whose divider sets the tree's width in px and whose tree panel collapses to nothing (still
- *   mounted) while the tree is hidden; narrow, one column shows the tree or the preview, and the
- *   other stays mounted with none of the row. Anything the caller draws over both (drop feedback)
- *   is its children.
- * - `FilesAction` / `FilesToggle` are the icon controls every header of the panel uses: one size
- *   (the dock's bar action, a ghost `icon-sm` with the default glyph), the name in `aria-label` and
- *   in the tooltip, as an icon-only control needs it twice.
- * - `FILES_GUTTER` is the panel's one inset: the dock's `--dock-gutter` inside a dock, and the same
- *   12-unit inset on a page (the handbook), where no dock defines the token.
- *
- * The caller keeps the state — whether the tree is shown, the width the divider was dragged to,
- * and their persistence — and the words; the frame draws them.
+ * The Files panel's frame, for a browser of files that reads and edits in place: `useFilesLayout`
+ * (one column or two, by the panel's own width), `FilesToolbar` (the header row), `FilesPanes` (the
+ * tree and the preview with their divider) and the icon controls. The caller keeps the state and
+ * the words.
  */
 import {
   useCallback,
@@ -68,10 +45,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { reducedMotion, timing, useChildPresence, useSwapFade } from "../motion";
 
-/**
- * The panel's inset at both ends of every row (bars, the tree's search row, captions): the dock's
- * gutter in a dock; a page has no `.pk-dock` to define it, so it falls back to the same step.
- */
+/** The inset at both ends of every row: the dock's gutter, or the same step on a page. */
 export const FILES_GUTTER = "px-[var(--dock-gutter,calc(var(--spacing)*3))]";
 
 /** The width of `ref`, live, kept current by a ResizeObserver; `initialWidth` (default 0) until measured. */
@@ -100,9 +74,8 @@ export function useElementWidth(ref: RefObject<HTMLElement | null>, initialWidth
 }
 
 /**
- * How a files browser lays out at its measured width. The two widths change on every frame of a
- * drag, so they stay outside React's state: the browser renders when `narrow` changes, and the
- * split alone follows the widths.
+ * How a files browser lays out at its measured width. The widths change on every frame of a drag,
+ * so they stay outside React's state: only `narrow` renders the browser again.
  */
 export interface FilesLayout {
   /** Too narrow for the tree beside the preview: one column holds one of them. */
@@ -118,7 +91,6 @@ function textScale(): number {
   return parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1;
 }
 
-/** Measures `ref` and lays a files browser out at its width, with the tree at `treeWidth` when it was ever dragged. */
 export function useFilesLayout(
   ref: RefObject<HTMLElement | null>,
   treeWidth: LiveSize,
@@ -166,10 +138,7 @@ export function FilesAction({
   );
 }
 
-/**
- * An icon action that opens a menu: `trigger` is the menu's trigger part (the kit's
- * `DropdownMenuTrigger`), which renders the same icon button under the tooltip.
- */
+/** An icon action that opens a menu; `trigger` is the menu's trigger part. */
 export function FilesMenuAction({
   label,
   trigger: Trigger,
@@ -223,10 +192,7 @@ export function FilesActionGroup({
   );
 }
 
-/**
- * An icon toggle of the panel, as large as a `FilesAction`: its state is on `aria-pressed`. The name
- * stays; the tooltip may swap.
- */
+/** An icon toggle of the panel, as large as a `FilesAction`. */
 export function FilesToggle({
   label,
   hint,
@@ -351,10 +317,9 @@ export function FilesToolbar({
   const findOpen = find !== undefined && find !== null && find !== false;
   const narrowPreview = layout.narrow && previewShown;
   const hasActions = children !== undefined && children !== null && children !== false;
-  // The find bar and the path share one cell: the one that takes it fades in over the other. In one
-  // column the cell and the group around it draw no box, so their parts are items of the bar
-  // itself and the find takes its last line. It is one element in both, and typing goes on in it
-  // as the panel narrows.
+  // The find bar and the path share one cell. In one column the cell and the group around it draw no
+  // box (`contents`), so the find takes the bar's last line; it is one element in both, and typing
+  // goes on in it as the panel narrows.
   const pathCell = useRef<HTMLDivElement>(null);
   useSwapFade(pathCell, findOpen);
   // The file's actions come and go with its mode (Source, Edit): each fades in and out in place.
@@ -362,11 +327,8 @@ export function FilesToolbar({
   useChildPresence(actions, hasActions);
   return (
     <div className="@container/files-bar shrink-0 border-b">
-      {/* The kit's sub-bar: the pane-header height under the dock's own header. In one column
-          the file's actions take a second line, so there the height is a floor. The rule is
-          this wrapper's (the find row sits above it), so a page's bar gives up the rule's pixel:
-          bar and rule together are one pane header, and the rule lands on the line of the
-          header beside it (a channel's, a chat's). */}
+      {/* In one column the actions take a second line, so there the height is a floor. The rule is
+          the wrapper's, so a page's bar gives up its pixel to stand level with the header beside it. */}
       <DockSubBar
         {...(compact ? { size: "sm" as const } : {})}
         className={cn(
@@ -456,29 +418,10 @@ export interface FilesPanesProps {
   children?: ReactNode;
 }
 
-export function FilesPanes({
-  layout,
-  treeAlone,
-  treeVisible,
-  tree,
-  preview,
-  dividerLabel,
-  onTreeWidthCommit,
-  onTreeCollapsed,
-  children,
-}: FilesPanesProps) {
+export function FilesPanes({ children, ...split }: FilesPanesProps) {
   return (
     <div className="relative flex min-h-0 flex-1">
-      <TreeSplit
-        layout={layout}
-        treeAlone={treeAlone}
-        treeVisible={treeVisible}
-        tree={tree}
-        preview={preview}
-        dividerLabel={dividerLabel}
-        onTreeWidthCommit={onTreeWidthCommit}
-        onTreeCollapsed={onTreeCollapsed}
-      />
+      <TreeSplit {...split} />
       {children}
     </div>
   );
@@ -529,9 +472,8 @@ function TreeSplit({
   open.current = treeVisible && !narrow;
   /**
    * Gives the open tree its width in CSS (`treeWidthCss`), or `px` while the divider is dragged.
-   * The panels' own shares are written after the row was laid out at a new size and would have it
-   * laid out again, in every frame of a drag of the frame's edge. So they hold only while the
-   * panes spring, and otherwise follow along without a say (the panel's `own` sizing).
+   * The panels' own shares come a layout too late for a drag of the frame's edge, so they hold only
+   * while the panes spring.
    */
   const rest = useCallback(
     (px?: number) => {
@@ -552,9 +494,8 @@ function TreeSplit({
   const shareOf = (shares: Record<string, number>): number =>
     ((shares[TREE_PANEL] ?? 0) / 100) *
     ((treeEl.current?.offsetWidth ?? 0) + (previewEl.current?.offsetWidth ?? 0));
-  // The panel keeps the open tree's pixels as the frame changes size. Where the frame asks for
-  // another width (a default is a share of the frame, a dragged one gives way to the preview and
-  // comes back), the panel is told, and nothing here renders.
+  // The panel keeps the tree's pixels as the frame changes size; where the frame asks for another
+  // width it is told, without a render.
   const follow = useCallback(() => {
     const handle = panel.current;
     if (isNarrowLayout(layout.width.value ?? 0, textScale())) {

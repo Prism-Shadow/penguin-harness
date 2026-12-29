@@ -85,7 +85,6 @@ test("a file that goes, or another selection or kind of build, gives another nam
   const before = name();
   assert.equal(name(), before);
   assert.notEqual(name("a...,./plugins/**"), before);
-  assert.notEqual(name("web"), before);
   assert.notEqual(name("a...", {}), before);
   git("rm", "-q", "a-file-nobody-has-named");
   git("commit", "-qm", "three");
@@ -149,5 +148,4 @@ test("what a build has left is packed, and nothing else", () => {
     "packages/web/dist/runtime/types/node_modules/react/index.d.ts",
   ];
   assert.deepEqual(files("a..."), ["library/session/dist/c.js", ...web]);
-  assert.deepEqual(files("web"), web);
 });

@@ -1,12 +1,6 @@
 /**
- * The model dialog's "Price by modality" block, and the conversions between a row's per-modality
- * prices and the text fields that edit them.
- *
- * The dialog's three price fields are the TEXT prices. A row may also price image, video and
- * audio Tokens per bucket, and a billed tool call per call; a blank field here follows the
- * bucket's text price (a blank per-call price costs nothing). The block starts folded and opens
- * on its own when the row already has any of these prices, so a stored price is never hidden.
- * Design: specs/06-PROTOTYPE.md「模型配置页」; specs/05-ARCHITECTURE.md「模型价格」.
+ * Prices for image, video and audio Tokens and for a call, beside the dialog's text prices. A blank
+ * one follows the text price; a blank per-call price costs nothing.
  */
 import { useId } from "react";
 import {
@@ -84,10 +78,7 @@ export function modalityInputErrors(
   return errs;
 }
 
-/**
- * The fields back as stored prices: each through `toUsd` (the dialog's priceToSubmit, which keeps
- * an untouched field's stored number byte for byte), blanks dropped. Undefined when nothing is left.
- */
+/** As stored prices, blanks dropped; an untouched field keeps its number (priceToSubmit). */
 export function modalityPricesOf(
   inputs: ModalityPriceInputs,
   toUsd: (input: string, storedUsd: string | undefined) => string,
@@ -111,10 +102,7 @@ export function modalityPricesOf(
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-/**
- * The folded block under the text price fields: a chevron toggle, then image, video and audio
- * rows of three bucket fields, and a tool-call row with only the output field, priced per call.
- */
+/** Image, video and audio by bucket, and tool calls by the call. */
 export function ModalityPricesEditor({
   open,
   onToggle,
@@ -200,10 +188,7 @@ export function ModalityPricesEditor({
   );
 }
 
-/**
- * The hover note listing a row's modality and per-call prices, one line per modality; undefined
- * for a row priced as text throughout.
- */
+/** One line a modality; undefined where all is priced as text. */
 export function modalityPricesNote(
   prices: ModalityPrices,
   display: (usd: string) => string,

@@ -1,7 +1,5 @@
-/**
- * What Doodle says beside its values: the paper edge of a floating dock, the current place as a
- * sticker, and its penguin riding a pencil on the start page.
- */
+/* Doodle beside its values: a dock's paper edge, the current place as a sticker, and the penguin
+   on its pencil on the start page. */
 @media (forced-colors: none) {
   :root[data-theme="doodle"] .ui-start [data-slot="brand"] [data-slot="brand-mark"] {
     background: url("./art/pencil-penguin.webp") center / contain no-repeat;

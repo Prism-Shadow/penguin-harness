@@ -20,10 +20,8 @@ import { Activity, act, createElement as h } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
-import {
-  NothingOpen,
-  SessionWorkbenchPage,
-} from "@prismshadow/penguin-library-session/web/dock/session-workbench-page";
+import { SessionWorkbenchPage } from "@prismshadow/penguin-library-session/web/dock/session-workbench-page";
+import { NothingOpen } from "@prismshadow/penguin-library-session/web/dock/tool-page";
 import { ApiError } from "../src/api/client";
 import { HttpStatusError } from "../src/lib/terminal-http";
 import { en } from "../src/lib/strings-en";

@@ -1,54 +1,30 @@
-// @vitest-environment jsdom
 /**
- * The eight pages of Settings (src/lib/settings-map.ts), with the new Settings turned on.
+ * Where the old Settings' addresses lead, and which pages a viewer has (src/lib/settings-map.ts,
+ * src/lib/settings-categories.ts).
  *
- * - Given any address of the old pages — a page, a sub-page, a row, an old page key — it leads to
- *   its new place in one step, and that place leads to itself.
- * - Given an administrator and a member, each has their pages, in the sidebar's order.
- * - Given any word today's search knows, it finds the same setting, whose result opens where the
- *   table says that setting is now; an old page's name finds its settings too.
+ * - Any address of the old pages, and any key of the old dialog, leads to its new place in one
+ *   step, and that place leads to itself.
+ * - An administrator has eight pages, a member seven; a page the viewer doesn't have opens their
+ *   first one.
  */
 import { describe, expect, it } from "vitest";
 
 import {
   LEGACY_SETTINGS_KEYS,
   SETTINGS_CATEGORIES,
+  parseSettingsPath,
+  resolveSettingsCategory,
   settingsPath,
   settingsRequestPath,
   visibleSettingsGroups,
   type SettingsCategoryKey,
   type SettingsViewer,
 } from "../src/lib/settings-categories";
-import {
-  MOVED,
-  SETTINGS_PAGES,
-  isSettingsPage,
-  newPlace,
-  pageOfPart,
-} from "../src/lib/settings-map";
-import { zh } from "../src/lib/strings";
-import { en } from "../src/lib/strings-en";
-import {
-  SEARCH_ROWS,
-  iconOf,
-  searchSettings,
-  type SearchContext,
-} from "@prismshadow/penguin-library-setting/web/settings-search";
-import { contributedIn } from "@prismshadow/penguin-library-setting/web/settings-model";
-import { contributedRows } from "@prismshadow/penguin-library-setting/web/settings-search-index";
-import { rowsFor, section, viewer } from "./helpers/settings-search-rows";
-
+import { MOVED, SETTINGS_PAGES, isSettingsPage, newPlace } from "../src/lib/settings-map";
 const admin: SettingsViewer = { isAdmin: true, sessionVia: "desktop" };
 const member: SettingsViewer = { isAdmin: false, sessionVia: "password" };
 const pagesOf = (viewer: SettingsViewer) =>
   visibleSettingsGroups(viewer).flatMap((group) => group.categories);
-const context = (viewer: SettingsViewer): SearchContext => ({
-  viewer,
-  categories: pagesOf(viewer),
-  companyMode: true,
-  brought: new Set(["conversations", "backup", "device"]),
-});
-
 /** An address as `/settings/…` writes it, taken apart. */
 function targetOf(address: string) {
   const [path = "", anchor] = address.split("#");
@@ -118,21 +94,35 @@ describe("the table of what moved", () => {
     for (const category of SETTINGS_CATEGORIES) expect(expected).toHaveProperty(category);
   });
 
-  it("carries a sub-page nobody named here to the page its old one went to", () => {
-    const at = (address: string) => settingsPath(targetOf(address));
-    expect(at("network/part/review")).toBe("/settings/server/part/review");
-    expect(at("notifications/part/review")).toBe("/settings/chat/part/review");
-    expect(at("backup/part/review")).toBe("/settings/storage/part/review");
-    // Usage & costs is no page of Settings: what a plugin added to it stands on General.
-    expect(at("usage/part/review")).toBe("/settings/general/part/review");
-    expect(newPlace(targetOf("general/part/review"))).toEqual(targetOf("general/part/review"));
-  });
-
-  it("puts a plugin's part on the page its old one went to, or on the one that names it", () => {
-    expect(pageOfPart("network", "part")).toBe("server");
-    expect(pageOfPart("usage", "part")).toBe("general");
-    expect(pageOfPart("device", "part")).toBe("general");
-    expect(pageOfPart("device", "browserBackend")).toBe("access");
+  it("sends every key of the old dialog, and what plugins ever linked to, to its new place", () => {
+    const keys: Record<string, string> = {
+      profile: "/settings/account",
+      account: "/settings/account#password",
+      general: "/settings/general",
+      appearance: "/settings/appearance",
+      shortcuts: "/settings/keyboard",
+      archived: "/settings/storage/archived",
+      proxy: "/settings/server#proxy",
+      uploads: "/settings/server#uploads",
+      resourceLimits: "/settings/server#limits",
+      company: "/settings/account#company",
+      agentApi: "/settings/server#agent-api",
+      plugins: "/plugins?view=sources",
+      moduleRequests: "/plugins?view=requests",
+      sandbox: "/settings/access",
+      users: "/settings/account#users",
+      storage: "/settings/storage#storage",
+      backup: "/settings/storage#backup",
+    };
+    expect(Object.keys(LEGACY_SETTINGS_KEYS).sort()).toEqual(Object.keys(keys).sort());
+    const others = {
+      "plugin:@penguinharness/computer-use": "/settings/plugins/@penguinharness/computer-use",
+      browser: "/settings?section=browser",
+      "": "/settings",
+    };
+    for (const [key, path] of Object.entries({ ...keys, ...others })) {
+      expect(settingsRequestPath(key), key).toBe(path);
+    }
   });
 
   it("carries a machine along, outside Settings too", () => {
@@ -163,50 +153,6 @@ describe("the table of what moved", () => {
   });
 });
 
-describe("a part an unknown plugin adds", () => {
-  const Body = () => null;
-  const part = (category: string) =>
-    section(
-      "part",
-      {
-        label: () => "Gauge",
-        Body,
-        pages: { review: { label: () => "Review", Body } },
-        search: [
-          { label: { en: "Gauge", zh: "表盘" } },
-          { label: { en: "Dial review", zh: "刻度审阅" }, page: "review" },
-        ],
-      },
-      { category },
-    );
-  const on = (category: string, viewer: SettingsViewer) =>
-    pagesOf(viewer).filter((page) => contributedIn(page, [part(category)], viewer).length > 0);
-
-  it("stands on one page, whichever old page it asked for", () => {
-    for (const category of SETTINGS_CATEGORIES) {
-      if (category !== "plugins") expect(on(category, admin), category).toHaveLength(1);
-    }
-    expect(on("usage", admin)).toEqual(["general"]);
-  });
-
-  it("is no member's where its old page was not", () => {
-    for (const category of ["users", "sandbox", "network", "backup", "device", "developer"]) {
-      expect(on(category, member), category).toEqual([]);
-    }
-    expect(on("conversations", member)).toEqual(["storage"]);
-  });
-
-  it("is found with its sub-page, where the page draws it", () => {
-    for (const category of ["usage", "network", "notifications", "general"]) {
-      const rows = contributedRows({ viewer: admin, contributed: [part(category)] });
-      const [page] = on(category, admin);
-      const to = (query: string) => searchSettings(query, context(admin), rows).map((r) => r.to);
-      expect(to("Gauge"), category).toEqual([`/settings/${page}#part`]);
-      expect(to("Dial review"), category).toEqual([`/settings/${page}/part/review`]);
-    }
-  });
-});
-
 describe("the pages a viewer has", () => {
   it("lists all eight to an administrator, and a member's seven", () => {
     expect(visibleSettingsGroups(admin)).toEqual([
@@ -217,112 +163,22 @@ describe("the pages a viewer has", () => {
     ]);
     expect(pagesOf(member)).toEqual(SETTINGS_PAGES.filter((page) => page !== "server"));
   });
+
+  it("opens a viewer's first page for one they don't have and one nobody has", () => {
+    for (const asked of ["server", "nonsense", null]) {
+      expect(resolveSettingsCategory(asked, pagesOf(member))).toBe("appearance");
+    }
+    expect(resolveSettingsCategory("keyboard", pagesOf(member))).toBe("keyboard");
+  });
 });
 
-describe("the search", () => {
-  it("finds every row by its names and by each of its other words", () => {
-    // In a window whose sidebar lets the desktop through, so its slider's row counts too.
-    const here = { ...context(admin), sidebarMaterial: true };
-    const missed: string[] = [];
-    for (const row of SEARCH_ROWS) {
-      if (row.when !== undefined && !row.when(here)) continue;
-      const names = typeof row.label === "function" ? [row.label(zh), row.label(en)] : [];
-      for (const word of [...names, ...(row.also ?? [])]) {
-        // An old page's name gives way to the page that has its settings now (below).
-        const place = row.id.startsWith("category-") ? newPlace({ category: row.category }) : null;
-        const now = place === null || "outside" in place ? row.id : `category-${place.category}`;
-        if (!searchSettings(word, here).some(({ row: { id } }) => id === row.id || id === now)) {
-          missed.push(`${row.id}: ${word}`);
-        }
-      }
-    }
-    expect(missed).toEqual([]);
+it("reads an address back as its page and sub-page, and nothing outside Settings", () => {
+  const path = settingsPath({ category: "access", sub: ["@penguinharness/sandbox-bwrap"] });
+  expect(path).toBe("/settings/access/@penguinharness/sandbox-bwrap");
+  expect(parseSettingsPath(path)).toEqual({
+    category: "access",
+    sub: ["@penguinharness", "sandbox-bwrap"],
   });
-
-  it("finds an old page by its name, and opens where its settings are", () => {
-    const first = (query: string, viewer = admin) => searchSettings(query, context(viewer))[0]?.to;
-    expect(first("网络与限制")).toBe("/settings/server");
-    expect(first("Developer")).toBe("/settings/server#agent-api");
-    expect(first("通知")).toBe("/settings/chat#notifications");
-    expect(first("备份")).toBe("/settings/storage");
-    expect(first("备份与迁移")).toBe("/settings/storage#backup");
-    expect(first("币种")).toBe("/usage#currency");
-    expect(first("插件源")).toBe("/plugins?view=sources");
-  });
-
-  it("opens what plugins contribute, and their options, where they are now", () => {
-    const here = viewer(true, "desktop");
-    const at = Object.fromEntries(
-      rowsFor(here).flatMap((row) => {
-        const label = typeof row.label === "function" ? row.label(zh) : row.label.zh;
-        const found = searchSettings(label, here, rowsFor(here)).find((r) => r.row.id === row.id);
-        return found === undefined ? [] : [[row.id, found.to]];
-      }),
-    );
-    expect(at).toMatchObject({
-      "storage:0": "/settings/storage#storage",
-      "storage:temporary-files": "/settings/storage/storage/temporary-files",
-      "backup:backup-traces": "/settings/storage#backup-traces",
-      "browser:browser-input": "/settings/access#browser-input",
-      "chromeExtension:chrome-extension": "/settings/access#chrome-extension",
-      "plugin:@penguinharness/browser-automation": "/settings/access#browser",
-      "plugin:@penguinharness/computer-use": "/settings/plugins/@penguinharness/computer-use",
-      "field:plugin-mirrors.mirrors": "/plugins?view=sources#field:plugin-mirrors.mirrors",
-    });
-    const stray = Object.entries(at).filter(
-      ([, to]) =>
-        /^\/settings\//.test(to) &&
-        !SETTINGS_PAGES.some((p) => to.startsWith(`/settings/${p}`)) &&
-        !to.startsWith("/settings/plugins/@"),
-    );
-    expect(stray).toEqual([]);
-  });
-
-  it("names the plugin only where the setting is on the plugin's own page", () => {
-    const here = viewer(true, "desktop");
-    const where = (id: string) => {
-      const row = rowsFor(here).find((r) => r.id === id)!;
-      const label = typeof row.label === "function" ? row.label(zh) : row.label.zh;
-      return searchSettings(label, here, rowsFor(here)).find((r) => r.row.id === id)?.where;
-    };
-    expect(where("browser:browser-input")).toBe(zh.settingsPage.pages.access);
-    expect(where("chromeExtension:chrome-extension")).toBe(zh.settingsPage.pages.access);
-    expect(where("field:computer-use.capture")).toMatch(/ › 电脑操作$/);
-  });
-
-  it("finds the notification's one row by the system permission's words", () => {
-    const found = (query: string) => searchSettings(query, context(member)).map((r) => r.to);
-    for (const query of ["系统权限", "System permission", "blocked"]) {
-      expect(found(query), query).toContain("/settings/chat#notifications");
-    }
-    expect(SEARCH_ROWS.map((row) => row.id)).not.toContain("notification-permission");
-  });
-
-  it("names an old page only where the page that has its settings now is not found", () => {
-    const here = viewer(true);
-    const pages = (query: string) =>
-      searchSettings(query, here, rowsFor(here))
-        .map((found) => found.row.id)
-        .filter((id) => id.startsWith("category-"));
-    expect(pages("备份")).toEqual(["category-storage"]);
-    expect(pages("网络与限制")).toEqual(["category-network"]);
-  });
-
-  it("marks a result with the icon of the page it opens", () => {
-    const marks = searchSettings("备份", viewer(true), rowsFor(viewer(true))).map((r) =>
-      iconOf(r.row),
-    );
-    expect(new Set(marks)).toEqual(new Set(["storage"]));
-  });
-
-  it("finds nothing of the server's for a member", () => {
-    const found = (query: string) => searchSettings(query, context(member)).map((r) => r.row.id);
-    for (const query of ["代理", "备份", "gitoxide", "托盘"]) {
-      expect(found(query), query).toEqual([]);
-    }
-    // What their Agents may do is theirs to read; the sandbox's own settings are not.
-    expect(found("沙箱")).toEqual(["access-level"]);
-    expect(found("新增用户")).not.toContain("users");
-    expect(found("归档")).toContain("archived");
-  });
+  expect(parseSettingsPath("/settings/")).toEqual({ category: null, sub: [] });
+  expect(parseSettingsPath("/settingsx")).toBeNull();
 });

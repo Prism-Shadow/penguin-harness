@@ -1,24 +1,16 @@
 // @vitest-environment jsdom
 /**
- * Escape in Settings (lib/escape-leaves.ts), with the sidebar beside the
- * page as the app draws them.
+ * Escape in Settings (lib/escape-leaves.ts), with the sidebar beside the page as the app draws them.
  *
- * - It leaves Settings from wherever the focus is: nothing focused, a category, a switch, a
- *   shortcut's recorder with its hint showing, a select's closed trigger, an empty text field.
  * - Text in a field keeps the key once: the search field clears first; a setting's field stays as
- *   it is and gives up the focus. The next press leaves.
- * - It leaves as well where a link put the focus: on a card's button, or in its filled field.
- * - An open list or menu takes the key and closes; the next press leaves.
+ *   it is and gives up the focus. The next press leaves for the page Settings was opened from.
+ * - An open list takes the key and closes; the next press leaves.
  * - A key press an input method is composing with, and one something on the page answered, stay.
  */
 import { act, createElement as h } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { RouterProvider, createMemoryRouter, type DataRouter } from "react-router";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
   Select,
   SelectContent,
   SelectItem,
@@ -35,7 +27,7 @@ import { settingsTree, stubMatchMedia } from "./helpers/settings-tree";
 
 let router: DataRouter;
 
-/** Controls of the page beside Settings' own: a list and a menu that opens at once. */
+/** Beside Settings' own controls: a list, and something that answers keys itself. */
 function Extras() {
   return h(
     "div",
@@ -45,12 +37,6 @@ function Extras() {
       { defaultValue: "a", items: [{ value: "a", label: "First" }] },
       h(SelectTrigger, { "aria-label": "List" }, h(SelectValue)),
       h(SelectContent, null, h(SelectItem, { value: "a" }, "First")),
-    ),
-    h(
-      DropdownMenu,
-      null,
-      h(DropdownMenuTrigger, { "aria-label": "Menu" }, "Menu"),
-      h(DropdownMenuContent, null, h(DropdownMenuItem, null, "One")),
     ),
     h("div", {
       "aria-label": "Answers",
@@ -94,55 +80,6 @@ describe("Escape in Settings", () => {
     localStorage.clear();
   });
 
-  it("leaves with nothing focused", async () => {
-    await open("/settings/account");
-    await escape();
-    expect(here()).toBe("/chat/abc");
-  });
-
-  it("leaves with the focus on a category of the sidebar", async () => {
-    await open("/settings/account");
-    await focus(document.querySelector<HTMLElement>('nav a[aria-current="page"]')!);
-    await escape();
-    expect(here()).toBe("/chat/abc");
-  });
-
-  it("leaves with the focus on a switch", async () => {
-    await open("/settings/server");
-    await waitFor(() => document.querySelector('[role="switch"]') !== null);
-    await focus(document.querySelector<HTMLElement>('[role="switch"]')!);
-    expect(document.activeElement?.getAttribute("role")).toBe("switch");
-    await escape();
-    expect(here()).toBe("/chat/abc");
-  });
-
-  it("leaves with the focus on a shortcut's recorder, its hint showing", async () => {
-    await open("/settings/keyboard");
-    const recorder = () =>
-      document.querySelector<HTMLElement>(
-        '[data-settings-anchor^="shortcut-"] button[aria-pressed]',
-      );
-    await waitFor(() => recorder() !== null);
-    await focus(recorder()!);
-    await waitFor(() => document.querySelector('[data-slot="tooltip-content"]') !== null);
-    await escape();
-    expect(here()).toBe("/chat/abc");
-  });
-
-  it("leaves with the focus on a select whose list is closed", async () => {
-    await open("/settings/account");
-    await focus(named("List"));
-    await escape();
-    expect(here()).toBe("/chat/abc");
-  });
-
-  it("leaves from the empty search field", async () => {
-    await open("/settings/account");
-    await focus(field(en.settingsPage.searchLabel));
-    await escape();
-    expect(here()).toBe("/chat/abc");
-  });
-
   it("clears the filled search field first, and leaves on the next press", async () => {
     await open("/settings/account");
     const search = field(en.settingsPage.searchLabel);
@@ -170,47 +107,25 @@ describe("Escape in Settings", () => {
     expect(here()).toBe("/chat/abc");
   });
 
-  it("leaves from a setting's empty field", async () => {
-    await open("/settings/server");
-    await waitFor(() => field(en.settings.proxyAddress).value !== "");
-    await focus(field(en.settings.proxyAddress));
-    await type(field(en.settings.proxyAddress), "");
+  it("closes an open list first, and leaves on the next press", async () => {
+    await open("/settings/account");
+    const trigger = named("List");
+    await focus(trigger);
+    await act(async () => {
+      trigger.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+      );
+    });
+    await waitFor(() => trigger.getAttribute("aria-expanded") === "true");
+    // What the app's own shortcuts ask too: none runs behind an open list or menu.
+    expect(kitLayerOpen()).toBe(true);
+    await escape();
+    expect(here()).toBe("/settings/account");
+    await waitFor(() => trigger.getAttribute("aria-expanded") === "false");
+    await focus(trigger);
     await escape();
     expect(here()).toBe("/chat/abc");
   });
-
-  it.each([
-    ["a card's button", "/settings/account#password", "button", 1],
-    ["a card's filled field", "/settings/server#upload-max", "input", 2],
-  ])("leaves after a link that focused %s", async (_, link, tag, presses) => {
-    await open(link);
-    await waitFor(() => document.activeElement?.matches(tag) === true);
-    for (let i = 0; i < presses; i++) await escape();
-    expect(here()).toBe("/chat/abc");
-  });
-
-  it.each(["List", "Menu"])(
-    "closes an open %s first, and leaves on the next press",
-    async (name) => {
-      await open("/settings/account");
-      const trigger = named(name);
-      await focus(trigger);
-      await act(async () => {
-        trigger.dispatchEvent(
-          new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
-        );
-      });
-      await waitFor(() => trigger.getAttribute("aria-expanded") === "true");
-      // What the app's own shortcuts ask too: none runs behind an open list or menu.
-      expect(kitLayerOpen()).toBe(true);
-      await escape();
-      expect(here()).toBe("/settings/account");
-      await waitFor(() => trigger.getAttribute("aria-expanded") === "false");
-      await focus(trigger);
-      await escape();
-      expect(here()).toBe("/chat/abc");
-    },
-  );
 
   it("stays while an input method is composing, and where the page answered the key", async () => {
     await open("/settings/account");

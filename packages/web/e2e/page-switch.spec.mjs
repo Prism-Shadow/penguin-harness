@@ -1,14 +1,16 @@
 /**
- * A change of page, read on every painted frame (library/workspace's page-switch.ts).
+ * A change of page, read on every painted frame (library/workspace's page-switch.ts, DESIGN.md
+ * §Motion): never an empty sheet, never two pages through each other.
  *
  * - The conversation on screen stays at full strength until the other takes its place in one frame,
- *   whole and already where it stays: never an empty sheet, never two pages through each other.
- * - Given somebody who types on from the press without a pause, every letter is in the new
- *   conversation's message box, in order.
- * - Given a message sent there before its history is in, it goes to that conversation, once.
+ *   its text already where it stays.
+ * - Somebody who types on from the press without a pause has every letter in the new conversation's
+ *   message box, in order, also one typed in the frame in which the page changes.
+ * - A message sent there before its history is in goes to that conversation, once.
  *
- * The probe reads from a ResizeObserver made in the frame's own animation callback: its first report
- * comes after that frame's layout and right before its paint.
+ * The probe reads from a ResizeObserver made in the frame's own animation callback: its first
+ * report comes after that frame's layout and right before its paint. An animation callback alone
+ * reads the page before what the frame still changes.
  */
 import { expect, test } from "@playwright/test";
 import { watchSocket } from "./api-socket.mjs";
@@ -89,7 +91,17 @@ async function record(page) {
             text: text ? strength(text) : null,
             top: text ? Math.round(text.getBoundingClientRect().top) : null,
             box: box ? Math.round(box.getBoundingClientRect().top) : null,
+            caret: box?.querySelector("textarea") === document.activeElement,
           };
+        });
+    // The message boxes drawn at all, the picture that stands for one through a first send included.
+    const boxes = () =>
+      [...area.querySelectorAll("[data-slot=composer]")]
+        .filter((el) => el.checkVisibility({ visibilityProperty: true }) && strength(el) > 0.01)
+        .map((el) => {
+          const { top, left, width, height } = el.getBoundingClientRect();
+          const place = [top, left, width, height].map((at) => Math.round(at * 10) / 10).join(" ");
+          return { place, strength: strength(el), picture: !el.closest("[data-workspace-page]") };
         });
     const run = { on: true, frames: [], pressed: 0 };
     window.pageFrames = run;
@@ -99,7 +111,7 @@ async function record(page) {
       if (!run.on) return;
       const painted = new ResizeObserver(() => {
         painted.disconnect();
-        run.frames.push({ at, pages: read() });
+        run.frames.push({ at, pages: read(), boxes: boxes() });
       });
       painted.observe(area);
       requestAnimationFrame(frame);

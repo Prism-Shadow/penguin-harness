@@ -1,11 +1,9 @@
 .style-penguin {
   /* MARK: Scroll edges */
-  /* The scroll-fade and scroll-hint utilities (base.css), applied once for every recipe that uses
-     them: an @apply in each recipe repeated the whole utility, its focus and @supports branches
-     included, per recipe. First in the file, so a recipe's own rules still override it.
-     Every selector of a list weighs one class (put a condition in :where): the utility's nested
-     rules compile to :is(<the whole list>):focus-visible, which weighs as much as the heaviest
-     selector, for all of them. A wrapped code block takes both lists, and the later one counts. */
+  /* The scroll-fade and scroll-hint utilities, applied once for every recipe that uses them,
+     first in the file so that a recipe's own rules win. Every selector of a list weighs one
+     class (put a condition in :where): nested rules weigh as much as its heaviest. A wrapped
+     code block takes both lists; the later one counts. */
   .pk-code-block-content,
   .pk-tabs-list:is(:where(.group\/tabs[data-orientation="horizontal"]) *),
   :is(.pk-table-container, .pk-page-frame-bleed, .pk-dock-tab-list) {
@@ -17,10 +15,10 @@
     @apply scroll-fade-y;
   }
 
-  /* The body of a dialog, sheet, drawer or panel is cut at a hairline, and only while something is
-     hidden past that edge: no fade, which would lie over words (owner 2026-12-24). The two lines
-     are always laid out, so nothing moves when one shows; lib/scroll.ts says how far, from 0 to 1
-     over 96px, which is for a fade: the line takes it 50 times, so it is whole once 8px are hidden. */
+  /* The body of a dialog, sheet, drawer or panel is cut at a hairline while something is hidden
+     past that edge: a fade would lie over words. The two lines are always laid out, so nothing
+     moves; lib/scroll.ts says how far, for a fade of 96px; the line takes it many times over, so
+     it is whole at once. */
   :is(.pk-dialog-body, .pk-drawer-body, .pk-sheet-body, .pk-floating-panel-body) {
     border-block: 1px solid transparent;
     border-top-color: color-mix(in oklab, var(--border) calc(min(1, var(--_sf-t, 0) * 50) * 100%), transparent);
@@ -191,10 +189,8 @@
     @apply col-start-[-2] row-start-1 -my-0.5 max-w-[50cqw] self-start gap-2 *:shrink-0 *:whitespace-nowrap;
   }
 
-  /* Actions whose one row is wider than half the alert (AlertAction measures it and sets
-     data-stacked) take the narrow alert's layout below: a row of their own under the description,
-     starting at the text column, and the title takes the full width. No action is left alone on a
-     wrapped line beside a squeezed title. */
+  /* Actions wider than half the alert (data-stacked) have a row of their own under the
+     description, from the text column. */
   .pk-alert[data-stacked] > .pk-alert-title {
     grid-column: 1 / -1;
   }
@@ -247,10 +243,8 @@
     }
   }
 
-  /* A close button (AlertAction marks the alert) closes the whole alert, so it stays in the corner,
-     level with the first line, at every width: by itself in the trailing column, and after buttons
-     that have moved under the text, out of their row (above for a narrow alert, here for the rest).
-     The half unit over the padding is what the icon lowers the first line by. */
+  /* A close button closes the whole alert, so it stays in the corner, level with the first line,
+     at every width. The half unit over the padding is what the icon lowers the first line by. */
   .pk-alert[data-close="alone"] {
     & > .pk-alert-action {
       grid-area: 1 / -2 / auto / -1;
@@ -277,11 +271,8 @@
     }
   }
 
-  /* With an action, the first row lines up on the text baseline: the title (or, with no title,
-     the description), the action's label and the icon share one line, whatever the action's
-     height, and when the text wraps the action stays on its first line. An svg has no baseline
-     of its own (its bottom edge stands in), so the icon drops 0.2em to centre on the letters.
-     A page banner takes a `size="sm"` action. */
+  /* The title, the action's label and the icon share a baseline, whatever the action's height.
+     An svg has none of its own, so the icon drops 0.2em to centre on the letters. */
   .pk-alert[data-has-action] {
     & > .pk-alert-title,
     & > .pk-alert-description:first-of-type:not(.pk-alert-title ~ *),
@@ -329,9 +320,7 @@
     @apply wrap-break-word text-muted-foreground *:[a]:hover:text-foreground text-sm text-balance md:text-pretty *:[a]:underline *:[a]:underline-offset-3;
   }
 
-  /* Under a nested dialog it steps back, and its footer is a dialog's: on the same surface as
-     the text, and while the alert really scrolls it sticks to the bottom with a hairline above it, in
-     place of the content-level one (MARK: Dialog). */
+  /* Under a nested dialog it steps back, and its footer is a dialog's (MARK: Dialog). */
 
   /* MARK: Avatar */
   .pk-avatar {
@@ -504,10 +493,9 @@
     --drag-place-radius: var(--radius-3xl);
   }
 
-  /* The brightest surface there is (`--tile`), a hairline and a wide, faint shadow: the card lies on
-     the page. It is as high as its name and its icon, and every card of a grid as the highest one
-     (its item is a one-cell grid in rows of one height), so the icons of a row sit on one line. The name and the badge share the first row, so a name never runs under a badge, whatever
-     its width. The clear outline is its edge in forced colours, where no shadow is drawn. */
+  /* The card lies on the page, as high as the highest one of its grid, so the icons of a row sit
+     on one line. The name and the badge share the first row, so a name never runs under a badge.
+     The clear outline is its edge in forced colours. */
   .pk-destination-card {
     position: relative;
     isolation: isolate;
@@ -560,11 +548,10 @@
     transition: scale var(--duration-spring-effects-default) var(--ease-spring-effects-default), opacity var(--duration-spring-effects-fast) var(--ease-spring-effects-fast);
   }
 
-  /* Under the pointer, for the keyboard, pressed, and while its folder is open, a soft light in the
-     icon's own colour (`--icon-light`, app-icon.tsx) comes up behind it, under the name, and the icon
-     comes a little nearer. The card holds still. Hover changes the light's opacity and the icon's
-     scale, over the same time, and nothing else: each transition more per card cost frames when the
-     pointer crossed a whole grid, and a layer kept for the light (`will-change`) saved none. */
+  /* Under the pointer, for the keyboard, pressed, and while its folder is open, a soft light in
+     the icon's own colour comes up behind it and the icon comes a little nearer. Only the
+     light's opacity and the icon's scale move: each transition more per card cost frames across
+     a whole grid. */
   .pk-destination-card .pk-app-icon::before {
     content: "";
     position: absolute;
@@ -724,11 +711,8 @@
     @apply border-input bg-background hover:bg-accent hover:text-foreground dark:bg-input-fill/30 dark:border-input dark:hover:bg-input-fill/50 aria-expanded:bg-muted aria-expanded:text-foreground dark:aria-invalid:border-destructive;
   }
 
-  /* variant="field": a button that opens a picker in a form (a custom picker, a workspace field)
-     wears the SelectTrigger's surface, so every picker in a form column has one fill: transparent
-     on the card in light with the input edge, the input fill at 30% in dark (50% on hover), the
-     field's type (16px under md, 14px from md, regular weight), start-aligned with pl-2.5 pr-2.
-     A trailing icon (the `ChevronDownIcon`) sits at the far end in the muted ink. */
+  /* variant="field": a button that opens a picker in a form wears the SelectTrigger's surface,
+     type and paddings, so every picker in a form column has one look. */
   .pk-button-variant-field {
     @apply border-input bg-transparent text-foreground font-normal text-left pr-2 pl-2.5 text-base/5 md:text-sm dark:bg-input-fill/30 dark:hover:bg-input-fill/50 [&>svg:last-child]:ms-auto [&>svg:last-child]:text-muted-foreground;
   }
@@ -741,10 +725,8 @@
     @apply hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground aria-current:bg-accent aria-current:text-foreground aria-selected:bg-sidebar-accent aria-selected:inset-ring aria-selected:inset-ring-edge-soft;
   }
 
-  /* The open fill marks a menu or popover trigger whose popup is showing (`data-popup-open`). A
-     ghost button that discloses a panel in place (a Collapsible or Accordion trigger, marked
-     `data-panel-open`) takes none: open and closed heads differ only by their chevron. Hover still
-     fills. */
+  /* A trigger whose popup shows is filled (`data-popup-open`); one that discloses a panel in
+     place (`data-panel-open`) is not: its chevron says it. */
   .pk-button-variant-ghost[data-panel-open] {
     @apply bg-transparent dark:bg-transparent hover:bg-muted dark:hover:bg-muted/50;
   }
@@ -808,10 +790,9 @@
     height: var(--bar-icon, calc(var(--spacing) * 9));
   }
 
-  /* A bar thinner than the controls' own sizes names theirs (docs: app-shell, "A thin bar"):
-     --bar-control for a button that is only an icon, --bar-field for what has a fill or an edge, and
-     --bar-inset: 0px for the padding and least height they have elsewhere. What stands inside a
-     control has its own size there too. */
+  /* A bar thinner than the controls' own sizes names theirs: --bar-control for a button that is
+     only an icon, --bar-field for what has a fill or an edge, and --bar-inset: 0px for the
+     padding and least height they have elsewhere. */
   .pk-button {
     --bar-icon: var(--bar-field);
   }
@@ -931,11 +912,8 @@
     @apply max-h-[min(calc(var(--spacing)*120),calc(100dvh-var(--spacing)*24))] max-w-[calc(100vw-var(--spacing)*6)] gap-0 bg-popover py-0 text-popover-foreground shadow-16;
   }
 
-  /* An interactive card (one target as a whole: a stretched link or button inside) answers with its
-     ground: the hover wash over the fill, the pressed wash while pressed, faded on effects.fast (an
-     inset shadow, MOTION below). It keeps the ring alone and never lifts: no edge with a small
-     shadow (DESIGN.md, Elevation). An EntityCard with a stretched title and an interactive Item are
-     interactive cards too. */
+  /* A card that is one target answers with its ground: the hover wash, the pressed wash, faded
+     on effects.fast (MOTION below). It keeps the ring alone and never lifts. */
   .pk-card[data-interactive], .pk-entity-card:has(.pk-entity-card-link), .pk-item[data-interactive] {
     @apply relative shadow-none;
   }
@@ -968,10 +946,8 @@
     @apply col-start-2 row-span-2 row-start-1 flex h-[calc(var(--text-base)*var(--leading-snug))] max-w-[50cqw] flex-wrap content-center items-center gap-2 self-start justify-self-end *:shrink-0 *:whitespace-nowrap group-data-[size=sm]/card:h-[calc(var(--text-sm)*var(--leading-snug))];
   }
 
-  /* Actions whose one row is wider than half the header (CardAction measures it and sets
-     data-stacked) move to a row of their own under the title and description, starting at the
-     title's edge, and the header grows to hold them; whole buttons wrap only when even the full
-     width cannot hold the row. */
+  /* Actions wider than half the header (data-stacked) have a row of their own under the title
+     and description, from the title's edge. */
   .pk-card-header[data-stacked] > .pk-card-action {
     @apply col-span-full row-auto mt-2 h-auto max-w-full justify-self-start;
   }
@@ -1276,19 +1252,15 @@
     @apply bg-popover text-popover-foreground ring-1 ring-foreground/10 shadow-64 max-w-[calc(100%-(--spacing(8)))] gap-4 rounded-xl p-(--dialog-pad) pt-(--dialog-top) text-sm sm:max-w-md max-h-[calc(100dvh-(--spacing(8)))] overflow-y-auto overscroll-contain [--dialog-pad:--spacing(6)] [--dialog-top:--spacing(5)] [--scroll-hint-gap:--spacing(4)] [--scroll-hint-pad:var(--dialog-pad)];
   }
 
-  /* A dialog under a dialog (Base UI marks the parent `data-nested-dialog-open`): the child draws
-     no scrim of its own, so the parent steps back instead. It reads as an empty card: its surface
-     dims to the tone of the scrimmed page and its direct children fade out on the compositor, so
-     nothing legible of it shows around a narrower child, and only the child reads as active. Both
-     fade with the child's entrance and come back when it closes. */
+  /* A dialog under a dialog: the child draws no scrim of its own, the parent steps back instead.
+     Its surface dims to the scrimmed page's tone and its direct children fade out, so nothing
+     legible of it shows around a narrower child. */
   .pk-dialog-content,
   .pk-alert-dialog-content {
     transition-property: opacity, scale, filter;
   }
 
-  /* Zero-specificity :where() lets direct children that define their own transitions (such as
-     .pk-dialog-close / .pk-sheet-close buttons, which already transition opacity alongside hover
-     colours) keep their own transitions untouched while ordinary children fade on the compositor. */
+  /* :where(), so that a child with transitions of its own (the close button) keeps them. */
   :where(.pk-dialog-content, .pk-alert-dialog-content, .pk-sheet-content) > * {
     transition-property: opacity;
     transition-duration: var(--duration-spring-effects-default);
@@ -1302,11 +1274,8 @@
     @apply dark:[--dialog-nested-dim:0.55];
   }
 
-  /* A dialog opened over another one from elsewhere in the tree (a prompt mounted at the app root,
-     so Base UI does not see a parent) looks exactly like a nested one. Portals stack in opening
-     order: an earlier dialog, alert or sheet under a later open one steps back with the nested
-     dim, and the later one draws no scrim of its own over it; the scrim still takes the pointer.
-     The command palette keeps its own layering. */
+  /* A dialog opened over another from elsewhere in the tree, where Base UI sees no parent, looks
+     exactly like a nested one (lib/dom-flag.ts marks both). The scrim still takes the pointer. */
   :is(.pk-dialog-content, .pk-alert-dialog-content, .pk-sheet-content)[data-nested-behind]:not(.pk-command-dialog) {
     filter: brightness(var(--dialog-nested-dim, 0.7));
     @apply dark:[--dialog-nested-dim:0.55];
@@ -1341,11 +1310,9 @@
     @apply sticky top-(--pk-dialog-close-y) right-auto z-20 order-first mt-(--pk-dialog-close-y) -mr-2 mb-[calc(var(--spacing)*-11-var(--pk-dialog-close-y))] self-end;
   }
 
-  /* Without a DialogBody a long dialog scrolls as a block, but its header and footer still stay on
-     screen: the header sticks to the top on the dialog's own surface (a spread of that surface
-     covers the padding and, moved up by what the padding is wider, just the gap under it), and the
-     footer sticks to the bottom. A hairline at each shows while content is hidden past it.
-     DialogBody remains the structure to use for a long dialog (DESIGN.md §Long content). */
+  /* Without a DialogBody a long dialog scrolls as a block: its header sticks to the top on the
+     dialog's own surface (a spread of it covers the padding and the gap) and its footer to the
+     bottom, each with a hairline while content is hidden past it. */
   .pk-dialog-content[data-scrolling] [data-slot="dialog-header"] {
     /* ui-allow hand-shadow: no shadow but the dialog's own ground, over the padding the text scrolls under */
     @apply sticky top-0 z-10 shrink-0 bg-popover shadow-[0_calc(var(--spacing)*4-var(--dialog-pad))_0_var(--dialog-pad)_var(--popover)];
@@ -1371,10 +1338,8 @@
     @apply sticky -bottom-(--dialog-pad) z-10;
   }
 
-  /* A dialog with a footer never paints the content-level hint: at the bottom of the scroll it
-     would sit on the footer's buttons, and an overflow too small to mark `data-scrolling` (a
-     pixel) would show it at full strength. The hairline above the footer takes over while
-     the dialog really scrolls. */
+  /* A dialog with a footer has no hint: it would sit on the footer's buttons. The hairline above
+     the footer takes over. */
   .pk-dialog-content[data-has-footer],
   .pk-alert-dialog-content[data-has-footer] {
     @apply after:hidden;
@@ -1402,9 +1367,8 @@
     @apply gap-[calc(var(--spacing)*2-(var(--leading-normal)-1)*var(--text-base)/2)] in-[[data-slot=dialog-content][data-has-close]]:pr-5;
   }
 
-  /* One surface: the footer stands on the dialog's own ground, with no band and no rule (owner
-     2026-12-24). It is opaque and reaches the edges, so content scrolling under a sticky footer
-     never shows through it; its 4 units on top reach 2 into the gap, so 6 stand between the text and the buttons. */
+  /* One surface: the footer stands on the dialog's own ground, with no band and no rule. Opaque and as
+     wide as the dialog, so nothing shows through a sticky one; 6 units stand between the text and it. */
   .pk-dialog-footer,
   .pk-alert-dialog-footer {
     @apply bg-popover -mx-(--dialog-pad) -mt-2 -mb-(--dialog-pad) shrink-0 rounded-b-xl p-(--dialog-pad) pt-4;
@@ -1422,11 +1386,9 @@
     @apply border-transparent bg-popover-quiet hover:[--quiet:10%] dark:[--quiet:13%] dark:hover:[--quiet:18%] aria-expanded:[--quiet:10%];
   }
 
-  /* DialogBody: the one scroller of a long dialog. With it the content stops scrolling as a block
-     (no hint over the footer): the header and the footer keep their place and the body takes what
-     is left of the viewport cap. It reaches the content's side edges (the negative margin, with the
-     padding back inside), so a field's focus halo is not clipped, and it keeps 4px above and below
-     for the same reason. */
+  /* DialogBody, the one scroller of a long dialog: the header and the footer keep their place.
+     It reaches the content's side edges, with the padding back inside, and keeps 4px above and
+     below, so a field's focus halo is not clipped. */
   .pk-dialog-content[data-has-body] {
     @apply overflow-hidden after:hidden;
   }
@@ -1712,13 +1674,9 @@
     --opacity: 1;
   }
 
-  /* Side by side, a label alone centres on its control. Only a description or an error under it,
-     which makes the text taller than the control, turns the row to top alignment.
-     A checkbox, radio or switch, leading or trailing, always sits on the label's first line however
-     many lines the label wraps to: the row aligns to the top and the control drops by half the
-     difference between a label line (text-sm, leading-snug) and its own height, so on a one-line
-     label it is still centred. A taller trailing control (an Input, a Select) keeps centring on a
-     one-line label. */
+  /* Side by side, a label alone centres on its control; a description or an error under it turns
+     the row to top alignment. A checkbox, radio or switch always sits on the label's first line:
+     it drops by half the difference between a label line and its own height. */
   .pk-field-orientation-horizontal {
     align-items: center;
 
@@ -1772,11 +1730,8 @@
     @apply gap-0.5;
   }
 
-  /* A field whose own control is disabled dims its label and its text with the control, with no
-     `data-disabled` on the Field. Only the field's direct control counts, so a disabled control
-     deeper in (a choice card's inner field) dims its own field once and no other label. A Field
-     marked `data-disabled="true"` already dims its label and title (below).
-     Each field says it for itself, so an inner field doesn't take its outer one's. */
+  /* A field whose own control is disabled dims its label and its text with it. Only its direct
+     control counts, so a disabled one deeper in dims its own field once and no other. */
   .pk-field:not([data-disabled="true"]):has(
       > :is([data-slot="checkbox"], [data-slot="switch"], [data-slot="radio-group-item"])[data-disabled],
       > :is(input, textarea, select, button):disabled
@@ -1993,12 +1948,9 @@
     @apply gap-4 has-data-[size=sm]:gap-2.5 has-data-[size=xs]:gap-2 has-[>[data-slot=item-separator]]:gap-0;
   }
 
-  /* A list without a frame whose rows' words stand on the edge of what is above them: a list set to
-     `flush` moves out as a whole, and in a card the rows of any other one do so by themselves. Both go
-     as far as an Item's own room at the sides, its edge included, so only the ground under the pointer
-     or the press reaches past the words. In a card it stops before the card's edge, also in a small
-     card (--item-reach), and the focus ring lies inside it, where the card cannot cut it. On a page it
-     goes no further than the gutter, which the scrollbar makes narrower at the end. */
+  /* A list without a frame whose rows' words stand on the edge of what is above them: only the
+     ground under the pointer reaches past the words, by an Item's own room at the sides. In a
+     card it stops before the card's edge (--item-reach), on a page before the gutter's. */
   .pk-item-group[data-flush] {
     --item-room: min(calc(--spacing(3) + 1px), var(--item-reach, 100vw));
     --item-room-end: min(var(--item-room), var(--item-reach, var(--gutter-end, 100vw)));
@@ -2172,21 +2124,17 @@
     @apply max-w-full flex-wrap justify-end;
   }
 
-  /* A ghost button at a row's end stands on the card's end line by what is seen of it, its glyph
-     or its label. Its box hangs over the line, so it may be wider than the actions by the overhang
-     (a fold's trigger has one on both sides): held to their width, a label that fits would break.
-     An open menu puts its focus guards beside its button, and a copy button its spoken answer:
-     the button still is the last. */
+  /* A ghost button at a row's end stands on the card's end line by its glyph or label; its box
+     hangs over, so it may be wider than the actions by that much. An open menu puts its focus
+     guards beside its button, and a copy button its spoken answer: the button still is the last. */
   .pk-inset-group-content .pk-item-actions > .pk-button-variant-ghost:nth-last-child(1 of :not([data-base-ui-focus-guard], span[aria-owns], .sr-only)) {
     max-width: calc(100% + var(--spacing) * 5) !important;
     margin-inline-end: calc(var(--spacing) * -2);
   }
 
-  /* A narrow card (a phone, a squeezed pane) puts a row's control on its own line under the text,
-     at the text's start, so a wide control never squeezes the name and its line to a glyph a line,
-     and never runs past the card (the tile's room is taken off its width). A switch (and the input
-     it hides beside itself) stays while the text has 7rem beside it; icon buttons always do.
-     `beside` actions, a word or two, stay too; in a row with an icon only down to 20rem. */
+  /* A narrow card puts a row's control on its own line under the text, so a wide control never
+     squeezes the name. A switch stays while the text has 7rem beside it, `beside` actions down
+     to 20rem in a row with an icon; icon buttons always do. */
   @container (width < 28rem) {
     .pk-item-content:has(+ .pk-item-actions > .pk-switch), .pk-inset-group-content .pk-item-content:has(+ [data-beside]) {
       flex-basis: 7rem !important;
@@ -2341,11 +2289,9 @@
     @apply bg-border rounded-tl-sm shadow-md;
   }
 
-  /* Moving between triggers moves the positioner (top/left) and morphs the popup's size: both
-     are layout properties, kept on purpose (like the accordion's measured height) because the
-     popup is small and a jump in size between panels reads worse. Both travel on spatial.default;
-     the popup's own entrance is the anchored-popup motion (motion-popup). The panels inside slide
-     a quarter of their width toward the trigger the pointer moved to and cross-fade. */
+  /* Moving between triggers moves the positioner and morphs the popup's size, on
+     spatial.default: layout properties, on purpose, as the popup is small and a jump reads
+     worse. The panels slide a quarter of their width toward the trigger and cross-fade. */
   .pk-navigation-menu-positioner {
     @apply data-[side=bottom]:before:-top-2.5 data-[side=bottom]:before:right-0 data-[side=bottom]:before:left-0;
     transition-property: top, left, right, bottom;
@@ -2775,9 +2721,7 @@
 
   /* Content taller than the sheet scrolls, so the footer stays reachable. */
   /* A sheet is docked: flush with its edge, square, a hairline on the side that meets the page.
-     Its elevation is Fluent's panel level: shadow-28, and shadow-64 in dark ("panels and pop-up
-     dialogs"). The ramp has no negative spread, so its halo shows along the open edge of a
-     full-height panel without being turned toward the page. */
+     Its shadow has no negative spread, so it shows along the open edge of a full-height panel. */
   .pk-sheet-content {
     @apply bg-popover text-popover-foreground shadow-28 dark:shadow-64 fixed z-50 flex flex-col gap-4 overflow-y-auto overscroll-contain data-[side=bottom]:max-h-dvh data-[side=top]:max-h-dvh bg-clip-padding text-sm motion-sheet data-[side=right]:[--motion-sheet-from:100%_0] data-[side=left]:[--motion-sheet-from:-100%_0] data-[side=top]:[--motion-sheet-from:0_-100%] data-[side=bottom]:[--motion-sheet-from:0_100%] data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:h-auto data-[side=bottom]:border-t data-[side=left]:inset-y-0 data-[side=left]:left-0 data-[side=left]:h-full data-[side=left]:w-3/4 data-[side=left]:border-r data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:w-3/4 data-[side=right]:border-l data-[side=top]:inset-x-0 data-[side=top]:top-0 data-[side=top]:h-auto data-[side=top]:border-b data-[side=left]:sm:max-w-sm data-[side=right]:sm:max-w-sm [--scroll-hint-gap:--spacing(4)];
   }
@@ -2827,10 +2771,9 @@
     @apply rtl:-scale-x-100;
   }
 
-  /* Collapsing to icons animates the gap's and the container's width (the page beside the
-     sidebar has to move), on the default spatial spring; offcanvas slides the container with
-     translate on the same spring. The inner clips, and its sections keep their expanded width, so
-     text is revealed, not re-laid out. */
+  /* Collapsing to icons animates the gap's and the container's width (the page has to move);
+     offcanvas slides the container. The inner clips and its sections keep their expanded width,
+     so text is revealed, not laid out again. */
   .pk-sidebar-gap {
     @apply transition-[width] duration-(--duration-spring-spatial-default) ease-(--ease-spring-spatial-default);
   }
@@ -2844,10 +2787,8 @@
     @apply overflow-hidden group-data-[variant=floating]:ring-sidebar-border group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1;
   }
 
-  /* While expanded (and while expanding), the sidebar's parts keep the expanded width and the
-     growing container reveals them, so labels do not re-truncate frame by frame as the width
-     animates. The parts are named: a rule for any child (`> *`) under the state would restyle
-     everything in the sidebar each time it folds. */
+  /* The parts keep the expanded width while the container grows. They are named: a rule for any
+     child under the state would restyle everything in the sidebar each time it folds. */
   .group[data-state="expanded"] .pk-sidebar-inner > :is(.pk-sidebar-header, .pk-sidebar-content, .pk-sidebar-group, .pk-sidebar-footer) {
     min-width: calc(var(--sidebar-width) - 1px);
   }
@@ -2875,11 +2816,8 @@
     @apply bg-background h-8 w-full shadow-none;
   }
 
-  /* At least the pane-header height (the chat header's and the dock header's), with a single row
-     centred in it, so the three headers' lower edges are one line across the window. Holding a
-     large menu button (a workspace switcher) it is 16 units, expanded and collapsed to icons
-     alike: the collapsed button is smaller, but the header keeps its height, so it stays on one
-     line with the inset's header beside it. */
+  /* At least the pane-header height, so the lower edges of the headers across the window are one
+     line; with a large menu button 16 units, expanded and collapsed alike. */
   .pk-sidebar-header {
     min-height: var(--pane-header-height, calc(var(--spacing) * 12));
     @apply shrink-0 justify-center gap-2 p-2;
@@ -3060,10 +2998,9 @@
     @apply bg-control-on;
   }
 
-  /* A click on the track glides the thumb and the fill to the value on the fast spatial spring
-     (Base UI positions them with inset-inline-start / bottom and width / height, so those are what
-     move: a 12px thumb and a 4px bar). Once the pointer moves the thumb follows it 1:1 (slider.tsx
-     marks the press with data-press until then), and an arrow key steps at once. */
+  /* A click on the track glides the thumb and the fill to the value. Once the pointer moves the
+     thumb follows it 1:1 (slider.tsx marks the press with data-press until then); an arrow key
+     steps at once. */
   .pk-slider-thumb {
     transition:
       color var(--duration-state) var(--ease-out),
@@ -3088,9 +3025,9 @@
 
   /* MARK: Toast */
   /* The stack runs on Base UI's --toast-* variables: collapsed, each toast peeks --peek out from
-     behind the one in front, a tenth smaller per place; expanded, they stand --gap apart. Its one
-     transform is built from three parts (--tx, --ty, --ts) that each state sets, so every move,
-     entering, restacking or leaving, interpolates part by part on the springs below. */
+     behind the one in front, a tenth smaller per place; expanded, they stand --gap apart. Each
+     state sets the three parts of one transform (--tx, --ty, --ts), so every move interpolates
+     part by part. */
   .pk-toast {
     @apply rounded-2xl;
 
@@ -3162,14 +3099,10 @@
   }
 
   /* MARK: Switch */
-  /* One unit sizes the whole control: the knob (14px at the stock spacing unit, 10px for sm). The
-     track is the knob plus a 2px inset on every side (1px edge + 1px pad) and two knobs wide, so
-     the knob travels exactly its own width and never leaves the track at any --spacing. round()
-     keeps the knob on whole pixels when a theme pack sets a fractional unit (0.28rem: 16px knob in
-     a 36x20 track).
-     On is the stronger of the two in both modes: a solid track in the colour of a control that is on,
-     with the knob white, or black on a light accent. Off is quiet: in light the `input` fill inside the `control-edge` edge; in
-     dark an outline and a knob of the ink at half strength, 3:1 on every plane, over no fill. */
+  /* One unit sizes the whole control: the knob (14px, 10px for sm); the track is two knobs wide
+     plus a 2px inset, so the knob travels its own width at any --spacing. round() keeps it on
+     whole pixels in a pack with a fractional unit. Off is quiet: the `input` fill in light, an
+     outline and a knob at half strength in dark. */
   .pk-switch {
     --switch-thumb: calc(var(--spacing) * 3.5);
     --switch-off: var(--control-edge);
@@ -3210,11 +3143,8 @@
     @apply w-full caption-bottom text-sm;
   }
 
-  /* Row rules are drawn inside the cells (an inset 1px shadow at the cell's bottom edge), not as
-     the row's border: a collapsed row border is shared with the next row, and a row fill (hover,
-     selected) reached under it in some columns and not in others, so the hairline under the
-     header and under a selected row broke mid-table. Drawn in the cell, the rule is one colour
-     across the full width in every row state. */
+  /* Row rules are drawn inside the cells: a collapsed row border is shared with the next row,
+     and a row's fill reached under it in some columns only, so the hairline broke mid-table. */
   .pk-table-header {
     @apply [&_th]:shadow-rule-b;
   }
@@ -3328,11 +3258,9 @@
     @apply relative inline-flex h-[calc(100%-1px)] items-center justify-center whitespace-nowrap text-muted-foreground group-data-vertical/tabs:w-full group-data-vertical/tabs:justify-start hover:text-foreground outline-none disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 data-active:text-foreground flex-1 group-data-[variant=line]/tabs-list:flex-none gap-1.5 rounded-md border border-transparent px-1.5 py-0.5 text-sm font-medium [&_svg:not([class*='size-'])]:size-4 has-data-[icon=inline-end]:pr-1 has-data-[icon=inline-start]:pl-1;
   }
 
-  /* Runs along the list's bottom edge under the active tab (2px beside it when vertical), inside
-     the list's box so the sideways-scrolling list neither clips it nor scrolls vertically. It
-     transitions its width (height when vertical): Base UI gives the tab size only in px, and a
-     2px bar's layout is cheap (DESIGN.md §Motion exceptions). It travels on the fast spatial
-     spring: it follows the selection rather than answering the click itself. */
+  /* Under the active tab, inside the list's box so the sideways-scrolling list doesn't clip it.
+     It transitions its width: Base UI gives the tab's size only in px, and a 2px bar's layout is
+     cheap. */
   .pk-tabs-indicator {
     @apply pointer-events-none absolute top-0 left-0 bg-foreground transition-[translate,width,height] duration-(--duration-spring-spatial-fast) ease-(--ease-spring-spatial-fast) group-data-horizontal/tabs:h-0.5 group-data-horizontal/tabs:w-(--active-tab-width) group-data-horizontal/tabs:translate-x-(--active-tab-left) group-data-horizontal/tabs:top-auto group-data-horizontal/tabs:bottom-0 group-data-vertical/tabs:w-0.5 group-data-vertical/tabs:h-(--active-tab-height) group-data-vertical/tabs:translate-x-[calc(var(--active-tab-left)+var(--active-tab-width)+2px)] group-data-vertical/tabs:translate-y-(--active-tab-top);
   }
@@ -3500,13 +3428,9 @@
     padding-block: var(--bar-inset, calc(var(--spacing) * 1.5));
   }
 
-  /* A disabled group dims its parts, not itself: the control dims through its own :disabled
-     style, and each addon dims here, except an addon that reports a status (it holds a Spinner or
-     another role="status" element). "Validating…" beside a spinner is read, not operated, so it
-     keeps full contrast. The fill and edge above are halved to match the old whole-group fade.
-     Only the group's own control (or `data-disabled` on the group) disables the group: a greyed
-     send button or a find bar's spent "next" is one disabled button, and the attach button and
-     model picker beside it stay at full contrast. */
+  /* A disabled group dims its parts, not itself: an addon that reports a status ("Validating…"
+     beside a spinner) is read, so it keeps full contrast. Only the group's own control, or
+     `data-disabled` on the group, disables it: a greyed send button is one disabled button. */
   .pk-input-group:is([data-disabled=true], [data-control-disabled]) > .pk-input-group-addon:not(:has([role=status])) {
     @apply opacity-50;
   }
@@ -3790,10 +3714,9 @@
     @apply mt-2 text-sm;
   }
 
-  /* A grid of its own (Previous at the start, Skip and Next or Submit at the end). Inside a
-     DialogFooter it lays its buttons into the footer's own row instead (display: contents), so
-     Cancel and Next share one control row; Previous moves to the footer's leading edge. The
-     display lives here, not in a utility, so the footer rule can replace it. */
+  /* Previous at the start, Skip and Next or Submit at the end. Inside a DialogFooter it lays its
+     buttons into the footer's own row (display: contents). The display lives here, not in a
+     utility, so the footer rule can replace it. */
   .pk-questionnaire-actions {
     @apply grid gap-2 sm:min-h-8;
   }
@@ -3812,24 +3735,17 @@
     @apply gap-2 [&>[data-has-trace-line]]:rounded-md [&>[data-has-trace-line]]:focus-visible:ring-2 [&>[data-has-trace-line]]:focus-visible:ring-offset-2 [&>[data-has-trace-line]]:focus-visible:ring-offset-background [&>[data-has-trace-line]]:focus-visible:ring-ring;
   }
 
-  /* The row is the full width of its list: the line takes it, and the chevron ends it, so the
-     chevrons (and the figures before them) of a list form one column. The focus ring's offset is
-     the surface under the head; a stuck head's fill (a border image) would cover the ring and the
-     scroller clips above it, so there the ring is drawn inset, as an outline over the fill.
-     A line of text is lower than a click needs: the row pads itself to 24px and takes the padding
-     back as margin, so it moves nothing and reaches 2px into the gap on either side, over the open
-     body that starts under it (`relative`). */
+  /* The line takes the row and the chevron ends it, so the chevrons of a list form one column. A
+     stuck head's fill would cover a ring outside it, so there it is drawn inset. A line is lower
+     than a click needs: the row pads itself to 24px and takes the padding back as margin. */
   .pk-trace-collapsible-trigger {
     padding-block: max(0px, (24px - 1lh) / 2);
     margin-block: min(0px, (1lh - 24px) / 2);
     @apply relative items-center gap-2 rounded-md text-sm outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--trace-sticky-background,var(--background))] focus-visible:ring-ring data-stuck:focus-visible:ring-0 data-stuck:focus-visible:ring-offset-0 data-stuck:focus-visible:outline-2 data-stuck:focus-visible:outline-solid data-stuck:focus-visible:-outline-offset-2 data-stuck:focus-visible:outline-ring;
   }
 
-  /* A row with nothing to open has no chevron. Where a sibling row does open (in a Trace, a
-     group's body, or a run of rows side by side) it keeps the chevron's column (the mark and the
-     gap before it), so its figures sit in the column of the rows that open. In a list where no
-     row opens there is no column to keep: the figures end at the list's edge and the target
-     takes the room. */
+  /* A row with nothing to open keeps the chevron's column where a sibling row does open, so the
+     figures form one column. In a list where no row opens there is none to keep. */
   :is(.pk-trace, .pk-trace-collapsible-content-inner)[data-has-disclosing-trace] .pk-trace-collapsible-trigger[data-static],
   [data-has-disclosing-trace] > .pk-trace-collapsible .pk-trace-collapsible-trigger[data-static] {
     @apply pe-6;
@@ -3869,10 +3785,9 @@
     @apply gap-1.5 ps-1;
   }
 
-  /* Only when the title, the target's least form and the meta cannot share the line (a phone-width
-     row; TraceLine, data-meta-wrap) does the meta take a second line, under the target and
-     starting where the title starts. It is laid out last, so a trailing mark (a chevron, an
-     arrow) stays at the end of the first line. */
+  /* Only when the title, the target's least form and the meta cannot share the line
+     (data-meta-wrap) does the meta take a second one, under the target. It is laid out last, so
+     a trailing mark stays at the end of the first line. */
   .pk-trace-line[data-meta-wrap] {
     @apply flex-wrap gap-y-0;
   }
@@ -3909,10 +3824,8 @@
     @apply ms-auto;
   }
 
-  /* A code well inside a row's body (a command's output, a log) is the one well recipe: capped at
-     twelve lines, it ends on a whole line (the cap is the top padding plus twelve lines), and
-     where more is below the last line and a half fade out, at full strength as soon as anything
-     is hidden. */
+  /* A code well in a row's body is capped at twelve lines and ends on a whole one; where more is
+     below, the last line and a half fade out. */
   .pk-trace-collapsible-content-inner .pk-code-block[data-size=sm] > .pk-code-block-content {
     @apply max-h-[calc(12lh+--spacing(2.5))] [--scroll-fade-b-size:1.75lh] [--scroll-fade-reveal:--spacing(2)] [--scroll-fade-t-size:1lh];
   }
@@ -3928,10 +3841,9 @@
     @apply mt-2 mb-1 ml-[calc(--spacing(2)-1px)] border-l pl-4 text-sm leading-relaxed;
   }
 
-  /* A row's body clips only while its height moves. Open and at rest it clips nothing, so a focus
-     ring, a menu placed inside it or a stuck head's fill (below) can reach past its box. The switch
-     is the last step of the height's own duration. Only `overflow` is discrete: a discrete height
-     keeps its number for half a duration more when the opening has ended and lets go of it. */
+  /* A row's body clips only while its height moves: open and at rest a focus ring, a menu inside
+     it or a stuck head's fill can reach past its box. Only `overflow` is discrete: a discrete
+     height lets go of its number half a duration late. */
   .pk-trace-collapsible-content[data-open]:not([data-starting-style], [data-ending-style]) {
     overflow: visible;
     transition-property: height, opacity, overflow;
@@ -3945,10 +3857,9 @@
     @apply truncate font-medium whitespace-nowrap;
   }
 
-  /* Inside a MessageScroller an open row's head sticks to the top of the scroller while its body
-     scrolls under it, and lets go when the body ends. `--message-scroller-sticky-top` is the
-     height of whatever covers the scroller's top (a title bar laid over it). The head is padded
-     (and pulled back by the same margin) so nothing shows between it and the edge above. */
+  /* Inside a MessageScroller an open row's head sticks to the top while its body scrolls under
+     it. `--message-scroller-sticky-top` is the height of whatever covers the scroller's top. The
+     head is padded, so nothing shows between it and the edge above. */
   .pk-message-scroller-viewport :is([data-sticky-head][aria-expanded=true], .pk-trace-collapsible[data-open] > [data-sticky-head]) {
     @apply z-1 -my-1.5 py-1.5;
     position: var(--message-scroller-head-position, sticky);
@@ -3969,11 +3880,10 @@
     --trace-sticky-inset: calc(2 * var(--text-sm, 0.875rem) * var(--text-sm--line-height, calc(1.25 / 0.875)) + --spacing(3));
   }
 
-  /* Pinned, the head takes the fill of the surface the transcript is on (the canvas, unless
-     `--trace-sticky-background` names another, as inside a card) and a hairline under it. Both
-     run the scroller's whole width, whatever the head's own indent: they are painted as a border
-     image set out sideways, which the scroller clips at its edges and which adds nothing to
-     scroll. At rest it has no fill, so it never shows as a band on a surface of another colour. */
+  /* Pinned, the head takes the fill of the surface the transcript is on
+     (`--trace-sticky-background` names another) and a hairline, across the scroller's whole
+     width: a border image set out sideways, which the scroller clips and which adds nothing to
+     scroll. */
   .pk-message-scroller-viewport [data-sticky-head][data-stuck] {
     --trace-sticky-fill: var(--trace-sticky-background, var(--background));
     --trace-sticky-rule: var(--border);
@@ -4055,10 +3965,9 @@
   }
 
   /* MARK: Message Scroller */
-  /* The column is drawn relative to itself: dragging the panel or the sidebar beside it, which moves
-     it a little on every step, then moves what is drawn and draws none of it again. The clip that
-     comes with it lies a window's width out, past what rows draw beyond the column (a stuck head's
-     band, focus rings, marks in the margin). */
+  /* The column is drawn relative to itself: dragging the panel or the sidebar beside it then
+     moves what is drawn and draws none of it again. The clip that comes with it lies a window's
+     width out, past what rows draw beyond the column. */
   .pk-message-scroller-content {
     @apply gap-6;
 
@@ -4078,21 +3987,15 @@
     @apply pointer-events-none absolute inset-0 z-2 outline-2 outline-solid -outline-offset-2 outline-ring content-[''];
   }
 
-  /* A row off screen is skipped (content-visibility), which also clips each row's paint to its own
-     box. The row that holds a stuck head lets it out, so the head's fill and hairline reach the
-     scroller's edges through the content's padding, and a row whose control has keyboard focus
-     lets its ring out. */
+  /* A row off screen is skipped (content-visibility), which also clips each row's paint to its
+     box. The row that holds a stuck head, or a control with keyboard focus, lets it out. */
   .pk-message-scroller-item:has([data-stuck], :focus-visible) {
     overflow-clip-margin: 100vw;
   }
 
-  /* The jump control floats over text, so it is opaque in both modes (the popover fill, never a
-     tinted outline), with a hairline and a small shadow, above the stuck heads (z-1, z-2). Only
-     its own circle covers anything: the text beside and under it keeps its full ink, with no fade,
-     mask or strip of the page's colour made for the button, and nothing moves for it. It is
-     centred on the scroller, never at an edge, where a column that reaches the edge keeps its
-     copy buttons, chevrons, figures and the end of the user's bubbles. Two classes, so it
-     outranks any Button variant passed to it. */
+  /* The jump control floats over text: opaque, above the stuck heads, and only its own circle
+     covers anything. Centred, never at an edge, where a column keeps its copy buttons, chevrons
+     and figures. Two classes, so it outranks any Button variant passed to it. */
   .pk-message-scroller-button.pk-button {
     @apply inset-x-0 mx-auto z-3 rounded-full border-border bg-popover text-popover-foreground shadow-sm hover:bg-muted hover:text-foreground dark:border-border dark:bg-popover dark:hover:bg-muted;
   }
@@ -4602,10 +4505,8 @@
     @apply gap-2 px-2 pb-2 cursor-default;
   }
 
-  /* 8px between related controls (DESIGN.md §Density), the same as between the footer's groups.
-     The row scrolls sideways, which clips both axes, so it is padded by a focus ring's band (2px
-     offset + 2px ring = 1 unit) and pulled back by as much: every control's ring stays whole and
-     nothing moves. */
+  /* The row scrolls sideways, which clips both axes, so it is padded by a focus ring's band and
+     pulled back by as much: every ring stays whole and nothing moves. */
   .pk-prompt-input-tools {
     @apply gap-2 -m-1 p-1 scroll-px-1;
   }
@@ -4661,10 +4562,9 @@
     @apply border-transparent bg-transparent shadow-none font-medium text-muted-foreground dark:bg-transparent hover:bg-muted hover:text-foreground dark:hover:bg-muted aria-expanded:bg-muted aria-expanded:text-foreground data-popup-open:bg-muted data-popup-open:text-foreground;
   }
 
-  /* variant="raised": a conversation's box, told from the page by its fill alone at rest: the card
-     on a ground a step darker, with the soft edge. While the text has focus it comes a little
-     nearer: a firmer edge and one wide, faint shadow, mostly downward, faded in by the group's own
-     transition. The 1px transparent border stays for the drag state. */
+  /* variant="raised": told from the page by its fill alone at rest. While the text has focus it
+     comes nearer: a firmer edge and one wide, faint shadow, mostly downward. The transparent
+     border stays for the drag state. */
   .pk-prompt-input[data-variant="raised"] > .pk-prompt-input-group {
     --near: var(--edge);
     --lift: color-mix(in srgb, var(--shadow-key) 36%, transparent);
@@ -4700,13 +4600,11 @@
     @apply border-transparent bg-transparent font-normal hover:bg-accent aria-expanded:bg-accent data-popup-open:bg-accent;
   }
 
-  /* MARK: Prompt Input Layouts
-     The raised card stands on its bottom edge, in one of two layouts (lib/prompt-input-layout.ts):
-     one line, 11 units tall, or the text over a row of controls. Its corner is half that line, so
-     the line is a stadium and the card that grows out of it keeps the same corners, concentric
-     with the 32px controls 1.5 units in. A pack with a smaller radius scales it down, a square
-     pack squares it. Written as plain declarations: Tailwind's ring, shadow and variant stacks
-     would cost the kit's CSS budget several times over. */
+  /* MARK: Prompt Input Layouts The raised card stands on its bottom edge, in one of two layouts
+     (lib/prompt-input-layout.ts): one line, 11 units tall, or the text over a row of controls.
+     Its corner is half that line, concentric with the 32px controls 1.5 units in. Plain
+     declarations: Tailwind's ring, shadow and variant stacks would cost the budget several times
+     over. */
   .pk-prompt-input {
     --inset: calc(var(--spacing) * 1.5 - 1px);
   }
@@ -4764,10 +4662,9 @@
     padding-inline: calc(var(--spacing) * 2 - 1px) var(--inset-end, calc(var(--spacing) * 2 - 1px));
   }
 
-  /* One line: the footer's start (the "+"), the text, the expand button and the footer's end (the
-     microphone, send). The controls stand where the taller card has them, so in a change of layout
-     only the text, the expand button and the top edge travel. `!important`: InputGroup draws itself
-     as a flex column with utilities, which outrank this layer. */
+  /* One line: the footer's start, the text, the expand button and the footer's end. The controls
+     stand where the taller card has them, so in a change of layout only the text and the top
+     edge travel. `!important`: InputGroup's own utilities outrank this layer. */
   .pk-prompt-input[data-inline] {
     & > .pk-prompt-input-group {
       display: grid !important;
@@ -4868,10 +4765,9 @@
   }
 
   /* While the card changes height (`data-moving`) its surface is drawn in two pieces, so its top
-     edge can travel by a transform with its corners, edge and shadow whole. The group keeps its
-     box and its values but not its paint, and both pieces inherit them (focus and theme changes
-     included): below, the one line's lower half, which every height of the card shares and which
-     stays still; above, the rest, gliding inside a clip that ends where the lower half begins. */
+     edge travels by a transform with its corners, edge and shadow whole: below, the one line's
+     lower half, which stays still; above, the rest, gliding inside a clip that ends where the
+     lower half begins. */
   .pk-prompt-input-surface {
     display: none;
   }
@@ -5054,11 +4950,8 @@
     @apply shrink-0 opacity-70;
   }
 
-  /* variant="outline" (or "field") is the form field: the SelectTrigger's recipe beside it, its
-     surface too (transparent in light, the input fill at 30% in dark, no open fill, as Select). Ink value, regular
-     weight at the field's type size (16px under md, 14px from md, on a 20px line), pl-2.5 pr-2, and
-     the Select's chevron: size-4, muted, full opacity, at the far end. The ghost pill (the composer's
-     model button) keeps the muted name and the small caret. */
+  /* variant="outline" (or "field") is the form field: the SelectTrigger's recipe. The ghost pill
+     (the composer's model button) keeps the muted name and the small caret. */
   .pk-model-selector-trigger:is([data-variant="outline"], [data-variant="field"]) {
     @apply pr-2 pl-2.5 font-normal text-foreground bg-transparent hover:bg-transparent aria-expanded:bg-transparent dark:bg-input-fill/30 dark:hover:bg-input-fill/50 dark:aria-expanded:bg-input-fill/30;
 
@@ -5106,10 +4999,9 @@
     @apply tracking-normal;
   }
 
-  /* An option row reads logo | name | id | badges | key or check on one line. The name keeps its
-     width; the id takes what is left (cut first, hidden below 1.75rem, where not even 'dee…' fits);
-     then the badges collapse from the end onto a hidden second line, the first one stays. Last,
-     the name ends with an ellipsis. Nothing wraps. */
+  /* An option row reads logo, name, id, badges, key or check on one line. The id gives way first
+     (hidden below 1.75rem); then the badges, from the end, onto a hidden second line, the first
+     one stays; last, the name. */
   .pk-model-selector-item-id {
     @apply @container/model-id font-mono text-xs text-muted-foreground;
   }
@@ -5348,20 +5240,15 @@
     @apply gap-x-3 gap-y-1.5 py-2.5;
   }
 
-  /* One column width for every effect, so the patterns line up down the list: the list's widest
-     badge (PermissionRuleList measures it into --permission-rule-effect-width), so a short label
-     leaves no hole before the pattern. Outside a list, or before the measure, 24 units holds the
-     widest label in either language ("Asks first", 需确认) with its icon. A longer label is cut at
-     the column's edge (the badge's max-w-full). */
+  /* One column width for every effect, so the patterns line up: the list's widest badge
+     (PermissionRuleList measures it), else 24 units, which holds the widest label in either
+     language. */
   .pk-permission-rule-effect-cell {
     @apply flex w-(--permission-rule-effect-width,--spacing(24)) shrink-0 min-w-0 items-center;
   }
 
-  /* The pattern's column takes the rest of the row and asks for 32 units before it would wrap
-     under the effect, so a long pattern wraps inside its column (starting one gap after the effect
-     column) and the rows of a list share one anatomy down to a row of 24 + 3 + 32 units. Only as
-     the row's own item: stacked with its meta in a column of the caller's, the basis would be a
-     height. */
+  /* The pattern's column asks for 32 units before it would wrap under the effect. Only as the
+     row's own item: in a column of the caller's the basis would be a height. */
   .pk-permission-rule-pattern {
     @apply font-mono text-13;
   }
@@ -5424,10 +5311,8 @@
   }
 
   /* MARK: Suggestions */
-  /* The row scrolls sideways, which clips both axes: it is padded by a focus ring's band (2px
-     offset + 2px ring = 1 unit) and pulled back by as much, so a chip's ring stays whole on all
-     four sides, the first and last chip's included, and nothing moves. Its width is the full width
-     plus that band on both sides, so the chips keep the whole width. */
+  /* The row scrolls sideways, which clips both axes: it is padded by a focus ring's band and
+     pulled back by as much, and wider by it on both sides, so the chips keep the whole width. */
   .pk-suggestions {
     @apply gap-2 -m-1 p-1 scroll-px-1 w-[calc(100%+var(--spacing)*2)];
   }
@@ -5482,11 +5367,9 @@
   }
 
   /* MARK: Org Chart */
-  /* Every box takes the same share of the width, between 11.5rem (ITEM_MIN in org-chart.tsx) and
-     16rem; as a single list, up to 28rem. A level is a row of the grid, so boxes of different
-     heights never meet; a box is moved across to its place. The lines are borders: from a box down
-     to the half of the gap below its row, and from there one elbow to each box under it. They
-     overlap where they share a way, so their colour is opaque. */
+  /* Every box takes the same share of the width, 11.5rem (ITEM_MIN in org-chart.tsx) to 16rem,
+     28rem in a single list. The lines are borders: down from a box to half the gap below its
+     row, and from there one elbow to each box under it. They overlap, so their colour is opaque. */
   .pk-org-chart {
     --org-chart-gap: --spacing(6);
     --org-chart-drop: --spacing(4);
@@ -5605,10 +5488,8 @@
     @apply ms-auto ps-2 text-end text-xs text-muted-foreground;
   }
 
-  /* A mark and a word, as Status: 14px in the dense row. The column has one width on every row
-     (empty when the agent is done): the widest status in this tree, which the tree measures into
-     `--subagent-status-width`. So the figures before it share a right edge, every word ends at
-     the row's end, and the column has no slack. */
+  /* The column has one width on every row, the widest status in this tree (measured into
+     `--subagent-status-width`), so the figures before it share a right edge. */
   .pk-subagent-tree-status {
     @apply ms-auto w-[var(--subagent-status-width,--spacing(18))] min-w-0 justify-end gap-1.5 text-xs text-muted-foreground [&_svg]:size-3.5 [&_svg]:shrink-0 [.pk-subagent-tree-meta~&]:ms-0;
   }
@@ -5736,10 +5617,8 @@
   }
 
   /* MARK: Chat Header */
-  /* The height of every pane's top bar (chat header, a side dock's header, a dock panel's own
-     bar, the sidebar header): 48px at the stock spacing unit. Panes side by side read this one
-     token, so their rules meet on one line; a block or an app sizes a bar of its own with
-     `h-(--pane-header-height)`. */
+  /* The height of every pane's top bar, 48px at the stock unit: panes side by side read this one
+     token, so their rules meet on one line. */
   & {
     --pane-header-height: calc(var(--spacing) * 12);
   }
@@ -5821,10 +5700,9 @@
     @apply flex gap-3 px-0.5 text-xs motion-fit;
   }
 
-  /* The figures and the icon take turns by the header's width: the one leaving is lifted out and
-     fades out over the one coming in, both icons in one cell. While a sidebar folds
-     (`data-page-folding`) the one leaving is carried from where it stood, so the one coming in
-     waits until it has faded. */
+  /* The figures and the icon take turns by the header's width: the one leaving fades out over
+     the one coming in, both icons in one cell. While a sidebar folds the one coming in waits
+     until the other has faded. */
   .pk-chat-header-stats-icon {
     @apply flex motion-fit;
   }
@@ -5922,11 +5800,9 @@
     @apply font-medium;
   }
 
-  /* Centred on the bar, not in the space left beside the traffic lights: out of the flow, as wide
-     as its text, and kept clear of the busier end by the same amount on both sides
-     (--title-bar-title-reserve, measured by the part). When the text does not fit that centred
-     room the part sets data-centred="false": the title stays in the flow after the leading
-     controls, start aligned, and truncates only at the bar's end padding. */
+  /* Centred on the bar, not in the space beside the traffic lights: out of the flow and kept
+     clear of the busier end by the same amount on both sides (measured by the part). Where the
+     text does not fit, data-centred="false" puts it back into the flow. */
   .pk-title-bar-title[data-align="center"]:not([data-centred="false"]) {
     max-width: calc(100% - 2 * var(--title-bar-title-reserve, 6rem));
     @apply absolute inset-x-0 mx-auto w-fit text-center;
@@ -5975,11 +5851,9 @@
     @apply bg-sidebar text-foreground;
   }
 
-  /* The kit's sheet sits in the base layer, so overriding the container's own utilities takes `!`.
-     In the shell the sidebar sits beside the main column, never over it, so it takes no layer of
-     its own (the fixed sidebar's z-10): the main column, later in the row, then paints over it, and
-     a sheet's shadow falls on the sidebar along its start edge as it does on the chrome around its
-     other three. The resize handle keeps its own layer, so it still straddles the seam on top. */
+  /* `!`: the kit's sheet sits in the base layer, under the container's utilities. In the shell
+     the sidebar takes no layer of its own: the main column, later in the row, paints over it, so
+     a sheet's shadow falls on it. The resize handle keeps its own. */
   .pk-app-shell-body [data-slot="sidebar-container"] {
     @apply absolute z-auto h-auto;
   }
@@ -5988,12 +5862,10 @@
     @apply min-h-0 min-w-0 overflow-y-auto;
   }
 
-  /* Over a desktop window's own material (macOS vibrancy, `data-vibrancy` on the root, set by the
-     app only once the window says the material is there): the page is clear from the window down
-     to the shell, the shell lays the chrome's translucent fill (--sidebar-vibrant) over the
-     material, and the sidebar paints nothing of its own over it, so the sidebar, the title bar
-     and the gaps around a sheet are one plane. Everything on the content side keeps its opaque
-     fill. Never under "Reduce transparency". */
+  /* Over a window's own material (macOS vibrancy, `data-vibrancy` set by the app): the page is
+     clear from the window down to the shell, whose translucent fill makes the sidebar, the title
+     bar and the gaps around a sheet one plane. The content side stays opaque. Never under
+     "Reduce transparency". */
   @media not (prefers-reduced-transparency: reduce) {
     :root[data-vibrancy]:has(&),
     :root[data-vibrancy] &:has(.pk-app-shell) {
@@ -6022,11 +5894,9 @@
     @apply bg-background h-12 gap-2 border-b px-3;
   }
 
-  /* variant="sheet" (DESIGN.md §Elevation): the window is the chrome plane, the title bar and the
-     sidebar one grey with no rule between them or beside the sidebar, and from md up the main
-     column is the content layer laid on it: the background fill, inset 2 units (none on the side
-     a sidebar takes), radius xl, shadow-sheet and the soft edge. Below md the column fills the
-     screen and the chrome does not show. (The shell's own fill, the sidebar's, is the chrome.) */
+  /* variant="sheet": the window is the chrome plane, with no rule in it, and from md up the main
+     column is a sheet laid on it, inset 2 units (none beside a sidebar). Below md the column
+     fills the screen. */
   .pk-app-shell[data-variant="sheet"] > .pk-app-shell-body [data-slot="sidebar-container"] {
     --sidebar-line: 0px;
   }
@@ -6039,15 +5909,12 @@
     @apply md:ms-0;
   }
 
-  /* variant="panes": the sidebar and the page are two surfaces side by side from the window's top to
-     its bottom, with one line between them and one under the page's part of the top row
-     (`--shell-row` high). The page's lies over the sidebar's: collapsing slides its edge to the
-     column of icons, and the same surface comes up under those as well. Nothing goes up or down.
-
-     `--fold` is that way as one number, 1 open and 0 collapsed. It does not inherit, so a frame of it
-     restyles this one box. For the same reason every rule under the shell's state ends in a class
-     that only its own part has: one that could end in any element restyles the whole page on the
-     frame that should answer the press. */
+  /* variant="panes": the sidebar and the page are two surfaces side by side, with one line
+     between them and one under the page's part of the top row (`--shell-row` high). Collapsing
+     slides the page's edge to the column of icons. `--fold` is that way as a number, 1 open and
+     0 collapsed; it does not inherit, so a frame of it restyles this one box. Every rule under
+     the shell's state ends in a class that only its own part has: any other restyles the whole
+     page on the frame that should answer the press. */
   .pk-app-shell[data-variant="panes"] {
     --shell-line: color-mix(in srgb, var(--foreground) 10%, transparent);
 
@@ -6142,11 +6009,10 @@
     }
   }
 
-  /* Where scrollbars are drawn beside the page (`data-drawn-scrollbars`, set by AppShell), a page's
-     own ends where the sheet's round corners begin, so its thumb is whole at both ends. A page that
-     fills the column with a scroller other than PageFrame marks it `data-pane-scroller`; a dock's
-     panels (`data-dock-panel`) reach the lower corner alone. Only a bar that is styled can be told
-     where to end, so this one gets the look of the thin one it replaces. */
+  /* Where scrollbars are drawn beside the page, a page's own ends where the sheet's round
+     corners begin. A page with a scroller other than PageFrame marks it `data-pane-scroller`; a
+     dock's panels reach the lower corner alone. Only a styled bar can be told where to end, so
+     it gets the look of the thin one. */
   @supports selector(::-webkit-scrollbar) {
     .pk-app-shell:is([data-variant="sheet"], [data-variant="panes"]:not([data-wallpaper]))[data-drawn-scrollbars] [data-slot="sidebar-inset"] :is(.pk-page-frame, [data-pane-scroller], [data-dock-panel] :is(.overflow-auto, .overflow-y-auto)) {
       scrollbar-width: auto;
@@ -6285,10 +6151,8 @@
      It opens on spatial.default and closes on spatial.fast: leaving is quicker than arriving. */
   /* The dock takes the surface it sits on (the inset's background, a card's card), so in dark it
      never reads as a hole cut into its pane. */
-  /* --dock-gutter is the one inset of everything inside: a sub-bar's text and icons, a panel's
-     section heads, rows and captions start --dock-gutter in from the dock's edge and end as far
-     from the other, so switching tabs moves nothing sideways. Panels pad with
-     `px-(--dock-gutter)`. */
+  /* --dock-gutter is the one inset of everything inside, so switching tabs moves nothing
+     sideways. Panels pad with `px-(--dock-gutter)`. */
   .pk-dock {
     --dock-gutter: --spacing(3);
     /* A shell names the line of what stands in it (`AppShell variant="panes"`). */
@@ -6339,10 +6203,9 @@
     }
   }
 
-  /* In a window narrower than 38rem a right dock lies over its parent (dock.tsx), so the parent is
-     its containing block: it never escapes to the page and covers it. Zero specificity, so a
-     parent that positions itself keeps its own position. The inside is capped at the parent's
-     width, not the window's. */
+  /* In a window narrower than 38rem a right dock lies over its parent, which is its containing
+     block. Zero specificity, so a parent that positions itself keeps its own position. The
+     inside is capped at the parent's width. */
   @media (width < 38rem) {
     :where([data-dock-host]) {
       position: relative;
@@ -6361,10 +6224,8 @@
   }
 
   /* --dock-box is for a dock that gives way as its parent shrinks: its size in the parent's own
-     terms, `min(640px, calc(100% - 486px))`. A length that follows the window must not be written
-     as px on each step: every new value starts the opening motion again, and the page beside the
-     dock swings around its place. A percentage follows in the same layout and starts nothing;
-     only a new --dock-box moves. A drag draws --dock-size. */
+     terms, `min(640px, calc(100% - 486px))`. px written on each step would start the opening
+     motion again each time; a percentage follows in the same layout. A drag draws --dock-size. */
   .pk-dock[data-state="open"]:not([data-resizing]) {
     &[data-side="bottom"] {
       height: var(--dock-box, var(--dock-size));
@@ -6475,10 +6336,9 @@
   }
 
   /* MARK: PageHeader */
-  /* PageFrame: one scroller and one centred column for every top-level page. The scrollbar's room
-     is reserved whether the page scrolls or not, on its own side only: the column's gutter gives it
-     back below. The padding steps with the frame's own width (not the viewport's: a page beside an
-     open sidebar is narrow sooner). */
+  /* One scroller and one centred column for every top-level page. The scrollbar's room is
+     reserved on its own side; the column's gutter gives it back below. The padding steps with
+     the frame's own width. */
   .pk-page-frame {
     scrollbar-gutter: stable;
     @apply @container/page-frame h-full min-h-0 w-full flex-1 overflow-y-auto overscroll-contain;
@@ -6496,11 +6356,9 @@
     @apply max-w-none;
   }
 
-  /* PageFrameBleed: a sideways scroller that runs over the column's gutter to the frame's edge and
-     pads it back, so its content starts on the gutter line and scrolls out to the edge, fading over
-     1.5rem there instead of being cut at the gutter. scroll-fade-x draws no fade on a side with
-     nothing past it, nor when the content fits. A unit of padding above and below (taken back by
-     the margin) keeps the items' rings and focus rings out of the scroller's clip. */
+  /* A sideways scroller that runs over the column's gutter to the frame's edge and pads it back:
+     its content starts on the gutter line and fades out at the edge. A unit above and below,
+     taken back by the margin, keeps focus rings out of its clip. */
   .pk-page-frame-bleed {
     @apply no-scrollbar min-w-0 overflow-x-auto overscroll-x-contain -my-1 py-1 -ms-(--gutter) ps-(--gutter) scroll-ps-(--gutter) -me-(--gutter-end) pe-(--gutter-end) scroll-pe-(--gutter-end) [--scroll-fade-size:1.5rem];
   }
@@ -6530,12 +6388,10 @@
     @apply wrap-break-word text-muted-foreground mt-1 text-sm group-data-[size=sm]/page-header:mt-0.5;
   }
 
-  /* On the title's row, at its end (the title's column takes the space between); a description
-     under the title does not pull them down. When they do not all fit there (`data-wrapped`, which
-     PageHeaderActions measures) they go under the title from its leading edge: lines packed to the
-     end would each start somewhere else. A field then has a line of its own, first, with the
-     buttons on the line under it: squeezed beside them it would be too narrow for its placeholder.
-     A flex-basis, not a width: the field's own full width is a utility. */
+  /* On the title's row, at its end. When they do not all fit there (`data-wrapped`) they go
+     under the title from its leading edge, a field first on a line of its own: beside the
+     buttons it would be too narrow for its placeholder. A flex-basis, not a width: the field's
+     own full width is a utility. */
   .pk-page-header-actions {
     @apply flex-wrap justify-start gap-2 self-start;
     min-height: var(--bar-inset, calc(var(--spacing) * 8));
@@ -6672,10 +6528,8 @@
     @apply gap-3;
   }
 
-  /* The header lays out by its own width (a settings column at 768 can be narrower than a phone):
-     the title and an action share one line, centred on each other, until the title alone needs the
-     line; then the action wraps under it from the leading edge. The description always takes its
-     own line under the title. */
+  /* By its own width, not the viewport's: the title and an action share one line until the title
+     alone needs it. The description always takes its own line. */
   .pk-section-header {
     @apply gap-x-3 gap-y-1.5 border-b pb-2;
   }
@@ -6773,11 +6627,8 @@
     @apply bg-popover text-muted-foreground hover:text-foreground size-5 min-h-click min-w-click rounded-full border opacity-0 shadow-sm outline-none group-hover/floating-ball:opacity-100 group-focus-within/floating-ball:opacity-100 in-data-dragging:opacity-0 [&_svg]:size-3;
   }
 
-  /* The handle appears once the ball the reader tucked has left (it fades in after the exit). It is a tab of the
-     ball's own surface with a chevron that points back into the page, so it reads as something to
-     pull out, not as a clipped shape: raised and neutral like the ball, flush with its edge, and
-     never narrower than a click needs. Tucked for want of
-     room, it stands there at once. */
+  /* The handle fades in once the tucked ball has left: a tab of the ball's own surface with a
+     chevron that points back into the page. Tucked for want of room, it stands there at once. */
   .pk-floating-ball-handle {
     @apply bg-popover text-muted-foreground ring-1 ring-foreground/10 hover:bg-accent hover:text-accent-foreground w-5 min-w-click shadow-lg outline-none [transition:background-color_var(--duration-state)_var(--ease-out),color_var(--duration-state)_var(--ease-out),opacity_var(--duration-state)_var(--ease-out)_var(--duration-exit)] data-moving:starting:opacity-0 data-[side=left]:rounded-r-lg data-[side=right]:rounded-l-lg [&_svg]:size-3.5;
   }
@@ -6828,10 +6679,8 @@
     @apply text-foreground;
   }
 
-  /* A control in a value (a copy button, an icon link) sits on the line without making its row
-     taller than the rows of text around it: it reaches past the line's box into the row gap
-     (1.5 units above and below beside 14px text, 2 beside 12px), so an icon or icon-xs button fits
-     a line of text. A plain inline link takes no vertical margin, so it is unaffected. */
+  /* A control in a value reaches past the line's box into the row gap, so an icon button fits a
+     line of text without making its row taller. */
   .pk-description-list-details :is(button, a, [data-slot=button]) {
     @apply -my-1.5;
   }
@@ -7033,11 +6882,10 @@
     @apply grid-cols-[repeat(auto-fill,minmax(min(var(--stat-min,12rem),100%),1fr))];
   }
 
-  /* `columns` (N): N equal columns while each is at least --stat-min, else one column: never N-1
-     and an orphan. The track's floor is the N-way share; a switch (a difference times 9999,
-     clamped) lifts it to the whole row once N tracks of --stat-min and their gaps pass 100%. Four
-     and six columns (--_stat-half: 2, 3) first step to half the columns, so four tiles are 2 by 2
-     on a phone before they stack; six go on to two columns there (--_stat-last). */
+  /* `columns` (N): N equal columns while each is at least --stat-min, else one: never N-1 and an
+     orphan. The track's floor is the N-way share; a difference times 9999, clamped, lifts it to
+     the whole row. Four and six columns first step to half the columns (--_stat-half), six then
+     to two (--_stat-last). */
   .pk-stat-group[data-columns] {
     --_stat-gap: var(--stat-gap, calc(var(--spacing) * 4));
     --_stat-min: min(var(--stat-min, 9rem), 100%);
@@ -7092,10 +6940,8 @@
     @apply gap-x-3 text-4xl leading-10 @max-3xs/stat:text-3xl;
   }
 
-  /* The action stands on the label's line and leaves the value the whole width, so what is under
-     that line stays where it is while the stat widens or narrows. Where the two don't fit, the
-     action takes the next line: the label is never cut for it. A narrow stat (a phone) has the
-     action under everything else. */
+  /* The action stands on the label's line and leaves the value the whole width. Where the two
+     don't fit it takes the next line; in a narrow stat it is under everything else. */
   .pk-stat-size-lg[data-has-action] {
     @apply flex flex-row flex-wrap items-center;
   }
@@ -7234,10 +7080,8 @@
     @apply gap-1.5 text-xs;
   }
 
-  /* The labels stay put while the tracks scroll, so the start fade belongs at the labels' edge,
-     not the box's: the label column is whole, and a bar fades out over 24px as it slides under
-     it. The end fades as any sideways scroller does. (`black` is the mask's opaque stop, not a colour
-     that is drawn.) */
+  /* The labels stay put while the tracks scroll, so the start fade belongs at the labels' edge.
+     (`black` is the mask's opaque stop, not a colour that is drawn.) */
   .pk-timeline-lanes:has(.pk-timeline-lane-label) {
     --scroll-fade-s-size: --spacing(6);
     --timeline-label-edge: var(--timeline-label, 6rem);
@@ -7334,14 +7178,10 @@
     }
   }
 
-  /* With actions, the text keeps at least 14rem: actions that would squeeze it below that wrap
-     onto their own row, at the card's end, and the text takes the width the media leaves. The
-     floor never exceeds that width, so the media never wraps onto a line of its own and the card
-     has at most two lines: media and text, then the actions. The two lines are spread apart
-     (align-content: space-between), so in a grid row stretched by a taller card the media and text
-     stay at the top, where the other cards' titles are, and the actions' row sits on the bottom
-     padding, on one line with theirs. A card without actions does not wrap and has no floor: its
-     text shrinks beside the media in a card of any width. */
+  /* With actions, the text keeps at least 14rem: actions that would squeeze it wrap onto their
+     own row, at the card's end. The floor never exceeds the width the media leaves, so there are
+     at most two lines. They are spread apart, so in a stretched grid row the titles and the
+     actions of the cards line up. */
   .pk-entity-card-orientation-horizontal:has(> .pk-entity-card-actions) {
     @apply flex-wrap content-between;
   }
@@ -7363,10 +7203,8 @@
     @apply ms-auto max-w-full self-center;
   }
 
-  /* A footer placed as the card's own child (not inside EntityCardContent) is a card-wide line:
-     it wraps under media and text and starts at the card's content edge, actions or not. The lines
-     are spread apart as above, so the footer sits on the bottom padding of a fixed-height card. No
-     text floor comes with it: the text keeps shrinking beside the media. */
+  /* A footer that is the card's own child is a card-wide line under media and text, on the
+     bottom padding as above. No text floor comes with it. */
   .pk-entity-card-orientation-horizontal:has(> .pk-entity-card-footer) {
     @apply flex-wrap content-between;
   }
@@ -8337,10 +8175,10 @@
     }
   }
 
-  /* Hits are painted with the CSS Custom Highlight API (useFind), so only colour can change: a
-     glacier wash on every hit, a stronger one on the current. The rules are on the styled root alone
-     and elements inherit them: a bare `::highlight()` is styled again with every element on every
-     change, open find or not. useFind covers an engine that does not inherit highlights. */
+  /* Hits are painted with the CSS Custom Highlight API (useFind), so only colour can change. The
+     rules are on the styled root alone and inherited: a bare `::highlight()` is styled again
+     with every element on every change. useFind covers an engine that does not inherit
+     highlights. */
   & {
     --find-hit: color-mix(in oklab, var(--ring) 22%, transparent);
     --find-current: color-mix(in oklab, var(--ring) 55%, transparent);
@@ -8507,28 +8345,20 @@
   }
 }
 
-/* ==== MOTION (P3.2) ===========================================================================
- * Motion owned by DESIGN.md §Motion. Kept in this one block so edits to the component blocks
- * above do not collide with it. Every timing here is a token from tokens.css.
- * ============================================================================================ */
+/* MOTION: every timing is a token from tokens.css (DESIGN.md §Motion). */
 .style-penguin {
-  /* A message added after the conversation has painted rises 8px and fades in, once: the rise on
-     the spatial spring, the fade on the effects spring. It runs on the row's children, not the
-     row: the scroller measures the row (getBoundingClientRect includes transforms) to anchor
-     turns, and a translated row would make it scroll by 8px and back. Transform and opacity only,
-     so the row's height is final from its first frame. */
+  /* A message added after the conversation has painted rises 8px and fades in, once. On the
+     row's children, not the row: the scroller measures the row with its transforms, and would
+     scroll by 8px and back. */
   .pk-message-scroller-item[data-enter] > * {
     animation:
       pk-message-rise var(--duration-spring-spatial-default) var(--ease-spring-spatial-default) both,
       pk-message-fade var(--duration-spring-effects-default) var(--ease-spring-effects-default) both;
   }
 
-  /* State fades. A hover, press or selection fill, an ink, edge or ring change, and a reveal
-     (opacity) fade on effects.fast, there and back. One list instead of a transition per recipe;
-     a Button keeps its own (it adds the press scale), and so does a recipe with its own motion.
+  /* State fades on effects.fast, there and back: one list instead of a transition per recipe.
      The keyboard-highlighted row of a menu, select, combobox or command list is left out on
-     purpose: it follows the arrow keys at once (DESIGN.md §Motion). A keyboard focus ring on the
-     element itself still appears at once. */
+     purpose: it follows the arrow keys at once. */
   :is(.pk-sidebar-menu-button, .pk-sidebar-menu-sub-button, .pk-sidebar-group-label, .pk-sidebar-menu-badge, .pk-link, .pk-breadcrumb-link, .pk-badge, .pk-citation-trigger, .pk-citation-source, .pk-clamped-text-trigger, .pk-marker, .pk-field-label, .pk-field-title, .pk-field-label-row, .pk-label, .pk-radio-group-item, .pk-checkbox, .pk-switch, .pk-slider, .pk-questionnaire-choice, .pk-questionnaire-choice-indicator, .pk-markdown-task-box, .pk-sortable-item, .pk-sortable-item-handle, .pk-table-row, .pk-table-cell, .pk-tree-item-label, .pk-tag-input, .pk-tag-input-item, .pk-tag-input-item-remove, .pk-combobox-chip-remove, .pk-select-trigger, .pk-input, .pk-input-group, .pk-input-group-addon, .pk-changes-item, .pk-attachment, .pk-attachment-media-variant-image, .pk-code-editor, .pk-html-preview-content, .pk-app-shell-header, .pk-menubar-trigger, .pk-calendar-dropdown-root, .pk-calendar .rdp-day, .pk-emoji-picker-skin-tone, .pk-emoji-picker-search, .pk-entity-card-media-variant-icon, .pk-item, .pk-confirmation, .pk-tool-status-icon, .pk-context-ring, .pk-find-bar-count, .pk-floating-ball-tuck, .pk-input-otp-group, [data-slot=motion-item], .pk-code-editor :is(.cm-line, .cm-gutterElement), .pk-empty-description > a, .pk-field-description > a, .pk-toggle > svg, .pk-typography a):not(.pk-button) {
     transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, box-shadow, opacity;
     transition-duration: var(--duration-spring-effects-fast);
@@ -8557,10 +8387,7 @@
     }
   }
 
-  /* SidebarMenuAction, SidebarGroupAction, Attachment and the Questionnaire's choice and input
-     carry a transition utility from their component, which would outrank the list above; the
-     fade and the hover reveal are stated over it. The input's own keyboard ring (its edge and
-     ring) still appears at once. */
+  /* These carry a transition utility of their own, which would outrank the list above. */
   :is(.pk-sidebar-menu-action, .pk-sidebar-group-action, .pk-attachment, .pk-questionnaire-choice, .pk-questionnaire-input) {
     transition-property: color, background-color, border-color, box-shadow, opacity, transform !important;
     transition-duration: var(--duration-spring-effects-fast) !important;

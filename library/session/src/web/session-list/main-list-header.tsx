@@ -1,17 +1,8 @@
 /**
- * The list's first heading, on the kit's sidebar group label: what the list groups by (on several
- * machines, the first machine's name, which is always this server's while it has folders), then the
- * list's two quiet controls — the mode's create button (a new folder, by default) and the list
- * options (a `DropdownMenu`: search the chats, then the grouping and the sort as radio groups).
- * The later sections' headings are the same label with no controls (SectionHeading).
- *
- * The search opens in place of the label, as the kit's `SearchInput`, so it costs no extra row;
- * the options menu's first row and the `sessions.search` shortcut open it. Escape and the clear
- * button close it and drop the filter: in a box with text the kit's own Escape empties it (and its
- * `onClear` closes), in an empty box Escape closes, and leaving an empty box closes it too.
- *
- * Every heading sticks to the top of the sidebar's scroller, on the sidebar's fill, so the
- * controls stay in reach while the first section is on screen (sticky-heads.tsx).
+ * The list's first heading: what the list groups by, the create button and the list options
+ * (search, grouping, sort). The search opens in place of the label; Escape, the clear button and
+ * leaving it empty close it. Later sections have the label alone (SectionHeading). Every heading
+ * sticks (sticky-heads.tsx).
  */
 import {
   FolderPlusIcon,
@@ -91,11 +82,9 @@ export function renderMainListHeader(scope: MainSidebarState, label: string) {
     addWorkspace,
     onNavigate,
   } = scope;
-  /*
-   * Mode-dependent create: what gets created follows the grouping. Agent grouping opens the
-   * Agents page's create dialog (route state); workspace grouping opens the same directory
-   * finder the draft's picker uses, and the picked directory registers as a group at once;
-   * time buckets are nothing to create into, so that mode starts a plain new conversation.
+  /**
+   * What gets created follows the grouping: an Agent, a folder picked as in the draft and there at
+   * once as a group, or by time a new conversation.
    */
   const create =
     newEntity === "agent" ? (
@@ -138,10 +127,9 @@ export function renderMainListHeader(scope: MainSidebarState, label: string) {
       />
     );
   return (
-    // h-8 pt-1: the controls sit in the lower row (h-7, a compact row) and the 1 unit above holds the search
-    // field's focus ring, which the sidebar's scroller would otherwise clip at its top edge.
-    // The half unit past the scroller's own padding puts the two controls on the centre lines of
-    // the rows' marks and "more" buttons.
+    // h-8 pt-1: a compact row and 1 unit for the search field's focus ring, which the scroller
+    // would clip. The half unit at the side puts the controls on the centre lines of the rows'
+    // marks.
     <div
       data-session-list-head
       className={cn(

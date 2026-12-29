@@ -1,23 +1,13 @@
 /**
- * A plugin's page in the Settings dialog's Plugins group (lib/plugin-pages.ts says which pages
- * exist): its pane heading — the plugin's icon, name and version — and its body, the personal
- * part (pages its web half contributes for every viewer) and, for an admin, the server part: its
- * settings groups drawn as status pages by the plugin settings page in its plugin scope
- * (plugins-section.tsx, which keeps the machine picker, the action confirm and the re-reads), then
- * its admin-only contributed pages.
+ * A plugin's page (lib/plugin-pages.ts says which exist): the personal part, what its web half
+ * contributes for every viewer, and, for an admin, the server part: its settings groups
+ * (plugins-section.tsx) and its admin-only contributed pages. With both, each is headed by whom it
+ * applies to.
  *
- * Both parts present, each is a section headed by whom it applies to ("Only you" / "Everyone on
- * this server"); one part alone draws no heading. The settings groups are drawn whenever this server declares one
- * for the plugin or the Project has a connected machine: the machine picker is how an admin reaches
- * a group another machine declares for it, so a page that exists only through its web half (the
- * browser's) still offers it, and a page that exists only because a machine has the plugin opens
- * on that machine. Inside a part, a contributed page is titled by its own name, with its
- * explanation on screen under it, only when the part holds more than one thing; a lone page's
- * explanation then stands under the part's heading. A request that
- * named a part of the page (an old key of a contributed page, a settings group) scrolls it into
- * view once, when it is there.
+ * The groups are drawn whenever this server declares one or the Project has a connected machine: the
+ * machine picker is how an admin reaches a group another machine declares.
  */
-import { useEffect, useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { InsetGroup, InsetGroupDescription, InsetGroupLabel } from "@prismshadow/penguin-kit";
 import type { SettingsSectionCode } from "@prismshadow/penguin-web-plugin";
 import { PluginIcon, S, useSessionsIfAny } from "@prismshadow/penguin-web/internal";
@@ -27,10 +17,6 @@ import { useSectionProps } from "./section-props";
 
 type Page = PluginPage<SettingsSectionCode>;
 
-/**
- * The plugin's icon, the market's own (`PluginIcon`): in the lists of plugins and at the top of its
- * page. A plugin the library does not list is drawn from what its settings group carries.
- */
 export function PluginPageIcon({ page, size }: { page: Page; size: number | "fill" }) {
   return <PluginIcon plugin={pluginOf(page)} size={size} />;
 }
@@ -39,34 +25,6 @@ export function PluginPageIcon({ page, size }: { page: Page; size: number | "fil
 export function pluginVersionLabel(page: Page): string | undefined {
   const version = page.library?.version ?? page.version;
   return version !== undefined && version !== "" ? `v${version}` : undefined;
-}
-
-/** Scrolls the part a request named into view, once it is on the page. */
-function useAnchor(anchor: string | undefined) {
-  const root = useRef<HTMLDivElement>(null);
-  const done = useRef(false);
-  useEffect(() => {
-    if (anchor === undefined || done.current) return;
-    const find = () =>
-      root.current?.querySelector(
-        `[data-settings-anchor="${CSS.escape(anchor)}"], [data-plugin-config="${CSS.escape(anchor)}"]`,
-      );
-    const scroll = () => {
-      const target = find();
-      if (target === null || target === undefined) return false;
-      target.scrollIntoView({ block: "start" });
-      done.current = true;
-      return true;
-    };
-    if (scroll()) return;
-    // A settings group arrives with its machine's answer: watch for it.
-    const observer = new MutationObserver(() => {
-      if (scroll()) observer.disconnect();
-    });
-    if (root.current !== null) observer.observe(root.current, { childList: true, subtree: true });
-    return () => observer.disconnect();
-  }, [anchor]);
-  return root;
 }
 
 /** A part's or a page's heading, and what it is under it. */
@@ -79,8 +37,6 @@ function PartHeading({
   info: ReactNode | undefined;
   level: "part" | "page";
 }) {
-  // On the sections' own inset (InsetGroupLabel's 16px), so the two levels line up: a part (who it
-  // applies to) is a quieter line above its sections, a titled page inside it a section heading.
   return (
     <InsetGroup className="gap-1">
       {level === "part" ? (
@@ -131,7 +87,6 @@ function Part({
   headed: boolean;
   children: ReactNode;
 }) {
-  // The settings pages' section gap (the Settings route's gap-6) between what the part holds too.
   if (!headed) return <div className="flex flex-col gap-6">{children}</div>;
   return (
     <section className="flex flex-col gap-3">
@@ -141,17 +96,7 @@ function Part({
   );
 }
 
-export function PluginPageBody({
-  page,
-  isAdmin,
-  anchor,
-}: {
-  page: Page;
-  isAdmin: boolean;
-  /** A part of the page to scroll to: a contributed page's key, or a settings group's name. */
-  anchor?: string;
-}) {
-  const root = useAnchor(anchor);
+export function PluginPageBody({ page, isAdmin }: { page: Page; isAdmin: boolean }) {
   const machines = (useSessionsIfAny()?.machineIds.length ?? 0) > 0;
   const groups = isAdmin && (page.groups.length > 0 || machines);
   const server = isAdmin ? page.server : [];
@@ -165,9 +110,8 @@ export function PluginPageBody({
     titled: boolean,
   ) => (!titled && sections.length === 1 ? sections[0]!.code.info?.() : undefined);
   return (
-    <div ref={root} className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6">
       {hasPersonal && (
-        // Named by whom they apply to, not by the rail group beside them (Personal / Server).
         <Part
           title={S.settings.pluginPartPersonal}
           info={loneInfo(page.personal, personalTitled)}

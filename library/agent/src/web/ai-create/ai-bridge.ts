@@ -1,15 +1,7 @@
 /**
- * The bridge from a "Create with AI" surface into a new conversation. The prompt is written into
- * the active new-chat draft (the cache draft-view reads on mount), the requested agent becomes
- * the current one, and the route jumps to the draft page with the request in location.state.
- * Nothing is ever submitted here: the prompt lands in the composer and sending stays the user's
- * action, so what reaches the model is always something a person read and pressed Send on.
- *
- * Typed-but-unsent text in the active draft is parked first (draft-sessions.ts) rather than
- * overwritten by the canned prompt, and the model selection carries over, as it does across
- * sends. The composed prompt itself is written as `aiPrefill` (draft-cache.ts) so that it dies
- * with the draft it seeds: nobody typed it, so it is never parked in turn, and leaving the draft
- * page without editing or sending it clears the slot.
+ * Opens a new conversation with a prompt in its composer, never sent: what reaches the model is
+ * something a person read and pressed Send on. Typed text in the draft is parked first; the prompt
+ * itself is `aiPrefill` (draft-cache.ts) and goes with the draft it seeds.
  */
 import { useCallback } from "react";
 import { useNavigate } from "react-router";
@@ -35,11 +27,7 @@ export interface AiChatRequest {
   skills?: string[];
   /** Pins the new conversation's model (a paired reference); absent, the draft keeps its cached carry-over. */
   modelRef?: ModelRefDto;
-  /**
-   * The machine `agentId` lives on (lib/agent-location.ts): the conversation opens on that
-   * machine — in `workspace` there, or its temporary Workspace — since its Agent can only run
-   * there. Absent or null for an agent of this server.
-   */
+  /** Where `agentId` lives: the conversation opens there. None for this server. */
   machineId?: string | null;
 }
 
@@ -52,11 +40,8 @@ export interface AiChatRouteState {
 }
 
 /**
- * The draft cache entry for a request, merged over what the active slot holds so the model
- * carry-over survives unless the request pins a model of its own. A leftover `/agent` handoff
- * chip is dropped: it would forward the prompt to a different agent than the one named here. The
- * text is marked as composed rather than typed (`aiPrefill`, see draft-cache.ts), which is what
- * keeps it from outliving the draft it seeds.
+ * The draft for a request. The model carries over unless the request names one; a leftover `/agent`
+ * handoff doesn't, as it would send the prompt to another Agent.
  */
 export function buildAiDraft(existing: DraftCache, req: AiChatRequest): DraftCache {
   const draft: DraftCache = {

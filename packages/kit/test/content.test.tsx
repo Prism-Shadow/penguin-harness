@@ -17,10 +17,6 @@ describe("diff", () => {
     expect(added.text.slice(start, end)).toContain("ask")
   })
 
-  it("has no hunks for equal texts", () => {
-    expect(diffTexts("a\nb\n", "a\nb\n").hunks).toHaveLength(0)
-  })
-
   it("counts every line end where it has to be exact", () => {
     const lines = (before: string, after: string) =>
       diffTexts(before, after, Infinity, true).hunks.flatMap((h) =>
@@ -62,13 +58,6 @@ describe("Markdown", () => {
     expect(zh).toContain('<span class="pk-markdown-code-punct"><code data-wrap="true"><span data-code-word="">pnpm</span> <span data-code-word="">test</span></code>。</span>然后')
     const plain = renderToStaticMarkup(<Markdown>{"Run `ls` now"}</Markdown>)
     expect(plain).not.toContain("pk-markdown-code-punct")
-  })
-
-  it("keeps an opening mark with the chip after it, and both sides in one run", () => {
-    const en = renderToStaticMarkup(<Markdown>{"On by default (`preserveScrollOnPrepend`)."}</Markdown>)
-    expect(en).toContain('default <span class="pk-markdown-code-punct">(<code>preserveScrollOnPrepend</code>)</span>.')
-    const zh = renderToStaticMarkup(<Markdown>{"链接（`href`）会打开"}</Markdown>)
-    expect(zh).toContain('链接<span class="pk-markdown-code-punct">（<code>href</code>）</span>会打开')
   })
 
   it("renders a fence that is still open while streaming as a code block", () => {

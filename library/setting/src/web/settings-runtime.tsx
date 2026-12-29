@@ -1,12 +1,7 @@
 /**
- * The Settings route's runtime, mounted once beside every page (`WebAppModule.layers`):
- *
- * - it answers `requestSettings` (lib/settings-request.ts) by navigating to the place a request
- *   names — the account menu's row, ⌘, (the `settings.open` command), a page's link, a plugin;
- * - it tells the visit (settings-visit.ts) every address, so leaving (Esc, the sidebar's Back)
- *   returns to the last one outside Settings and the page's back and forward buttons know whether
- *   there is anywhere to go, after a reload too;
- * - it remembers the last category opened in this visit, which a request naming no page opens.
+ * The Settings route's runtime, mounted once beside every page: it opens Settings where a request
+ * names a place (lib/settings-request.ts), and tells the visit (settings-visit.ts) every address, so
+ * that leaving returns to the last one outside Settings, after a reload too.
  */
 import { useEffect, useSyncExternalStore } from "react";
 import { useLocation, useNavigate, useNavigationType, type NavigateFunction } from "react-router";

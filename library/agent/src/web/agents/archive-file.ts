@@ -1,9 +1,8 @@
 /** Picking an Agent package to import: a zip export (`<agentId>-<yyyymmdd>.zip`), or an older `.tar.gz` snapshot package. */
 
 /**
- * macOS pickers map accept extensions to UTIs, and the double-dot `.tar.gz` maps to nothing: the
- * gzip MIME types and the bare `.gz` keep an older package selectable. The server checks what it
- * receives anyway. The `.tar.gz` entries leave with 1.0.
+ * macOS pickers know no `.tar.gz`: the gzip types and the bare `.gz` keep an older package
+ * selectable. The server checks what it gets.
  */
 export const ARCHIVE_ACCEPT =
   ".zip,application/zip,.tar.gz,.tgz,.gz,application/gzip,application/x-gzip";

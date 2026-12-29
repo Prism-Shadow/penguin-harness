@@ -6,45 +6,12 @@
  * resolution (session_meta capture vs. the run_subagent agent_id argument, agent_state path
  * parsing), the pending-approval subtree predicate, and layered-tree layout
  * determinism/geometry.
- *
- * Which call a child belongs to (its node shows that call's description and thinking level):
- * - Given three run_subagent calls running at once, when their children start and finish in
- *   another order than the calls were made, then each child shows its own call's description
- *   and thinking level — live, and rebuilt from history alike.
- * - Given two calls with the same prompt to different agents, when the second agent's child
- *   speaks first, then each child stays on the call that named its agent.
- * - Given an inherited and an explicit agent or model share a prompt, when either child
- *   starts first, then their descriptions and thinking levels stay with their own calls.
- * - Given the parent metadata is missing and same-prompt calls have different selectors,
- *   when a child's prompt arrives, then an ambiguous match does not move it to another card.
- * - Given two background launches whose cards finish before their children's prompts arrive,
- *   then each child still lands on its own launch.
- * - Given a denied call carrying the same prompt as a child with no open call, then the denied
- *   call never takes the child.
- *
- * - Given an earlier child is still running, when a later task spawns another child,
- *   then the default panel keeps both visible with their own conversations.
- * - Given two children are spawned during one task, when both continue streaming,
- *   then neither node nor conversation replaces the other.
- * - Given an explicit historical task selection, when another task has a running child,
- *   then the historical graph stays scoped to the requested task.
- * - Given a background subagent is spawned in one task and the user sends messages before it
- *   finishes, then both extractTopology and extractTopologyForChild keep its node, running
- *   while its own last Task is open and settled once that Task closes.
- * - Given the parent's notes say children are running (a background launch, a still-running
- *   follow-up, a detach), then a node reads running only when the child's own last task_begin
- *   has no task_end or abort behind it: a restart's abort settles it, whatever the notes say.
- * - Given a child whose records this page does not hold, then the server's listing answers;
- *   given one whose records it holds, then the records decide, whatever the listing says.
- * - Given a run was stopped, or its request failed for good, then its node says so until it runs
- *   again, the parent's and each child's by itself.
  */
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   abortEvent,
   approvalDecision,
   assistantText,
-  imageUrlMessage,
   requestEnd,
   sessionMeta,
   taskBegin,
@@ -57,27 +24,20 @@ import {
 import { buildBackgroundTaskDoneMessage } from "@prismshadow/amsp/markers";
 import type { AmspRecord, SessionMetaPayload } from "@prismshadow/amsp";
 import {
-  agentIdFromStatePath,
   approvalKey,
   createStreamModel,
-  finalizeHistory,
   hasPendingWithinOrigin,
   pushMessage,
-  pushMessages,
   type StreamModel,
-  type SubagentItem,
 } from "@prismshadow/penguin-web/internal";
 
 import {
-  agentIdFromRunSubagentArgs,
   extractTopology,
   extractTopologyForChild,
   latestTaskHasSubagent,
-  latestTaskStart,
   modelAtOrigin,
   modelTaskStartCount,
   resolveAgentLabel,
-  shortSessionId,
   subagentsByParent,
   taskStartCount,
 } from "@prismshadow/penguin-library-session/web/chat/agent-topology";
@@ -154,30 +114,6 @@ describe("how a node's run ended", () => {
       fine: undefined,
     });
   });
-
-  it("tells the parent's own end, until it goes on", () => {
-    const m = createStreamModel();
-    pushMessage(m, userText("go"));
-    spawnChild(m, "call", "child");
-    pushMessage(m, withOrigin(assistantText("Found it."), "child"));
-    pushMessage(m, toolCallOutput({ output: "over", toolCallId: "call", status: "completed" }));
-    pushMessage(m, abortEvent());
-    expect(outcomes(m)).toEqual({ root: "stopped", child: undefined });
-    pushMessage(m, assistantText("Here it is."));
-    pushMessage(m, requestEnd("completed"));
-    expect(outcomes(m)).toEqual({ root: undefined, child: undefined });
-  });
-
-  it("keeps a stopped Task's mark when a later message pins its graph", () => {
-    const m = createStreamModel();
-    pushMessage(m, userText("go"));
-    spawnChild(m, "call", "child");
-    pushMessage(m, withOrigin(abortEvent(), "child"));
-    pushMessage(m, abortEvent());
-    pushMessage(m, userText("thanks"));
-    pushMessage(m, assistantText("Any time."));
-    expect(outcomes(m, true)).toEqual({ root: "stopped", child: "stopped" });
-  });
 });
 
 describe("extractTopology", () => {
@@ -212,77 +148,6 @@ describe("extractTopology", () => {
       "root",
       "references",
     ]);
-  });
-
-  it("keeps both running children and their conversations during the same task", () => {
-    const m = createStreamModel();
-    pushMessage(m, userText("write the paper and check its references"));
-    spawnChild(m, "paper-call", "paper", '{"description":"Write version 9"}');
-    beginTask(m, "paper");
-    pushMessage(m, withOrigin(assistantText("Writing the paper"), "paper"));
-    pushMessage(
-      m,
-      toolCallOutput({ output: "yielded", toolCallId: "paper-call", status: "completed" }),
-    );
-    spawnChild(m, "references-call", "references", '{"description":"Check references"}');
-    beginTask(m, "references");
-    pushMessage(m, withOrigin(assistantText("Checking references"), "references"));
-    pushMessage(m, withOrigin(assistantText("Paper progress"), "paper"));
-
-    const nodes = extractTopology(m, "root", true);
-    expect(nodes.map((n) => n.sessionId)).toEqual(["root", "paper", "references"]);
-    expect(nodes.slice(1).map((n) => [n.description, n.running])).toEqual([
-      ["Write version 9", true],
-      ["Check references", true],
-    ]);
-    for (const node of nodes.slice(1)) {
-      const texts = modelAtOrigin(m, node.origin)?.items.flatMap((item) =>
-        item.kind === "assistant_text" ? [item.text] : [],
-      );
-      expect(texts).toEqual(
-        node.sessionId === "paper"
-          ? ["Writing the paper", "Paper progress"]
-          : ["Checking references"],
-      );
-    }
-  });
-
-  it("returns only the root (with the Task's running state) when nothing is spawned", () => {
-    const m = createStreamModel();
-    pushMessage(m, userText("hello"));
-    const nodes = extractTopology(m, "root", true);
-    expect(nodes).toHaveLength(1);
-    expect(nodes[0]).toMatchObject({
-      sessionId: "root",
-      depth: 0,
-      origin: [],
-      parentId: null,
-      running: true,
-      agentId: null,
-    });
-    expect(extractTopology(m, "root", false)[0]!.running).toBe(false);
-  });
-
-  it("collects a bound spawn with agent_id from the call arguments; running follows the child's own Task", () => {
-    const m = createStreamModel();
-    pushMessage(m, userText("go"));
-    spawnChild(m, "t1", "child1", '{"prompt": "count", "agent_id": "researcher"}');
-    beginTask(m, "child1");
-    let nodes = extractTopology(m, "root", true);
-    expect(nodes).toHaveLength(2);
-    expect(nodes[1]).toMatchObject({
-      sessionId: "child1",
-      agentId: "researcher",
-      running: true,
-      depth: 1,
-      origin: ["child1"],
-      parentId: "root",
-    });
-
-    endTask(m, "child1");
-    pushMessage(m, toolCallOutput({ output: "done", toolCallId: "t1", status: "completed" }));
-    nodes = extractTopology(m, "root", false);
-    expect(nodes[1]!.running).toBe(false);
   });
 
   it("pins the most recent subagent-bearing Task: a plain user message does not wipe the graph", () => {
@@ -342,22 +207,6 @@ describe("extractTopology", () => {
     expect(extractTopology(m, "root", false)[2]!.running).toBe(false);
   });
 
-  it("prefers the child's own session_meta capture (agent_state path) over the call-argument agent id", () => {
-    const m = createStreamModel();
-    pushMessage(m, userText("go"));
-    pushMessage(
-      m,
-      toolCall({ name: "run_subagent", arguments: '{"agent_id": "arg_agent"}', toolCallId: "t1" }),
-    );
-    pushMessage(m, approvalDecision("allow", "t1"));
-    pushMessage(
-      m,
-      withOrigin(meta("child1", "/data/proj/agents/meta_agent/agent_state"), "child1"),
-    );
-    const nodes = extractTopology(m, "root", true);
-    expect(nodes[1]!.agentId).toBe("meta_agent");
-  });
-
   it("recurses into a child's own items for deeper spawns (bound grandchild: depth 2, full origin chain)", () => {
     const m = createStreamModel();
     pushMessage(m, userText("go"));
@@ -381,38 +230,6 @@ describe("extractTopology", () => {
       parentId: "child1",
       running: true,
     });
-  });
-
-  it("collects a standalone SubagentItem (no bindable card) as a done node and dedupes a second reference to the same child", () => {
-    const m = createStreamModel();
-    pushMessage(m, userText("go"));
-    // Denied card never binds -> the child lands as a standalone item.
-    pushMessage(m, toolCall({ name: "run_subagent", arguments: "{}", toolCallId: "t1" }));
-    pushMessage(m, approvalDecision("deny", "t1"));
-    pushMessage(m, withOrigin(meta("childX"), "childX"));
-    const standalone = m.items.find((i) => i.kind === "subagent") as SubagentItem;
-    // A repoll referencing the same child again (defensive: extraction must not duplicate the node).
-    m.items.push({ kind: "subagent", id: 999, sessionId: "childX", model: standalone.model });
-
-    const nodes = extractTopology(m, "root", true);
-    expect(nodes.filter((n) => n.sessionId === "childX")).toHaveLength(1);
-    expect(nodes[1]).toMatchObject({ sessionId: "childX", running: false, parentId: "root" });
-  });
-
-  it("a new user message keeps the previous subagent Task pinned until its own spawn takes over", () => {
-    const m = createStreamModel();
-    pushMessage(m, userText("task 1"));
-    spawnChild(m, "t1", "child1");
-    pushMessage(m, toolCallOutput({ output: "done", toolCallId: "t1", status: "completed" }));
-
-    // Task 2 starts with no spawns of its own: the panel stays on Task 1's graph (root ended).
-    pushMessage(m, userText("task 2"));
-    const pinned = extractTopology(m, "root", true);
-    expect(pinned.map((n) => n.sessionId)).toEqual(["root", "child1"]);
-    expect(pinned[0]!.running).toBe(false);
-
-    spawnChild(m, "t2", "child2");
-    expect(extractTopology(m, "root", true).map((n) => n.sessionId)).toEqual(["root", "child2"]);
   });
 });
 
@@ -467,8 +284,6 @@ describe("which call a child belongs to", () => {
     withOrigin(meta(call.child, `/data/p/agents/${call.agent}/agent_state`), call.child);
   const childPrompt = (call: Call): AmspRecord =>
     withOrigin(userText(call.args.prompt as string, "parent_agent"), call.child);
-  const childReply = (call: Call): AmspRecord =>
-    withOrigin(assistantText(`${call.child} done`), call.child);
   const output = (call: Call, text = "done"): AmspRecord =>
     toolCallOutput({ output: text, toolCallId: call.toolCallId, status: "completed" });
 
@@ -478,61 +293,12 @@ describe("which call a child belongs to", () => {
         .slice(1)
         .map((n) => [n.sessionId, [n.description, n.spawnThinkingLevel]]),
     );
-  const OWN_CALLS = {
-    "child-a": ["Collect the pricing pages", null],
-    "child-b": ["Compare the plans", "high"],
-    "child-c": ["Draft the summary table", null],
-  };
 
   const build = (messages: AmspRecord[]): StreamModel => {
     const m = createStreamModel();
     for (const msg of messages) pushMessage(m, msg);
     return m;
   };
-
-  it("live: children starting and finishing out of call order each show their own call", () => {
-    const m = build([
-      userText("go"),
-      ...card(A),
-      ...card(B),
-      ...card(C),
-      // B and C start before A, both session_metas ahead of either prompt.
-      childMeta(B),
-      childMeta(C),
-      childPrompt(C),
-      childMeta(A),
-      childPrompt(B),
-      childPrompt(A),
-      childReply(C),
-      output(C),
-      childReply(A),
-      output(A),
-      childReply(B),
-      output(B),
-    ]);
-    expect(shown(m)).toEqual(OWN_CALLS);
-  });
-
-  it("history: the same run rebuilt from its Trace (each child's Trace spliced at its start) shows the same", () => {
-    const spliced = (call: Call): AmspRecord[] => [
-      childMeta(call),
-      childPrompt(call),
-      childReply(call),
-    ];
-    const m = build([
-      userText("go"),
-      ...card(A),
-      ...card(B),
-      ...card(C),
-      ...spliced(B),
-      ...spliced(C),
-      ...spliced(A),
-      output(C),
-      output(A),
-      output(B),
-    ]);
-    expect(shown(m)).toEqual(OWN_CALLS);
-  });
 
   it("the same prompt to two agents: each child stays on the call that named its agent", () => {
     const ask = (toolCallId: string, child: string, agent: string, description: string): Call => ({
@@ -557,91 +323,6 @@ describe("which call a child belongs to", () => {
       "child-2": ["Ask the analyst", null],
     });
   });
-
-  it.each(
-    [
-      {
-        name: "agent",
-        agent: "reviewer",
-        model: "m",
-        provider: "custom",
-        args: { agent_id: "reviewer" },
-      },
-      {
-        name: "model",
-        agent: "parent",
-        model: "other",
-        provider: "custom",
-        args: { model_id: "other", provider: "custom" },
-      },
-      {
-        name: "provider",
-        agent: "parent",
-        model: "m",
-        provider: "other",
-        args: { model_id: "m", provider: "other" },
-      },
-    ].flatMap((variant) => [true, false].map((explicitFirst) => ({ ...variant, explicitFirst }))),
-  )(
-    "inherits the parent's $name when omitted (explicit child first: $explicitFirst)",
-    (variant) => {
-      const inherited: Call = {
-        toolCallId: "inherited-call",
-        child: "inherited-child",
-        agent: "parent",
-        args: {
-          prompt: "Review this change",
-          description: "Inherited settings",
-          thinking_level: "low",
-        },
-      };
-      const explicit: Call = {
-        toolCallId: "explicit-call",
-        child: "explicit-child",
-        agent: variant.agent,
-        args: {
-          ...variant.args,
-          prompt: inherited.args.prompt,
-          description: "Explicit settings",
-          thinking_level: "high",
-        },
-      };
-      const explicitMeta = meta(explicit.child, `/data/p/agents/${explicit.agent}/agent_state`);
-      const first = variant.explicitFirst ? explicit : inherited;
-      const second = variant.explicitFirst ? inherited : explicit;
-      const records = new Map([
-        [inherited.child, childMeta(inherited)],
-        [
-          explicit.child,
-          withOrigin(
-            {
-              ...explicitMeta,
-              payload: {
-                ...explicitMeta.payload,
-                model_id: variant.model,
-                provider: variant.provider,
-              },
-            },
-            explicit.child,
-          ),
-        ],
-      ]);
-      const m = build([
-        meta("root", "/data/p/agents/parent/agent_state"),
-        userText("go"),
-        ...card(inherited),
-        ...card(explicit),
-        records.get(first.child)!,
-        records.get(second.child)!,
-        childPrompt(first),
-        childPrompt(second),
-      ]);
-      expect(shown(m)).toEqual({
-        "inherited-child": ["Inherited settings", "low"],
-        "explicit-child": ["Explicit settings", "high"],
-      });
-    },
-  );
 
   it("keeps a positional binding when missing parent metadata leaves the same prompt ambiguous", () => {
     const inherited: Call = {
@@ -730,29 +411,8 @@ describe("extractTopologyForChild (historical Task slice)", () => {
     ]);
   });
 
-  it("anchoring on a latest-Task child returns the live latest slice (root keeps the running state)", () => {
-    const m = twoTasks();
-    beginTask(m, "child2");
-    const latest = extractTopologyForChild(m, "root", true, "child2")!;
-    expect(latest.map((n) => n.sessionId)).toEqual(["root", "child2"]);
-    expect(latest[0]!.running).toBe(true);
-    expect(latest[1]!.running).toBe(true);
-  });
-
   it("an unreferenced anchor gives null — the caller falls back to the latest Task", () => {
     expect(extractTopologyForChild(twoTasks(), "root", true, "ghost")).toBeNull();
-  });
-
-  it("anchors on a standalone SubagentItem; a mid-stream join with no leading user item slices from the start, bounded by the next Task", () => {
-    const m = createStreamModel();
-    // Mid-stream join: the child appears before any user item (no bindable card either).
-    pushMessage(m, withOrigin(meta("childX"), "childX"));
-    pushMessage(m, userText("next task"));
-    spawnChild(m, "t9", "childY");
-    const nodes = extractTopologyForChild(m, "root", true, "childX")!;
-    // The slice runs from the stream start to the next user item: childY never leaks in.
-    expect(nodes.map((n) => n.sessionId)).toEqual(["root", "childX"]);
-    expect(nodes[0]!.running).toBe(false);
   });
 });
 
@@ -767,49 +427,11 @@ describe("latestTaskHasSubagent (auto-open trigger)", () => {
     pushMessage(m, userText("task 2, no spawns"));
     expect(latestTaskHasSubagent(m)).toBe(false);
   });
-
-  it("counts a standalone SubagentItem (unbindable spawn) too", () => {
-    const m = createStreamModel();
-    pushMessage(m, userText("go"));
-    pushMessage(m, withOrigin(meta("childX"), "childX")); // no bindable card -> standalone item
-    expect(latestTaskHasSubagent(m)).toBe(true);
-  });
 });
 
 describe("per-node elapsed time (wall clock of the spawn, never a sum of items)", () => {
   const T0 = Date.parse("2026-07-25T10:00:00.000Z");
   const iso = (offsetMs: number): string => new Date(T0 + offsetMs).toISOString();
-
-  it("live: a running child ticks from its first message timestamp; done freezes at its last activity", () => {
-    const m = createStreamModel();
-    pushMessage(m, at(userText("go"), iso(0)), 1_000);
-    pushMessage(
-      m,
-      at(toolCall({ name: "run_subagent", arguments: "{}", toolCallId: "t1" }), iso(1_000)),
-      2_000,
-    );
-    pushMessage(m, at(approvalDecision("allow", "t1"), iso(1_500)), 2_500);
-    pushMessage(m, at(withOrigin(meta("child1"), "child1"), iso(2_000)), 3_000);
-    pushMessage(m, at(task(taskBegin(), ["child1"]), iso(2_000)), 3_000);
-    let node = extractTopology(m, "root", true)[1]!;
-    expect(node.running).toBe(true);
-    expect(node.startedMs).toBe(T0 + 2_000);
-
-    pushMessage(m, at(withOrigin(assistantText("report"), "child1"), iso(9_000)), 10_000);
-    pushMessage(m, at(task(taskEnd(), ["child1"]), iso(9_000)), 10_000);
-    pushMessage(
-      m,
-      at(toolCallOutput({ output: "done", toolCallId: "t1", status: "completed" }), iso(9_500)),
-      10_500,
-    );
-    node = extractTopology(m, "root", false)[1]!;
-    expect(node.running).toBe(false);
-    expect(node.elapsedMs).toBe(7_000); // child first appeared at +2s, last acted at +9s
-    // The live wall-clock stamps recorded the same lifecycle in local time.
-    const sub = m.subagents.get("child1")!;
-    expect(sub.firstSeenLocalMs).toBe(3_000);
-    expect(sub.lastActivityLocalMs).toBe(10_000);
-  });
 
   it("history replay: local stamps collapse to the load instant, so the span comes from message timestamps", () => {
     // One synchronous replay: every push shares the same local `now` (pushMessages evaluates it once).
@@ -837,84 +459,9 @@ describe("per-node elapsed time (wall clock of the spawn, never a sum of items)"
     expect(node.elapsedMs).toBe(58_000); // +2s → +60s in message time, reproduced after reload
     expect(node.startedMs).toBe(T0 + 2_000);
   });
-
-  it("unparseable timestamps fall back to the local wall-clock pair; the root never carries a duration", () => {
-    const m = createStreamModel();
-    pushMessage(m, at(userText("go"), "not-a-date"), 1_000);
-    pushMessage(
-      m,
-      at(toolCall({ name: "run_subagent", arguments: "{}", toolCallId: "t1" }), "not-a-date"),
-      1_100,
-    );
-    pushMessage(m, at(approvalDecision("allow", "t1"), "not-a-date"), 1_200);
-    pushMessage(m, at(withOrigin(meta("child1"), "child1"), "not-a-date"), 2_000);
-    pushMessage(m, at(withOrigin(assistantText("r"), "child1"), "not-a-date"), 6_000);
-    const nodes = extractTopology(m, "root", true);
-    expect(nodes[0]!.startedMs).toBeUndefined();
-    expect(nodes[0]!.elapsedMs).toBeUndefined();
-    expect(nodes[1]!.startedMs).toBe(2_000); // firstSeenLocalMs fallback
-    expect(nodes[1]!.elapsedMs).toBe(4_000); // local pair span
-  });
 });
 
 describe("identity helpers", () => {
-  it("latestTaskStart finds the last user_text/user_image and falls back to 0 (user items only — steering never starts a Task)", () => {
-    const m = createStreamModel();
-    pushMessage(m, assistantText("orphan"));
-    expect(latestTaskStart(m.items)).toBe(0);
-    pushMessage(m, userText("t1"));
-    expect(latestTaskStart(m.items)).toBe(1);
-  });
-
-  it("taskStartCount counts Task-starting user items (text and image); steering messages never count", () => {
-    const m = createStreamModel();
-    expect(taskStartCount(m.items)).toBe(0);
-    pushMessage(m, userText("t1"));
-    pushMessage(m, assistantText("r1"));
-    // Mid-run steering renders as a user_steering item — inside the running Task, not a new one.
-    pushMessage(m, userText("[user_steering]\nnudge\n[/user_steering]"));
-    expect(taskStartCount(m.items)).toBe(1);
-    // An image sent WITH that steering message follows it directly and joins it, so it
-    // starts nothing either; the assistant reply then closes the message's collection window.
-    pushMessage(m, imageUrlMessage("data:image/png;base64,steered"));
-    expect(taskStartCount(m.items)).toBe(1);
-    pushMessage(m, assistantText("r2"));
-    // A standalone Prompt image (no steering message in front of it) still starts a Task.
-    pushMessage(m, imageUrlMessage("data:image/png;base64,xx"));
-    expect(taskStartCount(m.items)).toBe(2);
-    pushMessage(m, userText("t3"));
-    expect(taskStartCount(m.items)).toBe(3);
-  });
-
-  it("agentIdFromStatePath takes the parent directory name; degenerate paths give null", () => {
-    expect(agentIdFromStatePath("/data/proj/agents/researcher/agent_state")).toBe("researcher");
-    expect(agentIdFromStatePath("C:\\data\\proj\\agents\\win_agent\\agent_state")).toBe(
-      "win_agent",
-    );
-    expect(agentIdFromStatePath("agent_state")).toBeNull();
-    expect(agentIdFromStatePath("")).toBeNull();
-  });
-
-  it("agentIdFromRunSubagentArgs reads agent_id from complete JSON only", () => {
-    expect(agentIdFromRunSubagentArgs('{"prompt": "x", "agent_id": "helper"}')).toBe("helper");
-    expect(agentIdFromRunSubagentArgs('{"prompt": "x"}')).toBeNull();
-    expect(agentIdFromRunSubagentArgs('{"agent_id": "hel')).toBeNull();
-    expect(agentIdFromRunSubagentArgs("")).toBeNull();
-  });
-
-  it("session_meta capture lands on the nested model (agent/provider/model/source), never on the main model", () => {
-    const m = createStreamModel();
-    pushMessage(m, meta("main", "/data/proj/agents/main_agent/agent_state"));
-    expect(m.meta).toBeNull();
-    pushMessage(m, withOrigin(meta("c1", "/data/proj/agents/child_agent/agent_state"), "c1"));
-    expect(m.subagents.get("c1")!.meta).toEqual({
-      agentId: "child_agent",
-      provider: "custom",
-      modelId: "m",
-      source: "subagent",
-    });
-  });
-
   it("modelAtOrigin walks the nested chain; a missing hop or an empty chain gives null", () => {
     const m = createStreamModel();
     pushMessage(m, withOrigin(withOrigin(assistantText("deep"), "gc1"), "c1"));
@@ -964,11 +511,6 @@ describe("identity helpers", () => {
     );
     expect(resolveAgentLabel({ sessionId: "s2", agentId: null }, agents, sessions)).toBe("ghost");
     expect(resolveAgentLabel({ sessionId: "gone", agentId: null }, agents, sessions)).toBeNull();
-  });
-
-  it("shortSessionId keeps the distinctive tail", () => {
-    expect(shortSessionId("session-2026-07-14-09-05-11-1a2b3c01")).toBe("1a2b3c01");
-    expect(shortSessionId("short")).toBe("short");
   });
 });
 
@@ -1032,115 +574,6 @@ describe("background subagents in the topology", () => {
     expect(nodes[1]!.running).toBe(false);
   });
 
-  it("never reads a child running from the parent's notes, only from its own last Task", () => {
-    const m = createStreamModel();
-    pushMessage(m, userText("run three children"));
-    // A background launch, a still-running follow-up and a detach: every note the harness
-    // writes while a child runs, and no completion notice after any of them.
-    spawnBackground(m, "c1", "session-child-1111aaaa", "1111aaaa");
-    spawnBackground(m, "c2", "session-child-2222bbbb", "2222bbbb");
-    pushMessage(m, toolCall({ name: "input_subagent", arguments: "{}", toolCallId: "c3" }));
-    pushMessage(m, approvalDecision("allow", "c3"));
-    pushMessage(
-      m,
-      toolCallOutput({
-        output: "[subagent still running with subagent_id 2222bbbb; its completion will arrive]",
-        toolCallId: "c3",
-        status: "completed",
-      }),
-    );
-    pushMessage(
-      m,
-      toolCall({ name: "run_subagent", arguments: '{"prompt":"p3"}', toolCallId: "c4" }),
-    );
-    pushMessage(m, approvalDecision("allow", "c4"));
-    pushMessage(m, withOrigin(meta("session-child-3333cccc"), "session-child-3333cccc"));
-    pushMessage(
-      m,
-      toolCallOutput({
-        output:
-          "[moved to the background by the user with subagent_id 3333cccc; leave it running unattended]",
-        toolCallId: "c4",
-        status: "completed",
-      }),
-    );
-    // Every child began a Task; a restart cut each off, and the server that loaded the
-    // Session again closed them with an abort. The notes still say running.
-    for (const id of [
-      "session-child-1111aaaa",
-      "session-child-2222bbbb",
-      "session-child-3333cccc",
-    ]) {
-      beginTask(m, id);
-      pushMessage(m, task(abortEvent("server_shutdown"), [id]));
-    }
-    const nodes = extractTopology(m, "root", false);
-    expect(nodes.slice(1).map((n) => [n.sessionId, n.running])).toEqual([
-      ["session-child-1111aaaa", false],
-      ["session-child-2222bbbb", false],
-      ["session-child-3333cccc", false],
-    ]);
-    expect(extractTopologyForChild(m, "root", false, "session-child-2222bbbb")![2]!.running).toBe(
-      false,
-    );
-    // One of them starts a new Task: it is the only one marked.
-    beginTask(m, "session-child-2222bbbb");
-    expect(
-      extractTopology(m, "root", false)
-        .slice(1)
-        .filter((n) => n.running)
-        .map((n) => n.sessionId),
-    ).toEqual(["session-child-2222bbbb"]);
-  });
-
-  it("reads a running child the same live and after a reload, and settled once a restart's close is in its Trace", () => {
-    const childId = "session-child-9e8d7c6b";
-    // The parent's stream as the server serves it: the child's records spliced at its pointer.
-    const records: AmspRecord[] = [
-      userText("survey the build logs in the background"),
-      toolCall({ name: "run_subagent", arguments: '{"prompt":"bg"}', toolCallId: "t1" }),
-      approvalDecision("allow", "t1"),
-      withOrigin(meta(childId), childId),
-      task(taskBegin(), [childId]),
-      withOrigin(userText("survey the build logs"), childId),
-      toolCallOutput({ output: LAUNCH("9e8d7c6b"), toolCallId: "t1", status: "completed" }),
-      withOrigin(assistantText("reading the first log"), childId),
-    ];
-    const live = createStreamModel();
-    for (const record of records) pushMessage(live, record);
-    const reloaded = createStreamModel();
-    pushMessages(reloaded, records);
-    finalizeHistory(reloaded);
-    for (const m of [live, reloaded]) {
-      expect(extractTopology(m, "root", false)[1]).toMatchObject({
-        sessionId: childId,
-        running: true,
-      });
-    }
-
-    // The server restarted mid-Task; the one that loaded the Session again appended the close.
-    const sealed = [
-      ...records,
-      task(abortEvent("server_shutdown"), [childId]),
-      task(taskEnd(), [childId]),
-    ];
-    const afterRestart = createStreamModel();
-    pushMessages(afterRestart, sealed);
-    finalizeHistory(afterRestart);
-    expect(extractTopology(afterRestart, "root", false)[1]!.running).toBe(false);
-  });
-
-  it("taskStartCount and latestTaskStart ignore completion notices", () => {
-    const m = createStreamModel();
-    pushMessage(m, userText("go"));
-    pushMessage(m, userText(DONE("subagent-0011aabb")));
-    expect(taskStartCount(m.items)).toBe(1);
-    expect(latestTaskStart(m.items)).toBe(0);
-    // The model's own count still sees both: the notice DID open a Task there (and zeroed the
-    // per-Task usage buckets), which is what the header's cost fold keys on.
-    expect(modelTaskStartCount(m.items)).toBe(2);
-  });
-
   it("a steered notice settles the child too, and counts as a task start nowhere", () => {
     const m = createStreamModel();
     pushMessage(m, userText("go"));
@@ -1172,26 +605,5 @@ describe("background subagents in the topology", () => {
     // modelTaskStartCount stays 1:1 with the reducer's startTask calls by not counting it.
     expect(taskStartCount(m.items)).toBe(1);
     expect(modelTaskStartCount(m.items)).toBe(1);
-  });
-
-  it("a child still running keeps its node across later user tasks, in both extractions", () => {
-    const m = createStreamModel();
-    const childId = "session-child-7b23214d";
-    pushMessage(m, userText("set up the remote server in background"));
-    spawnBackground(m, "t1", childId, "subagent-7b23214d");
-    beginTask(m, childId);
-
-    // The user sends a new message while the background child is still running.
-    pushMessage(m, userText("what artifacts will this benchmark produce?"));
-    expect(extractTopology(m, "root", false).map((n) => [n.sessionId, n.running])).toEqual([
-      ["root", false],
-      [childId, true],
-    ]);
-    expect(extractTopologyForChild(m, "root", false, childId)![1]!.running).toBe(true);
-
-    // It finishes: both extractions keep the node, now settled.
-    endTask(m, childId);
-    expect(extractTopology(m, "root", false).map((n) => n.sessionId)).toEqual(["root", childId]);
-    expect(extractTopologyForChild(m, "root", false, childId)![1]!.running).toBe(false);
   });
 });

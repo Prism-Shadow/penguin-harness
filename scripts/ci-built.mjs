@@ -6,7 +6,7 @@
  *   node scripts/ci-built.mjs take <kind>   unpacks a kept build; exits with 1 when there is none
  *   node scripts/ci-built.mjs pack <kind>   packs what this job has built, for actions/upload-artifact
  *
- * `<kind>` is the selection given to scripts/ci-build.mjs, or `web`, the Web App for production.
+ * `<kind>` is the selection given to scripts/ci-build.mjs.
  *
  * A build is an artifact named after its inputs (`artifactName`): the kind, the variables that change
  * a build, Node, the system, and every file of the commit but those of `NOT_BUILT`. A file nobody
@@ -60,7 +60,7 @@ export function artifactName(kind, { cwd = process.cwd(), env = process.env } = 
   hash.update(JSON.stringify([kind, types, process.version, process.platform, process.arch]));
   for (const entry of git(cwd, "ls-tree", "-r", "-z", "--full-tree", "HEAD").split("\0"))
     if (entry && isInput(entry.slice(entry.indexOf("\t") + 1))) hash.update(`${entry}\0`);
-  const said = kind === "web" ? "web" : types ? "packages-types" : "packages";
+  const said = types ? "packages-types" : "packages";
   return `built-${said}-${hash.digest("hex").slice(0, 40)}`;
 }
 
@@ -141,16 +141,12 @@ export const built = (kind, cwd = process.cwd()) =>
     "-x",
     "test-results",
     "--",
-    kind === "web" ? "packages/web" : ".",
+    ".",
   );
 
 function pack(kind) {
   if (!EVENTS.includes(process.env.GITHUB_EVENT_NAME)) return;
-  const dir = path.join(
-    process.env.RUNNER_TEMP ?? tmpdir(),
-    "built",
-    kind === "web" ? "web" : "packages",
-  );
+  const dir = path.join(process.env.RUNNER_TEMP ?? tmpdir(), "built", "packages");
   mkdirSync(dir, { recursive: true });
   const file = path.join(dir, "built.tar.zst");
   execFileSync("tar", ["--null", "-T", "-", "-I", "zstd -T0 -6", "-cf", file], {

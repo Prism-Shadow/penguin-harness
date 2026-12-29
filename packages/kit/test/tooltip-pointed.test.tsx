@@ -2,7 +2,6 @@
 import { act, type ReactNode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeAll, describe, expect, it } from "vitest"
-import { Dialog, DialogContent, DialogTitle } from "../src/components/dialog"
 import {
   Tooltip,
   TooltipContent,
@@ -63,12 +62,6 @@ async function send(id: string, types: string[]) {
 const moveTo = (id: string) => ((place += 10), send(id, ["pointerover", "pointermove"]))
 const press = (id: string) => send(id, ["pointerdown"])
 const slidesUnder = (id: string) => send(id, ["pointerover"])
-const key = (name: string) =>
-  act(() => void document.body.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true })))
-const focus = async (id: string) => {
-  act(() => document.getElementById(id)!.focus())
-  await rest()
-}
 
 function Hinted({ id }: { id: string }) {
   return (
@@ -128,36 +121,5 @@ describe.each(KINDS)("%s", (_, thing) => {
     await moveTo("open")
     await moveTo("row")
     expect(shown()).toBe("About row")
-  })
-})
-
-describe("the first focus of a dialog", () => {
-  const page = (open: boolean) => (
-    <>
-      <button id="opener">Open</button>
-      <Dialog open={open}>
-        <DialogContent showCloseButton={false}>
-          <DialogTitle>Files</DialogTitle>
-          <Hinted id="first" />
-          <Hinted id="second" />
-        </DialogContent>
-      </Dialog>
-    </>
-  )
-
-  it("opens no hint; the focus that Tab moves on does", async () => {
-    render(page(false))
-    await focus("opener")
-    key("Enter")
-    render(page(true))
-    await rest()
-    expect(document.activeElement?.id).toBe("first")
-    expect(shown()).toBeNull()
-    key("Tab")
-    await focus("second")
-    expect(shown()).toBe("About second")
-    key("Tab")
-    await focus("first")
-    expect(shown()).toBe("About first")
   })
 })

@@ -21,14 +21,6 @@ import type {
   OrgChannelMember,
 } from "@prismshadow/penguin-library-organization/types";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   AvatarGroup,
   Button,
   ChatHeader,
@@ -79,6 +71,7 @@ import {
 
 import { EmployeeAvatar, FACE_PX, PersonAvatar, personAvatarKind } from "./employee-avatar";
 import { ChannelTextDialog } from "./channel-dialogs";
+import { ConfirmDialog } from "./form-fields";
 import { channelIcon } from "./shared";
 import { channelLabel, inviteCandidates, isAllHands, type InviteCandidate } from "./channel-list";
 
@@ -685,66 +678,28 @@ export function ChannelHeader({
         onClose={() => setPurposeOpen(false)}
         onSubmit={(value) => patchText({ purpose: value })}
       />
-      <ConfirmAction
+      <ConfirmDialog
         open={leaveOpen}
         title={S.company.channels.leaveTitle}
-        body={S.company.channels.leaveConfirm(label)}
-        action={S.company.channels.leave}
+        confirmLabel={S.company.channels.leave}
         busy={busy}
+        destructive
         onClose={() => setLeaveOpen(false)}
         onConfirm={() => void leave(me)}
-      />
-      <ConfirmAction
+      >
+        {S.company.channels.leaveConfirm(label)}
+      </ConfirmDialog>
+      <ConfirmDialog
         open={archiveOpen}
         title={S.company.channels.archiveTitle}
-        body={S.company.channels.archiveConfirm(label)}
-        action={S.company.channels.archive}
+        confirmLabel={S.company.channels.archive}
         busy={busy}
+        destructive
         onClose={() => setArchiveOpen(false)}
         onConfirm={() => void setArchived(true)}
-      />
+      >
+        {S.company.channels.archiveConfirm(label)}
+      </ConfirmDialog>
     </>
-  );
-}
-
-/** A question before leaving or archiving: the kit's AlertDialog, held open while the write runs. */
-function ConfirmAction({
-  open,
-  title,
-  body,
-  action,
-  busy,
-  onClose,
-  onConfirm,
-}: {
-  open: boolean;
-  title: string;
-  body: string;
-  action: string;
-  busy: boolean;
-  onClose: () => void;
-  onConfirm: () => void;
-}) {
-  return (
-    <AlertDialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next && !busy) onClose();
-      }}
-    >
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription>{body}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>{S.common.cancel}</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" disabled={busy} onClick={onConfirm}>
-            {busy && <Spinner />}
-            {action}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
   );
 }

@@ -81,17 +81,20 @@ describe("mergeRecalledDraft — staged goal chip", () => {
 });
 
 describe("nextReturned — several messages at once", () => {
+  const known = (asked: string, awaited = "") =>
+    new Map([...asked].map((id) => [id, { asked: true, awaited: awaited.includes(id) }]));
+
   it("puts them into the draft in the order they were sent, each once", () => {
     const returned = [
       { id: "a", text: "first" },
       { id: "b", text: "second" },
       { id: "c", text: "third" },
     ];
-    const asked = new Set<string>();
+    let asked = "";
     let draft = "typed since";
-    const next = () => nextReturned(returned, asked, new Set());
+    const next = () => nextReturned(returned, known(asked));
     for (let taken = next(); taken; taken = next()) {
-      asked.add(taken.id);
+      asked += taken.id;
       draft = merge({ recalledText: taken.text, currentText: draft }).text;
     }
     expect(draft).toBe("first\nsecond\nthird\ntyped since");
@@ -99,10 +102,10 @@ describe("nextReturned — several messages at once", () => {
 
   it("takes none that is older than one another page is taking", () => {
     const returned = [{ id: "a" }, { id: "b" }, { id: "c" }];
-    expect(nextReturned(returned, new Set(["c"]), new Set(["c"]))).toBeUndefined();
-    expect(nextReturned(returned, new Set(["b", "c"]), new Set(["b"]))).toBeUndefined();
-    expect(nextReturned(returned, new Set(["b"]), new Set(["b"]))).toEqual({ id: "c" });
-    expect(nextReturned(returned, new Set(["c"]), new Set())).toEqual({ id: "b" });
+    expect(nextReturned(returned, known("c", "c"))).toBeUndefined();
+    expect(nextReturned(returned, known("bc", "b"))).toBeUndefined();
+    expect(nextReturned(returned, known("b", "b"))).toEqual({ id: "c" });
+    expect(nextReturned(returned, known("c"))).toEqual({ id: "b" });
   });
 });
 

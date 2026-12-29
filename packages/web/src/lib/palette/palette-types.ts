@@ -39,6 +39,11 @@ export function inPlaceProject(place: PalettePlace, projectId: string | null): b
   return place.projectId === null || place.projectId === projectId;
 }
 
+/** Whether a row on `machine` (null: this computer) is inside the place searched. */
+export function inPlace(place: PalettePlace, machine: string | null): boolean {
+  return place.machine === "all" || place.machine === machine;
+}
+
 /** What a source is asked. `text` is trimmed, without the scope prefix; empty asks for recents. */
 export interface PaletteQuery {
   text: string;

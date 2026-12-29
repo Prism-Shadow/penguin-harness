@@ -1,17 +1,9 @@
 /**
- * An uninstall as one run, in the dialog the install guide uses (06 「插件库页」, 2026-12-09):
- * the confirmation — what goes and what stays — then, once confirmed, the same step line the
- * install draws, its steps in the install's reverse order (off the Agent, then out of the plugin
- * library), its log folded behind Show log, a failure marked at its step with why, and Retry
- * picking the run up at that step. Both uninstalls use it: one Agent's (the plugin's detail) and
- * the server's (an admin's, off every Agent there and out of the library in one request).
- *
- * Drawn in the kit's parts: a `Dialog` with the plugin's icon beside its title, the confirmation
- * or the run (run-parts.tsx) in its body, the actions in its footer. The dialog stays while the
- * run goes — no close button, Escape does nothing — since there is nothing to come back to once
- * it is closed, and an uninstall is short.
+ * An uninstall in one dialog: the question, then its steps, its log, and a Retry that goes on at
+ * the step that failed; for one Agent, or for the server and all its Agents. The dialog stays while
+ * it runs: it is short, and there would be no way back to it.
  */
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import {
   Button,
   Dialog,
@@ -49,8 +41,6 @@ export interface UninstallRunDialogProps extends DialogPresenceProps {
   confirmDisabled?: boolean;
   /** The steps the confirmed choices come to, read when the reader confirms. */
   plan: () => UninstallStep[];
-  /** The run ended well; once, before the done page shows. */
-  onFinished?: () => void;
   onClose: () => void;
 }
 
@@ -64,7 +54,6 @@ export function UninstallRunDialog(props: UninstallRunDialogProps) {
   const [at, setAt] = useState(0);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [log, setLog] = useState<readonly RunLogLine[]>([]);
-  const finished = useRef(false);
   const nameId = useId();
 
   const write = (text: string) => setLog((l) => [...l, { at: Date.now(), text }]);
@@ -90,10 +79,6 @@ export function UninstallRunDialog(props: UninstallRunDialogProps) {
     }
     setAt(plan.length);
     write(words.doneTitle(name, scope));
-    if (!finished.current) {
-      finished.current = true;
-      props.onFinished?.();
-    }
     setPhase("done");
   };
 

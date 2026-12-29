@@ -1,10 +1,6 @@
 /**
- * One provider beside the Models page's list: its mark, its name and how many models it has, with
- * the star and the "…" menu at the end; then one quiet row about its connection; then its models.
- *
- * The row is the way to connect it while it has no key (provider-connect.tsx). Afterwards it is the
- * key by its mask, the balance once it is known, and what changes the connection: "Connected" and
- * its menu where the provider signs in, its settings everywhere else.
+ * One provider beside the list: its header, one row about its connection, its models. Without a key
+ * that row is the way to connect it.
  */
 import { useEffect, useRef, type ReactNode } from "react";
 import type { ProviderConnectionDto } from "@prismshadow/penguin-server/api";
@@ -34,7 +30,7 @@ import { PlusIcon, StarIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
 import type { ModelProviderInfo } from "../../model-catalog/index";
 import { ProviderMark } from "../brand-mark";
-import { canUse, hasKey, keyStatusNote, keyStatusText, type RowState } from "./models-page";
+import { canUse, hasKey, keyStatusNote, keyStatusText, type RowState } from "./model-rows";
 
 /** The provider's key in one line: its mask, or where another one comes from. */
 function keyLine(

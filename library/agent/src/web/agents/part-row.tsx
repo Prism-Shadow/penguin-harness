@@ -1,13 +1,6 @@
 /**
- * The Plugins tab's list shapes, written as the kit's lists are (the sub-page-bar block): a row
- * is an `Item` in a bordered `ItemGroup`, rows ruled by `ItemSeparator`; an empty list is an
- * `Empty`; a wait is skeleton rows; a section that folds is the kit's `Fold` around a list; a
- * status is the kit's `Status`; and a row another sub-page points at keeps a mark for a moment.
- *
- * A row's title is a link-styled button opening what the row stands for, and the description
- * under it says what that button opens; a press anywhere else on the row that is not one of its
- * controls does the same (the caller's `onBodyClick`). Marks after the title (a plugin's source,
- * a hook package's hook points, a status) wrap under it rather than truncate.
+ * The rows and lists of an Agent's parts. A row's title opens what the row stands for, and so does
+ * a press anywhere on the row that is not one of its controls. Marks after the title wrap under it.
  */
 import {
   Children,
@@ -171,10 +164,6 @@ export function PartRow({
   );
 }
 
-/**
- * What a list says when it has nothing: the kit's `Empty` with its title. What adds something is
- * beside the page's title (part-action.tsx).
- */
 export function ListEmpty({
   icon: Icon,
   description,
@@ -210,10 +199,7 @@ export function PartGroup({ label, children }: { label: string; children: ReactN
   );
 }
 
-/**
- * A sub-page's list: skeleton rows while `loading`, the `empty` state when there is no row, else
- * the rows in a `PartGroup`.
- */
+/** Skeleton rows while `loading`, `empty` when there is no row, else the rows. */
 export function PartList({
   label,
   loading = false,
@@ -233,10 +219,6 @@ export function PartList({
   return <PartGroup label={label}>{children}</PartGroup>;
 }
 
-/**
- * A section that folds under its head: the kit's `Fold` drawn as a `<section>`, its trigger the
- * title and a count, the content under it.
- */
 export function FoldSection({
   title,
   meta,
@@ -311,10 +293,7 @@ export function RowTag({
   return hint !== undefined ? <Tip label={hint}>{badge}</Tip> : badge;
 }
 
-/**
- * The plugin a part came from, after the part's name: the plugin's icon and name. A press shows
- * that plugin's row on the Plugins sub-page.
- */
+/** The plugin a part came from; a press shows that plugin's row on the Plugins sub-page. */
 export function SourceMark({ source, onShow }: { source: PartSource; onShow: () => void }) {
   const { title } = source;
   const label = S.agentPlugins.partSource(title);

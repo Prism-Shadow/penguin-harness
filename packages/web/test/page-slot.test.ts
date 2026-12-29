@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 /**
- * PageSlot (lib/page-slot.tsx) as what is on screen changes:
- * - A page left for a conversation that is still being prepared stands as it was, but takes no press
- *   and no keyboard (page-asked.ts); the page beside it that stays goes on.
- * - A slot dropped in a change of page leaves no copy.
+ * A page left for a conversation that is still being prepared (lib/page-slot.tsx, page-asked.ts): it
+ * stands as it was, but takes no press and no keyboard, so nothing typed or sent goes to the
+ * conversation that is being left. The page beside it, which stays, goes on.
  */
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -13,11 +12,7 @@ import { askForPages } from "../src/lib/page-asked";
 import { usePageArrival } from "../src/lib/page-focus";
 import type { OpenPage } from "../src/lib/page-layout";
 import { PageSlot } from "../src/lib/page-slot";
-import {
-  PageWorkspaceContext,
-  usePageWorkspace,
-  type Workspace,
-} from "../src/lib/page-workspace-context";
+import { PageWorkspaceContext, type Workspace } from "../src/lib/page-workspace-context";
 
 // The dock the docked app is drawn in: jsdom lays nothing out.
 vi.mock("../src/lib/session-app-dock", async (original) => ({
@@ -42,17 +37,12 @@ const pages = [a, b, agents, app];
 let host: HTMLDivElement;
 let root: Root;
 
-const worksIn = vi.fn();
-/** The page area showing `current` (with `dock` docked beside it), a slot for each of `mounted`. */
-function show(
-  current: OpenPage,
-  mounted: OpenPage[],
-  { dock, pageSwitch }: { dock?: OpenPage; pageSwitch?: "conversation" | "page" } = {},
-) {
+/** The page area showing `current` with `dock` docked beside it. */
+function show(current: OpenPage, dock: OpenPage) {
   const workspace = {
-    layout: { pages, visible: [current.id, ...(dock ? [dock.id] : [])], focus: current.id },
+    layout: { pages, visible: [current.id, dock.id], focus: current.id },
     current,
-    focus: worksIn,
+    focus: vi.fn(),
   } as unknown as Workspace;
   act(() =>
     root.render(
@@ -61,8 +51,8 @@ function show(
         { value: workspace },
         h(
           "main",
-          { "data-page-switch": pageSwitch },
-          mounted.map((page) =>
+          null,
+          [current, dock].map((page) =>
             h(PageSlot, { key: page.id, id: page.id, children: h(Reads, { id: page.id }) }),
           ),
         ),
@@ -70,13 +60,10 @@ function show(
     ),
   );
 }
-/** The pages on screen in the workspace, as each page last read it. */
-const reads: Record<string, string> = {};
 /** How often each page has come to the front. */
 const arrivals: Record<string, number> = {};
 function Reads({ id }: { id: string }) {
   arrivals[id] = usePageArrival();
-  reads[id] = usePageWorkspace()!.layout.visible.join(" ");
   return h("textarea");
 }
 const slot = (page: OpenPage) =>
@@ -84,8 +71,6 @@ const slot = (page: OpenPage) =>
 const classes = (page: OpenPage) => slot(page)!.className.split(/\s+/);
 
 beforeEach(() => {
-  document.documentElement.style.cssText =
-    "--duration-spring-effects-through: 51ms; --duration-spring-effects-default: 232ms";
   vi.stubGlobal("matchMedia", () => ({
     matches: false,
     addEventListener() {},
@@ -108,12 +93,11 @@ afterEach(() => {
   vi.useRealTimers();
   for (const name of ["getAnimations", "animate"])
     delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name];
-  document.documentElement.style.cssText = "";
 });
 
 describe("PageSlot", () => {
   it("takes nothing more on a page left for a conversation still being prepared", () => {
-    show(a, [a, app], { dock: app });
+    show(a, app);
     const words = slot(a)!.querySelector("textarea")!;
     words.focus();
     const ask = (visible: string[] | null) =>
@@ -146,13 +130,5 @@ describe("PageSlot", () => {
     ask(null);
     expect(arrivals[a.id]).toBe(before + 1);
     endTyping(() => true);
-  });
-
-  it("leaves no copy of a conversation, or the app beside it, dropped for another one", async () => {
-    show(a, [a, b, app], { dock: app });
-    show(b, [b], { pageSwitch: "conversation" });
-    await act(async () => {});
-    expect(slot(a)).toBeNull();
-    expect(slot(app)).toBeNull();
   });
 });

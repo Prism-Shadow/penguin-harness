@@ -1,11 +1,7 @@
 /**
- * "Create with AI" for the conversation on screen: AiCreatePanel with the schedule examples
- * and the in-Session instruction tail, prefilled into THIS conversation's composer rather than
- * a new one's — the built-in Scheduled Tasks guidance binds a task created from inside a
- * conversation to that conversation by default, so the agent that already holds the context is
- * the one asked. Like every other "Create with AI" surface, the dialog composes the prompt and
- * stops there (the panel's own fold is where it is copied from): pressing Send is the user's
- * move, on text they have read. Mounted fresh on every open, like AiCreateModal.
+ * "Create with AI" for the conversation on screen: the prompt goes into its own message box, since
+ * its Agent knows what this is about, and a task made there is bound to it. Sending is up to the
+ * person.
  */
 import { useState } from "react";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
@@ -50,13 +46,7 @@ function ScheduleAiDialog({
 }: ScheduleAiModalProps) {
   const [value, setValue] = useState(initialValue ?? "");
   const tail = S.schedule.aiCreateInSessionTail;
-  const filled = value.trim() !== "";
   const agent = agents.find((a) => a.agentId === agentId) ?? null;
-
-  const go = () => {
-    onPrefill(composeAiPrompt(value, tail));
-    onClose();
-  };
 
   return (
     <Dialog
@@ -83,12 +73,13 @@ function ScheduleAiDialog({
           <Button variant="outline" onClick={onClose}>
             {S.common.cancel}
           </Button>
-          {/*
-            One exit, and its label says where the prompt goes rather than what happens to it.
-            Copying lives on the prompt fold's own CopyButton (AiCreatePanel), which flips its
-            icon in place; a second copy control here would answer with a toast instead.
-          */}
-          <Button disabled={!filled} onClick={go}>
+          <Button
+            disabled={value.trim() === ""}
+            onClick={() => {
+              onPrefill(composeAiPrompt(value, tail));
+              onClose();
+            }}
+          >
             <WandSparklesIcon data-icon="inline-start" />
             {S.schedule.editInSession}
           </Button>

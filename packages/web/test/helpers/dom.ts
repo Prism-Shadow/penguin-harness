@@ -44,6 +44,14 @@ if (typeof window !== "undefined") {
     unobserve(): void {}
     disconnect(): void {}
   };
+  // Nor the clock of its frames: here every look at it is another frame.
+  Object.defineProperty(document, "timeline", {
+    value: {
+      get currentTime() {
+        return performance.now();
+      },
+    },
+  });
 }
 
 export interface Mounted {

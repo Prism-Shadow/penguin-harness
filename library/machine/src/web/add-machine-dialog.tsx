@@ -1,31 +1,10 @@
 /**
- * The add dialog: one way to put machines on this page, in the shape of the other add and import
- * dialogs — a title, one plain line saying what happens, a tab per way in, and a footer.
+ * The add dialog: from the ssh config, the hosts that are not on the page yet, or a new host filled in
+ * by hand, which the server writes into its ssh config before adding it. "Install and connect right
+ * after adding" ticked, Add enables the machines (`use`); unticked, it only puts them on the page.
  *
- * - From the ssh config: the hosts this server's ssh config declares that are not on the page yet,
- *   one per row with a box to tick — the name, and muted beside it how its block reaches it
- *   (`user@host:port`) — under a search box. With nothing left to add, the tab says so and points
- *   at the other one.
- * - Fill in by hand: a new host — name, host, user name, port (22 unless said), and how it signs
- *   in: a private key (the default) or a password, which the server stores for it — which the
- *   server writes into its ssh config before adding it. Each field's hint says what it wants in
- *   the muted ink; only a value that is wrong is said in the danger ink, under its field, as it is
- *   typed — a name the page or the config already has among them.
- *
- * The footer: Cancel and Add, and a box ticked from the start, "Install and connect right after
- * adding". Ticked, Add enables the machines (`use`: install, start, connect, hand over the Model
- * config), and their cards show the progress; unticked, it only puts them on the page, each card
- * offering Enable. Add is always pressable (the kit's Forms pattern): with no host ticked it says
- * so under the list, and with the host form incomplete each wrong field says what to type; Enter
- * does not press it.
- *
- * The dialog is one form, as every dialog that creates a record is: the hosts ticked, the host
- * typed in and the box are its draft (the search and the tab are not), so closing it with any of
- * them changed asks first, and nothing closes it while Add is in flight.
- *
- * The parts are kit compositions (`Tabs`, `SearchInput`, `Checkbox`, `Field`, `Alert`, `Dialog`);
- * `AddMachineBody` and `AddMachineFooter` are pure functions of their props; the dialog around
- * them holds the state, reads the hosts' lines once when it opens, and makes the requests.
+ * The dialog is one form: closing it with something changed asks first, and nothing closes it while
+ * Add is in flight. `AddMachineBody` and `AddMachineFooter` are pure functions of their props.
  */
 import { useEffect, useState, type ReactNode } from "react";
 import type {

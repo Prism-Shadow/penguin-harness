@@ -2,6 +2,7 @@ import { ChevronLeftIcon, ChevronRightIcon, MoreHorizontalIcon } from "lucide-re
 import * as React from "react"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
+import { part, slotted } from "../lib/part"
 import { cn } from "../lib/utils"
 import { useKitLocale, useKitStrings } from "./kit-provider"
 
@@ -24,22 +25,8 @@ function Pagination({ className, ...props }: React.ComponentProps<"nav">) {
   )
 }
 
-function PaginationContent({
-  className,
-  ...props
-}: React.ComponentProps<"ul">) {
-  return (
-    <ul
-      data-slot="pagination-content"
-      className={cn("pk-pagination-content flex items-center", className)}
-      {...props}
-    />
-  )
-}
-
-function PaginationItem({ ...props }: React.ComponentProps<"li">) {
-  return <li data-slot="pagination-item" {...props} />
-}
+const PaginationContent = part("ul", "pk-pagination-content", "flex items-center")
+const PaginationItem = slotted("li", "pagination-item")
 
 type PaginationLinkProps = {
   isActive?: boolean

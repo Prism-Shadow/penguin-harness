@@ -4,12 +4,10 @@ import { mouseInHand } from "@prismshadow/penguin-kit";
 const ROW = '[data-sidebar="menu-button"]';
 
 /**
- * Where the focus goes when a row leaves the list by its own menu (archived, deleted): taken with
- * the row it would be on the page itself, and the next press of a key would do nothing. Asked for
- * while `leaving` (the row, or a whole folder) still stands; the answer, called once it is on its
- * way out, puts the focus on the row after it, else the one before, unless it is somewhere else by
- * then (the message box). With the row gone, a dialog leaves the focus on what the rows stand in.
- * With the mouse in hand it stays there: a Space typed next would open that other row.
+ * Where the focus goes when a row leaves the list by its own menu, or the next key would do
+ * nothing: to the row after it, else the one before, unless it is elsewhere by then. Asked for
+ * while `leaving` (the row, or a whole folder) still stands, and called once it is on its way out.
+ * With the mouse in hand it goes to no row: a Space typed next would open it.
  */
 export function afterLeaving(leaving: Element | null | undefined): () => void {
   const list = leaving?.closest('[data-sidebar="content"]');

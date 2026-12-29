@@ -1,20 +1,8 @@
 /**
- * The market's groups, in the order a reader needs them (pure decisions, unit tested):
- *
- * - **updates**: installed, with a newer copy to take. First, because it is about what the reader
- *   already uses, and there only while there is one.
- * - **featured**: up to three the curation selects that are not installed yet, while the reader is
- *   not looking for something (All, no search) and there are more offers than those.
- * - **offers**: what can be installed, the ones that cannot run here last.
- * - **installed**: everything else that is here.
- * - **elsewhere**: made for another operating system than this machine's. Nothing to install, so it
- *   stands under a heading that says so, below everything of use here.
- * - **later**: what is offered since a slow source answered, or was just imported. At the end, since
- *   nothing may push down what the reader looks at; with the reader's next choice it is an offer.
- *
- * A plugin keeps the group it was first shown in until the reader changes the tab, the search or a
- * filter: installing one answers in its own row, and the install dialog over it stays open
- * (`useStableGroups`). A search that is cleared again brings the groups back as they were.
+ * The market's groups, in this order: what has an update, up to three picks, what can be installed,
+ * what is, what is for another system, and what arrived since. A plugin stays in the group it was
+ * first shown in until the tab, the search or a filter changes: installing one answers in its own
+ * row.
  */
 import { useShown } from "./stable-order";
 

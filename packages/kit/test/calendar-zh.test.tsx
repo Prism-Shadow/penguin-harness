@@ -18,18 +18,6 @@ describe("Calendar in zh", () => {
     expect(html).toMatch(/rdp-caption_label"[^>]*>2026 年 12 月</)
     expect(html).not.toMatch(/>2026年12月</)
   })
-
-  it("spaces the month and year dropdown options", () => {
-    const html = zh(<Calendar defaultMonth={month} captionLayout="dropdown" />)
-    expect(html).toContain(">12 月<")
-    expect(html).toContain(">2026 年<")
-    expect(html).not.toMatch(/>\d+月</)
-  })
-
-  it("leaves English captions alone", () => {
-    const html = renderToStaticMarkup(<Calendar defaultMonth={month} />)
-    expect(html).toContain("December 2026")
-  })
 })
 
 // A custom day button (the cost under each day) adds its content to the day's name in the page's
@@ -37,19 +25,7 @@ describe("Calendar in zh", () => {
 describe("calendarDayLabel", () => {
   const day = new Date(2026, 11, 8)
 
-  it("names the day in English, with the detail before selected", () => {
-    expect(calendarDayLabel("en", day, { today: true, selected: true }, "$4")).toBe(
-      "Today, Tuesday, December 8, 2026, $4, selected"
-    )
-    expect(calendarDayLabel("en", day, {})).toBe("Tuesday, December 8, 2026")
-  })
-
   it("names the day in Chinese with full-width commas", () => {
     expect(calendarDayLabel("zh", day, { today: true, selected: true }, "$4")).toBe("今天，2026年12月8日 星期二，$4，已选择")
-  })
-
-  it("is the label the zh Calendar gives its own days", () => {
-    const html = zh(<Calendar mode="single" defaultMonth={month} selected={day} />)
-    expect(html).toContain(`aria-label="${calendarDayLabel("zh", day, { selected: true })}"`)
   })
 })

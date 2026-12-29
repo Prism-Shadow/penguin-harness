@@ -37,7 +37,7 @@ export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSid
   const { run: conversationRun, dialogs: conversationDialogs } = useConversationActs(onNavigate);
   /**
    * The acts of a row here. A row that leaves by one of them leaves at once, also while the list
-   * holds still under the hand, and a deleted one is dropped from the order in hand.
+   * holds still under the hand.
    */
   const rowActs = useCallback(
     (s: SessionInfo) =>
@@ -73,11 +73,9 @@ export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSid
     );
 
   /**
-   * A Workspace group's "Browse files": the dock's Files panel on that directory. A page already
-   * on it — the open conversation's Workspace, or the folder the draft picked, on the same
-   * machine — only brings the panel up. Anywhere else lands on a new-chat draft for the folder,
-   * the group's "+", whose Files panel is addressed by the directory itself: the dock belongs to
-   * the conversation on screen, so a folder another conversation is in has no panel here.
+   * A Workspace group's "Browse files": the dock's Files panel on that directory. A page already on
+   * it only brings the panel up; anywhere else lands on a new-chat draft for the folder, as the
+   * dock belongs to the conversation on screen.
    */
   const browseFiles = (path: string, machineId: string | null) => {
     const here = dockWorkspace();

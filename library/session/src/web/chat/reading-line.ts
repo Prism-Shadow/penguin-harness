@@ -1,15 +1,9 @@
 /**
- * The line a reader is at, by which a transcript keeps its place when the groups around it open or
- * fold: the find bar opens every group and folds them back, and a conversation can come back with
- * its groups another way than it was left.
- *
- * - A line inside a group that has folded is gone. The head of that group stands for it, where the
- *   reader last saw it: at the top edge if it was above, since an open group's head sticks there.
- *   With the group's end on screen it gets there as the group folds, and until then what comes
- *   after the group stands still.
- * - A reader who scrolls before the group has folded goes on from its head: the view is still at the
- *   group's end, and the group would go away over it.
- * - A head that sticks says nothing about where the text is, so it is never the line itself.
+ * The line a reader is at, so that a transcript keeps its place when its groups open or fold. A
+ * line in a group that has folded is gone: the group's head stands for it, where the reader last
+ * saw it. What comes after the group stands still until the group's end is past. A reader who
+ * scrolls meanwhile goes on from the head. A head that sticks says nothing about where the text is,
+ * and is never the line.
  */
 
 /** Elements that a long reply has left out for now, their number in the spacer (reply-parts.tsx). */
@@ -55,8 +49,8 @@ export interface ReadingLine {
   /** Its top edge, from that of the transcript. */
   top: number;
   /**
-   * The groups it is in, the outermost first, each with the place on screen of its head and of its
-   * end: Infinity for an end below the screen, which nobody sees and nothing is held by.
+   * The groups it is in, the outermost first, with their heads' and ends' places on screen;
+   * Infinity for an end below it.
    */
   groups: ReadonlyArray<{ fold: Element; head: Element; top: number; bottom: number }>;
   /** The first word on screen, for a text that wraps anew: a paragraph's own top says little then. */
@@ -114,8 +108,8 @@ const PLACES_TRIED = 12;
 const PICTURE_STEP_PX = 40;
 
 /**
- * The first line on screen with the word that begins its first whole row, to be found again at
- * another width. A hit is its own word.
+ * The first line on screen, with the word its first whole row begins with, to be found again at
+ * another width.
  */
 export function readingWord(scroller: Element, hit?: Element | null): ReadingLine | null {
   const at = readingLine(scroller, hit);
@@ -143,8 +137,8 @@ export function readingWord(scroller: Element, hit?: Element | null): ReadingLin
 }
 
 /**
- * How far the line, or the head that stands for it now, is from where the reader had it. Null when
- * neither is there any more.
+ * How far it, or the head that stands for it, is from where the reader had it; null when both are
+ * gone.
  */
 export function driftOf(
   scroller: Element,

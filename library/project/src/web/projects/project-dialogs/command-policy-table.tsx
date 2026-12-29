@@ -1,19 +1,10 @@
 /**
- * The security page's rules, as cards of rows: the person's own rules first, then the factory ones
- * by what they are about. A row says in a sentence which commands it holds, with an example under
- * it, then the owner's switch and edit.
+ * The security page's rules, as cards of rows: the person's own first, then the factory ones by what
+ * they are about. A factory rule reads as our sentence, with commands it catches; one whose name,
+ * pattern or description was changed is the person's own, and reads by its description or its name.
+ * The pattern shows in the editor alone.
  *
- * A factory rule reads as our sentence only while its name, pattern and description are the factory
- * ones: whoever changed any of them wrote a rule of their own, and it reads by its description, or
- * by its name without one. The pattern itself shows only in the editor. What a hit does is named on
- * the rows that refuse; asking is what the page's own line says.
- *
- * A rule whose pattern the server cannot compile says so on its row, with the engine's reason: a
- * stored one the server's read reports (the matcher skips it, so it guards nothing), or a draft one
- * the last save was refused over.
- *
- * The cards only arrange what is on screen: each row acts on its rule's place in the draft list,
- * whose order stays as stored.
+ * The cards only arrange: each row acts on its rule's place in the draft, which stays as stored.
  */
 import type { ReactNode } from "react";
 import type { CommandPolicyRuleDto } from "@prismshadow/penguin-server/api";
@@ -71,7 +62,7 @@ interface RuleWords {
   detail: string | null;
 }
 
-export function ruleWords(
+function ruleWords(
   rule: CommandPolicyRuleDto,
   factory: readonly CommandPolicyRuleDto[],
 ): RuleWords {

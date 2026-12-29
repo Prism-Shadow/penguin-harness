@@ -158,7 +158,7 @@ rules win; about looks that is `packages/kit/DESIGN.md`.
   each theme pack. What opens folds, inner parts too; nothing else moves on load; and reduced motion
   comes to rest in the right place.
 - **Fast.** Fill the page with a long real list, then scroll it and type beside it while a trace runs
-  (`browser.startTracing`, as `packages/web/e2e/fold-restyle.spec.mjs` does). Do the same for whatever
+  (`browser.startTracing` with `devtools.timeline`). Do the same for whatever
   opens or moves. No frame's own work passes 3 ms.
 - **Console.** The page logs no errors or warnings while you click through it. Read
   `page.on("console")` in the spec.

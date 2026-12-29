@@ -1,14 +1,7 @@
 /**
- * Presence for the composer's notices and the toolbar's marks (DESIGN.md §Motion, presence): a
- * conditionally shown block keeps its place in the tree while it leaves, so a dismissed notice
- * fades out and the rows around it close up instead of jumping, and an arriving one fades in
- * while it opens. `useSwapFade` is the swap inside a box that stays (spinner → hourglass): the
- * new contents fade in over the old place.
- *
- * Timing is the kit's spring tokens, read from the theme by the kit (`timingOf`): an entrance fades on
- * effects.default and opens on spatial.default, an exit fades on effects.fast and closes on
- * spatial.fast. Under reduced motion nothing moves or resizes; the fades stay, on effects.fast.
- * The first render never animates: nothing animates on load.
+ * A block that is shown on a condition keeps its place while it leaves, so what is around it closes
+ * up and doesn't jump. `useSwapFade` is for a box that stays while its contents change. Nothing
+ * animates on load, and under reduced motion only the fades stay.
  */
 import {
   useLayoutEffect,
@@ -47,11 +40,7 @@ function resize(el: HTMLElement, into: boolean): Animation | undefined {
   return a;
 }
 
-/**
- * Whether the element given `ref` is still mounted: true while `open`, and on after `open` turns
- * false until its exit ends. Turning `open` back on mid-exit cancels the exit; a render during
- * the exit leaves it running.
- */
+/** Whether the element of `ref` is still mounted: while `open`, and until its exit has ended. */
 export function usePresence(
   ref: RefObject<HTMLElement | null>,
   open: boolean,
@@ -126,9 +115,8 @@ export function usePresence(
 }
 
 /**
- * Shows `children` while `show`, in a box that fades and (with `height`, the default) opens and
- * closes on its height; while it leaves it keeps the children it last had. Spacing that should
- * close up with it (a notice's bottom margin) belongs on `className`, the box's own.
+ * Shows `children` while `show`; as it leaves, those it last had. With `height` it opens and closes
+ * too, and the space around it belongs on `className`, to close up with it.
  */
 export function Presence({
   show,
@@ -160,11 +148,7 @@ export function Presence({
   );
 }
 
-/**
- * A swap inside a box that stays: when `key` changes, the box given `ref` fades its new contents
- * in (what left goes at once, under the incoming fade, so nothing is drawn twice). The first
- * render never animates.
- */
+/** When `key` changes, the box's new contents fade in and the old ones are gone at once. */
 export function useSwapFade(ref: RefObject<HTMLElement | null>, key: unknown): void {
   const lastKey = useRef(key);
   const shown = useRef(false);
@@ -188,10 +172,7 @@ export function useSwapFade(ref: RefObject<HTMLElement | null>, key: unknown): v
   }, [key, ref]);
 }
 
-/**
- * A box that stays while what it holds is swapped (`swapKey` names what it holds): the new
- * contents fade in where the old ones were.
- */
+/** A box whose contents fade in when `swapKey` changes. */
 export function FadeSwap({
   swapKey,
   children,

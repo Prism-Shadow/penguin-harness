@@ -1,15 +1,11 @@
 /**
  * What a visit to Settings remembers: the address it was opened from, how far the history reaches
  * ahead, where each history entry was scrolled to, and which folds were left open. It is kept in the
- * tab (`sessionStorage`), so a reload goes on with the same visit: 「返回应用」 still leads back,
- * forward still works, and a page comes back where it was, as tall as it was.
+ * tab (`sessionStorage`), so a reload goes on with the same visit.
  *
- * The history's own entries (React Router's index and key in `history.state`) survive a reload by
- * themselves; what is ahead of the current one does not show there, so the furthest index is kept
- * with the key of the entry it was seen from. Arriving at another entry instead (an address typed
- * in the tab) makes a new history, with nothing ahead.
+ * What is ahead of the current entry doesn't show in the history, so the furthest index is kept with
+ * the key of the entry it was seen from. Arriving at another entry instead makes a new history.
  */
-
 import type { FullScreenEntry } from "@prismshadow/penguin-web/internal";
 
 const KEY = "penguin.settingsVisit";

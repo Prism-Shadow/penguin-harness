@@ -1,16 +1,7 @@
 /**
- * What the cost center's four charts share on the kit's Chart (Recharts plus the kit's parts):
- * the empty line, the right-hand rate axis, the axis-break marks, the tooltip's rows and the width
- * that settles. The bars and lines are in chart-marks.tsx.
- *
- * - A **rate line** (a requests chart's success rates, the Token chart's cache hit rate) is drawn
- *   only where there is a rate. Every rate is a point; neighbouring points are joined by a stroke,
- *   and a bucket with nothing to rate (or an axis break) leaves the line open (`rateRuns`). A rate
- *   with no neighbour draws as its point alone.
- * - An **axis break** (compactSeries dropped an empty interval there) is a dashed hairline at the
- *   end of the bucket before the gap.
- * - The **tooltip** is the kit's `ChartTooltipContent`; `TooltipItem` is the row its `formatter`
- *   returns. The **legend** is the kit's `ChartKey`, under the plot.
+ * What the cost center's charts share on the kit's Chart: the empty line, the right-hand rate axis,
+ * the marks where the axis skipped empty intervals, the tooltip's rows, and the width and height that
+ * settle. The lines are in chart-marks.tsx.
  */
 import {
   useLayoutEffect,
@@ -27,6 +18,8 @@ import {
   Empty as KitEmpty,
   EmptyDescription,
   cn,
+  prefersReducedMotion,
+  timingOf,
   useSwapAnimation,
 } from "@prismshadow/penguin-kit";
 
@@ -165,23 +158,6 @@ export function BucketTooltip({
   );
 }
 
-/** A kit spring (`effects-fast`, `effects-default`) as Web Animations timing, read from the theme. */
-function springTiming(
-  spring: "effects-fast" | "effects-default" | "spatial-default" | "spatial-slow",
-): {
-  duration: number;
-  easing: string;
-} {
-  const root = getComputedStyle(document.documentElement);
-  const raw = root.getPropertyValue(`--duration-spring-${spring}`).trim();
-  const value = parseFloat(raw);
-  const duration = Number.isFinite(value) ? (raw.endsWith("ms") ? value : value * 1000) : 0;
-  return {
-    duration,
-    easing: root.getPropertyValue(`--ease-spring-${spring}`).trim() || "ease-out",
-  };
-}
-
 /** Redraws that wait for their turn, each with the chart it is for. */
 interface Redraw {
   el: HTMLElement;
@@ -298,7 +274,7 @@ export function SettledWidth({ children }: { children: ReactNode }) {
     let leave: (() => void) | undefined;
     let ready = () => {};
     let fit: ReturnType<typeof fitOf> | undefined;
-    let fast: ReturnType<typeof springTiming> | undefined;
+    let fast: KeyframeAnimationOptions | undefined;
     let fading: Animation[] = [];
     setWidth(shown);
     const follow = () => {
@@ -374,12 +350,12 @@ export function SettledWidth({ children }: { children: ReactNode }) {
       const room = Math.round(entry.contentRect.width);
       if (room === target) return;
       // Read at the start of a motion, before anything is written.
-      if (target === shown) fast = springTiming("effects-fast");
+      if (target === shown) fast = timingOf(el, "effects-fast");
       target = room;
       follow();
       window.clearTimeout(quiet);
       if (el.closest("[data-page-folding]") !== null) queue();
-      else quiet = window.setTimeout(queue, fast?.duration);
+      else quiet = window.setTimeout(queue, Number(fast?.duration ?? 0));
     });
     observer.observe(card);
     return () => {
@@ -462,9 +438,8 @@ export function SettledHeight({
       tween = undefined;
       // The sidebar's fold carries the page from where it stood: a second motion would add to that.
       if (el.closest("[data-page-folding]")) return;
-      const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
-      const t = springTiming("spatial-default");
-      if (reduce || !t.duration || typeof el.animate !== "function") return;
+      const t = timingOf(el, "spatial-default");
+      if (!t.duration || typeof el.animate !== "function" || prefersReducedMotion(el)) return;
       el.style.overflowY = "clip";
       const a = el.animate({ height: [`${from}px`, `${next}px`] }, t);
       tween = a;
