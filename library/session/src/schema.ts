@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   fork_count    INTEGER NOT NULL DEFAULT 0,        -- monotonically allocated child-fork number
   sandbox       TEXT,                              -- Session's sandbox policy snapshot (JSON SandboxSettings)
   last_active_at TEXT,                             -- last activity this server drove for the session (ISO)
+  parent_session_id TEXT,                          -- the Session whose Agent spawned this one as a subagent: this one never runs looser than it. NULL = not a subagent's, or a subagent's row from before the column; '' = a subagent's whose parent could not be found
   created_at    TEXT NOT NULL
 );`),
   new AddColumn("ALTER TABLE sessions ADD COLUMN client TEXT;"),
@@ -34,6 +35,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   new AddColumn("ALTER TABLE sessions ADD COLUMN thinking_level TEXT;"),
   new AddColumn("ALTER TABLE sessions ADD COLUMN sandbox TEXT;"),
   new AddColumn("ALTER TABLE sessions ADD COLUMN kept_at TEXT;"),
+  new AddColumn("ALTER TABLE sessions ADD COLUMN parent_session_id TEXT;"),
   new CreateIndex(
     `CREATE INDEX IF NOT EXISTS idx_sessions_agent_created ON sessions(project_id, agent_id, created_at DESC);`,
   ),

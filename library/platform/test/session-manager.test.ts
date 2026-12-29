@@ -1178,6 +1178,7 @@ describe("session-manager", () => {
     await waitFor(() => titled.includes(childId), 10_000);
     expect(sessions.findById(childId)).toMatchObject({
       agentId: "child_agent",
+      parentSessionId: "session-1",
       hasTrace: true,
     });
     await manager.shutdown();

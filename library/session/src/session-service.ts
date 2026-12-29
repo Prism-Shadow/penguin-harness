@@ -61,6 +61,7 @@ import {
 } from "./listing.js";
 import { traceFilePath } from "./trace-file-path.js";
 import { sessionIdCreatedAt } from "./session-id.js";
+import { stricterMode } from "./approval-order.js";
 
 export { sessionIdCreatedAt };
 import { matchesWorkspaceGroup } from "@prismshadow/penguin-library-workspace/workspace-group";
@@ -424,6 +425,12 @@ export class SessionService {
     view?: ListingView,
   ): Promise<SessionInfo> {
     const source = await this.sourceOf(row, hasTrace, view);
+    // Nobody has looked for this subagent's parent yet (SessionManager.withParent), and a view
+    // never does: a list would do it once per row. Until then it asks.
+    const approvalMode =
+      source === "subagent" && (row.parentSessionId ?? null) === null
+        ? stricterMode(row.approvalMode, "always-ask")
+        : row.approvalMode;
     const messagingChannel = this.deps.messagingChannel?.(row.sessionId) ?? null;
     const orgId = orgIds ? orgIds.get(row.sessionId) : this.deps.orgIdOfSession?.(row.sessionId);
     const backgroundTasks = this.deps.manager.backgroundTasksOf(row.sessionId);
@@ -437,7 +444,7 @@ export class SessionService {
       modelId: row.modelId,
       ...(pendingModel ? { pendingModel } : {}),
       workspace: row.workspace,
-      approvalMode: row.approvalMode,
+      approvalMode,
       sandbox: this.sandboxView(this.sandboxOf(row)),
       ...(row.thinkingLevel ? { thinkingLevel: row.thinkingLevel } : {}),
       ...(row.title !== null ? { title: row.title } : {}),

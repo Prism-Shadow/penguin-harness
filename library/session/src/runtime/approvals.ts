@@ -221,7 +221,8 @@ export class ApprovalRegistry implements Approvals {
  * rides on the request.
  */
 export function makeApprove(args: {
-  getMode: () => ApprovalMode;
+  /** The mode this call is decided by; the call says, in its `origin`, which subagent made it. */
+  getMode: (toolCall: AmspRecord<ToolCallPayload>) => ApprovalMode;
   /** A tool's permission level, from the running context's toolset (core Session.toolPermission): strict-tier — a permission edit applies when the next context opens. */
   toolPermission: (name: string) => "r" | "rw" | undefined;
   registry: Approvals;
@@ -287,7 +288,7 @@ export function makeApprove(args: {
     // Asked already, and still open: the pages, the terminal and the messaging bridge show it. Its
     // answer is the person's, and is asked for once.
     if (openQuestion(toolCall) !== undefined) return manual(toolCall, context);
-    const mode = getMode();
+    const mode = getMode(toolCall);
     // The Project's security policy wants a person: the mode's automatic yes does not apply.
     if (context?.reason !== undefined) {
       return mode === "deny-all" ? "deny" : manual(toolCall, context);

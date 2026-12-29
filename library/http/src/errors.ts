@@ -101,6 +101,15 @@ export function isDiskFull(err: unknown): boolean {
   );
 }
 
+/** SQLite's codes for a disk that takes nothing: read-only, an I/O error, full, not to be opened. */
+const DISK_REFUSALS = new Set([8, 10, 13, 14]);
+
+/** Whether the database refused a write for its disk's sake, so that the same write can go through later. */
+export function refusedByDisk(err: unknown): boolean {
+  const code = (err as { errcode?: unknown } | null)?.errcode;
+  return typeof code === "number" && DISK_REFUSALS.has(code & 0xff);
+}
+
 /**
  * The one question the HTTP core's error handling asks of the error store — where a failed
  * request goes. A contribution to `HttpModule.errorSink` binds it so HTTP core does not

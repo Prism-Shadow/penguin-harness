@@ -352,6 +352,14 @@ export interface OwnedSubagent {
   title: string | null;
 }
 
+/** A Session that may have spawned a given subagent (Traces.spawnerOf). */
+export interface SpawnerCandidate {
+  projectId: string;
+  agentId: string;
+  sessionId: string;
+  createdAt: string;
+}
+
 /** A direct child its parent still believes running (see TraceService.unsettledSubagents). */
 export interface UnsettledSubagent extends SubagentRoundOutcome {
   sessionId: string;
@@ -364,6 +372,10 @@ export interface UnsettledSubagent extends SubagentRoundOutcome {
 @Interface()
 export abstract class Traces {
   abstract observeShardRead?: ((path: string, bytes: number) => void) | undefined;
+  abstract spawnerOf(
+    child: { sessionId: string; createdAt: string },
+    candidates: readonly SpawnerCandidate[],
+  ): Promise<string | null>;
   abstract ownedSubagents(parent: {
     projectId: string;
     agentId: string;

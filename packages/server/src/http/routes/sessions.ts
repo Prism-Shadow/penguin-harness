@@ -83,6 +83,7 @@ import {
 import { SESSION_ROUTES_BASE } from "@prismshadow/penguin-library-trace/trace-images";
 import { readableSession } from "@prismshadow/penguin-library-session/access";
 import { audioBase64 } from "../../amsp/audio-input.js";
+import { stricterMode } from "@prismshadow/penguin-library-session/approval-order";
 import { amspSessionStream } from "../../amsp/session-stream.js";
 import { pendingApprovals } from "../../amsp/approvals.js";
 import {
@@ -103,7 +104,7 @@ import {
   archiveWorkspaceGroup,
   countWorkspaceGroup,
 } from "@prismshadow/penguin-library-workspace/workspace-archive";
-import { HttpError, isHttpError } from "@prismshadow/penguin-library-http/errors";
+import { HttpError, isHttpError, refusedByDisk } from "@prismshadow/penguin-library-http/errors";
 import { sseEndpoint, streamRevocation } from "../sse.js";
 import {
   badRequest,
@@ -989,7 +990,12 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   };
 
   app.get("/:sessionId", async (c) => {
-    const row = resolveSession(c);
+    const stored = resolveSession(c);
+    const row = await deps.manager.withParent(stored).catch((err: unknown) => {
+      // A full disk keeps no parent: the Session opens all the same, shown as asking (toInfo).
+      if (!refusedByDisk(err)) throw err;
+      return stored;
+    });
     const hasTrace = await deps.sessionService.hasTrace(row);
     const info = await deps.sessionService.toInfo(
       row,
@@ -1041,6 +1047,21 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       sandbox !== undefined
         ? deps.sessionService.pickSandbox(row, sandbox, c.var.user.isAdmin)
         : undefined;
+    const parentId =
+      approvalMode !== undefined ? (await deps.manager.withParent(row)).parentSessionId : null;
+    const parent = parentId ? deps.sessionsRepo.findById(parentId) : null;
+    if (
+      approvalMode !== undefined &&
+      parent !== null &&
+      parent.sessionId !== row.sessionId &&
+      stricterMode(approvalMode, parent.approvalMode) !== approvalMode
+    ) {
+      throw new HttpError(
+        409,
+        "approval_follows_parent",
+        `This Session is a subagent's: it cannot run looser than the Session that spawned it, ${parent.sessionId}, which is on ${parent.approvalMode}. Change the mode there.`,
+      );
+    }
     // Archiving is a choice about which list a Session is in; a subagent Session (its parent's
     // Agent panel opens it) and a company Session (company mode's views list it) are in none.
     if (
@@ -1068,6 +1089,9 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       } satisfies SessionServiceEvent);
     }
     if (approvalMode !== undefined) {
+      // A subagent's whose parent is gone has nothing to follow: from here on it goes by this.
+      if (parentId !== null && parentId !== undefined && parent === null)
+        deps.sessionsRepo.updateParent(row.sessionId, row.sessionId);
       // Takes effect immediately: a running approve callback re-reads the DB on every decision.
       deps.sessionsRepo.updateApprovalMode(row.sessionId, approvalMode);
       updated = { ...updated, approvalMode };
@@ -1121,7 +1145,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   });
 
   app.post("/:sessionId/fork", async (c) => {
-    const row = resolveSession(c);
+    const row = await deps.manager.withParent(resolveSession(c));
     const body = (await readJson(c)) as Record<string, unknown>;
     const raw = body.position;
     if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
@@ -1160,7 +1184,8 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       modelId: fork.modelId,
       workspace: row.workspace,
       approvalMode: row.approvalMode,
-      // A fork carries the source's policy on, as it carries its approval mode.
+      // A fork carries the source's policy on, as it carries its approval mode. The copy of a
+      // subagent's Session is a conversation of its own, on the mode the subagent was under.
       sandbox: row.sandbox ?? null,
       // insertFork replaces this with the source's current title plus its persistent number.
       title: null,
