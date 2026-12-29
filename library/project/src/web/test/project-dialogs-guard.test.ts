@@ -20,16 +20,8 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
 import { hasUnsaved } from "@prismshadow/penguin-kit";
-import {
-  setActiveStrings,
-  zh,
-  en,
-  UnsavedPrompt,
-  AuthProvider,
-  ProjectProvider,
-} from "@prismshadow/penguin-web/internal";
+import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import { CreateProjectDialog } from "@prismshadow/penguin-library-project/web/projects/project-dialogs/create-project-dialog";
-import { ProjectSettingsDialog } from "@prismshadow/penguin-library-project/web/projects/project-dialogs/project-settings-dialog";
 import {
   FACTORY_RULE,
   projectSettingsServer,
@@ -40,7 +32,6 @@ import {
   dialogs,
   field,
   hasButton,
-  mount,
   pressEscape,
   pressScrim,
   run,
@@ -48,17 +39,12 @@ import {
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
+import { mountInApp, openProjectSettings } from "./open-project-settings";
 
 async function openSettings() {
   const server = projectSettingsServer();
   const onClose = vi.fn();
-  await mount(
-    h(
-      AuthProvider,
-      null,
-      h(ProjectProvider, null, h(ProjectSettingsDialog, { open: true, onClose }), h(UnsavedPrompt)),
-    ),
-  );
+  await openProjectSettings("general", onClose);
   await waitFor(() => {
     try {
       return nameField() !== undefined;
@@ -208,18 +194,7 @@ describe("the create Project dialog", () => {
   it("checks the id on Create, naming an empty or broken one, and asks before Cancel drops the typing", async () => {
     const server = projectSettingsServer();
     const onClose = vi.fn();
-    await mount(
-      h(
-        AuthProvider,
-        null,
-        h(
-          ProjectProvider,
-          null,
-          h(CreateProjectDialog, { open: true, onClose, onCreated: () => {} }),
-          h(UnsavedPrompt),
-        ),
-      ),
-    );
+    await mountInApp(h(CreateProjectDialog, { onClose, onCreated: () => {} }));
     await waitFor(() => dialogs().length === 1);
     expect(button(en.common.create).disabled).toBe(false);
     await click(button(en.common.create));

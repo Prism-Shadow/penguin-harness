@@ -11,19 +11,9 @@
  * - Given keys this version does not know, both pages name them, and Save still waits for an edit.
  * - Given a file that reads whole, neither page has such a line, and there is nothing to save.
  */
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { createElement as h, type ReactNode } from "react";
-import {
-  setActiveStrings,
-  zh,
-  en,
-  UnsavedPrompt,
-  AuthProvider,
-  MachinesProvider,
-  ProjectProvider,
-  SessionsProvider,
-} from "@prismshadow/penguin-web/internal";
-import { ProjectSettingsDialog } from "@prismshadow/penguin-library-project/web/projects/project-dialogs/project-settings-dialog";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { createElement as h } from "react";
+import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import { ChatDefaultsSection } from "../projects/project-dialogs/chat-defaults-section";
 import {
   FACTORY_RULE,
@@ -33,10 +23,10 @@ import {
   button,
   click,
   hasButton,
-  mount,
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
+import { mountInApp, openProjectSettings } from "./open-project-settings";
 
 // A stored level too: one that is only shown keeps Save open by itself.
 const UNREAD_MODE = {
@@ -47,23 +37,14 @@ const UNREAD_MODE = {
 
 const shows = (text: string) => document.body.textContent!.includes(text);
 
-/** The providers the settings live under (the Workspace picker reads the machines and Sessions). */
-const inApp = (...children: ReactNode[]) =>
-  h(
-    AuthProvider,
-    null,
-    h(ProjectProvider, null, h(MachinesProvider, null, h(SessionsProvider, null, ...children))),
-  );
-
-async function open(tab: string, ready: () => boolean) {
-  await mount(inApp(h(ProjectSettingsDialog, { open: true, onClose: vi.fn() }), h(UnsavedPrompt)));
-  await waitFor(() => hasButton(tab));
-  await click(button(tab));
-  await waitFor(ready);
-}
-const openDefaults = () => open(en.project.settingsTabDefaults, () => shows(en.chat.approvalMode));
-const openSecurity = () =>
-  open(en.project.settingsTabSecurity, () => hasButton(en.project.commandPolicyAddRule));
+const openDefaults = async () => {
+  await openProjectSettings("defaults");
+  await waitFor(() => shows(en.chat.approvalMode));
+};
+const openSecurity = async () => {
+  await openProjectSettings("security");
+  await waitFor(() => hasButton(en.project.commandPolicyAddRule));
+};
 
 describe("a permission the Project's config file misspells", () => {
   beforeAll(() => setActiveStrings(en));
@@ -91,7 +72,7 @@ describe("a permission the Project's config file misspells", () => {
 
   it("is named to a member, who cannot change it", async () => {
     projectSettingsServer(undefined, { chatDefaults: UNREAD_MODE });
-    await mount(inApp(h(ChatDefaultsSection, { projectId: "p1", isOwner: false })));
+    await mountInApp(h(ChatDefaultsSection, { projectId: "p1", isOwner: false }));
     await waitFor(() => shows(en.project.chatDefaultsAgent));
     expect(shows(en.project.chatDefaultsApprovalUnread(UNREAD_MODE.approvalModeUnread))).toBe(true);
   });

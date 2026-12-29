@@ -9,17 +9,8 @@
  * - A refused write puts the switch back as it was.
  * - The rule list's Save stands there only while the list differs from what is stored.
  */
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { createElement as h } from "react";
-import {
-  setActiveStrings,
-  zh,
-  en,
-  UnsavedPrompt,
-  AuthProvider,
-  ProjectProvider,
-} from "@prismshadow/penguin-web/internal";
-import { ProjectSettingsDialog } from "@prismshadow/penguin-library-project/web/projects/project-dialogs/project-settings-dialog";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import {
   FACTORY_RULE,
   projectSettingsServer,
@@ -29,29 +20,16 @@ import {
   click,
   field,
   hasButton,
-  mount,
   switchNamed,
   type,
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
+import { openProjectSettings } from "./open-project-settings";
 
 async function openSecurityPage() {
   const server = projectSettingsServer();
-  await mount(
-    h(
-      AuthProvider,
-      null,
-      h(
-        ProjectProvider,
-        null,
-        h(ProjectSettingsDialog, { open: true, onClose: vi.fn() }),
-        h(UnsavedPrompt),
-      ),
-    ),
-  );
-  await waitFor(() => hasButton(en.project.settingsTabSecurity));
-  await click(button(en.project.settingsTabSecurity));
+  await openProjectSettings("security");
   await waitFor(() => hasButton(en.project.commandPolicyAddRule));
   return server;
 }

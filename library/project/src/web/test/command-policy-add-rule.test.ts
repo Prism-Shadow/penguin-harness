@@ -15,17 +15,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { ProjectSettingsDialog } from "@prismshadow/penguin-library-project/web/projects/project-dialogs/project-settings-dialog";
-import { RuleEditor } from "@prismshadow/penguin-library-project/web/projects/project-dialogs/security-policy-section";
-import {
-  setActiveStrings,
-  zh,
-  en,
-  UnsavedPrompt,
-  AuthProvider,
-  ProjectProvider,
-} from "@prismshadow/penguin-web/internal";
+import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import {
   FACTORY_RULE,
   projectSettingsServer,
@@ -35,24 +25,13 @@ import {
   click,
   field,
   hasButton,
-  mount,
   pressEscape,
   type,
   unmountAll,
   waitFor,
   waitForMotion,
 } from "@prismshadow/penguin-web/test-helpers/dom";
-
-describe("command policy: adding a rule", () => {
-  it("puts the caret in the first field, so the form is not silently opened", () => {
-    const html = renderToStaticMarkup(
-      h(RuleEditor, { initial: null, onApply: () => {}, onCancel: () => {} }),
-    );
-    // Exactly one field takes focus on mount, and it is the first one — the rule's name.
-    expect(html.match(/autofocus/g) ?? []).toHaveLength(1);
-    expect(/<input\b[^>]*>/.exec(html)?.[0] ?? "").toContain("autofocus");
-  });
-});
+import { openProjectSettings } from "./open-project-settings";
 
 describe("command policy: what a new rule does on a hit", () => {
   beforeAll(() => setActiveStrings(en));
@@ -63,20 +42,7 @@ describe("command policy: what a new rule does on a hit", () => {
 
   async function openSecurityPage(onClose = vi.fn()) {
     const server = projectSettingsServer();
-    await mount(
-      h(
-        AuthProvider,
-        null,
-        h(
-          ProjectProvider,
-          null,
-          h(ProjectSettingsDialog, { open: true, onClose }),
-          h(UnsavedPrompt),
-        ),
-      ),
-    );
-    await waitFor(() => hasButton(en.project.settingsTabSecurity));
-    await click(button(en.project.settingsTabSecurity));
+    await openProjectSettings("security", onClose);
     await waitFor(() => hasButton(en.project.commandPolicyAddRule));
     return server;
   }
@@ -106,6 +72,12 @@ describe("command policy: what a new rule does on a hit", () => {
     [...document.querySelectorAll('[data-slot="item"]')].find(
       (row) => row.querySelector('[data-slot="item-title"]')?.textContent === title,
     )?.textContent;
+
+  it("opens a new rule with the caret in its name", async () => {
+    await openSecurityPage();
+    await click(button(en.project.commandPolicyAddRule));
+    expect(document.activeElement).toBe(field(en.project.commandPolicyRuleName));
+  });
 
   it("Apply on an empty rule names its name and pattern under them, and adds nothing", async () => {
     const server = await openSecurityPage();

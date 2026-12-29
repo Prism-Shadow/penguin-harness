@@ -14,20 +14,11 @@
  *   around it do not, and editing its pattern clears the line.
  * - Switched off, the page is the switch and its sentence.
  */
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { createElement as h } from "react";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { DEFAULT_COMMAND_POLICY_RULES } from "@prismshadow/penguin-core";
 import type { CommandPolicyRuleDto } from "@prismshadow/penguin-server/api";
 import { FACTORY_RULE_GROUPS } from "../projects/project-dialogs/command-policy-table";
-import { ProjectSettingsDialog } from "@prismshadow/penguin-library-project/web/projects/project-dialogs/project-settings-dialog";
-import {
-  setActiveStrings,
-  zh,
-  en,
-  UnsavedPrompt,
-  AuthProvider,
-  ProjectProvider,
-} from "@prismshadow/penguin-web/internal";
+import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import { json } from "@prismshadow/penguin-web/test-helpers/fetch";
 import { projectSettingsServer } from "@prismshadow/penguin-web/test-helpers/project-settings";
 import {
@@ -35,12 +26,12 @@ import {
   click,
   field,
   hasButton,
-  mount,
   switchNamed,
   type,
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
+import { openProjectSettings } from "./open-project-settings";
 
 /** Fourteen rules of the person's own, zero-padded so no name is part of another. */
 const RULES: CommandPolicyRuleDto[] = Array.from({ length: 14 }, (_, i) => {
@@ -106,20 +97,7 @@ async function openSecurityPage(
     rules.map((r) => ({ ...r })),
     stored,
   );
-  await mount(
-    h(
-      AuthProvider,
-      null,
-      h(
-        ProjectProvider,
-        null,
-        h(ProjectSettingsDialog, { open: true, onClose: vi.fn() }),
-        h(UnsavedPrompt),
-      ),
-    ),
-  );
-  await waitFor(() => hasButton(en.project.settingsTabSecurity));
-  await click(button(en.project.settingsTabSecurity));
+  await openProjectSettings("security");
   await waitFor(() => document.querySelector('[role="switch"]') !== null);
   return server;
 }
