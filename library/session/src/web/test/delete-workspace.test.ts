@@ -11,6 +11,8 @@
  *   comes back.
  * - Given conversations that came in since the question, they are left out of the local archive and
  *   the Workspace keeps its entry.
+ * - Given an archived conversation or a subagent's of the same directory, it is not among the rows
+ *   that go, so its page is not left.
  * - Given the question, it says its server's numbers, not the list's; the list's stand for a
  *   machine too old to count and for a group known to be empty, and any other failure is handed on.
  * - Given a machine's group, the request goes over the wire to that machine's proxy path with
@@ -21,11 +23,12 @@
 import { describe, expect, it } from "vitest";
 import * as api from "@prismshadow/penguin-web/internal";
 import { ApiError, workspaceGroupKey } from "@prismshadow/penguin-web/internal";
-import type { SessionsArchiveResponse } from "@prismshadow/penguin-server/api";
+import type { SessionInfo, SessionsArchiveResponse } from "@prismshadow/penguin-server/api";
 import {
   countForQuestion,
   deleteWorkspaceGroup,
   isOutdatedMachine,
+  rowsGoing,
   type DeleteWorkspaceDeps,
   type DeleteWorkspaceTarget,
 } from "@prismshadow/penguin-library-session/web/session-list/delete-workspace";
@@ -40,6 +43,8 @@ const target = (over: Partial<DeleteWorkspaceTarget> = {}): DeleteWorkspaceTarge
   machineId: MACHINE,
   label: "app",
   count: 3,
+  running: 0,
+  waiting: 0,
   asOf: COUNTED,
   ...over,
 });
@@ -110,9 +115,23 @@ describe("deleting a Workspace group", () => {
     ]);
   });
 
+  it("takes along the group's own sidebar rows, and no archived or subagent one", () => {
+    const row = (sessionId: string, over: Partial<SessionInfo> = {}) =>
+      ({ sessionId, workspace: "/w", source: "user", archived: false, ...over }) as SessionInfo;
+    const held = [
+      row("goes"),
+      row("new"),
+      row("archived", { archived: true }),
+      row("subagent", { source: "subagent" }),
+      row("elsewhere", { workspace: "/x" }),
+    ];
+    const going = rowsGoing(held, workspaceGroupKey("/w", null), ["new"]);
+    expect(going.map((s) => s.sessionId)).toEqual(["goes"]);
+  });
+
   it("asks with the numbers of the group's server, not the list's", async () => {
     const listed = target({ asOf: null });
-    const numbers = { count: 8, asOf: COUNTED };
+    const numbers = { count: 8, running: 1, waiting: 0, asOf: COUNTED };
     const fetch = stubFetch(() => json(numbers));
     const count = (group: string, machineId: string | null) =>
       api.countWorkspaceSessions("p", group, machineId);
