@@ -3,17 +3,18 @@
  * UI package's report (`ErrorReport`), filled with what the transcript knows of the request.
  *
  * Its facts are what a maintainer needs to tell a provider's outage from a defect here: what
- * happened (the attempts so far, of how many), the error code and the request's status, the HTTP
+ * happened (the attempts so far), the error code and the request's status, the HTTP
  * status and the request id where the provider's message names them (`provider-error.ts`), the
  * provider and the model, and when it happened. The report ends with the provider's message, kept
  * as it came but redacted like every report, the request id spared. The Session's Workspace is
  * kept out of it, and a Session on another machine names that machine's OS. The host's
  * environment (version, how it is installed, OS) and the link to the bug form are the kit's.
  *
- * A provider's failure is not usually PenguinHarness's defect, so its dialog keeps a title and a
- * lead of its own (the chat's dictionary) in place of the kit's.
+ * A provider's failure is not usually PenguinHarness's defect, so its dialog keeps a title, a
+ * lead and a main button of its own in place of the kit's (request-failure-dialog.tsx).
  */
 import type { ErrorReport, ReportFact } from "@prismshadow/penguin-ui";
+import type { LockedSettings } from "./failure-help";
 import { httpStatusOf, requestIdOf } from "./provider-error";
 
 /**
@@ -26,8 +27,6 @@ export interface RequestFailure {
   phase: RequestFailurePhase;
   /** Requests made so far, the first included (request_end.attempt; 1 when unrecorded). */
   attempt: number;
-  /** The most a turn makes (the engine's ceiling). */
-  maxAttempts: number;
   /** request_end.status: `retryable`, `fatal`, or an old Trace's finer spelling. */
   status: string;
   /** request_end.error_code. */
@@ -36,8 +35,18 @@ export interface RequestFailure {
   message?: string;
   /** The model the request went to. */
   model?: { provider: string; modelId: string };
+  /** The model the conversation went on to since (failure-help.ts). */
+  switchedTo?: { provider: string; modelId: string };
+  /** What the person who reads it may not change (failure-help.ts). */
+  locked?: LockedSettings;
   /** When the request ended (epoch ms). */
   atMs?: number;
+}
+
+/** The one press that helps with a failure, said and done by whoever shows it. */
+export interface FailurePress {
+  label: string;
+  onClick: () => void;
 }
 
 /** Where the request ran, beyond what the app's own environment says. */
@@ -46,14 +55,14 @@ export interface RequestFailurePlace {
   workspace?: string | null;
   /** The Session runs on another machine: its OS and version, when known. */
   remote?: { os: string | null; version: string | null } | null;
-  /** The dialog's own title and lead (a provider's failure is rarely the app's defect). */
+  /** The dialog's own title, lead and main button (a provider's failure is rarely the app's defect). */
   dialog?: ErrorReport["dialog"];
 }
 
 /** What happened, in one line. */
 function happened(f: RequestFailure): string {
   const n = f.attempt;
-  const of = `attempt ${n} of at most ${f.maxAttempts} failed`;
+  const of = `attempt ${n} failed`;
   switch (f.phase) {
     case "waiting":
       return `${of}, waiting to send attempt ${n + 1}`;
@@ -62,7 +71,7 @@ function happened(f: RequestFailure): string {
     case "retried":
       return `${of}, attempt ${n + 1} was sent`;
     case "gaveUp":
-      return `${n} ${n === 1 ? "attempt" : "attempts"} failed (at most ${f.maxAttempts}), and the run ended`;
+      return `${n} ${n === 1 ? "attempt" : "attempts"} failed, and the run ended`;
     case "fatal":
       return `an error no retry can fix ended the run${n > 1 ? ` at attempt ${n}` : ""}`;
     case "handoff":

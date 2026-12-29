@@ -1,6 +1,6 @@
 import { Activity, type ReactNode } from "react";
 import { WallpaperSurface, Button, EmptyState, Skeleton } from "@prismshadow/penguin-ui";
-import { S } from "@prismshadow/penguin-web/internal";
+import { ListFailedState, S, apiErrorText } from "@prismshadow/penguin-web/internal";
 import { MessageStream } from "../message-stream";
 import { ChatDropRegion } from "../drop-zone";
 import { ConversationOutline } from "../conversation-outline";
@@ -29,6 +29,7 @@ import {
 import { ChatDockProvider } from "../session/main-dock-context";
 import {
   ConversationCitedFiles,
+  ModelPickerModal,
   PathCapsulesProvider,
 } from "@prismshadow/penguin-web/internal-hub";
 import { ArchivedSessionStub } from "../archived-session-stub";
@@ -44,6 +45,8 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
     company,
     projectId,
     sessionsLoading,
+    listFailure,
+    probeUnanswered,
     machineLabels,
     removeSession,
     replace,
@@ -61,6 +64,9 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
     allItems,
     failureShown,
     setFailureShown,
+    modelAsked,
+    setModelAsked,
+    onPickSessionModel,
     activeModelRef,
     outline,
     streamScrollRef,
@@ -263,12 +269,29 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                               while that dock is hidden, and opens its panels in one click. */}
                           {scope.paneFocused && <DockLauncher agentsPending={anySubagentPending} />}
                           <RequestFailureDialog
-                            failure={failureShown}
+                            failure={failureShown?.failure ?? null}
+                            press={failureShown?.press ?? null}
                             sessionId={selected?.sessionId ?? null}
                             sessionModel={activeModelRef}
                             workspace={selected?.workspace ?? null}
                             onClose={() => setFailureShown(null)}
                           />
+                          {models !== null && (
+                            <ModelPickerModal
+                              open={modelAsked}
+                              onClose={() => setModelAsked(false)}
+                              title={S.chat.switchModelTitle}
+                              models={models.models}
+                              value={activeModelRef}
+                              {...(models.defaultModel !== undefined
+                                ? { defaultModel: models.defaultModel }
+                                : {})}
+                              onPick={({ provider, modelId }) => {
+                                setModelAsked(false);
+                                onPickSessionModel({ provider, modelId }, true);
+                              }}
+                            />
+                          )}
                         </div>
                       </Activity>
                       {/* Its own Activity: the input box stands while the machine is out of
@@ -312,7 +335,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                       disconnected={scope.disconnectedMachineIds}
                       labels={machineLabels}
                     />
-                  ) : !sessionsLoading && routeOutcome === "notFound" ? (
+                  ) : (!sessionsLoading || listFailure !== null) && routeOutcome === "notFound" ? (
                     // A dead link: said in place, with the one way on that fits the mode —
                     // a new conversation, or back to the organization in company mode.
                     <EmptyState
@@ -328,6 +351,17 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                         )
                       }
                     />
+                  ) : listFailure !== null && probeUnanswered !== null && scope.routeSessionId ? (
+                    <HistoryLoadFailed
+                      projectId={projectId}
+                      sessionId={scope.routeSessionId}
+                      error={apiErrorText(probeUnanswered.cause)}
+                      cause={probeUnanswered.cause}
+                      onRetry={() => void listFailure.retry()}
+                    />
+                  ) : listFailure !== null && !scope.routeSessionId ? (
+                    // No conversation is named, and which one was last isn't known.
+                    <ListFailedState failure={listFailure} />
                   ) : sessionsLoading || routeSessionPending ? (
                     <div className="space-y-3 p-6">
                       <Skeleton className="h-5 w-1/2" />

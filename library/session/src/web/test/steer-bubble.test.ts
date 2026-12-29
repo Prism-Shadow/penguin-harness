@@ -67,12 +67,17 @@ async function showStream(items: ChatItem[], ctx: StreamRenderContext = CTX): Pr
   return container;
 }
 
-/** What the stream drew for one message: its rows, without the outline's anchor around a prompt. */
+/**
+ * What the stream drew for one message: its rows, without the outline's anchor around a prompt or
+ * the line that waits for the answer.
+ */
 async function drawn(items: ChatItem[]): Promise<string> {
   const container = await showStream(items);
   const column = container.querySelector(".max-w-3xl")!;
   const anchor = column.querySelector("[data-outline-anchor]");
-  return (anchor ?? column).innerHTML;
+  const rows = (anchor ?? column).cloneNode(true) as HTMLElement;
+  rows.querySelector("[data-slot=waiting-row]")?.remove();
+  return rows.innerHTML;
 }
 
 /** The row (bubble and footer) holding `text`. */

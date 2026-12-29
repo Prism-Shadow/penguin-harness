@@ -151,6 +151,8 @@ export type {
   TraceSink,
 } from "./engine/context-engine.js";
 export { ModelSwitchRefusedError, Session } from "./session.js";
+export { WorkspaceMissingError, assertWorkspace, workspaceTrouble } from "./workspace-access.js";
+export type { WorkspaceTrouble } from "./workspace-access.js";
 export type {
   ModelSwitchOptions,
   ModelSwitchRefusal,

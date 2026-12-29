@@ -8,7 +8,10 @@ import { parseManifest, type IfaceTable } from "@prismshadow/penguin-core/kernel
 import { parsePluginIfaceTable } from "@prismshadow/penguin-core";
 import { checkIfaces, ifaceQuestions } from "@prismshadow/penguin-library-plugin/iface-check";
 import { APP_PLUGINS_DIR } from "../src/hmr/platform.js";
-import { declaredAppPluginNames } from "../../../scripts/lib/app-plugins.mjs";
+import {
+  declaredAppPluginNames,
+  libraryPluginPackages,
+} from "../../../scripts/lib/app-plugins.mjs";
 
 const SERVER_DIR = path.resolve(import.meta.dirname, "..");
 const REPO_ROOT = path.resolve(SERVER_DIR, "../..");
@@ -56,6 +59,20 @@ describe("published @prismshadow/penguin-server plugin distribution", () => {
         true,
       );
     }
+  });
+
+  it("carries the model SDKs in the Session plugin alone", () => {
+    // Each plugin is a bundle of its own. One import of core's root, instead of the subpath that
+    // has the function, brings every model SDK along: 8 MB, read and held at every start.
+    const carrying = libraryPluginPackages(REPO_ROOT)
+      .filter(({ dir }) => {
+        const meta = JSON.parse(
+          fs.readFileSync(path.join(dir, "dist", "metafile-plugin.json"), "utf8"),
+        ) as { inputs: Record<string, unknown> };
+        return Object.keys(meta.inputs).some((file) => file.includes("/@prismshadow/mmsp/"));
+      })
+      .map(({ name }) => name);
+    expect(carrying).toEqual(["@prismshadow/penguin-library-session"]);
   });
 
   // The npm packaging smoke test builds the declarations that JS-only shards omit.

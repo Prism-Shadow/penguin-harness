@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { AppWindow, Skeleton, WallpaperSurface, WindowStack } from "@prismshadow/penguin-ui";
 import {
+  ListFailedState,
   NoProjectState,
   publishPageAgent,
   usePaneFocus,
@@ -32,6 +33,14 @@ export function ChatPage() {
   // No Project at all is an answer, not a wait: the page says so and offers to create one.
   if (noProjects) return <NoProjectState />;
   if (!projectId || (!controller.draft && !pageAgentId)) {
+    // Without the lists nobody knows which conversation was last, nor whose a named one is that
+    // isn't there; one still being looked for is waited for.
+    const looking =
+      controller.routeSessionPending &&
+      !controller.routeSessionOffline &&
+      controller.probeUnanswered === null;
+    if (controller.listFailure !== null && !looking)
+      return <ListFailedState failure={controller.listFailure} />;
     return (
       <div className="p-6">
         <Skeleton className="h-6 w-64" />

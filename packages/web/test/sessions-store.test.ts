@@ -19,7 +19,9 @@
  * - A 404 from a machine is an answer: its rows go and its cache is cleared.
  * - A machine that could not answer keeps its cached rows and its cache; counts come only
  *   from servers that answered.
- * - This server not answering abandons the reload: the rows stand and loading stays clear.
+ * - This server not answering abandons the reload: the rows stand and loading stays clear. With no
+ *   list yet, that is said once it has lasted 2 s, stands through the reloads that follow, whatever
+ *   row joins meanwhile, and goes with the first answer; over rows on screen nothing is said.
  * - A machine is asked once this server's rows are on screen, and holds nothing back: they show
  *   and loading clears as soon as this server answers; the machine keeps the rows it showed and
  *   its cache until its own answer lands, which builds the list again. Until then it stands as
@@ -531,6 +533,28 @@ describe("the list across machines", () => {
       await store.getState().reload();
       expect(ids(store)).toEqual(["here"]);
       expect(store.getState().loading).toBe(false);
+    });
+
+    it("says that a missing list could not be read, until it is there", async () => {
+      const store = boot();
+      await store.getState().reload();
+      expect(store.getState().failure).toBeNull();
+      store.getState().add(row("opened", "2026-01-01T00:00:00Z")); // the page's own lookup found it
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(store.getState()).toMatchObject({ loading: true, failure: {} });
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(store.getState().failure).not.toBeNull();
+
+      answers.set(key(null, "a1"), page([row("here", "2026-01-02T00:00:00Z")], 1));
+      await vi.advanceTimersByTimeAsync(8_000);
+      expect(store.getState()).toMatchObject({ loading: false, failure: null });
+      expect(ids(store)).toContain("here");
+
+      answers.delete(key(null, "a1"));
+      await store.getState().reload();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(store.getState()).toMatchObject({ loading: false, failure: null });
+      expect(ids(store)).toContain("here");
     });
 
     it("asks again on a doubling backoff, and starts over once it answers", async () => {

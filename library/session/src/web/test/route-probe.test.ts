@@ -9,6 +9,8 @@
  *   still loading when it arrived (the page then holds the row back from the list).
  * - Given a lookup that fails while the list is still loading, nothing is decided; when the
  *   list settles, the effect asks again, and that failure says the Session is gone.
+ * - Given the list could not be read, it never settles, and a lookup that fails is told at once:
+ *   the page says so instead of loading for ever.
  * - Given a lookup sent while the list was loading that fails after the list settled, the
  *   Session is gone: a deep link to a deleted Session leaves the skeleton.
  * - Given an answer the page may not show (a Session of another Project) after the list
@@ -34,8 +36,8 @@ function page() {
   const found: { row: string; listLoading: boolean }[] = [];
   const gone: string[] = [];
   const causes: unknown[] = [];
-  const effect = (key: string | null, listLoading: boolean) => {
-    probe.track(key, listLoading);
+  const effect = (key: string | null, listLoading: boolean, listFailed = false) => {
+    probe.track(key, listLoading, listFailed);
     if (key === null) return;
     probe.run(
       key,
@@ -93,6 +95,19 @@ describe("the routed Session's direct lookup", () => {
     p.lookups[1]!.reject(notFound);
     await flush();
     expect(p.gone).toEqual(["p:s1"]);
+  });
+
+  it("tells a failure while the list could not be read", async () => {
+    const p = page();
+    p.effect("p:s1", true, true);
+    p.lookups[0]!.reject(notFound);
+    await flush();
+    expect(p.causes).toEqual([notFound]);
+    // Found all the same: the list is still the one to take the row later.
+    p.effect("p:s1", true, true);
+    p.lookups[1]!.resolve("row s1");
+    await flush();
+    expect(p.found).toEqual([{ row: "row s1", listLoading: true }]);
   });
 
   it("takes a failure that arrives after the list settled as gone, though the lookup left while it loaded", async () => {

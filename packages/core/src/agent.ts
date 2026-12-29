@@ -81,6 +81,7 @@ import {
   resumeTrace,
 } from "./trace/index.js";
 import { ModelSwitchRefusedError, Session } from "./session.js";
+import { assertWorkspace } from "./workspace-access.js";
 import { scriptPreToolUseHook, scriptStopHook, scriptUserPromptHook } from "./hooks/script-hook.js";
 import type { ScriptHookOptions } from "./hooks/script-hook.js";
 import type { HookSubagentRequest, SessionHooks } from "./hooks/stop-hook.js";
@@ -1163,19 +1164,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
     const legacyRoot = this.identity?.root;
     const workspaceDir =
       legacyRoot !== undefined ? relocatedWorkspace(legacyRoot, meta.workspace) : meta.workspace;
-    let stat;
-    try {
-      stat = await fs.stat(workspaceDir);
-    } catch {
-      throw new Error(
-        `The original Session's Workspace no longer exists: ${workspaceDir}; cannot resume.`,
-      );
-    }
-    if (!stat.isDirectory()) {
-      throw new Error(
-        `The original Session's Workspace is not a directory: ${workspaceDir}; cannot resume.`,
-      );
-    }
+    await assertWorkspace(workspaceDir);
 
     const projectConfig =
       this.readProjectConfig !== undefined ? await this.readDynamicProjectConfig() : this.config;
@@ -1874,6 +1863,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
         ...(context.thinkingLevel !== undefined ? { thinkingLevel: context.thinkingLevel } : {}),
         ...thinkingGate(entry, credentials),
         sessionId,
+        callerRetries: true,
         ...(context.requestTimeoutMs !== undefined
           ? { requestTimeoutMs: context.requestTimeoutMs }
           : {}),

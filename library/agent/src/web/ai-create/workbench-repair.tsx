@@ -78,7 +78,13 @@ export function useWorkbenchRepair(): {
   busy: boolean;
 } {
   const { openAiChat } = useAiBridge();
-  const { currentProject, agents: localAgents, agentsLoading, reloadAgents } = useProject();
+  const {
+    currentProject,
+    agents: localAgents,
+    agentsLoading,
+    agentsFailure,
+    reloadAgents,
+  } = useProject();
   const projectId = currentProject?.projectId ?? null;
   const [pending, setPending] = useState<FailedWorkbench | null>(null);
   const [busy, setBusy] = useState(false);
@@ -110,7 +116,8 @@ export function useWorkbenchRepair(): {
   const confirm = () => {
     const target = pending;
     if (target === null || projectId === null || busy) return;
-    if (target.machineId === null && !agentsLoading) {
+    // A list that could not be read is read again: it is not an empty one.
+    if (target.machineId === null && !agentsLoading && agentsFailure === null) {
       open(target, localAgents, null);
       return;
     }

@@ -110,6 +110,7 @@ import {
   followAgentDeletion,
   toastApiError,
   failureNode,
+  ListFailedLine,
 } from "@prismshadow/penguin-web/internal";
 import {
   DRAFT_SESSION_ID,
@@ -244,7 +245,8 @@ export function AgentsPage() {
   useDocumentTitle(S.nav.agents);
   const { locale } = useLocale();
   const { user } = useAuth();
-  const { currentProject, agents, agentsLoading, reloadAgents, setCurrentAgentId } = useProject();
+  const { currentProject, agents, agentsLoading, agentsFailure, reloadAgents, setCurrentAgentId } =
+    useProject();
   const avatarSrc = useAgentAvatarSrc();
   /** The system apps the viewer sees: the system Agent's card counts them. */
   const systemAppCount = useSystemApps().length;
@@ -924,6 +926,17 @@ export function AgentsPage() {
         )}
       </PageHeader>
 
+      {/* This server's Agents aren't known: said over whatever a machine's are. */}
+      {agentsFailure !== null && (
+        <ListFailedLine
+          failure={{
+            of: "agents",
+            cause: agentsFailure.cause,
+            retry: () => reloadAgents().catch(() => undefined),
+          }}
+        />
+      )}
+
       {agentsLoading ? (
         /* Same single-column row styling as the real list (space-y-3 + the card's p-4), with a
            three-line info column plus sparkline/button-group placeholders, so no layout shift
@@ -941,7 +954,7 @@ export function AgentsPage() {
             </SkeletonCard>
           ))}
         </Waiting>
-      ) : shownAgents.length === 0 ? (
+      ) : shownAgents.length === 0 && agentsFailure !== null ? null : shownAgents.length === 0 ? (
         <EmptyState title={query.trim() === "" ? S.common.none : S.agent.searchEmpty} />
       ) : groupBy === "author" ? (
         /* One collapsible section per author, the Plugins page's grouping: a search opens every

@@ -655,6 +655,19 @@ export interface ComposerControl {
    * nothing changed, while a send is in flight: that send is about to clear the draft.
    */
   restoreMessage: (message: RestoredMessage) => boolean;
+  /**
+   * Hand what is in the box to another conversation: its words, its quotations, its Skills and its
+   * staged images and files, whose tray now belongs to the caller. The box is left empty.
+   */
+  handOver: () => HandedOver;
+}
+
+/** What a composer gives away (ComposerControl.handOver); the tray is null with nothing staged. */
+export interface HandedOver {
+  text: string;
+  references: ComposerReference[];
+  skills: string[];
+  tray: AttachmentTray | null;
 }
 
 /**
@@ -1055,9 +1068,16 @@ export function ChatInput({
   textRef.current = text;
   // Staged images and files (the "+" menu, paste, drop): a draft keeps its tray while parked, so
   // its uploads carry on; any other composer owns one for its life and drops it on unmount.
-  const [tray] = useState(() => draftUploads?.tray ?? new AttachmentTray());
+  const [tray, setTray] = useState(() => draftUploads?.tray ?? new AttachmentTray());
+  /** The tray that went to another conversation (handOver), which disposes of it. */
+  const trayGivenAway = useRef<AttachmentTray | null>(null);
   useEffect(
-    () => (draftUploads?.tray === tray ? undefined : () => tray.dispose()),
+    () =>
+      draftUploads?.tray === tray
+        ? undefined
+        : () => {
+            if (trayGivenAway.current !== tray) tray.dispose();
+          },
     [tray, draftUploads],
   );
   const {
@@ -1066,11 +1086,16 @@ export function ChatInput({
     files: attachments,
   } = useSyncExternalStore(tray.subscribe, tray.getSnapshot);
   /**
-   * Quotations staged from the Files panel. Held here rather than in the draft cache, exactly
-   * like attachments: what they quote is a file on disk that may have moved on by the time a
-   * stale draft is reopened, so they belong to this composer's life and not to the text's.
+   * Quotations staged from the Files panel. Held here, or with the draft's files, rather than in
+   * the draft cache: what they quote is a file on disk that may have moved on by the time a stale
+   * draft is reopened, so they belong to this page's life and not to the text's.
    */
-  const [references, setReferences] = useState<ComposerReference[]>([]);
+  const [references, setReferences] = useState<ComposerReference[]>(() => [
+    ...(draftUploads?.references ?? []),
+  ]);
+  useEffect(() => {
+    if (draftUploads) draftUploads.references = references;
+  }, [draftUploads, references]);
   const [busy, setBusy] = useState(false);
   const [slashIndex, setSlashIndex] = useState(0);
   // Slash token start where Escape closed the menu: it stays shut for that one token.
@@ -1542,6 +1567,24 @@ export function ChatInput({
     requestAnimationFrame(() => textareaRef.current?.focus());
   }, []);
   const focusBody = useCallback(() => textareaRef.current?.focus(), []);
+  const handOver = useCallback((): HandedOver => {
+    const given = {
+      text: textRef.current,
+      references,
+      skills: selectedSkills,
+      tray: tray.isEmpty ? null : tray,
+    };
+    if (given.tray !== null) {
+      trayGivenAway.current = given.tray;
+      setTray(new AttachmentTray());
+    }
+    setSelectedSkills([]);
+    onSkillsChange?.([], []);
+    setReferences([]);
+    setText("");
+    onTextChange?.("");
+    return given;
+  }, [selectedSkills, references, tray, onTextChange, onSkillsChange]);
   /** Latest-closure mirror of `send` below, for the control handle. */
   const sendRef = useRef<() => Promise<void>>(async () => undefined);
   useImperativeHandle(
@@ -1552,8 +1595,9 @@ export function ChatInput({
       focus: focusBody,
       restoreMessage,
       send: () => void sendRef.current(),
+      handOver,
     }),
-    [fillPrompt, addReference, focusBody, restoreMessage],
+    [fillPrompt, addReference, focusBody, restoreMessage, handOver],
   );
 
   /** The slash token currently under the caret (kept in a ref so command run() closures always remove the live token). */

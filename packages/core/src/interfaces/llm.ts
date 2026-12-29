@@ -97,6 +97,11 @@ export interface GenerativeModelConfig {
    */
   sessionId?: string;
   /**
+   * The caller sends a request that failed again itself, so the provider's SDK must not
+   * (llm/provider-retries.ts). Only the engine's client has a caller that does.
+   */
+  callerRetries?: boolean;
+  /**
    * tool_call_id uniqueness registry (Session-level). Pass the same instance when rebuilding a new
    * GenerativeModel on compaction so the uniqueness scope covers the whole Session; defaults to a fresh
    * one. See llm/tool-call-ids.ts.
@@ -137,7 +142,7 @@ export interface GenerativeModelParameters {
  * `request_end.status` — the only record of why a Request ended:
  *   - `completed`: finished normally (already produced `token_usage`);
  *   - `aborted`: user-initiated interruption — stop and hand back to the user;
- *   - `retryable`: a failure worth retrying — transport drops, idle timeouts, 408/429/5xx,
+ *   - `retryable`: a failure worth retrying — transport drops, idle timeouts, 408/409/429/5xx,
  *     malformed or truncated responses, and anything unclassifiable. `context_engine`
  *     reconnects on its backoff ladder; `errorMessage` names the concrete failure.
  *     Unclassifiable errors land here on purpose: the fatal detector is an allowlist, and a
@@ -148,7 +153,7 @@ export interface GenerativeModelParameters {
  *     `token_usage`, since the provider billed it. A one-shot caller may read the text of an
  *     `output_truncated` answer as it would a completed one;
  *   - `fatal`: a failure no retry can fix — a provider 4xx rejection (invalid request or
- *     quota; 408/429 stay retryable), a credentials failure (see `isAuthenticationError`),
+ *     quota; 408/409/429 stay retryable), a credentials failure (see `isAuthenticationError`),
  *     or a deterministic client-side rejection thrown before any network I/O (fast mode on
  *     a model without a fast tier). The engine stops the run and surfaces `errorMessage`
  *     (save a 4xx coded `rejected`, see `providerRejectionCode`, which it may answer itself);
@@ -174,6 +179,12 @@ export interface LLMOutcome {
    * reason behind a retried request.
    */
   errorMessage?: string;
+  /**
+   * On `retryable`: how long the provider asks to wait before the next request (ms). The engine's
+   * wait is at least that long. `errorMessage` ends with it too (`Retry-After: 90 s`), so that
+   * whoever reads the record can say whose wait it is.
+   */
+  retryAfterMs?: number;
 }
 
 /**

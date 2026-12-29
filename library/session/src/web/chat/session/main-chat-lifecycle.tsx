@@ -58,6 +58,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     projectId,
     sessions,
     sessionsLoading,
+    listFailure,
     machineLabels,
     machinesUnreachable,
     offlineMachineIds,
@@ -370,10 +371,16 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   const routeSessionOffline = routeSessionPending && probeFailedKey === probeKey;
   /** The direct lookup of the routed Session, one per page (route-probe.ts). */
   const [routeProbe] = useState(() => new RouteProbe());
+  /**
+   * The lookup got no answer while the Session list could not be read either: nobody knows whether
+   * the Session is there, so the page says that and asks again with every read of the list.
+   */
+  const [probeError, setProbeError] = useState<{ key: string; cause: unknown } | null>(null);
+  const probeUnanswered = probeError !== null && probeError.key === probeKey ? probeError : null;
   /** A row the lookup found while the Session list was still loading, to add once it settles. */
   const addWhenListed = useRef<SessionInfo | null>(null);
   useEffect(() => {
-    routeProbe.track(draft ? null : probeKey, sessionsLoading);
+    routeProbe.track(draft ? null : probeKey, sessionsLoading, listFailure !== null);
     // NOT gated on `sessionsLoading`: the direct lookup is what opens the conversation, and
     // holding it behind the sidebar's list fan-out (one first page per Agent per machine)
     // put seconds of sidebar work in front of the conversation the reader asked for. The
@@ -403,6 +410,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
       async () => sessionForProject((await api.getSession(routeSessionId)).session, projectId),
       {
         found: (session, listLoading) => {
+          setProbeError(null);
           scope.setOfflineOwner(null);
           setFetchedSession(session);
           // add() invalidates a reload in flight. During the sidebar's first load that threw
@@ -412,11 +420,20 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
           else addSession(session);
           // A Session of an Agent the list has not loaded (company mode creates Agents
           // server-side): fetch the list, or the page has no Agent to render under.
-          if (!agents.some((a) => a.agentId === session.agentId)) void reloadAgents();
+          if (!agents.some((a) => a.agentId === session.agentId))
+            void reloadAgents().catch(() => undefined);
         },
         // Only once the list has settled: a failure while it loads is not a verdict, and
         // this effect re-runs when it settles and asks again.
-        gone: (cause) => {
+        gone: (cause, listFailed) => {
+          if (
+            listFailed &&
+            (!(cause instanceof ApiError) || cause.status === 0 || cause.status >= 500)
+          ) {
+            setProbeError({ key: probeKey, cause });
+            return;
+          }
+          setProbeError(null);
           // A known owner is authoritative on a deep link, even before the sidebar's
           // machine lists settle. A machine_no_answer only names a possible owner.
           if (
@@ -449,6 +466,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     routeSessionId,
     probeKey,
     sessionsLoading,
+    listFailure,
     routeSessionPending,
     ownerReturned,
     selected,
@@ -538,7 +556,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     if (!sameSession || selectedSessionId === null) return;
     if (prev.state !== "idle" && stream.taskState === "idle") {
       void reloadSessions();
-      void reloadAgents();
+      void reloadAgents().catch(() => undefined);
       // The turn that just ended is when the Agent's file writes landed: the Files panel's
       // listing and whatever it has open are stale from this moment on (see the browser's
       // reloadSignal), and so are the Trace panel's file list and the file it is showing —
@@ -877,6 +895,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     routeProbe,
     addWhenListed,
     routeOutcome,
+    probeUnanswered,
     prevTaskRef,
     settledTurnSignal,
     setSettledTurnSignal,

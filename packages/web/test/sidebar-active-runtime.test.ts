@@ -47,6 +47,7 @@ vi.mock("../src/state/sessions", () => ({
     activityWatermarkFor: () => null,
     loadMoreFor: vi.fn(),
     loading: false,
+    listFailure: null,
     remove: vi.fn(),
     replace: vi.fn(),
   }),
