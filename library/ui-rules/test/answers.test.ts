@@ -24,26 +24,19 @@ describe("the other answers", () => {
     }
   });
 
-  it("keep the old time beside a duration variable a page may not have", () => {
-    const text = ".a { transition: opacity 300ms }";
-    expect(answers(css(text), "app-plain", "fixed-duration")).toEqual([
-      "var(--ui-dur-slow, 300ms)",
-    ]);
-  });
-
   it("keep a row a row, a list item a list item and a shape a shape", () => {
     const write = (tag: string) =>
       answers(
         { path: "ui/index.html", text: `<${tag} onclick="open()">Reports</${tag}>` },
-        "app-plain",
+        "app-tsx",
         "clickable-box",
       )[0];
-    expect(write("div")).toBe('<button type="button">');
+    expect(write("div")).toBe('<Button variant="ghost">');
     expect(write("tr")).toMatch(/cell/);
     expect(write("li")).toMatch(/inside/);
     const [shape] = answers(
       { path: "ui/index.html", text: '<svg><g onclick="open()"><path d="M0 0" /></g></svg>' },
-      "app-plain",
+      "app-tsx",
       "clickable-box",
     );
     expect(shape).toMatch(/role="button" tabindex="0"/);
@@ -61,7 +54,7 @@ describe("the other answers", () => {
   });
 
   it("do not put one app's sentence into another", () => {
-    for (const surface of ["app-plain", "app-tsx", "standalone"] as const) {
+    for (const surface of ["app-tsx", "standalone"] as const) {
       const file = {
         path: "ui/app.js",
         text: "try { a() } catch (e) { out.textContent = e.message }",
@@ -90,7 +83,7 @@ describe("the other answers", () => {
   });
 
   it("say one thing about a page's own background", () => {
-    const { findings } = scan([css("body { background: #fff }")], { surface: "app-plain" });
+    const { findings } = scan([css("body { background: #fff }")], { surface: "app-tsx" });
     expect(findings.map((f) => f.rule)).toEqual(["page-background"]);
   });
 });
@@ -127,7 +120,7 @@ describe("the way to set a false alarm aside", () => {
   });
 
   it("is a comment where it is needed: in a stylesheet", () => {
-    const [form] = forms(hint(css(".a { color: red }"), "app-plain"));
+    const [form] = forms(hint(css(".a { color: red }"), "app-tsx"));
     expect(form).toBe("/* ui-allow <rule>: <reason> */");
   });
 });
@@ -164,7 +157,7 @@ export const B = () => {
 `,
   ],
   [
-    "app-plain",
+    "app-tsx",
     "ui/index.html",
     `<style>
   .a { font-size: 13px }
@@ -237,7 +230,7 @@ describe("--fix leaves code that runs", () => {
 
   it("leaves a size a script reads back", () => {
     const text = 'a.style.fontSize = "13px";\nconst n = parseFloat(a.style.fontSize) + 1;';
-    expect(fix(text, "ui/app.js", "app-plain")).toEqual({ found: 1, text });
+    expect(fix(text, "ui/app.js", "app-tsx")).toEqual({ found: 1, text });
   });
 
   it("changes a table whose every use is a font size", () => {
@@ -250,7 +243,7 @@ describe("--fix leaves code that runs", () => {
     "does not take %s for a font size",
     (declaration) => {
       const { findings } = scan([css(`:root { ${declaration} }`)], {
-        surface: "app-plain",
+        surface: "app-tsx",
         rules: ["px-text", "small-text"],
       });
       expect(findings).toEqual([]);
@@ -271,7 +264,7 @@ it("prints no control characters for what a page computes", () => {
 
 it("says how to see every place when a message leaves some out", () => {
   const text = Array.from({ length: 30 }, (_, i) => `.a${i} { color: #333 }`).join("\n");
-  const lines = formatFindings(scan([css(text)], { surface: "app-plain" }), {
+  const lines = formatFindings(scan([css(text)], { surface: "app-tsx" }), {
     all: "ui-rules ui --all",
   });
   expect(lines.join("\n")).toContain("`ui-rules ui --all`");

@@ -1,11 +1,11 @@
 /** The scan around the rules: what it reads, what a comment can set aside, and what it says. */
 import { describe, expect, it } from "vitest";
-import { formatFindings, NothingScanned, pageSurface, scan, type ScanFile } from "../src/index.js";
+import { formatFindings, scan, type ScanFile } from "../src/index.js";
 import { readCss } from "../src/read/css.js";
 import { fullSelectors } from "../src/read/selector.js";
 
 const css = (text: string): ScanFile => ({ path: "ui/style.css", text });
-const plain = (...files: ScanFile[]) => scan(files, { surface: "app-plain" });
+const plain = (...files: ScanFile[]) => scan(files, { surface: "app-tsx" });
 
 describe("what is read", () => {
   it.each([
@@ -80,8 +80,8 @@ describe("what is read", () => {
   });
 
   it("fails when no file is one it reads", () => {
-    expect(() => plain()).toThrow(NothingScanned);
-    expect(() => plain({ path: "ui/deck.json", text: "{}" })).toThrow(NothingScanned);
+    expect(() => plain()).toThrow(/check the path/);
+    expect(() => plain({ path: "ui/deck.json", text: "{}" })).toThrow(/check the path/);
   });
 
   it("leaves a library's own files alone, and says so", () => {
@@ -93,43 +93,7 @@ describe("what is read", () => {
     );
     expect(files).toEqual(["ui/style.css"]);
     expect(findings).toEqual([]);
-    expect(skipped).toEqual([
-      { path: "ui/vendor/reveal.css", why: "library" },
-      { path: "ui/chart.min.css", why: "library" },
-    ]);
-  });
-
-  it("says which file is no UTF-8 text, and reads one with a stray byte", () => {
-    const fault = "\n.a { font-size: 13px }\n";
-    const read = (bytes: Buffer) => {
-      const { findings, skipped } = plain({ path: "ui/a.css", text: bytes.toString("utf8") });
-      return [findings.length, ...skipped.map((s) => s.why)];
-    };
-    expect(read(Buffer.from(fault, "utf16le"))).toEqual([0, "encoding"]);
-    expect(read(Buffer.from(`\ufeff/* 标题的样式，按设计稿写 */${fault}`, "utf16le"))).toEqual([
-      0,
-      "encoding",
-    ]);
-    expect(read(Buffer.from(`\0\0${fault}`))).toEqual([1]);
-    expect(
-      read(Buffer.concat([Buffer.from("/* caf"), Buffer.from([0xe9]), Buffer.from(` */${fault}`)])),
-    ).toEqual([1]);
-  });
-
-  it.each([
-    ["ui/deep.css", `${".a { ".repeat(50_000)}color: red;${"}".repeat(50_000)}`],
-    ["ui/deep.css", `${".a { ".repeat(400)}color: red;${"}".repeat(400)}`],
-    ["ui/deep.html", `${"<div>".repeat(6000)}x`],
-    ["ui/deep.tsx", `export const A = () => ${"<div>".repeat(20_000)}${"</div>".repeat(20_000)};`],
-    [
-      "ui/deep.js",
-      `try { go() } catch (e) { el.textContent = ${"a ? b : ".repeat(20_000)}e.message; }`,
-    ],
-  ])("goes on after a file that is nested too deep: %s", (path, text) => {
-    const { files, findings, skipped } = plain(css(".a { font-size: 13px }"), { path, text });
-    expect(skipped).toEqual([{ path, why: "depth" }]);
-    expect(files).toEqual(["ui/style.css"]);
-    expect(findings.map((f) => f.path)).toEqual(["ui/style.css"]);
+    expect(skipped).toEqual(["ui/vendor/reveal.css", "ui/chart.min.css"]);
   });
 
   it("does not write out a selector that doubles with every level", () => {
@@ -174,9 +138,9 @@ describe("what is read", () => {
       ["ui/d3.umd.js", "var a = 1;"],
       ["ui/x.bundle.js", "var a = 1;"],
     ] as const) {
-      const result = scan([own, { path, text }], { surface: "app-plain" });
+      const result = scan([own, { path, text }], { surface: "app-tsx" });
       expect(result.files, path).toEqual(["ui/style.css"]);
-      expect(result.skipped, path).toEqual([{ path, why: "library" }]);
+      expect(result.skipped, path).toEqual([path]);
     }
     // The page's own files, however they are laid out.
     const data = `const WORDS = [${'"word",'.repeat(4000)}];\nel.style.color = "#c00";\n`;
@@ -185,25 +149,14 @@ describe("what is read", () => {
       ["ui/words.js", data],
       ["ui/app.js", '/*! My page */\nel.style.color = "#c00";'],
     ] as const) {
-      const result = scan([{ path, text }], { surface: "app-plain" });
+      const result = scan([{ path, text }], { surface: "app-tsx" });
       expect(result.skipped, path).toEqual([]);
       expect(result.findings, path).toHaveLength(1);
     }
   });
 
-  it("leaves out a page drawn at one size to be photographed", () => {
-    const card = (body: string) => ({
-      path: "og.html",
-      text: `<style>html, body { margin: 0; ${body} } .card { width: 1200px }</style><div class="card"></div>`,
-    });
-    const cover = scan([card("width: 1200px; height: 630px")], { surface: "standalone" });
-    expect(cover).toMatchObject({ files: [], findings: [], skipped: [{ why: "picture" }] });
-    expect(scan([card("height: 100%")], { surface: "standalone" }).findings).toHaveLength(1);
-    expect(scan([card("width: 1200px")], { surface: "standalone" }).findings).not.toEqual([]);
-  });
-
   it("refuses a rule it does not have", () => {
-    expect(() => scan([css("a{}")], { surface: "app-plain", rules: ["fixed-colour"] })).toThrow(
+    expect(() => scan([css("a{}")], { surface: "app-tsx", rules: ["fixed-colour"] })).toThrow(
       /fixed-colour/,
     );
   });
@@ -228,15 +181,6 @@ describe("what is read", () => {
       ["fixed-color", 3],
       ["image-alt", 5],
     ]);
-  });
-
-  it("tells a page written in components from one with the plain stylesheet", () => {
-    const tsx = { path: "ui/app.tsx", text: "" };
-    expect(pageSurface([tsx, css(".a{}")])).toBe("app-tsx");
-    expect(pageSurface([css(".a{}")])).toBe("app-plain");
-    expect(pageSurface([tsx, css('@import url("/workbench-ui.css") layer(base);')])).toBe(
-      "app-plain",
-    );
   });
 });
 
@@ -346,7 +290,7 @@ describe("the message", () => {
   }));
 
   it("is empty for a clean page, so a good page costs nothing", () => {
-    expect(formatFindings(plain(css(".a { color: var(--wb-fg) }")))).toEqual([]);
+    expect(formatFindings(plain(css(".a { color: var(--ui-fg) }")))).toEqual([]);
   });
 
   it("gives each rule one line, the worst first, and then how to set one aside", () => {
@@ -358,7 +302,7 @@ describe("the message", () => {
     );
     expect(lines).toHaveLength(3);
     expect(lines[0]).toMatch(
-      /^ui\/style\.css:1,2 — .*\[fixed-color ×2\]\. Write `color: var\(--wb-tone-danger-fg\)` for `color: #c00`, /,
+      /^ui\/style\.css:1,2 — .*\[fixed-color ×2\]\. Write `color: var\(--ui-tone-danger-fg\)` for `color: #c00`, /,
     );
     expect(lines[1]).toMatch(/\[px-text\]\. Write `0\.8125rem`/);
     expect(lines[2]).toContain("ui-allow <rule>: <reason>");
@@ -372,22 +316,8 @@ describe("the message", () => {
   });
 
   it("names the command that lists every place whenever it leaves one out", () => {
-    const kinds = ["paid", "open", "late"];
-    const rules = kinds.map(
-      (k) =>
-        `.${k} { color: var(--wb-muted) }\n.box-${k} { background: var(--wb-accent); color: var(--wb-accent-fg) }`,
-    );
-    const words = kinds.map((k) => `<b class="${k}">a</b>`);
-    const boxes = kinds.map((k, i) => `<div class="box-${k}">${words[i]}</div>`);
-    const lines = formatFindings(
-      plain(css(rules.join("\n")), {
-        path: "ui/index.html",
-        text: [...boxes, ...words].join(""),
-      }),
-      { all: "check --all" },
-    );
+    const lines = formatFindings(plain(...many), { all: "check --all" });
     const text = lines.join("\n");
-    expect(text).toMatch(/\d more like this/);
     expect(text).toContain("Every place: `check --all`");
   });
 

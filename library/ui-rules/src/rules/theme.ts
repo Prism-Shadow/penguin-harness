@@ -52,21 +52,6 @@ const KIT_TONE: Partial<Record<Tone, string>> = {
 };
 
 export const NAMES: Readonly<Record<Themed, Names>> = {
-  "app-plain": {
-    page: "--wb-canvas",
-    surface: "--wb-surface",
-    hover: "--wb-hover",
-    text: "--wb-fg",
-    quiet: "--wb-muted",
-    line: "--wb-border",
-    accent: "--wb-accent",
-    accentHover: "--ui-accent-hover",
-    accentText: "--wb-accent-fg",
-    scrim: "--ui-overlay-backdrop",
-    raised: "--ui-shadow-raised",
-    overlay: "--ui-shadow-overlay",
-    tone: (tone, part) => `--wb-tone-${tone}-${part}`,
-  },
   "app-tsx": {
     page: "--ui-canvas",
     surface: "--ui-surface",
@@ -113,9 +98,7 @@ export function background(fill: Fill, surface: Themed): string {
     case "accent":
       return use(names[fill]);
     case "accent-hover":
-      return surface === "app-plain"
-        ? `var(${names.accentHover}, ${use(names.accent)})`
-        : use(names.accentHover);
+      return use(names.accentHover);
     case "pressed":
       return `color-mix(in srgb, ${use(names.text)} 12%, ${use(names.hover)})`;
     case "inverse":
@@ -176,23 +159,21 @@ export interface FillHint {
   readonly name: string;
   /** What the same thing rests on, for a hovered or pressed state. */
   readonly rest: Fill | null;
-  /** The state sets a text of its own: a button turned inside out, not the same one hovered. */
-  readonly turned?: boolean;
 }
 
 /** Names for a page's own main colour, whatever its hue. */
-export const PRIMARY = /primary|brand|accent|\bcta\b|submit/i;
+const PRIMARY = /primary|brand|accent|\bcta\b|submit/i;
 const BUTTON = /btn|button|primary|submit|\bcta\b|active|selected|current|checked|\bon\b/i;
 const BUBBLE = /tooltip|toast|snack|bubble|popper|\btip\b/i;
 
 /** What a background of this colour is for, going by how it looks, its text and its name. */
-export function fillOf(ink: Ink, { text, name, rest, turned }: FillHint): Fill {
+export function fillOf(ink: Ink, { text, name, rest }: FillHint): Fill {
   const { light, chroma, hue, alpha } = ink;
   const colouredText = text !== null && !isNeutral(text);
   const pale = light >= 0.8 && chroma < 0.125;
   // A faint tint takes its meaning from the text on it: a pink under red text is red.
   const tone = toneOfHue(pale && chroma < 0.045 && colouredText ? text.hue : hue);
-  if (rest !== null && isStrong(rest) && rest !== "inverse" && turned !== true && alpha >= 0.35)
+  if (rest !== null && isStrong(rest) && rest !== "inverse" && alpha >= 0.35)
     return /^accent/.test(rest) ? "accent-hover" : (`solid-hover-${toneOf(rest)}` as Fill);
   if (alpha < 0.35) {
     if (chroma >= (light < 0.4 ? 0.1 : 0.05)) return `soft-${tone}`;
@@ -201,8 +182,7 @@ export function fillOf(ink: Ink, { text, name, rest, turned }: FillHint): Fill {
   // Paper, cream and a white with a hint of blue are surfaces, unless the text has that meaning.
   if (pale && (chroma < 0.02 || (chroma < 0.035 && tone === "attention")) && !colouredText) {
     // A hover is a hover however faint it is drawn: as a surface it would not show on one.
-    if (light >= 0.955 && rest !== "hover")
-      return rest === null || turned === true ? "surface" : "hover";
+    if (light >= 0.955 && rest !== "hover") return rest === null ? "surface" : "hover";
     return rest === "hover" ? "pressed" : "hover";
   }
   if (pale) {
@@ -233,10 +213,10 @@ export function fillOfToken(name: string, surface: Themed): Fill | null {
     if (names[fill] === name) return fill;
   if (name === names.accentHover) return "accent-hover";
   if (name === names.text) return "inverse";
-  if (name === "--wb-bg" || name === "--ui-surface-muted" || name === "--card") return "surface";
+  if (name === "--ui-surface-muted" || name === "--card") return "surface";
   const kit = Object.entries(KIT_TONE).find(([, token]) => token === name)?.[0];
   if (kit !== undefined) return surface === "product" ? `solid-${kit as Tone}` : null;
-  const tone = /^--(?:wb|ui)-tone-(danger|attention|success|info|done|neutral)-(fg|bg)$/.exec(name);
+  const tone = /^--ui-tone-(danger|attention|success|info|done|neutral)-(fg|bg)$/.exec(name);
   if (tone === null) return null;
   return `${tone[2] === "bg" ? "soft" : "solid"}-${tone[1] as Tone}`;
 }
@@ -253,10 +233,11 @@ export function belongs(text: string, fill: Fill, surface: Themed): boolean {
   if (isStrong(fill))
     return (
       text === names.page ||
-      // The page's colour under its other name.
-      text === "--wb-bg" ||
       (fill === "inverse" && text === names.surface) ||
       /-emphasis-fg$/.test(text)
     );
   return text !== names.accentText && text !== names.page;
 }
+
+/** The variable a value reads: `--ui-fg` of `var(--ui-fg, #111)`. */
+export const tokenIn = (value: string) => /^var\(\s*(--[\w-]+)/.exec(value.trim())?.[1] ?? null;

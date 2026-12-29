@@ -1,20 +1,7 @@
-/** A click on something that is no button, however the handler got there. */
+/** A click on something that is no button. */
 import { attribute, type Element } from "../read/markup.js";
-import { matches, parseSelector } from "../read/selector.js";
-import {
-  closing,
-  expressionEnd,
-  propertiesOf,
-  scope,
-  stringsIn,
-  type CodePart,
-  type Source,
-} from "../read/source.js";
-import type { Hit, Rule, ScanContext, Surface } from "../types.js";
-import { INTERACTIVE, literal, named } from "./elements.js";
-
-/** Elements that show something and do nothing by themselves. */
-const PLAIN = /^(div|span|li|p|td|tr|img|svg|section|article|figure|h[1-6]|ul|ol)$/;
+import type { Hit, Rule, Surface } from "../types.js";
+import { INTERACTIVE, literal } from "./elements.js";
 
 /** A click that is no press of this element: it stops there, moves the focus, or asks what was clicked in it. */
 const passes = (code: string) =>
@@ -51,10 +38,7 @@ const SHAPES = /^(g|path|rect|circle|ellipse|line|polygon|polyline|use|svg|image
 
 /** What takes the click instead: a table row, a list item or a shape cannot become a button. */
 function pressed(tag: string, surface: Surface): Pick<Hit, "write" | "todo"> {
-  const button =
-    surface === "product" || surface === "app-tsx"
-      ? '<Button variant="ghost">'
-      : '<button type="button">';
+  const button = surface === "standalone" ? '<button type="button">' : '<Button variant="ghost">';
   if (tag === "tr") return { todo: `keep the row and put a \`${button}\` in its first cell` };
   if (/^(li|td|th|dd|dt)$/.test(tag))
     return { todo: `keep the <${tag}> and put a \`${button}\` inside it` };
@@ -69,15 +53,14 @@ export const clickableBox: Rule = {
   id: "clickable-box",
   level: "problem",
   weight: 80,
-  surfaces: ["product", "app-tsx", "app-plain", "standalone"],
+  surfaces: ["product", "app-tsx", "standalone"],
   says: "clickable element that is not a button",
   why: "The keyboard cannot reach it and a screen reader does not say it can be pressed.",
-  how: "A click handler on a div, span, li or another plain element without a role and tabindex, in markup or given by a script; a backdrop, a list that looks up what was clicked, a click that only moves the focus and a box that holds its own control are left alone.",
+  how: "A click handler on a div, span, li or another plain element without a role and tabindex; a backdrop, a click that only moves the focus and a box that holds its own control are left alone.",
   instead: {
     product: '`<Button variant="ghost" onClick={…}>`, or `<Item render={<button />}>` for a row',
     "app-tsx": '`<Button variant="ghost" onClick={…}>`',
-    "app-plain": '`<button type="button">`; `document.createElement("button")` in a script',
-    standalone: '`<button type="button">`; `document.createElement("button")` in a script',
+    standalone: '`<button type="button">`',
   },
   bad: {
     surface: "standalone",
@@ -89,8 +72,7 @@ export const clickableBox: Rule = {
     path: "index.html",
     text: '<button type="button" class="tile" onclick="openTile()">Reports</button>\n',
   },
-  *find(source, context) {
-    const { surface } = context;
+  *find(source, { surface }) {
     for (const element of source.elements) {
       const click = attribute(element, "onclick");
       if (click === undefined || click.value === true) continue;
@@ -108,10 +90,6 @@ export const clickableBox: Rule = {
           found: `<${element.tag}> with a click handler`,
           ...pressed(plainTag(element.tag), surface),
         };
-    }
-    for (const part of source.code) {
-      yield* given(part, context);
-      yield* made(part, surface);
     }
   },
 };
@@ -140,118 +118,4 @@ function lacks(element: Element, code: string): "button" | "tabindex" | null {
   )
     return null;
   return passes(code) || holdsControl(element) || backdrop(element, code) ? null : "button";
-}
-
-/** `.onclick = go` or `.addEventListener("click", go)` on what `name` stands for, with the handler's code. */
-function clickOn(
-  part: CodePart,
-  from: number,
-  to: number,
-  name: string,
-): { at: number; code: string } | null {
-  const calls = new RegExp(
-    `${name}\\??\\.(onclick\\s*=(?!=)|addEventListener\\(\\s*(["'])\\s{5}\\2\\s*,)`,
-    "g",
-  );
-  for (const m of part.code.slice(from, to).matchAll(calls)) {
-    const at = from + m.index;
-    const open = at + m[0].length;
-    if (m[2] !== undefined) {
-      const [event] = stringsIn(part, { at: part.base + at, end: part.base + open });
-      if (event?.text !== "click") continue;
-    }
-    return { at: part.base + at, code: part.code.slice(open, expressionEnd(part.code, open)) };
-  }
-  return null;
-}
-
-const escaped = (name: string) => `(?<![\\w$.])${name.replaceAll("$", "\\$")}`;
-
-/** Handlers a script gives to elements it finds in the page. */
-function* given(part: CodePart, context: ScanContext): Iterable<Hit> {
-  const finds =
-    /(?:\b(?:const|let|var)\s+([\w$]+)\s*=\s*)?\b(querySelector(?:All)?|getElementById)(?:<[^>()]*>)?\(\s*(?=["'`])/g;
-  for (const m of part.code.matchAll(finds)) {
-    const [string] = stringsIn(part, {
-      at: part.base + m.index + m[0].length,
-      end: part.base + m.index + m[0].length + 2,
-    });
-    if (string === undefined) continue;
-    const after = part.code.indexOf(")", string.end - part.base) + 1;
-    const each = /^\s*!?\??\s*\.forEach\(\s*\(?\s*([\w$]+)\s*(?::[^)=]*)?\)?\s*=>/.exec(
-      part.code.slice(after, after + 120),
-    );
-    const click =
-      each !== null
-        ? clickOn(part, after, closing(part.code, part.code.indexOf("(", after)), escaped(each[1]!))
-        : m[1] !== undefined
-          ? clickOn(part, after, after + scope(part, after).length, escaped(m[1]))
-          : /^\s*!?\s*\??\.\s*(onclick|addEventListener)/.test(part.code.slice(after, after + 60))
-            ? clickOn(part, after, expressionEnd(part.code, after) + 1, "")
-            : null;
-    if (click === null) continue;
-    const selector = parseSelector(m[2] === "getElementById" ? `#${string.text}` : string.text);
-    const box = named(context, selector)
-      .filter((element) => matches(element, selector))
-      // A list the script fills may hold its own buttons.
-      .find((e) => e.children.length > 0 && lacks(e, click.code) === "button");
-    if (box !== undefined)
-      yield {
-        at: click.at,
-        found: `click handler on <${box.tag}>`,
-        ...pressed(box.tag, context.surface),
-      };
-  }
-}
-
-/** Handlers on elements a script makes, by the DOM's own call or by a helper: `el("div", "row")`. */
-function* made(part: CodePart, surface: Surface): Iterable<Hit> {
-  const calls =
-    /(?:\b(?:const|let|var)\s+([\w$]+)\s*=\s*)?(?<![\w$])((?:document|React)\.createElement|[a-zA-Z_][\w]*)\(\s*(?=["'])/g;
-  for (const m of part.code.matchAll(calls)) {
-    if (/^(querySelector|getElement|closest|matches|qs|t|tr|require|import)/.test(m[2]!)) continue;
-    const open = m.index + m[0].length;
-    const [tag] = stringsIn(part, { at: part.base + open, end: part.base + open + 2 });
-    if (tag === undefined || !PLAIN.test(tag.text)) continue;
-    const own = pressed(tag.text, surface);
-    const answer =
-      own.todo !== undefined || m[2] === "React.createElement"
-        ? own
-        : { write: `${m[2]}("button"${m[2] === "document.createElement" ? ")" : ", …)"}` };
-    const second = part.code.indexOf(",", tag.end - part.base);
-    const given =
-      m[2] !== "document.createElement" && /^,\s*\{/.test(part.code.slice(second, second + 40))
-        ? propertiesOf(part, part.code.indexOf("{", second))
-        : [];
-    const press = given.find((p) => /^on-?click$/i.test(p.key));
-    if (press !== undefined) {
-      if (
-        !given.some((p) => /^(role|tabindex)$/i.test(p.key)) &&
-        !passes(part.code.slice(press.value, press.end))
-      )
-        yield { at: part.base + press.at, found: `<${tag.text}> with a click handler`, ...answer };
-      continue;
-    }
-    if (m[1] === undefined) continue;
-    const reach = m.index + scope(part, m.index).length;
-    const name = escaped(m[1]);
-    const click = clickOn(part, open, reach, name);
-    if (click === null || passes(click.code)) continue;
-    const code = part.code.slice(m.index, reach);
-    const reached =
-      given.some((p) => /^(role|tabindex)$/i.test(p.key)) ||
-      new RegExp(`${name}\\.(role\\s*=|tabIndex\\s*=)`).test(code) ||
-      setsAttribute(part, name, m.index, "role");
-    if (!reached) yield { at: click.at, found: `<${tag.text}> with a click handler`, ...answer };
-  }
-}
-
-/** Whether the code after `from` gives what `name` matches this attribute. */
-export function setsAttribute(part: CodePart, name: string, from: number, wanted: string): boolean {
-  const calls = new RegExp(`${name}\\.setAttribute\\(\\s*(?=["'])`, "g");
-  for (const m of scope(part, from).matchAll(calls)) {
-    const at = part.base + from + m.index + m[0].length;
-    if (stringsIn(part, { at, end: at + 3 })[0]?.text === wanted) return true;
-  }
-  return false;
 }

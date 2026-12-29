@@ -2,7 +2,7 @@
 import type { ClassToken } from "../read/classes.js";
 import type { CssRule } from "../read/css.js";
 import { attribute, type Element } from "../read/markup.js";
-import { componentAt, type ClassGroup, type Declaration } from "../read/source.js";
+import type { ClassGroup, Declaration } from "../read/source.js";
 import type { Surface } from "../types.js";
 
 /** The page itself, or the one box it is drawn in. */

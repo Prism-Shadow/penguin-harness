@@ -6,16 +6,11 @@ import type { Source } from "./read/source.js";
  *
  * - `product`: PenguinHarness's own screens and the web halves of the plugins it ships, written
  *   on the component kit (`@prismshadow/penguin-kit`) in the app's own document.
- * - `app-tsx`: a workbench page in TSX, a document of its own with `@prismshadow/penguin-ui`
- *   and the app's `--ui-*` variables.
- * - `app-plain`: a workbench page in plain HTML, CSS and JS, with `/workbench-ui.css` and its
- *   `--wb-*` variables.
+ * - `app-tsx`: a workbench page, a document of its own with the app's `--ui-*` variables.
  * - `standalone`: a web page of the user's own, outside the app. Only what is wrong in any page
  *   applies; its look is nobody's business but its author's.
  */
-export type Surface = "product" | "app-tsx" | "app-plain" | "standalone";
-
-export const SURFACES: readonly Surface[] = ["product", "app-tsx", "app-plain", "standalone"];
+export type Surface = "product" | "app-tsx" | "standalone";
 
 /** A `problem` fails a check; `advice` asks for a look and never fails anything. */
 export type Level = "problem" | "advice";
@@ -107,21 +102,12 @@ export interface Excused {
   readonly lines: readonly string[];
 }
 
-export interface Skipped {
-  readonly path: string;
-  /**
-   * Someone else's code; a page drawn at one size to be photographed; bytes that are no UTF-8
-   * text; or something nested deeper than anybody writes by hand.
-   */
-  readonly why: "library" | "picture" | "encoding" | "depth";
-}
-
 export interface ScanResult {
   readonly surface: Surface;
   /** Files read, by path. A scan that is given nothing it knows throws. */
   readonly files: readonly string[];
-  /** Files left out for what is in them. */
-  readonly skipped: readonly Skipped[];
+  /** Somebody else's libraries, left out. */
+  readonly skipped: readonly string[];
   /** Worst rule first, then by place. */
   readonly findings: readonly Finding[];
   readonly excused: readonly Excused[];

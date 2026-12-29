@@ -14,6 +14,7 @@ import {
 import { classesIn, type ClassToken } from "./classes.js";
 import { attribute, HOLE, readHtml, type Element, type Range } from "./markup.js";
 import { readScript, type Script, type StringLiteral } from "./script.js";
+import { grouped } from "../grouped.js";
 import type { ScanFile } from "../types.js";
 
 /** One property given one literal value, wherever that happened. */
@@ -90,47 +91,26 @@ const KINDS: Readonly<Record<string, Source["kind"]>> = {
 const extension = (path: string) => /\.(\w+)$/.exec(path)?.[1]?.toLowerCase() ?? "";
 
 /** Someone else's code, kept as it came: nobody here writes it, so no rule asks anything of it. */
-const VENDORED = /(^|\/)(vendor|third[-_]party)\/|[.-]min\.\w+$/;
+const VENDORED = /(^|\/)(vendor|third[-_]party)\/|[.-]min\.\w+$|[.-](umd|iife|bundle)\.[mc]?js$/i;
 
 /** Whether the scanner reads a file of this path. */
 export const readable = (path: string): boolean =>
   extension(path) in KINDS && !/(^|\/)node_modules\//.test(path);
 
-/** UTF-16 read as UTF-8: a NUL beside every plain letter, or what stands for its first two bytes. */
-const isGarbled = (text: string): boolean =>
-  text.startsWith("\ufffd\ufffd") || (text.match(/\0/g)?.length ?? 0) > text.length / 4;
-
-/** How much of a script a build squeezed onto long lines, as code and not as a table of data. */
-function squeezed(text: string): boolean {
-  if (text.length < 5000) return false;
-  const long = text.split("\n").filter((line) => line.length > 1000);
-  const length = long.reduce((sum, line) => sum + line.length, 0);
-  return (
-    length > text.length * 0.8 &&
-    (long.join("\n").match(/\bfunction\b|=>|\breturn\b/g) ?? []).length > 20
-  );
-}
-
-/** Why a file is not read, or null: it is not one a person or an Agent here writes, or no text. */
-export function leftOut({ path, text }: ScanFile): "library" | "picture" | "encoding" | null {
-  if (VENDORED.test(path)) return "library";
-  if (isGarbled(text)) return "encoding";
+/** Whether a file is somebody else's library, kept as it came. */
+export function isLibrary({ path, text }: ScanFile): boolean {
+  if (VENDORED.test(path)) return true;
   const kind = KINDS[extension(path)];
-  if (kind === "script" && /[.-](umd|iife|bundle)\.\w+$/i.test(path)) return "library";
-  if (kind === "script" || kind === "style") {
-    const head = /^\s*\/\*[\s\S]*?\*\//.exec(text.slice(0, 3000))?.[0] ?? "";
-    const named = /^\s*\/\*!|@licen[sc]e|@preserve|\b(MIT|Apache|BSD|ISC)\b/i.test(head);
-    if (named && text.length > 8000 && /\d+\.\d+\.\d+/.test(head)) return "library";
-  }
-  if (kind === "script" && squeezed(text)) return "library";
-  if (kind !== "markup") return null;
-  // `html, body { width: 1200px; height: 630px }`: a card a script takes a picture of.
-  const page = [...text.matchAll(/(?:^|[}\s>,])(?:html|body)\s*(?:,[^{}]*)?\{([^}]*)\}/g)].map(
-    (m) => m[1]!,
+  if (kind === "markup" || text.length <= 8000) return false;
+  const head = /^\s*\/\*[\s\S]*?\*\//.exec(text.slice(0, 3000))?.[0] ?? "";
+  const named = /^\s*\/\*!|@licen[sc]e|@preserve|\b(MIT|Apache|BSD|ISC)\b/i.test(head);
+  if (named && /\d+\.\d+\.\d+/.test(head)) return true;
+  // Code a build squeezed onto long lines; a table of data has no functions.
+  const long = text.split("\n").filter((line) => line.length > 1000);
+  const code = long.join("\n");
+  return (
+    code.length > text.length * 0.8 && (code.match(/\bfunction\b|=>|\breturn\b/g) ?? []).length > 20
   );
-  const fixed = (side: string) =>
-    page.some((rule) => new RegExp(`(?:^|[;\\s])${side}:\\s*\\d{3,}px`).test(rule));
-  return fixed("width") && fixed("height") ? "picture" : null;
 }
 
 const kebab = (name: string) =>
@@ -569,28 +549,6 @@ export function readSource(
       else if (/^(fill|stroke)$/.test(name!.text))
         values(part, name!.text, base + m.index, range, null, target(m.index));
     }
-    // A canvas made in the script is a picture to export, and one handed to a function may be;
-    // one the file takes from the page is part of it.
-    const picture =
-      !/\.getContext\(/.test(part.code) ||
-      part.strings.some(
-        (x) =>
-          x.text === "canvas" &&
-          /createElement\(\s*["'`]$/.test(
-            part.code.slice(Math.max(0, x.at - base - 40), x.at - base),
-          ),
-      );
-    for (const m of picture ? [] : part.code.matchAll(/\.(fillStyle|strokeStyle)\s*=(?!=)\s*/g)) {
-      const at = m.index + m[0].length;
-      values(
-        part,
-        "canvas-paint",
-        base + m.index + 1,
-        { at, end: expressionEnd(part.code, at) },
-        null,
-        `paint ${at}`,
-      );
-    }
     for (const m of part.code.matchAll(/\bObject\.assign\(\s*[\w$.[\]]+\.style\s*,\s*(?=\{)/g))
       object(part, m.index + m[0].length, null, null);
 
@@ -647,18 +605,6 @@ export function readSource(
         .slice(from, end)
         .matchAll(/(?:\breturn|[?:]|=>\s*\(|^\()\s*(?=\{)/g))
         object(part, from + o.index + o[0].length, null, null);
-    }
-    // A layer in any other object is a style on its way to one.
-    for (const m of part.code.matchAll(/\bzIndex\s*:\s*(?=-?\d)/g)) {
-      const at = m.index + m[0].length;
-      values(
-        part,
-        "zIndex",
-        base + m.index,
-        { at, end: expressionEnd(part.code, at) },
-        null,
-        `entry ${base + m.index}`,
-      );
     }
     // `{ icon: MailIcon, color: "#3b82f6" }`: a table entry some element is coloured from.
     for (const m of part.code.matchAll(
@@ -784,6 +730,26 @@ function looksLikeCss(text: string): boolean {
   return found.length > 0 && found.filter((d) => isProperty(d.property)).length * 2 >= found.length;
 }
 
+const blocks = new WeakMap<Source, Map<string, Declaration[]>>();
+/** What is written together with `d` in one rule, `style` or object, itself included. */
+export function blockOf(source: Source, d: Declaration): readonly Declaration[] {
+  let all = blocks.get(source);
+  if (all === undefined) blocks.set(source, (all = grouped(source.declarations, (x) => x.block)));
+  return all.get(d.block)!;
+}
+
+const dressed = new WeakMap<Source, Map<Element, ClassToken[]>>();
+/** The classes each element wears itself, not those it hands to a part inside. */
+export function worn(source: Source): ReadonlyMap<Element, readonly ClassToken[]> {
+  let by = dressed.get(source);
+  if (by !== undefined) return by;
+  dressed.set(source, (by = new Map()));
+  for (const { element, classes, handed } of source.classes)
+    if (element !== null && handed === undefined)
+      by.set(element, [...(by.get(element) ?? []), ...classes]);
+  return by;
+}
+
 /** One `key: value` of an object literal, starting at `from`. */
 function splitProperty(
   part: CodePart,
@@ -811,21 +777,6 @@ function splitProperty(
     return { key: name?.text ?? null, at, value: from + quoted[0].length, end: stop };
   }
   return { key: null, at: from, value: from, end: stop };
-}
-
-/** The named entries of the object literal at `open`, offsets in the part's code. */
-export function propertiesOf(
-  part: CodePart,
-  open: number,
-): { key: string; at: number; value: number; end: number }[] {
-  const end = closing(part.code, open);
-  const found: { key: string; at: number; value: number; end: number }[] = [];
-  for (let i = open + 1; i < end;) {
-    const next = splitProperty(part, i, end);
-    if (next.key !== null) found.push({ ...next, key: next.key });
-    i = next.end + 1;
-  }
-  return found;
 }
 
 export { splitTop };

@@ -3,7 +3,6 @@ import { globSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { RULES, scan, type Surface } from "../src/index.js";
-import { WB_VARIABLES } from "../src/rules/color.js";
 import { COMPONENTS, WIDGETS } from "../src/rules/controls.js";
 
 const root = resolve(import.meta.dirname, "../../..");
@@ -28,9 +27,6 @@ const exported = (code: string) => {
   return names;
 };
 
-const workbench = variables(
-  readFileSync(resolve(root, "packages/web/public/workbench-ui.css"), "utf8"),
-);
 const ui = variables(sources("packages/kit/src/themes/modern/*.css"));
 const kit = variables(sources("packages/kit/src/styles/*.css"));
 const uiExports = exported(sources("packages/ui/src/**/*.{ts,tsx}"));
@@ -52,14 +48,8 @@ const named = (text: string) =>
   [...text.matchAll(/(?:var\(|-\()(--[\w-]+)/g)].map((match) => match[1]!);
 const components = (text: string) => [...text.matchAll(/<([A-Z]\w+)/g)].map((match) => match[1]!);
 
-it("knows the variables of the workbench stylesheet, all of them", () => {
-  const own = [...workbench].filter((name) => name.startsWith("--wb-")).sort();
-  expect([...WB_VARIABLES].sort()).toEqual(own);
-});
-
 describe("the names in the answers", () => {
   it.each([
-    ["app-plain", (name: string) => workbench.has(name) || ui.has(name), uiExports],
     ["app-tsx", (name: string) => ui.has(name), uiExports],
     ["product", (name: string) => kit.has(name) || ui.has(name), productExports],
   ] as const)("exist on a %s page", (surface, set, exports) => {

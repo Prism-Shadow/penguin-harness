@@ -14,7 +14,7 @@ const here = resolve(import.meta.dirname, "../..");
 const load = (file) => tsImport(join(here, "library/ui-rules/src", file), import.meta.url);
 const { HAND_KINDS, kitUse, MAKES_A_PART } = await load("kit-use.ts");
 const { sampleOf, samples } = await load("samples.ts");
-const { leftOut } = await load("read/source.ts");
+const { isLibrary } = await load("read/source.ts");
 export { HAND_KINDS, MAKES_A_PART };
 
 const NOT_READ = [
@@ -51,11 +51,7 @@ const NOT_READ = [
     "the bar over a page that is not the Web App, such as an older server's: the shell writes it into that page, which has no kit",
   ],
 ];
-const OWN = {
-  library: "somebody else's library, kept as it came",
-  picture: "a page a script takes a picture of",
-  encoding: "not UTF-8 text",
-};
+const LIBRARY = "somebody else's library, kept as it came";
 
 /** Kinds of files a screen may be in. */
 const READ = new Set("ts tsx mts cts js jsx mjs cjs css html htm md mdx".split(" "));
@@ -123,8 +119,8 @@ export function readScreens(root = here) {
     if (why === undefined) unknown.push(path);
     if (why === null) {
       const file = { path, text: readFileSync(join(root, path), "utf8") };
-      why = OWN[leftOut(file)];
-      if (why === undefined) files.push(file);
+      if (isLibrary(file)) why = LIBRARY;
+      else files.push(file);
     }
     if (why) left.set(why, [...(left.get(why) ?? []), path]);
   }
@@ -151,7 +147,7 @@ export function readSome(root, paths, at) {
       // Not in that commit: the file is new.
       continue;
     }
-    const why = whyNot(path) ?? OWN[leftOut({ path, text })];
+    const why = whyNot(path) ?? (isLibrary({ path, text }) ? LIBRARY : null);
     if (why) left.push({ why, paths: [path] });
     else files.push({ path, text });
   }
