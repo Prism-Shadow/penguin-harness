@@ -187,6 +187,13 @@
     --bar-icon: var(--bar-control);
   }
 
+  .pk-input-group > :not(.pk-input-group-addon),
+  .pk-input-group-addon > * {
+    --bar-control: initial;
+    --bar-field: initial;
+    --bar-inset: initial;
+  }
+
   /* Round ends take a little of the room beside the words, so a pill has more of it. */
   .pk-button-shape-pill.pk-button {
     @apply rounded-full;
@@ -216,6 +223,32 @@
     box-shadow: 0 0 0 3px var(--accent);
   }
 
+  /* MARK: Input */
+   .pk-input {
+    @apply dark:bg-input-fill/30 border-input aria-invalid:border-destructive disabled:bg-input-fill/50 dark:disabled:bg-input-fill/80 rounded-lg border bg-transparent px-2.5 text-base file:h-6 file:text-sm file:font-medium md:text-sm focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:ring-offset-1 focus-visible:ring-offset-ring focus-visible:aria-invalid:border-destructive focus-visible:aria-invalid:ring-destructive/30 focus-visible:aria-invalid:ring-offset-destructive;
+    height: var(--bar-field, calc(var(--spacing) * 8));
+    padding-block: var(--bar-inset, calc(var(--spacing) * 1));
+  }
+
+  /* A placeholder is a hint in the UI's voice: it keeps the UI face even when the value is set in
+     mono (an id, a URL, a path), so a sentence never takes the mono face's wide CJK gaps. */
+  .pk-input::placeholder {
+    @apply font-sans tracking-normal;
+  }
+
+  /* MARK: Label */
+  .pk-label {
+    @apply gap-2 text-sm [&:not(.pk-field-label)]:leading-none font-medium group-data-[disabled=true]:opacity-50 peer-disabled:opacity-50;
+  }
+
+  /* data-size="sm" (InputGroup's `size="sm"` sets it on the group and styles its control): the
+     sm contract above. Below md the text stays 16px, so iOS does not zoom the page on focus. */
+  .pk-input[data-size="sm"] {
+    @apply rounded-[min(var(--radius-md),10px)] px-2 md:text-13;
+    height: var(--bar-field, calc(var(--spacing) * 7));
+    padding-block: var(--bar-inset, calc(var(--spacing) * 0.5));
+  }
+
   /* MARK: Loading Dots */
   .pk-loading-dots {
     @apply h-[1em] gap-[0.2em];
@@ -234,11 +267,176 @@
     animation-delay: calc(var(--duration-loading-dots) * 4 / 15);
   }
 
+  /* MARK: Separator */
+  .pk-separator {
+    @apply bg-border shrink-0;
+  }
+
+  /* A vertical rule follows its row's height. With a height of its own (separator.tsx marks it
+     data-sized) it would hang from the row's top edge, so it centres on the row instead. */
+  .pk-separator[data-orientation="vertical"] {
+    align-self: stretch;
+
+    &[data-sized] {
+      align-self: center;
+    }
+  }
+
   /* MARK: Sidebar */
 
   /* Secondary text on the sidebar's ground, which is darker than the page's. */
   .bg-sidebar:not([data-slot="sidebar"] *) {
     --muted-foreground: var(--sidebar-muted-foreground);
+  }
+
+  /* MARK: Skeleton */
+  /* In light the ink at 7%, not `muted`: that fill lies too close to a grey page to be seen. */
+  .pk-skeleton {
+    @apply rounded-md bg-foreground/7 dark:bg-muted;
+  }
+
+  /* MARK: Switch */
+  /* One unit sizes the whole control: the knob (14px, 10px for sm); the track is two knobs wide
+     plus a 2px inset, so the knob travels its own width at any --spacing. round() keeps it on
+     whole pixels in a pack with a fractional unit. Off is quiet: the `input` fill in light, an
+     outline and a knob at half strength in dark. */
+  .pk-switch {
+    --switch-thumb: calc(var(--spacing) * 3.5);
+    --switch-off: var(--control-edge);
+
+    width: calc(var(--switch-thumb) * 2 + 4px);
+    height: calc(var(--switch-thumb) + 4px);
+    padding: 1px;
+
+    @apply data-checked:bg-control-on data-unchecked:bg-input dark:data-unchecked:bg-transparent data-unchecked:border-(--switch-off) focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive shrink-0 rounded-full border data-checked:border-transparent focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background group-data-[focus-visible]/field-label:ring-0;
+
+    &[data-size="sm"] {
+      --switch-thumb: calc(var(--spacing) * 2.5);
+    }
+
+    @supports (width: round(1.5px, 1px)) {
+      --switch-thumb: round(calc(var(--spacing) * 3.5), 1px);
+
+      &[data-size="sm"] {
+        --switch-thumb: round(calc(var(--spacing) * 2.5), 1px);
+      }
+    }
+
+    &:is(.dark *) {
+      --switch-off: color-mix(in oklab, var(--foreground) 50%, transparent);
+    }
+  }
+
+  .pk-switch-thumb {
+    @apply size-(--switch-thumb) transition-[translate,background-color] duration-(--duration-spring-spatial-fast) ease-(--ease-spring-spatial-fast) bg-control-thumb shadow-sm data-checked:bg-control-on-foreground dark:data-unchecked:bg-(--switch-off) rounded-full data-checked:translate-x-(--switch-thumb) data-unchecked:translate-x-0 rtl:data-checked:-translate-x-(--switch-thumb);
+  }
+
+  /* MARK: Textarea */
+   .pk-textarea {
+    @apply border-input dark:bg-input-fill/30 aria-invalid:border-destructive disabled:bg-input-fill/50 dark:disabled:bg-input-fill/80 rounded-lg border bg-transparent px-2.5 py-2 text-base transition-[color,background-color,border-color,box-shadow] md:text-sm focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:ring-offset-1 focus-visible:ring-offset-ring focus-visible:aria-invalid:border-destructive focus-visible:aria-invalid:ring-destructive/30 focus-visible:aria-invalid:ring-offset-destructive;
+  }
+
+  /* Under a finger the letters stay at 16px: a phone zooms into a field with smaller ones. */
+  .pk-textarea[data-variant="code"] {
+    @apply font-mono text-xs md:text-xs pointer-coarse:text-base;
+  }
+
+  .pk-textarea::placeholder {
+    @apply font-sans tracking-normal;
+  }
+
+  /* MARK: Input Group */
+  .pk-input-group {
+    @apply data-[has-block-end]:h-auto data-[has-block-end]:flex-col data-[has-block-start]:h-auto data-[has-block-start]:flex-col data-[has-block-end]:[&>input]:pt-3 data-[has-block-start]:[&>input]:pb-3 data-[has-inline-end]:[&>input]:pr-1.5 data-[has-inline-start]:[&>input]:pl-1.5;
+
+    /* Its edge and fill: not on a popup's search field, which draws its own, nor on a plain one. */
+    &:where(:not(.pk-combobox-content > *, .pk-command-input-group, [data-variant="plain"])) {
+      @apply border-input dark:bg-input-fill/30 data-[control-invalid]:ring-destructive/30 data-[control-invalid]:ring-offset-destructive data-[control-invalid]:border-destructive data-[control-disabled]:bg-input-fill/25 dark:data-[control-disabled]:bg-input-fill/40 data-[control-disabled]:border-input/50 data-[disabled=true]:bg-input-fill/25 dark:data-[disabled=true]:bg-input-fill/40 data-[disabled=true]:border-input/50 rounded-lg border data-[control-focus-visible]:border-ring data-[control-focus-visible]:ring-3 data-[control-focus-visible]:ring-ring/30 data-[control-focus-visible]:ring-offset-1 data-[control-focus-visible]:ring-offset-ring;
+    }
+    height: var(--bar-field, calc(var(--spacing) * 8));
+  }
+
+  .pk-input-group[data-size="lg"] {
+    @apply h-11 pointer-coarse:h-12;
+  }
+
+  .pk-input-group[data-size="sm"] {
+    @apply rounded-[min(var(--radius-md),10px)];
+
+    &:not([data-has-textarea], [data-has-block]) {
+      height: var(--bar-field, calc(var(--spacing) * 7));
+    }
+
+    & > .pk-input-group-input {
+      @apply h-full px-2 py-0.5 md:text-13;
+    }
+
+    & > .pk-input-group-addon {
+      @apply text-13 [&>svg:not([class*='size-'])]:size-3.5;
+      padding-block: var(--bar-inset, calc(var(--spacing) * 1));
+    }
+  }
+
+  .pk-input-group-addon {
+    @apply text-muted-foreground h-auto gap-2 text-sm font-medium group-data-[disabled=true]/input-group:opacity-50 [&>kbd]:rounded-[calc(var(--radius)-5px)] [&>svg:not([class*='size-'])]:size-4;
+    padding-block: var(--bar-inset, calc(var(--spacing) * 1.5));
+  }
+
+  /* A disabled group dims its parts, not itself: an addon that reports a status ("Validating…"
+     beside a spinner) is read, so it keeps full contrast. Only the group's own control, or
+     `data-disabled` on the group, disables it: a greyed send button is one disabled button. */
+  .pk-input-group:is([data-disabled=true], [data-control-disabled]) > .pk-input-group-addon:not(:has([role=status])) {
+    @apply opacity-50;
+  }
+
+  .pk-input-group-addon-align-inline-start {
+    @apply pl-2 has-[>button]:pl-[calc(--spacing(2)-0.3rem)] has-[>kbd]:pl-[calc(--spacing(2)-0.15rem)];
+  }
+
+  /* Less room, not a margin out of the field: a page as wide as the field could be moved by it. */
+  .pk-input-group-addon-align-inline-end {
+    @apply pr-2 has-[>button]:pr-[calc(--spacing(2)-0.3rem)] has-[>kbd]:pr-[calc(--spacing(2)-0.15rem)];
+  }
+
+  .pk-input-group-addon-align-block-start {
+    @apply px-2.5 pt-2 [.border-b]:pb-2;
+  }
+
+  .pk-input-group-addon-align-block-end {
+    @apply px-2.5 pb-2 [.border-t]:pt-2;
+  }
+
+  .pk-input-group-button {
+    @apply gap-2 text-sm focus-visible:ring-offset-0;
+  }
+
+  .pk-input-group-button-size-xs {
+    @apply h-6 min-h-0 py-0 gap-1 rounded-[calc(var(--radius)-3px)] px-1.5 [&>svg:not([class*='size-'])]:size-3.5;
+  }
+
+  .pk-input-group-button-size-icon-xs {
+    @apply size-6 min-h-0 rounded-[calc(var(--radius)-3px)] p-0 has-[>svg]:p-0;
+  }
+
+  .pk-input-group-button-size-icon-sm {
+    @apply size-8 p-0 has-[>svg]:p-0;
+  }
+
+  .pk-input-group-text {
+    @apply text-muted-foreground gap-2 text-sm [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  .pk-input-group-input {
+    @apply rounded-none border-0 bg-transparent shadow-none ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 disabled:bg-transparent aria-invalid:ring-0 dark:bg-transparent dark:disabled:bg-transparent;
+  }
+
+  .pk-input-group-input::placeholder,
+  .pk-input-group-textarea::placeholder {
+    @apply font-sans tracking-normal;
+  }
+
+  .pk-input-group-textarea {
+    @apply rounded-none border-0 bg-transparent py-2 shadow-none ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 disabled:bg-transparent aria-invalid:ring-0 dark:bg-transparent dark:disabled:bg-transparent;
   }
 
   /* MARK: Chat Header */
@@ -440,7 +638,12 @@
   /* State fades on effects.fast, there and back: one list instead of a transition per recipe.
      The keyboard-highlighted row of a menu, select, combobox or command list is left out on
      purpose: it follows the arrow keys at once. */
-  .pk-badge:not(.pk-button) {
+  .pk-badge:not(.pk-button),
+  .pk-label:not(.pk-button),
+  .pk-switch:not(.pk-button),
+  .pk-input:not(.pk-button),
+  .pk-input-group:not(.pk-button),
+  .pk-input-group-addon:not(.pk-button) {
     transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, box-shadow, opacity;
     transition-duration: var(--duration-spring-effects-fast);
     transition-timing-function: var(--ease-spring-effects-fast);

@@ -11,6 +11,7 @@ type KitLocale = "en" | "zh"
  */
 const en = {
   loading: "Loading",
+  submit: "Submit",
   clear: "Clear",
   find: "Find",
 }
@@ -19,6 +20,7 @@ type KitStrings = Record<keyof typeof en, string>
 
 const zh: KitStrings = {
   loading: "加载中",
+  submit: "提交",
   clear: "清除",
 
   find: "查找",
