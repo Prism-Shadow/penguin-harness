@@ -14,6 +14,7 @@ import type {
 import type { SessionRow } from "./repos/sessions.js";
 export type {
   GoalServerEvent,
+  ProjectConfigFault,
   ProjectRole,
   ProjectSummary,
   SessionApprovalsEvent,

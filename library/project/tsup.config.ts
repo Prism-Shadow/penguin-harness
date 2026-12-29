@@ -12,6 +12,7 @@ export default defineConfig({
     "src/semantic-id-suggest.ts",
     "src/suggest-id.ts",
     "src/access.ts",
+    "src/config-fault.ts",
     "src/projects-routes.ts",
     "src/members-routes.ts",
     "src/command-policy-routes.ts",
