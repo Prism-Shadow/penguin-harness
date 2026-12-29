@@ -134,6 +134,7 @@ beforeEach(() => {
   Element.prototype.getAnimations = () =>
     [{ finished: new Promise((done) => setTimeout(done, 200)) } as unknown as Animation]
   Element.prototype.scrollIntoView ??= () => {}
+  document.body.className = "style-penguin"
   document.body.innerHTML = `<div id="app"></div>`
   root = createRoot(by("app"))
   escapes = 0
