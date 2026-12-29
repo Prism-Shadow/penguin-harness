@@ -13,11 +13,12 @@
  * the page, so nothing offers to add a file to one. A relative link between documents opens the
  * linked document in place, as it does for any Workspace file.
  */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Button, EmptyState, Waiting } from "@prismshadow/penguin-ui";
-import { api, S, useDocumentTitle, failureNode } from "@prismshadow/penguin-web/internal";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { PageHeader, PageHeaderContent, PageHeaderTitle, Skeleton } from "@prismshadow/penguin-kit";
+import { api, S, useDocumentTitle, ReadFailed } from "@prismshadow/penguin-web/internal";
 
 import { WorkspaceBrowser } from "@prismshadow/penguin-library-workspace/web";
+import { useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
 
 import { useOrg } from "./org-layout";
 
@@ -32,49 +33,66 @@ export function HandbookPage() {
   useDocumentTitle(org ? `${org.name} · ${S.nav.org.handbook}` : S.nav.org.handbook);
   /** The handbook directory's absolute path, once the listing has named it. */
   const [dir, setDir] = useState<string | null>(null);
-  const [error, setError] = useState<ReactNode>(null);
+  const [failed, setFailed] = useState<{ cause: unknown } | null>(null);
 
   const load = useCallback(async () => {
-    setError(null);
     try {
       setDir((await api.listOrgHandbookFiles(projectId, orgId)).dir);
+      setFailed(null);
     } catch (e) {
-      setError(failureNode(e, { what: "an organization's handbook could not be listed" }));
+      setFailed({ cause: e });
     }
   }, [projectId, orgId]);
 
   // Another organization's handbook must not linger while this one loads.
   useEffect(() => {
     setDir(null);
+    setFailed(null);
     void load();
   }, [load]);
 
   // One request per directory: the panel opens the index the first time it is shown.
   const openIndex = useMemo(() => (dir === null ? null : { path: HANDBOOK_INDEX }), [dir]);
 
-  if (dir === null) {
-    return error !== null ? (
-      <EmptyState
-        title={S.company.handbook.loadFailed}
-        description={error}
-        action={
-          <Button size="sm" onClick={() => void load()}>
-            {S.common.retry}
-          </Button>
-        }
-      />
-    ) : (
-      <Waiting rows={8} />
-    );
-  }
+  // The placeholder rows give way to the browser (or to why it could not open) with a fade in
+  // the box that holds both.
+  const box = useRef<HTMLDivElement>(null);
+  useSwapFade(box, dir !== null ? "ready" : failed !== null ? "error" : "loading");
 
   return (
-    <div className="h-full min-h-0">
-      <WorkspaceBrowser
-        scope={{ kind: "workspace", projectId, workspace: dir, machineId: null }}
-        openRequest={openIndex}
-        protectedPaths={PROTECTED}
-      />
+    <div ref={box} className="h-full min-h-0">
+      {/* The page's name, in the window's top row. A phone has no such row, and its bar names it. */}
+      <div hidden>
+        <PageHeader>
+          <PageHeaderContent>
+            <PageHeaderTitle>{S.nav.org.handbook}</PageHeaderTitle>
+          </PageHeaderContent>
+        </PageHeader>
+      </div>
+      {dir === null ? (
+        failed !== null ? (
+          <ReadFailed
+            whole
+            title={S.company.handbook.loadFailed}
+            cause={failed.cause}
+            context={{ what: "an organization's handbook could not be listed" }}
+            onRetry={load}
+          />
+        ) : (
+          <div className="space-y-2 p-4" aria-busy="true">
+            {Array.from({ length: 8 }, (_, i) => (
+              <Skeleton key={i} className="h-5" />
+            ))}
+          </div>
+        )
+      ) : (
+        <WorkspaceBrowser
+          scope={{ kind: "workspace", projectId, workspace: dir, machineId: null }}
+          openRequest={openIndex}
+          protectedPaths={PROTECTED}
+          rootLabel={S.nav.org.handbook}
+        />
+      )}
     </div>
   );
 }
