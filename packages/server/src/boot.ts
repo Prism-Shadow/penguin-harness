@@ -29,7 +29,6 @@ import { attachUpgradeSeam, platformUpgradeDeps } from "./hmr/upgrade-seam.js";
 import { clearInitialAdminPassword, renderFirstLoginNotice } from "./initial-password.js";
 import { migrateDataRoot as migrateRootLayout } from "./layout/migrate-data-root.js";
 import { applyProxySettings, installGlobalProxyDispatcher } from "./net/proxy.js";
-import { ensurePluginPlatformPorts } from "./plugin/platform-ports.js";
 import { docsSyncSettled } from "./services/docs-sync.js";
 import type { StartProgress } from "./start-progress.js";
 
@@ -135,9 +134,6 @@ class PenguinProduct {
           (instance) => this.replace(instance),
           async (hmr) => {
             this.checkOpen();
-            this.progress.step("load-plugins");
-            ensurePluginPlatformPorts();
-            this.checkOpen();
             await this.buildDeps(hmr);
             this.checkOpen();
             this.applyPersistedProxy();
@@ -221,7 +217,7 @@ class PenguinProduct {
 
   private async buildDeps(hmr: Hmr<PlatformApi>): Promise<void> {
     this.progress.step("build-platform");
-    this.deps = await bootAppDeps(this.config, [], undefined, undefined, this.host, hmr);
+    this.deps = await bootAppDeps(this.config, [], undefined, this.host, hmr);
     this.auth = liveNode<Auth>(this.deps, "IdentityModule", "Auth");
   }
 
@@ -310,7 +306,7 @@ class PenguinProduct {
   /**
    * Single idempotent product teardown invoked inside `server.close(...)` after listeners close
    * and before root ownership is released: disposes `HmrHost` once first, then tears down
-   * channels, docs sync, SQLite DB, and plugins.
+   * channels, docs sync, and the SQLite DB.
    */
   private async teardown(): Promise<void> {
     const host = this.host;

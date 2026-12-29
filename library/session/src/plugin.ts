@@ -10,6 +10,7 @@ import {
   type AgentOpenOptions,
   type AgentSessions,
 } from "./agent.js";
+import { SessionSchema } from "./schema.js";
 
 /**
  * Open an existing Agent directory and bind host callbacks without initializing state.
@@ -61,4 +62,4 @@ export class DirectoryAgentOpener implements AgentOpener {
 })
 export class AgentOpenerModule {}
 
-export default { modules: [AgentOpenerModule] } satisfies Plugin;
+export default { modules: [SessionSchema, AgentOpenerModule] } satisfies Plugin;

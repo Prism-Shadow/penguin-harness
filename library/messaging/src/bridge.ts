@@ -87,10 +87,7 @@ import type {
 } from "./vocabulary.js";
 import type { MessagingBindingRow } from "./repos/messaging-bindings.js";
 import type { ScanFlow } from "./scan-flow.js";
-import {
-  INLINE_IMAGE_MAX_BYTES,
-  toAttachmentLimits,
-} from "@prismshadow/penguin-library-setting/attachment-limits";
+import { INLINE_IMAGE_MAX_BYTES } from "@prismshadow/penguin-library-setting/attachment-limits";
 import type { AttachmentLimits } from "@prismshadow/penguin-library-setting/attachment-limits";
 import {
   attachFilesToInput,
@@ -100,11 +97,8 @@ import {
 } from "./task-attachments.js";
 import type { ChannelEvent, RecallStore, SessionIndex } from "@prismshadow/penguin-library-session";
 import type { MessagingChannels } from "./ports.js";
-import {
-  MESSAGE_MAX,
-  type ErrorSink,
-  type Errors,
-} from "@prismshadow/penguin-library-observability";
+import { MESSAGE_MAX, type ErrorSink } from "@prismshadow/penguin-library-http/observability-ports";
+import type { Errors } from "@prismshadow/penguin-library-observability";
 import { recallStoreOf } from "./recall.js";
 import {
   type MessagingChannelConnector,

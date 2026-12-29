@@ -59,9 +59,15 @@ import { checkoutFacts, originUrl } from "./build-git-stamp.mjs";
 import { compilePushBundle, pushBundleOptions } from "./push-bundle.mjs";
 import { FAR_SIDE_SCRIPTS } from "./far-side-scripts.mjs";
 import { DOCS_BUNDLE_NAME, DOCS_BUNDLE_SOURCE, ensureDocsBundle } from "./docs-bundle.mjs";
+import {
+  APP_PLUGINS_DIR,
+  buildAppPluginsDefine,
+  libraryPluginPackages,
+  stageAppPlugins,
+} from "./lib/app-plugins.mjs";
 import { buildBuiltinPlugins } from "./build-plugins.mjs";
 import { shippedCliPackages } from "./gen-cli-modules.mjs";
-import { archiveName, packArchive, prefixPackages } from "./asset-archives.mjs";
+import { archiveName, packArchive, packStagedArchive, prefixPackages } from "./asset-archives.mjs";
 import { nodeTypesPayload, typescriptPayload } from "./typescript-payload.mjs";
 import { deployRipgrepArchiveEntries } from "./ripgrep-payload.mjs";
 import { libraryPayload } from "./library-payload.mjs";
@@ -128,7 +134,8 @@ function usage(problem) {
   process.exit(1);
 }
 
-const args = process.argv.slice(2);
+const direct = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const args = direct ? process.argv.slice(2) : [];
 const skipWebBuild = args.includes("--skip-web-build");
 /** Override same-build skipping and allow a push that leaves unsupported plugins out. */
 const force = args.includes("--force");
@@ -138,7 +145,7 @@ if (outFile !== null && (outFile === "" || outFile.startsWith("--"))) {
   usage("[deploy] --out needs a file.");
 }
 const target = args.find((a, i) => !a.startsWith("--") && (outIndex === -1 || i !== outIndex + 1));
-if (outFile === null && target === undefined) usage("[deploy] no target given.");
+if (direct && outFile === null && target === undefined) usage("[deploy] no target given.");
 if (outFile !== null && target !== undefined) {
   usage("[deploy] --out writes the version to a file; give it no target.");
 }
@@ -159,7 +166,7 @@ const webDist =
 // server/src/auth/api-token.ts), sent as a Bearer. A local push needs no password.
 const ADMIN_PASSWORD = process.env.PENGUIN_ADMIN_PASSWORD;
 const API_TOKEN = process.env.PENGUIN_API_TOKEN;
-if (outFile === null && !ADMIN_PASSWORD && !API_TOKEN)
+if (direct && outFile === null && !ADMIN_PASSWORD && !API_TOKEN)
   usage(
     "[deploy] set PENGUIN_ADMIN_PASSWORD or PENGUIN_API_TOKEN (the runtime's <root>/api-token).",
   );
@@ -318,17 +325,20 @@ async function compileEntry(entry, outfile) {
     for (const [p, dir] of sources) args.push("--sources", path.join(ROOT, "packages", p, dir));
     args.push("--sources", path.join(ROOT, "library"));
     args.push("--exclude", path.join(ROOT, "library", "*", "src", "web", "**"));
+    args.push("--exclude", path.join(ROOT, "library", "*", "src", "plugin.ts"));
     args.push("--exclude", path.join(ROOT, "plugins", "*", "src", "web", "**"));
     args.push("--out", path.join(ROOT, "packages", pkg, "src", "ifaces.json"));
     if (pkg === "cli")
       args.push("--components-out", path.join(ROOT, "packages/cli/src/cli-commands.gen.ts"));
     execFileSync(process.execPath, args, { stdio: "inherit" });
   }
-  await compilePushBundle(pushBundleOptions(entry, outfile));
+  const options = pushBundleOptions(entry, outfile);
+  Object.assign(options.define, buildAppPluginsDefine(ROOT));
+  await compilePushBundle(options);
 }
 
 /** The built web dist as a { relPath: base64 } manifest. */
-async function readWebManifest() {
+async function readWebManifest(webDist) {
   const files = {};
   for (const entry of await fsp.readdir(webDist, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue;
@@ -472,11 +482,42 @@ function ask(question) {
   });
 }
 
-async function main() {
-  if (skipWebBuild) {
-    if (!fs.existsSync(path.join(WEB_DIST, "index.html"))) {
-      throw new Error(`--skip-web-build given but ${WEB_DIST} has no index.html`);
+// The HMR probe can skip unchanged plugins when each has its own deterministic archive.
+export async function packAppPluginArchives(plugins = libraryPluginPackages(ROOT)) {
+  const temp = await fsp.mkdtemp(path.join(os.tmpdir(), "penguin-app-plugins-"));
+  try {
+    const dir = path.join(temp, "plugins", APP_PLUGINS_DIR);
+    await stageAppPlugins(dir, plugins);
+    const archives = {};
+    archives["archives/plugins.app-manifest.tgz"] = await packStagedArchive(temp, [
+      `plugins/${APP_PLUGINS_DIR}/package.json`,
+    ]);
+    for (const plugin of plugins) {
+      const prefix = `plugins/${APP_PLUGINS_DIR}/${plugin.name}`;
+      archives[`archives/${archiveName("plugins.", plugin.name)}`] = await packStagedArchive(temp, [
+        `${prefix}/package.json`,
+        `${prefix}/ifaces.json`,
+        `${prefix}/dist/index.js`,
+      ]);
     }
+    return archives;
+  } finally {
+    await fsp.rm(temp, { recursive: true, force: true });
+  }
+}
+
+/** Rebuild checkout libraries before reading their generated declarations; never clean a live server dist. */
+async function standaloneAppPluginArchives() {
+  execFileSync(
+    process.execPath,
+    [path.join(ROOT, "scripts", "ci-build.mjs"), "@prismshadow/penguin-library-*..."],
+    { cwd: ROOT, stdio: "inherit" },
+  );
+  return packAppPluginArchives(libraryPluginPackages(ROOT));
+}
+
+function buildWeb() {
+  if (skipWebBuild) {
     log("reusing the existing web dist");
   } else {
     log("building the web dist…");
@@ -497,31 +538,50 @@ async function main() {
       });
     }
   }
+}
 
-  log("compiling platform + cli…");
-  await compileEntry(PLATFORM_ENTRY, PLATFORM_BUNDLE);
-  await compileEntry(CLI_ENTRY, CLI_BUNDLE);
+/** Build the common image. A standalone push adds the assets it cannot get from a paired host. */
+export async function buildImage(webDist = WEB_DIST, extraFiles = {}) {
+  if (!fs.existsSync(path.join(webDist, "index.html"))) {
+    throw new Error(`${webDist} has no index.html`);
+  }
+  let platform, cli;
+  try {
+    log("compiling platform + cli…");
+    await compileEntry(PLATFORM_ENTRY, PLATFORM_BUNDLE);
+    await compileEntry(CLI_ENTRY, CLI_BUNDLE);
 
-  const files = await readWebManifest();
+    platform = await fsp.readFile(PLATFORM_BUNDLE);
+    cli = await fsp.readFile(CLI_BUNDLE);
+  } finally {
+    for (const f of [PLATFORM_BUNDLE, CLI_BUNDLE]) fs.rmSync(f, { force: true });
+  }
+  const files = await readWebManifest(webDist);
   const assets = await readNativeAssets();
+  Object.assign(assets.files, extraFiles);
   const source = await pushSource();
 
-  const platform = await fsp.readFile(PLATFORM_BUNDLE);
-  const cli = await fsp.readFile(CLI_BUNDLE);
   const mapValues = (o, f) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v)]));
-  const body = (part) => ({
+  const body = (part = (bytes, encoding) => bytes.toString(encoding)) => ({
     platform: part(platform, "utf8"),
     cli: part(cli, "utf8"),
     web: { files: mapValues(files, (b) => part(b, "base64")) },
     assets: { files: mapValues(assets.files, (b) => part(b, "base64")), exec: assets.exec },
     ...(source === null ? {} : { source }),
   });
+  return { platform, cli, files, assets, source, body };
+}
+
+async function main() {
+  buildWeb();
+  const { platform, cli, files, assets, source, body } = await buildImage(
+    webDist,
+    await standaloneAppPluginArchives(),
+  );
 
   if (outFile !== null) {
     // Every part inline: whoever reads the file has no store to resolve a name from.
-    const gz = zlib.gzipSync(
-      Buffer.from(JSON.stringify(body((bytes, encoding) => bytes.toString(encoding)))),
-    );
+    const gz = zlib.gzipSync(Buffer.from(JSON.stringify(body())));
     // Written beside and renamed in, so a reader never takes half a version for a whole one.
     const tmp = `${outFile}.${process.pid}.tmp`;
     await fsp.writeFile(tmp, gz);
@@ -584,7 +644,7 @@ async function main() {
     log(`${blobs.size} blobs; ${(sent / 1048576).toFixed(1)} MB were new to the target`);
   } else {
     log("target has no probe: pushing everything inline");
-    payload = body((bytes, encoding) => bytes.toString(encoding));
+    payload = body();
   }
   const gz = zlib.gzipSync(Buffer.from(JSON.stringify(payload)));
   if (source !== null) log(`provenance: ${source.revision}`);
@@ -668,12 +728,13 @@ async function main() {
   }
 }
 
-main()
-  .catch((err) => {
+if (direct) {
+  try {
+    await main();
+  } catch (err) {
     console.error(`[deploy] ${err instanceof Error ? err.message : String(err)}`);
     process.exitCode = 1;
-  })
-  .finally(() => {
-    for (const f of [PLATFORM_BUNDLE, CLI_BUNDLE]) fs.rmSync(f, { force: true });
+  } finally {
     if (webDist !== WEB_DIST) fs.rmSync(webDist, { recursive: true, force: true });
-  });
+  }
+}
