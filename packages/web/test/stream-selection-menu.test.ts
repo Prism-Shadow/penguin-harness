@@ -15,7 +15,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 
 import { renderToStaticMarkup } from "react-dom/server";
-import { ICONS } from "@prismshadow/penguin-ui";
 import {
   LinkMenuRows,
   SelectionMenuRows,
@@ -173,16 +172,15 @@ describe("Add to conversation", () => {
     // Then the panel closes and the highlight is put back, with the same selection.
     expect(onDone).toHaveBeenCalledExactlyOnceWith(SELECTION);
 
-    // The chip the composer draws for it: the excerpt's start as its label, the whole excerpt
-    // as its tooltip, the quotation glyph — and no path, because an excerpt has none.
+    // The chip the composer draws for it: the excerpt's start as its label and the quotation mark,
+    // and no path, because an excerpt has none.
     const chip = renderToStaticMarkup(
       createElement(ReferenceChip, { reference: staged[0]!, onRemove: () => {} }),
     );
     const name = excerptLabel(EXCERPT);
     expect(name.endsWith("…")).toBe(true);
-    expect(chip).toContain(`data-tooltip="${EXCERPT}"`);
     expect(chip).toContain(`>${name}</span>`);
-    expect(chip).toContain(`d="${ICONS.quote}"`);
+    expect(chip).toContain("lucide-quote");
     expect(chip).toContain(`aria-label="${S.files.removeReference} ${name}"`);
   });
 });

@@ -3004,14 +3004,15 @@ export function ChatInput({
                 // conversation's selection menu (an excerpt). The text itself never enters the
                 // draft — the chip names what it points at, and the message carries it on send.
                 references.map((reference, i) => (
-                  <ReferenceChip
-                    key={i}
-                    reference={reference}
-                    onRemove={() => {
-                      setReferences((prev) => prev.filter((_, j) => j !== i));
-                      textareaRef.current?.focus();
-                    }}
-                  />
+                  <span key={i} className="style-penguin contents">
+                    <ReferenceChip
+                      reference={reference}
+                      onRemove={() => {
+                        setReferences((prev) => prev.filter((_, j) => j !== i));
+                        textareaRef.current?.focus();
+                      }}
+                    />
+                  </span>
                 ))
               }
             />
