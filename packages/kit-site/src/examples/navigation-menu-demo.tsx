@@ -29,7 +29,7 @@ const machines: { title: string; href: string; description: string }[] = [
 export default function NavigationMenuDemo() {
   return (
     <NavigationMenu>
-      <NavigationMenuList>
+      <NavigationMenuList className="flex-wrap">
         <NavigationMenuItem>
           <NavigationMenuTrigger>Agents</NavigationMenuTrigger>
           <NavigationMenuContent>

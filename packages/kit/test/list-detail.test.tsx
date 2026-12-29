@@ -99,8 +99,8 @@ it("keeps what was opened side by side when the page gets narrow, until the way 
   narrow = true
   expect(page.hasAttribute("data-open")).toBe(true)
   // One of the two is hidden by its class alone: nothing is drawn anew, and no word is lost.
-  expect(host.querySelector("[data-slot=list-detail-list]")!.className).toContain("group-data-open/list-detail:hidden")
-  expect(host.querySelector("[data-slot=list-detail-content]")!.className).toContain("group-not-data-open/list-detail:hidden")
+  expect(host.querySelector("[data-slot=list-detail-list]")!.className).toContain("in-[[data-slot=list-detail][data-open]]:hidden")
+  expect(host.querySelector("[data-slot=list-detail-content]")!.className).toContain("in-[[data-slot=list-detail]:not([data-open])]:hidden")
   act(() => back().click())
   expect(page.hasAttribute("data-open")).toBe(false)
   expect(host.querySelector("input")).toBe(field)

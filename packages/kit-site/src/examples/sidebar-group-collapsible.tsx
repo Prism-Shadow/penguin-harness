@@ -22,13 +22,13 @@ export default function AppSidebar() {
     <SidebarProvider>
       <Sidebar>
         <SidebarContent>
-          <Collapsible defaultOpen className="group/collapsible">
+          <Collapsible defaultOpen>
             <SidebarGroup>
               <SidebarGroupLabel
                 render={<CollapsibleTrigger />}
               >
                 Help
-                <ChevronDownIcon className="ml-auto motion-chevron group-data-open/collapsible:rotate-180" />
+                <ChevronDownIcon className="ml-auto motion-chevron in-data-panel-open:rotate-180" />
               </SidebarGroupLabel>
               <CollapsibleContent>
                 <SidebarGroupContent>

@@ -32,7 +32,7 @@ export const categoryTitles: Record<(typeof blockCategories)[number], { en: stri
   landing: { en: "Landing", zh: "落地页" },
 }
 
-const metas = import.meta.glob<BlockMeta>("../blocks/*.tsx", { eager: true, import: "meta" })
+const metas = import.meta.glob<BlockMeta>("../blocks/*.tsx", { eager: true, query: "?meta", import: "default" })
 const modules = import.meta.glob<{ default: ComponentType }>("../blocks/*.tsx")
 const sources = import.meta.glob<string>("../blocks/*.tsx", { query: "?raw", import: "default" })
 

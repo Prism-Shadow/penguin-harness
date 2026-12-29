@@ -66,7 +66,7 @@ function NavigationMenuTrigger({
 const NavigationMenuContent: Of<NavigationMenuPrimitive.Content.Props> = part(
   NavigationMenuPrimitive.Content,
   "pk-navigation-menu-content",
-  "h-full w-auto **:data-[slot=navigation-menu-link]:focus:outline-none"
+  "h-full w-auto [&_[data-slot=navigation-menu-link]]:focus:outline-none"
 )
 
 function NavigationMenuPositioner({

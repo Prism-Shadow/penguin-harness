@@ -27,6 +27,7 @@ import { fileURLToPath } from "node:url"
 
 import { rawSections, splitSections, stripSourceMarkers } from "./design-sections.mjs"
 import { smartQuotes, smartQuotesMarkdown } from "./smart-quotes.mjs"
+import { fillIn } from "../../src/site/repository.ts"
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 export const siteDir = path.resolve(here, "../..")
@@ -92,9 +93,14 @@ export function readKitStrings() {
   return dicts
 }
 
-/** The names a kit component file exports, in source order (values and types). */
-export function kitExportsOf(slug) {
-  const file = path.join(kitDir, "src/components", `${slug}.tsx`)
+/** The pages whose parts stand in more than one file. */
+const FILES_OF = { avatar: ["avatar", "agent-avatar"], sidebar: ["sidebar", "sidebar-menu-button"] }
+
+/** The names a page's component files export, in source order (values and types). */
+export const kitExportsOf = (slug) => (FILES_OF[slug] ?? [slug]).flatMap(exportsOfFile)
+
+function exportsOfFile(name) {
+  const file = path.join(kitDir, "src/components", `${name}.tsx`)
   if (!fs.existsSync(file)) return []
   const sf = ts.createSourceFile(file, fs.readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
   const names = []
@@ -399,8 +405,9 @@ export function mdxToMarkdown(body, { origin = "", examples = "inline", kitStrin
   let step = 0
   for (const chunk of splitFences(body)) {
     if (chunk.type === "code") {
-      // {{origin}} in a fence (a prompt to paste into an agent) is the site's absolute URL.
-      out.push(fence(chunk.lang, chunk.code.replaceAll("{{origin}}", origin), keptMeta(chunk.meta)))
+      // {{origin}} in a fence (a prompt to paste into an agent) is the site's absolute URL; {{clone}}
+      // gets the repository (src/site/repository.ts).
+      out.push(fence(chunk.lang, fillIn(chunk.code, origin), keptMeta(chunk.meta)))
       continue
     }
     let text = chunk.text

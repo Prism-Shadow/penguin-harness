@@ -6,12 +6,12 @@ import {
   Sidebar,
   SidebarColumn,
   SidebarContent,
-  SidebarMenuButton,
   SidebarProvider,
   SidebarSearch,
   SidebarSplitRow,
   useSidebar,
 } from "../src/components/sidebar"
+import { SidebarMenuButton } from "../src/components/sidebar-menu-button"
 
 // Collapsing the sidebar answers a press, so it does no work per row: a menu button stands through
 // it, and with `layout="expanded"` the sidebar's own marks do as well, which every row's styles
@@ -99,6 +99,14 @@ describe("collapsing the sidebar", () => {
     act(() => toggle())
     expect(sidebar().getAttribute("data-state")).toBe("expanded")
     expect(sidebar().getAttribute("data-collapsible")).toBe("")
+  })
+
+  it("is no Tab stop itself while folded, with nothing in it to reach", () => {
+    render("expanded")
+    const content = host!.querySelector('[data-slot="sidebar-content"]')!
+    expect(content.hasAttribute("tabindex")).toBe(false)
+    act(() => toggle())
+    expect(content.getAttribute("tabindex")).toBe("-1")
   })
 
   it("opens from the folded search row with the caret in the field, and keeps a row's buttons beside it", () => {

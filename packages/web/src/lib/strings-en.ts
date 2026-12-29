@@ -2524,11 +2524,9 @@ export const en: Strings = {
     commandPolicyInvalidPattern: "Invalid regular expression",
     commandPolicyRuleSwitch: (name: string) => `Enable rule ${name}`,
     commandPolicyEditRuleNamed: (name: string) => `Edit rule ${name}`,
-    /** Save refused because the server cannot compile one rule's pattern; `reason` is the engine's own words. */
-    commandPolicyPatternRejected: (name: string, reason: string) =>
-      `Rule ${name}'s regular expression does not compile on the server (${reason}).`,
+    /** On the rule a write was refused over; `reason` is the engine's own words. */
     commandPolicyPatternRejectedHint: (reason: string) =>
-      `The server cannot compile this rule's regular expression: ${reason}. Edit or delete it, then save.`,
+      `Nothing was saved: the server cannot compile this rule's regular expression (${reason}). Edit or delete it, then save.`,
     /** A stored rule the server cannot compile: matching skips it. `reason` is the engine's own words. */
     commandPolicyRuleSkipped: (reason: string) =>
       `This server cannot compile this rule's regular expression (${reason}), so matching skips it and it blocks nothing. Edit or delete it.`,

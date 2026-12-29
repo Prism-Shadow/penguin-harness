@@ -9,6 +9,9 @@
  * (lines prefixed ANCHOR) and asserts that no frame in between moves the reader by more than 2px
  * or shows them nothing.
  *
+ * The other test is about a turn too heavy for the first read: that begins in the middle of it, and
+ * who scrolls up before its beginning is there keeps their line as it joins.
+ *
  * START_TOPS (env, comma separated) overrides the starting offsets; default "0,150,0,150".
  */
 import { test, expect } from "@playwright/test";
@@ -207,4 +210,49 @@ test("a prepended window leaves the reader where they were (measured)", async ({
     expect.soft(r.strayed, `start ${r.startTop}: reader moved in between`).toBeLessThanOrEqual(2);
     expect.soft(r.missing, `start ${r.startTop}: frames without the reader's turn`).toBe(0);
   }
+});
+
+test("a turn whose beginning comes later leaves the reader at their line", async ({ page }) => {
+  const sessionId = await setup(page);
+  const sent = await page.request.post(`${BASE}/api/sessions/${sessionId}/tasks`, {
+    data: { input: [{ type: "text", text: "heavy turn test" }] },
+  });
+  expect(sent.ok(), await sent.text()).toBeTruthy();
+  const status = async () =>
+    (await (await page.request.get(`${BASE}/api/sessions/${sessionId}`)).json()).session.status;
+  await expect.poll(status, { timeout: 30_000 }).toBe("idle");
+
+  // By a wheel in the first frame that shows the end of the turn; the beginning is there soon after.
+  await page.addInitScript(() => {
+    const trace = (window.__trace = []);
+    let line = null;
+    const look = () => {
+      requestAnimationFrame(look);
+      const c = document.querySelector('[data-find-region="conversation"]');
+      if (line === null) {
+        if (!c || c.scrollTop < 400) return;
+        c.dispatchEvent(new WheelEvent("wheel", { deltaY: -300, bubbles: true }));
+        c.scrollTop -= 300;
+        const foot = c.getBoundingClientRect().bottom;
+        const seen = [...c.querySelectorAll("[data-slot=markdown] p")];
+        line = seen.findLast((p) => p.getBoundingClientRect().bottom < foot);
+      }
+      trace.push({
+        there: line.isConnected,
+        top: line.getBoundingClientRect().top,
+        height: c.scrollHeight,
+      });
+    };
+    requestAnimationFrame(look);
+  });
+  await page.goto(`${BASE}/chat/${sessionId}`);
+  await expect(page.getByText("heavy turn test", { exact: true }).last()).toBeAttached();
+  await page.waitForTimeout(1000);
+  const trace = await page.evaluate(() => window.__trace);
+  expect(trace.at(-1).height, "the beginning came later").toBeGreaterThan(trace[0].height * 1.5);
+  expect(trace.filter(({ there }) => !there).length, "frames after the text was drawn anew").toBe(
+    0,
+  );
+  const strayed = Math.max(...trace.map(({ top }) => Math.abs(top - trace[0].top)));
+  expect(strayed, "the line moved in between").toBeLessThanOrEqual(2);
 });

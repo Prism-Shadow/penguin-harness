@@ -678,8 +678,10 @@ const OVER_PICTURE = (() => {
     return { token: token as TokenName, part: Number(percent) / 100 };
   };
   return {
-    fills: ["--sidebar-over-picture", "--card", "--muted"].map((name) => mix(name)),
-    muted: mix("--muted-foreground"),
+    fills: ["--sidebar-over-picture", "--card-over-picture", "--muted-over-picture"].map((name) =>
+      mix(name),
+    ),
+    muted: mix("--muted-foreground-over-picture"),
     warning: mix("--warning"),
     mutedOnCurrent: mix("--muted-foreground", block.slice(block.indexOf("[data-active]"))),
   };

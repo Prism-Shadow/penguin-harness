@@ -126,9 +126,16 @@ export function analyzePack(id: string, themesDir: string = THEMES_DIR): ThemeFi
 /** The root of a built-in pack's token rules: the page, or an element that shows the theme. */
 export const SCOPED_ROOT = ":is(:root, [data-theme-scope])";
 
-/** `selector` with {@link SCOPED_ROOT} read as the root it is on a page. */
-const onRoot = (selector: string) =>
-  selector.startsWith(SCOPED_ROOT) ? `:root${selector.slice(SCOPED_ROOT.length)}` : selector;
+/** The same on the base's first rule, which has nothing else to be found by and is written out. */
+export const SCOPED_ROOT_LIST = [":root", "[data-theme-scope]"];
+
+/** `selectors` with either form read as the root it is on a page. */
+const onRoot = (selectors: readonly string[]) =>
+  sameSet(selectors, SCOPED_ROOT_LIST)
+    ? [":root"]
+    : selectors.map((selector) =>
+        selector.startsWith(SCOPED_ROOT) ? `:root${selector.slice(SCOPED_ROOT.length)}` : selector,
+      );
 
 /** Whether `themeId` is the base pack, whose rules sit on the bare root in `ui-base`. */
 const isBase = (themeId: string) => themeId === INITIAL_THEME_ID;
@@ -228,7 +235,7 @@ export function analyzeThemeFile(
     );
     if (rule.declarations.some((d) => d.name.startsWith("--ui-"))) declaresTokens = true;
     if (custom.length === 0) continue;
-    const selectors = selectorList(rule.selector).map(onRoot);
+    const selectors = onRoot(selectorList(rule.selector));
 
     const preset = presetOf(selectors);
     if (preset !== null) {

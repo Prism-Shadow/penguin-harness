@@ -28,14 +28,14 @@ export function MotionAttachments() {
       return next ? [...s, next] : s
     })
   return (
-    <div className="flex w-full max-w-xl flex-col gap-3">
+    <div className="@container flex w-full max-w-xl flex-col gap-3">
       <Button variant="outline" size="sm" className="w-fit" onClick={add} data-motion-action="add">
         <PlusIcon />
         Attach a file
       </Button>
       <AttachmentGroup className="flex-wrap gap-2 overflow-visible" data-motion-target>
         {shown.map((f) => (
-          <Attachment key={f.name} className="w-52">
+          <Attachment key={f.name} className="w-52 max-w-[100cqw]">
             <AttachmentMedia>{f.code ? <FileCodeIcon /> : <FileTextIcon />}</AttachmentMedia>
             <AttachmentContent>
               <AttachmentTitle>{f.name}</AttachmentTitle>

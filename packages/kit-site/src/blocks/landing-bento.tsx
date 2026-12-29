@@ -27,7 +27,7 @@ import {
 
 import { machineName, machines, machineStatus, usd, waitingSessions, weeklyBudget, weeklyBudgetPercent } from "./demo-data"
 
-// The one waiting approval, the same command the home card and the dashboard count.
+// The one waiting approval, the same command the dashboard counts.
 const waitingCommand = waitingSessions[0].waitingFor?.command ?? ""
 
 export const meta = {

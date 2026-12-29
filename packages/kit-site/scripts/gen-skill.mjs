@@ -25,6 +25,7 @@ import fs from "node:fs"
 import path from "node:path"
 
 import { agentNotesMarkdown, kitDir, patternsAbout, kitExportsOf, loadBlocks, loadSite, mdxToMarkdown, parseFrontmatter, readKitStrings, sections, siteDir } from "./lib/agent-docs.mjs"
+import { smartQuotesMarkdown } from "./lib/smart-quotes.mjs"
 
 const skillDir = path.join(kitDir, "skills/penguin-kit")
 const refsDir = path.join(skillDir, "references")
@@ -186,6 +187,9 @@ for (const [name, content] of Object.entries(generated)) {
   if (!re.test(skill)) throw new Error(`SKILL.md has no <!-- generated:${name} --> block`)
   skill = skill.replace(re, () => `<!-- generated:${name} -->\n${content}\n<!-- /generated:${name} -->`)
 }
+// One kind of quote in its prose, as on the site's pages; code keeps its straight marks.
+const [, front, prose] = skill.match(/^(---\n[\s\S]*?\n---\n)([\s\S]*)$/)
+skill = front + prose.split(/(^```[\s\S]*?^```$)/m).map((part, i) => (i % 2 ? part : smartQuotesMarkdown(part))).join("")
 files.set(skillFile, skill)
 
 // Write or compare.

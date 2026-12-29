@@ -93,7 +93,10 @@ describe.each(packFolders())("the folder %s", (id) => {
     const onRootOnly = sources.flatMap(({ file, css }) =>
       parseCssRules(css)
         .filter((rule) => rule.declarations.some(({ name }) => name.startsWith("--ui-")))
-        .filter((rule) => !rule.selector.startsWith(SCOPED_ROOT))
+        .filter(
+          ({ selector }) =>
+            !selector.startsWith(SCOPED_ROOT) && !/^:root,\s*\[data-theme-scope\]$/.test(selector),
+        )
         .map((rule) => `${file} line ${rule.line}: ${rule.selector}`),
     );
     expect(onRootOnly).toEqual([]);

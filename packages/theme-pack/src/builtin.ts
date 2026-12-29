@@ -68,7 +68,7 @@ const quiet = {
 } as const;
 
 /** The root as a built-in's token rules write it: the page, or an element that shows the theme. */
-const SCOPED_ROOT = ":is(:root, [data-theme-scope])";
+const SCOPED_ROOT = /:is\(:root, \[data-theme-scope\]\)|:root,\s*\[data-theme-scope\]/g;
 
 /** `source` with each top-level selector of the base's bare or base-keyed root scoped to `id`. */
 export function rescopeBase(source: string, id: string): string {

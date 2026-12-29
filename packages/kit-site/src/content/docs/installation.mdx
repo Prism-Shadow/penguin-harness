@@ -9,7 +9,7 @@ The kit is a package you import, so there is no CLI step. You need React 19 and 
 
 <Callout title="Not on npm yet">
 
-`pnpm add @prismshadow/penguin-kit` returns a 404 for now. Install it from the PenguinHarness repository instead.
+`pnpm add @prismshadow/penguin-kit` returns a 404 for now. Install it from the PenguinHarness repository instead. The kit is on the repository's `ui-rewrite` branch, not on `main` yet.
 
 </Callout>
 
@@ -28,9 +28,11 @@ Inside the repository, add it as a workspace dependency and run `pnpm install`:
 }
 ```
 
-Outside the repository, point a `file:` dependency at `packages/kit` in your checkout:
+Outside the repository, clone it next to your app, then point a `file:` dependency at `packages/kit` in that checkout:
 
 ```bash
+{{clone}}
+cd my-app
 pnpm add @prismshadow/penguin-kit@file:../penguin-harness/packages/kit lucide-react
 ```
 
@@ -79,7 +81,7 @@ For another font, set `--font-sans-latin` (not `--font-sans`) after the import; 
 
 ### Look like PenguinHarness
 
-This site shows the kit in the theme PenguinHarness starts with. Choose “Kit only” in the header to see what the imports above give you. For the theme, use these imports instead, and name it on the page:
+This site shows the kit in the theme PenguinHarness starts with. Choose **Kit only, no theme** from the palette button at the foot of the sidebar to see what the imports above give you. For the theme, use these imports instead, and name it on the page:
 
 ```css title="src/app.css"
 @layer theme, base, components, utilities, ui-base, ui-theme, ui-accent, ui-font;
@@ -105,7 +107,7 @@ This site shows the kit in the theme PenguinHarness starts with. Choose “Kit o
 
 ### Use a prebuilt style sheet
 
-If your app does not run Tailwind, run `pnpm --filter @prismshadow/penguin-kit build` in the checkout first. Then use this import in place of the two imports for Tailwind and the kit. The sheet includes the reset, the component styles and the utilities used by the kit.
+If your app does not run Tailwind, run `pnpm install` and then `pnpm --filter @prismshadow/penguin-kit build` in the checkout first. Then use this import in place of the two imports for Tailwind and the kit. The sheet includes the reset, the component styles and the utilities used by the kit.
 
 ```css title="src/app.css"
 @import "@prismshadow/penguin-kit/prebuilt.css";

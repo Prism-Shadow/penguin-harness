@@ -214,7 +214,6 @@ function NavMain({
           <Collapsible
             key={item.title}
             defaultOpen={item.isActive}
-            className="group/collapsible"
             render={<SidebarMenuItem />}
           >
             <CollapsibleTrigger
@@ -222,7 +221,7 @@ function NavMain({
             >
               {item.icon && <NavIcon icon={item.icon} />}
               <span>{item.title}</span>
-              <NavIcon icon={ChevronRightIcon} className="ml-auto motion-chevron group-data-open/collapsible:rotate-90" />
+              <NavIcon icon={ChevronRightIcon} className="ml-auto motion-chevron in-data-panel-open:rotate-90" />
             </CollapsibleTrigger>
             <CollapsibleContent>
               <SidebarMenuSub>

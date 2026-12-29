@@ -4,10 +4,11 @@
  */
 import { createContext, useContext, useLayoutEffect, useRef } from "react";
 import type { ReactNode, RefObject } from "react";
-import { A2uiActionsProvider } from "@prismshadow/penguin-web/internal";
+import { A2uiActionsProvider, windowOfItem } from "@prismshadow/penguin-web/internal";
 import type { A2uiActions, ChatItem } from "@prismshadow/penguin-web/internal";
 import { readOnlyActions } from "./a2ui-answered";
 import { interactiveReplyIndex } from "./a2ui-reply";
+import { lastingId } from "./item-state";
 import { MessageItem } from "./message-item";
 import { runEnd } from "./run-end";
 import { stoppedTurnMessage } from "./stopped-turn";
@@ -67,6 +68,15 @@ interface Block {
   to: number;
 }
 
+/** The turn's own `lastingId`, without a list of all it holds. */
+function turnId(segments: readonly Segment[], { from, to }: Block): number {
+  const windowAtEnd = ({ items }: Segment) => windowOfItem(items[items.length - 1]!.id);
+  const newest = windowAtEnd(segments[to - 1]!);
+  let at = from;
+  while (windowAtEnd(segments[at]!) !== newest) at += 1;
+  return lastingId(segments[at]!.items);
+}
+
 /**
  * A turn is one element from its first segment on, and ends with its stats: they show as anything
  * in the turn is hovered, and what the reader has opened in it stays open as it ends. A message sent
@@ -84,10 +94,12 @@ function blocksOf(segments: readonly Segment[]): Block[] {
       blocks.push({ key, kind: isSteer ? "steer" : "prompt", from: i, to: i + 1 });
       return;
     }
-    if (turn === null) blocks.push((turn = { key: `turn-${id}`, kind: "turn", from: i, to: i }));
+    if (turn === null) blocks.push((turn = { key: "", kind: "turn", from: i, to: i }));
     turn.to = i + 1;
     if (kind === "task_stats") turn = null;
   });
+  for (const block of blocks)
+    if (block.kind === "turn") block.key = `turn-${turnId(segments, block)}`;
   return blocks;
 }
 
@@ -148,7 +160,7 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
     if (segment.isWork)
       return (
         <SessionWorkGroup
-          key={`wg-${item.id}`}
+          key={`wg-${lastingId(segment.items)}`}
           items={segment.items}
           ctx={ctx}
           isLast={i === segments.length - 1}

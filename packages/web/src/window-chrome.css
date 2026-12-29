@@ -197,7 +197,9 @@ body {
 }
 @media (width < 48rem) {
   /* ui-allow hand-css: only the line under this window's row, over the user's own picture */
-  .ui-shell[data-wallpaper] :is([data-slot="page-bar-row"], [data-top-row], .pk-app-shell-header) {
+  .ui-shell[data-wallpaper] [data-slot="page-bar-row"],
+  .ui-shell[data-wallpaper] [data-top-row],
+  .ui-shell[data-wallpaper] .pk-app-shell-header {
     border-color: var(--shell-line);
   }
 }
@@ -210,7 +212,8 @@ body {
   /* What stands in the row beside a right dock's header. A bar inside the card has the height of every
      pane's header, as before. */
   /* ui-allow hand-css: the page's row is this window's top row: its height, and no line of its own */
-  .ui-shell :is(.pk-page-bar-row, [data-top-row]) {
+  .ui-shell .pk-page-bar-row,
+  .ui-shell [data-top-row] {
     --bar-rule: 0px;
     --pane-header-height: var(--shell-row);
     border-block-end-width: 0;
@@ -230,7 +233,8 @@ body {
   }
   /* The sidebar came back with a page that has no dock beside it: nothing moves (app-layout.tsx). */
   /* ui-allow hand-css: this app's switch between two columns moves nothing */
-  .ui-shell[data-column-at-once] :is(.shell-card, .pk-dock-header) {
+  .ui-shell[data-column-at-once] .shell-card,
+  .ui-shell[data-column-at-once] .pk-dock-header {
     transition: none;
   }
 
@@ -252,14 +256,16 @@ body {
   /* These go with the card's edge on its clock (web-app/fold-parts.ts), so the compositor blends the
      ground and nothing is painted on the way. */
   /* ui-allow hand-css: app code moves these with the page's edge (fold-parts.ts), so they have no transition */
-  .ui-shell :is([data-slot="sidebar-gap"], [data-slot="sidebar-container"]),
+  .ui-shell [data-slot="sidebar-gap"],
+  .ui-shell [data-slot="sidebar-container"],
   .shell-ground {
     transition: none;
   }
   .ui-shell [data-page-viewport] {
     overflow: clip;
   }
-  .ui-shell :is([data-wallpaper-surface="canvas"], [data-top-row]) {
+  .ui-shell [data-wallpaper-surface="canvas"],
+  .ui-shell [data-top-row] {
     background-color: transparent;
   }
   /* A dock grown over the page is what the card holds: the right one's header is then the top row,
@@ -352,8 +358,8 @@ body {
      A conversation laid out unseen, with which the sidebar comes back, has that width already.
      Notices that reach back over the sidebar's place have this margin in `--fold-margin`. */
   /* ui-allow hand-css: the page is turned to its other width under the running fold (app-layout.tsx sets the state) */
-  .ui-shell[data-page-beside="sidebar"]
-    :is(.pk-page-bar:not([data-disabled]), [data-shell-notices]:not([data-fold-reach])),
+  .ui-shell[data-page-beside="sidebar"] .pk-page-bar:not([data-disabled]),
+  .ui-shell[data-page-beside="sidebar"] [data-shell-notices]:not([data-fold-reach]),
   .ui-shell[data-column-next]
     [data-page-wait]
     > [data-pane]:not([data-stands])
@@ -362,8 +368,9 @@ body {
     margin-inline-start: calc(var(--sidebar-width) - var(--sidebar-width-icon));
   }
   /* ui-allow hand-css: the page is turned to its other width under the running fold (app-layout.tsx sets the state) */
-  .ui-shell[data-page-folding]
-    :is(.pk-page-frame, .pk-message-scroller-viewport, [data-fold-scroller]) {
+  .ui-shell[data-page-folding] .pk-page-frame,
+  .ui-shell[data-page-folding] .pk-message-scroller-viewport,
+  .ui-shell[data-page-folding] [data-fold-scroller] {
     overflow-x: hidden;
   }
   /* Unfolding, a column starts out left of the page's new box: the scroller that would cut it there
@@ -416,27 +423,29 @@ body {
      actions never move, nor find another arrangement when the page gets wider. Only its title
      follows the card's edge, and stops at the row's buttons. */
   /* ui-allow hand-css: places this page's own row and title beside the window's buttons */
-  .ui-shell
-    :is(
-      .pk-page-bar-row,
-      [data-top-row],
-      [data-fold-title],
-      .pk-page-bar-row :is(.pk-page-header-media, .pk-page-header-content)
-    ),
-  .ui-shell :is(.pk-page-bar-row, [data-top-row])::before {
+  .ui-shell .pk-page-bar-row,
+  .ui-shell [data-top-row],
+  .ui-shell [data-fold-title],
+  .ui-shell .pk-page-bar-row .pk-page-header-media,
+  .ui-shell .pk-page-bar-row .pk-page-header-content,
+  .ui-shell .pk-page-bar-row::before,
+  .ui-shell [data-top-row]::before {
     --shell-bar-start: max(var(--sidebar-width), var(--shell-nav-end));
   }
-  .ui-shell :is([data-slot="page-bar-row"], [data-top-row]) {
+  .ui-shell [data-slot="page-bar-row"],
+  .ui-shell [data-top-row] {
     position: relative;
     width: auto;
     border-color: transparent;
   }
   /* ui-allow hand-css: places this page's own row and title beside the window's buttons */
-  .ui-shell[data-page-beside="sidebar"] :is(.pk-page-bar-row, [data-top-row]) {
+  .ui-shell[data-page-beside="sidebar"] .pk-page-bar-row,
+  .ui-shell[data-page-beside="sidebar"] [data-top-row] {
     margin-inline-start: calc(var(--shell-bar-start) - var(--sidebar-width));
   }
   /* ui-allow hand-css: places this page's own row and title beside the window's buttons */
-  .ui-shell[data-page-beside="window"] :is(.pk-page-bar-row, [data-top-row]) {
+  .ui-shell[data-page-beside="window"] .pk-page-bar-row,
+  .ui-shell[data-page-beside="window"] [data-top-row] {
     margin-inline-start: calc(var(--shell-bar-start) - var(--sidebar-width-icon));
   }
   /* With the sidebar hidden a conversation's title has more room: it starts at the row's buttons. The bar
@@ -506,18 +515,15 @@ body {
     }
   }
   /* ui-allow hand-css: the page that comes next stands where it will, beside the column that comes with it */
-  .ui-shell[data-column-next]
-    [data-page-wait]
-    > [data-pane]:not([data-stands])
-    :is(.pk-page-bar-row, [data-top-row]) {
+  .ui-shell[data-column-next] [data-page-wait] > [data-pane]:not([data-stands]) .pk-page-bar-row,
+  .ui-shell[data-column-next] [data-page-wait] > [data-pane]:not([data-stands]) [data-top-row] {
     --title-room: 0px;
     margin-inline-start: calc(var(--shell-bar-start) - var(--sidebar-width));
   }
   /* A full page has no sidebar and no buttons on its row but the traffic lights. */
   /* ui-allow hand-css: the room this window keeps for the system's buttons */
-  :root[data-window-platform="mac"]
-    .ui-shell[data-sidebar="none"]
-    :is(.pk-page-bar-row, [data-top-row]) {
+  :root[data-window-platform="mac"] .ui-shell[data-sidebar="none"] .pk-page-bar-row,
+  :root[data-window-platform="mac"] .ui-shell[data-sidebar="none"] [data-top-row] {
     padding-inline-start: var(--shell-nav-start);
   }
   .ui-shell[data-sidebar="collapsed"] [data-fold-title] {
@@ -526,27 +532,23 @@ body {
     );
   }
   /* ui-allow hand-css: the title is moved by app code in the fold (fold-parts.ts) */
+  .ui-shell:not([data-sidebar="none"]) .pk-page-bar-row > .pk-page-header > .pk-page-header-media,
   .ui-shell:not([data-sidebar="none"])
     .pk-page-bar-row
     > .pk-page-header
-    > :is(.pk-page-header-media, .pk-page-header-content) {
+    > .pk-page-header-content {
     position: relative;
   }
   /* ui-allow hand-css: places this page's own row and title beside the window's buttons */
-  .ui-shell[data-sidebar="collapsed"]
-    .pk-page-bar-row
-    > .pk-page-header
-    > :is(.pk-page-header-media, .pk-page-header-content) {
+  .ui-shell[data-sidebar="collapsed"] .pk-page-bar-row > .pk-page-header > .pk-page-header-media,
+  .ui-shell[data-sidebar="collapsed"] .pk-page-bar-row > .pk-page-header > .pk-page-header-content {
     inset-inline-start: calc(
       max(var(--sidebar-width-icon), var(--shell-nav-end)) - var(--shell-bar-start)
     );
   }
   /* The rule under an open find bar's own line, from the card's edge. */
-  .ui-shell
-    :is(
-      [data-slot="page-bar-row"]:not(:empty),
-      [data-top-row]:not([data-top-row="blank"])
-    )::before {
+  .ui-shell [data-slot="page-bar-row"]:not(:empty)::before,
+  .ui-shell [data-top-row]:not([data-top-row="blank"])::before {
     content: "";
     position: absolute;
     pointer-events: none;
@@ -557,7 +559,8 @@ body {
     opacity: var(--row-rule, 0);
   }
   /* ui-allow hand-css: places this page's own row and title beside the window's buttons */
-  .ui-shell[data-sidebar="collapsed"] :is(.pk-page-bar-row, [data-top-row])::before {
+  .ui-shell[data-sidebar="collapsed"] .pk-page-bar-row::before,
+  .ui-shell[data-sidebar="collapsed"] [data-top-row]::before {
     inset-inline-start: calc(var(--sidebar-width-icon) - var(--shell-bar-start));
   }
   /* With the sidebar open. With it hidden, see `--find-line`. */
@@ -577,7 +580,7 @@ body {
   .ui-shell
     .pk-page-bar
     [data-slot="page-frame-content"]
-    > :has(> [data-slot="page-header-intro"]):not(:has(> :not(:empty))) {
+    > div:has(> [data-slot="page-header-intro"]):not(:has(> :not(:empty))) {
     display: none;
   }
   /* A page that draws its own top row (a chat) covers the empty one the shell keeps for the rest,
@@ -639,8 +642,9 @@ body {
     overflow: clip;
   }
   /* ui-allow hand-css: the height of this app's notices, kept free under the row */
-  .ui-shell
-    :is([data-slot="page-bar-row"], [data-top-row], .pk-dock[data-side="right"] .pk-dock-header) {
+  .ui-shell [data-slot="page-bar-row"],
+  .ui-shell [data-top-row],
+  .ui-shell .pk-dock[data-side="right"] .pk-dock-header {
     margin-block-end: calc(var(--shell-notices, 0px) + var(--shell-strip, 0px));
   }
   /* The strip is as wide as the page, so a panel beside that keeps no room for it. */

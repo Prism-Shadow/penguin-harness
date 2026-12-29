@@ -42,6 +42,8 @@ import {
 import { attachUpgradeSeam } from "../../src/hmr/upgrade-seam.js";
 import type { UpgradeSurface } from "../../src/hmr/upgrade-seam.js";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { AUTH_SCHEMA } from "@prismshadow/penguin-library-auth";
+import { MACHINE_SCHEMA } from "@prismshadow/penguin-library-machine";
 import { BrowserExtensionsRepo } from "@prismshadow/penguin-library-machine/browser-extensions";
 import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import { apiClient, createTestApp, loginAdmin, provisionUser, waitFor } from "../helpers.js";
@@ -305,7 +307,7 @@ describe("liveness", () => {
 
   beforeEach(async () => {
     root = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-bb-link-"));
-    db = openDatabase(":memory:");
+    db = openDatabase(":memory:", [AUTH_SCHEMA, MACHINE_SCHEMA]);
     db.exec(
       "INSERT INTO users (user_id, password_hash, is_admin, created_at) VALUES ('alice', 'h', 0, '2026-10-02T00:00:00.000Z')",
     );

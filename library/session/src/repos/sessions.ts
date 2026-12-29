@@ -7,7 +7,7 @@ import { stricterMode } from "../approval-order.js";
 import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
 import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
-import type { Db } from "@prismshadow/penguin-library-db";
+import { withSavepoint, type Db } from "@prismshadow/penguin-library-db";
 
 export interface SessionRow {
   sessionId: string;
@@ -190,8 +190,7 @@ export class SessionsRepo implements SessionIndex {
    * while retaining `fork_count` on the source means deleting an older fork never reuses it.
    */
   insertFork(sourceSessionId: string, row: SessionRow): SessionRow {
-    this.db.exec("BEGIN IMMEDIATE");
-    try {
+    return withSavepoint(this.db, () => {
       const source = this.db
         .prepare(
           `UPDATE sessions SET fork_count = fork_count + 1 WHERE session_id = ?
@@ -205,16 +204,8 @@ export class SessionsRepo implements SessionIndex {
         : `(${source.fork_count})`;
       const forkRow = { ...row, title: forkTitle };
       this.runInsert("INSERT", forkRow);
-      this.db.exec("COMMIT");
       return forkRow;
-    } catch (err) {
-      try {
-        this.db.exec("ROLLBACK");
-      } catch {
-        // A full disk has SQLite roll back by itself, and then there is nothing to roll back.
-      }
-      throw err;
-    }
+    });
   }
 
   /**

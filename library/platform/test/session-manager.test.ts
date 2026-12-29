@@ -79,6 +79,8 @@ import type {
 } from "@prismshadow/penguin-core";
 import type { SessionServerEvent } from "@prismshadow/penguin-library-session";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { AUTH_SCHEMA } from "@prismshadow/penguin-library-auth";
+import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
@@ -213,7 +215,7 @@ describe("session-manager", () => {
       .map((e) => JSON.parse(e.data) as { type: string });
 
   beforeEach(() => {
-    db = openDatabase(":memory:");
+    db = openDatabase(":memory:", [AUTH_SCHEMA, SESSION_SCHEMA]);
     sessions = wire(SessionsRepo, { db: db });
     sessions.insert(ROW);
     channels = new ChannelHub();
@@ -1321,7 +1323,7 @@ describe("session-manager", () => {
 
     // A runtime that reports no model (test fakes) keeps the row's pair.
     db.close();
-    db = openDatabase(":memory:");
+    db = openDatabase(":memory:", [SESSION_SCHEMA]);
     sessions = wire(SessionsRepo, { db });
     sessions.insert({ ...ROW, approvalMode: "allow-all" });
     recordedCtx = [];

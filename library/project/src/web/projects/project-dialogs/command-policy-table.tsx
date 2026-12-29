@@ -2,7 +2,7 @@
  * The security page's rules, as cards of rows: the person's own first, then the factory ones by what
  * they are about. A factory rule reads as our sentence, with commands it catches; one whose name,
  * pattern or description was changed is the person's own, and reads by its description or its name.
- * The pattern shows in the editor alone.
+ * A rule's regular expression is behind the "?" after its name.
  *
  * The cards only arrange: each row acts on its rule's place in the draft, which stays as stored.
  */
@@ -98,6 +98,7 @@ export function RuleCards({
   rules,
   factory,
   isOwner,
+  off,
   locked,
   editing,
   editor,
@@ -110,6 +111,8 @@ export function RuleCards({
   /** The factory rules, which are the ones that read as our sentences. */
   factory: readonly CommandPolicyRuleDto[];
   isOwner: boolean;
+  /** The policy is off: the rules are dimmed, and nothing in them can be changed. */
+  off: boolean;
   /** Every control off: a save in flight. */
   locked: boolean;
   /** The row being edited, "new" while the add form is open, null when idle. */
@@ -149,29 +152,46 @@ export function RuleCards({
               key={index}
               anchor={ruleAnchor(index)}
               label={words.title}
+              subject={said}
+              info={
+                <>
+                  <span className="block">{S.project.commandPolicyRulePattern}</span>
+                  <code className="font-mono wrap-anywhere">{rule.pattern}</code>
+                </>
+              }
+              disabled={off}
               description={
                 words.detail !== null && <span className="font-mono">{words.detail}</span>
               }
               error={problem}
             >
-              {rule.action !== "ask" && (
-                <Badge variant="secondary">{S.project.commandPolicyActionDeny}</Badge>
+              {(describedBy) => (
+                <>
+                  {rule.action === "ask" ? (
+                    <span className="text-sm text-muted-foreground">
+                      {S.project.commandPolicyActionAsk}
+                    </span>
+                  ) : (
+                    <Badge variant="secondary">{S.project.commandPolicyActionDeny}</Badge>
+                  )}
+                  {isOwner && (
+                    <IconAction
+                      label={S.project.commandPolicyEditRuleNamed(said)}
+                      disabled={off || locked || editing !== null}
+                      onClick={() => onEdit(index)}
+                    >
+                      <PencilIcon />
+                    </IconAction>
+                  )}
+                  <Switch
+                    checked={rule.enabled}
+                    aria-label={S.project.commandPolicyRuleSwitch(said)}
+                    aria-describedby={describedBy}
+                    disabled={!isOwner || off || locked}
+                    onCheckedChange={(v) => onToggle(index, v)}
+                  />
+                </>
               )}
-              {isOwner && (
-                <IconAction
-                  label={S.project.commandPolicyEditRuleNamed(said)}
-                  disabled={locked || editing !== null}
-                  onClick={() => onEdit(index)}
-                >
-                  <PencilIcon />
-                </IconAction>
-              )}
-              <Switch
-                checked={rule.enabled}
-                aria-label={S.project.commandPolicyRuleSwitch(said)}
-                disabled={!isOwner || locked}
-                onCheckedChange={(v) => onToggle(index, v)}
-              />
             </SettingsRow>
           );
         })}

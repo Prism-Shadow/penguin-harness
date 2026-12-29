@@ -4,7 +4,6 @@ import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, ChevronDownIcon, CopyIcon, Fi
 import {
   Button,
   ButtonGroup,
-  ButtonGroupSeparator,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -19,17 +18,20 @@ import {
 import { brandMark } from "./brand-mark"
 import { usePrefs } from "./prefs"
 import { strings } from "./strings"
+import { useCopy } from "./use-copy"
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, "")
 
-/** The prompt ui.shadcn.com puts in its "Open in …" links, naming the page's Markdown. */
-function askPrompt(url: string) {
-  return `I’m looking at this Penguin Kit documentation: ${url}\nHelp me understand how to use it. Be ready to explain concepts, give examples, or help debug based on it.`
+/** What the "Open in …" links ask, in the reader's language: it names the page's Markdown. */
+const askPrompt = {
+  en: (url: string) =>
+    `I’m looking at this Penguin Kit documentation: ${url}\nHelp me understand how to use it. Be ready to explain concepts, give examples, or help debug based on it.`,
+  zh: (url: string) => `我在看 Penguin Kit 的这页文档：${url}\n请帮我弄懂怎么用。我可能会请你解释概念、举例，或者照着它排查问题。请用中文回答。`,
 }
 
 /**
- * ui.shadcn.com's page actions: "Copy page" (the page as Markdown, examples inline) with a menu
- * for viewing that Markdown or handing it to a chat assistant, then previous / next arrows.
+ * What the row over a page does with it: "Copy page" (the page as Markdown, examples inline) with a
+ * menu for viewing that Markdown or handing it to a chat assistant, then previous / next arrows.
  * `route` is the page's path; its Markdown is `<route>.md` (scripts/lib/agent-docs.mjs), or
  * `<route>.zh.md` for a page with a Chinese version read in Chinese.
  */
@@ -56,35 +58,32 @@ export function PageActions({
 }) {
   const { lang } = usePrefs()
   const t = strings[lang]
-  const [copied, setCopied] = React.useState(false)
+  const { copied, copy } = useCopy()
   const md = `${base}${route}${lang === "zh" && zh ? ".zh" : ""}.md`
   const absolute = typeof location === "undefined" ? md : new URL(md, location.origin).href
 
-  const copy = async () => {
-    const text: string = agentText !== undefined ? agentText : await fetch(md).then((r) => r.text())
-    await navigator.clipboard.writeText(text)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1500)
-  }
+  const load = () =>
+    fetch(md).then((r) => {
+      if (!r.ok) throw new Error(`${md}: ${r.status}`)
+      return r.text()
+    })
 
   return (
-    <div className="flex shrink-0 items-center gap-2" data-page-actions>
+    <div className="flex shrink-0 items-center gap-1" data-page-actions>
       {/* The button's own label change is not announced while it has focus; this region is. */}
       <span role="status" aria-live="polite" className="sr-only">
         {copied ? t.copied : ""}
       </span>
-      {/* Below sm only the arrows stay beside the h1, as on ui.shadcn.com: the 104px group would
-          squeeze a long title ("Installation") under it on a phone. */}
+      {/* Below sm only the arrows stay: the row has the page's name in it too. */}
       <ButtonGroup className="hidden sm:flex">
-        <Button variant="secondary" size="sm" onClick={copy} title={agentText ? t.copyForAgentsHint : undefined}>
+        <Button variant="ghost" size="sm" onClick={() => copy(agentText ?? load())} title={agentText ? t.copyForAgentsHint : undefined}>
           {copied ? <CheckIcon /> : <CopyIcon />}
           {copied ? t.copied : agentText || forAgents ? t.copyForAgents : t.copyPage}
         </Button>
-        <ButtonGroupSeparator />
         <DropdownMenu>
           <Tooltip>
             <TooltipTrigger
-              render={<DropdownMenuTrigger render={<Button variant="secondary" size="icon-sm" aria-label={t.pageActions} />} />}
+              render={<DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={t.pageActions} />} />}
             >
               <ChevronDownIcon />
             </TooltipTrigger>
@@ -98,7 +97,7 @@ export function PageActions({
             <DropdownMenuItem
               render={
                 <a
-                  href={`https://chatgpt.com/?hints=search&q=${encodeURIComponent(askPrompt(absolute))}`}
+                  href={`https://chatgpt.com/?hints=search&q=${encodeURIComponent(askPrompt[lang](absolute))}`}
                   target="_blank"
                   rel="noreferrer"
                 />
@@ -109,7 +108,7 @@ export function PageActions({
             </DropdownMenuItem>
             <DropdownMenuItem
               render={
-                <a href={`https://claude.ai/new?q=${encodeURIComponent(askPrompt(absolute))}`} target="_blank" rel="noreferrer" />
+                <a href={`https://claude.ai/new?q=${encodeURIComponent(askPrompt[lang](absolute))}`} target="_blank" rel="noreferrer" />
               }
             >
               <ModelSelectorLogo provider="Claude">{brandMark("Claude")}</ModelSelectorLogo>
@@ -128,14 +127,13 @@ export function PageActions({
   )
 }
 
-/** The arrows take the 10px of the joined Copy page group beside them, so the cluster has one radius. */
 function PagerArrow({ to, title, label, children }: { to?: string; title?: string; label: string; children: React.ReactNode }) {
   const { lang } = usePrefs()
   // The tooltip reads the same as the accessible name; Chinese joins with the full-width colon.
   const name = lang === "zh" ? `${label}：${title}` : `${label}: ${title}`
   if (!to) {
     return (
-      <Button variant="secondary" size="icon-sm" disabled aria-label={label} className="rounded-lg">
+      <Button variant="ghost" size="icon-sm" disabled aria-label={label}>
         {children}
       </Button>
     )
@@ -143,7 +141,7 @@ function PagerArrow({ to, title, label, children }: { to?: string; title?: strin
   return (
     <Tooltip>
       <TooltipTrigger
-        render={<Link to={to} aria-label={name} className={buttonVariants({ variant: "secondary", size: "icon-sm", className: "rounded-lg" })} />}
+        render={<Link to={to} aria-label={name} className={buttonVariants({ variant: "ghost", size: "icon-sm" })} />}
       >
         {children}
       </TooltipTrigger>

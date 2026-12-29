@@ -35,7 +35,7 @@ const en = {
   name: "Practice",
   list: "All pieces",
   add: "New piece",
-  concert: (n: number) => `Concert in ${n} days`,
+  concert: (n: number) => (n === 1 ? "Concert in 1 day" : `Concert in ${n} days`),
   goal: "goal",
   bpm: "beats a minute",
   start: "Start the beat",

@@ -1,5 +1,5 @@
 // A repair shop's bench: what lies here, how far it is, what is due. Rows of facts with the next step on each.
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { BanknoteIcon, CalendarClockIcon, CheckIcon, PhoneIcon, UserRoundIcon } from "lucide-react";
 import {
@@ -8,7 +8,18 @@ import {
   Button,
   Card,
   Checkbox,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
   IconText,
+  Input,
   PageFrame,
   SearchInput,
   Segmented,
@@ -32,15 +43,25 @@ type Repair = {
   parts?: string;
 };
 
+const days = (n: number) => (n === 1 ? "1 day" : `${n} days`);
 const en = {
   name: "Repair bench",
   add: "Take one in",
   today: "Due today",
-  left: (n: number) => (n === 0 ? "today" : n < 0 ? `${-n} days late` : `in ${n} days`),
+  left: (n: number) => (n === 0 ? "today" : n < 0 ? `${days(-n)} late` : `in ${days(n)}`),
   stages: { ready: "Ready to collect", bench: "On the bench", quote: "Waiting for a yes" },
   all: "All",
   next: { ready: "Collected", bench: "Done", quote: "They said yes" },
   call: "Call",
+  calling: (who: string) => `From the shop’s phone, to ${who}`,
+  form: {
+    what: "Instrument",
+    fault: "What is wrong",
+    who: "Whose it is",
+    missing: "Fill this in.",
+  },
+  cancel: "Cancel",
+  write: "Write the ticket",
   search: "Name, number or instrument",
   open: "still to be paid",
   parts: "Before it goes back",
@@ -58,6 +79,10 @@ const TEXT: Record<KitLocale, typeof en> = {
     all: "全部",
     next: { ready: "已取走", bench: "修好了", quote: "同意修" },
     call: "打电话",
+    calling: (who) => `用店里的电话打给${who}`,
+    form: { what: "乐器", fault: "哪里坏了", who: "谁的", missing: "请填写。" },
+    cancel: "取消",
+    write: "开单",
     search: "姓名、单号或乐器",
     open: "取件时收",
     parts: "交件前检查",
@@ -73,7 +98,7 @@ const START: Repair[] = [
     what: "大提琴",
     fault: "面板开裂，补胶加衬条",
     who: "沈一鸣",
-    phone: "138 0013 5521",
+    phone: "尾号 5521",
     due: "12月28日 17:00",
     days: 0,
     price: 860,
@@ -85,7 +110,7 @@ const START: Repair[] = [
     what: "小提琴",
     fault: "换弦轴两根，调音柱",
     who: "周可",
-    phone: "136 2218 0047",
+    phone: "尾号 0047",
     due: "12月30日",
     days: 2,
     price: 240,
@@ -97,7 +122,7 @@ const START: Repair[] = [
     what: "民谣吉他",
     fault: "琴颈前弯，调钢筋",
     who: "Marta Oliveira",
-    phone: "159 0400 7716",
+    phone: "尾号 7716",
     due: "1月2日",
     days: 5,
     price: 180,
@@ -109,7 +134,7 @@ const START: Repair[] = [
     what: "二胡",
     fault: "换蟒皮",
     who: "何桂芬",
-    phone: "137 7102 3390",
+    phone: "尾号 3390",
     due: "12月26日",
     days: -2,
     price: 420,
@@ -121,7 +146,7 @@ const START: Repair[] = [
     what: "尤克里里",
     fault: "补品丝，抛光",
     who: "林小满",
-    phone: "188 1640 2093",
+    phone: "尾号 2093",
     due: "12月27日",
     days: -1,
     price: 90,
@@ -133,7 +158,7 @@ const START: Repair[] = [
     what: "单簧管",
     fault: "按键漏气，要换全套皮垫",
     who: "市二中乐团",
-    phone: "021 6431 8820",
+    phone: "尾号 8820",
     due: "1月6日",
     days: 9,
     price: null,
@@ -145,7 +170,7 @@ const START: Repair[] = [
     what: "琵琶",
     fault: "第三品脱落",
     who: "顾雨桐",
-    phone: "135 8841 6072",
+    phone: "尾号 6072",
     due: "1月8日",
     days: 11,
     price: 150,
@@ -159,13 +184,81 @@ const Count = ({ of }: { of: number }) => (
   <span className="ms-1.5 font-normal tabular-nums opacity-75 max-sm:hidden">{of}</span>
 );
 
+type Ticket = Record<"what" | "fault" | "who", string>;
+
+/** What somebody hands over the counter: three facts, checked when the ticket is written. */
+function TakeIn({ write, close }: { write: (ticket: Ticket) => void; close: () => void }) {
+  const t = TEXT[useKitLocale()];
+  const [ticket, setTicket] = useState<Ticket>({ what: "", fault: "", who: "" });
+  const [pressed, setPressed] = useState(false);
+  const facts = ["what", "fault", "who"] as const;
+  const missing = facts.filter((f) => !ticket[f].trim());
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPressed(true);
+    if (!missing.length) return write(ticket);
+    event.currentTarget.querySelector<HTMLInputElement>(`#${missing[0]}`)?.focus();
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && close()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t.add}</DialogTitle>
+        </DialogHeader>
+        <DialogBody>
+          <form id="ticket" noValidate onSubmit={submit}>
+            <FieldGroup>
+              {facts.map((f) => {
+                const wrong = pressed && missing.includes(f);
+                return (
+                  <Field key={f} data-invalid={wrong || undefined}>
+                    <FieldLabel htmlFor={f}>{t.form[f]}</FieldLabel>
+                    <Input
+                      id={f}
+                      value={ticket[f]}
+                      aria-invalid={wrong}
+                      onChange={(event) => setTicket({ ...ticket, [f]: event.target.value })}
+                    />
+                    {wrong ? <FieldError>{t.form.missing}</FieldError> : null}
+                  </Field>
+                );
+              })}
+            </FieldGroup>
+          </form>
+        </DialogBody>
+        <DialogFooter>
+          <Button variant="outline" onClick={close}>
+            {t.cancel}
+          </Button>
+          <Button type="submit" form="ticket">
+            {t.write}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function App() {
   const t = TEXT[useKitLocale()];
   const [all, setAll] = useState(START);
   const [show, setShow] = useState<"all" | Stage>("all");
   const [query, setQuery] = useState("");
+  const [taking, setTaking] = useState(false);
+  const [calling, setCalling] = useState("");
   const [checked, setChecked] = useState<string[]>(["胶干透了", "Glue holds"]);
-  const now = all.find((r) => r.stage === "bench" && r.days <= 0);
+  // The first on the bench has the tag; when it is done, the next one takes it.
+  const now = all.find((r) => r.stage === "bench");
+  const take = (ticket: Ticket) => {
+    const no = Math.max(...all.map((r) => r.no), 225) + 1;
+    const fresh = { due: "1月4日", days: 7, price: null, phone: "", stage: "quote" } as const;
+    setAll([...all, { ...fresh, ...ticket, id: String(no), no }]);
+    setTaking(false);
+    setShow("all");
+    setQuery("");
+  };
   const step = (r: Repair) =>
     setAll((was) =>
       r.stage === "ready"
@@ -181,7 +274,7 @@ function App() {
     <>
       <AppTitleRow
         title={t.name}
-        buttons={[{ id: "add", label: t.add, primary: true, onPress: () => {} }]}
+        buttons={[{ id: "add", label: t.add, primary: true, onPress: () => setTaking(true) }]}
       />
       <PageFrame>
         <div className={now ? "grid items-start gap-5 md:grid-cols-[18rem_1fr] md:gap-7" : ""}>
@@ -192,7 +285,9 @@ function App() {
               <span className="size-5 self-center rounded-full bg-background max-md:hidden" />
               <div>
                 <p className="font-medium">
-                  {t.today} · {now.due.split(" ")[1]}
+                  {now.days > 0
+                    ? `${now.due} · ${t.left(now.days)}`
+                    : `${t.today} · ${now.due.split(" ")[1]}`}
                 </p>
                 <h1 className="text-4xl md:mt-1">{now.what}</h1>
                 <p className="mt-1 text-lg tabular-nums">
@@ -201,10 +296,14 @@ function App() {
               </div>
               <div className="flex flex-wrap gap-x-4 gap-y-1.5 md:flex-col">
                 <IconText icon={<UserRoundIcon />}>{now.who}</IconText>
-                <span className="max-md:hidden">
-                  <IconText icon={<PhoneIcon />}>{now.phone}</IconText>
-                </span>
-                <IconText icon={<BanknoteIcon />}>{money(now.price!)}</IconText>
+                {now.phone ? (
+                  <span className="max-md:hidden">
+                    <IconText icon={<PhoneIcon />}>{now.phone}</IconText>
+                  </span>
+                ) : null}
+                <IconText icon={<BanknoteIcon />}>
+                  {now.price === null ? t.free : money(now.price)}
+                </IconText>
               </div>
               <div className="flex flex-wrap gap-x-5 gap-y-2.5 border-t-2 border-dashed border-background pt-4 md:flex-col">
                 <h2 className="w-full text-sm font-medium max-md:hidden">{t.parts}</h2>
@@ -221,15 +320,32 @@ function App() {
                 ))}
               </div>
               <div className="flex gap-2 md:mt-2">
-                <Button size="lg" className="flex-1" onClick={() => step(now)}>
+                <Button
+                  size="lg"
+                  className="flex-1"
+                  onClick={() => {
+                    step(now);
+                    setChecked([]);
+                  }}
+                >
                   <CheckIcon />
                   {t.next.bench}
                 </Button>
-                <Button size="lg" variant="outline">
+                <Button
+                  size="lg"
+                  variant="outline"
+                  onClick={() => setCalling(calling === now.id ? "" : now.id)}
+                >
                   <PhoneIcon />
                   {t.call}
                 </Button>
               </div>
+              {/* A page can't call: it says whom to, and the number. */}
+              {calling === now.id ? (
+                <p role="status">
+                  {t.calling(now.who)} <span className="whitespace-nowrap">{now.phone}</span>
+                </p>
+              ) : null}
             </aside>
           ) : null}
           <div className="flex min-w-0 flex-col gap-5">
@@ -294,9 +410,11 @@ function App() {
                               >
                                 {t.left(r.days)}
                               </IconText>
-                              <span className="max-lg:hidden">
-                                <IconText icon={<PhoneIcon />}>{r.phone}</IconText>
-                              </span>
+                              {r.phone ? (
+                                <span className="max-lg:hidden">
+                                  <IconText icon={<PhoneIcon />}>{r.phone}</IconText>
+                                </span>
+                              ) : null}
                             </div>
                           </div>
                           <span className="w-20 text-end font-medium tabular-nums max-sm:hidden">
@@ -325,6 +443,7 @@ function App() {
           </div>
         </div>
       </PageFrame>
+      {taking ? <TakeIn write={take} close={() => setTaking(false)} /> : null}
     </>
   );
 }

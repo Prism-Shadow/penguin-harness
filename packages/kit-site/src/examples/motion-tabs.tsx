@@ -8,7 +8,7 @@ export function MotionTabs() {
       <Tabs defaultValue="overview">
         <TabsList variant="line" data-motion-target="tabs">
           <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="sessions">Chats and approvals</TabsTrigger>
+          <TabsTrigger value="sessions">Approvals</TabsTrigger>
           <TabsTrigger value="logs">Logs</TabsTrigger>
         </TabsList>
       </Tabs>
