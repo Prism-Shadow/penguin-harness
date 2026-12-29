@@ -32,7 +32,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { agentDir, agentStateDir } from "@prismshadow/penguin-core";
 import type { WorkbenchInfo } from "../src/api/types.js";
 import { addKit, webDistWithUiRuntime } from "./fixtures/workbench-runtime.js";
-import { apiClient, createTestApp, loginAdmin, makeTempRoot } from "./helpers.js";
+import {
+  apiClient,
+  createTestApp,
+  loginAdmin,
+  makeTempRoot,
+  testGitEnginePlugins,
+} from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 const PROJECT = "default_project";
@@ -76,7 +82,8 @@ describe("a Workbench's compiled output", { timeout: 60_000 }, () => {
 
   async function start() {
     // The data root is this scenario's; the App's own temporary one goes with the App.
-    t = await createTestApp({ config: { root, ...(web ? { webDist: web } : {}) } });
+    const plugins = await testGitEnginePlugins();
+    t = await createTestApp({ config: { root, ...(web ? { webDist: web } : {}) }, plugins });
     return apiClient(t.app, (await loginAdmin(t.app)).cookie);
   }
   const stop = async () => {
