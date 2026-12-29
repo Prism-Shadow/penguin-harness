@@ -2401,6 +2401,9 @@ export const zh = {
     passwordHint: "至少 8 个字符",
     showPassword: "显示密码",
     hidePassword: "隐藏密码",
+    /** Under an empty sign-in field, after Sign in. */
+    signInUsernameRequired: "请输入用户名。",
+    signInPasswordRequired: "请输入密码。",
     login: "登录",
     logout: "登出",
     /** The sign-out confirmation: dialog name and body. */
@@ -2408,29 +2411,21 @@ export const zh = {
     logoutConfirmBody: (unsaved: boolean): string =>
       `将退出当前账户并回到登录页；进行中的对话会在服务端继续运行。${unsaved ? "有内容还没保存，登出后将丢失。" : ""}`,
     admin: "管理员",
-    /**
-     * Login footer: where the first-login link is. Split around the emphasized words so the page
-     * can set them in bold; read in order, the three parts are one sentence.
-     */
-    firstLoginNote: { before: "首次登录请查看", emphasis: "控制台窗口", after: "显示的登录链接。" },
+    /** Login footer: the offline rescue for a forgotten admin password; the command follows on a line of its own. */
+    forgotAdminNote: "忘记管理员密码？停止服务后执行：",
+    /** Login footer, after the command: the way back in for everyone but the admin. */
+    forgotOtherAccounts: "其他账号请联系管理员重置密码。",
+    /** Login footer: the link to the docs' first sign-in steps (the first-login link the server prints). */
+    firstLoginHelp: "首次登录说明",
     /** The same footer in the desktop shell's window: it prints no link, and a relaunch signs the window in again. */
     firstLoginDesktop: "重新启动 PenguinHarness 桌面应用即可自动登录。",
-    /** Login footer: the collapsed fold holding the password rescue. */
-    forgotPassword: "忘记密码怎么办？",
-    /** The fold's admin steps: the line above the reset command, and the line below it. */
-    forgotAdminSteps: {
-      before: "管理员：停止服务后执行",
-      after: "再次启动后，打开控制台窗口显示的新链接设置密码。",
-    },
-    /** The fold's second line: every other account is reset by the admin. */
-    forgotOtherAccounts: "其他账号请联系管理员重置密码。",
     /** Accessible name and tooltip of the copy button beside the reset command. */
     copyCommand: "复制命令",
     /** Dialog raised over the login form when the server refused a sign-in link (spent, expired, or never valid). */
     claimFailedTitle: "登录链接已失效",
     /** Nobody at this browser can mint a link, so the way in is the form below or whoever runs the server. */
     claimFailedServer:
-      "首次登录链接在服务端设置密码后即失效，重启服务端也会换发新的链接。请在下方用账号密码登录，或向管理员索取新的登录链接。",
+      "首次登录链接在服务端设置密码后即失效，重启服务端也会换发新的链接。请在下方用用户名和密码登录，或向管理员索取新的登录链接。",
   },
   /**
    * The Profile page of Settings, and the avatar/nickname it writes. Visible in every

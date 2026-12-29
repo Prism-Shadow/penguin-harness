@@ -119,6 +119,7 @@
 @source "../lib/report";
 @source "../lib/app-crash-boundary.tsx";
 @source "../lib/offer-undo.tsx";
+@source "../pages/login.tsx";
 @source "../web-app/router.tsx";
 @source "../components/find";
 @source "../reply-cards";

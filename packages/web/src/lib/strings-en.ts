@@ -2247,6 +2247,9 @@ export const en: Strings = {
     passwordHint: "At least 8 characters",
     showPassword: "Show password",
     hidePassword: "Hide password",
+    /** Under an empty sign-in field, after Sign in. */
+    signInUsernameRequired: "Enter your username.",
+    signInPasswordRequired: "Enter your password.",
     login: "Sign in",
     logout: "Sign out",
     /** The sign-out confirmation: dialog name and body. */
@@ -2254,26 +2257,14 @@ export const en: Strings = {
     logoutConfirmBody: (unsaved: boolean): string =>
       `This ends your session here and returns to the login page. Running conversations keep going on the server.${unsaved ? " Some changes aren't saved and will be lost." : ""}`,
     admin: "Admin",
-    /**
-     * Login footer: where the first-login link is. Split around the emphasized words so the page
-     * can set them in bold; read in order, the three parts are one sentence.
-     */
-    firstLoginNote: {
-      before: "To sign in for the first time, open the sign-in link shown in the ",
-      emphasis: "console window",
-      after: ".",
-    },
+    /** Login footer: the offline rescue for a forgotten admin password; the command follows on a line of its own. */
+    forgotAdminNote: "Forgot the admin password? Stop the server, then run:",
+    /** Login footer, after the command: the way back in for everyone but the admin. */
+    forgotOtherAccounts: "Other accounts: ask the admin to reset the password.",
+    /** Login footer: the link to the docs' first sign-in steps (the first-login link the server prints). */
+    firstLoginHelp: "Signing in for the first time",
     /** The same footer in the desktop shell's window: it prints no link, and a relaunch signs the window in again. */
     firstLoginDesktop: "Restart the PenguinHarness desktop app to sign in automatically.",
-    /** Login footer: the collapsed fold holding the password rescue. */
-    forgotPassword: "Forgot your password?",
-    /** The fold's admin steps: the line above the reset command, and the line below it. */
-    forgotAdminSteps: {
-      before: "Admin: stop the server and run",
-      after: "Then start it again and open the new link shown in the console window.",
-    },
-    /** The fold's second line: every other account is reset by the admin. */
-    forgotOtherAccounts: "Other accounts: ask the admin to reset the password.",
     /** Accessible name and tooltip of the copy button beside the reset command. */
     copyCommand: "Copy command",
     /** Dialog raised over the login form when the server refused a sign-in link (spent, expired, or never valid). */

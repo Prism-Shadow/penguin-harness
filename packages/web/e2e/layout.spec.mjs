@@ -36,11 +36,7 @@
  *   `title` (two tooltips would stack); "last conversation" targets the most recently active
  *   non-archived session and is disabled while none exists; expanding from the rail restores
  *   the pinned sidebar;
- * - login page: a single brand penguin logo above the form (part of the form area; the
- *   background still only has the trace animation), the trace animation grows in after a
- *   delayed blank first paint, no two trace segments cross or touch (except where a fork shares
- *   an endpoint with its parent line), the language / theme controls work, and English sits
- *   left of 中文.
+ * - login page: one form with the brand penguin above it, and the language and appearance beside it.
  */
 import { test, expect } from "@playwright/test";
 import { answer } from "./approvals.mjs";
@@ -949,94 +945,25 @@ test("layout: no page grows the document (absolute descendants stay in their scr
   }
 });
 
-test("layout: login — blank start, non-crossing traces, lang/theme controls", async ({ page }) => {
+test("layout: login — one form, and the language and appearance beside it", async ({ page }) => {
   await page.goto(`${BASE}/login`);
-  await page.getByRole("heading", { name: "PenguinHarness" }).waitFor();
-
-  // The only graphic asset is the brand penguin logo above the form; the
-  // background still has only the trace animation, and the page must have no other img elements.
+  await expect(page.getByRole("heading", { level: 1, name: "登录" })).toBeVisible();
+  // The brand's penguin is the page's one picture.
   await expect(page.locator("img")).toHaveCount(1);
   await expect(page.locator('img[src*="penguin-logo"]')).toBeVisible();
 
-  // Asserting the mechanism behind the blank first paint: every trace's delay is non-negative
-  // (no line is mid-animation on the first frame), and the base state (style before the
-  // animation starts) is fully hidden — temporarily disable the animation to read the base
-  // state, then restore it.
-  const delays = await page.evaluate(() =>
-    [...document.querySelectorAll(".login-trace")].map((el) =>
-      parseFloat(getComputedStyle(el).animationDelay),
-    ),
-  );
-  expect(delays.length, "traces rendered").toBeGreaterThanOrEqual(6);
-  for (const d0 of delays) expect(d0, "non-negative delay").toBeGreaterThanOrEqual(0);
-  const base = await page.evaluate(() => {
-    const el = document.querySelector(".login-trace");
-    el.style.animation = "none";
-    const s = getComputedStyle(el);
-    const r = { opacity: parseFloat(s.opacity), dashoffset: parseFloat(s.strokeDashoffset) };
-    el.style.animation = "";
-    return r;
-  });
-  expect(base.opacity, "pre-animation base state hidden").toBe(0);
-  expect(base.dashoffset, "pre-animation base state undrawn").toBe(1);
-
-  // No two trace segments cross or touch (judged by zero gap between bounding boxes; excludes a fork sharing an endpoint with its parent line).
-  const touching = await page.evaluate(() => {
-    const segs = [];
-    document.querySelectorAll(".login-trace").forEach((p) => {
-      const n = (p.getAttribute("d")?.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number);
-      for (let i = 0; i + 3 < n.length; i += 2) {
-        segs.push({ x1: n[i], y1: n[i + 1], x2: n[i + 2], y2: n[i + 3] });
-      }
-    });
-    const ends = (s) => [
-      [s.x1, s.y1],
-      [s.x2, s.y2],
-    ];
-    let bad = 0;
-    for (let i = 0; i < segs.length; i += 1) {
-      for (let j = i + 1; j < segs.length; j += 1) {
-        const a = segs[i];
-        const b = segs[j];
-        if (ends(a).some(([x, y]) => ends(b).some(([u, v]) => x === u && y === v))) continue;
-        if (
-          Math.min(a.x1, a.x2) <= Math.max(b.x1, b.x2) &&
-          Math.max(a.x1, a.x2) >= Math.min(b.x1, b.x2) &&
-          Math.min(a.y1, a.y2) <= Math.max(b.y1, b.y2) &&
-          Math.max(a.y1, a.y2) >= Math.min(b.y1, b.y2)
-        ) {
-          bad += 1;
-        }
-      }
-    }
-    return bad;
-  });
-  expect(touching, "no crossing or touching trace segments").toBe(0);
-
-  // Traces grow in after load: after a short wait, some trace should have entered its visible segment.
-  await page.waitForTimeout(2600);
-  const maxOpacity = await page.evaluate(() =>
-    Math.max(
-      ...[...document.querySelectorAll(".login-trace")].map((el) =>
-        parseFloat(getComputedStyle(el).opacity),
-      ),
-    ),
-  );
-  expect(maxOpacity, "traces grow in after load").toBeGreaterThan(0.5);
-
-  // The English language option sits left of 中文 (asserted by geometric position); switching takes effect immediately (headless defaults to the en environment).
-  const enBtn = page.getByRole("button", { name: "English", exact: true });
-  const zhBtn = page.getByRole("button", { name: "中文", exact: true });
-  const [enBox, zhBox] = [await enBtn.boundingBox(), await zhBtn.boundingBox()];
-  expect(enBox.x, "English left of 中文").toBeLessThan(zhBox.x);
-  await zhBtn.click();
-  await expect(page.getByRole("button", { name: "登录" })).toBeVisible();
-  await page.getByRole("button", { name: "English", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
-
-  // Theme toggle: Dark adds html.dark, Light removes it.
-  await page.getByRole("button", { name: "Dark", exact: true }).click();
+  // Both follow the system until chosen, and a choice takes effect at once.
+  await page.getByRole("combobox", { name: "语言" }).click();
+  await page.getByRole("option", { name: "English" }).click();
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+  const mode = page.getByRole("combobox", { name: "Mode" });
+  await mode.click();
+  await page.getByRole("option", { name: "Dark" }).click();
   await expect(page.locator("html")).toHaveClass(/dark/);
-  await page.getByRole("button", { name: "Light", exact: true }).click();
+  await mode.click();
+  await page.getByRole("option", { name: "Light" }).click();
   await expect(page.locator("html")).not.toHaveClass(/dark/);
+  await page.getByRole("combobox", { name: "Language" }).click();
+  await page.getByRole("option", { name: "中文" }).click();
+  await expect(page.getByRole("button", { name: "登录", exact: true })).toBeVisible();
 });
