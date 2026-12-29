@@ -275,12 +275,16 @@ export default defineConfig({
         // the vite-resolved copy never reaches. Inline puts those imports back through
         // vite's resolver, whose dedupe entry below keeps one core copy.
         inline: [
-          /@prismshadow\/penguin-library-setting/,
-          /@prismshadow\/penguin-library-project/,
-          /@prismshadow\/penguin-library-model/,
+          // Not their staged bundles, which `external` below names.
+          /(?<!app-plugins\/)@prismshadow\/penguin-library-(setting|project|model)/,
           /@prismshadow\/penguin-theme-pack/,
           /@prismshadow\/penguin-ui/,
         ],
+        // The staged app plugins (scripts/lib/app-plugins.mjs) are finished bundles that carry
+        // everything they import, the Session one 8.8 MB of it. Node loads them as it does in
+        // the product. Converted by Vite, each one took seconds for every copy a test staged,
+        // in the one process that converts for all workers.
+        external: [/app-plugins\/@prismshadow\/penguin-library-[^/]+\/dist\/index\.js/],
       },
     },
     environment: "node",
