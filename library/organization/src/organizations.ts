@@ -612,6 +612,18 @@ export class OrgCacheRepo implements OrgCache {
     }
   }
 
+  /** Takes back the newest such change still queued; false when a sweep took it already. */
+  withdrawDeskNotice(row: Omit<OrgDeskNoticeRow, "seq" | "at">): boolean {
+    const { changes } = this.db
+      .prepare(
+        `DELETE FROM org_desk_notices WHERE seq = (
+           SELECT MAX(seq) FROM org_desk_notices
+           WHERE project_id = ? AND org_id = ? AND agent_id = ? AND ticket_id = ? AND change = ?)`,
+      )
+      .run(row.projectId, row.orgId, row.agentId, row.ticketId, row.change);
+    return Number(changes) > 0;
+  }
+
   /** An employee that left takes its undelivered notices with it: no sweep will ever carry them. */
   deleteDeskNotices(projectId: string, orgId: string, agentId: string): void {
     this.db

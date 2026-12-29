@@ -36,6 +36,8 @@ import type {
   OrgSessionsResponse,
   OrgTicketCreateRequest,
   OrgTicketDetail,
+  OrgTicketMoveUndoRequest,
+  OrgTicketMoveUndone,
   OrgTicketHistoryAction,
   OrgTicketItem,
   OrgTicketSessionItem,
@@ -117,7 +119,13 @@ import {
   employeeLeft,
   systemMessage,
 } from "./notices.js";
-import { appendChannelMessage, listTickets, syncApprovalMode, syncCaches } from "./reconcile.js";
+import {
+  appendChannelMessage,
+  closureNotices,
+  listTickets,
+  syncApprovalMode,
+  syncCaches,
+} from "./reconcile.js";
 import type { LoadedTicket } from "./reconcile.js";
 import { rotaWarnings } from "./rota.js";
 import { OrganizationScheduler } from "./scheduler.js";
@@ -1858,6 +1866,71 @@ export class OrganizationService {
     return this.ticket(projectId, orgId, ticketId);
   }
 
+  /**
+   * Takes the move of `movedAt` back: the file as it was before it, history included, and what the
+   * move queued for employees. `told` names the employees whose sweep took it already. Refused when
+   * it isn't the last thing written into the ticket, or by anybody but the one who moved it.
+   */
+  async undoTicketMove(
+    projectId: string,
+    orgId: string,
+    ticketId: string,
+    { status: from, movedAt }: OrgTicketMoveUndoRequest,
+    actor: Actor,
+  ): Promise<OrgTicketMoveUndone> {
+    const told = new Set<string>();
+    await this.scheduler.withLock(projectId, orgId, async () => {
+      const org = await this.requireValidOrg(projectId, orgId);
+      if (!isTicketColumn(from)) throw badRequest("status must be a board column.");
+      const t = await this.requireTicket(org, ticketId);
+      const d = t.doc;
+      const move = d.history.at(-1);
+      const [column, ...rest] = (move?.note ?? "").split(": ");
+      if (
+        move?.action !== "moved" ||
+        move.at !== movedAt ||
+        column !== t.column ||
+        from === t.column ||
+        move.by !== this.actorPrincipal(org, actor)
+      ) {
+        throw new HttpError(409, "ticket_changed", "The ticket has changed since it was moved.");
+      }
+      const { tickets } = await listTickets(this.deps, org);
+      for (const { ticket, change, to } of closureNotices(tickets, t))
+        for (const agentId of to) {
+          if (!org.byId.has(agentId)) continue;
+          const row = { projectId, orgId, agentId, ticketId: ticket.ticketId, change };
+          if (!this.deps.cache.withdrawDeskNotice(row)) told.add(agentId);
+        }
+      d.history = d.history.slice(0, -1);
+      d.status = from;
+      // The reason a move gave stands at the end of the result.
+      const why = rest.join(": ");
+      if (why !== "" && d.result.trimEnd().endsWith(why)) {
+        d.result = d.result.trimEnd().slice(0, -why.length).trimEnd();
+      }
+      await this.deps.store.moveTicket(org.dir, ticketId, t.column, from, d);
+      // Remembered as already told, so the next pass announces nothing about the way back.
+      this.deps.cache.upsertTicketState({
+        projectId,
+        orgId,
+        ticketId,
+        status: from,
+        owner: d.owner,
+        blocked: d.blocked ?? "",
+        blockedBy: d.blockedBy ?? "",
+      });
+      this.deps.notifyProject(projectId, {
+        type: "org_ticket",
+        projectId,
+        orgId,
+        ticketId,
+        change: `status:${from}`,
+      });
+    });
+    return { ticket: await this.ticket(projectId, orgId, ticketId), told: [...told] };
+  }
+
   async blockTicket(
     projectId: string,
     orgId: string,
@@ -2725,6 +2798,7 @@ const INBOX_PAGE = 20;
  * format that predates the history — looks like.
  */
 function lastClosedAt(doc: TicketDoc): string | null {
+  if (doc.status !== "done" && doc.status !== "rejected") return null;
   for (let i = doc.history.length - 1; i >= 0; i -= 1) {
     const entry = doc.history[i]!;
     if (entry.action === "moved" && (entry.note ?? "").split(":", 1)[0] === doc.status)
@@ -3066,6 +3140,13 @@ export abstract class OrgService {
     actor: Actor,
   ): Promise<OrgTicketDetail>;
 
+  abstract undoTicketMove(
+    projectId: string,
+    orgId: string,
+    ticketId: string,
+    move: OrgTicketMoveUndoRequest,
+    actor: Actor,
+  ): Promise<OrgTicketMoveUndone>;
   abstract unblockTicket(
     projectId: string,
     orgId: string,
