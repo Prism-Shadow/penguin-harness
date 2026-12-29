@@ -1852,6 +1852,7 @@ export const zh = {
 
   common: {
     save: "保存",
+    open: "打开",
     cancel: "取消",
     undo: "撤销",
     close: "关闭",
@@ -1863,6 +1864,8 @@ export const zh = {
     /** Sole button of a dialog that only informs: it has nothing to confirm or cancel, so the label acknowledges rather than agrees (and does not repeat the header X's "close"). */
     gotIt: "知道了",
     loading: "加载中…",
+    /** 列表先前已加载、再次读取失败时，显示在列表下方：眼前的内容可能不是最新的。 */
+    refreshFailed: "刷新失败，显示的是上次加载的列表。",
     saved: "已保存",
     saving: "保存中…",
     /** Clicking save with nothing changed: an info toast instead of a silent no-op. */
@@ -6385,9 +6388,11 @@ export const zh = {
     refresh: "刷新",
     /** The Workspace root, as the breadcrumbs and the drop overlay name it. "." is what a
      *  shell calls the working directory, so it needs no translation. */
-    root: ".",
+    root: "工作区",
     empty: "空目录",
     previewUnsupported: "该类型不支持预览，请下载查看",
+    /** A file that was there when its row was drawn, and is not when it is opened. */
+    previewGone: "这个文件已经不在了，可能已被移动或删除。",
     /** A video or audio file whose encoding the browser cannot decode. */
     previewUnplayable: "浏览器无法播放该文件，请下载查看",
     uploadedCount: (n: number): string => `已上传 ${n} 个文件`,
@@ -6404,6 +6409,8 @@ export const zh = {
     previewTruncated: "内容过大，预览已截断，请下载查看完整文件",
     htmlRendered: "预览",
     htmlSource: "源码",
+    /** The rendered / source switch's accessible name. */
+    viewLabel: "显示方式",
     backToList: "返回列表",
     /** The tree pane: its accessible name and the toolbar toggle's two states. */
     treeLabel: "文件树",
@@ -6413,6 +6420,7 @@ export const zh = {
     treeWidth: "调整文件树宽度",
     /** The search box above the tree; it reaches only as far as the lazy tree has been loaded. */
     searchPlaceholder: "搜索文件",
+    searchShort: "搜索",
     searchClear: "清除搜索",
     searchNoMatch: "Workspace 中没有匹配项",
     /** The walk is server-side and covers the whole Workspace, so it is not instant on a large one. */
@@ -6427,6 +6435,8 @@ export const zh = {
     /** Soft-wrap toggle, shared by the source view and the editor: off means long lines scroll sideways. */
     wrapLines: "自动换行",
     unsaved: "有未保存的修改",
+    /** The same where the file's name needs the room. */
+    unsavedShort: "未保存",
     /** The editor's ✓: writes the draft and goes back to the preview (the save shortcut saves and stays). */
     saveAndClose: "保存并退出",
     editTooLarge: (kb: number): string => `文件超过 ${kb}KB，无法在此编辑，请下载后编辑`,
@@ -6465,6 +6475,8 @@ export const zh = {
     overwriteAnyway: "仍然覆盖",
     /** The tree header's New menu, a folder's menu and the blank space under the tree. */
     newMenu: "新建",
+    /** The tree header's one menu while its column is too narrow for each action: refresh, new, upload. */
+    treeActions: "更多操作",
     newTextFile: "新建文本文件",
     newFolder: "新建文件夹",
     newFileName: "文件名",
