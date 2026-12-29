@@ -6171,6 +6171,8 @@ export const zh = {
     historyLoadFailed: "历史消息加载失败",
     historyRefused: "服务器拒绝了这次读取。",
     historyTooOften: "请求过于频繁，请稍后重试。",
+    /** Over a conversation on screen whose newest state could not be read. */
+    historyUnread: "无法加载最新消息",
     /**
      * A conversation on a machine the server cannot reach: its history lives there. The headline
      * names the machine by its alias and says its link state; one button opens the Machines page;

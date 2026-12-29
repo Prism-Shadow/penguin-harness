@@ -17,6 +17,7 @@ import {
 } from "../offline-session-history";
 import { HistoryLoadFailed } from "../history-load-failed";
 import { HistoryLoading } from "../history-loading";
+import { HistoryUnread } from "../history-unread";
 import { RequestFailureDialog } from "../request-failure-dialog";
 import { MachineRestartNotice } from "../machine-restart-notice";
 import { UnsavedNotice } from "../unsaved-notice";
@@ -281,6 +282,13 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                               </ConversationCitedFiles>
                             </PathCapsulesProvider>
                           )}
+                          {/* Not under a copy, whose own cover says where the machine stands. */}
+                          <div className="style-penguin contents">
+                            <HistoryUnread
+                              unread={showCopy ? null : stream.unread}
+                              onRetry={stream.retry}
+                            />
+                          </div>
                           {/* The right dock's floating launcher: rides this body's right edge
                               while that dock is hidden, and opens its panels in one click. */}
                           {scope.paneFocused && <DockLauncher agentsPending={anySubagentPending} />}
