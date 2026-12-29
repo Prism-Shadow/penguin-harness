@@ -1592,6 +1592,54 @@
     --muted-foreground: var(--sidebar-muted-foreground);
   }
 
+  .pk-sidebar-menu-button {
+    /* One fill, three strengths: the current row is --sidebar-accent, darker than the ground in light
+       and lighter in dark, pressed 75% of it and hover half. See-through, so they read on every pack
+       and on the window material (DESIGN.md §Focus and state). */
+    @apply relative w-full ring-sidebar-ring not-data-active:hover:bg-sidebar-accent/50 hover:text-sidebar-accent-foreground active:bg-sidebar-accent/75 active:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-data-[has-action]/menu-item:pr-8 pointer-coarse:group-data-[has-action]/menu-item:pr-10 group-data-[has-badge]/menu-item:pr-[max(--spacing(8),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))] focus-visible:ring-2;
+  }
+
+  .pk-sidebar-menu-button-variant-outline {
+    @apply bg-background hover:bg-accent active:bg-accent-pressed shadow-[0_0_0_1px_var(--sidebar-border)];
+  }
+
+  /* Under an indicator the current row draws no fill of its own. */
+  [data-indicator] > li > .pk-sidebar-menu-button[data-active] {
+    @apply bg-transparent;
+  }
+
+  .pk-sidebar-menu-button-size-default {
+    @apply h-8 pointer-coarse:h-10;
+  }
+
+  .pk-sidebar-menu-button-size-sm {
+    @apply h-7 text-xs pointer-coarse:h-10;
+  }
+
+  /* A dense list of rows at the body size: the app sidebar's nav and conversations, 6.5 units
+     tall, 7 apart in a `compact` menu (28px at the stock unit, 31px under modern). */
+  .pk-sidebar-menu-button-size-compact {
+    height: var(--sidebar-row, --spacing(6.5));
+  }
+
+  .pk-sidebar-menu-button-size-lg {
+    @apply h-12;
+  }
+
+  /* In a column of icons each row is one square, whatever its size or what stands at its end. */
+  .pk-sidebar-menu-button[data-size] {
+    @apply sidebar-icon:size-8 sidebar-icon:p-2;
+  }
+
+  .pk-sidebar-menu-button[data-size=lg] {
+    @apply sidebar-icon:p-0;
+  }
+
+  /* What a list keeps pinned over its top: a row that the keyboard goes up to scrolls clear of it. */
+  .pk-sidebar-menu-button {
+    scroll-margin-top: var(--sidebar-head-room, 0px);
+  }
+
   /* MARK: Skeleton */
   /* In light the ink at 7%, not `muted`: that fill lies too close to a grey page to be seen. */
   .pk-skeleton {
@@ -1985,6 +2033,15 @@
 
   /* MARK: SidebarColumn */
 
+  /* What stands at a row's end beside it, an action or a count, in a `SidebarOpenOnly`: on the row's
+     line. Under a finger the row is taller, and what they say for that themselves is right. */
+
+  /* A row without an icon there starts its text where the others' labels do. */
+  [data-sidebar-layout="expanded"] .pk-sidebar-menu-button-size-compact:not([data-icon-cell]) {
+    gap: calc(var(--spacing) * 4.25 - 0.5rem);
+    padding-inline-start: calc(var(--spacing) * 3.25 - 0.5rem);
+  }
+
   /* On a phone the sidebar is a sheet, which is never folded. */
   [data-only="rail"]:not([data-slot="sidebar-column"] *) {
     display: none;
@@ -2206,6 +2263,7 @@
   /* State fades on effects.fast, there and back: one list instead of a transition per recipe.
      The keyboard-highlighted row of a menu, select, combobox or command list is left out on
      purpose: it follows the arrow keys at once. */
+  .pk-sidebar-menu-button:not(.pk-button),
   .pk-badge:not(.pk-button),
   .pk-field-label:not(.pk-button),
   .pk-field-title:not(.pk-button),
@@ -2226,6 +2284,12 @@
     &:focus-visible {
       transition-property: color, background-color, text-decoration-color, opacity;
     }
+  }
+
+  /* A row of the sidebar opens a page, and its press is the first answer: there in the next frame,
+     not faded in. Only its end fades. */
+  .pk-sidebar-menu-button:active {
+    transition-property: none;
   }
 
   /* The labels over a sliding indicator (a segmented option, a tab, a dock tab) change ink on the
