@@ -13,6 +13,9 @@
  * checking the kit's code, which takes most of the time: `pnpm --filter @prismshadow/penguin-kit
  * typecheck` does that.
  *
+ * What says nothing to a reader goes, as in the file an Agent reads while it writes a page:
+ * packages/kit/scripts/lean-types.mjs.
+ *
  *   node scripts/gen-kit-types.mjs [--force]
  */
 import { spawnSync } from "node:child_process";
@@ -20,6 +23,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { leanTypes } from "../../kit/scripts/lean-types.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const kit = path.resolve(here, "../../kit");
@@ -43,6 +47,7 @@ const fresh =
       newest(path.join(kit, "src")),
       fs.statSync(path.join(kit, "tsconfig.json")).mtimeMs,
       fs.statSync(fileURLToPath(import.meta.url)).mtimeMs,
+      fs.statSync(path.join(kit, "scripts/lean-types.mjs")).mtimeMs,
     );
 
 if (!fresh) {
@@ -55,6 +60,7 @@ if (!fresh) {
       tsc,
       "-p",
       path.join(kit, "tsconfig.json"),
+      // Said, since a source that names the kit itself (src/workbench/) leaves it open.
       "--rootDir",
       kit,
       "--noEmit",
@@ -72,6 +78,12 @@ if (!fresh) {
     { stdio: "inherit" },
   );
   if (run.status !== 0) process.exit(run.status ?? 1);
+  const ts = kitRequire("typescript");
+  for (const name of fs.readdirSync(path.join(out, "src"), { recursive: true })) {
+    if (!name.endsWith(".d.ts")) continue;
+    const file = path.join(out, "src", name);
+    fs.writeFileSync(file, leanTypes(ts, fs.readFileSync(file, "utf8")));
+  }
   // The stamp must post-date every source file read, including one edited during the emit.
   const now = new Date();
   fs.utimesSync(stamp, now, now);
