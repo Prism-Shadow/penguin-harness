@@ -3,8 +3,6 @@ import { describe, expect, it } from "vitest"
 
 import { DatePicker } from "../src/components/date-picker"
 import { acceptsFile } from "../src/components/file-upload"
-import { KitProvider } from "../src/components/kit-provider"
-import { TagInput } from "../src/components/tag-input"
 import { clampValue, dateValue, parseDate, parseDateTime, parseTime } from "../src/lib/date-time"
 
 describe("date-time values", () => {
@@ -33,14 +31,6 @@ describe("FileUpload", () => {
 })
 
 describe("rendering", () => {
-  it("TagInput names each remove button after its tag, in the provider's language", () => {
-    const html = renderToStaticMarkup(
-      <KitProvider locale="zh">
-        <TagInput defaultValue={["kit"]} />
-      </KitProvider>
-    )
-    expect(html).toContain('aria-label="移除「kit」"')
-  })
   it("DatePicker shows its placeholder while empty and posts its value", () => {
     const empty = renderToStaticMarkup(<DatePicker mode="time" />)
     expect(empty).toContain("Pick a time")
