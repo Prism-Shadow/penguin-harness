@@ -33,13 +33,15 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run --passWithNoTests && node scripts/gen-index.mjs --check && node scripts/gen-motion-tokens.mjs --check && node scripts/check-motion-literals.mjs",
+    "test": "vitest run --passWithNoTests && node scripts/gen-index.mjs --check && node scripts/gen-motion-tokens.mjs --check && node scripts/check-motion-literals.mjs && pnpm check:css && pnpm lint:styles && pnpm lint:screens",
     "gen:index": "node scripts/gen-index.mjs",
     "check:index": "node scripts/gen-index.mjs --check",
     "gen:motion": "node scripts/gen-motion-tokens.mjs",
     "check:motion": "node scripts/gen-motion-tokens.mjs --check && node scripts/check-motion-literals.mjs",
     "build": "node scripts/build-css.mjs",
     "check:css": "node scripts/build-css.mjs --check",
+    "lint:styles": "stylelint --config stylelint.config.mjs \"src/styles/{style-penguin,reader,marks,theme-pack,tokens,base}.css\" \"src/themes/**/*.css\" \"../web/src/*.css\"",
+    "lint:screens": "cd ../.. && pnpm exec oxlint --config packages/kit/oxlint.consumers.json packages/web/src library/*/src/web plugins/*/src/web",
     "build:workbench": "node scripts/build-workbench.mjs"
   },
   "peerDependencies": {
@@ -95,6 +97,7 @@
     "react-dom": "^19.1.0",
     "rollup": "^4.40.0",
     "rollup-plugin-dts": "^6.2.1",
+    "stylelint": "^16.26.1",
     "tailwindcss": "^4.1.0",
     "typescript": "^5.6.0",
     "vitest": "^4.1.12"
