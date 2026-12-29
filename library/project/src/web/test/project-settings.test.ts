@@ -22,6 +22,7 @@ import {
   pressEscape,
   pressScrim,
   run,
+  switchNamed,
   type,
   unmountAll,
   waitFor,
@@ -29,6 +30,7 @@ import {
 import { projectSettingsServer } from "@prismshadow/penguin-web/test-helpers/project-settings";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { CreateProjectDialog } from "../projects/project-dialogs/create-project-dialog";
+import { DictationPolishSettings } from "../projects/project-dialogs/dictation-polish-settings";
 import { mountInApp, openProjectSettings } from "./open-project-settings";
 
 const nameField = () => field(en.project.displayName);
@@ -116,6 +118,21 @@ it("creates no Project without an id or with a broken one, and asks before Cance
   expect(asked()).toBe(true);
   await click(button(en.common.discard));
   expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+it("writes dictation's switch at once, and its instructions with Save", async () => {
+  const server = projectSettingsServer();
+  const labelOf = (model: { modelId: string }) => model.modelId;
+  await mountInApp(h(DictationPolishSettings, { projectId: "p1", owner: true, labelOf }));
+  await waitFor(() => document.querySelector('[role="switch"]') !== null);
+  const written = () =>
+    server.fetch.requests.filter((r) => r.method === "PATCH").map(({ body }) => body);
+  await click(switchNamed(en.voice.polish));
+  await waitFor(() => written().length === 1);
+  await type(field(en.voice.prompt), "Keep the names.");
+  await save();
+  await waitFor(() => written().length === 2);
+  expect(written()).toEqual([{ enabled: true }, { prompt: "Keep the names." }]);
 });
 
 it("asks before it deletes the Project or removes a member", async () => {

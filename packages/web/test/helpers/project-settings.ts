@@ -13,6 +13,7 @@ import type {
   ModelInfo,
   ProjectSummary,
 } from "@prismshadow/penguin-server/api";
+import type { VoicePolishSettings } from "../../src/api/tool-types";
 import { ADMIN_ME } from "./admin-settings";
 import { apiError, json, stubFetch, type FakeFetch } from "./fetch";
 
@@ -64,6 +65,12 @@ export function projectSettingsServer(
   ];
   let chatDefaults = stored.chatDefaults ?? {};
   const models: ModelInfo[] = [];
+  let polish: VoicePolishSettings = {
+    enabled: false,
+    prompt: "Tidy it.",
+    defaultPrompt: "Tidy it.",
+    model: { provider: "custom", modelId: "first" },
+  };
   const defaultsPuts: unknown[] = [];
   const converged = () => apiError(500, "internal", "refused by the test");
   let refusal: (() => Response) | null = null;
@@ -110,6 +117,10 @@ export function projectSettingsServer(
       const { unread: _replaced, ...kept } = policy;
       policy = { ...kept, enabled: body.enabled, rules: body.rules };
       return json(policy);
+    }
+    if (req.path === "/api/projects/p1/multimodal-tools/voice-polish/settings") {
+      polish = { ...polish, ...(req.body as Partial<VoicePolishSettings> | undefined) };
+      return json(polish);
     }
     return apiError(404, "not_found");
   });
