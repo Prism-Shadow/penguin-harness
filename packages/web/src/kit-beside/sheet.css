@@ -89,6 +89,7 @@
 /* The screens on the kit, one line each. */
 @source "../../../../library/project/src/web";
 @source "../features/semantic-id";
+@source "../components/palette";
 @source "../../../../library/sandbox/src/web";
 @source "../../../../library/auth/src/web";
 @source "../components/{waiting-chats,ui/exact-text,ui/thing-menu,ui/list-failed,ui/read-failed,ui/stat-hint,ui/when-field,ui/session-row-menu,ui/group-list,ui/avatar-picker,ui/plugin-icon,ui/chord-kbd,ui/machine-tile,ui/work-mark}.tsx";
@@ -115,6 +116,7 @@
 @source "../../../../library/plugin/src/web";
 @source "../lib/{workbench-actions,deletion-leftovers}.tsx";
 @source "../web-app/page-strip.tsx";
+@source "../web-app/palette";
 @source "../web-app/server-away-notice.tsx";
 @source "../lib/report";
 @source "../lib/app-crash-boundary.tsx";
