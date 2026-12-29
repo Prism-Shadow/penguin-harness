@@ -106,6 +106,7 @@ import {
   countWorkspaceGroup,
 } from "@prismshadow/penguin-library-workspace/workspace-archive";
 import { HttpError, isHttpError, refusedByDisk } from "@prismshadow/penguin-library-http/errors";
+import { assertStillWanted } from "@prismshadow/penguin-library-http/given-up";
 import { sseEndpoint, streamRevocation } from "../sse.js";
 import {
   badRequest,
@@ -1017,6 +1018,13 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     return readableSession(row, c.var.user, deps.access);
   };
 
+  /** The goal plugin's file for a Session: the goal that runs in it, or the last one that did. */
+  const goalFileOf = (row: SessionRow): string =>
+    path.join(
+      sessionScratchpadDir(deps.config.root, row.projectId, row.agentId, row.sessionId),
+      "GOAL.json",
+    );
+
   app.get("/:sessionId", async (c) => {
     const stored = resolveSession(c);
     const row = await deps.manager.withParent(stored).catch((err: unknown) => {
@@ -1490,14 +1498,20 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       // composes round 1, its stop hook drives every later round; the manager runs the
       // start under the session lock, so a goal is never started over a running one.
       const objective = stripLeadingMarkerBlocks(text).trim() || text;
+      assertStillWanted(c);
       if (driver !== null) deps.drivers?.note(row.sessionId, driver);
       deps.sessionService.holdToShown(row.sessionId, shown);
-      const { sessionId } = await deps.manager.startGoal(row.sessionId, {
-        messages,
-        objective,
-        budget: goal.budget,
-        ...(driver !== null ? { sender: driver } : {}),
-      });
+      const { sessionId } = await deps.manager.startGoal(
+        row.sessionId,
+        {
+          messages,
+          objective,
+          budget: goal.budget,
+          ...(driver !== null ? { sender: driver } : {}),
+        },
+        () => assertStillWanted(c),
+        () => fs.rm(goalFileOf(row), { force: true }),
+      );
       if (driver !== null && sessionId !== row.sessionId) deps.drivers?.note(sessionId, driver);
       await deps.uploads.consume(c.var.user.userId, staged.consumed);
       return c.json({ sessionId } satisfies TaskCreateResponse, 202);
@@ -1524,29 +1538,35 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       row.sessionId,
     );
     try {
+      assertStillWanted(c);
       deps.sessionService.holdToShown(row.sessionId, shown);
       // Steering starts no run, so a steered message leaves the driver as it was (as POST /steer
       // does): with steerIfBusy the note waits for the outcome.
       if (driver !== null && !steerIfBusy) deps.drivers?.note(row.sessionId, driver);
       // 202: the Task executes on the server, decoupled from the SSE connection; sessionId is the current actual id (the new id after self-heal).
-      const { sessionId, queued, steered } = await deps.manager.startTask(row.sessionId, input, {
-        queueIfBusy,
-        interrupt,
-        steerIfBusy,
-        promptHooks,
-        // Original content, kept while the input waits in the follow-up queue (or as undelivered
-        // steering) so a recall (DELETE /follow-ups/:id, DELETE /steer/:id) can hand it back;
-        // unused when the task starts directly.
-        recall: recallStore(
-          parsed.texts.join("\n"),
-          parsed.images,
-          parsed.attachments,
-          written,
-          parsed.audio,
-        ),
-        // The person sending it drives the run it starts (now, or when it leaves the queue).
-        ...(driver !== null ? { driver } : {}),
-      });
+      const { sessionId, queued, steered } = await deps.manager.startTask(
+        row.sessionId,
+        input,
+        {
+          queueIfBusy,
+          interrupt,
+          steerIfBusy,
+          promptHooks,
+          // Original content, kept while the input waits in the follow-up queue (or as undelivered
+          // steering) so a recall (DELETE /follow-ups/:id, DELETE /steer/:id) can hand it back;
+          // unused when the task starts directly.
+          recall: recallStore(
+            parsed.texts.join("\n"),
+            parsed.images,
+            parsed.attachments,
+            written,
+            parsed.audio,
+          ),
+          // The person sending it drives the run it starts (now, or when it leaves the queue).
+          ...(driver !== null ? { driver } : {}),
+        },
+        () => assertStillWanted(c),
+      );
       if (driver !== null && steered !== true) {
         if (steerIfBusy) deps.drivers?.note(row.sessionId, driver);
         if (sessionId !== row.sessionId) deps.drivers?.note(sessionId, driver);
@@ -1611,6 +1631,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       row.sessionId,
     );
     try {
+      assertStillWanted(c);
       deps.sessionService.holdToShown(row.sessionId, shown);
       // A message from anyone but the run's driver leaves it with no driver (steerRunning).
       deps.manager.steer(
@@ -1798,13 +1819,9 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   // crash or a kill, and reads as `aborted`.
   app.get("/:sessionId/goal", async (c) => {
     const row = resolveSession(c);
-    const file = path.join(
-      sessionScratchpadDir(deps.config.root, row.projectId, row.agentId, row.sessionId),
-      "GOAL.json",
-    );
     let g: Record<string, unknown>;
     try {
-      const parsed: unknown = JSON.parse(await fs.readFile(file, "utf8"));
+      const parsed: unknown = JSON.parse(await fs.readFile(goalFileOf(row), "utf8"));
       if (parsed === null || typeof parsed !== "object") throw new Error("not an object");
       g = parsed as Record<string, unknown>;
     } catch {
