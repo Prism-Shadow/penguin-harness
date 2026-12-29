@@ -96,6 +96,7 @@ export * from "./lib/use-update-badges";
 export * from "./lib/workbench-shortcut";
 export * from "./lib/workbench-tabs";
 export { hasEscLayers } from "./kit-beside/escape";
+export * from "./lib/brand-logo";
 export { ControlIcon } from "./web-app/sidebar/nav-icon";
 export * from "./state/auth";
 export * from "./state/locale";
