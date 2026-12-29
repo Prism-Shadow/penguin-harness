@@ -7,7 +7,8 @@
  * - The link tab installs an https link through the Project's plugin route, and the npm tab a
  *   package name, each sent as typed, without the spaces around it.
  * - A value a tab does not take — a package name on the link tab, a link on the npm tab — is
- *   never sent, and the field says why; a value it takes shows no reason and can be installed.
+ *   never sent, and the field says why (a value the dialog opened with is checked at once;
+ *   one typed, when Install is pressed); a value it takes shows no reason.
  * - A link to a folder inside a repository, pasted on the link tab, is refused at the field with
  *   an "Ask an agent" action and never sent; the action leads to the agent tab holding the link
  *   as its source, so the prompt to send carries it. No other refused value offers the action.
@@ -141,7 +142,7 @@ describe("installing from the npm and the link tab", () => {
     expect(result?.kind === "refused" ? result.failure.report : null).not.toBeNull();
   });
 
-  it("says at the field why it refuses any other value, without offering an agent, and enables Install only for a value it takes", () => {
+  it("says at the field why it refuses a value it opened with, without offering an agent, and keeps Install pressable", () => {
     const reasons = [
       en.plugins.importNpmInvalid,
       en.plugins.importLinkInvalid,
@@ -159,9 +160,8 @@ describe("installing from the npm and the link tab", () => {
         opening.value,
       ).toEqual(reason === null ? [] : [reason]);
       expect(buttons(panel).map((b) => b.words)).not.toContain(en.plugins.importLinkAskAgent);
-      expect(buttons(panel).find((b) => b.words === en.plugins.install)?.disabled).toBe(
-        reason !== null,
-      );
+      // Install stays pressable: pressing it is how a wrong value gets named.
+      expect(buttons(panel).find((b) => b.words === en.plugins.install)?.disabled).toBe(false);
     }
   });
 });
@@ -199,7 +199,7 @@ describe("a repository folder on the link tab", () => {
     expect(words(panel)).not.toContain(en.plugins.importLinkInvalid);
     const shown = buttons(panel);
     expect(shown.find((b) => b.words === en.plugins.importLinkAskAgent)?.disabled).toBe(false);
-    expect(shown.find((b) => b.words === en.plugins.install)?.disabled).toBe(true);
+    expect(shown.find((b) => b.words === en.plugins.install)?.disabled).toBe(false);
 
     const fetch = stubFetch(() => installed("notes"));
     expect(await installFromTab(PROJECT, "link", FOLDER)).toBeNull();

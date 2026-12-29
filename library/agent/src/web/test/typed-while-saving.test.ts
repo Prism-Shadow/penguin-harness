@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 /**
- * What a person types while an Agent settings tab saves: the server's answer to the text that was
+ * What a person types while a part of an Agent's page saves: the server's answer to the text that was
  * sent must not replace the text typed since, the old stored text typed back included. It stays in
  * the box, unsaved, and the next Save sends it. A box left alone takes the stored answer.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
-import { hasUnsaved } from "@prismshadow/penguin-ui";
+import { hasUnsaved } from "@prismshadow/penguin-kit";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import { AgentSettingsPage } from "@prismshadow/penguin-library-agent/web/agents/agent-settings-page";
 import {
@@ -18,6 +18,7 @@ import {
   button,
   click,
   field,
+  hasButton,
   run,
   type,
   unmountAll,
@@ -44,10 +45,19 @@ const hasField = (label: string) => {
   }
 };
 
+/** The Save of the form with edits: a part with two forms shows two, and one of them is off. */
+const liveSave = () =>
+  [...document.querySelectorAll("button")].find(
+    (b) => b.textContent?.trim() === en.common.save && !b.disabled,
+  );
+const pressSave = async () => {
+  await waitFor(() => liveSave() !== undefined);
+  await click(liveSave()!);
+};
+
 const TABS: [tab: string, label: () => string, sent: string, more: string][] = [
-  ["overview", () => en.common.name, "Coder", "Coder of the team"],
-  ["prompt", () => en.agent.systemPrompt, "You are terse.", "You are terse. Answer in French."],
-  ["runtime", () => en.agent.maxTurns, "60", "600"],
+  ["prompt", () => en.agent.home.agentsMdLabel, "Be brief.", "Be brief. Answer in French."],
+  ["prompt", () => en.agent.home.systemPromptLabel, "You are terse.", "You are terse. Be kind."],
   ["memory", () => en.memory.promptLabel, "Remember names.", "Remember names and dates."],
   ["vault", () => en.vault.injection.promptLabel, "Use the keys.", "Use the keys, print none."],
 ];
@@ -61,8 +71,8 @@ describe("a box edited while its tab saves", () => {
 
   it.each(
     TABS.flatMap(([tab, label, sent, more]) => [
-      [`${tab}, more`, tab, label, sent, more] as const,
-      [`${tab}, the old text again`, tab, label, sent, null] as const,
+      [`${tab}, ${sent} then more`, tab, label, sent, more] as const,
+      [`${tab}, ${sent} then the old text again`, tab, label, sent, null] as const,
     ]),
   )("keeps what was typed since: %s", async (_, tab, label, sent, more) => {
     const server = agentServer();
@@ -73,18 +83,34 @@ describe("a box edited while its tab saves", () => {
 
     const release = holdWrites();
     await type(box(), sent);
-    await click(button(en.common.save));
+    await pressSave();
     await type(box(), typed);
     expect(hasUnsaved()).toBe(true);
     await run(release);
     await waitFor(() => server.writes("/config").length === 1);
-    await waitFor(() => !button(en.common.save).disabled);
+    await waitFor(() => liveSave() !== undefined);
     expect(box().value).toBe(typed);
     expect(hasUnsaved()).toBe(true);
 
-    await click(button(en.common.save));
+    await pressSave();
     await waitFor(() => !hasUnsaved());
     expect(server.writes("/config")).toHaveLength(2);
     expect(box().value).toBe(typed);
+  });
+
+  it("takes nothing in the profile dialog, which closes on the server's answer", async () => {
+    const server = agentServer();
+    await mountAgentApp(h(AgentSettingsPage), { at: `/agents/${AGENT_ID}` });
+    await waitFor(() => hasButton(en.agent.home.edit));
+    await click(button(en.agent.home.edit));
+    await waitFor(() => hasField(en.common.name));
+    const release = holdWrites();
+    await type(field(en.common.name), "Coder");
+    await click(button(en.common.save));
+    expect(field(en.common.name).disabled).toBe(true);
+    await run(release);
+    await waitFor(() => !hasField(en.common.name));
+    expect(server.writes("/config")).toHaveLength(1);
+    expect(hasUnsaved()).toBe(false);
   });
 });

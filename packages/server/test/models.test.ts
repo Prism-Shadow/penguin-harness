@@ -40,6 +40,9 @@
  *   group's table field by field (a field the table holds is followed, one it lacks is written on
  *   the row, a group with neither rows nor table gets the catalog's), and moves nothing else: a
  *   row already there without a promotion stays without one.
+ * - Given a Project with neither rows nor a table of a gateway, a key written for it (by the
+ *   group's route, by a save of the table, or by a sign-in) stands beside the catalog's
+ *   connection, so it reaches the presets added next; a group with rows gets the key alone.
  * - "Restore defaults" leaves what a new Project has (its rows, group
  *   settings, promotions and default model; no vision model) and keeps only the API keys, on
  *   their built-in group or preset row — a key a group's keyed rows share, deleted rows
@@ -2690,6 +2693,62 @@ describe("preset sync: add new models / restore defaults", () => {
     for (const row of before.models) {
       expect(pick(body, row.provider, row.modelId), pairKey(row)).toEqual(row);
     }
+  });
+
+  it.each(["tokendance", "penguin-go", "openrouter"])(
+    "a key written for %s in a Project without its models or table reaches the models added next",
+    async (provider) => {
+      const calls = stubFetch(() => {
+        throw new Error("a key is written without asking anybody");
+      });
+      const preset = (await (await api.get(url())).json()) as ModelsResponse;
+      const kept = asEntries(preset).filter((m) => m.provider !== provider);
+      const drop = () =>
+        api.put(url(), {
+          models: kept,
+          providers: { [provider]: { baseUrl: null, clientType: null, clearApiKey: true } },
+        });
+      const writers = {
+        route: () => api.put(`${url()}/providers/${provider}`, { apiKey: "sk-made-up-0011" }),
+        save: () =>
+          api.put(url(), {
+            models: kept,
+            providers: { [provider]: { apiKey: "sk-made-up-0011" } },
+          }),
+        signIn: async () => {
+          await t.deps.projectConfigService.setGroupApiKey(projectId, provider, "sk-made-up-0011");
+          return api.get(url());
+        },
+      };
+      for (const [name, write] of Object.entries(writers)) {
+        expect(
+          ((await (await drop()).json()) as ModelsResponse).providers[provider],
+        ).toBeUndefined();
+        expect((await write()).status, name).toBe(200);
+        const body = (await (await sync("add")).json()) as PresetSyncResponse;
+        const rows = body.models.filter((m) => m.provider === provider);
+        expect(rows.length, name).toBeGreaterThan(0);
+        expect(body.providers[provider]?.baseUrl).toBe(catalogGroupConnection(provider)!.base_url);
+        for (const row of rows) {
+          expect(row.effective.apiKeySource, `${name}: ${row.modelId}`).toBe("provider");
+        }
+      }
+      expect(calls.calls).toHaveLength(0);
+      vi.unstubAllGlobals();
+    },
+  );
+
+  it("a key written for a group with models and no table stands alone: no model's address moves", async () => {
+    const preset = (await (await api.get(url())).json()) as ModelsResponse;
+    await api.put(url(), {
+      models: asEntries(preset),
+      providers: { tokendance: { baseUrl: null, clientType: null } },
+    });
+    const body = (await (
+      await api.put(`${url()}/providers/tokendance`, { apiKey: "sk-made-up-0011" })
+    ).json()) as ModelsResponse;
+    expect(body.providers.tokendance?.baseUrl).toBeUndefined();
+    expect(body.providers.tokendance?.apiKeyMasked).toBeDefined();
   });
 
   it("restoring defaults leaves a new Project's model configuration with only the API keys kept: overrides, the user's own models and groups, retired rows, Penguin Go's platform models and promotions, and stale references go", async () => {

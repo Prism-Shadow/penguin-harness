@@ -23,7 +23,7 @@ import * as api from "../api/endpoints";
 import { nagsAboutInitialPassword } from "../lib/account-menu";
 import { useSidebarWidth } from "../lib/sidebar-width";
 import { S } from "../lib/strings";
-import { requestSettings } from "../lib/settings-request";
+import { UpdateFlowOwner } from "../lib/use-update-flow";
 import { onCommand } from "../lib/shortcuts/dispatcher";
 import { onAiChatRequested } from "@prismshadow/penguin-web/internal";
 import { useAiBridge } from "@prismshadow/penguin-library-agent/web/ai-create";
@@ -33,8 +33,6 @@ import { useAuth } from "../state/auth";
 import { useCompletionNotifications } from "../state/use-completion-notifications";
 import { useTrayLocale } from "../state/use-tray-locale";
 import { ChangePasswordDialog } from "../components/account/change-password-dialog";
-import { AppInfoDialog } from "../components/account/app-info-dialog";
-import { UpdateDialog } from "../components/account/update-dialog";
 import { UpdateNotice } from "../components/account/update-notice";
 import { HostCommandNotice } from "./host-command-notice";
 
@@ -165,7 +163,6 @@ function ShellLayout({ renderRoute }: LayoutProps) {
         },
         () => inDefaultMode && pinnedSidebarOnScreen() && collapsed,
       ),
-      onCommand("settings.open", () => requestSettings()),
     ];
     return () => {
       for (const off of offs) off();
@@ -203,11 +200,9 @@ function ShellLayout({ renderRoute }: LayoutProps) {
       }
       overlays={
         <>
-          {/* The App info dialog (opened from the account menu's App info row), the update
-              dialog behind the update button beside the account, and the one-time notice after
-              an update; mounted here so they outlive the menu and the sidebar that open them. */}
-          <AppInfoDialog />
-          <UpdateDialog />
+          {/* What drives the update flow, and the one-time notice after an update; mounted here
+              so they outlive the menu and the sidebar. */}
+          <UpdateFlowOwner />
           <UpdateNotice />
           <ChangePasswordDialog
             open={changePasswordOpen}

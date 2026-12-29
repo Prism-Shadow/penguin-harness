@@ -2,11 +2,9 @@
  * How the Storage page (Settings › Storage) prints what the server measured: the categories in
  * the order the bar stacks them, each one's name and paint, and a size in spaced units.
  *
- * The categories are identities, not judgements: each takes a chart palette slot of the theme
- * (`--ui-chart-1…8`), and `other` — the rest, not a kind of its own — the neutral every chart's
- * folded tail wears.
+ * The categories are identities, not judgements: each takes a colour of the kit's chart palette,
+ * and `other` the muted ink.
  */
-import type { ChartPaint, UsageSegment } from "@prismshadow/penguin-ui";
 import { formatBytes } from "@prismshadow/penguin-web-plugin";
 import type { StorageBytes, StorageCategory } from "../types";
 import { S } from "./strings";
@@ -24,36 +22,27 @@ export const STORAGE_CATEGORIES: readonly StorageCategory[] = [
 ];
 
 /**
- * Each coloured category's palette slot (0-based: `--ui-chart-<slot + 1>`). Picked against every
- * theme's eight slots, light and dark, in OKLab: a theme's palette holds fewer well-separated hues
- * than seven, so three pairs stay close whatever the order, and the order decides where they fall —
- * - every two neighbours in the bar and the legend take clearly different hues (in Frost: violet,
- *   orange, blue, rose, teal, amber, mauve);
- * - Traces, the largest part, is close to no small one, and the five parts a Project's and an
- *   Agent's bars hold (Traces to caches) are as far apart as eight slots allow;
- * - the closest pair falls on two small parts far apart in the order (scratchpads and plugins),
- *   and none falls on logs and scratchpads, or plugins and caches.
- * The legend names every part and its size beside its swatch, so colour is never read alone.
+ * Each category's colour: a hue each from the kit's palette for kinds, and the muted ink for
+ * `other`, which is the rest and not a kind of its own. An empty part takes no room, so parts meet
+ * that are not next to each other here: green (`kind-7`) stands apart from blue, violet and pink
+ * alone, so violet and pink come before it. Olive, the dullest, goes to the scratchpads, which are
+ * nearly always small. The legend names every part and its size beside its swatch, so colour is
+ * never read alone.
  */
-const CATEGORY_SLOTS: Readonly<Record<Exclude<StorageCategory, "other">, number>> = {
-  traces: 0,
-  agentState: 7,
-  workspaces: 2,
-  scratchpads: 3,
-  caches: 6,
-  logs: 1,
-  plugins: 5,
+const CATEGORY_COLORS: Readonly<Record<StorageCategory, string>> = {
+  traces: "var(--kind-1)",
+  agentState: "var(--kind-2)",
+  workspaces: "var(--kind-3)",
+  scratchpads: "var(--kind-5)",
+  caches: "var(--kind-4)",
+  logs: "var(--kind-6)",
+  plugins: "var(--kind-7)",
+  other: "var(--muted-foreground)",
 };
 
-/** The app's neutral series (lib/category-colors.ts NEUTRAL_SERIES): the rest, not an identity. */
-const OTHER_PAINT: ChartPaint = {
-  ink: "text-gray-400 dark:text-gray-500",
-  swatch: "bg-gray-400 dark:bg-gray-500",
-};
-
-/** A category's paint: its palette slot, or the neutral for `other`. */
-export function categoryPaint(category: StorageCategory): ChartPaint {
-  return category === "other" ? OTHER_PAINT : { series: CATEGORY_SLOTS[category] };
+/** A category's colour, as a CSS value. */
+export function categoryColor(category: StorageCategory): string {
+  return CATEGORY_COLORS[category];
 }
 
 /** A byte count with a space before its unit, as a sentence prints it: `812 B`, `4.9 GB`. */
@@ -62,13 +51,28 @@ export function formatSize(bytes: number): string {
   return formatBytes(n).replace(/^([\d.]+)([KMG]?B)$/, "$1 $2");
 }
 
-/** The bar's parts for a breakdown by category, in stacking order (a zero part takes no room). */
-export function categorySegments(categories: StorageBytes): UsageSegment[] {
-  return STORAGE_CATEGORIES.map((category) => ({
-    key: category,
-    label: S.storage.categories[category],
-    value: categories[category] ?? 0,
-    paint: categoryPaint(category),
-    display: formatSize(categories[category] ?? 0),
-  }));
+/** One part of a usage bar (the kit's UsageBar `items`). */
+export interface CategorySegment {
+  key: StorageCategory;
+  label: string;
+  value: number;
+  display: string;
+  color: string;
+}
+
+/**
+ * The bar's parts for a breakdown by category, in stacking order (a zero part takes no room).
+ * Before anything is measured (null) every part has its name and no size.
+ */
+export function categorySegments(categories: StorageBytes | null): CategorySegment[] {
+  return STORAGE_CATEGORIES.map((category) => {
+    const bytes = categories?.[category] ?? 0;
+    return {
+      key: category,
+      label: S.storage.categories[category],
+      value: bytes,
+      color: categoryColor(category),
+      display: categories === null ? "" : formatSize(bytes),
+    };
+  });
 }

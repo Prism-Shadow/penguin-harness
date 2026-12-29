@@ -7,7 +7,7 @@ import type {
   BrowserLinks,
   BuiltinBrowserTab,
 } from "@prismshadow/penguin-server/api";
-import { toastAttention, toastSuccess } from "@prismshadow/penguin-ui";
+import { toast } from "@prismshadow/penguin-kit";
 import * as api from "./api";
 import { ApiError, apiErrorText, openPanel, toastApiError } from "@prismshadow/penguin-web-plugin";
 import { S } from "./strings";
@@ -195,14 +195,14 @@ export async function switchBrowserBackend(backend: BrowserBackend): Promise<boo
     await api.putBrowserBackend(backend);
   } catch (err) {
     if (err instanceof ApiError && err.code === "action_in_flight") {
-      toastAttention(S.builtinBrowser.switchRefused);
+      toast.warning(S.builtinBrowser.switchRefused);
     } else {
       toastApiError(err, { text: S.builtinBrowser.switchFailed(apiErrorText(err)) });
     }
     return false;
   }
   dispatchBrowser({ type: "event", event: { type: "builtin_browser_backend", backend } });
-  toastSuccess(
+  toast.success(
     backend === "chrome" ? S.builtinBrowser.switchedToChrome : S.builtinBrowser.switchedToBuiltin,
   );
   await refreshBrowserStatus();

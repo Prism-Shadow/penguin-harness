@@ -47,7 +47,6 @@ import {
   formatDateTime,
   useProject,
   useAgentLocation,
-  useAgentsOn,
   toastApiError,
   failureNode,
 } from "@prismshadow/penguin-web/internal";
@@ -83,7 +82,6 @@ export function SchedulesTab({
   const isOwner = currentProject?.role === "owner";
   /** The machine the Agent lives on (null: this server), and the Agents that server runs. */
   const machineId = useAgentLocation();
-  const agents = useAgentsOn(machineId);
   // Prompt-injection controls follow the tab's existing gate: owner-only edits.
   const { applyConfig, toggleCard, alertStrip, promptSection } = usePromptInjection({
     agentId,
@@ -337,7 +335,6 @@ export function SchedulesTab({
         initialValue={ai?.initial ?? ""}
         examples={scheduleExamples("agent")}
         tail={S.schedule.aiCreateTail(agentId)}
-        agents={agents}
         machineId={machineId}
       />
 

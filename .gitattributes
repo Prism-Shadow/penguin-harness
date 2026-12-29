@@ -14,3 +14,7 @@
 # Binary assets: never subject to text normalization or diffs.
 *.png binary
 *.webp binary
+
+# Written by a program from the kit's parts, not by hand: folded in a review.
+packages/kit/src/index.ts linguist-generated
+packages/kit/src/styles/layout.css linguist-generated

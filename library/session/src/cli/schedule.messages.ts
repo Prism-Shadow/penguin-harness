@@ -20,6 +20,8 @@ export interface ScheduleText {
     startAt: string;
     /** --period: fixed interval (30m / 12h / 1d / 7d, minimum 5m); omitted = one-shot. */
     period: string;
+    /** --days: the days of the week a daily task is kept to, comma-separated. */
+    days: string;
     /** --end-at: stop firing after this instant (ISO 8601). */
     endAt: string;
     /** --session-id: bind firings to one session (excludes the new-session form). */
@@ -68,6 +70,7 @@ export const scheduleEn: ScheduleText = {
     startAt:
       "First fire time (ISO 8601), or the literal `now` for the current instant; a one-shot task needs a future time, so `now` only works with --period",
     period: "Fixed interval, minimum 5m (e.g. 30m, 12h, 1d, 7d); omitted = one-shot",
+    days: "Days of the week, only with --period 1d (e.g. mon,tue,wed,thu,fri)",
     endAt: "Stop firing after this instant (ISO 8601)",
     sessionId: "Bind firings to one session (excludes --workspace / the model pair)",
     workspace: "New-session mode: workspace for each firing (omitted = a temp workspace)",
@@ -107,6 +110,7 @@ export const scheduleZh: ScheduleText = {
     startAt:
       "首次触发时刻（ISO 8601），或字面量 `now` 表示当前时刻；一次性任务须用未来时刻，`now` 只适用于带 --period 的任务",
     period: "固定间隔，下限 5m（如 30m、12h、1d、7d）；省略即一次性任务",
+    days: "只在一周中的这几天触发，仅适用于 --period 1d（如 mon,tue,wed,thu,fri）",
     endAt: "此时刻之后不再触发（ISO 8601）",
     sessionId: "绑定到某个会话触发（与 --workspace / 模型对互斥）",
     workspace: "新建会话模式：每次触发所用 Workspace（省略即自动创建临时工作区）",

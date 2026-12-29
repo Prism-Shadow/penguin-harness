@@ -16,6 +16,7 @@ export {
   currentDockScope,
   failureNode,
   failureOf,
+  failureWords,
   formatBytes,
   formatDateTime,
   formatRelativeLong,
@@ -24,6 +25,7 @@ export {
   isTabShown,
   navigate,
   openPanel,
+  pinnedSessions,
   requestSettings,
   retryDownload,
   revealDownload,
@@ -48,6 +50,7 @@ export type {
   Tone,
   UserChannelEvent,
 } from "./bridge";
+export type { Failure, ReportMask } from "@prismshadow/penguin-ui";
 export { defineStrings, webLocale } from "./strings";
 export type { WebLocale } from "./strings";
 export type {
@@ -64,7 +67,9 @@ export type {
   ServerModuleData,
   SessionHandover,
   SettingsPageProps,
+  SettingsSearchEntry,
   SettingsSectionCode,
+  SettingsSubPageCode,
   SettingsSectionData,
   UserEventHandler,
 } from "./slots";

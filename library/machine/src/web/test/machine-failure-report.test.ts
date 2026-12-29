@@ -7,7 +7,7 @@
  * - Given a job that is still running, or one that finished well, there is no failure to report.
  */
 import { describe, expect, it } from "vitest";
-import { UNKNOWN_ENVIRONMENT, buildReport, toldReport } from "@prismshadow/penguin-ui";
+import { UNKNOWN_ENVIRONMENT, buildReport, toldReport } from "@prismshadow/penguin-web/internal";
 import type { MachineJob, SshHostResponse } from "@prismshadow/penguin-library-machine/contract";
 import { machineJobFailure } from "@prismshadow/penguin-library-machine/web/machine-failure-report";
 

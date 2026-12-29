@@ -89,6 +89,8 @@ export interface ArchivedSessionsDeps {
    * resolves with the entries the OS refused to remove.
    */
   deleteSession(row: SessionRow): Promise<SkippedPath[]>;
+  /** Hears why one Session of a batch could not be deleted, where the batch goes on without it. */
+  deleteFailed(row: SessionRow, err: unknown): void;
   /**
    * Whether a Session is in use now (SessionActivity.sessionInUse): a delete with `until`, or by a
    * filter, leaves it alone.
@@ -441,12 +443,14 @@ export class ArchivedSessionsService {
    * Deletes what the target names, one Session after another down the single-Session path, so
    * its subagent children go with it. A Session named by id that is running is aborted first,
    * unless `until` came with the ids: one in use, or used, archived or unarchived after it, is then
-   * kept and named; `stopRunning` and `evenInUse` say which of these a run or a background process
-   * no longer keeps (ArchivedSessionsBatch). That is judged in the same step in which its deletion begins, so no Task can
+   * kept and named. That is judged in the same step in which its deletion begins, so no Task can
    * start in between; a filter — a whole group — leaves one in use alone, or one its count would no
    * longer see, since nobody named it, and does not count it. A named Session already deleted as
    * another's child counts as done, and so does one another batch is deleting, once that deletion
    * has ended.
+   *
+   * A deletion that fails ends the batch with its error. With `until` the batch goes on instead and
+   * names the Session, so the answer accounts for every id: nobody has to guess how far it came.
    */
   async delete(
     caller: ArchiveCaller,
@@ -456,6 +460,8 @@ export class ArchivedSessionsService {
     const { rows, missing, changed } = await this.resolve(caller, target);
     const named = "sessionIds" in target;
     const until = named && target.until !== undefined ? Date.parse(target.until) : null;
+    const limit = named ? Infinity : (target.filter.limit ?? Infinity);
+    let more: true | undefined;
     const stop = !named
       ? undefined
       : target.evenInUse
@@ -465,9 +471,15 @@ export class ArchivedSessionsService {
           : undefined;
     const counted = named ? undefined : target.filter.until;
     const kept = until !== null || counted !== undefined ? changed : [];
+    const failed: string[] = [];
     let done = 0;
     const skipped: SkippedPath[] = [];
     for (const row of rows) {
+      // Only what went counts: what stays is named again by the next request.
+      if (done >= limit) {
+        more = true;
+        break;
+      }
       let current = this.deps.sessions.findById(row.sessionId);
       if (current !== null) {
         const { sessionId } = current;
@@ -480,25 +492,37 @@ export class ArchivedSessionsService {
               ? until !== null && this.changedSince(id, until, stop)
               : this.changedSince(id, counted === undefined ? Infinity : Date.parse(counted)),
           );
-        let stayed = stays([sessionId]);
-        if (!stayed && (!named || until !== null)) {
-          const family = [sessionId, ...(await this.deps.subagentsBelow(current))];
-          // Read again: what follows is one step with the start of the deletion.
-          current = this.deps.sessions.findById(sessionId);
-          stayed = current !== null && stays(family);
+        try {
+          let stayed = stays([sessionId]);
+          if (!stayed && (!named || until !== null)) {
+            const family = [sessionId, ...(await this.deps.subagentsBelow(current))];
+            // Read again: what follows is one step with the start of the deletion.
+            current = this.deps.sessions.findById(sessionId);
+            stayed = current !== null && stays(family);
+          }
+          if (stayed) {
+            if (named || counted !== undefined) kept.push(sessionId);
+            continue;
+          }
+          if (current !== null) skipped.push(...(await this.deps.deleteSession(current)));
+        } catch (err) {
+          if (until === null) throw err;
+          this.deps.deleteFailed(row, err);
+          // One whose row is gone was deleted, whatever failed after.
+          if (this.deps.sessions.findById(sessionId) !== null) {
+            failed.push(sessionId);
+            continue;
+          }
         }
-        if (stayed) {
-          if (named || counted !== undefined) kept.push(sessionId);
-          continue;
-        }
-        if (current !== null) skipped.push(...(await this.deps.deleteSession(current)));
       }
       done += 1;
     }
     return {
       done,
       missing,
+      ...(more !== undefined ? { more } : {}),
       ...(kept.length > 0 ? { kept } : {}),
+      ...(failed.length > 0 ? { failed } : {}),
       ...(skipped.length > 0 ? skippedPaths(skipped) : {}),
     };
   }

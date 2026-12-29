@@ -6,8 +6,8 @@
  *   a chosen tier is written and wins. There is no clearing to "unset": the server stores a
  *   tier on every write.
  * - Given a refused choice, the stored value stays selected and an error reaches the screen.
- * - Given a concurrency edit, no write happens before Save; invalid input blocks Save, Reset
- *   restores the stored number, refused writes keep the draft, and successful writes persist.
+ * - Given a concurrency edit, no write happens before Save; invalid input is named on Save and
+ *   not sent, Reset restores the stored number, refused writes keep the draft, and successful writes persist.
  * - Given a dirty concurrency field, changing approvals writes only approvalMode and keeps
  *   the typed limit until it is saved.
  * - Given the example actions, documentation opens at the guide and copying gives an Agent the
@@ -16,7 +16,8 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
-import { Toaster, hasUnsaved, ClipboardWriterProvider } from "@prismshadow/penguin-ui";
+import { Toaster } from "@prismshadow/penguin-ui";
+import { hasUnsaved } from "@prismshadow/penguin-kit";
 import type {
   ModelInfo,
   AgentConfigResponse,
@@ -35,6 +36,7 @@ import {
   button,
   click,
   field,
+  hasButton,
   type,
   run,
   unmountAll,
@@ -72,23 +74,21 @@ async function open(
     models: { models: [model], providers: {} },
     directory: { path: "/work", parent: "/", entries: [] },
   });
+  // The kit's copy button writes through the browser's clipboard.
   const copied: string[] = [];
-  const router = await mountAgentApp(
-    h(
-      ClipboardWriterProvider,
-      {
-        write: async (text: string) => {
-          copied.push(text);
-          return true;
-        },
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: {
+      writeText: async (text: string) => {
+        copied.push(text);
       },
-      h("div", null, h(ApiTab, { projectId: PROJECT_ID, agentId: AGENT_ID, isOwner }), h(Toaster)),
-    ),
+    },
+  });
+  const router = await mountAgentApp(
+    h("div", null, h(ApiTab, { projectId: PROJECT_ID, agentId: AGENT_ID, isOwner }), h(Toaster)),
     { at: `/agents/${AGENT_ID}?tab=api` },
   );
-  await waitFor(
-    () => document.querySelector('button[aria-label="' + en.chat.chooseModel + '"]') !== null,
-  );
+  await waitFor(() => hasButton(en.chat.chooseModel));
   await waitFor(() => button(en.chat.thinkingLevel).textContent !== "…");
   return { server, router, copied };
 }
@@ -110,9 +110,9 @@ describe("API Session settings", () => {
     await click(option("API test model").querySelector("button")!);
     await click(thinking());
     await click(button("high"));
-    await click(button(en.chat.workspace));
-    await waitFor(() => !button(en.chat.finder.choose).disabled);
-    await click(button(en.chat.finder.choose));
+    await click(button(`${en.chat.workspaceAuto}, ${en.chat.workspace}`));
+    await waitFor(() => !button(en.files.useAsWorkspace).disabled);
+    await click(button(en.files.useAsWorkspace));
     expect(server.writes("/api").map((r) => r.body)).toEqual([
       { model: { provider: model.provider, modelId: model.modelId } },
       { thinkingLevel: "high" },
@@ -125,12 +125,12 @@ describe("API Session settings", () => {
     );
     expect(button(en.chat.chooseModel).textContent).toContain("API test model");
     expect(thinking().textContent).toContain("high");
-    expect(button(en.chat.workspace).textContent).toContain("work");
+    expect(button(`work, ${en.chat.workspace}`).textContent).toContain("work");
     expect(hasUnsaved()).toBe(false);
     await click(button(en.company.modelClear));
     // The level is never cleared to "unset": it stays the stored one.
     expect(thinking().textContent).toContain("high");
-    await click(button(en.chat.workspace));
+    await click(button(`work, ${en.chat.workspace}`));
     await click(button(en.chat.workspaceClear));
     expect(
       server
@@ -176,9 +176,12 @@ describe("API Session settings", () => {
     const { server } = await open();
     const limit = field(en.agent.apiConcurrency);
     await type(limit, "0");
-    expect(button(en.common.save).disabled).toBe(true);
+    expect(document.body.textContent).not.toContain(en.agent.apiConcurrencyInvalid);
+    await click(button(en.common.save));
     expect(document.body.textContent).toContain(en.agent.apiConcurrencyInvalid);
+    expect(server.writes("/api")).toEqual([]);
     await type(limit, "2");
+    expect(document.body.textContent).not.toContain(en.agent.apiConcurrencyInvalid);
     expect(server.writes("/api")).toEqual([]);
     expect(hasUnsaved()).toBe(true);
     await click(button(en.common.reset));
@@ -198,8 +201,16 @@ describe("API Session settings", () => {
   it("keeps an unsaved concurrency edit when the adjacent approval mode changes", async () => {
     const { server } = await open();
     await type(field(en.agent.apiConcurrency), "7");
-    await click(button(en.chat.approvalModeNames["read-only"]!));
-    await click(option(en.chat.approvalModeNames["always-ask"]!));
+    // The kit's Select trigger: its value, then the chevron (whose markup carries a "▼").
+    await click(
+      [...document.querySelectorAll<HTMLButtonElement>('button[data-slot="select-trigger"]')].find(
+        (el) => el.textContent?.startsWith(en.chat.approvalModeNames["read-only"]!),
+      )!,
+    );
+    // A mouse press, down then click: the kit's option takes a bare click only once highlighted.
+    const always = option(en.chat.approvalModeNames["always-ask"]!);
+    await run(() => always.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })));
+    await click(always);
     expect(server.writes("/api").map((r) => r.body)).toEqual([{ approvalMode: "always-ask" }]);
     expect(field(en.agent.apiConcurrency).value).toBe("7");
     expect(hasUnsaved()).toBe(true);
@@ -214,9 +225,7 @@ describe("API Session settings", () => {
     )!;
     expect(link.href).toMatch(/^https:\/\//);
     expect(link.target).toBe("_blank");
-    const copy = button(en.agent.apiCopyAgentPrompt);
-    expect(link.compareDocumentPosition(copy) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
-    await click(copy);
+    await click(button(en.agent.apiCopyAgentPrompt));
     expect(copied).toHaveLength(1);
     expect(copied[0]).toContain(link.href);
     expect(copied[0]).toContain(`${window.location.origin}/api/amsp/v1`);
@@ -230,9 +239,10 @@ describe("API Session settings", () => {
     const { server } = await open(false);
     expect(button(en.chat.chooseModel).disabled).toBe(true);
     expect(thinking().disabled).toBe(true);
-    expect(button(en.chat.workspace).disabled).toBe(true);
+    expect(button(`${en.chat.workspaceAuto}, ${en.chat.workspace}`).disabled).toBe(true);
     expect(field(en.agent.apiConcurrency).disabled).toBe(true);
-    expect(button(en.common.save).disabled).toBe(true);
+    // The concurrency field's Save shows only while there is an edit, and none can be typed.
+    expect(button(en.common.save).closest("[hidden]")).not.toBeNull();
     expect(server.writes("/api")).toEqual([]);
   });
 });

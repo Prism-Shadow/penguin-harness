@@ -11,7 +11,7 @@
  * - A rename survives a reload.
  * - The delete confirmation names all eleven conversations; confirming takes the group off the
  *   sidebar and a toast counts the archived ones, and the other Workspace stays.
- * - Settings › Archived chats lists the eleven under that Workspace.
+ * - Settings › Storage & backup › Archived chats lists the eleven under that Workspace.
  * - Unarchiving one brings the group back under its directory name, with that one conversation.
  *
  * Standalone spec: shares one server with the other specs, so it registers its own user.
@@ -115,19 +115,19 @@ test("a Workspace formed by its conversations is renamed, deleted, and comes bac
   // Settings › 已归档对话 lists the eleven under their Workspace.
   await sidebar.getByRole("button", { name: new RegExp(U), expanded: false }).click();
   await page.getByRole("menuitem", { name: "设置", exact: true }).click();
-  await page.getByRole("button", { name: "已归档对话", exact: true }).click();
-  const settings = page.getByRole("dialog");
+  await expect(page).toHaveURL(/\/settings\//);
+  await page.goto(`${BASE}/settings/storage/archived`);
+  const settings = page.locator("[data-settings-page]");
   const archivedGroup = settings.locator("section").filter({ hasText: "wsdel-alpha" });
   await expect(archivedGroup.getByText("11 条对话")).toBeVisible();
 
   // Unarchiving one brings the group back, under its directory name, with that conversation.
   await archivedGroup
-    .locator("li", { hasText: "Alpha 11" })
-    .getByRole("button", { name: "取消归档" })
+    .locator('[data-slot="item"]', { hasText: "Alpha 11" })
+    .getByRole("button", { name: "取消归档", exact: true })
     .click();
   await expect(archivedGroup.getByText("10 条对话")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(settings).toHaveCount(0);
+  await page.goto(`${BASE}/chat`);
   await expect(sidebar.getByText("wsdel-alpha", { exact: true })).toBeVisible();
   await expect(groupBlock(sidebar, "wsdel-alpha").locator("li")).toHaveCount(1);
   await expect(sidebar.getByText("Alpha 11")).toBeVisible();

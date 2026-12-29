@@ -162,7 +162,7 @@ describe("a new conversation and its Project's defaults", () => {
     const world = draftWorld({ chatDefaults: () => defaults });
     await draftReady();
     await click(button(S.chat.send));
-    await click(button(S.chat.workspace));
+    await click(button(`${S.chat.workspaceAuto}, ${S.chat.workspace}`));
     expect(page()).not.toContain(S.chat.newChatDefaultsWaiting);
 
     await run(arrive);

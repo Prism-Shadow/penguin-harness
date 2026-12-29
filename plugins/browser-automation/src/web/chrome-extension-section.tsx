@@ -4,17 +4,27 @@
  * server-wide switch over the agents driving users' own Chromes (`browserExtensionsEnabled` in
  * /api/admin/settings, on by default).
  *
- * The switch applies on the flip, like company mode's. Turning it on writes at once. Turning it
- * off asks first, in the danger tone — every user's extension disconnects at once and no agent on
- * the server can use a Chrome — and the knob stays on until the answer is yes. Pairings survive
+ * Turning it on asks first: every user can then let agents at the sites they are signed in to.
+ * Turning it off asks in the danger tone — every user's extension disconnects at once and no agent
+ * on the server can use a Chrome. The knob stays where it is until the answer is yes. Pairings survive
  * either way. A write that fails puts the knob back on the stored value and says why under it.
  */
 import { useEffect, useState, type ReactNode } from "react";
 import type { ServerSettingsResponse } from "@prismshadow/penguin-server/api";
-import { ConfirmModal, SettingsGroup, SettingsSection, ToggleRow } from "@prismshadow/penguin-ui";
+import {
+  Alert,
+  AlertDescription,
+  ConfirmDialog,
+  InsetGroup,
+  InsetGroupContent,
+  InsetGroupLabel,
+} from "@prismshadow/penguin-kit";
+import { PuzzleIcon } from "kubai-icons-react/line";
 import * as api from "./api";
 import { S } from "./strings";
-import { failureNode, toastApiError, toneInk } from "@prismshadow/penguin-web-plugin";
+import { failureNode, toastApiError } from "@prismshadow/penguin-web-plugin";
+import { SwitchRow } from "./browser-kit";
+import { ExtensionsOnConfirm } from "./chrome-confirm";
 
 /** Turns the switch off on the server. Reached only through the confirm. */
 const switchOffExtensions = (): Promise<ServerSettingsResponse> => api.putExtensionsSwitch(false);
@@ -36,9 +46,11 @@ export function ExtensionsOffConfirm({
   onSettled: (outcome: { enabled: boolean } | { error: unknown }) => void;
 }) {
   return (
-    <ConfirmModal
+    <ConfirmDialog
       open={open}
+      variant="destructive"
       title={S.browserSettings.offTitle}
+      description={S.browserSettings.offBody}
       onClose={onClose}
       onConfirm={() => {
         onClose();
@@ -49,10 +61,7 @@ export function ExtensionsOffConfirm({
         );
       }}
       confirmLabel={S.browserSettings.off}
-      cancelLabel={S.common.cancel}
-    >
-      <p className="text-sm text-fg-muted">{S.browserSettings.offBody}</p>
-    </ConfirmModal>
+    />
   );
 }
 
@@ -64,6 +73,7 @@ export function ChromeExtensionSection() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ReactNode>(undefined);
   const [confirmOff, setConfirmOff] = useState(false);
+  const [confirmOn, setConfirmOn] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -108,21 +118,34 @@ export function ChromeExtensionSection() {
   };
 
   return (
-    <SettingsSection>
-      <div>
-        <SettingsGroup>
-          <ToggleRow
+    <section className="flex flex-col gap-6">
+      <InsetGroup>
+        <InsetGroupLabel>{S.settings.chromeExtensionTitle}</InsetGroupLabel>
+        <InsetGroupContent>
+          <SwitchRow
+            anchor="chrome-extension"
+            icon={PuzzleIcon}
             label={S.browserSettings.allow}
+            description={S.settings.chromeExtensionInfo}
             checked={enabled}
             onChange={(next) => {
-              if (next) turnOn();
+              if (next) setConfirmOn(true);
               else setConfirmOff(true);
             }}
             disabled={stored === null || busy}
           />
-        </SettingsGroup>
-        {error !== undefined && <p className={`mt-2 text-xs ${toneInk.danger}`}>{error}</p>}
-      </div>
+        </InsetGroupContent>
+      </InsetGroup>
+      {error !== undefined && (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+      <ExtensionsOnConfirm
+        open={confirmOn}
+        onClose={() => setConfirmOn(false)}
+        onConfirm={turnOn}
+      />
       <ExtensionsOffConfirm
         open={confirmOff}
         onClose={() => setConfirmOff(false)}
@@ -133,6 +156,6 @@ export function ChromeExtensionSection() {
         }}
         onSettled={(outcome) => settle(outcome, stored ?? true)}
       />
-    </SettingsSection>
+    </section>
   );
 }

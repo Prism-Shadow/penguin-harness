@@ -9,6 +9,9 @@ description: >-
 
 # Frontend conventions
 
+The Web App has two component libraries for now, `packages/ui` and `packages/kit`.
+[The kit's README](../../../packages/kit/README.md) says which one a screen uses.
+
 ## Before designing, open a real reference in Playwright
 
 Choose a reference by what the person came to do. For a landing page, open a live site

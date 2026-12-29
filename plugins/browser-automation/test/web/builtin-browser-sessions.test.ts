@@ -1,7 +1,8 @@
 /** @vitest-environment jsdom */
 /**
  * With two Sessions open, switching the browser panel shows only the incoming Session's
- * tabs while all native guests remain the same DOM elements in the same order. A background
+ * tabs while all native guests remain the same DOM elements in the same order. The panel drawn
+ * for a Session that is being left keeps that Session's tabs until it is gone. A background
  * Session's open/activation cannot replace the foreground page. A draft becoming a Session
  * retains its guest, URL and Project partition. Manual opens carry their starting Session and
  * Project even if the user switches Sessions before the server answers. Draft adoption waits
@@ -20,7 +21,7 @@ import "@prismshadow/penguin-web/test/plugin-host";
 import { BuiltinBrowserLayer } from "../../src/web/browser-layer";
 import { BuiltinBrowserPanel } from "../../src/web/browser-panel";
 import { adoptBrowserSession, openBrowserTab } from "../../src/web/browser-actions";
-import { browserState, dispatchBrowser } from "../../src/web/browser-store";
+import { browserState, dispatchBrowser, subscribeBrowser } from "../../src/web/browser-store";
 import { publishBuiltinBrowserEvent } from "../../src/web/browser-events";
 import { guestKey } from "../../src/web/browser-state";
 import {
@@ -135,6 +136,41 @@ it("switches Session tabs without remounting or moving their native pages", asyn
   expect(rendered.container.textContent).not.toContain("Page a");
   expect(rendered.container.textContent).not.toContain("Page b");
   expect([...rendered.container.querySelectorAll("webview")]).toEqual(all);
+});
+
+it("keeps its conversation's tabs while that conversation is being left", async () => {
+  stubFetch(() => new Response(null, { status: 204 }));
+  dispatchBrowser({ type: "supported", supported: true });
+  dispatchBrowser({ type: "scope", scope: "a", projectId: "p" });
+  open(1, "a");
+  open(2, "b");
+  dispatchBrowser({
+    type: "status",
+    status: {
+      available: true,
+      backend: "builtin",
+      backends: [{ backend: "builtin", available: true }],
+      tabs: [tab(1, "a"), tab(2, "b")],
+      activeTabId: 1,
+    },
+  });
+  // As the conversation's dock has it: the panel rests from the moment another one is on screen.
+  const Dock = () => {
+    const { scope } = useSyncExternalStore(subscribeBrowser, browserState);
+    return createElement(BuiltinBrowserPanel, { active: scope === "a" });
+  };
+  const { container } = await mount(createElement(Dock));
+  expect(container.textContent).toContain("Page a 1");
+  await act(async () => dispatchBrowser({ type: "scope", scope: "b", projectId: "p" }));
+  expect(container.textContent).toContain("Page a 1");
+  expect(container.textContent).not.toContain("Page b 2");
+  await act(async () => {
+    open(3, "a");
+    snapshot([tab(1, "a"), tab(2, "b"), tab(3, "a")], 3);
+    dispatchBrowser({ type: "scope", scope: "a", projectId: "p" });
+  });
+  expect(container.textContent).toContain("Page a 3");
+  dispatchBrowser({ type: "unreachable" });
 });
 
 it("keeps a manual open attached to its starting Session and Project", async () => {

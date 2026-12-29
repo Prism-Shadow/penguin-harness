@@ -1,25 +1,29 @@
 /**
- * The Default model settings dialog and the first-run guide before it, mounted once beside every
- * page (`WebAppModule.layers`).
- *
- * - The dialog opens on a request (lib/default-models-request.ts): the Models page's header, the
- *   composer's reminder, a connect flow that left the Project with keys and no default.
- * - On its own, when the current Project has no default chat model and its owner has not closed
- *   the guide in this browser (lib/model-onboarding.ts): the dialog straight away when some chat
- *   model already has a key (one the server's environment holds counts), else the guide to
- *   connecting a provider (TokenDance, Penguin Go) or adding a key.
- * - The guide's buttons lead to the Models page and step aside; the layer keeps watching the
- *   Project's models (a change in this window, or the window shown again — a connect flow runs
- *   in another tab), and opens the dialog as soon as a chat model has a key.
- * - What the onboarding opens on its own when a Project is opened shows over the chat pages only
- *   — where the app opens, and where a model is needed — never over a terminal or a settings
- *   page; it waits until the reader is on one. The dialog a request opens, and the one that
- *   follows a key landing while the reader is on the Models page, show where the reader is.
+ * The default models dialog and the first-run guide, mounted once beside every page. A request
+ * opens the dialog where the reader is. By itself it opens for an owner whose Project has no
+ * default chat model: straight away when a chat model has a key, else after the guide, as soon as
+ * one has. What opens by itself shows over the chat pages only.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { MODEL_PROVIDERS, PENGUIN_GO_PROVIDER_ID } from "../../model-catalog/index";
-import { ModelSetupGuide } from "@prismshadow/penguin-ui";
+import {
+  Button,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  InsetGroupContent,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
+} from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   onDefaultModelsRequest,
@@ -33,13 +37,11 @@ import {
   useProject,
 } from "@prismshadow/penguin-web/internal";
 import { ProjectDefaultModelsDialog } from "./default-models";
-import { connectPath } from "./connect-link";
-import { TOKENDANCE_PROVIDER_ID } from "./tokendance-banner";
+import { connectPath, setKeyPath } from "../connect-link";
+import { TOKENDANCE_PROVIDER_ID } from "./tokendance";
+import { ProviderMark } from "../brand-mark";
 
-/**
- * Where the layer is: nothing on screen; the guide; waiting for a key while the reader is on the
- * Models page; the dialog, opened by the onboarding or by a request.
- */
+/** `waiting`: for a key, while the reader is on the Models page. */
 type Phase = "idle" | "guide" | "waiting" | "dialog";
 
 export function DefaultModelsLayer() {
@@ -58,15 +60,16 @@ export function DefaultModelsLayer() {
   const [fromOnboarding, setFromOnboarding] = useState(false);
   /** What is open shows on any page, not only over the chat pages (see the header). */
   const [anywhere, setAnywhere] = useState(false);
+  const reset = () => {
+    setPhase("idle");
+    setFromOnboarding(false);
+    setAnywhere(false);
+  };
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
 
   // A Project switch starts over: the next Project asks its own question.
-  useEffect(() => {
-    setPhase("idle");
-    setFromOnboarding(false);
-    setAnywhere(false);
-  }, [projectId]);
+  useEffect(reset, [projectId]);
 
   /** Reads the Project's models and moves the onboarding on: the first question, or a key landing. */
   const check = useCallback(
@@ -135,9 +138,7 @@ export function DefaultModelsLayer() {
   const close = () => {
     // The onboarding asked once: from now on the composer's reminder is the only prompt.
     if (fromOnboarding) dismissOnboarding(projectId);
-    setFromOnboarding(false);
-    setAnywhere(false);
-    setPhase("idle");
+    reset();
   };
   const toModels = (path: string) => {
     setPhase("waiting");
@@ -146,24 +147,66 @@ export function DefaultModelsLayer() {
   const label = (id: string) => MODEL_PROVIDERS.find((p) => p.id === id)?.label ?? id;
   return (
     <>
-      <ModelSetupGuide
+      {/* The guide: a Dialog whose body is one card, an Item per provider that hands the
+          Project a key (its mark, its name and what connecting brings, its Connect), then the
+          other way out — a key typed on the Models page, at a provider that takes one. "Later" closes it. */}
+      <Dialog
         open={phase === "guide" && (onChat || anywhere)}
-        title={S.defaultModels.guideTitle}
-        body={S.defaultModels.guideBody}
-        providers={GUIDE_PROVIDERS.map((id) => ({
-          id,
-          label: label(id),
-          description:
-            id === TOKENDANCE_PROVIDER_ID ? S.defaultModels.tokendance : S.defaultModels.penguinGo,
-          connectLabel: S.defaultModels.connect,
-          onConnect: () => toModels(connectPath(id)),
-        }))}
-        keyText={S.defaultModels.keyText}
-        keyAction={{ label: S.defaultModels.keyAction, onClick: () => toModels("/models") }}
-        laterLabel={S.defaultModels.later}
-        onClose={close}
-        closeLabel={S.common.close}
-      />
+        onOpenChange={(next) => {
+          if (!next) close();
+        }}
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{S.defaultModels.guideTitle}</DialogTitle>
+            <DialogDescription>{S.defaultModels.guideBody}</DialogDescription>
+          </DialogHeader>
+          <InsetGroupContent>
+            {GUIDE_PROVIDERS.map((id, i) => (
+              <Item key={id} data-setup-provider={id}>
+                <ItemMedia>
+                  <ProviderMark id={id} label={label(id)} />
+                </ItemMedia>
+                <ItemContent>
+                  <ItemTitle>{label(id)}</ItemTitle>
+                  <ItemDescription>
+                    {id === TOKENDANCE_PROVIDER_ID
+                      ? S.defaultModels.tokendance
+                      : S.defaultModels.penguinGo}
+                  </ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  {/* One main way; the others stay quiet. */}
+                  <Button
+                    size="sm"
+                    variant={i === 0 ? "default" : "outline"}
+                    onClick={() => toModels(connectPath(id))}
+                  >
+                    {S.defaultModels.connect}
+                  </Button>
+                </ItemActions>
+              </Item>
+            ))}
+            <Item>
+              <ItemContent>
+                <ItemTitle>{S.defaultModels.keyText}</ItemTitle>
+              </ItemContent>
+              <ItemActions>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => toModels(setKeyPath("deepseek"))}
+                >
+                  {S.defaultModels.keyAction}
+                </Button>
+              </ItemActions>
+            </Item>
+          </InsetGroupContent>
+          <DialogFooter>
+            <DialogClose render={<Button variant="outline" />}>{S.defaultModels.later}</DialogClose>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <ProjectDefaultModelsDialog
         // A fresh read each time it opens, and nothing held across Projects.
         key={projectId}
@@ -173,6 +216,7 @@ export function DefaultModelsLayer() {
         open={phase === "dialog" && (onChat || anywhere)}
         {...(fromOnboarding ? { intro: S.defaultModels.introOnboarding } : {})}
         onClose={close}
+        onModelsPage={pathname === "/models" || pathname.startsWith("/models/")}
         onOpenModels={() => {
           close();
           void navigate("/models");

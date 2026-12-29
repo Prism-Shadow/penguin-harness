@@ -29,7 +29,6 @@ export {
   AgentSelect,
   CreateAgentDialog,
   defaultPicks,
-  pluginPickItems,
 } from "@prismshadow/penguin-library-agent/web";
 export type { CreateAgentDraft, PluginPickItem } from "@prismshadow/penguin-library-agent/web";
 export {
@@ -40,7 +39,12 @@ export {
 } from "./lib/agent-employment";
 export {
   ModelCatalogSelect,
+  ModelMark,
+  ModelName,
   ModelPickerModal,
+  ProviderMark,
+  modelMarkData,
+  type ModelMarkData,
   SELECTABLE_THINKING_LEVELS,
   ThinkingLevelSelect,
   appliedLevel,
@@ -99,5 +103,4 @@ export type { TerminalInfo } from "@prismshadow/penguin-library-terminal/web";
 // Moved in S20-S22 (messaging, observability, plugin, setting):
 export * from "@prismshadow/penguin-library-plugin/web";
 export { MessagingBindingModal } from "@prismshadow/penguin-library-messaging/web";
-export { SettingsDialog } from "@prismshadow/penguin-library-setting/web";
 export * from "@prismshadow/penguin-library-workbench/web";

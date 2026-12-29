@@ -574,6 +574,8 @@ export interface SessionSandbox {
   localNetworkSupported?: boolean;
   /** Response only, ignored in requests: whether a backend here can enforce `masksPaths`. */
   maskPathsSupported?: boolean;
+  /** Response only, ignored in requests: whether a backend here can close the temporary folders. */
+  closedTempSupported?: boolean;
   /**
    * Response only, ignored in requests: true when this policy hides paths (the Sandbox card's
    * masked paths, kept by every pick). Where `maskPathsSupported` is false, every level then
@@ -610,6 +612,14 @@ export interface SessionSandbox {
    * the server's own fallback (`allow-all`).
    */
   defaultApprovalMode?: ApprovalMode;
+  /**
+   * Response only, chat defaults only: true when no sandbox backend here can enforce what a new
+   * Session starts with, so each of its commands is refused. Absent: they run, or the server is
+   * too old to say.
+   */
+  refusesCommands?: boolean;
+  /** Response only, chat defaults only: true when a new Session can't write temporary folders. */
+  closedTemp?: boolean;
   /**
    * Response only, ignored in requests: the Sandbox card's switch on this server — whether new
    * Sessions start confined. Off, the composer offers the approval modes alone (a Session keeps
@@ -793,6 +803,9 @@ export interface SessionResponse {
  */
 export type ScheduleStatus = "active" | "disabled" | "expired" | "done" | "missed" | "invalid";
 
+/** A day of the week, as a schedule's `days` writes it. */
+export type ScheduleDay = "sun" | "mon" | "tue" | "wed" | "thu" | "fri" | "sat";
+
 export interface ScheduleItem {
   /** Filename (without .toml) is the identifier. */
   name: string;
@@ -802,6 +815,8 @@ export interface ScheduleItem {
   startAt: string;
   /** Raw fixed interval (e.g. `30m`); unset means a one-off task. */
   period?: string;
+  /** The days of the week a daily task is kept to (`["mon", "fri"]`), at the offset `startAt` is written with. */
+  days?: ScheduleDay[];
   endAt?: string;
   /** Bound target Session; defaults to creating a new Session each time. */
   sessionId?: string;
@@ -825,6 +840,8 @@ export interface SchedulesResponse {
   schedules: ScheduleItem[];
   /** Files that failed to parse (skipped from scheduling and logged as errors). */
   invalidFiles: Array<{ name: string; error: string }>;
+  /** This server keeps a daily task to its `days`. Absent from an older one, which would run it every day. */
+  knowsDays?: true;
 }
 
 /**
@@ -847,6 +864,8 @@ export interface ScheduleUpsertRequest {
   enabled: boolean;
   startAt: string;
   period?: string;
+  /** Only with `period: "1d"`. `[]` takes the stored days away; left out, a daily task keeps them. */
+  days?: ScheduleDay[];
   endAt?: string;
   sessionId?: string;
   workspace?: string;
@@ -939,7 +958,8 @@ export interface ArchivedSessionsResponse {
  * matches — on this server, or with `machineId` on that machine (the filter then names its Project).
  *
  * With `until` (ISO: when the list the ids were chosen from was read), a delete by ids leaves alone
- * the Sessions used, archived or unarchived since, or in use now, and names them in `kept`.
+ * the Sessions used, archived or unarchived since, or in use now, and names them in `kept`; one it
+ * could not delete is named in `failed`, and the rest go all the same.
  *
  * `evenInUse` beside `until` is for Sessions named as ones that run: a delete stops them, and only
  * one archived or unarchived since is kept. `stopRunning` instead stops what runs in the Sessions
@@ -960,6 +980,8 @@ export interface ArchivedSessionsBatchFilter extends ArchivedSessionsQuery {
   until?: string;
   /** Sessions left out although the filter matches them — rows unticked after Select all (1–500). */
   exclude?: string[];
+  /** A delete stops after this many (1–500) and says in `more` whether some are left. */
+  limit?: number;
 }
 
 /** POST /api/me/archived-sessions/unarchive and /delete. */
@@ -972,11 +994,15 @@ export interface ArchivedSessionsBatchResponse {
   done: number;
   /** Ids that name nothing the user can open (the ids form only; a filter never reports any). */
   missing: string[];
+  /** A filter's delete with a `limit`, when it stopped there: more is left to delete. */
+  more?: true;
   /**
    * A delete with `until` only, when there are any: the Sessions left alone because they were used,
    * archived or unarchived since, or are in use. A filter names those its count saw.
    */
   kept?: string[];
+  /** The same delete, when there are any: the Sessions whose deletion failed, still there. */
+  failed?: string[];
   /**
    * A delete only, and only when it left files on disk: the entries of the deleted Sessions'
    * scratchpads and Traces the OS would not let the server remove (see SessionDeleteResponse).

@@ -127,6 +127,14 @@ export class LinkClickTracker {
     }
   }
 
+  /** The link at `pos`, for a menu there. */
+  at(pos: LinkPosition | null): string | null {
+    const link = this.#hovered;
+    return pos !== null && link !== null && rangeContains(link.range, this.cols(), pos)
+      ? link.text
+      : null;
+  }
+
   /** Primary button went down at `pos`. */
   down(pos: LinkPosition | null, clientX: number, clientY: number): void {
     this.#down = pos === null ? null : { pos, clientX, clientY };

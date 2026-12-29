@@ -9,8 +9,12 @@
  * puts it first and drops its earlier place; a key the grid no longer lists is skipped when the
  * row is drawn, not deleted, so an app that comes back (a machine reconnecting) returns to its
  * place.
+ *
+ * An app is recorded as it opens, and the row follows once its page is out of sight: opening the
+ * first app adds the row, which would push every card down under the page's fade.
  */
-import { useCallback, useState } from "react";
+import { useCallback, useLayoutEffect, useState } from "react";
+import { usePageArrival } from "@prismshadow/penguin-web/internal";
 
 /** How many apps the row holds: one row of the grid at its widest. */
 export const RECENT_MAX = 8;
@@ -40,6 +44,8 @@ function readRecent(key: string | null): string[] {
 export function useRecentApps(
   userId: string | null,
   projectId: string | null,
+  /** An app's window stands over the page: the list follows once it has gone. */
+  covered = false,
 ): { recent: string[]; record: (key: string) => void } {
   const key = userId !== null && projectId !== null ? storageKey(userId, projectId) : null;
   const [held, setHeld] = useState(() => ({ key, list: readRecent(key) }));
@@ -49,15 +55,26 @@ export function useRecentApps(
   const record = useCallback(
     (app: string) => {
       if (key === null) return;
-      const next = withRecent(readRecent(key), app);
       try {
-        localStorage.setItem(key, JSON.stringify(next));
+        localStorage.setItem(key, JSON.stringify(withRecent(readRecent(key), app)));
       } catch {
-        // Storage refused: the row still follows in this page.
+        // Storage refused: nothing is remembered.
       }
-      setHeld({ key, list: next });
     },
     [key],
   );
+  const follow = useCallback(() => {
+    const list = readRecent(key);
+    setHeld((prev) =>
+      prev.key === key && prev.list.join() === list.join() ? prev : { key, list },
+    );
+  }, [key]);
+  // On its return, before the first frame; and once it is hidden (the page's `<Activity>` ends its
+  // effects), so that the return finds the row drawn.
+  const arrival = usePageArrival();
+  useLayoutEffect(() => {
+    if (!covered) follow();
+  }, [follow, arrival, covered]);
+  useLayoutEffect(() => follow, [follow]);
   return { recent: current.list, record };
 }

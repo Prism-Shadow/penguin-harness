@@ -236,6 +236,10 @@ export interface PluginIndexEntry {
    * field is the default for none.
    */
   sandboxDefaultFor?: string[];
+  /** The only platforms (`process.platform` names) it runs on, as npm's `os`; absent, all of them. */
+  os?: string[];
+  /** `os` again, only while the machine serving this listing is none of them: it cannot run here. */
+  onlyOn?: string[];
   /** Host compatibility ranges (`package.json#penguin.compatible`); display filter only. */
   compatible?: PenguinCompatibility;
   /** Unix timestamp (seconds) of the entry's last update. */
@@ -314,6 +318,9 @@ export interface PluginConfigEntry {
    */
   pluginTitle?: string;
   pluginTitleZh?: string;
+  /** What that plugin is, in one line, from its card (its short description, else the whole one). */
+  pluginDescription?: string;
+  pluginDescriptionZh?: string;
   /**
    * That plugin's version and icon as its package on this server says them, for the same page:
    * the npm version, and the icon (served at `GET /api/admin/plugin-config/icon?plugin=…`); each
@@ -398,6 +405,12 @@ export interface PluginConfigField {
   pattern?: string;
   /** What a save refused by `pattern` says, after the field's name (e.g. "must be an absolute path"). */
   patternErrorMessage?: string;
+  /**
+   * The error code of a save refused by `pattern`, one the Web App has words for in both languages
+   * (`errors.byCode` and its neighbours); without it the code is `plugin_config_invalid` and the
+   * page shows the English message.
+   */
+  patternErrorCode?: string;
   /**
    * `table` only: its columns, in display order, and its rows, in display order. The table
    * has no `default`: the rows' declared cells are its defaults, and what is stored is only
@@ -526,6 +539,11 @@ export interface PluginConfigNotice {
    * step it is on.
    */
   tone: "attention" | "muted" | "progress";
+  /**
+   * What it says, by name: a page that says the same in words of its own leaves it out. The
+   * sandbox's are `refused` (nothing enforces what is saved) and `no-backend`.
+   */
+  about?: string;
   text: string;
   textZh?: string;
   /** More about the notice, disclosed under it on request; lines separated by `\n`. */
@@ -1318,8 +1336,9 @@ export interface PluginConfigResponse {
  * PUT /api/admin/plugin-config — one group's update. Every named field is validated
  * against its type; an omitted field keeps its stored value; a secret sent as the masked
  * value keeps the stored one, and `null` or `""` clears any field. 400 `plugin_config_invalid`
- * (with `field`) on a value that does not fit or a required field left empty; 404
- * `plugin_config_unknown` for a name no group answers to.
+ * on a value that does not fit or a required field left empty, or the field's own
+ * `patternErrorCode` on one outside its pattern, both with the `field` (and that `value`) in
+ * `details`; 404 `plugin_config_unknown` for a name no group answers to.
  */
 export interface PluginConfigUpdateRequest {
   name: string;

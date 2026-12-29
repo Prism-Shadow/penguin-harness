@@ -1,0 +1,82 @@
+/* The kit's sheet, a Tailwind entry of its own beside styles.css: scope.ts says why, and keeps it to
+   the kit. penguin-ui's names are only looked up here; its rules are in styles.css, which comes first. */
+@layer theme, base, components, utilities, plugin, ui-base, ui-theme, ui-accent, ui-font;
+@import "tailwindcss/theme.css" layer(theme);
+@import "@prismshadow/penguin-ui/theme.css" reference;
+@import "../../../kit/src/styles/index.css";
+@import "../../../kit/src/styles/theme-pack.css" layer(components);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+
+@theme inline {
+  --text-xs: 0.75rem;
+  --text-xs--line-height: calc(1 / 0.75);
+  --text-sm: 0.875rem;
+  --text-sm--line-height: calc(1.25 / 0.875);
+}
+
+/* A part of penguin-ui inside a kit dialog: its `accent` is the theme's colour, not a hover fill. */
+@layer base {
+  :where([class*="accent"]:not([data-slot], [class*="pk-"], [class*="accent-foreground"])) {
+    --accent: var(--ui-accent);
+  }
+}
+
+/* What the kit opens over the page takes penguin-ui's layers, so a dialog of either library stands over
+   the one it was opened from: they share a layer, and the later one comes later in the page. */
+@layer utilities {
+  [data-base-ui-portal] :is(.z-50, .pk-sheet-content) {
+    z-index: var(--layer-modal);
+  }
+  [data-base-ui-portal] .z-60 {
+    z-index: var(--layer-popover);
+  }
+}
+
+/* The two colours of the kit's shadows, which penguin-ui's themes don't have yet: without them a
+   shadow made of the two is none at all. The values are those the themes get when they join the kit. */
+@layer theme {
+  .style-penguin {
+    --ui-shadow-ambient: rgb(0 0 0 / 0.12);
+    --ui-shadow-key: rgb(0 0 0 / 0.14);
+  }
+  :root[data-theme="doodle"] .style-penguin {
+    --ui-shadow-ambient: rgb(50 36 29 / 0.12);
+    --ui-shadow-key: rgb(50 36 29 / 0.14);
+  }
+  :root.dark .style-penguin {
+    --ui-shadow-ambient: rgb(0 0 0 / 0.24);
+    --ui-shadow-key: rgb(0 0 0 / 0.28);
+  }
+  :root[data-theme="geek"] .style-penguin {
+    --ui-shadow-ambient: transparent;
+    --ui-shadow-key: transparent;
+  }
+}
+
+/* The screens on the kit, one line each. */
+@source "../../../../library/project/src/web";
+@source "../features/semantic-id";
+@source "../../../../library/sandbox/src/web";
+@source "../../../../library/auth/src/web";
+@source "../components/ui/{row-menu,thing-menu,list-failed,read-failed,stat-hint,when-field,avatar-picker,plugin-icon,work-mark,chord-kbd,machine-tile}.tsx";
+@source "../../../../library/messaging/src/web";
+@source "../../../../library/observability/src/web";
+@source "../../../../library/trace/src/web";
+@source "../../../../library/workspace/src/web";
+@source "../../../../library/organization/src/web";
+@source "../../../../library/setting/src/web";
+@source "../../../../plugins/{storage,backup}/src/web";
+@source "../lib/route-sidebar.tsx";
+@source "../../../../plugins/browser-automation/src/web/{browser-kit,browser-*section,chrome-extension-section,chrome-confirm,pairing-dialog}.tsx";
+@source "../components/waiting-chats.tsx";
+@source "../components/account/{app-info-dialog,change-password-dialog,release-notes-list,credits-list}.tsx";
+@source "../web-app/sidebar/nav-icon.tsx";
+@source "../../../../plugins/task-manager/src/web";
+@source "../../../../plugins/browser-automation/src/web";
+@source "../../../../library/machine/src/web";
+@source "../../../../library/terminal/src/web";
+@source "../../../../library/workbench/src/web";
+@source "../../../../library/model/src/web";
+@source "../../../../library/agent/src/web";
+@source "../../../../library/plugin/src/web";
+@source "../lib/{workbench-actions,deletion-leftovers}.tsx";

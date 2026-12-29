@@ -13,10 +13,19 @@
  * the check that says when it may go. A new cache folder joins the Storage page by being added
  * here through its own helper. A workbench's other folders, `app/data/` and the server's `run/`,
  * are `other`.
+ *
+ * What takes room has a name a person knows: `other` is the small rest (the database, the
+ * organizations). PenguinHarness's own files stand with the plugins, for the bar has no colour left
+ * for a kind of their own.
  */
 import path from "node:path";
 import type { DataLayout } from "@prismshadow/penguin-server/plugin";
-import type { StorageBytes, StorageCategory, StorageCleanupKind } from "../types.js";
+import type {
+  StorageBytes,
+  StorageCategory,
+  StorageCleanupItem,
+  StorageCleanupKind,
+} from "../types.js";
 
 /** The categories, in the order the page lists them. */
 export const STORAGE_CATEGORIES: readonly StorageCategory[] = [
@@ -68,6 +77,10 @@ export function serverParts(layout: DataLayout): Map<string, StorageCategory> {
   return new Map<string, StorageCategory>([
     [path.join(layout.root(), "logs"), "logs"],
     [layout.pluginsDir(), "plugins"],
+    // PenguinHarness itself: the versions it was updated to, their history, and its docs.
+    [path.join(layout.root(), "hmr"), "plugins"],
+    [path.join(layout.root(), "harness-history"), "plugins"],
+    [path.join(layout.root(), "docs"), "plugins"],
   ]);
 }
 
@@ -87,6 +100,8 @@ export function agentItemized(
 export interface CacheGuards {
   /** Whether any Session of the Agent is in use (the session runtime's SessionActivity). */
   agentInUse(projectId: string, agentId: string): boolean;
+  /** Whether another machine, or a job on one, needs the unpacked program (MachineImages). */
+  installImageInUse(): boolean;
 }
 
 /** Where a cache entry is: its Agent (agent locations), and its own name. */
@@ -104,11 +119,31 @@ export interface CacheLocation {
   kind: Extract<StorageCleanupKind, "agentCache" | "serverCache">;
   /** The folder: an Agent's (`agent`, with its Project and Agent) or the data root's (`server`). */
   dir(layout: DataLayout, projectId?: string, agentId?: string): string;
+  /** What its entries are, where their own names say nothing to a person. */
+  is?: StorageCleanupItem["is"];
   /** Whether the review ticks its entries to begin with. */
   selected: boolean;
   /** Whether an entry may not go right now. */
   inUse(guards: CacheGuards, entry: CacheEntryRef): boolean;
 }
+
+/** An unpacked program's folder: 16 hex digits, as library/machine names it. */
+const INSTALL_IMAGE = /^[0-9a-f]{16}$/;
+
+/**
+ * The program as it is installed on other machines, unpacked from what the running one ships or a
+ * checkout has built: about 110 MB. The server unpacks it again when a machine needs it, so it may
+ * go while none does. Beside the folders lie a pointer and half-made ones: never offered.
+ */
+const installImages = (folder: string): CacheLocation => ({
+  key: `machines/${folder}`,
+  scope: "server",
+  kind: "serverCache",
+  dir: (layout) => path.join(layout.root(), "machines", folder),
+  is: "installImage",
+  selected: true,
+  inUse: (guards, entry) => !INSTALL_IMAGE.test(entry.name) || guards.installImageInUse(),
+});
 
 export const CACHE_LOCATIONS: readonly CacheLocation[] = [
   {
@@ -151,6 +186,8 @@ export const CACHE_LOCATIONS: readonly CacheLocation[] = [
     selected: true,
     inUse: () => false,
   },
+  installImages("release-image"),
+  installImages("checkout-image"),
 ];
 
 /** The locations of one scope. */

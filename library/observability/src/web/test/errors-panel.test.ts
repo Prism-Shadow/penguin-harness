@@ -11,8 +11,8 @@
  * set. That sentence is a pure function for exactly this reason — this package's vitest runs in
  * `node`, deliberately, so an opened dialog is not something a test can read.
  */
-import { afterEach, describe, expect, it } from "vitest";
-import { createElement } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { UsageErrorItem, UsageErrors } from "@prismshadow/penguin-server/api";
 import {
@@ -21,9 +21,27 @@ import {
   type ErrorsFilters,
 } from "@prismshadow/penguin-library-observability/web/usage/errors-panel";
 
-import { formatDateTime, S, setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
+import {
+  formatMessageTime,
+  LocaleProvider,
+  S,
+  setActiveStrings,
+  zh,
+  en,
+} from "@prismshadow/penguin-web/internal";
 
-afterEach(() => setActiveStrings(zh));
+// The table writes its times in the UI language (useLocale), so it renders inside the provider,
+// pinned to zh: node has no localStorage, and the provider would otherwise follow the host's
+// navigator.language.
+beforeEach(() => vi.stubGlobal("localStorage", { getItem: () => "zh" }));
+afterEach(() => {
+  vi.unstubAllGlobals();
+  setActiveStrings(zh);
+});
+
+const inLocale = (panel: ReactElement): string =>
+  renderToStaticMarkup(createElement(LocaleProvider, null, panel));
+const when = (iso: string): string => formatMessageTime(Date.parse(iso), "zh");
 
 const item = (code: string): UsageErrorItem => ({
   ts: "2026-08-27T10:00:00.000Z",
@@ -56,7 +74,7 @@ function render(
   } = {},
 ): string {
   const items = opts.items ?? [item("internal")];
-  return renderToStaticMarkup(
+  return inLocale(
     createElement(ErrorsPanel, {
       errors: errorsOf(items),
       projectId: "p1",
@@ -104,23 +122,22 @@ describe("ErrorsPanel rows", () => {
     };
     const html = render({ items: [folded] });
     expect(html).toContain("×3");
-    expect(html).toContain(
-      `data-tooltip="${S.usage.errorsFirstAt(formatDateTime(folded.firstTs))}"`,
-    );
+    // The first time is read out beside the latest, and shown on hover.
+    expect(html).toContain(S.usage.errorsFirstAt(when(folded.firstTs)));
     // The time shown is the latest one.
-    expect(html).toContain(formatDateTime(folded.ts));
+    expect(html).toContain(when(folded.ts));
   });
 
   it("a single record says nothing more than it did", () => {
     const html = render({ items: [item("internal")] });
     expect(html).not.toContain("×1");
-    expect(html).not.toContain(S.usage.errorsFirstAt(formatDateTime(item("internal").ts)));
+    expect(html).not.toContain(S.usage.errorsFirstAt(when(item("internal").ts)));
   });
 
   it("pages by rows, while the stats above count records", () => {
     // Ten rows on this page out of 25, standing for 40 records.
     const recent = Array.from({ length: 10 }, (_, i) => item(`code_${i}`));
-    const html = renderToStaticMarkup(
+    const html = inLocale(
       createElement(ErrorsPanel, {
         errors: { total: 40, unexpected: 40, topCode: null, recent, rows: 25 },
         projectId: "p1",

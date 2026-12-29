@@ -74,6 +74,7 @@
  * `ToolbarTrigger`s, `SendButton` and portaled slash menus — and the model picker bound to
  * the catalog (model-select.tsx) and the context gauge (context-gauge.tsx).
  */
+import { FishingHookIcon } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -123,10 +124,12 @@ import {
   ICON_SIZE,
   MenuSelect,
   MenuToggleRow,
+  MenuItem,
   Notice,
   MenuTitle,
   PickerList,
   ProviderLogo,
+  SearchInput,
   SendButton,
   SlashMenuRows,
   noAutofill,
@@ -143,6 +146,7 @@ import {
   agentDisplayName,
   buildSkillsMessage,
   currentPlatform,
+  filterSkills,
   fitTextarea,
   formatBytes,
   humanizeTokens,
@@ -168,7 +172,6 @@ import {
   ModelPickerModal,
   SELECTABLE_THINKING_LEVELS,
   SkillIcon,
-  SkillPickList,
   ThinkingLevelSelect,
   employeesLast,
   isEmployee,
@@ -360,7 +363,7 @@ function UploadOriginalRow({ on, onChange }: { on: boolean; onChange: (on: boole
 /**
  * Multi-select skills dropdown (bottom toolbar, after approval mode): the book icon in the +
  * button's square, the selected count on its corner (none at 0); the menu body is the
- * shared SkillPickList (search box + toggle rows), without its bulk row — picking skills to send
+ * SkillRows (search box + toggle rows), without a bulk row — picking skills to send
  * a message with is a per-message act on a handful of names, not a set to fill in. Multi-select
  * semantics: clicking a row toggles its selection and **the menu stays open**; closes on Escape /
  * click outside (built into Dropdown). Popup direction depends on context (same as the approval
@@ -394,13 +397,65 @@ function SkillSelect({
       direction={direction}
       menuClass="w-[26rem]"
     >
-      <SkillPickList
-        skills={skills}
-        selected={selected}
-        onToggle={onToggle}
-        emptyHint={S.chat.skillsEmptyHint}
-      />
+      <SkillRows skills={skills} selected={selected} onToggle={onToggle} />
     </MenuSelect>
+  );
+}
+
+/** The menu's search and rows, in the look of the box around them; the kit's list has rows of two lines. */
+function SkillRows({
+  skills,
+  selected,
+  onToggle,
+}: Pick<Parameters<typeof SkillSelect>[0], "skills" | "selected" | "onToggle">) {
+  const { locale } = useLocale();
+  const [query, setQuery] = useState("");
+  const found = filterSkills(skills, locale, query);
+  const label = S.chat.skillsSearchPlaceholder;
+  return (
+    <>
+      <div className="border-b border-gray-100 px-2 pb-1.5 pt-0.5 dark:border-gray-800">
+        <SearchInput
+          variant="menu"
+          autoFocus
+          value={query}
+          onChange={setQuery}
+          placeholder={label}
+          aria-label={label}
+        />
+      </div>
+      <div className="max-h-56 overflow-y-auto">
+        {found.length === 0 && (
+          <p className="px-3 py-1.5 text-xs text-gray-400">
+            {skills.length === 0 ? S.chat.skillsEmptyHint : S.chat.skillsNoMatch}
+          </p>
+        )}
+        {found.map((s) => (
+          <MenuItem
+            key={s.name}
+            density="sm"
+            aria-pressed={selected.includes(s.name)}
+            checked={selected.includes(s.name)}
+            onSelect={() => onToggle(s.name)}
+            glyph={
+              <SkillIcon
+                icon={s.icon}
+                size={ICON_SIZE.inlineGlyph}
+                className="shrink-0 text-gray-400 dark:text-gray-500"
+              />
+            }
+            label={
+              <>
+                <span className="font-mono">{s.name}</span>{" "}
+                <span className="text-gray-400 dark:text-gray-500">
+                  {localizedShortText(locale, s)}
+                </span>
+              </>
+            }
+          />
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -3003,7 +3058,7 @@ export function ChatInput({
                       glyph={
                         <SkillIcon
                           icon={mode.icon}
-                          fallback={ICONS.fishHook}
+                          fallback={FishingHookIcon}
                           size={13}
                           className="text-fg-muted"
                         />
@@ -3159,7 +3214,7 @@ export function ChatInput({
                     icon: (
                       <SkillIcon
                         icon={mode.icon}
-                        fallback={ICONS.fishHook}
+                        fallback={FishingHookIcon}
                         size={ICON_SIZE.inlineGlyph}
                         className="text-fg-subtle"
                       />
@@ -3177,7 +3232,7 @@ export function ChatInput({
                       icon: (
                         <SkillIcon
                           icon={mode.icon}
-                          fallback={ICONS.fishHook}
+                          fallback={FishingHookIcon}
                           size={ICON_SIZE.inlineGlyph}
                           className="text-fg-subtle"
                         />

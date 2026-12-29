@@ -3,8 +3,10 @@
  * The Upload limits page (features/settings/uploads-section.tsx) under the settings commit
  * model, against the admin settings fake.
  *
- * - Save is held while the limits are as stored, and while a box is empty or not a whole
- *   number — that box is marked with the reason, the other is not.
+ * - Save is held while the limits are as stored. Pressed with a box that is empty, not a whole
+ *   number or out of range, it sends nothing and marks that box with what to type; the other
+ *   is not marked.
+ * - A box left out of range says nothing until Save is pressed; Reset takes its number back.
  * - Typing the stored numbers back is no change.
  * - Save sends both numbers and the page is clean afterwards.
  * - A number typed while the save runs stays, unsaved, once the server has answered.
@@ -12,7 +14,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
-import { hasUnsaved } from "@prismshadow/penguin-ui";
+import { hasUnsaved } from "@prismshadow/penguin-kit";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { UploadsSection } from "@prismshadow/penguin-library-setting/web/uploads-section";
@@ -37,18 +39,47 @@ describe("the Upload limits page", () => {
     await unmountAll();
   });
 
-  it("holds Save while unchanged, and while a box is not a whole number", async () => {
-    await openPage();
+  it("holds Save while unchanged; pressed with a bad box, it marks that box and sends nothing", async () => {
+    const server = await openPage();
     expect(button("Save").disabled).toBe(true);
+    // Save is pressable once a value differs; the check runs on the press (the Forms pattern).
     await type(field(MAX), "");
-    expect(button("Save").disabled).toBe(true);
-    expect(field(MAX).getAttribute("aria-invalid")).toBe("true");
-    expect(field(TOTAL).getAttribute("aria-invalid")).toBeNull();
-    await type(field(MAX), "1.5");
-    expect(button("Save").disabled).toBe(true);
-    await type(field(MAX), "150");
     expect(button("Save").disabled).toBe(false);
     expect(field(MAX).getAttribute("aria-invalid")).toBeNull();
+    await click(button("Save"));
+    expect(server.puts()).toEqual([]);
+    expect(field(MAX).getAttribute("aria-invalid")).toBe("true");
+    expect(field(TOTAL).getAttribute("aria-invalid")).toBeNull();
+    expect(document.activeElement).toBe(field(MAX));
+    // After the first press the boxes are rechecked as they change.
+    await type(field(MAX), "1.5");
+    expect(field(MAX).getAttribute("aria-invalid")).toBe("true");
+    await type(field(MAX), "0");
+    expect(field(MAX).getAttribute("aria-invalid")).toBe("true");
+    await click(button("Save"));
+    expect(server.puts()).toEqual([]);
+    await type(field(MAX), "110");
+    expect(button("Save").disabled).toBe(false);
+    expect(field(MAX).getAttribute("aria-invalid")).toBeNull();
+  });
+
+  it("says what is wrong with a box on Save, not as it is left", async () => {
+    const server = await openPage();
+    await run(() => field(TOTAL).focus());
+    await type(field(TOTAL), "99999");
+    expect(field(TOTAL).getAttribute("aria-invalid")).toBeNull();
+    await run(() => field(TOTAL).blur());
+    // The number stays as typed: it is said, not changed.
+    expect(field(TOTAL).value.replace(/\D/g, "")).toBe("99999");
+    expect(field(TOTAL).getAttribute("aria-invalid")).toBeNull();
+    await click(button("Save"));
+    expect(server.puts()).toEqual([]);
+    expect(field(TOTAL).getAttribute("aria-invalid")).toBe("true");
+    expect(document.body.textContent).toContain(en.settings.attachmentLimitError(1, 1024));
+    expect(document.activeElement).toBe(field(TOTAL));
+    await click(button("Reset"));
+    expect(field(TOTAL).getAttribute("aria-invalid")).toBeNull();
+    expect(field(TOTAL).value).toBe("120");
   });
 
   it("counts the stored numbers typed back as no change", async () => {

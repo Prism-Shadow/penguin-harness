@@ -1,0 +1,271 @@
+/* Maps the kit's tokens onto the active theme pack's `--ui-*` tokens, under `:root[data-theme]`
+   alone. A pack restyles surfaces, text, hairlines, radius, shadows, fonts, timing and density.
+   It never maps what DESIGN.md §Theme packs fixes: the focus ring, the modal scrim, the chart
+   ramp, the colours for kinds and the status hues' meaning. */
+:root[data-theme] {
+  /* Surfaces and text: the pack's shell field is the window chrome, its main column the sheet,
+     its inset the recessed plane, its surface the cards and its overlay every floating surface,
+     in that order of lightness in dark. --surface reads the inset, not --ui-surface-muted, which
+     in a dark pack sits above the canvas. */
+  --chrome: var(--ui-shell-field);
+  --background: var(--ui-shell-main-bg);
+  --foreground: var(--ui-fg);
+  --surface: var(--ui-inset);
+  --card: var(--ui-surface);
+  --card-foreground: var(--ui-fg);
+  --popover: var(--ui-overlay);
+  --popover-foreground: var(--ui-fg);
+
+  /* Buttons, muted fills, and hover/highlight */
+  --primary: var(--ui-accent);
+  --primary-foreground: var(--ui-accent-fg);
+  --secondary: var(--ui-surface-muted);
+  --secondary-foreground: var(--ui-fg);
+  --muted: var(--ui-surface-muted);
+  --muted-foreground: var(--ui-fg-muted);
+  --accent: var(--ui-accent-muted);
+  --accent-foreground: var(--ui-fg);
+  --highlight: var(--accent);
+
+  /* Hairlines and field edges */
+  --border: var(--ui-line);
+  --input: var(--ui-line-emphasis);
+  --input-fill: var(--ui-line-emphasis);
+  --control-edge: var(--ui-fg-muted);
+  /* A control that is on wears the theme's accent, or the one a person picked, if that is a colour;
+     where the accent is the theme's ink it keeps the kit's blue. The share is 1 for a colour and 0 for
+     an ink: Primer's, the bluest, has a chroma of 0.034. */
+  --accent-is-color: clamp(0, (c - 0.05) * 1000, 1);
+  --control-on: oklch(from var(--ui-accent)
+      calc(l * var(--accent-is-color) + var(--control-on-l) * (1 - var(--accent-is-color)))
+      calc(c * var(--accent-is-color) + 0.2 * (1 - var(--accent-is-color)))
+      calc(h * var(--accent-is-color) + 260 * (1 - var(--accent-is-color)))
+  );
+
+  /* Status. The kit draws it mostly as text, an icon or an edge, so destructive, success and
+     info take the pack's text-grade tone (`-fg`), not its fill-grade `-emphasis`, too dark for
+     that in a dark pack. A fill of one has a label in the canvas colour. Warning keeps the
+     pack's bright tone and its own label. */
+  --destructive: var(--ui-tone-danger-fg);
+  --destructive-foreground: var(--ui-canvas);
+  --success: var(--ui-tone-success-fg);
+  --success-foreground: var(--ui-canvas);
+  --warning: var(--ui-tone-attention-emphasis);
+  --warning-foreground: var(--ui-tone-attention-emphasis-fg);
+  --warning-ink: color-mix(in oklab, var(--ui-tone-attention-fg) 70%, var(--foreground));
+  --warning-mark: color-mix(in oklab, var(--warning) 25%, var(--ui-tone-attention-fg));
+  --info: var(--ui-tone-info-fg);
+  --info-foreground: var(--ui-canvas);
+
+  /* Sidebar: one plane with the chrome */
+  --sidebar: var(--chrome);
+  --sidebar-vibrant: var(--ui-shell-nav-vibrant, none);
+  --sidebar-foreground: var(--ui-fg);
+  --sidebar-primary: var(--ui-accent);
+  --sidebar-primary-foreground: var(--ui-accent-fg);
+  --sidebar-muted-foreground: var(--ui-shell-fg-muted-vibrant, var(--ui-fg-muted));
+  --sidebar-accent-foreground: var(--ui-fg);
+  --sidebar-border: var(--ui-line);
+
+  /* Code and selection */
+  --code-highlight: var(--ui-accent-muted);
+  --code-string: var(--ui-tone-info-fg);
+  --code-comment: var(--muted-foreground);
+  --code-tag: var(--ui-tone-info-fg);
+  --code-constant: var(--ui-tone-done-fg);
+  --code-inserted: var(--ui-tone-success-fg);
+  --code-deleted: var(--ui-tone-danger-fg);
+  --code-warning: var(--ui-tone-attention-fg);
+  --selection: color-mix(in srgb, var(--ui-accent) 22%, transparent);
+  --selection-foreground: var(--ui-fg);
+
+  /* The product's name over an empty chat, in the type of the pack's largest heading */
+  --display-size: var(--ui-h1-size);
+  --display-leading: var(--ui-h1-lh);
+  --display-weight: var(--ui-h1-weight);
+  --display-tracking: var(--ui-h1-tracking);
+
+  /* Radius scale derived from --ui-radius-md (never the pill --ui-radius-control), so square
+     themes (0px) stay square across every rung while rounded themes scale smoothly. */
+  --radius: var(--ui-radius-md);
+  --radius-xs: calc(var(--ui-radius-md) * 0.4);
+  --radius-sm: calc(var(--ui-radius-md) * 0.6);
+  --radius-md: calc(var(--ui-radius-md) * 0.8);
+  --radius-lg: var(--ui-radius-md);
+  --radius-xl: calc(var(--ui-radius-md) * 1.4);
+  --radius-2xl: calc(var(--ui-radius-md) * 1.8);
+  --radius-3xl: calc(var(--ui-radius-md) * 2.2);
+  --radius-4xl: calc(var(--ui-radius-md) * 2.6);
+
+  /* Elevation: a pack recolours the ramp with --ui-shadow-ambient and --ui-shadow-key. Its four
+     semantic shadows are whole-shadow overrides of steps 4, 16, 28 and 64. */
+  --shadow-ambient: var(--ui-shadow-ambient);
+  --shadow-key: var(--ui-shadow-key);
+  --shadow-ambient-soft: color-mix(in srgb, var(--ui-shadow-ambient) 50%, transparent);
+  --shadow-key-soft: color-mix(in srgb, var(--ui-shadow-key) 50%, transparent);
+  --pk-shadow-4: var(--ui-shadow-raised);
+  --pk-shadow-16: var(--ui-shadow-overlay);
+  --pk-shadow-28: var(--ui-shadow-drawer, var(--ui-shadow-modal));
+  --pk-shadow-64: var(--ui-shadow-modal);
+
+  /* Motion: the pack times the kit's overlays and disclosures. Reduced motion still fades on the
+     kit's effects.fast. A name the pack leaves unset falls back to the kit's spring. */
+  --motion-enter-duration: var(--ui-dur-enter);
+  --motion-enter-ease: var(--ui-ease-enter);
+  --motion-exit-duration: var(--ui-dur-exit);
+  --motion-exit-ease: var(--ui-ease-exit);
+  --motion-layout-duration: var(--ui-dur-layout);
+  --motion-layout-ease: var(--ui-ease-layout);
+
+  --scrollbar-thumb: var(--ui-scrollbar-thumb);
+
+  /* Typography: map --font-sans-latin rather than --font-sans so kit's :root:lang(zh)
+     "PK CJK Punctuation" stack stays intact, and user font overrides in @layer ui-font flow
+     through --ui-font-* automatically. */
+  --font-sans-latin: var(--ui-font-sans);
+  --font-heading: var(--ui-font-display, var(--font-sans));
+  --font-mono: var(--ui-font-mono);
+}
+
+/* Two greys that are a person's pick, not a theme's ink. */
+:root[data-theme="modern"][data-accent="slate"],
+:root[data-theme="doodle"][data-accent="ink"] {
+  --accent-is-color: 1;
+}
+
+/* Over a desktop window's own material secondary text sits on a colour the desktop decides, so
+   the pack gives it an ink of its own there, and the sidebar's rules are its own ink, thinned.
+   `--sidebar-clarity` on the root says how much shows through, from -1 (nothing) over 0 (the
+   pack's own tint) to 1. The clear end takes the tint away: a grey one by `--clear-grey`, a
+   coloured one less, down to `--clear-tint`. It moves the quiet ink `--clear-ink` of the way to
+   the main one (on the current row `--clear-row`), for 4.5:1 over any desktop
+   (packages/theme-pack/test/contrast.test.ts). A value on the root restyles the whole page, so
+   one that changes is put on the shell as `--sidebar-held`, and on the sidebar for its ink, a
+   few rows a frame (`data-ink-part`). For the same reason neither name below is inherited. */
+@property --sidebar-held {
+  syntax: "*";
+  inherits: false;
+}
+@property --sidebar-tint {
+  syntax: "*";
+  inherits: false;
+}
+
+@media not (prefers-reduced-transparency: reduce) {
+  :root[data-theme][data-vibrancy] {
+    --muted-foreground: var(--ui-shell-fg-muted-vibrant, var(--ui-fg-muted));
+    --sidebar-border: color-mix(in srgb, var(--sidebar-foreground) 8%, transparent);
+    --clear-tint: 0.36;
+    --clear-grey: 0.94;
+    --clear-ink: 18%;
+    --clear-row: 0%;
+  }
+
+  :root[data-theme][data-vibrancy].dark {
+    --clear-tint: 0.6;
+    --clear-grey: 0.6;
+    --clear-ink: 27%;
+    --clear-row: 30%;
+  }
+
+  :root[data-theme][data-vibrancy] .pk-app-shell {
+    --sidebar-tint: color-mix(
+      in srgb,
+      color(
+        from var(--sidebar-vibrant) srgb r g b /
+          calc(
+            alpha *
+              (
+                1 - max(0, var(--sidebar-held, var(--sidebar-clarity, 0))) *
+                  clamp(var(--clear-tint), 1 - 9 * (max(r, g, b) - min(r, g, b)), var(--clear-grey))
+              )
+          )
+      ),
+      var(--sidebar) calc(max(0, -1 * var(--sidebar-held, var(--sidebar-clarity, 0))) * 100%)
+    );
+  }
+
+  :root[data-theme][data-vibrancy] [data-slot="sidebar"],
+  :root[data-theme][data-vibrancy] [data-ink-part] {
+    --clear: max(0, var(--sidebar-clarity, 0));
+    --muted-foreground: var(--sidebar-muted-foreground);
+    --sidebar-muted-foreground: color-mix(
+      in srgb,
+      var(--ui-shell-fg-muted-vibrant, var(--ui-fg-muted)),
+      var(--ui-fg) calc(var(--clear) * var(--clear-ink))
+    );
+  }
+
+}
+
+/* A row's fill takes from the contrast of what is secondary on it. */
+:root[data-theme] [data-sidebar="menu-button"]:is(:hover, :active, [data-active]) {
+  --muted-foreground: color-mix(
+    in srgb,
+    var(--sidebar-muted-foreground),
+    var(--ui-fg) calc(25% + var(--clear, 0) * var(--clear-row, 0%))
+  );
+}
+
+/* A part in a colour for kinds is a clear tint elsewhere; straight on a picture its words and marks
+   need the page's own colour under it. */
+[data-wallpaper] {
+  --tint-ground: var(--background);
+}
+
+/* In dark a picture can shine through the page lighter than a card, so a tile there is lighter still. */
+.dark [data-wallpaper] {
+  --tile: oklch(from var(--card) calc(l + 0.17) c h);
+}
+
+/* Over the user's own picture what lies straight on it lets a little of it through. The fills
+   are that dense, and secondary text that much closer to the ink, for 4.5:1 over black and over
+   white (packages/theme-pack/test/contrast.test.ts). An accent cannot promise that, so a link
+   there is ink with a line under it. */
+@media not (prefers-reduced-transparency: reduce) {
+  :root[data-theme] [data-wallpaper] {
+    --sidebar-over-picture: color-mix(in srgb, var(--ui-shell-field) 88%, transparent);
+    --card-over-picture: color-mix(in srgb, var(--ui-surface) 82%, transparent);
+    --muted-over-picture: color-mix(in srgb, var(--ui-surface-muted) 82%, transparent);
+    --muted-foreground-over-picture: color-mix(in srgb, var(--ui-fg-muted) 40%, var(--ui-fg));
+  }
+  :root[data-theme] [data-wallpaper] [data-slot="sidebar-container"]:not([role="dialog"] *),
+  :root[data-theme] [data-wallpaper] [data-slot="bubble-content"]:not([role="dialog"] *),
+  :root[data-theme] [data-wallpaper] [data-slot="alert"]:not([role="dialog"] *),
+  :root[data-theme] [data-wallpaper] [data-slot="alert-banner"]:not([role="dialog"] *),
+  :root[data-theme] [data-wallpaper] [data-slot="confirmation"]:not([role="dialog"] *) {
+    --sidebar: var(--sidebar-over-picture);
+    --card: var(--card-over-picture);
+    --muted: var(--muted-over-picture);
+    --muted-foreground: var(--muted-foreground-over-picture);
+
+    /* A group's label is the ink at 70% elsewhere, too thin here. */
+    & .pk-sidebar-group-label {
+      color: var(--muted-foreground);
+    }
+
+    /* The current row's own fill takes from the contrast of what is secondary on it. */
+    & [data-sidebar="menu-button"][data-active] {
+      --muted-foreground: color-mix(in srgb, var(--ui-fg-muted) 20%, var(--ui-fg));
+    }
+
+    & .pk-button-variant-link {
+      color: var(--foreground);
+      text-decoration-line: underline;
+    }
+  }
+
+  /* A waiting conversation's mark is this tone halfway to the ink (web's WorkMark). */
+  :root[data-theme] [data-wallpaper] [data-slot="sidebar-container"]:not([role="dialog"] *) {
+    --warning: color-mix(in srgb, var(--ui-tone-attention-emphasis) 50%, var(--ui-fg));
+  }
+}
+
+/* MiSans, the face of Frost, ends at 500: a heavier word is drawn in Medium, never printed twice. */
+:root[data-theme-base="modern"] {
+  font-synthesis-weight: none;
+}
+
+:root[data-theme]:lang(zh) {
+  --font-heading: "PK CJK Punctuation", var(--ui-font-display, var(--font-sans-latin));
+}

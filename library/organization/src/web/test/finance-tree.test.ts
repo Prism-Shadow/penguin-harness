@@ -28,7 +28,6 @@ import {
   groupAlerts,
   shiftPeriod,
   spendRowTooltip,
-  spendStateMarks,
   spendTreeRows,
   ticketRowTooltip,
   ticketTreeRows,
@@ -69,6 +68,20 @@ describe("spendTreeRows", () => {
       ["dev", 2],
       ["lost", 0],
     ]);
+  });
+
+  it("puts who spent most first among those who report to one person", () => {
+    const spent = (id: string, to: string | null, cumulative: number) => ({
+      ...employee(id, to),
+      cumulative,
+    });
+    const rows = spendTreeRows([
+      spent("ceo", null, 9),
+      spent("a", "ceo", 1),
+      spent("b", "ceo", 6),
+      spent("c", "b", 5),
+    ]);
+    expect(rows.map((r) => r.employee.agentId)).toEqual(["ceo", "b", "c", "a"]);
   });
 });
 
@@ -302,41 +315,5 @@ describe("ticketRowTooltip", () => {
     expect(
       ticketRowTooltip({ ticketId: "TCK-2", cost: 0, rolledUp: 0 }, undefined, labels, money),
     ).toBe("TCK-2 · Owner Unassigned · Cost $0.00 · Rolled-up cost $0.00");
-  });
-});
-
-describe("spendStateMarks", () => {
-  const calm = { warned: false, paused: false };
-
-  it("leads with the live state and adds what the budget did", () => {
-    expect(spendStateMarks(calm, "running")).toEqual([{ tone: "busy", key: "running" }]);
-    expect(spendStateMarks(calm, "idle")).toEqual([{ tone: "success", key: "idle" }]);
-    expect(spendStateMarks({ warned: true, paused: false }, "running")).toEqual([
-      { tone: "busy", key: "running" },
-      { tone: "attention", key: "warned" },
-    ]);
-  });
-
-  it("says paused once, however the two sources spell it", () => {
-    // A budget pause is the reason the live state reads `paused`: one mark, not two.
-    const paused = [{ tone: "danger", key: "paused" }];
-    expect(spendStateMarks({ warned: true, paused: true }, "paused")).toEqual(paused);
-    expect(spendStateMarks({ warned: false, paused: true }, "idle")).toEqual([
-      { tone: "success", key: "idle" },
-      { tone: "danger", key: "paused" },
-    ]);
-    // The chart knows before the period's figures do, and the row still says why.
-    expect(spendStateMarks(calm, "paused")).toEqual(paused);
-  });
-
-  it("stands on the budget alone while the live state is unknown", () => {
-    // The chart is a best-effort join: a row must still read without it.
-    expect(spendStateMarks(calm, undefined)).toEqual([]);
-    expect(spendStateMarks({ warned: true, paused: false }, undefined)).toEqual([
-      { tone: "attention", key: "warned" },
-    ]);
-    expect(spendStateMarks({ warned: false, paused: true }, undefined)).toEqual([
-      { tone: "danger", key: "paused" },
-    ]);
   });
 });

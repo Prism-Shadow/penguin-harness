@@ -259,11 +259,13 @@ export function SchedulePanel({
           </div>
           {/* The AI half is open to every member — asking the agent for a task is a message,
               not a write — while the form writes files and stays with the owner. */}
-          <AiCreateButtons
-            size="sm"
-            onAi={() => openAi("")}
-            {...(isOwner ? { onManual: () => setForm({ editing: null }) } : {})}
-          />
+          <div className="style-penguin contents">
+            <AiCreateButtons
+              size="sm"
+              onAi={() => openAi("")}
+              {...(isOwner ? { onManual: () => setForm({ editing: null }) } : {})}
+            />
+          </div>
         </div>
 
         <SearchInput

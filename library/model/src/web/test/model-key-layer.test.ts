@@ -25,7 +25,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { Toaster } from "@prismshadow/penguin-ui";
 import { ModelKeyLayer } from "@prismshadow/penguin-library-model/web/models/model-key-layer";
-import { modelEditPath } from "@prismshadow/penguin-library-model/web/models/connect-link";
+import { modelEditPath } from "@prismshadow/penguin-library-model/web/connect-link";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import {

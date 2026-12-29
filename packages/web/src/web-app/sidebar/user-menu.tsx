@@ -1,16 +1,13 @@
 /**
  * The account menu, shared by both avatars that open one: the pinned sidebar's user row and
  * the collapsed rail's avatar. One component rather than a copy per anchor — the rows
- * (Settings, App info, sign out) and the dialog behind the first of them must
- * stay the same menu from either side, and a second copy is how two menus drift apart.
+ * (Settings, App info, sign out) must stay the same menu from either side, and a second copy is how two menus drift apart.
  *
  * Only the trigger differs, so the trigger is the caller's: it is handed the menu's own open
  * state, which is what keeps "what opening means" here rather than in two places.
  *
- * The settings row asks for the Settings dialog (lib/settings-request.ts) rather than mounting
- * it: the dialog is the settings module's layer, mounted once beside every page, so it outlives
- * the menu that closes as it opens it, and the collapsed rail it may swap with. While the
- * download list has rows, a Downloads row brings back the download window after it was closed.
+ * Settings and App info each open a page of Settings (lib/settings-request.ts). While the download
+ * list has rows, a Downloads row brings back the download window after it was closed.
  *
  * The panel heads itself with the account it belongs to — avatar, nickname, and the id under
  * it once a nickname stands in for it. Both anchors are avatars, and the rail's is nothing but
@@ -34,6 +31,7 @@ import { useAuth } from "../../state/auth";
 import { isDesktopShellWindow } from "../../lib/account-menu";
 import { AppInfoRow } from "../../components/account/app-info-row";
 import { openAppInfo } from "../../lib/use-update-flow";
+import { holdsUnsaved } from "../../lib/frame-unsaved";
 import { requestSettings } from "../../lib/settings-request";
 import { showDownloads, useDownloadsListed } from "../../components/downloads/downloads-panel";
 
@@ -94,25 +92,19 @@ export function UserMenu({
               </div>
             </div>
           )}
-          {/* Settings dialog: everyone gets the row — the dialog always has the
-              personal pages, and the server-global ones inside it stay gated by the
-              section registry rather than by this row. The preference rows that used to
-              stack here live on its pages now. */}
+          {/* Everyone gets the Settings row: it always has the personal pages, and gates the
+              server's own ones itself. */}
           <Menu>
             <MenuItem
               label={S.settings.title}
               onSelect={() => {
                 setOpen(false);
-                // No page named: the dialog opens on the viewer's first.
                 requestSettings();
               }}
             />
-            {/* App info entry: version, links, release notes, licences, and the update flow —
-                directly under the settings entry rather than on a page inside it. It says
-                nothing about a pending update: the update button beside the account is the one
-                prompt. It opens the App info dialog, where the flow is explained and a check
-                can be asked for; the dialog is mounted by the app layout, so it outlives this
-                menu. Shown to every session. */}
+            {/* Settings › General: version, links, release notes, licences and the update. It
+                says nothing about a pending update: the update button beside the account is the
+                one prompt. */}
             <AppInfoRow
               onOpen={() => {
                 setOpen(false);
@@ -159,7 +151,9 @@ export function UserMenu({
           void logout().then(() => navigate("/login"));
         }}
       >
-        <p className="text-sm text-gray-600 dark:text-gray-300">{S.auth.logoutConfirmBody}</p>
+        <p className="text-sm text-gray-600 dark:text-gray-300">
+          {S.auth.logoutConfirmBody(holdsUnsaved())}
+        </p>
       </ConfirmModal>
     </>
   );

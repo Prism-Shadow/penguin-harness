@@ -35,7 +35,9 @@ export function useDisplayedBinding(id: CommandId): Chord | null {
  */
 export function displayedBinding(id: CommandId): Chord | null {
   const chord = bindingOf(id);
-  return chord !== null && shownOnHost(chord, currentPlatform(), currentHost()) ? chord : null;
+  return chord !== null && shownOnHost(chord, currentPlatform(), currentHost(), keyboardLayout())
+    ? chord
+    : null;
 }
 
 /** The displayed chord as the platform writes it, or null when there is nothing to show. */

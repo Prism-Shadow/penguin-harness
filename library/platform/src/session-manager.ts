@@ -172,6 +172,7 @@ import {
   type Opaque,
 } from "@prismshadow/penguin-core/kernel";
 import type { Sandbox, SandboxService } from "@prismshadow/penguin-library-sandbox/service";
+import { enforceable } from "@prismshadow/penguin-library-sandbox/dimensions";
 import { agentWritableRoots } from "@prismshadow/penguin-library-http/data-dirs";
 import {
   SANDBOX_GROUP,
@@ -5642,6 +5643,7 @@ export class SessionsModule {
           pluginConfig.get(SANDBOX_GROUP),
           resolveTable,
         ).approvalMode,
+      sandboxEnforceable: (policy) => enforceable(policy, sandbox.backends()),
     });
     this.manager = manager;
     this.sessionService = sessionService;

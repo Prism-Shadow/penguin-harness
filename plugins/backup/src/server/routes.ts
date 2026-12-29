@@ -2,8 +2,9 @@
  * Settings › Server › Backup & move's routes (`/api/admin/backup`). The backup plugin's server
  * module (./module.ts) mounts them.
  *
- *   GET  /:part                  a backup of one part (projects, plugins, agent-state, traces)
- *                                or of all four (`all`), streamed as a .tar.gz download
+ *   GET  /:parts                 a backup of one part (projects, plugins, agent-state, traces),
+ *                                of several (`projects,traces`) or of all four (`all`), streamed
+ *                                as a .tar.gz download
  *   POST /restore/plan           what each item a backup file holds would do here
  *   POST /restore/projects       write one Project's config (the Project exists: the client has
  *                                created it through the host's POST /api/projects)
@@ -19,8 +20,8 @@
 import { Hono } from "hono";
 import { HttpError, readJson, requireHuman } from "@prismshadow/penguin-server/plugin";
 import type { AppEnv } from "@prismshadow/penguin-server/plugin";
-import type { BackupScope, RestorePlan } from "../types.js";
-import { BACKUP_SCOPES } from "../types.js";
+import type { RestorePlan } from "../types.js";
+import { choiceName, partsOfChoice } from "../types.js";
 import { backupFileName } from "../format/format.js";
 import type { AgentStatePartDeps } from "../parts/agent-state.js";
 import { planAgents, restoreAgent } from "../parts/agent-state.js";
@@ -62,13 +63,13 @@ export function backupRoutes(deps: BackupRouteDeps): Hono<AppEnv> {
     await next();
   });
 
-  app.get("/:part", (c) => {
-    const scope = c.req.param("part") as BackupScope;
-    if (!BACKUP_SCOPES.includes(scope)) {
-      throw new HttpError(404, "not_found", `There is no backup part named ${scope}.`);
+  app.get("/:parts", (c) => {
+    const parts = partsOfChoice(c.req.param("parts"));
+    if (parts === null) {
+      throw new HttpError(404, "not_found", `There is no backup of ${c.req.param("parts")}.`);
     }
-    const name = backupFileName(scope, deps.stream.now());
-    return c.body(backupStream(deps.stream, scope), 200, {
+    const name = backupFileName(choiceName(parts), deps.stream.now());
+    return c.body(backupStream(deps.stream, parts), 200, {
       "Content-Type": "application/gzip",
       "Content-Disposition": `attachment; filename="${name}"`,
       "Cache-Control": "no-store",

@@ -1,10 +1,10 @@
 /**
- * Settings › Personal › Browser: the user's agent browser, a page this feature contributes to the
- * Settings dialog (`SettingsModule.sections`).
+ * Settings › Agent access, the part every user sees: the user's agent browser, a
+ * page this feature contributes (`SettingsModule.sections`), in the kit's inset cards — the
+ * link and input preferences as rows, the paired Chromes as rows of their own card (a Badge for
+ * the state, Revoke at the row's end), the kit `AlertDialog` before a revoke. Which browser the
+ * Agents drive is Settings › Agent access (browser-backend-section.tsx).
  *
- * - Which browser the agents drive, Built-in or System Chrome — only in the desktop app, where
- *   the server offers both (GET /backend's `choices`). It applies on the click, like the Browser
- *   panel's own choice; an agent at work refuses it with a toast.
  * - "Let me use the browser while the Agent drives" (off by default): off, the page ignores the
  *   user's clicks, scrolling and keys while an agent's turn holds it, until they take control. It
  *   applies on the click, to the turns already under way too; an agent's token cannot write it.
@@ -20,31 +20,33 @@
  */
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type {
-  BrowserBackend,
-  BrowserBackendResponse,
   BrowserExtensionRecord,
   BrowserExtensionsResponse,
 } from "@prismshadow/penguin-server/api";
 import {
+  Badge,
   Button,
-  ConfirmModal,
-  Dot,
-  PrefRow,
-  Segmented,
-  SettingRow,
-  SettingsEmpty,
-  SettingsGroup,
-  SettingsSection,
-  ToggleRow,
-  Waiting,
-  toastSuccess,
-} from "@prismshadow/penguin-ui";
+  ConfirmDialog,
+  InsetGroup,
+  InsetGroupContent,
+  InsetGroupFootnote,
+  InsetGroupLabel,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemTitle,
+  Skeleton,
+  toast,
+} from "@prismshadow/penguin-kit";
 import * as api from "./api";
 import { apiErrorText, formatDateTime, toastApiError } from "@prismshadow/penguin-web-plugin";
 import { S } from "./strings";
-import { setBrowserLinks, switchBrowserBackend } from "./browser-actions";
+import { LinksRow, useLinksChoosable } from "./browser-links-section";
 import { browserState, subscribeBrowser } from "./browser-store";
 import { PairingDialog } from "./pairing-dialog";
+import { GlobeIcon, HandIcon, PlugZapIcon } from "kubai-icons-react/line";
+import { RowIcon, SettingRow, SwitchRow } from "./browser-kit";
 
 /** Forgets a paired Chrome on the server; true once it is gone. Reached only through the confirm. */
 const revokeChrome = async (record: BrowserExtensionRecord): Promise<boolean> => {
@@ -54,7 +56,7 @@ const revokeChrome = async (record: BrowserExtensionRecord): Promise<boolean> =>
     toastApiError(err, { text: S.browserSettings.revokeFailed(apiErrorText(err)) });
     return false;
   }
-  toastSuccess(S.browserSettings.revoked(record.name));
+  toast.success(S.browserSettings.revoked(record.name));
   return true;
 };
 
@@ -72,9 +74,11 @@ export function RevokeConfirm({
   onRevoked: () => void;
 }) {
   return (
-    <ConfirmModal
+    <ConfirmDialog
       open={record !== null}
+      variant="destructive"
       title={S.browserSettings.revokeTitle}
+      description={record !== null ? S.browserSettings.revokeBody(record.name) : ""}
       onClose={onClose}
       onConfirm={() => {
         if (record === null) return;
@@ -84,12 +88,7 @@ export function RevokeConfirm({
         });
       }}
       confirmLabel={S.browserSettings.revoke}
-      cancelLabel={S.common.cancel}
-    >
-      <p className="text-sm text-fg-muted">
-        {record !== null ? S.browserSettings.revokeBody(record.name) : null}
-      </p>
-    </ConfirmModal>
+    />
   );
 }
 
@@ -105,38 +104,40 @@ export function PairedChromes({
   onRevoke: (record: BrowserExtensionRecord) => void;
 }) {
   if (list === null) return null;
-  return (
-    <SettingsGroup title={S.browserSettings.paired}>
-      {list.paired.length === 0 ? (
-        <SettingsEmpty>{S.browserSettings.pairedNone}</SettingsEmpty>
-      ) : (
-        list.paired.map((record) => (
-          <SettingRow
-            key={record.id}
-            title={
-              <span data-testid="paired-chrome" className="flex items-center gap-1.5">
-                <Dot
-                  tone={record.connected ? "success" : "neutral"}
-                  label={
-                    record.connected ? S.browserSettings.connected : S.browserSettings.notConnected
-                  }
-                />
-                <span className="min-w-0 truncate">{record.name}</span>
-              </span>
-            }
-            description={S.browserSettings.pairedLine(
-              record.version,
-              record.lastSeenAt !== null ? formatDateTime(record.lastSeenAt) : null,
-            )}
-          >
-            <Button size="sm" onClick={() => onRevoke(record)}>
-              {S.browserSettings.revoke}
-            </Button>
-          </SettingRow>
-        ))
-      )}
-    </SettingsGroup>
-  );
+  if (list.paired.length === 0) {
+    return (
+      <Item size="sm">
+        <ItemContent>
+          <ItemDescription>{S.browserSettings.pairedNone}</ItemDescription>
+        </ItemContent>
+      </Item>
+    );
+  }
+  return list.paired.map((record) => (
+    <Item key={record.id} size="sm">
+      <RowIcon icon={GlobeIcon} />
+      <ItemContent>
+        <ItemTitle data-testid="paired-chrome" className="font-normal">
+          <span className="min-w-0 truncate">{record.name}</span>
+          {/* The state as a word: neither needs the person, so neither takes a colour. */}
+          <Badge variant={record.connected ? "secondary" : "outline"}>
+            {record.connected ? S.browserSettings.connected : S.browserSettings.notConnected}
+          </Badge>
+        </ItemTitle>
+        <ItemDescription>
+          {S.browserSettings.pairedLine(
+            record.version,
+            record.lastSeenAt !== null ? formatDateTime(record.lastSeenAt) : null,
+          )}
+        </ItemDescription>
+      </ItemContent>
+      <ItemActions>
+        <Button variant="outline" size="sm" onClick={() => onRevoke(record)}>
+          {S.browserSettings.revoke}
+        </Button>
+      </ItemActions>
+    </Item>
+  ));
 }
 
 /**
@@ -182,32 +183,26 @@ export function UserInputRow() {
     );
   };
   return (
-    <SettingsGroup>
-      <ToggleRow
-        label={S.browserSettings.allowWhileDriving}
-        info={S.browserSettings.allowWhileDrivingInfo}
-        checked={allow}
-        onChange={change}
-        disabled={busy}
-      />
-    </SettingsGroup>
+    <SwitchRow
+      anchor="browser-input"
+      icon={HandIcon}
+      label={S.browserSettings.allowWhileDriving}
+      description={S.browserSettings.allowWhileDrivingInfo}
+      checked={allow}
+      onChange={change}
+      disabled={busy}
+    />
   );
 }
 
-export function BrowserSection() {
-  const [choice, setChoice] = useState<BrowserBackendResponse | null>(null);
+/** The paired Chromes as a card, with the row that connects another, and what each of them asks. */
+export function PairedCard() {
   const [list, setList] = useState<BrowserExtensionsResponse | null>(null);
   const [revoking, setRevoking] = useState<BrowserExtensionRecord | null>(null);
   const [pairing, setPairing] = useState(false);
-  // The server's word on the user's Chrome, and the backend as this window follows it.
+  // The server's word on the user's Chrome.
   const readNews = () => browserState().extension.seq;
-  const readBackend = () => browserState().backend;
   const news = useSyncExternalStore(subscribeBrowser, readNews, readNews);
-  const backend = useSyncExternalStore(subscribeBrowser, readBackend, readBackend);
-  const readLinks = () => browserState().links;
-  const readHostsPages = () => browserState().supported;
-  const links = useSyncExternalStore(subscribeBrowser, readLinks, readLinks);
-  const hostsPages = useSyncExternalStore(subscribeBrowser, readHostsPages, readHostsPages);
 
   const loadList = useCallback(() => {
     api
@@ -218,72 +213,45 @@ export function BrowserSection() {
       );
   }, []);
   useEffect(() => loadList(), [loadList, news]);
-  useEffect(() => {
-    api
-      .getBrowserBackend()
-      .then(setChoice)
-      .catch(() => setChoice(null));
-  }, [backend]);
-
-  const choosable =
-    choice !== null && choice.choices.includes("builtin") && choice.choices.includes("chrome");
-  // A link click can open in the built-in browser only in a window that shows it.
-  const linksChoosable =
-    hostsPages &&
-    choice !== null &&
-    choice.backend === "builtin" &&
-    choice.choices.includes("builtin");
-  const pick = (next: BrowserBackend) => {
-    if (choice === null || next === choice.backend) return;
-    void switchBrowserBackend(next);
-  };
 
   return (
-    <SettingsSection>
-      {(choosable || linksChoosable) && (
-        <SettingsGroup>
-          {choosable && (
-            <PrefRow label={S.browserSettings.backend} info={S.browserSettings.backendInfo}>
-              <Segmented
-                cols={2}
-                options={[
-                  { value: "builtin", label: S.builtinBrowser.backendBuiltin },
-                  { value: "chrome", label: S.builtinBrowser.backendChrome },
-                ]}
-                value={choice.backend}
-                onChange={pick}
-              />
-            </PrefRow>
+    <>
+      <InsetGroup>
+        <InsetGroupLabel>{S.browserSettings.paired}</InsetGroupLabel>
+        <InsetGroupContent data-settings-anchor="browser-paired">
+          {list === null ? (
+            <Item size="sm" aria-busy>
+              <Skeleton className="h-9 w-full" />
+            </Item>
+          ) : (
+            <PairedChromes list={list} onRevoke={setRevoking} />
           )}
-          {linksChoosable && (
-            <PrefRow label={S.browserSettings.links} info={S.browserSettings.linksInfo}>
-              <Segmented
-                cols={2}
-                options={[
-                  { value: "builtin", label: S.browserSettings.linksBuiltin },
-                  { value: "system", label: S.browserSettings.linksSystem },
-                ]}
-                value={links}
-                onChange={(next) => void setBrowserLinks(next)}
-              />
-            </PrefRow>
+          {list !== null && list.enabled && (
+            <SettingRow
+              icon={PlugZapIcon}
+              label={
+                list.paired.length === 0
+                  ? S.browserSettings.connectFirst
+                  : S.browserSettings.connectAnother
+              }
+              labelId="browser-connect-label"
+            >
+              <Button
+                id="browser-connect"
+                variant="outline"
+                size="sm"
+                aria-labelledby="browser-connect browser-connect-label"
+                onClick={() => setPairing(true)}
+              >
+                {S.browserSettings.connect}
+              </Button>
+            </SettingRow>
           )}
-        </SettingsGroup>
-      )}
-      <UserInputRow />
-      {list === null ? <Waiting rows={2} /> : <PairedChromes list={list} onRevoke={setRevoking} />}
-      {list !== null &&
-        (list.enabled ? (
-          <div>
-            <Button size="sm" onClick={() => setPairing(true)}>
-              {list.paired.length === 0
-                ? S.browserSettings.connectFirst
-                : S.browserSettings.connectAnother}
-            </Button>
-          </div>
-        ) : (
-          <p className="text-xs text-fg-muted">{S.browserSettings.disabledNote}</p>
-        ))}
+        </InsetGroupContent>
+        {list !== null && !list.enabled && (
+          <InsetGroupFootnote>{S.browserSettings.disabledNote}</InsetGroupFootnote>
+        )}
+      </InsetGroup>
       <RevokeConfirm record={revoking} onClose={() => setRevoking(null)} onRevoked={loadList} />
       <PairingDialog
         open={pairing}
@@ -292,6 +260,23 @@ export function BrowserSection() {
           loadList();
         }}
       />
-    </SettingsSection>
+    </>
+  );
+}
+
+export function BrowserSection() {
+  const linksChoosable = useLinksChoosable();
+  return (
+    <div className="flex flex-col gap-6">
+      {/* Not drawn while it holds no row yet (the switch is still being read). */}
+      <InsetGroup className="has-[[data-slot=inset-group-content]:empty]:hidden">
+        <InsetGroupLabel>{S.browserSettings.prefsTitle}</InsetGroupLabel>
+        <InsetGroupContent className="empty:hidden">
+          {linksChoosable && <LinksRow />}
+          <UserInputRow />
+        </InsetGroupContent>
+      </InsetGroup>
+      <PairedCard />
+    </div>
   );
 }

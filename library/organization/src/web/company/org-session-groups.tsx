@@ -74,9 +74,9 @@ import { MessagingBindingModal } from "@prismshadow/penguin-library-messaging/we
 
 import { useCompany } from "./company-state";
 
-import { EmployeeAvatar, FACE_PX } from "./employee-avatar";
+import { EmployeeAvatar, FACE_PX } from "./older-employee-avatar";
 
-import { INVALID_ICON } from "./shared";
+import { INVALID_ICON } from "./older-shared";
 import {
   deskRowLabel,
   deskRows,

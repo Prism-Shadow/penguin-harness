@@ -150,6 +150,8 @@ export interface PluginsRouteDeps {
   refuseSystemAgentInstall: (projectId: string, agentId: string) => Promise<void>;
   /** Hot-updates `$PENGUIN_HOME/docs` when agent plugins change; absent in standalone route tests. */
   docsSync?: { sync(): Promise<unknown> };
+  /** Tells the open tabs that what the Agent has installed changed; absent in standalone route tests. */
+  installsChanged?: (projectId: string, agentId: string) => void;
 }
 import { errorBody, HttpError } from "@prismshadow/penguin-library-http/errors";
 import {
@@ -357,6 +359,7 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
         ? await deps.modules.ensure(projectId, names, actor, "install", agentId)
         : [];
     void deps.docsSync?.sync().catch(() => {});
+    deps.installsChanged?.(projectId, agentId);
     const [skills, hooks, servers, workbenches] = await Promise.all([
       listInstalledSkills(root, projectId, agentId),
       listInstalledHooks(root, projectId, agentId),
@@ -458,6 +461,7 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     // without the plugin's hooks, servers and Skills.
     deps.manager.invalidateAgentRuntimes(projectId, agentId);
     void deps.docsSync?.sync().catch(() => {});
+    deps.installsChanged?.(projectId, agentId);
     return c.json(result satisfies PluginUninstallResponse);
   });
 
@@ -489,6 +493,7 @@ export function agentMcpServersRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     // Like an install: a conversation that is running is rebuilt on its next idle access.
     deps.manager.invalidateAgentRuntimes(projectId, agentId);
     void deps.docsSync?.sync().catch(() => {});
+    deps.installsChanged?.(projectId, agentId);
     return c.body(null, 204);
   });
 
@@ -712,6 +717,7 @@ export function pluginRegistryRoutes(options: PluginRoutesOptions = {}): Hono<Ap
       entry: {
         ...row,
         ...display,
+        ...(row.os !== undefined && !row.os.includes(process.platform) && { onlyOn: row.os }),
         ...(mark && { icon: mark }),
         ...(color && { colorIcon: color }),
       },
@@ -721,6 +727,7 @@ export function pluginRegistryRoutes(options: PluginRoutesOptions = {}): Hono<Ap
   };
 
   app.get("/", async (c) => {
+    if (c.req.query("retry") === "1") for (const registry of registries()) registry.askAgain?.();
     const { entries, failures, pending, owners } = await listing();
     // Default `GET /` stays unfiltered so direct `?plugin=` detail views and installed-package
     // update checks never lose hidden `internal` / non-host-target rows. Callers performing

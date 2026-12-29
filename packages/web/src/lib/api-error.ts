@@ -26,6 +26,9 @@ export function apiErrorText(err: unknown, ctx?: { modelId?: string }): string {
       : S.errors.byCode.invalid_agent_config;
   }
   if (err.code === "no_default_model") return S.errors.noDefaultModel;
+  if (err.code === "invalid_http_url" && err.details?.value !== undefined) {
+    return S.errors.invalidHttpUrl(err.details.value);
+  }
   // A conversation that can't go on for its folder: in the words the folder's own refusals have.
   const code = err.details?.workspaceTrouble
     ? `workspace_${err.details.workspaceTrouble}`

@@ -14,7 +14,8 @@ import type { Paths } from "../hmr/capabilities.js";
 import type { DocsSync } from "./docs-sync.js";
 import type { AppInitializerFn } from "@prismshadow/penguin-library-platform/app-initializers";
 import type { Errors } from "@prismshadow/penguin-library-observability";
-import type { AgentIndex } from "@prismshadow/penguin-library-project";
+import type { AgentIndex, ProjectEvents } from "@prismshadow/penguin-library-project";
+import { installsChanged } from "./installs-changed.js";
 import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-module";
 import type { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
 import {
@@ -60,6 +61,7 @@ export class AgentServiceProvider {
   @Use() private readonly engines!: AgentStateEngines;
   @Use() private readonly docsSync!: DocsSync;
   @Use() private readonly errors!: Errors;
+  @Use() private readonly projectEvents!: ProjectEvents;
   @Provide() AgentLifecycle!: AgentLifecycle;
   @Provide() AgentService!: AgentService;
   @Bind("agents.resume-deletions") resumeDeletions!: AppInitializerFn;
@@ -67,6 +69,7 @@ export class AgentServiceProvider {
   async setup(ctx: ClassCtx) {
     // The service's ports are decorator-injected fields; the server binds them by hand here.
     const library = this.pluginLibrary;
+    const changed = installsChanged(this.projectEvents);
     this.AgentService = Object.assign(new AgentService(), {
       paths: this.paths,
       agents: this.agents,
@@ -120,6 +123,7 @@ export class AgentServiceProvider {
         ) => {
           await installPlugin(root, projectId, agentId, plugin);
           void this.docsSync.sync().catch(() => {});
+          changed(projectId, agentId);
         },
       },
       workbenches: {

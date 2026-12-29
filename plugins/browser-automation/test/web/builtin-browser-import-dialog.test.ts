@@ -9,6 +9,8 @@
  *   outcome's way back to it imports through it: its id, cookies only.
  * - Given Windows, a Chrome profile chosen and no extension connected, a one-line note says how
  *   to get the cookies Chrome keeps to itself; on another system there is none.
+ * - The focus is on the dialog while the list loads, then on the browser chosen, or, with nothing
+ *   to import, on Close, the only button; never on the corner X.
  */
 import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -90,13 +92,13 @@ function button(text: string): HTMLButtonElement | undefined {
   return [...document.body.querySelectorAll("button")].find((b) => b.textContent === text);
 }
 
-/** The control inside the label that reads `text`. */
+/** The native input behind the kit control a label that reads `text` names (`htmlFor`). */
 function control(text: string): HTMLInputElement {
   const label = [...document.body.querySelectorAll("label")].find((l) =>
     l.textContent?.includes(text),
   );
-  const input = label?.querySelector("input");
-  if (input == null) throw new Error(`no control labelled ${text}`);
+  const input = label?.htmlFor ? document.getElementById(label.htmlFor) : null;
+  if (!(input instanceof HTMLInputElement)) throw new Error(`no control labelled ${text}`);
   return input;
 }
 
@@ -160,5 +162,29 @@ describe.each([
     expect(document.body.textContent).not.toContain(
       B.builtinBrowser.importAppBoundHint("not_paired"),
     );
+  });
+
+  it("puts the focus on the browser chosen, or on Close when there is nothing to import", async () => {
+    setActiveStrings(dict);
+    const rects = vi
+      .spyOn(HTMLElement.prototype, "getClientRects")
+      .mockReturnValue([{}] as unknown as DOMRectList);
+    const slot = () => document.activeElement?.getAttribute("data-slot");
+    for (const sources of [[diskChrome], []]) {
+      let answer: (res: BuiltinBrowserImportSourcesResponse) => void = () => undefined;
+      api.getBuiltinBrowserImportSources.mockReturnValue(new Promise((r) => (answer = r)));
+      await mount(h(ImportDialog, { open: true, onClose: () => {} }));
+      await waitFor(() => slot() === "dialog-content");
+      answer({ sources });
+      if (sources.length > 0) {
+        await waitFor(() => document.activeElement?.getAttribute("role") === "radio");
+      } else {
+        await waitFor(() => document.activeElement === button(dict.common.close));
+        expect(slot()).not.toBe("dialog-close");
+        expect(button(B.builtinBrowser.importRun)).toBeUndefined();
+      }
+      await unmountAll();
+    }
+    rects.mockRestore();
   });
 });

@@ -104,6 +104,7 @@ import type {
   UsageModelTotals,
   UsageSessionResponse,
   UsageResponse,
+  UserFontsResponse,
   UserInfo,
   VersionHistoryResponse,
   VersionResponse,
@@ -198,6 +199,7 @@ import {
   forgetStorageSession,
   refreshStorage,
   runCleanup,
+  storageFreeable,
   storageSessions,
   storageUsage,
 } from "./storage-demo";
@@ -214,6 +216,7 @@ import { restorePlan, restoredAgent, restoredProject, restoredTraces } from "./b
 import type {
   StorageCleanupResult,
   StorageCleanupReview,
+  StorageFreeable,
   StorageSessionsResponse,
   StorageUsage,
 } from "@penguinharness/storage/types";
@@ -306,7 +309,12 @@ router
   .get("/api/me/drafts", (): DraftsResponse => ({ drafts: {} }))
   .patch("/api/me/drafts", (): DraftsPatchResponse => ({ kept: [] }))
   .get("/api/me/background-image", (): BackgroundImageResponse => ({ image: null, imageId: null }))
-  .put("/api/me/background-image", (): BackgroundImagePutResponse => ({ imageId: null }));
+  .put("/api/me/background-image", (): BackgroundImagePutResponse => ({ imageId: null }))
+  // Nor does it hold fonts. A font could not be shown without its file, so adding one is refused.
+  .get("/api/me/fonts", (): UserFontsResponse => ({ fonts: [] }))
+  .post("/api/me/fonts", () => readOnly("add a font"))
+  .get("/api/me/fonts/:id", () => notFound("Font"))
+  .delete("/api/me/fonts/:id", () => empty());
 
 // ---------------------------------------------------------------------------------------------
 // Admin
@@ -1561,6 +1569,7 @@ router
       Array.isArray(items) ? items.filter((id) => typeof id === "string") : [],
     );
   })
+  .get("/api/me/storage/freeable", ({ store }): StorageFreeable => storageFreeable(store))
   .get("/api/me/storage/sessions", ({ store, query }): StorageSessionsResponse =>
     storageSessions(store, query),
   )
@@ -2291,10 +2300,15 @@ router
         requests: zeros(),
         completed: zeros(),
         denominator: zeros(),
+        tokens: zeros(),
+        cost: keys.map(() => null),
+        hasUncosted: false,
       };
       agent.requests[index]! += d.requests;
       agent.completed[index]! += d.completed;
       agent.denominator[index]! += d.requests - d.aborted;
+      if (d.purpose === undefined) agent.tokens[index]! += d.cacheRead + d.cacheWrite + d.output;
+      agent.cost[index] = (agent.cost[index] ?? 0) + costOf(d);
       perAgent.set(d.agentId, agent);
       const modelKey = `${d.provider}/${d.modelId}`;
       const model = perModel.get(modelKey) ?? {
@@ -2303,10 +2317,15 @@ router
         requests: zeros(),
         completed: zeros(),
         denominator: zeros(),
+        tokens: zeros(),
+        cost: keys.map(() => null),
+        hasUncosted: false,
       };
       model.requests[index]! += d.requests;
       model.completed[index]! += d.completed;
       model.denominator[index]! += d.requests - d.aborted;
+      if (d.purpose === undefined) model.tokens[index]! += d.cacheRead + d.cacheWrite + d.output;
+      model.cost[index] = (model.cost[index] ?? 0) + costOf(d);
       perModel.set(modelKey, model);
     }
     const unexpected = store.f.usageErrors.filter((e) => e.kind === "unexpected").length;

@@ -34,6 +34,9 @@ export * from "./api/tool-types";
 export * from "./api/sse";
 export { useMachines } from "./state/machines";
 export * from "./components/ui/avatar-picker";
+export * from "./components/ui/plugin-icon";
+export * from "./components/ui/machine-tile";
+export * from "./components/ui/plugin-icon";
 export * from "./components/ui/stat-hint";
 export * from "./lib/agent-avatar";
 export * from "./lib/agent-deletion-progress";
@@ -50,11 +53,14 @@ export * from "./lib/builtin-agents";
 export * from "./lib/card-open";
 export * from "./lib/chat-session";
 export * from "./lib/context";
+export { copyAndSay } from "./lib/copy-and-say";
 export * from "./lib/default-models-request";
 export * from "./lib/model-settings-request";
 export * from "./lib/desktop-renderer";
 export * from "./lib/dock-panel-empty";
 export * from "./lib/failure";
+export * from "./lib/frame-unsaved";
+export { inKitShell } from "./kit-beside/shell";
 export * from "./lib/format";
 export * from "./lib/history/history-read";
 export * from "./lib/instant-setting";
@@ -65,6 +71,14 @@ export * from "./lib/model-grouping";
 export * from "./lib/model-group-order";
 export * from "./lib/model-onboarding";
 export * from "./lib/model-tags";
+export * from "./lib/arrived";
+export { mayPass, useAskAgain } from "./lib/use-ask-again";
+export {
+  ListFailedAlert,
+  ListFailedNotice,
+  ReadFailed,
+  useFocusAround,
+} from "./components/ui/read-failed";
 export * from "./lib/nav-icons";
 export * from "./lib/plugin-modules";
 export * from "./lib/project-change-events";
@@ -75,16 +89,37 @@ export { NoProjectState } from "./components/ui/no-project-state";
 export { ListFailedLine, ListFailedState } from "./components/ui/list-failed";
 export * from "./lib/protocol-client-types";
 export * from "./lib/read-store";
+export { redactSecrets } from "@prismshadow/penguin-ui";
+export * from "./lib/pinyin";
 export * from "./lib/running-apps";
+export * from "./lib/defer-after-paint";
+export { documentGrammar, renderDocumentFence } from "./lib/document-grammar";
+export { LiveSize, useLiveSize } from "./lib/live-size";
+export { useCodeLayout } from "./lib/highlight/use-code-layout";
+export { caretAfterReplace, lineStartOffset } from "./lib/reading/caret";
+export { readCodePlace, restoreCodePlace, type CodePlace } from "./lib/reading/code-place";
+export { leaveFarTextOut } from "./lib/reading/far-blocks";
+export { bodyWithoutFrontmatter } from "./lib/reading/frontmatter";
+export { useMarkdownReader, type MarkdownReaderState } from "./lib/reading/markdown-reader";
+export { keepReadingPlace, type KeptPlace, type ReadingPlace } from "./lib/reading/reading-place";
+export * from "./lib/passing-failure";
+export * from "./lib/schedule-when";
 export * from "./lib/semantic-id";
+export { WhenField, type WhenFieldProps } from "./components/ui/when-field";
 export * from "./lib/sidebar-contributions";
 export * from "./lib/skill-use";
 export * from "./lib/stat-icons";
 export * from "./lib/status-tone";
 export * from "./lib/strings";
 export * from "./lib/system-app-notes";
+export * from "./lib/nav-note";
+export { LucideByName } from "./lib/lucide-mark";
+export { markHueOf } from "./lib/app-mark-hue";
+export { useImagesSettled } from "./lib/use-images-settled";
+export { useEscapeLeaves } from "./lib/escape-leaves";
 export * from "./lib/system-apps";
 export * from "./lib/todo-dismissals";
+export * from "./lib/offer-undo";
 export * from "./lib/toast-api-error";
 export * from "./lib/deletion-leftovers";
 export * from "./lib/tone";
@@ -94,6 +129,9 @@ export * from "./lib/use-project-todos";
 export * from "./lib/use-update-badges";
 export * from "./lib/workbench-shortcut";
 export * from "./lib/workbench-tabs";
+export { hasEscLayers } from "./kit-beside/escape";
+export * from "./lib/brand-logo";
+export { ControlIcon, DestinationIcon, pageApp } from "./web-app/sidebar/nav-icon";
 export * from "./state/auth";
 export * from "./state/locale";
 export * from "./state/machines";
@@ -109,8 +147,13 @@ export { VersionStamp } from "./components/account/version-stamp";
 export * from "./components/ui/chord-kbd";
 export * from "./components/ui/group-list";
 export * from "./components/ui/session-row-menu";
-export { restoreSelection } from "./components/ui/text-selection";
+export * from "./components/ui/row-menu";
+export * from "./components/ui/thing-menu";
+export { onSelection, restoreSelection } from "./components/ui/text-selection";
+export * from "./components/ui/work-mark";
+export * from "./components/waiting-chats";
 export * from "./components/ui/truncated";
+export { MENU_KEY, menuGroups, type MenuGroup } from "./lib/menu-keys";
 export { a2uiDrafts } from "./lib/a2ui-drafts";
 export * from "./lib/account-menu";
 export {
@@ -237,6 +280,7 @@ export {
 } from "./lib/file-drop";
 export type { DragSignal, DropRegionAction } from "./lib/file-drop";
 export { readPaste } from "./lib/paste-files";
+export { TEXT_ONLY_BOX, refusePastedFiles } from "./lib/text-only-box";
 export * from "./lib/file-path";
 export { FIND_LOAD_OLDER_EVENT, FIND_MORE_ATTR } from "./lib/find-dom";
 export { FindRevealContext, useRegionRevealed } from "./lib/find-expand";
@@ -273,7 +317,7 @@ export {
   useModuleGates,
 } from "./lib/module-gate";
 export * from "./lib/page-agent";
-export { PageIdentity, usePaneFocus } from "./lib/page-focus";
+export { PageIdentity, usePageArrival, usePaneFocus } from "./lib/page-focus";
 export { PAGE_DRAG_TYPE, pageSessionId } from "./lib/page-layout";
 export type { OpenPage } from "./lib/page-layout";
 export * from "./lib/canvas-view";
@@ -306,6 +350,7 @@ export type {
   PermissionLevel,
   PermissionMenuRow,
   PermissionPick,
+  LevelBlock,
   PresetBlock,
   ReadOnlyApprovalGuidance,
 } from "./lib/permission-level";
@@ -349,6 +394,13 @@ export { forgetSession, noteSessionSeen, useSessionSeen } from "./lib/session-se
 export * from "./lib/session-source-mark";
 export * from "./lib/session-workbenches";
 export * from "./lib/app-marks";
+export {
+  focusFirstInvalid,
+  inOpenDialog,
+  kitLayerOpen,
+  kitMenuOpen,
+  menusClosed,
+} from "./lib/kit-layers";
 export * from "./lib/shortcuts/platform";
 export * from "./lib/shortcuts/use-keymap";
 export * from "./lib/shortcuts/types";
@@ -361,6 +413,7 @@ export * from "./lib/upload-limits";
 export { COARSE_POINTER_QUERY, useCoarsePointer } from "./lib/use-coarse-pointer";
 export { useFreshRead } from "./lib/use-fresh-read";
 export { openAppInfo, useUpdateFlow } from "./lib/use-update-flow";
+export { AppInfoPanel } from "./components/account/app-info-dialog";
 export { useVersionInfo } from "./lib/use-version-info";
 export * from "./lib/workspace-machines";
 export * from "./lib/workspace-tree";
@@ -403,17 +456,30 @@ export * from "./lib/amsp/user-events";
 export * from "./lib/file-path";
 export * from "./lib/module-gate";
 export * from "./lib/notification-pref";
+export {
+  notificationSettingsOpener,
+  shellShowsNotices,
+  tryShellNotice,
+} from "./lib/completion-notice";
 export * from "./lib/send-shortcut-pref";
+export * from "./lib/sending-prefs";
 export * from "./lib/reader-find";
 export * from "./lib/settings-request";
-export * from "./lib/settings-sections";
+export * from "./lib/settings-categories";
+export * from "./lib/settings-map";
+export * from "./lib/route-sidebar";
 export * from "./lib/shortcuts/format";
+export { COMMAND_ICONS } from "./lib/shortcuts/command-icons";
 export * from "./lib/shortcuts/registry";
 export * from "./lib/shortcuts/reserved";
 export * from "./lib/shortcuts/store";
 export * from "./lib/usage-controls";
 export * from "./state/background";
+export * from "./state/sidebar-clarity";
 export * from "./state/theme-entries";
+export * from "./lib/own-theme";
+export { anchorSave } from "./lib/downloads/download-sinks";
+export { readBaseLook, readablePaint } from "./lib/own-theme-paint";
 export * from "./state/theme-prefs";
 // Additional leaf bindings consumed by library/{machine,sandbox,terminal,workspace}:
 export * from "./api/workspace-files";
@@ -443,5 +509,20 @@ export * from "@prismshadow/penguin-library-trace/web";
 // Leaf bindings consumed by the moved schedules/skills/ai-create/admin web halves:
 export * from "./lib/install-scope";
 export { ReportEnvironmentSync } from "./lib/report-environment";
+export {
+  ReportIssueAction,
+  UNKNOWN_ENVIRONMENT,
+  useCodeHighlighter,
+  buildReport,
+  languageForFileName,
+  toldReport,
+  type CodeHighlighter,
+  closeReport,
+  openReport,
+  reportStore,
+  type Failure,
+  type ReportMask,
+  type ToldFailure,
+} from "@prismshadow/penguin-ui";
 export * from "./lib/strings-en";
 export * from "./lib/unsaved/unsaved-prompt";

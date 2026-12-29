@@ -29,8 +29,6 @@ import {
   boardSummary,
   employeeCounts,
   firstSteps,
-  inboxCounts,
-  inboxMatches,
   inboxRows,
   missionClampedGuess,
   spendSummary,
@@ -255,10 +253,11 @@ describe("inboxRows", () => {
 
   it("produces the three categories, each pointing at what it is about", () => {
     const rows = mixed();
-    // A mention leads with its first line that carries anything, and names its sender.
+    // A mention leads with its first line that carries anything, and names its sender. A bare
+    // id is read as an employee's, as the channel reads it (names here stand for themselves).
     expect(rows.find((r) => r.key === "mention/m2")).toMatchObject({
       category: "mention",
-      title: "@alice ping",
+      title: "@agent:alice ping",
       detail: "agent:bob",
       tone: "attention",
       target: { kind: "channel", channelId: "default_channel" },
@@ -278,6 +277,34 @@ describe("inboxRows", () => {
       tone: "muted",
       target: { kind: "ticket", ticketId: "2026-09-05-done" },
     });
+  });
+
+  it("shows a mention as the channel names it, never as its wire token", () => {
+    const employees = new Map([["docs_expert", "Docs Expert"]]);
+    const names = (principal: string) =>
+      principal === "all"
+        ? "Everyone"
+        : principal.startsWith("agent:")
+          ? (employees.get(principal.slice(6)) ?? principal.slice(6))
+          : principal.replace(/^user:/, "");
+    const rows = inboxRows({
+      inbox: {
+        mentions: [
+          message("a", "2026-09-07T09:00:00Z", { text: "Done. @all freeze docs" }),
+          message("b", "2026-09-07T08:00:00Z", { text: "@agent:docs_expert and @user:alice look" }),
+          message("c", "2026-09-07T07:00:00Z", { text: "ask @Docs Expert, mail x@all.com" }),
+        ],
+        blockedTickets: [],
+        doneTickets: [],
+      },
+      names,
+      employeeNames: employees,
+    });
+    expect(rows.map((r) => r.title)).toEqual([
+      "Done. @Everyone freeze docs",
+      "@Docs Expert and @alice look",
+      "ask @Docs Expert, mail x@all.com",
+    ]);
   });
 
   it("carries whichever half of a blocked ticket's aside was recorded, and none of neither", () => {
@@ -324,22 +351,6 @@ describe("inboxRows", () => {
     const rows = inbox({ mentions: many });
     expect(rows).toHaveLength(INBOX_ROWS);
     expect(rows[0]?.key).toBe(`mention/m${INBOX_ROWS + 19}`);
-  });
-});
-
-describe("inbox filters", () => {
-  it("counts the rows each chip would show", () => {
-    expect(inboxCounts(mixed())).toEqual({ all: 5, mention: 2, blocked: 1, done: 2 });
-  });
-
-  it("admits everything under all, and one category under each of the rest", () => {
-    const rows = mixed();
-    expect(rows.every((r) => inboxMatches(r, "all"))).toBe(true);
-    expect(rows.filter((r) => inboxMatches(r, "done")).map((r) => r.key)).toEqual([
-      "done/2026-09-05-done",
-      "done/nodate",
-    ]);
-    expect(rows.filter((r) => inboxMatches(r, "blocked"))).toHaveLength(1);
   });
 });
 

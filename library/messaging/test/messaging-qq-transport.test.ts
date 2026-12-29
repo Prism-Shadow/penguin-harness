@@ -41,6 +41,7 @@ import { jsonResponse, stubFetch, waitFor, type FetchCall } from "./helpers.js";
 const CREDS: QQCredentials = { appId: "102000001", appSecret: "qq-app-secret-ABCD-1234" };
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -768,26 +769,38 @@ describe("the QQ gateway session", () => {
 
   it("drops a socket that stops acknowledging heartbeats", async () => {
     stubQQ();
+    // The test's own clock: how many heartbeats fall into a stretch never depends on the machine.
+    vi.useFakeTimers({
+      toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"],
+    });
     const h = harnessOf();
-    const conn = await h.open();
+    const opening = h.open();
+    // The token and the gateway are answered in real time; `waitFor` moves the clock meanwhile.
+    await vi.waitFor(() => expect(h.sockets).toHaveLength(1));
+    await vi.advanceTimersByTimeAsync(5);
+    const conn = await opening;
     try {
       const socket = h.sockets[0]!;
       handshake(socket, "gw-1", 20);
-      // Healthy first: a socket that answers keeps its heartbeat going.
-      await settle(70);
-      expect(socket.frames(OP_HEARTBEAT).length).toBeGreaterThanOrEqual(2);
+      // Healthy first: a socket that answers keeps its heartbeat going, at 20, 40 and 60.
+      await vi.advanceTimersByTimeAsync(70);
+      expect(socket.frames(OP_HEARTBEAT)).toHaveLength(3);
       expect(socket.closes).toBe(0);
 
       // Now the far end goes away without a FIN — a NAT or proxy drop. `readyState`
-      // stays OPEN, so nothing but this watchdog can notice.
+      // stays OPEN, so nothing but this watchdog can notice: at the first beat more than two
+      // intervals after the last answer.
       socket.autoAck = false;
-      await waitFor(() => h.sockets.length === 2);
+      await vi.advanceTimersByTimeAsync(49);
+      expect(socket.closes).toBe(0);
+      await vi.advanceTimersByTimeAsync(1);
       expect(socket.closes).toBe(1);
       expect(h.errors).toHaveLength(1);
       expect(String(h.errors[0])).toContain("heartbeat");
       // A dead pipe the next socket replaces: routine, whatever the retries meet next.
       expect(h.errors[0]).toBeInstanceOf(MessagingChannelError);
       expect(messagingErrorKind(h.errors[0], "messaging_connect_failed")).toBe("expected");
+      await vi.waitFor(() => expect(h.sockets).toHaveLength(2));
     } finally {
       conn.close();
     }

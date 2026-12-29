@@ -22,7 +22,8 @@
  *
  * Uninstalling from the server uninstalls from every Agent:
  * - Given a plugin on two Agents in two Projects, the holders name both; uninstalling it from the
- *   server removes it from both Agents, then from the server, and the library no longer lists it.
+ *   server removes it from both Agents, telling each Project's open tabs, then from the server,
+ *   and the library no longer lists it.
  * - Given a Project's shared table lists it, the uninstall is refused (`plugin_shared`) and
  *   nothing is removed; a plugin the build ships is refused (`plugin_shipped`); a member may
  *   neither read the holders nor uninstall.
@@ -48,6 +49,7 @@ import type {
 import { workbenchDataDir } from "@prismshadow/penguin-core";
 import { contentTable, decorators, lower, writeClassPackage } from "./plugin-fixtures.js";
 import { fakeNpm, type Files } from "./fake-npm.js";
+import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import { apiClient, createTestApp, loginAdmin, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -431,10 +433,21 @@ describe("a plugin's server and Agent installs", () => {
         ["mia-own", "helper", "Mia's"],
       ]);
 
+      const told: Array<[string, string]> = [];
+      for (const userId of ["admin", "mia"]) {
+        t.deps.channels.get(userChannelKey(userId)).subscribe((evt) => {
+          const event = JSON.parse(evt.data) as { type: string; agentId?: string };
+          if (event.type === "agent_installs_changed") told.push([userId, event.agentId!]);
+        });
+      }
       const res = await admin.delete(`/api/admin/plugins?package=${encodeURIComponent(NOTES)}`);
       expect(res.status).toBe(200);
       const done = (await res.json()) as PluginServerUninstallResponse;
       expect(done.agents.map((a) => a.agentId)).toEqual(["default_agent", "helper"]);
+      expect(told).toEqual([
+        ["admin", "default_agent"],
+        ["mia", "helper"],
+      ]);
       expect(done.agents.every((a) => a.failed === undefined)).toBe(true);
       expect(await agentSkills(admin, "default_project", "default_agent")).not.toContain("notes");
       expect(await agentSkills(mia, "mia-own", "helper")).not.toContain("notes");

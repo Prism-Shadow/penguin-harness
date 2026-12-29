@@ -1,43 +1,20 @@
 /**
- * Plugin options (admin only, server-global): one card per settings entry
- * — a group a module contributes (the sandbox) or a loaded plugin's declared configuration —
- * drawn from its schema: a string, a secret, a boolean, a number, a choice, a list of lines or
- * a table (a row per preset, say; plugin-config-table.tsx) per field, so the page knows nothing
- * about any particular entry. Fields a group marks `advanced` sit in a fold under the others,
- * collapsed by default (advanced-fold.tsx). A group with a `switch` draws that field alone while
- * it is off, and one that reports a `backend` it lacks offers to install it when the switch is
- * turned on (sandbox-backend-prompt.tsx). An entry naming a
- * `parent` is drawn inside that card (the plugin index's sources inside plugin sources) and
- * saved with it; notices the entry reports sit under its title. How a card commits — switches
- * when flipped, everything typed on the card's own Save — is plugin-config-card.tsx. A secret
- * field always starts empty and shows the stored value's mask under it: blank keeps what is
- * stored, typing replaces it, and the clear checkbox drops it. The server validates against the
- * same schema and answers a rejected field by name, which renders under that field.
+ * A page of plugin options (admin only): the settings groups that plugin-config-groups.ts puts on
+ * it, each a card (plugin-config-card.tsx). It serves plugin sources, the Agent sandbox and every
+ * plugin's own page, and knows nothing about any particular group.
  *
- * Each server keeps its own values, so the page edits one machine at a time: a picker at the
- * top switches between this server and the machines the Project holds a connection to, and
- * every read, save and action goes to the picked machine through this server's tunnel.
- * Nothing is copied between machines. Picking another machine replaces every card, so with an
- * unsaved card it asks first. A page opens on this server, except a plugin's page that only a
- * machine has (`machine`), which opens on that machine.
- *
- * Values hydrate when the section mounts and every stored response is adopted as the new
- * truth; a card with unsaved edits keeps them against it. The plugin picks a change up through
- * its watch, so nothing here says "restart".
- *
- * The same page serves every page of the Settings dialog's Plugins group, each settings group as
- * a status page (plugin-group-page.tsx): the plugin sources page (`host: "sources"`), the Agent
- * sandbox page (`host: "sandbox"`) and a plugin's own page (`plugin`, plugin-page.tsx). Which page
- * draws which group is plugin-config-groups.ts, so each group is drawn in exactly one place.
+ * Each server keeps its own values, so the page edits one machine at a time: a picker at the top
+ * switches between this server and the machines the Project holds a connection to, and every read,
+ * save and action goes to the picked one. With an unsaved card it asks first.
  */
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { PluginConfigEntry } from "@prismshadow/penguin-library-plugin/types";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
-  localizedText,
   apiErrorText,
   useSessionsIfAny,
+  useAgentsToAsk,
   useProjectIfAny,
   toastApiError,
   toastFailure,
@@ -51,48 +28,34 @@ import {
   THIS_SERVER_KEY,
   backendToOffer,
   dismissBackendPrompt,
-  installInOrder,
+  missingBackend,
 } from "./lib/sandbox-backend-prompt";
 import { SETTINGS_SCOPE } from "./lib/unsaved/scopes";
 import { MachinePicker } from "@prismshadow/penguin-web/internal-hub";
-import { PluginCard } from "./plugin-config-card";
+import { PluginCard, type GroupLayout } from "./plugin-config-card";
+import { pluginWords } from "./plugin-config-parts";
 import { cardsOn, type GroupPage } from "./plugin-config-groups";
 import { withLiveParts } from "./plugin-config-live";
 import { SandboxBackendPrompt } from "./sandbox-backend-prompt";
 import {
-  ConfirmModal,
-  NoticeStrip,
-  SettingsSection,
+  Alert,
+  AlertAction,
+  AlertDescription,
+  Button,
+  Spinner,
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
   guardLeave,
-  toastSuccess,
-  toastError,
-} from "@prismshadow/penguin-ui";
+  toast,
+} from "@prismshadow/penguin-kit";
+import { ServerIcon } from "kubai-icons-react/line";
+import { PackageIcon, TriangleAlertIcon } from "lucide-react";
+import { focusControl } from "./settings-anchor";
+import { ConfirmDialog, SettingsCard, SettingsRow, SettingsSection } from "./settings-kit";
 
-/**
- * Brings one card into view once the list has loaded — an opening that names a card (the
- * composer's permission menu names `sandbox`) lands on it rather than on the top of the page.
- * Once per opening: scrolling away afterwards is the person's choice.
- */
-function FocusCard({ focus, ready }: { focus: string | undefined; ready: boolean }) {
-  const anchor = useRef<HTMLSpanElement>(null);
-  const done = useRef(false);
-  useEffect(() => {
-    if (focus === undefined || !ready || done.current) return;
-    const card = anchor.current?.parentElement?.querySelector(
-      `[data-plugin-config="${CSS.escape(focus)}"]`,
-    );
-    if (card) {
-      card.scrollIntoView({ block: "start" });
-      done.current = true;
-    }
-  }, [focus, ready]);
-  return <span ref={anchor} hidden />;
-}
-
-/**
- * The page's machine switch. Picking another machine replaces every card with that machine's,
- * so while a card holds unsaved edits it asks first — like leaving the page.
- */
+/** The page's machine switch, which asks first while a card holds unsaved edits. */
 export function ConfigMachinePicker({
   machine,
   machineIds,
@@ -107,35 +70,105 @@ export function ConfigMachinePicker({
   onPick: (machine: string | null) => void;
 }) {
   return (
-    <div className="flex justify-end">
-      <MachinePicker
-        aria-label={S.settings.pluginConfigMachine}
-        choices={[
-          { value: THIS_SERVER_KEY, label: S.plugins.thisServer },
-          ...machineIds.map((id) => ({ value: id, label: nameOf(id) })),
-        ]}
-        value={machine ?? THIS_SERVER_KEY}
-        onChange={(v) => {
-          if (disabled) return;
-          void guardLeave(() => onPick(v === THIS_SERVER_KEY ? null : v), SETTINGS_SCOPE);
-        }}
-      />
-    </div>
+    <SettingsCard>
+      <SettingsRow icon={ServerIcon} label={S.settings.pluginConfigMachine}>
+        <MachinePicker
+          size="sm"
+          aria-label={S.settings.pluginConfigMachine}
+          choices={[
+            { value: THIS_SERVER_KEY, label: S.plugins.thisServer },
+            ...machineIds.map((id) => ({ value: id, label: nameOf(id) })),
+          ]}
+          value={machine ?? THIS_SERVER_KEY}
+          onChange={(v) => {
+            if (disabled) return;
+            void guardLeave(() => onPick(v === THIS_SERVER_KEY ? null : v), SETTINGS_SCOPE);
+          }}
+        />
+      </SettingsRow>
+    </SettingsCard>
   );
 }
 
 const NO_MACHINES: readonly string[] = [];
 const NO_LABELS: ReadonlyMap<string, string> = new Map();
 
+/** Where plugin settings would stand: why they could not be read, and a way to ask again. */
+export function SettingsUnread({
+  name,
+  reason,
+  text,
+  onRetry,
+}: {
+  /** The machine asked. */
+  name: string;
+  reason: string;
+  /** What was asked for, where that is not the machine's plugins: the whole sentence. */
+  text?: string;
+  /** Resolves with the answer; the notice stays until the settings are there. */
+  onRetry: () => Promise<unknown>;
+}) {
+  const [asking, setAsking] = useState(false);
+  const notice = useRef<HTMLDivElement>(null);
+  // The settings that take the notice's place take the focus of its button too.
+  useLayoutEffect(() => {
+    const el = notice.current!;
+    return () => {
+      const place = el.parentElement;
+      if (place === null || !el.contains(document.activeElement)) return;
+      queueMicrotask(() => {
+        if (!el.isConnected) focusControl(place, place);
+      });
+    };
+  }, []);
+  const ask = async () => {
+    setAsking(true);
+    // The same answer comes back within a frame or two: it is seen to have been asked for.
+    await Promise.all([onRetry(), new Promise((done) => setTimeout(done, ASKING_MS))]);
+    setAsking(false);
+  };
+  return (
+    <Alert ref={notice} variant="warning">
+      <TriangleAlertIcon />
+      <AlertDescription>{text ?? S.plugins.machineUnreadable(name, reason)}</AlertDescription>
+      <AlertAction>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={asking}
+          focusableWhenDisabled
+          onClick={() => void ask()}
+        >
+          {/* The spinner stands over the word, so the button keeps its width. */}
+          <span className={asking ? "opacity-0" : undefined}>{S.common.retry}</span>
+          {asking && <Spinner className="absolute" />}
+        </Button>
+      </AlertAction>
+    </Alert>
+  );
+}
+
+/** How long Retry is seen to ask, at least. */
+const ASKING_MS = 400;
+
+/** A group a page lays out by itself, on the machine shown. */
+export interface MachineGroupLayout extends GroupLayout {
+  /** Null for this server. */
+  machine: string | null;
+  /** Asks to install the sandbox backend this system takes; absent with none to install. */
+  installBackend?: (() => void) | undefined;
+}
+
 export function PluginsSection({
-  focus,
   plugin,
   machine: initialMachine = null,
   host = "sources",
   onOpenSources,
   onCloseDialog,
+  onRetry,
+  layout,
+  waiting = null,
 }: {
-  focus?: string;
   /** On a plugin's page: its package — only its settings groups. */
   plugin?: string;
   /** The machine the page opens on: null for this server (a plugin only a machine has names it). */
@@ -146,6 +179,12 @@ export function PluginsSection({
   onOpenSources?: (targetMachine: string | null) => boolean | void | Promise<boolean | void>;
   /** Guarded close of the parent Settings dialog; returns false if cancelled by unsaved-changes guard. */
   onCloseDialog?: () => boolean | void | Promise<boolean | void>;
+  /** The settings that could not be read are asked for again: what the page read beside them too. */
+  onRetry?: (() => Promise<unknown>) | undefined;
+  /** Lays the page's one group out in place of its page. */
+  layout?: ((group: MachineGroupLayout) => ReactNode) | undefined;
+  /** Drawn until the settings are read. */
+  waiting?: ReactNode;
 } = {}) {
   const page: GroupPage =
     plugin !== undefined
@@ -153,10 +192,9 @@ export function PluginsSection({
       : host === "sandbox"
         ? { kind: "sandbox" }
         : { kind: "sources" };
-  // The language on screen, as the dictionary switch tells it (a remount follows every switch).
+  // A remount follows every switch of the language.
   const locale = webLocale();
-  const localized = (en: string | undefined, zhText: string | undefined) =>
-    en === undefined ? undefined : localizedText(locale, en, zhText);
+  const say = pluginWords(locale);
   /** Every entry as stored on the machine on screen; each card holds its own draft (PluginCard). */
   const [entries, setEntries] = useState<PluginConfigEntry[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -168,6 +206,8 @@ export function PluginsSection({
     entry: PluginConfigEntry;
     id: string;
     title: string;
+    /** What the action does, in the plugin's own words, when it gave any. */
+    effect: string | undefined;
   } | null>(null);
   // The Project's connected machines; none outside the app's providers (a test, the gallery).
   const sessions = useSessionsIfAny();
@@ -183,6 +223,7 @@ export function PluginsSection({
   /** Why the picked machine's settings could not be read, when they could not. */
   const [loadError, setLoadError] = useState<string | null>(null);
   const nameOf = (id: string) => machineLabels.get(id) ?? id;
+  const machineName = (id: string | null) => (id === null ? S.plugins.thisServer : nameOf(id));
   const projectCtx = useProjectIfAny();
   const projectId = projectCtx?.currentProject?.projectId ?? null;
   /** The backend package offer, bound to the Project and machine active when it opened. */
@@ -196,10 +237,17 @@ export function PluginsSection({
   const [offeredRunning, setOfferedRunning] = useState(false);
   const offeredRunningRef = useRef(false);
   const offerJobSeq = useRef(0);
+  const agentsToAsk = useAgentsToAsk();
   const configureSourcesWithAi = async (failed: readonly FailedPluginDownload[]) => {
-    const request = pluginSourceConfigRequest(failed, projectCtx?.agents ?? []);
+    let request;
+    try {
+      request = pluginSourceConfigRequest(failed, await agentsToAsk(null));
+    } catch (err) {
+      toastApiError(err, { text: S.listFailed.agents });
+      return;
+    }
     if (request === null) {
-      toastError(S.plugins.installModel.configureWithAiNoAgent);
+      toast.error(S.plugins.installModel.configureWithAiNoAgent);
       return;
     }
     if (onCloseDialog !== undefined) {
@@ -210,46 +258,44 @@ export function PluginsSection({
     requestAiChat(request);
   };
 
-  /** The machine's answer becomes what every card shows; a card with unsaved edits keeps them. */
-  const adopt = (list: PluginConfigEntry[]) => setEntries(list);
-
   /** One entry's stored state changed; every other entry stays as it is. */
   const adoptOne = (stored: PluginConfigEntry) =>
     setEntries((prev) => (prev ?? []).map((e) => (e.name === stored.name ? stored : e)));
 
+  const reading = useRef(0);
+  /**
+   * Reads a machine's settings, which become what every card shows (a card with unsaved edits keeps
+   * them); an answer that a later question has overtaken is dropped.
+   */
+  const read = useCallback(async (from: string | null) => {
+    const turn = ++reading.current;
+    let list: PluginConfigEntry[] = [];
+    let failed: string | null = null;
+    try {
+      list = (await api.adminGetPluginConfig(from)).plugins;
+    } catch (e) {
+      // A machine that cannot answer — no connection, or a build without these routes —
+      // shows an empty page with the reason, not this server's settings under its name; this
+      // server too, so what is missing is said for as long as it is missing.
+      failed = apiErrorText(e);
+    }
+    if (turn !== reading.current) return;
+    setEntries(list);
+    setLoadError(failed);
+  }, []);
   useEffect(() => {
-    let cancelled = false;
     setEntries(null);
     setLoadError(null);
     // Discard any unconfirmed backend offer from the previous machine so it can never be
     // relabeled or submitted to the newly picked machine.
     setOffered((prev) => (offeredRunningRef.current ? prev : null));
-    void api.adminGetPluginConfig(machine).then(
-      (config) => {
-        if (!cancelled) adopt(config.plugins);
-      },
-      (e: unknown) => {
-        if (cancelled) return;
-        if (machine === null) {
-          toastApiError(e);
-          return;
-        }
-        // A machine that cannot answer — no connection, or a build without these routes —
-        // shows an empty page with the reason, not this server's settings under its name.
-        adopt([]);
-        setLoadError(apiErrorText(e));
-      },
-    );
+    void read(machine);
     return () => {
-      cancelled = true;
+      reading.current++;
     };
-  }, [machine]);
+  }, [machine, read]);
 
-  /**
-   * While any group reports work in progress (an install it started), its notices and actions
-   * are read again every few seconds — only those: a draft being typed elsewhere on the page is
-   * not replaced, and a group that finished gets its new notices and buttons the same way.
-   */
+  /** While a group reports work in progress, what the groups say is read again every 2 s. */
   const inProgress = (entries ?? []).some(
     (e) =>
       (e.notices ?? []).some((n) => n.tone === "progress") ||
@@ -258,24 +304,12 @@ export function PluginsSection({
   useEffect(() => {
     if (!inProgress) return;
     let cancelled = false;
-    // The machine whose settings are on screen: an install started over there reports its
-    // progress over there.
     const timer = setTimeout(() => {
       void api.adminGetPluginConfig(machine).then(
         (config) => {
           if (cancelled) return;
           setEntries((prev) =>
-            (prev ?? []).map((e) => {
-              const next = config.plugins.find((p) => p.name === e.name);
-              if (next === undefined) return e;
-              const { notices: _n, actions: _a, report: _r, ...rest } = e;
-              return {
-                ...rest,
-                ...(next.notices !== undefined ? { notices: next.notices } : {}),
-                ...(next.actions !== undefined ? { actions: next.actions } : {}),
-                ...(next.report !== undefined ? { report: next.report } : {}),
-              };
-            }),
+            withLiveParts(prev ?? [], config.plugins, ["notices", "actions", "report"]),
           );
         },
         () => {
@@ -292,9 +326,8 @@ export function PluginsSection({
   }, [entries, inProgress, machine]);
 
   /**
-   * A group action's button: asks first, with the action's own title (see pendingAction) — except
-   * the action the group's own report names as its "check again", which only reads and runs at
-   * once. Decided here from the stored entry, never from what the button says about itself.
+   * A group action's button: asks first, except for the group's "check again", which only reads.
+   * Decided from the stored entry, never from what the button says about itself.
    */
   const askAction = (entry: PluginConfigEntry, id: string) => {
     if (entry.report?.recheck === id) {
@@ -305,23 +338,20 @@ export function PluginsSection({
     setPendingAction({
       entry,
       id,
-      title: (action && localized(action.title, action.titleZh)) ?? action?.title ?? id,
+      title: say(action?.title, action?.titleZh) ?? id,
+      effect: say(action?.description, action?.descriptionZh),
     });
   };
 
-  /**
-   * Runs a group's action: what the deployment must DO once on the machine (the Windows
-   * sandbox's local accounts). The result's own words are what the person sees — the module
-   * knows what happened, this page does not — and the groups it answers with replace ours,
-   * because a setup that worked changes what the card says about itself.
-   */
+  /** Runs a group's action and says the result in the plugin's own words. */
   const runAction = async (entry: PluginConfigEntry, action: string) => {
-    setBusy(`${entry.name}\0${action}`);
+    const mark = `${entry.name}\0${action}`;
+    setBusy(mark);
     try {
       const res = await api.adminRunPluginConfigAction({ name: entry.name, action }, machine);
-      adopt(res.plugins);
-      const message = localized(res.message, res.messageZh) ?? res.message;
-      if (res.ok) toastSuccess(message);
+      setEntries(res.plugins);
+      const message = say(res.message, res.messageZh);
+      if (res.ok) toast.success(message);
       else
         toastFailure(
           toldFailure(message, {
@@ -336,7 +366,8 @@ export function PluginsSection({
     } catch (e) {
       toastApiError(e);
     } finally {
-      setBusy(null);
+      // A change can have begun meanwhile: the mark is its own then.
+      setBusy((now) => (now === mark ? null : now));
     }
   };
 
@@ -344,26 +375,23 @@ export function PluginsSection({
    * The switch was turned on (and stored): if the machine reports no sandbox backend for its
    * OS, ask whether to install its default ones. The switch stays on whatever the answer.
    */
-  const offerBackend = (entry: PluginConfigEntry) => {
+  const offerBackend = (entry: PluginConfigEntry, asked = false) => {
     if (offeredRunningRef.current) return;
     const targetMachine = machine;
-    const pkgs = backendToOffer(entry, targetMachine ?? THIS_SERVER_KEY);
-    if (pkgs !== null) {
-      setOffered({
-        jobId: String(++offerJobSeq.current),
-        projectId,
-        machine: targetMachine,
-        machineName: targetMachine === null ? S.plugins.thisServer : nameOf(targetMachine),
-        pkgs,
-      });
-    }
+    const pkgs = asked
+      ? missingBackend(entry)
+      : backendToOffer(entry, targetMachine ?? THIS_SERVER_KEY);
+    if (pkgs === null) return;
+    setOffered({
+      jobId: String(++offerJobSeq.current),
+      projectId,
+      machine: targetMachine,
+      machineName: machineName(targetMachine),
+      pkgs,
+    });
   };
-  const persistDontAsk = (targetMachine: string | null, dontAskAgain: boolean) => {
-    if (dontAskAgain) dismissBackendPrompt(targetMachine ?? THIS_SERVER_KEY);
-  };
-  const closePrompt = (dontAskAgain: boolean) => {
-    if (offered !== null) persistDontAsk(offered.machine, dontAskAgain);
-    setOffered(null);
+  const persistDontAsk = (dontAskAgain: boolean) => {
+    if (offered !== null && dontAskAgain) dismissBackendPrompt(offered.machine ?? THIS_SERVER_KEY);
   };
 
   /** Installs one offered sandbox backend package against the offer's captured Project and machine. */
@@ -432,96 +460,120 @@ export function PluginsSection({
       />
     ) : null;
 
-  const partClass = "space-y-6";
+  /** The host's plugin sources page, as opposed to the sandbox's or a plugin's own. */
+  const sourcesPage = plugin === undefined && host === "sources";
 
   if (entries === null) {
     return (
       <SettingsSection>
-        {picker !== null && <div className={partClass}>{picker}</div>}
+        {(picker !== null || waiting !== null) && (
+          <div className="flex flex-col gap-6">
+            {picker}
+            {waiting}
+          </div>
+        )}
       </SettingsSection>
     );
   }
 
   // The cards this page draws; each group lands on exactly one page.
   const cards = cardsOn(page, entries);
+  /** Said where the cards would be, on a page that should have some. */
+  const empty = sourcesPage
+    ? S.settings.pluginSourcesEmpty
+    : plugin === undefined || (machine === null && initialMachine === null)
+      ? null
+      : machine === null
+        ? S.settings.pluginPage.notOnThisServer
+        : // One that names any group's plugin is new enough that this one has none there.
+          entries.some((e) => e.plugin !== undefined)
+          ? S.settings.pluginPage.noneOnMachine(nameOf(machine))
+          : S.settings.pluginPage.onAdminPage(nameOf(machine), S.settings.pluginsTitle);
   return (
     <SettingsSection>
-      {(picker !== null || loadError !== null || cards.length > 0) && (
-        <div className={partClass}>
+      {(picker !== null || loadError !== null || cards.length > 0 || sourcesPage) && (
+        <div className="flex flex-col gap-6">
           {picker}
-          {machine !== null && loadError !== null && (
-            <NoticeStrip tone="attention" as="p" className="rounded-md px-3 py-2 text-xs">
-              {S.plugins.machineUnreadable(nameOf(machine), loadError)}
-            </NoticeStrip>
+          {loadError !== null && (
+            <SettingsUnread
+              name={machineName(machine)}
+              reason={loadError}
+              onRetry={() => Promise.all([read(machine), onRetry?.()])}
+            />
           )}
-          <FocusCard focus={focus} ready={entries.length > 0} />
-          {plugin !== undefined &&
-            (machine !== null || initialMachine !== null) &&
-            loadError === null &&
-            cards.length === 0 && (
-              <p className="text-sm text-fg-muted">
-                {/* On this server, only a plugin a machine alone has shows nothing here; a machine
-                    that names any group's plugin is new enough that this one has none there. */}
-                {machine === null
-                  ? S.settings.pluginPage.notOnThisServer
-                  : entries.some((e) => e.plugin !== undefined)
-                    ? S.settings.pluginPage.noneOnMachine(nameOf(machine))
-                    : S.settings.pluginPage.onAdminPage(nameOf(machine), S.settings.pluginsTitle)}
-              </p>
-            )}
+          {empty !== null && loadError === null && cards.length === 0 && (
+            <Empty variant="outline">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <PackageIcon />
+                </EmptyMedia>
+                <EmptyDescription>{empty}</EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          )}
           {cards.map((card) => (
             <PluginCard
               key={card.name}
-              layout="page"
+              layout={
+                layout === undefined
+                  ? undefined
+                  : (group) =>
+                      layout({
+                        ...group,
+                        machine,
+                        installBackend:
+                          missingBackend(card) === null
+                            ? undefined
+                            : () => offerBackend(card, true),
+                      })
+              }
               titled={cards.length > 1}
+              headed={!sourcesPage || cards.length > 1}
               members={[card, ...entries.filter((e) => e.parent === card.name)]}
               machine={machine}
               busy={busy}
               setBusy={setBusy}
               locale={locale}
               onStored={adoptOne}
-              onStoredAll={adopt}
+              onStoredAll={setEntries}
               onAction={askAction}
-              onSwitchedOn={offerBackend}
+              onSwitchedOn={(entry) => offerBackend(entry)}
             />
           ))}
         </div>
       )}
-      <ConfirmModal
+      <ConfirmDialog
         open={pendingAction !== null}
-        title={S.settings.pluginActionTitle}
-        tone="primary"
+        // The question names the action and the machine; the button repeats the action.
+        title={
+          pendingAction !== null
+            ? S.settings.pluginActionTitle(
+                pendingAction.title,
+                machine === null ? null : nameOf(machine),
+              )
+            : ""
+        }
+        tone="default"
         onClose={() => setPendingAction(null)}
         onConfirm={() => {
           if (pendingAction !== null) void runAction(pendingAction.entry, pendingAction.id);
           setPendingAction(null);
         }}
-        confirmLabel={S.settings.pluginActionRun}
+        confirmLabel={pendingAction?.title ?? ""}
         cancelLabel={S.common.cancel}
       >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {pendingAction !== null
-            ? S.settings.pluginActionConfirm(
-                pendingAction.title,
-                machine === null ? null : nameOf(machine),
-              )
-            : ""}
-        </p>
-      </ConfirmModal>
+        {[pendingAction?.effect, S.settings.pluginActionConfirm].filter(Boolean).join(" ")}
+      </ConfirmDialog>
       <SandboxBackendPrompt
         jobId={offered?.jobId}
         pkgs={offered?.pkgs ?? null}
         machineId={offered?.machine}
-        machineName={
-          offered?.machineName ?? (machine === null ? S.plugins.thisServer : nameOf(machine))
-        }
+        machineName={offered?.machineName ?? machineName(machine)}
         runInstall={(pkg, callbacks) => {
           if (offered === null) return Promise.resolve({});
           return runOfferedInstall(offered, pkg, callbacks);
         }}
-        onConfirm={({ dontAskAgain }) => {
-          if (offered !== null) persistDontAsk(offered.machine, dontAskAgain);
-        }}
+        onConfirm={({ dontAskAgain }) => persistDontAsk(dontAskAgain)}
         onRunningChange={(running) => {
           offeredRunningRef.current = running;
           setOfferedRunning(running);
@@ -540,7 +592,10 @@ export function PluginsSection({
         onComplete={() => {
           if (offered !== null) void refreshAfterOffered(offered.machine);
         }}
-        onClose={(dontAskAgain) => closePrompt(dontAskAgain)}
+        onClose={(dontAskAgain) => {
+          persistDontAsk(dontAskAgain);
+          setOffered(null);
+        }}
       />
     </SettingsSection>
   );

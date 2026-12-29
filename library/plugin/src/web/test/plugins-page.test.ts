@@ -7,19 +7,12 @@
  *   machine: the state that machine reports, and what it has not received yet.
  * - Every plugin is one row: a library plugin and the module published as its package are one;
  *   a module sits under the first category of its entry the page knows, else Other.
- * - Rows are grouped by category until the reader picks another grouping — in the categories'
- *   order, Agent Sandbox after the library's and Other last — and the same rows regroup by
- *   status (what wants a look first), by contents, or into one untitled section. The grouping
- *   is remembered per browser; nothing usable stored reads as category.
+ * - Rows are grouped by category in the categories' order, Agent Sandbox after the library's and
+ *   Other last.
  * - The search box narrows the rows to those whose names, descriptions (in either language) or
  *   keywords hold the query, whatever its case; a query nothing holds leaves none. A plugin's
  *   display name, in either language, finds it too, and so do its MCP servers' names and
  *   targets.
- * - Grouped by contents, a plugin of MCP servers alone sits under MCP servers; one that also
- *   ships Skills stays with the Skills.
- * - Grouped by contents, a package the index lists and this server does not have yet sits
- *   where its keywords say (a workbench plugin under Workbenches); one whose keywords say
- *   nothing of it stays under Server modules.
  * - The "update all" plan is empty when no Agent is behind, sends one request per Agent with
  *   every plugin it is behind on, and counts distinct plugins as the notice does.
  */
@@ -32,20 +25,15 @@ import type {
 } from "@prismshadow/penguin-server/api";
 import {
   groupRows,
-  initialPluginsGroupBy,
   moduleParts,
   pluginCategories,
   pluginRows,
   rowMatches,
-  storePluginsGroupBy,
   type PluginRow,
   type PluginView,
 } from "@prismshadow/penguin-library-plugin/web/plugin-groups";
-import {
-  pluginStatus,
-  type PluginStatus,
-} from "@prismshadow/penguin-library-plugin/web/plugin-status";
-import { pluginUpdatePlan } from "@prismshadow/penguin-library-plugin/web/plugins-page";
+import { pluginStatus } from "@prismshadow/penguin-library-plugin/web/plugin-status";
+import { pluginUpdatePlan } from "../update-all";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import { tabRows } from "@prismshadow/penguin-library-plugin/web/plugin-market";
 
@@ -267,8 +255,8 @@ describe("the page's rows", () => {
   });
 });
 
-/** The page's rows for the grouping and filter scenarios, with their statuses fixed. */
-function pageRows(): { rows: PluginRow[]; statusOf: (row: PluginRow) => PluginStatus } {
+/** The page's rows for the grouping and filter scenarios. */
+function pageRows(): { rows: PluginRow[] } {
   const rows = pluginRows(GROUPS, [
     {
       specifier: "@penguinharness/sandbox-bwrap",
@@ -283,27 +271,21 @@ function pageRows(): { rows: PluginRow[]; statusOf: (row: PluginRow) => PluginSt
       shipped: true,
     },
   ]);
-  const statuses: Record<string, PluginStatus> = {
-    "library:goal": "update",
-    "library:software-development": "installed",
-    "library:mystery": "available",
-  };
-  const statusOf = (row: PluginRow) => statuses[row.key] ?? pluginStatus(row, null);
-  return { rows, statusOf };
+  return { rows };
 }
 
 const titles = (groups: ReturnType<typeof groupRows>) =>
   groups.map((g) => [g.title, g.rows.map((r) => r.name)]);
 
 describe("grouping", () => {
-  it("groups by category unless told otherwise: the library's in order, then Agent Sandbox, then Other", () => {
-    expect(initialPluginsGroupBy(memoryStorage())).toBe("category");
-    const { rows, statusOf } = pageRows();
+  it("is by category: the library's in order, then Agent Sandbox, then Other", () => {
+    const { rows } = pageRows();
     const categories = pluginCategories(GROUPS, "en");
-    expect(titles(groupRows(rows, statusOf, "category", categories))).toEqual([
-      ["Office Productivity", ["goal"]],
-      ["Software Development", ["software-development"]],
-      ["Agent Sandbox", ["sandbox-bwrap", "sandbox-wsl"]],
+    expect(titles(groupRows(rows, categories))).toEqual([
+      // Category titles from data are drawn in sentence case.
+      ["Office productivity", ["goal"]],
+      ["Software development", ["software-development"]],
+      ["Agent sandbox", ["sandbox-bwrap", "sandbox-wsl"]],
       ["Other", ["mystery"]],
     ]);
     expect(pluginCategories(GROUPS, "zh").map((c) => c.title)).toContain("办公效率");
@@ -326,7 +308,7 @@ describe("grouping", () => {
       ["zh", zh],
     ] as const) {
       setActiveStrings(strings);
-      const sections = groupRows(rows, () => "available", "category", pluginCategories([], locale));
+      const sections = groupRows(rows, pluginCategories([], locale));
       expect(sections.map((section) => section.id)).toEqual([
         "utilities",
         "entertainment",
@@ -345,44 +327,6 @@ describe("grouping", () => {
         elsewhere: 1,
       });
     }
-  });
-
-  it("regroups the same rows by status, what wants a look first, by contents, or into one section", () => {
-    const { rows, statusOf } = pageRows();
-    const categories = pluginCategories(GROUPS, "en");
-    expect(titles(groupRows(rows, statusOf, "status", categories))).toEqual([
-      ["Update available", ["goal"]],
-      ["Installed", ["sandbox-bwrap", "software-development"]],
-      ["Available", ["mystery", "sandbox-wsl"]],
-    ]);
-    expect(titles(groupRows(rows, statusOf, "kind", categories))).toEqual([
-      ["Skills", ["mystery", "software-development"]],
-      ["Hooks", ["goal"]],
-      ["Server modules", ["sandbox-bwrap", "sandbox-wsl"]],
-    ]);
-    const none = groupRows(rows, statusOf, "none", categories);
-    expect(none).toHaveLength(1);
-    expect(none[0]!.rows).toHaveLength(rows.length);
-  });
-
-  it("remembers the grouping in this browser, and survives storage it cannot use", () => {
-    const storage = memoryStorage();
-    storePluginsGroupBy("status", storage);
-    expect(initialPluginsGroupBy(storage)).toBe("status");
-
-    const garbage = memoryStorage();
-    garbage.setItem("penguin.pluginsGroupBy", "by-color");
-    expect(initialPluginsGroupBy(garbage)).toBe("category");
-    const blocked = {
-      getItem: () => {
-        throw new Error("blocked");
-      },
-      setItem: () => {
-        throw new Error("blocked");
-      },
-    };
-    expect(() => storePluginsGroupBy("kind", blocked)).not.toThrow();
-    expect(initialPluginsGroupBy(blocked)).toBe("category");
   });
 });
 
@@ -433,40 +377,10 @@ describe("a plugin of MCP servers", () => {
     [],
   );
 
-  it("sits under MCP servers when it carries nothing else, and with the Skills when it ships some", () => {
-    const groups = groupRows(rows, () => "available", "kind", pluginCategories([], "en"));
-    expect(titles(groups)).toEqual([
-      ["Skills", ["cloudflare"]],
-      ["MCP servers", ["gmail"]],
-    ]);
-  });
-
   it("is found by its servers' names and targets", () => {
     const keep = (query: string) => rows.filter((row) => rowMatches(row, query)).map((r) => r.name);
     expect(keep("gmailmcp")).toEqual(["gmail"]);
     expect(keep("cloudflare-api")).toEqual(["cloudflare"]);
-  });
-});
-
-describe("a package the index lists before this server has it", () => {
-  it("sits under contents its keywords name, and under Server modules when they name none", () => {
-    const listed = (name: string, keywords: string[]) => ({
-      specifier: `@acme/${name}`,
-      entry: { ...sandbox(name, ["office-productivity"]), name: `@acme/${name}`, keywords },
-      state: "none" as const,
-      shipped: false,
-    });
-    const rows = pluginRows(GROUPS, [
-      listed("perler-studio", ["workbenches", "skills"]),
-      listed("flashcards", ["education", "skills"]),
-      listed("feishu", ["messaging"]),
-    ]).filter((row) => row.module !== undefined);
-    const groups = groupRows(rows, () => "available", "kind", pluginCategories(GROUPS, "en"));
-    expect(titles(groups)).toEqual([
-      ["Skills", ["flashcards"]],
-      ["Workbenches", ["perler-studio"]],
-      ["Server modules", ["feishu"]],
-    ]);
   });
 });
 
@@ -515,15 +429,18 @@ describe("pluginUpdatePlan", () => {
     expect(plan.plugins).toEqual(["shared"]);
     expect(plan.perAgent).toHaveLength(3);
   });
-});
 
-function memoryStorage() {
-  const data = new Map<string, string>();
-  return {
-    getItem: (key: string) => data.get(key) ?? null,
-    setItem: (key: string, value: string) => void data.set(key, value),
-  };
-}
+  it("takes only the plugins it is told of: those a tab or a search shows", () => {
+    const agents = [
+      agent("alpha", { name: "vllm", version: "2" }, { name: "web-design", version: "2" }),
+      agent("beta", { name: "vllm", version: "2" }),
+    ];
+    expect(pluginUpdatePlan(agents, new Set(["web-design", "not-behind"]))).toEqual({
+      perAgent: [{ agentId: "alpha", names: ["web-design"] }],
+      plugins: ["web-design"],
+    });
+  });
+});
 
 describe("a plugin the running build cannot fully run", () => {
   const view: PluginView = { machineId: SELF, remote: null };

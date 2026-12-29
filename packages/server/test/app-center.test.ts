@@ -13,8 +13,12 @@
  *   no shortcut.
  * - Given a workbench that declares nothing, its own row reads shown, so its switch is on; the
  *   switch turns it off by writing `show: false`, and the tile goes.
+ * - Given a workbench whose declaration names a Lucide icon id, with or without `iconHue`, its
+ *   shortcut and its own row carry the id and the hue (`lucide`), and no icon route; an id Lucide
+ *   does not have is carried as well (the tile falls back). An earlier image path still holds up.
  * - Given a declaration that does not hold up (not an object, `show` not a boolean, an icon
- *   outside ui/, of a format an icon may not be, missing or over 256 KB, a title over 60
+ *   that is neither a Lucide id nor a file under ui/, an `iconHue` outside the tile's tints, an
+ *   icon outside ui/, of a format an icon may not be, missing or over 256 KB, a title over 60
  *   characters, a tab the manifest lacks), the workbench has no shortcut.
  * - Given a workbench whose last load failed, its shortcut reads failed, with the error its
  *   status file records when it records one.
@@ -71,6 +75,10 @@
  *   JSON object, nothing is written and the answer says which.
  * - Given a workbench switched off, by its own switch or the Agent's, it has no tile; its row
  *   still names its declaration and icon, and the App Center switch writes it without loading it.
+ * - Given a workbench is hidden and shown again before the first answer, it ends as asked last, and
+ *   the list asked for after them has it.
+ * - Given a switch whose write does not end, the list answers all the same, with the workbench as
+ *   the switch asked last leaves it.
  *
  * Only the switch, the held load, the bad icons' hints, the bad colour icons' hints and the icon
  * row load workbenches, each on an Agent of its own, so listing the others never compiles them.
@@ -298,6 +306,8 @@ const MALFORMED: Array<[string, unknown, Record<string, string | Buffer>?]> = [
     { show: true, icon: "ui/big.svg" },
     { "ui/big.svg": Buffer.alloc(256 * 1024 + 1, 0x20) },
   ],
+  ["icon-not-an-id", { show: true, icon: "Chart Column" }],
+  ["icon-hue-unknown", { show: true, icon: "chart-column", iconHue: "orange" }],
   ["title-too-long", { show: true, title: "x".repeat(61) }],
   ["tab-not-contributed", { show: true, tab: "nope" }],
 ];
@@ -567,6 +577,7 @@ describe("the App Center", { timeout: 30_000 }, () => {
     expect(res.status, await res.clone().text()).toBe(200);
     return (await res.json()) as AppCenterResponse;
   };
+  const shortcutsOf = async (client: typeof owner) => (await appCenter(client)).shortcuts;
   const shortcuts = async (): Promise<AppCenterShortcut[]> => (await appCenter()).shortcuts;
   const ids = async () => (await shortcuts()).map((s) => `${s.agentId}/${s.workbenchId}`);
   const shortcutOf = async (agentId: string, workbenchId: string) =>
@@ -697,6 +708,15 @@ describe("the App Center", { timeout: 30_000 }, () => {
     },
   );
 
+  /** A shown workbench of its own for a test that switches it, and the switch's route. */
+  const flippable = async (id: string) => ({
+    dir: await writeWorkbench(t.root, DEFAULTED, id, packageJson({}), {
+      "index.ts": HANDLER,
+      "ui/index.html": `<h1>${id}</h1>`,
+    }),
+    flip: `/api/projects/${PROJECT}/agents/${DEFAULTED}/workbenches/${id}/app-center`,
+  });
+
   it("reads an undeclared workbench as shown on its own row, and its switch takes the tile off", async () => {
     const dir = await writeWorkbench(t.root, DEFAULTED, "quiet", packageJson({}), {
       "index.ts": HANDLER,
@@ -722,11 +742,7 @@ describe("the App Center", { timeout: 30_000 }, () => {
   });
 
   it("ends as asked last when a hidden workbench is shown again before the answer", async () => {
-    const dir = await writeWorkbench(t.root, DEFAULTED, "flip", packageJson({}), {
-      "index.ts": HANDLER,
-      "ui/index.html": "<h1>flip</h1>",
-    });
-    const flip = `/api/projects/${PROJECT}/agents/${DEFAULTED}/workbenches/flip/app-center`;
+    const { dir, flip } = await flippable("flip");
     const agent = agentDir(t.root, PROJECT, DEFAULTED);
     const realpath = fs.realpath;
     // Which switch a look at the disk belongs to. The watcher reads the same path when it likes.
@@ -759,6 +775,39 @@ describe("the App Center", { timeout: 30_000 }, () => {
       const written = JSON.parse(await fs.readFile(path.join(dir, "package.json"), "utf8"));
       expect(written.penguin.appCenter).toEqual({ show: true });
       expect(await ids()).toContain(`${DEFAULTED}/flip`);
+    }
+  });
+
+  it("answers the list while a switch is still being written, as the switch will leave it", async () => {
+    const { dir, flip } = await flippable("held-switch");
+    const id = `${DEFAULTED}/held-switch`;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const reached = new Promise<void>((resolve) => {
+      const rename = fs.rename;
+      vi.spyOn(fs, "rename").mockImplementation(async (from, to) => {
+        if (to === path.join(dir, "package.json")) {
+          resolve();
+          await held;
+        }
+        await rename(from, to);
+      });
+    });
+    try {
+      const hide = owner.patch(flip, { show: false });
+      await reached;
+      // The file still says shown, and stays so: a list that waited for it would never answer.
+      expect(await ids()).not.toContain(id);
+      const show = owner.patch(flip, { show: true });
+      await vi.waitFor(async () => expect(await ids()).toContain(id), { timeout: 60_000 });
+      release();
+      expect([(await hide).status, (await show).status]).toEqual([200, 200]);
+      const written = JSON.parse(await fs.readFile(path.join(dir, "package.json"), "utf8"));
+      expect(written.penguin.appCenter).toEqual({ show: true });
+      expect(await ids()).toContain(id);
+    } finally {
+      release();
+      vi.restoreAllMocks();
     }
   });
 
@@ -932,6 +981,34 @@ describe("the App Center", { timeout: 30_000 }, () => {
       workbench: { icon },
     });
     expect((await shortcutOf(ICON_ROW, "badge"))?.icon).toEqual(icon);
+  });
+
+  it("carries a declared Lucide icon id and its hue on the shortcut and the row, with no icon route", async () => {
+    for (const [id, appCenter] of [
+      ["chart", { show: true, icon: "chart-column", iconHue: "green" }],
+      ["unhued", { show: true, icon: "list-checks" }],
+      ["unknown", { show: true, icon: "no-such-lucide-icon" }],
+    ] as const)
+      await writeWorkbench(
+        t.root,
+        ICON_ROW,
+        id,
+        packageJson({ tabs: [tab("main", id)], appCenter }),
+        { "index.ts": HANDLER },
+      );
+    expect(await shortcutOf(ICON_ROW, "chart")).toMatchObject({
+      lucide: { name: "chart-column", hue: "green" },
+    });
+    expect((await shortcutOf(ICON_ROW, "chart"))?.icon).toBeUndefined();
+    expect((await shortcutOf(ICON_ROW, "unhued"))?.lucide).toEqual({ name: "list-checks" });
+    expect((await shortcutOf(ICON_ROW, "unknown"))?.lucide).toEqual({
+      name: "no-such-lucide-icon",
+    });
+    const base = `/api/projects/${PROJECT}/agents/${ICON_ROW}/workbenches`;
+    const listed = (await (await owner.get(base)).json()) as { workbenches: WorkbenchInfo[] };
+    const row = listed.workbenches.find((w) => w.id === "chart");
+    expect(row?.lucide).toEqual({ name: "chart-column", hue: "green" });
+    expect(row?.appCenter).toMatchObject({ icon: "chart-column", iconHue: "green" });
   });
 
   it("gives a switched-off workbench no tile, keeps its declaration on its row, and lets the App Center switch write it", async () => {

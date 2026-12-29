@@ -59,9 +59,11 @@ function dueAttempts(state: MachinesResponse): Array<{ key: string; at: number }
 }
 
 /**
- * Reads again {@link DUE_GRACE_MS} after the earliest attempt `state` says is due and has not
- * been read again for yet. Measured on the wall clock at each arming, so a timer the browser held
- * back while the page was hidden fires at once when it is let go.
+ * Reads again {@link DUE_GRACE_MS} after each attempt `state` says is due, the earliest first and
+ * once for each moment. Whether that read brings another list or not, the next moment is waited
+ * for: an answer that says the same is the same object, and starts nothing here. Measured on the
+ * wall clock at each arming, so a timer the browser held back while the page was hidden fires at
+ * once when it is let go.
  */
 export function useReadAgainWhenDue(state: MachinesResponse | null, read: () => void): void {
   /** The moments already read again for, by machine and moment. */
@@ -72,16 +74,21 @@ export function useReadAgainWhenDue(state: MachinesResponse | null, read: () => 
     // A moment the list no longer names is behind us for good.
     const named = new Set(due.map((attempt) => attempt.key));
     for (const key of asked.current) if (!named.has(key)) asked.current.delete(key);
-    const pending = due.filter((attempt) => !asked.current.has(attempt.key));
-    if (pending.length === 0) return;
-    const first = Math.min(...pending.map((attempt) => attempt.at));
-    const timer = setTimeout(
-      () => {
-        for (const attempt of pending) if (attempt.at <= first) asked.current.add(attempt.key);
-        read();
-      },
-      Math.max(0, first + DUE_GRACE_MS - Date.now()),
-    );
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const waitForNext = () => {
+      const pending = due.filter((attempt) => !asked.current.has(attempt.key));
+      if (pending.length === 0) return;
+      const first = Math.min(...pending.map((attempt) => attempt.at));
+      timer = setTimeout(
+        () => {
+          for (const attempt of pending) if (attempt.at <= first) asked.current.add(attempt.key);
+          read();
+          waitForNext();
+        },
+        Math.max(0, first + DUE_GRACE_MS - Date.now()),
+      );
+    };
+    waitForNext();
     return () => clearTimeout(timer);
   }, [state, read]);
 }

@@ -2,6 +2,8 @@
  * Given models with no stored audio capability, the models API recognizes chat audio
  * on registered routes and excludes transcription tools and unknown endpoints.
  * Given an explicit declaration on creation, it survives ordinary saves but not route changes.
+ * Given a registered model, the API also says what goes in and comes out and its longest output,
+ * and stores neither.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { ModelsResponse, ProjectCreateResponse } from "../src/api/types.js";
@@ -50,6 +52,22 @@ describe("automatic chat audio input", () => {
     expect(hasAudio("penguin-go", "deepseek-asr")).toBe(false);
     const raw = await t.deps.projectConfigService.readRaw(projectId);
     expect((raw.models as object[]).some((row) => "audio" in row)).toBe(false);
+  });
+
+  it("says what a registered model takes in and gives back, and its longest output", async () => {
+    const path = `/api/projects/${projectId}/models`;
+    const { models } = (await (await owner.get(path)).json()) as ModelsResponse;
+    const find = (modelId: string) =>
+      models.find((m) => m.provider === "google" && m.modelId === modelId);
+    expect(find("gemini-3.8-flash")).toMatchObject({
+      modalities: { input: ["Text", "Image", "Video", "Audio"], output: ["Text"] },
+      maxOutputTokens: expect.any(Number),
+    });
+    expect(find("gemini-nano-banana-3")!.modalities!.output).toEqual(["Image"]);
+    const put = await owner.put(path, { models: [{ provider: "custom", modelId: "unknown-1" }] });
+    expect(((await put.json()) as ModelsResponse).models[0]).not.toHaveProperty("modalities");
+    const raw = await t.deps.projectConfigService.readRaw(projectId);
+    expect((raw.models as object[]).some((row) => "modalities" in row)).toBe(false);
   });
 
   it("accepts a custom audio declaration on creation only and drops it on a route change", async () => {

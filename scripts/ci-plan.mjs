@@ -744,6 +744,12 @@ export function planCI({
       add(`${prefix}web`);
       return true;
     }
+    if (owner.dir === "packages/kit") {
+      // The Web App and the gallery take the kit's sources by an alias; no package.json names it.
+      addDirect(owner.name);
+      add(`${prefix}web`);
+      return true;
+    }
     if (owner.dir.startsWith("plugins/")) {
       const rest = file.slice(owner.dir.length + 1);
       const addGitclConsumers = () => {

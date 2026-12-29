@@ -13,6 +13,9 @@
  *                    this server holds, its port there, a session there as its cookie — for a
  *                    module that keeps a socket of its own to it (the browser relay); the machines
  *                    service has it, and it acts as an administrator there, as the proxy does
+ *   MachineImages    whether the copy of the program that is installed on other machines is in use
+ *                    where it is unpacked, for a module that frees room (the storage plugin); the
+ *                    machines service has it
  *
  * `Access` (who may see or own a Project) is the host's own interface, and `AgentSkills` (the
  * Skills installed on an Agent, services/agent-skills.ts) a host node of its own, exported beside these.
@@ -43,4 +46,10 @@ export abstract class ProjectMachines {
 export abstract class MachineDial {
   /** A dial to the machine's server through the connection held to it; null when it is not connected. */
   abstract proxyTarget(machineId: string): Promise<ProxyTarget | null>;
+}
+
+@Interface()
+export abstract class MachineImages {
+  /** Whether the unpacked image has to stay: a job reads it, or an installed machine needs it at every start. */
+  abstract installImageInUse(): boolean;
 }

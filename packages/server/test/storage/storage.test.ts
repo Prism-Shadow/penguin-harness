@@ -18,6 +18,10 @@
  *   once the run ends. A long-idle Session's scratchpad is offered, unticked.
  * - Given a temporary Workspace a Session still has — itself, or a folder inside it — it is never
  *   offered, and a removal naming it leaves it in place.
+ * - Given the program unpacked for other machines, it counts as a cache. The admin's review offers it
+ *   while no machine is installed on, by what it is; never what lies beside it, and not once this
+ *   server has installed on one: a removal naming it then leaves it in place. The updates, their
+ *   history and the docs count with the plugins.
  * - Given a member, the review never offers another Project's folder or a server cache, and a
  *   removal naming another Project's folder leaves it in place; the admin's review offers both.
  * - Given Sessions with Traces of different sizes, the list orders them by size or by age and
@@ -44,9 +48,11 @@ import {
   userText,
   workspacesDir,
 } from "@prismshadow/penguin-core";
+import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import type {
   StorageCleanupResult,
   StorageCleanupReview,
+  StorageFreeable,
   StorageSessionsResponse,
   StorageUsage,
 } from "./plugin.js";
@@ -193,7 +199,7 @@ describe("the Storage page", () => {
     return sessionId;
   }
   const deleted = (client: Client, batch: { sessionIds: string[]; until: string }) =>
-    json<{ done: number; missing: string[]; kept?: string[] }>(
+    json<{ done: number; missing: string[]; kept?: string[]; failed?: string[] }>(
       client.post("/api/me/archived-sessions/delete", batch),
     );
   /** Starts a Task on `sessionId` that runs until it is aborted. */
@@ -215,7 +221,16 @@ describe("the Storage page", () => {
     const client = await admin();
     const first = await json<StorageUsage>(client.get("/api/me/storage"));
     expect(first.measuring).toBe(true);
-    const read = () => json<StorageUsage>(client.get("/api/me/storage?wait=1"));
+    // A waiting read answers after 1.5 s at the latest, with the measurement still under way when the
+    // machine is slow; one that answers earlier has seen its end. Asked again until then.
+    const read = async (): Promise<StorageUsage> => {
+      for (;;) {
+        const asked = performance.now();
+        const usage = await json<StorageUsage>(client.get("/api/me/storage?wait=1"));
+        if (!usage.measuring) return usage;
+        expect(performance.now() - asked).toBeGreaterThan(1_400);
+      }
+    };
     const [a, b] = await Promise.all([read(), read()]);
     expect(a.measuredAt).not.toBeNull();
     expect(b).toEqual(a);
@@ -230,7 +245,7 @@ describe("the Storage page", () => {
     await fs.unlink(sample);
     await client.post("/api/me/storage/refresh");
     expect((await read()).categories.traces).toBe(a.categories.traces);
-  });
+  }, 60_000);
 
   it("counts each byte in its category, per Project, per Agent and server-wide; a member sees their own Project only", async () => {
     const client = await admin();
@@ -543,6 +558,44 @@ describe("the Storage page", () => {
     expect(await exists(path.join(workspaces(), orphan, "kept.txt"))).toBe(false);
   });
 
+  it("names the program unpacked for other machines, and offers it while no machine needs it", async () => {
+    const client = await admin();
+    const before = await measured(client);
+    const images = path.join(t.root, "machines", "release-image");
+    const image = path.join(images, "0123456789abcdef");
+    await put(path.join(image, "hmr", "harness.json"), 5000);
+    await put(path.join(images, ".staging-1-0123456789abcdef", "x.bin"), 10);
+    for (const own of ["hmr", "harness-history", "docs"]) {
+      await put(path.join(t.root, own, "probe.bin"), 100);
+    }
+    const after = await measured(client);
+    const grew = (key: "caches" | "plugins" | "other") =>
+      after.server!.categories[key] - before.server!.categories[key];
+    expect([grew("caches"), grew("plugins"), grew("other")]).toEqual([5010, 300, 0]);
+    expect(after.server!.entries.find((e) => e.name === "machines")?.category).toBe("caches");
+
+    const id = "serverCache/machines%2Frelease-image/0123456789abcdef";
+    const offered = async () =>
+      (await review(client)).items.filter((item) => item.id.includes("release-image"));
+    expect(await offered()).toEqual([
+      expect.objectContaining({ id, is: "installImage", bytes: 5000, selected: true }),
+    ]);
+
+    // A machine this server installed on is brought forward at every start, out of that copy.
+    const machines = new MachinesRepo(t.deps.db);
+    machines.patch("ssh:nas", { version: "9.9.9" });
+    expect(await offered()).toEqual([]);
+    expect(await clean(client, [id])).toMatchObject({
+      removed: 0,
+      skipped: [{ id, reason: "in_use" }],
+    });
+    expect(await exists(image)).toBe(true);
+
+    machines.patch("ssh:nas", { version: null });
+    expect((await clean(client, [id])).removed).toBe(1);
+    expect(await exists(image)).toBe(false);
+  });
+
   it("lets a member clean their own Projects only, and never a server cache", async () => {
     const client = await admin();
     const owner = await member("st_owner");
@@ -572,6 +625,28 @@ describe("the Storage page", () => {
     expect(admins).toEqual(expect.arrayContaining([id, "serverCache/.cache/market"]));
     expect((await clean(owner.client, [id])).removed).toBe(1);
     expect(await exists(pad)).toBe(false);
+  });
+
+  it("says what can be freed by the last measurement, measuring nothing for it", async () => {
+    const client = await admin();
+    const old = await seed({ daysAgo: 40, prompt: "x".repeat(5_000) });
+    await seed({ daysAgo: 2, prompt: "new" });
+    await put(path.join(scratchpad(), old, "upload.png"), 1000);
+    await put(path.join(t.root, ".cache", "market", "cover.webp"), 64);
+    await measured(client);
+    const freeable = () => json<StorageFreeable>(client.get("/api/me/storage/freeable"));
+    const { items } = await review(client);
+    const answer = await freeable();
+    expect(answer.temporary).toEqual({
+      count: items.length,
+      bytes: items.reduce((n, item) => n + item.bytes, 0),
+    });
+    const listed = await list(client, "?olderThanDays=30");
+    expect(listed.total).toBe(1);
+    expect(answer.oldChats).toEqual({ olderThanDays: 30, count: 1, bytes: listed.totalBytes });
+    // What was written since is seen by the next measurement, not by this answer.
+    await put(path.join(t.root, ".cache", "market", "more.webp"), 4096);
+    expect((await freeable()).temporary).toEqual(answer.temporary);
   });
 
   it("lists Sessions by size and age, and deleting chosen ones takes their files with them", async () => {
@@ -613,14 +688,6 @@ describe("the Storage page", () => {
     expect(await exists(path.join(scratchpad(), big))).toBe(false);
     expect(await exists(traceOf(small))).toBe(true);
     t.deps.manager.abortTask(running);
-  });
-
-  it("measures again after the modules were put together anew, as when a plugin is added", async () => {
-    const before = await measured(await admin());
-    expect(await t.reload()).toBe(true);
-    const after = await measured(await admin());
-    expect(Date.parse(after.measuredAt!)).toBeGreaterThanOrEqual(Date.parse(before.measuredAt!));
-    expect(after.projects.length).toBe(before.projects.length);
   });
 
   it("keeps a chosen Session that was used since the list was read, or is in use, and names it", async () => {
@@ -723,9 +790,44 @@ describe("the Storage page", () => {
     const twice = await Promise.all([0, 1].map(() => deleted(client, { sessionIds, until: asOf })));
     for (const answer of twice) {
       expect(answer.kept).toBeUndefined();
+      expect(answer.failed).toBeUndefined();
       expect(answer.done + answer.missing.length).toBe(25);
     }
     expect(sessionIds.filter((id) => t.deps.sessionsRepo.findById(id) !== null)).toEqual([]);
+  });
+
+  it("deletes the rest when one chosen Session cannot be deleted, and names that one", async () => {
+    const client = await admin();
+    const [first, stuck, last] = [
+      await seed({ daysAgo: 40, prompt: "first" }),
+      await seed({ daysAgo: 40, prompt: "stuck" }),
+      await seed({ daysAgo: 40, prompt: "last" }),
+    ];
+    const { asOf } = await list(client);
+    const { sessionsRepo } = t.deps;
+    const deleteById = sessionsRepo.deleteById.bind(sessionsRepo);
+    vi.spyOn(sessionsRepo, "deleteById").mockImplementation((id) => {
+      if (id === stuck) throw new Error("the row would not go");
+      deleteById(id);
+    });
+    const sessionIds = [first, stuck, last];
+    const answer = await json(
+      client.post("/api/me/archived-sessions/delete", { sessionIds, until: asOf }),
+    );
+    expect(answer).toMatchObject({ done: 2, missing: [], failed: [stuck] });
+    expect(sessionIds.map((id) => sessionsRepo.findById(id) !== null)).toEqual([
+      false,
+      true,
+      false,
+    ]);
+  });
+
+  it("measures again after the modules were put together anew, as when a plugin is added", async () => {
+    const before = await measured(await admin());
+    expect(await t.reload()).toBe(true);
+    const after = await measured(await admin());
+    expect(Date.parse(after.measuredAt!)).toBeGreaterThanOrEqual(Date.parse(before.measuredAt!));
+    expect(after.projects.length).toBe(before.projects.length);
   });
 
   it("answers a malformed request with a 400, and a Project the user cannot open with a 404", async () => {

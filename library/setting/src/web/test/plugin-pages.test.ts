@@ -11,10 +11,10 @@
  *   card title the server sends with its group, else by its first group's title, else by its
  *   first contributed page's name, else by its package; pages sort by name.
  * - Nothing about a plugin is known in advance: a sandbox backend's group, standing on its own,
- *   gives that backend a page like any plugin's, drawn with the icon and version the server sends
+ *   gives that backend a page like any plugin's, with the version the server sends
  *   with its group when the library does not list it.
- * - A plugin only a machine has gets a page once that machine has answered, named and drawn from
- *   the machine's group (its icon fetched through that machine), opening on the first machine in
+ * - A plugin only a machine has gets a page once that machine has answered, named from
+ *   the machine's group, opening on the first machine in
  *   the Project's order that names it; a plugin with a page here keeps opening here, and a member
  *   gets no machine's page. Plugin sources never draws a plugin's group, a machine's included;
  *   a machine too old to name its groups' plugins keeps them there.
@@ -28,9 +28,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PluginConfigEntry, PluginItem } from "@prismshadow/penguin-server/api";
 import type { SettingsSectionData } from "@prismshadow/penguin-web-plugin";
 import {
-  mayNamePluginPage,
-  pluginPageKey,
-  pluginPageTarget,
   pluginPages,
   type PluginSectionRef,
 } from "@prismshadow/penguin-library-setting/web/lib/plugin-pages";
@@ -104,7 +101,7 @@ describe("plugin pages", () => {
     const admin = pages(true);
     expect(admin.map((p) => p.package)).toEqual([BROWSER, COMPUTER]);
     const browser = admin[0]!;
-    expect(browser.key).toBe(pluginPageKey(BROWSER));
+    expect(browser.key).toBe(`plugin:${BROWSER}`);
     expect(browser.personal.map((s) => s.data.key)).toEqual(["browser"]);
     expect(browser.server.map((s) => s.data.key)).toEqual(["chromeExtension"]);
     expect(admin[1]!.groups).toEqual(["computer-use"]);
@@ -150,26 +147,40 @@ describe("plugin pages", () => {
       pluginTitleZh: "Windows 沙箱",
       configuration: { title: "WSL", properties: {} },
     });
+    expect(pages(true, { entries: [backend] }).at(-1)?.line).toBeUndefined();
     const zhPages = pages(true, { locale: "zh", entries: [...ENTRIES, backend] });
     const wsl = zhPages.find((p) => p.package === "@penguinharness/sandbox-wsl")!;
     expect(wsl.groups).toEqual(["sandbox-wsl"]);
     expect(wsl.title).toBe("Windows 沙箱");
   });
 
-  it("draws a plugin the library does not list with the icon and version its group carries", () => {
+  it("says in one line what a plugin is, by the library or by its group", () => {
+    const line = (locale: "en" | "zh", from: Partial<PluginConfigEntry>, item?: object) =>
+      pages(true, {
+        locale,
+        entries: [entry("sandbox-wsl", { plugin: "@acme/wsl", ...from })],
+        library: item === undefined ? [] : [{ ...LIBRARY[0]!, package: "@acme/wsl", ...item }],
+      }).find((p) => p.package === "@acme/wsl")!.line;
+    const group = { pluginDescription: "Commands in WSL.", pluginDescriptionZh: "在 WSL 中运行。" };
+    expect(line("en", group)).toBe("Commands in WSL.");
+    expect(line("zh", group)).toBe("在 WSL 中运行。");
+    expect(line("zh", { pluginDescription: "Commands in WSL." })).toBe("Commands in WSL.");
+    expect(line("en", {})).toBeUndefined();
+    const item = { description: "Long.", descriptionZh: "很长。", shortDescription: "Short." };
+    expect(line("en", group, item)).toBe("Short.");
+    // Chinese text, a long one too, comes before an English one.
+    expect(line("zh", group, item)).toBe("很长。");
+  });
+
+  it("lists a plugin the library does not list with the version its group carries", () => {
     const backend = entry("sandbox-wsl", {
       plugin: "@penguinharness/sandbox-wsl",
       pluginVersion: "0.2.3",
-      pluginIcon: { url: "/api/admin/plugin-config/icon?plugin=wsl&rev=1", tint: true },
     });
     const wsl = pages(true, { entries: [...ENTRIES, backend] }).find(
       (p) => p.package === "@penguinharness/sandbox-wsl",
     )!;
-    expect([wsl.icon?.url, wsl.version, wsl.machine]).toEqual([
-      "/api/admin/plugin-config/icon?plugin=wsl&rev=1",
-      "0.2.3",
-      undefined,
-    ]);
+    expect([wsl.version, wsl.machine]).toEqual(["0.2.3", undefined]);
   });
 
   it("gives a plugin only a machine has a page, opening on the first machine naming it", () => {
@@ -178,7 +189,6 @@ describe("plugin pages", () => {
         plugin: "@penguinharness/sandbox-seatbelt",
         pluginTitle: "macOS Sandbox",
         pluginVersion: version,
-        pluginIcon: { url: "/api/admin/plugin-config/icon?plugin=seatbelt&rev=2", tint: true },
       });
     const machines = [
       { machine: "mac-a", entries: [seatbelt("0.2.3")] },
@@ -188,11 +198,10 @@ describe("plugin pages", () => {
     ];
     const admin = pages(true, { machines });
     const mac = admin.find((p) => p.package === "@penguinharness/sandbox-seatbelt")!;
-    expect([mac.title, mac.machine, mac.version, mac.icon?.url, mac.groups]).toEqual([
+    expect([mac.title, mac.machine, mac.version, mac.groups]).toEqual([
       "macOS Sandbox",
       "mac-a",
       "0.2.3",
-      "/server/mac-a/api/admin/plugin-config/icon?plugin=seatbelt&rev=2",
       [],
     ]);
     expect(admin.find((p) => p.package === COMPUTER)?.machine).toBeUndefined();
@@ -214,40 +223,7 @@ describe("plugin pages", () => {
   });
 });
 
-describe("a request for a plugin page", () => {
-  const admin = pages(true);
-
-  it("lands on the page its key names", () => {
-    expect(pluginPageTarget(pluginPageKey(COMPUTER), admin)).toEqual({
-      key: pluginPageKey(COMPUTER),
-    });
-  });
-
-  it("lands on the plugin's page at the part an old page key names", () => {
-    expect(pluginPageTarget("chromeExtension", admin)).toEqual({
-      key: pluginPageKey(BROWSER),
-      anchor: "chromeExtension",
-    });
-  });
-
-  it("lands on the plugin's page when plugin management is focused on its group", () => {
-    expect(pluginPageTarget("plugins", admin, "computer-use")).toEqual({
-      key: pluginPageKey(COMPUTER),
-      anchor: "computer-use",
-    });
-    // The sandbox stays on plugin management.
-    expect(pluginPageTarget("plugins", admin, "sandbox")).toBeNull();
-    expect(pluginPageTarget("proxy", admin)).toBeNull();
-  });
-
-  it("waits for the pages only when the request may name one", () => {
-    expect(mayNamePluginPage(pluginPageKey(COMPUTER), SECTIONS)).toBe(true);
-    expect(mayNamePluginPage("browser", SECTIONS)).toBe(true);
-    expect(mayNamePluginPage("storage", SECTIONS)).toBe(false);
-    expect(mayNamePluginPage("proxy", SECTIONS)).toBe(false);
-    expect(mayNamePluginPage(undefined, SECTIONS)).toBe(false);
-  });
-
+describe("plugin sources", () => {
   it("keeps agent-state-history off Plugin Sources because General settings draws it", () => {
     const entries = [
       { name: "plugin-sources", configuration: { properties: {} }, values: {} },

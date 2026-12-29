@@ -5,24 +5,6 @@
  */
 import type { Chord, CommandId, Keymap, Platform } from "./types";
 
-const MAC_KEY_GLYPHS: Record<string, string> = {
-  Escape: "⎋",
-  Enter: "↩",
-  NumpadEnter: "↩",
-  Tab: "⇥",
-  Backspace: "⌫",
-  Delete: "⌦",
-  ArrowLeft: "←",
-  ArrowUp: "↑",
-  ArrowRight: "→",
-  ArrowDown: "↓",
-  Space: "Space",
-  Home: "↖",
-  End: "↘",
-  PageUp: "⇞",
-  PageDown: "⇟",
-};
-
 const OTHER_KEY_NAMES: Record<string, string> = {
   Escape: "Esc",
   Enter: "Enter",
@@ -40,6 +22,15 @@ const OTHER_KEY_NAMES: Record<string, string> = {
   End: "End",
   PageUp: "PgUp",
   PageDown: "PgDn",
+};
+
+/** On a Mac: a sign where the key itself shows it, and else the word. Its two deletes say the same. */
+const MAC_KEY_NAMES: Record<string, string> = {
+  ...OTHER_KEY_NAMES,
+  Enter: "↩",
+  NumpadEnter: "↩",
+  Backspace: "⌫",
+  Delete: "⌦",
 };
 
 const PUNCTUATION: Record<string, string> = {
@@ -80,7 +71,11 @@ export function keyLabel(
   layout?: ReadonlyMap<string, string>,
 ): string {
   const typed = layout?.get(code);
-  if (typed !== undefined && typed.length === 1 && typed.trim() !== "") return typed.toUpperCase();
+  if (typed !== undefined && typed.length === 1 && typed.trim() !== "") {
+    // ß has no capital on its key: toUpperCase would print SS.
+    const capital = typed.toUpperCase();
+    return capital.length === 1 ? capital : typed;
+  }
   const letter = /^Key([A-Z])$/.exec(code)?.[1];
   if (letter !== undefined) return letter;
   const digit = /^Digit([0-9])$/.exec(code)?.[1];
@@ -89,8 +84,25 @@ export function keyLabel(
   if (numpad !== undefined) return `Num ${numpad}`;
   const punct = PUNCTUATION[code];
   if (punct !== undefined) return punct;
-  const named = platform === "mac" ? MAC_KEY_GLYPHS[code] : OTHER_KEY_NAMES[code];
+  const named = platform === "mac" ? MAC_KEY_NAMES[code] : OTHER_KEY_NAMES[code];
   return named ?? code;
+}
+
+/** The chord's keys one by one, in the order the platform writes them; without a code, the held ones. */
+export function chordKeys(
+  chord: Chord,
+  platform: Platform,
+  layout?: ReadonlyMap<string, string>,
+): string[] {
+  const mac = platform === "mac";
+  const keys = [
+    mac ? chord.ctrl && "⌃" : (chord.mod || chord.ctrl) && "Ctrl",
+    chord.alt && (mac ? "⌥" : "Alt"),
+    chord.shift && (mac ? "⇧" : "Shift"),
+    mac && chord.mod && "⌘",
+    keyLabel(chord.code, platform, layout),
+  ];
+  return keys.filter((key) => key !== false && key !== "") as string[];
 }
 
 export function formatChord(
@@ -98,18 +110,25 @@ export function formatChord(
   platform: Platform,
   layout?: ReadonlyMap<string, string>,
 ): string {
-  const key = keyLabel(chord.code, platform, layout);
-  if (platform === "mac") {
-    return `${chord.ctrl ? "⌃" : ""}${chord.alt ? "⌥" : ""}${chord.shift ? "⇧" : ""}${
-      chord.mod ? "⌘" : ""
-    }${key}`;
-  }
-  const parts: string[] = [];
-  if (chord.mod || chord.ctrl) parts.push("Ctrl");
-  if (chord.alt) parts.push("Alt");
-  if (chord.shift) parts.push("Shift");
-  parts.push(key);
-  return parts.join("+");
+  return chordKeys(chord, platform, layout).join(platform === "mac" ? "" : "+");
+}
+
+/** The chord as `aria-keyshortcuts` writes it: `Control+Meta+Y`. */
+export function ariaChord(
+  chord: Chord,
+  platform: Platform,
+  layout?: ReadonlyMap<string, string>,
+): string {
+  const control = chord.ctrl || (chord.mod && platform !== "mac");
+  return [
+    control && "Control",
+    chord.alt && "Alt",
+    chord.shift && "Shift",
+    chord.mod && platform === "mac" && "Meta",
+    keyLabel(chord.code, platform, layout),
+  ]
+    .filter(Boolean)
+    .join("+");
 }
 
 /** The command's current chord as text, or null when it is unbound. */

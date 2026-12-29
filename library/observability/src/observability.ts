@@ -50,7 +50,7 @@ import type {
   ErrorSummary,
 } from "./repos/errors.js";
 import type {
-  UsageAgentBucketCount,
+  UsageAgentBucketSums,
   UsageFilter,
   UsageGroupModelSums,
   UsageModelSums,
@@ -223,7 +223,8 @@ export abstract class UsageStore {
     projectId: string,
     granularity: UsageSeriesGranularity,
     f?: UsageFilter,
-  ): UsageAgentBucketCount[];
+    tiers?: readonly PeakTier[],
+  ): UsageAgentBucketSums[];
   abstract distinctAgentIds(projectId: string): string[];
   abstract distinctModels(projectId: string): { provider: string; modelId: string }[];
   abstract deleteByProject(projectId: string): void;

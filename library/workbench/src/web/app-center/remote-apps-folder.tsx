@@ -4,27 +4,20 @@
  * machines (an administrator's view), and is not part of the arrangement: it cannot be moved,
  * renamed or ungrouped, and its apps are neither arranged nor moved out.
  *
- * Nothing is asked of a machine until the folder opens (use-app-center.ts, `remote`). Open, it
- * unfolds from its tile like any folder (`UnfoldSurface`) and lists one section per machine, its
- * alias as the heading: placeholder tiles while the machine is first asked, then its apps; a
- * machine with none says so in one quiet line. A machine out of reach says so in one quiet line
- * too, above what the tab last held of it (greyed, not opened); one whose read failed adds a
- * retry link. Nothing here is an error banner: one machine down is a fact about that machine.
+ * Nothing is asked of a machine until the folder opens (use-app-center.ts, `remote`). Open, it is
+ * a kit Popover beside its tile, as an arranged folder is (app-tile.tsx `FolderTile`), whose open
+ * state is the page's (`?folder=~remote`), and lists one section per machine, its alias as the
+ * heading: placeholder tiles while the machine is first asked, then its apps; a machine with none
+ * says so in one quiet line. A machine out of reach says so in one quiet line too, above what the
+ * tab last held of it (greyed, not opened); one whose read failed adds a retry link. Nothing here
+ * is an error banner: one machine down is a fact about that machine.
  */
 import type { ReactNode } from "react";
-import {
-  AppIconShape,
-  Button,
-  GlyphIcon,
-  ICONS,
-  LaunchTile,
-  Skeleton,
-  UnfoldSurface,
-} from "@prismshadow/penguin-ui";
-import { S } from "@prismshadow/penguin-web/internal";
+import { AppIcon, Button, DestinationGrid } from "@prismshadow/penguin-kit";
+import { MachineTile, S } from "@prismshadow/penguin-web/internal";
 
-import { folderPanelId, folderTriggerId } from "./app-tile";
-import { appKeyOf, type GridApp } from "./arrangement";
+import { FolderCard, ICON_PX, PANEL_COLUMNS, TilePlaceholder } from "./app-tile";
+import { gridAppOf, type GridApp } from "./arrangement";
 import type { MachineApps } from "./use-app-center";
 
 /**
@@ -32,40 +25,6 @@ import type { MachineApps } from "./use-app-center";
  * hold (`[A-Za-z0-9_-]`), so it never names one of the viewer's folders.
  */
 export const REMOTE_FOLDER_ID = "~remote";
-
-/** The folder's tile: a folder's square with the machines' glyph in it, and its name. */
-export function RemoteFolderTile({
-  count,
-  expanded,
-  onOpen,
-}: {
-  /** How many machines it holds. */
-  count: number;
-  expanded: boolean;
-  onOpen: () => void;
-}) {
-  const name = S.appCenter.remoteFolder;
-  return (
-    <li className="relative" data-folder={REMOTE_FOLDER_ID}>
-      <LaunchTile
-        id={folderTriggerId(REMOTE_FOLDER_ID)}
-        aria-expanded={expanded}
-        aria-controls={expanded ? folderPanelId(REMOTE_FOLDER_ID) : undefined}
-        aria-label={S.appCenter.remoteFolderName(count)}
-        onClick={onOpen}
-        icon={
-          <AppIconShape
-            data-unfold-from
-            className="flex items-center justify-center bg-fg/10 text-fg-muted"
-          >
-            <GlyphIcon d={ICONS.server} size={24} />
-          </AppIconShape>
-        }
-        name={name}
-      />
-    </li>
-  );
-}
 
 /** One machine's section: its alias, then its apps or the one line that says why there are none. */
 function MachineSection({
@@ -89,75 +48,69 @@ function MachineSection({
       aria-busy={machine.state === "loading" || undefined}
       data-machine={machine.machineId}
       data-state={machine.state}
-      className="flex flex-col gap-1"
+      className="flex flex-col gap-2"
     >
-      <h3 className="truncate px-2 text-xs font-medium text-fg-muted">{machine.label}</h3>
+      <h3 className="flex min-w-0 items-center gap-1.5 px-4 text-xs font-medium text-muted-foreground">
+        <MachineTile id={machine.machineId} />
+        <span className="truncate">{machine.label}</span>
+      </h3>
       {line !== null && (
-        <p data-unfold-fade className="flex items-center gap-2 px-2 text-xs text-fg-subtle">
+        <p className="flex items-center gap-2 px-4 text-xs text-muted-foreground">
           {line}
           {machine.state === "failed" && (
-            <Button variant="link" size="sm" onClick={machine.retry}>
+            <Button variant="link" size="xs" onClick={machine.retry}>
               {S.common.retry}
             </Button>
           )}
         </p>
       )}
       {machine.state === "loading" ? (
-        <ul aria-label={S.appCenter.loading} className="grid grid-cols-3 gap-1 sm:gap-2">
+        <DestinationGrid aria-label={S.appCenter.loading} className={PANEL_COLUMNS}>
           {[0, 1, 2].map((i) => (
-            <li key={i} data-unfold-fade className="flex flex-col items-center gap-2 p-2">
-              <AppIconShape>
-                <Skeleton className="size-full" />
-              </AppIconShape>
-              <Skeleton className="h-3 w-12" />
-            </li>
+            <TilePlaceholder key={i} />
           ))}
-        </ul>
+        </DestinationGrid>
       ) : (
         machine.apps.length > 0 && (
-          <ul aria-label={machine.label} className="grid grid-cols-3 gap-1 sm:gap-2">
-            {machine.apps.map((shortcut) =>
-              tile({ type: "app", id: appKeyOf(shortcut), shortcut }),
-            )}
-          </ul>
+          <DestinationGrid aria-label={machine.label} className={PANEL_COLUMNS}>
+            {machine.apps.map((shortcut) => tile(gridAppOf(shortcut)))}
+          </DestinationGrid>
         )
       )}
     </section>
   );
 }
 
-/** The open folder: one section per machine, unfolded in place from the folder's tile. */
-export function RemoteAppsPanel({
+/** The folder's card, its name over the Machines app's icon, and its panel: one section per machine. */
+export function RemoteAppsFolder({
   machines,
-  open,
-  onClose,
-  onExited,
+  expanded,
+  onExpandedChange,
   tile,
 }: {
   machines: readonly MachineApps[];
-  open: boolean;
-  onClose: () => void;
-  onExited: () => void;
+  /** The folder is open: its Popover shows. */
+  expanded: boolean;
+  /** Opens or closes the folder (a press on the card, Esc, a press outside). */
+  onExpandedChange: (id: string, open: boolean) => void;
   /** Draws one app's tile, the way the grid draws it inside a folder. */
   tile: (app: GridApp) => ReactNode;
 }) {
   return (
-    <UnfoldSurface
-      id={folderPanelId(REMOTE_FOLDER_ID)}
-      open={open}
-      triggerId={folderTriggerId(REMOTE_FOLDER_ID)}
-      title={S.appCenter.remoteFolder}
-      backLabel={S.appCenter.menu.back}
-      onClose={onClose}
-      onExited={onExited}
-      keepOpenWithin="[data-folder]"
-      data-context-menu
-    >
-      <div className="flex flex-col gap-4 p-2 sm:p-3">
-        {machines.map((machine) => (
-          <MachineSection key={machine.machineId} machine={machine} tile={tile} />
-        ))}
-      </div>
-    </UnfoldSurface>
+    <FolderCard
+      id={REMOTE_FOLDER_ID}
+      name={S.appCenter.remoteFolder}
+      label={S.appCenter.remoteFolderName(machines.length)}
+      icons={<AppIcon app="machines" size={ICON_PX} />}
+      expanded={expanded}
+      onExpandedChange={onExpandedChange}
+      panel={
+        <div className="flex flex-col gap-4">
+          {machines.map((machine) => (
+            <MachineSection key={machine.machineId} machine={machine} tile={tile} />
+          ))}
+        </div>
+      }
+    />
   );
 }

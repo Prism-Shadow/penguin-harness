@@ -11,7 +11,7 @@
  * row beside them is the sidebar's (sidebar-mode.tsx). The page table has already bound each
  * one's iframe into the shell's FramePage, so a route mounts the page's component as it is.
  */
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import { Navigate, Route, Routes } from "react-router";
 import { OrgIndexRedirect, OrgLayout } from "./org-layout";
 import { OverviewPage } from "./overview-page";
@@ -24,6 +24,9 @@ import { HandbookPage } from "./handbook-page";
 import { useOrgPages } from "./use-org-pages";
 import { useCompany } from "./company-state";
 
+/** A page drawn with the kit, beside those that aren't yet. */
+const kit = (page: ReactNode) => <div className="style-penguin contents">{page}</div>;
+
 export function OrgRoutes() {
   const contributed = useOrgPages().filter((page) => page.released);
   const { homePath } = useCompany();
@@ -32,13 +35,13 @@ export function OrgRoutes() {
       <Route index element={<OrgIndexRedirect />} />
       <Route path=":projectId/:orgId" element={<OrgLayout />}>
         <Route index element={<Navigate to="overview" replace />} />
-        <Route path="overview" element={<OverviewPage />} />
-        <Route path="chart" element={<OrgChartPage />} />
-        <Route path="calendar" element={<CalendarPage />} />
-        <Route path="tickets" element={<TicketsPage />} />
-        <Route path="finance" element={<FinancePage />} />
-        <Route path="handbook" element={<HandbookPage />} />
-        <Route path="channels/:channelId" element={<ChannelView />} />
+        <Route path="overview" element={kit(<OverviewPage />)} />
+        <Route path="chart" element={kit(<OrgChartPage />)} />
+        <Route path="calendar" element={kit(<CalendarPage />)} />
+        <Route path="tickets" element={kit(<TicketsPage />)} />
+        <Route path="finance" element={kit(<FinancePage />)} />
+        <Route path="handbook" element={kit(<HandbookPage />)} />
+        <Route path="channels/:channelId" element={kit(<ChannelView />)} />
         {contributed.map((page) => (
           <Route key={page.id} path={page.path} element={<page.Component />} />
         ))}

@@ -3,6 +3,8 @@
  * preserves originals and state, and keeps every recorded version as a converted copy.
  * Given an interrupted publication, retry resumes; a completed migration keeps later edits.
  * Given a conflicting destination or corrupt history, refusal leaves the originals intact.
+ * Given an Agent with nothing left to move, a reader passes while a write to its workbenches is
+ * still under way; given an old folder, it waits for that write and then moves the folder.
  * Given two writes, they run in the order they were asked for, however long each one's look at
  * the disk takes.
  */
@@ -12,6 +14,7 @@ import os from "node:os";
 import path from "node:path";
 import {
   convertWorkflows,
+  migrateWorkbenches,
   serializeAgentWorkbenches,
 } from "@prismshadow/penguin-library-workbench/migrate";
 import { readFolder } from "@prismshadow/penguin-library-workbench/store";
@@ -161,5 +164,40 @@ describe("two writes to the Agent's workbenches, one asked for right after the o
       ),
     );
     expect(order).toEqual(["first", "second"]);
+  });
+});
+
+describe("a reader beside a write to the Agent's workbenches", () => {
+  const moved = path.join("agent_state", "workbenches");
+  let finish: () => void;
+  let write: Promise<unknown>;
+  beforeEach(() => {
+    write = serializeAgentWorkbenches(dir, () => new Promise<void>((done) => (finish = done)));
+  });
+  afterEach(async () => {
+    finish();
+    await write;
+  });
+
+  it("passes when nothing is left to move", async () => {
+    expect(await migrateWorkbenches(dir)).toEqual([]);
+    await fs.mkdir(path.join(dir, moved), { recursive: true });
+    await fs.symlink(moved, path.join(dir, "workbenches"), "junction");
+    expect(await migrateWorkbenches(dir)).toEqual([]);
+  });
+
+  it("waits with an old folder to move, and moves it after the write", async () => {
+    const old = path.join(dir, "workbenches", "desk");
+    await fs.mkdir(old, { recursive: true });
+    await fs.writeFile(path.join(old, "package.json"), '{"name":"desk"}');
+    const long = new Date(Date.now() - 600_000);
+    await fs.utimes(path.join(old, "package.json"), long, long);
+    let over = false;
+    const reader = migrateWorkbenches(dir).then(() => (over = true));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(over).toBe(false);
+    finish();
+    await reader;
+    expect(await fs.readdir(path.join(dir, moved))).toEqual(["desk"]);
   });
 });

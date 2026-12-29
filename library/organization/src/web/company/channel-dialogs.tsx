@@ -1,43 +1,90 @@
 /**
- * The dialogs a channel needs: creating one (display name, then the id derived from it by
- * the field's own button, then the purpose) from the channel list's header, and the two
- * one-field edits its header menu opens — rename and purpose. Failures stay inside the
- * dialog: a rejected id lands under the id field, anything else in a strip above the footer,
- * so the fields never sit disabled behind a toast that has already gone. Create and Save are
- * live once there is something valid to write (an id that breaks the rule is said under it as
- * it is typed); closing a dialog with what was typed asks first, and nothing closes one while
- * its write is in flight.
+ * The dialogs a channel needs: creating one (its name, then the purpose; the id is made from the
+ * name on Create and stands folded for whoever wants their own) from the channel list's header, and
+ * the two one-field edits its header menu opens — rename and purpose. Failures stay inside the
+ * dialog: a rejected id opens the fold and lands under its field, anything else in a strip above
+ * the footer, so the fields never sit disabled behind a toast that has already gone. Closing a
+ * dialog with what was typed asks first. An edit cannot be closed while its write is in flight; the
+ * new channel can, and a message then says how it ended.
  *
  * Plus the join prompt, which both entry points into joining raise — the channel view's
  * "you are not a member" notice and the sidebar row's own Join — so the two cannot ask
  * different questions.
  */
 import { useState, type ReactNode } from "react";
+import {
+  DialogPresence,
+  type DialogPresenceProps,
+} from "@prismshadow/penguin-library-workspace/web/dialog-presence";
+
 import type { OrgChannelItem } from "@prismshadow/penguin-library-organization/types";
 import {
   Button,
-  ConfirmModal,
-  Input,
-  Modal,
-  Textarea,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  FieldGroup,
+  Spinner,
   discardUnsaved,
   useFormDraft,
   useGuardedClose,
-} from "@prismshadow/penguin-ui";
-import { api, ApiError, S, apiErrorText, failureNode } from "@prismshadow/penguin-web/internal";
+} from "@prismshadow/penguin-kit";
+import {
+  api,
+  S,
+  apiErrorText,
+  failureNode,
+  focusFirstInvalid,
+} from "@prismshadow/penguin-web/internal";
 
-import { SemanticIdField } from "@prismshadow/penguin-web/features/semantic-id";
+import {
+  SemanticIdDetails,
+  sayNotCreated,
+  useCreateRun,
+  useSemanticId,
+} from "@prismshadow/penguin-web/features/semantic-id";
 
 import { channelIdProblem, type ChannelIdProblem } from "./channel-list";
 
+import { ConfirmDialog, TextField } from "./form-fields";
 import { ErrorLine } from "./shared";
 
-/** The error codes that are about the id the user typed; every other failure is the form's. */
-const ID_ERROR_CODES = new Set(["channel_exists", "bad_request"]);
+/** A form dialog's frame: the kit Dialog, closed only through the guarded close. */
+function FormDialog({
+  presence,
+  title,
+  requestClose,
+  footer,
+  children,
+}: {
+  presence: Required<DialogPresenceProps>;
+  title: string;
+  requestClose: () => void;
+  footer: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <Dialog
+      {...presence}
+      onOpenChange={(open) => {
+        if (!open) requestClose();
+      }}
+    >
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+        </DialogHeader>
+        {children}
+        <DialogFooter>{footer}</DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 /** What the id field says about what was typed, in the reader's language. */
 function idProblemText(problem: ChannelIdProblem): string {
-  if (problem === "required") return S.common.requiredField;
   if (problem === "reserved") return S.company.channels.idReserved;
   if (problem === "taken") return S.company.channels.idTaken;
   return S.company.channels.idHint;
@@ -50,95 +97,126 @@ interface NewChannelDialogProps {
   /** Every channel id the listing holds, so a duplicate is refused before it collides. */
   taken: readonly string[];
   onClose: () => void;
-  onCreated: (channel: OrgChannelItem) => void;
+  /** `away`: the person closed the dialog before the answer came, so nobody goes to the channel. */
+  onCreated: (channel: OrgChannelItem, away: boolean) => void;
 }
 
 export function NewChannelDialog({ open, ...props }: NewChannelDialogProps) {
-  // No draft is kept: the form is mounted only while the dialog is open, so it starts empty.
-  return open ? <NewChannelForm {...props} /> : null;
+  // Mounted only while open (and through its exit): every opening starts empty.
+  return (
+    <DialogPresence when={open}>
+      {(_, presence) => <NewChannelForm {...props} presence={presence} />}
+    </DialogPresence>
+  );
 }
 
 function NewChannelForm({
+  presence,
   projectId,
   orgId,
   taken,
   onClose,
   onCreated,
-}: Omit<NewChannelDialogProps, "open">) {
+}: Omit<NewChannelDialogProps, "open"> & { presence: Required<DialogPresenceProps> }) {
   const form = useFormDraft({ channelId: "", name: "", purpose: "" });
   const { channelId, name, purpose } = form.draft;
   /** What the server refused about the id; cleared by the next edit of it. */
   const [refusedId, setRefusedId] = useState<string | undefined>(undefined);
   const [formError, setFormError] = useState<ReactNode>(null);
-  const [busy, setBusy] = useState(false);
-  const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
+  const run = useCreateRun(() => discardUnsaved(form.scope));
+  const { busy } = run;
+  const askClose = useGuardedClose(onClose, form.scope);
+  const requestClose = () => run.leave(askClose, onClose);
+  const ids = useSemanticId({ typed: channelId, name, kind: "channel", taken });
   const id = channelId.trim();
+  // The id is made from the name; a typed one is checked.
   const problem = channelIdProblem(id, taken);
-  // A broken id is said as it is typed; an empty one is only marked required.
-  const idError =
-    refusedId ?? (problem !== null && problem !== "required" ? idProblemText(problem) : undefined);
+  const nameMissing = name.trim() === "" && id === "";
+  // Checked on Create (the kit's Forms pattern); after the first press, as the id changes.
+  const [submitted, setSubmitted] = useState(false);
+  const idError = refusedId ?? (submitted && problem !== null ? idProblemText(problem) : undefined);
 
   const submit = async () => {
-    if (problem !== null || busy) return;
-    setBusy(true);
+    if (busy) return;
+    setSubmitted(true);
+    if (problem !== null || nameMissing) {
+      // The field marks itself invalid on this render; put the caret in it.
+      focusFirstInvalid();
+      return;
+    }
+    const current = run.start();
     setFormError(null);
     try {
-      const created = await api.createOrgChannel(projectId, orgId, {
-        channelId: id,
-        ...(name.trim() !== "" ? { name: name.trim() } : {}),
-        ...(purpose.trim() !== "" ? { purpose: purpose.trim() } : {}),
-      });
+      const created = await ids.create(
+        (made) =>
+          api.createOrgChannel(projectId, orgId, {
+            channelId: made,
+            ...(name.trim() !== "" ? { name: name.trim() } : {}),
+            ...(purpose.trim() !== "" ? { purpose: purpose.trim() } : {}),
+          }),
+        current,
+      );
       // Saved: forget the form now, not at unmount. The sidebar opens the new channel next, and the
       // leave guard would hold that over a form with nothing left unsaved.
-      discardUnsaved(form.scope);
-      onCreated(created);
+      if (!current.left) discardUnsaved(form.scope);
+      onCreated(created, current.left);
     } catch (e) {
-      if (e instanceof ApiError && ID_ERROR_CODES.has(e.code)) setRefusedId(apiErrorText(e));
+      if (current.left) {
+        sayNotCreated(name.trim() || ids.value, e, "a channel could not be created");
+        return;
+      }
+      if (ids.refusesTyped(e)) setRefusedId(apiErrorText(e));
       else setFormError(failureNode(e, { what: "a channel could not be created" }));
     } finally {
-      setBusy(false);
+      run.end(current);
     }
   };
 
   return (
-    <Modal
-      open
+    <FormDialog
+      presence={presence}
       title={S.company.channels.createTitle}
-      onClose={requestClose}
+      requestClose={requestClose}
       footer={
         <>
-          <Button size="sm" onClick={requestClose} disabled={busy}>
+          <Button variant="outline" onClick={requestClose}>
             {S.common.cancel}
           </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            disabled={busy || problem !== null}
-            onClick={() => void submit()}
-          >
+          <Button disabled={busy} onClick={() => void submit()}>
+            {busy && <Spinner />}
             {busy ? S.company.channels.creating : S.common.create}
           </Button>
         </>
       }
     >
-      <div className="space-y-3">
-        {/* The name comes first and the id is derived from it: an id is the harder half to
-            invent, and naming the channel is where anyone starts anyway. */}
-        <Input
+      <FieldGroup className="gap-4">
+        {/* The name is all it takes: the id is made from it, and stands folded away at the end. */}
+        <TextField
           label={S.company.channels.nameField}
-          size="sm"
           value={name}
-          info={S.company.channels.nameHint}
+          glides
+          error={submitted && nameMissing ? S.company.channels.nameRequired : undefined}
           autoFocus
           disabled={busy}
-          onChange={(e) => form.patch({ name: e.target.value })}
+          onChange={(next) => form.patch({ name: next })}
         />
-        <SemanticIdField
+        <TextField
+          label={S.company.channels.purpose}
+          optional
+          glides
+          rows={2}
+          value={purpose}
+          info={S.company.channels.purposeHint}
+          disabled={busy}
+          onChange={(next) => form.patch({ purpose: next })}
+        />
+        <SemanticIdDetails
           projectId={projectId}
           kind="channel"
           label={S.company.channels.idField}
           hint={S.company.channels.idHint}
           value={channelId}
+          made={ids.value}
           source={name}
           taken={taken}
           error={idError}
@@ -148,18 +226,9 @@ function NewChannelForm({
             setRefusedId(undefined);
           }}
         />
-        <Textarea
-          label={S.company.channels.purpose}
-          size="sm"
-          rows={2}
-          value={purpose}
-          info={S.company.channels.purposeHint}
-          disabled={busy}
-          onChange={(e) => form.patch({ purpose: e.target.value })}
-        />
         {formError !== null && <ErrorLine message={formError} onRetry={() => void submit()} />}
-      </div>
-    </Modal>
+      </FieldGroup>
+    </FormDialog>
   );
 }
 
@@ -182,11 +251,16 @@ interface ChannelTextDialogProps {
  * paragraph). The caller owns the request, so the same shell serves both edits.
  */
 export function ChannelTextDialog({ open, ...props }: ChannelTextDialogProps) {
-  // Mounted only while open: every opening starts from what is stored now.
-  return open ? <ChannelTextForm {...props} /> : null;
+  // Mounted only while open (and through its exit): every opening starts from what is stored now.
+  return (
+    <DialogPresence when={open}>
+      {(_, presence) => <ChannelTextForm {...props} presence={presence} />}
+    </DialogPresence>
+  );
 }
 
 function ChannelTextForm({
+  presence,
   title,
   label,
   info,
@@ -195,17 +269,26 @@ function ChannelTextForm({
   required = false,
   onClose,
   onSubmit,
-}: Omit<ChannelTextDialogProps, "open">) {
+}: Omit<ChannelTextDialogProps, "open"> & { presence: Required<DialogPresenceProps> }) {
   const form = useFormDraft(initial, { normalize: (text) => text.trim() });
   const value = form.draft;
   const [formError, setFormError] = useState<ReactNode>(null);
   const [busy, setBusy] = useState(false);
   const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
   const valid = !required || value.trim() !== "";
+  // Checked on Save (the kit's Forms pattern); after the first press, as it changes.
+  const [submitted, setSubmitted] = useState(false);
+  const error = submitted && !valid ? S.company.channels.nameRequired : undefined;
 
   const submit = async () => {
     const next = value.trim();
-    if (!form.dirty || !valid || busy) return;
+    if (!form.dirty || busy) return;
+    setSubmitted(true);
+    if (!valid) {
+      // The field marks itself invalid on this render; put the caret in it.
+      focusFirstInvalid();
+      return;
+    }
     setBusy(true);
     setFormError(null);
     try {
@@ -218,59 +301,39 @@ function ChannelTextForm({
   };
 
   return (
-    <Modal
-      open
+    <FormDialog
+      presence={presence}
       title={title}
-      onClose={requestClose}
+      requestClose={requestClose}
       footer={
         <>
-          <Button size="sm" onClick={requestClose} disabled={busy}>
+          <Button variant="outline" onClick={requestClose} disabled={busy}>
             {S.common.cancel}
           </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            disabled={busy || !form.dirty || !valid}
-            onClick={() => void submit()}
-          >
+          <Button disabled={busy || !form.dirty} onClick={() => void submit()}>
+            {busy && <Spinner />}
             {busy ? S.common.saving : S.common.save}
           </Button>
         </>
       }
     >
-      <div className="space-y-3">
-        {multiline ? (
-          <Textarea
-            label={label}
-            size="sm"
-            rows={3}
-            value={value}
-            {...(info !== undefined ? { info } : {})}
-            autoFocus
-            disabled={busy}
-            onChange={(e) => form.setDraft(e.target.value)}
-          />
-        ) : (
-          <Input
-            label={label}
-            size="sm"
-            required={required}
-            value={value}
-            {...(info !== undefined ? { info } : {})}
-            autoFocus
-            disabled={busy}
-            onChange={(e) => form.setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                void submit();
-              }
-            }}
-          />
-        )}
+      <FieldGroup className="gap-4">
+        <TextField
+          label={label}
+          glides
+          info={info}
+          rows={multiline ? 3 : undefined}
+          required={required}
+          value={value}
+          error={error}
+          autoFocus
+          disabled={busy}
+          onChange={(next) => form.setDraft(next)}
+          onEnter={() => void submit()}
+        />
         {formError !== null && <ErrorLine message={formError} onRetry={() => void submit()} />}
-      </div>
-    </Modal>
+      </FieldGroup>
+    </FormDialog>
   );
 }
 
@@ -291,17 +354,15 @@ export function JoinChannelConfirm({
   onConfirm: () => void;
 }) {
   return (
-    <ConfirmModal
+    <ConfirmDialog
       open={open}
       title={S.company.channels.joinTitle}
-      tone="primary"
       confirmLabel={S.company.channels.join}
-      cancelLabel={S.common.cancel}
       busy={busy}
       onClose={onClose}
       onConfirm={onConfirm}
     >
-      <p className="text-sm text-gray-600 dark:text-gray-300">{S.company.channels.joinConfirm}</p>
-    </ConfirmModal>
+      {S.company.channels.joinConfirm}
+    </ConfirmDialog>
   );
 }

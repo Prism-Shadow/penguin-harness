@@ -6,7 +6,7 @@
  *   menu's refresh forces a new read. Pinning reads once and refreshes every five minutes,
  *   updating both copies; unpinning stops polling, and the account preference is written.
  * - Given an amount on screen, a group moved to an address of its own is read again past the
- *   cache, and the amount gives way to a dash with its sentence; a render that changes nothing
+ *   cache, and the amount leaves the header; a render that changes nothing
  *   about the connection reads nothing.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -26,8 +26,8 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import {
-  button,
   click,
+  entryWords,
   mount,
   unmountAll,
   waitFor,
@@ -99,13 +99,22 @@ describe("Penguin Go balance refresh", () => {
     });
     expect(balances()).toHaveLength(1);
 
-    const openMenu = () => click(document.querySelector('button[aria-haspopup="menu"]')!);
+    /** Opens the balance menu, unless it is open already (a row's close can still be settling). */
+    const openMenu = async () => {
+      const trigger = document.querySelector('button[aria-haspopup="menu"]')!;
+      if (trigger.getAttribute("aria-expanded") !== "true") await click(trigger);
+    };
+    /** The open balance menu's row that reads `label`. */
+    const row = (label: string) =>
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+        (item) => entryWords(item) === label,
+      )!;
     await openMenu();
-    await click(button(en.models.balanceRefresh));
+    await click(row(en.models.balanceRefresh));
     await waitFor(() => reads === 2);
     expect(balances()[1]!.query.get("force")).toBe("1");
     await openMenu();
-    await click(button(en.models.pinBalance));
+    await click(row(en.models.pinBalance));
     await waitFor(() => reads === 3);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(299_999);
@@ -115,19 +124,18 @@ describe("Penguin Go balance refresh", () => {
       await vi.advanceTimersByTimeAsync(1);
     });
     await waitFor(() => reads === 4);
+    /** The words in view: what only a screen reader gets is left out. */
     const amounts = [
-      ...document.querySelectorAll("button[aria-haspopup='menu'], span.tabular-nums"),
-    ].map((element) =>
-      [...element.childNodes]
-        .filter((node) => node.nodeType === Node.TEXT_NODE)
-        .map((node) => node.textContent)
-        .join("")
-        .trim(),
-    );
+      ...document.querySelectorAll("button[aria-haspopup='menu'], [data-slot=icon-text]"),
+    ].map((element) => {
+      const seen = element.cloneNode(true) as Element;
+      for (const spoken of seen.querySelectorAll(".sr-only")) spoken.remove();
+      return seen.textContent?.trim();
+    });
     expect(amounts).toEqual(["¥28.00", "¥28.00"]);
 
     await openMenu();
-    await click(button(en.models.unpinBalance));
+    await click(row(en.models.unpinBalance));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(600_000);
     });
@@ -173,9 +181,9 @@ describe("Penguin Go balance refresh", () => {
     await page.rerender(
       header({ apiKeyMasked: "sk-…0001", baseUrl: "https://llm.corp.example/v1" }),
     );
-    await waitFor(() => page.container.textContent?.includes("—") === true);
-    expect(page.container.textContent).toContain(en.models.balanceOwnAddress("DeepSeek"));
-    expect(page.container.textContent).not.toContain("¥110");
+    // Without a number to show, the header has no balance at all.
+    await waitFor(() => page.container.textContent?.includes("¥110") === false);
+    expect(page.container.querySelector("button")).toBeNull();
     expect(forced()).toHaveLength(2);
     expect(forced()[1]).toBe("1");
   });

@@ -4,4 +4,4 @@
  * modules in web-root.ts; the host reads the usage trend chart back through this face.
  */
 export { UsageModule } from "./usage/module";
-export { TrendChart } from "./usage";
+export { RequestsChart } from "./usage";

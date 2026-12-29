@@ -5,7 +5,8 @@
  * chat-or-zip-import-dialog.tsx and workbench-import.ts). The zip path is
  * agent-workbench-archive.test.ts's, and closing with a source typed is import-dialogs-guard's.
  *
- * - Import workbench opens its dialog; Copy prompt and Open a new chat wait for a source.
+ * - Import workbench opens its dialog; Copy prompt waits for a source, and Open a new chat pressed
+ *   without one says so under the source and opens nothing.
  * - With a source typed, Copy prompt copies the prompt the preview shows, and Open a new chat
  *   opens a conversation with this Agent holding that same prompt, which names the source, the
  *   Project and the Agent.
@@ -13,7 +14,6 @@
  */
 import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ClipboardWriterProvider } from "@prismshadow/penguin-ui";
 import { AgentSettingsPage } from "@prismshadow/penguin-library-agent/web/agents/agent-settings-page";
 import { draftKey, loadDraft } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
@@ -43,16 +43,15 @@ const GPU: FakeMachine = { machineId: "gpu1", alias: "gpu-box", agents: [AGENT_I
 const SOURCE = "https://github.com/acme/workbenches/tree/main/kanban";
 
 /** The clipboard the copy button writes to. */
-const clipboard = vi.fn<(text: string) => Promise<boolean>>();
+const clipboard = vi.fn<(text: string) => Promise<void>>();
 
 /** The Workbenches sub-page of this Agent, on `machine` when one is named, with Import workbench open. */
 async function openImport(machine?: FakeMachine) {
   agentServer(undefined, machine !== undefined ? { machines: [machine] } : {});
   const query = machine !== undefined ? `&machine=${machine.machineId}` : "";
-  const router = await mountAgentApp(
-    h(ClipboardWriterProvider, { write: clipboard }, h(AgentSettingsPage)),
-    { at: `/agents/${AGENT_ID}?tab=workbenches${query}` },
-  );
+  const router = await mountAgentApp(h(AgentSettingsPage), {
+    at: `/agents/${AGENT_ID}?tab=workbenches${query}`,
+  });
   const action = en.workbenches.importTitle;
   await waitFor(() => hasButton(action) && !button(action).disabled);
   await click(button(action));
@@ -69,22 +68,31 @@ describe("the workbench chat import on the Workbenches sub-page", () => {
     setActiveStrings(en);
     localStorage.clear();
     clipboard.mockReset();
-    clipboard.mockResolvedValue(true);
+    clipboard.mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: clipboard },
+    });
   });
   afterEach(async () => {
     await unmountAll();
     setActiveStrings(zh);
   });
 
-  it("opens Import workbench from its button, whose copy and chat wait for a source", async () => {
-    await openImport();
+  it("opens Import workbench from its button; copy waits for a source, and chat asks for one", async () => {
+    const router = await openImport();
     const titleId = topDialog().getAttribute("aria-labelledby")!;
     expect(document.getElementById(titleId)?.textContent).toBe(en.workbenches.importTitle);
     expect(buttonIn(topDialog(), en.workbenches.importCopyPrompt).disabled).toBe(true);
-    expect(buttonIn(topDialog(), en.workbenches.importOpenChat).disabled).toBe(true);
+    expect(buttonIn(topDialog(), en.workbenches.importOpenChat).disabled).toBe(false);
 
     await type(sourceField(), "   ");
-    expect(buttonIn(topDialog(), en.workbenches.importOpenChat).disabled).toBe(true);
+    const at = whereIs(router);
+    await click(buttonIn(topDialog(), en.workbenches.importOpenChat));
+    expect(topDialog().textContent).toContain(en.workbenches.importSourceRequired);
+    expect(sourceField().getAttribute("aria-invalid")).toBe("true");
+    expect(whereIs(router)).toBe(at);
+    expect(dialogs()).toHaveLength(1);
   });
 
   it("copies the prompt it shows, and opens a chat with this agent holding it", async () => {

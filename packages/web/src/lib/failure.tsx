@@ -44,6 +44,11 @@ export function failureOf(err: unknown, ctx?: FailureContext): Failure {
   };
 }
 
+/** A failure's words alone for a refusal, or with 「[报告问题]」 after them when it has a report. */
+export function failureWords(failure: Failure): ReactNode {
+  return <FailureText failure={failure} />;
+}
+
 /** The same as a node: the words alone for a refusal, `FailureText` for a failure. */
 export function failureNode(err: unknown, ctx?: FailureContext): ReactNode {
   return <FailureText failure={failureOf(err, ctx)} />;

@@ -484,6 +484,7 @@ export async function mountDraft() {
  * the sign-in gate — for a surface that reads the Project's connected machines. At `address`; any
  * path matches.
  */
+/** Mounts `element` in the signed-in world, at `address`; any path matches. */
 export async function mountInWorld(element: ReturnType<typeof h>, address = "/") {
   const router = createMemoryRouter(
     [

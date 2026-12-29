@@ -1,60 +1,51 @@
 /**
- * A server install's staged bar, at whichever size its surface has room for: the install sheet
- * draws it full width under the plugin's name, the market card draws the same bar under its
- * install action's words, and a package update draws it in its confirmation. One plan and one
- * reading of the server's reports feed all three (install-progress.ts), so they never disagree.
+ * A server install's staged bar: under a market card's words, and in a package update's
+ * confirmation.
  */
 import { useRef } from "react";
 
-import { StagedProgress } from "@prismshadow/penguin-ui";
-import type { ProgressBarSize } from "@prismshadow/penguin-ui";
+import { StagedProgress, StagedProgressStage } from "@prismshadow/penguin-kit";
 import type { InstallStage } from "@prismshadow/penguin-web/internal";
 import {
+  STEP_WEIGHT,
   furthest,
-  installBar,
   installReading,
   placeOf,
-  planStages,
+  serverPlace,
   type BarPlace,
   type DownloadProgress,
-  type InstallPhase,
   type InstallStep,
 } from "./install-progress";
 
 export function InstallProgress({
   plan,
-  phase,
   stage,
   progress,
-  size = "sm",
   label,
   valueText,
 }: {
   plan: readonly InstallStep[];
-  phase: InstallPhase;
-  /** The server's last report: the running install's, or the one a failed install stopped at. */
+  /** The server's last report. */
   stage: InstallStage | null | undefined;
   progress: DownloadProgress | null | undefined;
-  size?: ProgressBarSize;
   label: string;
-  valueText?: string | undefined;
+  valueText?: string;
 }) {
   // The furthest place this attempt has reached: a later report never draws the bar behind it.
-  // A new attempt starts over, which is the one time the bar may empty.
   const reached = useRef<BarPlace | null>(null);
-  const reported = placeOf(plan, installReading(stage, progress));
-  const place = phase === "running" ? furthest(reached.current, reported) : reported;
-  reached.current = phase === "running" ? place : null;
-  const bar = installBar(plan, phase, phase === "running" || phase === "failed" ? place : null);
+  reached.current = furthest(reached.current, placeOf(plan, installReading(stage, progress)));
+  const { current, value } = serverPlace(plan, reached.current);
   return (
     <StagedProgress
-      stages={planStages(plan)}
-      current={bar.current}
-      {...(bar.value !== undefined ? { value: bar.value } : {})}
-      status={bar.status}
-      size={size}
-      label={label}
-      {...(valueText !== undefined ? { valueText } : {})}
-    />
+      value={current}
+      {...(value !== null ? { stageValue: value } : {})}
+      status="running"
+      aria-label={label}
+      {...(valueText !== undefined ? { "aria-valuetext": valueText } : {})}
+    >
+      {plan.map((step) => (
+        <StagedProgressStage key={step} data-stage={step} weight={STEP_WEIGHT[step]} />
+      ))}
+    </StagedProgress>
   );
 }

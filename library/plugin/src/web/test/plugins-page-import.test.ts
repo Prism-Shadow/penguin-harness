@@ -62,11 +62,12 @@ const dialogTitles = () =>
 
 /** The rows of the header's overflow menu, opening and closing it around the read. */
 const menuRows = async () => {
-  await click(button(en.plugins.market.more));
-  const rows = [...document.querySelectorAll('[role="menuitem"], [role="menuitemradio"]')].map(
+  await click(button("More actions"));
+  const rows = [...document.querySelectorAll(".pk-page-header-menu button")].map(
     (row) => row.textContent?.trim() ?? "",
   );
-  await click(button(en.plugins.market.more));
+  expect(rows).toContain(en.settings.pluginsTitle);
+  await click(button("More actions"));
   return rows;
 };
 

@@ -7,7 +7,8 @@
  * opened from.
  */
 import { useMemo, useSyncExternalStore, type ReactNode } from "react";
-import { EmptyState, ICONS } from "@prismshadow/penguin-ui";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@prismshadow/penguin-kit";
+import { ICONS } from "@prismshadow/penguin-ui";
 import { S, useChatSession, type DockPanelDefinition } from "@prismshadow/penguin-web/internal";
 import { openPanel } from "@prismshadow/penguin-library-session/web";
 import { CitedFilePreview, type CitedFile } from "./cited-file-preview";
@@ -64,10 +65,19 @@ function CitedFilePanelBody() {
     selected?.projectId !== current.projectId ||
     selected.orgId !== current.orgId
   ) {
-    return <EmptyState title={S.company.citedFile.panel} description={S.company.citedFile.empty} />;
+    return (
+      <Empty className="style-penguin h-full">
+        <EmptyHeader>
+          <EmptyTitle>{S.company.citedFile.panel}</EmptyTitle>
+          <EmptyDescription>{S.company.citedFile.empty}</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    );
   }
   return (
-    <CitedFilePreview projectId={current.projectId} orgId={current.orgId} file={current.file} />
+    <div className="style-penguin flex h-full min-h-0 flex-1 flex-col [--dock-gutter:--spacing(3)] [--pane-header-height:--spacing(12)]">
+      <CitedFilePreview projectId={current.projectId} orgId={current.orgId} file={current.file} />
+    </div>
   );
 }
 

@@ -55,19 +55,11 @@ import {
   pointAlong,
 } from "../../src/web/agent-cursor";
 import { S as B } from "../../src/web/strings";
+import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 
-const toasts = vi.hoisted(() => [] as string[]);
-vi.mock("@prismshadow/penguin-ui", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@prismshadow/penguin-ui")>();
-  return {
-    ...actual,
-    toastSuccess: (text: string) => toasts.push(`success: ${text}`),
-    toastError: (text: string) => toasts.push(`error: ${text}`),
-  };
-});
-
+let toasts: ReturnType<typeof hearToasts>;
 beforeEach(() => {
-  toasts.length = 0;
+  toasts = hearToasts();
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -232,7 +224,10 @@ describe("the operation bar over the page", () => {
         event({ type: "builtin_browser_activity", tabId: 3, busy: true, action: long as never }),
       ),
     );
-    expect(shown).toMatch(new RegExp(`data-slot="body" class="truncate">[^<]*${long}`));
+    // The kit ItemTitle's one truncating line.
+    expect(shown).toMatch(
+      new RegExp(`data-slot="item-title"[^>]*><span class="min-w-0 truncate">[^<]*${long}`),
+    );
     expect(shown).toContain(`>${B.builtinBrowser.takeControl}</button>`);
     expect(shown).toContain(`aria-label="${B.builtinBrowser.hideBar}"`);
   });
@@ -285,7 +280,7 @@ describe("taking control from the window", () => {
     await switchTabControl(3, "user");
     await vi.waitFor(() => expect(leaseOfTab(browserState(), 3)).toBeNull());
     expect(toasts).toHaveLength(1);
-    expect(toasts[0]).toMatch(/^error: /);
+    expect(toasts[0]![0]).toBe("error");
     expect(fetch.requests.map((r) => `${r.method} ${r.path}`)).toContain(
       "GET /api/builtin-browser/status",
     );

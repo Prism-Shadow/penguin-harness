@@ -356,7 +356,7 @@ export const browserEn: BrowserText = {
       if (reason === "extension_disconnected")
         return "The user's Chrome is not connected. Ask the user to open Chrome with the PenguinHarness Browser extension enabled, or to pair it again in the Browser panel.";
       if (reason === "module_not_running")
-        return "The agent browser is off on this server: its browser-automation plugin's server module is not running. Ask the user to have an administrator turn it on under Settings › Plugins.";
+        return "The agent browser is off on this server: its browser-automation plugin's server module is not running. Ask the user to have an administrator turn it on under Plugins › Module requests.";
       if (reason === "server_too_old")
         return "This server has no agent browser: it predates it. Ask the user to update PenguinHarness on the server.";
       if (reason === "extension_disabled")
@@ -618,7 +618,7 @@ export const browserZh: BrowserText = {
       if (reason === "extension_disconnected")
         return "该用户的 Chrome 未连接。请用户打开装有 PenguinHarness Browser 扩展的 Chrome 并确认扩展已启用，或在浏览器面板中重新配对。";
       if (reason === "module_not_running")
-        return "本服务器上的 Agent 浏览器已关闭：browser-automation 插件的服务端模块没有运行。请用户让管理员在「设置 › 插件」中启用它。";
+        return "本服务器上的 Agent 浏览器已关闭：browser-automation 插件的服务端模块没有运行。请用户让管理员在「插件市场 › 模块请求」中启用它。";
       if (reason === "server_too_old")
         return "该服务器没有 Agent 浏览器：它的版本早于这项功能。请用户更新服务器上的 PenguinHarness。";
       if (reason === "extension_disabled")

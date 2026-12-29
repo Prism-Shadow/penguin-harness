@@ -21,8 +21,8 @@
  * - **Invalidation, not polling.** A write marks the key `stale` (or hands its answer to
  *   `accept`); readers on screen read again at once, a reader mounting later reads on mount.
  *
- * `use-project-todos.ts` has the same shape for one pair of probes, `use-fresh-read.ts` for one
- * key without sharing; this is the general form, without a library.
+ * `use-project-todos.ts` has the same shape for one pair of probes; this is the general form,
+ * without a library.
  */
 import { useCallback, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { apiErrorText } from "./api-error";
@@ -60,8 +60,8 @@ export interface ReadStore<T> {
   /** `stale = true`; readers re-read; nothing shown changes. */
   invalidate(key: string): void;
   forget(key: string): void;
-  /** Every key under a prefix (a Project's, a machine's), for forget/invalidate sweeps. */
-  keys(prefix: string): string[];
+  /** Every key under a prefix (a Project's, a machine's), or every key, for forget/invalidate sweeps. */
+  keys(prefix?: string): string[];
 }
 
 /** What a key reads as before anything is known about it. One identity, frozen. */
@@ -281,7 +281,9 @@ export function createReadStore<T>(
     },
 
     keys: (prefix) =>
-      [...entries.keys()].filter((key) => key === prefix || key.startsWith(prefix + SEP)),
+      [...entries.keys()].filter(
+        (key) => prefix === undefined || key === prefix || key.startsWith(prefix + SEP),
+      ),
   };
 }
 
@@ -290,7 +292,24 @@ export interface UseReadOptions {
   enabled?: boolean;
   /** A value answered more recently than this is not read again on mount (StrictMode, back-and-forth). Default 2000. */
   minAgeMs?: number;
+  /**
+   * For a reader that shows the answer and not the asking: it doesn't render when an answer that
+   * stands is asked for again and comes back the same. `reading`, and `at` of an answer that is
+   * not stale, are then as of its last render.
+   */
+  quiet?: boolean;
 }
+
+/** Whether a quiet reader has nothing new to show: all that may differ is when, or whether, it is asked. */
+const saysTheSame = (a: ReadState<unknown>, b: ReadState<unknown>): boolean =>
+  a === b ||
+  (a.value !== null &&
+    a.value === b.value &&
+    a.error === null &&
+    b.error === null &&
+    a.fresh === b.fresh &&
+    a.stale === b.stale &&
+    (!a.stale || a.at === b.at));
 
 /** One key a component reads, for {@link useReads}. */
 export interface ReadRequest<T> {
@@ -315,7 +334,7 @@ const recent = (state: ReadState<unknown>, minAgeMs: number): boolean =>
 export function useReads<T>(
   store: ReadStore<T>,
   requests: readonly ReadRequest<T>[],
-  { minAgeMs = DEFAULT_MIN_AGE_MS }: { minAgeMs?: number } = {},
+  { minAgeMs = DEFAULT_MIN_AGE_MS, quiet = false }: Omit<UseReadOptions, "enabled"> = {},
 ): readonly ReadState<T>[] {
   const keys = requests.map((r) => r.key);
   /** The keys as one string: an unchanged set keeps the subscription and the effects still. */
@@ -334,12 +353,13 @@ export function useReads<T>(
     },
     [store, keysId],
   );
-  /** The last array handed out: returned again while every state in it is the same object. */
+  /** The last array handed out: returned again while every state in it is the same object (quiet: says the same). */
   const last = useRef<readonly ReadState<T>[]>([]);
   const snapshot = (): readonly ReadState<T>[] => {
     const next = keys.map((key) => store.get(key));
     const prev = last.current;
-    if (prev.length === next.length && prev.every((state, i) => state === next[i])) return prev;
+    const same = quiet ? saysTheSame : Object.is;
+    if (prev.length === next.length && prev.every((state, i) => same(state, next[i]!))) return prev;
     last.current = next;
     return next;
   };
@@ -401,7 +421,7 @@ export function useRead<T>(
   const states = useReads(
     store,
     key === null ? [] : [{ key, run, enabled: options.enabled ?? true }],
-    options.minAgeMs === undefined ? {} : { minAgeMs: options.minAgeMs },
+    options,
   );
   return states[0] ?? NOTHING;
 }

@@ -125,6 +125,23 @@ export async function scanBackup(open: OpenBackup, scope: BackupScope): Promise<
   return { manifest, summary, parts, request };
 }
 
+/** The same file with only `parts` of it to restore. */
+export function narrowBackup(scanned: ScannedBackup, parts: readonly BackupPart[]): ScannedBackup {
+  const { projects, plugins, agents, traces } = scanned.request;
+  const kept = scanned.parts.filter((part) => parts.includes(part));
+  const has = (part: BackupPart) => kept.includes(part);
+  return {
+    ...scanned,
+    parts: kept,
+    request: {
+      ...(projects !== undefined && has("projects") ? { projects } : {}),
+      ...(plugins !== undefined && has("plugins") ? { plugins } : {}),
+      ...(agents !== undefined && has("agent-state") ? { agents } : {}),
+      ...(traces !== undefined && has("traces") ? { traces } : {}),
+    },
+  };
+}
+
 export const planRestore = (api: RestoreApi, scanned: ScannedBackup): Promise<RestorePlan> =>
   api.plan(scanned.request);
 

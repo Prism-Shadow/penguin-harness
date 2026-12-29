@@ -2,7 +2,7 @@
   "name": "@penguinharness/storage",
   "version": "0.2.23",
   "type": "module",
-  "description": "See what the data root holds, by category and per Project and Agent, and clean what can be regenerated (orphan scratchpads, temporary Workspaces, tool environments) after a review. In Settings › Storage, as penguin storage, and as a Skill.",
+  "description": "See what the data root holds, by category and per Project and Agent, and clean what can be regenerated (orphan scratchpads, temporary Workspaces, tool environments) after a review. In Settings › Storage & backup, as penguin storage, and as a Skill.",
   "keywords": [
     "penguin-plugin",
     "penguinharness",
@@ -56,7 +56,6 @@
     "@prismshadow/penguin-library-project": "workspace:*",
     "@prismshadow/penguin-library-session": "workspace:*",
     "@prismshadow/penguin-library-trace": "workspace:*",
-    "@prismshadow/penguin-ui": "workspace:*",
     "@prismshadow/penguin-web-plugin": "workspace:*",
     "@prismshadow/skills": "workspace:*",
     "@types/node": "^24.0.0",

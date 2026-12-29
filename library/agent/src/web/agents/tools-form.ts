@@ -1,15 +1,6 @@
 /**
- * The built-in tools table on the Tools tab (agent-settings-page.tsx), as pure functions.
- *
- * Each row's permission and two number cells
- * are the draft, written together by the table's Save. A row's `call_description` switch is not
- * part of the draft — it writes at once, as "the stored table with this one row flipped" — so a
- * flip never sends, nor resets, what is being typed beside it. The table's Save in turn lays the
- * draft over the stored rows as they are at that moment, matched by name, so it never undoes a
- * flip made before it.
- *
- * A number cell left blank means the tool's default: the PUT replaces the whole table, so a
- * cleared cell drops the override. A cell holding anything must be an integer > 0 or -1.
+ * The built-in tools table as pure functions. The PUT replaces the whole table, so a draft is laid
+ * over the stored rows by name, and a blank number drops the override.
  */
 import type { ToolDefinitionConfig, ToolPermission } from "@prismshadow/penguin-core/interfaces";
 import { runtimeNumberOf } from "./runtime-form";
@@ -23,6 +14,14 @@ export interface ToolRowDraft {
 }
 
 export type ToolNumberField = "timeoutMs" | "maxOutputLength";
+
+/**
+ * The harness's own caps (packages/core environment.ts), shown as the placeholder of a blank cell.
+ */
+export const TOOL_NUMBER_DEFAULTS: Record<ToolNumberField, number> = {
+  timeoutMs: 120000,
+  maxOutputLength: 16000,
+};
 
 const text = (n: number | undefined): string => (n === undefined ? "" : String(n));
 
@@ -52,10 +51,7 @@ function cellValid(value: string): boolean {
   return n === undefined || (typeof n === "number" && Number.isInteger(n) && (n > 0 || n === -1));
 }
 
-/**
- * The cells at fault, as `<row name>/<field>` keys, among those that differ from the baseline
- * (null when there are none). A cell left as stored is never judged.
- */
+/** As `<row name>/<field>`, among those that differ from the baseline; null when there are none. */
 export function toolsErrors(
   rows: readonly ToolRowDraft[],
   baseline: readonly ToolRowDraft[],
@@ -72,11 +68,7 @@ export function toolsErrors(
   return bad.size > 0 ? bad : null;
 }
 
-/**
- * The table the Save sends: the stored rows, each with its draft's permission and number cells
- * laid over it (a blank cell drops the override). Everything else on a row — its
- * `call_description` above all — stays as stored.
- */
+/** The stored rows with each draft's permission and numbers over it; the rest stays as stored. */
 export function toolsUpdateOf(
   stored: readonly ToolDefinitionConfig[],
   rows: readonly ToolRowDraft[],
@@ -97,10 +89,7 @@ export function toolsUpdateOf(
   });
 }
 
-/**
- * The stored table with one row's `call_description` set to `on`. A row that does not store the
- * key is already on (missing means on), so turning it on writes nothing for it.
- */
+/** A row that does not store the key is on already, so turning it on writes nothing for it. */
 export function withCallDescription(
   stored: readonly ToolDefinitionConfig[],
   name: string,

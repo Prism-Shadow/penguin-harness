@@ -172,8 +172,8 @@ Any signed-in user can create a Project and becomes its owner.
 
 1. Open the Project switcher at the top of the sidebar.
 2. Select **New Project**.
-3. In **Display name**, enter an optional display name. If you leave it empty, the id is shown.
-4. In **Project id**, enter an id, or select **Generate with AI** beside the field to derive one from the display name. The current Project's default model writes the proposal, since a Project is not inside a Project.
+3. In **Display name**, enter a name. The Project's id is made from it: letters and digits stay, a Chinese name gives its pinyin initials, and an id that is taken gets a number behind it.
+4. To choose the id yourself, open **Details** and enter one in **Project id**, or select **Generate with AI** beside the field to derive one from the display name. The current Project's default model writes the proposal, since a Project is not inside a Project.
 5. Select **Create**. You are now the Project's owner.
 
 The id is 2–64 characters long. It starts with a lowercase letter and uses only lowercase letters, digits, and underscores. For a user other than the admin, it starts with the username and a hyphen, and only the part after that prefix is typed.
@@ -190,7 +190,7 @@ The id is 2–64 characters long. It starts with a lowercase letter and uses onl
 | **General** | The display name, the **Project ID**, and **Delete Project**, which removes the Project's directory recursively and cannot be undone |
 | **Members** | Who belongs to the Project, and with what role. The owner adds an existing user by username (**Add member**) and removes members (**Remove**). |
 | **Defaults** | **New chat defaults**: the agent, working directory, approval mode, thinking level and default model that every new chat starts with |
-| **Security policy** | Command policy rules, off until you turn on **Enable policy**. While it is on, a command matching an enabled rule waits for a person's go-ahead or is refused, as the rule says, whatever the approval mode. See [Command policy](/configuration#command-policy) |
+| **Security policy** | Command policy rules, off until you turn on **Stop risky commands first**. While it is on, a command matching an enabled rule waits for a person's go-ahead or is refused, as the rule says, whatever the approval mode. See [Command policy](/configuration#command-policy) |
 
 ### Roles
 

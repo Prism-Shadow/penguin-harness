@@ -21,12 +21,16 @@
  */
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { createRequire } from "node:module";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import type { Plugin } from "vite";
+import { scopeKitSheet, themeInPictures } from "./src/kit-beside/scope";
 import { dropNonWoff2FontSources, penguinUi } from "../ui/src/vite-plugin";
 import { WEB_APP_CSP } from "../../library/http/src/page-csp";
 import { penguinManifest } from "./scripts/penguin-manifest";
+import { minifySurely } from "../../scripts/tailwind-optimize.mjs";
 import { penguinSharedRuntime } from "./scripts/plugin-shared-runtime";
 
 /**
@@ -142,6 +146,94 @@ const serverModelCatalogAliases = [
   },
 ];
 
+/**
+ * The few values the pages take from a library's server half, from their sources: a library's build
+ * is made for Node alone (tsup.library.ts puts `node:` imports at the head of every file). Nothing
+ * that imports `node:` itself may stand here.
+ */
+const libraryFactAliases = [
+  "auth/font-facts",
+  "model/model-catalog/catalog",
+  "setting/resource-limits",
+].map((face) => {
+  const [domain, ...rest] = face.split("/");
+  return {
+    find: new RegExp(`^@prismshadow/penguin-library-${face}$`),
+    replacement: fileURLToPath(
+      new URL(`../../library/${domain}/src/${rest.join("/")}.ts`, import.meta.url),
+    ),
+  };
+});
+
+/**
+ * The component kit and the two icon sets that its screens draw with, resolved once, from
+ * this package, for every file the app compiles: the library halves import them too, and they sit
+ * outside this package's dependency graph. The kit is no dependency of this package at all: it
+ * resolves to its TypeScript source (as the library faces do), so an edit to packages/kit reaches
+ * the app at once, and declaring it would make pnpm hand this package (and the gallery, this
+ * package) an injected copy instead of a link. Lucide and Kubai resolve to this package's own
+ * install, so the app and every library half share one copy of each, and no library package
+ * needs them in its own manifest. TypeScript resolves the same specifiers through the matching
+ * `paths` in tsconfig.json (the kit's through its emitted declarations, scripts/gen-kit-types.mjs);
+ * keep the two in step.
+ */
+const packageDir = (name: string): string =>
+  path.dirname(createRequire(import.meta.url).resolve(`${name}/package.json`));
+const kitAliases = [
+  {
+    find: /^@prismshadow\/penguin-kit$/,
+    replacement: fileURLToPath(new URL("../kit/src/index.ts", import.meta.url)),
+  },
+  // The themes' code stands outside the kit's index: what runs before the first paint, and the
+  // packs' names and manifests (packages/kit/package.json, `exports`).
+  ...Object.entries({ boot: "themes/boot.ts", themes: "themes/entry.ts" }).map(([name, file]) => ({
+    find: new RegExp(`^@prismshadow/penguin-kit/${name}$`),
+    replacement: fileURLToPath(new URL(`../kit/src/${file}`, import.meta.url)),
+  })),
+  {
+    find: /^lucide-react$/,
+    replacement: path.join(packageDir("lucide-react"), "dist/esm/lucide-react.mjs"),
+  },
+  {
+    find: /^kubai-icons-react$/,
+    replacement: path.join(packageDir("kubai-icons-react"), "dist/index.js"),
+  },
+  {
+    find: /^kubai-icons-react\/line$/,
+    replacement: path.join(packageDir("kubai-icons-react"), "dist/line/index.js"),
+  },
+  // Kubai's runtime through the app's stand-in: an icon neither moves by itself nor takes a Tab stop
+  // (src/lib/kubai-runtime.js).
+  {
+    find: /^kubai-icons\/runtime$/,
+    replacement: fileURLToPath(new URL("./src/lib/kubai-runtime.js", import.meta.url)),
+  },
+  {
+    find: /^kubai-icons-runtime-upstream$/,
+    replacement: path.join(
+      path.dirname(
+        createRequire(path.join(packageDir("kubai-icons-react"), "package.json")).resolve(
+          "kubai-icons/package.json",
+        ),
+      ),
+      "dist/runtime.js",
+    ),
+  },
+  // The kit's Chart is Recharts' own components plus the kit's parts, so a chart imports
+  // Recharts beside the kit: the kit's copy, so both see one chart context.
+  {
+    find: /^recharts$/,
+    replacement: path.join(
+      path.dirname(
+        createRequire(fileURLToPath(new URL("../kit/package.json", import.meta.url))).resolve(
+          "recharts/package.json",
+        ),
+      ),
+      "es6/index.js",
+    ),
+  },
+];
+
 /** The alias table above, as vite's `resolve.alias` entries (shared with vitest.config.ts). */
 export const libraryWebAliases = [
   {
@@ -168,7 +260,9 @@ export const libraryWebAliases = [
     find: new RegExp(`^@prismshadow/penguin-web/features/${feature}$`),
     replacement: fileURLToPath(new URL(`./src/features/${feature}/index.ts`, import.meta.url)),
   })),
+  ...libraryFactAliases,
   ...serverModelCatalogAliases,
+  ...kitAliases,
 ];
 
 export default defineConfig({
@@ -179,12 +273,15 @@ export default defineConfig({
     // package (its toasts, tooltips and Esc layers) and one face holding the app's handed-over host.
     dedupe: ["react", "react-dom", "@prismshadow/penguin-ui", "@prismshadow/penguin-web-plugin"],
   },
+  css: { postcss: { plugins: [scopeKitSheet, themeInPictures] } },
   plugins: [
     penguinManifest(),
     penguinUi({ workbenchRuntime: true }),
     penguinSharedRuntime(),
     react(),
-    tailwindcss(),
+    // Minified behind Tailwind instead of by it: its minifier drops a rule now and then.
+    tailwindcss({ optimize: false }),
+    minifySurely(import.meta.url, /\/src\/(?:styles|kit-beside\/sheet)\.css$/),
     katexWoff2Only(),
   ],
   // The module classes (`module.ts`, web-root.ts) use standard decorators, which no browser

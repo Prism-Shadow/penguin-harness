@@ -1,15 +1,8 @@
 /**
- * The Agent settings Plugins tab's sub-pages and the addresses that open them (a pure module,
- * unit tested). Each sub-page is a value of the page's one `?tab=` key: `plugins` opens the
- * tab on its first sub-page, and `skills`, `hooks` and `workbenches` — the tabs it once
- * replaced, still in bookmarks and the docs — open it on their own. Anything else is no
- * sub-page, so the tab shows its first.
- *
- * It also says where a part's own files are: a Skill, a hook package or a workbench is one
- * directory of the Agent State, named as the server's lists name the part, and its browser opens
- * on the file that says what the part is.
+ * The Plugins tab's sub-pages, each a value of the page's `?tab=`, and where a part's own files are
+ * in the Agent State.
  */
-import type { IconRef } from "@prismshadow/penguin-library-plugin/types";
+import type { PluginIconSource } from "@prismshadow/penguin-web/internal";
 
 /** The Plugins tab's sub-pages, each by the `?tab=` value that opens it; the first is the default. */
 export const PLUGINS_SUBPAGES = ["plugins", "skills", "hooks", "workbenches"] as const;
@@ -35,9 +28,8 @@ export const PLUGIN_PARAM = "plugin";
 export interface PartSource {
   name: string;
   title: string;
-  icon?: IconRef;
-  /** The plugin's full-colour icon, which a workbench row's tile draws before `icon`. */
-  colorIcon?: IconRef;
+  /** What its icon is drawn from (`PluginIcon`): the library's plugin, else its name alone. */
+  plugin: PluginIconSource;
 }
 
 /** The kinds of part whose files a row opens. */

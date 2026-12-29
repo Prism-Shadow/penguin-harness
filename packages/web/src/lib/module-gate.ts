@@ -54,6 +54,11 @@ export function setRunningServerModules(modules: readonly string[] | null | unde
   notify();
 }
 
+/** Whether the server's running list (or the one this browser last saw) is in yet. */
+export function runningModulesKnown(): boolean {
+  return running !== null;
+}
+
 /** Whether the web module named `from` declared a server module at all (fixed once booted). */
 export function isGated(from: string): boolean {
   return ((gates.get(from) ?? runtimeGates.get(from))?.length ?? 0) > 0;

@@ -19,7 +19,7 @@ import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import { Sandbox } from "./service.js";
 import { SandboxModule } from "./module.js";
-import { requestedDimensions } from "./dimensions.js";
+import { enforceable, requestedDimensions } from "./dimensions.js";
 import { DEFAULT_PRESET, sandboxEnabledOf } from "./policy.js";
 import type { SandboxConfigNotice } from "./policy.js";
 import {
@@ -135,16 +135,14 @@ export class SandboxSettingsStatus {
         const settings = sandbox.currentSettings();
         const required = requestedDimensions(settings);
         // Full access needs a backend too once it cuts the network or masks a path.
-        if (settings.mode !== "danger-full-access" || required.length > 1) {
-          const served = backends.some((b) => required.every((d) => b.dimensions.includes(d)));
-          if (!served) {
-            const needs = required.join(" + ");
-            notices.push({
-              tone: "attention",
-              text: `The saved mode needs ${needs}, and no usable backend implements it: every agent command and hook script is refused until one does.`,
-              textZh: `当前保存的模式需要 ${needs}，但没有可用的后端实现它：在有后端能实施之前，Agent 的每条命令与钩子脚本都会被拒绝。`,
-            });
-          }
+        if (!enforceable(settings, backends)) {
+          const needs = required.join(" + ");
+          notices.push({
+            tone: "attention",
+            about: "refused",
+            text: `The saved mode needs ${needs}, and no usable backend implements it: every agent command and hook script is refused until one does.`,
+            textZh: `当前保存的模式需要 ${needs}，但没有可用的后端实现它：在有后端能实施之前，Agent 的每条命令与钩子脚本都会被拒绝。`,
+          });
         }
         if (backends.length > 0) {
           // Confinement works: a backend that is not in use is disclosed under the headline.
@@ -160,8 +158,10 @@ export class SandboxSettingsStatus {
           declined.length === 0 ? "" : `已安装 ${declined.join("、")}，但它们适用于其他平台。`;
         notices.push({
           tone: "attention",
+          // One installed for another platform is on a line of its own in the report too.
+          about: "no-backend",
           text: `This deployment has no usable sandbox backend: until one for this platform is installed from the Plugins page, every mode but Full access refuses every agent command and hook script.${elsewhere}`,
-          textZh: `当前部署没有可用的沙盒后端：在插件页安装适用于本平台的后端之前，除「完全访问」外的任何模式都会拒绝 Agent 的每条命令与钩子脚本。${elsewhereZh}`,
+          textZh: `当前部署没有可用的沙箱后端：在插件页安装适用于本平台的后端之前，除「完全访问」外的任何模式都会拒绝 Agent 的每条命令与钩子脚本。${elsewhereZh}`,
         });
         // Why each installed backend is not in use is on its own line in the report.
         return notices;

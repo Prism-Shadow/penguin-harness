@@ -35,8 +35,9 @@ export function indexUrlsOf(doc: Record<string, unknown>): string[] {
     "PluginConfigProvider.groups": [
       {
         id: "plugin-index",
-        // Drawn inside the Plugin Sources card (source-settings.ts), between the npm registry
-        // and the mirrors: one card on screen, saved under its own key (`plugin-config:plugin-index`).
+        // Drawn on the Plugin sources page (source-settings.ts), between the npm registry and the
+        // mirrors: a card and a Save of its own, stored under its own key
+        // (`plugin-config:plugin-index`).
         parent: "plugin-sources",
         order: 1,
         properties: {
@@ -54,6 +55,7 @@ export function indexUrlsOf(doc: Record<string, unknown>): string[] {
             ],
             pattern: "^https?://\\S+$",
             patternErrorMessage: "must be an http(s) URL",
+            patternErrorCode: "invalid_http_url",
           },
         },
       },

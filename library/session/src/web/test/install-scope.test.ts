@@ -62,7 +62,7 @@ const INSTALL_STATE: Record<string, string> = {
   "penguin.lastProjectId": "default_project",
   "penguin.lastAgentId.default_project": "default_agent",
   "penguin.memoryCollapsed.admin.default_project.default_agent": '["project"]',
-  "penguin.modelsExpandedGroups.default_project": '["anthropic"]',
+  "penguin.modelsProvider.default_project": "anthropic",
   "penguin.modelsGroupOrder.default_project": '["anthropic"]',
   "penguin.dock.layout": '{"scopes":{"session-1":{}},"bottomRatio":0.4}',
   "penguin.terminal.page.id": "term-1",
@@ -139,6 +139,8 @@ const UNCLASSIFIED_ON_PURPOSE: Record<string, string> = {
     "sessionStorage: scoped to one tab's safe mode, so it cannot outlive a data root",
   "penguin.keptFiles":
     "an IndexedDB database, not a key: each row carries the install id, and the rows of another are swept",
+  "penguin.settingsVisit":
+    "sessionStorage: an address and scroll positions of one tab's history, which no sweep reaches",
   "penguin.somethingAddedLater":
     "this file's own fixture: the sweep test below plants it to prove an unclassified key is left alone — the scan reads it here because the test moved into the scanned tree",
 };

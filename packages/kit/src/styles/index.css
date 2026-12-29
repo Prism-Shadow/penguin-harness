@@ -1,0 +1,16 @@
+/*
+ * The kit's style sheet. A consumer imports it after Tailwind:
+ *
+ *   @import "tailwindcss";
+ *   @import "@prismshadow/penguin-kit/styles.css";
+ *
+ * and puts `style-penguin` on an ancestor of the kit (usually <body>).
+ */
+@import "tw-animate-css";
+@import "./base.css";
+@import "./tokens.css";
+@import "./style-penguin.css" layer(components.recipes);
+@import "./reader.css" layer(components.recipes);
+@import "./marks.css" layer(components.recipes);
+
+@import "./layout.css";

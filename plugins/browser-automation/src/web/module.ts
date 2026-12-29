@@ -19,7 +19,13 @@ import { builtinBrowserUserEvents } from "./browser-events";
 import { adoptBrowserSession } from "./browser-actions";
 import { followDockScope } from "./dock-scope";
 import { browserLinkAction } from "./link-row";
-import { browserSettingsPage, chromeExtensionSettingsPage } from "./settings-pages";
+import {
+  browserAccessSettingsPage,
+  browserBackendSettingsPage,
+  browserLinksSettingsPage,
+  browserSettingsPage,
+  chromeExtensionSettingsPage,
+} from "./settings-pages";
 import { invalidateSlotClips } from "./slot-registry";
 
 @Module({
@@ -42,7 +48,7 @@ import { invalidateSlotClips } from "./slot-registry";
     "DockModule.scopeListeners": [{ id: "builtin-browser.scope", order: 10 }],
     "DockModule.layoutListeners": [{ id: "builtin-browser.layout", order: 10 }],
     "SettingsModule.sections": [
-      // Both pages join the browser-automation plugin's page in Settings › Plugins.
+      // Drawn by Settings › Agent access: this part and the Chrome extension's, below.
       {
         id: "builtin-browser.settings",
         key: "browser",
@@ -50,6 +56,36 @@ import { invalidateSlotClips } from "./slot-registry";
         plugin: "@penguinharness/browser-automation",
         visibility: "everyone",
         icon: "appWindow",
+        order: 10,
+      },
+      // Which browser the Agents drive: Settings › Agent access, which has what belonged to This device.
+      {
+        id: "builtin-browser.backend",
+        key: "browserBackend",
+        group: "personal",
+        category: "device",
+        visibility: "everyone",
+        icon: "appWindow",
+        order: 10,
+      },
+      // The user's browser in one part, of the page about what Agents may do.
+      {
+        id: "builtin-browser.access",
+        key: "browserAccess",
+        group: "personal",
+        category: "access",
+        visibility: "everyone",
+        icon: "appWindow",
+        order: 10,
+      },
+      // Where a conversation's web links open: Settings › Chat & notifications.
+      {
+        id: "builtin-browser.links",
+        key: "browserLinks",
+        group: "personal",
+        category: "chat",
+        visibility: "everyone",
+        icon: "link",
         order: 10,
       },
       {
@@ -74,6 +110,9 @@ export class BuiltinBrowserModule {
   @Bind("builtin-browser.layout") layout = invalidateSlotClips;
   @Bind("builtin-browser.settings") settingsPage = browserSettingsPage;
   @Bind("builtin-browser.chrome-extension") chromeExtensionPage = chromeExtensionSettingsPage;
+  @Bind("builtin-browser.access") accessPage = browserAccessSettingsPage;
+  @Bind("builtin-browser.links") linksPage = browserLinksSettingsPage;
+  @Bind("builtin-browser.backend") backendPage = browserBackendSettingsPage;
   @Bind("builtin-browser.handover") handover = adoptBrowserSession;
   @Bind("builtin-browser.link") link = browserLinkAction;
 }

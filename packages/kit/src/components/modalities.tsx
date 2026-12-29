@@ -1,0 +1,72 @@
+"use client"
+
+import * as React from "react"
+import { AudioLinesIcon, BracketsIcon, FileIcon, ImageIcon, TypeIcon, VideoIcon } from "lucide-react"
+import { cn } from "../lib/utils"
+import { useKitStrings } from "./kit-provider"
+import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip"
+
+/** What a model takes in or gives back. */
+type Modality = "text" | "image" | "video" | "audio" | "file" | "embedding"
+
+/**
+ * In the order the tiles stand in: each one's icon, its color for kinds, and its name
+ * in the kit's strings.
+ */
+const LOOK = {
+  text: [TypeIcon, "blue", "modalityText"],
+  image: [ImageIcon, "green", "modalityImage"],
+  video: [VideoIcon, "pink", "modalityVideo"],
+  audio: [AudioLinesIcon, "violet", "modalityAudio"],
+  file: [FileIcon, "olive", "modalityFile"],
+  embedding: [BracketsIcon, "teal", "modalityEmbedding"],
+} as const satisfies Record<Modality, unknown>
+const MODALITIES = Object.keys(LOOK) as Modality[]
+
+/** The names of these modalities in the kit's language, in the order of their tiles. */
+function useModalityNames(kinds: readonly Modality[]): string {
+  const t = useKitStrings()
+  return MODALITIES.filter((kind) => kinds.includes(kind))
+    .map((kind) => t[LOOK[kind][2]])
+    .join(t.nameSeparator)
+}
+
+/**
+ * What a model reads or makes, as small coloured tiles: each modality has its icon and its hue, the
+ * same everywhere, and they stand in one order whatever order they are given in. Their names are one
+ * tooltip over all of them, and what a screen reader says. `named` is for tiles whose names stand
+ * beside them in words (`useModalityNames`): they are then only a picture.
+ */
+function Modalities({
+  kinds,
+  named = false,
+  className,
+  ...props
+}: Omit<React.ComponentProps<"span">, "children"> & {
+  kinds: readonly Modality[]
+  named?: boolean
+}) {
+  const names = useModalityNames(kinds)
+  if (kinds.length === 0) return null
+  const tiles = MODALITIES.filter((kind) => kinds.includes(kind)).map((kind) => {
+    const [Icon, color] = LOOK[kind]
+    return (
+      <span key={kind} data-modality={kind} data-color={color} aria-hidden className="pk-modality">
+        <Icon />
+      </span>
+    )
+  })
+  const row = <span data-slot="modalities" className={cn("inline-flex gap-1", className)} {...props} />
+  if (named) return React.cloneElement(row, {}, tiles)
+  return (
+    <Tooltip>
+      <TooltipTrigger render={row}>
+        {tiles}
+        <span className="sr-only">{names}</span>
+      </TooltipTrigger>
+      <TooltipContent>{names}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+export { Modalities, useModalityNames, type Modality }

@@ -99,6 +99,13 @@ export default defineConfig({
   plugins: [socketStandInPlugin],
   test: {
     environment: "node",
+    // Kubai, Lucide and Base UI, some 13,000 modules, are read from bundles that the global setup
+    // makes before the first suite (test/package-bundles.mjs); the hook in each worker finds them.
+    globalSetup: [fileURLToPath(new URL("./test/package-bundles.mjs", import.meta.url))],
+    execArgv: [
+      "--import",
+      fileURLToPath(new URL("./test/module-hooks-register.mjs", import.meta.url)),
+    ],
     // The scroll-driven component tests simulate a run of animation frames over a tall trace;
     // under a loaded CI runner (the import pass alone can take minutes) the default 5 s has let
     // a passing test time out. A larger deadline changes nothing for passing tests.

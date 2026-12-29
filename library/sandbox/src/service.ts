@@ -33,7 +33,7 @@ import type {
 } from "@prismshadow/penguin-core/plugin";
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { Slot } from "@prismshadow/penguin-core/kernel";
-import { providerDimensions, requestedDimensions } from "./dimensions.js";
+import { confinesNothing, providerDimensions, requestedDimensions } from "./dimensions.js";
 
 interface MountedProvider {
   name: string;
@@ -254,7 +254,7 @@ export class SandboxService {
       // unconfined — spawn as-is. But full access that STILL cuts the network or masks a path
       // needs a backend: returning here would silently drop that half of the policy. So the
       // short-circuit is "no confinement dimension beyond fs-write", not "mode is full".
-      if (settings.mode === "danger-full-access" && required.length === 1) return { argv };
+      if (confinesNothing(settings)) return { argv };
       const provider = this.pick(required, settings.mode);
       // Only workspace-write binds further writable roots; under read-only (or full access
       // with a network cut) every backend ignores them, so neither the field nor the

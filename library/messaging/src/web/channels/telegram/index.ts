@@ -38,10 +38,11 @@ export const telegramForm: MessagingChannelForm<
     const res = await api.testTelegramBinding(sessionId, body);
     return { notices: telegramTestNotices(res), error: res.error };
   },
-  enableFocus: "credential",
-  credentialFields: (fields) => [["bot-token", fields.botToken]],
   Fields: TelegramFields,
   copy: () => S.telegram,
+  // Telegram has no web console: the token comes from @BotFather inside the app, so the link names
+  // what the click reaches and promises no console.
+  source: { href: "https://t.me/BotFather", label: () => S.telegram.openBotFather },
   renderMarkdownHelp: () => S.messaging.renderMarkdownHelpTelegram,
   troubles: () => [
     S.messaging.troubleOnePoller,

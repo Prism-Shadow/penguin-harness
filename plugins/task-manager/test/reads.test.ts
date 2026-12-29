@@ -18,7 +18,7 @@ it("reads the tree without starting an app or reading a full Agent card", async 
   const module = new TaskManagerModule();
   Object.assign(module, {
     clock: { now: () => new Date("2026-12-24T08:00:00.000Z") },
-    log: { warn: () => {} },
+    log: { line: () => {} },
     config: { get: () => ({}) },
     access: { listProjects: async () => [{ projectId: "p", name: "Demo", ownerUserId: "u" }] },
     agents: {

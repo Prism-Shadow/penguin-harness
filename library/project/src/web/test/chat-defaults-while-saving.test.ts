@@ -6,27 +6,12 @@
  */
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
-import { MemoryRouter } from "react-router";
-import { hasUnsaved } from "@prismshadow/penguin-ui";
-import {
-  setActiveStrings,
-  zh,
-  en,
-  AuthProvider,
-  MachinesProvider,
-  ProjectProvider,
-  SessionsProvider,
-} from "@prismshadow/penguin-web/internal";
-import { ChatDefaultsSection } from "@prismshadow/penguin-library-project/web/projects/project-dialogs/chat-defaults-section";
+import { hasUnsaved } from "@prismshadow/penguin-kit";
+import { en, setActiveStrings, zh } from "@prismshadow/penguin-web/internal";
+import { button, click, run, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
 import { projectSettingsServer } from "@prismshadow/penguin-web/test-helpers/project-settings";
-import {
-  button,
-  click,
-  mount,
-  run,
-  unmountAll,
-  waitFor,
-} from "@prismshadow/penguin-web/test-helpers/dom";
+import { ChatDefaultsSection } from "../projects/project-dialogs/chat-defaults-section";
+import { mountInApp } from "./open-project-settings";
 
 const model = (modelId: string) => ({ provider: "custom", modelId });
 /** One with a key: only those can be chosen. */
@@ -37,11 +22,7 @@ const listed = (modelId: string) => ({
 const mode = (id: string) => en.chat.approvalModeNames[id]!;
 
 const approval = () =>
-  [...document.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="listbox"]')].find(
-    (b) =>
-      b.getAttribute("aria-label") === en.chat.approvalMode ||
-      [...b.labels].some((l) => l.textContent?.includes(en.chat.approvalMode)),
-  )!;
+  document.querySelector<HTMLElement>(`[role="combobox"][aria-label="${en.chat.approvalMode}"]`)!;
 /** The mode's id, by the name the list shows. */
 const shown = () =>
   ["always-ask", "read-only", "allow-all", "deny-all"].find((id) =>
@@ -87,18 +68,7 @@ it.each(["always-ask", "deny-all"])("keeps %s, chosen while both writes run", as
       defaultModel: model("m-1"),
     } as never,
   });
-  const section = h(ChatDefaultsSection, { projectId: "p1", isOwner: true });
-  await mount(
-    h(
-      MemoryRouter,
-      null,
-      h(
-        AuthProvider,
-        null,
-        h(ProjectProvider, null, h(MachinesProvider, null, h(SessionsProvider, null, section))),
-      ),
-    ),
-  );
+  await mountInApp(h(ChatDefaultsSection, { projectId: "p1", isOwner: true }));
   const withText = (selector: string, text: string) =>
     [...document.querySelectorAll<HTMLElement>(selector)].find((el) =>
       el.textContent?.includes(text),

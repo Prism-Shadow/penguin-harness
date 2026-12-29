@@ -75,15 +75,17 @@ function ScheduleAiDialog({
       <p className="mb-3 text-sm text-gray-600 dark:text-gray-300">
         {S.schedule.aiCreateInSessionDesc}
       </p>
-      <AiCreatePanel
-        value={value}
-        onChange={setValue}
-        examples={scheduleExamples("session")}
-        tail={tail}
-        agents={agents}
-        agentId={agentId}
-        byLine={agent !== null ? S.schedule.byAgentInSession(agentDisplayName(agent)) : null}
-      />
+      <div className="style-penguin contents">
+        <AiCreatePanel
+          value={value}
+          onChange={setValue}
+          examples={scheduleExamples("session")}
+          tail={tail}
+          agents={agents}
+          agentId={agentId}
+          byLine={agent !== null ? S.schedule.byAgentInSession(agentDisplayName(agent)) : null}
+        />
+      </div>
     </Modal>
   );
 }
