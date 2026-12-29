@@ -12,15 +12,18 @@
 import { Fragment, type ReactNode } from "react";
 
 import type { CostParts } from "@prismshadow/penguin-server/api";
-import { InfoPopover } from "@prismshadow/penguin-ui";
+import { InfoPopover } from "@prismshadow/penguin-kit";
 import { formatMoney, formatPercent, humanizeDuration, humanizeTokens } from "../../lib/format";
 import { S } from "../../lib/strings";
 import type { Currency } from "../../state/theme";
 
-/** The "?" right of a total that `label` names: hovering opens the breakdown, a click pins it. */
+/**
+ * The kit's `InfoPopover` right of a total that `label` names ("More info: <label>"): resting on
+ * it opens the breakdown, a click pins it.
+ */
 export function StatHint({
   label,
-  className = "",
+  className,
   children,
 }: {
   label: string;
@@ -28,7 +31,7 @@ export function StatHint({
   children: ReactNode;
 }) {
   return (
-    <InfoPopover label={label} className={`shrink-0 ${className}`}>
+    <InfoPopover subject={label} className={className} contentClassName="w-auto max-w-80 text-xs">
       {children}
     </InfoPopover>
   );
@@ -53,8 +56,8 @@ export function HintRows({
       {rows.map(([name, value, amount]) => (
         <Fragment key={name}>
           <dt>{name}</dt>
-          <dd className="text-right font-mono tabular-nums text-fg">{value}</dd>
-          <dd className="text-right font-mono tabular-nums">
+          <dd className="text-end font-mono tabular-nums text-foreground">{value}</dd>
+          <dd className="text-end font-mono tabular-nums text-muted-foreground">
             {total > 0 ? `(${formatPercent(amount / total)})` : ""}
           </dd>
         </Fragment>
