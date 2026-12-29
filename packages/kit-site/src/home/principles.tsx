@@ -24,7 +24,7 @@ export function Principles() {
   const { lang } = usePrefs()
   const t = copy[lang]
   return (
-    <ul className="grid gap-x-12 gap-y-14 lg:grid-cols-3">
+    <ul className="grid gap-x-12 gap-y-14 @3xl/page:grid-cols-3">
       <Rule to="/design/principles" title={t.calm[0]} text={t.calm[1]}>
         <Calm lang={lang} waiting={t.waiting} />
       </Rule>

@@ -157,7 +157,7 @@ export function UsageScreen() {
   const dayItems = [{ value: "all", label: t.days }, ...spent.map((_, i) => ({ value: String(i), label: date(i) })).reverse()]
 
   return (
-    <div className="grid gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+    <div className="grid gap-x-10 gap-y-8 @3xl/page:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
       <div className="flex min-w-0 flex-col gap-6">
         <div className="flex flex-wrap items-center gap-2">
           <Segmented value={who} onValueChange={(v) => setWho(v as typeof who)} aria-label={t.who}>
@@ -223,7 +223,7 @@ export function UsageScreen() {
           <ChartKey items={agents.map((a) => ({ key: a.id, label: a.name, color: a.color }))} />
         </div>
       </div>
-      <div className="flex h-[27rem] min-w-0 flex-col gap-3 lg:h-auto">
+      <div className="flex h-[27rem] min-w-0 flex-col gap-3 @3xl/page:h-auto">
         <SearchInput aria-label={t.search} placeholder={t.search} value={query} onValueChange={setQuery} />
         <div className="relative min-h-0 flex-1">
           <div className="absolute inset-0 overflow-y-auto">

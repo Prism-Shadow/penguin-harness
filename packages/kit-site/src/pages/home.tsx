@@ -46,13 +46,14 @@ export function HomePage() {
   const skill = new URL(`${import.meta.env.BASE_URL}skills.md`, location.origin).href
   return (
     <div className="px-(--site-page-px)" data-page="home">
-      <div className="mx-auto flex w-full max-w-[76rem] flex-col">
-        <header className="pt-10 pb-10 md:pt-14 md:pb-11">
-          <h1 className="font-heading text-5xl leading-[1.08] font-semibold tracking-tighter sm:text-6xl md:text-7xl md:leading-[1.05]">
+      {/* Laid out by the room beside the sidebar, not by the window. */}
+      <div className="@container/page mx-auto flex w-full max-w-[76rem] flex-col">
+        <header className="pt-10 pb-10 @2xl/page:pt-14 @2xl/page:pb-11">
+          <h1 className="font-heading text-4xl leading-[1.08] font-semibold tracking-tighter @xs/page:text-5xl @2xl/page:text-6xl @3xl/page:text-7xl @3xl/page:leading-[1.05]">
             <span className="block">{t.title[0]}</span>
             <span className="block">{t.title[1]}</span>
           </h1>
-          <p className="mt-5 max-w-2xl text-base text-pretty md:text-lg">{t.lead}</p>
+          <p className="mt-5 max-w-2xl text-base text-pretty @2xl/page:text-lg">{t.lead}</p>
           <div className="mt-6 flex flex-wrap items-center gap-2">
             <Link to="/docs" className={buttonVariants({ size: "lg" })}>
               {t.start}
@@ -69,9 +70,9 @@ export function HomePage() {
         <Part title={t.rules}>
           <Principles />
         </Part>
-        <section className="flex flex-col items-start gap-4 pt-24 pb-6 md:pt-36">
+        <section className="flex flex-col items-start gap-4 pt-24 pb-6 @2xl/page:pt-36">
           <h2 className="text-muted-foreground">{t.tell}</h2>
-          <p className="font-heading max-w-4xl text-xl leading-snug font-medium md:text-4xl md:leading-snug">
+          <p className="font-heading max-w-4xl text-xl leading-snug font-medium @2xl/page:text-4xl @2xl/page:leading-snug">
             {t.line[0]}
             <span className="break-all">{skill}</span>
             {t.line[1]}
@@ -97,12 +98,12 @@ export function HomePage() {
 function Part({ title, lead, children }: { title: string; lead?: string; children: React.ReactNode }) {
   const id = React.useId()
   return (
-    <section aria-labelledby={id} className="pt-24 md:pt-36">
-      <h2 id={id} className="font-heading text-3xl leading-tight font-semibold tracking-tight text-balance md:text-5xl md:tracking-tighter">
+    <section aria-labelledby={id} className="pt-24 @2xl/page:pt-36">
+      <h2 id={id} className="font-heading text-3xl leading-tight font-semibold tracking-tight text-balance @2xl/page:text-5xl @2xl/page:tracking-tighter">
         {title}
       </h2>
-      {lead ? <p className="mt-3 max-w-2xl text-base text-pretty text-muted-foreground md:text-lg">{lead}</p> : null}
-      <div className="mt-10 md:mt-14">{children}</div>
+      {lead ? <p className="mt-3 max-w-2xl text-base text-pretty text-muted-foreground @2xl/page:text-lg">{lead}</p> : null}
+      <div className="mt-10 @2xl/page:mt-14">{children}</div>
     </section>
   )
 }
