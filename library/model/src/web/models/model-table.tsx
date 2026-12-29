@@ -69,6 +69,8 @@ export interface ModelTablePart {
   group: ProviderConnectionDto | undefined;
   /** The provider's server has answered (canUse). */
   answered?: boolean;
+  /** Something of the provider can be used already: a model that can't says that it has no key. */
+  usable?: boolean;
 }
 
 /** A speed reading's tone, on its icon: the figure stays quiet ink, readable in every tone. */
@@ -163,6 +165,7 @@ export function ModelTable({
                 row={row}
                 group={part.group}
                 answered={part.answered ?? false}
+                usable={part.usable ?? false}
                 facts={part.facts[i]!}
                 columns={columns}
                 speed={speed}
@@ -184,6 +187,7 @@ function ModelTableRow({
   row,
   group,
   answered,
+  usable,
   facts,
   columns,
   speed,
@@ -196,6 +200,7 @@ function ModelTableRow({
   row: RowState;
   group: ProviderConnectionDto | undefined;
   answered: boolean;
+  usable: boolean;
   facts: ModelRowFacts;
   columns: number;
   speed: boolean;
@@ -268,7 +273,7 @@ function ModelTableRow({
     })),
   ];
   if (key.source === "model") words.push({ id: "key", label: S.models.ownKey, title: key.masked });
-  else if (group?.apiKeyMasked && !canUse(row, group, answered)) {
+  else if ((usable || group?.apiKeyMasked) && !canUse(row, group, answered)) {
     words.push({ id: "key", label: S.models.noKey });
   }
   const context = row.contextWindow ? formatTokenCount(Number(row.contextWindow)) : undefined;

@@ -62,6 +62,9 @@ import {
 import { KeyField, UrlField } from "./model-connection-fields";
 import { ActionConfirm, FastModeConfirm, type AskedAction } from "./model-dialog-confirms";
 
+/** The scope of its draft, for a leave that is asked about (guardLeave). */
+export const MODEL_DRAFT = "model-dialog";
+
 export function ModelDialog({
   open = true,
   onOpenChangeComplete,
@@ -113,7 +116,7 @@ export function ModelDialog({
   const [opening] = useState(() =>
     openingRow(row, { addProvider, movedToCustom, providers, currency }),
   );
-  const draft = useFormDraft(opening, { normalize: trimmedRow });
+  const draft = useFormDraft(opening, { normalize: trimmedRow, scope: MODEL_DRAFT });
   // What was detected holds for one connection only; an edit of it drops the answers, not the
   // choices made by hand, which are in the draft.
   const [detectedInputs, setDetectedInputs] = useState<Partial<Record<InputKind, boolean>> | null>(
