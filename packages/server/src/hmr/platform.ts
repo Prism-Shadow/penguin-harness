@@ -409,6 +409,13 @@ export const DECLARED_RESOURCES: ParkedInterfaces = {
  */
 const DRAIN_GRACE_MS = 5000;
 
+/**
+ * The longest a call on the API socket waits for the App that follows, while the App is switched.
+ * The server calls its own socket from nothing a switch waits for, but a plugin's start could, and
+ * the two would wait for each other. Shorter than the pages' own limit for an answer.
+ */
+export const SWITCH_WAIT_MS = 10_000;
+
 type CreateCtx = Parameters<Impl<PlatformApi, PlatformCtx>["create"]>[0];
 type PlatformResources = CreateCtx["resources"];
 
@@ -1159,9 +1166,18 @@ export const platformImpl = {
         ws.once("close", () => apiSockets.delete(ws));
         // One entry per call into the App of the moment; a stream call's answer rides its
         // Request in (socket/stream-answer.ts), so its route answers it directly.
-        const entered = (request: Request): Promise<Response> => {
+        const entered = async (request: Request): Promise<Response> => {
           // Between the two Apps there is none to enter; `op` never rejects.
-          if (swapping) return op.then(() => entered(request));
+          if (swapping) {
+            let late = false;
+            const limit = new Promise<void>((go) => {
+              setTimeout(() => {
+                late = true;
+                go();
+              }, SWITCH_WAIT_MS).unref();
+            });
+            while (swapping && !late) await Promise.race([op, limit]);
+          }
           const http = inner.api
             .business()
             ?.api<{ fetchAs(userId: string, request: Request): Promise<Response> }>(
@@ -1169,11 +1185,9 @@ export const platformImpl = {
               "http",
             );
           if (http === undefined) {
-            return Promise.resolve(
-              Response.json(
-                { error: { code: "unavailable", message: "The App is being replaced." } },
-                { status: 503 },
-              ),
+            return Response.json(
+              { error: { code: "unavailable", message: "The App is being replaced." } },
+              { status: 503 },
             );
           }
           return http.fetchAs(userId, request);
