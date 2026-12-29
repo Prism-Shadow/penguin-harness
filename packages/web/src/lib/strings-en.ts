@@ -6660,13 +6660,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       agentMissing: "Agent deleted; its desk cannot be opened",
     },
     overview: {
-      title: "Overview",
-      employees: "Employees",
       today: "Today's calendar",
-      reviewTickets: "Tickets in review",
-      /** A fresh organization: point the user at the CEO. */
-      firstStep:
-        "The organization is brand new: open the CEO's desk session to confirm the mission, hire employees and set up the calendar.",
       employeesCount: (n: number, running = 0): string =>
         `${n} ${n === 1 ? "employee" : "employees"}${running === 0 ? "" : `, ${running} running`}`,
       ticketsCount: (n: number): string =>
@@ -6699,7 +6693,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       inboxInfo: "Mentions of you or everyone, and blocked tickets.",
       inboxEmpty: "Nothing needs you right now",
       /** The chip that leads a row, naming what the row is. */
-      inboxCategories: { mention: "@me", blocked: "Blocked", done: "Done" },
+      inboxCategories: { mention: "@me", blocked: "Blocked" },
       /** Today's timeline. */
       timelineMore: (n: number): string => `${n} more — open the calendar`,
       opens: (page: string): string => `Open ${page}`,
@@ -6713,7 +6707,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     } as Record<string, string>,
     chart: {
       title: "Org Chart",
-      info: "The employee tree is the reporting line: the CEO at the root, every node an employee Agent. A node's top-right menu opens its desk session and holds the personnel actions, each of which rewrites the chart file. Click the percentage to fit the whole chart in the window.",
       empty: "The chart is empty",
       nodeMenu: "Employee actions",
       hire: "Hire a subordinate",
@@ -6728,24 +6721,14 @@ Example: Optimize the current app's interface so complete beginners with no tech
       /** On a person's box, from the warning ratio on: how much of the budget is spent. */
       budgetUsed: (percent: string): string => `Budget ${percent}`,
       editTitle: (name: string): string => `Edit ${name}`,
-      setBudget: "Set budget",
-      changeReportsTo: "Change reporting line",
-      nameAndAvatar: "Name and avatar",
-      profileTitle: (name: string) => `Name and avatar — ${name}`,
       employeeName: "Name",
       employeeNameHint: (agentId: string) =>
         `What people call this employee here, in any language; it works after @ like the id (${agentId}). Two employees with the same name are shown with their ids noted. Empty: the Agent's own name.`,
-      employeeNameHireHint:
-        "What people call this employee here, in any language — it works after @ like the id. Empty: the Agent's own name.",
       renewDesk: "New desk session",
       leave: "Leave the organization",
-      ceoCannotLeave: "The CEO cannot leave",
-      setThinkingLevel: "Set thinking level",
       agentMissing: "Agent deleted",
       ceoMissing: (ceoId: string): string =>
         `The CEO's Agent was deleted, so the organization cannot run: create an Agent with the id ${ceoId} again to restore it.`,
-      invalidEntry: "This entry is invalid",
-      workspaceTail: "Workspace",
       /** Hire dialog. */
       hireTitle: (manager: string): string => `Hire a subordinate for ${manager}`,
       hireSource: "Source",
@@ -6753,16 +6736,12 @@ Example: Optimize the current app's interface so complete beginners with no tech
       hireNew: "New employee",
       hireNameRequired: "Give the new employee a name.",
       agent: "Agent",
-      pickAgent: "Pick an Agent…",
       noAgentsLeft: "No Agent in this Project is left to hire",
       agentSearch: "Search Agents",
       agentNoMatch: "No Agent matches",
       agentId: "Agent id",
       agentIdHint:
         "2–64 characters: a lowercase letter, then lowercase letters, digits or underscores",
-      agentName: "Name",
-      agentNameHint: "Leave empty to use the Agent id",
-      agentDescription: "Description",
       plugins: "Plugins",
       pluginsHint:
         "agent-company (the organization procedures) and agent-development (development skills) are installed by default",
@@ -6771,7 +6750,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       pluginsEmpty: "The plugin library has nothing to install",
       employeeTitle: "Title",
       defaultTitle: "Employee",
-      employeeTitlePlaceholder: "e.g. Docs engineer",
       duties: "Duties",
       dutiesHint: "Written into the chart; the employee reads it at every work run",
       dutiesEmpty: "Left empty, they work by their title alone",
@@ -6785,9 +6763,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       hired: (name: string): string => `Hired ${name}`,
       hiredWithoutLevel: (name: string, reason: string): string =>
         `Hired ${name}, but the thinking level was not saved: ${reason}`,
-      /** Budget / reporting line / desk renewal / leave dialogs. */
-      budgetTitle: (name: string): string => `Set the budget of ${name}`,
-      reportsToTitle: (name: string): string => `Change who ${name} reports to`,
       reportsToCycle: "Cannot report to itself or to one of its own subordinates",
       renewDeskTitle: (name: string): string => `A new desk session for ${name}`,
       renewDeskExplain:
@@ -6802,30 +6777,16 @@ Example: Optimize the current app's interface so complete beginners with no tech
         `Have ${name} leave? It is removed from the chart and its subordinates report to its manager instead; the Agent and every session are kept.`,
       left: (name: string): string => `${name} has left`,
       saved: "Chart updated",
-      /** The page: the canvas and its zoom control, the legend, counts, a failed refresh, the detached row. */
-      canvas: "Org chart canvas",
-      zoom: "Zoom",
-      zoomIn: "Zoom in",
-      zoomOut: "Zoom out",
-      zoomFit: "Fit to window",
-      legend: "State legend",
-      employeeCount: (n: number): string => `${n} employee${n === 1 ? "" : "s"}`,
       spend: "This period's spend",
-      refreshFailed: (error: string): string => `Refresh failed: ${error}`,
       detached: "Manager not in the chart",
       detachedNotice: (n: number): string =>
         `${n} employee${n === 1 ? "" : "s"} cannot reach the CEO along the reporting line: the manager left the organization, or the line loops. Edit them and pick a manager.`,
-      /** Hire and edit dialogs: the two sections, the current value, and the field hints. */
-      hireAgentSection: "Agent",
-      hirePositionSection: "Position",
       agentHint: "Only Agents of this Project not yet in the organization",
       clearBudget: "Set unbounded",
-      currentValue: (value: string): string => `Current: ${value}`,
       manager: "Manager",
       chooseManager: "Choose a manager",
       reportsToHint:
         "Only employees outside its own subtree are listed; its subordinates move along with it",
-      thinkingLevelTitle: (name: string): string => `Set ${name}'s thinking level`,
       thinkingLevelInfo:
         "Written to the employee's Agent config, the same setting as this Agent's in development mode. The desk session uses it from its next model context and new ticket sessions open on it; a level picked inside the desk session pins only that session.",
       thinkingLevelDefault: (level: string): string => `Project default (${level})`,
@@ -6835,7 +6796,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     },
     calendar: {
       title: "Calendar",
-      info: "Every employee's calendar events, by month, week or day. Each event belongs to one employee and sends its prompt to that employee's desk session when due; colours tell employees apart, and past instances show what the trigger did. Use New event, top right, to schedule one for an employee.",
       month: "Month",
       week: "Week",
       day: "Day",
@@ -6850,17 +6810,12 @@ Example: Optimize the current app's interface so complete beginners with no tech
       employee: "Employee",
       name: "File",
       titlePlaceholder: "For example: Morning tide check",
-      nameHint: "The file name (without .toml); fixed once created",
       prompt: "What to do",
       enabled: "Enabled",
       /** The editor's checks on Save, each with its fix (the kit's Forms pattern). */
       errEmployee: "Choose the employee the event belongs to.",
       errTitle: "Give the event a name.",
       errPrompt: "Enter what the employee should do at this time.",
-      startAt: "Start",
-      endAt: "End",
-      period: "Period",
-      periodHint: "30m / 12h / 7d, empty for a one-off; 5m at the shortest",
       delete: "Delete event",
       deleteConfirm: (name: string): string => `Delete event “${name}”?`,
       outcome: "Outcome",
@@ -6883,7 +6838,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
           : `${day}, ${n} ${n === 1 ? "event" : "events"}, open day`,
       openDay: "Open the day",
       weekdays: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as readonly string[],
-      allDay: "All day",
       promptHint: "For example: check the board, push your tickets, report in the channel",
       monthTitle: (year: number, month: number): string =>
         `${
@@ -6902,26 +6856,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
             "December",
           ][month - 1] ?? month
         } ${year}`,
-      /** How an event recurs, for the legend: the period read as a cadence with the time of day. */
-      cadence: {
-        once: "One-off",
-        minutes: (n: number): string => `Every ${n} min`,
-        hours: (n: number): string => `Every ${n} h`,
-        daily: (time: string): string => `Daily ${time}`,
-        days: (n: number, time: string): string => `Every ${n} days ${time}`,
-        weekly: (time: string): string => `Weekly ${time}`,
-        weeks: (n: number, time: string): string => `Every ${n} weeks ${time}`,
-        invalid: "Invalid period",
-      },
-      legendEmpty: "No events yet",
-      legendFilter: (name: string): string => `Show only ${name}'s events`,
       createAt: (label: string): string => `New event at ${label}`,
-      loadFailed: (error: string): string => `Could not load the calendar: ${error}`,
       /** The "×" that puts the empty-calendar note away for good (the same sentence stays in the page's "?"). */
       dismissHint: "Got it",
-      /** Behind the start time's "?": why two employees should not share one minute. */
-      staggerHint:
-        "Stagger the rota: give every employee its own minute; desks that fire together compete for the same budget and tickets.",
       /** Heads the advisory lines a calendar write answers with (the lines themselves come from the server, in English). */
       warningsPrefix: "Rota notice",
     },
@@ -6984,8 +6921,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       blocked: "Blocked",
       blockedReason: "Blocked reason",
       blockedBy: "Waiting on",
-      blockedTooltip: (reason: string, by: string): string =>
-        `Blocked: ${reason} (waiting on ${by})`,
       unblock: "Unblock",
       unblockConfirm: (title: string): string => `Unblock "${title}"?`,
       block: "Mark blocked",
@@ -7061,54 +6996,41 @@ Example: Optimize the current app's interface so complete beginners with no tech
     },
     finance: {
       title: "Finance",
-      info: "Budgets are set per employee and count the employee plus every subordinate; a period is a calendar month in the organization's timezone. Reaching the organization's warning ratio (80% unless changed) warns, reaching its pause ratio (100% unless changed) pauses that employee's automatic triggers.",
+      /** The page title's "?": the one fact the page does not show. */
+      info: "Each budget covers the employee and everyone under them, per calendar month.",
       period: "Period",
       thisPeriod: "This period",
       prevPeriod: "Previous period",
       total: "Total",
-      unpriced: "* Some usage ran on a model without pricing; the cost is a lower bound",
+      unpriced: "Some models have no price, so the real spend is higher.",
       budget: "Budget",
       editBudget: "Edit budget",
-      budgetPlaceholder: "Unbounded",
+      budgetPlaceholder: "No limit",
       clearBudget: "Clear",
       budgetSaved: "Budget updated",
       own: "Own spend",
       cumulative: "Cumulative",
-      /** The spend tree reads cumulative against budget in one column; own spend rides in the row tooltip. */
-      cumulativeBudget: "Cumulative spend / budget",
       ratio: "Ratio",
       warned: "Warned",
-      paused: "Paused",
-      spendTree: "Spend tree",
-      spendTreeInfo:
-        "Expanded along the reporting line: cumulative spend includes every subordinate, and budget and ratio use the same measure.",
+      paused: "Budget paused",
+      spendTree: "By employee",
       ticketsTable: "Ticket spend",
       ticketsInfo:
         "Each ticket's contributing-session cost; the total cost adds up along parent tickets. A session attached to several tickets is shared between them.",
-      ticketsEmpty: "No ticket spend this period",
       rolledUp: "Total cost",
       /** The ledger's fold: child tickets are hidden until the parent's chevron opens them. */
       expandChildren: "Show child tickets",
       collapseChildren: "Hide child tickets",
       childCount: (n: number): string => `${n} child ticket${n === 1 ? "" : "s"}`,
       trend: "Trend",
-      alerts: "Alerts and pauses",
-      alertsEmpty: "No alerts this period",
-      alertWarned: (name: string, at: string): string =>
-        `${name} reached the warning ratio of its budget at ${at}`,
-      alertPaused: (name: string, at: string): string =>
-        `${name} reached its budget at ${at}; automatic triggers paused`,
       alertsHint:
         "To lift a pause, raise the employee's budget or clear it; the next check resumes it automatically.",
       /** The KPI row under the title. */
       kpiTotal: "Total spend",
-      orgBudget: "Organization budget (CEO)",
-      kpiEmployees: "Employees",
-      budgetsSet: (n: number): string => `${n} with a budget`,
-      thresholds: (warn: string, pause: string): string => `${warn} warns, ${pause} pauses`,
-      kpiAlerts: "Alerts",
-      alertsSummary: (warned: number, paused: number): string =>
-        `${warned} warned · ${paused} paused`,
+      ofBudget: (budget: string, used?: string): string =>
+        used === undefined ? `Budget ${budget}` : `Budget ${budget} · ${used} used`,
+      thresholds: (warn: string, pause: string): string =>
+        `An employee and everyone under them are warned at ${warn} of their budget; at ${pause} their automatic runs pause.`,
       /** Column header explanations, and the tree's root mark. */
       cumulativeInfo:
         "The employee's own spend plus every subordinate's; budget and ratio use this measure.",
@@ -7123,20 +7045,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
       trendInfo:
         "The daily cost of every session in the organization, by the organization's timezone; only days with spend are drawn.",
       listOf: (names: readonly string[]): string => new Intl.ListFormat("en").format(names),
+      withReports: "with everyone below",
       warnedAlert: (who: string, n: number): string =>
         `${who} ${n === 1 ? "is" : "are"} close to their budget`,
       pausedAlert: (who: string, n: number): string =>
         `${who} ${n === 1 ? "has" : "have"} used up their budget; automatic runs are paused`,
-      trendEmpty: "No spend recorded this period yet",
-      /** The alert list. */
-      alertsInfo:
-        "Every check compares cumulative spend with the budget: reaching the organization's warning ratio records a warning, reaching its pause ratio pauses the employee's and its subordinates' automatic triggers; lifting the pause resumes them.",
-      pausedGroup: "Automatic triggers paused",
-      warnedGroup: "Warned",
-      warnedAt: (at: string): string => `reached the warning ratio at ${at}`,
-      pausedAt: (at: string): string => `reached the pause ratio at ${at}`,
-      /** A refetch failed while the last good data is still on screen. */
-      refreshFailed: "Refresh failed; showing the last loaded data",
     },
     channels: {
       listTitle: "Channels",
@@ -7315,6 +7228,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** A later read failed: what the last one brought is still on screen. */
     stale: "The refresh failed; this is the last data read",
     usage: "Couldn't load the costs",
+    orgFinance: "Couldn't load the finances",
     orgChart: "Couldn't load the org chart",
     orgBoard: "Couldn't load the ticket board",
     orgCalendar: "Couldn't load the calendar",
