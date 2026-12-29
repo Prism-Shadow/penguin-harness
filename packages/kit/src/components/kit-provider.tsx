@@ -114,6 +114,9 @@ const en = {
   // A DockTab without text.
   closeTab: "Close tab",
   resizePanel: "Resize panel",
+  // FloatingBall: tucks it into the edge, and takes it out again.
+  hideToEdge: "Hide to edge",
+  showFloatingBall: "Show",
   // data display build-out
   statusRunning: "Running",
   statusPending: "Waiting",
@@ -264,6 +267,8 @@ const zh: KitStrings = {
   allTabs: "全部标签页",
   closeTab: "关闭标签页",
   resizePanel: "调整面板大小",
+  hideToEdge: "收到边缘",
+  showFloatingBall: "显示",
   // data display build-out
   statusRunning: "运行中",
   statusPending: "等待中",

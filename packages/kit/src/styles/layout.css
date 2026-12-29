@@ -5,6 +5,7 @@
 @source inline("-mx-1");
 @source inline("-right-0.5");
 @source inline("-space-x-1.5");
+@source inline("-top-1");
 @source inline("-translate-x-1/2");
 @source inline("-translate-x-full");
 @source inline("-translate-x-px");
@@ -12,6 +13,7 @@
 @source inline("@[40rem]/list-detail:gap-6");
 @source inline("@[40rem]/list-detail:w-53");
 @source inline("@[56rem]/list-detail:gap-12");
+@source inline("@container-[size]");
 @source inline("@container/card-header");
 @source inline("@container/entity-card");
 @source inline("@container/field-group");
@@ -478,9 +480,11 @@
 @source inline("group-data-[position^=top]/toast-viewport:bottom-auto");
 @source inline("group-data-[position^=top]/toast-viewport:origin-top");
 @source inline("group-data-[position^=top]/toast-viewport:top-0");
+@source inline("group-data-[side=left]/floating-ball:-right-1");
 @source inline("group-data-[side=left]:-end-1");
 @source inline("group-data-[side=left]:-right-4");
 @source inline("group-data-[side=left]:border-r-[length:var(--sidebar-line,1px)]");
+@source inline("group-data-[side=right]/floating-ball:-left-1");
 @source inline("group-data-[side=right]:-start-1");
 @source inline("group-data-[side=right]:border-l-[length:var(--sidebar-line,1px)]");
 @source inline("group-data-[side=right]:left-0");
@@ -692,6 +696,7 @@
 @source inline("overflow-clip");
 @source inline("overflow-hidden");
 @source inline("overflow-x-auto");
+@source inline("overflow-x-clip");
 @source inline("overflow-x-hidden");
 @source inline("overflow-y-auto");
 @source inline("overflow-y-hidden");
@@ -919,6 +924,7 @@
 @source inline("z-0");
 @source inline("z-10");
 @source inline("z-20");
+@source inline("z-40");
 @source inline("z-50");
 @source inline("z-60");
 @source inline("z-[calc(1000-var(--toast-index))]");
