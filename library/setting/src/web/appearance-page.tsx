@@ -14,12 +14,13 @@ import {
   PictureChoice,
   PictureChoiceLabel,
   PictureChoiceMedia,
+  PictureChoiceNote,
   PictureChoices,
   Slider,
   toast,
   useColorMode,
 } from "@prismshadow/penguin-kit";
-import { TEXT_SIZES, TEXT_SIZE_PX } from "@prismshadow/penguin-kit/boot";
+import { TEXT_SIZES, TEXT_SIZE_PX, type ThemePaint } from "@prismshadow/penguin-kit/boot";
 import {
   S,
   useThemePackList,
@@ -35,6 +36,10 @@ import {
   themeEntries,
   themeName,
   effectiveAccent,
+  readBaseLook,
+  readablePaint,
+  type BaseLook,
+  type OwnTheme,
 } from "@prismshadow/penguin-web/internal";
 import { Undo2Icon } from "lucide-react";
 import {
@@ -52,6 +57,7 @@ import { useLetGo } from "./lib/let-go";
 import { T } from "./pages/appearance/strings";
 import { SettingsFold } from "./pages/fold";
 import { SettingsBlock, SettingsCard, SettingsRow } from "./settings-kit";
+import { OwnThemeRow, OwnThemeTile } from "./own-theme-rows";
 import { SettingsActions } from "./settings-trail";
 import { ModePicture, TerminalPicture, WindowPicture } from "./theme-pictures";
 import { ThemePacksSection } from "./theme-packs-section";
@@ -167,18 +173,32 @@ const TextSizeRow = memo(function TextSizeRow({
 
 const px = (size: TextSize) => Number.parseInt(TEXT_SIZE_PX[size], 10);
 
+/** Before the id of an own theme among the pictures; no theme's id has a colon. */
+const OWN = "own:";
+
+interface OwnPicture {
+  own: OwnTheme;
+  base: ThemeEntry;
+  /** What it paints; none while its base's values are not known. */
+  paint: ThemePaint | undefined;
+  /** Those values. */
+  look: BaseLook | null;
+}
+
 /** The size of a theme's picture. */
 const THEME_PICTURE = "h-24";
 
-/** The theme's pictures: the built-in packs, then the imported ones. */
+/** The theme's pictures: the built-in packs, the imported ones, then the reader's own. */
 const ThemeChoices = memo(function ThemeChoices({
   entries,
+  owns,
   value,
   dark,
   accent,
   onChange,
 }: {
   entries: readonly ThemeEntry[];
+  owns: readonly OwnPicture[];
   value: string;
   dark: boolean;
   accent: Accent;
@@ -200,6 +220,24 @@ const ThemeChoices = memo(function ThemeChoices({
           <PictureChoiceLabel>{themeName(entry, locale)}</PictureChoiceLabel>
         </PictureChoice>
       ))}
+      {owns.map(({ own, base, paint }) => (
+        <PictureChoice key={own.id} value={`${OWN}${own.id}`}>
+          <PictureChoiceMedia className={THEME_PICTURE}>
+            <WindowPicture
+              theme={base}
+              dark={dark}
+              accent={effectiveAccent(base, accent)}
+              own={paint}
+            />
+          </PictureChoiceMedia>
+          <PictureChoiceLabel>
+            {own.name}
+            <PictureChoiceNote>
+              {S.settings.customize.mine(themeName(base, locale))}
+            </PictureChoiceNote>
+          </PictureChoiceLabel>
+        </PictureChoice>
+      ))}
     </PictureChoices>
   );
 });
@@ -208,11 +246,13 @@ const ModeRow = memo(function ModeRow({
   value,
   theme,
   accent,
+  own,
   onChange,
 }: {
   value: ThemeMode;
   theme: ThemeEntry;
   accent: Accent;
+  own: ThemePaint | undefined;
   onChange: (next: ThemeMode) => void;
 }) {
   const modes: ReadonlyArray<{ value: ThemeMode; label: string }> = [
@@ -236,7 +276,7 @@ const ModeRow = memo(function ModeRow({
         {modes.map((option) => (
           <PictureChoice key={option.value} value={option.value}>
             <PictureChoiceMedia className="h-15">
-              <ModePicture mode={option.value} theme={theme} accent={accent} />
+              <ModePicture mode={option.value} theme={theme} accent={accent} own={own} />
             </PictureChoiceMedia>
             <PictureChoiceLabel>{option.label}</PictureChoiceLabel>
           </PictureChoice>
@@ -254,11 +294,14 @@ const AccentRow = memo(function AccentRow({
   theme,
   dark,
   value,
+  own,
   onChange,
 }: {
   theme: ThemeEntry;
   dark: boolean;
   value: Accent;
+  /** The accent of the reader's own theme, which is the first swatch then. */
+  own: string | undefined;
   onChange: (next: Accent) => void;
 }) {
   const swatches = accentSwatches(theme, dark);
@@ -284,7 +327,7 @@ const AccentRow = memo(function AccentRow({
             <ColorSwatch
               key={swatch.value}
               value={swatch.value}
-              color={swatch.color}
+              color={swatch.value === "neutral" ? (own ?? swatch.color) : swatch.color}
               aria-label={S.settings.accentNames[swatch.value] ?? swatch.value}
             />
           ))}
@@ -348,6 +391,7 @@ export function AppearancePage() {
   const { theme: chosen, appliedTheme, themePackFailed, retryThemePack } = useTheme();
   const { look, set, changed, undo, dropFonts } = useLook();
   const [undone, setUndone] = useState(0);
+  const [refused, setRefused] = useState<string | null>(null);
   const { locale } = useLocale();
   const list = useThemePackList().value;
   const packs = list ?? NO_PACKS;
@@ -361,15 +405,39 @@ export function AppearancePage() {
   const dark = useColorMode() === "dark";
   const theme = useMemo(() => shownTheme(appliedTheme.id, packs), [appliedTheme.id, packs]);
   const accent = effectiveAccent(theme, look.accent);
+  const { ownThemes } = look;
+  // Why a file was not taken holds for the themes there were: one more or less, and it is gone.
+  const [counted, setCounted] = useState(ownThemes.length);
+  if (counted !== ownThemes.length) {
+    setCounted(ownThemes.length);
+    setRefused(null);
+  }
+  const owns = useMemo(() => {
+    const looks = new Map<string, BaseLook | null>();
+    return ownThemes.map((own): OwnPicture => {
+      const base = shownTheme(own.base, packs);
+      // An imported theme's values are known only while the page wears it.
+      if (!looks.has(base.id)) {
+        const known = base.builtin || base.id === appliedTheme.id;
+        looks.set(base.id, known ? readBaseLook(document, base.id) : null);
+      }
+      const read = looks.get(base.id) ?? null;
+      const paint = read === null ? undefined : readablePaint(own, read);
+      return { own, base, paint, look: read };
+    });
+  }, [ownThemes, packs, appliedTheme.id]);
+  const worn = owns.find(({ own }) => own.id === look.ownTheme);
   const choose = useCallback(
     (value: string) => {
+      const next = owns.find(({ own }) => value === `${OWN}${own.id}`)?.own;
       try {
-        set.themeId(value);
+        set.themeId(next?.base ?? value);
+        set.ownTheme(next?.id ?? null);
       } catch {
         toast.error(S.settings.customize.saveFailed);
       }
     },
-    [set],
+    [owns, set],
   );
   // While the chosen pack's stylesheet is not in, the row says what shows instead.
   const failedHint =
@@ -419,27 +487,46 @@ export function AppearancePage() {
           <div className="grid grid-cols-2 gap-3 @2xs:grid-cols-3 @xl:grid-cols-5">
             <ThemeChoices
               entries={offered}
-              value={look.themeId}
+              owns={owns}
+              value={worn === undefined ? look.themeId : `${OWN}${worn.own.id}`}
               dark={dark}
               accent={look.accent}
               onChange={choose}
             />
+            <OwnThemeTile
+              themes={ownThemes}
+              own={worn?.own ?? null}
+              offered={offered}
+              set={set}
+              onRefused={setRefused}
+              className={THEME_PICTURE}
+            />
           </div>
+          <FieldError className="pt-3">{refused}</FieldError>
           {failedHint}
         </SettingsBlock>
         <ModeRow
           value={look.mode}
           theme={theme}
           accent={accent}
+          own={worn?.paint}
           onChange={set.mode}
         />
         <AccentRow
           theme={theme}
           dark={dark}
           value={accent}
+          own={worn?.paint?.[dark ? "dark" : "light"]["--ui-accent"]}
           onChange={set.accent}
         />
         <TextSizeRow value={look.textSize} stage={stage} onChange={set.textSize} />
+        <OwnThemeRow
+          themes={ownThemes}
+          own={worn?.own ?? null}
+          base={theme}
+          look={worn?.look ?? null}
+          set={set}
+        />
       </SettingsCard>
       <Background setImage={set.image} setSettings={set.background} undone={undone} />
       <FontsCard look={look} set={set} theme={theme} dropFonts={dropFonts} />

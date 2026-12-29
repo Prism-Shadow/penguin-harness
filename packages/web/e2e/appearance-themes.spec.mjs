@@ -77,10 +77,7 @@ test("a colour shows at once, leaving gives it back, saving keeps it", async ({ 
     .getByRole("navigation", { name: /breadcrumb/i })
     .getByText("Appearance")
     .click();
-  await page
-    .getByRole("alertdialog")
-    .getByRole("button", { name: /^Discard/ })
-    .click();
+  await page.getByRole("button", { name: /^Discard/ }).click();
   await expect(themes(page)).toBeVisible();
   await expect.poll(() => value(page, "--ui-shell-field")).toBe("");
 
