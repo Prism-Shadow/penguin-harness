@@ -1,23 +1,13 @@
 /**
- * Dictation into the composer's draft. The hook returns two pieces the composer places:
+ * Dictation into the message. `trigger` is the record button before Send, which stays there for
+ * the whole dictation, so that Send never moves; `strip` takes the place of the toolbar's left side
+ * meanwhile: cancel, then the time and the level, or the step that is running. `active` is true
+ * until the text is in or the dictation is cancelled, and Send and Enter wait for that time.
  *
- * - `trigger`, the record button, which stands directly before Send for the whole dictation —
- *   the microphone at rest, the finish square while recording, a spinner while the microphone
- *   opens or the recording is transcribed and polished — so the toolbar's right group keeps its
- *   width and Send never moves;
- * - `strip`, which takes the place of the toolbar's left group while a dictation runs: the cancel
- *   control, then the elapsed time and the level meter, or the step that is running.
- *
- * `active` is true from the first press until the text is inserted or the dictation is cancelled;
- * the composer holds Send and Enter for that time. Esc cancels through the shared Escape stack,
- * so a dialog or menu opened over the composer closes first and the recording goes on.
- *
- * The recording goes to the multimodal tools plugin's speech recognition (`…/s2t/run`), then,
- * when the Project turned transcript editing on, through its editing (`…/voice-polish`), which
- * runs on the Project's text-generation model.
+ * The recording goes to the multimodal tools plugin's speech recognition, then, where the Project
+ * turned that on, to its text model for editing.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-// Non-visual helpers: the app's toasts, the shared Escape stack and the level sampler.
+import { useLayoutEffect, useRef } from "react";
 import { toast } from "@prismshadow/penguin-kit";
 import {
   S,
@@ -29,8 +19,9 @@ import {
   useEscLayer,
 } from "@prismshadow/penguin-web/internal";
 
-import { canRecordSpeech, captureSpeech, recordingData } from "./recording";
-import { RecordButton, RecordingStrip, type Microphone } from "./recording-parts";
+import { canRecordSpeech, recordingData } from "./recording";
+import { RecordButton, RecordingStrip } from "./recording-parts";
+import { recordingFault, useOnHide, useRecording } from "./use-recording";
 import { useVoice } from "./voice-scope";
 
 /** `spoken` in place of the selection, with a space where two Latin words would run together. */
@@ -51,8 +42,6 @@ export function joinSpoken(
   return { text: head + after, caret: head.length };
 }
 
-type Phase = "idle" | "permission" | "recording" | "transcribing" | "polishing";
-
 export function useDictation({
   insert,
   disabled,
@@ -62,27 +51,19 @@ export function useDictation({
 }) {
   const scope = useVoice();
   const canDictate = boundToolModel(scope?.bindings, "s2t") !== undefined;
-  const [phase, setPhase] = useState<Phase>("idle");
-  const [microphone, setMicrophone] = useState<Microphone | null>(null);
+  const { phase, microphone, job, finish, cancel, run, goTo } = useRecording<
+    "transcribing" | "polishing"
+  >();
   const button = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
-  const job = useRef<AbortController | null>(null);
-  const finish = useRef<(() => void) | null>(null);
   const target = useRef(insert);
   useLayoutEffect(() => {
     target.current = insert;
   }, [insert]);
-  const cancel = useCallback(() => {
-    job.current?.abort();
-    job.current = null;
-    finish.current = null;
-    setMicrophone(null);
-    setPhase("idle");
-  }, []);
-  const dismiss = useCallback(() => {
+  const dismiss = () => {
     returnFocus.current = true;
     cancel();
-  }, [cancel]);
+  };
   useLayoutEffect(() => {
     if (phase === "idle" && returnFocus.current) {
       returnFocus.current = false;
@@ -93,107 +74,55 @@ export function useDictation({
     () => cancel,
     [scope?.projectId, scope?.server, scope?.sessionId, scope?.active, canDictate, cancel],
   );
-  useEffect(() => {
-    const hidden = () => {
-      if (document.hidden) cancel();
-    };
-    document.addEventListener("visibilitychange", hidden);
-    window.addEventListener("pagehide", cancel);
-    return () => {
-      document.removeEventListener("visibilitychange", hidden);
-      window.removeEventListener("pagehide", cancel);
-    };
-  }, [cancel]);
+  useOnHide(cancel);
   useEscLayer(phase !== "idle", dismiss);
-  async function record() {
-    if (!scope?.active || !canDictate || job.current) return;
-    if (!canRecordSpeech()) {
-      toast.error(S.voice.unsupported);
-      return;
-    }
-    scope.stop();
-    const task = new AbortController();
-    job.current = task;
-    setPhase("permission");
+  if (!scope || !canDictate) return { trigger: null, strip: null, active: false };
+
+  const { projectId, server } = scope;
+  const session = scope.sessionId ? { sessionId: scope.sessionId } : {};
+  /** The words in better order, where the Project asked for that; else as they were heard. */
+  const polished = async (heard: string, signal: AbortSignal) => {
+    const polish = await getVoicePolish(projectId, server, signal).catch(() => null);
+    signal.throwIfAborted();
+    if (!polish?.enabled || !polish.model) return heard;
+    goTo("polishing");
     try {
-      const atStart = await scope.readCurrent(task.signal);
-      if (boundToolModel(atStart, "s2t") === undefined) return;
-      const blob = await captureSpeech(task.signal, (stop, stream, context) => {
-        finish.current = stop;
-        setMicrophone({ stream, context });
-        setPhase("recording");
-      });
-      task.signal.throwIfAborted();
-      finish.current = null;
-      setMicrophone(null);
-      if (!blob.size) {
-        toast.info(S.voice.empty);
-        return;
-      }
-      setPhase("transcribing");
-      const audio = await recordingData(blob);
-      task.signal.throwIfAborted();
-      const sessionId = scope.sessionId;
-      const result = await transcribeRecording(
-        scope.projectId,
-        scope.server,
-        { audio, ...(sessionId ? { sessionId } : {}) },
-        task.signal,
+      const { text } = await polishTranscript(
+        projectId,
+        server,
+        { text: heard, ...session },
+        signal,
       );
-      task.signal.throwIfAborted();
-      let text = result.text?.trim();
-      if (!text) {
-        toast.info(S.voice.empty);
-        return;
-      }
-      const polish = await getVoicePolish(scope.projectId, scope.server, task.signal).catch(
-        (e: unknown) => {
-          if (task.signal.aborted) throw e;
-          return null;
-        },
-      );
-      if (polish?.enabled && polish.model) {
-        setPhase("polishing");
-        try {
-          const polished = await polishTranscript(
-            scope.projectId,
-            scope.server,
-            { text, ...(sessionId ? { sessionId } : {}) },
-            task.signal,
-          );
-          if (!polished.text?.trim()) throw new Error("empty");
-          text = polished.text.trim();
-        } catch (e) {
-          if (task.signal.aborted) throw e;
-          toast.info(S.voice.original);
-        }
-      }
-      task.signal.throwIfAborted();
-      target.current(text);
-    } catch (e) {
-      if (!task.signal.aborted) {
-        const denied =
-          e instanceof DOMException && (e.name === "NotAllowedError" || e.name === "SecurityError");
-        toast.error(
-          denied
-            ? S.voice.denied
-            : e instanceof RangeError
-              ? S.voice.tooLarge
-              : e instanceof Error && e.message === "recording_failed"
-                ? S.voice.recordFailed
-                : apiErrorText(e),
-        );
-      }
-    } finally {
-      if (job.current === task) {
-        job.current = null;
-        finish.current = null;
-        setMicrophone(null);
-        setPhase("idle");
-      }
+      if (text?.trim()) return text.trim();
+    } catch {
+      signal.throwIfAborted();
     }
-  }
-  if (!canDictate) return { trigger: null, strip: null, active: false };
+    toast.info(S.voice.original);
+    return heard;
+  };
+  const record = () => {
+    if (!scope.active || job.current) return;
+    if (!canRecordSpeech()) return toast.error(S.voice.unsupported);
+    scope.stop();
+    return run(
+      async (signal, capture) => {
+        if (boundToolModel(await scope.readCurrent(signal), "s2t") === undefined) return;
+        const blob = await capture();
+        if (!blob.size) return void toast.info(S.voice.empty);
+        goTo("transcribing");
+        const audio = await recordingData(blob);
+        signal.throwIfAborted();
+        const heard = await transcribeRecording(projectId, server, { audio, ...session }, signal);
+        signal.throwIfAborted();
+        const words = heard.text?.trim();
+        if (!words) return void toast.info(S.voice.empty);
+        const text = await polished(words, signal);
+        signal.throwIfAborted();
+        target.current(text);
+      },
+      (e) => toast.error(recordingFault(e, S.voice.denied) ?? apiErrorText(e)),
+    );
+  };
   const recording = phase === "recording";
   const label = phase === "idle" ? S.voice.record : recording ? S.voice.finish : S.voice[phase];
   const trigger = (
