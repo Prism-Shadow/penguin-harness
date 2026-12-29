@@ -1,36 +1,10 @@
 /**
- * Agent settings page "Plugins" tab: what the Agent carries, in four sub-pages switched under the
- * tab strip by one segmented control, each named in the address (`?tab=plugins|skills|hooks|
- * workbenches`, plugins-subpages.ts):
+ * What the Agent carries, in four sub-pages each named in the address (plugins-subpages.ts): its
+ * plugins, then every Skill, hook package and workbench, a plugin's parts and the user's own side
+ * by side. A part a plugin installed is marked with it, and the mark leads to the plugin's row.
  *
- * - **Plugins** (agent-plugins-page.tsx): the Agent's plugins and the ones the library could still
- *   give it, one compact row each as on the Hooks sub-page — install and update for any member,
- *   uninstall for the Project owner — with a search box and "Open the Plugins page", which opens
- *   that page with this Agent as the current one. A plugin's detail is addressable
- *   (`&plugin=<name>`).
- * - **Skills**: "Enable skills", the alert under it, every Skill on the Agent, then the skills
- *   prompt it governs.
- * - **Hooks**: "Enable hooks", and every hook package.
- * - **Workbenches**: "Enable workbenches", the Agent-wide switch over every workbench's own, and
- *   every workbench.
- *
- * The three kind sub-pages are flat lists: a plugin's parts and the user's own side by side, each
- * part a plugin installed marked after its name with the puzzle that names the plugin and points
- * at it — the Plugins sub-page opens with the plugin's row marked, and no detail opens
- * (agent-skills.tsx, agent-hooks.tsx, agent-workbenches.tsx). A row itself opens the part's own
- * files read-only, from its directory in the Agent State (part-files-dialog.tsx). Each has its
- * own Import at the bar's end. The switches are written at once and are the Project owner's
- * alone (a member sees their state). MCP servers have no sub-page: a plugin's are listed in its
- * detail, and they are edited on the Tools tab.
- *
- * The bar and the fold under it are drawn in every state of the page, so nothing in them moves
- * when an answer lands. One read serves all four sub-pages: the Agent's plugin lists, its
- * workbenches, its config (for the switches) and the library of the server it lives on. Switching
- * sub-page reads nothing again; every change reads them again rather than patching them, and the
- * lists on screen stay until the new ones land. News of a change made elsewhere is coalesced: one
- * read in flight, at most one more after it, however many items of news arrive meanwhile. The
- * answers are handed to the Plugins page's stores too (agent-installs.ts, plugin-reads.ts), so
- * that page shows the same thing next.
+ * One read serves all four. A change reads the lists again rather than patching them, and those on
+ * screen stay until the new ones land. The answers go to the Plugins page's stores too.
  */
 import { SystemAgentApps } from "./system-agent-settings";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -139,7 +113,7 @@ export function PluginsTab({
   subPage: PluginsSubPage;
   /** Writes the sub-page (or the Tools tab) into `?tab=`: the settings page's tab switch. */
   onSubPage: (next: PluginsSubPage | "tools") => void;
-  /** The switches and the prompt write the Agent config directly, so the settings page must refetch its own copy — otherwise a later Prompt-tab save from stale data would silently revert them. */
+  /** The page reads the config again: a later save there from an old copy would undo this one. */
   onConfigChanged?: () => void;
 }) {
   const { locale } = useLocale();
@@ -215,10 +189,8 @@ export function PluginsTab({
   }, [projectId, agentId, machineId, applySkills, applyHooks]);
 
   /**
-   * The read the page's news asks for: one in flight and at most one more after it, for the
-   * Agent it was asked about. The news comes in bursts — right after a start, listing the
-   * workbenches loads every one of them, and each load says so — and a read per item of news
-   * would ask the server for every list once per workbench while the first answer is still out.
+   * One read in flight and at most one more after it. News comes in bursts: after a start, listing
+   * the workbenches loads each of them, and every load says so.
    */
   const reading = useRef<{ agent: string; done: Promise<void>; owed: boolean } | null>(null);
   const agentKey = JSON.stringify([projectId, machineId, agentId]);
@@ -264,10 +236,7 @@ export function PluginsTab({
     if (server === machineId) void reread();
   });
 
-  /**
-   * After a change: the lists again, and the Agent list whose counts and update marks moved — a
-   * machine's from that machine.
-   */
+  /** After a change: the lists again, and the Agents list whose counts and update marks moved. */
   const changed = useCallback(async () => {
     // A plugin brings MCP servers and takes them away: the Tools part starts from the page's config.
     onConfigChanged?.();
@@ -537,10 +506,7 @@ export function PluginsTab({
       : undefined;
   return (
     <div className="flex flex-col gap-4">
-      {/* The bar (the kit's sub-page-bar block): the switch spans the row on a phone and holds a
-          fixed width from sm up, so its labels never move; the sub-page's own controls wrap under
-          it on a narrow screen. Wide enough that the longest label ('Workbenches') fits its quarter,
-          so the four segments are equal. */}
+      {/* The switch has a fixed width from sm up, so that its labels never move. */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Segmented
           aria-label={S.agentPlugins.subNav}

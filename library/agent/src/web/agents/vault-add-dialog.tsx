@@ -1,16 +1,7 @@
 /**
- * The Vault tab's "Add" dialog (vault-tab.tsx): one key and its value, written with the rest of
- * the vault kept as it is. A record dialog under the settings commit model — the dialog is one
- * form. Add is always pressable (the kit's Forms pattern): pressing it checks the key's naming
- * rule and that a value is typed, says what is wrong under each field and puts the caret in the
- * first; after that the fields are rechecked as they change. Closing it
- * with anything typed (Cancel, Esc, the ×, a press outside) asks before the typing is thrown
- * away. It has two fields, so Enter submits nothing: Add is the only way to write. The form is
- * mounted only while the dialog is open, so every opening starts empty.
- *
- * Adding a key that is already configured replaces its value, which cannot be undone, so it asks
- * first; Cancel there returns to the form. A rejection from the server lands under the key, and
- * the dialog stays open with what was typed.
+ * Adds one key with its value. Two fields, so Enter submits nothing. A key that is already
+ * configured asks first, since its old value can't be brought back; a refusal lands under the key
+ * and keeps what was typed.
  */
 import { useId, useState, type ReactNode } from "react";
 import {

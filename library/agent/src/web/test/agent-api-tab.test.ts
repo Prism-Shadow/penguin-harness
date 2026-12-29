@@ -43,17 +43,13 @@ import {
   SettingsSwitchRow,
 } from "@prismshadow/penguin-library-setting/web/settings-kit";
 import {
-  AgentApiOffConfirm,
-  KeylessOnConfirm,
   ApiTabView,
-  DeleteKeyConfirm,
-  OneTimeKey,
-  agentApiBaseUrl,
-  agentApiExamples,
   type ApiTabViewProps,
 } from "@prismshadow/penguin-library-agent/web/agents/api-tab";
-
-import { AgentApiMark } from "@prismshadow/penguin-library-agent/web/agents/agents-page";
+import { AgentApiMark } from "../agents/agent-row";
+import { AgentApiOffConfirm, DeleteKeyConfirm, KeylessOnConfirm } from "../agents/api-confirms";
+import { agentApiBaseUrl, agentApiExamples } from "../agents/api-examples";
+import { OneTimeKey } from "../agents/api-keys";
 import { AgentApiServerOffConfirm } from "@prismshadow/penguin-library-setting/web/agent-api-section";
 import { S } from "@prismshadow/penguin-web/internal";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
@@ -230,11 +226,11 @@ describe("the API tab", () => {
 
   it("leaves a member who is not the owner every control disabled and no key action", () => {
     const tree = ApiTabView(props({ isOwner: false }));
-    const toggles = find(tree, SettingsSwitchRow);
-    expect(toggles).toHaveLength(2);
-    expect(toggles.every((t) => t.props.disabled === true)).toBe(true);
     expect(find(tree, ChoiceSelect)[0]!.props.disabled).toBe(true);
     const html = render({ isOwner: false });
+    const switches = html.match(/<[^>]*role="switch"[^>]*>/g) ?? [];
+    expect(switches).toHaveLength(2);
+    expect(switches.every((tag) => /aria-disabled="true"|disabled=""/.test(tag))).toBe(true);
     expect(html).toContain(S.agent.apiOwnerOnly);
     expect(html).not.toContain(S.agent.apiNewKey);
     // The key's menu (which holds Delete) is the owner's alone.

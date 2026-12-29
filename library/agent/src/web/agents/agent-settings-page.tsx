@@ -1,18 +1,11 @@
 /**
- * An Agent's page. Its own page (`?tab=overview`, or none) is about the Agent and leads to its parts
- * (agent-home.tsx); a part is a value of the same `?tab=` key: Instructions (`prompt`), Tools,
- * Plugins with its sub-pages (plugins-tab.tsx: `plugins`, `skills`, `hooks`, `workbenches`), Runtime,
- * Memory, Keys (`vault`), Schedules, API and its conversations. The trail in the top bar leads back.
- * The system Agent has only its own page and the Plugins part (system-agent-settings.tsx).
- *
- * The open part lives in the address alone, so going to one, Back, a sidebar link and the browser's
- * back button are all navigations, which the app's leave guard holds while a part has unsaved
- * edits. A typed form is a draft that only its Save writes; a lone switch or choice writes at once.
- * A write sends only the changed keys, and the server keeps the file's comments.
+ * An Agent's page: its own page leads to its parts (agent-home.tsx), each a value of `?tab=`. The
+ * open part lives in the address alone, so every way to another is a navigation, which the leave
+ * guard holds while a part has unsaved edits.
  *
  * A machine's Agent has the same page at `?machine=<id>` (lib/agent-location.ts): every read and
- * write goes to that machine, which the page hands every part through `AgentLocationContext`.
- * While the machine cannot be asked, the page says why instead of showing anything stale.
+ * write goes to that machine, handed on through `AgentLocationContext`. While it can't be asked,
+ * the page says why instead of showing anything stale.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
@@ -79,7 +72,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { prepareNewChatDraft } from "@prismshadow/penguin-web/internal-hub";
 
-import { ConfirmDialog, Loading, PageColumn } from "./kit-parts";
+import { ConfirmDialog, Loading } from "./kit-parts";
 
 import { PartActionPlace } from "./part-action";
 import { PluginsTab } from "./plugins-tab";
@@ -120,10 +113,7 @@ type TabKey =
   | "conversations";
 
 /**
- * Narrow an untrusted `?tab=` query value to a known tab key (exported for unit tests):
- * validated against the live TABS keys — not a hardcoded list — so newly added tabs
- * deep-link without touching this helper; missing/unknown values fall back to the default.
- * An alias names the tab another value opens (a sub-page's own value opens its tab).
+ * The tab a `?tab=` value names: the default for an unknown one, an alias's own tab for an alias.
  */
 export function resolveTabKey<K extends string>(
   raw: string | null,
@@ -160,19 +150,15 @@ export function AgentSettingsPage() {
   // the new Project's Agents, where every tab would otherwise answer "This agent no longer exists."
   const switchedAway = useLeaveOnProjectSwitch(projectId, "/agents");
 
-  // The open tab is the `?tab=` value alone (the Agents page's stat icons deep-link with it;
-  // missing or unknown values fall back to "overview"). The Plugins tab's sub-pages are values
-  // of the same key: `skills`, `hooks` and `workbenches` select the Plugins tab on their own
-  // sub-page. A switch of either only writes the address, so it is a navigation: while the open
-  // tab holds unsaved edits the app's leave guard asks before it happens, and the tab on screen
-  // never runs ahead of the address it would leave.
+  // The open tab is the `?tab=` value alone, the Plugins tab's sub-pages included. The tab on
+  // screen never runs ahead of the address, so the leave guard can hold a switch.
   const [searchParams, setSearchParams] = useSearchParams();
   const subPage = resolvePluginsSubPage(searchParams.get("tab"));
   /** The machine the Agent lives on (`?machine=`); null for this server. */
   const machineId = machineInSearch(searchParams);
   /**
-   * The config and its load failure, each tagged with the Agent it was read for — on the machine
-   * it was read from, since the same id on another server is another Agent.
+   * Each tagged with the Agent and the machine it was read from: the same id elsewhere is another
+   * Agent.
    */
   const pageScope = scopeKey(projectId, agentId, machineId);
   const [dataRead, setDataRead] = useState<Scoped<AgentConfigResponse> | null>(null);
@@ -207,10 +193,7 @@ export function AgentSettingsPage() {
     if (projectId === null || machineId === null || !reachable) return;
     readMachineAgents(projectId, machineId).catch(() => undefined);
   }, [projectId, machineId, reachable]);
-  /**
-   * Writes the tab, or the Plugins tab's sub-page, into `?tab=` (replacing the history entry,
-   * keeping the other params but the open plugin detail, which belongs to the page it was on).
-   */
+  /** Writes the tab into `?tab=`, keeping the other params but the open plugin's. */
   const switchTab = useCallback(
     (next: TabKey | PluginsSubPage) => {
       setSearchParams(
@@ -247,11 +230,8 @@ export function AgentSettingsPage() {
     async (opts?: { keepStale?: boolean; keepError?: boolean }) => {
       const scope = scopeKey(projectId, agentId, machineId);
       if (!projectId || !agentId || scope === null || !reachable) return;
-      // keepStale refreshes in place: dropping data would skeleton the page, unmount the tab
-      // tree and lose unsaved editor state. Identity changes and whole-state replacements
-      // (import / config reset) still clear, so no stale agent's config ever shows — and an
-      // answer is tagged with the Agent it was asked about, so a late one for the Agent just
-      // left is never read as this one's.
+      // keepStale refreshes in place: without the data the open tab would unmount and lose what is
+      // being typed.
       if (!opts?.keepStale) setDataRead(null);
       // keepError: Retry stands beside the message until the answer is there.
       if (!opts?.keepError) setErrorRead(null);
@@ -313,9 +293,8 @@ export function AgentSettingsPage() {
   }, [load, reloadAgents]);
 
   /**
-   * The update of the default configuration landed: refresh in place (keepStale keeps the Agent's own
-   * page mounted, which holds the list of parts the update left alone) and reload the list for its
-   * update marks.
+   * In place, so the list of parts the update left alone stays; the Agents list has the update
+   * marks.
    */
   const onKernelUpdated = useCallback(() => {
     void load({ keepStale: true });
@@ -323,9 +302,8 @@ export function AgentSettingsPage() {
   }, [load, reloadAgents]);
 
   /**
-   * One config write from a tab. Resolves with the stored config, which the tab adopts as its
-   * new baseline; a refused write toasts why and resolves with null, leaving the tab's draft as
-   * it was — still dirty.
+   * One config write from a tab: the stored config, its new baseline. A refused one says why and
+   * gives null, and the tab's draft stays as it was.
    */
   const save = useCallback(
     async (update: AgentConfigUpdateRequest): Promise<AgentConfigResponse | null> => {
@@ -334,10 +312,8 @@ export function AgentSettingsPage() {
       try {
         const res = await api.putAgentConfig(projectId, agentId, update, machineId);
         adopt(res);
-        // Compaction is the one section core re-reads at every compaction checkpoint, so a save
-        // that changed nothing else lands on a running conversation right away; everything else
-        // still waits for that conversation's next context. The test is "only compaction", not
-        // "compaction among others" — a mixed save is only as immediate as its slowest field.
+        // Only a compaction setting is read again within a running conversation; all else waits for
+        // its next context, so a mixed save does too.
         const changed = update.config ?? {};
         const compactionOnly =
           update.agentsMd === undefined &&
@@ -384,71 +360,79 @@ export function AgentSettingsPage() {
   // One frame, whatever stands in it: a header that was made anew as the config came would lose the
   // focus, and one that came only then would push the page down.
   const frame = (title: ReactNode, content: ReactNode) => (
-    <PageColumn width="sm" className="no-scrollbar">
-      {/* Named: at this width the trail stands in the top bar, and the focus may come here. */}
-      <div ref={top} tabIndex={-1} role="group" aria-label={part ?? name} className="outline-none">
-        <PageHeader>
-          <PageHeaderContent>
-            {/* The trail; the page's heading is the title under it. */}
-            <PageHeaderTitle render={<div />}>
-              <Breadcrumb>
-                <BreadcrumbList>
-                  <BreadcrumbItem>
-                    <BreadcrumbLink render={<Link to="/agents" />}>
-                      {S.agent.listTitle}
-                    </BreadcrumbLink>
-                  </BreadcrumbItem>
-                  <BreadcrumbSeparator />
-                  <BreadcrumbItem>
-                    {part === null ? (
-                      <BreadcrumbPage>{title}</BreadcrumbPage>
-                    ) : (
-                      <BreadcrumbLink render={<Link to={partPath("overview")} />}>
-                        {title}
+    <div data-pane-scroller className="no-scrollbar relative h-full overflow-y-auto p-4 md:p-6">
+      <div className="mx-auto flex max-w-3xl flex-col gap-6">
+        {/* Named: at this width the trail stands in the top bar, and the focus may come here. */}
+        <div
+          ref={top}
+          tabIndex={-1}
+          role="group"
+          aria-label={part ?? name}
+          className="outline-none"
+        >
+          <PageHeader>
+            <PageHeaderContent>
+              {/* The trail; the page's heading is the title under it. */}
+              <PageHeaderTitle render={<div />}>
+                <Breadcrumb>
+                  <BreadcrumbList>
+                    <BreadcrumbItem>
+                      <BreadcrumbLink render={<Link to="/agents" />}>
+                        {S.agent.listTitle}
                       </BreadcrumbLink>
+                    </BreadcrumbItem>
+                    <BreadcrumbSeparator />
+                    <BreadcrumbItem>
+                      {part === null ? (
+                        <BreadcrumbPage>{title}</BreadcrumbPage>
+                      ) : (
+                        <BreadcrumbLink render={<Link to={partPath("overview")} />}>
+                          {title}
+                        </BreadcrumbLink>
+                      )}
+                    </BreadcrumbItem>
+                    {part !== null && (
+                      <>
+                        <BreadcrumbSeparator />
+                        <BreadcrumbItem>
+                          <BreadcrumbPage>{part}</BreadcrumbPage>
+                        </BreadcrumbItem>
+                      </>
                     )}
-                  </BreadcrumbItem>
-                  {part !== null && (
-                    <>
-                      <BreadcrumbSeparator />
-                      <BreadcrumbItem>
-                        <BreadcrumbPage>{part}</BreadcrumbPage>
-                      </BreadcrumbItem>
-                    </>
-                  )}
-                </BreadcrumbList>
-              </Breadcrumb>
-            </PageHeaderTitle>
-            {/* An Agent that can't be opened may have no name to show: its id says which one. */}
-            {(machineLabel !== null || (error && !data)) && (
-              <PageHeaderDescription>
-                {[error && !data && agentId, machineLabel && S.chat.machineTag(machineLabel)]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </PageHeaderDescription>
-            )}
-          </PageHeaderContent>
-        </PageHeader>
-        {part !== null ? (
-          <div
-            className={cn(
-              "flex flex-wrap items-center gap-x-4 gap-y-2 pb-1 max-md:pt-3",
-              machineLabel !== null && "pt-2",
-            )}
-          >
-            <SettingsHero className="min-w-0 grow">
-              <SettingsHeroTitle>{part}</SettingsHeroTitle>
-            </SettingsHero>
-            {/* As high as a button, so that every part's title stands at the same height. Under the
+                  </BreadcrumbList>
+                </Breadcrumb>
+              </PageHeaderTitle>
+              {/* An Agent that can't be opened may have no name to show: its id says which one. */}
+              {(machineLabel !== null || (error && !data)) && (
+                <PageHeaderDescription>
+                  {[error && !data && agentId, machineLabel && S.chat.machineTag(machineLabel)]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </PageHeaderDescription>
+              )}
+            </PageHeaderContent>
+          </PageHeader>
+          {part !== null ? (
+            <div
+              className={cn(
+                "flex flex-wrap items-center gap-x-4 gap-y-2 pb-1 max-md:pt-3",
+                machineLabel !== null && "pt-2",
+              )}
+            >
+              <SettingsHero className="min-w-0 grow">
+                <SettingsHeroTitle>{part}</SettingsHeroTitle>
+              </SettingsHero>
+              {/* As high as a button, so that every part's title stands at the same height. Under the
                 title where both don't fit: a title is never broken in a word for it. */}
-            <div ref={setActionPlace} className="ms-auto min-h-7 shrink-0" />
-          </div>
-        ) : (
-          data === null && <h1 className="sr-only">{title}</h1>
-        )}
+              <div ref={setActionPlace} className="ms-auto min-h-7 shrink-0" />
+            </div>
+          ) : (
+            data === null && <h1 className="sr-only">{title}</h1>
+          )}
+        </div>
+        <PartActionPlace value={actionPlace}>{content}</PartActionPlace>
       </div>
-      <PartActionPlace value={actionPlace}>{content}</PartActionPlace>
-    </PageColumn>
+    </div>
   );
   const facts = data?.config ?? listed;
   /** Neither the list nor the config is read: its name and its tabs (the system Agent has few) are not known. */

@@ -68,9 +68,14 @@ const EXCUSED_DIALOGS: ReadonlyArray<readonly [string, string, string]> = [
     "a two-step confirmation with nothing typed",
   ],
   [
-    "library/agent/src/web/agents/memory-tab.tsx",
-    "MemoryTab",
-    "its dialogs build a chat prompt (edit, add) or pick an import mode; none of them writes config",
+    "library/agent/src/web/agents/memory-add.tsx",
+    "useMemoryAdd",
+    "builds a chat prompt; writes no config",
+  ],
+  [
+    "library/agent/src/web/agents/memory-import.tsx",
+    "useMemoryImport",
+    "picks an import mode; writes no config",
   ],
   [
     "library/organization/src/web/company/org-dialogs.tsx",
@@ -106,6 +111,10 @@ const EXCUSED_FILES: ReadonlyArray<readonly [string, string]> = [
   [
     "features/chat/workspace-browser.tsx",
     "the Workspace file editor keeps its own guard and its file-naming discard prompt",
+  ],
+  [
+    "library/agent/src/web/agents/api-keys.tsx",
+    "a new key's name, which the tab around it registers",
   ],
   [
     "library/messaging/src/web/messaging-binding-editor.tsx",

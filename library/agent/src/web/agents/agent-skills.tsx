@@ -1,24 +1,7 @@
 /**
- * The Skills of one Agent on its settings page's Plugins tab, Skills sub-page (plugins-tab.tsx):
- * the row each installed Skill shows, with its uninstall, and the "Import skill" dialog. The
- * files under agent_state/skills/<name>/ are the single source of truth, so the tab reads its
- * lists again after every change rather than trusting what it shows.
- *
- * A row leads with the icon of the plugin the Skill came from (the book glyph when it has none),
- * then the name — followed, for a Skill a plugin installed, by the puzzle mark that names the
- * plugin and points at its row on the Plugins sub-page — the localized short description and the
- * version. The name, and a click anywhere else on the row that is not one of its controls, opens
- * the Skill's own files read-only (part-files-dialog.tsx); its "More" menu offers Export, the
- * installed directory as a zip (which round-trips through the import), and Uninstall, which
- * confirms first since it deletes the whole directory, local edits included, and says which plugin
- * installed it when one did. Both are member-level, matching the skills routes.
- *
- * The "Import skill" dialog is the shared chat-or-zip import (chat-or-zip-import-dialog.tsx, the
- * hook and workbench imports' too) with two paths: the recommended chat install (a source field
- * accepting a web page / repo URL / local path / foreign install command — see
- * skill-import-source.ts — whose generated review-then-install prompt can be copied or prefilled
- * into a new chat with this Agent) and a zip upload posted base64 to the archive endpoint (409
- * skill_exists asks before overwriting).
+ * The Skills of an Agent: a row each with its export and uninstall, and the import dialog. The
+ * files under agent_state/skills/<name>/ are the truth, so the lists are read again after every
+ * change.
  */
 import { useState } from "react";
 import type { ReactNode } from "react";
@@ -46,11 +29,7 @@ import {
   DialogPresence,
 } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
-/**
- * The rows of an Agent's Skills and the one uninstall confirmation they share. `agentName` names
- * the Agent in the confirmation and the toast; `onChanged` reads the tab's lists again after an
- * uninstall; `sourceOf` names the plugin a Skill came from, which `onShowPlugin` points at.
- */
+/** The rows and the one uninstall confirmation they share. */
 export function useSkillRows({
   readOnly = false,
   agentId,
@@ -178,12 +157,7 @@ export function useSkillRows({
   return { row, modals };
 }
 
-/**
- * The "Import skill" dialog: the shared chat-or-zip import, whose prompt tailors its lead
- * sentence to the source kind (URL / repo / path / command / reference — see
- * skill-import-source.ts), and whose zip goes to the Skills archive endpoint of the server the
- * Agent lives on.
- */
+/** A chat in which this Agent reviews and installs a Skill (skill-import-source.ts), or a zip. */
 export function SkillImportDialog({
   projectId,
   agentId,

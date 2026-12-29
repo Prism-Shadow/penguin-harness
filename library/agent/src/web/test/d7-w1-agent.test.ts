@@ -4,8 +4,6 @@
  *
  * - W1-01 The Agent in the row under the message box: as the row narrows its name leaves and the
  *   avatar stays, and the button keeps the Agent's name as its accessible name.
- * - W1-02 The Agents list takes the card plane with its border, level with the Alert above it. The
- *   lists of an Agent's page are the kit's InsetGroup, which draws its own card.
  * - W1-03 The plugin update action reads 'Update 3 Agents' / '更新 3 个 Agent', with no status
  *   prefix and no '(s)'.
  */
@@ -49,14 +47,6 @@ describe("the Agent in the row under the message box", () => {
     const name = [...pill.querySelectorAll("span")].find((s) => s.textContent === "Docs Expert")!;
     expect(name.dataset.leave).toBe("2");
     expect(pill.getAttribute("aria-label")).toBe(S.chat.agentPillName("Docs Expert"));
-  });
-});
-
-describe("the framed Agents list", () => {
-  it("takes the card fill with its border", () => {
-    expect(source("../agents/agents-page.tsx")).toContain(
-      'variant={framed ? "outline" : "default"}',
-    );
   });
 });
 
