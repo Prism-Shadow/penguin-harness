@@ -13,6 +13,8 @@ const PORTAL = "[data-base-ui-portal]"
 const FIELD = 'input:not([type="checkbox"], [type="radio"]), textarea, [contenteditable]'
 const MENU_BUTTON = '[aria-haspopup="menu"]'
 const BUTTON = 'button, [role="button"]'
+// Where the kit draws. A page of the old library beside it keeps the browser's own way with a press.
+const KIT = `.style-penguin, ${PORTAL}`
 // What opens a menu or a window. Not a field with a list of its own: a press puts the caret there.
 const OPENS = `${MENU_BUTTON}, button[aria-haspopup="dialog"]`
 const WORKS = /^(Tab|Enter|Arrow|Home|End|Page|F10|ContextMenu)/
@@ -94,7 +96,7 @@ if (typeof document !== "undefined") {
     (event) => {
       const button = isMouse && (event.target as Element).closest?.(OPENS)
       const at = document.activeElement
-      if (!button || !at) return
+      if (!button || !at || !button.closest(KIT)) return
       const popup = at.closest(POPUP)
       const own = popup?.id && button.getAttribute("aria-controls") === popup.id
       if (own || at.matches(`${FIELD}, ${IN_MENU}, ${IN_MENU} *`)) event.preventDefault()
