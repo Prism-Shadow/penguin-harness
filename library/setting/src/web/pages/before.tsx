@@ -4,14 +4,9 @@
  */
 
 import { AppearanceSection } from "../appearance-section";
-import { ArchivedSessionsSection } from "../archived-sessions-section";
 import { GeneralSection } from "../general-section";
 import { ShortcutsSection } from "../shortcuts-section";
 import type { PageProps } from "./page";
-
-export function BeforeStorage(_props: PageProps) {
- return <ArchivedSessionsSection />;
-}
 
 export function BeforeKeyboard(_props: PageProps) {
  return <ShortcutsSection />;

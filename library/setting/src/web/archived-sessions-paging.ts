@@ -1,12 +1,6 @@
 /**
- * A group's pages on the archive page (Settings › Archived chats): the rows held from the
- * group's top down to the furthest page read, the page cut out of them, and the read that
- * extends them.
- *
- * Page k is held rows 10k to 10k+9. A page past the rows held is read below the last row held
- * (the listing's `before` cursor), so page k+1 starts where page k ends, and a page already held
- * costs no request. The held rows run from the group's top with no gap, so a page's place agrees
- * with the group's count, and the pager can count pages from it.
+ * A group's pages on the archive page: the rows held from the group's top down to the furthest page
+ * read, with no gap, the page cut out of them, and the read that extends them below the last one.
  */
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import { SIDEBAR_PAGE_SIZE } from "@prismshadow/penguin-web/internal";

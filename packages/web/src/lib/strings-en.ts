@@ -615,19 +615,41 @@ export const en: Strings = {
     sourceFilter: "Source",
     projectFilter: "Project",
     allSources: "All sources",
-    allProjects: "All projects",
+    allProjects: "All Projects",
     count: (n: number): string => (n === 1 ? "1 chat" : `${n} chats`),
     selectAll: "Select all",
     deselectAll: "Deselect all",
     select: (title: string): string => `Select ${title}`,
+    rowActions: (title: string): string => `Actions for ${title}`,
     selected: (n: number): string => `${n} selected`,
     clearSelection: "Clear selection",
     moreGroups: (n: number): string => `More groups (${n})`,
-    empty: "No archived chats",
-    noMatches: "No matching chats",
+    empty: "No archived chats.",
+    noMatches: "No archived chats match.",
     running: "Running",
     loadFailed: (reason: string): string => `Could not read the archived chats: ${reason}`,
     actionFailed: (reason: string): string => `That did not finish: ${reason}`,
+    stop: "Stop",
+    deleting: (done: number, of: number): string => `Deleting ${done} of ${of}`,
+    stopping: (done: number, of: number): string => `Stopping at ${done} of ${of}`,
+    cameTo: (done: number, left: number): string => `Deleted ${done}, ${left} left. `,
+    deleteStopsRun: " It is running and will be stopped first.",
+    deleteUnanswered: (reason: string): string =>
+      `No answer: some chats may be gone, or still going. ${reason}`,
+    stayed: (kept: number, failed: number, gone = 0): string =>
+      [
+        kept > 0
+          ? `${kept} ${kept === 1 ? "chat" : "chats"} stayed: changed since ${kept === 1 ? "it was" : "they were"} listed, or in use`
+          : "",
+        failed > 0
+          ? `${failed} ${failed === 1 ? "chat" : "chats"} could not be deleted and ${failed === 1 ? "is" : "are"} still there`
+          : "",
+        gone > 0
+          ? `${gone} ${gone === 1 ? "chat is" : "chats are"} no longer in the archive and ${gone === 1 ? "was" : "were"} left alone`
+          : "",
+      ]
+        .filter((part) => part !== "")
+        .join(". "),
     deleteTitle: (n: number): string => (n === 1 ? "Delete chat" : `Delete ${n} chats`),
     deleteConfirm: (n: number): string =>
       n === 1
@@ -672,6 +694,7 @@ export const en: Strings = {
     /** Account: the row beside Sign out. */
     signedInAs: (name: string): string => `Signed in as ${name}`,
     sections: {
+      conversations: "Conversations",
       profile: "Profile",
       signIn: "Sign-in",
       agentApi: "Agent API",
@@ -687,6 +710,7 @@ export const en: Strings = {
       createUser: "You set their initial password; they can change it once signed in.",
     },
     pluginOptions: "This plugin’s options.",
+    open: "Open",
     agentApiPerAgent: "Each Agent’s own API is turned on in that Agent’s settings, under API.",
     sandboxBackends: "Sandbox backends",
     categories: {
@@ -785,18 +809,18 @@ export const en: Strings = {
     shortcutsInfo: "Saved per account and per platform.",
     accountTitle: "Account",
     /** Trace import: the two pickers' accessible names, the pick-a-file action, and its outcomes. */
-    importTrace: "Import Trace",
+    importTrace: "Import a conversation",
     importTraceInfo:
-      "Upload a .jsonl Trace exported from another install; it becomes a conversation of the Project and Agent picked here, which need not be the open Project. To export one, open a conversation's Trace panel.",
-    importTracePick: "Choose file",
+      "A .jsonl file exported elsewhere. Choose the file first, then the Project and Agent it goes to.",
+    importTracePick: "Choose file…",
     importTraceTo: "Where does it go?",
-    importTraceProject: "Import into project",
+    importTraceProject: "Project",
     importTraceProjectHint: "Lists only the Projects you own.",
-    importTraceAgent: "Import into agent",
+    importTraceAgent: "Agent",
     importTraceNoAgent: "This Project has no Agent it can go to.",
     importTraceRun: "Import",
     importTraceRunning: "Importing…",
-    importTraceDone: (target: string) => `Trace imported into ${target}`,
+    importTraceDone: (target: string) => `Imported into ${target}`,
     importTraceTooLarge: "The file exceeds the 14MB limit.",
     proxyInfo:
       "Server-wide; applies on save, no restart. Loopback addresses always go direct. The " +
@@ -4951,6 +4975,9 @@ export const en: Strings = {
     newSessionInWorkspace: "New chat in this workspace",
     start: {
       tagline: "Create your first self-evolving Harness OS.",
+      waiting: "Waiting for you",
+      waitingCount: (count: number) => `${count} waiting for you`,
+      review: "Review",
       examplesTitle: "Examples and shortcuts",
       appsSearchPlaceholder: "Search apps…",
       appsEmptyHint: "No apps yet. Click Build New App to make one.",
@@ -5100,7 +5127,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     statusRunning: "Running",
     statusCompacting: "Compacting",
     /** Settled Session that finished since the user last opened it (the unread dot; a Session already read shows no glyph, so it needs no label). */
-    statusCompletedUnread: "Done, unread",
+    statusCompletedUnread: "Ended, unread",
     /** The background-task mark on a session row and the chat header's count: background processes plus background subagents still running. */
     backgroundTasks: (n: number) => (n === 1 ? "1 background task" : `${n} background tasks`),
     /** The session row's alarm clock: at least one enabled scheduled task is bound to this conversation (a paused one draws no mark). */

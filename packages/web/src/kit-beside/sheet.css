@@ -58,7 +58,7 @@
 @source "../features/semantic-id";
 @source "../../../../library/sandbox/src/web";
 @source "../../../../library/auth/src/web";
-@source "../components/ui/{row-menu,thing-menu,list-failed,read-failed,stat-hint,when-field,avatar-picker,plugin-icon}.tsx";
+@source "../components/ui/{row-menu,thing-menu,list-failed,read-failed,stat-hint,when-field,avatar-picker,plugin-icon,work-mark}.tsx";
 @source "../../../../library/messaging/src/web";
 @source "../../../../library/model/src/web/brand-mark.tsx";
 @source "../../../../library/observability/src/web";
@@ -70,3 +70,4 @@
 @source "../lib/route-sidebar.tsx";
 @source "../components/account/change-password-dialog.tsx";
 @source "../../../../plugins/browser-automation/src/web/{browser-kit,browser-*section,chrome-extension-section,chrome-confirm,pairing-dialog}.tsx";
+@source "../components/waiting-chats.tsx";
