@@ -33,6 +33,7 @@ export * from "./api/endpoints";
 export * from "./api/tool-types";
 export * from "./api/sse";
 export { useMachines } from "./state/machines";
+export { useReadAgainOnReturn } from "./state/machines-return";
 export * from "./components/ui/avatar-picker";
 export * from "./components/ui/plugin-icon";
 export * from "./components/ui/machine-tile";

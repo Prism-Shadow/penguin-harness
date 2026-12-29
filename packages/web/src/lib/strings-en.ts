@@ -6412,11 +6412,22 @@ Example: Optimize the current app's interface so complete beginners with no tech
       `A message can carry at most ${max} files; ${dropped} more were not attached.`,
     /** Send's name while a message waits for what a new conversation needs, also said aloud. */
     sendWaiting: "Waiting to send",
+    /** Toast: a message that waited for the models, which never came. */
+    sendModelsNotReady:
+      "This Project's models haven't loaded; your message is still in the box. Send it again in a moment.",
     /** Send, and a toast: the connection ended before the server's answer. */
     sendChecking: "Checking whether your message arrived",
     answerLost: "Connection lost. Checking whether your message arrived.",
     /** Toast: what that check found, when the message did not arrive. */
     notArrived: "Your message did not arrive. It is still in the message box.",
+    notSentInNewChat: "Your message was not sent. It is still in New chat.",
+    notSentInDrafts: "Your message was not sent. It is in the drafts in the sidebar.",
+    /** Toast: a message sent before the new conversation's Agent was known, which never came. */
+    sendAgentNotReady:
+      "This conversation's Agent hasn't loaded; your message is still in the box. Send it again in a moment.",
+    /** Toast: a message that waited for the Project's new-chat defaults, which could not be read. */
+    sendDefaultsNotRead:
+      "Not sent: this Project's new-chat defaults couldn't be read. Your message is still in the box.",
     newChatDefaultsWaiting:
       "Reading the Project's new chat defaults. The message goes out right after.",
     newChatModelsWaiting: "Reading the Project's models. The message goes out right after.",
