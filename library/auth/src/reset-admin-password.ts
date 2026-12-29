@@ -11,7 +11,7 @@ import path from "node:path";
 import { hashPassword } from "./password.js";
 import { ADMIN_USER_ID, generateInitialAdminPassword } from "./service.js";
 import { openDatabase } from "@prismshadow/penguin-library-db";
-import { UsersRepo } from "./repos/users.js";
+import { UsersRepo } from "@prismshadow/penguin-library-principal";
 import { AuthSessionsRepo } from "./repos/auth-sessions.js";
 import { clearInitialAdminPassword } from "./initial-password.js";
 import { liveServerLock } from "@prismshadow/penguin-library-cli/server-lock";

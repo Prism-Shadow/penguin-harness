@@ -6,7 +6,7 @@
  * re-exports the moved shapes for the server's own import paths.
  */
 import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
-import type { Paths } from "../hmr/capabilities.js";
+import type { Clock, Paths } from "../hmr/capabilities.js";
 import type {
   ModelOffPeakSchedules,
   ModelPromotions,
@@ -22,6 +22,7 @@ export * from "@prismshadow/penguin-library-project/project-config-service";
 @Module({ name: "ProjectConfigService" })
 export class ProjectConfigServiceProvider {
   @Use() private readonly paths!: Paths;
+  @Use() private readonly clock!: Clock;
   @Use() private readonly promotions?: ModelPromotions;
   @Use() private readonly offPeakSchedules?: ModelOffPeakSchedules;
   @Use() private readonly providerAuthTokens?: ModelProviderAuthTokens;
@@ -32,6 +33,7 @@ export class ProjectConfigServiceProvider {
   setup() {
     this.ProjectConfigService = Object.assign(new ProjectConfigService(), {
       paths: this.paths,
+      clock: this.clock,
       promotions: this.promotions,
       offPeakSchedules: this.offPeakSchedules,
       providerAuthTokens: this.providerAuthTokens,

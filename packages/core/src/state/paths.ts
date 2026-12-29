@@ -74,14 +74,24 @@ export function agentDir(root: string, projectId: string, agentId: string): stri
   return path.join(agentsDir(root, projectId), agentId);
 }
 
+/** `<agentDir>/agent_state` from an already-resolved Agent directory path. */
+export function agentStateDirFrom(agentDirPath: string): string {
+  return path.join(agentDirPath, "agent_state");
+}
+
 /** `<agentDir>/agent_state`. */
 export function agentStateDir(root: string, projectId: string, agentId: string): string {
-  return path.join(agentDir(root, projectId, agentId), "agent_state");
+  return agentStateDirFrom(agentDir(root, projectId, agentId));
+}
+
+/** `<agentDir>/traces` from an already-resolved Agent directory path. */
+export function tracesDirFrom(agentDirPath: string): string {
+  return path.join(agentDirPath, "traces");
 }
 
 /** `<agentDir>/traces`. */
 export function tracesDir(root: string, projectId: string, agentId: string): string {
-  return path.join(agentDir(root, projectId, agentId), "traces");
+  return tracesDirFrom(agentDir(root, projectId, agentId));
 }
 
 /** `<agentDir>/scratchpad`, the Agent's temporary/draft file directory (the model creates a subdirectory per Session id). */
@@ -89,9 +99,14 @@ export function scratchpadDir(root: string, projectId: string, agentId: string):
   return path.join(agentDir(root, projectId, agentId), "scratchpad");
 }
 
+/** `<agentDir>/workspaces` from an already-resolved Agent directory path. */
+export function workspacesDirFrom(agentDirPath: string): string {
+  return path.join(agentDirPath, "workspaces");
+}
+
 /** `<agentDir>/workspaces`. */
 export function workspacesDir(root: string, projectId: string, agentId: string): string {
-  return path.join(agentDir(root, projectId, agentId), "workspaces");
+  return workspacesDirFrom(agentDir(root, projectId, agentId));
 }
 
 /**
@@ -100,6 +115,11 @@ export function workspacesDir(root: string, projectId: string, agentId: string):
  */
 export function sharedEnvDir(root: string, projectId: string, agentId: string): string {
   return path.join(agentDir(root, projectId, agentId), "shared_env");
+}
+
+/** `<agentDir>/scratchpad/<sessionId>` from an already-resolved Agent directory path. */
+export function sessionScratchpadDirFrom(agentDirPath: string, sessionId: string): string {
+  return path.join(agentDirPath, "scratchpad", sessionId);
 }
 
 /**
@@ -114,7 +134,7 @@ export function sessionScratchpadDir(
   agentId: string,
   sessionId: string,
 ): string {
-  return path.join(scratchpadDir(root, projectId, agentId), sessionId);
+  return sessionScratchpadDirFrom(agentDir(root, projectId, agentId), sessionId);
 }
 
 /**
@@ -126,19 +146,34 @@ export function projectConfigPath(root: string, projectId: string): string {
   return path.join(projectDir(root, projectId), ".project_config.toml");
 }
 
+/** `<agentDir>/agent_state/system_config.yaml` from an already-resolved Agent directory path. */
+export function systemConfigPathFrom(agentDirPath: string): string {
+  return path.join(agentStateDirFrom(agentDirPath), "system_config.yaml");
+}
+
 /** `<agentStateDir>/system_config.yaml`. */
 export function systemConfigPath(root: string, projectId: string, agentId: string): string {
-  return path.join(agentStateDir(root, projectId, agentId), "system_config.yaml");
+  return systemConfigPathFrom(agentDir(root, projectId, agentId));
+}
+
+/** `<agentDir>/agent_state/AGENTS.md` from an already-resolved Agent directory path. */
+export function agentsMdPathFrom(agentDirPath: string): string {
+  return path.join(agentStateDirFrom(agentDirPath), "AGENTS.md");
 }
 
 /** `<agentStateDir>/AGENTS.md`. */
 export function agentsMdPath(root: string, projectId: string, agentId: string): string {
-  return path.join(agentStateDir(root, projectId, agentId), "AGENTS.md");
+  return agentsMdPathFrom(agentDir(root, projectId, agentId));
+}
+
+/** `<agentDir>/agent_state/.vault.toml` from an already-resolved Agent directory path. */
+export function agentVaultPathFrom(agentDirPath: string): string {
+  return path.join(agentStateDirFrom(agentDirPath), ".vault.toml");
 }
 
 /** `<agentStateDir>/.vault.toml`, the Agent-level environment-variable vault (see state/agent-vault.ts). */
 export function agentVaultPath(root: string, projectId: string, agentId: string): string {
-  return path.join(agentStateDir(root, projectId, agentId), ".vault.toml");
+  return agentVaultPathFrom(agentDir(root, projectId, agentId));
 }
 
 /** `<agentStateDir>/tools`, reserved for user-defined Tool config. */
@@ -151,6 +186,11 @@ export function memoryDir(root: string, projectId: string, agentId: string): str
   return path.join(agentStateDir(root, projectId, agentId), "memory");
 }
 
+/** `<agentDir>/agent_state/memory/<scopeKey>` from an already-resolved Agent directory path. */
+export function memoryScopeDirFrom(agentDirPath: string, scopeKey: string): string {
+  return path.join(agentStateDirFrom(agentDirPath), "memory", scopeKey);
+}
+
 /**
  * `<agentStateDir>/memory/<scopeKey>`, one Memory scope's topic-file directory — the `user`
  * scope or one Workspace's key. Each scope carries its own `MEMORY.md` index inside.
@@ -161,17 +201,27 @@ export function memoryScopeDir(
   agentId: string,
   scopeKey: string,
 ): string {
-  return path.join(memoryDir(root, projectId, agentId), scopeKey);
+  return memoryScopeDirFrom(agentDir(root, projectId, agentId), scopeKey);
+}
+
+/** `<agentDir>/agent_state/skills` from an already-resolved Agent directory path. */
+export function skillsDirFrom(agentDirPath: string): string {
+  return path.join(agentStateDirFrom(agentDirPath), "skills");
 }
 
 /** `<agentStateDir>/skills`. */
 export function skillsDir(root: string, projectId: string, agentId: string): string {
-  return path.join(agentStateDir(root, projectId, agentId), "skills");
+  return skillsDirFrom(agentDir(root, projectId, agentId));
+}
+
+/** `<agentDir>/agent_state/hooks` from an already-resolved Agent directory path. */
+export function hooksDirFrom(agentDirPath: string): string {
+  return path.join(agentStateDirFrom(agentDirPath), "hooks");
 }
 
 /** `<agentStateDir>/hooks`: the installed hook packages, one directory per plugin (see agent-state.ts installHook). */
 export function hooksDir(root: string, projectId: string, agentId: string): string {
-  return path.join(agentStateDir(root, projectId, agentId), "hooks");
+  return hooksDirFrom(agentDir(root, projectId, agentId));
 }
 
 /**
@@ -298,9 +348,14 @@ export function workbenchStateDir(
   return path.join(agentRunDir(root, projectId, agentId), runSegment(workbenchId));
 }
 
+/** `<agentDir>/agent_state/schedule` from an already-resolved Agent directory path. */
+export function scheduleDirFrom(agentDirPath: string): string {
+  return path.join(agentStateDirFrom(agentDirPath), "schedule");
+}
+
 /** `<agentStateDir>/schedule`, the scheduled-task directory (doesn't exist when unconfigured). */
 export function scheduleDir(root: string, projectId: string, agentId: string): string {
-  return path.join(agentStateDir(root, projectId, agentId), "schedule");
+  return scheduleDirFrom(agentDir(root, projectId, agentId));
 }
 
 /** `<agentDir>/snapshots`, Agent State version snapshots (doesn't exist when unconfigured). */

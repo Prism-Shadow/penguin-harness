@@ -1,6 +1,8 @@
 import { DbModule } from "@prismshadow/penguin-library-db";
 import {
   DataRootModule,
+  ScopeIds,
+  ScopeIdsRepo,
   ScopeNodes,
   ScopeNodesRepo,
   ScopeSchema,
@@ -37,7 +39,7 @@ import {
   ResourceGroups,
 } from "./hmr/capabilities.js";
 import { ScryptHasher, PasswordHasher } from "@prismshadow/penguin-library-auth/password";
-import { LiveStreamRegistry, LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
+import { LiveStreamRegistry, LiveStreams } from "@prismshadow/penguin-library-trace/history-stream";
 import { Messaging, MessagingTaskRunner } from "@prismshadow/penguin-library-messaging/bridge";
 import {
   DefaultMessagingTuning,
@@ -83,7 +85,7 @@ import {
 import { UpdateJobService } from "./services/update-job.js";
 import { HarnessHistoryServiceProvider } from "./services/harness-history.js";
 import { DocsModule } from "./services/docs-sync.js";
-import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
+import { Admin, Users, UsersRepo } from "@prismshadow/penguin-library-principal";
 import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
 import { UserDraftsRepo } from "@prismshadow/penguin-library-auth/repos/user-drafts";
 import { BackgroundImagesRepo } from "@prismshadow/penguin-library-auth/repos/background-images";
@@ -113,13 +115,17 @@ import { PlatformAuth, PlatformAuthProvider } from "./services/platform-auth-ser
 import { ModelScopeAuth, ModelScopeAuthProvider } from "./services/modelscope-auth-service.js";
 import { TraceIndexServiceProvider } from "./services/trace-index.js";
 import { TraceServiceProvider } from "./services/trace-service.js";
-import { WorkspaceFilesService } from "@prismshadow/penguin-library-workspace/workspace-files-service";
 import { RevealService } from "./services/reveal-path.js";
 import { ProjectAccess } from "@prismshadow/penguin-library-project/access";
 import { ProjectNotifierProvider } from "./services/project-events.js";
 import { ProjectRuns, ProjectServiceProvider } from "./services/project-service.js";
-import { AuthServiceProvider, InitialProjectProvisioner } from "./auth/service.js";
-import { AdminService } from "@prismshadow/penguin-library-auth/admin-service";
+import {
+  AuthServiceProvider,
+  InitialProjectProvisioner,
+  PasswordFactorProvider,
+} from "./auth/service.js";
+import { AdminService } from "./services/admin-service.js";
+import { AuthorizerService } from "@prismshadow/penguin-library-auth/authorizer";
 import {
   Scheduler,
   ScheduleSessionCreator,
@@ -243,13 +249,13 @@ import {
   Memory,
   Snapshots,
 } from "@prismshadow/penguin-library-agent/contract";
-import { FileReveal, WorkspaceFiles } from "./mechanisms/workspace.js";
+import { FileReveal } from "./mechanisms/workspace.js";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 import {
-  Admin,
   Auth,
   AuthSessions,
-  Users,
+  Authenticator,
+  Authorizer,
   BackgroundImageStore,
   UserDraftsStore,
 } from "@prismshadow/penguin-library-auth";
@@ -363,6 +369,7 @@ export class Startup {
     DbModule,
     DataRootModule,
     ServerIdentityModule,
+    ScopeIdsRepo,
     ScopeNodesRepo,
     RuntimeChannels,
     RuntimeProxy,
@@ -381,6 +388,7 @@ export class Startup {
     Db,
     Channels,
     ServerIdentity,
+    ScopeIds,
     ScopeNodes,
     Proxy,
     Hmr,
@@ -403,13 +411,24 @@ export class RuntimeModule {}
     AuthSessionsRepo,
     ScryptHasher,
     LiveStreamRegistry,
+    AuthorizerService,
+    PasswordFactorProvider,
     AuthServiceProvider,
     AdminService,
     AdminRoutes,
     MeRoutes,
     AuthRoutes,
   ],
-  exports: [Users, AuthSessions, Auth, Admin, PasswordHasher, LiveStreams],
+  exports: [
+    Users,
+    AuthSessions,
+    Auth,
+    Authenticator,
+    Authorizer,
+    Admin,
+    PasswordHasher,
+    LiveStreams,
+  ],
 })
 export class IdentityModule {}
 
@@ -584,10 +603,10 @@ export class TracesModule {}
 })
 export class AgentsModule {}
 
-/** Workspace file access, desktop file reveal, and preview token issuance. */
+/** Desktop file reveal and preview token issuance. */
 @Module({
-  children: [WorkspaceFilesService, RevealService, PreviewModule],
-  exports: [WorkspaceFiles, FileReveal, PreviewTokens],
+  children: [RevealService, PreviewModule],
+  exports: [FileReveal, PreviewTokens],
 })
 export class WorkspaceModule {}
 

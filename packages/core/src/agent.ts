@@ -19,6 +19,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
 import {
+  agentDir,
   assertValidId,
   assembleSystemPrompt,
   buildToolConfig,
@@ -28,30 +29,33 @@ import {
   DEFAULT_COMPACTION_MAX_ROUNDS,
   DEFAULT_COMPACTION_PROMPT,
   DEFAULT_COMPACTION_REMINDER,
+  defaultProjectConfig,
   ensureDataRootLayout,
   ensureWorktreeMemoryMerged,
   formatModelRef,
   getModel,
-  listInstalledSkills,
-  listScheduleNames,
+  listInstalledHooksFrom,
+  listInstalledSkillsFrom,
+  listScheduleNamesFrom,
   loadAgentState,
-  loadAgentVault,
+  loadAgentVaultFrom,
   loadProjectConfig,
-  listInstalledHooks,
   projectDir,
-  resolveSessionMemory,
   providerConnectionShape,
+  readExistingAgentDirState,
   resolveEntryCredential,
-  resolveModelRef,
   resolveRoot,
+  resolveSessionMemoryFrom,
   relocatedSystemPrompt,
   relocatedWorkspace,
   sameModelRef,
-  sessionScratchpadDir,
+  sessionScratchpadDirFrom,
   systemConfigPath,
-  tracesDir,
+  systemConfigPathFrom,
+  tracesDirFrom,
   type AgentState,
   type CompactionConfig,
+  type ExistingAgentDirState,
   type InstalledHook,
   type ModelRef,
   type ModelEntry,
@@ -88,7 +92,7 @@ import type {
   SessionOpenedContext,
 } from "./session.js";
 import {
-  createTempWorkspace,
+  createTempWorkspaceFrom,
   formatSessionId,
   isSessionIdToken,
   mcpConnectOutcome,
@@ -228,6 +232,36 @@ export interface ControlEnvContext {
   projectId: string;
   agentId: string;
   sessionId: string;
+}
+
+/**
+ * Host identity supplied alongside an already-resolved Agent directory. Kept distinct from disk
+ * location (`agentDir`): never used to derive paths or override the opened directory.
+ *
+ * COMPAT (remove `root` at 0.3.0): `root` is kept only for core `Agent`'s remaining legacy
+ * helpers (Windows data relocation on resume, `{{PROJECT_DIR}}` prompt rendering, and cross-agent
+ * subagent spawning) until those migrate off data-root coordinates.
+ */
+export interface AgentHostIdentity {
+  projectId: string;
+  agentId: string;
+  /** COMPAT (remove at 0.3.0): legacy data root for prompt `{{PROJECT_DIR}}`, Windows relocation, and cross-agent subagents. */
+  root?: string;
+}
+
+/** Options for opening an `Agent` bound authoritatively to a resolved Agent directory. */
+export interface OpenAgentDirectoryOptions {
+  /** Authoritative resolved Agent directory on disk. */
+  agentDir: string;
+  /** Dynamic Project config reader; consumers decide when to read. */
+  projectConfig?: () => Promise<ProjectConfig>;
+  /** Optional host identity, kept distinct from disk location `agentDir`. */
+  identity?: AgentHostIdentity;
+  proxyEnv?: () => ProxyEnvPolicy | null;
+  controlEnv?: (ctx: ControlEnvContext) => Record<string, string>;
+  pathPrepend?: () => string[];
+  confineSpawn?: (ctx: ControlEnvContext) => SpawnConfiner | null;
+  assembly?: AgentAssembly;
 }
 
 export interface CreateSessionOptions {
@@ -374,6 +408,8 @@ interface SessionRuntime {
  * moment the context opened; immutable for the context's lifetime.
  */
 interface AssembledContext {
+  /** The Project config snapshot used when this context was assembled. */
+  projectConfig: ProjectConfig;
   /** The model this context runs on: its entry as resolved from the Project config when the context opened — reference, credentials, window and per-model annotations. */
   modelEntry: ModelEntry;
   /** Shared by input storage and request assembly for the lifetime of this context. */
@@ -488,6 +524,78 @@ function checkEntryClient(
   });
 }
 
+/** Domain error preserving any underlying rejection from a dynamic `projectConfig()` reader. */
+export class ProjectConfigReadError extends Error {
+  readonly code = "project_config_read_failed" as const;
+
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    this.name = "ProjectConfigReadError";
+  }
+}
+
+/** Cross-bundle-safe predicate for Project config acquisition failures (distinct from Session/Trace errors). */
+export function isProjectConfigReadError(
+  err: unknown,
+): err is Error & { readonly code: "project_config_read_failed"; readonly cause?: unknown } {
+  return (
+    err instanceof ProjectConfigReadError ||
+    (err instanceof Error && (err as { code?: unknown }).code === "project_config_read_failed")
+  );
+}
+
+/** Cross-bundle-safe predicate for missing Project `default_model` in `Agent.createSession`. */
+export function isNoDefaultModelError(err: unknown): boolean {
+  return err instanceof Error && (err as { code?: unknown }).code === "no_default_model";
+}
+
+/** Cross-bundle-safe predicate for an unconfigured model reference in `Agent.createSession`. */
+export function isModelNotConfiguredError(err: unknown): boolean {
+  return err instanceof Error && (err as { code?: unknown }).code === "model_not_configured";
+}
+
+/** Model id carried on a creation error when resolved before credential/runtime validation failed. */
+export function createSessionErrorModelId(err: unknown): string | undefined {
+  return err !== null &&
+    typeof err === "object" &&
+    typeof (err as { modelId?: unknown }).modelId === "string"
+    ? (err as { modelId: string }).modelId
+    : undefined;
+}
+
+function attachErrorModelId(err: unknown, modelId: string): unknown {
+  if (err instanceof Error) {
+    if (typeof (err as { modelId?: unknown }).modelId === "string") return err;
+    if (Object.isExtensible(err)) {
+      try {
+        Object.defineProperty(err, "modelId", {
+          value: modelId,
+          configurable: true,
+          enumerable: false,
+        });
+        return err;
+      } catch {
+        // Fall through to cause-preserving wrapper if defineProperty is disallowed.
+      }
+    }
+    const wrapped = new Error(err.message, { cause: err });
+    wrapped.name = err.name;
+    return Object.assign(wrapped, { modelId });
+  }
+  return Object.assign(new Error(String(err), { cause: err }), { modelId });
+}
+
+function isLegacyAgentState(state: ExistingAgentDirState): state is AgentState {
+  return (
+    "root" in state &&
+    typeof state.root === "string" &&
+    "projectId" in state &&
+    typeof state.projectId === "string" &&
+    "agentId" in state &&
+    typeof state.agentId === "string"
+  );
+}
+
 /** The message for a model reference that names no entry in the Project config. */
 function modelNotConfigured(ref: ModelRef): string {
   return `Model is not in the Project config: ${formatModelRef(ref)}. Use \`penguin config model list\` to see the configured models, or \`penguin config model add\` to add one.`;
@@ -537,9 +645,16 @@ export async function createAgent(opts: CreateAgentOptions = {}): Promise<Agent>
   );
 }
 
-export class Agent {
+export class Agent<S extends ExistingAgentDirState = AgentState> {
+  /** Authoritative resolved Agent directory on disk (state, traces, scratchpad, workspaces, vault, skills, hooks, memory, schedules). */
+  private readonly dir: string;
+  /** Host identity kept distinct from disk location `dir`; populated from `binding.identity` or legacy `state`. */
+  private readonly identity: AgentHostIdentity | undefined;
+  /** Dynamic per-operation ProjectConfig loader (supplied when opened via `Agent.fromDirectory`). */
+  private readonly readProjectConfig: (() => Promise<ProjectConfig>) | undefined;
+
   constructor(
-    readonly state: AgentState,
+    readonly state: S,
     /** The Project config as this Agent last read it from disk (see `projectConfig`). */
     private config: ProjectConfig,
     /** See {@link CreateAgentOptions.proxyEnv}; forwarded into every Session's Environment. */
@@ -552,12 +667,73 @@ export class Agent {
     private readonly confineSpawn?: (ctx: ControlEnvContext) => SpawnConfiner | null,
     /** See {@link CreateAgentOptions.assembly}; read at every Session creation. */
     private readonly assembly?: AgentAssembly,
-  ) {}
+    binding?: Pick<OpenAgentDirectoryOptions, "agentDir" | "projectConfig" | "identity">,
+  ) {
+    if (binding !== undefined) {
+      this.dir = path.resolve(binding.agentDir);
+      this.identity = binding.identity;
+      this.readProjectConfig =
+        binding.projectConfig ?? (() => Promise.resolve(defaultProjectConfig()));
+    } else if (isLegacyAgentState(state)) {
+      this.dir = agentDir(state.root, state.projectId, state.agentId);
+      this.identity = {
+        projectId: state.projectId,
+        agentId: state.agentId,
+        root: state.root,
+      };
+      this.readProjectConfig = undefined;
+    } else {
+      throw new Error(
+        "Agent requires either legacy AgentState coordinates or a directory binding.",
+      );
+    }
+  }
+
+  /**
+   * Constructs an `Agent` bound authoritatively to a resolved directory on disk, with an optional
+   * per-operation `projectConfig` reader and separate host identity. Never infers parents/roots
+   * and never fabricates coordinate placeholders.
+   */
+  static fromDirectory(
+    loaded: ExistingAgentDirState,
+    opts: OpenAgentDirectoryOptions,
+  ): Agent<ExistingAgentDirState> {
+    return new Agent(
+      loaded,
+      defaultProjectConfig(),
+      opts.proxyEnv,
+      opts.controlEnv,
+      opts.pathPrepend,
+      opts.confineSpawn,
+      opts.assembly,
+      opts,
+    );
+  }
+
+  /**
+   * COMPAT (remove at 0.3.0): residual legacy data-root scope used only for Windows data
+   * relocation on resume, `{{PROJECT_DIR}}` prompt rendering, sibling temp-workspace checks, and
+   * cross-agent subagent spawning. Never derived by walking up `this.dir`.
+   */
+  private legacyHostScope(): { root: string; projectId: string } | undefined {
+    const root = this.identity?.root;
+    const projectId = this.identity?.projectId;
+    return root !== undefined && projectId !== undefined ? { root, projectId } : undefined;
+  }
+
+  private controlContext(sessionId: string): ControlEnvContext {
+    return {
+      projectId: this.identity?.projectId ?? "",
+      agentId: this.identity?.agentId ?? "",
+      sessionId,
+    };
+  }
 
   /**
    * The Project config as this Agent last read it from disk: when it was created, and again
-   * whenever a model switch resolved its target (see `modelEntryOnDisk`). Session creation
-   * and resumption resolve their model against it.
+   * whenever a model switch resolved its target (see `loadFreshProjectConfig`). Conventional
+   * direct SDK callers (`createAgent`) read this; directory-opened Agents read dynamically per
+   * operation via `readProjectConfig`.
    */
   get projectConfig(): ProjectConfig {
     return this.config;
@@ -577,7 +753,7 @@ export class Agent {
    * default is only ever a fallback, never overwritten from there.
    */
   private configuredThinkingLevel(
-    state: AgentState,
+    state: Pick<AgentState, "systemConfig">,
     projectConfig: ProjectConfig,
     modelEntry: ModelEntry,
   ): ThinkingLevelName | undefined {
@@ -617,44 +793,51 @@ export class Agent {
   private async assembleContext(
     spec: SessionSpec,
     modelEntry: ModelEntry,
-    opts: { systemPrompt?: string } = {},
+    opts: {
+      systemPrompt?: string;
+      projectConfig?: ProjectConfig;
+      /** Legacy SDK Sessions keep their connection snapshot when policy is re-read from disk. */
+      connectionConfig?: ProjectConfig;
+    } = {},
   ): Promise<AssembledContext> {
-    const { root, projectId, agentId } = this.state;
-    const state = await loadAgentState({ root, projectId, agentId });
-    const vault = await loadAgentVault(root, projectId, agentId);
-    // Strict-tier alongside the Agent State even though it is Project-owned: the command
-    // policy this context runs under (and the Project half of the thinking-level chain) is
-    // the one on disk at its open.
-    const projectConfig = await loadProjectConfig(root, projectId);
+    const dir = this.dir;
+    const state = await readExistingAgentDirState(dir);
+    if (state === null) {
+      throw new Error(
+        `Agent State is not initialized: ${systemConfigPathFrom(dir)} does not exist.`,
+      );
+    }
+    const vault = await loadAgentVaultFrom(dir);
+    // Strict-tier alongside the Agent State even though it is Project-owned: reuse the
+    // per-create/per-resume config when supplied, otherwise re-read fresh for context refresh.
+    const projectConfig = opts.projectConfig ?? (await this.loadFreshProjectConfig());
     const commandPolicy = projectConfig.command_policy;
     // Hook packages are not part of the request prefix, and are read on the same schedule
     // all the same: a package the model wrote during one context is consulted from the next.
     const child = spec.subagentDepth > 0 || spec.source === "subagent";
     const hookPackages =
-      child || state.systemConfig.hooks?.enabled === false
-        ? []
-        : await listInstalledHooks(root, projectId, agentId);
+      child || state.systemConfig.hooks?.enabled === false ? [] : await listInstalledHooksFrom(dir);
     let systemPrompt = opts.systemPrompt;
     if (systemPrompt === undefined) {
-      const installedSkills = await listInstalledSkills(root, projectId, agentId);
+      const installedSkills = await listInstalledSkillsFrom(dir);
       // Schedule task names for the {{SCHEDULES}} roster (names only; the files' contents are
       // the server-side scheduler's concern).
-      const scheduleNames = await listScheduleNames(root, projectId, agentId);
+      const scheduleNames = await listScheduleNamesFrom(dir);
       // Memory for this Session: null when the Agent has Memory off; a temporary Workspace
       // gets the user scope only (nothing written against it could ever be read back).
-      const memory = await resolveSessionMemory({
-        root,
-        projectId,
-        agentId,
+      const legacyScope = this.legacyHostScope();
+      const memory = await resolveSessionMemoryFrom({
+        agentDir: dir,
         workspaceDir: spec.workspaceDir,
         enabled: state.systemConfig.memory?.enabled !== false,
+        ...(legacyScope !== undefined ? { legacyScope } : {}),
       });
       systemPrompt = withPromptSections(
         assembleSystemPrompt(
           state,
           sessionEnvironment(spec.workspaceDir, spec.sessionId, {
-            agentId,
-            projectDir: projectDir(root, projectId),
+            agentId: this.identity?.agentId ?? "",
+            projectDir: legacyScope ? projectDir(legacyScope.root, legacyScope.projectId) : "",
             provider: modelEntry.provider,
             modelId: modelEntry.model_id,
           }),
@@ -709,7 +892,7 @@ export class Agent {
     const compaction = resolveCompaction(
       state.systemConfig.compaction,
       modelEntry.context_window,
-      sessionScratchpadDir(root, projectId, agentId, spec.sessionId),
+      sessionScratchpadDirFrom(dir, spec.sessionId),
     );
 
     // session_meta: this context's runtime configuration — the assembled prompt goes both to
@@ -727,13 +910,15 @@ export class Agent {
       source: spec.source,
     };
 
-    const connection = contextCredential(modelEntry, this.projectConfig, spec);
+    const connectionConfig = opts.connectionConfig ?? projectConfig;
+    const connection = contextCredential(modelEntry, connectionConfig, spec);
     const supportsChatAudio = this.assembly?.supportsChatAudio ?? registeredChatAudio;
     return {
+      projectConfig,
       modelEntry,
       modelHasAudio:
         typeof modelEntry.audio_input === "boolean" &&
-        connection.baseUrl === entryCredential(modelEntry, this.projectConfig, {}).baseUrl
+        connection.baseUrl === entryCredential(modelEntry, connectionConfig, {}).baseUrl
           ? modelEntry.audio_input
           : supportsChatAudio(modelEntry.model_id, connection.clientType, connection.baseUrl),
       systemPrompt,
@@ -763,9 +948,24 @@ export class Agent {
    * what is resolved against it afterwards — a subagent spawned on the model just switched to,
    * the vision model a text-only target describes images with — sees the same config.
    */
-  private async modelEntryOnDisk(ref: ModelRef): Promise<ModelEntry | undefined> {
-    this.config = await loadProjectConfig(this.state.root, this.state.projectId);
-    return getModel(this.config, ref);
+  private async readDynamicProjectConfig(): Promise<ProjectConfig> {
+    try {
+      return await this.readProjectConfig!();
+    } catch (err) {
+      if (isProjectConfigReadError(err)) throw err;
+      throw new ProjectConfigReadError(err);
+    }
+  }
+
+  private async loadFreshProjectConfig(updateLegacyCache = false): Promise<ProjectConfig> {
+    if (this.readProjectConfig !== undefined) {
+      return await this.readDynamicProjectConfig();
+    }
+    const legacyScope = this.legacyHostScope();
+    if (legacyScope === undefined) return this.config;
+    const fresh = await loadProjectConfig(legacyScope.root, legacyScope.projectId);
+    if (updateLegacyCache) this.config = fresh;
+    return fresh;
   }
 
   /**
@@ -785,26 +985,38 @@ export class Agent {
         "A model reference must be given as a (provider, model_id) pair: both must be specified, or neither (to use the Project's default model).",
       );
     }
+    // Read ProjectConfig once locally for this createSession call when a dynamic reader is
+    // supplied so concurrent creates on the same opened Agent never overwrite each other.
+    const projectConfig =
+      this.readProjectConfig !== undefined ? await this.readDynamicProjectConfig() : this.config;
     let ref: ModelRef;
     if (opts.modelId !== undefined && opts.provider !== undefined) {
-      // Pair validation only (resolveModelRef): the pair either names a configured entry or errors.
-      ref = resolveModelRef(this.projectConfig, opts.modelId, opts.provider);
-    } else if (this.projectConfig.default_model) {
-      ref = this.projectConfig.default_model;
+      ref = { provider: opts.provider, model_id: opts.modelId };
+    } else if (projectConfig.default_model) {
+      ref = projectConfig.default_model;
     } else {
-      throw new Error(
-        "No modelId was specified and the Project config has no default_model. Use `penguin config model add/default` to set the default model.",
+      throw Object.assign(
+        new Error(
+          "No modelId was specified and the Project config has no default_model. Use `penguin config model add/default` to set the default model.",
+        ),
+        { code: "no_default_model" },
       );
     }
-    const modelEntry = getModel(this.projectConfig, ref);
-    if (!modelEntry) throw new Error(modelNotConfigured(ref));
+    const modelEntry = getModel(projectConfig, ref);
+    if (!modelEntry) {
+      throw Object.assign(new Error(modelNotConfigured(ref)), { code: "model_not_configured" });
+    }
     // Credentials are inlined on the model entry (single config file); an explicit
     // argument takes priority. With neither, MMSP's routed client decides what a missing key
     // means, at construction: a client built here refuses a keyless base URL its environment
     // key may not go to before the Workspace or the Trace exists. Built for that refusal alone:
     // each context's clients resolve the credential of the entry the context runs on (see
     // buildRuntime's `credentialsFor`).
-    checkEntryClient(modelEntry, this.projectConfig, opts);
+    try {
+      checkEntryClient(modelEntry, projectConfig, opts);
+    } catch (err) {
+      throw attachErrorModelId(err, modelEntry.model_id);
+    }
     // A given id is checked before the Workspace for the same reason as the model: a refusal
     // must leave no temporary workspace behind.
     if (opts.sessionId !== undefined) await this.checkRecreatedSessionId(opts.sessionId);
@@ -827,11 +1039,7 @@ export class Agent {
         throw new Error(`Workspace is not a directory: ${workspaceDir}.`);
       }
     } else {
-      workspaceDir = await createTempWorkspace(
-        this.state.root,
-        this.state.projectId,
-        this.state.agentId,
-      );
+      workspaceDir = await createTempWorkspaceFrom(this.dir);
     }
     const sessionId = opts.sessionId ?? formatSessionId();
     const spec: SessionSpec = {
@@ -845,8 +1053,15 @@ export class Agent {
     };
     // The first context: assembled from the Agent State on disk now (never from this Agent
     // object's load-time snapshot — a long-lived Agent, a self-spawned subagent's for
-    // instance, would otherwise start Sessions on stale configuration).
-    const context = await this.assembleContext(spec, modelEntry);
+    // instance, would otherwise start Sessions on stale configuration). When opened with a
+    // dynamic ProjectConfig reader, reuse this createSession call's single local result.
+    const context = await this.assembleContext(
+      spec,
+      modelEntry,
+      this.readProjectConfig !== undefined
+        ? { projectConfig }
+        : { connectionConfig: projectConfig },
+    );
     // The level is written at creation, never left to resolve later: the config default read
     // now, or the level asked for, as it applies on this model — so the Session holds what its
     // requests go out at, and its host stores and shows exactly that (Session.thinkingLevel).
@@ -854,15 +1069,20 @@ export class Agent {
     const pinned =
       context.thinkingLevel === undefined
         ? undefined
-        : entryThinkingLevel(this.projectConfig, modelEntry, context.thinkingLevel);
+        : entryThinkingLevel(projectConfig, modelEntry, context.thinkingLevel);
     if (pinned !== undefined) {
       spec.thinkingLevel = pinned;
       context.thinkingLevel = pinned;
     }
-    const rt = this.buildRuntime(spec, context);
+    let rt: SessionRuntime;
+    try {
+      rt = this.buildRuntime(spec, context, { projectConfig });
+    } catch (err) {
+      throw attachErrorModelId(err, modelEntry.model_id);
+    }
 
     const trace = new Writer({
-      tracesDir: tracesDir(this.state.root, this.state.projectId, this.state.agentId),
+      tracesDir: tracesDirFrom(this.dir),
       sessionId,
     });
 
@@ -882,7 +1102,7 @@ export class Agent {
         `Cannot create a Session under the id ${JSON.stringify(sessionId)}: an id may contain only letters, digits, "-" and "_".`,
       );
     }
-    const dir = tracesDir(this.state.root, this.state.projectId, this.state.agentId);
+    const dir = tracesDirFrom(this.dir);
     if ((await findLatestTraceFile(dir, sessionId)) !== null) {
       throw new Error(
         `Session ${sessionId} already has a Trace, so it cannot be created again; resume it instead.`,
@@ -911,7 +1131,7 @@ export class Agent {
    */
   async resumeSession(opts: ResumeSessionOptions): Promise<Session> {
     const { sessionId } = opts;
-    const dir = tracesDir(this.state.root, this.state.projectId, this.state.agentId);
+    const dir = tracesDirFrom(this.dir);
     const located = await findLatestTraceFile(dir, sessionId);
     if (!located) {
       throw new Error(
@@ -922,7 +1142,7 @@ export class Agent {
     // is built from the template on disk now.
     const { handoffNote } = await this.compactionReader(
       () => undefined,
-      sessionScratchpadDir(this.state.root, this.state.projectId, this.state.agentId, sessionId),
+      sessionScratchpadDirFrom(this.dir, sessionId),
     )();
     const resumed = resumeTrace(await readTraceTolerant(located.path), {
       tracePath: located.path,
@@ -940,7 +1160,9 @@ export class Agent {
     }
 
     // The Workspace carries over from the original Session and must still exist (throw if missing, never auto-create).
-    const workspaceDir = relocatedWorkspace(this.state.root, meta.workspace);
+    const legacyRoot = this.identity?.root;
+    const workspaceDir =
+      legacyRoot !== undefined ? relocatedWorkspace(legacyRoot, meta.workspace) : meta.workspace;
     let stat;
     try {
       stat = await fs.stat(workspaceDir);
@@ -955,6 +1177,8 @@ export class Agent {
       );
     }
 
+    const projectConfig =
+      this.readProjectConfig !== undefined ? await this.readDynamicProjectConfig() : this.config;
     // The Model carries over from the Trace (the latest file's paired reference, or the target
     // of a completed switch whose session_update is still pending there — the next context
     // opens on it) and must still be present in the Project config, with a client that can be
@@ -964,7 +1188,7 @@ export class Agent {
       provider: meta.provider,
       model_id: meta.model_id,
     };
-    const configured = getModel(this.projectConfig, ref);
+    const configured = getModel(projectConfig, ref);
     let unreachable: string | undefined;
     try {
       if (!configured) {
@@ -974,7 +1198,7 @@ export class Agent {
       }
       // Same check as createSession (see checkEntryClient): a key deleted since the Session was
       // created surfaces here, at resume.
-      checkEntryClient(configured, this.projectConfig, opts);
+      checkEntryClient(configured, projectConfig, opts);
     } catch (err) {
       if (!opts.allowUnreachableModel) throw err;
       unreachable = err instanceof Error ? err.message : String(err);
@@ -1013,14 +1237,23 @@ export class Agent {
     // executable configuration (tool definitions travel with every Request and are not part
     // of the history). The thinking level is a per-request parameter, not part of the
     // recorded prefix: it resolves from the pin and the config like on any other open.
-    const context = await this.assembleContext(
-      spec,
-      modelEntry,
-      resumed.contextClosed
+    const context = await this.assembleContext(spec, modelEntry, {
+      ...(this.readProjectConfig !== undefined
+        ? { projectConfig }
+        : { connectionConfig: projectConfig }),
+      ...(resumed.contextClosed
         ? {}
-        : { systemPrompt: relocatedSystemPrompt(this.state.root, meta.system_prompt) },
-    );
-    const rt = this.buildRuntime(spec, context, { validateClient: unreachable === undefined });
+        : {
+            systemPrompt:
+              legacyRoot !== undefined
+                ? relocatedSystemPrompt(legacyRoot, meta.system_prompt)
+                : meta.system_prompt,
+          }),
+    });
+    const rt = this.buildRuntime(spec, context, {
+      validateClient: unreachable === undefined,
+      projectConfig,
+    });
 
     // History is injected once into the freshly built context object as part of the lazy
     // bootstrap (setHistory is only used on resume); Session cumulative Token counts carry
@@ -1140,8 +1373,7 @@ export class Agent {
     contextWindow: () => number | undefined,
     scratchpadDir: string,
   ): () => Promise<CompactionSettings> {
-    const { root, projectId, agentId } = this.state;
-    const configPath = systemConfigPath(root, projectId, agentId);
+    const configPath = systemConfigPathFrom(this.dir);
     let cachedKey: string | null = null;
     let cached: CompactionSettings | null = null;
     return async (): Promise<CompactionSettings> => {
@@ -1172,8 +1404,7 @@ export class Agent {
     trace: Writer,
     extras: Partial<SessionConfig> = {},
   ): Session {
-    const { root, projectId, agentId } = this.state;
-    const scratchpad = sessionScratchpadDir(root, projectId, agentId, spec.sessionId);
+    const scratchpad = sessionScratchpadDirFrom(this.dir, spec.sessionId);
     return new Session({
       meta: context.meta,
       bootstrap: rt.bootstrap,
@@ -1208,9 +1439,7 @@ export class Agent {
 
   /** Id of the most recent Session under the current Agent (determined by the timestamp in session_id); returns null if there is no Session. */
   async latestSessionId(): Promise<string | null> {
-    return latestTraceSessionId(
-      tracesDir(this.state.root, this.state.projectId, this.state.agentId),
-    );
+    return latestTraceSessionId(tracesDirFrom(this.dir));
   }
 
   /**
@@ -1220,13 +1449,18 @@ export class Agent {
   private buildRuntime(
     spec: SessionSpec,
     initial: AssembledContext,
-    opts: { validateClient?: boolean } = {},
+    opts: { validateClient?: boolean; projectConfig: ProjectConfig },
   ): SessionRuntime {
     const { sessionId, workspaceDir, subagentDepth } = spec;
     // The context the Session is running: the initial one, then whatever `openNextContext` last
     // opened (or a never-run Session's model switch re-assembled, see `modelSwitch` below). Its
     // model entry is the model the Session is on.
     let current = initial;
+    // Session-local ProjectConfig snapshot: starts from this create/resume call's config and
+    // moves only when this Session switches models or opens a refreshed context, so concurrent
+    // Sessions on the same opened Agent never overwrite each other's config.
+    let sessionProjectConfig = opts.projectConfig;
+    const hostCtx = this.controlContext(sessionId);
     // The host's per-request credential resolver for one entry (see
     // AgentAssembly.resolveModelApiKey), when the host supplies one.
     const apiKeyResolverFor = (entry: ModelEntry): Pick<GenerativeModelConfig, "resolveApiKey"> =>
@@ -1234,8 +1468,8 @@ export class Agent {
         ? {
             resolveApiKey: () =>
               this.assembly!.resolveModelApiKey!({
-                projectId: this.state.projectId,
-                agentId: this.state.agentId,
+                projectId: hostCtx.projectId,
+                ...(this.identity?.agentId !== undefined ? { agentId: this.identity.agentId } : {}),
                 sessionId,
                 provider: entry.provider,
                 modelId: entry.model_id,
@@ -1249,8 +1483,9 @@ export class Agent {
     // refuses throws when the context's client is built.
     const credentialsFor = (
       entry: ModelEntry,
+      cfg: ProjectConfig = sessionProjectConfig,
     ): Pick<GenerativeModelConfig, "apiKey" | "baseUrl" | "clientType" | "resolveApiKey"> => ({
-      ...contextCredential(entry, this.projectConfig, spec),
+      ...contextCredential(entry, cfg, spec),
       ...apiKeyResolverFor(entry),
     });
     // A row on an opt-in client (Chat Completions) sends no level until it is opted in, so a
@@ -1279,7 +1514,8 @@ export class Agent {
     // the Environment collapses to failed.
     // Docs: /docs/interfaces § "Subagent interfaces"
     const parentAgent = this;
-    const { root, projectId, agentId: parentAgentId } = this.state;
+    const parentAgentId = this.identity?.agentId;
+    const legacyScope = this.legacyHostScope();
     const subagentRunner: SubagentRunner = {
       // Spawn and run are separate: the same child Session can run for multiple turns
       // (continuing via input_subagent appending a prompt); resource cleanup is
@@ -1291,9 +1527,14 @@ export class Agent {
           );
         }
         if (agentId !== undefined && agentId !== parentAgentId) {
+          if (legacyScope === undefined) {
+            throw new Error(
+              `subagent error: cross-agent spawn for "${agentId}" requires host project coordinates`,
+            );
+          }
           try {
             assertValidId("agent_id", agentId);
-            await fs.access(systemConfigPath(root, projectId, agentId));
+            await fs.access(systemConfigPath(legacyScope.root, legacyScope.projectId, agentId));
           } catch {
             throw new Error(
               `subagent error: agent "${agentId}" does not exist or is not accessible`,
@@ -1303,8 +1544,8 @@ export class Agent {
         const childAgent =
           agentId !== undefined && agentId !== parentAgentId
             ? await createAgent({
-                root,
-                projectId,
+                root: legacyScope!.root,
+                projectId: legacyScope!.projectId,
                 agentId,
                 // A child Agent loads its own vault/config, but the proxy-env, control-env
                 // and spawn-confinement getters are host policy, not Agent state: the
@@ -1355,12 +1596,17 @@ export class Agent {
       // Agent instance.
       async resume({ agentId, sessionId }) {
         if (agentId !== undefined) assertValidId("agent_id", agentId);
+        if (agentId !== undefined && agentId !== parentAgentId && legacyScope === undefined) {
+          throw new Error(
+            `subagent error: cross-agent resume for "${agentId}" requires host project coordinates`,
+          );
+        }
         const childAgent =
           agentId === undefined || agentId === parentAgentId
             ? parentAgent
             : await createAgent({
-                root,
-                projectId,
+                root: legacyScope!.root,
+                projectId: legacyScope!.projectId,
                 agentId,
                 ...(parentAgent.proxyEnv ? { proxyEnv: parentAgent.proxyEnv } : {}),
                 ...(parentAgent.controlEnv ? { controlEnv: parentAgent.controlEnv } : {}),
@@ -1509,10 +1755,13 @@ export class Agent {
     // failed explanation, and images are never allowed into that session's history. Decided
     // per context (a model switch can move to or from a text-only model): the Environment is
     // handed the answer for each context it is equipped for.
-    const visionDescriberFor = (entry: ModelEntry): VisionDescriberService | undefined => {
+    const visionDescriberFor = (
+      entry: ModelEntry,
+      cfg: ProjectConfig = sessionProjectConfig,
+    ): VisionDescriberService | undefined => {
       if (entry.vision !== false) return undefined;
-      const visionRef = this.projectConfig.vision_model;
-      const visionEntry = visionRef ? getModel(this.projectConfig, visionRef) : undefined;
+      const visionRef = cfg.vision_model;
+      const visionEntry = visionRef ? getModel(cfg, visionRef) : undefined;
       if (!visionEntry || visionEntry.vision === false) return { modelId: null };
       return {
         // The model attribution in the tool output matches the request's source: both are the entry's upstream model_id.
@@ -1521,7 +1770,7 @@ export class Agent {
         // session model (a keyless entry pointed away from its vendor is refused), and a
         // refusal is a failed read_file, not a failed Session.
         createLLM: () => {
-          const credentials = entryCredential(visionEntry, this.projectConfig, {});
+          const credentials = entryCredential(visionEntry, cfg, {});
           return new GenerativeModel({
             modelId: visionEntry.model_id,
             ...credentials,
@@ -1546,6 +1795,7 @@ export class Agent {
       };
     };
     const visionDescriber = visionDescriberFor(initial.modelEntry);
+    const scratchpad = sessionScratchpadDirFrom(this.dir, sessionId);
 
     // Environment binds the Workspace for the Session's lifetime and is equipped with the
     // initial context's tool config and vault (a later context re-equips it, see
@@ -1560,12 +1810,7 @@ export class Agent {
       toolConfig: initial.toolConfig,
       // The Session's generic scratchpad root; Environment derives its truncated-tool-output
       // recovery directory from it.
-      sessionScratchpadDir: sessionScratchpadDir(
-        this.state.root,
-        this.state.projectId,
-        this.state.agentId,
-        sessionId,
-      ),
+      sessionScratchpadDir: scratchpad,
       services: { subagentRunner, ...(visionDescriber ? { visionDescriber } : {}) },
       ...(Object.keys(initial.vault).length > 0 ? { vault: initial.vault } : {}),
       ...(this.proxyEnv ? { proxyEnv: this.proxyEnv } : {}),
@@ -1574,12 +1819,7 @@ export class Agent {
       // the host can rotate what it injects (e.g. its API token) without a rebuild.
       ...(this.controlEnv
         ? {
-            controlEnv: () =>
-              this.controlEnv!({
-                projectId: this.state.projectId,
-                agentId: this.state.agentId,
-                sessionId,
-              }),
+            controlEnv: () => this.controlEnv!(hostCtx),
           }
         : {}),
       ...(this.pathPrepend ? { pathPrepend: this.pathPrepend } : {}),
@@ -1587,12 +1827,7 @@ export class Agent {
       // Session under its own policy, and the getter is still re-read at every spawn.
       ...(this.confineSpawn
         ? {
-            confineSpawn: () =>
-              this.confineSpawn!({
-                projectId: this.state.projectId,
-                agentId: this.state.agentId,
-                sessionId,
-              }),
+            confineSpawn: () => this.confineSpawn!(hostCtx),
           }
         : {}),
     });
@@ -1607,15 +1842,13 @@ export class Agent {
     // its group's, else MMSP's routing by id; see credentialsFor);
     // session_meta, Trace, usage, pricing, and catalog matching all use the (provider,
     // model_id) pair as the primary key.
-    const scratchpad = sessionScratchpadDir(
-      this.state.root,
-      this.state.projectId,
-      this.state.agentId,
-      sessionId,
-    );
-    const buildLLM = (context: AssembledContext, tools: ToolDefinition[]): GenerativeModel => {
+    const buildLLM = (
+      context: AssembledContext,
+      tools: ToolDefinition[],
+      cfg: ProjectConfig = sessionProjectConfig,
+    ): GenerativeModel => {
       const entry = context.modelEntry;
-      const credentials = credentialsFor(entry);
+      const credentials = credentialsFor(entry, cfg);
       return new GenerativeModel({
         modelId: entry.model_id,
         toolCallIds,
@@ -1658,6 +1891,7 @@ export class Agent {
     const openAssembled = async (
       context: AssembledContext,
       emit: OpenContextOptions["emit"],
+      cfg: ProjectConfig = sessionProjectConfig,
     ): Promise<{ llm: GenerativeModel }> => {
       const pending = environment.pendingMcpServerNames();
       if (pending.length > 0) emit(mcpConnectBegin(pending));
@@ -1666,7 +1900,7 @@ export class Agent {
         emit(mcpConnectEnd(mcpConnectOutcome(environment.mcpConnectResults())));
       }
       emit(toolListReady(tools));
-      return { llm: buildLLM(context, tools) };
+      return { llm: buildLLM(context, tools, cfg) };
     };
 
     // The first context's opener (see SessionRuntime.bootstrap).
@@ -1675,11 +1909,11 @@ export class Agent {
 
     // Equips the Environment for a context: its toolset (selected for its model's type), its
     // vault, and the vision answer read_file needs.
-    const equip = (context: AssembledContext): void =>
+    const equip = (context: AssembledContext, cfg: ProjectConfig = sessionProjectConfig): void =>
       environment.reconfigure({
         toolConfig: context.toolConfig,
         vault: context.vault,
-        visionDescriber: visionDescriberFor(context.modelEntry) ?? null,
+        visionDescriber: visionDescriberFor(context.modelEntry, cfg) ?? null,
       });
     // What an assembled context tells the Session and its engine beyond its LLM (see
     // SessionOpenedContext): its meta and engine settings, its vision answer, and the hooks
@@ -1695,10 +1929,13 @@ export class Agent {
     // A switch target's entry once the switch is under way (the opener, or the never-run
     // re-assembly): validated a moment ago, so one that is gone by now is a failure, not the
     // refusal `modelSwitch.validate` answers with.
-    const switchTargetEntry = async (ref: ModelRef): Promise<ModelEntry> => {
-      const entry = await this.modelEntryOnDisk(ref);
+    const switchTargetEntry = async (
+      ref: ModelRef,
+    ): Promise<{ entry: ModelEntry; projectConfig: ProjectConfig }> => {
+      const fresh = await this.loadFreshProjectConfig(true);
+      const entry = getModel(fresh, ref);
       if (!entry) throw new Error(modelNotConfigured(ref));
-      return entry;
+      return { entry, projectConfig: fresh };
     };
 
     // The context that follows a completed compaction: assembled anew from the Agent State
@@ -1717,35 +1954,53 @@ export class Agent {
       emit,
       modelRef,
     }: SessionOpenContextOptions): Promise<SessionOpenedContext> => {
-      const entry = modelRef ? await switchTargetEntry(modelRef) : current.modelEntry;
+      const target = modelRef ? await switchTargetEntry(modelRef) : null;
+      const entry = target ? target.entry : current.modelEntry;
       let next: AssembledContext;
+      let nextConfig = target ? target.projectConfig : sessionProjectConfig;
       try {
-        next = await this.assembleContext(spec, entry);
+        next = await this.assembleContext(
+          spec,
+          entry,
+          target
+            ? { projectConfig: target.projectConfig }
+            : this.readProjectConfig !== undefined
+              ? {}
+              : { connectionConfig: sessionProjectConfig },
+        );
+        if (target !== null || this.readProjectConfig !== undefined) {
+          nextConfig = next.projectConfig;
+        }
       } catch (err) {
         if (modelRef) throw err;
         const message = err instanceof Error ? err.message : String(err);
         next = current;
+        nextConfig = sessionProjectConfig;
         process.stderr.write(
           `[penguin] the next context could not be assembled from the Agent State: ${message}; reopening the configuration in force.\n`,
         );
       }
-      equip(next);
+      equip(next, nextConfig);
       let llm: GenerativeModel;
       try {
-        ({ llm } = await openAssembled(next, emit));
+        ({ llm } = await openAssembled(next, emit, nextConfig));
       } catch (err) {
         equip(current);
         throw err;
       }
       current = next;
+      sessionProjectConfig = nextConfig;
       return { llm, ...contextFacts(next) };
     };
 
     // Bare LLM for one-off out-of-band requests (meta requests like generateTitle): the
     // running context's Model/credentials (or the given entry's), no tools, no system prompt,
     // thinking disabled, a small output cap, and an independent timeout.
-    const createBareLLM = (entry: ModelEntry = current.modelEntry): GenerativeModel => {
-      const credentials = credentialsFor(entry);
+    const createBareLLM = (
+      entry: ModelEntry = current.modelEntry,
+      cfg: ProjectConfig = sessionProjectConfig,
+    ): GenerativeModel => {
+      const credentials = credentialsFor(entry, cfg);
       return new GenerativeModel({
         modelId: entry.model_id,
         ...credentials,
@@ -1783,11 +2038,12 @@ export class Agent {
     // bootstrap then opens like any first context.
     const modelSwitch: ModelSwitchSupport = {
       validate: async (ref) => {
-        const entry = await this.modelEntryOnDisk(ref);
+        const fresh = await this.loadFreshProjectConfig(true);
+        const entry = getModel(fresh, ref);
         if (!entry)
           throw new ModelSwitchRefusedError("model_not_configured", modelNotConfigured(ref));
         try {
-          createBareLLM(entry);
+          createBareLLM(entry, fresh);
         } catch (err) {
           // A configured target whose client cannot be built — a missing credential foremost:
           // a refusal with the loader's own wording, not a failure of the switch.
@@ -1798,13 +2054,18 @@ export class Agent {
         }
       },
       thinkingLevelOn: async (ref, level) => {
-        const entry = await this.modelEntryOnDisk(ref);
-        return entry ? entryThinkingLevel(this.config, entry, level) : level;
+        const fresh = await this.loadFreshProjectConfig(true);
+        const entry = getModel(fresh, ref);
+        return entry ? entryThinkingLevel(fresh, entry, level) : level;
       },
       reassembleInitialContext: async (ref) => {
-        const next = await this.assembleContext(spec, await switchTargetEntry(ref));
-        equip(next);
+        const target = await switchTargetEntry(ref);
+        const next = await this.assembleContext(spec, target.entry, {
+          projectConfig: target.projectConfig,
+        });
+        equip(next, target.projectConfig);
         current = next;
+        sessionProjectConfig = target.projectConfig;
         return contextFacts(next);
       },
     };
@@ -1838,8 +2099,7 @@ export class Agent {
     installed: readonly InstalledHook[],
     spec: SessionSpec,
   ): SessionHooks {
-    const { root, projectId, agentId } = this.state;
-    const ctx: ControlEnvContext = { projectId, agentId, sessionId: spec.sessionId };
+    const ctx = this.controlContext(spec.sessionId);
     // A hook script is spawned the way a command is: the same PATH front (see
     // CreateAgentOptions.pathPrepend — only the environment half applies, a hook is run
     // as `node <script>` with no shell to re-order PATH afterwards), and the same sandbox
@@ -1850,7 +2110,7 @@ export class Agent {
       ...(this.confineSpawn ? { confineSpawn: () => this.confineSpawn!(ctx) } : {}),
       scope: {
         workspaceDir: spec.workspaceDir,
-        scratchpadDir: sessionScratchpadDir(root, projectId, agentId, spec.sessionId),
+        scratchpadDir: sessionScratchpadDirFrom(this.dir, spec.sessionId),
       },
     };
     const withTimeout = (timeoutS: number | undefined): ScriptHookOptions => ({
