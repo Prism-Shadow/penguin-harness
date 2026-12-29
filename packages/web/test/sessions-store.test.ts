@@ -1703,6 +1703,41 @@ describe("archive, unarchive and delete", () => {
     expect(fetch.requests.filter((r) => r.path.endsWith("/sessions/batch"))).toHaveLength(2);
     expect(active(store)).toBe(2);
   });
+
+  it("keeps out a Session deleted while a reload that read it was on its way", async () => {
+    vi.useFakeTimers();
+    const rows = activeRun("r", 3);
+    served.set(key(null, "a1"), rows);
+    const store = boot();
+    await store.getState().reload();
+    const victim = rows[1]!.sessionId;
+    const hold = holdNextBatch();
+    const again = store.getState().reload();
+    applyUserEvent(store, [], deletedEvent(victim), () => undefined);
+    await vi.advanceTimersByTimeAsync(LISTING_CHANGE_DELAY_MS);
+    hold.release();
+    await again;
+    expect(ids(store)).toEqual([rows[0]!.sessionId, rows[2]!.sessionId]);
+  });
+
+  it("keeps out a Session deleted while a next page that read it was on its way", async () => {
+    vi.useFakeTimers();
+    const rows = activeRun("r", 15);
+    served.set(key(null, "a1"), rows);
+    const store = boot();
+    await store.getState().reload();
+    // Below the first page: no held row stands for it.
+    const victim = rows[12]!.sessionId;
+    const hold = holdNextBatch();
+    const more = store.getState().loadMoreFor(["a1"]);
+    withoutRow(victim);
+    applyUserEvent(store, [], deletedEvent(victim), () => undefined);
+    await vi.advanceTimersByTimeAsync(LISTING_CHANGE_DELAY_MS);
+    hold.release();
+    await more;
+    expect(ids(store)).not.toContain(victim);
+    expect(ids(store)).toHaveLength(14);
+  });
 });
 
 /** A seeded linear congruential generator: deterministic runs whose failures name their seed. */

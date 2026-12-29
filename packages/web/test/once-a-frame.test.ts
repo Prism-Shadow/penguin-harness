@@ -69,6 +69,14 @@ describe("onceAFrame", () => {
     expect(told).toEqual(["server person"]);
   });
 
+  it("gathers nothing in a hidden page", () => {
+    const { say, gather, told } = words();
+    visibility = "hidden";
+    gather(() => say("one"));
+    gather(() => say("two"));
+    expect(told).toEqual(["one", "one two"]);
+  });
+
   it("tells a window that is given no frame", () => {
     const { say, gather, told } = words();
     gather(() => say("one"));
