@@ -78,7 +78,7 @@ const COLOR_ICON_READERS: Listed = {
   "library/workbench/src/web/app-center/app-tile.tsx": "draws an app",
   "library/plugin/src/web/plugin-market.ts": "picks a row's pictures for PluginIcon",
   "library/plugin/src/web/plugin-marks.tsx": "picks a row's pictures for PluginIcon",
-  "library/session/src/web/dock/dock-state.ts": "keeps what TileIcon draws a tab's app from",
+  "library/session/src/web/dock/dock-layout.ts": "keeps what TileIcon draws a tab's app from",
   "library/session/src/web/session-list/main-sidebar-apps.tsx": "hands a sidebar row to TileIcon",
   "library/session/src/web/session-list/use-sidebar-apps.ts": "reads a sidebar row's app",
   "packages/web/src/api/machine-icons.ts": "re-roots a machine's icons",
