@@ -4,6 +4,7 @@
  *
  * - The conversation on top follows the choices: how much of the work shows, the key that sends,
  *   the round button, the short tool names.
+ * - What the chosen way of sending while the Agent runs does is tied to its control.
  * - "Try it" shows one real notification and leaves the account's wish alone; a prompt without an
  *   answer and a notice the system did not show are each said on the row. In the desktop app the
  *   button then opens the system's settings.
@@ -98,6 +99,21 @@ describe("the conversation on top", () => {
     const was = short();
     await click(row("tool-aliases").querySelector<HTMLElement>('[role="switch"]')!);
     await waitFor(() => short() === !was);
+  });
+});
+
+describe("sending while the Agent runs", () => {
+  it("tells a screen reader what the chosen way does", async () => {
+    await open();
+    const said = () => {
+      const ways = row("send-mode").querySelector('[role="radiogroup"]')!;
+      return document.getElementById(ways.getAttribute("aria-describedby") ?? "")?.textContent;
+    };
+    const hints = [en.chat.steerModeSteerHint, en.chat.steerModeFollowUpHint];
+    for (const [i, hint] of hints.entries()) {
+      await click(choice("send-mode", i));
+      expect(said()).toBe(hint);
+    }
   });
 });
 
