@@ -94,6 +94,7 @@ import {
   ProjectConfigSyntaxError,
   projectConfigFromTable,
   serverShutdownAbortReason,
+  settleTrace,
   tracesDirFrom,
   updatedModel,
   userText,
@@ -393,11 +394,11 @@ export function createCoreSessionLoader(
         }
         throw err;
       }
-      const located = await findLatestTraceFile(
-        tracesDirFrom(resolveAgentDir(row.projectId, row.agentId)),
-        row.sessionId,
-      );
-      if (located) {
+      const traces = tracesDirFrom(resolveAgentDir(row.projectId, row.agentId));
+      // The disk may have refused the very record that says whether there is a Trace, and it may
+      // still be in memory. While it goes on refusing, resumeSession says so.
+      const settled = await settleTrace(traces, row.sessionId);
+      if (!settled || (await findLatestTraceFile(traces, row.sessionId)) !== null) {
         // With a Trace: rebuild via "Session Recovery" (history injected via setHistory,
         // carrying over any residual state).
         // core's recognizable recovery failures (Workspace deleted / Model removed from
