@@ -84,7 +84,7 @@ const zh: Strings = {
   toggleMode: "切换明暗模式",
   look: "主题",
   lookProduct: "与 PenguinHarness 一致",
-  lookKit: "仅 kit，不加主题",
+  lookKit: "仅组件库，不加主题",
   language: "切换到 English",
   github: "GitHub",
   menu: "菜单",

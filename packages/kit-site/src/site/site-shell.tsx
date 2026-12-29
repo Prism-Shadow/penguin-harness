@@ -52,12 +52,13 @@ import {
 import { brandMark } from "./brand-mark"
 import { pageTitle } from "./document-title"
 import { LoadBoundary } from "./load-boundary"
-import { GITHUB_URL, Logo } from "./logo"
+import { Logo } from "./logo"
 import { NavIcon } from "./nav-icon"
 import { PAGE_ID, usePageScroll } from "./page-scroller"
 import { usePageFold } from "./page-fold"
 import { type Lang, type Look, usePrefs } from "./prefs"
 import { preload } from "./routes"
+import { KIT_SOURCE } from "./repository"
 import { SiteFooter } from "./site-footer"
 import { isCurrent, mainNav, sectionOf, sectionTree, type NavFolder, type NavPage } from "./site-nav"
 import { SiteSearch } from "./site-search"
@@ -316,7 +317,7 @@ function SiteFoot() {
           className="text-sidebar-foreground"
           icon={brandMark("GitHub")}
           tooltip={t.github}
-          render={<a href={GITHUB_URL} target="_blank" rel="noreferrer" />}
+          render={<a href={KIT_SOURCE} target="_blank" rel="noreferrer" />}
         >
           <span>{t.github}</span>
         </SidebarMenuButton>

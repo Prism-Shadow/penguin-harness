@@ -5,7 +5,7 @@ description: Install once; your agent stops guessing from shadcn/ui.
 order: 4
 ---
 
-The kit ships an [agent skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills). It lives in `packages/kit/skills/penguin-kit`, and this site serves it as [skills.md](/skills.md).
+The kit ships an [agent skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills). It lives in `packages/kit/skills/penguin-kit` of the repository, and this site serves it as [skills.md](/skills.md).
 
 With it, you can ask your agent to:
 
@@ -15,9 +15,11 @@ With it, you can ask your agent to:
 
 ## Install it
 
-Inside the PenguinHarness repo there is nothing to do. In another project, copy the folder from your PenguinHarness checkout into your agent's skills folder:
+Inside the PenguinHarness repo there is nothing to do. In another project, clone the repository and copy the folder into your agent's skills folder:
 
 ```bash
+{{clone}}
+cd penguin-harness
 cp -R packages/kit/skills/penguin-kit ~/.claude/skills/
 ```
 

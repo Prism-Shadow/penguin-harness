@@ -14,6 +14,7 @@ import { useScrollFocusable } from "./scroll-focus"
 import { Anatomy, Do, DoDont, Dont, Guidelines, Hero, PatternCode } from "./pattern-template"
 import { slugText } from "./slug"
 import { usePrefs } from "./prefs"
+import { fillIn } from "./repository"
 
 /**
  * The section headings every component page shares, in Chinese. Until the bodies are translated, a
@@ -65,7 +66,7 @@ function Pre({ children, ...props }: React.ComponentProps<"pre"> & { "data-title
   const lang = /language-(\w+)/.exec(child.props.className ?? "")?.[1] ?? "tsx"
   // A prompt to paste into an agent names this site by its absolute URL ({{origin}} in the fence):
   // an agent outside the browser cannot resolve a bare /skills.md.
-  const code = String(child.props.children ?? "").replaceAll("{{origin}}", `${location.origin}${import.meta.env.BASE_URL.replace(/\/$/, "")}`)
+  const code = fillIn(String(child.props.children ?? ""), `${location.origin}${import.meta.env.BASE_URL.replace(/\/$/, "")}`)
   return <CodeView code={code} lang={lang} title={props["data-title"]} numbered={props["data-numbers"] === "off" ? false : undefined} className="my-4" />
 }
 

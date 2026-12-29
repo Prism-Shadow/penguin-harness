@@ -1,5 +1,5 @@
 import { usePrefs } from "./prefs"
-import { GITHUB_URL } from "./logo"
+import { KIT_SOURCE } from "./repository"
 import { strings } from "./strings"
 
 /** The last line of every page: who makes the kit, and where its source is. */
@@ -13,7 +13,7 @@ export function SiteFooter() {
         <a href="/llms.txt" className="hover:text-foreground transition-colors">
           llms.txt
         </a>
-        <a href={GITHUB_URL} target="_blank" rel="noreferrer" className="hover:text-foreground transition-colors">
+        <a href={KIT_SOURCE} target="_blank" rel="noreferrer" className="hover:text-foreground transition-colors">
           {t.github}
         </a>
       </p>

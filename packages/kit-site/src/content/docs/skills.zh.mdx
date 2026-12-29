@@ -3,7 +3,7 @@ title: Agent 技能
 description: 装一次，Agent 就不再照 shadcn/ui 猜写法。
 ---
 
-{/* en: sha256:4234ddba809c */}
+{/* en: sha256:6594912abf52 */}
 
 组件库自带一个 [Agent Skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills)，放在 `packages/kit/skills/penguin-kit`，本站也提供 [skills.md](/skills.md)。
 
@@ -15,9 +15,11 @@ description: 装一次，Agent 就不再照 shadcn/ui 猜写法。
 
 ## 安装 \{#install-it\}
 
-在 PenguinHarness 仓库里无需任何操作。在别的项目里，从 PenguinHarness 仓库把整个目录复制到 Agent 的 Skill 目录：
+在 PenguinHarness 仓库里无需任何操作。在别的项目里，先克隆仓库，再把整个目录复制到 Agent 的 Skill 目录：
 
 ```bash
+{{clone}}
+cd penguin-harness
 cp -R packages/kit/skills/penguin-kit ~/.claude/skills/
 ```
 
