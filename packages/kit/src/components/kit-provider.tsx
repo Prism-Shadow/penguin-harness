@@ -24,6 +24,10 @@ const en = {
   // InfoPopover, without and with a subject.
   moreInfo: "More info",
   moreInfoAbout: "More info: {subject}",
+  discardTitle: "Discard unsaved changes?",
+  discardBody: "What you typed will be lost.",
+  discardChanges: "Discard changes",
+  keepEditing: "Keep editing",
   optional: "(optional)",
   find: "Find",
 }
@@ -44,6 +48,10 @@ const zh: KitStrings = {
   message: "消息",
   moreInfo: "说明",
   moreInfoAbout: "说明：{subject}",
+  discardTitle: "放弃未保存的修改？",
+  discardBody: "未保存的内容将丢失。",
+  discardChanges: "放弃修改",
+  keepEditing: "继续编辑",
   optional: "（可选）",
 
   find: "查找",
