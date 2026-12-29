@@ -77,7 +77,11 @@ export function scopeSelector(selector: string): string {
       if (RECIPE.test(one))
         return onFirst(one.replace(RECIPE, ""), `:is(${KIT_ROOT}, ${KIT_ROOT} *)`);
       if (one.includes(".style-penguin")) return one.replaceAll(".style-penguin", KIT_ROOT);
-      if (isRoot(one)) return OUTERMOST.map((root) => `${one} ${root}`);
+      if (isRoot(one)) {
+        const roots = OUTERMOST.map((root) => `${one} ${root}`);
+        // A dark box in a light kit root, such as the terminal's, has the dark colours too.
+        return one === ".dark" ? [...roots, `:where(${KIT_ROOT}) ${one}`] : roots;
+      }
       const [element, ...pseudo] = split(one, "::");
       const inside = element === "*" ? EVERYTHING : [`${element}${INSIDE}`];
       return inside.map((part) => [part, ...pseudo].join("::"));

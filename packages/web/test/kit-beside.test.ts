@@ -170,6 +170,25 @@ it("opens dialogs and menus on penguin-ui's layers, and leaves a page's own orde
   box.remove();
 });
 
+it("gives a dark box in a light kit root the dark colours", async () => {
+  const from = `${src}kit-beside/sheet.css`;
+  const kit = (await postcss([scopeKitSheet]).process(await build(from, []), { from })).root;
+  const page = document.body.appendChild(document.createElement("div"));
+  page.innerHTML = `<div class="style-penguin"><p class="style-penguin dark"></p><p class="style-penguin"></p></div>`;
+  const grounds = [...page.querySelectorAll("p")].map((one) => {
+    let ground = "";
+    kit.walkRules(/^\.dark :where/, (rule) => {
+      rule.walkDecls("--background", (line) => {
+        if (one.matches(rule.selector)) ground = line.value;
+      });
+    });
+    return ground;
+  });
+  expect(grounds[0]).not.toBe("");
+  expect(grounds[1]).toBe("");
+  page.remove();
+});
+
 it("gives the picture of what one drags its look, which stands in the body", async () => {
   const from = `${src}kit-beside/sheet.css`;
   const kit = (await postcss([scopeKitSheet]).process(await build(from, []), { from })).root;
