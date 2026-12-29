@@ -32,6 +32,7 @@ import {
   FACTORY_RULE,
   projectSettingsServer,
 } from "@prismshadow/penguin-web/test-helpers/project-settings";
+import "@prismshadow/penguin-web/test-helpers/kit-beside";
 import {
   button,
   click,
@@ -192,7 +193,7 @@ describe("the create Project dialog", () => {
         h(
           ProjectProvider,
           null,
-          h(CreateProjectDialog, { open: true, onClose, onCreated: () => {} }),
+          h(CreateProjectDialog, { onClose, onCreated: () => {} }),
           h(UnsavedPrompt),
         ),
       ),

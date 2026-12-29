@@ -26,7 +26,6 @@ export function ProjectCreateLayer() {
   };
   return (
     <CreateProjectDialog
-      open
       onClose={close}
       onCreated={(projectId) => {
         close();

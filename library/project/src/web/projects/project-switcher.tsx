@@ -80,14 +80,15 @@ export function ProjectSwitcher() {
           />
         )}
       </Dropdown>
-      <CreateProjectDialog
-        open={createProjectOpen}
-        onClose={() => setCreateProjectOpen(false)}
-        onCreated={(projectId) => {
-          setCreateProjectOpen(false);
-          void reloadProjects().then(() => setCurrentProjectId(projectId));
-        }}
-      />
+      {createProjectOpen && (
+        <CreateProjectDialog
+          onClose={() => setCreateProjectOpen(false)}
+          onCreated={(projectId) => {
+            setCreateProjectOpen(false);
+            void reloadProjects().then(() => setCurrentProjectId(projectId));
+          }}
+        />
+      )}
     </>
   );
 }

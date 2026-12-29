@@ -54,5 +54,6 @@
 }
 
 /* The screens on the kit, one line each. */
+@source "../../../../library/project/src/web";
 @source "../../../../library/setting/src/web/settings-kit.tsx";
 @source "../../../../library/setting/src/web/paged-dialog.tsx";
