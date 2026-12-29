@@ -20,6 +20,8 @@
  *   `--overwrite` sends the same package again with `overwrite`.
  * - A local `.tgz` as npm packs it (every path under `package/`) is unpacked and installs as its
  *   directory would: zipped under one directory and posted to the zip route.
+ * - Given a tarball, try loads it without a server, ignores unused source exports and reports
+ *   a missing runtime import against the consuming entry.
  * - A tarball with a path that climbs out of the package, or without package.json at its top, is
  *   reported, nothing is posted, and nothing lands beside the scratch directory.
  * - A tarball of a few MB whose large text files come before small ones installs whole; one that
@@ -396,7 +398,7 @@ function tgz(files: Record<string, string>): Buffer {
   return gzipSync(Buffer.concat(blocks));
 }
 
-describe("penguin plugin install <file.tgz>", () => {
+describe("penguin plugin install and try <file.tgz>", () => {
   let work: string;
   beforeEach(async () => {
     work = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-cli-plugin-tgz-"));
@@ -422,6 +424,142 @@ describe("penguin plugin install <file.tgz>", () => {
     await fs.writeFile(file, tgz(files));
     return file;
   };
+
+  // In-process tests run under Vitest. Re-entry must use the real Penguin CLI.
+  const trial = async (file: string) => {
+    const argv = process.argv;
+    const entry = path.resolve(import.meta.dirname, "../dist/penguin.js");
+    const bin = path.join(work, "penguin");
+    if (process.platform !== "win32") await fs.symlink(entry, bin);
+    process.argv = [process.execPath, process.platform === "win32" ? entry : bin];
+    try {
+      return await cli(["plugin", "try", file]);
+    } finally {
+      process.argv = argv;
+    }
+  };
+
+  it("configures a package-local MCP server from the trial prefix without starting it", async () => {
+    const file = await packed({
+      "package/package.json": JSON.stringify({ name: "@ported/mail", version: "0.1.9" }),
+      "package/ifaces.json": table("@ported/mail", {
+        "PluginLibraryModule.mcpServers": [
+          {
+            id: "mail.mcp.mail-local",
+            name: "mail-local",
+            config: { command: "node", args: ["${PLUGIN_ROOT}/server.mjs", "--stdio"] },
+          },
+        ],
+      }),
+      "package/server.mjs": "export {};\n",
+    });
+    expect(await trial(file), stderr.join("")).toBe(0);
+    expect(out()).toContain("MCP mail-local (configured, not started)");
+    expect(server.requests).toHaveLength(0);
+  }, 30_000);
+
+  it("tries a packed skill without contacting the server or checking unused exports", async () => {
+    const file = await packed({
+      ...NOTES,
+      "package/package.json": JSON.stringify({
+        name: "@acme/notes",
+        version: "1.0.0",
+        exports: { "./web": "./src/web.ts" },
+      }),
+    });
+    vi.stubEnv("PENGUIN_HOME", path.join(work, "home"));
+    try {
+      expect(await trial(file), stderr.join("")).toBe(0);
+      expect(existsSync(path.join(work, "home", "plugins"))).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(out()).toContain("@acme/notes@1.0.0");
+    expect(server.requests).toHaveLength(0);
+  }, 30_000);
+
+  it("names a declared Workbench missing from the archive", async () => {
+    const file = await packed({
+      "package/package.json": DESK["package.json"],
+      "package/ifaces.json": DESK["ifaces.json"],
+    });
+    expect(await trial(file)).toBe(1);
+    expect(stderr.join("")).toContain("workbenches/desk: Workbench not installed");
+  }, 30_000);
+
+  it("reports a Workbench even when its update owner has changed", async () => {
+    const name = "agent-evaluation";
+    const file = await packed({
+      "package/package.json": JSON.stringify({ name, version: "1.0.0" }),
+      "package/ifaces.json": table(name, {
+        "PluginLibraryModule.workbenches": [
+          { id: "eval.desk", name: "benchmark", path: "workbenches/benchmark" },
+        ],
+      }),
+      "package/workbenches/benchmark/package.json": DESK["workbenches/desk/package.json"],
+    });
+    expect(await trial(file)).toBe(0);
+    expect(out()).toContain("workbenches/benchmark@2026.11.28.1 (installed, not launched)");
+    expect(server.requests).toHaveLength(0);
+  }, 30_000);
+
+  it("keeps a valid skill and shows why the library skipped a Workbench", async () => {
+    const file = await packed({
+      ...NOTES,
+      "package/ifaces.json": table("@acme/notes", {
+        "PluginLibraryModule.skills": [
+          { id: "notes.skill.notes", name: "notes", path: "skills/notes" },
+        ],
+        "PluginLibraryModule.workbenches": [
+          { id: "notes.slides", name: "slides", path: "workbenches/slides-v2" },
+        ],
+      }),
+    });
+    expect(await trial(file)).toBe(0);
+    expect(out()).toContain("skills/notes (installed)");
+    expect(out()).toContain('name "slides" is not the name of its directory workbenches/slides-v2');
+    expect(out()).not.toContain("installed, not launched");
+  }, 30_000);
+
+  it("admits data packages without pretending to load a server module", async () => {
+    const file = await packed({
+      "package/package.json": JSON.stringify({ name: "native-bin", version: "1.0.0" }),
+    });
+    expect(await trial(file)).toBe(0);
+    expect(out()).toContain("native-bin@1.0.0: package.json (no runtime modules)");
+  }, 30_000);
+
+  it("does not treat a plugin exiting with help text as a successful load", async () => {
+    const file = await packed({
+      "package/package.json": JSON.stringify({
+        name: "@acme/notes",
+        version: "1.0.0",
+        main: "./index.js",
+      }),
+      "package/index.js": 'console.log("usage"); process.exit(0);',
+      "package/ifaces.json": table("@acme/notes", {}),
+    });
+    expect(await trial(file)).toBe(1);
+    expect(stderr.join("")).toContain("Plugin load did not finish");
+  }, 30_000);
+
+  it("names the server entry and the file it imports only from the checkout", async () => {
+    await fs.writeFile(path.join(work, "database.js"), "export default 1;");
+    const file = await packed({
+      "package/package.json": JSON.stringify({
+        name: "@acme/notes",
+        version: "1.0.0",
+        type: "module",
+        main: "./index.js",
+      }),
+      "package/index.js": 'import "./database.js";',
+      "package/ifaces.json": table("@acme/notes", {}),
+    });
+    expect(await trial(file)).toBe(1);
+    expect(stderr.join("")).toContain("index.js");
+    expect(stderr.join("")).toContain("database.js");
+    expect(server.requests).toHaveLength(0);
+  }, 30_000);
 
   it("unpacks a package tarball and posts it to the zip route as its directory", async () => {
     const file = await packed(NOTES);

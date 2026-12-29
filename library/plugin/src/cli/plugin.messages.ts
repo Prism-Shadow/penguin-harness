@@ -16,6 +16,9 @@ export interface PluginText {
     overwriteOpt: string;
     /** `penguin plugin build`: write a package directory's ifaces.json with this harness's own generator. */
     buildDesc: string;
+    tryDesc: string;
+    tryUnavailable: string;
+    tryFailed(file: string): string;
     linkDesc: string;
     /** `link --overwrite`: replace the name's installed package or earlier link. */
     linkOverwriteOpt: string;
@@ -118,6 +121,10 @@ export const pluginEn: PluginText = {
       "Install a plugin on the server from an npm package name (@scope/name, name@1.2.3), an https link to a git repository or a tarball, a local package directory, or a local .tgz from npm pack. A plugin of server modules is loaded at once, which stops the agent runs in progress",
     overwriteOpt:
       "Replace the package already on the server: another version, or the same version again for a package without server modules (a package directory or .tgz only)",
+    tryDesc:
+      "Install and load a trusted npm tarball in a temporary Home. Runs npm scripts and plugin code",
+    tryUnavailable: "Run plugin try with the full PenguinHarness installation, not a pushed CLI",
+    tryFailed: (file) => `Could not load ${file}`,
     buildDesc:
       "Build a local plugin package directory: write its ifaces.json with this PenguinHarness's own generator (penguin-kit build; no npm, no network), then read it the way the plugin library will",
     linkDesc:
@@ -207,6 +214,9 @@ export const pluginZh: PluginText = {
       "把插件安装到服务端，来源可以是 npm 包名（@scope/name、name@1.2.3）、指向 git 仓库或 tarball 的 https 链接、本地插件包目录，或 npm pack 生成的本地 .tgz。服务端模块插件会立即载入，正在进行的 Agent 运行会被中止",
     overwriteOpt:
       "替换服务端上已安装的该包：其他版本，或不含服务端模块的包的同一版本（仅用于插件包目录或 .tgz）",
+    tryDesc: "在临时 Home 中试装并加载可信的 npm 包。会运行 npm 脚本和插件代码",
+    tryUnavailable: "请使用完整安装的 PenguinHarness 运行 plugin try，推送的单文件 CLI 不支持试装",
+    tryFailed: (file) => `无法加载 ${file}`,
     buildDesc:
       "构建本机的插件包目录：用本 PenguinHarness 自带的生成器（penguin-kit build）写出它的 ifaces.json（不需要 npm，也不联网），再按插件库的方式读取一遍",
     linkDesc:

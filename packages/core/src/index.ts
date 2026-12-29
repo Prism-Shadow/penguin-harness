@@ -114,6 +114,7 @@ export {
   workspacePluginRoot,
 } from "./plugin/library-host.js";
 export {
+  inspectLibraryPackage,
   libraryPlugin,
   libraryPluginPackage,
   libraryPluginReadme,
