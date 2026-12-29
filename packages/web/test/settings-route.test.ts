@@ -218,4 +218,25 @@ describe("Settings as a route", () => {
     await open("/settings/network");
     await waitFor(() => here() === "/settings/appearance");
   });
+
+  it("opens a plugin's page for a contributed page's old key, both parts for an admin", async () => {
+    contribute();
+    server(ADMIN_ME);
+    await open(settingsRequestPath("acmeExtension"));
+    await waitFor(() => heroTitle() === "Acme Browser");
+    expect(here()).toBe("/settings/plugins/@acme/browser#acmeExtension");
+    expect(document.body.textContent).toContain("v1.2.3");
+    expect(document.body.textContent).toContain("Backend and paired browsers");
+    expect(document.body.textContent).toContain("Allow extension connections");
+  });
+
+  it("opens the personal part alone for a member, and never reads the plugins' settings", async () => {
+    contribute();
+    const fetch = server(MEMBER_ME);
+    await open(settingsRequestPath("acmeBrowser"));
+    await waitFor(() => heroTitle() === "Acme Browser");
+    expect(document.body.textContent).toContain("Backend and paired browsers");
+    expect(document.body.textContent).not.toContain("Allow extension connections");
+    expect(fetch.requests.some((r) => r.path === "/api/admin/plugin-config")).toBe(false);
+  });
 });

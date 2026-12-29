@@ -1,27 +1,14 @@
 /**
- * A list field's structured editor: one row per entry, each row an input box (a free-text
- * line) or a select (a choice from the field's declared `items.options`), with compact row
- * buttons to move an entry up or down and to delete it, plus an Add button below.
- *
- * The draft holds the entries as a string array (empty rows included while being typed);
- * on save the server receives the trimmed, de-duplicated string array.
+ * A list field's editor: a box or a select per entry, buttons to move one up or down and to delete
+ * it, and Add below. The settings row above names the list and carries its line and error.
  */
 import type { PluginConfigField } from "@prismshadow/penguin-library-plugin/types";
-import {
-  Button,
-  FieldError,
-  FieldHint,
-  FieldLabel,
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  InfoPopover,
-  Input,
-  Select,
-} from "@prismshadow/penguin-ui";
-import { localizedText, S } from "@prismshadow/penguin-web/internal";
+import { Button, FieldError, FieldSet, Input, cn } from "@prismshadow/penguin-kit";
+import { ChevronDownIcon, ChevronUpIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { S } from "@prismshadow/penguin-web/internal";
 import type { Locale } from "@prismshadow/penguin-web/internal";
-import { ICON_BUTTON } from "./plugin-config-table-cells";
+import { OptionSelect, pluginWords } from "./plugin-config-parts";
+import { IconAction } from "./settings-kit";
 
 /** Reads the draft as the list of lines on screen: a string array, or a newline-joined string. */
 export function listLinesOf(value: unknown): string[] {
@@ -34,6 +21,8 @@ export function ConfigListEditor({
   field,
   value,
   error,
+  errorLine,
+  errorId,
   disabled,
   locale,
   onChange,
@@ -42,141 +31,124 @@ export function ConfigListEditor({
   /** The draft as the card holds it: a string array of entries on screen. */
   value: unknown;
   error: string | undefined;
+  /** The line the error is about: it is said right under it, as `errorId`. */
+  errorLine?: number | undefined;
+  errorId: string;
   disabled: boolean;
   locale: Locale;
   onChange: (value: unknown) => void;
 }) {
-  const localized = (en: string | undefined, zh: string | undefined) =>
-    en === undefined ? undefined : localizedText(locale, en, zh);
-  const label = localized(field.title, field.titleZh) ?? "";
-  const info = localized(field.description, field.descriptionZh);
-  const hint = localized(field.hint, field.hintZh);
+  const say = pluginWords(locale);
+  const label = say(field.title, field.titleZh);
   const options = field.items?.options;
   const lines = listLinesOf(value);
-  const set = (next: string[]) => onChange(next);
+  const set = (index: number, line: string) => onChange(lines.with(index, line));
   const move = (index: number, delta: number) => {
     const next = [...lines];
     const [row] = next.splice(index, 1);
     next.splice(index + delta, 0, row!);
-    set(next);
+    onChange(next);
   };
-  const add = () => {
-    if (options !== undefined) {
-      const nextChoice =
-        options.find((o) => !lines.includes(o.value))?.value ?? options[0]?.value ?? "";
-      set([...lines, nextChoice]);
-      return;
-    }
-    set([...lines, ""]);
-  };
+  const fresh = () =>
+    options === undefined
+      ? ""
+      : ((options.find((o) => !lines.includes(o.value)) ?? options[0])?.value ?? "");
   const cap = field.maxItems ?? Infinity;
   return (
-    <div className="block">
-      <span className="mb-1 flex items-center gap-1">
-        {label !== "" && (
-          <FieldLabel
-            {...(field.required !== undefined ? { required: field.required } : {})}
-            block={false}
-          >
-            {label}
-          </FieldLabel>
-        )}
-        {info !== undefined && <InfoPopover label={label}>{info}</InfoPopover>}
-      </span>
-      <div className="space-y-2">
-        {lines.map((line, index) => (
-          <div key={index} className="flex items-center gap-1.5">
-            <div className="min-w-0 flex-1">
-              {options === undefined ? (
-                <Input
-                  size="sm"
-                  value={line}
-                  placeholder={field.placeholder ?? ""}
-                  disabled={disabled}
-                  aria-label={`${label} ${index + 1}`}
-                  onChange={(e) => {
-                    const next = [...lines];
-                    next[index] = e.target.value;
-                    set(next);
-                  }}
-                />
-              ) : (
-                <Select
-                  size="sm"
-                  value={line}
-                  disabled={disabled}
-                  aria-label={`${label} ${index + 1}`}
-                  onChange={(e) => {
-                    const next = [...lines];
-                    next[index] = e.target.value;
-                    set(next);
-                  }}
-                >
-                  {options.map((option) => {
-                    const title = localized(option.title, option.titleZh);
-                    const taken = lines.some((l, i) => i !== index && l === option.value);
-                    return (
-                      <option key={option.value} value={option.value} disabled={taken}>
-                        {title ?? option.value}
-                      </option>
-                    );
-                  })}
-                </Select>
+    // min-w-0: a fieldset is as wide as its widest line by default, which ran a list of long
+    // choices past a narrow card.
+    <FieldSet data-invalid={error !== undefined || undefined} className="min-w-0 gap-2">
+      <div className="flex flex-col gap-2">
+        {lines.map((line, index) => {
+          const wrong =
+            index === errorLine ? { "aria-invalid": true, "aria-describedby": errorId } : {};
+          return (
+            // A choice is read by its whole name: where the row is too narrow for it, its buttons go
+            // under it. A typed line scrolls in its box and keeps them beside it.
+            <div
+              key={index}
+              className={cn(
+                "flex flex-wrap justify-end gap-1",
+                // The buttons stay beside the box, not beside the box and the words under it.
+                index === errorLine ? "items-start" : "items-center",
               )}
-            </div>
-            {lines.length > 1 && (
-              <>
-                <button
-                  type="button"
-                  disabled={disabled || index === 0}
-                  aria-label={S.settings.pluginListMoveUp}
-                  data-tooltip={S.settings.pluginListMoveUp}
-                  onClick={() => move(index, -1)}
-                  className={`${ICON_BUTTON} shrink-0`}
-                >
-                  <GlyphIcon d={ICONS.chevronUp} size={ICON_SIZE.iconButton} />
-                </button>
-                <button
-                  type="button"
-                  disabled={disabled || index === lines.length - 1}
-                  aria-label={S.settings.pluginListMoveDown}
-                  data-tooltip={S.settings.pluginListMoveDown}
-                  onClick={() => move(index, 1)}
-                  className={`${ICON_BUTTON} shrink-0`}
-                >
-                  <GlyphIcon d={ICONS.chevronDown} size={ICON_SIZE.iconButton} />
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              disabled={disabled}
-              aria-label={S.settings.pluginListRemove}
-              data-tooltip={S.settings.pluginListRemove}
-              onClick={() => set(lines.filter((_, i) => i !== index))}
-              className={`${ICON_BUTTON} shrink-0`}
             >
-              <GlyphIcon d={ICONS.trash} size={ICON_SIZE.iconButton} />
-            </button>
-          </div>
-        ))}
+              <div className={cn("min-w-0 grow", options === undefined ? "basis-32" : "basis-72")}>
+                {options === undefined ? (
+                  <Input
+                    {...wrong}
+                    value={line}
+                    placeholder={field.placeholder ?? ""}
+                    disabled={disabled}
+                    aria-label={`${label} ${index + 1}`}
+                    onChange={(e) => set(index, e.target.value)}
+                  />
+                ) : (
+                  <OptionSelect
+                    {...wrong}
+                    value={line}
+                    disabled={disabled}
+                    aria-label={`${label} ${index + 1}`}
+                    onChange={(value) => set(index, value)}
+                    options={options.map((option) => ({
+                      value: option.value,
+                      label: say(option.title, option.titleZh) ?? option.value,
+                      // A choice another row already holds cannot be picked twice.
+                      disabled: lines.some((l, i) => i !== index && l === option.value),
+                    }))}
+                  />
+                )}
+                {index === errorLine && (
+                  <FieldError id={errorId} className="mt-1 text-xs wrap-anywhere">
+                    {error}
+                  </FieldError>
+                )}
+              </div>
+              {/* Together, on the line or under it: never one arrow left beside the name. */}
+              <div className="flex min-h-8 items-center gap-1">
+                {lines.length > 1 && (
+                  <>
+                    <IconAction
+                      label={S.settings.pluginListMoveUp}
+                      disabled={disabled || index === 0}
+                      onClick={() => move(index, -1)}
+                      className="shrink-0 text-muted-foreground"
+                    >
+                      <ChevronUpIcon />
+                    </IconAction>
+                    <IconAction
+                      label={S.settings.pluginListMoveDown}
+                      disabled={disabled || index === lines.length - 1}
+                      onClick={() => move(index, 1)}
+                      className="shrink-0 text-muted-foreground"
+                    >
+                      <ChevronDownIcon />
+                    </IconAction>
+                  </>
+                )}
+                <IconAction
+                  label={S.settings.pluginListRemove}
+                  disabled={disabled}
+                  onClick={() => onChange(lines.toSpliced(index, 1))}
+                  className="shrink-0 text-muted-foreground"
+                >
+                  <Trash2Icon />
+                </IconAction>
+              </div>
+            </div>
+          );
+        })}
         <div>
           <Button
-            size="sm"
-            variant="secondary"
+            variant="outline"
             disabled={disabled || lines.length >= cap}
-            onClick={add}
+            onClick={() => onChange([...lines, fresh()])}
           >
-            <GlyphIcon d={ICONS.plus} size={ICON_SIZE.inlineGlyph} />
+            <PlusIcon />
             {S.settings.pluginListAdd}
           </Button>
         </div>
       </div>
-      {error !== undefined ? (
-        <FieldError>{error}</FieldError>
-      ) : hint !== undefined ? (
-        <FieldHint>{hint}</FieldHint>
-      ) : null}
-    </div>
+    </FieldSet>
   );
 }

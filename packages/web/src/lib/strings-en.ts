@@ -675,6 +675,7 @@ export const en: Strings = {
       profile: "Profile",
       signIn: "Sign-in",
       agentApi: "Agent API",
+      status: "Status",
     },
     hints: {
       nickname: "Shown in the sidebar and chats; blank shows your username.",
@@ -685,7 +686,9 @@ export const en: Strings = {
       proxyForAgent: "Commands the Agents run get HTTP(S)_PROXY in their environment.",
       createUser: "You set their initial password; they can change it once signed in.",
     },
+    pluginOptions: "This plugin’s options.",
     agentApiPerAgent: "Each Agent’s own API is turned on in that Agent’s settings, under API.",
+    sandboxBackends: "Sandbox backends",
     categories: {
       account: {
         title: "Account",
@@ -902,8 +905,8 @@ export const en: Strings = {
      */
     moduleRequests: {
       title: "Module requests",
-      info: "A member who installs a plugin with a server module on an agent leaves a request here when this server neither runs the module nor ships it in its build. Enabling lists it in that Project's plugin table for this server and reloads the server's plugins; running agents are not affected. A built-in plugin's module is enabled with the agent install, and is recorded here too.",
-      empty: "No requests waiting",
+      info: "Requests from members for a plugin’s server module that this server does not run. Enabling reloads the server’s plugins; running Agents are not affected.",
+      empty: "No requests are waiting.",
       /** The rail row's accessible name while requests wait: its name and the count beside it. */
       waitingCount: (n: number) => `Module requests, ${n} waiting`,
       /** In place of the list when the server on screen cannot answer (null: this server). */
@@ -949,10 +952,10 @@ export const en: Strings = {
     pluginSecretClear: "Clear stored value",
     /** The Plugins settings page's machine picker: each server keeps its own plugin settings. */
     pluginConfigMachine: "Machine",
-    pluginActionTitle: "Run plugin action",
+    pluginActionTitle: (action: string, machine: string | null): string =>
+      `Run “${action}” on ${machine ?? "this server"}?`,
     pluginActionRun: "Run",
-    pluginActionConfirm: (action: string, machine: string | null): string =>
-      `Run "${action}" on ${machine ?? "this server"}? It runs on that machine right away; what it does is up to the plugin.`,
+    pluginActionConfirm: "It runs as soon as you confirm.",
     pluginSourcesEmpty: "This machine has no plugin sources to configure.",
     /** Under a number field whose box does not parse; the save is not sent. */
     pluginFieldNotNumber: "Must be a number",
@@ -7501,8 +7504,13 @@ Example: Optimize the current app's interface so complete beginners with no tech
     channelMessages: "Couldn't load this channel's messages",
     channel: "Couldn't load this channel's details",
   },
+  listFailed: {
+    agents: "Couldn’t load the Agents",
+  },
   errors: {
     networkError: "Network error, please check your connection",
+    invalidHttpUrl: (value: string) =>
+      `“${value}” isn’t a valid address. It must start with http:// or https:// and contain no spaces.`,
     notTheServer: {
       page: (status: number) =>
         `A web page came back (HTTP ${status}) instead of the server's answer — the dev server or reverse proxy in front of it did not forward this request.`,

@@ -8,11 +8,11 @@ import {
   type SettingsCategoryKey,
   type SettingsPageKey,
 } from "@prismshadow/penguin-web/internal";
+import { PluginOptionsPage } from "./plugins-pages";
 import { useContributionsSettled } from "./contributions-settled";
 import { useSectionProps } from "./section-props";
 import { contributedIn, type SettingsModel } from "./settings-model";
 import { SubPageHero } from "./settings-heroes";
-import { BeforePlugin } from "./pages/before";
 import { SettingsPageBody } from "./pages/body";
 
 /**
@@ -74,7 +74,7 @@ export function CategoryBody({
   model: SettingsModel;
 }) {
   if (category === "plugins") {
-    return <BeforePlugin name={sub.join("/")} model={model} />;
+    return <PluginOptionsPage name={sub.join("/")} machine={machine} model={model} />;
   }
   return (
     <SettingsPageBody

@@ -793,6 +793,7 @@ export const zh = {
       profile: "个人资料",
       signIn: "登录",
       agentApi: "Agent API",
+      status: "状态",
     },
     /** What a row means, under its name, where no older string says it. */
     hints: {
@@ -803,8 +804,12 @@ export const zh = {
       proxyForAgent: "Agent 运行的命令会带上 HTTP(S)_PROXY 环境变量。",
       createUser: "你为新成员设置初始密码，对方登录后可以自己修改。",
     },
+    /** A plugin's row in Settings, where the plugin does not say what it is. */
+    pluginOptions: "这个插件的选项。",
     /** Developer: where each Agent's own API is switched. */
     agentApiPerAgent: "每个 Agent 的 API 在该 Agent 设置的「API」中单独开启。",
+    /** Agent sandbox: the card of backend pages. */
+    sandboxBackends: "沙箱后端",
     categories: {
       account: {
         title: "账户",
@@ -1015,8 +1020,8 @@ export const zh = {
      */
     moduleRequests: {
       title: "模块请求",
-      info: "成员把带服务端模块的插件装到 Agent 上，而本服务端既未运行、构建也不自带该模块时，会在这里留下请求。启用会把它列入该 Project 在本服务端的插件表并重新装载服务器插件，正在运行的 Agent 不受影响。内置插件的模块随 Agent 安装自动启用，也记在这里。",
-      empty: "没有等待处理的请求",
+      info: "成员为本服务端未运行的插件服务端模块提交的请求。启用会重新装载服务端插件，正在运行的 Agent 不受影响。",
+      empty: "没有等待处理的请求。",
       /** The rail row's accessible name while requests wait: its name and the count beside it. */
       waitingCount: (n: number) => `模块请求，${n} 个待处理`,
       /** In place of the list when the server on screen cannot answer (null: this server). */
@@ -1070,10 +1075,10 @@ export const zh = {
      * the action and the machine (`machine` is its name, null for this server), the body says
      * what it does in the plugin's own words when it gave any.
      */
-    pluginActionTitle: "执行插件操作",
+    pluginActionTitle: (action: string, machine: string | null): string =>
+      `在${machine === null ? "本机" : ` ${machine} `}上执行「${action}」？`,
     pluginActionRun: "执行",
-    pluginActionConfirm: (action: string, machine: string | null): string =>
-      `在${machine === null ? "本机" : ` ${machine} `}上执行「${action}」？它会立即在那台机器上运行，具体做什么由插件决定。`,
+    pluginActionConfirm: "确认后立即运行。",
     /** The plugin sources page with no group to draw. */
     pluginSourcesEmpty: "这台机器没有可配置的插件源。",
     /** Under a number field whose box does not parse; the save is not sent. */
@@ -7799,8 +7804,14 @@ export const zh = {
     channelMessages: "无法加载这个频道的消息",
     channel: "无法加载这个频道的信息",
   },
+  listFailed: {
+    agents: "无法加载 Agent 列表",
+  },
   errors: {
     networkError: "网络错误，请检查连接",
+    /** A settings field's address that is none (a plugin index, say), under its box; `value` is the one refused. */
+    invalidHttpUrl: (value: string) =>
+      `「${value}」不是有效的地址：要以 http:// 或 https:// 开头，中间不能有空格。`,
     /**
      * An answer that is not the server's: no JSON came back. Something between the page and the
      * server answered in its place, and the generic failure would blame the server.

@@ -53,15 +53,24 @@ interface ProjectContextValue {
    * empty state, while the list is read again in the background (lib/empty-project-reread.ts).
    */
   noProjects: boolean;
+  /** Why the list of Projects could not be read, while this page has none; null otherwise. */
+  projectsFailure: ListFailure | null;
   currentProject: ProjectSummary | null;
   setCurrentProjectId: (projectId: string) => void;
   reloadProjects: () => Promise<void>;
 
   agents: AgentSummary[];
   agentsLoading: boolean;
+  /** The current Project's Agents could not be read: as `projectsFailure`. */
+  agentsFailure: ListFailure | null;
   currentAgent: AgentSummary | null;
   setCurrentAgentId: (agentId: string) => void;
   reloadAgents: () => Promise<void>;
+}
+
+/** Why a list is not there: what its last read threw. */
+export interface ListFailure {
+  cause: unknown;
 }
 
 const ProjectContext = createContext<ProjectContextValue | null>(null);
@@ -86,12 +95,14 @@ interface ProjectStoreState {
   projects: ProjectSummary[] | null;
   /** No list has been applied yet, and one is being read. */
   projectsLoading: boolean;
+  projectsFailure: ListFailure | null;
   currentProjectId: string | null;
 
   /** The last Agent list applied, tagged with the Project it was listed for; null before any. */
   agents: Scoped<AgentSummary[]> | null;
   /** No list of the current Project has been applied yet, and one is being read. */
   agentsLoading: boolean;
+  agentsFailure: ListFailure | null;
   currentAgentId: string | null;
 
   setCurrentProjectId: (projectId: string) => void;
@@ -111,6 +122,7 @@ function enteredProject(projectId: string | null): Partial<ProjectStoreState> {
     currentAgentId: null,
     agents: null,
     agentsLoading: projectId !== null,
+    agentsFailure: null,
   };
 }
 
@@ -121,10 +133,12 @@ function createProjectStore(initialProjectId?: string) {
   return createStore<ProjectStoreState>((set, get) => ({
     projects: null,
     projectsLoading: true,
+    projectsFailure: null,
     currentProjectId: initialProjectId ?? null,
 
     agents: null,
     agentsLoading: true,
+    agentsFailure: null,
     currentAgentId: null,
 
     reloadProjects: async () => {
@@ -144,6 +158,7 @@ function createProjectStore(initialProjectId?: string) {
         // one: a switch like any other, so it resets what a switch resets, in the same update.
         set({
           projects: res.projects,
+          projectsFailure: null,
           ...(next === get().currentProjectId ? {} : enteredProject(next)),
           // No Project to enter, already none current: the first read of an empty list lands
           // here, and the Agent list that starts out loading has nothing to wait for.
@@ -197,6 +212,7 @@ function createProjectStore(initialProjectId?: string) {
         const wanted = get().currentAgentId ?? localStorage.getItem(agentKey(projectId));
         set({
           agents: scoped(projectId, res.agents),
+          agentsFailure: null,
           currentAgentId: agentOf(res.agents, wanted)?.agentId ?? null,
         });
       } finally {
@@ -266,6 +282,7 @@ function retryBootRead(
   reload: () => Promise<void>,
   needsList: () => boolean,
   isLoading: () => boolean,
+  failed: (cause: unknown) => void,
 ): () => void {
   let cancelled = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -281,6 +298,8 @@ function retryBootRead(
     try {
       await reload();
     } catch (err) {
+      const refused = err instanceof ApiError && err.status === 403;
+      if (!stale() && needsList() && (refused || retries >= MAX_BOOT_RETRIES)) failed(err);
       if (
         err instanceof ApiError &&
         (err.code === "identity_changed" ||
@@ -318,6 +337,7 @@ export function ProjectProvider({
         store.getState().reloadProjects,
         () => store.getState().projects === null,
         () => store.getState().projectsLoading,
+        (cause) => store.setState({ projectsFailure: { cause } }),
       ),
     [store],
   );
@@ -341,6 +361,7 @@ export function ProjectProvider({
         return current === currentProjectId && scopedValue(agents, currentProjectId) === null;
       },
       () => store.getState().agentsLoading,
+      (cause) => store.setState({ agentsFailure: { cause } }),
     );
   }, [store, currentProjectId]);
 
@@ -382,11 +403,13 @@ export function ProjectProvider({
       projects: state.projects ?? NO_PROJECTS,
       projectsLoading: state.projectsLoading,
       noProjects: state.projects !== null && state.projects.length === 0,
+      projectsFailure: state.projectsFailure,
       currentProject,
       setCurrentProjectId: state.setCurrentProjectId,
       reloadProjects: state.reloadProjects,
       agents,
       agentsLoading: state.agentsLoading,
+      agentsFailure: state.agentsFailure,
       currentAgent,
       setCurrentAgentId: state.setCurrentAgentId,
       reloadAgents: state.reloadAgents,
