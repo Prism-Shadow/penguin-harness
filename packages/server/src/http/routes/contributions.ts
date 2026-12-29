@@ -59,6 +59,8 @@ export interface WebShellSlots {
    * the host publishes this slot under this module's name and scopes the tab to its Agent.
    */
   sessionTabs: {
+    /** Render the page on its own site with only the capabilities of this mount. */
+    isolated?: true;
     readExtensions?: string[];
     /** Request version-checked text saves in Files. A reader is read-only by default. */
     editText?: true;

@@ -699,6 +699,7 @@ export class WorkbenchService implements Workbenches {
     agentId: string,
     workbenchId: string,
     rel: string,
+    isolatedSite = false,
   ): Promise<WorkbenchUiFile | null> {
     if (!isWorkbenchId(workbenchId)) return null;
     agentId = await this.canonicalAgentId(projectId, agentId);
@@ -715,15 +716,30 @@ export class WorkbenchService implements Workbenches {
     // made a link) would otherwise serve whatever it points at.
     const onDisk = await containedFile(dir, `${UI_DIR}/${rel}`);
     if (onDisk !== null) {
-      // Only a page needs to know whether it is compiled; every other file is served as it is.
-      if (!/\.html?$/i.test(rel)) return { path: onDisk, compiled: null };
-      const build = await this.uiBuild(projectId, agentId, id);
-      return { path: onDisk, compiled: build === null ? null : this.runtimeLinks() };
+      if (!/\.(?:html?|svg)$/i.test(rel)) return { path: onDisk, compiled: null };
+      const instance = await this.uiInstance(projectId, agentId, id);
+      if (!instance) return null;
+      if (!isolatedSite && instance.tabs.some((t) => t.isolated || t.readExtensions?.length)) {
+        // Do not give an isolated page a second, signed-in entry point. A mixed
+        // workbench can still open its explicitly trusted pages on the app site.
+        const src =
+          uiBase(projectId, agentId, id) + "/" + rel.split("/").map(encodeURIComponent).join("/");
+        if (
+          !instance.tabs.some(
+            (t) => !t.isolated && !t.readExtensions?.length && t.renderer.iframe.src === src,
+          )
+        )
+          return null;
+      }
+      return {
+        path: onDisk,
+        compiled: instance.uiBuild && /\.html?$/i.test(rel) ? this.runtimeLinks() : null,
+      };
     }
     // What a TSX page compiled to, from the instance that is serving.
     if (!rel.endsWith(".js")) return null;
-    const build = await this.uiBuild(projectId, agentId, id);
-    if (build === null) return null;
+    const build = (await this.uiInstance(projectId, agentId, id))?.uiBuild;
+    if (!build) return null;
     const emitted = await containedFile(dir, `${BUILD_DIR}/${build}/${UI_DIR}/${rel}`);
     return emitted === null ? null : { path: emitted, compiled: null };
   }
@@ -1216,22 +1232,22 @@ export class WorkbenchService implements Workbenches {
   }
 
   /**
-   * The serving instance's compiled-pages revision. A page can be asked for before anything
+   * The serving instance owns both the page policy and the build. A page can be asked for before anything
    * in this process listed its workbench (a frame reloading after a restart), so an instance
    * not yet loaded is loaded first.
    */
-  private async uiBuild(
+  private async uiInstance(
     projectId: string,
     agentId: string,
     workbenchId: string,
-  ): Promise<string | null> {
+  ): Promise<Loaded | null> {
     agentId = await this.canonicalAgentId(projectId, agentId);
     const base = workbenchesDir(this.paths.root, projectId, agentId);
     const id = (await this.canonicalId(base, workbenchId)) ?? workbenchId;
     const loaded = this.loaded.get(key(projectId, agentId, id));
-    if (loaded) return loaded.uiBuild;
+    if (loaded) return loaded;
     try {
-      return (await this.current(projectId, agentId, id)).uiBuild;
+      return await this.current(projectId, agentId, id);
     } catch (err) {
       if (err instanceof WorkbenchNotFound) return null;
       throw err;

@@ -20,6 +20,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { agentStateDir } from "@prismshadow/penguin-core";
 import type { WorkbenchInfo } from "../src/api/types.js";
+import { frameOrigin } from "../src/workbenches/frame-origin.js";
 import { webDistWithUiRuntime } from "./fixtures/workbench-runtime.js";
 import { apiClient, createTestApp, makeTempRoot, pageAsWritten, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
@@ -129,6 +130,20 @@ async function reload(owner: ReturnType<typeof apiClient>, id: string): Promise<
   return ((await res.json()) as { workbench: WorkbenchInfo }).workbench;
 }
 
+it("requires a site boundary, not just a port or another subdomain of the app", () => {
+  const config = { host: "127.0.0.1", port: 7364, previewOrigin: null };
+  const remote = new URL("https://app.example.co.uk");
+  expect(frameOrigin(remote, "demo", config)).toBeNull();
+  expect(frameOrigin(new URL("http://localhost:7364"), "demo", config)).toBe(
+    "http://wb-demo.localhost:7364",
+  );
+  const preview = (previewOrigin: string) =>
+    frameOrigin(remote, "demo", { ...config, previewOrigin });
+  expect(preview("https://preview.example.co.uk:8000")).toBeNull();
+  expect(preview("http://preview.example.org")).toBeNull();
+  expect(preview("https://preview.example.org")).toBe("https://wb-demo.preview.example.org");
+});
+
 // Every load runs the compiler, a page's program with the DOM's declarations.
 describe("TSX pages", { timeout: 30_000 }, () => {
   let t: TestApp;
@@ -228,6 +243,46 @@ describe("TSX pages", { timeout: 30_000 }, () => {
     );
     await expect(fs.access(path.join(plain, ".harness", "ui"))).rejects.toThrow();
     await expect(fs.access(path.join(plain, ".build", info.revision, "ui"))).rejects.toThrow();
+  });
+
+  it("serves an isolated static tab and its restricted SDK only on the tab site", async () => {
+    const page = MANIFEST.contributes["WebModule.sessionTabs"][0]!;
+    const definition = {
+      ...MANIFEST,
+      contributes: { "WebModule.sessionTabs": [{ ...page, isolated: true }] },
+    };
+    await writeWorkbench(t.root, "isolated", {
+      "package.json": JSON.stringify({
+        name: "isolated",
+        type: "module",
+        penguin: { modules: [definition] },
+      }),
+      "ui/index.html": HTML,
+      "ui/app.js": 'import "../sdk/workbench.js";',
+    });
+    expect((await reload(owner, "isolated")).error).toBeNull();
+    const open = `${BASE}/isolated/frame/main`;
+    expect((await t.app.request(open)).status).toBe(401);
+    expect((await owner.get(`${BASE}/board/frame/main`)).status).toBe(404);
+    expect((await owner.get(`${BASE}/isolated/ui/index.html`)).status).toBe(404);
+    const reply = await owner.get(open);
+    expect(reply.status).toBe(200);
+    const url = new URL(((await reply.json()) as { url: string }).url);
+    expect(url.hostname).toMatch(/^wb-[a-f0-9]{32}\.localhost$/);
+    const asset = (rel: string, host = url.host) =>
+      t.app.request(new URL(rel, url).href, { headers: { host } });
+    const doc = await asset("index.html");
+    expect(doc.status).toBe(200);
+    expect(await doc.text()).toBe(HTML);
+    expect(doc.headers.get("content-security-policy")).toContain("connect-src 'self'");
+    expect(doc.headers.get("content-security-policy")).toContain(
+      "frame-ancestors http://localhost",
+    );
+    expect((await asset("../sdk/workbench.js")).status).toBe(200);
+    expect((await asset("index.html", "wb-other.localhost:7364")).status).toBe(404);
+    expect((await owner.get(url.pathname)).status).toBe(404);
+    expect((await asset("/api/projects")).status).toBe(404);
+    expect((await asset("../api/")).status).toBe(404);
   });
 
   it("refuses by name a package the runtime does not provide, and code outside ui/", async () => {

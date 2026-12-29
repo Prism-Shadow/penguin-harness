@@ -226,6 +226,7 @@ export abstract class Workbenches {
     agentId: string,
     workbenchId: string,
     rel: string,
+    isolatedSite?: boolean,
   ): Promise<WorkbenchUiFile | null>;
   /**
    * A file of the page runtime this server serves compiled pages with (React and the shared

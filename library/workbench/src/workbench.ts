@@ -97,6 +97,8 @@ export interface WorkbenchTabIcon {
 }
 
 export interface WorkbenchTab {
+  /** Render the page on its own site with only the capabilities of this mount. */
+  isolated?: true;
   readExtensions?: string[];
   /** Request version-checked text saves in Files. A reader is read-only by default. */
   editText?: true;

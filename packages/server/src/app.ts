@@ -71,6 +71,7 @@ import {
 } from "@prismshadow/penguin-library-auth/middleware";
 import type { Http } from "./http/app.js";
 import { legacyOwnOrigin } from "./hmr/legacy-browser.js";
+import { isFrameHost } from "./workbenches/frame-origin.js";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
 import { WEB_APP_CSP } from "@prismshadow/penguin-library-http/page-csp";
 import { AMSP_PREFIX, amspAllowOrigin } from "./amsp/cors.js";
@@ -557,7 +558,9 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
     const start = performance.now();
     await next();
     const ms = Math.round(performance.now() - start);
-    log(`${c.req.method} ${c.req.path} ${c.res.status} ${ms}ms`);
+    // Frame paths carry a short-lived asset ticket.
+    const path = c.req.path.startsWith("/workbench-frame/") ? "/workbench-frame/…" : c.req.path;
+    log(`${c.req.method} ${path} ${c.res.status} ${ms}ms`);
   });
 
   // An event stream's socket that sends nothing for STREAM_IDLE_MS is destroyed (Node lets the
@@ -572,6 +575,15 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
     if (socket && c.res.headers.get("content-type")?.startsWith("text/event-stream")) {
       socket.setTimeout(STREAM_IDLE_MS, () => socket.destroy());
     }
+  });
+
+  // Dedicated workbench sites have no app, session endpoints or workspace HTML.
+  // The asset route also authenticates its exact audience before serving anything.
+  app.use("*", async (c, next) => {
+    const host = hostOnly(requestAuthority(c.req.url, c.req.header("host"))).toLowerCase();
+    if (isFrameHost(host, deps.config.previewOrigin) !== c.req.path.startsWith("/workbench-frame/"))
+      return c.notFound();
+    await next();
   });
 
   // Canonical-host guard (loopback binds only): the App is served on one loopback name and

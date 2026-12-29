@@ -17,6 +17,7 @@ import {
   manifestRoutes,
   withMachineInStartUrl,
   workbenchRoutes,
+  workbenchFrames,
 } from "@prismshadow/penguin-library-workbench/routes";
 import type {
   AppCenterRouteDeps,
@@ -28,7 +29,9 @@ import { MachineSocketRelay } from "@prismshadow/penguin-library-machine/socket-
 import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
 import type { Access, Projects } from "@prismshadow/penguin-library-project";
 import type { UiPrefsStore } from "@prismshadow/penguin-library-setting";
-import type { Paths } from "../hmr/capabilities.js";
+import { publicOriginOf } from "@prismshadow/penguin-library-http/public-origin";
+import { frameOrigin } from "./frame-origin.js";
+import type { Config, Paths } from "../hmr/capabilities.js";
 import type { Machines } from "../machines/service.js";
 import type { Workbenches } from "@prismshadow/penguin-library-workbench";
 import type {
@@ -190,6 +193,12 @@ export class WorkbenchPlatformTableProvider implements WorkbenchPlatformTable {
   contributes: {
     "HttpModule.routes": [
       {
+        id: "WorkbenchesModule.frames",
+        prefix: "/workbench-frame",
+        auth: "none",
+        order: 19,
+      },
+      {
         id: "WorkbenchManifestModule.routes",
         prefix: "/api/projects/:projectId/agents/:agentId/workbenches",
         auth: "none",
@@ -211,6 +220,8 @@ export class WorkbenchPlatformTableProvider implements WorkbenchPlatformTable {
   },
 })
 export class WorkbenchRoutes {
+  @Use() private readonly config!: Config;
+  @Bind("WorkbenchesModule.frames") frames!: Hono<AppEnv>;
   @Use() private readonly access!: Access;
   @Use() private readonly workbenches!: Workbenches;
   @Use() private readonly engines!: AgentStateEngines;
@@ -224,7 +235,13 @@ export class WorkbenchRoutes {
   /** The manifest on its own auth-less gate, ahead of the session gate — see manifestRoutes. */
   @Bind("WorkbenchManifestModule.routes") manifestRoutes!: Hono<AppEnv>;
   setup() {
+    const frames = workbenchFrames(this.workbenches, (c, partition) => {
+      const parent = publicOriginOf(c, this.config.trustProxy);
+      return { parent, origin: frameOrigin(new URL(parent), partition, this.config) };
+    });
+    this.frames = frames.assets;
     this.routes = workbenchRoutes({
+      openFrame: frames.open,
       access: this.access,
       workbenches: this.workbenches,
       root: this.paths.root,

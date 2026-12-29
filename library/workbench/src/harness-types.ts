@@ -102,9 +102,12 @@ headers, declare its return type (\`Promise<WorkbenchResponse>\`) so they are no
       "renderer": { "iframe": { "src": "ui/index.html" } } }
   ]
 }
-// readExtensions (optional): ["csv", "tsv"] opens the page inside Files, not the launcher.
-// The page receives the selected file through onFileContext. To edit the selected text,
-// also set editText: true and pass the last content ETag to the context's saveText.
+// isolated: true runs a static page on its own site. Import "../sdk/workbench.js" to connect.
+// readExtensions (optional): ["csv", "tsv"] opens the isolated page inside Files, not the launcher.
+// onFileContext(async file => { const {file: blob, revision} = await file.read(); ... }).
+// On a user gesture, await file.addReference?.("#C3", "1650", revision) to stage a draft.
+// For editText: true, await file.saveText?.(text, revision); the host asks before writing.
+// file.changes reports "change". Re-read on demand, not over an unsaved edit.
 // icon (optional): { "kind": "svg", "data": "<svg ..." } or { "kind": "png", "data": "<base64>" } —
 // the FIRST tab that names one is this workbench's app icon (what installing carries); the
 // tab strip itself draws no icon.
