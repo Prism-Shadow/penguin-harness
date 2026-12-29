@@ -132,21 +132,21 @@ export function ManyScene({ step, go, lang }: { step: number; go: (step: number)
   const ended = list.filter((c) => c.ends && linesAt(c, tick) >= c.lines[lang].length).length
   return (
     // ui-allow page-background: the recessed ground of the stage, which the six cards stand on
-    <div className="flex h-full flex-col gap-4 bg-surface p-4 @[40rem]/stage:p-6">
+    <div className="flex h-full flex-col gap-4 bg-surface p-4 @xl/stage:p-6">
       <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
         <p className="flex items-baseline gap-2">
-          <span className="text-4xl leading-none tabular-nums @[40rem]/stage:text-5xl">{list.length - ended - (waits ? 1 : 0)}</span>
+          <span className="text-4xl leading-none tabular-nums @xl/stage:text-5xl">{list.length - ended - (waits ? 1 : 0)}</span>
           {t.running}
         </p>
         <p className={cn("flex items-baseline gap-2 transition-opacity duration-(--duration-spring-effects-default)", !waits && "opacity-40")}>
-          <span className="text-4xl leading-none tabular-nums @[40rem]/stage:text-5xl">{waits ? 1 : 0}</span>
+          <span className="text-4xl leading-none tabular-nums @xl/stage:text-5xl">{waits ? 1 : 0}</span>
           {t.waiting}
         </p>
-        <p className="ms-auto text-sm text-muted-foreground tabular-nums @max-[40rem]/stage:hidden">
+        <p className="ms-auto text-sm text-muted-foreground tabular-nums @max-xl/stage:hidden">
           <AnimatedNumber value={184_200 + tick * 7_430} /> {t.tokens}
         </p>
       </div>
-      <ul className="grid min-h-0 flex-1 gap-3 @max-[40rem]/stage:grid-rows-3 @[40rem]/stage:grid-cols-3 @[40rem]/stage:grid-rows-2">
+      <ul className="grid min-h-0 flex-1 gap-3 @max-xl/stage:grid-rows-3 @xl/stage:grid-cols-3 @xl/stage:grid-rows-2">
         {list.map((c, i) => (
           <ChatPane
             key={c.agent}
@@ -156,7 +156,7 @@ export function ManyScene({ step, go, lang }: { step: number; go: (step: number)
             waits={c.asks !== undefined && waits}
             onAnswer={answer}
             // A narrow stage has room for three: the one that asks is among them.
-            className={i > 2 ? "@max-[40rem]/stage:hidden" : undefined}
+            className={i > 2 ? "@max-xl/stage:hidden" : undefined}
           />
         ))}
       </ul>
@@ -180,8 +180,8 @@ function linesAt(chat: Chat, tick: number) {
 }
 
 const LINE = 1.625
-/** The room of a question and its two buttons, in whole lines: the question has two in English, one in Chinese. */
-const ASK_ROOM: Record<Lang, number> = { en: 4 * LINE, zh: 3 * LINE }
+/** The room of a question of up to three lines and its two buttons, in whole lines of the pane. */
+const ASK_ROOM = 4 * LINE
 const ChatPane = React.memo(function ChatPane({
   chat,
   lang,
@@ -217,7 +217,7 @@ const ChatPane = React.memo(function ChatPane({
         <ol
           className="absolute inset-x-3 top-full font-mono text-xs transition-[translate] duration-(--duration-spring-spatial-default) ease-(--ease-spring-spatial-default) motion-reduce:transition-none"
           // The question takes the lower part of the pane, and what was done stays over it.
-          style={{ translate: `0 ${-shown * LINE - (waits ? ASK_ROOM[lang] : 0)}rem`, lineHeight: `${LINE}rem` }}
+          style={{ translate: `0 ${-shown * LINE - (waits ? ASK_ROOM : 0)}rem`, lineHeight: `${LINE}rem` }}
         >
           {lines.map((line, i) => (
             <li key={line + i} className={cn(

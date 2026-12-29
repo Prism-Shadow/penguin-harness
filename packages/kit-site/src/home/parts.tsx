@@ -82,7 +82,7 @@ export function Hanging({ upto, className, children }: { upto: number; className
     <div className={cn("relative min-h-0 overflow-hidden", className)}>
       <div
         ref={list}
-        className="absolute inset-x-4 top-full flex flex-col gap-3 py-4 transition-transform duration-(--duration-spring-spatial-default) ease-(--ease-spring-spatial-default) data-still:transition-none motion-reduce:transition-none @[40rem]/stage:inset-x-6 @[40rem]/stage:py-6"
+        className="absolute inset-x-4 top-full flex flex-col gap-3 py-4 transition-transform duration-(--duration-spring-spatial-default) ease-(--ease-spring-spatial-default) data-still:transition-none motion-reduce:transition-none @xl/stage:inset-x-6 @xl/stage:py-6"
       >
         {children}
       </div>

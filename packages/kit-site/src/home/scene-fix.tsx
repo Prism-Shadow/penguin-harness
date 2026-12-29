@@ -103,9 +103,9 @@ const unchanged = `@@ -1,9 +1,9 @@\n${before.replace(/^/gm, " ")}`
 export function FixScene({ step, go, lang }: { step: number; go: (step: number) => void; lang: Lang }) {
   const phase = PHASES.findLast((p) => step >= START[p])!
   return (
-    <div className="grid h-full grid-cols-1 grid-rows-[auto_minmax(0,1fr)] @[40rem]/stage:grid-cols-2 @[40rem]/stage:grid-rows-1">
+    <div className="grid h-full grid-cols-1 grid-rows-[auto_minmax(0,1fr)] @xl/stage:grid-cols-2 @xl/stage:grid-rows-1">
       <FixChat phase={phase} go={go} lang={lang} />
-      <div className="flex min-h-0 flex-col gap-4 border-b bg-surface p-4 @max-[40rem]/stage:order-1 @[40rem]/stage:gap-5 @[40rem]/stage:border-s @[40rem]/stage:border-b-0 @[40rem]/stage:p-6">
+      <div className="flex min-h-0 flex-col gap-4 border-b bg-surface p-4 @max-xl/stage:order-1 @xl/stage:gap-5 @xl/stage:border-s @xl/stage:border-b-0 @xl/stage:p-6">
         <TestBoard again={Math.min(RUNS, Math.max(0, step - START.again + 1))} lang={lang} />
         <TestFile edited={step >= START.edit} />
       </div>
@@ -122,7 +122,7 @@ const FixChat = React.memo(function FixChat({ phase, go, lang }: { phase: Phase;
   // The last child that is on screen: the question and its answer share the last place.
   const upto = past("request") ? 8 : past("again") ? 7 : past("edit") ? 6 : 5
   return (
-    <Hanging upto={upto} className="@max-[40rem]/stage:order-2">
+    <Hanging upto={upto} className="@max-xl/stage:order-2">
       <Asked>{t.why0}</Asked>
       <Did status="success" title={t.read} target={t.log} code={false} />
       <p className="text-pretty">{t.red}</p>
@@ -188,11 +188,11 @@ const TestBoard = React.memo(function TestBoard({ again, lang }: { again: number
   const t = copy[lang]
   return (
     <>
-      <div className="flex items-end justify-between gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
         <div>
           <p className="text-sm text-muted-foreground">{t.board}</p>
           <p className="mt-1 flex items-baseline gap-2">
-            <span className="min-w-[2ch] text-4xl leading-none tabular-nums @[40rem]/stage:text-6xl">
+            <span className="min-w-[2ch] text-4xl leading-none tabular-nums @xl/stage:text-6xl">
               <AnimatedNumber value={again || RUNS - FAILS.size} />
             </span>
             <span className="text-muted-foreground">
@@ -202,7 +202,7 @@ const TestBoard = React.memo(function TestBoard({ again, lang }: { again: number
         </div>
         <p className="shrink-0 text-sm">{again ? t.after : t.before}</p>
       </div>
-      <ol className="grid grid-cols-10 gap-1 @[40rem]/stage:gap-1.5">
+      <ol className="grid grid-cols-10 gap-1 @xl/stage:gap-1.5">
         {Array.from({ length: RUNS }, (_, i) => (
           <Run key={i} failed={i >= again && FAILS.has(i)} old={again > 0 && i >= again} />
         ))}
@@ -216,7 +216,7 @@ const Run = React.memo(function Run({ failed, old }: { failed: boolean; old: boo
     // One run of the test: a mark of this chart, which no part of the kit draws.
     <li
       className={cn(
-        "flex h-7 items-center justify-center rounded-md transition-[background-color,color,opacity] duration-(--duration-spring-effects-default) @[40rem]/stage:h-10",
+        "flex h-7 items-center justify-center rounded-md transition-[background-color,color,opacity] duration-(--duration-spring-effects-default) @xl/stage:h-10",
         failed ? "bg-destructive text-background" : "bg-success/15 text-success-ink",
         old && "opacity-40"
       )}
@@ -229,7 +229,7 @@ const Run = React.memo(function Run({ failed, old }: { failed: boolean; old: boo
 /** The test's file, there from the start; the repair is one line of it. */
 const TestFile = React.memo(function TestFile({ edited }: { edited: boolean }) {
   return (
-    <div inert className="mt-auto grid grid-cols-[minmax(0,1fr)] @max-[40rem]/stage:hidden">
+    <div inert className="mt-auto grid grid-cols-[minmax(0,1fr)] @max-xl/stage:hidden">
       <Arrives here={!edited} className="[grid-area:1/1]">
         <FileDiff patch={unchanged} />
       </Arrives>

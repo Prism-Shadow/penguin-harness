@@ -4,7 +4,7 @@ import { CodeBlock, CodeBlockContent, CodeBlockLine, Skeleton, cn, useHighlighte
 import { AGENT_APP_READY, AGENT_APP_RESET, loadAgentAppSource } from "../site/agent-apps"
 import { frameQuery, type Lang, usePrefs } from "../site/prefs"
 import { Arrives, Asked, Did, Hanging, Pointer, useSpareTime } from "./parts"
-import { at, type Script } from "./use-script"
+import { at, lengthOf, type Script } from "./use-script"
 
 /** It opens on the finished app, has it used, and then shows the file behind it. */
 export const appScript: Script = [
@@ -75,9 +75,9 @@ export function AppScene({ step, lang, shown, playing, onReady, onHold }: { step
     return () => clearTimeout(timer)
   }, [shown, lang])
   return (
-    <div className="grid h-full grid-cols-1 grid-rows-[auto_minmax(0,1fr)] @[40rem]/stage:grid-cols-[17rem_minmax(0,1fr)] @[40rem]/stage:grid-rows-1">
+    <div className="grid h-full grid-cols-1 grid-rows-[auto_minmax(0,1fr)] @xl/stage:grid-cols-[17rem_minmax(0,1fr)] @xl/stage:grid-rows-1">
       <AppChat asked={step >= S.ask} answered={step >= S.code} lines={source.split("\n").length - 1} lang={lang} />
-      <div className="relative min-h-0 overflow-hidden border-t bg-background @[40rem]/stage:border-s @[40rem]/stage:border-t-0">
+      <div className="relative min-h-0 overflow-hidden border-t bg-background @xl/stage:border-s @xl/stage:border-t-0">
         <AppFrame ref={frame} shown={shown} name={apps[lang]} title={copy[lang].frame} onReady={onReady} onHold={onHold} />
         <CodePane source={source} open={step === S.code} playing={playing} />
         <Pointer at={hand} press={step === S.press1 || step === S.press2 || step === S.press3} />
@@ -90,7 +90,7 @@ const AppChat = React.memo(function AppChat({ asked, answered, lines, lang }: { 
   const t = copy[lang]
   return (
     <>
-      <div className="grid p-4 @[40rem]/stage:hidden">
+      <div className="grid p-4 @xl/stage:hidden">
         <Arrives here={!asked} className="[grid-area:1/1]">
           <Asked>{t.ask}</Asked>
         </Arrives>
@@ -98,7 +98,7 @@ const AppChat = React.memo(function AppChat({ asked, answered, lines, lang }: { 
           <Asked>{t.show}</Asked>
         </Arrives>
       </div>
-      <Hanging upto={answered ? 4 : asked ? 3 : 2} className="@max-[40rem]/stage:hidden">
+      <Hanging upto={answered ? 4 : asked ? 3 : 2} className="@max-xl/stage:hidden">
         <Asked>{t.ask}</Asked>
         <div className="flex flex-col gap-1.5">
           <Did status="success" title={t.read} target={t.guide} code={false} />
@@ -185,7 +185,7 @@ const CodePane = React.memo(function CodePane({ source, open, playing }: { sourc
     const el = file.current!
     if (!open || matchMedia("(prefers-reduced-motion: reduce)").matches) return
     const down = el.parentElement!.clientHeight - el.offsetHeight
-    run.current = el.animate([{ transform: "none" }, { transform: `translateY(${Math.min(0, down)}px)` }], { duration: 4400, delay: 700, easing: "ease-in-out", fill: "both" })
+    run.current = el.animate([{ transform: "none" }, { transform: `translateY(${Math.min(0, down)}px)` }], { duration: lengthOf([appScript[S.code]]) - 1200, delay: 700, easing: "ease-in-out", fill: "both" })
     // It stands where it came to until the pane is out of sight.
     return () => {
       const last = run.current
@@ -203,7 +203,7 @@ const CodePane = React.memo(function CodePane({ source, open, playing }: { sourc
       aria-hidden
       inert
       style={{ transform: open ? "none" : "translateX(101%)" }}
-      className="absolute inset-y-0 end-0 w-full overflow-hidden border-s bg-surface transition-transform duration-(--duration-spring-spatial-slow) ease-(--ease-spring-spatial-slow) motion-reduce:transition-none @[40rem]/stage:w-3/5"
+      className="absolute inset-y-0 end-0 w-full overflow-hidden border-s bg-surface transition-transform duration-(--duration-spring-spatial-slow) ease-(--ease-spring-spatial-slow) motion-reduce:transition-none @xl/stage:w-3/5"
     >
       <div ref={file}>
         <CodeBlock className="rounded-none">
@@ -257,9 +257,9 @@ const AppFrame = React.memo(function AppFrame({
   return (
     <>
       {here ? null : (
-        <div className="absolute inset-0 grid gap-5 p-6 @[40rem]/stage:grid-cols-[2fr_3fr]">
+        <div className="absolute inset-0 grid gap-5 p-6 @xl/stage:grid-cols-[2fr_3fr]">
           <Skeleton />
-          <div className="grid gap-5 @max-[40rem]/stage:hidden">
+          <div className="grid gap-5 @max-xl/stage:hidden">
             <Skeleton />
             <Skeleton />
           </div>
@@ -272,7 +272,7 @@ const AppFrame = React.memo(function AppFrame({
         src={src}
         tabIndex={shown ? undefined : -1}
         className={cn(// A little smaller than life beside the chat, so that the whole of it is in sight.
-          "relative block size-full origin-top-left transition-opacity duration-(--duration-spring-effects-default) @[40rem]/stage:h-[calc(100%/0.85)] @[40rem]/stage:w-[calc(100%/0.85)] @[40rem]/stage:scale-85", !here && "opacity-0")}
+          "relative block size-full origin-top-left transition-opacity duration-(--duration-spring-effects-default) @xl/stage:h-[calc(100%/0.85)] @xl/stage:w-[calc(100%/0.85)] @xl/stage:scale-85", !here && "opacity-0")}
       />
     </>
   )

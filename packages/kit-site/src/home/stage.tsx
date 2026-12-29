@@ -62,10 +62,10 @@ export function Stage() {
         </Tabs>
         <Button variant="ghost" size="sm" onClick={() => setWanted(!wanted)} className="shrink-0">
           {wanted ? <PauseIcon /> : <PlayIcon />}
-          <span className="@max-[40rem]/stage:sr-only">{wanted ? t.pause : t.play}</span>
+          <span className="@max-xl/stage:sr-only">{wanted ? t.pause : t.play}</span>
         </Button>
       </div>
-      <div className="relative h-[42rem] @[40rem]/stage:h-[33rem]">
+      <div className="relative h-[42rem] @xl/stage:h-[33rem]">
         {scenes.map((s, i) =>
           i < there || i === scene ? (
             <Playing key={s.id} {...s} root={root} shown={i === scene} playing={playing && i === scene} lang={lang} atEnd={atEnd} onEnd={next} onReady={onReady} />
