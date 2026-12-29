@@ -3307,9 +3307,40 @@ export const en: Strings = {
     panelDraftEmpty: "Send the first message, then schedule tasks for this conversation",
     /** Accessible name of a row's overflow menu (edit / delete). */
     rowActions: "More actions",
+    /** When a task or a calendar event runs, as a form asks it (components/ui/when-field.tsx). */
+    when: {
+      label: "When",
+      repeats: {
+        once: "Once",
+        daily: "Every day",
+        workdays: "Weekdays",
+        weekly: "Every week",
+        every: "At an interval",
+      },
+      at: "Date and time",
+      time: "Time",
+      days: "Days of the week",
+      count: "Interval",
+      unit: "Unit of the interval",
+      units: { m: "minutes", h: "hours", d: "days" },
+      first: "First run",
+      from: "Starts on",
+      until: "Ends on",
+      untilNone: "Never",
+      noNext: "It won’t run again with these settings",
+      problems: {
+        start: "Choose a date and a time.",
+        past: "This time has passed. Choose a later one.",
+        period: "Enter an interval of at least 5 minutes.",
+        end: "Choose an end after the first run.",
+      },
+    },
     /** The human schedule line under a task's name (schedule-describe.ts). */
     human: {
       everyDay: (time: string): string => `Every day at ${time}`,
+      everyWorkday: (time: string): string => `Every weekday at ${time}`,
+      /** Several days of a week as one list, for `everyWeek`. */
+      weekdays: (names: string[]): string => new Intl.ListFormat("en-US").format(names),
       /** `weekday` is the locale's short weekday name (周一 / Monday). */
       everyWeek: (weekday: string, time: string): string => `Every ${weekday} at ${time}`,
       everyDays: (n: number, time: string): string => `Every ${n} days at ${time}`,
