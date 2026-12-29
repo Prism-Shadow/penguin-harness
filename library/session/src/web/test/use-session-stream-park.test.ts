@@ -82,13 +82,12 @@ vi.mock("@prismshadow/penguin-web/test/sse", async (importOriginal) => {
   };
 });
 
+import { useSessionStream, type SessionStreamState } from "../chat/use-session-stream";
 import {
   MAX_LOADING_BEHIND,
   MAX_RETAINED_OLDER_PAGES_CONTROLLERS,
   getParkedControllerStatsForTest,
-  useSessionStream,
-  type SessionStreamState,
-} from "@prismshadow/penguin-library-session/web/chat/use-session-stream";
+} from "../chat/kept-conversations";
 
 function stubSessionApi() {
   stubFetch(async ({ method, path, body }) => {
