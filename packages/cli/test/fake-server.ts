@@ -298,6 +298,8 @@ export class FakeServer {
   steerMode: "accept" | "reject" = "accept";
   /** How many Session-create POSTs still fail, with a 503 the way a server that is down or restarting answers. */
   failSessionCreates = 0;
+  /** While set, reading one Session fails with a 500: the server knows it but cannot answer for it. */
+  failSessionReads = false;
   /** While set, deleting a Session fails with a 500. */
   failSessionDeletes = false;
   /** The Project's own approval mode: what a Session created without naming one starts with. */
@@ -2433,7 +2435,10 @@ export class FakeServer {
       const rest = m[2] ?? "";
       const session = this.sessions.get(sessionId);
       if (!session) return this.error(404, "session_not_found", "Session does not exist.");
-      if (rest === "" && method === "GET") return this.json({ session: this.sessionInfo(session) });
+      if (rest === "" && method === "GET") {
+        if (this.failSessionReads) return this.error(500, "internal", "Something went wrong.");
+        return this.json({ session: this.sessionInfo(session) });
+      }
       if (rest === "" && method === "DELETE") {
         if (this.failSessionDeletes) return this.error(500, "internal", "Something went wrong.");
         this.sessions.delete(sessionId);

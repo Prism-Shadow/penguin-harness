@@ -45,6 +45,8 @@ export interface ClientText {
   stillRunning(shortId: string): string;
   /** Caller-context lookup failed (PENGUIN_SESSION_ID names a session this server cannot answer for): plain defaults apply. */
   callerDefaultsFailed(sessionId: string): string;
+  /** The server knows the caller but the read failed: plain defaults apply, and the new session asks before each tool call. */
+  callerUnreadable(sessionId: string): string;
   /** Dim stderr note naming the session a bare `session log` / `input` / `rename` resolved to (the agent's most recent). */
   latestSession(sessionId: string): string;
   /** Bare `session log` / `input` / `rename` when the agent has no session at all: what to run to get one. */
