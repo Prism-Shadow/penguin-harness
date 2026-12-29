@@ -12,12 +12,10 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type ComponentProps,
   type ReactNode,
   type RefObject,
 } from "react";
 
-import { A2uiActionsProvider } from "@prismshadow/penguin-ui/a2ui";
 import {
   EmptyState,
   GlyphIcon,
@@ -30,6 +28,7 @@ import {
 } from "@prismshadow/penguin-ui";
 import { useNavigate } from "react-router";
 import {
+  A2uiActionsProvider,
   FIND_LOAD_OLDER_EVENT,
   FIND_MORE_ATTR,
   FindRevealContext,
@@ -38,6 +37,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { WorkspaceLinksProvider } from "@prismshadow/penguin-web/internal-hub";
 import type {
+  A2uiActions,
   ChatItem,
   ComposerReference,
   MemoryChangeRow,
@@ -47,6 +47,8 @@ import type {
 import type { ElidedBodies, HistoryTransfer, PendingApproval } from "./use-session-stream";
 import { MessageItem } from "./message-item";
 import type { LockedSettings } from "./failure-help";
+import { TranscriptPaintedContext } from "./reply-markdown";
+import { ReplyTableRule } from "./reply-table-box";
 import type { FailurePress, RequestFailure } from "./request-failure-report";
 import { parseUserMessageBody } from "./user-message-body";
 import { interactiveReplyIndex } from "./a2ui-reply";
@@ -66,11 +68,7 @@ import { useStreamSelectionMenu } from "./stream-selection-menu";
 import { openLinkByContributor } from "./link-actions";
 import { stoppedTurnMessage, type StoppedMessage } from "./stopped-turn";
 
-/**
- * What a reply's rich blocks (```a2ui choices and forms) read from context: whether they take
- * input, where a pick goes, and the language of its text.
- */
-export type A2uiActions = ComponentProps<typeof A2uiActionsProvider>["value"];
+export type { A2uiActions };
 
 /** No reply yet: the read-only actions a first render starts from. */
 const NO_ACTIONS: ReadonlyMap<number, A2uiActions> = new Map();
@@ -436,6 +434,19 @@ export function MessageStream({
   // A search of this region opens its collapsed work groups (lib/find-expand.ts).
   const revealedForFind = useRegionRevealed(scrollRef);
   const selectionMenu = useStreamSelectionMenu(onAddExcerpt);
+  /** A frame with messages has been painted since the page came on screen: see ReplyMarkdown. */
+  const painted = useRef(false);
+  const hasItems = items.length > 0;
+  useEffect(() => {
+    if (!hasItems) return;
+    const frame = requestAnimationFrame(() => {
+      painted.current = true;
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      painted.current = false;
+    };
+  }, [hasItems]);
   // An upward-swipe intent immediately exits auto-follow; scrolling back near the bottom resumes it — see stream-follow.ts (#75) for the exact rule.
   const followRef = useRef<StreamFollow | null>(null);
   const follow = (followRef.current ??= createStreamFollow());
@@ -829,7 +840,11 @@ export function MessageStream({
             >
               <FindRevealContext.Provider value={revealedForFind}>
                 <ElidedBodiesContext.Provider value={ctx.bodies ?? null}>
-                  <MessageItems items={items} ctx={ctx} />
+                  <TranscriptPaintedContext.Provider value={painted}>
+                    <ReplyTableRule>
+                      <MessageItems items={items} ctx={ctx} />
+                    </ReplyTableRule>
+                  </TranscriptPaintedContext.Provider>
                   {awaited !== null && <WaitingRow key={awaited.id} awaited={awaited} />}
                 </ElidedBodiesContext.Provider>
               </FindRevealContext.Provider>

@@ -6568,6 +6568,8 @@ export const zh = {
     approvalWaiting: "待审批",
     copyCode: "复制代码",
     copyReply: "复制回复",
+    /** A table in a reply, as the region its sideways scroll box is named. */
+    replyTable: "表格",
     /**
      * The words around a reply's A2UI blocks (a choice, a form, steps, a callout, a diagram, a
      * chart, and the weather, clock, countdown, metrics and resources widgets), handed to the UI

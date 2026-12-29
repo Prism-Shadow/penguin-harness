@@ -6244,6 +6244,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     approvalWaiting: "awaiting approval",
     copyCode: "Copy code",
     copyReply: "Copy reply",
+    /** A table in a reply, as the region its sideways scroll box is named. */
+    replyTable: "Table",
     a2ui: {
       lang: "en",
       fill: "Fill in",

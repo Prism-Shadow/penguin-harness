@@ -1,6 +1,7 @@
 /**
- * The path capsule as penguin-ui draws it, for the conversation, which is not drawn with the kit yet
- * (path-capsule.tsx has the kit's, and goes through the same pass). It goes with the chat's turn.
+ * The path capsule as penguin-ui draws it, for the conversation's rows that are not drawn with the
+ * kit yet (path-capsule.tsx has the kit's, for its replies, and goes through the same pass). It goes
+ * with the last of them.
  */
 import { useContext, useMemo, type ReactNode } from "react";
 
@@ -16,7 +17,13 @@ import {
 import type { MdExtensions } from "@prismshadow/penguin-ui";
 import { S, STAT_ICONS } from "@prismshadow/penguin-web/internal";
 
-import { OpenCitedFileContext, PATH_COMPONENTS, remarkPathCapsules, textOf } from "./path-capsule";
+import {
+  OpenCitedFileContext,
+  PATH_COMPONENTS,
+  PathCapsulesProvider as KitCapsulesProvider,
+  remarkPathCapsules,
+  textOf,
+} from "./path-capsule";
 import { pathKind, pathLabel } from "./path-capsules";
 
 /** One data path as a capsule, reading `label` when the writer named it. */
@@ -74,5 +81,9 @@ export function PathCapsulesProvider({
     }),
     [projectId],
   );
-  return <MdExtensionsProvider extensions={extensions}>{children}</MdExtensionsProvider>;
+  return (
+    <KitCapsulesProvider projectId={projectId}>
+      <MdExtensionsProvider extensions={extensions}>{children}</MdExtensionsProvider>
+    </KitCapsulesProvider>
+  );
 }

@@ -100,14 +100,14 @@ test("copying selected text writes plain text alone, from the keyboard and the m
   await page.getByRole("button", { name: "发送", exact: true }).click();
   const reply = page.getByText(SENTENCE, { exact: true });
   await expect(reply).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator(".md-body table").last()).toBeVisible();
+  await expect(page.locator("[data-slot=markdown] table").last()).toBeVisible();
 
   // ⌘C on the conversation: the selection's text, and no HTML.
   const conversation = () =>
     selectBetween(
       page,
       { selector: "p", text: "then report back" },
-      { selector: ".md-body", text: "completed" },
+      { selector: "[data-slot=markdown]", text: "completed" },
     );
   const selected = await conversation();
   expect(selected).toContain("then report back");

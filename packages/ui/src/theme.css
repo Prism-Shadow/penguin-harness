@@ -535,7 +535,9 @@
     }
   }
 
-  [data-reveal] {
+  /* Not a reply of the Web App's reader (`pk-markdown`), which has a reveal of its own and stands
+     beside a plugin that brings this sheet. */
+  [data-reveal]:not(.pk-markdown) {
     animation: ui-reveal var(--ui-dur-reveal) var(--ui-ease-out) backwards;
   }
   @keyframes ui-reveal {

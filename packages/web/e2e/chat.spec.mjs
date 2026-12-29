@@ -141,13 +141,13 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   // External chat links open in a new tab and never navigate the SPA away — including bare URLs
   // the chat Markdown autolinks (the mock reply carries one inside a CJK sentence). A reply's link
   // to a Workspace file opens the Files panel instead (md.test.ts, reply-link.test.ts).
-  const replyLink = page.locator(".md-body a", { hasText: "example.com" }).first();
+  const replyLink = page.locator("[data-slot=markdown] a", { hasText: "example.com" }).first();
   await expect(replyLink).toBeVisible();
   await expect(replyLink).toHaveAttribute("href", /^https:\/\/example\.com\//);
   await expect(replyLink).toHaveAttribute("target", "_blank");
   await expect(replyLink).toHaveAttribute("rel", "noreferrer");
   // Wide Markdown tables scroll inside the message body instead of pushing the page wide.
-  const replyTable = page.locator(".md-body table").first();
+  const replyTable = page.locator("[data-slot=markdown] [data-slot=table-container]").first();
   await expect(replyTable).toBeVisible();
   expect(await replyTable.evaluate((el) => getComputedStyle(el).overflowX)).toBe("auto");
 
