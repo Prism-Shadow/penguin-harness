@@ -74,7 +74,6 @@ import type {
   ModelProtocolDetectRequest,
   ModelRefDto,
   ModelsResponse,
-  ModelOAuthErrorCode,
   ModelsUpdateRequest,
   ModelTestRequest,
   ModelVisionDetectRequest,
@@ -110,7 +109,6 @@ import {
   ROW_HOVER_BUTTON,
   Segmented,
   Select,
-  Spinner,
   Switch,
   Textarea,
   TodoNotice,
@@ -179,7 +177,6 @@ import {
   modelHomepageUrl,
   providerInfo,
   type ModelProviderBridgeAuth,
-  type ModelProviderInfo,
 } from "../../model-catalog/index";
 
 import { canonicalClientType, groupKeyReaches } from "@prismshadow/penguin-core/model-connection";
@@ -258,6 +255,7 @@ import {
 import { formatLatency, tpsTone, ttftTone, type SpeedResult, type SpeedTone } from "./speed-test";
 
 import { KeyAuthDialog, type KeyAuthTexts } from "./key-auth-dialog";
+import { ModelOAuthDialog } from "./model-oauth-dialog";
 
 import {
   HEADER_BUTTON,
@@ -4213,269 +4211,6 @@ function ModelDialog({
           </p>
         </ConfirmModal>
       )}
-    </Modal>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Authorize a new API key for a provider group
-// ---------------------------------------------------------------------------
-
-/** Where the dialog is: opening a flow, holding one, waiting on an outcome, or reporting a failure. */
-/**
- * `done` exists because the authorization happens in ANOTHER TAB. A toast fired at the moment
- * the poll sees the key would be announced to a window the user is not looking at, and by the
- * time they switch back it has faded — the outcome of the one step they left the app for is the
- * one thing they must not have to guess at. So the dialog stays put and says it instead, and is
- * dismissed deliberately.
- */
-type OAuthPhase = "starting" | "ready" | "waiting" | "failed" | "done";
-
-/** How often the redirect flow's outcome is asked for while the user is in the other tab. */
-const OAUTH_POLL_MS = 2000;
-
-/**
- * Mint a fresh group key for a provider group by authorizing in the browser: it is written as
- * the group's key, which every model without a key of its own uses.
- *
- * The dialog never handles the key, and never handles the PKCE verifier either: it opens a
- * flow, sends the user to the provider's page, and asks the server how that flow ended. Two
- * routes back — the provider redirects to the server (polled here), or, when that redirect
- * cannot reach the harness, the user carries a one-time code across by hand. The server has
- * the last word on which: it opens a manual flow when the provider would refuse to redirect to
- * the address this page is served from, and the dialog follows the flow it was given.
- */
-/** The flow's own refusals: the authorization asked again is the way on, nothing failed. */
-const OAUTH_REFUSALS: ReadonlySet<ModelOAuthErrorCode> = new Set([
-  "invalid_request",
-  "code_rejected",
-]);
-
-/**
- * What a flow that ended in an error says: a refusal (or a flow that ran out of time) in its
- * words alone, a failure with 「[报告问题]」 after them.
- */
-function oauthFlowError(code: ModelOAuthErrorCode | undefined): ReactNode {
-  if (code === undefined) return S.models.oauthTimedOut;
-  const text = S.models.oauthErrors[code];
-  if (OAUTH_REFUSALS.has(code)) return text;
-  return toldNode(text, { what: "a model provider's authorization failed", code, detail: null });
-}
-
-function ModelOAuthDialog({
-  projectId,
-  provider,
-  count,
-  onClose,
-  onApplied,
-}: {
-  projectId: string;
-  provider: ModelProviderInfo;
-  /** Models in the group with no key of their own: the ones that will use the new group key. */
-  count: number;
-  onClose: () => void;
-  /** The key landed: how many models use it, and the default model it offers, if any. */
-  onApplied: (applied: number, defaultOffer: DefaultModelOffer | undefined) => void;
-}) {
-  /** The route back the user picked. */
-  const [manual, setManual] = useState(false);
-  /**
-   * Set once a redirect was asked for and the server opened a manual flow: the provider does not
-   * redirect to this address (plain HTTP to anything but loopback), so the code is the only way
-   * back for as long as the dialog is open, and the switch to the redirect is withdrawn.
-   */
-  const [redirectRefused, setRedirectRefused] = useState(false);
-  /** Whether the flow in hand takes the code by hand rather than through the redirect. */
-  const byHand = manual || redirectRefused;
-  const [phase, setPhase] = useState<OAuthPhase>("starting");
-  const [flow, setFlow] = useState<{ flowId: string; authorizeUrl: string } | null>(null);
-  const [error, setError] = useState<ReactNode>(null);
-  const [code, setCode] = useState("");
-  /** How many models use the group key the flow wrote — the sentence the `done` phase reports. */
-  const [applied, setApplied] = useState(0);
-  /** Bumped to reopen a flow after a failure; switching modes reopens one too (the URL differs). */
-  const [attempt, setAttempt] = useState(0);
-  // Latest-callback ref: the parent passes an inline arrow, and depending on its identity
-  // would tear down and restart the poll interval on every render.
-  const onAppliedRef = useRef(onApplied);
-  onAppliedRef.current = onApplied;
-
-  // A flow is opened as soon as the dialog shows, so the authorize URL is already in hand
-  // when the button is pressed — window.open then runs inside that click's own user
-  // activation, which is what keeps a popup blocker out of the way.
-  useEffect(() => {
-    let cancelled = false;
-    setPhase("starting");
-    setFlow(null);
-    setError(null);
-    setCode("");
-    void (async () => {
-      try {
-        const res = await api.startModelOAuth(projectId, {
-          provider: provider.id,
-          mode: manual ? "manual" : "callback",
-        });
-        if (cancelled) return;
-        if (!manual && res.mode === "manual") setRedirectRefused(true);
-        setFlow(res);
-        setPhase("ready");
-      } catch (e) {
-        if (cancelled) return;
-        setError(failureNode(e, { what: "a model provider's authorization could not start" }));
-        setPhase("failed");
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [projectId, provider.id, manual, attempt]);
-
-  // Redirect mode: the outcome lands on the server, so this tab only learns of it by asking.
-  // A flow that has expired answers 404, which reads the same as never coming back.
-  useEffect(() => {
-    if (phase !== "waiting" || byHand || flow === null) return;
-    let stopped = false;
-    const tick = async (): Promise<void> => {
-      try {
-        const res = await api.getModelOAuthStatus(projectId, flow.flowId);
-        if (stopped) return;
-        if (res.status === "done") {
-          // The server's own count, not the table in hand: `rows` is kept through a rejected
-          // save so the user can fix and retry, so it can name models the server never wrote.
-          const n = res.applied ?? count;
-          setApplied(n);
-          setPhase("done");
-          onAppliedRef.current(n, res.defaultOffer);
-          return;
-        }
-        if (res.status === "error") {
-          setError(oauthFlowError(res.error));
-          setPhase("failed");
-        }
-      } catch {
-        if (stopped) return;
-        setError(S.models.oauthTimedOut);
-        setPhase("failed");
-      }
-    };
-    const timer = window.setInterval(() => void tick(), OAUTH_POLL_MS);
-    return () => {
-      stopped = true;
-      window.clearInterval(timer);
-    };
-  }, [phase, byHand, flow, projectId, count]);
-
-  const openAuthorizePage = (): void => {
-    if (flow === null) return;
-    window.open(flow.authorizeUrl, "_blank", "noopener,noreferrer");
-    if (!byHand) setPhase("waiting");
-  };
-
-  const submitCode = async (): Promise<void> => {
-    if (flow === null) return;
-    setPhase("waiting");
-    setError(null);
-    try {
-      const res = await api.submitModelOAuthCode(projectId, flow.flowId, code.trim());
-      if (res.ok) {
-        const n = res.applied ?? count;
-        setApplied(n);
-        setPhase("done");
-        onAppliedRef.current(n, res.defaultOffer);
-        return;
-      }
-      setError(oauthFlowError(res.error));
-      setPhase("failed");
-    } catch (e) {
-      setError(failureNode(e, { what: "a model provider's authorization code was not taken" }));
-      setPhase("failed");
-    }
-  };
-
-  const primary =
-    phase === "failed" ? (
-      <Button size="sm" variant="primary" onClick={() => setAttempt((n) => n + 1)}>
-        {S.models.oauthRetry}
-      </Button>
-    ) : byHand ? (
-      <Button
-        size="sm"
-        variant="primary"
-        disabled={flow === null || phase === "waiting" || !code.trim()}
-        onClick={() => void submitCode()}
-      >
-        {S.models.oauthSubmitCode}
-      </Button>
-    ) : (
-      <Button size="sm" variant="primary" disabled={flow === null} onClick={openAuthorizePage}>
-        {S.models.oauthAuthorize}
-      </Button>
-    );
-
-  return (
-    <Modal
-      open
-      title={S.models.oauthTitle(provider.label)}
-      onClose={onClose}
-      footer={
-        // Done is an outcome, not a choice: a "cancel" beside it would offer to undo a key that
-        // is already written.
-        phase === "done" ? (
-          <Button size="sm" onClick={onClose}>
-            {S.common.close}
-          </Button>
-        ) : (
-          <>
-            <Button size="sm" onClick={onClose}>
-              {S.common.cancel}
-            </Button>
-            {primary}
-          </>
-        )
-      }
-    >
-      <div className="space-y-3">
-        {phase === "done" ? (
-          <p className="text-sm text-gray-700 dark:text-gray-300">
-            {S.models.oauthAppliedBody(provider.label, applied)}
-          </p>
-        ) : (
-          <p className="text-sm text-gray-700 dark:text-gray-300">
-            {S.models.oauthIntro(provider.label, count)}
-          </p>
-        )}
-        {phase !== "done" && byHand && (
-          <>
-            {/* In the dialog body, directly above the code Input: it takes the same rung the
-                field does, not the page-level md. */}
-            <Button size="sm" variant="ghost" disabled={flow === null} onClick={openAuthorizePage}>
-              <GlyphIcon d={ICONS.signIn} size={13} />
-              {S.models.oauthAuthorize}
-            </Button>
-            <Input
-              size="sm"
-              label={S.models.oauthCodeLabel}
-              hint={S.models.oauthManualHint}
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              className="font-mono"
-              autoComplete="off"
-            />
-          </>
-        )}
-        {phase === "waiting" && !byHand && (
-          <p className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
-            <Spinner size="xs" label={S.common.loading} />
-            {S.models.oauthWaiting}
-          </p>
-        )}
-        {error !== null && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
-        {phase !== "done" && !redirectRefused && (
-          <Button variant="link" size="sm" onClick={() => setManual((v) => !v)}>
-            {manual ? S.models.oauthCallbackSwitch : S.models.oauthManualSwitch}
-          </Button>
-        )}
-      </div>
     </Modal>
   );
 }
