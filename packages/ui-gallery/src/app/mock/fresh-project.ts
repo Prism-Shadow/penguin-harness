@@ -1,9 +1,11 @@
 /** The default Project in the homepage frame, before the reader starts its evolution example. */
-import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
+import type { AppGlyph, WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
 import type { BenchmarkSummary } from "./rsi-workbench-contract";
 import { version } from "../../../../web/package.json";
 // The pinned package's workbench files, through its `./workbenches/*` export.
 import benchmark from "@penguinharness/rsi-workbench/workbenches/benchmark/package.json";
+// The released Self-Evolution Workbench still names an image (the earlier form): its tile draws
+// the default drawing for its id, as the App Center does for any image path.
 import benchmarkIcon from "@penguinharness/rsi-workbench/workbenches/benchmark/ui/icon.svg?url";
 import images from "../../../../../plugins/multimodal-tools/workbenches/images/package.json";
 import imagesIcon from "../../../../../plugins/multimodal-tools/workbenches/images/ui/icon.svg?url";
@@ -88,7 +90,18 @@ export function seedPresetWorkbenches(f: DemoFixtures, fresh: boolean): void {
     ...base,
     config: { ...base.config, name: supportAgent.name, description: supportAgent.description },
   };
-  const apps = [
+  /** What is read of a workbench's package.json here. */
+  type Pkg = {
+    name: string;
+    version: string;
+    penguin: {
+      version: string;
+      appCenter: unknown;
+      // The benchmark's entry names the fewest fields; the others add `titleRow`.
+      modules: (typeof benchmark)["penguin"]["modules"];
+    };
+  };
+  const apps: Array<{ agent: typeof general; id: string; pkg: Pkg; icon: string }> = [
     { agent: general, id: "benchmark", pkg: benchmark, icon: benchmarkIcon },
     ...(fresh
       ? [
@@ -101,8 +114,14 @@ export function seedPresetWorkbenches(f: DemoFixtures, fresh: boolean): void {
   for (const { agent, id, pkg, icon } of apps) {
     const tab = pkg.penguin.modules[0]!.contributes["WebModule.sessionTabs"][0]!;
     const base = `/api/projects/${IDS.project}/agents/${agent.agentId}/workbenches/${id}`;
-    const appCenter: NonNullable<WorkbenchInfo["appCenter"]> = pkg.penguin.appCenter;
-    const art = { url: icon, tint: false };
+    const appCenter = pkg.penguin.appCenter as NonNullable<WorkbenchInfo["appCenter"]>;
+    // A Lucide id, as the server reads it (app-center.ts): not a path to an image file.
+    const named = appCenter.icon;
+    const lucide: AppGlyph | undefined =
+      named !== undefined && !/[/.]/.test(named)
+        ? { name: named, ...(appCenter.iconHue !== undefined ? { hue: appCenter.iconHue } : {}) }
+        : undefined;
+    const art = lucide !== undefined ? { lucide } : { icon: { url: icon, tint: false } };
     const workbench: WorkbenchInfo = {
       id,
       name: pkg.name,
@@ -112,7 +131,7 @@ export function seedPresetWorkbenches(f: DemoFixtures, fresh: boolean): void {
       loadedAt: null,
       error: null,
       hints: [],
-      icon: art,
+      ...art,
       appCenter,
       tabs: [{ ...tab, renderer: { iframe: { src: `${base}/${tab.renderer.iframe.src}` } } }],
     };
@@ -124,7 +143,7 @@ export function seedPresetWorkbenches(f: DemoFixtures, fresh: boolean): void {
       ...(id === "benchmark" ? { plugin: "rsi-workbench" } : {}),
       title: appCenter.title ?? tab.title,
       titleZh: appCenter.titleZh ?? tab.titleZh,
-      icon: art,
+      ...art,
       tab: tab.key,
       build: "ready",
       path: `/app/${IDS.project}/${agent.agentId}/${id}`,
