@@ -155,7 +155,7 @@ export function shownTerminalId(group?: SessionWorkbenchScope): string | null {
  * then says so, where one just opened starts a shell.
  */
 export function shellEndedAway(group?: SessionWorkbenchScope): boolean {
-  return panelBroughtBack(TERMINAL_PANEL) && shownTerminalId(group) === null;
+  return panelBroughtBack(TERMINAL_PANEL) === "load" && shownTerminalId(group) === null;
 }
 
 /** Whether the panel is offered here: a server with terminals, and a Session to own them. */

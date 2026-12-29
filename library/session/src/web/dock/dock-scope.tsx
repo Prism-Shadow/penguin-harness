@@ -2,38 +2,37 @@ import {
   dockPageKey,
   existingDockPanel,
   pageSessionId,
+  panelHost,
   sessionAppPair,
+  useEscapeLeaves,
   subscribeUserEvents,
-  useNarrow,
   useAuth,
+  useNarrow,
   usePageWorkspace,
   useProject,
+  useRunningAppRecords,
 } from "@prismshadow/penguin-web/internal";
 /**
- * Keeps the dock's scope on the conversation on screen (`WebAppModule.layers`, mounted once beside
- * every page). The docks belong to the conversation they were arranged in, so switching Sessions
- * switches the arrangement with it (dock-state.ts). The draft page's route id ("new" / a parked
- * draft id), qualified by its Project, is a scope of its own, handed to the Session the first
- * send creates; pages with no Session scope to a placeholder. A Session's paired tool page takes
- * its tab here; it brings a dock the user put away back only when the user asked for it. The
- * modules listening on `DockModule.scopeListeners` hear of each change first (dock-listeners.ts).
- * A deleted conversation's docks are forgotten, wherever it was deleted, and an account finds none
- * of the pages that another one had in its docks in this browser.
- * Layout effect, not a plain one: it has to land before the chat page's docks paint, or the
- * outgoing conversation's docks flash on the incoming one.
+ * Keeps the dock's scope on the conversation on screen, mounted once beside every page. A draft's
+ * route id, qualified by its Project, is a scope of its own; a page with no Session has a
+ * placeholder. A Session's paired tool page takes its tab here. In a layout effect, or the last
+ * conversation's docks would flash on the next one.
  */
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
-import { useLocation, useMatch } from "react-router";
+import { useLocation, useMatch, useNavigationType } from "react-router";
 
 import { announceDockScope } from "./dock-listeners";
 
 import {
   attachDockPage,
   detachDockPage,
+  dockScopeOf,
   dockVersion,
   forgetDockScope,
   frontDockPages,
+  fullscreenDock,
   keepDockPage,
+  leaveStart,
   setDockFullscreen,
   setDockScope,
   setDockUser,
@@ -75,10 +74,19 @@ export function DockScope() {
   useLayoutEffect(() => {
     if (userId) setDockUser(userId);
   }, [userId]);
+  // Coming up, the app may send itself on (`replace`) to the conversation it was left at. Once one
+  // is on screen, another address of the same one is no going anywhere either.
+  const start = useRef({ key: location.key, scope });
+  const sent = useNavigationType() === "REPLACE";
+  useLayoutEffect(() => {
+    const { key, scope: first } = start.current;
+    if (location.key === key || (sent && (first === null || first === scope)))
+      start.current = { key: location.key, scope };
+    else leaveStart();
+  }, [location.key, scope, sent]);
   useLayoutEffect(() => {
     const projectId = currentProject?.projectId ?? null;
-    const provisional = scope === "new" || scope?.startsWith("draft-");
-    const dockScope = provisional ? `${projectId ?? "~none"}:${scope}` : scope;
+    const dockScope = dockScopeOf(scope, projectId);
     announceDockScope({ scope: dockScope, projectId });
     setDockScope(dockScope, windowKey);
   }, [scope, windowKey, currentProject?.projectId]);
@@ -98,25 +106,36 @@ export function DockScope() {
   // What the tab shows, kept as it changes: a quit or a crash gives no last chance to.
   const app = pair ? pair.app : null;
   const projectId = currentProject?.projectId;
+  const running = useRunningAppRecords();
+  const shortcut = running.find(({ key }) => app?.id === "app:" + key)?.shortcut;
   useLayoutEffect(() => {
-    if (app && scope && projectId) keepDockPage(app, projectId);
-  }, [app, scope, windowKey, projectId]);
-  // A tab brought back by a reload opens its page once it is in front, not before: the page of the
-  // dock touched last beside the conversation, then the one that the other dock shows.
+    if (app && scope && projectId) keepDockPage(app, projectId, shortcut);
+  }, [app, scope, windowKey, projectId, shortcut]);
+  // A tab brought back by a reload opens its page once it is in front. The address names one page
+  // at a time and an app starts from it, so the next page waits for the one that is starting, and
+  // all wait for their own conversation.
   const version = useSyncExternalStore(subscribeDock, dockVersion);
+  const starting = app?.kind === "window" && shortcut === undefined;
+  const whole = !!workspace?.exitFullScreen;
+  const onScreen = workspace ? panelHost(workspace.layout) : null;
+  const theirs = onScreen !== null && onScreen.id === visibleSession?.id;
   useLayoutEffect(() => {
     const { workspace: shell } = paired.current;
-    if (!scope || !shell || (!appId && shell.current?.kind !== "session")) return;
+    if (!scope || !theirs || starting || whole || !shell) return;
+    if (!appId && shell.current?.kind !== "session") return;
     const front = frontDockPages().find(
-      (page) => !appId || !shell.layout.pages.some((open) => open.id === page.id),
+      (page) =>
+        page.projectId === projectId &&
+        (!appId || !shell.layout.pages.some((open) => open.id === page.id)),
     );
-    if (front && front.projectId === projectId) shell.resumeDockedPage(front);
-  }, [version, scope, windowKey, appId, projectId]);
+    if (front) shell.resumeDockedPage(front);
+  }, [version, scope, theirs, windowKey, appId, projectId, starting, whole]);
   useLayoutEffect(() => {
     if (!appId || location.state?.fullScreenSessionTool !== appId) return;
     setDockFullscreen(narrow ? "bottom" : (tabHome(dockPageKey(appId)) ?? "right"));
     return () => setDockFullscreen(null);
   }, [appId, location.key, narrow]);
+  useEscapeLeaves(() => setDockFullscreen(null), fullscreenDock() !== null);
   useEffect(
     () =>
       subscribeUserEvents((ev) => {
