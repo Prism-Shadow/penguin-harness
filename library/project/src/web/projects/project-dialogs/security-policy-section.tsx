@@ -1,12 +1,6 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
-import type {
-  CommandPolicyActionDto,
-  CommandPolicyDto,
-  CommandPolicyRuleDto,
-} from "@prismshadow/penguin-server/api";
+import { useEffect, useId, useState } from "react";
+import type { CommandPolicyActionDto, CommandPolicyRuleDto } from "@prismshadow/penguin-server/api";
 import {
-  Alert,
-  AlertDescription,
   Button,
   Empty,
   EscapeStep,
@@ -19,7 +13,6 @@ import {
   Input,
   Segmented,
   SegmentedItem,
-  Skeleton,
   Spinner,
   useFieldReturnFocus,
   toast,
@@ -32,21 +25,14 @@ import {
   SettingsSection,
   SettingsSwitchRow,
 } from "@prismshadow/penguin-library-setting/web/settings-kit";
-import {
-  ApiError,
-  S,
-  toastApiError,
-  useInstantSetting,
-  failureNode,
-} from "@prismshadow/penguin-web/internal";
+import { ApiError, S, toastApiError, useInstantSetting } from "@prismshadow/penguin-web/internal";
 import * as api from "@prismshadow/penguin-web/internal";
-import { PROJECT_SETTINGS_SCOPE } from "./shared";
+import { PageLoading, PROJECT_SETTINGS_SCOPE, usePageRead } from "./shared";
 import { RuleCards, ruleAnchor, type RejectedRule } from "./command-policy-table";
 
 /**
- * The row a refused Save is about: the server answers a pattern it cannot compile with that
- * rule's place in the list it was sent, its name and the engine's reason. Null for any other
- * failure, or when that place does not hold that rule.
+ * The rule a write was refused over, by its place in the list sent: the one failure that names a
+ * rule is a pattern the server can't compile. Null for any other.
  */
 function refusedPattern(
   err: unknown,
@@ -58,8 +44,8 @@ function refusedPattern(
   return { index, reason: err.details?.reason ?? "" };
 }
 
-/** Field-level equality for the security page's dirty check (description "" ≡ absent, action deny ≡ absent). */
-export function sameRule(a: CommandPolicyRuleDto, b: CommandPolicyRuleDto): boolean {
+/** An empty description is none, and a rule without an action refuses. */
+function sameRule(a: CommandPolicyRuleDto, b: CommandPolicyRuleDto): boolean {
   return (
     a.name === b.name &&
     a.pattern === b.pattern &&
@@ -69,16 +55,13 @@ export function sameRule(a: CommandPolicyRuleDto, b: CommandPolicyRuleDto): bool
   );
 }
 
-export function RuleEditor({
+function RuleEditor({
   initial,
-  scope,
   onApply,
   onCancel,
   onDelete,
 }: {
   initial: CommandPolicyRuleDto | null;
-  /** The surface whose leave asks about the typing; a scope of its own when left out. */
-  scope?: string;
   onApply: (rule: CommandPolicyRuleDto) => void;
   onCancel: () => void;
   /** Takes the rule off the list; left out for a rule that is being added. */
@@ -94,7 +77,7 @@ export function RuleEditor({
       action: initial === null ? ("ask" as CommandPolicyActionDto) : (initial.action ?? "deny"),
     },
     {
-      ...(scope !== undefined ? { scope } : {}),
+      scope: PROJECT_SETTINGS_SCOPE,
       normalize: (d) => ({
         name: d.name.trim(),
         pattern: d.pattern.trim(),
@@ -105,7 +88,7 @@ export function RuleEditor({
   );
   const { name, pattern, desc, action } = form.draft;
   const [err, setErr] = useState<string | undefined>(undefined);
-  // Checked on Apply (the kit's Forms pattern); after the first press, as the fields change.
+  /** Checked on Apply, and from then on as the fields change. */
   const [submitted, setSubmitted] = useState(false);
   const ids = useId();
   useFieldReturnFocus();
@@ -143,8 +126,6 @@ export function RuleEditor({
 
   return (
     <FieldGroup className="gap-4 p-4">
-      {/* Name and pattern are both required, checked when Apply is pressed; the description
-          says (optional). */}
       <div className="flex flex-col gap-4 sm:flex-row">
         <Field className="sm:w-44" data-invalid={nameError !== undefined || undefined}>
           <FieldLabel htmlFor={`${ids}-name`}>{S.project.commandPolicyRuleName}</FieldLabel>
@@ -154,9 +135,7 @@ export function RuleEditor({
             aria-invalid={nameError !== undefined || undefined}
             value={name}
             maxLength={64}
-            // The editor mounts only on an explicit Add / Edit click, so taking focus is what
-            // that click asked for: it puts the caret in the first field for a keyboard user,
-            // and the browser's scroll-on-focus keeps the form in view on a short viewport.
+            // Opened by a press on Add or Edit; the focus also scrolls the form into a low window.
             autoFocus
             onChange={(e) => form.patch({ name: e.target.value })}
           />
@@ -193,7 +172,6 @@ export function RuleEditor({
           onChange={(e) => form.patch({ desc: e.target.value })}
         />
       </Field>
-      {/* What a hit does: refuse it, or wait for a person whatever the approval mode. */}
       <Field>
         <FieldLabel id={`${ids}-action`}>{S.project.commandPolicyRuleAction}</FieldLabel>
         <Segmented
@@ -230,8 +208,14 @@ export function SecurityPolicySection({
   projectId: string;
   isOwner: boolean;
 }) {
-  const [saved, setSaved] = useState<CommandPolicyDto | null>(null);
-  const [loadError, setLoadError] = useState<ReactNode>(null);
+  const {
+    value: saved,
+    setValue: setSaved,
+    error: loadError,
+  } = usePageRead(
+    () => api.getCommandPolicy(projectId),
+    "a Project's command policy could not be loaded",
+  );
   /** The list's Save is in flight, which holds the dialog's close (the switch's write does not). */
   const [busy, setBusy] = useState(false);
   useSaving(busy, PROJECT_SETTINGS_SCOPE);
@@ -270,29 +254,6 @@ export function SecurityPolicySection({
       ?.scrollIntoView({ block: "nearest" });
   }, [rejectedAt]);
 
-  useEffect(() => {
-    let cancelled = false;
-    // Cleared first: the effect re-fires per project, and the error branch renders ahead of
-    // the loaded one — a stale error would outlive a later successful load.
-    setSaved(null);
-    setLoadError(null);
-    setEditing(null);
-    setRejected(null);
-    api
-      .getCommandPolicy(projectId)
-      .then((res) => {
-        if (!cancelled) setSaved(res);
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) {
-          setLoadError(failureNode(e, { what: "a Project's command policy could not be loaded" }));
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [projectId]);
-
   const restoreDefaults = () => {
     if (saved === null) return;
     setRules(saved.defaultRules.map((r) => ({ ...r })));
@@ -308,14 +269,14 @@ export function SecurityPolicySection({
   const unread = saved?.unread;
   const savable = form.dirty || unread !== undefined;
   /** What was not understood in the Project's file, a line each. */
-  const notes = [
-    ...(unread?.enabled === undefined ? [] : [S.project.commandPolicySwitchUnread(unread.enabled)]),
-    ...(unread?.rules === undefined ? [] : [S.project.commandPolicyRulesUnread(unread.rules)]),
-    ...(unread?.noPattern === undefined
-      ? []
-      : [S.project.commandPolicyRulesNoPattern(unread.noPattern)]),
-    ...(saved?.unknownKeys === undefined ? [] : [S.project.configUnknownKeys(saved.unknownKeys)]),
-  ];
+  const notes: string[] = [];
+  if (unread?.enabled !== undefined)
+    notes.push(S.project.commandPolicySwitchUnread(unread.enabled));
+  if (unread?.rules !== undefined) notes.push(S.project.commandPolicyRulesUnread(unread.rules));
+  if (unread?.noPattern !== undefined) {
+    notes.push(S.project.commandPolicyRulesNoPattern(unread.noPattern));
+  }
+  if (saved?.unknownKeys !== undefined) notes.push(S.project.configUnknownKeys(saved.unknownKeys));
 
   /**
    * What a refused write says. A pattern the server cannot compile may sit out of sight: its row is
@@ -375,43 +336,32 @@ export function SecurityPolicySection({
     }
   };
 
-  if (loadError !== null) {
-    return (
-      <Alert variant="destructive">
-        <AlertDescription>{loadError}</AlertDescription>
-      </Alert>
-    );
-  }
   if (saved === null) {
     return (
-      <div className="flex flex-col gap-3" aria-busy="true" aria-label={S.common.loading}>
-        <Skeleton className="h-12 w-full" />
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-10 w-2/3" />
-      </div>
+      <PageLoading
+        error={loadError}
+        className="gap-3"
+        rows={["h-12 w-full", "h-10 w-full", "h-10 w-full", "h-10 w-2/3"]}
+      />
     );
   }
 
   return (
     <SettingsSection
-      {...(isOwner && (savable || busy)
-        ? {
-            actions: (
-              // Blocked while a rule editor is open, like every other control here: the editor
-              // is keyed by index, so a save that replaced the list underneath it would leave a
-              // stale draft that Apply then writes over the wrong rule.
-              <Button
-                size="sm"
-                disabled={busy || editing !== null || policySwitch.busy || toggling}
-                onClick={() => void save()}
-              >
-                {busy && <Spinner />}
-                {S.common.save}
-              </Button>
-            ),
-          }
-        : {})}
+      actions={
+        isOwner && (savable || busy) ? (
+          // Closed while a rule is open: the editor is keyed by its place, and a save that replaced
+          // the list under it would let Apply write over another rule.
+          <Button
+            size="sm"
+            disabled={busy || editing !== null || policySwitch.busy || toggling}
+            onClick={() => void save()}
+          >
+            {busy && <Spinner />}
+            {S.common.save}
+          </Button>
+        ) : undefined
+      }
     >
       {/* Every switch writes itself. An edited, added or deleted rule waits for Save, which stands
           here only then. */}
@@ -420,15 +370,15 @@ export function SecurityPolicySection({
           <SettingsSwitchRow
             label={S.project.commandPolicyEnable}
             description={S.project.commandPolicyEnableInfo}
-            {...(notes.length > 0
-              ? {
-                  status: notes.map((note) => (
+            status={
+              notes.length > 0
+                ? notes.map((note) => (
                     <span key={note} className="block">
                       {note}
                     </span>
-                  )),
-                }
-              : {})}
+                  ))
+                : undefined
+            }
             checked={enabled}
             onChange={(next) => void policySwitch.set(next)}
             disabled={!isOwner || busy || toggling || policySwitch.busy}
@@ -439,14 +389,11 @@ export function SecurityPolicySection({
         {(enabled || form.dirty || editing !== null) && (
           <>
             {editing !== null && <EscapeStep onEscape={() => setEditing(null)} />}
-            {/* The add form opens above the rules, and the rule it applies goes to the head of the
-                list. The rules are order-independent: a deny match refuses wherever it sits, even
-                past an ask match, and the order only picks which rule a decision names. */}
+            {/* A new rule goes to the head of the list; the order decides nothing. */}
             {editing === "new" && (
               <SettingsCard title={S.project.commandPolicyAddRule}>
                 <RuleEditor
                   initial={null}
-                  scope={PROJECT_SETTINGS_SCOPE}
                   onApply={(nr) => {
                     setRules([nr, ...rules]);
                     setEditing(null);
@@ -472,7 +419,6 @@ export function SecurityPolicySection({
                 editor={(i) => (
                   <RuleEditor
                     initial={rules[i]!}
-                    scope={PROJECT_SETTINGS_SCOPE}
                     onApply={(nr) => {
                       setRules(rules.map((x, j) => (j === i ? nr : x)));
                       setEditing(null);

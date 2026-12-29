@@ -1,17 +1,11 @@
 /**
  * The theme-pack registry: the built-in packs' manifests, in the order every list offers them.
- *
- * A theme is a pack — a folder `themes/<id>/` holding its manifest (`pack.json`), its token rules
- * (`tokens.css`), its hook recipes (`recipes.css`, optional), its accent presets (`accents.css`)
- * and its faces (`fonts.css`), with an `index.css` that serves each file in its cascade layer.
- * Frost (`modern`) is the base: its values sit on the bare root and its recipes key on
- * `data-theme-base="modern"`, in `ui-base`, so every pack starts from Frost and declares what it
- * changes in `ui-theme`. A manifest's `base` says whether the pack also takes Frost's recipes
- * (`modern`) or starts from the foundation alone (`foundation`: Primer and Console).
- *
- * The manifest is the one source of what the tables in tokens.ts and boot.ts hold — the ids, the
- * accent presets and the theme's own accent, the faces — and of what a picker draws: nothing is
- * derived from CSS at run time. The contract test holds every manifest to its folder's CSS.
+ * A theme is a folder `themes/<id>/`: its manifest (`pack.json`), its token rules (`tokens.css`), its
+ * hook recipes (`recipes.css`, optional), its accent presets (`accents.css`) and its faces
+ * (`fonts.css`), served by an `index.css` in their cascade layers. Every pack starts from Frost
+ * (`modern`), whose values sit on the bare root, and says by `base` whether it also takes Frost's
+ * recipes. Nothing is derived from CSS at run time; the contract test holds every manifest to its
+ * folder's CSS.
  */
 import type { AccentPresetSpec, ThemeModeName } from "./tokens";
 import doodle from "./doodle/pack.json" with { type: "json" };
@@ -74,12 +68,8 @@ export interface ThemePackManifest {
   readonly avatar?: string;
 }
 
-/*
- * The built-in packs, keyed by id in the picker's order — Frost, Console, Primer (user decision,
- * 2026-10-02), then Doodle. The keys are what `ThemeId` is; each folder's manifest names the same id, which the
- * contract test holds. The JSON is typed by the contract, not by inference: TypeScript widens a
- * JSON module's strings, and the test validates every field the type promises.
- */
+/* The built-in packs, keyed by id in the picker's order. The keys are what `ThemeId` is. The JSON is
+   typed by the contract, as TypeScript widens a JSON module's strings; a test validates every field. */
 const PACKS = {
   modern: modern as unknown as ThemePackManifest,
   geek: geek as unknown as ThemePackManifest,

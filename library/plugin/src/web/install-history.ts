@@ -1,22 +1,8 @@
 /**
- * Where this browser last installed plugins, per Project: which Agent took which plugin, and when.
- * The market reads it for two choices an app store makes for you (06 「插件库页」, 2026-12-08):
- *
- * - **Open** opens a plugin with the Agent that most recently installed it ({@link openingTarget}).
- * - **The install guide's location** starts on one Agent ({@link defaultLocation}): the General
- *   Agent, else the Agent last in use, else the one the last install went to.
- *
- * The server keeps no install time, so the record is this browser's: written when an install made
- * here succeeds, read best-effort (a browser that refuses storage simply has no record). An Agent
- * the record names that is gone, or no longer carries the plugin, is skipped; without a usable
- * record the current Agent stands in, then the first Agent in the list's order.
- *
- * Kept in `localStorage` under `penguin.pluginInstalls.<projectId>` as
- * `{ plugins: { [plugin]: { [targetKey]: ms } }, last: { keys: string[], at: ms } }`. A value that
- * does not parse is read as no record.
+ * Where this browser last installed what, for a Project: the server keeps no install time. The
+ * market opens a plugin with the Agent that took it last and starts the guide on a likely one. A
+ * record that can't be read is none.
  */
-import type { PluginsPageStorage } from "./plugin-groups";
-
 const KEY_PREFIX = "penguin.pluginInstalls.";
 
 /** One Project's record. */
@@ -29,7 +15,7 @@ export interface InstallHistory {
 
 const EMPTY: InstallHistory = { plugins: {}, last: null };
 
-type Storage = PluginsPageStorage & { setItem: (key: string, value: string) => void };
+type Storage = Pick<globalThis.Storage, "getItem" | "setItem">;
 
 function storageOf(storage: Storage | undefined): Storage | null {
   if (storage !== undefined) return storage;
@@ -87,11 +73,7 @@ export function recordInstall(
   }
 }
 
-/**
- * The Agent a plugin opens with: of `candidates` (the targets that carry the whole plugin and can
- * be acted on, in the list's order), the one this browser saw take it most recently, else the
- * current Agent when it is one of them, else the first. Null when there is none.
- */
+/** The one that took it last, else the current one, else the first; null without any. */
 export function openingTarget(
   history: InstallHistory,
   plugin: string,
@@ -109,12 +91,7 @@ export function openingTarget(
   return candidates[0] ?? null;
 }
 
-/**
- * The install guide's starting location, one Agent of those that can take the plugin
- * (`available`, in the list's order): the General Agent (`generalKey`, this server's built-in
- * one), else the current Agent — the one last in use — else the first the last install went to,
- * else the first that can. Null when no Agent can.
- */
+/** The General Agent, else the current one, else where the last install went, else the first. */
 export function defaultLocation(
   history: InstallHistory,
   available: readonly string[],

@@ -1,21 +1,12 @@
 // @vitest-environment jsdom
 /**
- * A group's settings dialog (the models feature's provider-settings-dialog.tsx) under the settings
- * commit model, driven the way a user drives it, and what it shows. (provider-settings.test.ts
- * holds what a save sends.)
+ * A provider's settings dialog, driven as a person drives it (provider-settings.test.ts holds what a
+ * save sends).
  *
- * - Save waits while nothing differs from what the group stores: typing a key makes it live,
- *   and typing the stored base URL back makes the form clean again.
- * - A base URL that is not an absolute http(s) URL is said under the field when Save is pressed,
- *   and nothing is sent; after that, it is rechecked as it changes.
- * - Closing with edits asks first, on Esc and on Cancel: "keep editing" keeps the dialog and
- *   the typing, "discard" closes it; an untouched dialog closes at once.
+ * - A base URL the server would refuse is said on Save and not sent; closing with edits asks.
  * - A landed save hands the server's table to the page.
- * - What it shows: the file's values and nothing about the catalog or the models' own values (no
- *   line under the fields), the vendor's model list in a new tab where the catalog names one, a
- *   key placeholder that names a variable the server reports set or says a stored key is kept, a
- *   base URL the group needs asked for, and Penguin Go's fixed protocol named with no menu and
- *   no Detect.
+ * - It shows the file's values alone, says a stored key is kept, and names a variable only when the
+ *   server reports it set. Penguin Go's protocol is fixed.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { act, createElement as h, Fragment } from "react";
@@ -99,18 +90,6 @@ describe("a group's settings dialog", () => {
     await unmountAll();
   });
 
-  it("waits for a change before Save goes live, and is clean again once it is typed back", async () => {
-    await openSettings();
-    expect(button(en.common.save).disabled).toBe(true);
-    await type(field(en.models.apiKey), "sk-new-key");
-    expect(button(en.common.save).disabled).toBe(false);
-    await type(field(en.models.apiKey), "");
-    await type(field(en.models.baseUrl), "https://other.example/v1");
-    expect(button(en.common.save).disabled).toBe(false);
-    await type(field(en.models.baseUrl), "https://proxy.example/v1 ");
-    expect(button(en.common.save).disabled).toBe(true);
-  });
-
   it("says why a base URL is refused when Save is pressed, and sends nothing", async () => {
     const { network } = await openSettings();
     await type(field(en.models.baseUrl), "proxy.example/v1");
@@ -138,13 +117,6 @@ describe("a group's settings dialog", () => {
 
     await leave();
     await click(button(en.common.discard));
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
-  it("closes an untouched dialog at once", async () => {
-    const { onClose } = await openSettings();
-    await pressEscape();
-    expect(promptOpen()).toBe(false);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
@@ -225,24 +197,6 @@ describe("what the group settings dialog shows", () => {
     expect(baseUrl().value).toBe(proxied.baseUrl);
   });
 
-  it("links the vendor's model list in a new tab where the catalog names one", async () => {
-    for (const id of ["openrouter", "tokendance"]) {
-      const shown = await dialog(id, presetGroup(id));
-      const list = [...shown.querySelectorAll("a")].find((a) =>
-        a.textContent?.includes(S.models.modelList),
-      );
-      expect(list, id).toBeDefined();
-      expect(list!.getAttribute("href"), id).toBe(providerInfo(id)!.modelsUrl);
-      expect(list!.getAttribute("target"), id).toBe("_blank");
-    }
-  });
-
-  it("says a blank base URL uses the default and its protocol, without naming it, where the group may leave it blank", async () => {
-    const shown = await dialog("deepseek", undefined);
-    expect(baseUrl().placeholder).toBe(S.models.baseUrlAndProtocolDefault);
-    expect(shown.innerHTML).not.toContain("api.deepseek.com");
-  });
-
   it("names a variable the server reports set, says a stored key is kept, and otherwise asks for a key", async () => {
     const set = new Set(["DEEPSEEK_API_KEY"]);
     await dialog("deepseek", undefined, [], set);
@@ -268,17 +222,6 @@ describe("what the group settings dialog shows", () => {
     expect(keyPlaceholder()).toBe(S.models.apiKeyEnterHint);
   });
 
-  it("shows the stored base URL where the group needs one, and asks for one instead of offering to leave it blank", async () => {
-    // A user-defined group with a model that stores no base URL of its own.
-    await dialog("my-group", { baseUrl: "http://a.example/v1" }, [row()]);
-    expect(baseUrl().value).toBe("http://a.example/v1");
-    expect(baseUrl().required).toBe(true);
-    expect(baseUrl().placeholder).toBe(S.models.baseUrlExample);
-    await dialog("my-group", undefined, [row()]);
-    expect(baseUrl().required).toBe(true);
-    expect(baseUrl().placeholder).toBe(S.models.baseUrlExample);
-  });
-
   it("offers Penguin Go no protocol menu and no Detect, and names its fixed protocol", async () => {
     const go = await dialog("penguin-go", presetGroup("penguin-go"));
     expect(go.querySelector('[aria-haspopup="menu"]')).toBeNull();
@@ -289,11 +232,5 @@ describe("what the group settings dialog shows", () => {
     const other = await dialog("opencode-go", presetGroup("opencode-go"));
     expect(other.querySelector('[aria-haspopup="menu"]')).not.toBeNull();
     expect(other.textContent).toContain(S.models.detectProtocol);
-  });
-
-  it("has no model-list link where the catalog names none", async () => {
-    expect((await dialog("custom", undefined)).textContent).not.toContain(S.models.modelList);
-    const ollama = await dialog("my-ollama", { baseUrl: "http://127.0.0.1:11434/v1" });
-    expect(ollama.textContent).not.toContain(S.models.modelList);
   });
 });

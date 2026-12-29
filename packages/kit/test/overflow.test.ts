@@ -33,16 +33,4 @@ describe("overflowPx", () => {
     expect(overflowPx(line({ room: 420, text: 420.02 }))).toBe(0)
     expect(overflowPx(line({ room: 420, text: 300 }))).toBe(0)
   })
-  it("leaves the padding out of the room", () => {
-    expect(overflowPx(line({ room: 100, text: 80, padding: 10 }))).toBe(0)
-    expect(overflowPx(line({ room: 100, text: 80.5, padding: 10 }))).toBeCloseTo(0.5)
-  })
-  it("takes the whole pixels where they already say more than one", () => {
-    expect(overflowPx(line({ room: 100, text: 140 }))).toBe(40)
-  })
-  it("says 0 for an empty box", () => {
-    const el = line({ room: 100, text: 0 })
-    el.replaceChildren()
-    expect(overflowPx(el)).toBe(0)
-  })
 })

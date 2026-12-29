@@ -5,6 +5,7 @@ import * as React from "react"
 import { Select as SelectPrimitive } from "@base-ui/react/select"
 import { useFollowed } from "../lib/controlled"
 import { closesWithPage, closingPopupOfPage, portalOfPage } from "../lib/page-overlays"
+import { part, type Of } from "../lib/part"
 import { goalOf, useCloseFocus } from "../lib/return-focus"
 import { useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -17,15 +18,7 @@ function Select<Value, Multiple extends boolean | undefined = false>(props: Sele
 const PagePortal = portalOfPage(SelectPrimitive.Portal)
 const PagePopup = closingPopupOfPage(SelectPrimitive.Popup)
 
-function SelectGroup({ className, ...props }: SelectPrimitive.Group.Props) {
-  return (
-    <SelectPrimitive.Group
-      data-slot="select-group"
-      className={cn("pk-select-group", className)}
-      {...props}
-    />
-  )
-}
+const SelectGroup: Of<SelectPrimitive.Group.Props> = part(SelectPrimitive.Group, "pk-select-group")
 
 function SelectValue({ className, ref, ...props }: SelectPrimitive.Value.Props) {
   // The value is one line ending in an ellipsis; while it is cut, it carries its full text as a
@@ -117,13 +110,9 @@ function SelectContent({
         // Over the toasts: a list is what the person opened last.
         className="isolate z-60"
       >
-        {/* A list aligned over its trigger only fades: scaling or sliding it would move the
-            selected item away from the trigger it sits on. The fade is effects.fast (153ms,
-            most of it in the first 50ms) both ways, so the trigger's value and the selected
-            item are not both visible through each other for long. Base UI lines the item's text up with the
-            trigger's value: 1px of popup padding matches the trigger's border, so the popup's
-            edge covers the trigger's instead of leaving a 1px sliver beside it. The List is
-            the scroller; its scroll padding (MARK: Select) keeps options clear of the arrows. */}
+        {/* Over its trigger it only fades: scaling would move the selected item away from the trigger it
+           sits on. The popup's 1px of padding matches the trigger's border, so its edge covers the
+           trigger's. */}
         <PagePopup
           ref={useComposedRefs(ref, popupRef)}
           data-slot="select-content"
@@ -147,18 +136,7 @@ function SelectContent({
   )
 }
 
-function SelectLabel({
-  className,
-  ...props
-}: SelectPrimitive.GroupLabel.Props) {
-  return (
-    <SelectPrimitive.GroupLabel
-      data-slot="select-label"
-      className={cn("pk-select-label", className)}
-      {...props}
-    />
-  )
-}
+const SelectLabel: Of<SelectPrimitive.GroupLabel.Props> = part(SelectPrimitive.GroupLabel, "pk-select-label")
 
 function SelectItem({
   className,
@@ -186,18 +164,7 @@ function SelectItem({
   )
 }
 
-function SelectSeparator({
-  className,
-  ...props
-}: SelectPrimitive.Separator.Props) {
-  return (
-    <SelectPrimitive.Separator
-      data-slot="select-separator"
-      className={cn("pk-select-separator pointer-events-none", className)}
-      {...props}
-    />
-  )
-}
+const SelectSeparator: Of<SelectPrimitive.Separator.Props> = part(SelectPrimitive.Separator, "pk-select-separator", "pointer-events-none")
 
 function SelectScrollUpButton({
   className,

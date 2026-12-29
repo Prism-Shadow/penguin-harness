@@ -83,16 +83,12 @@ function SubagentChip({
  * not an agent (a tool, a step); never a letter taken from the name. Decorative; the name carries
  * it.
  */
-function SubagentChipAvatar({ className, ...props }: React.ComponentProps<"span">) {
-  return (
-    <span
-      data-slot="subagent-chip-avatar"
-      aria-hidden="true"
-      className={cn("pk-subagent-chip-avatar flex shrink-0 items-center justify-center overflow-hidden", className)}
-      {...props}
-    />
-  )
-}
+const SubagentChipAvatar = part(
+  "span",
+  "pk-subagent-chip-avatar",
+  "flex shrink-0 items-center justify-center overflow-hidden",
+  { "aria-hidden": "true" }
+)
 
 /** The agent's name: one line, cut with an ellipsis and a title when it does not fit. */
 function SubagentChipName({ className, ref, ...props }: React.ComponentProps<"span">) {

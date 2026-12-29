@@ -1,12 +1,8 @@
 /**
- * The apps being hidden that the server has not answered for yet, and the arrangement they go
- * back to when it refuses.
- *
- * A hidden app leaves its group at once, and a group left with one app is gone from the
- * arrangement the page stores (app-center-page.tsx), in every move made meanwhile too. So a refusal
- * puts back the arrangement from before the first of these apps was hidden. The moves made since
- * go with it, and so do their Undos: they would store an arrangement without the group. For the
- * same reason the Undo of another app hidden since stores that arrangement too.
+ * The apps being hidden that the server has not answered for yet. A refusal puts back the
+ * arrangement from before the first of them, since an app hidden leaves its group at once, and a
+ * group of one is gone. The moves made since go with it, and so do their Undos, which would store an
+ * arrangement without the group.
  */
 import { useRef } from "react";
 import type { AppCenterLayout } from "@prismshadow/penguin-library-workbench";

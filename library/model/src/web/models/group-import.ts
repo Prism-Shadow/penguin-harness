@@ -1,16 +1,10 @@
 /**
- * Add-group import: turns an endpoint's model listing (POST models/list) into the ids the pick
- * list offers (see pickableModelIds), and the ids the user ticked into new rows for the
- * user-defined group being created. The endpoint's base URL, the detected protocol and the typed
- * key are written ONCE, as the group's connection (`[providers.<name>]`, see
- * groupImportConnection), and every imported row is bare but for the custom-model context
- * default: it stores nothing but its id (and that default window) and follows the group. The
- * listing arrives in the endpoint's own order and is kept in it; entries that produce no row are
- * counted for the toast (see pickableModelIds and buildImportedRows). When the listing comes to
- * nothing, the ids the user types take its place (typedModelIds) and become the same bare rows.
+ * The ids an endpoint lists, or a person types, as rows of a new provider. The connection is stored
+ * once, on the provider; a row holds its id and the default context window. Prices and names are
+ * never taken from an endpoint.
  */
 import type { ProviderConnectionUpdate } from "@prismshadow/penguin-server/api";
-import type { RowState } from "./models-page";
+import type { RowState } from "./model-rows";
 import { CUSTOM_CONTEXT_DEFAULT } from "./custom-context";
 
 /** The endpoint the group is imported from (the add-group dialog's fields). */
@@ -30,21 +24,13 @@ export function groupImportConnection(config: GroupImportConfig): ProviderConnec
   };
 }
 
-/**
- * Longest model id the models PUT accepts. One over-long id would 400 the whole table
- * write, so the listing is filtered here rather than letting one entry sink the import.
- */
+/** The longest id the server takes; one longer would refuse the whole write. */
 const MAX_MODEL_ID_LENGTH = 200;
 
 /** C0 controls and DEL: invisible on screen, but they would reach the config file and the upstream request path. */
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
 
-/**
- * The usable model id inside one listing entry, or null when there is none. The listing is
- * whatever the endpoint's `/models` served, so nothing in it is trusted: an entry has to
- * survive trimming, stay within the config's id bound, and carry no control characters
- * before it may become half of a `(provider, modelId)` key.
- */
+/** The listing is whatever the endpoint sent: trimmed, bounded, no control characters, or null. */
 function usableModelId(entry: string): string | null {
   if (typeof entry !== "string") return null;
   const modelId = entry.trim();
@@ -79,13 +65,7 @@ function importedRow(provider: string, modelId: string): RowState {
   };
 }
 
-/**
- * The listing as the pick list offers it: each usable id once, in the endpoint's order, all of
- * them ticked to start with. `dropped` counts the entries that offer nothing — an unusable id
- * (empty, over the config's length bound, or carrying control characters), or a repeat of an id
- * already offered — and joins the result toast's skipped count, since they were in the listing
- * and were not imported.
- */
+/** Each usable id once, in the endpoint's order; `dropped` counts the rest for the toast. */
 export function pickableModelIds(listing: readonly string[]): { ids: string[]; dropped: number } {
   const ids: string[] = [];
   const seen = new Set<string>();
@@ -102,31 +82,12 @@ export function pickableModelIds(listing: readonly string[]): { ids: string[]; d
   return { ids, dropped };
 }
 
-/**
- * The model ids typed into the add-group dialog's model-ID box, the manual path a listing that
- * came to nothing opens (issue #2193): one per line, and a comma or a space separates ids too,
- * so a pasted list in any of those shapes reads the same. Blank pieces are separators, not
- * entries; every other piece goes through the same checks as a listing entry (see
- * pickableModelIds), so `dropped` counts the unusable ids and the repeats.
- */
+/** One a line, or parted by commas or spaces; checked like listed ones. */
 export function typedModelIds(text: string): { ids: string[]; dropped: number } {
   return pickableModelIds(text.split(/[\s,]+/).filter((piece) => piece !== ""));
 }
 
-/**
- * Builds the rows to append for the ids being imported (the ticked part of a listing, in the
- * listing's order). Nothing but the id is taken from the endpoint: pricing and display name stay
- * empty, because those are hand-curated fields and a provider-reported number written into them
- * would silently disagree with the catalog's own pricing convention. The context window is not
- * taken from the endpoint either, but it does not stay empty: it gets the custom-model default
- * (see importedRow).
- *
- * `skipped` counts the ids that produced no row — an unusable id (empty, over the config's
- * length bound, or carrying control characters), or a duplicate of one already taken, whether
- * earlier in the same list or by a row already configured under the same `(provider, modelId)`
- * key (the group-name check normally guarantees the group is empty; this keeps the merge
- * correct if that ever loosens).
- */
+/** `skipped` counts the ids that gave no row: unusable, repeated, or there already. */
 export function buildImportedRows(
   existing: RowState[],
   groupName: string,

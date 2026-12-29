@@ -2,27 +2,15 @@ import * as React from "react"
 import { APP_ICON_LIGHTS, TILE_LIGHTS } from "../lib/app-icon-lights"
 import { cn, cssUrl } from "../lib/utils"
 
-// An app's icon. Every app and plugin we ship wears the owner's own drawing (2026-12-24): flat, in
-// full colour, standing free on whatever is under it, with no tile, corner or shadow. The drawings
-// are static SVG files (`src/assets/app-icons/<name>.svg`) loaded with an <img>, never code in the
-// kit's bundle, and one file serves every size. Their colours are the same in every theme and mode:
-// an app icon is an identity, like an avatar.
-//
-// What it draws, first that applies:
-// 1. `app` (an app id: a system page key such as `models`, a session tool's kind such as
-//    `terminal`, an installed workbench's `<plugin>/<workbench>`) or `plugin` (our plugin's
-//    package name, scoped or short): its drawing, when it has one.
+// An app's icon. Ours wear the owner's own drawings: static SVG files
+// (`src/assets/app-icons/<name>.svg`), flat, free of any tile, the same in every theme. What it draws,
+// first that applies:
+// 1. `app` (a system page key, a session tool's kind, `<plugin>/<workbench>`) or `plugin` (our plugin's package name): its drawing, when it has one.
 // 2. `image`: a third party's full-colour picture filling a tile.
-// 3. `mark`, a monochrome glyph (a Lucide icon, or the URL of a third party's monochrome SVG): drawn
-//    in white (`currentColor`) on the saturated tile `hue` (blue when absent).
+// 3. `mark`, a monochrome glyph or the URL of one, in white on the saturated tile `hue`.
 // 4. The default app icon, a puzzle piece. Never a letter.
-//
-// A third party's picture comes over the network: until it is there, and when it doesn't come, what
-// follows it in this list stands in its place, at the same size. A failed request is made once more
-// after a moment, and again whenever the connection is back.
-//
-// A tile's corner is 22% in every theme, and from 28px up it has the theme's shadow. `size` is in
-// px at the default text size, and grows with the text around it.
+// Until a third party's picture is there, and when it doesn't come, what follows it in this list stands
+// in its place. A failed request is made once more, and again whenever the connection is back.
 
 type Glyph = React.ComponentType<React.ComponentProps<"svg">>
 

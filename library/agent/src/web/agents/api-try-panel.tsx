@@ -1,26 +1,10 @@
 /**
- * The API tab's Try it card, for the Project owner: a prompt box whose Run turns into Stop, and
- * under it the output a program would receive. Run sends one real API run through the try route
- * — the owner's sign-in in place of a key, the runs route's handler behind it.
+ * Try it: a prompt box that sends one real API run on the owner's sign-in, and under it what a
+ * program would receive, as rows a message each or as the raw `data:` lines. Running again
+ * continues the Session, as a program does with `session_id`. Leaving the tab mid-run closes the
+ * connection, which aborts the run.
  *
- * The output is one log box in two views, switched in its header beside the Session the run
- * named: Rendered, one numbered row per message or record, labelled by its `payload.type` — a
- * message's `partial_*` fragments merged into the content they add up to, the answer included —
- * and Raw, the kit's log view with one numbered line per `data:` payload as received. Both follow
- * the end while the reader is there and hold still once they scroll up. Under the box, one line
- * names the run's outcome: the status, the Request count, the output and total tokens, the
- * cache-read and cache-write tokens when there are any, and the elapsed time; or an alert says why
- * there is none: a refusal, a stream that ended before `[DONE]`, or a run that did not reach its
- * end (its last `task_begin` never closed).
- *
- * Running again continues the same Session, as a program does with `session_id`; New
- * conversation starts over. Stop asks the Session's abort route, so the stream still ends with
- * `[DONE]`; an approval the Agent's API approval mode asks for — found by the SDK's approval loop
- * — is answered on its `tool_call` row (the kit's Confirmation), and the SDK posts the answer.
- * Leaving the tab mid-run closes the connection, which aborts the run on the server.
- *
- * `ApiTryView` is the card for one state, with no state of its own; the reducer and the driver
- * behind `ApiTryPanel` live in api-try-log.ts.
+ * `ApiTryView` is the card for one state; the reducer and the driver are in api-try-log.ts.
  */
 import { useEffect, useLayoutEffect, useReducer, useRef, type ReactNode } from "react";
 
@@ -128,11 +112,7 @@ function Stat({
   );
 }
 
-/**
- * The rendered view's scroller. While the reader is at the end it stays there as the content
- * grows — rows arriving, a row filling in, text re-wrapping once a font lands — and a reader who
- * scrolled up to read is left where they are. Each switch to this view opens at its top.
- */
+/** Follows the end as the content grows, unless the reader has scrolled up. */
 function RenderedBody({ children }: { children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
@@ -183,10 +163,7 @@ function prettyArguments(text: string): string {
   }
 }
 
-/**
- * Name/value pairs as one run of text: the names muted, the values in the body ink. Inline, so a
- * long value (a list of tool names, an error message) carries on after the short ones and wraps.
- */
+/** One run of text, so that a long value carries on after the short ones and wraps. */
 function fieldLine(fields: readonly TryField[], after?: ReactNode) {
   return (
     <p className="font-mono text-xs leading-5 break-words">
@@ -290,10 +267,7 @@ function eventContent(row: TryEventRow) {
   return fieldLine(row.fields);
 }
 
-/**
- * The rendered view: one numbered row per message or record, its type as a mono badge before the
- * content (a child Session's rows marked ↳, the Session named on hover).
- */
+/** One numbered row a message or record; a child Session's are marked ↳. */
 function renderedRows(p: ApiTryViewProps) {
   return (
     <ol className="flex flex-col gap-2 p-3">

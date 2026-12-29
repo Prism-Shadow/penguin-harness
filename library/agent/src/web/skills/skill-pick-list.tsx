@@ -1,22 +1,7 @@
 /**
- * The multi-select skill panel body, shared by every surface that picks several skills at once:
- * the composer's skills dropdown and the Agent create dialog's two seed pickers. It owns the
- * search box, the scroll cap and the checklist — an `ItemGroup` of rows, each a label around a
- * kit `Checkbox`, so clicking a row toggles it and the panel stays open — so the hosts differ only
- * in their trigger and in whether they offer the bulk controls.
- *
- * A row is a Skill's metadata. The create dialog's library picker lists plugins, whose manifest
- * carries the same fields (name, descriptions, icon, version), so a plugin is a row too: it has a
- * `package`, and wears the plugin's icon (`PluginIcon`). A Skill's row wears the line glyph its
- * plugin gave it, else the book.
- *
- * `onSelectAll` / `onSelectNone` render the bulk row, and both receive the names **currently
- * matching the search box**. With an empty query that is the whole list, which is the common
- * case; with a query typed, acting on the filtered set is the only reading that matches what the
- * user can see.
- *
- * The keyboard walks it: Down and Up go from the search box through the rows and back, Enter and
- * Space flip the row they are on, and Enter in the search box flips the one match that is left.
+ * A checklist of Skills, or of plugins, with a search. Select all and none act on the rows the
+ * search leaves. Down and Up walk from the search box through the rows, Enter flips the row, and in
+ * the search box the one match that is left.
  */
 import { useState, type KeyboardEvent } from "react";
 import type { PluginItem, SkillMetadataItem } from "@prismshadow/penguin-library-plugin/types";

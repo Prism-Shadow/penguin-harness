@@ -1,11 +1,9 @@
 /** What a model is for, and what it reads and makes, from the row the server reports (model-kinds.ts). */
 import { describe, expect, it } from "vitest";
 import {
-  byKind,
   modelKind,
   modelMakes,
   modelReads,
-  previewName,
 } from "@prismshadow/penguin-library-model/web/models/model-kinds";
 
 const row = (input?: string[], output?: string[], more = {}) => ({
@@ -52,23 +50,4 @@ it("reads images and hears as the row says, not as the registry does", () => {
   expect(modelMakes(row(["Text"], ["Embed"], tool))).toEqual(["embedding"]);
   const unlisted = { ...tool, modalityPrices: { image: { output: 30 } } };
   expect(modelMakes(row(undefined, undefined, unlisted))).toEqual(["image"]);
-});
-
-it("keeps each part's rows in the order they came in, and leaves out the empty parts", () => {
-  const speaker = row(["Text"], ["Audio"], tool);
-  const first = row();
-  const second = row();
-  expect(byKind([speaker, first, second])).toEqual([
-    { kind: "chat", rows: [first, second] },
-    { kind: "speech", rows: [speaker] },
-  ]);
-});
-
-it("takes the Preview out of a name only at its end, in brackets", () => {
-  expect(previewName("Gemini 3.1 Pro (Preview)")).toEqual({
-    name: "Gemini 3.1 Pro",
-    preview: true,
-  });
-  expect(previewName("Hy4 preview")).toEqual({ name: "Hy4 preview", preview: false });
-  expect(previewName("(Preview)")).toEqual({ name: "(Preview)", preview: false });
 });

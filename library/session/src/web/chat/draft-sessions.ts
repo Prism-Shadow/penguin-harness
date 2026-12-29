@@ -1,24 +1,7 @@
 /**
- * Parked draft conversations ("email drafts" for new chats), localStorage-backed like the
- * active draft cache (draft-cache.ts) and keyed per "user × Project" (#68 — same
- * cross-account isolation).
- *
- * Clicking "New chat" while the ACTIVE new-chat draft holds typed text no longer leaves
- * that text invisibly parked in the cache: parkActiveDraft moves it into this list, the
- * sidebar shows it as a draft conversation row (route `/chat/<draft-id>`), and opening
- * the row resumes the full draft — selections included — ready to send anytime. Sending
- * or deleting removes the entry; the ACTIVE draft slot (draftKey) keeps only the model
- * carry-over, so the next new chat starts empty on the same model
- * (switch-becomes-default, exactly like a successful send).
- *
- * Ids are `draft-<8 hex>`: real Session ids start with `session-` and the new-chat route
- * uses the literal `new`, so the chat route dispatches on the prefix alone.
- *
- * The in-memory copy is a module-level store so the sidebar list
- * and the draft page react to every mutation in this tab; parseDraft validates each
- * entry's content field-by-field on load, exactly like the caches it mirrors. Like the active
- * draft, the list follows the account (lib/account-sync): writes go through the synced storage,
- * and the in-memory copy is dropped whenever the account's drafts are written into the cache.
+ * Drafts of new conversations that were set aside, as rows in the sidebar (`/chat/draft-…`). New chat
+ * parks the text in its box here (`parkActiveDraft`) and starts empty, on the same model. Kept like
+ * the draft behind New chat (draft-cache.ts), and also as a list in memory for the sidebar.
  */
 import { useStore } from "zustand/react";
 import { createStore } from "zustand/vanilla";
@@ -44,64 +27,37 @@ import {
 export interface DraftSessionEntry {
   /** Route id (`draft-<8 hex>`). */
   id: string;
-  /** Park time (ISO) — the list's stable sort key; content edits don't reorder rows. */
+  /** When it was parked (ISO): edits don't move its row. */
   savedAt: string;
   draft: DraftCache;
 }
 
-/** Storage key for one user × Project's parked drafts (a JSON array of entries). */
 export const draftSessionsKey = (userId: string, projectId: string): string =>
   `penguin.chatDrafts.${userId}.${projectId}`;
 
-/**
- * Route id for a draft chat (`/chat/new`), declared in the server's API contract so the desktop
- * tray opens the same route: the Session is only created once **the first message is sent**
- * (once created, the model is locked into its meta). Parked draft conversations' route ids start
- * with `draft-`.
- */
 export { DRAFT_SESSION_ID };
 
 /** Parked-draft route id (`/chat/draft-…` — a draft conversation row in the sidebar list), or null. */
 export const parkedDraftIdOf = (routeSessionId: string | null): string | null =>
   routeSessionId !== null && routeSessionId.startsWith("draft-") ? routeSessionId : null;
 
-/** Newest-first cap: localStorage is shared budget, and fifty abandoned drafts is already hoarding. */
 const MAX_DRAFTS = 50;
 
-/**
- * Fired (synchronously) by parkActiveDraft before it reads the active cache: a mounted
- * draft page flushes its debounce-pending text on this event, so the park never captures
- * a keystroke-stale cache and the page's unmount flush never resurrects parked text.
- */
+/** Sent before the draft behind New chat is read: its page writes the last keys down on it. */
 export const DRAFT_FLUSH_EVENT = "penguin:draft-flush";
 
 function parseEntries(raw: string | null): DraftSessionEntry[] {
-  if (!raw) return [];
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    const out: DraftSessionEntry[] = [];
-    for (const item of parsed) {
-      if (typeof item !== "object" || item === null) continue;
-      const o = item as Record<string, unknown>;
-      if (typeof o.id !== "string" || !o.id.startsWith("draft-")) continue;
-      out.push({
-        id: o.id,
-        savedAt: typeof o.savedAt === "string" ? o.savedAt : "",
-        draft: draftFromUnknown(o.draft),
-      });
-    }
-    return out;
-  } catch {
-    return [];
-  }
+  const parsed: unknown = JSON.parse(raw ?? "[]");
+  if (!Array.isArray(parsed)) return [];
+  return parsed.flatMap((item: Partial<Record<keyof DraftSessionEntry, unknown>> | null) => {
+    if (typeof item?.id !== "string" || !item.id.startsWith("draft-")) return [];
+    const savedAt = typeof item.savedAt === "string" ? item.savedAt : "";
+    return [{ id: item.id, savedAt, draft: draftFromUnknown(item.draft) }];
+  });
 }
 
-// —— Module-level store: storage key → entries, every subscriber re-renders on change ——
-
-// The Map doubles as the lazy parse cache: readEntries seeds a missing key IN PLACE (no new
-// reference, no notification — it may run inside a render via useDraftSessions' selector),
-// while writeEntries swaps in a new Map so subscribers are notified.
+// Read once per key, in place and without telling anyone: that can happen inside a render. A write
+// puts another map there, which draws the readers again.
 const draftsStore = createStore<{ cache: Map<string, DraftSessionEntry[]> }>(() => ({
   cache: new Map(),
 }));
@@ -110,41 +66,35 @@ const EMPTY: DraftSessionEntry[] = [];
 // The account's drafts were written into the cache: every list is read from it again.
 subscribeAccountApplied(() => draftsStore.setState({ cache: new Map() }));
 
-/**
- * The injected storage (tests), or the synced one. A store with no storage at all (privacy mode
- * edge) throws on each call, which readEntries and writeEntries already treat as "no drafts".
- */
-function storageOf(injected?: DraftStorage): DraftStorage {
-  return injected ?? syncedStorage;
-}
-
-function readEntries(key: string, storage?: DraftStorage): DraftSessionEntry[] {
+function readEntries(key: string, storage: DraftStorage = syncedStorage): DraftSessionEntry[] {
   const { cache } = draftsStore.getState();
   const hit = cache.get(key);
   if (hit) return hit;
-  const s = storageOf(storage);
-  let entries: DraftSessionEntry[] = EMPTY;
+  let entries = EMPTY;
   try {
-    entries = parseEntries(s.getItem(key));
+    entries = parseEntries(storage.getItem(key));
   } catch {
-    entries = EMPTY;
+    // Unreadable: no drafts.
   }
   cache.set(key, entries);
   return entries;
 }
 
-function writeEntries(key: string, entries: DraftSessionEntry[], storage?: DraftStorage): void {
-  const s = storageOf(storage);
+function writeEntries(
+  key: string,
+  entries: DraftSessionEntry[],
+  storage: DraftStorage = syncedStorage,
+): void {
   try {
-    if (entries.length === 0) s.removeItem(key);
-    else s.setItem(key, JSON.stringify(entries));
+    if (entries.length === 0) storage.removeItem(key);
+    else storage.setItem(key, JSON.stringify(entries));
   } catch {
-    // Quota/private mode: the in-memory copy still serves this tab.
+    // Full, or refused: the list in memory still serves this tab.
   }
   draftsStore.setState((prev) => ({ cache: new Map(prev.cache).set(key, entries) }));
 }
 
-/** Reactive list of a user × Project's parked drafts, newest first (EMPTY constant when signed out / none). */
+/** The parked drafts, newest first. */
 export function useDraftSessions(
   userId: string | null,
   projectId: string | null,
@@ -154,21 +104,10 @@ export function useDraftSessions(
   );
 }
 
-const randomDraftId = (): string => `draft-${randomHex(8)}`;
-
 /**
- * Moves the ACTIVE new-chat draft into the parked list when it holds typed text (with `files`,
- * also when it holds files alone: something else is about to fill the slot);
- * returns the new entry's id, or null when there was nothing worth parking. The active
- * slot keeps only the model carry-over (mirroring discardDraft on a successful send).
- * Dispatches DRAFT_FLUSH_EVENT first so a mounted draft page's debounce-pending
- * keystrokes reach the cache before it is read.
- *
- * A prompt a "Create with AI" surface composed (`aiPrefill`, draft-cache.ts) is text nobody
- * typed: it is dropped rather than parked, so it never turns up in the sidebar as a draft
- * conversation the user has to recognise and delete. Dropping — rather than leaving it in
- * place — is what keeps the slot this function is vacating actually vacated: every caller goes
- * on to land on a fresh new-chat draft, which would otherwise read the stale prompt back.
+ * Parks the draft behind New chat when something is written in it (with `files`, also when it holds
+ * files alone), and returns the new entry's id. The slot keeps the model. A prompt that "Create with
+ * AI" composed is nobody's words, and goes.
  */
 export function parkActiveDraft(
   userId: string,
@@ -180,19 +119,19 @@ export function parkActiveDraft(
     window.dispatchEvent(new Event(DRAFT_FLUSH_EVENT));
   }
   const activeKey = draftKey(userId, projectId);
-  // A defaulted parameter only evaluates `localStorage` when the argument is undefined,
-  // which never happens outside a browser (tests always inject a storage).
   const draft = loadDraft(activeKey, storage);
-  const written = draft.text !== undefined && draft.text.trim() !== "";
-  if (!written && !files) return null;
-  if (draft.aiPrefill) {
+  if (!draft.text?.trim() && !files) return null;
+  const emptySlot = () => {
     if (draft.modelRef) saveDraft(activeKey, { modelRef: draft.modelRef }, storage);
     else clearDraft(activeKey, storage);
+  };
+  if (draft.aiPrefill) {
+    emptySlot();
     return null;
   }
   const key = draftSessionsKey(userId, projectId);
   const entry: DraftSessionEntry = {
-    id: randomDraftId(),
+    id: `draft-${randomHex(8)}`,
     savedAt: new Date().toISOString(),
     draft,
   };
@@ -200,9 +139,9 @@ export function parkActiveDraft(
   parkDraftUploads(userId, projectId, entry.id);
   for (const dropped of entries.slice(MAX_DRAFTS))
     forgetDraftUploads(userId, projectId, dropped.id);
+  // Written in its new place before it leaves the old one.
   writeEntries(key, entries.slice(0, MAX_DRAFTS), storage);
-  if (draft.modelRef) saveDraft(activeKey, { modelRef: draft.modelRef }, storage);
-  else clearDraft(activeKey, storage);
+  emptySlot();
   return entry.id;
 }
 
@@ -226,7 +165,7 @@ export function getDraftSession(
   return findDraftSession(userId, projectId, (e) => e.id === id, storage);
 }
 
-/** Replaces a parked entry's content in place (savedAt untouched — edits don't reorder the list). Unknown ids are a no-op: the entry was deleted elsewhere. */
+/** Writes a parked draft; one that has been deleted stays deleted. */
 export function saveDraftSession(
   userId: string,
   projectId: string,
@@ -244,7 +183,7 @@ export function saveDraftSession(
   );
 }
 
-/** Drops a parked entry (sent or deleted). Idempotent. */
+/** It was sent or deleted. */
 export function removeDraftSession(
   userId: string,
   projectId: string,
@@ -262,7 +201,7 @@ export function removeDraftSession(
   );
 }
 
-/** Row title: the first non-empty line of the draft text, capped (the row truncates further via CSS). */
+/** What its row is called: the first line with words in it. */
 export function draftSessionTitle(entry: DraftSessionEntry): string {
   const line = (entry.draft.text ?? "")
     .split("\n")

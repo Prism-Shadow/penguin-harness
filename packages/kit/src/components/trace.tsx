@@ -2,8 +2,9 @@ import { ChevronRightIcon } from "lucide-react"
 import * as React from "react"
 import { hasChildElement, incrementFlag, useAncestorFlag } from "../lib/dom-flag"
 import { type HeldLine, readPress, useHeldLine } from "../lib/held-line"
-import { measureTextsFirst } from "../lib/measure-order"
-import { ShimmerText, textBox, useComposedRefs, useOverflowTitle } from "../lib/text"
+import { sizeWatch } from "../lib/observe-size"
+import { contentWidth, rangeOf, ShimmerText, textBox, useComposedRefs, useOverflowTitle } from "../lib/text"
+import { textSizes } from "../lib/truncate-cut"
 import { cn } from "../lib/utils"
 
 import {
@@ -19,11 +20,8 @@ const Trace = part("div", "pk-trace", "flex w-full min-w-0 flex-col [&>[data-has
 /** Below this row width (px) an end-cut target keeps its least form and the meta wraps instead. */
 const META_WRAP_BELOW = 240
 
-// Whether a row's meta takes a second line: the parts that never give way (`fixed`, their widths in
-// px: the mark, the title, the meta, a trailing chevron), the gaps between all of them and the
-// part that gives way at its least form (`keep`) are wider than the line (`room`). An end-cut
-// target (`endCut`) has no least form in a row of `META_WRAP_BELOW` px or more: it gives way to
-// nothing before the meta wraps.
+// Whether a row's meta takes a second line: the parts that never give way (`fixed`, their widths), the
+// gaps and the part that gives way at its least form (`keep`) are wider than the line (`room`).
 function metaWraps({
   room,
   gap,
@@ -37,44 +35,25 @@ function metaWraps({
   keep: number
   endCut?: boolean
 }) {
-  const floor = endCut && room >= META_WRAP_BELOW ? 0 : keep
-  const need = floor + fixed.reduce((sum, width) => sum + width, 0) + gap * fixed.length
-  return need > room + 0.5
+  const least = endCut && room >= META_WRAP_BELOW ? 0 : keep
+  return fixed.reduce((sum, width) => sum + width + gap, least) > room + 0.5
 }
 
-/**
- * The extent of an element's text in fractional px (a cut title's whole width). Under a running
- * shimmer the light's band is far wider than the words: only the words count.
- */
-function textExtent(el: HTMLElement) {
-  if (typeof document.createRange === "function") {
-    const range = document.createRange()
-    range.selectNodeContents(textBox(el))
-    const width = typeof range.getBoundingClientRect === "function" ? range.getBoundingClientRect().width : 0
-    if (width > 0) return width
-  }
-  return el.scrollWidth
-}
+/** The width of an element's words, those alone also under a running shimmer's far wider light. */
+const wordsWidth = (el: HTMLElement) => contentWidth(textBox(el)) || el.scrollWidth
+
+const standsInRow = (el: Element) => el.getClientRects().length > 0 && getComputedStyle(el).position !== "absolute"
 
 // The room the parts of `el` take beside each other, whatever the width of its own box. A range over
 // all of it would count words for a screen reader too, which stand outside the row at full length.
 function partsExtent(el: HTMLElement) {
-  let left = Infinity
-  let right = -Infinity
-  for (const part of el.childNodes) {
-    let box: DOMRect | undefined
-    if (part instanceof HTMLElement) {
-      if (part.getClientRects().length > 0 && getComputedStyle(part).position !== "absolute") box = part.getBoundingClientRect()
-    } else if (part.textContent?.trim()) {
-      const range = document.createRange()
-      range.selectNodeContents(part)
-      box = range.getBoundingClientRect?.()
-    }
-    if (!box) continue
-    left = Math.min(left, box.left)
-    right = Math.max(right, box.right)
-  }
-  return right > left ? right - left : textExtent(el)
+  const boxes = [...el.childNodes].flatMap((part) => {
+    if (part instanceof HTMLElement) return standsInRow(part) ? [part.getBoundingClientRect()] : []
+    const box = part.textContent?.trim() && rangeOf(part).getBoundingClientRect?.()
+    return box ? [box] : []
+  })
+  const width = Math.max(...boxes.map((box) => box.right)) - Math.min(...boxes.map((box) => box.left))
+  return width > 0 ? width : wordsWidth(el)
 }
 
 /**
@@ -90,167 +69,67 @@ function groupHeadedBy(line: HTMLElement) {
 }
 
 /**
- * One priority for every row, on one line while it can: the target gives way first; the title and
- * the meta stay whole. A path target gives way down to its least form (its Truncate's `data-keep`:
- * the file name cut inside its stem with its start and extension kept); an end-cut target (a
- * command, a preview, prose) gives way down to nothing in a row of 240px or more, and to its least
- * form (its first two words) only below that. Only when the mark, the title, that least form and
- * the meta still do not fit does the meta take a second line
- * under the target (`data-meta-wrap`), and a trailing mark stays at the end of the first. A group's
- * head has no target: its meta yields before its title is cut. The decision comes from the line's
- * width and the parts' natural widths, never from the target's cut state, so it cannot flip back
- * and forth.
+ * What a row's flags say, read before anything is written. One line while it can: the target gives way
+ * first, a path down to its least form (its Truncate's `data-keep`), an end-cut one to nothing in a row
+ * of 240px or more; the title and the meta stay whole. When that does not fit, the meta takes a second
+ * line under the target (`data-meta-wrap`). A group's head has no target: its meta yields before its
+ * title is cut. No width compared depends on the cut or wrapped state, so the answer can't swing.
  */
-const metaWrapLines = new Set<HTMLElement>()
-let sharedMetaWrapRO: ResizeObserver | null = null
-let sharedMetaWrapROImpl: typeof ResizeObserver | null = null
-let sharedMetaWrapFontsAttached = false
-
-/** What a pass finds out about a line, before anything is written to it. */
-type MetaWrap = {
-  line: HTMLElement
-  hasTarget: boolean
-  hasMeta: boolean
-  hasLeadIcon: boolean
-  wrap: boolean
-  group: HTMLElement | null
-}
-
-function readMetaWrap(line: HTMLElement): MetaWrap {
+function readMetaWrap(line: HTMLElement) {
   const target = line.querySelector<HTMLElement>(":scope > .pk-trace-target")
   const meta = line.querySelector<HTMLElement>(":scope > .pk-trace-meta")
-  const firstChild = line.firstElementChild
-  const hasLeadIcon = Boolean(
-    firstChild &&
-      (firstChild.classList.contains("pk-trace-icon") ||
-        firstChild.querySelector(':scope > [data-slot="trace-icon"]') !== null)
-  )
+  const first = line.firstElementChild
+  const hasLeadIcon = !!first?.matches('.pk-trace-icon, :has(> [data-slot="trace-icon"])')
   const group = groupHeadedBy(line)
-  const found = { line, hasTarget: target !== null, hasMeta: meta !== null, hasLeadIcon, wrap: false, group }
-  let yielding: HTMLElement | null = null
-  let keep = Number.NaN
-  let endCut = false
-  if (target) {
-    yielding = target
-    const cut = target.querySelector<HTMLElement>("[data-slot=truncate]")
-    keep = Number(cut?.dataset.keep)
-    endCut = cut?.dataset.position === "end"
-  } else if (meta && group) {
-    yielding = line.querySelector<HTMLElement>(":scope > .pk-trace-title")
-    if (yielding) keep = textExtent(yielding)
-  }
-  if (!yielding || !meta || !(keep > 0)) return found
+  const found = { line, hasTarget: !!target, hasMeta: !!meta, hasLeadIcon, wrap: false, group }
+  const yielding = target ?? (meta && group && line.querySelector<HTMLElement>(":scope > .pk-trace-title"))
+  if (!yielding || !meta) return found
+  const cut = target?.querySelector<HTMLElement>("[data-slot=truncate]")
+  const keep = target ? Number(cut?.dataset.keep) : wordsWidth(yielding)
+  if (!(keep > 0)) return found
   const gap = Number.parseFloat(getComputedStyle(line).columnGap) || 0
-  const fixed: number[] = []
   // On a line of its own the meta's box is as wide as the row: what it takes beside the title is its
   // parts and the padding it has there, half a gap.
   const wrapped = line.hasAttribute("data-meta-wrap")
-  for (const child of line.children) {
-    if (
-      child instanceof HTMLElement &&
-      child !== yielding &&
-      child.getClientRects().length > 0 &&
-      getComputedStyle(child).position !== "absolute"
-    ) {
-      fixed.push(wrapped && child === meta ? partsExtent(meta) + gap / 2 : child.getBoundingClientRect().width)
-    }
-  }
+  const rest = [...line.children].filter((child) => child !== yielding && standsInRow(child))
+  const fixed = rest.map((child) =>
+    wrapped && child === meta ? partsExtent(meta) + gap / 2 : child.getBoundingClientRect().width
+  )
+  const endCut = cut?.dataset.position === "end"
   return { ...found, wrap: metaWraps({ room: line.clientWidth, gap, fixed, keep, endCut }) }
 }
 
-/** Sets a presence flag, touching the element only when it changes. */
-function setFlag(el: HTMLElement | null, name: string, on: boolean) {
-  if (el && el.hasAttribute(name) !== on) el.toggleAttribute(name, on)
-}
-
-/**
- * All the lines of a pass together: every line is read before one is written. Line by line, each
- * line's flags would have the browser lay the page out again for the next one's widths, a hundred
- * times over as a long run of steps opens. A second line stays while it is measured: without it the
- * page would be shorter for a moment, and the browser would pull a view at its end up.
- */
-function updateMetaWrap(lines: Iterable<HTMLElement>) {
-  const shown = [...lines].filter((line) => line.isConnected && line.getClientRects().length > 0)
+// A second line stays while it is measured: without it the page would be shorter for a moment, and the
+// browser would pull a view at its end up.
+const lineSizes = sizeWatch((lines) => {
+  const shown = lines.filter((line) => line.isConnected && line.getClientRects().length > 0)
   for (const { line, hasTarget, hasMeta, hasLeadIcon, wrap, group } of shown.map(readMetaWrap)) {
-    setFlag(line, "data-has-target", hasTarget)
-    setFlag(line, "data-has-meta", hasMeta)
-    setFlag(line, "data-has-lead-icon", hasLeadIcon)
-    setFlag(line, "data-meta-wrap", wrap)
-    setFlag(group, "data-head-meta-wrap", wrap)
+    line.toggleAttribute("data-has-target", hasTarget)
+    line.toggleAttribute("data-has-meta", hasMeta)
+    line.toggleAttribute("data-has-lead-icon", hasLeadIcon)
+    line.toggleAttribute("data-meta-wrap", wrap)
+    group?.toggleAttribute("data-head-meta-wrap", wrap)
   }
-}
+}, true)
 
-function onMetaWrapFonts() {
-  updateMetaWrap(metaWrapLines)
-}
-
-function getSharedMetaWrapRO(): ResizeObserver | null {
-  if (typeof ResizeObserver === "undefined") return null
-  if (sharedMetaWrapROImpl !== ResizeObserver) {
-    sharedMetaWrapRO?.disconnect()
-    sharedMetaWrapROImpl = ResizeObserver
-    measureTextsFirst()
-    sharedMetaWrapRO = new ResizeObserver((entries) => {
-      updateMetaWrap(
-        entries ? entries.map((entry) => entry.target as HTMLElement).filter((el) => metaWrapLines.has(el)) : metaWrapLines
-      )
-    })
-  }
-  return sharedMetaWrapRO
-}
-
-// A time that arrives, or a text that changes, leaves the line's own box as it was, so its size
-// observer says nothing. Watched anew, the line is measured with the others before the next paint.
-let sharedMetaWrapMO: MutationObserver | null = null
-
-function watchMetaWrapContents(line: HTMLElement) {
-  if (typeof MutationObserver === "undefined") return
-  sharedMetaWrapMO ??= new MutationObserver((records) => {
-    const changed = new Set<HTMLElement>()
-    for (const { target } of records) {
-      const el = target instanceof Element ? target : target.parentElement
-      const owner = el?.closest<HTMLElement>(".pk-trace-line")
-      if (owner && metaWrapLines.has(owner)) changed.add(owner)
-    }
-    for (const owner of changed) {
-      sharedMetaWrapRO?.unobserve(owner)
-      sharedMetaWrapRO?.observe(owner)
-    }
-  })
-  sharedMetaWrapMO.observe(line, { childList: true, characterData: true, subtree: true })
-}
+// A time that arrives, or a text that changes, leaves the line's own box as it was.
+let lineTexts: MutationObserver | undefined
 
 function useMetaWrap(ref: React.RefObject<HTMLSpanElement | null>, hasTarget: boolean, hasMeta: boolean) {
-  // A layout effect, as in Truncate: the observer then answers before the line is first painted.
+  // A layout effect: the observer then answers before the line is first painted.
   React.useLayoutEffect(() => {
     const line = ref.current
-    if (!line || typeof ResizeObserver === "undefined") return
-    const hasNativeRO = String(ResizeObserver).includes("[native code]")
-    if (!hasNativeRO) {
-      updateMetaWrap([line])
-      const observer = new ResizeObserver(() => updateMetaWrap([line]))
-      observer.observe(line)
-      const fonts = document.fonts
-      const onFonts = () => updateMetaWrap([line])
-      fonts?.addEventListener?.("loadingdone", onFonts)
-      return () => {
-        observer.disconnect()
-        fonts?.removeEventListener?.("loadingdone", onFonts)
-      }
-    }
-    const ro = getSharedMetaWrapRO()
-    if (!ro) return
-    metaWrapLines.add(line)
-    ro.observe(line)
-    watchMetaWrapContents(line)
-    if (!sharedMetaWrapFontsAttached) {
-      sharedMetaWrapFontsAttached = true
-      document.fonts?.addEventListener?.("loadingdone", onMetaWrapFonts)
-    }
-    return () => {
-      ro.unobserve(line)
-      metaWrapLines.delete(line)
-    }
+    if (!line) return
+    // A line decides by the width that its text publishes, so the texts are measured first.
+    textSizes.start()
+    lineTexts ??= new MutationObserver((records) => {
+      const changed = records.map(({ target }) =>
+        (target instanceof Element ? target : target.parentElement)?.closest(".pk-trace-line")
+      )
+      for (const owner of new Set(changed)) if (owner) lineSizes.again(owner)
+    })
+    lineTexts.observe(line, { childList: true, characterData: true, subtree: true })
+    return lineSizes.watch(line)
   }, [ref, hasTarget, hasMeta])
 }
 
@@ -355,15 +234,18 @@ function TraceTitle({ className, ref, children, ...props }: React.ComponentProps
     <span
       ref={composedRef}
       data-slot="trace-title"
-      className={cn(
-        "pk-trace-title min-w-0",
-        className
-      )}
+      className={cn("pk-trace-title min-w-0", className)}
       {...props}
     >
       <ShimmerText>{children}</ShimmerText>
     </span>
   )
+}
+
+// How many characters a middle cut keeps at the end of a target: its last path segment.
+function targetTail(text: string) {
+  const slash = Math.max(text.lastIndexOf("/", text.length - 2), text.lastIndexOf("\\", text.length - 2))
+  return slash > 0 ? text.length - slash : undefined
 }
 
 /**
@@ -379,12 +261,6 @@ function TraceTitle({ className, ref, children, ...props }: React.ComponentProps
  * `position` overrides where the cut goes. The full text is the title while it is cut. Pass a
  * plain string to get the cut; other children are cut at the end.
  */
-/** How many characters a middle cut keeps at the end of a target: its last path segment. */
-function targetTail(text: string) {
-  const slash = Math.max(text.lastIndexOf("/", text.length - 2), text.lastIndexOf("\\", text.length - 2))
-  return slash > 0 ? text.length - slash : undefined
-}
-
 function TraceTarget({
   className,
   children,

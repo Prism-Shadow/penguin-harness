@@ -1,19 +1,6 @@
 /**
- * A plugin's MCP servers on the Plugins page: the marks that say what stands between a server
- * and its tools, the detail dialog's section listing them, the body of the confirm a stdio
- * server asks for on install, and the Set up form that writes the vault values a server waits
- * for.
- *
- * State follows the house rule for status chrome: an icon in its tone, the sentence on hover,
- * no red text. A key is a vault value the server references and the Agent's vault lacks (the
- * server is skipped until it is set); the sign-in mark is an OAuth sign-in this version cannot
- * do; the terminal mark is a stdio server, with the exact command it runs on this server.
- *
- * Set up is the Project owner's (the vault's own rule): one masked field per missing key; a key
- * the vault already holds is named as set, not asked for, so the owner sees which values the
- * plugin's server will receive. Saving rewrites the vault with every existing key kept. The
- * values are a typed form: Save is live once one is filled in, closing with one filled in asks
- * first, and nothing closes the dialog while the write is in flight.
+ * A plugin's MCP servers: what each waits for, the command a stdio one runs, and the Set up form
+ * for missing keys, the Project owner's. Saving keeps every other key in the vault.
  */
 import { useEffect, useId, useState, type ReactNode } from "react";
 import type { VaultUpdateRequest } from "@prismshadow/penguin-library-agent/types";
@@ -80,11 +67,7 @@ function Mark({
   );
 }
 
-/**
- * What stands between a server and its tools, as marks: the vault keys it waits for (with where
- * they are set, when `where` says), the sign-in it needs, and — for a stdio server — the command
- * it runs on this server. Nothing at all for a server that waits for nothing.
- */
+/** Missing keys, a sign-in, and the command a stdio server runs; nothing for a ready one. */
 export function McpServerMarks({
   keys,
   where,
@@ -137,11 +120,7 @@ export function pluginSetupKeys(plugin: Pick<PluginItem, "mcpServers">): PluginS
   return keys;
 }
 
-/**
- * The detail dialog's section of a plugin's MCP servers, one fact row each: the plug glyph, the
- * server's name, its transport and its target (in full on hover), then its marks — what it
- * needs before it can connect, whether it needs a sign-in, the command a stdio server runs.
- */
+/** A row for each: name, transport, target and marks. */
 export function PluginMcpSection({ servers }: { servers: readonly PluginMcpServerItem[] }) {
   const { locale } = useLocale();
   return (
@@ -184,13 +163,7 @@ export function PluginMcpSection({ servers }: { servers: readonly PluginMcpServe
   );
 }
 
-/**
- * What installing a plugin with a stdio server says before it runs: a lead line — the question,
- * when the confirm is this one's own (the compact confirm card renders no title, so the body
- * asks), or the plugin's title where several plugins are listed — then each stdio server with
- * the exact command it runs whenever a session of the Agent starts — on this server, or on the
- * machine the Agent lives on.
- */
+/** The exact command of each stdio server, and the server it runs on. */
 export function StdioInstallBody({
   plugin,
   lead,
@@ -213,12 +186,7 @@ export function StdioInstallBody({
   );
 }
 
-/**
- * What installing several plugins at once runs on this server — an update of every outdated
- * plugin, a new Agent's seed plugins: each plugin that carries a stdio server, under its title,
- * with the command each of those servers runs whenever a session of the Agent starts. Nothing
- * when none carries one.
- */
+/** The same for several plugins at once; nothing when none has one. */
 export function StdioDisclosure({
   plugins,
   className = "",
@@ -247,11 +215,7 @@ export function StdioDisclosure({
   );
 }
 
-/**
- * The vault the Set up form writes: every key the vault holds, kept as it is (an entry without
- * a value keeps its value), with each key given a value set to it — a new key added, an existing
- * one replaced. A key left empty is not written.
- */
+/** Every key it holds stays; one without a value keeps the value it has. */
 export function setUpVaultEntries(
   existing: readonly string[],
   values: Readonly<Record<string, string>>,
@@ -273,12 +237,7 @@ const isLink = (help: string) => /^https?:\/\//i.test(help);
 const givenValues = (values: Readonly<Record<string, string>>): Record<string, string> =>
   Object.fromEntries(Object.entries(values).filter(([, value]) => value !== ""));
 
-/**
- * The Set up form (Project owner): one masked field per key the plugin's servers wait for on
- * this Agent; a key the vault already holds is named as set. Saving re-reads the vault's keys and
- * writes them back with the new values (see setUpVaultEntries), then `onSaved` refreshes the
- * Agent's servers. Mount it only while it is open: its draft starts empty with every mount.
- */
+/** Reads the vault's keys again before writing. Mount it only while it is open. */
 export function McpSetUpModal({
   open = true,
   onOpenChangeComplete,

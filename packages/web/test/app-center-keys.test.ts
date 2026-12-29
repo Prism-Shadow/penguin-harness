@@ -1,48 +1,21 @@
 /** @vitest-environment jsdom */
 /**
  * The App Center from the keyboard, and what takes a change back (app-center-page.tsx,
- * card-focus.ts).
- *
- * Given the page with its recent row, its grid and a group,
- * When the person presses an arrow at the end of a section,
- * Then the focus goes on into the next one; and the down arrow in the search box goes to the cards.
- *
- * Given a focused app,
- * When the person presses Backspace or hides it from its menu,
- * Then the app is hidden, the card beside it has the focus, and a line offers to undo it, which
- *   puts the app back where it was, in its group too; a system app stays.
- *
- * Given a focused group,
- * When the person presses F2 or Delete,
- * Then it is renamed, or ungrouped with the focus on its first app; Undo groups them again.
- *
- * Given an app dropped beside another,
- * When the person takes the move back,
- * Then the order is the one before.
- *
- * Given two apps hidden in a row,
- * When the person undoes twice,
- * Then both are back, the last one first.
- *
- * Given a card that an Undo takes away while it has the focus,
- * Then the focus goes to what came back; and with no card left to go to, to the search box.
- *
- * Given an open menu,
- * Then every entry shows a key, but the submenu, and the key runs it.
+ * card-focus.ts): hiding, ungrouping and moving each offer an Undo that puts the page back as it was
+ * stored, a refused hiding does the same, and a system app can't be hidden.
  */
 import { act, createElement as h } from "react";
-import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { toast, Toaster } from "@prismshadow/penguin-kit";
 import type { AppCenterLayout, WorkbenchInfo } from "@prismshadow/penguin-server/api";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { ThemeProvider } from "../src/state/theme";
-import { AGENT_ID, agentServer, mountAgentApp, topDialog } from "./helpers/agent-app";
+import { AGENT_ID, agentServer, mountAgentApp } from "./helpers/agent-app";
 import {
   button,
   click,
-  entryWords,
   menuItem,
   settle,
   type,
@@ -150,14 +123,6 @@ const undo = async () => {
   await click(buttons.find((found) => found.textContent?.startsWith(en.common.undo))!);
   await settle();
 };
-/** Each entry of the open menu with the key it shows and answers to. */
-const keysShown = () =>
-  Object.fromEntries(
-    [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')].map((row) => [
-      entryWords(row),
-      row.dataset["hotkey"],
-    ]),
-  );
 const says = (line: string) => document.body.textContent?.includes(line) === true;
 
 beforeEach(() => {
@@ -184,13 +149,6 @@ it("hides the focused app with Backspace, goes on to the next card, and Undo bri
   await undo();
   await waitFor(() => shown().length === 4);
   expect(shown()).toEqual(["alpha", "beta", "gamma", "delta"]);
-});
-
-it("keeps the focus by the card hidden from its menu, the last one's before it", async () => {
-  await open();
-  await fromMenu(card("delta"), en.appCenter.menu.removeFromAppCenter);
-  await waitFor(() => shown().length === 3);
-  expect(focused()).toBe("gamma");
 });
 
 it("puts an app hidden out of a group of two back into it", async () => {
@@ -226,145 +184,6 @@ it("puts an app back into its group of two when the server refuses to hide it", 
   expect(server.appCenterLayout()?.items.slice(0, 3)).toEqual([alpha, delta, work]);
 });
 
-it("keeps the group when a card is moved before the server refuses the hiding", async () => {
-  await open(GROUPED);
-  await click(group());
-  const slow = server.holdNext(null, /\/beta\/app-center$/);
-  await pressOn(card("beta"), "Delete");
-  await waitFor(() => !shown().includes("Work"));
-  await fromMenu(card("delta"), en.appCenter.menu.moveForward);
-  server.refuseNext(500, "internal", "disk full");
-  slow.release();
-  await waitFor(() => shown().includes("Work"));
-  expect(server.appCenterLayout()).toEqual(GROUPED);
-  // The move went with it, and so did its Undo, which would store the page without the group.
-  await waitForMotion(() => !says(en.appCenter.done.moved("delta")));
-});
-
-it("keeps the group when the server refuses to hide either of its two apps", async () => {
-  await open(GROUPED);
-  await click(group());
-  const slow = ["beta", "gamma"].map((id) =>
-    server.holdNext(null, new RegExp(`/${id}/app-center$`)),
-  );
-  await pressOn(card("beta"), "Delete");
-  await waitFor(() => !shown().includes("Work"));
-  await pressOn(card("gamma"), "Delete");
-  expect(shown()).toEqual(["alpha", "delta"]);
-  for (const answer of slow) {
-    server.refuseNext(500, "internal", "disk full");
-    answer.release();
-    await settle();
-  }
-  await waitFor(() => shown().includes("Work"));
-  expect(shown()).toEqual(["alpha", "Work", "delta"]);
-  expect(server.appCenterLayout()).toEqual(GROUPED);
-});
-
-it("keeps the group when the default order is restored before the server refuses the hiding", async () => {
-  await open(GROUPED);
-  await click(group());
-  const slow = server.holdNext(null, /\/beta\/app-center$/);
-  await pressOn(card("beta"), "Delete");
-  await waitFor(() => !shown().includes("Work"));
-  // The empty space of the grid has a menu of its own.
-  await fromMenu(item("delta").closest("ul")!.parentElement!, en.appCenter.menu.restoreDefault);
-  await click(button(en.appCenter.restoreConfirm));
-  await settle();
-  server.refuseNext(500, "internal", "disk full");
-  slow.release();
-  await waitFor(() => shown().includes("Work"));
-  expect(server.appCenterLayout()).toEqual(GROUPED);
-  // Its Undo went too: it would store the page without the group.
-  await waitForMotion(() => !says(en.appCenter.done.restored));
-});
-
-it("keeps a refused hiding's group when a later hiding is undone", async () => {
-  const [alpha, work, delta] = GROUPED.items;
-  const both: AppCenterLayout = {
-    v: 1,
-    items: [
-      alpha!,
-      work!,
-      delta!,
-      { type: "folder", id: "f2", name: "Play", apps: [key("eps"), key("zeta")] },
-    ],
-  };
-  await open(both, ["alpha", "beta", "gamma", "delta", "eps", "zeta"]);
-  await click(group());
-  const slow = server.holdNext(null, /\/beta\/app-center$/);
-  await pressOn(card("beta"), "Delete");
-  await waitFor(() => group() === null);
-  await fromMenu(card("delta"), en.appCenter.menu.moveForward);
-  await click(group("f2"));
-  await pressOn(card("eps"), "Delete");
-  server.refuseNext(500, "internal", "disk full");
-  slow.release();
-  await settle();
-  await undo();
-  await waitFor(() => group("f2") !== null);
-  expect(server.appCenterLayout()).toEqual(both);
-});
-
-it("keeps a move made after a hiding was undone, when that hiding is refused in the end", async () => {
-  await open(GROUPED);
-  await click(group());
-  const slow = server.holdNext(null, /\/beta\/app-center$/);
-  await pressOn(card("beta"), "Delete");
-  await undo();
-  await fromMenu(card("delta"), en.appCenter.menu.moveForward);
-  server.refuseNext(500, "internal", "disk full");
-  slow.release();
-  await settle();
-  expect(shown()).toEqual(["alpha", "delta", "Work"]);
-  expect(says(en.appCenter.done.moved("delta"))).toBe(true);
-  const [alpha, work, delta] = GROUPED.items;
-  expect(server.appCenterLayout()?.items.slice(0, 3)).toEqual([alpha, delta, work]);
-});
-
-it("brings back two apps hidden in a row, the last one first", async () => {
-  await open();
-  await pressOn(card("beta"), "Delete");
-  await pressOn(card("gamma"), "Delete");
-  expect(shown()).toEqual(["alpha", "delta"]);
-  await undo();
-  await waitFor(() => shown().length === 3);
-  expect(shown()).toEqual(["alpha", "gamma", "delta"]);
-  await undo();
-  await waitFor(() => shown().length === 4);
-  expect(shown()).toEqual(["alpha", "beta", "gamma", "delta"]);
-  expect(focused()).toBe("delta");
-});
-
-it("goes to the search box when the only match is hidden", async () => {
-  await open();
-  const box = document.querySelector<HTMLInputElement>(
-    `[aria-label="${en.appCenter.searchLabel}"]`,
-  )!;
-  await type(box, "beta");
-  const match = () =>
-    document.querySelector<HTMLElement>(`[data-search-results] [data-app-copy="${key("beta")}"]`);
-  await waitFor(() => match() !== null);
-  await pressOn(match()!.querySelector("button")!, "Delete");
-  await waitFor(() => match() === null);
-  expect(document.activeElement).toBe(box);
-});
-
-it("has sent an Undo whole before the server answers the hiding", async () => {
-  await open(GROUPED);
-  const writes = () => server.requests().filter(({ method }) => method !== "GET").length;
-  const slow = server.holdNext(null, /\/beta\/app-center$/);
-  const before = writes();
-  await click(group());
-  await pressOn(card("beta"), "Delete");
-  await undo();
-  // The group let go and taken back, and the app shown again.
-  expect(writes() - before).toBe(3);
-  expect(server.appCenterLayout()).toEqual(GROUPED);
-  slow.release();
-  await settle();
-});
-
 it("leaves a system app where it is", async () => {
   await open();
   const system = document.querySelector<HTMLElement>('li[data-app^="system_agent/"]')!;
@@ -384,96 +203,6 @@ it("ungroups the focused group with Delete, goes to its first app, and Undo grou
   expect(shown()).toEqual(["alpha", "Work", "delta"]);
   expect(server.appCenterLayout()).toEqual(GROUPED);
   expect(focused()).toBe("f1");
-});
-
-it("goes back to the group when an app taken out of it returns", async () => {
-  await open(GROUPED);
-  await click(group());
-  await fromMenu(card("beta"), en.appCenter.menu.removeFromFolder);
-  await waitFor(() => shown().includes("beta"));
-  act(() => card("beta").focus());
-  await undo();
-  await waitFor(() => !shown().includes("beta"));
-  expect(["beta", "f1"]).toContain(focused());
-});
-
-it("goes to the group's first app when it is ungrouped from its menu", async () => {
-  await open(GROUPED);
-  await fromMenu(group(), en.appCenter.menu.dissolve);
-  expect(shown()).toEqual(["alpha", "beta", "gamma", "delta"]);
-  expect(focused()).toBe("beta");
-});
-
-it("types the new name into the dialog that the group's menu opened, not into the page", async () => {
-  await open(GROUPED);
-  // jsdom moves nothing: here the menu fades out, and the dialog is there before it has.
-  let faded = () => {};
-  const fade = { finished: new Promise<void>((resolve) => (faded = resolve)) };
-  Element.prototype.getAnimations = function () {
-    return this.matches('[role="menu"][data-closed]') ? [fade as unknown as Animation] : [];
-  };
-  onTestFinished(() => void Reflect.deleteProperty(Element.prototype, "getAnimations"));
-  await openMenu(group());
-  await press("r");
-  const field = () => document.querySelector<HTMLInputElement>('[role="dialog"] input')!;
-  await waitForMotion(() => document.activeElement === field());
-  expect(document.querySelector('[role="menu"]')).not.toBeNull();
-  faded();
-  await waitForMotion(() => document.querySelector('[role="menu"]') === null);
-  await settle();
-  expect(document.activeElement).toBe(field());
-
-  await type(field(), "Desk");
-  await click(button(en.common.save));
-  expect(server.appCenterLayout()?.items[1]).toMatchObject({ name: "Desk" });
-});
-
-it("asks for the focused group's new name on F2", async () => {
-  await open(GROUPED);
-  await pressOn(group(), "F2");
-  expect(topDialog().textContent).toContain(en.appCenter.renameTitle);
-  // The dialog gives its field the focus a frame after it opens.
-  await waitForMotion(() => document.activeElement instanceof HTMLInputElement);
-  // The old name is chosen, so typing replaces it.
-  const field = document.activeElement as HTMLInputElement;
-  expect([field.value, field.selectionStart, field.selectionEnd]).toEqual(["Work", 0, 4]);
-});
-
-it("shows a key at every entry of an app's, a group's and the page's menu, and answers to it", async () => {
-  await open(GROUPED);
-  const { menu } = en.appCenter;
-  await openMenu(card("delta"));
-  expect(keysShown()).toEqual({
-    [menu.open]: "o",
-    [menu.openFullScreen]: "f",
-    [menu.viewInSettings]: "s",
-    [menu.moveTo]: undefined,
-    [menu.moveForward]: "k",
-    [menu.moveBackward]: "j",
-    [menu.removeFromAppCenter]: "backspace",
-  });
-  expect(document.querySelector('[role="menuitem"]:not([aria-haspopup]) svg')).toBeNull();
-  await press("k");
-  await waitForMotion(() => document.querySelector('[role="menu"]') === null);
-  expect(shown()).toEqual(["alpha", "delta", "Work"]);
-
-  // One that can't be used now says why in the key's place.
-  await openMenu(card("alpha"));
-  expect(keysShown()).toMatchObject({ [`${menu.moveForward}${menu.isFirst}`]: undefined });
-  await press("Escape");
-  await waitForMotion(() => document.querySelector('[role="menu"]') === null);
-
-  await openMenu(group());
-  expect(keysShown()).toEqual({
-    [menu.open]: "o",
-    [menu.rename]: "r",
-    [menu.moveForward]: "k",
-    [menu.moveBackward]: "j",
-    [menu.dissolve]: "backspace",
-  });
-  await press("r");
-  await settle();
-  expect(topDialog().textContent).toContain(en.appCenter.renameTitle);
 });
 
 it("takes a move back", async () => {

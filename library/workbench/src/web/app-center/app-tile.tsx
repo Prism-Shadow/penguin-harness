@@ -1,36 +1,12 @@
 /**
- * The App Center's cards: the kit's destination card (`DestinationCard`), as a phone's app library
- * draws its places — the app's name at the top-left and its full-colour icon (the kit's `AppIcon`,
- * our own drawings) at the bottom-left, on the brightest surface, nothing else. The
- * whole title and the Agent that owns the app are the card's accessible name. The card's `hint`
- * says only what the card does not show: why a building card does not open, what a failed card's
- * mark means, what waits on its page. A name too long for its card is the kit's to show whole.
- * - A name breaks at spaces and punctuation first; a phrase too wide for the line breaks between
- *   two of its words, never one character into a word (`PhraseText`).
+ * The App Center's cards: the kit's `DestinationCard` with the app's name and its icon. What a card
+ * does not show is in its hint and its accessible name: the app's Agent, why it does not open, what
+ * waits on its page. While an app builds it does not open, unless it has a window to bring back.
  *
- * - An app card opens the app. While the app builds, its icon is dimmed and the turning mark sits
- *   in the card's corner, and it does not open (its menu's open rows are disabled too); it turns
- *   live by itself when the build ends. An app whose last load failed wears a warning mark there:
- *   it still opens, and its menu shows the error; its hint and name say when that was a reload and
- *   the version before it goes on running. A system app's card is always ready; its hint
- *   says it is a system app instead of naming an Agent.
- * - What waits on a system app's page stands beside its icon in words ("3 updates"), and so does that
- *   an app is running behind the grid, its window minimized: a click brings the window back, even
- *   while it builds. The card's hint and accessible name carry the whole sentence. A folder says
- *   what waits in it; how many of its apps run is in its name.
- * - A folder card shows the first four of its apps' icons in a row; it opens the folder in a kit
- *   Popover anchored to it, whose open state is the page's (`?folder=`).
- * - A card is a component of its own that draws again only when what it shows changes, and it sets
- *   up nothing per card: the menu and the drag are the page's, one for every card
- *   (app-center-menu.tsx, tile-drag.ts). They read what a card is off its list item: `data-app`
- *   (`data-app-copy` for a second card of an app the grid has) or `data-folder`, `data-in-folder`
- *   with the folder it is in, and `data-arranged` for one that belongs to the arrangement.
- *
- * Which icon an entry wears is app-icon-of.tsx's: our apps' and plugins' crafted drawings by app
- * id; a third party's colour icon, its manifest's Lucide icon or its monochrome SVG as a white mark
- * on a saturated tile; else the default app icon. No card draws a character of the app's name.
- * The Agent that owns the app, shown only where two Agents have an app of one id, is a small Agent
- * avatar on the icon's bottom-right corner.
+ * A card sets up nothing of its own: the menu and the drag are the page's (app-center-menu.tsx,
+ * tile-drag.ts) and read what a card is off its list item: `data-app` (`data-app-copy` for a second
+ * card of an app the grid has) or `data-folder`, `data-in-folder`, and `data-arranged` for one that
+ * belongs to the arrangement.
  */
 import {
   memo,
@@ -103,19 +79,13 @@ export type TileIconSource = Pick<LocatedShortcut, "workbenchId" | "system"> & {
   colorIcon?: LocatedShortcut["colorIcon"] | undefined;
 };
 
-/**
- * An entry's icon (the kit's `AppIcon`), the one icon every App Center surface draws for an app:
- * the cards, a folder's previews, the new-folder dialog's rows, the sidebar's app rows. `size` is
- * the icon's edge.
- */
+/** An entry's icon, the one every surface draws for an app. `size` is its edge. */
 export function TileIcon({
   shortcut,
   owner,
   size = ICON_PX,
 }: {
   shortcut: TileIconSource;
-  /** Accepted for the callers that still pass it; the icon never draws the name. */
-  title?: string;
   size?: number;
   owner?: TileOwner | undefined;
 }) {
@@ -125,8 +95,6 @@ export function TileIcon({
     shortcut.system === undefined
       ? null
       : systemGlyphOf(systemApps.find((entry) => entry.key === shortcut.workbenchId)?.icon);
-  // A third party's mark: its manifest's Lucide icon, else its monochrome SVG, else (a system
-  // page a server module contributes) its registry glyph.
   const lucide = useLucideMark(shortcut.lucide?.name);
   const mark =
     lucide ?? (shortcut.icon?.tint ? shortcut.icon.url : undefined) ?? system ?? undefined;
@@ -156,11 +124,7 @@ export function TileIcon({
   );
 }
 
-/**
- * The one mark in a card's top-end corner (the kit's `DestinationCardBadge`): why the app does not
- * open, or opens on an error. A failed load outranks a build. It fades in and out, and one mark gives
- * way to the next with a fade (DESIGN.md §Motion, presence).
- */
+/** The mark in a card's corner: the app's last load failed, or it is being built. */
 type TileBadgeKind = "failed" | "building";
 
 function TileBadge({ kind }: { kind: TileBadgeKind | null }) {
@@ -182,17 +146,10 @@ function TileBadge({ kind }: { kind: TileBadgeKind | null }) {
   );
 }
 
-/**
- * What a card's words are about: something that waits for the person, updates to take, or neither (the
- * app runs), which stays quiet.
- */
+/** What a card's words are about; none for "running", which stays quiet. */
 type TileTone = "waiting" | "updates" | undefined;
 
-/**
- * The words beside a card's icon (the kit's `DestinationCardNote`), fading in and out. A count whose
- * word has no room there (a phone at a large text size, a folder's panel) stands alone; the card's
- * name says it all.
- */
+/** The words beside a card's icon. Where they have no room their count stands alone. */
 function TileWords({
   words,
   count,
@@ -391,12 +348,8 @@ export const folderTriggerId = (id: string) => `app-center-trigger-${id}`;
 export const folderPanelId = (id: string) => `app-center-folder-${id}`;
 
 /**
- * A folder's card and, open, its panel: a kit Popover beside the card, on the side where the page
- * has more room, centred on it, since a panel opened below a first-row folder would land on the next
- * section's head. Where neither side has room for it, as on a phone, it lies over the card, whole.
- * The panel is as wide as its apps and at most as tall as the window: the folder's name stays, and
- * its apps scroll under it. Its corner runs round its cards' corner, and its ground is the recessed
- * plane, so that its cards lie on it as they do on the page.
+ * A folder's card and, open, its panel: beside the card, on the side where the page has more room;
+ * where neither has enough, as on a phone, over the card.
  */
 export function FolderCard({
   id,

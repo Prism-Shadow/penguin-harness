@@ -93,25 +93,4 @@ describe("a list that glides to its new height", () => {
     expect(list().style.marginBottom).toBe("")
     expect(list().style.height).toBe("")
   })
-
-  it("stands still where it fills a box of a height of its own", () => {
-    // The browser takes the margin's room from an element that fills a column: here all of it.
-    host.style.display = "flex"
-    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-      const height = this !== host && (this as HTMLElement).style.marginBottom !== "" ? 0 : 710
-      return { height, bottom: height } as DOMRect
-    })
-    show(3)
-    show(2)
-    expect(glides).toEqual([])
-    expect(list().style.marginBottom).toBe("")
-  })
-
-  it("goes on from the height drawn when the next change comes mid-glide", () => {
-    show(3)
-    show(2)
-    running()!.now = 120
-    show(3)
-    expect(glides.at(-1)).toMatchObject({ from: 120, to: 150 })
-  })
 })

@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { BanIcon, CheckIcon, CircleHelpIcon, XIcon } from "lucide-react"
+import { onSize } from "../lib/observe-size"
 import { useComposedRefs } from "../lib/text"
 import { MotionChildren } from "../lib/motion-children"
 import { cn } from "../lib/utils"
@@ -35,17 +36,15 @@ function PermissionRuleList({ className, ref, children, ...props }: React.Compon
   )
 }
 
-const useIsomorphicLayoutEffect = typeof window === "undefined" ? React.useEffect : React.useLayoutEffect
-
 /**
  * The effect column is as wide as the list's widest badge (`--permission-rule-effect-width` on the
  * list), so a short label leaves no hole before the pattern and the patterns still line up. Each
  * badge is measured at its own width, not the column's, so the measure does not feed on itself.
  */
 function useEffectColumnWidth(ref: React.RefObject<HTMLUListElement | null>) {
-  useIsomorphicLayoutEffect(() => {
+  React.useLayoutEffect(() => {
     const list = ref.current
-    if (!list || typeof ResizeObserver === "undefined") return
+    if (!list) return
     const update = () => {
       const badges = list.querySelectorAll<HTMLElement>(":scope > .pk-permission-rule > .pk-permission-rule-effect-cell > .pk-permission-rule-effect")
       let widest = 0
@@ -62,17 +61,14 @@ function useEffectColumnWidth(ref: React.RefObject<HTMLUListElement | null>) {
         else list.style.removeProperty("--permission-rule-effect-width")
       }
     }
-    update()
-    const resize = new ResizeObserver(update)
-    resize.observe(list)
+    const stop = onSize([list], update)
     const mutation = new MutationObserver(update)
     mutation.observe(list, { childList: true, subtree: true, characterData: true })
-    const fonts = typeof document === "undefined" ? undefined : document.fonts
-    fonts?.addEventListener?.("loadingdone", update)
+    document.fonts?.addEventListener("loadingdone", update)
     return () => {
-      resize.disconnect()
+      stop()
       mutation.disconnect()
-      fonts?.removeEventListener?.("loadingdone", update)
+      document.fonts?.removeEventListener("loadingdone", update)
     }
   }, [ref])
 }

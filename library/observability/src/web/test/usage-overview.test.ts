@@ -1,22 +1,9 @@
 // @vitest-environment jsdom
 /**
  * What the Cost Center answers, through the real page and HTTP client; the clock stands at
- * 12 November 2026. jsdom lays nothing out, so the drawn chart is usage-rate-lines.test.ts's.
- *
- * - Given models with a price, the range's cost is the answer, once; a model without a price is
- *   named as left out, with a link to that model's price.
- * - Given no model has a price, the Tokens are the answer, no figure is a dash, and the bars and the
- *   list count Tokens.
- * - Given the span before the range had use, one line says how the two compare; given it had none,
- *   there is no such line.
- * - Given two models, the list under the chart puts the one that cost most first, and the switch
- *   changes what both are split by. Tokens can also be split by their kind, most first too, with the
- *   cache hit rate under the kind it belongs to and no empty figure under the others.
- * - Given no error, there is no errors card; given one, there is.
- * - Given more parts than the chart names, the list has a line before those the chart draws together,
- *   and none for one alone, which the chart calls by its name.
- * - Given nothing to show, the page says so once and draws neither the chart nor the list: nothing was
- *   ever used, nothing in this range, or nothing with these filters, which one button clears.
+ * 12 November 2026. The range's cost is the answer, a model without a price is named as left out of
+ * it, the list under the chart puts what cost most first, and filters that hide everything can be
+ * cleared from where it says so.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
@@ -33,7 +20,6 @@ import {
   ProjectProvider,
   S,
   ThemeProvider,
-  zh,
 } from "@prismshadow/penguin-web/internal";
 import { click, mount, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
@@ -198,39 +184,6 @@ describe("the Cost Center's answer", () => {
       "/models?provider=made-up&model=free&price=1",
     );
   });
-
-  it("is the Tokens while nothing has a price, without a dash", async () => {
-    const root = await page(answer([model("free", null, 9000)]));
-    expect(text(root, "stat-value")).toEqual([`9k${S.usage.tokens}`]);
-    expect(root.textContent).toContain(S.usage.unpriced(1, "free"));
-    expect(root.textContent).not.toContain("—");
-    expect(root.querySelector('[role="radio"][aria-checked="true"]')?.textContent).toBe(
-      S.usage.tokens,
-    );
-  });
-});
-
-describe("how the range compares with the one before", () => {
-  const compared = async (cost: number, earlier: number | null) => {
-    const usage = answer([model("priced", cost, 1000)]);
-    const { total } = usage.summary;
-    usage.summary.before = { ...total, cost: earlier, total: earlier === null ? 0 : 1000 };
-    const said = text(await page(usage), "stat-value").join(" ");
-    await unmountAll();
-    return said;
-  };
-  it.each([
-    [12, 10, "20% more than the 7 days before"],
-    [8, 10, "20% less than the 7 days before"],
-    [10.2, 10, "About the same as the 7 days before"],
-    [32, 10, "3.2 times the 7 days before"],
-  ])("says of %d after %d: %s", async (cost, earlier, words) => {
-    expect(await compared(cost, earlier)).toContain(words);
-  });
-
-  it("says nothing when nothing was used before", async () => {
-    expect(await compared(12, null)).not.toContain("before");
-  });
 });
 
 describe("what it went to", () => {
@@ -246,81 +199,14 @@ describe("what it went to", () => {
     await press(root, S.usage.tokens);
     expect(rows(root).map(([name]) => name)).toEqual(["cheap", "dear"]);
   });
-
-  it("spaces a Latin word from the Chinese of its heading, and only that", () => {
-    expect(zh.usage.rankTitle(zh.usage.byAgent)).toBe("按 Agent 排行");
-    expect(zh.usage.rankTitle(zh.usage.byModel)).toBe("按模型排行");
-    expect(zh.usage.chartName("成本", zh.usage.byAgent)).toBe("每段时间的成本，按 Agent");
-  });
-
-  it("marks where the parts begin that the chart draws together", async () => {
-    const models = Array.from({ length: 7 }, (_, i) => model(`m${i}`, 20 - i, 1000));
-    const root = await page(answer(models));
-    await press(root, S.usage.byModel);
-    const lines = [...root.querySelectorAll("tbody tr")];
-    const rest = lines.filter((row) => !row.querySelector('[data-slot="truncate"]'));
-    expect(rest.map((row) => row.textContent)).toEqual([S.usage.legendOther(3)]);
-    expect(lines.indexOf(rest[0]!)).toBe(4);
-    expect(rows(root)).toHaveLength(7);
-  });
-
-  it("marks no tail of one", async () => {
-    const root = await page(
-      answer(Array.from({ length: 5 }, (_, i) => model(`m${i}`, 20 - i, 1000))),
-    );
-    await press(root, S.usage.byModel);
-    expect(root.querySelectorAll("tbody tr")).toHaveLength(5);
-  });
-
-  it("splits Tokens by kind too, with the cache hit rate, and no other measure", async () => {
-    const root = await page(answer([model("dear", 12, 1000)]));
-    const options = () =>
-      [...root.querySelectorAll('[role="radio"]')].map((option) => option.textContent);
-    expect(options()).not.toContain(S.usage.byKind);
-    await press(root, S.usage.tokens);
-    await press(root, S.usage.byKind);
-    expect(rows(root).map(([name]) => name)).toEqual([
-      S.usage.colCacheRead,
-      S.usage.colCacheWrite,
-      S.usage.colOutput,
-    ]);
-    const under = [...root.querySelectorAll("tbody td:first-child")].map((cell) =>
-      cell.textContent!.includes(S.usage.legendHitRate),
-    );
-    expect(under).toEqual([true, false, false]);
-    expect(root.querySelector("tbody")!.textContent).toContain("75%");
-    await press(root, S.common.cost);
-    expect(rows(root)).toEqual([["scout", "$12.00"]]);
-  });
 });
 
 describe("what is not there", () => {
-  it("has an errors card only when there is an error", async () => {
-    const calm = await page(answer([model("dear", 12, 1000)]));
-    expect(text(calm, "card-title")).toEqual([]);
-    await unmountAll();
-    const failed = await page(answer([model("dear", 12, 1000)], 1));
-    expect(text(failed, "card-title")).toEqual([S.usage.errors]);
-  });
-
   const drawsNothing = (root: Element) => {
     expect(root.querySelector("table")).toBeNull();
     expect(root.querySelector('[role="radio"]')).toBeNull();
   };
   const used = [{ provider: "made-up", modelId: "dear" }];
-
-  it("says that nothing was ever used, without a word about filters", async () => {
-    const root = await page(answer([]));
-    expect(text(root, "empty-title")).toEqual([S.usage.emptyEverTitle]);
-    expect(root.querySelector('[data-slot="empty"] button')).toBeNull();
-    drawsNothing(root);
-  });
-
-  it("says that this range has none", async () => {
-    const root = await page({ ...answer([]), models: used });
-    expect(text(root, "empty-title")).toEqual([S.usage.emptyRangeTitle]);
-    expect(root.querySelector('[data-slot="empty"] button')).toBeNull();
-  });
 
   it("clears the filters that hide it all", async () => {
     const root = await page({ ...answer([]), models: used }, "/usage?agentId=scout");

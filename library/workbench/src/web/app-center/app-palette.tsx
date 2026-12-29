@@ -1,10 +1,7 @@
 /**
- * The App Center's apps in the search palette: the system apps and this server's workbench apps,
- * found by their name in either language. An empty field lists the viewer's recently used apps
- * (recent-apps.ts), then the rest in the App Center's order. Choosing one opens it as its tile
- * does: in its window over the App Center, or a system app drawn by a page of its own on that page.
- * A machine's apps are not asked for: the App Center reads them only once its remote folder opens;
- * nor another Project's.
+ * The App Center's apps in the search palette: the system apps and this server's in the current
+ * Project. An empty field lists the recently used first. A machine's apps are not asked for: the App
+ * Center reads them only once its remote folder opens.
  */
 import { useMemo } from "react";
 import { useNavigate } from "react-router";

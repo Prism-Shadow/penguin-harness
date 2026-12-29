@@ -4,37 +4,27 @@ type El = HTMLElement | null
 
 const flagCounts = new WeakMap<HTMLElement, Map<string, number>>()
 
-// Ref-counted presence flag (`data-*=""`) on a DOM element.
-// Keeps state transitions out of CSS `:has()` without re-rendering ancestor trees.
+// A flag on an element that several can hold: instead of a `:has()`, and nothing renders for it.
 export function incrementFlag(el: El | undefined, attr: string): () => void {
   if (!el) return () => {}
-  let map = flagCounts.get(el)
-  const prev = map?.get(attr) ?? 0
-  // Already present before any ref-counted holder registered (e.g. rendered statically via JSX):
-  // leave ownership with the parent so Activity hide/reveal never strips or churns the attribute.
-  if (prev === 0 && el.hasAttribute(attr)) return () => {}
-  if (!map) {
-    map = new Map()
-    flagCounts.set(el, map)
-  }
-  map.set(attr, prev + 1)
-  if (prev === 0) el.setAttribute(attr, "")
+  const counts = flagCounts.get(el) ?? new Map<string, number>()
+  flagCounts.set(el, counts)
+  const before = counts.get(attr) ?? 0
+  // Drawn by the parent itself: it keeps it.
+  if (!before && el.hasAttribute(attr)) return () => {}
+  counts.set(attr, before + 1)
+  if (!before) el.setAttribute(attr, "")
   let released = false
   return () => {
     if (released) return
     released = true
-    const current = (map.get(attr) ?? 1) - 1
-    if (current <= 0) {
-      map.delete(attr)
-      el.removeAttribute(attr)
-    } else {
-      map.set(attr, current)
-    }
+    const rest = counts.get(attr)! - 1
+    counts.set(attr, rest)
+    if (!rest) el.removeAttribute(attr)
   }
 }
 
-// Mirrors an element's presence onto its direct parent or nearest matching ancestor while mounted
-// and `active` is true. Runs in `useLayoutEffect` so the attribute is present before first paint.
+// Marks an element's parent, or the nearest ancestor that matches, before the first paint.
 export function useAncestorFlag(
   ref: React.RefObject<El>,
   target: string,
@@ -53,20 +43,13 @@ export function useAncestorFlag(
   }, [ref, target, attr, active])
 }
 
-// Synchronous React children inspection (unwrapping Fragments) so SSR and initial render
-// emit the same `data-*` flag that client layout effects maintain.
+// Whether such an element is among the children: the same flag for a page that never runs a script.
 export function hasChildElement(
   children: React.ReactNode,
   predicate: (el: React.ReactElement<Record<string, unknown>>) => boolean,
   deep = false,
 ): boolean {
-  if (children == null || typeof children === "boolean") return false
-  if (Array.isArray(children)) {
-    for (let i = 0; i < children.length; i++) {
-      if (hasChildElement(children[i], predicate, deep)) return true
-    }
-    return false
-  }
+  if (Array.isArray(children)) return children.some((child) => hasChildElement(child, predicate, deep))
   if (!React.isValidElement<Record<string, unknown>>(children)) return false
   if (children.type === React.Fragment) {
     return hasChildElement(children.props.children as React.ReactNode, predicate, deep)
@@ -77,108 +60,36 @@ export function hasChildElement(
     : false
 }
 
-type ModalEntry = {
-  popup: HTMLElement
-  overlay: El
-}
+const modals = new Map<HTMLElement, React.RefObject<El>>()
 
-const modalEntries = new Set<ModalEntry>()
-
-function modalPortalRoot(el: HTMLElement): HTMLElement {
-  return (
-    el.closest<HTMLElement>(
-      '[data-slot="dialog-portal"], [data-slot="alert-dialog-portal"], [data-slot="sheet-portal"]',
-    ) ?? el
-  )
-}
-
+/** The windows on the page in the order they lie: those under another step back, and only the lowest dims the page. */
 function syncModalStack() {
-  const ordered = Array.from(modalEntries)
-    .filter((entry) => entry.popup.isConnected && !entry.popup.classList.contains("pk-command-dialog"))
-    .sort((a, b) => {
-      const pa = modalPortalRoot(a.popup)
-      const pb = modalPortalRoot(b.popup)
-      if (pa === pb) return 0
-      const pos = pa.compareDocumentPosition(pb)
-      return pos & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
-    })
-
-  let firstOpen = -1
-  let lastOpen = -1
-  for (let i = 0; i < ordered.length; i++) {
-    if (ordered[i]!.popup.hasAttribute("data-open")) {
-      if (firstOpen === -1) firstOpen = i
-      lastOpen = i
-    }
-  }
-
-  for (let i = 0; i < ordered.length; i++) {
-    const entry = ordered[i]!
-    entry.popup.toggleAttribute("data-nested-behind", lastOpen > i)
-    entry.overlay?.toggleAttribute("data-nested-overlay", firstOpen !== -1 && i > firstOpen)
-  }
+  const portal = (el: HTMLElement) => el.closest('[data-slot$="dialog-portal"], [data-slot="sheet-portal"]') ?? el
+  const ordered = [...modals.keys()]
+    .filter((popup) => popup.isConnected)
+    .sort((a, b) => (portal(a).compareDocumentPosition(portal(b)) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
+  const open = ordered.map((popup) => popup.hasAttribute("data-open"))
+  ordered.forEach((popup, i) => {
+    popup.toggleAttribute("data-nested-behind", open.lastIndexOf(true) > i)
+    modals.get(popup)?.current?.toggleAttribute("data-nested-overlay", open.includes(true) && i > open.indexOf(true))
+  })
 }
 
-// Registers a modal popup and its backdrop in DOM stacking order so nested dialogs/sheets step
-// back and hide duplicate scrims via `data-nested-behind` / `data-nested-overlay`.
-export function useModalStack(
-  overlayRef: React.RefObject<El>,
-  enabled = true,
-): (node: HTMLElement | null) => void {
-  const cleanupRef = React.useRef<(() => void) | null>(null)
-  const nodeRef = React.useRef<HTMLElement | null>(null)
-  const enabledRef = React.useRef(enabled)
-  enabledRef.current = enabled
-
-  const attach = React.useCallback(
+/** A ref for the popup of a window: nested ones step back and hide a second scrim. */
+export function useModalStack(overlay: React.RefObject<El>, enabled = true) {
+  return React.useCallback(
     (popup: HTMLElement | null) => {
-      cleanupRef.current?.()
-      cleanupRef.current = null
-      nodeRef.current = popup
-      if (!enabledRef.current || !popup) return
-      const entry: ModalEntry = { popup, overlay: overlayRef.current }
-      modalEntries.add(entry)
+      if (!enabled || !popup) return
+      modals.set(popup, overlay)
       syncModalStack()
-      const observer =
-        typeof MutationObserver === "undefined"
-          ? null
-          : new MutationObserver(() => {
-              entry.overlay = overlayRef.current
-              syncModalStack()
-            })
-      observer?.observe(popup, { attributes: true, attributeFilter: ["data-open"] })
-      cleanupRef.current = () => {
-        observer?.disconnect()
-        modalEntries.delete(entry)
-        popup.removeAttribute("data-nested-behind")
-        entry.overlay?.removeAttribute("data-nested-overlay")
+      const opens = new MutationObserver(syncModalStack)
+      opens.observe(popup, { attributes: true, attributeFilter: ["data-open"] })
+      return () => {
+        opens.disconnect()
+        modals.delete(popup)
         syncModalStack()
       }
     },
-    [overlayRef],
-  )
-
-  React.useLayoutEffect(() => {
-    const popup = nodeRef.current
-    if (!popup) return
-    if (enabled && !cleanupRef.current) attach(popup)
-    else if (!enabled && cleanupRef.current) {
-      cleanupRef.current()
-      cleanupRef.current = null
-    }
-  }, [enabled, attach])
-
-  React.useEffect(() => () => {
-    cleanupRef.current?.()
-    cleanupRef.current = null
-    nodeRef.current = null
-  }, [])
-
-  return React.useCallback(
-    (popup: HTMLElement | null) => {
-      if (popup === nodeRef.current) return
-      attach(popup)
-    },
-    [attach],
+    [overlay, enabled]
   )
 }

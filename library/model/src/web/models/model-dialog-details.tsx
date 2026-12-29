@@ -1,21 +1,9 @@
 /**
- * The 「详细配置」 / "Details" fold of the two model dialogs (add model, model settings), and the
- * rules for what it holds — kept apart from the page so they are checked without a DOM.
- *
- * Both dialogs fold the key with its connectivity test and the base URL with its protocol and
- * Detect, as a model follows its provider's connection and those are overrides, and the fields a
- * model rarely changes after it is set up: the context window and the max output length, pricing,
- * fast mode, and the thinking levels the pickers list. Only the add dialog offers vision and audio
- * switches with manual detection. The add dialog shows what names the model: its id, display name
- * and provider. The settings dialog has the name in its title and the facts under it
- * (model-facts.tsx), so it shows what the model is used for and folds what names it too.
- *
- * The fold starts closed every time a dialog opens; nothing remembers it. Save and Add can always be
- * pressed; where a press finds a wrong field inside the closed fold, the fold opens, so nothing is
- * held back by an error the reader cannot see.
+ * The "Details" fold of the model dialog, and what is in it: the connection, which a model takes
+ * from its provider, and what rarely changes. A new model shows what names it; a saved one is named
+ * by its title, so its id is folded too. A press on Save that finds a wrong field inside opens it.
  */
 import type { ReactNode } from "react";
-
 import { FieldGroup, Fold, FoldContent, FoldTrigger } from "@prismshadow/penguin-kit";
 
 /** A block of a model dialog below its identity fields. */
@@ -47,10 +35,7 @@ export const MODEL_DIALOG_SLOTS: readonly ModelDialogSlot[] = [
   "thinking",
 ];
 
-/**
- * A field the dialog validates, in the order the dialog shows them; `modalityPrices` is the whole
- * table of prices by modality.
- */
+/** In the dialog's order; `modalityPrices` is that whole table. */
 export type ModelDialogField =
   | "modelId"
   | "baseUrl"
@@ -84,10 +69,7 @@ const FIELD_SLOT: Readonly<Record<ModelDialogField, ModelDialogSlot>> = {
   modalityPrices: "pricing",
 };
 
-/**
- * The blocks inside the fold. A new model shows what names it, a saved one its use; a base URL
- * nothing else supplies is in view in both.
- */
+/** A base URL that nothing else supplies is always in view. */
 export function foldedSlots(
   isNew: boolean,
   baseUrlRequired: boolean,
@@ -97,10 +79,7 @@ export function foldedSlots(
   return new Set(MODEL_DIALOG_SLOTS.filter((slot) => !inView.has(slot)));
 }
 
-/**
- * The fields with an error that sit inside the fold, in the dialog's order. The dialog opens the
- * fold whenever this list gains a field, so what a press on Save found is on screen.
- */
+/** The wrong fields inside the fold, in the dialog's order. */
 export function foldedErrors(
   errors: Partial<Record<ModelDialogField, string | undefined>>,
   isNew: boolean,
@@ -112,11 +91,7 @@ export function foldedErrors(
   );
 }
 
-/**
- * The fold itself: the kit `Fold`, over a panel that stays in the DOM and is `hidden` while closed (`keepMounted`), so
- * the fields inside keep their state and the trigger's `aria-controls` always resolves. The open
- * state is the dialog's.
- */
+/** Its fields stay mounted while it is closed, and keep what was typed. */
 export function DetailsFold({
   label,
   open,

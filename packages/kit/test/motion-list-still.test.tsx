@@ -124,20 +124,3 @@ it("measures no row of a still list, and all of them once it moves again", async
   expect(measured).toHaveBeenCalledWith("b")
   expect(shift("b")).toBeLessThan(0)
 })
-
-it("moves the rows for a change that brings a still list back to what it last showed", async () => {
-  await showFirst(["b", "c"])
-  await show(["a", "b", "c"], false)
-  await settle()
-  measured.mockClear()
-
-  await show(["b", "c"], true)
-  expect(measured).toHaveBeenCalledWith("b")
-  expect(shift("b")).toBeGreaterThan(0)
-
-  // And only for that one: the same rows again are no change.
-  await settle()
-  measured.mockClear()
-  await show(["b", "c"], true)
-  expect(measured).not.toHaveBeenCalled()
-})

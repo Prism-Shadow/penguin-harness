@@ -44,8 +44,6 @@ export { PluginTile } from "./plugin-tile";
 export {
   ModuleStatusMark,
   PluginStatusMark,
-  PluginTag,
-  pluginTags,
   rowBuiltin,
   rowInstalledOnServer,
   rowShortDescription,
@@ -62,7 +60,6 @@ export {
 } from "./plugin-kept-data";
 
 export {
-  filterCompatibleRows,
   isRowCompatible,
   pluginCategories,
   pluginRows,
@@ -78,11 +75,8 @@ export type { AgentPluginGroup, AgentPluginGroups, AgentPluginStatus } from "./a
 export { PackageUpdateDialog, packageUpdate, type PackageUpdate } from "./plugin-package-update";
 
 export { PluginBatchInstallModal } from "./plugin-batch-install";
-export type {
-  BatchCompleteSummary,
-  BatchInstallResult,
-  BatchPluginItem,
-} from "./plugin-batch-install";
+export type { BatchPluginItem } from "./batch-items";
+export type { BatchCompleteSummary, BatchInstallResult } from "./use-batch-queue";
 
 export { usePluginSourceAssist } from "./plugin-source-assist";
 

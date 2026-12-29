@@ -1,14 +1,7 @@
 /**
- * The line after the plugin market's list when a source answered with nothing: how many sources, and —
- * one press away, behind 「[详情]」 — which ones and why. A count alone leaves the reader to guess
- * between a network that cannot reach the address and a document the server refused, and those
- * are fixed in different places; the server's own sentence says which.
- *
- * Folded by default, in the kit's `Fold`: the count is what the page owes every visit, the reasons
- * are for whoever goes looking. The fold's trigger carries `aria-expanded` and `aria-controls`;
- * its list stays mounted while folded, so the control always resolves. Each source is one item:
- * its address, then the reason as the server wrote it — plain text, selectable for an issue —
- * and 「[报告问题]」 after it, since each is a failure the app was told about.
+ * The line after the market's list when a source gave nothing: how many, and folded behind it which
+ * ones and why, in the server's own words. A source out of reach and one refused are fixed in
+ * different places.
  */
 import { useMemo } from "react";
 import type { PluginIndexResponse } from "@prismshadow/penguin-library-plugin/types";

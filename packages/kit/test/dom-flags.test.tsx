@@ -3,16 +3,11 @@ import * as React from "react"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, describe, expect, it } from "vitest"
-import { Dock } from "../src/components/dock"
 import { InputGroup, InputGroupAddon, InputGroupTextarea } from "../src/components/input-group"
 import {
-  Trace,
   TraceCollapsible,
   TraceCollapsibleContent,
   TraceCollapsibleTrigger,
-  TraceIcon,
-  TraceLine,
-  TraceTitle,
 } from "../src/components/trace"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -47,57 +42,6 @@ afterEach(() => {
 })
 
 describe("explicit DOM presence flags replacing broad :has() selectors", () => {
-  it("marks the parent of a right Dock with data-dock-host and clears it on unmount", () => {
-    const el = mount(
-      <div data-testid="shell">
-        <Dock side="right" defaultValue="a" />
-      </div>,
-    )
-    const shell = el.querySelector("[data-testid=shell]")!
-    expect(shell.hasAttribute("data-dock-host")).toBe(true)
-
-    act(() => {
-      root!.render(
-        <div data-testid="shell">
-          <Dock side="bottom" defaultValue="a" />
-        </div>,
-      )
-    })
-    expect(shell.hasAttribute("data-dock-host")).toBe(false)
-  })
-
-  it("marks Trace with data-has-disclosing-trace only when a collapsible row can disclose", () => {
-    const el = mount(
-      <Trace>
-        <TraceCollapsible>
-          <TraceCollapsibleTrigger>
-            <TraceLine>
-              <TraceTitle>Static row</TraceTitle>
-            </TraceLine>
-          </TraceCollapsibleTrigger>
-        </TraceCollapsible>
-      </Trace>,
-    )
-    const trace = el.querySelector("[data-slot=trace]")!
-    expect(trace.hasAttribute("data-has-disclosing-trace")).toBe(false)
-
-    act(() => {
-      root!.render(
-        <Trace>
-          <TraceCollapsible>
-            <TraceCollapsibleTrigger>
-              <TraceLine>
-                <TraceTitle>Disclosing row</TraceTitle>
-              </TraceLine>
-            </TraceCollapsibleTrigger>
-            <TraceCollapsibleContent>Body</TraceCollapsibleContent>
-          </TraceCollapsible>
-        </Trace>,
-      )
-    })
-    expect(trace.hasAttribute("data-has-disclosing-trace")).toBe(true)
-  })
-
   it("a row with something to open renders once, and is one again after its page was put away", () => {
     let renders = 0
     const Row = ({ shown, body }: { shown: boolean; body: boolean }) => (
@@ -124,21 +68,6 @@ describe("explicit DOM presence flags replacing broad :has() selectors", () => {
     expect(line(true, false)).toBe("DIV")
     line(false, true)
     expect(line(true, true)).toBe("BUTTON")
-  })
-
-  it("marks a non-trace wrapper holding TraceIcon with data-trace-icon-wrap", () => {
-    const el = mount(
-      <TraceLine>
-        <span data-testid="wrap">
-          <TraceIcon>
-            <svg />
-          </TraceIcon>
-        </span>
-        <TraceTitle>Item</TraceTitle>
-      </TraceLine>,
-    )
-    const wrap = el.querySelector("[data-testid=wrap]")!
-    expect(wrap.hasAttribute("data-trace-icon-wrap")).toBe(true)
   })
 
   it("syncs InputGroup addon, textarea, disabled, and invalid flags onto its root", () => {

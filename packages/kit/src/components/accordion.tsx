@@ -1,27 +1,11 @@
 import { ChevronDownIcon } from "lucide-react"
 import { Accordion as AccordionPrimitive } from "@base-ui/react/accordion"
+import { part, type Of } from "../lib/part"
 import { cn } from "../lib/utils"
 
 
-function Accordion({ className, ...props }: AccordionPrimitive.Root.Props) {
-  return (
-    <AccordionPrimitive.Root
-      data-slot="accordion"
-      className={cn("pk-accordion flex w-full flex-col", className)}
-      {...props}
-    />
-  )
-}
-
-function AccordionItem({ className, ...props }: AccordionPrimitive.Item.Props) {
-  return (
-    <AccordionPrimitive.Item
-      data-slot="accordion-item"
-      className={cn("pk-accordion-item", className)}
-      {...props}
-    />
-  )
-}
+const Accordion: Of<AccordionPrimitive.Root.Props> = part(AccordionPrimitive.Root, "pk-accordion", "flex w-full flex-col")
+const AccordionItem: Of<AccordionPrimitive.Item.Props> = part(AccordionPrimitive.Item, "pk-accordion-item")
 
 function AccordionTrigger({
   className,

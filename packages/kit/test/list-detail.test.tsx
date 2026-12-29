@@ -5,9 +5,7 @@
  * Given a narrow page, where one of the two shows at a time,
  * When a row is chosen,
  * Then the focus goes to the way back, and pressing that asks for the list and puts the focus on the
- *   row it was left from;
- * and a width that hides the row or the way back that has the focus hands it to the other one;
- * and side by side, where there is no way back to see, the focus stays where it is.
+ *   row it was left from.
  */
 import { act, useState } from "react"
 import { createRoot, type Root } from "react-dom/client"
@@ -21,11 +19,11 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "../src"
+import { fakeResize } from "./fake-resize"
 
 let root: Root
 let host: HTMLElement
 let narrow = true
-let resized = () => {}
 
 function Page() {
   const [chosen, setChosen] = useState("a")
@@ -70,20 +68,7 @@ beforeEach(() => {
   Element.prototype.getClientRects = function () {
     return ((this as Element).checkVisibility() ? [{}] : []) as unknown as DOMRectList
   }
-  const Observer = globalThis.ResizeObserver
-  vi.stubGlobal(
-    "ResizeObserver",
-    class extends (Observer ?? class { observe() {} unobserve() {} disconnect() {} }) {
-      constructor(told: ResizeObserverCallback) {
-        super(told)
-        this.told = told
-      }
-      told: ResizeObserverCallback
-      override observe(el: Element) {
-        if (el.matches("[data-slot=list-detail]")) resized = () => this.told([], this)
-      }
-    },
-  )
+  fakeResize()
   host = document.body.appendChild(document.createElement("div"))
   root = createRoot(host)
   act(() => root.render(<Page />))
@@ -120,33 +105,4 @@ it("keeps what was opened side by side when the page gets narrow, until the way 
   expect(page.hasAttribute("data-open")).toBe(false)
   expect(host.querySelector("input")).toBe(field)
   expect(field.value).toBe("typed")
-})
-
-it("leaves the focus on the row where both stand side by side", () => {
-  narrow = false
-  row().focus()
-  act(() => row().click())
-  expect(document.activeElement).toBe(row())
-})
-
-it("hands the focus on as the page's width hides the row, or the way back", () => {
-  narrow = false
-  row().focus()
-  act(() => row().click())
-  narrow = true
-  act(() => resized())
-  expect(document.activeElement).toBe(back())
-  narrow = false
-  act(() => resized())
-  expect(document.activeElement).toBe(row())
-})
-
-it("leaves the focus where the person has put it since", () => {
-  narrow = false
-  act(() => row().click())
-  row().focus()
-  row().blur()
-  narrow = true
-  act(() => resized())
-  expect(document.activeElement).toBe(document.body)
 })

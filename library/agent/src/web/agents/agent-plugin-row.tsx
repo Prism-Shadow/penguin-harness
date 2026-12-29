@@ -1,28 +1,7 @@
 /**
- * One plugin's row on the Agent settings Plugins sub-page: the tab's `Item` row (`PartRow`), as
- * a hook package's row on the Hooks sub-page is.
- *
- * - The plugin's tile, then its display name with — right after it — its status on this Agent
- *   where the section does not already say it (Update available, Newer than library, Incomplete,
- *   Not in library: the glyph in the status's tone, the word in muted ink, the meaning on hover —
- *   naming the library's version where the server named it), the marks of its
- *   MCP servers while they wait for vault keys or a sign-in, and its category as a quiet word. They
- *   wrap under the name as a hook package's hook points do, and never truncate. A plugin that also ships server modules, whose
- *   module does not run on the Agent's server, has one more mark after the status: why it does
- *   not (off, awaiting the administrator, stopped by them, failed to load, waiting for a
- *   restart), said on hover.
- * - Under the name, the plugin's one-line description, read as the card reads it. A plugin gone
- *   from the library has none to read, and no line, as a hook package without one has none.
- * - While an update waits, the versions it moves between, where the install recorded one; the
- *   detail names every plugin's (agent-plugin-version.ts). Then the actions: Install for an available plugin; Update while an installed one is behind the library
- *   or missing a part; Use library version while its copy is newer than the library's (the same
- *   reinstall, which then brings the older version back); Enable server module, or Ask the
- *   administrator, while its module is off (plugin-status.ts `agentModuleMark`); and the owner's
- *   Uninstall in the row's "More" menu.
- *
- * The name is the row's button: it opens the detail, and so does a click anywhere else on the row
- * that is not one of its controls (lib/card-open.ts). A press on an action is the action's alone.
- * A part's puzzle on another sub-page lands here: the plugin's row is marked for a moment.
+ * One plugin's row on an Agent's Plugins sub-page: its name with its status here, the marks of its
+ * MCP servers while they wait for something, why its server module does not run, its description,
+ * and what can be done. The marks wrap under the name and never truncate.
  */
 import type { ReactNode } from "react";
 import type { PluginModuleStatus } from "@prismshadow/penguin-library-plugin/types";
@@ -56,11 +35,7 @@ const STATUS_TONE: Record<AgentPluginStatus, StatusTone | undefined> = {
   available: undefined,
 };
 
-/**
- * What a plugin's status means on this Agent, in a sentence: for one behind or ahead of the
- * library, naming the library's version when the server named it — and, for a copy ahead of it
- * that recorded its own npm version, the move back (`0.3.0 → 0.2.0`).
- */
+/** The status in a sentence, with the library's version where the server named it. */
 export function agentStatusHint(
   entry: Pick<AgentPluginGroup, "status" | "libraryVersion" | "installedVersion">,
 ): string {
@@ -110,11 +85,7 @@ export interface AgentModule {
 /** The statuses a row's section already names: Installed and Available say nothing more there. */
 const SAID_BY_SECTION: ReadonlySet<AgentPluginStatus> = new Set(["installed", "available"]);
 
-/**
- * The status mark, where it says more than the section the row sits in, and right after it the
- * marks of the plugin's MCP servers on this Agent while they wait for vault keys (who sets them,
- * said on hover) or a sign-in. Nothing when there is neither.
- */
+/** Then what its MCP servers wait for. Nothing when there is neither. */
 export function StatusWithMcp({
   entry,
   installs,
@@ -150,11 +121,7 @@ export function StatusWithMcp({
   );
 }
 
-/**
- * The action a plugin's server module offers, in words: Enable server module, or Ask the
- * administrator; nothing when the module runs or the viewer can do nothing about it. `variant`
- * is the caller's: a row's main action, or a quiet one on the detail's line.
- */
+/** Nothing when it runs or the viewer can do nothing about it. */
 export function ModuleActionButton({
   entry,
   title,

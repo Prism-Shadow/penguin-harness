@@ -54,6 +54,9 @@ export function useFindSlots(open: boolean): number {
 const PAGE = "[data-workspace-page]";
 const headerOf = (slot: HTMLElement): HTMLElement => slot.parentElement ?? slot;
 
+/** At most the height of a header's first line, px: the shell's row is lower than a pane's header. */
+const TITLE_LINE = 30;
+
 /** Whether the slot's header is on screen: its page is shown and no full-screen dock covers it. */
 function reachable(slot: HTMLElement): boolean {
   const page = slot.closest(PAGE);
@@ -62,8 +65,9 @@ function reachable(slot: HTMLElement): boolean {
   const box = header.getBoundingClientRect();
   if (box.width === 0 || box.height === 0) return false;
   // What is drawn there apart from the bar itself, which floats over the header until it has a slot.
+  // Asked of the title's line: a notice may lie over the rest of a header with an open bar.
   const top = document
-    .elementsFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+    .elementsFromPoint(box.left + box.width / 2, box.top + Math.min(box.height, TITLE_LINE) / 2)
     .find((el) => !el.closest("[data-find-panel]"));
   return top === undefined || header.contains(top);
 }

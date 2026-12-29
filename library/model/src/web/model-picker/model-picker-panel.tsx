@@ -1,20 +1,9 @@
 /**
- * The model picker's inside, the same in every popup that holds it (model-picker-modal.tsx): a
- * search box over two columns, the providers on the left and their models on the right.
- *
- * - **The left side** says where to look: everything, each provider with how many models it has,
- *   and last the models without a key. With one provider there is nothing to choose, so it is not
- *   there. In a sheet it is a row that scrolls sideways, over the list.
- * - **The list** (PickerList) draws only the lines in sight. A line carries its maker's mark, its
- *   name, small words for what the Project or the price adds, and at fixed places the picture
- *   icon, the key icon and the tick; it names its provider only where providers are mixed.
- * - **Search** goes through every provider, whichever one is chosen: the left side stands on
- *   "All" with the matches counted per provider, and one press narrows them to one.
- * - **Keyboard**: the search box keeps the focus and ↑/↓ walk the lines, Enter chooses; ← at its
- *   start goes to the providers, → or Enter comes back. ⌥1–9 (Alt off macOS) go to a provider;
- *   while ⌥ is held each shows its digit. Escape empties the search, then closes.
- * - **The foot** holds what the host adds (the thinking level) and, under the providers, the way to
- *   the Models page; without the left side that way stands beside the search box.
+ * The model picker's inside: a search box over the providers and their models. With one provider
+ * the left side is left out; in a sheet it is a row over the list. A search goes through every
+ * provider and counts its matches for each.
+ * The search box keeps the focus: ↑/↓ walk the lines, Enter chooses, ← at its start goes to the
+ * providers, ⌥1–9 (Alt off macOS) to one of them, Escape empties the search, then closes.
  */
 import {
   Fragment,
@@ -392,10 +381,7 @@ function Rail({
   );
 }
 
-/**
- * One entry of the left side: a mark, a name that is never cut, and a count. The arrow keys in the
- * list leave it alone.
- */
+/** The arrow keys in the list leave it alone. */
 const RailEntry = memo(function RailEntry({
   id,
   label,

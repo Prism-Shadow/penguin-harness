@@ -1,24 +1,11 @@
 /**
- * Runs an install's plan (install-run.ts) from its first step to its last, or to the step that
- * fails: the server's part through the page (its progress arrives as the guide's props), then the
- * library reading the plugin, each chosen Agent, the plugin's apps. Retry runs it again from the
- * step that failed. The log gathers the run's own lines and the server's `log` lines, each with
- * the time it was said.
- *
- * The hook waits on props it does not own — the server install's end, the library reading the
- * plugin — with `until`, a predicate checked after every render and on a timer, so a run started
- * by one click goes on by itself while the page's state catches up behind it.
- *
- * CANCEL (06 「插件库页」 安装导引, 2026-12-15). Until the run reaches a commit step — the server
- * re-assembling for its module, enabling a shipped one, or handing the plugin to a machine, which
- * the server says by calling its run no longer cancellable — `cancel` stops it: the server's part
- * is cancelled there and rolls itself back (05 「中途取消」), a step of the page's own finishes
- * the request it is in, and then what the run had done is undone in reverse — the plugin removed
- * from the Agents it was added to, the blank Agent it created deleted, the package it put in the
- * library removed. The run ends `cancelled`, stopped at the step it was on, every other step
- * pending again, and the log says each thing undone and then 「已取消」. Past a commit step the
- * run finishes (`finishing`). While the server's part runs on a server that never said it can be
- * cancelled (an older one), there is nothing to offer (`hidden`).
+ * Runs an install's steps (install-run.ts); Retry goes on from the one that failed. It waits for
+ * what it doesn't own, the server's install and the library's read, with `until`, checked after
+ * each render and on a timer.
+ * Cancel works until a step that can't be taken back, which the server names: its part rolls back
+ * there, then what was done is undone in reverse: the plugin off its Agents, a blank Agent deleted,
+ * the package out of the library. After that step the run finishes. A server too old to cancel
+ * offers nothing.
  */
 import { useEffect, useRef, useState } from "react";
 import type { InstalledPluginsResponse } from "@prismshadow/penguin-library-machine/contract";
@@ -107,11 +94,7 @@ export interface InstallRunIo {
 /** Where a run stands. */
 export type RunPhase = "idle" | "running" | "cancelling" | "cancelled" | "failed" | "done";
 
-/**
- * What a running run offers about stopping: `available` (the Cancel button), `cancelling` (the
- * cancel is being carried out), `finishing` (past a commit step: it will finish), or `hidden`
- * (nothing: not running, or the server's part on a server that cannot cancel it).
- */
+/** `finishing`: past the step that can't be taken back. `hidden`: nothing to offer. */
 export type CancelView = "hidden" | "available" | "cancelling" | "finishing";
 
 /** The server steps past which a run cannot stop: the re-assembly, the enable, the hand-off. */

@@ -1,15 +1,8 @@
-/*
- * The user's accent presets (`pack.json`, `accent.presets`): the five ids and values the app
- * has always had, literal — a preset sets the accent tokens itself, nothing derives — and
- * the same in both modes, with one lift: rose-700 was a 3:1 mark only on the pure-black dark,
- * and on the lifted dark surfaces it is 2.98:1, so dark takes rose-600 (its white label still
- * clears 4.5:1) with the 700 / 800 steps as hover and active. The selectors match only Primer's
- * root, `data-theme="github"`, so a stored preset another theme lists paints nothing here, and
- * these paint nothing under another theme. The layer puts them after the theme's dark rule,
- * which they would otherwise only tie with. The tint is the one value that
- * mixes: the preset's accent into the page at its wash's 12 %, stronger than the theme's own
- * 8 % because a hue needs more than black does to read; a dark lift's accent carries into it.
- */
+/* Primer's accent presets (`pack.json`), literal: a preset sets every accent token itself, the
+   same in both modes but for rose, which takes one step more light in dark to stay a 3:1 mark.
+   The selectors match Primer's root only. The layer puts them after the theme's dark rule, which
+   they would otherwise only tie with. The tint is mixed at 12 %, more than the theme's own 8 %,
+   as a hue needs more than black to read. */
 :is(:root, [data-theme-scope])[data-theme="github"][data-accent="blue"] {
   --ui-accent: #2563eb;
   --ui-accent-hover: #1d4ed8;

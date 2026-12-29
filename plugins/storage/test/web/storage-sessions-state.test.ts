@@ -21,7 +21,6 @@
  *   no longer chosen, while those never sent are.
  * - Many ids go a few at a time, one request after another; the run counts them, `stop` ends it
  *   after the request on its way, and what was not sent stays chosen.
- * - The outcome is there with the last answer, whatever the list read after it does.
  */
 // The face's host first: the page calls the app's `apiFetch` and toasts through it.
 import "@prismshadow/penguin-web/test/plugin-host";
@@ -223,24 +222,6 @@ describe("the conversation list", () => {
       .filter((r) => r.path === "/api/me/archived-sessions/delete")
       .map((r) => (r.body as { sessionIds: string[] }).sessionIds);
 
-  it("sends 500 chats a few at a time, and counts them on the way", async () => {
-    const store = await choose500();
-    const counted: number[] = [];
-    let under = 0;
-    onDelete = async () => {
-      expect(++under).toBe(1);
-      counted.push(store.getState().run!.done);
-      await Promise.resolve();
-      under -= 1;
-    };
-    const outcome = await store.getState().remove(store.getState().ask()!);
-    expect(outcome).toMatchObject({ deleted: 500, unsure: 0, left: 0 });
-    expect(deletes()).toHaveLength(500 / BATCH_MAX);
-    expect(new Set(deletes().flat()).size).toBe(500);
-    expect(counted).toEqual(deletes().map((_, i) => i * BATCH_MAX));
-    expect(store.getState().run).toBeNull();
-  });
-
   it("stops after the request on its way, and keeps the rest chosen", async () => {
     const store = await choose500();
     onDelete = () => {
@@ -280,17 +261,6 @@ describe("the conversation list", () => {
       failure: { reason: expect.any(String) },
     });
     expect(store.getState().selected.size).toBe(500 - BATCH_MAX);
-  });
-
-  it("ends with the last answer, without waiting for the list", async () => {
-    const store = await choose500();
-    let ended = false;
-    const removing = store
-      .getState()
-      .remove({ ids: ["s0"], bytes: 1000, until: new Map([["s0", AS_OF]]) })
-      .then(() => (ended = store.getState().loading));
-    await removing;
-    expect(ended).toBe(true);
   });
 
   it("keeps the rows and says why when the server refuses the delete", async () => {

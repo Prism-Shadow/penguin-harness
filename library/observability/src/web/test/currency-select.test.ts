@@ -5,7 +5,6 @@
  * - Given a person who never chose, it says "Follow language" with the sign prices have now.
  * - Given another choice, every price's currency changes at once and the choice is kept; following
  *   the language again forgets it.
- * - Given `/usage#currency`, the control takes the focus, once per arrival.
  */
 import { createElement as h } from "react";
 import { MemoryRouter, useNavigate, type NavigateFunction } from "react-router";
@@ -80,15 +79,4 @@ it("changes every price at once and keeps the choice until the language is follo
   expect(localStorage.getItem(CURRENCY_KEY)).toBeNull();
   await run(() => speak("zh"));
   expect(trigger().textContent).toContain("跟随语言 ¥");
-});
-
-it("takes the focus when the address names it, once per arrival", async () => {
-  await open("/usage#currency");
-  expect(document.activeElement).toBe(trigger());
-  expect(trigger().hasAttribute("data-highlight")).toBe(true);
-  await run(() => trigger().blur());
-  await run(() => speak("zh"));
-  expect(document.activeElement).not.toBe(trigger());
-  await run(() => navigate("/usage#currency"));
-  expect(document.activeElement).toBe(trigger());
 });

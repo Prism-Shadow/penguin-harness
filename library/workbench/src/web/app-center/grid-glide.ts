@@ -1,16 +1,7 @@
 /**
- * The App Center's tiles glide to their new cells when the grid's order changes (a drop, a move
- * from the tile's menu, an app going into or out of a folder): the to-do reorder of DESIGN.md
- * §Motion, a FLIP on spatial.default, as the session list's rows glide. Each tile that changed cells is laid out at its new
- * cell from the first frame and only its transform runs, from where it was drawn. Under reduced
- * motion the tiles take their new cells at once. Tiles that made room for a dragged one stand where
- * the drop puts them, so only what the drop changed further glides.
- *
- * React keeps a keyed tile's element across a reorder, so a tile is followed by its element. The
- * tiles are measured only for a change of order: where they are drawn in the render that brings
- * the new order (the document still shows the old one, mid-glide included), and their new cells
- * once it is committed. Any other commit, a drag's drop mark among them, measures nothing.
- * Places are relative to the grid's own box, so a scroll in between moves nothing.
+ * The App Center's tiles glide to their new cells when the grid's order changes: from where each was
+ * drawn in the old order, by a transform. They are measured for a change of order only, in the render
+ * that brings it (the document still shows the old one) and once it is committed.
  */
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { prefersReducedMotion, timingOf } from "@prismshadow/penguin-kit";

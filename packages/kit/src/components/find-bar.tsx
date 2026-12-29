@@ -17,16 +17,9 @@ import {
   InputGroupText,
 } from "./input-group"
 
-/* ------------------------------------------------------------------------------------------------
- * useFind: find in an element's rendered text.
- *
- * The unit of a search is a block (the nearest p, li, td, pre, heading…), whose text nodes are
- * joined, so a query matches across inline markup (`say **hello** now`) but never across
- * paragraphs. Hits are painted with the CSS Custom Highlight API (`::highlight(pk-find)`), so
- * nothing in the DOM changes and a component re-rendering under an open search (a reply still
- * streaming, a code block colouring itself) is never fought. Where the API is missing the search
- * still counts and scrolls; it just does not paint.
- * --------------------------------------------------------------------------------------------- */
+/* useFind: find in an element's rendered text. The unit is a block (the nearest p, li, td, pre,
+   heading…), so a query matches across inline markup but never across paragraphs. Hits are painted with
+   the CSS Custom Highlight API: nothing in the DOM changes under a reply that still streams. */
 
 const SKIP = "script, style, noscript, svg, textarea, input, select, .katex-mathml, [data-find-skip]"
 const BLOCK =
@@ -175,10 +168,6 @@ function useFind(root: React.RefObject<HTMLElement | null>, { open = true }: { o
   }
 }
 
-/* ------------------------------------------------------------------------------------------------
- * FindBar: the control row.
- * --------------------------------------------------------------------------------------------- */
-
 interface FindBarState {
   query: string
   onQueryChange?: (query: string) => void
@@ -308,17 +297,12 @@ function FindBarInput({ className, onKeyDown, ...props }: React.ComponentProps<t
         onKeyDown={(event) => {
           onKeyDown?.(event)
           if (event.defaultPrevented || event.nativeEvent.isComposing) return
-          if (event.key === "Enter" || event.key === "F3") {
-            event.preventDefault()
-            if (event.shiftKey) onPrevious?.()
-            else onNext?.()
-          } else if (event.key === "ArrowDown") {
-            event.preventDefault()
-            onNext?.()
-          } else if (event.key === "ArrowUp") {
-            event.preventDefault()
-            onPrevious?.()
-          }
+          const enter = event.key === "Enter" || event.key === "F3"
+          const back = event.key === "ArrowUp" || (enter && event.shiftKey)
+          if (!enter && !back && event.key !== "ArrowDown") return
+          event.preventDefault()
+          if (back) onPrevious?.()
+          else onNext?.()
         }}
         className={cn("pk-find-bar-input placeholder-shown:text-ellipsis", className)}
         {...props}

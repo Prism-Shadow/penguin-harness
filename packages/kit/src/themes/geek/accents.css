@@ -1,13 +1,7 @@
-/*
- * The user's accent presets (`pack.json`, `accent.presets`): E2B's orange, the accent the
- * theme shipped with before its own went black and white, then five terminal hues — phosphor
- * green, cyan, magenta, gold, cobalt — each deep in light for the theme's white label and bright
- * in dark for its black ink, the way the theme's dark fills are. A preset sets `--ui-accent` and
- * nothing else — hover, active, wash, tint and line derive from it in tokens.css, and the label
- * ink is the theme's for the mode — so each preset is one value per mode; the
- * orange holds across modes (black ink on it clears 4.5:1 in dark) and has no dark rule. The
- * selectors match only Console's root, so a preset another theme lists paints nothing here.
- */
+/* Console's accent presets (`pack.json`): E2B's orange, then phosphor green, cyan, magenta, gold
+   and cobalt, each deep in light for the white label and bright in dark for the black ink. A
+   preset sets `--ui-accent` alone, one value per mode; the orange holds in both. The selectors
+   match Console's root only. */
 :is(:root, [data-theme-scope])[data-theme="geek"][data-accent="orange"] {
   --ui-accent: #e32a01;
 }

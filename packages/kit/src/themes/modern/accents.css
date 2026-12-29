@@ -1,12 +1,7 @@
-/*
- * The user's accent presets (`pack.json`, `accent.presets`), six: the forest green the
- * theme shipped with (first, as Console lists its orange) and five warm, muted hues, each deep
- * enough in light for the theme's white label and lifted in dark for its dark ink, the way the
- * theme's own accent flips. A preset sets `--ui-accent` and nothing else — hover, active, wash,
- * tint and line derive from it in tokens.css, and the label ink is the theme's for the mode — so
- * each preset is one value per mode. The selectors match only Frost's own id, not the base, so a
- * pack built on Frost lists its own presets, and a preset another theme lists paints nothing here.
- */
+/* Frost's accent presets (`pack.json`): forest green and five warm, muted hues, each deep enough
+   in light for the white label and lifted in dark for the dark ink. A preset sets `--ui-accent`
+   alone; tokens.css derives the rest. The selectors match Frost's own id, not the base, so a
+   pack built on Frost lists its own. */
 :is(:root, [data-theme-scope])[data-theme="modern"][data-accent="forest"] {
   --ui-accent: #006838;
 }

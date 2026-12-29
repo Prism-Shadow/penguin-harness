@@ -1,13 +1,7 @@
 /**
- * What a model costs right now, as one line: what goes in, then what comes out, per million Tokens.
- * The table's price column and the model's dialog show the same line.
- *
- * A model that makes pictures, video or speech is priced by what it makes, one that hears by what it
- * hears: the part of the table it stands in says so, and the line has the figure alone. Where a
- * price is another modality's than that, its name stands before it.
- *
- * A side that costs nothing is left out, so a model paid by the request, or by what goes in alone,
- * has one price. One billed by the character or byte, the hour of audio or the picture says so after it.
+ * What a model costs now, in and out, per million Tokens, as the table and the dialog show it. A
+ * model that makes or hears something is priced by that; another modality's price has its name
+ * before it. A side that costs nothing is left out.
  */
 import type { ReactNode } from "react";
 import {
@@ -25,7 +19,7 @@ import type { UsageRates } from "@prismshadow/penguin-core/usage-cost";
 import { catalogEntryFor } from "../../model-catalog/index";
 import { cardPrice, cardPriceNote, cardPriceText } from "./card-price";
 import { modelKind, type ModelKind } from "./model-kinds";
-import type { RowState } from "./models-page";
+import type { RowState } from "./model-rows";
 
 /** The modality a kind of model is priced by, which its heading already says. */
 const PRICED_BY: Partial<Record<ModelKind, CardPriceSlot["tag"]>> = {

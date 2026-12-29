@@ -81,12 +81,12 @@ import {
 import { RetryRow } from "@prismshadow/penguin-library-machine/web/retry-row";
 import {
   DetailSection,
-  JobSteps,
   MachineDetailBody,
   type MachineDetailBodyProps,
   type MachineVerb,
 } from "@prismshadow/penguin-library-machine/web/machine-detail-dialog";
 
+import { JobSteps } from "@prismshadow/penguin-library-machine/web/machine-steps";
 import { machineChip } from "@prismshadow/penguin-library-machine/web/machine-detail-view";
 import { readMachine, updateNotice } from "@prismshadow/penguin-library-machine/web/machines-view";
 import {

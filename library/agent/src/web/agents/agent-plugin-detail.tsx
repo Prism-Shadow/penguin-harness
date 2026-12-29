@@ -1,23 +1,8 @@
 /**
- * A plugin's detail on the Agent settings Plugins sub-page: the Plugins page's product page
- * (`PluginDetailModal`) with this Agent's status on its facts line, the market's cover and
- * screenshots for the plugin's package (this server's curation, as the market reads it), the
- * README and the files read from the server the Agent lives on, no "used by" count, and one
- * section of its own after the About — **On this agent**, what of the plugin the Agent carries:
- *
- * - one group per kind it has a part (or a missing part) of — Skills, the hook package, MCP
- *   servers, workbenches — each headed by its kind and, at the head's end, the way to where that
- *   kind is managed (its sub-page; the Tools tab for MCP servers), which closes the dialog;
- * - one line per part: its name and the version installed (a hook package's hook points, an MCP
- *   server's target and what it waits for, with the owner's Set up while it misses vault keys);
- * - a part the library ships and the Agent lacks, muted, marked "Missing";
- * - for a plugin that also ships server modules, one line for the module: how it stands on the
- *   Agent's server — running, off, awaiting the administrator, stopped, failed, waiting for a
- *   restart — and the row's action for it (Enable server module, or Ask the administrator).
- *
- * Its footer holds the row's actions, each with its word. A plugin gone from the library has no
- * README or files to show: its detail is its status, what the Agent carries of it, and the owner's
- * Uninstall.
+ * A plugin's detail on an Agent's page: the market's product page with this Agent's status and one
+ * section of its own, what of the plugin the Agent carries. That has a group for each kind, headed
+ * by the way to where the kind is managed, a part the Agent lacks marked "Missing", and a line for
+ * the plugin's server module.
  */
 import { useState } from "react";
 import type { ReactNode } from "react";
@@ -85,11 +70,7 @@ const MANAGED_ON = {
   workbenches: "workbenches",
 } as const satisfies Record<string, PluginsSubPage | "tools">;
 
-/**
- * One part on a line, an `Item` of its kind's group: its kind's icon (an app its own), its name,
- * what is known of it under the name (a version, hook points, a target), and its own controls at
- * the end.
- */
+/** One part on a line: its icon, name, what is known of it, and its own controls. */
 function FactRow({
   icon: Icon,
   app,

@@ -1,11 +1,7 @@
 /**
- * The model picker's list: one listbox of lines at fixed heights (model-picker-logic.ts lays them
- * out in spacing units), of which only the ones in sight are in the document, so a Project with
- * four hundred models opens and scrolls like one with four.
- *
- * The highlighted line, once someone has moved to it, is explained by one hint beside the popup
- * after a short rest: the whole name, the provider, the upstream id, and what its icons and small
- * words stand for. Nothing cut in the list is without it; under a finger a long press shows it.
+ * The model picker's list: lines at fixed heights (model-picker-logic.ts), only the ones in sight
+ * in the document, so that four hundred models scroll like four. After a short rest one hint beside
+ * the popup explains the highlighted line; under a finger a long press does.
  */
 import {
   memo,
@@ -64,7 +60,10 @@ import type { ModelPicker } from "./use-model-picker";
 export interface PickerListHandle {
   /** How many lines a page holds. */
   page: () => number;
-  /** Brings a line into view by as little as it takes: the keyboard's way to move the highlight. */
+  /**
+   * In the middle on opening, by as little as it takes under the arrow keys, with the next line in
+   * sight too, so that the fade never covers it.
+   */
   show: (index: number) => void;
 }
 
@@ -114,11 +113,7 @@ export function PickerList({
     };
   }, [items]);
 
-  /**
-   * The list as it is drawn, in pixels: one spacing unit (0 while it has no size), its own height
-   * and how far it is scrolled. Kept, so that an arrow key does not make the browser lay out the
-   * page once more to answer.
-   */
+  /** The list as drawn, in pixels, kept so that an arrow key makes no new layout. */
   const drawn = useRef({ unit: 0, room: 0, at: 0 });
   /** Where the list was last put; anywhere else, someone has scrolled it. */
   const put = useRef(0);

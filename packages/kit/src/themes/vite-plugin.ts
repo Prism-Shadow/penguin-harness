@@ -1,14 +1,9 @@
 /**
- * `penguinThemes()` — the Vite plugin that puts beside a build what the themes owe it:
- *
- * - the bundled fonts' licence texts (`src/fonts/LICENSES/*.txt`) as `fonts-licenses/<name>.txt`;
- * - the built-in packs' sources as `themes/<id>/<file>`, so a server can export a built-in pack, the
- *   way a person starts one of their own, from the very build it serves. The fonts are already in
- *   the bundle as hashed assets wherever a stylesheet names them, so `themes/<id>/fonts.json` maps
- *   each `fonts/<path>` of the pack to the asset that carries it (a font no stylesheet names is
- *   copied under the pack). `/api/themes/:id/export` reads them there; the page loads none.
- *
- * A Vite config imports it by relative path. Structural types only, so the kit needs no `vite`.
+ * `penguinThemes()`, the Vite plugin that puts beside a build what the themes owe it: the fonts'
+ * licence texts as `fonts-licenses/<name>.txt`, and the built-in packs' sources as
+ * `themes/<id>/<file>`, so a server can export one (`/api/themes/:id/export`). `themes/<id>/fonts.json`
+ * maps each font to the hashed asset that carries it.
+ * Structural types only, so the kit needs no `vite`.
  */
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, relative, resolve } from "node:path";

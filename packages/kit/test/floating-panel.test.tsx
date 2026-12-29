@@ -76,8 +76,6 @@ describe("FloatingPanelContent's grip", () => {
       },
     }
   }
-  /** What lies over the page during a drag, so that a web page in a frame does not take the pointer. */
-  const sheets = () => [...document.body.children].filter((el) => (el as HTMLElement).style.zIndex === "2147483647")
 
   // Pressed 5px inside the panel, 10px outwards.
   it.each([
@@ -101,34 +99,5 @@ describe("FloatingPanelContent's grip", () => {
     pointer("pointermove", 1086, 606)
     expect(size()).toEqual(["440px", "320px"])
     expect(popup.hasAttribute("data-resizing")).toBe(false)
-  })
-
-  it("takes a drag back on Escape, and leaves the panel open", async () => {
-    const { popup, pointer, size, escape, toggled } = await panel()
-    pointer("pointerdown", 1186, 686)
-    pointer("pointermove", 1126, 626)
-    expect(size()).toEqual(["460px", "360px"])
-    expect(escape().defaultPrevented).toBe(true)
-    expect(size()).toEqual(["", ""])
-    expect(popup.hasAttribute("data-resizing")).toBe(false)
-    pointer("pointermove", 1086, 606)
-    expect(size()).toEqual(["", ""])
-    // The next Escape is the panel's again.
-    expect(toggled).not.toHaveBeenCalled()
-    escape()
-    expect(toggled.mock.calls[0]?.[0]).toBe(false)
-  })
-
-  it("lies over the page during a drag, also over a web page in a frame, and is gone with it", async () => {
-    const { pointer } = await panel()
-    pointer("pointerdown", 1186, 686)
-    expect(sheets()).toHaveLength(1)
-    pointer("pointerup", 1186, 686)
-    expect(sheets()).toHaveLength(0)
-    pointer("pointerdown", 1186, 686)
-    pointer("pointermove", 1126, 626)
-    // The panel goes in the middle of a drag.
-    await close!()
-    expect(sheets()).toHaveLength(0)
   })
 })

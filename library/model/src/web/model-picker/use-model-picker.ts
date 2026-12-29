@@ -1,7 +1,6 @@
 /**
- * What the model picker holds while it is open: the view (everything, one provider, the models
- * without a key), the search, the highlighted line and, worked out from them, the lines of the
- * list. It is reset once the popup has closed, so every opening starts on the current model.
+ * The model picker while it is open: view, search, highlight, and the lines they give. Reset once
+ * the popup has closed, so that each opening starts on the current model.
  */
 import { useCallback, useMemo, useState } from "react";
 import type { ModelInfo, ModelRefDto } from "@prismshadow/penguin-server/api";
@@ -41,10 +40,7 @@ export interface ModelPickerOptions {
   defaultModel?: ModelRefDto;
   /** Opens the Models page; defaults to navigating to `/models`. */
   onOpenModels?: () => void;
-  /**
-   * The picker fills in something that leaving would lose (a form): it offers no way to the Models
-   * page, except where there is nothing to choose.
-   */
+  /** It is in a form: no way to the Models page, except with nothing to choose. */
   stay?: boolean;
   /** Why no other model can be chosen now: said over the list, whose models are then off. */
   held?: string;
@@ -161,10 +157,7 @@ export function useModelPicker({
   const moved = highlight === null ? -1 : items.findIndex((i) => i.key === highlight && canPick(i));
   const active = moved >= 0 ? moved : openingItem(items, value, searching);
 
-  /**
-   * How tall the list stands, in spacing units, settled as it opens: a search or another provider
-   * changes what is in it, never its size. Null until there is something to list.
-   */
+  /** The list's height, settled as it opens; null until there is something to list. */
   const [settled, setSettled] = useState<{ popup: number; sheet: number } | null>(null);
   if (live && settled === null && (items.length > 0 || !catalog.keyed)) {
     // With one or two models there is still room to say that a search found none.

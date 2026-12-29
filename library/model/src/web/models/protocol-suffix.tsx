@@ -1,21 +1,7 @@
 /**
- * The protocol control at the end of a base URL field: the grey protocol path that field always
- * showed, as the protocol picker itself.
- *
- * The path is the one the MMSP client appends to the base URL (`/responses` / `/v1/messages` /
- * `/chat/completions` / `/v1beta/models` / `/stream`), one to one with the protocols it offers.
- * So the trigger keeps showing the live path, and pressing it opens a kit `DropdownMenu` of the
- * protocols (PROTOCOL_CLIENT_TYPES), each a radio row with its name over the path it appends:
- * the manual override.
- *
- * Selection only. The Detect action sits beside the field's label, where the reason it cannot
- * run yet can be said; this menu reflects a run in progress (the chevron turns into a spinner)
- * and one that found nothing (the warning mark before the path), since the value being
- * determined is the one it shows. The words for either outcome go in a toast.
- *
- * It is drawn as an `InputGroupButton`, so it goes inside an `InputGroupAddon` at the field's
- * end; the menu is the kit's, portalled, so a dialog at phone width never clips it. On a phone the
- * path stands under the address (`useSuffixAlign`): beside it, it left room for one letter.
+ * The path at the end of a base URL field, which opens the menu of protocols, each with the path it
+ * adds. It only picks: Detect stands at the field's label. A run in progress spins here and a
+ * failed one is marked. On a phone the path stands under the address (`useSuffixAlign`).
  */
 import {
   DropdownMenu,
@@ -41,11 +27,7 @@ function isPickerProtocol(value: string): value is ProtocolClientType {
 /** Whether the last detection run left something to warn about (drives the warning ink). */
 export type ProtocolDetectTone = "ok" | "warn" | null;
 
-/**
- * The menu's optional first row, which sets no protocol of its own: "Not set" in the group
- * settings (each model then decides, by its own protocol or its id), "Follow group" in a model
- * dialog whose group decides a protocol. It is the checked row while the value is null.
- */
+/** The first row, which sets no protocol: "Not set" for a provider, "Follow group" for a model. */
 export interface ProtocolFollowOption {
   label: string;
   /** What following resolves to, as the row's second line (a protocol's name, say). */
@@ -71,14 +53,8 @@ export function ProtocolSuffixMenu({
   onPick,
 }: {
   /**
-   * Protocol the selector currently represents, or null when none is set. With no `follow` row
-   * that means none has been chosen yet (a fresh custom model): null renders the placeholder
-   * label and leaves every menu row unchecked — nothing may look selected that the user did not
-   * select. With one, null is that row's choice, and it is the row shown checked.
-   *
-   * A stored protocol outside the menu's (a group's `client_type` set from the CLI, say) gets a
-   * row of its own, checked, under the follow row: the menu shows what is stored rather than
-   * misstating it, and picking that row changes nothing.
+   * Null is the follow row, or nothing chosen yet, where nothing may look chosen. A stored one
+   * outside the menu gets a row of its own.
    */
   value: ProtocolClientType | string | null;
   /** Trigger text: the live protocol path, or the "pick one" placeholder while unset. */

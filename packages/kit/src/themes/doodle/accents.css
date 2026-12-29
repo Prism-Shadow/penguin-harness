@@ -1,12 +1,6 @@
-/*
- * The user's accent presets (`pack.json`, `accent.presets`): five picture-book markers — the
- * warm cocoa ink the outlines are drawn in, tangerine marker orange, clover grass green, a
- * scarlet red crayon and taro grape. A preset sets `--ui-accent` and nothing else: hover, active,
- * wash, tint and line derive from it in tokens.css, the containers the recipes fill derive from it
- * there, and the label ink is the theme's for the mode — warm cream under a light marker, the dark
- * cocoa ink under a pastel chalk lifted for dark paper. The selectors match only Doodle's id, so a
- * preset another theme lists paints nothing here.
- */
+/* Doodle's accent presets (`pack.json`): cocoa ink, marker orange, clover green, red crayon and
+   taro grape. A preset sets `--ui-accent` alone; tokens.css derives the rest from it. The
+   selectors match Doodle's id only, so a preset another theme lists paints nothing here. */
 :is(:root, [data-theme-scope])[data-theme="doodle"][data-accent="ink"] {
   --ui-accent: #402e40;
 }

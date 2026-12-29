@@ -1,25 +1,8 @@
 /**
- * The Project's Default model settings dialog, wired to the server: a kit Dialog whose body is the
- * kit's InsetGroups, one per group, each default an Item (its name and hint, then its picker).
- *
- * - **Chat**: the default chat model (`PUT /models/default`), a picker over the chat models.
- * - **Multimodal**: text generation, image generation, image understanding, video generation,
- *   speech recognition and speech synthesis. Image understanding is the Project's vision model
- *   (written with the whole table, its only write path); the rest are the multimodal tools
- *   plugin's bindings (`PATCH /models/tool-bindings`).
- * - **Tools**, quieter: every other binding the enabled plugins declare — the plugin's web search
- *   and page reading, and any binding another plugin adds — so a new binding gets a row here
- *   unchanged.
- *
- * Each picker lists only the models that can serve its row, and commits its pick at once (so the
- * foot holds one button, which closes the dialog); a row nothing can serve says only that, and one
- * notice over all rows says what it needs, with the way to the Models page. A member sees the same
- * rows, read-only. What the defaults are is behind a "?" beside the title; a sentence under it says
- * why the dialog opened on its own, when it did.
- *
- * The rows come from one builder, `useDefaultModelRows`: the dialog and the Models page's own pane
- * lay out all three groups alike, and Project settings › Multimodal models shows the multimodal and
- * tool groups, so the lists cannot differ in order, names or candidates.
+ * The Project's default models: chat, multimodal and tools, a row for each with the models that can
+ * serve it. A pick is written at once. Chat and image understanding are pointers in the model
+ * table; the rest are the bindings the plugins declare, so a new binding gets a row here by itself.
+ * The dialog, the Models page and Project settings build their rows with `useDefaultModelRows`.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { ModelInfo, ModelRefDto, ModelsResponse } from "@prismshadow/penguin-server/api";
@@ -77,11 +60,7 @@ export const VISION_ROW = ":vision";
 /** Text generation's row: with nothing bound it follows the default chat model. */
 const TEXT_ROW = "t2t";
 
-/**
- * The multimodal rows, in the dialog's order: the multimodal tools plugin's bindings and the
- * vision model. Its web search and page reading are tools, not multimodal, and go to the quieter
- * group with every other plugin's bindings.
- */
+/** In the dialog's order. The plugin's search and page reading are tools, not here. */
 export const MULTIMODAL_ROWS = ["t2t", "t2i", VISION_ROW, "t2v", "s2t", "t2s"] as const;
 
 /** Whether a binding is one of the multimodal rows (else it is a tool row). */
@@ -105,10 +84,8 @@ export interface UsageTarget {
 }
 
 /**
- * The bindings a model can serve, in the dialog's order — the multimodal rows first, then every
- * tool binding (web search, page reading, any plugin's) — each marked when the model is bound to
- * it: what a tool model's "Use model" binds, what its confirmation names, and what its In use tag
- * lists. Image understanding is not among them: the vision model has its own Proxy vision tag.
+ * The jobs a model can serve, in the dialog's order, each marked when it is chosen for it. Image
+ * understanding is apart: it is a pointer.
  */
 export function usageTargets(
   model: ModelRefDto,
@@ -142,11 +119,7 @@ export interface DefaultModelSection {
   rows: readonly DefaultModelRow[];
 }
 
-/**
- * Each section as an InsetGroup, a row for each default; a section with no rows is left out. A row
- * nothing can serve says so in its picker's place, and one notice over them says what it needs.
- * Where nothing can serve any of them, that is said once in place of the rows.
- */
+/** A group for each section; where nothing can serve any row, that is said once instead. */
 function DefaultModelSections({
   sections,
   onOpenModels,
@@ -207,10 +180,7 @@ function DefaultModelSections({
   );
 }
 
-/**
- * What a row without a model needs, said once over all of them, with the way to the Models page.
- * Nothing while every row has a picker.
- */
+/** What a row without a model needs, once over all of them, with the way to the Models page. */
 export function MissingModels({
   sections,
   onOpenModels,
@@ -244,11 +214,7 @@ export interface DefaultModelGroups {
   tools: DefaultModelSection;
 }
 
-/**
- * The Project's default models as rows, read from the server while `active`: the chat default,
- * the multimodal defaults and the tool defaults, each a section of `DefaultModelSections`. Null
- * sections until the table is read; the tool rows join once the bindings are.
- */
+/** The sections, null until the table is read; read from the server while `active`. */
 export function useDefaultModelRows({
   projectId,
   userId,

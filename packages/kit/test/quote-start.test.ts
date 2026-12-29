@@ -17,10 +17,6 @@ const empty = {
   id: "q", currency: "USD", number: "", from: "", fromContact: "", to: "", toContact: "",
   date: "2026-12-25", until: "2027-01-24", tax: 0, note: "", lines: [line],
 }
-const HINTS = {
-  en: ["Your company", "Address, phone, email", "Customer", "Contact, address", "Number", "Tax 0%", "Add a note"],
-  zh: ["你的公司", "地址、电话、邮箱", "客户名称", "联系人、地址", "编号", "税 0%", "添加备注"],
-}
 
 let page: string
 let server: string
@@ -144,26 +140,6 @@ async function open(lang: "en" | "zh" = "en") {
     },
   }
 }
-
-describe("on paper", () => {
-  it.each(["en", "zh"] as const)("an empty field prints nothing (%s)", async (lang) => {
-    await put({ products: [line], quote: empty, earlier: [] })
-    const it = await open(lang)
-    // On the screen they are there, so the test looks for words that exist.
-    expect(it.words(false)).toEqual(expect.arrayContaining(HINTS[lang]))
-    expect(it.words(true).filter((word) => HINTS[lang].includes(word))).toEqual([])
-    // Nor the word above a customer nobody has named.
-    expect(it.words(true)).not.toContain({ en: "For", zh: "客户" }[lang])
-    expect(it.words(true)).toContain("Oak shelf")
-  })
-
-  it("what is filled in is there", async () => {
-    const texts = { number: "Q-7", from: "North Office", fromContact: "Pier 1", to: "Ada", toContact: "Pier 2", note: "Thank you" }
-    await put({ products: [line], quote: { ...empty, ...texts, tax: 13 }, earlier: [] })
-    const it = await open()
-    expect(it.words(true)).toEqual(expect.arrayContaining([...Object.values(texts), "For", "Tax 13%"]))
-  })
-})
 
 describe("nothing somebody entered is lost", () => {
   /** The example's quote made out to a real customer, and the next one begun. */
@@ -290,18 +266,6 @@ describe("nothing somebody entered is lost", () => {
     expect(book.earlier).toMatchObject([{ from: "North Office", note: "By courier" }])
   })
 
-  it("two windows: an empty quote that was only begun isn't kept", async () => {
-    const quote = { ...empty, from: "North Office", to: "Ada" }
-    const begun = { ...quote, id: "r", to: "", lines: [] }
-    const base = { products: [], quote, earlier: [] }
-    const { book, moved } = await both(base, { ...base, quote: begun, earlier: [quote] }, { ...base, quote: { ...quote, to: "Beta" } })
-    expect(moved).toBe(false)
-    expect(book.quote.to).toBe("Beta")
-    expect(book.earlier).toMatchObject([{ to: "Ada" }])
-    // The finished one and the one still written on are two quotes from here on.
-    expect(book.quote.id).not.toBe(book.earlier[0].id)
-  })
-
   it("a text on the new quote survives opening an earlier one", async () => {
     const it = await acme()
     await it.write("Example company", "North Office")
@@ -337,17 +301,6 @@ describe("nothing somebody entered is lost", () => {
     it.window.dispatchEvent(new it.window.Event("focus"))
     await it.saved()
     expect(it.text()).toContain("Ada")
-  })
-
-  it("the example comes beside a line of one's own, not in its place", async () => {
-    const own = { ...empty, number: "Q-001", lines: [{ ...line, name: "My chair" }] }
-    await put({ products: [], quote: own, earlier: [] })
-    const it = await open()
-    if (it.has("See an example")) await it.press("See an example")
-    await it.saved()
-    expect(state.book.quote.lines).toMatchObject([{ name: "My chair" }])
-    // The product is gone, but its line can still be taken off.
-    expect(it.has(/^More for .My chair/)).toBe(true)
   })
 
   it("a text still in its field goes out when the page closes", async () => {

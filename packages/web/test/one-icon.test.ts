@@ -20,8 +20,8 @@
  *
  * The guard is held to its own word by a line of each kind it must refuse (BREACHES).
  *
- * What each place then draws is held by the suites that render it: the Agent's plugins
- * (agent-plugin-icons.test.ts), the dock (library/session dock-start-page.test.ts) and the market
+ * What each place then draws is held by the suites that render it: the dock (library/session
+ * dock-start-page.test.ts) and the market
  * (packages/web skills.spec.mjs).
  */
 import ts from "typescript";
@@ -37,7 +37,6 @@ type Listed = Readonly<Record<string, string>>;
 const SIGNS: Readonly<Record<string, Listed>> = {
   Puzzle: {
     "library/agent/src/web/agents/agent-plugins-page.tsx": "an empty plugin list",
-    "library/agent/src/web/agents/agents-page.tsx": "how many plugins an Agent has",
     "library/setting/src/web/page-icons.tsx": "the Plugins category and contributed pages",
     "library/workbench/src/web/app-center/app-icon-of.tsx": "the registry names of glyphs",
     "packages/web/src/components/ui/group-list.tsx": "the registry names of glyphs",
@@ -47,7 +46,6 @@ const SIGNS: Readonly<Record<string, Listed>> = {
     "plugins/browser-automation/src/web/pairing-dialog.tsx": "Chrome's extension",
   },
   Anvil: {
-    "library/agent/src/web/agents/agents-page.tsx": "how many workbenches an Agent has",
     "library/agent/src/web/agents/plugins-tab.tsx": "an empty workbench list",
     "packages/web/src/lib/named-icons.ts": "the registry names of glyphs",
     "packages/web/src/lib/session-source-mark.ts": "a chat some workbench started",
@@ -55,7 +53,7 @@ const SIGNS: Readonly<Record<string, Listed>> = {
   Plug: {
     "library/agent/src/web/agents/agent-plugin-actions.tsx": "an MCP server",
     "library/agent/src/web/agents/agent-plugin-detail.tsx": "an MCP server",
-    "library/agent/src/web/agents/agents-page.tsx": "how many MCP servers an Agent has",
+    "library/agent/src/web/agents/agent-row.tsx": "an Agent whose public API is on",
     "library/agent/src/web/agents/mcp-server-dialog.tsx": "connecting an MCP server",
     "library/agent/src/web/agents/mcp-servers-section.tsx": "an MCP server",
     "library/machine/src/web/machine-detail-view.ts": "connecting a machine",

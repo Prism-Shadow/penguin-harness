@@ -1,27 +1,14 @@
-/**
- * What a theme stands on, imported by the app between `tailwindcss` and the kit's own sheet:
- *
- *   @import "tailwindcss";
- *   @import "@prismshadow/penguin-kit/theme.css";
- *   @import "@prismshadow/penguin-kit/themes/modern/index.css";   (then github, geek, doodle)
- *   @import "@prismshadow/penguin-kit/theme-fonts.css";
- *   @import "@prismshadow/penguin-kit/styles.css";
- *   @import "@prismshadow/penguin-kit/theme-pack.css" layer(components);
- *
- * A pack gives values to the `--ui-*` names (tokens.ts); this sheet turns them into utilities
- * (`bg-canvas`, `border-line`), sets the page's base rules, and holds what every theme shares: the
- * layer scale, the custom background, the change of page and of theme, and the font choices.
- * `styles/theme-pack.css` maps the same names onto the kit's own variables. No component is drawn
- * here. `packages/ui` keeps its own copy for the sites and for Agents' older pages.
- */
-/* Appended after Tailwind's own `theme, base, components, utilities`. A cascade layer's place is
-   fixed where it is first named, so this statement comes before anything this file imports.
-
-   - ui-base: the base pack, Frost: its values on the bare root.
-   - ui-theme: every other pack. A pack's declaration beats the base's by layer whatever the
-     specificity, and a name it leaves out shows Frost's.
-   - ui-accent: the packs' accent presets, so a preset beats its theme's `.dark` rule.
-   - ui-font: the user's font choices, last: a chosen face beats every theme. */
+/* What a theme stands on, imported between `tailwindcss` and the kit's sheet: @import
+   "tailwindcss"; theme.css; themes/modern/index.css; then github, geek and doodle;
+   theme-fonts.css; styles.css; theme-pack.css in layer(components). A pack gives values to the
+   `--ui-*` names (tokens.ts); this sheet turns them into utilities (`bg-canvas`, `border-line`),
+   sets the page's base rules, and holds what every theme shares: the layer scale, the custom
+   background, the change of page and of theme, the font choices. `styles/theme-pack.css` maps
+   the same names onto the kit's variables. No component is drawn here. */
+/* A cascade layer's place is fixed where it is first named, so this comes before anything this
+   file imports. `ui-base`: Frost on the bare root. `ui-theme`: every other pack, which beats the
+   base by layer. `ui-accent`: the presets, over a theme's `.dark` rule. `ui-font`: the reader's
+   own fonts, over every theme. */
 @layer ui-base, ui-theme, ui-accent, ui-font;
 
 @import "./layers.css";
@@ -36,32 +23,15 @@
 /* Dark mode is the `dark` class on <html>, not the media query: the user can pin either mode. */
 @custom-variant dark (&:where(.dark, .dark *));
 
-/*
- * The bridge. `inline` makes each utility reference `var(--ui-*)` directly instead of the
- * Tailwind theme variable, so a `[data-theme]` or `.dark` set on a subtree resolves at the element
- * rather than being frozen at :root.
- *
- * Caveats, written down where they bite:
- * 1. Tailwind emits only the theme variables some utility uses, so bridging an unused scale step
- *    costs nothing.
- * 2. `rounded` (bare) and `rounded-full` are literals (`0.25rem`, `calc(infinity * 1px)`), not
- *    theme variables, so neither follows the theme. Components use `rounded-sm` (same 0.25rem) and
- *    `rounded-[var(--ui-radius-pill)]` for pills, and keep `rounded-full` for state dots and the
- *    switch knob — which is how a square theme keeps round dots.
- * 3. Bare `border` is a literal 1px; thinner-looking lines come from `--ui-line` alpha, not width.
- * 4. Shadows bridged here lose Tailwind's `--tw-shadow-color` hook (`shadow-lg shadow-black/20`);
- *    no call site combines the two today.
- * 5. `--ui-inset` is aliased as `surface-inset`, not `inset`: a `--color-inset` would make
- *    Tailwind read the existing static `ring-inset` utility as a ring COLOUR as well, and emit both.
- * 6. `--spacing` is Tailwind v4's one spacing multiplier: every spacing and size utility is
- *    `calc(var(--spacing) * n)` (`h-8`, `px-2`, `gap-3`, `size-4`, `w-64`, `leading-5`, …), so
- *    pointing it at `--ui-space-unit` scales all of them per theme. Primer's unit is Tailwind's
- *    stock 0.25rem, so Primer moves no pixel; Frost's is larger and Console's smaller. Literal
- *    lengths (`w-[24rem]`, `max-w-2xl`) do not follow it, by design.
- * 7. `text-xs` and `text-sm` read the small and body rungs (size and line-height). Primer's rungs
- *    equal Tailwind's stock values, so again nothing moves there; the other themes set their own.
- *    `text-base` and up keep Tailwind's scale: no rung token names them.
- */
+/* The bridge. `inline` makes each utility read `var(--ui-*)` itself, so a `[data-theme]` or
+   `.dark` on a subtree counts there and is not frozen at :root. Where it bites: 1. `rounded` and
+   `rounded-full` are literals and follow no theme: use `rounded-sm` and
+   `rounded-[var(--ui-radius-pill)]`, and `rounded-full` for what stays round under a square
+   theme. 2. Bare `border` is a literal 1px. 3. A shadow bridged here loses `shadow-<colour>`. 4.
+   `--ui-inset` is `surface-inset`: a `--color-inset` would make `ring-inset` a ring colour as
+   well. 5. `--spacing` is the theme's space unit, so every spacing and size utility scales with
+   it; literal lengths (`w-[24rem]`, `max-w-2xl`) don't. 6. `text-xs` and `text-sm` read the
+   small and body rungs; `text-base` and up keep Tailwind's scale. */
 @theme inline {
   /* Surfaces */
   --color-canvas: var(--ui-canvas);
@@ -246,10 +216,9 @@
   kbd {
     font-family: var(--ui-font-mono);
   }
-  /* What a pressable element may animate: colour, lines, opacity and the focus/elevation shadow,
-     never geometry (no radius, size or position easing on hover). Only the property list is set
-     here, so nothing animates until a component adds a duration (`duration-150`), and any
-     `transition-*` utility replaces the list. `:where()` keeps the rule at zero specificity. */
+  /* What a pressable element may animate: colour, lines, opacity and shadow, never geometry.
+     Only the list is set here: nothing moves until a component adds a duration, and any
+     `transition-*` utility replaces the list, since `:where()` weighs nothing. */
   :where(button, a, [role="button"], [role="tab"]) {
     transition-property: color, background-color, border-color, opacity, box-shadow;
   }
@@ -289,10 +258,8 @@
   :root[data-has-page-viewport]::view-transition {
     pointer-events: none;
   }
-  /* The pinned sidebar and the title bar are photographed too, so a transition that drops or
-     restores the shell around the page (going full screen and back) fades them out or in on the
-     page's own duration instead of cutting them. On a page change they are the same before and
-     after. */
+  /* The pinned sidebar and the title bar are photographed too, so a transition that drops the
+     shell around the page (full screen and back) fades them instead of cutting them. */
   :root:active-view-transition .ui-shell > [data-slot="app-shell-body"] > [data-slot="sidebar"] {
     view-transition-name: penguin-sidebar;
   }
@@ -380,10 +347,9 @@
       both;
   }
 
-  /* The neutral page pair a pack may name for --ui-page-enter / --ui-page-exit. Every built-in
-     theme cross-fades a page with it for the kit's effects.default duration (--ui-page-duration),
-     on that spring's curve; a pack's own page motion is a keyframe in its recipes, so an exported
-     pack carries it. */
+  /* The page pair a pack may name for --ui-page-enter / --ui-page-exit: every built-in theme
+     cross-fades with it on effects.default. A pack's own page motion is a keyframe in its
+     recipes, so an export carries it. */
   @keyframes ui-page-fade-in {
     from {
       opacity: 0;
@@ -402,9 +368,8 @@
   }
 
   /* A change between light and dark (the app's lib/theme-cross-fade.ts) is one cross-fade of the
-     whole window: the root alone is photographed, nothing in it is named, and it fades on the
-     effects spring, effects.fast under reduced motion (a fade, so it stays). While the new colours
-     land, every transition's duration is zero, so no element also fades its own colour. */
+     whole window: the root alone is photographed, and every transition's duration is zero
+     meanwhile, so no element also fades its own colour. */
   :root:active-view-transition-type(penguin-theme):active-view-transition {
     view-transition-name: root;
   }
@@ -451,15 +416,11 @@
   }
 }
 
-/* The user's font pairing (boot.ts, `FONT_LATIN_OPTIONS` / `FONT_CJK_OPTIONS`): a chosen Latin
-   face replaces the sans — every theme's chrome face (`--ui-font-ui`) reads it — and a chosen CJK face replaces `--ui-font-cjk`, which
-   every theme's sans stack reads for Han (the mono stacks that read it follow too: Han inside
-   code takes the chosen face). The Latin code face is changed only by a code font of the reader's
-   own. No attribute is the theme's own choice, declared in its theme file. Named are faces the
-   app bundles and the reader's own (`own`, declared by `ownFontFace`), each with a bundled face
-   behind it, so a choice never leaves a text without a font; the Latin stacks keep the CJK face ahead
-   of the generic fallbacks, and a Latin face first, so ASCII always renders in the chosen face.
-   The system CJK stack names the platform faces the themes already fall back on. */
+/* The reader's font choices (boot.ts): a Latin face replaces the sans, a CJK face replaces
+   `--ui-font-cjk`, which every sans stack and the mono stacks read for Han. The Latin code face
+   changes only by a code font of the reader's own. No attribute is the theme's own choice. A
+   Latin face stands first, so ASCII is always in it, and each has a bundled face behind it, so a
+   choice never leaves a text without a font. */
 @layer ui-font {
   :root[data-font-latin="system"] {
     --ui-font-sans:

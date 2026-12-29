@@ -1,11 +1,8 @@
 /**
- * "Import agent" (the Agents page) and, in replace mode, "Replace from file…" (the settings page).
- * Importing is one of two ways, chosen at the top of the dialog: upload an exported file as it
- * is, or migrate another framework's agent through a chat with the default agent (giving it the
- * agent-porting Skill first; an update over Skills it already has asks). Each way has the
- * dialog's one footer: Cancel and its own action. Replace mode has the file alone. A taken id
- * offers another id and, to the owner, an overwrite behind one danger confirmation. What was
- * typed or picked is a draft: closing with it asks first, and switching ways keeps it.
+ * Importing an Agent: an exported file, or another framework's agent through a chat with the
+ * default Agent. In replace mode, "Replace from file…", the file alone. A taken id offers another
+ * one and, to the owner, an overwrite after a question. Closing with something typed or picked asks
+ * first.
  */
 import { useId, useRef, useState } from "react";
 import {

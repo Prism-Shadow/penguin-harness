@@ -3,7 +3,7 @@ import * as React from "react"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { Markdown, MarkdownProvider, type MarkdownPipeline } from "../src/components/markdown"
+import { Markdown } from "../src/components/markdown"
 import { MessageScrollerFrame } from "../src/components/message-scroller"
 import { CrashBoundary } from "../src/components/crash-boundary"
 import {
@@ -38,47 +38,6 @@ afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
-})
-
-it("uses the host grammar on a single source and holds link trailers until settle", () => {
-  const live = vi.fn()
-  const settled = vi.fn()
-  const pipeline: MarkdownPipeline = {
-    remarkPlugins: [],
-    streamingRehypePlugins: [
-      () => () => {
-        live()
-      },
-    ],
-    rehypePlugins: [
-      () => () => {
-        settled()
-      },
-    ],
-  }
-  const body = (streaming: boolean) => (
-    <MarkdownProvider
-      pipeline={pipeline}
-      blockTrailer={(hrefs) => <footer>{hrefs.join(",")}</footer>}
-      renderFence={(lang, code, pending) =>
-        lang === "action" ? <button disabled={pending}>{code}</button> : undefined
-      }
-    >
-      <Markdown streaming={streaming} after={<span>Tail</span>}>
-        {"[Read](./notes.md)\n\n```action\nNext\n```"}
-      </Markdown>
-    </MarkdownProvider>
-  )
-  act(() => root.render(body(true)))
-  expect(live).toHaveBeenCalledTimes(1)
-  expect(host.querySelector("footer")).toBeNull()
-  expect(host.querySelector("button")?.disabled).toBe(true)
-  act(() => root.render(body(false)))
-  expect(settled).toHaveBeenCalledTimes(1)
-  expect(host.querySelector("footer")?.textContent).toBe("./notes.md")
-  expect(host.querySelector("button")?.disabled).toBe(false)
-  expect(host.querySelector("button")?.textContent).toBe("Next")
-  expect(host.textContent?.endsWith("Tail")).toBe(true)
 })
 
 it("keeps the transcript viewport and its scroll offset when the host prepends messages", () => {

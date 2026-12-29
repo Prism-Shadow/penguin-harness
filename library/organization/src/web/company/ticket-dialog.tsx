@@ -62,8 +62,6 @@ import {
   Fold,
   FoldContent,
   FoldTrigger,
-  FieldDescription,
-  FieldError,
   FieldGroup,
   FieldLabel,
   Input,
@@ -94,8 +92,6 @@ import {
   SheetHeader,
   SheetTitle,
   Skeleton,
-  Spinner,
-  Textarea,
   Timeline,
   TimelineContent,
   TimelineHeader,
@@ -106,7 +102,6 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  cn,
   toast,
   useComboboxAnchor,
   guardLeave,
@@ -132,6 +127,7 @@ import { useCompany } from "./company-state";
 
 import { PathMarkdown, PathText } from "./path-capsule";
 import { EmployeeAvatar } from "./employee-avatar";
+import { SelectField, TextField } from "./form-fields";
 import {
   PrincipalChip,
   QuietLine,
@@ -650,10 +646,10 @@ function TicketDialog({
           ) : editing === "ticket" && draft !== null ? (
             <FieldGroup className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="sm:col-span-2">
-                <TicketTextField
+                <TextField
                   label={S.company.tickets.ticketTitle}
                   required
-                  {...(titleError !== undefined ? { error: titleError } : {})}
+                  error={titleError}
                   value={draft.title}
                   onChange={(title) => setDraft({ ...draft, title })}
                 />
@@ -696,7 +692,7 @@ function TicketDialog({
                 ] as const
               ).map(([key, label]) => (
                 <div key={key} className="sm:col-span-2">
-                  <TicketTextField
+                  <TextField
                     label={label}
                     rows={5}
                     value={draft[key]}
@@ -737,16 +733,16 @@ function TicketDialog({
                 section(
                   S.company.tickets.blockTitle,
                   <FieldGroup className="gap-4">
-                    <TicketTextField
+                    <TextField
                       label={S.company.tickets.blockedReason}
                       required
-                      {...(blockReasonError !== undefined ? { error: blockReasonError } : {})}
+                      error={blockReasonError}
                       value={blockDraft.reason}
                       info={S.company.tickets.blockReasonHint}
                       autoFocus
                       onChange={(reason) => setBlockDraft({ ...blockDraft, reason })}
                     />
-                    <TicketTextField
+                    <TextField
                       label={S.company.tickets.blockedBy}
                       value={blockDraft.by}
                       info={S.company.tickets.blockByHint}
@@ -1119,74 +1115,6 @@ function TicketDialog({
   );
 }
 
-/**
- * A ticket form's text box: its label (with the "?" when there is more to say), the box, the
- * line under it, and the error that replaces that line as it is typed. Exported for the board's
- * create form, which asks the same questions.
- */
-export function TicketTextField({
-  id: givenId,
-  label,
-  value,
-  onChange,
-  info,
-  required = false,
-  optional = false,
-  description,
-  error,
-  mono = false,
-  rows,
-  autoFocus = false,
-}: {
-  /** The control's id, for a form that focuses its first problem; generated otherwise. */
-  id?: string;
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  info?: ReactNode;
-  /** The native required attribute (the kit's Forms pattern marks the optional fields, not these). */
-  required?: boolean;
-  /** Says "(optional)" after the title. */
-  optional?: boolean;
-  description?: ReactNode;
-  error?: string;
-  mono?: boolean;
-  /** A multi-line box of this many rows. */
-  rows?: number;
-  autoFocus?: boolean;
-}) {
-  const ownId = useId();
-  const id = givenId ?? ownId;
-  const noteId = `${id}-note`;
-  const invalid = error !== undefined;
-  const control = {
-    id,
-    value,
-    required,
-    autoFocus,
-    "aria-invalid": invalid || undefined,
-    ...(invalid || description !== undefined ? { "aria-describedby": noteId } : {}),
-    className: cn(mono && "font-mono"),
-  };
-  return (
-    <Field data-invalid={invalid || undefined}>
-      <FieldLabel htmlFor={id} {...(info !== undefined ? { info } : {})} optional={optional}>
-        {label}
-      </FieldLabel>
-      {rows !== undefined ? (
-        <Textarea {...control} rows={rows} onChange={(e) => onChange(e.target.value)} />
-      ) : (
-        <Input {...control} autoComplete="off" onChange={(e) => onChange(e.target.value)} />
-      )}
-      {invalid ? (
-        <FieldError id={noteId}>{error}</FieldError>
-      ) : (
-        description !== undefined && <FieldDescription id={noteId}>{description}</FieldDescription>
-      )}
-    </Field>
-  );
-}
-
 /** The "" choice of a pick-one list, as the Select holds it. */
 const NO_VALUE = "\u0000none";
 
@@ -1302,33 +1230,14 @@ export function TicketSelectField({
   items: ReadonlyArray<{ value: string; label: string }>;
   onChange: (value: string) => void;
 }) {
-  const id = useId();
-  // "" is a choice like the others ("Yourself", "None"), so it is held as a value of its own:
-  // the kit's Select draws null, "nothing chosen", in the placeholder's colour.
-  const options = items.map((i) => ({
-    value: i.value === "" ? NO_VALUE : i.value,
-    label: i.label,
-  }));
+  // "" is held as a value of its own: the kit's Select draws nothing chosen in the placeholder's colour.
   return (
-    <Field>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Select
-        items={options}
-        value={value === "" ? NO_VALUE : value}
-        onValueChange={(v) => onChange(typeof v === "string" && v !== NO_VALUE ? v : "")}
-      >
-        <SelectTrigger id={id} className="w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {options.map((o) => (
-            <SelectItem key={o.value} value={o.value}>
-              {o.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </Field>
+    <SelectField
+      label={label}
+      value={value || NO_VALUE}
+      items={items.map((i) => ({ ...i, value: i.value || NO_VALUE }))}
+      onChange={(v) => onChange(v === NO_VALUE ? "" : v)}
+    />
   );
 }
 
@@ -1418,10 +1327,10 @@ export function RejectTicketDialog({
             {S.company.tickets.rejectTitle(title ?? lastTitle.current)}
           </AlertDialogTitle>
         </AlertDialogHeader>
-        <TicketTextField
+        <TextField
           label={S.company.tickets.rejectReason}
           required
-          {...(tried && missing ? { error: S.company.tickets.rejectReasonMissing } : {})}
+          error={tried && missing ? S.company.tickets.rejectReasonMissing : undefined}
           value={reason}
           info={S.company.tickets.rejectReasonHint}
           autoFocus

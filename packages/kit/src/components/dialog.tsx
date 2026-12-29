@@ -1,55 +1,32 @@
 "use client"
 
-import { XIcon } from "lucide-react"
 import * as React from "react"
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { useBlockScroll } from "../lib/block-scroll"
 import { hasChildElement, incrementFlag, useAncestorFlag, useModalStack } from "../lib/dom-flag"
 import { initialFocusOutsideFooter } from "../lib/focus"
-import { popupOfPage, portalOfPage, staysWithPage } from "../lib/page-overlays"
+import { onContentSize } from "../lib/observe-size"
+import { popupOfPage, portalOfPage } from "../lib/page-overlays"
+import { part, slotted, type Of } from "../lib/part"
 import { useReturnFocus } from "../lib/return-focus"
 import { syncScrollFade } from "../lib/scroll"
 import { useStackRow } from "../lib/stack-row"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
+import { CornerClose, windowRoot } from "../lib/window-parts"
 import { useKitStrings } from "./kit-provider"
 
 import { Button } from "./button"
-import { useOpenAfterMount } from "../lib/presence"
 
-const DialogRoot = staysWithPage(DialogPrimitive.Root)
 const DialogPopup = popupOfPage(DialogPrimitive.Popup)
 const PagePortal = portalOfPage(DialogPrimitive.Portal)
 
-function Dialog({ ...props }: DialogPrimitive.Root.Props) {
-  const open = useOpenAfterMount(props.open)
-  return <DialogRoot data-slot="dialog" {...props} open={open} />
-}
+const Dialog: Of<DialogPrimitive.Root.Props> = windowRoot(DialogPrimitive.Root, "dialog")
 
-function DialogTrigger({ ...props }: DialogPrimitive.Trigger.Props) {
-  return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />
-}
-
-function DialogPortal({ ...props }: DialogPrimitive.Portal.Props) {
-  return <PagePortal data-slot="dialog-portal" {...props} />
-}
-
-function DialogClose({ ...props }: DialogPrimitive.Close.Props) {
-  return <DialogPrimitive.Close data-slot="dialog-close" {...props} />
-}
-
-function DialogOverlay({
-  className,
-  ...props
-}: DialogPrimitive.Backdrop.Props) {
-  return (
-    <DialogPrimitive.Backdrop
-      data-slot="dialog-overlay"
-      className={cn("pk-dialog-overlay fixed inset-0 isolate z-50", className)}
-      {...props}
-    />
-  )
-}
+const DialogTrigger: Of<DialogPrimitive.Trigger.Props> = slotted(DialogPrimitive.Trigger, "dialog-trigger")
+const DialogPortal: Of<DialogPrimitive.Portal.Props> = slotted(PagePortal, "dialog-portal")
+const DialogClose: Of<DialogPrimitive.Close.Props> = slotted(DialogPrimitive.Close, "dialog-close")
+const DialogOverlay: Of<DialogPrimitive.Backdrop.Props> = part(DialogPrimitive.Backdrop, "pk-dialog-overlay", "fixed inset-0 isolate z-50")
 
 function DialogContent(
   allProps: DialogPrimitive.Popup.Props & {
@@ -64,7 +41,6 @@ function DialogContent(
   },
 ) {
   const { className, children, showCloseButton = true, placement = "center", ref, ...props } = allProps
-  const t = useKitStrings()
   const popupRef = React.useRef<HTMLDivElement>(null)
   const overlayRef = React.useRef<HTMLDivElement>(null)
   const isCommand = typeof className === "string" && className.includes("pk-command-dialog")
@@ -89,46 +65,24 @@ function DialogContent(
         data-has-close={showCloseButton ? "" : undefined}
         data-has-body={hasBody ? "" : undefined}
         data-has-footer={hasFooter ? "" : undefined}
-        initialFocus={initialFocus}
         render={render}
-        finalFocus={finalFocus}
         className={cn(
           "pk-dialog-content fixed left-1/2 z-50 flex w-full flex-col -translate-x-1/2 outline-none",
           placement === "center" && "top-1/2 -translate-y-1/2",
           className
         )}
         {...props}
+        initialFocus={initialFocus}
+        finalFocus={props.finalFocus ?? finalFocus}
       >
         {children}
-        {showCloseButton && (
-          <DialogPrimitive.Close
-            data-slot="dialog-close"
-            render={
-              <Button
-                variant="ghost"
-                className="pk-dialog-close"
-                size="icon-sm"
-              />
-            }
-          >
-            <XIcon />
-            <span className="sr-only">{t.close}</span>
-          </DialogPrimitive.Close>
-        )}
+        {showCloseButton && <CornerClose as={DialogPrimitive.Close} recipe="pk-dialog-close" />}
       </DialogPopup>
     </DialogPortal>
   )
 }
 
-function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="dialog-header"
-      className={cn("pk-dialog-header flex flex-col", className)}
-      {...props}
-    />
-  )
-}
+const DialogHeader = part("div", "pk-dialog-header", "flex flex-col")
 
 /**
  * The part of a long dialog that scrolls: put everything between DialogHeader and DialogFooter in
@@ -152,48 +106,14 @@ function DialogBody(allProps: React.ComponentProps<"div">) {
   React.useLayoutEffect(() => {
     const body = bodyRef.current
     if (!body) return
-    let cachedPadEnd: number | null = null
-    let frame = 0
-    const measure = () => {
-      // An overflow no deeper than the body's own end padding (the 4px kept for a focus halo)
-      // hides no content: the body does not count as scrolling, so it draws no line and is no
-      // tab stop. A real overflow (a line or more) keeps both.
-      if (cachedPadEnd === null) cachedPadEnd = parseFloat(getComputedStyle(body).paddingBottom) || 0
-      const nextOverflows = body.scrollHeight - body.clientHeight > Math.max(1, cachedPadEnd)
+    return onContentSize(body, () => {
+      // An overflow no deeper than the end padding (kept for a focus halo) hides no content.
+      const hidden = body.scrollHeight - body.clientHeight
+      const isCut = hidden > Math.max(1, parseFloat(getComputedStyle(body).paddingBottom) || 0)
       syncScrollFade(body, "y")
-      setOverflows((prev) => (prev === nextOverflows ? prev : nextOverflows))
-      if (nextOverflows) {
-        const nextTitle =
-          body.closest('[role="dialog"], [role="alertdialog"]')?.getAttribute("aria-labelledby") ?? undefined
-        setTitleId((prev) => (prev === nextTitle ? prev : nextTitle))
-      }
-    }
-    const schedule = () => {
-      if (frame) return
-      frame = requestAnimationFrame(() => {
-        frame = 0
-        measure()
-      })
-    }
-    const hasNativeRO =
-      typeof ResizeObserver !== "undefined" &&
-      String(ResizeObserver).includes("[native code]")
-    if (!hasNativeRO) measure()
-    if (typeof ResizeObserver === "undefined") return
-    const resize = new ResizeObserver(hasNativeRO ? schedule : measure)
-    resize.observe(body)
-    for (const child of Array.from(body.children)) resize.observe(child)
-    const mutation = new MutationObserver(() => {
-      for (const child of Array.from(body.children)) resize.observe(child)
-      if (hasNativeRO) schedule()
-      else measure()
+      setOverflows(isCut)
+      if (isCut) setTitleId(body.closest('[role="dialog"], [role="alertdialog"]')?.getAttribute("aria-labelledby") ?? undefined)
     })
-    mutation.observe(body, { childList: true })
-    return () => {
-      if (frame) cancelAnimationFrame(frame)
-      resize.disconnect()
-      mutation.disconnect()
-    }
   }, [])
   const labelled = props["aria-label"] != null || props["aria-labelledby"] != null
   return (
@@ -241,28 +161,8 @@ function DialogFooter(
   )
 }
 
-function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
-  return (
-    <DialogPrimitive.Title
-      data-slot="dialog-title"
-      className={cn("pk-dialog-title pk-font-heading", className)}
-      {...props}
-    />
-  )
-}
-
-function DialogDescription({
-  className,
-  ...props
-}: DialogPrimitive.Description.Props) {
-  return (
-    <DialogPrimitive.Description
-      data-slot="dialog-description"
-      className={cn("pk-dialog-description", className)}
-      {...props}
-    />
-  )
-}
+const DialogTitle: Of<DialogPrimitive.Title.Props> = part(DialogPrimitive.Title, "pk-dialog-title", "pk-font-heading")
+const DialogDescription: Of<DialogPrimitive.Description.Props> = part(DialogPrimitive.Description, "pk-dialog-description")
 
 export {
   Dialog,

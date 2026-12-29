@@ -3,6 +3,7 @@
 import * as React from "react"
 import { loadHighlighter } from "../lib/highlighter"
 import { diffTexts, parsePatch, splitRows, type DiffLine, type DiffModel } from "../lib/diff"
+import { onSize } from "../lib/observe-size"
 import { useComposedRefs, useOverflowTitle } from "../lib/text"
 import { useScrollFocusable } from "../lib/scroll"
 import { pathTitleRow, usePathTitle } from "../lib/path-title"
@@ -264,8 +265,6 @@ function Sign({ kind }: { kind: DiffLine["kind"] | "empty" }) {
   )
 }
 
-const useIsomorphicLayoutEffect = typeof window === "undefined" ? React.useEffect : React.useLayoutEffect
-
 /**
  * Whether a split view would not fit its box: each side needs at least 14rem plus its gutters. It
  * measures the split layout while it shows, and keeps the width that layout needed, so the view
@@ -276,7 +275,7 @@ function useSplitFits(ref: React.RefObject<HTMLDivElement | null>, split: boolea
   const need = React.useRef(0)
   const narrowRef = React.useRef(narrow)
   narrowRef.current = narrow
-  useIsomorphicLayoutEffect(() => {
+  React.useLayoutEffect(() => {
     const el = ref.current
     if (!el || !split) return
     const check = () => {
@@ -288,10 +287,7 @@ function useSplitFits(ref: React.RefObject<HTMLDivElement | null>, split: boolea
       } else if (el.clientWidth >= need.current) setNarrow(false)
     }
     check()
-    if (typeof ResizeObserver === "undefined") return
-    const observer = new ResizeObserver(check)
-    observer.observe(el)
-    return () => observer.disconnect()
+    return onSize([el], check)
   }, [ref, split, narrow])
   return split && !narrow
 }
