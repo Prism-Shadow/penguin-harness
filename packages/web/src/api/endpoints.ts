@@ -2193,11 +2193,17 @@ export const deleteWorkspaceDirFile = (dir: WorkspaceDir, path: string, ifVersio
     server: dir.machineId,
   });
 
-export const searchWorkspaceDirFiles = (dir: WorkspaceDir, q: string) =>
-  apiFetch<WorkspaceSearchResponse>(`${workspaceDirBase(dir)}/search`, {
-    query: { workspace: dir.workspace, q },
-    server: dir.machineId,
-  });
+/** `signal` aborts it (over HTTP, as {@link batchSessions} says). */
+export const searchWorkspaceDirFiles = (dir: WorkspaceDir, q: string, signal?: AbortSignal) =>
+  signal === undefined
+    ? apiFetch<WorkspaceSearchResponse>(`${workspaceDirBase(dir)}/search`, {
+        query: { workspace: dir.workspace, q },
+        server: dir.machineId,
+      })
+    : abortableJson<WorkspaceSearchResponse>(
+        `${workspaceDirBase(dir)}/search?${new URLSearchParams({ workspace: dir.workspace, q })}`,
+        { server: dir.machineId, signal },
+      );
 
 export const revealWorkspaceDirFile = (dir: WorkspaceDir, path: string) =>
   apiFetch<void>(`${workspaceDirBase(dir)}/reveal`, {
