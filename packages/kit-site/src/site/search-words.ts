@@ -47,7 +47,7 @@ export const searchWords: Record<string, string> = {
   "component:direction": "rtl, right to left, arabic, hebrew, 从右到左, 阿拉伯语",
   "component:dock": "panel, side panel, tabs, 侧栏, 停靠, 面板",
   "component:drawer": "bottom sheet, vaul, side panel, 底部弹窗, 弹窗, 半屏",
-  "component:dropdown-menu": "menu, popup, actions, more, kebab, 下拉, 菜单, 更多操作",
+  "component:dropdown-menu": "下拉, menu, popup, actions, more, kebab, 菜单, 更多操作",
   "component:editable-text": "inline edit, rename, 行内编辑, 改名, 重命名",
   "component:elapsed-time": "timer, duration, stopwatch, 计时, 时长, 耗时",
   "component:emoji-picker": "emoticon, reaction, smiley, 表情, 颜文字",
