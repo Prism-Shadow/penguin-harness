@@ -788,11 +788,13 @@ export function MessageStream({
           {older && items.length > 0 && (older.hasMore || older.prependedCount > 0) && (
             <div data-history-line="" className="flex min-h-7 items-center justify-center">
               {reading ? (
-                <HistoryTransferLine
-                  loading={older.loading}
-                  older={older.transfer?.older ?? null}
-                  fill={older.transfer?.fill ?? null}
-                />
+                <div className="style-penguin contents">
+                  <HistoryTransferLine
+                    loading={older.loading}
+                    older={older.transfer?.older ?? null}
+                    fill={older.transfer?.fill ?? null}
+                  />
+                </div>
               ) : older.error !== null ? (
                 // A notice line like the transcript's others, the error in it and Retry after it
                 // — not a red sentence that is itself the button. A press that starts no load

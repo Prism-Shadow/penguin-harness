@@ -182,22 +182,26 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                         // History failed to load: say why and offer the way on, instead of staying on
                         // a misleading empty state — for a conversation on a machine out of reach,
                         // the machine's state rather than the transport's error.
-                        <HistoryLoadFailed
-                          projectId={projectId}
-                          sessionId={selected.sessionId}
-                          error={stream.error}
-                          cause={stream.errorCause}
-                          onRetry={stream.retry}
-                        />
+                        <div className="style-penguin contents">
+                          <HistoryLoadFailed
+                            projectId={projectId}
+                            sessionId={selected.sessionId}
+                            error={stream.error}
+                            cause={stream.errorCause}
+                            onRetry={stream.retry}
+                          />
+                        </div>
                       ) : stream.loading ? (
                         // The skeleton, and past a second, for a conversation on a machine, how far
                         // its newest messages have come over and how the link stands.
-                        <HistoryLoading
-                          projectId={projectId}
-                          sessionId={selected.sessionId}
-                          progress={stream.transfer.window}
-                          onRetryNow={stream.retryNow}
-                        />
+                        <div className="style-penguin contents">
+                          <HistoryLoading
+                            projectId={projectId}
+                            sessionId={selected.sessionId}
+                            progress={stream.transfer.window}
+                            onRetryNow={stream.retryNow}
+                          />
+                        </div>
                       ) : null}
                       {/* A resumed pane reopens its stream. Keep the composer mounted while
                           history loads so its unsent text, files and selection survive. */}
