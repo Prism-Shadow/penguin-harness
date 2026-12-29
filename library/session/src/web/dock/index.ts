@@ -1,4 +1,4 @@
-export { docksOnScreen } from "./dock-state";
+export { dockScopeOf, docksOnScreen, matchesDockOwner } from "./dock-state";
 
 export { DockOwnerProvider, useDockOwner, useHeld } from "./dock-owner";
 
@@ -37,7 +37,7 @@ export { ChatDockArea, DockPanel } from "./dock-panel";
 
 export { DockLauncher } from "./dock-launcher";
 
-export { useDockMount } from "./use-dock-mount";
+export { useDockChanges, useDockMount } from "./use-dock-mount";
 
 export { setDockConversation } from "./dock-terminal";
 

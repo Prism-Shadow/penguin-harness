@@ -66,7 +66,7 @@ function CitedFilePanelBody() {
     selected.orgId !== current.orgId
   ) {
     return (
-      <Empty className="style-penguin h-full">
+      <Empty className="h-full">
         <EmptyHeader>
           <EmptyTitle>{S.company.citedFile.panel}</EmptyTitle>
           <EmptyDescription>{S.company.citedFile.empty}</EmptyDescription>
@@ -75,9 +75,7 @@ function CitedFilePanelBody() {
     );
   }
   return (
-    <div className="style-penguin flex h-full min-h-0 flex-1 flex-col [--dock-gutter:--spacing(3)] [--pane-header-height:--spacing(12)]">
-      <CitedFilePreview projectId={current.projectId} orgId={current.orgId} file={current.file} />
-    </div>
+    <CitedFilePreview projectId={current.projectId} orgId={current.orgId} file={current.file} />
   );
 }
 

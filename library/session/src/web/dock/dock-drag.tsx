@@ -1,141 +1,146 @@
 /**
- * Drag-to-dock: the overlay UI and hit-testing behind dragging a tab (or a whole dock's
- * header) onto the other edge of the chat page.
- *
- * Two ways to pick an edge while dragging, both live-previewing before anything moves:
- * 1. drag straight into an edge band of the chat column (`[data-dock-host]`) — the nearer
- *    of the right/bottom edges within the band is the candidate;
- * 2. drop targets: a small widget near the bottom-right with one rectangle per edge —
- *    hovering a rectangle makes that edge the candidate (and wins over edge detection).
- * The preview is a translucent region covering exactly where the dock would land;
- * releasing the pointer applies the candidate, releasing anywhere else changes nothing.
- *
- * Hit-testing uses elementFromPoint because the drag runs under pointer capture (the
- * strip owns the pointer), so CSS hover never fires on the overlay.
+ * Dragging a tab, or a whole dock by its header, to the page's other edge: from the moment it
+ * leaves the strip that place is drawn as large as the panel will be, and only a release there
+ * moves anything. The place is measured once, as the drag begins.
  */
-import { createPortal } from "react-dom";
-import type { CSSProperties } from "react";
+import { useRef, useState, type RefObject } from "react";
+import { useDrag } from "@prismshadow/penguin-kit";
 import { COARSE_POINTER_QUERY } from "@prismshadow/penguin-web/internal";
 import { dockWidthFor, panelWidth } from "./use-panel-width";
 import { bottomDockHeight } from "./bottom-dock-size";
 import { composerHeight } from "./composer-height";
-import { bottomRatio, type DockPosition } from "./dock-state";
+import { bottomRatio, moveDock, moveTab, reorderDock, type DockPosition } from "./dock-state";
 
-/** Fraction of the host's width/height that counts as an edge band for direct drops. */
-const EDGE_BAND = 0.45;
-
-/** Resolves the drop candidate for a pointer position: widget rectangles first, then edge bands. */
-export function dockDropCandidate(
-  x: number,
-  y: number,
-  host: HTMLElement | null,
-): DockPosition | null {
-  const overTarget = document
-    .elementFromPoint(x, y)
-    ?.closest?.("[data-dock-pos]") as HTMLElement | null;
-  if (overTarget?.dataset.dockPos) return overTarget.dataset.dockPos as DockPosition;
-
-  const rect = host?.getBoundingClientRect();
-  if (!rect || x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) return null;
-  const fractions: Array<[DockPosition, number]> = [
-    ["right", (rect.right - x) / rect.width],
-    ["bottom", (rect.bottom - y) / rect.height],
-  ];
-  fractions.sort((a, b) => a[1] - b[1]);
-  const nearest = fractions[0]!;
-  return nearest[1] <= EDGE_BAND ? nearest[0] : null;
-}
+type DockLanding = Pick<DOMRect, "left" | "top" | "width" | "height">;
 
 /**
- * The exact region a dock at `position` would occupy after the drop — measured from the
- * live layout, not assumed: an already-open dock contributes its rendered rect; otherwise
- * the stored sizes apply, clamped exactly as the docks clamp them. Only an OPEN dock
- * counts: a hidden one stays in the tree at zero size, and measuring that would preview a
- * region of nothing. The right edge spans the whole Session and the bottom stays in its column.
+ * The room a dock at `position` will have after the drop: an open dock there gives its own box,
+ * otherwise the kept sizes apply. `emptied`: the drag takes the last tab of the other dock, which
+ * closes and leaves its room too.
  */
-function previewStyle(element: HTMLElement, position: DockPosition): CSSProperties {
-  const host = element.getBoundingClientRect();
-  const existing =
-    element
-      .querySelector<HTMLElement>(
-        `[data-testid='dock'][data-position='${position}'][data-open='true']`,
-      )
-      ?.getBoundingClientRect() ?? null;
-  if (position === "bottom") {
-    const area = element.querySelector("[data-dock-bottom-area]")?.getBoundingClientRect() ?? host;
-    const height =
-      existing?.height ??
-      bottomDockHeight(bottomRatio(), {
-        host: host.height,
-        area: area.height,
-        composer: composerHeight(),
-        touch: window.matchMedia(COARSE_POINTER_QUERY).matches,
-      });
-    return { left: area.left, top: area.bottom - height, width: area.width, height };
+function dockLanding(host: HTMLElement, position: DockPosition, emptied: boolean): DockLanding {
+  const page = host.getBoundingClientRect();
+  const open = host
+    .querySelector<HTMLElement>(
+      `[data-testid='dock'][data-position='${position}'][data-open='true']`,
+    )
+    ?.getBoundingClientRect();
+  if (position === "right") {
+    const width = open?.width ?? dockWidthFor(panelWidth(), page.width);
+    return { left: page.right - width, top: page.top, width, height: page.height };
   }
-  const width = existing?.width ?? dockWidthFor(panelWidth(), host.width);
-  return { left: host.right - width, top: host.top, width, height: host.height };
+  const area = host.querySelector("[data-dock-bottom-area]")?.getBoundingClientRect() ?? page;
+  const height =
+    open?.height ??
+    bottomDockHeight(bottomRatio(), {
+      host: page.height,
+      area: area.height,
+      composer: composerHeight(),
+      touch: window.matchMedia(COARSE_POINTER_QUERY).matches,
+    });
+  const across = emptied ? page : area;
+  return {
+    left: across.left,
+    top: area.bottom - height,
+    width: across.width,
+    height,
+  };
 }
 
-/** One drop rectangle. A div, not a button: it is only ever "clicked" by a pointer release. */
-function DropTarget(props: {
-  position: DockPosition;
-  candidate: DockPosition | null;
-  shape: string;
-}) {
-  const active = props.candidate === props.position;
-  return (
-    <div
-      data-dock-pos={props.position}
-      data-testid="dock-layout-target"
-      className={`${props.shape} rounded-[3px] border transition-colors duration-150 ${
-        active
-          ? "border-sky-400 bg-sky-500/60"
-          : "border-gray-400/70 bg-gray-500/10 dark:border-white/30 dark:bg-white/10"
-      }`}
-    />
-  );
+/** Whether a pointer is over the place, where a release moves the panel. */
+function overLanding({ left, top, width, height }: DockLanding, x: number, y: number) {
+  return x >= left && x <= left + width && y >= top && y <= top + height;
 }
 
-/**
- * Rendered (through a body portal) only while a tab/header drag is in flight. `candidate`
- * is what the drag currently points at; `null` means "release changes nothing".
- */
-export function DockDragOverlay({
-  candidate,
-  element,
+/** The drag of one dock's tabs: along the strip it puts them in order, out of it it moves them. */
+export function useDockDrag({
+  root,
+  strip,
+  position,
+  other,
+  merged,
+  fullscreen,
+  tabs,
+  activeKey,
 }: {
-  candidate: DockPosition | null;
-  element: HTMLElement | null;
+  root: RefObject<HTMLElement | null>;
+  strip: RefObject<HTMLElement | null>;
+  position: DockPosition;
+  other: DockPosition;
+  merged: boolean;
+  fullscreen: boolean;
+  /** How many the strip has. */
+  tabs: number;
+  activeKey: string | null;
 }) {
-  if (!element) return null;
-  const host = element.getBoundingClientRect();
+  /** Out of the strip a drag has one place to go to: where, and if it is over it. */
+  const [landing, setLanding] = useState<{ box: DockLanding; over: boolean } | null>(null);
+  const landingRef = useRef(landing);
+  const changeLanding = (next: typeof landing) => {
+    landingRef.current = next;
+    setLanding(next);
+  };
+  const { props } = useDrag<string | null>({
+    // The merged view spans both docks: it has no other edge, and a reorder there would move tabs
+    // between docks unseen. A press in the add menu comes through React's tree, not the page's.
+    sourceAt: (target) => {
+      const header = target.closest<HTMLElement>("[data-testid='dock-header']");
+      if (merged || !header || !root.current?.contains(header)) return null;
+      const tab = target.closest<HTMLElement>("[data-slot='dock-tab']");
+      const key = tab?.querySelector<HTMLElement>("[data-tab-id]")?.dataset.tabId;
+      if (tab && key)
+        return target.closest("[data-slot='dock-tab-close'], [data-audio]")
+          ? null
+          : { element: tab, item: key };
+      // By its header the whole dock goes; a fullscreen one has grown past its edge.
+      const bar = strip.current;
+      if (fullscreen || tabs === 0 || !bar || target.closest("button")) return null;
+      return { element: bar, item: null };
+    },
+    onMove: ({ x, y, item: key }) => {
+      const bar = strip.current;
+      const host = root.current?.closest<HTMLElement>("[data-dock-host]");
+      if (!bar || !host) return;
+      const { top, bottom } = bar.getBoundingClientRect();
+      // Out of the strip, with a little slack: the place at the right lies over a bottom dock's own
+      // header, and a press that slips there moves nothing. Not while fullscreen: a reorder only.
+      if (!fullscreen && (y < top - 20 || y > bottom + 20)) {
+        const now = landingRef.current;
+        // Measured once: nothing moves until it is let go.
+        const box = now?.box ?? dockLanding(host, other, key === null || tabs === 1);
+        const over = overLanding(box, x, y);
+        if (over !== now?.over) changeLanding({ box, over });
+        return;
+      }
+      if (landingRef.current) changeLanding(null);
+      if (key === null) return;
 
-  return createPortal(
-    <>
-      {/* Live preview of the exact region the dock would occupy after the move.
-          pointer-events-none so hit-testing underneath (elementFromPoint) keeps seeing the
-          drop targets, not the preview. */}
-      {candidate && (
-        <div
-          data-testid="dock-layout-preview"
-          data-pos={candidate}
-          aria-hidden
-          className="pointer-events-none fixed z-drag-preview rounded-sm border border-sky-400/70 bg-sky-500/20"
-          style={previewStyle(element, candidate)}
-        />
-      )}
-
-      {/* Drop-target widget, kept a comfortable margin off the host's corner. */}
-      <div
-        data-testid="dock-layout-widget"
-        className="fixed z-drag-preview flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white/95 p-2 shadow-lg dark:border-white/20 dark:bg-gray-900/90"
-        style={{ left: host.right - 108, top: host.bottom - 96 }}
-      >
-        <DropTarget position="bottom" candidate={candidate} shape="h-4 w-9" />
-        <DropTarget position="right" candidate={candidate} shape="h-9 w-4.5" />
-      </div>
-    </>,
-    document.body,
-  );
+      // Within the strip: live reorder against the other tabs' midpoints.
+      const tabEls = [...bar.querySelectorAll<HTMLElement>("[data-tab-id]")];
+      const others = tabEls.filter((el) => el.dataset.tabId !== key);
+      const before = others.findIndex((el) => {
+        const rect = el.getBoundingClientRect();
+        return x < rect.left + rect.width / 2;
+      });
+      const next = others.map((el) => el.dataset.tabId as string);
+      next.splice(before === -1 ? next.length : before, 0, key);
+      reorderDock(position, next);
+    },
+    onDrop: ({ item: key }) => {
+      if (!landingRef.current?.over) return;
+      const host = root.current?.closest<HTMLElement>("[data-dock-host]");
+      const shownKey = key ?? activeKey;
+      if (key === null) moveDock(position, other);
+      else moveTab(key, other);
+      // The picture goes to the tab where it now stands.
+      return () =>
+        shownKey === null
+          ? null
+          : host
+              ?.querySelector(`[data-position='${other}'] [data-tab-id="${CSS.escape(shownKey)}"]`)
+              ?.closest<HTMLElement>("[data-slot='dock-tab']");
+    },
+    onEnd: () => changeLanding(null),
+  });
+  return { landing, props };
 }

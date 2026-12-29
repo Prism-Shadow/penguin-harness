@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -42,8 +43,7 @@ import {
   isPanelOpen,
   openPanel,
   panelDock,
-  dockVersion,
-  subscribeDock,
+  useDockChanges,
 } from "../../dock";
 import {
   ensureSessionUiSnapshot,
@@ -82,7 +82,7 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
   // effect), and each resets on a Session switch because it pointed into the old session's
   // stream. The tabs themselves deliberately survive the switch — the panels re-bind to
   // the conversation on screen.
-  useSyncExternalStore(subscribeDock, dockVersion);
+  useDockChanges();
   // Keeps the terminal list fresh while a conversation is on screen — which is also how the
   // page learns whether this server serves terminals at all (the terminal panel's `offered`).
   useSyncExternalStore(subscribeTerminals, terminalApiSupported);
@@ -469,20 +469,29 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
   // it runs on, and only its own are listed. While drafting there is no Session and DraftView
   // publishes the draft's Workspace instead (a child effect runs before this one, so this must
   // yield rather than clobber it).
-  useEffect(() => {
+  const dockSession = useMemo(
+    () =>
+      draft || selected === null
+        ? null
+        : {
+            projectId: selected.projectId,
+            agentId: selected.agentId,
+            sessionId: selected.sessionId,
+            machineId: pageMachineId,
+            ...(selected.workspace?.trim() ? { workspace: selected.workspace } : {}),
+          },
+    [draft, selected, pageMachineId],
+  );
+  // Before the paint: what the docks offer depends on it, and the first frame shows it.
+  useLayoutEffect(() => {
     if (draft || !ownsDocks) return;
     setDockConversation({
-      projectId: selected?.projectId,
-      sessionId: selected?.sessionId ?? null,
-      workspace: selected?.workspace ?? null,
-      machineId:
-        selected === null
-          ? null
-          : scopedHost
-            ? scopedHost.machineId
-            : machineForSession(selected.sessionId),
+      projectId: dockSession?.projectId,
+      sessionId: dockSession?.sessionId ?? null,
+      workspace: dockSession?.workspace ?? null,
+      machineId: dockSession?.machineId ?? null,
     });
-  }, [draft, selected, ownsDocks]);
+  }, [draft, dockSession, ownsDocks]);
 
   // Currently effective model (session state, the model reference comes from the Session DTO): model selection in draft state is handled internally by DraftView.
   const activeModelRef = selected
@@ -497,6 +506,7 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
     paneFocused,
     hostsAppPanel,
     ownsDocks,
+    dockSession,
     scopedHost,
     routeSessionId,
     fileOpenRequest,

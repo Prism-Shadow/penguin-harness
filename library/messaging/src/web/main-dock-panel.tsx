@@ -7,7 +7,7 @@ import type { DockPanelBodyProps, PanelId } from "@prismshadow/penguin-web/inter
 import { MessagingPanel } from "./messaging-panel";
 function draftPlaceholder(id: PanelId) {
   return (
-    <Empty className="style-penguin">
+    <Empty>
       <EmptyHeader>
         <EmptyTitle>{panelLabel(id)}</EmptyTitle>
         {/* The schedules tab says what the first message unlocks; the other tabs share one line. */}
@@ -21,11 +21,7 @@ function draftPlaceholder(id: PanelId) {
 function MessagingPanelBody({ active }: DockPanelBodyProps) {
   const { selected } = useChatSession();
   if (!selected) return draftPlaceholder("messaging");
-  return (
-    <div className="style-penguin h-full [--dock-gutter:--spacing(3)]">
-      <MessagingPanel key={selected.sessionId} sessionId={selected.sessionId} active={active} />
-    </div>
-  );
+  return <MessagingPanel key={selected.sessionId} sessionId={selected.sessionId} active={active} />;
 }
 export const mainPanelDefinition = {
   id: "messaging",

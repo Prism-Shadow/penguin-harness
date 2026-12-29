@@ -9,12 +9,15 @@
  * - Given a dock showing one tab while the person types elsewhere, when that tab is closed by
  *   something other than its ×, then the start page appears and the focus stays where it was.
  * - Given a Session tool among the choices (the terminal), when the start page shows, then its
- *   tile draws the same glyph as its "+" row does, bare — no app tile and no colour behind it —
- *   like every other tile: only the App Center draws an app on its tile.
+ *   card wears the tool's full-colour icon by its kind, as the App Center draws it, and so do its
+ *   "+" row and its tab; a choice with no drawing of ours wears one glyph, white on one tile, in
+ *   all three.
+ * - Given a dock at full screen, the keyboard does not go to what it covers; back in its place, it
+ *   does again.
  */
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
-import { SquareIcon, SquareTerminalIcon } from "lucide-react";
 import { createElement as h, useSyncExternalStore } from "react";
+import { SquareIcon, SquareTerminalIcon } from "lucide-react";
 import { click, mount, run, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
 
 let dock: typeof import("@prismshadow/penguin-library-session/web/dock/dock-state");
@@ -87,7 +90,7 @@ it("closing the last tab leaves the dock open on its start page, which the dock'
   await mount(h(RightDock));
   expect(rightDockOpen()).toBe(true);
 
-  await click(document.querySelector('[data-testid="dock-tab-close"]')!);
+  await click(document.querySelector('[data-slot="dock-tab-close"]')!);
   await waitFor(() => document.querySelector('[data-testid="dock-picker"]') !== null);
   expect(rightDockOpen()).toBe(true);
   expect(document.activeElement).toBe(document.querySelector("[data-launch-key]"));
@@ -99,12 +102,12 @@ it("closing the last tab leaves the dock open on its start page, which the dock'
   expect(menu).toEqual(["test-notes", "test-board", "test-log"]);
   expect(tileKeys()).toEqual(menu);
 
-  await click(document.querySelector('[data-testid="dock-close"]')!);
+  await run(() => dock.toggleDock("right"));
   expect(rightDockOpen()).toBe(false);
   expect(dock.isDockVisible("right")).toBe(false);
 });
 
-it("a Session tool's tile draws its \"+\" row's glyph bare, with no app tile behind it", async () => {
+it('a tool wears one icon on its card, its "+" row and its tab: its drawing, else its glyph on a tile', async () => {
   unregister.push(
     registerDockPanel({
       id: "terminal",
@@ -116,20 +119,37 @@ it("a Session tool's tile draws its \"+\" row's glyph bare, with no app tile beh
   );
   dock.openPanel("test-notes", "right");
   await mount(h(RightDock));
-  await click(document.querySelector('[data-testid="dock-tab-close"]')!);
+  await click(document.querySelector('[data-slot="dock-tab-close"]')!);
   await waitFor(() => document.querySelector('[data-testid="dock-picker"]') !== null);
 
   const picker = document.querySelector('[data-testid="dock-picker"]')!;
-  expect(picker.querySelector("[data-app-tile], [data-app-icon-shape]")).toBeNull();
-  await click(document.querySelector('[data-testid="dock-add"]')!);
-  for (const key of tileKeys()) {
-    const tile = picker.querySelector(`[data-launch-key="${key}"]`)!;
-    const row = document.querySelector(`[data-testid="dock-add-${key}"]`)!;
-    expect(tile.querySelector("svg path")?.getAttribute("d")).toBe(
-      row.querySelector("svg path")?.getAttribute("d"),
-    );
-  }
+  const icon = (key: string) => picker.querySelector(`[data-launch-key="${key}"] .pk-app-icon`)!;
   expect(tileKeys()).toContain("terminal");
+  expect(icon("terminal").querySelector("img")!.getAttribute("src")).toMatch(/\/terminal\.svg/);
+  expect(icon("terminal").querySelector("svg")).toBeNull();
+  const cards = Object.fromEntries(tileKeys().map((key) => [key!, icon(key!)]));
+  await click(document.querySelector('[data-testid="dock-add"]')!);
+  const rowIcon = (key: string) =>
+    document.querySelector<HTMLElement>(`[data-testid="dock-add-${key}"] .pk-app-icon`)!;
+  expect(rowIcon("terminal").querySelector("img")!.getAttribute("src")).toMatch(/\/terminal\.svg/);
+  const same = (small: HTMLElement, key: string) => {
+    expect(small.style.background).toBe((cards[key] as HTMLElement).style.background);
+    expect(small.querySelector("svg")?.innerHTML).toBe(cards[key]!.querySelector("svg")?.innerHTML);
+  };
+  for (const key of ["test-notes", "test-board", "test-log"]) same(rowIcon(key), key);
+
+  // The tabs of the two: the same drawing, the same glyph on the same tile.
+  await run(() => {
+    dock.openPanel("terminal", "right");
+    dock.openPanel("test-log", "right");
+  });
+  const tabIcon = (label: string) =>
+    [...document.querySelectorAll<HTMLElement>('[role="tab"]')]
+      .find((tab) => tab.textContent?.includes(label))!
+      .querySelector<HTMLElement>(".pk-app-icon")!;
+  await waitFor(() => document.querySelectorAll('[role="tab"]').length === 2);
+  expect(tabIcon("Terminal").querySelector("img")!.getAttribute("src")).toMatch(/\/terminal\.svg/);
+  same(tabIcon("test-log"), "test-log");
 });
 
 it("a tab closed from elsewhere leaves the focus where the person was typing", async () => {
@@ -143,4 +163,17 @@ it("a tab closed from elsewhere leaves the focus where the person was typing", a
   await waitFor(() => document.querySelector('[data-testid="dock-picker"]') !== null);
   expect(rightDockOpen()).toBe(true);
   expect(document.activeElement).toBe(composer);
+});
+
+it("a dock at full screen keeps the keyboard out of what it covers", async () => {
+  dock.openPanel("test-notes", "right");
+  await mount(h("div", { "data-dock-row": "" }, h("main", null, h("button")), h(RightDock)));
+  const covered = document.querySelector<HTMLElement>("main")!;
+  const press = () => click(document.querySelector('[data-testid="dock-fullscreen"]')!);
+  await press();
+  await waitFor(() => covered.inert);
+  const row = document.querySelector("[data-dock-row]")!;
+  expect([...row.children].filter((one) => (one as HTMLElement).inert)).toEqual([covered]);
+  await press();
+  await waitFor(() => !covered.inert);
 });

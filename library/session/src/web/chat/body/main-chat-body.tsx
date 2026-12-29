@@ -223,9 +223,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
     input,
     folderNotice,
   } = scope;
-  const showDocks =
-    scope.hostsAppPanel ||
-    (scope.paneFocused && archivedRow === null && routeOutcome !== "deleted");
+  const showDocks = scope.hostsAppPanel || (archivedRow === null && routeOutcome !== "deleted");
   // A conversation whose machine is out of reach (or was, and is being read afresh): its
   // transcript stays where it is, read-only, and the input box carries the machine's state.
   const offline = offlineHistory && (selected || routeSessionPending) ? offlineHistory : null;
@@ -245,7 +243,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
       <ChatDockProvider value={chatDock}>
         <ChatDockArea
           mounts={showDocks ? [rightMount, bottomMount] : null}
-          sessionId={scope.draft ? null : scope.routeSessionId}
+          owner={scope.dockOwner}
           toolbar={toolbar}
           right={
             showDocks &&
@@ -254,7 +252,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                 view={rightMount.view}
                 open={rightMount.open}
                 animateEntrance={rightMount.animateEntrance}
-                panelBadges={{ agents: subagentQuestions !== null }}
+                panelBadges={subagentQuestions ? { agents: subagentQuestions } : undefined}
               />
             )
           }
@@ -499,7 +497,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                 view={bottomMount.view}
                 open={bottomMount.open}
                 animateEntrance={bottomMount.animateEntrance}
-                panelBadges={{ agents: subagentQuestions !== null }}
+                panelBadges={subagentQuestions ? { agents: subagentQuestions } : undefined}
               />
             )}
           </div>

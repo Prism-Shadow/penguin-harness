@@ -129,9 +129,7 @@ const drawnIn = (id: string) => {
       : "full";
 };
 const tab = (id: string) =>
-  document.querySelector<HTMLElement>(
-    `[data-testid="dock-tab"][data-tab-id=":${id}"] [role="tab"]`,
-  )!;
+  document.querySelector<HTMLElement>(`[data-testid="dock-tab"][data-tab-id=":${id}"]`)!;
 const find = async <T extends Element>(selector: string) => {
   await waitFor(() => document.querySelector(selector) !== null);
   return document.querySelector<T>(selector)!;
@@ -144,8 +142,10 @@ const press = async (target: Element) => {
 };
 const panelOf = (position: string) =>
   document.querySelector(`[data-testid="dock"][data-position="${position}"]`)!;
-const move = async (position: string) =>
-  click(panelOf(position).querySelector('[data-testid="dock-move"]')!);
+const move = async (position: string) => {
+  await click(panelOf(position).querySelector('[data-testid="dock-add"]')!);
+  await click(await find('[data-testid="dock-move"]'));
+};
 
 beforeEach(() => {
   // jsdom runs no animation: whatever leaves or grows is there at once.
@@ -232,7 +232,7 @@ it("leaves the other panel's page as it was when one closes", async () => {
   await run(() => dock.moveTab(`:${BOARD}`, "bottom"));
   await press(tab(CENTER));
   await press(tab(BOARD));
-  await click(panelOf("bottom").querySelector('[data-testid="dock-tab-close"]')!);
+  await click(panelOf("bottom").querySelector('[data-slot="dock-tab-close"]')!);
   expect(drawnIn(BOARD)).toBeNull();
   expect(drawnIn(CENTER)).toBe("right");
 });

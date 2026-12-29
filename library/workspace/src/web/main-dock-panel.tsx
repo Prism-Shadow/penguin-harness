@@ -9,7 +9,7 @@ import { WorkspaceBrowser } from "./index";
 /** A panel with nothing to show yet: its name, and what would bring it something. */
 function PanelEmpty({ title, description }: { title: string; description: string }) {
   return (
-    <Empty className="style-penguin h-full">
+    <Empty className="h-full">
       <EmptyHeader>
         <EmptyTitle>{title}</EmptyTitle>
         <EmptyDescription>{description}</EmptyDescription>

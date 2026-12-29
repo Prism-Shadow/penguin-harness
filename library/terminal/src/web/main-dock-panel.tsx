@@ -6,7 +6,7 @@ import {
 import { SquareTerminalIcon } from "lucide-react";
 
 import { terminalApiSupported, watchTerminals } from "./terminal-list";
-import { TerminalPanelBox } from "./terminal-kit-box";
+import { TerminalPanel } from "./terminal-panel";
 
 // The terminal is one panel whose body lists the conversation's shells as tabs. Unlike the
 // browser it needs a Session — a shell belongs to the conversation that opened it — so a draft
@@ -26,5 +26,5 @@ export const mainPanelDefinition = {
   subscribeAppCenterAvailability: watchTerminals,
   offered: terminalPanelOffered,
   subscribeOffered: subscribeTerminalPanelOffered,
-  Body: TerminalPanelBox,
+  Body: TerminalPanel,
 };
