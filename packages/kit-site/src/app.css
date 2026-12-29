@@ -483,12 +483,13 @@
   }
 }
 
-/* The home page: an app's source running past as it is written (src/home/scene-app.tsx). */
-@keyframes home-write {
-  from {
-    transform: translateY(28rem);
-  }
-  to {
-    transform: translateY(calc(-100% + 33rem));
+/* The line under a folder's row while the row is pinned over the pages it holds. */
+.kit-list-head {
+  container-type: scroll-state;
+}
+.kit-list-head::after {
+  @container scroll-state(stuck: top) {
+    content: "";
+    @apply bg-sidebar-border pointer-events-none absolute inset-x-0 top-full h-px;
   }
 }

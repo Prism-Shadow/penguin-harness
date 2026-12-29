@@ -178,9 +178,10 @@ function SiteSidebar({ onSearch }: { onSearch: () => void }) {
                     icon={<NavIcon icon={n.icon} color={n.color} />}
                     tooltip={n.label}
                     isActive={active}
-                    render={<Link to={n.to} aria-current={pathname === n.to ? "page" : undefined} />}
+                    render={<Link to={n.to} aria-current={pathname === n.to ? "page" : section === n.key ? "true" : undefined} />}
                   >
-                    <span className="min-w-0 flex-1 truncate">{n.label}</span>
+                    {/* The place that holds the open page, whose own row in the list is the one that is lit. */}
+                    <span className={cn("min-w-0 flex-1 truncate", section === n.key ? "font-semibold" : section && "text-sidebar-foreground/80")}>{n.label}</span>
                     {n.count ? <span className="text-xs text-muted-foreground">{n.count}</span> : null}
                   </SidebarMenuButton>
                 </SidebarMenuItem>
@@ -218,8 +219,11 @@ function PageTree({ section }: { section: Parameters<typeof sectionTree>[0] }) {
     if (at.top < box.top + at.height || at.bottom > box.bottom - at.height) row.scrollIntoView({ block: "center" })
   }, [pathname])
   return (
-    <SidebarGroup ref={root} className="scroll-py-4 pt-1.5 pb-4">
-      <SidebarGroupLabel render={<h2 />}>{strings[lang].nav[section]}</SidebarGroupLabel>
+    <SidebarGroup ref={root} className="pt-0 pb-4 [--list-head:--spacing(9.5)]">
+      {/* The place, and the folder a page is in, stay over the pages that scroll past, as in the app. */}
+      <div className={cn(HEAD, "top-0 z-sticky-head pt-1.5")}>
+        <SidebarGroupLabel render={<h2 />}>{strings[lang].nav[section]}</SidebarGroupLabel>
+      </div>
       {pages.length ? (
         <SidebarGroupContent>
           <PageRows pages={pages} />
@@ -231,6 +235,8 @@ function PageTree({ section }: { section: Parameters<typeof sectionTree>[0] }) {
     </SidebarGroup>
   )
 }
+
+const HEAD = "sticky -mx-2 bg-sidebar px-2"
 
 function PageRows({ pages }: { pages: NavPage[] }) {
   const { pathname } = useLocation()
@@ -261,14 +267,16 @@ function Folder({ folder, few }: { folder: NavFolder; few: boolean }) {
   }, [holds])
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
-      <SidebarMenu>
-        <SidebarMenuItem>
-          <CollapsibleTrigger render={<SidebarMenuButton size="compact" icon={<NavIcon icon={open ? FolderOpenIcon : FolderIcon} />} />}>
-            <span className="min-w-0 flex-1 truncate">{folder.title}</span>
-            <span className="text-xs text-muted-foreground">{folder.pages.length}</span>
-          </CollapsibleTrigger>
-        </SidebarMenuItem>
-      </SidebarMenu>
+      <div className={cn(HEAD, "kit-list-head top-(--list-head) z-sticky")}>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <CollapsibleTrigger render={<SidebarMenuButton size="compact" icon={<NavIcon icon={open ? FolderOpenIcon : FolderIcon} />} />}>
+              <span className="min-w-0 flex-1 truncate">{folder.title}</span>
+              <span className="text-xs text-muted-foreground">{folder.pages.length}</span>
+            </CollapsibleTrigger>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </div>
       <CollapsibleContent>
         <SidebarGroupContent className="py-0.5">
           <PageRows pages={folder.pages} />
@@ -394,8 +402,10 @@ function Page({ onSearch }: { onSearch: () => void }) {
 function Where() {
   const { lang } = usePrefs()
   const { pathname } = useLocation()
+  const { open, isMobile } = useSidebar()
   const section = mainNav(lang).find((n) => n.key === sectionOf(pathname))
-  if (!section) return <span className="truncate text-sm font-medium">{strings[lang].siteName}</span>
+  // The home page's name is in the sidebar; the row says it where that is away.
+  if (!section) return open && !isMobile ? null : <span className="truncate text-sm font-medium">{strings[lang].siteName}</span>
   const title = pageTitle(pathname, lang)?.replace(` – ${section.label}`, "")
   return (
     <Breadcrumb className="min-w-0">
