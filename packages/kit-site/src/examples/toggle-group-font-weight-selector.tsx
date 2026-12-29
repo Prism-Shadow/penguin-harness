@@ -22,10 +22,11 @@ export function ToggleGroupFontWeightSelector() {
         variant="outline"
         spacing={2}
         size="lg"
+        className="w-full"
       >
         {weights.map(({ value, name, className }) => (
           // ui-allow hand-resized: a tile in a size of its own, which this example shows
-          <ToggleGroupItem key={value} value={value} className="flex size-16 flex-col items-center justify-center rounded-xl">
+          <ToggleGroupItem key={value} value={value} className="flex h-16 max-w-16 min-w-0 flex-1 flex-col items-center justify-center rounded-xl">
             <span aria-hidden="true" className={cn("text-2xl leading-none", className)}>
               Aa
             </span>

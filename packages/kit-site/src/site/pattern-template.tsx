@@ -81,10 +81,15 @@ export function Guidelines({ children }: { children?: React.ReactNode }) {
 /**
  * The pairs share the grid's rows: each example is a subgrid of three (its label, its frame, its
  * caption), so the two frames of a pair are one height and their captions start on one line,
- * however the captions wrap.
+ * however the captions wrap. They stand side by side by the room they have, not by the window: beside
+ * the sidebar a tablet leaves less than a phone would give each.
  */
 export function DoDont({ children }: { children?: React.ReactNode }) {
-  return <div className="kit-dodont mt-6 -mb-2 grid grid-cols-1 gap-x-4 sm:grid-cols-2">{children}</div>
+  return (
+    <div className="@container/pair mt-6 -mb-2">
+      <div className="kit-dodont grid grid-cols-1 gap-x-4 @xl/pair:grid-cols-2">{children}</div>
+    </div>
+  )
 }
 
 function Example({
@@ -109,7 +114,7 @@ function Example({
   const t = strings[lang]
   const Icon = kind === "do" ? CircleCheckIcon : CircleXIcon
   return (
-    <figure className="kit-dodont-item row-span-3 mb-8 grid min-w-0 grid-rows-subgrid" data-kind={kind}>
+    <figure className="kit-dodont-item row-span-3 mb-8 grid min-w-0 grid-rows-subgrid" data-kind={kind} data-example={art ?? example}>
       <div className="mb-2 flex items-center gap-1.5 text-sm font-medium">
         <Icon aria-hidden className={cn("size-4 shrink-0", kind === "do" ? "text-success" : "text-destructive")} />
         {kind === "do" ? t.patternDo : t.patternDont}

@@ -26,8 +26,8 @@ const row = cn("flex h-7 items-center gap-2 rounded-md px-2 text-sm whitespace-n
 /** One nested stack: each surface inside a deeper one takes a smaller radius, named in the margin. */
 export function DesignShapeRadius() {
   return (
-    <div className="w-76 max-w-full">
-      <Card className="relative w-56 overflow-visible">
+    <div className="w-full max-w-76 pe-20">
+      <Card className="relative overflow-visible">
         <Callout className="top-1 left-full -ms-1" reach="w-3">
           radius-xl
         </Callout>

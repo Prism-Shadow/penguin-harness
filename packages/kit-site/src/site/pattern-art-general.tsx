@@ -1907,7 +1907,7 @@ const logLines = [
 function Log({ className }: { className?: string }) {
   return (
     <CodeBlock size="sm" lang="en" className={cn("dark:ring-foreground/10", className)}>
-      <CodeBlockContent className="scroll-fade-x overflow-hidden">{logLines.join("\n")}</CodeBlockContent>
+      <CodeBlockContent>{logLines.join("\n")}</CodeBlockContent>
     </CodeBlock>
   )
 }

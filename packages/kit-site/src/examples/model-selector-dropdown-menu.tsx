@@ -62,7 +62,7 @@ export function ModelSelectorDropdownMenu() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-lg py-6">
+    <div className="@container mx-auto w-full max-w-lg py-6">
       <form ref={formRef} onSubmit={onSubmit}>
         <InputGroup>
           <InputGroupTextarea
@@ -93,13 +93,13 @@ export function ModelSelectorDropdownMenu() {
                   <InputGroupButton
                     size="sm"
                     variant="outline"
-                    className="ml-auto min-w-0 rounded-full px-3 text-sm"
+                    className="ml-auto min-w-0 rounded-full px-3 text-sm @max-xs:px-2.5"
                   />
                 }
               >
                 {currentModel.name}
                 <span className="sr-only">, model</span>
-                <ChevronDownIcon />
+                <ChevronDownIcon className="@max-xs:hidden" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-48">
                 <DropdownMenuRadioGroup value={model} onValueChange={setModel}>
@@ -129,15 +129,15 @@ export function ModelSelectorDropdownMenu() {
                   <InputGroupButton
                     size="sm"
                     variant="outline"
-                    className="rounded-full px-3 text-sm"
+                    className="rounded-full px-3 text-sm @max-xs:px-2.5"
                   />
                 }
               >
-                <span className="text-muted-foreground max-sm:sr-only">
+                <span className="text-muted-foreground @max-md:sr-only">
                   Thinking level
                 </span>{" "}
                 {currentEffort.name}
-                <ChevronDownIcon />
+                <ChevronDownIcon className="@max-xs:hidden" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-36">
                 <DropdownMenuGroup>

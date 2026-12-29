@@ -23,7 +23,7 @@ function Path({ children }: { children: string }) {
 
 export function DesignLongWrap() {
   return (
-    <div className="flex w-64 flex-col gap-4 pt-12">
+    <div className="flex w-full max-w-64 flex-col gap-4 pt-12">
       <Item variant="outline" size="sm">
         <ItemContent>
           <div className="flex min-w-0 items-center gap-2">
