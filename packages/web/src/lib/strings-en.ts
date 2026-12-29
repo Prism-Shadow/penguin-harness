@@ -2716,11 +2716,11 @@ export const en: Strings = {
     mcpPermissionAutoDescription:
       "Each tool gets the level its own readOnlyHint annotation implies: read-only when it declares one, read & write otherwise.",
     mcpPermissionReadDescription:
-      "Treat every tool of this server as read-only, whatever it declares. Approved automatically in the approval mode “Approve read-only”.",
+      "Treat every tool of this server as read-only, whatever it declares. Approved automatically in the approval mode “Allow reads”.",
     mcpPermissionReadWriteDescription:
-      "Treat every tool of this server as read & write, whatever it declares. Needs your approval in the approval mode “Approve read-only”.",
+      "Treat every tool of this server as read & write, whatever it declares. Needs your approval in the approval mode “Allow reads”.",
     mcpPermissionHint:
-      "Only the approval mode “Approve read-only” looks at this level; it never limits what the server can do.",
+      "Only the approval mode “Allow reads” looks at this level; it never limits what the server can do.",
     mcpPermissionDocs: "How approval modes use it",
     mcpConnectTimeout: "Connect timeout (ms)",
     mcpBudgetsHint:
@@ -2834,7 +2834,7 @@ export const en: Strings = {
       copyFolder: "Copy path",
       copyId: "Copy id",
       toolsFootnote:
-        "With the approval mode “Approve read-only”, a read-only tool runs at once and a read-write one asks first.",
+        "With the approval mode “Allow reads”, a read-only tool runs at once and a read-write one asks first.",
       builtinTools: "Built-in tools",
       noTools: "No built-in tools",
       toolLimits: (ms: number | undefined, max: number | undefined): string | undefined =>
@@ -5387,6 +5387,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** The composer's permission button: one colored shield for the level, a menu of Fs / Network / More. */
     permission: {
       label: "Permissions",
+      /** The button's name while the level is not known yet, and once it could not be read. */
+      reading: "not known yet",
+      unread: "couldn't be read, click to try again",
       levels: {
         all: "Full access",
         partial: "Partial",
@@ -5410,12 +5413,12 @@ Example: Optimize the current app's interface so complete beginners with no tech
       /** The short note beside a level nothing can enforce because no backend is installed. */
       notInstalled: "Not installed",
       noBackend:
-        "No sandbox backend is installed on this server, so commands cannot be confined. An administrator can enable this platform's backend on the Plugins page (More…).",
+        "No sandbox backend is installed on this server, so commands cannot be confined. An administrator can enable this platform's backend under Agent access (More…).",
       /** `backends`: the backends in use, as the server names them (absent from an older server). */
       noNetworkUnsupported: (backends?: string) =>
         `The sandbox on this machine confines files only${backends !== undefined ? ` (${backends} does not isolate the network)` : ""}, so it cannot cut the network off`,
       maskUnsupported: (backends?: string) =>
-        `This session hides masked paths from its commands, and no sandbox backend on this machine can${backends !== undefined ? ` (${backends} cannot mask paths)` : ""}, so every command would be refused. An administrator can clear the masked paths on the Sandbox card (More…).`,
+        `This session hides masked paths from its commands, and no sandbox backend on this machine can${backends !== undefined ? ` (${backends} cannot mask paths)` : ""}, so every command would be refused. An administrator can clear the masked paths under Agent access (More…).`,
       /** The short note beside a level whose enabled backend failed its check. */
       notAvailable: "Unavailable",
       /** The short note beside a preset wider than the server's sandbox settings, for a non-admin. */
@@ -5423,7 +5426,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       aboveCeiling:
         "Exceeds this server's sandbox ceiling: only an administrator can give a Session this much access.",
       backendUnavailable: (name: string, reason: string) =>
-        `The sandbox backend ${name} is enabled but not in use: ${reason}. An administrator can fix this on the Sandbox card (More…).`,
+        `The sandbox backend ${name} is enabled but not in use: ${reason}. An administrator can fix this under Agent access (More…).`,
       more: "More…",
       approval: "Approval",
       /** The button's name for a level no preset matches (set from the full settings, or by an older client). */
@@ -5431,29 +5434,26 @@ Example: Optimize the current app's interface so complete beginners with no tech
       /** The menu's top line when the Session's policy holds what no preset shows. */
       advancedActive: "Advanced settings in effect",
       advancedHint:
-        "This Session also has masked paths or a read-only temp directory, set from the Sandbox card; picking a preset keeps them.",
+        "This Session also has masked paths or a read-only temp directory, set under Agent access; picking a preset keeps them.",
+      /** A preset row's one line: what it stops (or, unenforceable here, why). */
+      blocksLine: (effects: string[]): string => effects.join("; "),
+      blocksNothing: "Nothing is blocked",
       /** Shown when `approvalMode === "read-only"`, where shell commands (`exec_command`) still require approval. */
-      readOnlyApprovalNote: "Shell commands require approval in Approve read-only",
+      readOnlyApprovalNote: "Shell commands require approval in Allow reads",
       readOnlyApprovalRule:
-        "Approve read-only auto-approves read-only tools only; shell commands (exec_command) still need approval.",
+        "Allow reads auto-approves read-only tools only; shell commands (exec_command) still need approval.",
       readOnlyPickPresetHint: (presetName: string, reopensNetwork: boolean) =>
-        `Approve read-only auto-approves read-only tools only; shell commands (exec_command) still need approval. Pick "${presetName}" to confine file writes in the sandbox and auto-approve tool calls${reopensNetwork ? " (also opens network access)" : ""}.`,
+        `Allow reads auto-approves read-only tools only; shell commands (exec_command) still need approval. Pick "${presetName}" to confine file writes in the sandbox and auto-approve tool calls${reopensNetwork ? " (also opens network access)" : ""}.`,
       readOnlyAdminEnableHint: (presetName: string, reopensNetwork: boolean) =>
-        `Approve read-only auto-approves read-only tools only; shell commands (exec_command) still need approval. Admins can enable Agent Sandbox in More… and pick "${presetName}" to confine file writes and auto-approve tool calls${reopensNetwork ? " (also opens network access)" : ""}.`,
-      /** A preset's hover text: what it blocks, what it allows, and whether this machine can enforce it. */
-      blocks: "Blocks",
-      allows: "Allows",
-      nothing: "nothing",
-      enforceable: "This machine can enforce it.",
-      needsNoBackend: "Needs no sandbox backend.",
+        `Allow reads auto-approves read-only tools only; shell commands (exec_command) still need approval. Admins can turn on Sandbox in More… and pick "${presetName}" to confine file writes and auto-approve tool calls${reopensNetwork ? " (also opens network access)" : ""}.`,
       effects: {
-        "write-outside-workspace": "writing outside the workspace",
-        "write-anywhere": "writing any file",
-        network: "all network access",
-        "network-beyond-localhost": "network beyond localhost",
-        "unasked-calls": "tool calls without asking (each one asks first)",
-        "unasked-writes": "writes without asking (a call that may write asks first)",
-        "every-call": "every tool call (all denied)",
+        "write-outside-workspace": "Writes outside the workspace are blocked",
+        "write-anywhere": "No file can be written",
+        network: "No network access",
+        "network-beyond-localhost": "Network limited to localhost",
+        "unasked-calls": "Asks before every tool call",
+        "unasked-writes": "Asks before a call that may write",
+        "every-call": "Every tool call is denied",
         "files-everywhere": "reading and writing any file",
         "files-in-workspace": "writing inside the workspace",
         "read-files": "reading files",
@@ -5464,10 +5464,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
       } as Record<string, string>,
     },
     approvalModeNames: {
-      "allow-all": "Approve everything",
-      "deny-all": "Deny everything",
-      "read-only": "Approve read-only",
-      "always-ask": "Ask every time",
+      "allow-all": "Allow all",
+      "deny-all": "Deny all",
+      "read-only": "Allow reads",
+      "always-ask": "Always ask",
     } as Record<string, string>,
     approvalModes: {
       "allow-all": "Approve everything (allow-all)",
@@ -8243,6 +8243,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       wechat_send_failed: "Sending the WeChat message failed.",
       wechat_needs_recent_message:
         "WeChat is not accepting messages from the bot right now — message the bot in WeChat first, then send the test message.",
+      approval_follows_parent:
+        "A subagent's conversation cannot be looser than the one that started it: change the approval mode there.",
       another_channel_enabled:
         "Another channel's connection is enabled on this conversation: disable it first.",
       // Deliberately names nothing about the other conversation: it may live in a Project

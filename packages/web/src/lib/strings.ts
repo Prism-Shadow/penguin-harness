@@ -5625,6 +5625,9 @@ export const zh = {
     /** The composer's permission button: one colored shield for the level, a menu of Fs / Network / More. */
     permission: {
       label: "权限",
+      /** The button's name while the level is not known yet, and once it could not be read. */
+      reading: "还没读到",
+      unread: "没能读取，点击重试",
       levels: {
         all: "完全访问",
         partial: "部分权限",
@@ -5644,44 +5647,43 @@ export const zh = {
         none: "无网络",
       } as Record<string, string>,
       unsupported: "不支持",
-      localUnsupported: "本机的沙盒后端不支持只允许 localhost",
+      localUnsupported: "本机的沙箱后端不支持只允许 localhost",
       notInstalled: "未安装",
       noBackend:
-        "本服务器没有安装沙盒后端，命令无法被封禁。管理员可在插件页启用适用于本平台的后端（更多…）。",
+        "本服务器没有安装沙箱后端，命令无法被封禁。管理员可在「更多…」里启用适用于本平台的后端。",
       noNetworkUnsupported: (backends?: string) =>
-        `本机的沙盒只封禁文件${backends !== undefined ? `（${backends} 不隔离网络）` : ""}，无法断开网络`,
+        `本机的沙箱只封禁文件${backends !== undefined ? `（${backends} 不隔离网络）` : ""}，无法断开网络`,
       maskUnsupported: (backends?: string) =>
-        `本会话要对命令隐藏屏蔽路径，但本机没有能屏蔽路径的沙盒后端${backends !== undefined ? `（${backends} 不能屏蔽路径）` : ""}，每条命令都会被拒绝。管理员可在「更多…」里的沙盒卡片清空屏蔽路径。`,
+        `本会话要对命令隐藏屏蔽路径，但本机没有能屏蔽路径的沙箱后端${backends !== undefined ? `（${backends} 不能屏蔽路径）` : ""}，每条命令都会被拒绝。管理员可在「更多…」里清空屏蔽路径。`,
       notAvailable: "不可用",
       adminOnly: "仅管理员",
-      aboveCeiling: "超出了本服务器的沙盒上限：只有管理员可以给会话这么大的权限。",
+      aboveCeiling: "超出了本服务器的沙箱上限：只有管理员可以给会话这么大的权限。",
       backendUnavailable: (name: string, reason: string) =>
-        `沙盒后端 ${name} 已启用但未在用：${reason}。管理员可在「更多…」里的沙盒卡片处理。`,
+        `沙箱后端 ${name} 已启用但未在用：${reason}。管理员可在「更多…」里处理。`,
       more: "更多…",
       approval: "审批",
       custom: "自定义",
       advancedActive: "高级设置生效中",
-      advancedHint: "本会话另有屏蔽路径或只读的临时目录，来自沙盒卡片；选择预设会保留它们。",
+      advancedHint:
+        "本会话另有屏蔽路径或只读的临时文件夹，来自「Agent 权限」里的设置；选择预设会保留它们。",
+      /** A preset row's one line: what happens under it, each effect a short consequence (or, unenforceable here, why). */
+      blocksLine: (effects: string[]): string => effects.join("；"),
+      blocksNothing: "不拦截任何操作",
       readOnlyApprovalNote: "「放行只读」模式下运行命令需要批准",
       readOnlyApprovalRule:
         "「放行只读」仅自动放行只读工具，运行命令（exec_command）仍需手动批准。",
       readOnlyPickPresetHint: (presetName: string, reopensNetwork: boolean) =>
-        `「放行只读」仅自动放行只读工具，运行命令（exec_command）仍需手动批准。改选「${presetName}」可由沙盒限制文件写入并自动放行工具调用${reopensNetwork ? "（同时会开放网络访问）" : ""}。`,
+        `「放行只读」仅自动放行只读工具，运行命令（exec_command）仍需手动批准。改选「${presetName}」可由沙箱限制文件写入并自动放行工具调用${reopensNetwork ? "（同时会开放网络访问）" : ""}。`,
       readOnlyAdminEnableHint: (presetName: string, reopensNetwork: boolean) =>
-        `「放行只读」仅自动放行只读工具，运行命令（exec_command）仍需手动批准。管理员可在「更多…」中启用「Agent 运行沙箱」并改选「${presetName}」，由沙盒限制文件写入并自动放行工具调用${reopensNetwork ? "（同时会开放网络访问）" : ""}。`,
-      blocks: "封住",
-      allows: "放开",
-      nothing: "无",
-      enforceable: "本机可以实施。",
-      needsNoBackend: "不需要沙盒后端。",
+        `「放行只读」仅自动放行只读工具，运行命令（exec_command）仍需手动批准。管理员可在「更多…」中打开「沙箱」并改选「${presetName}」，由沙箱限制文件写入并自动放行工具调用${reopensNetwork ? "（同时会开放网络访问）" : ""}。`,
       effects: {
-        "write-outside-workspace": "写工作区之外",
-        "write-anywhere": "写任何文件",
-        network: "全部网络",
-        "network-beyond-localhost": "本机 localhost 之外的网络",
-        "unasked-calls": "不经询问的工具调用（每次调用先问）",
-        "unasked-writes": "不经询问的写入（可能写入的调用先问）",
-        "every-call": "每一次工具调用（全部拒绝）",
+        "write-outside-workspace": "工作区外的写入会被拦截",
+        "write-anywhere": "不能写入任何文件",
+        network: "不能访问网络",
+        "network-beyond-localhost": "只能访问本机 localhost",
+        "unasked-calls": "每次工具调用前询问",
+        "unasked-writes": "可能写入的调用先询问",
+        "every-call": "所有工具调用都会被拒绝",
         "files-everywhere": "读写任何文件",
         "files-in-workspace": "写工作区之内",
         "read-files": "读取文件",
@@ -8568,6 +8570,8 @@ export const zh = {
       wechat_send_failed: "微信消息发送失败。",
       wechat_needs_recent_message:
         "微信暂时不接受机器人发消息：先在微信里给机器人发一条消息，再发送测试消息。",
+      approval_follows_parent:
+        "子 Agent 的会话不能比派生它的会话更宽松：请在派生它的会话里修改审批模式。",
       another_channel_enabled: "该会话已启用另一渠道的连接：先停用它，再启用当前渠道。",
       // Deliberately names nothing about the other conversation: it may live in a Project
       // this user cannot see, and the remedy does not depend on knowing which one it is.

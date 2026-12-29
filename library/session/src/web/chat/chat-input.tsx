@@ -3264,15 +3264,17 @@ export function ChatInput({
                 direction={models && onChangeModel ? "down" : "up"}
               />
             )}
-            <PermissionSelect
-              approvalMode={approvalMode}
-              approvalModes={approvalModes}
-              sandbox={sandbox}
-              onChange={onChangePermission}
-              disabled={modeSaving}
-              direction={models && onChangeModel ? "down" : "up"}
-              machineId={machineId}
-            />
+            <span className="style-penguin contents">
+              <PermissionSelect
+                approvalMode={approvalMode}
+                approvalModes={approvalModes}
+                sandbox={sandbox}
+                onChange={onChangePermission}
+                disabled={modeSaving}
+                direction={models && onChangeModel ? "down" : "up"}
+                machineId={machineId}
+              />
+            </span>
             {/* Multi-select skills dropdown (after approval mode): selected state is conveyed via the button badge. */}
             <SkillSelect
               skills={skills}
