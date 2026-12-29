@@ -85,9 +85,7 @@ import {
   useSyncExternalStore,
   type ChangeEvent,
   type ClipboardEvent,
-  type ComponentProps,
   type KeyboardEvent,
-  type ReactElement,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -119,10 +117,8 @@ import {
   FileTextIcon,
   ImageIcon,
   PaperclipIcon,
-  RefreshCwIcon,
   SquareIcon,
   TriangleAlertIcon,
-  XIcon,
 } from "lucide-react";
 import {
   AgentAvatar,
@@ -138,29 +134,12 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  Attachment,
-  AttachmentAction,
-  AttachmentActions,
-  AttachmentContent,
-  AttachmentDescription,
   AttachmentGroup,
   AttachmentMedia,
-  AttachmentProgress,
   ImageLightbox,
   ImageLightboxContent,
   ImageLightboxTrigger,
-  AttachmentTitle,
-  Badge,
   Button,
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-  DropdownMenuCheckboxItem,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
   Field,
   FieldDescription,
   FieldError,
@@ -174,9 +153,6 @@ import {
   PopoverContent,
   PopoverTrigger,
   PromptInput,
-  PromptInputActionMenu,
-  PromptInputActionMenuContent,
-  PromptInputActionMenuTrigger,
   PromptInputBody,
   PromptInputCover,
   PromptInputButton,
@@ -191,7 +167,6 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  Truncate,
   cn,
   useCloseWithPage,
   useKitStrings,
@@ -200,7 +175,6 @@ import {
 // Non-visual helpers (the app's toasts).
 
 import {
-  ChordKbd,
   AttachmentTray,
   COARSE_POINTER_QUERY,
   S,
@@ -239,15 +213,10 @@ import {
   ModelPickerModal,
   ModelWords,
   ModelMark,
-  SELECTABLE_THINKING_LEVELS,
   SkillIcon,
-  SkillPickList,
   ThinkingLevelChoices,
-  employeesLast,
-  isEmployee,
   modelLabel,
   sameModelRef,
-  thinkingLevelLabel,
   thinkingLevelSuffix,
   toggleSkillName,
 } from "@prismshadow/penguin-web/internal-hub";
@@ -256,10 +225,7 @@ import type {
   ComposerReference,
   DraftUploads,
   IntakeContext,
-  IntakeRefusal,
   PermissionPick,
-  TrayFile,
-  TrayImage,
   WaitingFollowUp,
 } from "@prismshadow/penguin-web/internal";
 
@@ -276,7 +242,7 @@ import { ASK_AGAIN_MS, ASK_SOON_MS, type ReturnedMessages } from "./use-returned
 import { PermissionSelect } from "./permission-select";
 import { DetailTip } from "./body/detail-tip";
 
-import { filterAgents, stagedSendRoute } from "./agent-handoff";
+import { stagedSendRoute } from "./agent-handoff";
 
 import { sessionModelPickerDisabled } from "./model-switch";
 import { matchSlash, removeSlashToken } from "./slash-token";
@@ -307,6 +273,16 @@ import { FileDropZone } from "./drop-zone";
 import { Presence, FadeSwap } from "./presence";
 import { ContextGauge } from "./context-gauge";
 
+import { ComposerChip, type StagedChip } from "./composer/chip";
+import { AgentMenuList, SlashList } from "./composer/command-lists";
+import { PlusMenu, SkillPicker, ToolbarTip } from "./composer/plus-menu";
+import {
+  StagedTile,
+  appendAttachmentParts,
+  pictureClass,
+  refusalText,
+  trayStatus,
+} from "./composer/staged-files";
 import { ReferenceChip } from "./reference-chip";
 import {
   QueuedList,
@@ -326,404 +302,7 @@ import {
   type SessionUiContextValue,
 } from "./session-ui-state";
 
-/** One staged chip above the text body: a mark, a name, an optional control, and its ×. */
-interface StagedChip {
-  key: string;
-  label: string;
-  /** Set in the code face: an Agent id, a skill name. */
-  mono?: boolean;
-  icon?: ReactNode;
-  /** What the chip means, on hover. */
-  tooltip?: string;
-  removeLabel: string;
-  onRemove: () => void;
-  /** A control inside the chip after its name (the goal's budget). */
-  control?: ReactNode;
-}
-
-/**
- * A chip of the composer's chip row: a pill, as the conversation's chips are (DESIGN.md Shape),
- * its name cut to one line with the whole of it — and what the chip does — in a tooltip.
- */
-function ComposerChip({ chip }: { chip: StagedChip }) {
-  const name = (
-    <span className={cn("min-w-0 truncate", chip.mono && "font-mono")}>{chip.label}</span>
-  );
-  return (
-    <Badge variant="outline" size="lg">
-      {chip.icon}
-      {chip.tooltip !== undefined ? (
-        <Tooltip>
-          <TooltipTrigger render={<span className="flex min-w-0" />}>{name}</TooltipTrigger>
-          <TooltipContent className="max-w-72">{chip.tooltip}</TooltipContent>
-        </Tooltip>
-      ) : (
-        name
-      )}
-      {chip.control}
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={chip.removeLabel}
-              onClick={chip.onRemove}
-            />
-          }
-        >
-          <XIcon />
-        </TooltipTrigger>
-        <TooltipContent>{chip.removeLabel}</TooltipContent>
-      </Tooltip>
-    </Badge>
-  );
-}
-
-/**
- * Agent candidate panel for the `/agent` switch picker, on the kit's Command (search, scroll,
- * keyboard navigation, the current entry checked). The row is the Agent avatar (the same identity
- * tile the draft Agent picker uses), the agentId in the code face — the id is what identifies an
- * Agent everywhere else in the app — and the display name after it when it differs. The
- * conversation's own Agent is checked like the model list marks the session's model; picking it
- * is still a real action (a fresh conversation with the same Agent), not a no-op. The
- * organizations' employees come last, in a group of their own (agent-employment.ts).
- */
-function AgentMenuList({
-  agents,
-  currentAgentId,
-  onPick,
-  avatarSrc,
-  onDismiss,
-}: {
-  agents: AgentSummary[];
-  /** Each Agent's own picture (lib/agent-avatar.ts), on the machine the list lives on. */
-  avatarSrc: (agentId: string) => string | undefined;
-  /** The Agent this conversation already belongs to (checked); undefined while it is unknown. */
-  currentAgentId?: string;
-  onPick: (agent: AgentSummary) => void;
-  /** Escape, or focus leaving the picker: back to the text body, nothing staged. */
-  onDismiss: () => void;
-}) {
-  const [query, setQuery] = useState("");
-  const listed = employeesLast(filterAgents(agents, query));
-  const own = listed.filter((a) => !isEmployee(a));
-  const employees = listed.filter((a) => isEmployee(a));
-  const row = (a: AgentSummary) => (
-    <CommandItem
-      key={a.agentId}
-      value={a.agentId}
-      data-checked={a.agentId === currentAgentId}
-      onSelect={() => onPick(a)}
-    >
-      <AgentAvatar
-        id={a.agentId}
-        size={16}
-        className="shrink-0 rounded"
-        src={avatarSrc(a.agentId)}
-      />
-      <span className="shrink-0 font-mono text-xs">{a.agentId}</span>
-      {a.name && a.name !== a.agentId && (
-        <span className="min-w-0 flex-1 truncate text-muted-foreground">{a.name}</span>
-      )}
-    </CommandItem>
-  );
-  return (
-    // The list is filtered here (agentId or display name), not by cmdk's own fuzzy match.
-    <Command
-      shouldFilter={false}
-      label={S.chat.switchAgentTitle}
-      // Inline in the composer's header band, so no popup ring: the kit Command's own look.
-      className="h-auto"
-      onKeyDown={(e) => {
-        // An input method's own Escape puts back what it was composing, and the list stays.
-        if (e.key === "Escape" && !e.nativeEvent.isComposing) {
-          e.preventDefault();
-          e.stopPropagation();
-          onDismiss();
-        }
-      }}
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) onDismiss();
-      }}
-    >
-      <CommandInput
-        autoFocus
-        value={query}
-        onValueChange={setQuery}
-        placeholder={S.chat.agentSearchPlaceholder}
-      />
-      <CommandList className="max-h-72">
-        <CommandEmpty>{S.chat.agentsNoMatch}</CommandEmpty>
-        {own.length > 0 && <CommandGroup>{own.map(row)}</CommandGroup>}
-        {employees.length > 0 && (
-          <CommandGroup heading={S.agent.employeesSection}>{employees.map(row)}</CommandGroup>
-        )}
-      </CommandList>
-    </Command>
-  );
-}
-
-/**
- * The slash list, inline in the composer's header band over the text body: the kit's Command,
- * driven from the text body — the arrows move the highlight, Enter or Tab runs it, Escape puts
- * it away — so focus never leaves what is being typed. Commands in the code face, what each does
- * muted after it.
- */
-function SlashList({
-  items,
-  active,
-  onActiveChange,
-  onRun,
-}: {
-  items: readonly { command: string; description: string; busy?: boolean; failed?: boolean }[];
-  active: number;
-  onActiveChange: (index: number) => void;
-  onRun: (index: number) => void;
-}) {
-  const lit = items[active]?.command ?? "";
-  const listRef = useRef<HTMLDivElement>(null);
-  const pointedRef = useRef("");
-  // The list follows the keys, and stays where it is under a pointer.
-  useLayoutEffect(() => {
-    if (lit === pointedRef.current) return;
-    pointedRef.current = "";
-    const rows = listRef.current?.querySelectorAll('[data-slot="command-item"]');
-    rows?.[active]?.scrollIntoView?.({ block: "nearest" });
-  }, [lit, active]);
-  return (
-    <Command
-      shouldFilter={false}
-      value={lit}
-      onValueChange={(value) => {
-        const i = items.findIndex((item) => item.command === value);
-        if (i < 0) return;
-        pointedRef.current = value;
-        onActiveChange(i);
-      }}
-      // Inline in the composer's header band, so no popup ring: the kit Command's own look.
-      className="h-auto"
-    >
-      {/* The room at its foot keeps the lit row clear of the fade there. */}
-      <CommandList ref={listRef} aria-label={S.chat.slashHint} className="max-h-64 scroll-pb-6">
-        {items.map((item, i) => (
-          <CommandItem
-            key={item.command}
-            value={item.command}
-            // Keep focus in the text body.
-            onMouseDown={(e) => e.preventDefault()}
-            onSelect={() => onRun(i)}
-            aria-busy={item.busy || undefined}
-            indicator={false}
-          >
-            <span className="shrink-0 font-mono text-xs">{item.command}</span>
-            {item.failed && <TriangleAlertIcon aria-hidden="true" />}
-            <Truncate className="min-w-0 flex-1 text-xs text-muted-foreground">
-              {item.failed ? S.chat.commandListFailed : item.description}
-            </Truncate>
-            {item.busy && (
-              <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-                <Spinner aria-hidden="true" />
-                {S.common.loading}
-              </span>
-            )}
-          </CommandItem>
-        ))}
-      </CommandList>
-    </Command>
-  );
-}
-
 const ESCAPE: Chord = { code: "Escape", mod: false, ctrl: false, alt: false, shift: false };
-
-/** A toolbar control named only by its icon: the accessible name, and the same words on hover. */
-function ToolbarTip({
-  label,
-  keys,
-  children,
-}: {
-  label: string;
-  /** The key that does the same, after the label (Send's Enter). */
-  keys?: Chord;
-  children: ReactElement;
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger render={children} />
-      <TooltipContent>
-        {label}
-        {keys !== undefined && <ChordKbd chord={keys} />}
-      </TooltipContent>
-    </Tooltip>
-  );
-}
-
-/**
- * The skills to send a message with, opened from the "+" menu's Skills entry and standing on its
- * button: the shared SkillPickList (search box + toggle rows), without its bulk row — picking
- * skills for a message is a per-message act on a handful of names, not a set to fill in. A row
- * toggles and **the panel stays open**; Escape or a press outside closes it, and the caret goes
- * back to the text. The chosen ones are the chips above the text.
- */
-function SkillPicker({
-  open,
-  onOpenChange,
-  anchor,
-  returnFocus,
-  skills,
-  selected,
-  onToggle,
-  direction,
-}: {
-  open: boolean;
-  onOpenChange: ComponentProps<typeof Popover>["onOpenChange"];
-  anchor: RefObject<HTMLElement | null>;
-  returnFocus: RefObject<HTMLElement | null>;
-  skills: SkillMetadataItem[];
-  selected: string[];
-  onToggle: (name: string) => void;
-  direction: "up" | "down";
-}) {
-  return (
-    <Popover open={open} onOpenChange={onOpenChange}>
-      <PopoverContent
-        anchor={anchor}
-        finalFocus={returnFocus}
-        side={direction === "up" ? "top" : "bottom"}
-        align="start"
-        collisionAvoidance={{ align: "shift" }}
-        aria-label={S.chat.skillsSelect}
-        className="w-92 p-1.5"
-      >
-        <SkillPickList
-          skills={skills}
-          selected={selected}
-          onToggle={onToggle}
-          emptyHint={S.chat.skillsEmptyHint}
-        />
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-/** One entry of the composer's "+" extension menu. */
-interface PlusMenuItem {
-  key: string;
-  /** A Lucide icon, or a mark of its own (a plugin's icon). */
-  icon: ReactNode;
-  label: string;
-  /** What a mode does, a line under its name. */
-  desc?: string;
-  /** A few words at the row's end: how the model at hand takes it, or that it can't. */
-  note?: string;
-  /** Whether a mode is on: it has a check mark, and picking it switches it. What is added has none. */
-  active?: boolean;
-  /** Grayed out and inert (e.g. goal mode while a run is in progress); the menu still opens. */
-  disabled?: boolean;
-  /** Opens a list of its own, which takes the keyboard; after any other pick the text has it. */
-  opens?: boolean;
-  /** Drawn greyed but still picked: an offer whose pick does what `trailing` names (an install). */
-  offer?: boolean;
-  /** Words at the row's end: what picking an offer does. */
-  trailing?: ReactNode;
-  onSelect: () => void;
-}
-
-/**
- * The message box's "+": what can be added to the message, one line each, then the modes it can be
- * sent in, each with what it does. It holds actions only: how messages are sent is under Settings ›
- * Chat & notifications. The button is never disabled: an entry that can't be used now is grey by itself.
- */
-function PlusMenu({
-  items,
-  modes,
-  direction = "up",
-  triggerRef,
-  returnFocus,
-}: {
-  items: PlusMenuItem[];
-  modes: PlusMenuItem[];
-  direction?: "up" | "down";
-  triggerRef?: RefObject<HTMLButtonElement | null>;
-  /** The text of the message, which has the keyboard once an entry is picked. */
-  returnFocus: RefObject<HTMLElement | null>;
-}) {
-  // The entry picked: closed without one, the menu gives the keyboard back to its button.
-  const pickedRef = useRef<PlusMenuItem | null>(null);
-  // The modes it opened with keep their rows while it is open, since a row that comes or goes moves
-  // the others from under the pointer: one that is known later is there the next time, and one that
-  // is gone meanwhile can't be picked any more.
-  const [openedWith, setOpenedWith] = useState(modes);
-  const shownModes = openedWith.map(
-    (was) => modes.find((mode) => mode.key === was.key) ?? { ...was, disabled: true },
-  );
-  // A pick closes the menu as it acts: an upload entry opens the file dialog, which must happen
-  // inside the click.
-  const row = (item: PlusMenuItem) => {
-    const trailing = item.trailing ?? item.note;
-    const props = {
-      disabled: item.disabled ?? false,
-      closeOnClick: true,
-      className: item.desc === undefined ? undefined : "items-start",
-      onClick: () => {
-        pickedRef.current = item;
-        item.onSelect();
-      },
-      children: (
-        <>
-          {/* One width for every mark, a plugin's own too, so the names stand in one line. */}
-          <span className="flex h-lh w-4 shrink-0 items-center justify-center text-muted-foreground">
-            {item.icon}
-          </span>
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className={item.offer ? "text-muted-foreground" : undefined}>{item.label}</span>
-            {item.desc !== undefined && (
-              <span className="text-xs text-pretty text-muted-foreground">{item.desc}</span>
-            )}
-          </span>
-          {trailing !== undefined && (
-            <span className="ml-2 shrink-0 text-xs text-muted-foreground">{trailing}</span>
-          )}
-        </>
-      ),
-    };
-    return item.active === undefined ? (
-      <DropdownMenuItem
-        key={item.key}
-        {...(item.opens ? { "aria-haspopup": "dialog" as const } : {})}
-        {...props}
-      />
-    ) : (
-      <DropdownMenuCheckboxItem key={item.key} checked={item.active} {...props} />
-    );
-  };
-  return (
-    <PromptInputActionMenu
-      onOpenChange={(open) => {
-        if (!open) return;
-        pickedRef.current = null;
-        setOpenedWith(modes);
-      }}
-    >
-      <ToolbarTip label={S.chat.plusMenu}>
-        <PromptInputActionMenuTrigger ref={triggerRef} aria-label={S.chat.plusMenu} />
-      </ToolbarTip>
-      <PromptInputActionMenuContent
-        side={direction === "up" ? "top" : "bottom"}
-        className="w-72"
-        finalFocus={(by) => {
-          if (pickedRef.current?.opens) return false;
-          // A tap leaves the on-screen keyboard down.
-          return pickedRef.current && by !== "touch" ? returnFocus.current : true;
-        }}
-      >
-        {items.map(row)}
-        <DropdownMenuSeparator />
-        {shownModes.map(row)}
-      </PromptInputActionMenuContent>
-    </PromptInputActionMenu>
-  );
-}
 
 /** How the read of a command's list stands while there is no list to open. */
 export interface ListRead {
@@ -742,79 +321,6 @@ interface SlashCommand {
 }
 
 /**
- * The upload caps are not compiled in here: they are admin-settable and arrive on `/api/me` (see
- * state/auth uploadLimits), so the tray's intake check and the server's cannot drift apart and the
- * toast can name the number actually in force. The attachments themselves live in an
- * AttachmentTray (lib/attachment-tray): each image is prepared off the main thread — normalized,
- * or at original quality with "Upload original images" on — and every attachment uploads on its
- * own before the message that names it.
- */
-
-/** The toast for a batch the tray did not take all of. */
-function refusalText(refusal: IntakeRefusal): string {
-  switch (refusal.kind) {
-    case "too_many_images":
-      return S.chat.tooManyImages(refusal.max, refusal.dropped);
-    case "too_many_files":
-      return S.chat.tooManyFiles(refusal.max, refusal.dropped);
-    case "too_large":
-      return S.chat.attachmentTooLarge(refusal.name, refusal.limitMb);
-    case "unreadable":
-      return refusal.heic ? S.chat.attachmentHeic : S.chat.attachmentUnreadable;
-  }
-}
-
-/** A staged tile that is not ready yet: what it is doing, in words, and Retry where one helps. */
-interface TileStatus {
-  state: "processing" | "uploading" | "error";
-  label: string;
-  /** How far the upload is, short enough to stand on a picture. */
-  percent?: number;
-  onRetry?: () => void;
-}
-
-/**
- * A staged tile's status line, or undefined once it is ready. A refusal over a per-file ceiling
- * is said with the number in force (the server's own sentence is English); any other refusal
- * carries the server's words.
- */
-function trayStatus(
-  item: TrayImage | TrayFile,
-  limitMb: number,
-  retry: () => void,
-): TileStatus | undefined {
-  switch (item.state) {
-    case "ready":
-      return undefined;
-    case "processing":
-      return { state: "processing", label: S.chat.attachmentProcessing };
-    case "uploading":
-      return {
-        state: "uploading",
-        label: S.chat.attachmentUploading(Math.round(item.progress * 100)),
-        percent: Math.round(item.progress * 100),
-      };
-    case "error": {
-      const reason = item.error?.reason;
-      if (reason === "unreadable") return { state: "error", label: S.chat.attachmentUnreadable };
-      if (reason === "heic") return { state: "error", label: S.chat.attachmentHeic };
-      if (reason === "lost") return { state: "error", label: S.chat.attachmentLost };
-      if (reason === "too_large") {
-        return { state: "error", label: S.chat.attachmentTooLarge(item.name, limitMb) };
-      }
-      if (reason === "refused") {
-        return {
-          state: "error",
-          label: S.chat.attachmentRefused(item.error?.message ?? ""),
-          onRetry: retry,
-        };
-      }
-      return { state: "error", label: S.chat.attachmentUploadFailed, onRetry: retry };
-    }
-  }
-}
-
-/**
  * A quiet line above the box, a row like the queued messages': the transcript ends at its edge, so
  * no line of text is cut across in the open.
  */
@@ -826,99 +332,6 @@ function BoxHint({ children }: { children: ReactNode }) {
       </ItemContent>
     </Item>
   );
-}
-
-/** A staged picture fills its tile, as tall as a file's tile beside it. */
-const pictureClass = "aspect-auto h-11 w-20 rounded-[inherit]";
-
-/**
- * One staged attachment in the composer's header band, on the kit's Attachment: its picture or
- * file mark, the file's name and size, and — until it is uploaded — what it is doing (processing,
- * the upload's percent, or why it stopped, with Retry where one helps). The picture waits on a
- * spinner while its thumbnail is made off the main thread. A tile has its final width from the
- * start, so the ones beside it stand still: a picture carries its percent on itself, and only words
- * about a failure stand beside it.
- */
-function StagedTile({
-  status,
-  media,
-  title,
-  size,
-  removeLabel,
-  onRemove,
-}: {
-  status: TileStatus | undefined;
-  media: ReactNode;
-  /** A file's name; an image has none on its tile. */
-  title?: string;
-  size?: string;
-  removeLabel: string;
-  onRemove: () => void;
-}) {
-  const line = status?.label ?? size;
-  const failed = status?.state === "error";
-  return (
-    <Attachment
-      size="sm"
-      state={status?.state ?? "done"}
-      // A picture fills its tile with or without a line beside it: the box keeps its height.
-      className={`rounded-lg ${title === undefined ? "p-0" : "max-w-60"}`}
-    >
-      {media}
-      {title === undefined && status !== undefined && !failed && (
-        <AttachmentProgress
-          label={status.label}
-          {...(status.percent !== undefined ? { value: status.percent } : {})}
-        />
-      )}
-      {(title !== undefined || failed) && (
-        // Clear of the ×, which stands over the tile's corner.
-        <AttachmentContent className={title === undefined ? "pe-4" : "min-w-24 pe-2"}>
-          {title !== undefined && <AttachmentTitle>{title}</AttachmentTitle>}
-          {line !== undefined && (
-            <AttachmentDescription
-              className={failed ? "text-destructive" : undefined}
-              aria-live="polite"
-            >
-              {line}
-            </AttachmentDescription>
-          )}
-        </AttachmentContent>
-      )}
-      {status?.onRetry !== undefined && (
-        <AttachmentActions>
-          <AttachmentAction aria-label={S.chat.retryUpload} onClick={status.onRetry}>
-            <RefreshCwIcon />
-          </AttachmentAction>
-        </AttachmentActions>
-      )}
-      <AttachmentAction corner aria-label={removeLabel} onClick={onRemove}>
-        <XIcon />
-      </AttachmentAction>
-    </Attachment>
-  );
-}
-
-/**
- * Appends the draft's attachments to a task input — images first (in pick order), then the clips
- * the model hears, then files — as a message to `target` names them: by upload id where they are staged there, inline
- * otherwise. One place, because every send path submits the same draft: the normal send, the
- * follow-up queue, the @ handoff and the `/model` switch.
- */
-async function appendAttachmentParts(
-  input: TaskInputPart[],
-  tray: AttachmentTray,
-  target: string | null,
-): Promise<void> {
-  // Both read the tray now: what is staged while an inline picture is encoded is the next message's.
-  const [images, clips, files] = await Promise.all([
-    tray.imageParts(target),
-    tray.audioParts(),
-    tray.fileParts(target),
-  ]);
-  for (const part of images) input.push({ type: "image_url", ...part });
-  for (const dataUrl of clips) input.push({ type: "audio", dataUrl });
-  for (const part of files) input.push({ type: "file", ...part });
 }
 
 /**
