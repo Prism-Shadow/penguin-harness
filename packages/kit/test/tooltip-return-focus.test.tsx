@@ -2,6 +2,7 @@
 import { act, createContext, useContext } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
+import { focusIsVisible } from "./keyboard-focus"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../src/components/tooltip"
 
 // P4-parity-b-009: Escape on a menu handed focus back to its trigger, the trigger's Tooltip
@@ -23,6 +24,7 @@ beforeAll(() => {
 let place = 0
 
 afterEach(() => {
+  vi.restoreAllMocks()
   act(() => root?.unmount())
   host?.remove()
   root = null
@@ -68,6 +70,7 @@ async function focusFrom(from: HTMLElement | null) {
 
 describe("Tooltip on returned focus", () => {
   it("opens when the person moves focus to the trigger", async () => {
+    focusIsVisible()
     render()
     expect(await focusFrom(document.getElementById("before"))).not.toBeNull()
   })

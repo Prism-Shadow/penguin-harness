@@ -7,6 +7,7 @@ import { useRender } from "@base-ui/react/use-render"
 import { closesWithPage, portalOfPage, useCloseWithPage } from "../lib/page-overlays"
 import { isAtRest, isGivenFocus } from "../lib/pointing"
 import { useComposedRefs } from "../lib/text"
+import { DELAY, OUTSIDE, TIMEOUT, tooltipManager, tooltipRecord, type TooltipManager, type TooltipRecord } from "../lib/tooltip-manager"
 import { cn } from "../lib/utils"
 
 const TooltipRoot = closesWithPage(TooltipPrimitive.Root)
@@ -18,396 +19,9 @@ type TooltipContentProps = TooltipPrimitive.Popup.Props &
     "align" | "alignOffset" | "side" | "sideOffset" | "collisionPadding" | "collisionAvoidance" | "anchor"
   >
 
-interface DelegatedTooltipRecord {
-  disabled: boolean
-  disableHoverablePopup: boolean
-}
-
-interface RecordSnapshot {
-  mounted: boolean
-  open: boolean
-  // Skip the transition: `true` for a warm swap (a neighbour was open), "dismiss" for a close by a
-  // press or Escape (Base UI's `data-instant` values).
-  instant: boolean | "dismiss"
-  anchor: HTMLElement | null
-}
-
-const CLOSED_SNAPSHOT: RecordSnapshot = {
-  mounted: false,
-  open: false,
-  instant: false,
-  anchor: null,
-}
-
-interface LeaveOpts {
-  immediate?: boolean
-  closeDelay?: number
-  event?: React.PointerEvent
-}
-
-interface TooltipManager {
-  enter: (
-    record: DelegatedTooltipRecord,
-    el: HTMLElement,
-    opts?: { delay?: number; closeDelay?: number; fromFocus?: boolean }
-  ) => void
-  leave: (record: DelegatedTooltipRecord, opts?: LeaveOpts) => void
-  setPopupEl: (record: DelegatedTooltipRecord, el: HTMLElement | null) => void
-  dismiss: (record: DelegatedTooltipRecord) => void
-  finishUnmount: (record: DelegatedTooltipRecord) => void
-  unmount: (record: DelegatedTooltipRecord) => void
-  isActive: (record: DelegatedTooltipRecord) => boolean
-  subscribeRecord: (record: DelegatedTooltipRecord, fn: () => void) => () => void
-  getRecordSnapshot: (record: DelegatedTooltipRecord) => RecordSnapshot
-}
-
-/** How long a pointer rests before the first tooltip, and how long the next ones open at once. */
-const DELAY = 500
-const TIMEOUT = 400
-
 const TooltipManagerContext = React.createContext<TooltipManager | null>(null)
-const DelegatedTooltipContext = React.createContext<DelegatedTooltipRecord | null>(null)
-
-function isJsdom(): boolean {
-  return typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent)
-}
-
-function matchesFocusVisible(el: Element, hadPointerDown: boolean): boolean {
-  if (isJsdom()) {
-    if (hadPointerDown) return false
-    if (typeof el.matches === "function" && el.matches !== Element.prototype.matches) {
-      try {
-        return el.matches(":focus-visible")
-      } catch {
-        return true
-      }
-    }
-    return true
-  }
-  try {
-    return el.matches(":focus-visible")
-  } catch {
-    return !hadPointerDown
-  }
-}
-
-function pointInRect(x: number, y: number, r: DOMRect, pad = 0): boolean {
-  return x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad
-}
-
-function pointInTriangle(
-  px: number,
-  py: number,
-  ax: number,
-  ay: number,
-  bx: number,
-  by: number,
-  cx: number,
-  cy: number
-): boolean {
-  const d1 = (px - bx) * (ay - by) - (ax - bx) * (py - by)
-  const d2 = (px - cx) * (by - cy) - (bx - cx) * (py - cy)
-  const d3 = (px - ax) * (cy - ay) - (cx - ax) * (py - ay)
-  const hasNeg = d1 < 0 || d2 < 0 || d3 < 0
-  const hasPos = d1 > 0 || d2 > 0 || d3 > 0
-  return !(hasNeg && hasPos)
-}
-
-function createTooltipManager(
-  getConfig: () => { delay: number; closeDelay: number; timeout: number }
-): TooltipManager {
-  let activeRecord: DelegatedTooltipRecord | null = null
-  let activeAnchor: HTMLElement | null = null
-  let activePopup: HTMLElement | null = null
-  let activeCloseDelay: number | undefined
-  let activeOpen = false
-  let pendingRecord: DelegatedTooltipRecord | null = null
-  let openTimer: ReturnType<typeof setTimeout> | null = null
-  let closeTimer: ReturnType<typeof setTimeout> | null = null
-  let polygonCleanup: (() => void) | null = null
-  let lastClosedAt = 0
-
-  const snapshots = new Map<DelegatedTooltipRecord, RecordSnapshot>()
-  const listeners = new Map<DelegatedTooltipRecord, Set<() => void>>()
-
-  const emitRecord = (record: DelegatedTooltipRecord, next: RecordSnapshot) => {
-    if (!next.mounted) snapshots.delete(record)
-    else snapshots.set(record, next)
-    const set = listeners.get(record)
-    if (set) for (const fn of set) fn()
-  }
-
-  const clearOpen = () => {
-    if (openTimer !== null) {
-      clearTimeout(openTimer)
-      openTimer = null
-    }
-    pendingRecord = null
-  }
-  const clearClose = () => {
-    if (closeTimer !== null) {
-      clearTimeout(closeTimer)
-      closeTimer = null
-    }
-  }
-  const clearPolygon = () => {
-    polygonCleanup?.()
-    polygonCleanup = null
-  }
-
-  // The pointer leaving or focus moving away fades the tooltip out; a press or Escape (`dismiss`)
-  // closes it at once, as Base UI's own tooltip does.
-  const closeActive = (dismiss?: boolean) => {
-    clearOpen()
-    clearClose()
-    clearPolygon()
-    const prev = activeRecord
-    if (!prev || !activeOpen) return
-    activeOpen = false
-    lastClosedAt = Date.now()
-    emitRecord(prev, { mounted: true, open: false, instant: !!dismiss && "dismiss", anchor: activeAnchor })
-  }
-
-  const scheduleClose = (record: DelegatedTooltipRecord, closeDelay?: number) => {
-    clearClose()
-    if (!activeOpen || activeRecord !== record) return
-    const wait = closeDelay ?? activeCloseDelay ?? getConfig().closeDelay
-    if (wait <= 0) {
-      closeActive()
-      return
-    }
-    closeTimer = setTimeout(() => {
-      closeTimer = null
-      if (activeRecord === record && activeOpen) closeActive()
-    }, wait)
-  }
-
-  const showNow = (
-    record: DelegatedTooltipRecord,
-    el: HTMLElement,
-    instant: boolean,
-    closeDelay?: number
-  ) => {
-    // Never over what its own control has open: a menu or a popover says what the tooltip would.
-    // A right-click menu marks its trigger with `data-popup-open` alone.
-    if (record.disabled || !el.isConnected || el.matches('[aria-haspopup][aria-expanded="true"]')) return
-    if (el.closest("[data-popup-open]")) return
-    clearOpen()
-    clearClose()
-    clearPolygon()
-    if (activeRecord && activeRecord !== record) {
-      const prev = activeRecord
-      activeOpen = false
-      activeRecord = null
-      activeAnchor = null
-      activePopup = null
-      activeCloseDelay = undefined
-      emitRecord(prev, CLOSED_SNAPSHOT)
-    }
-    activeRecord = record
-    activeAnchor = el
-    activeCloseDelay = closeDelay
-    activeOpen = true
-    emitRecord(record, { mounted: true, open: true, instant, anchor: el })
-  }
-
-  const trackSafePolygon = (
-    record: DelegatedTooltipRecord,
-    leaveEvent: React.PointerEvent,
-    closeDelay?: number
-  ): boolean => {
-    if (record.disableHoverablePopup || !activeAnchor || !activePopup) return false
-    const tr = activeAnchor.getBoundingClientRect()
-    const pr = activePopup.getBoundingClientRect()
-    if ((tr.width === 0 && tr.height === 0) || (pr.width === 0 && pr.height === 0)) return false
-
-    const lx = leaveEvent.clientX
-    const ly = leaveEvent.clientY
-    // Determine which side the popup sits on relative to the trigger, and whether the pointer
-    // exited toward the popup (eligible for safe-polygon travel) rather than away from it.
-    let c1x = 0
-    let c1y = 0
-    let c2x = 0
-    let c2y = 0
-    const pad = 4
-    if (pr.bottom <= tr.top + 2) {
-      if (ly > tr.top + tr.height * 0.65) return false
-      c1x = pr.left - pad
-      c1y = pr.bottom + pad
-      c2x = pr.right + pad
-      c2y = pr.bottom + pad
-    } else if (pr.top >= tr.bottom - 2) {
-      if (ly < tr.bottom - tr.height * 0.65) return false
-      c1x = pr.left - pad
-      c1y = pr.top - pad
-      c2x = pr.right + pad
-      c2y = pr.top - pad
-    } else if (pr.right <= tr.left + 2) {
-      if (lx > tr.left + tr.width * 0.65) return false
-      c1x = pr.right + pad
-      c1y = pr.top - pad
-      c2x = pr.right + pad
-      c2y = pr.bottom + pad
-    } else if (pr.left >= tr.right - 2) {
-      if (lx < tr.right - tr.width * 0.65) return false
-      c1x = pr.left - pad
-      c1y = pr.top - pad
-      c2x = pr.left - pad
-      c2y = pr.bottom + pad
-    } else {
-      return false
-    }
-
-    clearPolygon()
-    let stallTimer: ReturnType<typeof setTimeout> | null = null
-    const stopAndClose = () => {
-      clearPolygon()
-      scheduleClose(record, closeDelay)
-    }
-    const armStall = () => {
-      if (stallTimer !== null) clearTimeout(stallTimer)
-      stallTimer = setTimeout(stopAndClose, 50)
-    }
-    const onMove = (e: PointerEvent) => {
-      if (activeRecord !== record || !activeOpen || !activePopup || !activeAnchor) {
-        clearPolygon()
-        return
-      }
-      const x = e.clientX
-      const y = e.clientY
-      const curPr = activePopup.getBoundingClientRect()
-      const curTr = activeAnchor.getBoundingClientRect()
-      // Resting on the tooltip keeps it, so that its text can be read there. The popup itself lets the
-      // pointer through: a press lands on what lies under it, and closes it.
-      if (pointInRect(x, y, curPr, 2)) {
-        if (stallTimer !== null) clearTimeout(stallTimer)
-        stallTimer = null
-        return
-      }
-      if (pointInRect(x, y, curTr, 1) || pointInTriangle(x, y, lx, ly, c1x, c1y, c2x, c2y)) {
-        armStall()
-        return
-      }
-      stopAndClose()
-    }
-    const onLeaveWindow = () => stopAndClose()
-    document.addEventListener("pointermove", onMove, { passive: true })
-    window.addEventListener("blur", onLeaveWindow)
-    document.documentElement.addEventListener("pointerleave", onLeaveWindow)
-    armStall()
-    polygonCleanup = () => {
-      if (stallTimer !== null) clearTimeout(stallTimer)
-      document.removeEventListener("pointermove", onMove)
-      window.removeEventListener("blur", onLeaveWindow)
-      document.documentElement.removeEventListener("pointerleave", onLeaveWindow)
-    }
-    return true
-  }
-
-  return {
-    enter(record, el, opts) {
-      if (record.disabled) return
-      clearClose()
-      clearPolygon()
-      if (activeOpen && activeRecord === record) {
-        activeCloseDelay = opts?.closeDelay
-        if (activeAnchor !== el) {
-          activeAnchor = el
-          emitRecord(record, { mounted: true, open: true, instant: true, anchor: el })
-        }
-        return
-      }
-      clearOpen()
-      const { delay: providerDelay, timeout } = getConfig()
-      const warm = activeOpen || (lastClosedAt > 0 && Date.now() - lastClosedAt < timeout)
-      // Keyboard focus opens at once; moving it on from an open tooltip swaps with no animation,
-      // as the pointer does in the delay group.
-      const wait = warm || opts?.fromFocus ? 0 : (opts?.delay ?? providerDelay)
-      if (wait <= 0) {
-        showNow(record, el, warm, opts?.closeDelay)
-        return
-      }
-      pendingRecord = record
-      openTimer = setTimeout(() => {
-        openTimer = null
-        if (pendingRecord === record) {
-          pendingRecord = null
-          showNow(record, el, false, opts?.closeDelay)
-        }
-      }, wait)
-    },
-    leave(record, opts) {
-      if (pendingRecord === record) clearOpen()
-      if (!activeOpen || activeRecord !== record) return
-      clearClose()
-      if (opts?.immediate) {
-        closeActive()
-        return
-      }
-      if (opts?.event && trackSafePolygon(record, opts.event, opts.closeDelay)) {
-        return
-      }
-      scheduleClose(record, opts?.closeDelay)
-    },
-    setPopupEl(record, el) {
-      if (activeRecord === record) activePopup = el
-    },
-    dismiss(record) {
-      if (pendingRecord === record) clearOpen()
-      if (activeRecord === record) closeActive(true)
-    },
-    finishUnmount(record) {
-      const snap = snapshots.get(record)
-      if (!snap || snap.open) return
-      if (activeRecord === record) {
-        activeRecord = null
-        activeAnchor = null
-        activePopup = null
-        activeCloseDelay = undefined
-      }
-      emitRecord(record, CLOSED_SNAPSHOT)
-    },
-    unmount(record) {
-      if (pendingRecord === record) clearOpen()
-      if (activeRecord === record) {
-        clearClose()
-        clearPolygon()
-        activeOpen = false
-        activeRecord = null
-        activeAnchor = null
-        activePopup = null
-        activeCloseDelay = undefined
-        emitRecord(record, CLOSED_SNAPSHOT)
-      }
-      snapshots.delete(record)
-    },
-    isActive(record) {
-      return activeOpen && activeRecord === record
-    },
-    subscribeRecord(record, fn) {
-      let set = listeners.get(record)
-      if (!set) {
-        set = new Set()
-        listeners.set(record, set)
-      }
-      set.add(fn)
-      return () => {
-        set.delete(fn)
-        if (set.size === 0) {
-          listeners.delete(record)
-          if (pendingRecord === record) clearOpen()
-          if (activeRecord === record && !activeOpen) {
-            clearClose()
-            clearPolygon()
-          }
-        }
-      }
-    },
-    getRecordSnapshot(record) {
-      return snapshots.get(record) ?? CLOSED_SNAPSHOT
-    },
-  }
-}
+/** A tooltip that the provider's one manager opens: only the open one costs a popup. */
+const TooltipRecordContext = React.createContext<{ record: TooltipRecord; manager: TooltipManager } | null>(null)
 
 /**
  * The first tooltip in a group waits `delay` ms (500 by default, DESIGN.md §Motion) so that a
@@ -421,29 +35,17 @@ function TooltipProvider({
   children,
   ...props
 }: TooltipPrimitive.Provider.Props) {
-  const configRef = React.useRef({ delay, closeDelay, timeout })
-  configRef.current = { delay, closeDelay, timeout }
-  const managerRef = React.useRef<TooltipManager | null>(null)
-  if (managerRef.current === null) {
-    managerRef.current = createTooltipManager(() => configRef.current)
-  }
-  const manager = managerRef.current
+  const config = React.useRef({ delay, closeDelay, timeout })
+  config.current = { delay, closeDelay, timeout }
+  const [manager] = React.useState(() => tooltipManager(() => config.current))
   return (
-    <TooltipPrimitive.Provider
-      data-slot="tooltip-provider"
-      delay={delay}
-      closeDelay={closeDelay}
-      timeout={timeout}
-      {...props}
-    >
-      <TooltipManagerContext.Provider value={manager}>
-        {children}
-      </TooltipManagerContext.Provider>
+    <TooltipPrimitive.Provider data-slot="tooltip-provider" delay={delay} closeDelay={closeDelay} timeout={timeout} {...props}>
+      <TooltipManagerContext.Provider value={manager}>{children}</TooltipManagerContext.Provider>
     </TooltipPrimitive.Provider>
   )
 }
 
-function DelegatedTooltip({
+function ManagedTooltip({
   disabled = false,
   disableHoverablePopup = false,
   children,
@@ -454,19 +56,18 @@ function DelegatedTooltip({
   children?: React.ReactNode
   manager: TooltipManager
 }) {
-  const recordRef = React.useRef<DelegatedTooltipRecord | null>(null)
-  if (recordRef.current === null) {
-    recordRef.current = { disabled, disableHoverablePopup }
-  }
-  const record = recordRef.current
+  const [record] = React.useState(() => tooltipRecord(disabled, disableHoverablePopup))
   React.useLayoutEffect(() => {
-    record.disabled = disabled
-    record.disableHoverablePopup = disableHoverablePopup
-    if (disabled && manager.isActive(record)) manager.leave(record, { immediate: true })
+    Object.assign(record, { disabled, disableHoverablePopup })
+    if (disabled) manager.leave(record, { immediate: true })
   }, [disabled, disableHoverablePopup, manager, record])
   React.useEffect(() => () => manager.unmount(record), [manager, record])
-  return <DelegatedTooltipContext.Provider value={record}>{children}</DelegatedTooltipContext.Provider>
+  const value = React.useMemo(() => ({ record, manager }), [record, manager])
+  return <TooltipRecordContext.Provider value={value}>{children}</TooltipRecordContext.Provider>
 }
+
+/** What only a root of its own can do. */
+const OF_A_ROOT = ["open", "defaultOpen", "onOpenChange", "onOpenChangeComplete", "handle", "actionsRef", "trackCursorAxis"] as const
 
 /**
  * A tooltip opens for a person who points: with the pointer, or by moving the focus. It does not open
@@ -476,47 +77,28 @@ function DelegatedTooltip({
  */
 function Tooltip({ onOpenChange, ...props }: TooltipPrimitive.Root.Props) {
   const manager = React.useContext(TooltipManagerContext)
-  const canDelegate =
-    manager !== null &&
-    props.open === undefined &&
-    props.defaultOpen === undefined &&
-    onOpenChange === undefined &&
-    props.onOpenChangeComplete === undefined &&
-    props.handle === undefined &&
-    props.actionsRef === undefined &&
-    props.trackCursorAxis === undefined &&
-    typeof props.children !== "function"
-
-  if (canDelegate) {
+  const { children } = props
+  if (manager && !onOpenChange && typeof children !== "function" && OF_A_ROOT.every((name) => (props as Record<string, unknown>)[name] === undefined))
     return (
-      <DelegatedTooltip
-        disabled={props.disabled}
-        disableHoverablePopup={props.disableHoverablePopup}
-        manager={manager}
-      >
-        {props.children as React.ReactNode}
-      </DelegatedTooltip>
+      <ManagedTooltip disabled={props.disabled} disableHoverablePopup={props.disableHoverablePopup} manager={manager}>
+        {children}
+      </ManagedTooltip>
     )
-  }
-
   return (
-    <DelegatedTooltipContext.Provider value={null}>
+    <TooltipRecordContext.Provider value={null}>
       <TooltipRoot
         data-slot="tooltip"
         onOpenChange={(open, details) => {
-          if (open && details.reason === "trigger-focus" && isGivenFocus(details.event)) {
-            details.cancel()
-            return
-          }
-          onOpenChange?.(open, details)
+          if (open && details.reason === "trigger-focus" && isGivenFocus(details.event)) details.cancel()
+          else onOpenChange?.(open, details)
         }}
         {...props}
       />
-    </DelegatedTooltipContext.Provider>
+    </TooltipRecordContext.Provider>
   )
 }
 
-function DelegatedTooltipTrigger({
+function ManagedTrigger({
   record,
   manager,
   ref,
@@ -524,22 +106,17 @@ function DelegatedTooltipTrigger({
   delay,
   closeDelay,
   closeOnClick = true,
-  disabled: triggerDisabled,
+  disabled = record.disabled,
   handle: _handle,
   payload: _payload,
   ...rest
-}: TooltipPrimitive.Trigger.Props & {
-  record: DelegatedTooltipRecord
-  manager: TooltipManager
-}) {
-  const pointerDownRef = React.useRef(false)
+}: TooltipPrimitive.Trigger.Props & { record: TooltipRecord; manager: TooltipManager }) {
   // The element the pointer is known to be over.
-  const overRef = React.useRef<HTMLElement | null>(null)
-  const effectiveDisabled = triggerDisabled ?? record.disabled
+  const over = React.useRef<HTMLElement | null>(null)
   const enter = (event: React.PointerEvent<HTMLElement>) => {
     if (event.pointerType === "touch" || isAtRest(event)) return
-    overRef.current = event.currentTarget
-    if (!effectiveDisabled) manager.enter(record, event.currentTarget, { delay, closeDelay })
+    over.current = event.currentTarget
+    if (!disabled) manager.enter(record, event.currentTarget, { delay, closeDelay })
   }
   return useRender({
     defaultTagName: "button",
@@ -549,34 +126,25 @@ function DelegatedTooltipTrigger({
       {
         "data-slot": "tooltip-trigger",
         onPointerEnter: enter,
-        // What came under a pointer at rest is pointed at with the next move. And a trigger that took
-        // the place of the element under the pointer may never hear that the pointer came: the browser
-        // names the element that is gone as the one it came from, and React waits for that one to be
-        // left. The next move tells it.
+        // What came under a pointer at rest is pointed at with the next move. And a trigger that took the
+        // place of the element under the pointer may never hear that the pointer came: the browser names
+        // the element that is gone as the one it came from, and React waits for that one to be left.
         onPointerMove: (event) => {
-          if (overRef.current !== event.currentTarget) enter(event)
+          if (over.current !== event.currentTarget) enter(event)
         },
         onPointerLeave: (event) => {
-          pointerDownRef.current = false
-          overRef.current = null
+          over.current = null
           manager.leave(record, { closeDelay, event })
         },
         onPointerDown: (event) => {
-          pointerDownRef.current = true
-          overRef.current = event.currentTarget
+          over.current = event.currentTarget
           if (closeOnClick) manager.dismiss(record)
         },
         onFocus: (event) => {
-          if (effectiveDisabled) return
-          const hadPointer = pointerDownRef.current
-          if (isGivenFocus(event.nativeEvent)) return
-          if (!matchesFocusVisible(event.currentTarget, hadPointer)) return
+          if (disabled || isGivenFocus(event.nativeEvent) || !event.currentTarget.matches(":focus-visible")) return
           manager.enter(record, event.currentTarget, { closeDelay, fromFocus: true })
         },
-        onBlur: () => {
-          pointerDownRef.current = false
-          manager.leave(record, { immediate: true })
-        },
+        onBlur: () => manager.leave(record, { immediate: true }),
       } as React.ComponentProps<"button">,
       rest as React.ComponentProps<"button">
     ),
@@ -584,18 +152,10 @@ function DelegatedTooltipTrigger({
 }
 
 function TooltipTrigger({ ...props }: TooltipPrimitive.Trigger.Props) {
-  const record = React.useContext(DelegatedTooltipContext)
-  const manager = React.useContext(TooltipManagerContext)
-  if (record !== null && manager !== null) {
-    return <DelegatedTooltipTrigger record={record} manager={manager} {...props} />
-  }
+  const managed = React.useContext(TooltipRecordContext)
+  if (managed) return <ManagedTrigger {...managed} {...props} />
   return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />
 }
-
-/** A list outside any TooltipProvider has its tooltip all the same, as a Tooltip there does. */
-let ownManager: TooltipManager | undefined
-const managerOutside = () =>
-  (ownManager ??= createTooltipManager(() => ({ delay: DELAY, closeDelay: 0, timeout: TIMEOUT })))
 
 /**
  * One tooltip for a whole list of controls, where one each would cost every row its own: spread
@@ -607,10 +167,9 @@ function useTooltipArea(
   controlOf: (target: Element) => HTMLElement | null,
   label: (control: HTMLElement) => string | null | undefined
 ) {
-  const manager = React.useContext(TooltipManagerContext) ?? managerOutside()
-  const [record] = React.useState<DelegatedTooltipRecord>(() => ({ disabled: false, disableHoverablePopup: true }))
+  const manager = React.useContext(TooltipManagerContext) ?? OUTSIDE
+  const [record] = React.useState(() => tooltipRecord(false, true))
   const at = React.useRef<HTMLElement | null>(null)
-  const pressed = React.useRef(false)
   // A control came under the pointer while that was at rest: the next move points at it.
   const waits = React.useRef(false)
   React.useEffect(() => () => manager.unmount(record), [manager, record])
@@ -644,109 +203,66 @@ function useTooltipArea(
         enter(event)
       },
       onPointerLeave: () => {
-        pressed.current = waits.current = false
+        waits.current = false
         leave()
       },
-      onPointerDown: () => {
-        pressed.current = true
-        manager.dismiss(record)
-      },
+      onPointerDown: () => manager.dismiss(record),
       onFocus: (event: React.FocusEvent<HTMLElement>) => {
-        if (isGivenFocus(event.nativeEvent) || !matchesFocusVisible(event.target, pressed.current)) return
-        enter(event, true)
+        if (!isGivenFocus(event.nativeEvent) && event.target.matches(":focus-visible")) enter(event, true)
       },
-      onBlur: () => {
-        pressed.current = false
-        leave(true)
-      },
+      onBlur: () => leave(true),
     },
-    tooltip: <TooltipAreaContent record={record} manager={manager} label={label} />,
+    tooltip: <ManagedContent record={record} manager={manager} label={label} className="whitespace-pre-line wrap-anywhere" />,
   }
 }
 
-function TooltipAreaContent({
+type ManagedContentProps = TooltipContentProps & {
+  record: TooltipRecord
+  manager: TooltipManager
+  /** What the tooltip says of the control it stands at, in place of `children`. */
+  label?: (control: HTMLElement) => string | null | undefined
+}
+
+function ManagedContent(props: ManagedContentProps) {
+  const { record } = props
+  const shown = React.useSyncExternalStore(record.subscribe, () => record.shown, () => record.shown)
+  return shown && (shown.open || !props.hidden) ? <OpenContent {...props} shown={shown} /> : null
+}
+
+function OpenContent({
   record,
   manager,
   label,
-}: {
-  record: DelegatedTooltipRecord
-  manager: TooltipManager
-  label: (control: HTMLElement) => string | null | undefined
-}) {
-  const snap = React.useSyncExternalStore(
-    React.useCallback((fn: () => void) => manager.subscribeRecord(record, fn), [manager, record]),
-    () => manager.getRecordSnapshot(record)
-  )
-  const text = React.useMemo(() => snap.anchor && label(snap.anchor), [snap.anchor, label])
-  if (!snap.mounted) return null
-  return (
-    <ActiveDelegatedTooltipContent
-      record={record}
-      manager={manager}
-      snap={snap}
-      contentProps={{ className: "whitespace-pre-line wrap-anywhere", children: text }}
-    />
-  )
-}
-
-function ActiveDelegatedTooltipContent({
-  record,
-  manager,
-  snap,
-  contentProps,
-}: {
-  record: DelegatedTooltipRecord
-  manager: TooltipManager
-  snap: RecordSnapshot
-  contentProps: TooltipContentProps
-}) {
-  // Start closed and open in useLayoutEffect on cold open so Base UI plays `data-starting-style`;
-  // warm delay-group switches start open immediately (no re-animation).
-  const [shownOpen, setShownOpen] = React.useState(snap.instant ? snap.open : false)
-  React.useLayoutEffect(() => {
-    setShownOpen(snap.open && !contentProps.hidden)
-  }, [snap.open, contentProps.hidden])
-
-  const anchor = React.useMemo(
-    () => (snap.anchor ? heldAnchor(snap.anchor) : undefined),
-    [snap.anchor]
-  )
-  const { ref: contentRef } = contentProps
-
-  const setPopupRef = React.useCallback(
-    (node: HTMLDivElement | null) => {
-      manager.setPopupEl(record, node)
-    },
-    [manager, record]
-  )
-  const composedRef = useComposedRefs(setPopupRef, contentRef as React.Ref<HTMLDivElement> | undefined)
-  useCloseWithPage(
-    () => shownOpen,
-    () => manager.dismiss(record)
-  )
-
+  shown,
+  ref,
+  ...props
+}: ManagedContentProps & { shown: NonNullable<TooltipRecord["shown"]> }) {
+  // Opened in an effect, so that Base UI plays the opening; what follows an open neighbour is there at once.
+  const [open, setOpen] = React.useState(shown.instant ? shown.open : false)
+  React.useLayoutEffect(() => setOpen(shown.open && !props.hidden), [shown.open, props.hidden])
+  const anchor = React.useMemo(() => heldAnchor(shown.anchor), [shown.anchor])
+  const text = React.useMemo(() => label?.(shown.anchor), [shown.anchor, label])
+  const popup = React.useCallback((el: HTMLElement | null) => manager.setPopup(record, el), [manager, record])
+  const composedRef = useComposedRefs<HTMLDivElement>(popup, ref)
+  const dismiss = () => manager.dismiss(record)
+  useCloseWithPage(() => open, dismiss)
   return (
     <TooltipPrimitive.Root
-      open={shownOpen}
-      onOpenChange={(next) => {
-        if (!next) manager.dismiss(record)
-      }}
-      onOpenChangeComplete={(next) => {
-        if (!next) manager.finishUnmount(record)
-      }}
+      open={open}
+      onOpenChange={(next) => !next && dismiss()}
+      onOpenChangeComplete={(next) => !next && manager.gone(record)}
     >
-      {tooltipPortal(contentProps, anchor, {
+      {tooltipPortal(label ? { ...props, children: text } : props, anchor, {
         ref: composedRef,
-        "data-instant": snap.instant === true ? "delay" : snap.instant || undefined,
+        "data-instant": shown.instant === true ? "delay" : shown.instant || undefined,
       })}
     </TooltipPrimitive.Root>
   )
 }
 
 /**
- * The portal, positioner and popup (with its arrow) both tooltip paths render. `fallbackAnchor`
- * applies when the caller gave none; `over` replaces popup props (the delegated path's ref).
- * The popup never takes the pointer: what it lies over can be pressed through it.
+ * What a tooltip draws. `fallbackAnchor` applies when the caller gave none; `over` replaces popup
+ * props. The popup never takes the pointer: what it lies over can be pressed through it.
  */
 function tooltipPortal(
   {
@@ -774,8 +290,6 @@ function tooltipPortal(
         sideOffset={sideOffset}
         collisionPadding={collisionPadding}
         collisionAvoidance={collisionAvoidance}
-        // Whatever width a note is given, it is never wider than the room it has: on a phone the
-        // widest would run past the edge.
         className="pointer-events-none isolate z-60 max-w-(--available-width)"
       >
         <TooltipPrimitive.Popup
@@ -796,42 +310,9 @@ function tooltipPortal(
   )
 }
 
-function DelegatedTooltipContent({
-  record,
-  manager,
-  contentProps,
-}: {
-  record: DelegatedTooltipRecord
-  manager: TooltipManager
-  contentProps: TooltipContentProps
-}) {
-  const subscribe = React.useCallback(
-    (fn: () => void) => manager.subscribeRecord(record, fn),
-    [manager, record]
-  )
-  const getSnapshot = React.useCallback(
-    () => manager.getRecordSnapshot(record),
-    [manager, record]
-  )
-  const snap = React.useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
-  if (!snap.mounted || (contentProps.hidden && !snap.open)) return null
-  return (
-    <ActiveDelegatedTooltipContent
-      record={record}
-      manager={manager}
-      snap={snap}
-      contentProps={contentProps}
-    />
-  )
-}
-
-function TooltipContent(allProps: TooltipContentProps) {
-  const record = React.useContext(DelegatedTooltipContext)
-  const manager = React.useContext(TooltipManagerContext)
-  if (record !== null && manager !== null) {
-    return <DelegatedTooltipContent record={record} manager={manager} contentProps={allProps} />
-  }
-  return tooltipPortal(allProps)
+function TooltipContent(props: TooltipContentProps) {
+  const managed = React.useContext(TooltipRecordContext)
+  return managed ? <ManagedContent {...props} {...managed} /> : tooltipPortal(props)
 }
 
 /**
@@ -870,8 +351,6 @@ function Hinted({
   )
 }
 
-export { Hinted, Tooltip, TooltipTrigger, TooltipContent, TooltipProvider, useTooltipArea }
-
 interface TooltipHint {
   anchor: Element
   label: string
@@ -896,7 +375,7 @@ function heldAnchor(el: Element) {
  * TooltipTrigger elements own their own popup. Measuring after the delay avoids layout work
  * for every line the pointer crosses.
  */
-function TooltipHints({ resolve, delay = 500 }: {
+function TooltipHints({ resolve, delay = DELAY }: {
   resolve: (target: Element) => TooltipHint | null
   delay?: number
 }) {
@@ -904,17 +383,14 @@ function TooltipHints({ resolve, delay = 500 }: {
   React.useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined
     let target: Element | null = null
-    // Only observe DOM removals while a target is actively hovered/focused so idle updates
-    // (streaming, route switches, overlays) incur zero body-wide MutationObserver callbacks.
+    // Only while something is pointed at: a reply that streams would call it for every word.
     const detached = new MutationObserver(() => {
       if (target && !target.isConnected) close()
     })
     const close = () => {
       clearTimeout(timer)
-      if (target !== null) {
-        target = null
-        detached.disconnect()
-      }
+      target = null
+      detached.disconnect()
       setHint(null)
     }
     const show = (event: PointerEvent | FocusEvent) => {
@@ -940,26 +416,21 @@ function TooltipHints({ resolve, delay = 500 }: {
     const escape = (event: KeyboardEvent) => {
       if (event.key === "Escape") close()
     }
-    document.addEventListener("pointerover", show)
-    document.addEventListener("pointerout", leave)
-    document.addEventListener("pointerdown", close, true)
-    document.addEventListener("focusin", show)
-    document.addEventListener("focusout", close)
-    window.addEventListener("keydown", escape, true)
-    window.addEventListener("resize", close)
-    window.addEventListener("scroll", close, true)
+    const own = new AbortController()
+    const { signal } = own
+    document.addEventListener("pointerover", show, { signal })
+    document.addEventListener("pointerout", leave, { signal })
+    document.addEventListener("pointerdown", close, { signal, capture: true })
+    document.addEventListener("focusin", show, { signal })
+    document.addEventListener("focusout", close, { signal })
+    window.addEventListener("keydown", escape, { signal, capture: true })
+    window.addEventListener("resize", close, { signal })
+    window.addEventListener("scroll", close, { signal, capture: true })
     return () => {
+      own.abort()
       clearTimeout(timer)
       detached.disconnect()
-      document.removeEventListener("pointerover", show)
       document.removeEventListener("pointermove", show)
-      document.removeEventListener("pointerout", leave)
-      document.removeEventListener("pointerdown", close, true)
-      document.removeEventListener("focusin", show)
-      document.removeEventListener("focusout", close)
-      window.removeEventListener("keydown", escape, true)
-      window.removeEventListener("resize", close)
-      window.removeEventListener("scroll", close, true)
     }
   }, [resolve, delay])
   // The root stays mounted, so the hint opens and closes on the tooltip's own fade; the last hint
@@ -982,4 +453,4 @@ function TooltipHints({ resolve, delay = 500 }: {
   )
 }
 
-export { TooltipHints, type TooltipHint }
+export { Hinted, Tooltip, TooltipTrigger, TooltipContent, TooltipProvider, useTooltipArea, TooltipHints, type TooltipHint }

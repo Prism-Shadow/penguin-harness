@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { afterEach, beforeAll, describe, expect, it } from "vitest"
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "../src/components/context-menu"
+import { focusIsVisible } from "./keyboard-focus"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../src/components/tooltip"
 
 // The delegated tooltip path (under a TooltipProvider) closes at once on a press or Escape, and
@@ -22,6 +23,7 @@ beforeAll(() => {
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
   act(() => root?.unmount())
   host?.remove()
   root = null
@@ -169,6 +171,7 @@ describe("delegated Tooltip, on a control whose popup is open", () => {
 
 describe("delegated Tooltip, keyboard sweep", () => {
   it("opens the first at once with its entrance, then swaps to the next with none", async () => {
+    focusIsVisible()
     render()
     await focus("a")
     expect(popup("a tip")?.hasAttribute("data-instant")).toBe(false)
