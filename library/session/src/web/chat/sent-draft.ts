@@ -90,6 +90,10 @@ export function noteEdit(
   if (editedAt < sent.text.length || !text.startsWith(sent.text)) rewritten.add(sent.sentAt);
 }
 
+/** Whether other words stand in the box of a message by now. */
+export const isRewritten = (mark: SendingMark | null | undefined): boolean =>
+  mark != null && rewritten.has(mark.sentAt);
+
 /** The message `first` goes out once more, as `again`: words changed since then stay changed. */
 export function noteResent(
   first: Pick<SendingMark, "sentAt">,

@@ -2,12 +2,15 @@
  * A message sent before the draft knows all a new Session needs (its Agent, its model, the
  * Project's new-chat defaults) waits here until it does, then goes out as it would have; it is
  * never dropped without a word. The wait ends early when a read it needs has failed for good, when
- * it takes longer than anyone would sit out, or with the page.
+ * it takes longer than anyone would sit out, when the person changes what goes, or with the page.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
-/** How a wait ended: all known, a read that failed for good, too long, or the page was left. */
-export type SendWaitEnd = "ready" | "failed" | "late" | "left";
+/**
+ * How a wait ended: all known, a read that failed for good, too long, taken back by an edit or
+ * another pick, or the page was left.
+ */
+export type SendWaitEnd = "ready" | "failed" | "late" | "taken-back" | "left";
 
 /** How long a message waits. Past this it is kept in the box and the person told. */
 const SEND_WAIT_MS = 15_000;
@@ -24,6 +27,8 @@ export function useSendWait({
   waiting: boolean;
   /** Starts a wait; resolves when it ends. */
   wait: () => Promise<SendWaitEnd>;
+  /** Nothing goes out by itself any more: the person is changing it. */
+  takeBack: () => void;
 } {
   const [waiting, setWaiting] = useState(false);
   const waiters = useRef(new Set<(end: SendWaitEnd) => void>());
@@ -51,5 +56,6 @@ export function useSendWait({
       }),
     [],
   );
-  return { waiting, wait };
+  const takeBack = useCallback(() => endAll("taken-back"), [endAll]);
+  return { waiting, wait, takeBack };
 }

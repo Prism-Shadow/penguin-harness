@@ -8,6 +8,8 @@
  * - Given a draft that knows its Agent and defaults still on their way, a message sent creates
  *   nothing; when they arrive, one Session is created in the Project's Workspace, its approval mode
  *   left to the server, which starts it in the Project's.
+ * - Given such a waiting message, editing it or opening the picker of the folder or the Agent takes
+ *   the send back: nothing goes out by itself.
  * - Given a first read that fails, they are read again and the waiting message goes out with them.
  * - Given every read failing, nothing is created, the text stays, and the page says so with a way
  *   to try again. Trying again takes the notice back and puts the keyboard in the text box, and
@@ -125,6 +127,43 @@ describe("a new conversation and its Project's defaults", () => {
     await run(() => answer(DEFAULTS));
     await waitFor(() => whereIs(router) === "/chat/session-1", 40);
     expect(creates(world)).toEqual([[null, undefined, "/srv/default"]]);
+  });
+
+  it.each<[string, () => Promise<unknown>, string]>([
+    [
+      "the folder picker was opened",
+      () =>
+        click(document.querySelector<HTMLElement>(`button[aria-label$=", ${S.chat.workspace}"]`)!),
+      "Look at the build",
+    ],
+    [
+      "the Agent picker was opened",
+      () =>
+        click(
+          [...document.querySelectorAll<HTMLElement>('button[aria-haspopup="dialog"]')].find(
+            (b) => b.getAttribute("aria-label") === S.chat.agentPillName("Helper"),
+          )!,
+        ),
+      "Look at the build",
+    ],
+    ["it was edited", () => type(composer(), "Look at the build, then"), "Look at the build, then"],
+  ])("sends nothing by itself once %s", async (_, change, text) => {
+    let answer: (defaults: ChatDefaultsDto) => void = () => {};
+    const late = new Promise<ChatDefaultsDto>((resolve) => {
+      answer = resolve;
+    });
+    const world = draftWorld({ chatDefaults: () => late });
+    await draftReady();
+    await click(button(S.chat.send));
+    await waitFor(() => hasButton(S.chat.sendWaiting));
+    await change();
+    await waitFor(() => !hasButton(S.chat.sendWaiting));
+
+    await run(() => answer(DEFAULTS));
+    await settle();
+    expect(creates(world)).toEqual([]);
+    expect(composer().value).toBe(text);
+    expect(errorToasts()).toEqual([]);
   });
 
   it("reads them again when the read fails, and the message goes out with them", async () => {

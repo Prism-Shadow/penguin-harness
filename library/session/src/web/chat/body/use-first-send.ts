@@ -28,6 +28,7 @@ import { promptHooksField, saveSessionPromptModes } from "../prompt-modes";
 import {
   answerLost,
   followSend,
+  isRewritten,
   isUnderWay,
   landedAt,
   messageKey,
@@ -97,6 +98,7 @@ export function useFirstSend({
   const page = usePageWorkspace();
   const uiScopeKey = page ? `${page.accountScope}:${page.scope}` : null;
   const { written } = kept;
+  const takeBackRef = useRef(() => {});
   /** Whether this draft is still what is on screen: a send can outlast it. */
   const isOpen = useRef(true);
   useEffect(() => {
@@ -146,7 +148,8 @@ export function useFirstSend({
   goOnRef.current = goOn;
 
   /**
-   * Whether the message this draft is marked with arrived; then the page goes on to where it is.
+   * Whether the message this draft is marked with arrived; then the page goes on to where it is, unless
+   * other words stand in the box by now: they are the next new chat.
    * Asked once at a time: an Enter while the page asks waits for the same answer.
    */
   const asking = useRef<Promise<boolean> | null>(null);
@@ -155,9 +158,12 @@ export function useFirstSend({
       const mark = written.current.sending;
       const landed = mark && landedAt(await whereArrived(mark, null, () => isOpen.current));
       if (!mark || !landed || !userId) return false;
-      const sent = isOpen.current ? composerRef.current?.sentBefore(mark) : undefined;
+      const follows = isOpen.current && !isRewritten(mark);
+      const sent = follows ? composerRef.current?.sentBefore(mark) : undefined;
       if (sent === undefined) {
-        written.current.sending = null;
+        // By then they can be on their way themselves, under a mark of their own.
+        if (written.current.sending?.sentAt === mark.sentAt) written.current.sending = null;
+        uploads?.tray.clearSent(landed.attachments, machineId);
         takeSentFromDraft(userId, projectId, draftId, mark);
         return true;
       }
@@ -168,14 +174,20 @@ export function useFirstSend({
     };
     asking.current ??= ask().finally(() => (asking.current = null));
     return asking.current;
-  }, [userId, projectId, draftId, composerRef, written]);
+  }, [userId, projectId, draftId, uploads, machineId, composerRef, written]);
   /** This page was loaded or opened again while the message was on its way. */
   const [following, setFollowing] = useState(() => isUnderWay(written.current.sending));
   useEffect(() => {
     const release = followSend(written.current.sending);
-    void arrived().then((went) => went || setFollowing(false));
+    void arrived().then(() => hasGoneOn.current || setFollowing(false));
     return release;
   }, [arrived, written]);
+  /** Other words stand in the box than those on their way: they are a message of their own. */
+  const [isAnother, setIsAnother] = useState(false);
+  const noteText = useCallback(() => {
+    takeBackRef.current();
+    setIsAnother(isRewritten(written.current.sending));
+  }, [written]);
   /** The connection ended before the answer: Send waits until the message is found, or isn't. */
   const [checking, setChecking] = useState(false);
   const askAfterLost = async () => {
@@ -271,7 +283,8 @@ export function useFirstSend({
     }
   };
 
-  const { waiting, wait } = useSendWait({ ready, failed });
+  const { waiting, wait, takeBack } = useSendWait({ ready, failed });
+  takeBackRef.current = takeBack;
   /** The notice of what the last message missed: closed once someone tries again. */
   const said = useRef<string | null>(null);
   const closeNotice = useCallback(() => {
@@ -287,7 +300,9 @@ export function useFirstSend({
     goal: { budget: number } | null,
     sent: SentDraft,
   ): Promise<boolean> => {
-    if (hasGoneOn.current || (await arrived())) return false;
+    if (hasGoneOn.current) return false;
+    const { sending } = written.current;
+    if (!(isUnderWay(sending) && isRewritten(sending)) && (await arrived())) return false;
     // Kept at once, so the words are safe however long this takes. Sent, a composed prompt is the
     // person's own.
     written.current.aiPrefill = false;
@@ -302,7 +317,8 @@ export function useFirstSend({
         const where = userId ? whereUnsent(userId, projectId, draftId, sent) : null;
         if (where === "new-chat") toast.error(S.chat.notSentInNewChat);
         if (where === "drafts") toast.error(S.chat.notSentInDrafts);
-      } else if (end !== "ready") said.current = toast.error(latest.current.notSentBecause());
+      } else if (end !== "ready" && end !== "taken-back")
+        said.current = toast.error(latest.current.notSentBecause());
       if (end !== "ready") {
         draftAgain();
         return false;
@@ -313,10 +329,14 @@ export function useFirstSend({
   return {
     onSend,
     /** Send says that a message is on its way, or that this is being found out. */
-    sendWaiting: waiting || following || checking,
+    sendWaiting: waiting || (following && !isAnother) || checking,
     sendChecking: checking,
     /** The permission can't be changed any more. */
     permissionHeld: creating || following,
     closeNotice,
+    /** The text was edited: a message that waits is taken back. */
+    noteText,
+    /** So it is by another pick of where it goes. */
+    takeBack,
   };
 }

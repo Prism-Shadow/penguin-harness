@@ -55,6 +55,7 @@ function rowHint(agent: AgentSummary): ReactNode {
 export function AgentSelect({
   agents,
   selected,
+  onOpen,
   onSelect,
   empty,
   loading = false,
@@ -62,6 +63,7 @@ export function AgentSelect({
 }: {
   agents: AgentSummary[];
   selected: AgentSummary | null;
+  onOpen?: () => void;
   onSelect: (agent: AgentSummary) => void;
   /** Said when there are no Agents: why, with 「[报告问题]」 when they could not be read. */
   empty: ReactNode;
@@ -139,6 +141,7 @@ export function AgentSelect({
               aria-label={selected || loading ? S.chat.agentPillName(words) : S.chat.chooseAgent}
               aria-haspopup="dialog"
               onClick={() => {
+                onOpen?.();
                 setQuery("");
                 setOpen(true);
               }}
