@@ -1,14 +1,11 @@
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import {
   GroupPager,
-  clampGroupPage,
-  cutAtWatermark,
-  groupPageCount,
-  groupPageSlice,
   groupSessionsByTime,
   matchesSessionQuery,
   saveGroupSet,
   storeSessionSortMode,
+  olderChat,
 } from "@prismshadow/penguin-web/internal";
 import type { SessionSortMode } from "@prismshadow/penguin-web/internal";
 import { savePinnedSessions, togglePinnedSession } from "./pinned-sessions";
@@ -98,13 +95,13 @@ export function useMainSidebarToggleGroup(
       : groupMode === "workspace"
         ? orderedWorkspaceGroups.length
         : 0;
-  const groupPageTotal = groupPageCount(pagedGroupTotal);
+  const groupPageTotal = olderChat.groupPageCount(pagedGroupTotal);
   /** The page actually on screen: the stored one, pinned inside the pages that still exist. */
-  const shownGroupPage = clampGroupPage(groupPage, pagedGroupTotal);
+  const shownGroupPage = olderChat.clampGroupPage(groupPage, pagedGroupTotal);
 
   /** The groups to render: this page's slice, or every match while searching. */
   const groupsOnPage = <T,>(groups: T[]): T[] =>
-    searching ? groups : groupPageSlice(groups, shownGroupPage);
+    searching ? groups : olderChat.groupPageSlice(groups, shownGroupPage);
 
   /** Pager below the group list — rendered only once the groups overflow a single page. */
   const groupPagerRow = () =>
@@ -144,7 +141,7 @@ export function useMainSidebarToggleGroup(
   const timeVisible =
     timeRows === null
       ? []
-      : cutAtWatermark(
+      : olderChat.cutAtWatermark(
           timeRows,
           searching ? null : activityWatermarkFor(projectActiveAgents),
           activeSessionId,

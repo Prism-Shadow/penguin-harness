@@ -32,18 +32,17 @@
  * - "Show less" stands only while more than the first page is on screen.
  */
 import { describe, expect, it } from "vitest";
+import { SIDEBAR_PAGE_SIZE, hiddenRowCount } from "../src/lib/session-grouping";
 import {
   SIDEBAR_GROUP_PAGE_SIZE,
-  SIDEBAR_PAGE_SIZE,
   clampGroupPage,
   groupPageCount,
   groupPageOf,
   groupPageSlice,
-  hiddenRowCount,
   revealPlan,
   revealStep,
   sectionWindow,
-} from "../src/lib/session-grouping";
+} from "../src/older-chat/session-list";
 
 const seq = (n: number) => Array.from({ length: n }, (_, i) => i);
 

@@ -3,10 +3,10 @@ import { toastError, toastSuccess } from "@prismshadow/penguin-ui";
 import {
   S,
   api,
-  groupPageOf,
   machineForSession,
   toastApiError,
   workspaceGroupKey,
+  olderChat,
 } from "@prismshadow/penguin-web/internal";
 
 import {
@@ -73,7 +73,7 @@ export function useMainSidebarApplyRegistryChange(
     applyRegistryChange(next);
     const key = workspaceGroupKey(path, machineId ?? null);
     const existing = orderedWorkspaceGroups.findIndex((g) => g.key === key);
-    setGroupPage(groupPageOf(existing >= 0 ? existing : orderedWorkspaceGroups.length));
+    setGroupPage(olderChat.groupPageOf(existing >= 0 ? existing : orderedWorkspaceGroups.length));
   };
 
   /**

@@ -3,7 +3,7 @@ import {
   S,
   SIDEBAR_PAGE_SIZE,
   TIME_LIST_KEY,
-  sectionWindow,
+  olderChat,
 } from "@prismshadow/penguin-web/internal";
 import { Fold, GroupHeader, MoreRow, Waiting } from "@prismshadow/penguin-ui";
 
@@ -34,7 +34,7 @@ export function renderMainGroupByTime(scope: MainSidebarState) {
   } = scope;
   const renderTimeList = () => {
     const ordered = timeGroups.map((group) => orderRows(group.sessions));
-    const timeWindow = sectionWindow({
+    const timeWindow = olderChat.sectionWindow({
       sections: timeGroups.map((group, i) => ({
         rows: ordered[i] ?? [],
         folded: collapsedGroups.has(group.key),

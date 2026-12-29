@@ -1,9 +1,5 @@
 import { useEffect } from "react";
-import {
-  SIDEBAR_PAGE_SIZE,
-  cutAtWatermark,
-  groupPageSlice,
-} from "@prismshadow/penguin-web/internal";
+import { SIDEBAR_PAGE_SIZE, olderChat } from "@prismshadow/penguin-web/internal";
 import type { useMainSidebarShownDrafts } from "./main-sidebar-shown-drafts";
 
 /** Consecutive live main statements 113..115, called once in original hook order. */
@@ -67,7 +63,7 @@ export function useMainSidebarFetchScope(scope: ReturnType<typeof useMainSidebar
    */
   useEffect(() => {
     if (groupMode !== "workspace" || searching) return;
-    for (const group of groupPageSlice(orderedWorkspaceGroups, shownGroupPage)) {
+    for (const group of olderChat.groupPageSlice(orderedWorkspaceGroups, shownGroupPage)) {
       const counts = workspaceGroupCounts.get(group.key);
       const total = counts?.totals.active ?? 0;
       const agents = [
@@ -76,7 +72,10 @@ export function useMainSidebarFetchScope(scope: ReturnType<typeof useMainSidebar
       // Counts not in yet (0): nothing is known to be missing, so nothing is asked for. What
       // the group SHOWS is what a first page has to fill: rows in memory below its watermark
       // (another Agent's stream reached further) are not on screen.
-      const loaded = cutAtWatermark(group.sessions, activityWatermarkFor(agents, group.key)).length;
+      const loaded = olderChat.cutAtWatermark(
+        group.sessions,
+        activityWatermarkFor(agents, group.key),
+      ).length;
       if (loaded >= Math.min(SIDEBAR_PAGE_SIZE, total)) continue;
       const unloaded = agents.filter((id) => !isLoadedFor(id, group.key));
       if (unloaded.length === 0) continue;

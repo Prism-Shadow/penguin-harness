@@ -377,6 +377,7 @@ export * from "./lib/lasting-mark";
 export * from "./lib/lasting-wait";
 export * from "./lib/session-app-dock";
 export * from "./lib/session-grouping";
+export * as olderChat from "./older-chat/session-list";
 export * from "./lib/session-machines";
 export {
   applyManualReorder,

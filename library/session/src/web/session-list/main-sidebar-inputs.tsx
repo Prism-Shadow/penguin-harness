@@ -1,12 +1,12 @@
 import {
   currentModeIndex,
+  olderChat,
   sectionsIn,
   useAgentAvatarSrc,
   useAuth,
   useConversationId,
   useLocale,
   useProject,
-  useSessions,
   useUpdateBadges,
 } from "@prismshadow/penguin-web/internal";
 import { parseOrgKey, useCompany } from "@prismshadow/penguin-web/internal-hub";
@@ -51,7 +51,7 @@ export function useMainSidebarInputs(
     remove,
     archiveGroup,
     replace,
-  } = useSessions();
+  } = olderChat.useOlderSessions();
   const activeSessionId = useConversationId();
 
   /** The badges over the update and to-do trails (use-update-badges.ts). */

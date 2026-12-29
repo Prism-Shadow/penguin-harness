@@ -3,9 +3,8 @@ import { MoreRow, Waiting } from "@prismshadow/penguin-ui";
 import {
   S,
   SIDEBAR_PAGE_SIZE,
-  cutAtWatermark,
   orderSessionRows,
-  revealPlan,
+  olderChat,
 } from "@prismshadow/penguin-web/internal";
 
 import type { useMainSidebarShowMore } from "./main-sidebar-show-more";
@@ -58,7 +57,7 @@ export function useMainSidebarRenderGroupBody(scope: ReturnType<typeof useMainSi
     // and only the rows above the most recent cursor that still has more are a true prefix
     // of the group's activity order. The rest wait in memory, so a reveal only ever adds
     // rows below the ones on screen. A search sees every loaded row.
-    const visibleActive = cutAtWatermark(
+    const visibleActive = olderChat.cutAtWatermark(
       rows,
       searching || activeAgents.length === 0
         ? null
@@ -79,7 +78,7 @@ export function useMainSidebarRenderGroupBody(scope: ReturnType<typeof useMainSi
     const canFetch = activeAgents.some((id) => hasMoreFor(id, fetchScope(groupKey)));
     // One page of rows at a time, what the reveal row still hides, and whether "Show less"
     // has anything to fold away: the single rule revealPlan states.
-    const plan = revealPlan({
+    const plan = olderChat.revealPlan({
       cap: groupCaps.get(groupKey) ?? SIDEBAR_PAGE_SIZE,
       loaded: visibleActive.length,
       total: total ?? 0,

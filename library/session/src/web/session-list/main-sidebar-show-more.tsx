@@ -1,4 +1,4 @@
-import { S, SIDEBAR_PAGE_SIZE, revealStep } from "@prismshadow/penguin-web/internal";
+import { S, SIDEBAR_PAGE_SIZE, olderChat } from "@prismshadow/penguin-web/internal";
 import { MoreRow } from "@prismshadow/penguin-ui";
 
 import type { useMainSidebarRenderRows } from "./main-sidebar-render-rows";
@@ -10,7 +10,7 @@ export function useMainSidebarShowMore(scope: ReturnType<typeof useMainSidebarRe
     { shown, loaded, canFetch }: { shown: number; loaded: number; canFetch: boolean },
   ) => {
     const cap = groupCaps.get(listKey) ?? SIDEBAR_PAGE_SIZE;
-    const step = revealStep({ cap, shown, loaded, canFetch });
+    const step = olderChat.revealStep({ cap, shown, loaded, canFetch });
     setGroupCaps((prev) => new Map(prev).set(listKey, step.cap));
     if (step.fetch) trackedLoadMore(listKey, agents);
   };
