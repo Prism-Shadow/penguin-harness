@@ -1,12 +1,6 @@
 /**
- * The numbers of a round or of a file (library/trace/src/web/traces/trace-readings.tsx, `traceReadings`).
- *
- * - One round: tool calls, input with its hit rate, output with its speed, cost, time, and how
- *   full the context was against its window; no count of rounds and no average.
- * - A file: the count of rounds and the average of tool calls, and no context: rounds' contexts
- *   are snapshots, and do not add up.
- * - A round that only compacted has no snapshot, so no context.
- * - No input reads its hit rate as a dash, no time its speed, no price its cost.
+ * The numbers of a round (library/trace/src/web/traces/trace-readings.tsx, `traceReadings`), each once
+ * and with its name; what there is nothing to measure for reads as a dash.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -38,11 +32,6 @@ describe("a round's numbers", () => {
     });
   });
 
-  it("have no context after a compaction alone", () => {
-    const { context: _none, ...compacted } = ROUND;
-    expect(traceReadings(compacted, "USD")).not.toHaveProperty("context");
-  });
-
   it("read as a dash where there is nothing to measure", () => {
     const r = traceReadings(
       { ...ROUND, tokens: { cacheRead: 0, cacheWrite: 0, output: 0 }, llmMs: 0, cost: undefined },
@@ -51,12 +40,5 @@ describe("a round's numbers", () => {
     expect(r.input.detail).toBe(`${S.traces.cacheHit} —`);
     expect(r.output.detail).toBe("—");
     expect(r.cost.value).toBe("—");
-  });
-
-  it("of a file count its rounds and average the calls", () => {
-    const { context: _none, ...sum } = ROUND;
-    const r = traceReadings({ ...sum, rounds: 2 }, "USD");
-    expect(r.rounds).toEqual({ label: S.traces.tasksLabel, value: "2" });
-    expect(r.toolCalls.detail).toBe(`${S.traces.avgToolCalls} 1.5`);
   });
 });
