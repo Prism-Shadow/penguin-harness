@@ -392,9 +392,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                           />
                           {/* The right dock's floating launcher: rides this body's right edge
                               while that dock is hidden, and opens its panels in one click. */}
-                          {scope.paneFocused && (
-                            <DockLauncher agentsPending={subagentQuestions !== null} />
-                          )}
+                          <DockLauncher agents={subagentQuestions} active={scope.paneFocused} />
                           <RequestFailureDialog
                             failure={failureShown?.failure ?? null}
                             press={failureShown?.press ?? null}

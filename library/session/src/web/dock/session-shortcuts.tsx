@@ -1,8 +1,9 @@
 import { useContext, useSyncExternalStore, type ComponentType } from "react";
 import { EyeIcon, EyeOffIcon, LayoutGridIcon } from "lucide-react";
-import { toastInfo } from "@prismshadow/penguin-ui";
+import { DropdownMenuShortcut, toast } from "@prismshadow/penguin-kit";
 import {
   ChatSessionContext,
+  useShortcutLabel,
   PageIdentity,
   S,
   machineForSession,
@@ -21,24 +22,21 @@ import type { CommandId } from "@prismshadow/penguin-web/internal";
 
 /**
  * One thing a conversation's launch surfaces open: a menu row reads `label`, a start-page tile
- * `name` (the App Center's "Open App Center" row is its "App Center" tile), and a tile's hint
- * names `shortcut`'s keys while they are bound.
+ * `name`, and a tile's hint names `shortcut`'s keys.
  */
 export interface SessionShortcut {
   key: string;
   label: string;
   name: string;
-  /** Its line icon, sized by the place that draws it. */
-  icon: ComponentType<{ className?: string }>;
+  /** The entry's line glyph: a tool's place draws it through `ToolIcon`, which knows its drawing. */
+  icon: ComponentType;
   shortcut?: CommandId;
   choose: () => void;
 }
 
 /**
- * The conversation's launch surfaces — the launcher's fan, the right dock's "+" menu and its start
- * page — open the same visible Session's capability-filtered panels, in this order. Only the
- * floating launcher offers "hide the launcher": it is the ball's own control, while the dock's "+"
- * menu is for opening things and a hidden ball is shown again in Settings.
+ * What the launcher's menu, the right dock's "+" menu and its start page open, in this order. Only
+ * the launcher offers "hide the launcher".
  */
 export function useSessionShortcuts(
   panels: DockPanelDefinition[],
@@ -92,8 +90,14 @@ export function useSessionShortcuts(
     icon: hidden ? EyeIcon : EyeOffIcon,
     choose: () => {
       writeLauncherHidden(!hidden);
-      if (!hidden) toastInfo(S.dock.launcherHiddenToast);
+      if (!hidden) toast.info(S.dock.launcherHiddenToast);
     },
   });
   return entries;
+}
+
+/** A menu row's shortcut: the keys bound to its command, as the platform writes them. */
+export function ShortcutKeys({ id }: { id: CommandId }) {
+  const keys = useShortcutLabel(id);
+  return keys === null ? null : <DropdownMenuShortcut>{keys}</DropdownMenuShortcut>;
 }

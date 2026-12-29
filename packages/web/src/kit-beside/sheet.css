@@ -87,6 +87,7 @@
 @source "../components/{waiting-chats,ui/exact-text,ui/thing-menu,ui/list-failed,ui/read-failed,ui/stat-hint,ui/when-field,ui/session-row-menu,ui/group-list,ui/avatar-picker,ui/plugin-icon,ui/chord-kbd,ui/machine-tile,ui/work-mark}.tsx";
 @source "../../../../library/messaging/src/web";
 @source "../../../../library/observability/src/web";
+@source "../../../../library/session/src/web/dock";
 @source "../../../../library/trace/src/web";
 @source "../../../../library/session/src/web/session-list";
 @source "../../../../library/workspace/src/web";

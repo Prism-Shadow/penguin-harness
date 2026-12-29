@@ -20,7 +20,14 @@
  * a close means the transition would start a frame late.
  */
 import { useEffect, useRef, useState } from "react";
+import { prefersReducedMotion, timingOf } from "@prismshadow/penguin-kit";
 import { type DockView, instantVersion } from "./dock-state";
+
+/** How long a dock takes to open or close, as the kit's own does; 0 for less motion. */
+export function dockTransitionMs(): number {
+  if (typeof document === "undefined" || prefersReducedMotion(document.documentElement)) return 0;
+  return Number(timingOf(document.documentElement, "spatial-default").duration) || 0;
+}
 
 /**
  * The one duration of the dock choreography: the expand and collapse transitions and the

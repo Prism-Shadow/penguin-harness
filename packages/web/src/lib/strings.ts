@@ -750,25 +750,19 @@ export const zh = {
     killConfirmTitle: "关闭此终端？",
     killConfirmBody: (name: string): string => `将结束 Shell「${name}」的进程，无法恢复。`,
     /**
-     * The floating launcher on the chat body's right edge while the right dock is hidden.
-     * `launcherCaption` is printed under the ball at rest — the same words as the ball's
-     * accessible name — gives way to `launcherOpen` while the ball itself is pointed at, and
-     * to the pointed-at entry's name while the fan is open.
+     * The round button over the conversation while the right dock is hidden: its name, and its
+     * hint.
      */
     launcher: "快捷方式",
-    launcherCaption: "快捷方式",
-    /** Replaces `launcherCaption` while the pointer or focus is on the ball and no entry is: what the next click does, so the pair swaps with the fan's state. */
-    launcherOpen: "打开",
-    launcherClose: "关闭",
-    /** Appended to the launcher's accessible name while its amber dot shows. */
+    /** Appended to that name while a subagent waits for the person. */
     launcherPending: "子智能体有待审批",
-    /** The fan of entries the launcher opens (its accessible group name). */
+    /** Its menu's accessible name. */
     launcherPanels: "快捷方式",
-    /** The fan's last entry: puts the launcher away until Appearance settings bring it back. */
     openAppCenter: "打开应用中心",
+    /** The menu's last entry puts the button away until Settings bring it back. */
     launcherShow: "显示快捷方式",
     launcherHide: "隐藏悬浮球",
-    launcherHiddenToast: "悬浮球已隐藏，可在 设置 › 外观 中重新开启",
+    launcherHiddenToast: "悬浮球已隐藏，可在 设置 › 对话与通知 中重新开启",
     /** The dock header's fullscreen toggle while the dock is at its usual size. */
     fullscreen: "全屏",
     /** The same toggle while the dock is fullscreen: it leaves in place. */

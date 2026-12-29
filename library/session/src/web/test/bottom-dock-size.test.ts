@@ -20,7 +20,7 @@ import {
   bottomDockMaxHeight,
   type BottomDockSpace,
 } from "@prismshadow/penguin-library-session/web/dock/bottom-dock-size";
-import { launcherBounds } from "@prismshadow/penguin-library-session/web/dock/dock-launcher-state";
+import { LAUNCHER_BODY_MIN_HEIGHT } from "@prismshadow/penguin-library-session/web/dock/launcher-geometry";
 
 /** What a mouse points at, unless a scenario says otherwise. */
 const touch = false;
@@ -58,8 +58,7 @@ describe("bottomDockHeight", () => {
   });
 
   it("keeps a strip the launcher ball and its caption fit in whole", () => {
-    const { min, max } = launcherBounds(CONVERSATION_MIN_HEIGHT_PX);
-    expect(max).toBeGreaterThanOrEqual(min);
+    expect(CONVERSATION_MIN_HEIGHT_PX).toBeGreaterThanOrEqual(LAUNCHER_BODY_MIN_HEIGHT);
   });
 
   it("gives way before the conversation does, down to its row of tabs", () => {
