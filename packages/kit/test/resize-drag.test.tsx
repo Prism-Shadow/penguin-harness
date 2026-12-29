@@ -202,6 +202,7 @@ describe("dragging an edge", () => {
           if (!el.matches('[data-slot="sidebar-resize-handle"] > *, [data-slot="dock-inner"]')) return
           laidOut = (width) => act(() => this.callback([{ contentRect: { width } }]))
         }
+        unobserve() {}
         disconnect() {}
       }
       const native = globalThis.ResizeObserver

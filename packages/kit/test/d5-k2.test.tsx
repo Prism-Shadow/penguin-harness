@@ -7,6 +7,7 @@ import { act } from "react"
 import { createPortal } from "react-dom"
 import { createRoot } from "react-dom/client"
 import { afterEach, describe, expect, it, vi } from "vitest"
+import { fakeResize } from "./fake-resize"
 
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "../src/components/alert"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../src/components/input-group"
@@ -77,13 +78,7 @@ describe("InputGroupAddon click (d5 K2-02)", () => {
 describe("Alert actions stack when the title would wrap beside them (d5 K2-03)", () => {
   // jsdom lays nothing out: an element's one-row width is its data-w; 632 = the 677px alert less padding and icon column.
   function layout(alertWidth: number) {
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        observe() {}
-        disconnect() {}
-      }
-    )
+    fakeResize()
     vi.spyOn(HTMLElement.prototype, "getClientRects").mockImplementation(
       () => [{}] as unknown as DOMRectList
     )

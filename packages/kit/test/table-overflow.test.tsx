@@ -9,11 +9,12 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { fakeResize } from "./fake-resize"
 import { Table, TableBody, TableCell, TableRow } from "../src"
 
 /** The table's least width with its cells wrapped, and with them on one line. */
 const now = { box: 768, wrapped: 640, line: 860 }
-let looks: (() => void)[] = []
+let resize: () => void
 let root: Root
 let host: HTMLElement
 
@@ -21,25 +22,14 @@ const box = () => host.querySelector<HTMLElement>('[data-slot="table-container"]
 const at = (width: number) => {
   now.box = width
   // The table that got wider or narrower by it is heard of as well.
-  for (let i = 0; i < 2; i += 1) for (const look of looks) look()
+  for (let i = 0; i < 2; i += 1) resize()
   return box().getAttribute("data-overflow")
 }
 
 beforeEach(() => {
-  looks = []
   Object.assign(now, { box: 768, wrapped: 640, line: 860 })
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      constructor(look: () => void) {
-        looks.push(look)
-      }
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    }
-  )
+  resize = fakeResize()
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => now.box)
   vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function (this: HTMLElement) {
     const line = this.getAttribute("data-overflow")?.includes("x")

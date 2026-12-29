@@ -2,6 +2,7 @@
 
 import { ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react"
 import * as React from "react"
+import { onSize } from "../lib/observe-size"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 import { usePresence } from "../lib/presence"
@@ -105,13 +106,8 @@ function FloatingBall({
   // so that it stands there in the frame that gives the area another size, and nothing renders.
   React.useLayoutEffect(() => {
     const area = areaRef.current
-    if (hideBelow == null || !area || typeof ResizeObserver === "undefined") return
-    const measure = (width: number) => setRoom(Math.round(width) >= hideBelow)
-    const hasNativeRO = String(ResizeObserver).includes("[native code]")
-    if (!hasNativeRO) measure(area.clientWidth)
-    const observer = new ResizeObserver((entries) => measure(entries?.[0]?.contentRect?.width ?? area.clientWidth))
-    observer.observe(area)
-    return () => observer.disconnect()
+    if (hideBelow == null || !area) return
+    return onSize([area], () => setRoom(area.clientWidth >= hideBelow))
   }, [hideBelow])
 
   // It travels only where the reader sends it. When its area changes size, or its owner gives it

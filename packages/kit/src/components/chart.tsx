@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { prefersReducedMotion } from "../lib/presence"
 import { kindPaint } from "../lib/kind-color"
 import { cn } from "../lib/utils"
 import * as RechartsPrimitive from "recharts"
@@ -748,7 +749,7 @@ function useChartTween(key: unknown): {
   if (!changed && !Object.is(first.current, key)) setChanged(true)
   const duration = React.useMemo(() => {
     if (!changed || typeof window === "undefined") return 0
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return 0
+    if (prefersReducedMotion(document.documentElement)) return 0
     const value = getComputedStyle(document.documentElement).getPropertyValue("--duration-enter").trim()
     const n = parseFloat(value)
     if (Number.isNaN(n)) return 0

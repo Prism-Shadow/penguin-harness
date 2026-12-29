@@ -5,56 +5,28 @@ import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog
 import { useBlockScroll } from "../lib/block-scroll"
 import { hasChildElement, useAncestorFlag, useModalStack } from "../lib/dom-flag"
 import { initialFocusOutsideFooter } from "../lib/focus"
-import { popupOfPage, portalOfPage, staysWithPage } from "../lib/page-overlays"
+import { popupOfPage, portalOfPage } from "../lib/page-overlays"
+import { part, slotted } from "../lib/part"
 import { useReturnFocus } from "../lib/return-focus"
 import { useStackRow } from "../lib/stack-row"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
+import { windowRoot } from "../lib/window-parts"
 
 import { Button } from "./button"
-import { useOpenAfterMount } from "../lib/presence"
 
-const AlertDialogRoot = staysWithPage(AlertDialogPrimitive.Root)
 const AlertDialogPopup = popupOfPage(AlertDialogPrimitive.Popup)
 const PagePortal = portalOfPage(AlertDialogPrimitive.Portal)
 
-function AlertDialog({ ...props }: AlertDialogPrimitive.Root.Props) {
-  const open = useOpenAfterMount(props.open)
-  return <AlertDialogRoot data-slot="alert-dialog" {...props} open={open} />
-}
+const AlertDialog = windowRoot<AlertDialogPrimitive.Root.Props>(AlertDialogPrimitive.Root, "alert-dialog")
 
-function AlertDialogTrigger({ ...props }: AlertDialogPrimitive.Trigger.Props) {
-  return (
-    <AlertDialogPrimitive.Trigger data-slot="alert-dialog-trigger" {...props} />
-  )
-}
-
-function AlertDialogPortal({ ...props }: AlertDialogPrimitive.Portal.Props) {
-  return (
-    <PagePortal data-slot="alert-dialog-portal" {...props} />
-  )
-}
-
-function AlertDialogOverlay({
-  className,
-  ...props
-}: AlertDialogPrimitive.Backdrop.Props) {
-  return (
-    <AlertDialogPrimitive.Backdrop
-      data-slot="alert-dialog-overlay"
-      className={cn(
-        "pk-alert-dialog-overlay fixed inset-0 isolate z-50",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const AlertDialogTrigger = slotted<AlertDialogPrimitive.Trigger.Props>(AlertDialogPrimitive.Trigger, "alert-dialog-trigger")
+const AlertDialogPortal = slotted<AlertDialogPrimitive.Portal.Props>(PagePortal, "alert-dialog-portal")
+const AlertDialogOverlay = part<AlertDialogPrimitive.Backdrop.Props>(AlertDialogPrimitive.Backdrop, "pk-alert-dialog-overlay", "fixed inset-0 isolate z-50")
 
 /**
- * Opens with focus on its first control outside the footer (DESIGN.md §Focus). An alert dialog
- * usually has controls only in its footer, and focus there means Enter right after opening
- * confirms; then the popup itself takes focus (it draws no ring) and Tab reaches the actions.
+ * Opens with focus on its first control outside the footer. Usually it has none: then the popup itself
+ * takes focus, or Enter right after opening would confirm, and Tab reaches the actions.
  */
 function AlertDialogContent(
   allProps: AlertDialogPrimitive.Popup.Props & {
@@ -154,44 +126,9 @@ function AlertDialogMedia(allProps: React.ComponentProps<"div"> & { variant?: "d
   )
 }
 
-function AlertDialogTitle({
-  className,
-  ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.Title>) {
-  return (
-    <AlertDialogPrimitive.Title
-      data-slot="alert-dialog-title"
-      className={cn("pk-alert-dialog-title pk-font-heading", className)}
-      {...props}
-    />
-  )
-}
-
-function AlertDialogDescription({
-  className,
-  ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.Description>) {
-  return (
-    <AlertDialogPrimitive.Description
-      data-slot="alert-dialog-description"
-      className={cn("pk-alert-dialog-description", className)}
-      {...props}
-    />
-  )
-}
-
-function AlertDialogAction({
-  className,
-  ...props
-}: React.ComponentProps<typeof Button>) {
-  return (
-    <Button
-      data-slot="alert-dialog-action"
-      className={cn("pk-alert-dialog-action", className)}
-      {...props}
-    />
-  )
-}
+const AlertDialogTitle = part<React.ComponentProps<typeof AlertDialogPrimitive.Title>>(AlertDialogPrimitive.Title, "pk-alert-dialog-title", "pk-font-heading")
+const AlertDialogDescription = part<React.ComponentProps<typeof AlertDialogPrimitive.Description>>(AlertDialogPrimitive.Description, "pk-alert-dialog-description")
+const AlertDialogAction = part<React.ComponentProps<typeof Button>>(Button, "pk-alert-dialog-action")
 
 function AlertDialogCancel({
   className,

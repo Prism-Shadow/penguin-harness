@@ -4,6 +4,7 @@ import * as React from "react"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeAll, describe, expect, it } from "vitest"
+import { fakeResize } from "./fake-resize"
 import { CodeBlock, CodeBlockContent, CodeBlockHeader, CodeBlockTitle } from "../src/components/code-block"
 import { Diff, DiffContent, DiffHeader, DiffTitle } from "../src/components/diff"
 import { StatLabel } from "../src/components/stat"
@@ -16,21 +17,11 @@ declare global {
 
 let root: Root | null = null
 let host: HTMLDivElement | null = null
-const observers: (() => void)[] = []
+let resize: () => void
 
 beforeAll(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
-  // A ResizeObserver the test can fire, to stand for a box changing size.
-  globalThis.ResizeObserver = class {
-    callback: () => void
-    constructor(callback: () => void) {
-      this.callback = callback
-      observers.push(callback)
-    }
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  } as unknown as typeof ResizeObserver
+  resize = fakeResize()
 })
 
 afterEach(() => {
@@ -38,7 +29,6 @@ afterEach(() => {
   host?.remove()
   root = null
   host = null
-  observers.length = 0
 })
 
 function render(node: React.ReactNode) {
@@ -54,8 +44,6 @@ function size(el: Element, box: { scrollWidth: number; clientWidth: number; scro
   for (const [name, value] of Object.entries({ scrollHeight: 0, clientHeight: 0, ...box }))
     Object.defineProperty(el, name, { configurable: true, get: () => value })
 }
-
-const resize = () => act(() => observers.forEach((fire) => fire()))
 
 describe("CodeBlockContent tab stop (K3-04)", () => {
   it("is no tab stop while it fits, and one while it overflows", () => {

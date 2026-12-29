@@ -1,18 +1,12 @@
 "use client"
 
 import * as React from "react"
-import { ensureStyleWatch, getReducedMotionQuery, hasNativeRAF, onStyleChange } from "./env"
 import { flushSync } from "react-dom"
+import { media, onMedia } from "./media"
 
-/*
- * Presence for a swap inside a box that stays (DESIGN.md §Motion): when `key` changes, the box's
- * new contents fade in on effects.default and, with `height`, the box grows or shrinks from its old
- * height on spatial.default instead of jumping. What left the box goes at once, under the incoming
- * fade, so nothing is drawn twice. It runs on the Web Animations API with the kit's spring tokens
- * read from the stylesheet (`--duration-spring-*`, `--ease-spring-*`), so no timing is written
- * here. Under `prefers-reduced-motion` the height jumps and only the fade stays, on effects.fast.
- * The first render never animates.
- */
+/* Motions on the Web Animations API, timed by the kit's spring tokens (DESIGN.md §Motion). Under
+   `prefers-reduced-motion` heights jump and only the fade stays, on effects.fast. The first render
+   never animates. */
 
 type Opts = {
   // Also animate the height: a swap from the old height, a presence from and to 0.
@@ -35,62 +29,43 @@ const MOTION_TOKENS = [
   "--ease-spring-spatial-default",
 ] as const
 
-const tokenCache = new Map<string, string>()
-let tokenListening = false
-let tokenWarmQueued = false
+const REDUCED = "(prefers-reduced-motion: reduce)"
+
+// Kept until the theme, its settings or a stylesheet changes: read anew as each motion starts, in a
+// layout effect, they would have the browser style the whole page once more.
+const tokens = new Map<string, string>()
+let warming = 0
 
 function warmTokens() {
-  if (typeof document === "undefined" || !document.documentElement) return
-  const cs = getComputedStyle(document.documentElement)
-  for (const name of MOTION_TOKENS) {
-    tokenCache.set(name, cs.getPropertyValue(name).trim())
-  }
+  const style = getComputedStyle(document.documentElement)
+  for (const name of MOTION_TOKENS) tokens.set(name, style.getPropertyValue(name).trim())
 }
 
-function scheduleTokenWarm() {
-  if (tokenWarmQueued || typeof requestAnimationFrame !== "function") return
-  tokenWarmQueued = true
-  requestAnimationFrame(() => {
-    tokenWarmQueued = false
-    if (tokenCache.size === 0) warmTokens()
-  })
-}
-
-function watchTokens(): boolean {
-  if (!ensureStyleWatch()) return false
-  if (!tokenListening) {
-    tokenListening = true
-    onStyleChange(() => {
-      tokenCache.clear()
-      scheduleTokenWarm()
+function watchTokens() {
+  const forget = () => {
+    tokens.clear()
+    warming ||= requestAnimationFrame(() => {
+      warming = 0
+      if (tokens.size === 0) warmTokens()
     })
   }
-  return true
+  const isSheet = (node: Node) =>
+    node instanceof HTMLStyleElement || (node instanceof HTMLLinkElement && node.rel === "stylesheet")
+  new MutationObserver(forget).observe(document.documentElement, {
+    attributeFilter: ["data-theme", "data-density", "data-motion", "class", "style"],
+  })
+  new MutationObserver((records) => {
+    if (records.some(({ addedNodes, removedNodes }) => [...addedNodes, ...removedNodes].some(isSheet))) forget()
+  }).observe(document.head, { childList: true })
+  onMedia(REDUCED, forget)
+  forget()
 }
+if (typeof document !== "undefined") watchTokens()
 
-if (typeof window !== "undefined" && typeof document !== "undefined" && hasNativeRAF()) {
-  // Pre-warm spring tokens on a clean idle frame after boot so the first dialog/dock/presence
-  // mount never forces a full-document UpdateLayoutTree inside useLayoutEffect.
-  watchTokens()
-  scheduleTokenWarm()
-}
-
-function readToken(el: Element, name: string) {
-  if (typeof document !== "undefined") {
-    const watching = watchTokens()
-    const cached = tokenCache.get(name)
-    if (cached !== undefined) return cached
-    const cs = getComputedStyle(document.documentElement)
-    const value = cs.getPropertyValue(name).trim()
-    if (watching) {
-      tokenCache.set(name, value)
-      for (const token of MOTION_TOKENS) {
-        if (!tokenCache.has(token)) tokenCache.set(token, cs.getPropertyValue(token).trim())
-      }
-    }
-    return value
-  }
-  return getComputedStyle(el).getPropertyValue(name).trim()
+function readToken(name: string) {
+  if (tokens.size === 0) warmTokens()
+  if (!tokens.has(name)) tokens.set(name, getComputedStyle(document.documentElement).getPropertyValue(name).trim())
+  return tokens.get(name)!
 }
 
 function toMs(value: string) {
@@ -99,9 +74,8 @@ function toMs(value: string) {
   return value.endsWith("ms") ? n : n * 1000
 }
 
-// Clips the element's overflow while a height tween runs, and returns the release. Holds are
-// counted, so a tween cancelled and replaced in the same frame (whose `cancel` event lands later)
-// does not drop the clip of the tween that replaced it.
+// Clips the element's overflow while a height tween runs, and returns the release. Holds are counted: a
+// cancelled tween's `cancel` event lands after its replacement has started.
 const clips = new WeakMap<HTMLElement, { n: number; overflow: string }>()
 function holdClip(el: HTMLElement) {
   const hold = clips.get(el) ?? { n: 0, overflow: el.style.overflow }
@@ -121,27 +95,24 @@ function holdClip(el: HTMLElement) {
 // The kit spring `family-speed` as Web Animations timing, from the CSS tokens.
 function timingOf(el: Element, name: string): KeyframeAnimationOptions {
   return {
-    duration: toMs(readToken(el, `--duration-spring-${name}`)),
-    easing: readToken(el, `--ease-spring-${name}`) || "ease-out",
+    duration: toMs(readToken(`--duration-spring-${name}`)),
+    easing: readToken(`--ease-spring-${name}`) || "ease-out",
   }
 }
 
 // A layout change's timing: the theme pack's lane when it sets one (`--motion-layout-*` opening,
 // `--motion-exit-*` closing, theme-pack.css), else the kit spring named.
 function laneTiming(el: Element, lane: "layout" | "exit", spring: string): KeyframeAnimationOptions {
-  const d = readToken(el, `--motion-${lane}-duration`)
-  return d ? { duration: toMs(d), easing: readToken(el, `--motion-${lane}-ease`) || "ease-out" } : timingOf(el, spring)
+  const d = readToken(`--motion-${lane}-duration`)
+  return d ? { duration: toMs(d), easing: readToken(`--motion-${lane}-ease`) || "ease-out" } : timingOf(el, spring)
 }
 
 function prefersReducedMotion(el: Element) {
-  const reducedQuery = getReducedMotionQuery()
-  if (reducedQuery && el.ownerDocument === document) return reducedQuery.matches
-  return el.ownerDocument.defaultView?.matchMedia("(prefers-reduced-motion: reduce)").matches ?? false
+  return media(REDUCED)?.matches ?? false
 }
 
-// Fades the element in from transparent on a kit spring (`effects-default` unless named).
-// Uses an implicit final keyframe (WAAPI neutral keyframe) so the browser resolves the element's
-// underlying opacity during its normal style pass without forcing synchronous getComputedStyle().
+// Fades the element in from transparent on a kit spring. The end is not named, so that nothing has to
+// read the element's own opacity.
 function fadeIn(el: Element, spring = "effects-default") {
   const reduce = prefersReducedMotion(el)
   const timing = timingOf(el, reduce ? "effects-fast" : spring)
@@ -149,9 +120,8 @@ function fadeIn(el: Element, spring = "effects-default") {
   return el.animate([{ opacity: 0, offset: 0 }], timing)
 }
 
-// The element's own height, read while the layout around it is held open below it. Read plainly, a
-// shorter element makes the page shorter in that very layout, and a scroller resting at its end
-// loses its place there, before the glide has given the height back.
+// The element's own height, read while the layout around it is held open below it: a shorter element
+// would make the page shorter in that very layout, and a scroller resting at its end lose its place.
 function heldHeight(el: HTMLElement, before: number) {
   const margin = el.style.marginBottom
   const hold = before + 64
@@ -162,10 +132,9 @@ function heldHeight(el: HTMLElement, before: number) {
   return squeezed ? el.getBoundingClientRect().height : height
 }
 
-// Whether the element stands in a flex or grid box too short for what is held open down to `end`. Such
-// a box is as tall as something else makes it, so the hold takes its room from an element that fills
-// it (a panel in a dock), down to nothing. Nor can that element make the page shorter: its height is
-// read plainly. In a box that scrolls it can, and there it is held as everywhere else.
+// Whether the element stands in a flex or grid box too short for what is held open down to `end`: the
+// hold would take its room from the element itself. Nor can that one make the page shorter: its height
+// is read plainly.
 function givesWay(el: HTMLElement, end: number) {
   const box = el.parentElement
   if (!box) return false
@@ -199,9 +168,8 @@ function useSwapAnimation(
     ro.observe(el)
     return () => ro.disconnect()
   }, [height, ref])
-  // Holds the old height until the effect below has measured the new one. React runs this before any
-  // layout effect of the update: one elsewhere on the page that reads the layout would find the page
-  // shorter, and a scroller resting at its end would lose its place.
+  // Holds the old height until the effect below has measured the new one: a layout effect elsewhere
+  // that reads the layout before it would find the page shorter.
   const held = React.useRef<string | null>(null)
   React.useInsertionEffect(() => {
     const el = ref.current
@@ -259,9 +227,8 @@ function tweenHeight(el: HTMLElement, from: number, to: number) {
   return a
 }
 
-// An element (null for none) whose content changes its height (a popover that grows a section) glides
-// to the new height instead of jumping. Its content is laid out at the final size from the first
-// frame; only the box moves. A change that lands mid-glide is picked up when the glide ends.
+// An element (null for none) whose content changes its height glides to the new height instead of
+// jumping. A change that lands mid-glide is picked up when the glide ends.
 function useHeightTween(el: HTMLElement | null) {
   React.useEffect(() => {
     if (!el || typeof ResizeObserver === "undefined") return
@@ -294,9 +261,8 @@ function fadeOut(el: Element, spring = "effects-fast") {
   return el.animate([{ opacity: 0, offset: 1 }], { ...timing, fill: "forwards" })
 }
 
-// Grows (or, with `out`, shrinks) the element's height between 0 and its own, with its fade.
-// Height is a layout change, so it takes the theme pack's lanes (opening on its layout timing,
-// closing on its exit timing), the kit springs where the pack sets none.
+// Grows (or, with `out`, shrinks) the element's height between 0 and its own, on the theme pack's lanes
+// where it sets them.
 function heightTween(el: HTMLElement, out: boolean) {
   if (prefersReducedMotion(el)) return undefined
   const timing = out ? laneTiming(el, "exit", "spatial-fast") : laneTiming(el, "layout", "spatial-default")
@@ -311,11 +277,9 @@ function heightTween(el: HTMLElement, out: boolean) {
 
 
 
-// Keeps a conditionally shown element mounted while it leaves (DESIGN.md §Motion, presence):
-// render the element while `mounted` is true and give it `ref`. It fades in on effects.default
-// when `open` turns true and fades out on effects.fast before it unmounts; with `height`, it also
-// opens and closes on its height so the content around it glides instead of jumping. Turning
-// `open` back on mid-exit turns it around from where it is drawn, height and fade.
+// Keeps a conditionally shown element mounted while it leaves: render the element while `mounted` is
+// true and give it `ref`. It fades in and out, with `height` also opening and closing on its height.
+// Turning `open` back on mid-exit turns it around from where it is drawn.
 function usePresence(
   ref: React.RefObject<HTMLElement | null>,
   open: boolean,
@@ -390,9 +354,8 @@ function usePresence(
   return mounted
 }
 
-// For a Base UI panel that cross-fades with its sibling (tabs, dock tabs): a `style` resolver that
-// lifts the leaving panel (`transitionStatus: "ending"`) out of the flow at the place it last had,
-// so it fades out over the incoming panel instead of stacking above or below it. Give the panel
+// For a Base UI panel that cross-fades with its sibling: a `style` resolver that lifts the leaving
+// panel out of the flow at the place it last had, so it fades out over the incoming one. Give the panel
 // `ref` and its parent `position: relative`.
 function useLeavePlace(ref: React.RefObject<HTMLElement | null>, style: unknown) {
   const place = React.useRef<React.CSSProperties | null>(null)
@@ -413,12 +376,8 @@ function useLeavePlace(ref: React.RefObject<HTMLElement | null>, style: unknown)
   return resolve
 }
 
-/*
- * Base UI panel classes for a fade-through between sibling panels (tabs, dock tabs): both fades
- * start on the same frame, the new panel's on effects.default and the old one's on the much
- * shorter effects.through, so the panels answer at once and no frame shows two texts. Under
- * reduced motion the kit's jump cuts from one to the other.
- */
+/* Base UI panel classes for a fade-through between sibling panels: the old one's fade is much shorter,
+   so no frame shows two texts. Under reduced motion the kit's jump cuts from one to the other. */
 const panelFadeThrough: string =
   "transition-opacity duration-(--duration-spring-effects-default) ease-(--ease-spring-effects-default) data-starting-style:opacity-0 data-ending-style:pointer-events-none data-ending-style:opacity-0 data-ending-style:duration-(--duration-spring-effects-through) data-ending-style:ease-(--ease-spring-effects-through)"
 

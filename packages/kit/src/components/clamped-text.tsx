@@ -4,6 +4,7 @@ import * as React from "react"
 import { useRender } from "@base-ui/react/use-render"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useControllableState } from "../lib/controlled"
+import { onSize } from "../lib/observe-size"
 import { useSwapAnimation } from "../lib/presence"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
@@ -104,11 +105,7 @@ function ClampedTextContent({
   latest.current = measure
   React.useLayoutEffect(() => latest.current(), [children])
   React.useLayoutEffect(() => {
-    const el = ref.current
-    if (!el || typeof ResizeObserver === "undefined") return
-    const observer = new ResizeObserver(measure)
-    observer.observe(el)
-    return () => observer.disconnect()
+    return ref.current ? onSize([ref.current], measure) : undefined
   }, [measure])
   // Show more / less: the text eases to its new height instead of jumping.
   useSwapAnimation(ref, expanded, { height: true, fade: false })

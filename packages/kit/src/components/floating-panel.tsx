@@ -1,17 +1,16 @@
 "use client"
 
-import { XIcon } from "lucide-react"
 import * as React from "react"
 import { Dialog as FloatingPanelPrimitive } from "@base-ui/react/dialog"
 import { popupOfPage, portalOfPage, staysWithPage } from "../lib/page-overlays"
+import { part, slotted } from "../lib/part"
 import { holdPointer } from "../lib/resize-handle"
 import { useScrollFocusable } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
+import { CornerClose } from "../lib/window-parts"
 import { useKitStrings } from "./kit-provider"
 
-import { Button } from "./button"
-import { part } from "../lib/part"
 
 const PanelRoot = staysWithPage(FloatingPanelPrimitive.Root)
 const PanelPopup = popupOfPage(FloatingPanelPrimitive.Popup)
@@ -37,13 +36,8 @@ function FloatingPanel({
   )
 }
 
-function FloatingPanelTrigger({ ...props }: FloatingPanelPrimitive.Trigger.Props) {
-  return <FloatingPanelPrimitive.Trigger data-slot="floating-panel-trigger" {...props} />
-}
-
-function FloatingPanelClose({ ...props }: FloatingPanelPrimitive.Close.Props) {
-  return <FloatingPanelPrimitive.Close data-slot="floating-panel-close" {...props} />
-}
+const FloatingPanelTrigger = slotted<FloatingPanelPrimitive.Trigger.Props>(FloatingPanelPrimitive.Trigger, "floating-panel-trigger")
+const FloatingPanelClose = slotted<FloatingPanelPrimitive.Close.Props>(FloatingPanelPrimitive.Close, "floating-panel-close")
 
 type FloatingPanelPlacement = "bottom-right" | "bottom-left" | "top-right" | "top-left"
 
@@ -69,7 +63,6 @@ function FloatingPanelContent({
   /** Where the panel is portalled; `<body>` by default. */
   container?: FloatingPanelPrimitive.Portal.Props["container"]
 }) {
-  const t = useKitStrings()
   const popupRef = React.useRef<HTMLDivElement>(null)
   const composedRef = useComposedRefs(popupRef, ref)
   return (
@@ -92,15 +85,7 @@ function FloatingPanelContent({
         {...props}
       >
         {children}
-        {showCloseButton && (
-          <FloatingPanelPrimitive.Close
-            data-slot="floating-panel-close"
-            render={<Button variant="ghost" className="pk-floating-panel-close" size="icon-sm" />}
-          >
-            <XIcon />
-            <span className="sr-only">{t.close}</span>
-          </FloatingPanelPrimitive.Close>
-        )}
+        {showCloseButton && <CornerClose as={FloatingPanelPrimitive.Close} recipe="pk-floating-panel-close" />}
         {resizable && <FloatingPanelResizeGrip popupRef={popupRef} placement={placement} />}
       </PanelPopup>
     </PagePortal>
@@ -189,26 +174,8 @@ function FloatingPanelResizeGrip({
 }
 
 const FloatingPanelHeader = part("div", "pk-floating-panel-header", "flex shrink-0 flex-col")
-
-function FloatingPanelTitle({ className, ...props }: FloatingPanelPrimitive.Title.Props) {
-  return (
-    <FloatingPanelPrimitive.Title
-      data-slot="floating-panel-title"
-      className={cn("pk-floating-panel-title pk-font-heading", className)}
-      {...props}
-    />
-  )
-}
-
-function FloatingPanelDescription({ className, ...props }: FloatingPanelPrimitive.Description.Props) {
-  return (
-    <FloatingPanelPrimitive.Description
-      data-slot="floating-panel-description"
-      className={cn("pk-floating-panel-description", className)}
-      {...props}
-    />
-  )
-}
+const FloatingPanelTitle = part<FloatingPanelPrimitive.Title.Props>(FloatingPanelPrimitive.Title, "pk-floating-panel-title", "pk-font-heading")
+const FloatingPanelDescription = part<FloatingPanelPrimitive.Description.Props>(FloatingPanelPrimitive.Description, "pk-floating-panel-description")
 
 /** The panel's content: takes the height between the header and the footer and scrolls. */
 function FloatingPanelBody({ className, ref, ...props }: React.ComponentProps<"div">) {

@@ -5,6 +5,7 @@
 import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, expect, it, vi } from "vitest"
+import { fakeResize } from "./fake-resize"
 import { Tool } from "../src/components/tool"
 import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceMeta, TraceTarget, TraceTitle } from "../src/components/trace"
 
@@ -15,33 +16,7 @@ afterEach(() => {
 
 it("gives a step its second line at once, however often the run opens", { timeout: 30_000 }, () => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-  const observers: { run: ResizeObserverCallback; fresh: Set<Element> }[] = []
-  class Observer {
-    fresh = new Set<Element>()
-    constructor(run: ResizeObserverCallback) {
-      observers.push({ run, fresh: this.fresh })
-    }
-    observe(el: Element) {
-      this.fresh.add(el)
-    }
-    unobserve(el: Element) {
-      this.fresh.delete(el)
-    }
-    disconnect() {}
-    static toString() {
-      return "function ResizeObserver() { [native code] }"
-    }
-  }
-  vi.stubGlobal("ResizeObserver", Observer)
-  /** One frame: each observer hears once of what is new to it. No line changes its size after that. */
-  const frame = () =>
-    act(() => {
-      for (const { run, fresh } of observers) {
-        const entries = [...fresh].map((target) => ({ target }) as unknown as ResizeObserverEntry)
-        fresh.clear()
-        if (entries.length > 0) run(entries, {} as ResizeObserver)
-      }
-    })
+  const resize = fakeResize()
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
     () => ({ font: "", measureText: () => ({ width: 8 }) }) as unknown as CanvasRenderingContext2D
   )
@@ -84,23 +59,17 @@ it("gives a step its second line at once, however often the run opens", { timeou
     )
   const secondLines = () => host.querySelectorAll("[data-meta-wrap]").length
   show(false)
-  frame()
   for (const opening of ["first", "second"]) {
     show(true)
-    frame()
     expect(secondLines(), `${opening} opening`).toBe(3)
     // The second line made the row taller, so the browser reports it again. Measured without its
     // second line, the page would be shorter meanwhile, and the browser would pull a view at its end up.
     const touched = vi.spyOn(Element.prototype, "toggleAttribute")
-    for (const { run } of observers) {
-      const entries = [...host.querySelectorAll(".pk-trace-line")].map((target) => ({ target }) as unknown as ResizeObserverEntry)
-      act(() => run(entries, {} as ResizeObserver))
-    }
+    resize()
     expect(secondLines(), `${opening} opening, measured again`).toBe(3)
     expect(touched.mock.calls.filter(([name]) => name === "data-meta-wrap")).toEqual([])
     touched.mockRestore()
     show(false)
-    frame()
   }
   act(() => root.unmount())
   host.remove()
@@ -108,16 +77,7 @@ it("gives a step its second line at once, however often the run opens", { timeou
 
 it("measures figures on a second line by the room their parts take, not by hidden words", { timeout: 30_000 }, () => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-  // No "[native code]": every line measures itself as it mounts, and again when told to.
-  const runs: (() => void)[] = []
-  vi.stubGlobal("ResizeObserver", class {
-    constructor(run: () => void) {
-      runs.push(run)
-    }
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  })
+  const resize = fakeResize()
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => 400)
   vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(() => 40)
   vi.spyOn(Element.prototype, "getClientRects").mockImplementation(() => [{}] as unknown as DOMRectList)
@@ -144,7 +104,7 @@ it("measures figures on a second line by the room their parts take, not by hidde
   )
   const line = host.querySelector(".pk-trace-line")!
   line.setAttribute("data-meta-wrap", "")
-  act(() => runs.forEach((run) => run()))
+  resize()
   // The row has become wide enough: the figures go back beside the title.
   expect(line.hasAttribute("data-meta-wrap")).toBe(false)
   act(() => root.unmount())
@@ -153,33 +113,8 @@ it("measures figures on a second line by the room their parts take, not by hidde
 
 it("measures a line again when its time arrives, also when its own box stays the same", { timeout: 30_000 }, async () => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-  const observers: { run: ResizeObserverCallback; fresh: Set<Element> }[] = []
-  vi.stubGlobal("ResizeObserver", class {
-    fresh = new Set<Element>()
-    constructor(run: ResizeObserverCallback) {
-      observers.push({ run, fresh: this.fresh })
-    }
-    observe(el: Element) {
-      this.fresh.add(el)
-    }
-    unobserve(el: Element) {
-      this.fresh.delete(el)
-    }
-    disconnect() {}
-    static toString() {
-      return "function ResizeObserver() { [native code] }"
-    }
-  })
-  /** One frame: what was changed is heard of, then each observer hears of what is new to it. */
-  const frame = () =>
-    act(async () => {
-      await Promise.resolve()
-      for (const { run, fresh } of observers) {
-        const entries = [...fresh].map((target) => ({ target }) as unknown as ResizeObserverEntry)
-        fresh.clear()
-        if (entries.length > 0) run(entries, {} as ResizeObserver)
-      }
-    })
+  fakeResize()
+  const frame = () => act(() => Promise.resolve())
   const width = (el: Element) => (el.matches(".pk-trace-meta, .pk-trace-meta *") && !el.textContent ? 0 : 60)
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => 100)
   vi.spyOn(Element.prototype, "getClientRects").mockImplementation(() => [{}] as unknown as DOMRectList)
@@ -218,11 +153,7 @@ it.each([
   ["slots the app names", { "data-slot": "head" }, { "data-slot": "body" }],
 ])("leaves the run's heading alone when one of its steps takes a second line: %s", { timeout: 30_000 }, (_, headSlot, bodySlot) => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-  vi.stubGlobal("ResizeObserver", class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  })
+  fakeResize()
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => 100)
   vi.spyOn(Element.prototype, "getClientRects").mockImplementation(() => [{}] as unknown as DOMRectList)
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(() => ({ left: 0, right: 60, width: 60 }) as DOMRect)
@@ -262,15 +193,7 @@ it.each([
   ["slots the app names", { "data-slot": "head" }, { "data-slot": "body" }],
 ])("tells the run when its own heading takes a second line, and when it goes: %s", { timeout: 30_000 }, (_, headSlot, bodySlot) => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-  const resized: (() => void)[] = []
-  vi.stubGlobal("ResizeObserver", class {
-    constructor(tell: () => void) {
-      resized.push(tell)
-    }
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  })
+  const resize = fakeResize()
   let room = 100
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => room)
   vi.spyOn(Element.prototype, "scrollWidth", "get").mockImplementation(() => 60)
@@ -296,7 +219,7 @@ it.each([
   const told = () => [line.hasAttribute("data-meta-wrap"), run.hasAttribute("data-head-meta-wrap")]
   expect(told()).toEqual([true, true])
   room = 600
-  act(() => resized.forEach((tell) => tell()))
+  resize()
   expect(told()).toEqual([false, false])
   act(() => root.unmount())
   host.remove()

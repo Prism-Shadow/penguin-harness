@@ -12,10 +12,12 @@
 import { act, Profiler } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { fakeResize } from "./fake-resize"
 import { FloatingBall, FloatingBallTrigger } from "../src"
 
 let resize: ((width: number) => void) | null = null
 let root: Root
+let room = 0
 let host: HTMLElement
 let renders = 0
 
@@ -34,17 +36,12 @@ const show = (hideBelow?: number) =>
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      constructor(run: (entries: unknown[]) => void) {
-        resize = (width) => act(() => run([{ contentRect: { width, height: 600 } }]))
-      }
-      observe() {}
-      disconnect() {}
-    }
-  )
-  resize = null
+  const again = fakeResize()
+  resize = (to) => {
+    room = to
+    again()
+  }
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => room)
   renders = 0
   host = document.createElement("div")
   document.body.append(host)

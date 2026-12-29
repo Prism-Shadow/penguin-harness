@@ -3,6 +3,7 @@
 import { useLayoutEffect, useMemo, useRef } from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { hasChildElement, incrementFlag } from "../lib/dom-flag"
+import { focusMark } from "../lib/focus-mark"
 import { usePresence } from "../lib/presence"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -81,14 +82,10 @@ function Field(allProps: React.ComponentProps<"div"> & VariantProps<typeof field
   useLayoutEffect(() => {
     const el = localRef.current
     if (!el) return
-    const parent = el.parentElement
-    const releaseFieldFlag =
-      parent?.getAttribute("data-slot") === "field-label"
-        ? incrementFlag(parent, "data-has-field")
-        : () => {}
     el.toggleAttribute("data-has-horizontal", el.querySelector('[data-orientation="horizontal"]') !== null || orientation === "horizontal")
     el.toggleAttribute("data-has-disabled", el.querySelector(":disabled") !== null)
-    return releaseFieldFlag
+    const parent = el.parentElement
+    return incrementFlag(parent?.dataset.slot === "field-label" ? parent : null, "data-has-field")
   }, [orientation, children])
   return (
     <div
@@ -109,13 +106,10 @@ function Field(allProps: React.ComponentProps<"div"> & VariantProps<typeof field
 const FieldContent = part("div", "pk-field-content", "group/field-content flex flex-1 flex-col leading-snug")
 
 /**
- * The field's label. With `info`, a circled "?" follows it ({@link InfoPopover}): it sits beside
- * the `<label>`, not inside it, since a label would pass its clicks to the "?" (a label's activation
- * goes to its first control), so associate the label with `htmlFor`.
- *
- * With `optional`, a muted "(optional)" follows the text, inside the label so it is part of the
- * field's name. The Forms pattern marks the optional fields and never the required ones: a
- * required control keeps its native `required` for assistive technology, and nothing is drawn.
+ * The field's label. With `info`, a circled "?" follows it ({@link InfoPopover}), beside the `<label>`
+ * and not inside it, where it would get the label's clicks: associate the label with `htmlFor`.
+ * With `optional`, a muted "(optional)" follows the text and is part of the field's name. Mark the
+ * optional fields, never the required ones.
  */
 function FieldLabel(
   allProps: React.ComponentProps<typeof Label> & {
@@ -149,17 +143,11 @@ function FieldLabel(
       )}
       onFocusCapture={(e) => {
         onFocusCapture?.(e)
-        try {
-          e.currentTarget.toggleAttribute("data-focus-visible", (e.target as Element).matches(":focus-visible"))
-        } catch {
-          // jsdom/synthetic focus fallback
-        }
+        focusMark.onFocusCapture(e)
       }}
       onBlurCapture={(e) => {
         onBlurCapture?.(e)
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-          e.currentTarget.removeAttribute("data-focus-visible")
-        }
+        focusMark.onBlurCapture(e)
       }}
       {...props}
     >
@@ -242,33 +230,16 @@ function FieldError({
 }: React.ComponentProps<"div"> & {
   errors?: Array<{ message?: string } | undefined>
 }) {
-  const content = useMemo(() => {
-    if (children) {
-      return children
-    }
-
-    if (!errors?.length) {
-      return null
-    }
-
-    const uniqueErrors = [
-      ...new Map(errors.map((error) => [error?.message, error])).values(),
-    ]
-
-    if (uniqueErrors?.length == 1) {
-      return uniqueErrors[0]?.message
-    }
-
-    return (
+  const messages = useMemo(() => [...new Set(errors?.map((error) => error?.message))], [errors])
+  const content =
+    children ||
+    (messages.length < 2 ? (
+      messages[0]
+    ) : (
       <ul className="ml-4 flex list-disc flex-col gap-1">
-        {uniqueErrors.map(
-          (error, index) =>
-            // ui-allow raw-error: the form's own words for this field, not what a program threw
-            error?.message && <li key={index}>{error.message}</li>
-        )}
+        {messages.map((message) => message && <li key={message}>{message}</li>)}
       </ul>
-    )
-  }, [children, errors])
+    ))
 
   // The message opens on its height and fades in, and closes the same way once fixed, still
   // showing its last words while it leaves.

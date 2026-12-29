@@ -4,7 +4,7 @@ import { CheckIcon } from "lucide-react"
 import * as React from "react"
 import { Questionnaire as QuestionnairePrimitive } from "@shadcn/react/questionnaire"
 import { hasChildElement, useAncestorFlag } from "../lib/dom-flag"
-import { holdClip, timingOf } from "../lib/presence"
+import { holdClip, timingOf, prefersReducedMotion } from "../lib/presence"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
@@ -33,7 +33,7 @@ function useToggleFade(own: React.RefObject<HTMLElement | null>, shown: boolean 
     seen.current = shown
     if (shown == null || was === shown) return
     if (!el || typeof el.animate !== "function") return void (!shown && onLeft.current?.())
-    const reduce = el.ownerDocument.defaultView?.matchMedia("(prefers-reduced-motion: reduce)").matches
+    const reduce = prefersReducedMotion(el)
     const anims: Animation[] = []
     const h = `${el.getBoundingClientRect().height}px`
     const size = timingOf(el, shown ? "spatial-default" : "spatial-fast")
@@ -104,7 +104,7 @@ function Questionnaire(p: React.ComponentProps<typeof QuestionnairePrimitive.Roo
     const from = before.current
     before.current = null
     if (!el || from === null || typeof el.animate !== "function") return
-    if (el.ownerDocument.defaultView?.matchMedia("(prefers-reduced-motion: reduce)").matches) return
+    if (prefersReducedMotion(el)) return
     const to = el.getBoundingClientRect().height
     const timing = timingOf(el, "spatial-default")
     if (Math.abs(from - to) < 0.5 || !timing.duration) return

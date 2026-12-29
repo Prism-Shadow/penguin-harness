@@ -1,5 +1,5 @@
 import * as React from "react"
-import { hasNativeRO } from "./env"
+import { onSize } from "./observe-size"
 
 // Plain comments, since the kit's declarations have a size limit and an app cannot import this.
 interface Options {
@@ -88,10 +88,7 @@ export function useResizeHandle(options: Options) {
       // A hidden box measures nothing, and in a drag the handle reports for itself.
       if (px >= 1 && !end.current) setSize(Math.round(px))
     }
-    if (!hasNativeRO()) return keep(box.getBoundingClientRect()[axis])
-    const observer = new ResizeObserver(([entry]) => keep(entry!.contentRect[axis]))
-    observer.observe(box)
-    return () => observer.disconnect()
+    return onSize([box], (entries) => keep((entries ? entries[0]!.contentRect : box.getBoundingClientRect())[axis]))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown, axis])
 

@@ -704,7 +704,7 @@ describe("a page's overlays", () => {
     const dir = path.join(import.meta.dirname, "../src/components")
     const bare = fs
       .readdirSync(dir)
-      .filter((file) => /<\w+Primitive\.Portal\b/.test(fs.readFileSync(path.join(dir, file), "utf8")))
+      .filter((file) => /(?<!portalOfPage\()\b\w+Primitive\.Portal\b(?!\.Props)/.test(fs.readFileSync(path.join(dir, file), "utf8")))
     // A toast belongs to the window, whichever page is in it.
     expect(bare).toEqual(["toast.tsx"])
   })

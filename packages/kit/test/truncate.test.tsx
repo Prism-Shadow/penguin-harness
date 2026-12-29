@@ -3,6 +3,7 @@ import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
+import { fakeResize } from "./fake-resize"
 import { middleCut, splitName, splitTail, Truncate } from "../src/components/truncate"
 
 // A middle cut keeps what tells two items apart: the last path segment, or the end of an ID.
@@ -119,17 +120,7 @@ describe("Truncate measures again when its row widens", () => {
 
   it("goes from the stem cut through …/name back to the whole path", () => {
     ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-    const observers: (() => void)[] = []
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        constructor(callback: () => void) {
-          observers.push(callback)
-        }
-        observe() {}
-        disconnect() {}
-      }
-    )
+    const resize = fakeResize()
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
       () => ({ font: "", measureText: () => ({ width: 8 }) }) as unknown as CanvasRenderingContext2D
     )
@@ -161,13 +152,13 @@ describe("Truncate measures again when its row widens", () => {
     expect(el.querySelector<HTMLElement>("[data-truncate-spacer]")!.style.display).toBe("block")
 
     widths.room = 130
-    act(() => observers.forEach((update) => update()))
+    resize()
     expect(el.dataset.cut).toBe("collapsed")
     expect(el.querySelector("[data-truncate-ellipsis]")).not.toBeNull()
     expect(el.querySelector<HTMLElement>("[data-truncate-name-part=sep]")!.style.clipPath).toBe("")
 
     widths.room = 400
-    act(() => observers.forEach((update) => update()))
+    resize()
     expect(el.dataset.cut).toBe("none")
     expect(el.querySelector("[data-truncate-ellipsis]")).toBeNull()
     expect(el.querySelector<HTMLElement>("[data-truncate-part=head]")!.style.position).toBe("")

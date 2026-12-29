@@ -7,6 +7,7 @@ import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
 import { hasChildElement, incrementFlag, useAncestorFlag } from "../lib/dom-flag"
+import { sizeWatch } from "../lib/observe-size"
 import { useResizeHandle } from "../lib/resize-handle"
 import { useScrollFade } from "../lib/scroll"
 import { SidebarContext, type SidebarContextProps } from "../lib/sidebar-context"
@@ -948,29 +949,10 @@ function SidebarMenuAction(
 /* A count is the badge's only fact, so it is never cut: the badge is as wide as its text. It
    writes its width to the menu item (--sidebar-menu-badge-width), and the menu button reserves
    that much end padding, so the title gives up the space and truncates first. */
-const badgeWidthCallbacks = new Map<HTMLElement, (entry?: ResizeObserverEntry) => void>()
-let sharedBadgeRO: ResizeObserver | null = null
-let sharedBadgeROImpl: typeof ResizeObserver | null = null
-
-function getSharedBadgeRO(): ResizeObserver | null {
-  if (typeof ResizeObserver === "undefined") return null
-  if (sharedBadgeROImpl !== ResizeObserver) {
-    sharedBadgeRO?.disconnect()
-    sharedBadgeROImpl = ResizeObserver
-    sharedBadgeRO = new ResizeObserver((entries) => {
-      if (!entries) {
-        for (const fn of badgeWidthCallbacks.values()) fn()
-        return
-      }
-      for (let i = 0; i < entries.length; i++) {
-        const entry = entries[i]
-        const el = entry?.target
-        if (el instanceof HTMLElement) badgeWidthCallbacks.get(el)?.(entry)
-      }
-    })
-  }
-  return sharedBadgeRO
-}
+const badgeSizes = sizeWatch((badges) => {
+  const widths = badges.map((badge) => badge.getBoundingClientRect().width)
+  badges.forEach((badge, i) => badge.parentElement?.style.setProperty("--sidebar-menu-badge-width", `${widths[i]}px`))
+})
 
 function SidebarMenuBadge(allProps: React.ComponentProps<"div">) {
   const { className, children, ref, ...props } = allProps
@@ -979,34 +961,11 @@ function SidebarMenuBadge(allProps: React.ComponentProps<"div">) {
     const badge = own.current
     const item = badge?.parentElement
     if (!badge || !item) return
-    const releaseFlag = incrementFlag(
-      item.closest<HTMLElement>('[data-slot="sidebar-menu-item"]'),
-      "data-has-badge",
-    )
-    const write = (entry?: ResizeObserverEntry) => {
-      const w = entry?.borderBoxSize?.[0]?.inlineSize ?? badge.getBoundingClientRect().width
-      item.style.setProperty("--sidebar-menu-badge-width", `${w}px`)
-    }
-    const hasNativeRO =
-      typeof ResizeObserver !== "undefined" && String(ResizeObserver).includes("[native code]")
-    if (!hasNativeRO) {
-      write()
-      const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver((entries) => write(entries?.[0]))
-      observer?.observe(badge)
-      return () => {
-        releaseFlag()
-        observer?.disconnect()
-        item.style.removeProperty("--sidebar-menu-badge-width")
-      }
-    }
-    const ro = getSharedBadgeRO()
-    if (!ro) return () => releaseFlag()
-    badgeWidthCallbacks.set(badge, write)
-    ro.observe(badge, { box: "border-box" })
+    const release = incrementFlag(item.closest<HTMLElement>('[data-slot="sidebar-menu-item"]'), "data-has-badge")
+    const stop = badgeSizes.watch(badge)
     return () => {
-      releaseFlag()
-      ro.unobserve(badge)
-      badgeWidthCallbacks.delete(badge)
+      release()
+      stop()
       item.style.removeProperty("--sidebar-menu-badge-width")
     }
   }, [])

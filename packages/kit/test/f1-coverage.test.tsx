@@ -2,6 +2,7 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeAll, describe, expect, it } from "vitest"
+import { fakeResize } from "./fake-resize"
 
 import { AlertBanner, AlertDescription } from "../src/components/alert"
 import { UsageBar, UsageBarLegend, UsageBarTrack, usageBarPlaces } from "../src/components/usage-bar"
@@ -25,11 +26,7 @@ let host: HTMLDivElement | null = null
 beforeAll(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
   Element.prototype.scrollIntoView ??= () => {}
-  globalThis.ResizeObserver ??= class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  } as unknown as typeof ResizeObserver
+  fakeResize()
 })
 
 afterEach(() => {
