@@ -27,7 +27,7 @@
  *   not stretch to the next Task's task_begin.
  */
 import fs from "node:fs/promises";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   abortEvent,
   assistantText,
@@ -639,6 +639,9 @@ describe("messages windowed reads", () => {
   });
 
   it("shard-read discipline: after priming, old-window requests never read the newest shard and tail requests never read old shards", async () => {
+    // A minute later than the files say: what is kept about one written just now is not trusted.
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 60_000 });
+    onTestFinished(() => void vi.useRealTimers());
     await writeTraceFile(root, P, A, "2026-07-20", S, 1, [
       sessionMeta(metaPayload()),
       ...turn(0, 1, 1000),

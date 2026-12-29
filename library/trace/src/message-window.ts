@@ -41,9 +41,10 @@
  * the Session it came from), so no cached record changes. A `session_update` is metadata like
  * `session_meta`: no item, no Task, no timing. Version 5 has it so: a harness that predates the
  * record cached a shard holding one (after a downgrade) as an event that advances the open Task.
+ * Version 6 carries the open Task's tool runs as their union, with its length beside it.
  *
  * Scan state is carried across shards (a Task can span a rotation). Cached per-shard
- * prefix records (trace_files.page_stats) persist the carry so old shards are read at
+ * prefix records (trace_files.page_stats, trace-marks.ts) persist the carry so old shards are read at
  * most once ever; bump CACHE_VERSION whenever any rule in this file changes.
  */
 import { isTaskRecord, parseUserSteeringText } from "@prismshadow/penguin-core";
@@ -57,7 +58,7 @@ import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { MessageCursor, WindowPriorStats } from "./trace.js";
 
 /** Bump when any counting/boundary rule changes: cached page_stats records with an older version are recomputed. */
-export const CACHE_VERSION = 5;
+export const CACHE_VERSION = 6;
 
 /** Open-Task bookkeeping carried across messages (mirrors StreamModel.task* fields). */
 interface TaskCarry {
@@ -92,14 +93,41 @@ interface TaskCarry {
    * plain object rather than a Map because a shard is cached mid-Task and this state is JSON.
    */
   openTools: Record<string, number>;
-  /** This Task's settled tool execution intervals (ms), unioned when it closes (mirrors task-stats taskToolIntervals). */
-  toolIntervals: Array<[number, number]>;
+  /**
+   * The union of this Task's settled tool execution intervals (ms), in order and apart from each
+   * other (addToolRun). An entry is never changed, only replaced: states share them.
+   */
+  toolIntervals: ToolRun[];
+  /** The union's length: the Task's tool time so far (mirrors task-stats taskToolIntervals). */
+  toolMs: number;
+}
+
+export type ToolRun = readonly [startMs: number, endMs: number];
+
+/**
+ * Adds a settled run to a Task's union, so its tool time is known at every step without going
+ * through all its runs again. Runs come nearly in order: the search begins at the last one.
+ */
+export function addToolRun(task: Pick<TaskCarry, "toolIntervals" | "toolMs">, run: ToolRun): void {
+  const runs = task.toolIntervals;
+  let [start, end] = run;
+  let from = runs.length;
+  while (from > 0 && runs[from - 1]![1] >= start) from--;
+  let to = from;
+  for (; to < runs.length && runs[to]![0] <= end; to++) {
+    const [s, e] = runs[to]!;
+    task.toolMs -= e - s;
+    start = Math.min(start, s);
+    end = Math.max(end, e);
+  }
+  runs.splice(from, to - from, [start, end]);
+  task.toolMs += end - start;
 }
 
 /**
  * Total length of the **union** of the given intervals (ms): overlapping and nested runs count
- * once, so parallel tool calls yield wall time rather than a sum of durations. Shared with
- * trace-service, which decomposes finished Trace files the same way.
+ * once, so parallel tool calls yield wall time rather than a sum of durations. For trace-service,
+ * which decomposes finished Trace files; the scanner here adds run by run (addToolRun).
  */
 export function mergedIntervalMs(intervals: ReadonlyArray<readonly [number, number]>): number {
   if (intervals.length === 0) return 0;
@@ -162,6 +190,7 @@ export function initialScanState(): ScanState {
       apiMs: 0,
       openTools: {},
       toolIntervals: [],
+      toolMs: 0,
     },
     compactionActive: false,
     steeringOpen: false,
@@ -221,7 +250,7 @@ function finalizeTask(state: ScanState): void {
   // The elapsed breakdown folds on the same boundary as the total (mirrors task-stats endTask).
   // Tools still open at the close never finished within this trace and contribute nothing.
   state.totals.apiMs += t.apiMs;
-  state.totals.toolMs += mergedIntervalMs(t.toolIntervals);
+  state.totals.toolMs += t.toolMs;
   t.pendingCompactionUsage = false;
 }
 
@@ -242,6 +271,7 @@ function startTask(state: ScanState, ms: number | null): void {
   t.apiMs = 0;
   t.openTools = {};
   t.toolIntervals = [];
+  t.toolMs = 0;
 }
 
 /** A non-user item entered the stream: the user-item run breaks (buildOutline's lastWasUser = false). */
@@ -305,12 +335,17 @@ export async function scanMessages(
   fromOrdinal = 0,
   toOrdinal = messages.length,
   onStep?: (ordinal: number, cut: StepCut) => void,
+  /** The Session the shard belongs to, for a span that lacks the shard's head. */
+  headSessionId?: string,
 ): Promise<void> {
   // The Session the shard belongs to, as its head names it (an in-session switch's handoff
   // names the Session itself).
-  const sessionId = (
-    messages.find((m) => m.type === "session_meta")?.payload as { session_id?: string } | undefined
-  )?.session_id;
+  const sessionId =
+    headSessionId ??
+    (
+      messages.find((m) => m.type === "session_meta")?.payload as
+        { session_id?: string } | undefined
+    )?.session_id;
   for (let i = fromOrdinal; i < toOrdinal; i++) {
     const msg = messages[i]!;
     // Shards never contain origin-carrying messages (core's Writer filters them);
@@ -423,7 +458,7 @@ export async function scanMessages(
           const startMs = state.task.openTools[p.tool_call_id];
           if (startMs !== undefined) {
             delete state.task.openTools[p.tool_call_id];
-            if (ms > startMs) state.task.toolIntervals.push([startMs, ms]);
+            if (ms > startMs) addToolRun(state.task, [startMs, ms]);
           }
         }
         state.task.turnToolOutputs = true;
@@ -526,7 +561,7 @@ export async function scanMessages(
             stats: {
               ...state.totals,
               apiMs: state.totals.apiMs + state.task.apiMs,
-              toolMs: state.totals.toolMs + mergedIntervalMs(state.task.toolIntervals),
+              toolMs: state.totals.toolMs + state.task.toolMs,
             },
             taskStartMs: state.task.firstTsMs,
           });
@@ -584,48 +619,4 @@ export function decodeCursor(raw: string): MessageCursor | null {
   const m = /^(\d{1,9}):(\d{1,9})$/.exec(raw);
   if (!m) return null;
   return { fileIndex: Number(m[1]), ordinal: Number(m[2]) };
-}
-
-// ---------------------------------------------------------------------------
-// Cached per-shard prefix records
-// ---------------------------------------------------------------------------
-
-/**
- * The persisted shape of trace_files.page_stats: the scan state at the END of a shard
- * (cumulative from the very beginning of the session). Only immutable shards are cached
- * — the newest shard still grows. `v` gates rule evolution: a record from an older
- * CACHE_VERSION is recomputed as if absent.
- */
-export interface ShardPrefixRecord {
-  v: number;
-  state: ScanState;
-}
-
-export function serializePrefix(state: ScanState): string {
-  return JSON.stringify({ v: CACHE_VERSION, state } satisfies ShardPrefixRecord);
-}
-
-/** Parse a cached record; null when absent, unparseable, or from another CACHE_VERSION. */
-export function deserializePrefix(raw: string | null): ScanState | null {
-  if (raw === null) return null;
-  try {
-    const rec = JSON.parse(raw) as ShardPrefixRecord;
-    if (rec.v !== CACHE_VERSION || typeof rec.state !== "object" || rec.state === null) {
-      return null;
-    }
-    return rec.state;
-  } catch {
-    return null;
-  }
-}
-
-/** Deep-copy a scan state (cached records must not be mutated by a later scan). */
-export function cloneScanState(state: ScanState): ScanState {
-  return {
-    totals: { ...state.totals },
-    task: { ...state.task },
-    compactionActive: state.compactionActive,
-    steeringOpen: state.steeringOpen,
-    runOpen: state.runOpen,
-  };
 }

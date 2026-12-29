@@ -193,8 +193,13 @@ const SKIPPED_LINES_SHOWN = 20;
  * the spelled-out line-number list capped (a heavily damaged file can skip thousands).
  */
 export async function readTraceTolerant(path: string): Promise<AmspRecord[]> {
+  return parseTraceTolerant(await readFile(path, "utf8"), path);
+}
+
+/** `readTraceTolerant` for a Trace file already read: `path` only names it in the diagnostic. */
+export function parseTraceTolerant(content: string, path: string): AmspRecord[] {
   const skipped: number[] = [];
-  const messages = parseTraceLines(await readFile(path, "utf8"), {
+  const messages = parseTraceLines(content, {
     onSkip: (lineNumber) => skipped.push(lineNumber),
   });
   if (skipped.length > 0) {

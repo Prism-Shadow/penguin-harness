@@ -81,6 +81,8 @@ export function makeTraceHarness(
     sessions?: TraceSessionIndex;
     sources?: SessionSources;
     lookupPricing?: PricingLookup;
+    /** A database that already is, such as one a hot update has migrated. */
+    db?: ReturnType<typeof openDatabase>;
   } = {},
 ): {
   traceIndex: TraceIndexService;
@@ -90,7 +92,7 @@ export function makeTraceHarness(
   shardReads: string[];
   close: () => void;
 } {
-  const db = openDatabase(":memory:", [TRACE_SCHEMA]);
+  const db = opts.db ?? openDatabase(":memory:", [TRACE_SCHEMA]);
   const sources = opts.sources ?? new SessionSources();
   const repo = wire(TraceIndexRepo, { db });
   const traceIndex = wire(TraceIndexService, { paths: { root }, repo, sources });
