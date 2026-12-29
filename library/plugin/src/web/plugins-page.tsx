@@ -85,7 +85,6 @@ import {
   loadDraft,
   saveDraft,
   prepareNewChatDraft,
-  pluginPickItems,
   SkillTile,
 } from "@prismshadow/penguin-web/internal-hub";
 import { MarketOverflowMenu, type MarketMachineChoice } from "./market-overflow-menu";
@@ -297,7 +296,7 @@ export function PluginsPage() {
   const error = groups === null ? library.failure : null;
   /** The same library as the Create agent dialog's picker rows, for "New blank Agent". */
   const pickLibrary = useMemo(
-    () => (groups === null ? null : pluginPickItems(groups.flatMap((g) => g.plugins))),
+    () => (groups === null ? null : groups.flatMap((g) => g.plugins)),
     [groups],
   );
   // A return to the same Project is a new visit, not permission for an old reply: a write that

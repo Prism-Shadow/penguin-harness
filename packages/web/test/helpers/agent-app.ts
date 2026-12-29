@@ -148,6 +148,7 @@ import { MachinesProvider } from "../../src/state/machines";
 import { SessionsProvider } from "../../src/state/sessions";
 import { ThemeProvider } from "../../src/state/theme";
 import { NavigationGuard } from "../../src/lib/unsaved/navigation-guard";
+import "./kit-beside";
 import { UnsavedPrompt } from "../../src/lib/unsaved/unsaved-prompt";
 import { PagesContext } from "../../src/lib/web-app-pages";
 import type { WebAppPage } from "../../src/web-app/page-table";
