@@ -1,27 +1,12 @@
 /**
- * The writes of the Agent settings Plugins sub-page — installing, updating and (the Project
- * owner's) uninstalling one library plugin on this Agent — as one hook the rows and the detail's
- * footer share, with the confirmations each asks first:
+ * Installing, updating and uninstalling a plugin on an Agent, shared by the rows and the detail's
+ * footer. A write that runs commands (a stdio server), overwrites the Agent's copy or removes
+ * something asks first and names it; an uninstall says where the workbenches' data stays and has
+ * one unticked box to delete it too. A server older than that rule deletes it anyway, and the
+ * question says so.
  *
- * - Install, any member's: at once, unless the plugin brings a stdio server the Agent does not
- *   carry yet (`installNeedsConfirm`); then it asks, naming each command and where it runs.
- * - Update, any member's: always asks, since it writes the library's copy over the Agent's, local
- *   edits included. The confirmation lists what it rewrites (`PluginUpdateParts`) and, where the
- *   plugin has stdio servers, the commands they run. For a copy newer than the library's the same
- *   reinstall is Use library version: its confirmation says so, and its parts read newer → older.
- * - Uninstall, the owner's: always asks — every part by name, and what stays: the workbenches'
- *   data folders, by path and size, read from the Agent's server when the confirmation opens,
- *   with one unticked box that deletes them too (`KeptPluginData`). A server older than that rule
- *   deletes them anyway, and the confirmation says so. One request takes the whole plugin; a part
- *   the server could not remove is named with why, and nothing left to remove counts as done.
- * - The server module of an installed plugin, any member's: at once — enabled, or asked of the
- *   administrator, by the rule an install applies (`askModuleOnAgent`). An install says in its
- *   toast what became of the module too.
- *
- * One write runs at a time: its button shows it running and the others take no press. Nothing
- * moves before the server answers — the row changes section when the lists read again land.
- * A failed write is said in a toast (a machine older than the request needs an update) and its
- * dialog stays open; nothing is read again.
+ * One write runs at a time. Nothing moves before the server answers; a failed write is said in a
+ * toast and its dialog stays open.
  */
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
@@ -29,7 +14,16 @@ import type {
   PluginDataFolder,
   PluginModuleStatus,
 } from "@prismshadow/penguin-library-plugin/types";
-import { ConfirmModal, ICONS, toastSuccess } from "@prismshadow/penguin-ui";
+import { BookOpenIcon, FishingHookIcon, PlugIcon, SquareTerminalIcon } from "lucide-react";
+import {
+  Item,
+  ItemContent,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
+  toast,
+} from "@prismshadow/penguin-kit";
+import { ConfirmDialog, type IconComponent } from "./kit-parts";
 import {
   ApiError,
   api,
@@ -48,6 +42,8 @@ import {
   installOnAgent,
   stdioServers,
   toastModuleAsked,
+  TileIcon,
+  type TileIconSource,
   toastWriteError,
   uninstallFromAgent,
   AgentInstalls,
@@ -56,6 +52,7 @@ import {
   PackageUpdateDialog,
   PackageUpdate,
 } from "@prismshadow/penguin-web/internal-hub";
+import { DialogPresence } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 import { aheadVersionChange } from "./agent-plugin-version";
 /** What a plugin is called on this page: the library's display name, else its name. */
 export function agentPluginTitle(entry: AgentPluginGroup, locale: "zh" | "en"): string {
@@ -64,12 +61,23 @@ export function agentPluginTitle(entry: AgentPluginGroup, locale: "zh" | "en"): 
     : localizedText(locale, entry.plugin.title || entry.name, entry.plugin.titleZh);
 }
 
-/** The parts an uninstall removes, as its confirmation lists them. */
-const partLines = (entry: AgentPluginGroup) => [
-  ...entry.parts.skills.map((s) => S.agentPlugins.partSkill(s.name)),
-  ...entry.parts.hooks.map((h) => S.agentPlugins.partHook(h.name)),
-  ...entry.parts.mcpServers.map((m) => S.agentPlugins.partMcp(m.name)),
-  ...entry.parts.workbenches.map((w) => S.agentPlugins.partWorkbench(w.id)),
+/** Each kind's icon (an app its own) and line. */
+const partLines = (
+  entry: AgentPluginGroup,
+): Array<{ line: string; icon?: IconComponent; app?: TileIconSource }> => [
+  ...entry.parts.skills.map((s) => ({
+    icon: BookOpenIcon,
+    line: S.agentPlugins.partSkill(s.name),
+  })),
+  ...entry.parts.hooks.map((h) => ({
+    icon: FishingHookIcon,
+    line: S.agentPlugins.partHook(h.name),
+  })),
+  ...entry.parts.mcpServers.map((m) => ({ icon: PlugIcon, line: S.agentPlugins.partMcp(m.name) })),
+  ...entry.parts.workbenches.map((w) => ({
+    app: { ...w, workbenchId: w.id, plugin: entry.name },
+    line: S.agentPlugins.partWorkbench(w.id),
+  })),
 ];
 
 export interface AgentPluginActions {
@@ -116,10 +124,7 @@ export function useAgentPluginActions({
     entry: AgentPluginGroup;
     verb: "install" | "update" | "uninstall";
   } | null>(null);
-  /**
-   * The uninstall confirmation's data folders, read when it opens: null while on the way, "legacy"
-   * for a server whose uninstall deletes them anyway. `deleteData` is its box, unticked each time.
-   */
+  /** Null while it is read, "legacy" for a server whose uninstall deletes the data anyway. */
   const [keptData, setKeptData] = useState<readonly PluginDataFolder[] | "legacy" | null>(null);
   const [deleteData, setDeleteData] = useState(false);
   const uninstalling = pending?.verb === "uninstall" ? pending.entry : null;
@@ -183,7 +188,7 @@ export function useAgentPluginActions({
         );
       } else {
         const kept = outcome.kind === "removed" && outcome.keptData.length > 0;
-        toastSuccess(
+        toast.success(
           `${S.plugins.uninstalledToast(title, agentName)}${S.agent.takesEffectSuffix}${kept ? S.agentPlugins.keptDataToast : ""}`,
         );
       }
@@ -234,116 +239,155 @@ export function useAgentPluginActions({
   const entry = pending?.entry;
   const plugin = entry?.plugin ?? null;
   const title = entry === undefined ? "" : agentPluginTitle(entry, locale);
-  const aheadChange = entry === undefined ? null : aheadVersionChange(entry);
 
   const modals = (
     <>
-      {packageChoice && target.machineId === null && (
-        <PackageUpdateDialog
-          projectId={target.projectId}
-          title={packageChoice.title}
-          release={packageChoice.release}
-          onClose={() => setPackageChoice(null)}
-        />
-      )}
-      {pending?.verb === "install" && plugin !== null && (
-        <ConfirmModal
-          open
-          title={S.plugins.installStdioTitle(title, agentName)}
-          tone="primary"
-          glyph={ICONS.terminalPrompt}
-          confirmLabel={S.skills.install}
-          cancelLabel={S.common.cancel}
-          busy={busy}
-          onClose={close}
-          onConfirm={() => void runInstall(pending.entry, "install")}
-        >
-          <StdioInstallBody
-            plugin={plugin}
-            lead={S.plugins.installStdioTitle(title, agentName)}
-            machine={machineLabel}
+      <DialogPresence when={packageChoice && target.machineId === null ? packageChoice : null}>
+        {(packageChoice, presence) => (
+          <PackageUpdateDialog
+            {...presence}
+            projectId={target.projectId}
+            title={packageChoice.title}
+            release={packageChoice.release}
+            onClose={() => setPackageChoice(null)}
           />
-        </ConfirmModal>
-      )}
-
-      {pending?.verb === "update" && plugin !== null && (
-        <ConfirmModal
-          open
-          title={
-            pending.entry.status === "ahead"
-              ? S.agentPlugins.useLibraryConfirmTitle(title)
-              : S.plugins.updateConfirmTitle(title)
-          }
-          tone="primary"
-          // Wide enough for a Skill's name beside its `old → new` versions, read whole.
-          widthClass="sm:max-w-lg"
-          confirmLabel={
-            pending.entry.status === "ahead"
-              ? S.agentPlugins.useLibraryVersion
-              : S.skills.updateAction
-          }
-          cancelLabel={S.common.cancel}
-          busy={busy}
-          onClose={close}
-          onConfirm={() => void runInstall(pending.entry, "update")}
-        >
-          <div className="space-y-3">
-            {/* A copy newer than the library's is told in plugin versions, never the parts' dated
-                ones: the move back where the copy recorded its own, else the version it brings. */}
-            {pending.entry.status === "ahead" && pending.entry.libraryVersion !== null && (
-              <p className="text-sm">
-                {aheadChange !== null
-                  ? S.agentPlugins.useLibraryConfirmChange(title, aheadChange.from, aheadChange.to)
-                  : S.agentPlugins.useLibraryConfirmVersion(title, pending.entry.libraryVersion)}
-              </p>
-            )}
-            <p className="text-sm text-fg-muted">
-              {pending.entry.status === "ahead"
-                ? S.agentPlugins.useLibraryConfirmWarning(title)
-                : S.plugins.updateConfirmWarning(title)}
-            </p>
-            <PluginUpdateParts
+        )}
+      </DialogPresence>
+      <DialogPresence
+        when={pending?.verb === "install" && plugin !== null ? { pending, plugin, title } : null}
+      >
+        {({ pending, plugin, title }, presence) => (
+          <ConfirmDialog
+            {...presence}
+            title={S.plugins.installStdioTitle(title, agentName)}
+            tone="primary"
+            icon={SquareTerminalIcon}
+            confirmLabel={S.skills.install}
+            cancelLabel={S.common.cancel}
+            busy={busy}
+            onClose={close}
+            onConfirm={() => void runInstall(pending.entry, "install")}
+          >
+            <StdioInstallBody
               plugin={plugin}
-              agents={[{ key: target.agentId, name: agentName, installs }]}
-              partVersions={pending.entry.status !== "ahead"}
+              lead={S.plugins.installStdioTitle(title, agentName)}
+              machine={machineLabel}
             />
-            {/* The reinstall writes the plugin's stdio servers again: what each runs is said first. */}
-            {stdioServers(plugin).length > 0 && (
-              <StdioInstallBody plugin={plugin} machine={machineLabel} />
-            )}
-          </div>
-        </ConfirmModal>
-      )}
+          </ConfirmDialog>
+        )}
+      </DialogPresence>
 
-      {pending?.verb === "uninstall" && entry !== undefined && (
-        <ConfirmModal
-          open
-          title={S.plugins.uninstallConfirmTitle(title)}
-          confirmLabel={S.skills.uninstall}
-          cancelLabel={S.common.cancel}
-          busy={busy}
-          onClose={close}
-          onConfirm={() => void runUninstall(pending.entry)}
-        >
-          <div className="space-y-2 text-sm text-fg-muted">
-            <p>{S.agentPlugins.uninstallBody(title, agentName)}</p>
-            <ul className="space-y-1 text-xs">
-              {partLines(entry).map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-            {entry.parts.workbenches.length > 0 && (
-              <KeptPluginData
-                folders={keptData === "legacy" ? [] : keptData}
-                legacy={keptData === "legacy"}
-                deleteData={deleteData}
-                onDeleteData={setDeleteData}
-                disabled={busy}
+      <DialogPresence
+        when={
+          pending?.verb === "update" && plugin !== null
+            ? { pending, plugin, title, aheadChange: aheadVersionChange(pending.entry) }
+            : null
+        }
+      >
+        {({ pending, plugin, title, aheadChange }, presence) => (
+          <ConfirmDialog
+            {...presence}
+            title={
+              pending.entry.status === "ahead"
+                ? S.agentPlugins.useLibraryConfirmTitle(title)
+                : S.plugins.updateConfirmTitle(title)
+            }
+            tone="primary"
+            // Wide enough for a Skill's name beside its `old → new` versions, read whole.
+            className="sm:max-w-lg"
+            confirmLabel={
+              pending.entry.status === "ahead"
+                ? S.agentPlugins.useLibraryVersion
+                : S.skills.updateAction
+            }
+            cancelLabel={S.common.cancel}
+            busy={busy}
+            onClose={close}
+            onConfirm={() => void runInstall(pending.entry, "update")}
+          >
+            <div className="flex flex-col gap-3">
+              {/* A copy newer than the library's is told in plugin versions, never the parts' dated
+                  ones: the move back where the copy recorded its own, else the version it brings. */}
+              {pending.entry.status === "ahead" && pending.entry.libraryVersion !== null && (
+                <p>
+                  {aheadChange !== null
+                    ? S.agentPlugins.useLibraryConfirmChange(
+                        title,
+                        aheadChange.from,
+                        aheadChange.to,
+                      )
+                    : S.agentPlugins.useLibraryConfirmVersion(title, pending.entry.libraryVersion)}
+                </p>
+              )}
+              <p>
+                {pending.entry.status === "ahead"
+                  ? S.agentPlugins.useLibraryConfirmWarning(title)
+                  : S.plugins.updateConfirmWarning(title)}
+              </p>
+              <PluginUpdateParts
+                plugin={plugin}
+                agents={[{ key: target.agentId, name: agentName, installs }]}
+                partVersions={pending.entry.status !== "ahead"}
               />
-            )}
-          </div>
-        </ConfirmModal>
-      )}
+              {/* The reinstall writes the plugin's stdio servers again: what each runs is said first. */}
+              {stdioServers(plugin).length > 0 && (
+                <StdioInstallBody plugin={plugin} machine={machineLabel} />
+              )}
+            </div>
+          </ConfirmDialog>
+        )}
+      </DialogPresence>
+
+      <DialogPresence
+        when={
+          pending?.verb === "uninstall" && entry !== undefined ? { pending, entry, title } : null
+        }
+      >
+        {({ pending, entry, title }, presence) => (
+          <ConfirmDialog
+            {...presence}
+            title={S.plugins.uninstallConfirmTitle(title)}
+            confirmLabel={S.skills.uninstall}
+            cancelLabel={S.common.cancel}
+            busy={busy}
+            onClose={close}
+            onConfirm={() => void runUninstall(pending.entry)}
+          >
+            <div className="flex flex-col gap-3">
+              <p>{S.agentPlugins.uninstallBody(title, agentName)}</p>
+              {/* What goes, as the kit's delete-impact block lists it. */}
+              <ItemGroup variant="muted" aria-label={title}>
+                {partLines(entry).map(({ icon: Icon, app, line }) => (
+                  <Item key={line} size="xs" className="px-2">
+                    {Icon !== undefined && (
+                      <ItemMedia variant="icon">
+                        <Icon aria-hidden />
+                      </ItemMedia>
+                    )}
+                    {app !== undefined && (
+                      <ItemMedia className="-mx-px">
+                        <TileIcon shortcut={app} size={20} />
+                      </ItemMedia>
+                    )}
+                    <ItemContent>
+                      <ItemTitle className="font-normal">{line}</ItemTitle>
+                    </ItemContent>
+                  </Item>
+                ))}
+              </ItemGroup>
+              {entry.parts.workbenches.length > 0 && (
+                <KeptPluginData
+                  folders={keptData === "legacy" ? [] : keptData}
+                  legacy={keptData === "legacy"}
+                  deleteData={deleteData}
+                  onDeleteData={setDeleteData}
+                  disabled={busy}
+                />
+              )}
+            </div>
+          </ConfirmDialog>
+        )}
+      </DialogPresence>
     </>
   );
 

@@ -1,75 +1,41 @@
 /**
- * One plugin's row on the Agent settings Plugins sub-page: the shared list row (`ListRow`), the
- * shape of a hook package's row on the Hooks sub-page.
- *
- * - The plugin's tile, then its display name with — right after it — its status on this Agent
- *   where the section does not already say it (Update available, Newer than library, Incomplete,
- *   Not in library: the glyph in the status's tone, the word in muted ink, the meaning on hover —
- *   naming the library's version where the server named it), the marks of its
- *   MCP servers while they wait for vault keys or a sign-in. The marks wrap under the name as a hook
- *   package's hook points do, and never truncate. A plugin that also ships server modules, whose
- *   module does not run on the Agent's server, has one more mark after the status: why it does
- *   not (off, awaiting the administrator, stopped by them, failed to load, waiting for a
- *   restart), said on hover.
- * - Under the name, the plugin's one-line description, read as the card reads it. A plugin gone
- *   from the library has none to read, and no line, as a hook package without one has none.
- * - The npm version, quiet — the Agent's copy's own where its install recorded one, else the
- *   library's, but not beside a copy newer than it (agent-plugin-version.ts) — then the
- *   actions: Install for an available plugin; Update while an installed one is behind the library or missing a part; Use library version while its copy is
- *   newer than the library's (the same reinstall, which then brings the older version back); Enable server module, or Ask the
- *   administrator, while its module is off (plugin-status.ts `agentModuleMark`); the owner's
- *   Uninstall, the glyph alone as on a hook package's row.
- *
- * The name is the row's button: it opens the detail, and so does a click anywhere else on the row
- * that is not one of its controls (lib/card-open.ts). A press on an action is the action's alone.
- * A part's puzzle on another sub-page lands here: the plugin's row is marked for a moment.
+ * One plugin's row on an Agent's Plugins sub-page: its name with its status here, the marks of its
+ * MCP servers while they wait for something, why its server module does not run, its description,
+ * and what can be done. The marks wrap under the name and never truncate.
  */
 import type { ReactNode } from "react";
 import type { PluginModuleStatus } from "@prismshadow/penguin-library-plugin/types";
-import {
-  Button,
-  EntityCardAction,
-  GlyphIcon,
-  ICONS,
-  ICON_GAP,
-  ICON_SIZE,
-  IconButton,
-  ListRow,
-  StatusMark,
-} from "@prismshadow/penguin-ui";
-import type { ToneName } from "@prismshadow/penguin-ui";
-import { cardBodyClick, S } from "@prismshadow/penguin-web/internal";
+import { Button, Spinner } from "@prismshadow/penguin-kit";
+import { DownloadIcon, HandIcon, RotateCwIcon, ServerIcon, Trash2Icon } from "lucide-react";
+import { PluginIcon, cardBodyClick, S, deleteEntry } from "@prismshadow/penguin-web/internal";
 import {
   McpServerMarks,
   ModuleStatusMark,
   pluginMcpState,
   rowShortDescription,
-  rowVersion,
   AgentInstalls,
   AgentModuleMark,
   AgentPluginGroup,
   AgentPluginStatus,
   PluginRow,
-  SkillTile,
+  PluginTile,
 } from "@prismshadow/penguin-web/internal-hub";
 import type { AgentPluginActions } from "./agent-plugin-actions";
-import { aheadVersionChange, rowMetaVersion } from "./agent-plugin-version";
+import type { IconComponent } from "./kit-parts";
+import { PartRow, RowMenu, StatusWord, type StatusTone } from "./part-row";
+import { aheadVersionChange } from "./agent-plugin-version";
 
-/** Each status's glyph, and its tone; a status without one recedes. */
-const STATUS_MARK: Record<AgentPluginStatus, { glyph: string; tone?: ToneName }> = {
-  installed: { glyph: ICONS.checkCircle, tone: "success" },
-  update: { glyph: ICONS.rotateCw, tone: "attention" },
-  ahead: { glyph: ICONS.alertCircle, tone: "attention" },
-  incomplete: { glyph: ICONS.alertCircle, tone: "attention" },
-  "not-in-library": { glyph: ICONS.server },
-  available: { glyph: ICONS.download },
+/** Each status's tone; a status without one recedes. */
+const STATUS_TONE: Record<AgentPluginStatus, StatusTone | undefined> = {
+  installed: "success",
+  update: undefined,
+  ahead: undefined,
+  incomplete: "warning",
+  "not-in-library": undefined,
+  available: undefined,
 };
 
-/**
- * What a plugin's status means on this Agent, in a sentence: for one behind or ahead of the
- * library, naming the library's version when the server named it — and, for a copy ahead of it
- * that recorded its own npm version, the move back (`0.3.0 → 0.2.0`).
- */
+/** The status in a sentence, with the library's version where the server named it. */
 export function agentStatusHint(
   entry: Pick<AgentPluginGroup, "status" | "libraryVersion" | "installedVersion">,
 ): string {
@@ -82,20 +48,24 @@ export function agentStatusHint(
   return S.agentPlugins.statusHint[status];
 }
 
-/** A plugin's status on this Agent: the UI package's status mark, the word and its meaning ours. */
+/**
+ * A plugin's status on this Agent: the kit's `Status`, its meaning on hover and, for assistive
+ * technology, as the mark's description.
+ */
 export function AgentStatusMark({
   entry,
 }: {
   entry: Pick<AgentPluginGroup, "status" | "libraryVersion" | "installedVersion">;
 }) {
-  const { glyph, tone } = STATUS_MARK[entry.status];
+  const hint = agentStatusHint(entry);
   return (
-    <StatusMark
-      glyph={glyph}
-      {...(tone !== undefined ? { tone } : {})}
-      label={S.agentPlugins.status[entry.status]}
-      hint={agentStatusHint(entry)}
-    />
+    <span className="inline-flex" aria-description={hint}>
+      <StatusWord
+        tone={STATUS_TONE[entry.status]}
+        label={S.agentPlugins.status[entry.status]}
+        hint={hint}
+      />
+    </span>
   );
 }
 
@@ -115,11 +85,7 @@ export interface AgentModule {
 /** The statuses a row's section already names: Installed and Available say nothing more there. */
 const SAID_BY_SECTION: ReadonlySet<AgentPluginStatus> = new Set(["installed", "available"]);
 
-/**
- * The status mark, where it says more than the section the row sits in, and right after it the
- * marks of the plugin's MCP servers on this Agent while they wait for vault keys (who sets them,
- * said on hover) or a sign-in. Nothing when there is neither.
- */
+/** Then what its MCP servers wait for. Nothing when there is neither. */
 export function StatusWithMcp({
   entry,
   installs,
@@ -139,7 +105,7 @@ export function StatusWithMcp({
   if (!status && !waiting && moduleMark === null) return null;
   return (
     // The status word reads as a quiet fact beside the name, as it does on a facts line.
-    <span className={`inline-flex shrink-0 items-center ${ICON_GAP.row} text-xs text-fg-muted`}>
+    <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
       {status && <AgentStatusMark entry={entry} />}
       {module !== undefined && moduleMark !== null && (
         <ModuleStatusMark mark={moduleMark} onMachine={module.onMachine} words="row" />
@@ -155,11 +121,7 @@ export function StatusWithMcp({
   );
 }
 
-/**
- * The action a plugin's server module offers, in words: Enable server module, or Ask the
- * administrator; nothing when the module runs or the viewer can do nothing about it. `variant`
- * is the caller's: a row's main action, or a quiet one on the detail's line.
- */
+/** Nothing when it runs or the viewer can do nothing about it. */
 export function ModuleActionButton({
   entry,
   title,
@@ -176,21 +138,16 @@ export function ModuleActionButton({
   const action = module?.mark?.action ?? null;
   if (module === undefined || action === null) return null;
   const label = action === "enable" ? S.agentPlugins.module.enable : S.agentPlugins.module.request;
+  const Icon = action === "enable" ? ServerIcon : HandIcon;
   return (
     <Button
       size="sm"
-      variant={variant}
-      leading={
-        <GlyphIcon
-          d={action === "enable" ? ICONS.server : ICONS.hand}
-          size={ICON_SIZE.iconButton}
-        />
-      }
-      loading={actions.running === entry.name}
+      variant={variant === "secondary" ? "outline" : "ghost"}
       disabled={actions.running !== null}
       aria-label={`${label} ${title}`}
       onClick={() => actions.askModule(entry, module.status)}
     >
+      {actions.running === entry.name ? <Spinner /> : <Icon aria-hidden />}
       {label}
     </Button>
   );
@@ -206,18 +163,27 @@ export function agentPluginActions(
   const out: ReactNode[] = [];
   const busy = actions.running === entry.name;
   const disabled = actions.running !== null;
+  const action = (
+    key: string,
+    Icon: IconComponent,
+    label: string,
+    run: () => void,
+    variant: "default" | "outline" | "destructive",
+  ) => (
+    <Button
+      key={key}
+      variant={variant}
+      disabled={disabled}
+      aria-label={`${label} ${title}`}
+      onClick={run}
+    >
+      {busy ? <Spinner /> : <Icon aria-hidden />}
+      {label}
+    </Button>
+  );
   if (entry.status === "available") {
     out.push(
-      <EntityCardAction
-        key="install"
-        glyph={ICONS.download}
-        label={S.skills.install}
-        name={`${S.skills.install} ${title}`}
-        words="always"
-        busy={busy}
-        disabled={disabled}
-        onClick={() => actions.install(entry)}
-      />,
+      action("install", DownloadIcon, S.skills.install, () => actions.install(entry), "default"),
     );
     return out;
   }
@@ -229,41 +195,25 @@ export function agentPluginActions(
     entry.status === "incomplete"
   ) {
     const label = release ? S.plugins.updatePackageTo(release.to) : reinstallLabel(entry);
-    out.push(
-      <EntityCardAction
-        key="update"
-        variant="secondary"
-        glyph={ICONS.rotateCw}
-        label={label}
-        name={`${label} ${title}`}
-        words="always"
-        busy={busy}
-        disabled={disabled}
-        onClick={() => actions.update(entry)}
-      />,
-    );
+    out.push(action("update", RotateCwIcon, label, () => actions.update(entry), "outline"));
   }
   if (isOwner) {
     out.push(
-      <EntityCardAction
-        key="uninstall"
-        variant="danger"
-        glyph={ICONS.trash}
-        label={S.skills.uninstall}
-        name={`${S.skills.uninstall} ${title}`}
-        words="always"
-        busy={busy}
-        disabled={disabled}
-        onClick={() => actions.uninstall(entry)}
-      />,
+      action(
+        "uninstall",
+        Trash2Icon,
+        S.skills.uninstall,
+        () => actions.uninstall(entry),
+        "destructive",
+      ),
     );
   }
   return out;
 }
 
 /**
- * A plugin's actions on its row: Install or Update in words, the row's main action, and the
- * owner's Uninstall as the glyph alone, as a hook package's row has it.
+ * A plugin's actions on its row: Install, Update or the server module's in words, the row's main
+ * action, and the owner's Uninstall in the row's menu.
  */
 function rowActions(
   entry: AgentPluginGroup,
@@ -275,43 +225,33 @@ function rowActions(
   const busy = actions.running === entry.name;
   const disabled = actions.running !== null;
   const release = actions.releaseFor(entry);
-  const worded = (glyph: string, label: string, run: () => void) => (
+  const worded = (Icon: IconComponent, label: string, run: () => void) => (
     <Button
       size="sm"
-      leading={<GlyphIcon d={glyph} size={ICON_SIZE.iconButton} />}
-      loading={busy}
+      variant="outline"
       disabled={disabled}
       aria-label={`${label} ${title}`}
       onClick={run}
     >
+      {busy ? <Spinner /> : <Icon aria-hidden />}
       {label}
     </Button>
   );
   return (
     <>
       {entry.status === "available" &&
-        worded(ICONS.download, S.skills.install, () => actions.install(entry))}
+        worded(DownloadIcon, S.skills.install, () => actions.install(entry))}
       {(release ||
         entry.status === "update" ||
         entry.status === "ahead" ||
         entry.status === "incomplete") &&
         worded(
-          ICONS.rotateCw,
+          RotateCwIcon,
           release ? S.plugins.updatePackageTo(release.to) : reinstallLabel(entry),
           () => actions.update(entry),
         )}
       <ModuleActionButton entry={entry} title={title} module={module} actions={actions} />
-      {isOwner && entry.status !== "available" && (
-        <IconButton
-          variant="danger"
-          label={`${S.skills.uninstall} ${title}`}
-          title={S.skills.uninstall}
-          disabled={disabled}
-          onClick={() => actions.uninstall(entry)}
-        >
-          <GlyphIcon d={ICONS.trash} size={ICON_SIZE.iconButton} />
-        </IconButton>
-      )}
+      {isOwner && entry.status !== "available" && <RowMenu name={title} disabled={disabled} />}
     </>
   );
 }
@@ -320,6 +260,7 @@ export function AgentPluginRow({
   entry,
   row,
   title,
+  categoryTitle,
   locale,
   installs,
   isOwner,
@@ -333,6 +274,7 @@ export function AgentPluginRow({
   row: PluginRow | undefined;
   title: string;
   /** The title of the library category the plugin is listed under, as the Plugins page names it. */
+  categoryTitle: string | undefined;
   locale: "zh" | "en";
   installs: AgentInstalls | undefined;
   isOwner: boolean;
@@ -343,24 +285,36 @@ export function AgentPluginRow({
   marked: boolean;
   onOpen: () => void;
 }) {
-  const version = rowMetaVersion(entry, row === undefined ? undefined : rowVersion(row));
+  // A version says something where another one waits; the detail names it for every plugin.
+  const { installedVersion: from, libraryVersion: to } = entry;
+  const moves = entry.status === "update" || entry.status === "ahead";
+  const change =
+    moves && from !== null && to !== null && from !== to ? `v${from} → v${to}` : undefined;
   return (
-    <ListRow
-      as="li"
+    <PartRow
       leading={
-        <SkillTile
-          icon={row?.library?.icon}
-          colorIcon={row?.library?.colorIcon}
-          name={entry.name}
-          fallback={ICONS.puzzle}
-        />
+        row === undefined ? (
+          <PluginIcon plugin={{ package: entry.name }} />
+        ) : (
+          <PluginTile row={row} />
+        )
       }
       title={title}
       titleTrail={
-        <StatusWithMcp entry={entry} installs={installs} isOwner={isOwner} module={module} />
+        <>
+          <StatusWithMcp entry={entry} installs={installs} isOwner={isOwner} module={module} />
+          {categoryTitle !== undefined && (
+            <span className="text-xs font-normal text-muted-foreground">{categoryTitle}</span>
+          )}
+        </>
       }
       description={row === undefined ? undefined : rowShortDescription(row, locale)}
-      meta={version === undefined ? undefined : `v${version}`}
+      meta={change}
+      getItems={() =>
+        actions !== undefined && actions.running === null && isOwner && entry.status !== "available"
+          ? [deleteEntry(() => actions.uninstall(entry), S.skills.uninstall)]
+          : []
+      }
       trailing={actions && rowActions(entry, title, isOwner, actions, module)}
       onClick={onOpen}
       onBodyClick={cardBodyClick(onOpen)}

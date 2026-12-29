@@ -1454,6 +1454,7 @@ export const en: Strings = {
     searchAgents: "Search agents",
 
     reload: "Reload",
+    newPageVersion: "This page has a new version",
     /**
      * "Fix with AI"'s prompt for a workbench whose files do not load, written into the new chat's
      * composer; the user reads and sends it. `machine` is null on this server, else the machine
@@ -1512,6 +1513,9 @@ export const en: Strings = {
     importSourceLabel: "Workbench source",
     importSourceHint:
       "A web page / GitHub repo or directory / local path / an install command from another ecosystem / a description",
+    /** Under an empty source, after Open chat. */
+    importSourceRequired:
+      "Enter where the workbench comes from: a link, a repository, a path or a description.",
     importSourcePlaceholder: "https://…, a git repo, /path/to/workbench, or a description",
     /** Preview placeholder shown in the generated prompt before a source is entered. */
     importSourceToken: "<source>",
@@ -2760,7 +2764,7 @@ export const en: Strings = {
     systemTagHint:
       "The system agent owns the system apps. It does not chat or take plugins, and cannot be deleted or exported.",
     systemAppsDesc:
-      "The system apps this agent owns. They come with the platform and open from the App Center.",
+      "The system apps this Agent owns. They come with the platform and open from the App Center.",
     systemAppsEmpty: "No system apps yet.",
     systemAppTag: "System app",
     systemInventoryHint: "Installed components on the system Agent are read-only.",
@@ -4717,13 +4721,12 @@ export const en: Strings = {
     /** Each sub-page's fold: what it holds and what its actions do. */
     desc: {
       plugins:
-        "The plugins on this agent, and the ones in the library it could still take. Installing writes a plugin's skills, hook package, MCP servers and workbenches into the agent; uninstalling removes them all at once.",
-      skills:
-        "Every skill on this agent, whether a plugin installed it or you made or imported it. Their metadata goes into the system prompt, and the model reads the body when it needs it. Uninstalling deletes the skill's directory.",
+        "Installing a plugin adds its skills, hooks, MCP servers and workbenches; uninstalling removes them all.",
+      skills: "Skills from plugins and your own. Uninstalling deletes a skill's directory.",
       hooks:
-        "Every hook package on this agent: scripts the harness runs at the loop's hook points, such as after every Task. Uninstalling deletes the package's directory.",
+        "Scripts the harness runs at hook points, such as after each task. Uninstalling deletes the package.",
       workbenches:
-        'Every workbench on this agent. Open one, reload it, look through its versions, export or remove it, or turn it off and keep its data. "Show in the App Center" puts a workbench on the App Center page as an app.',
+        "Turning a workbench off keeps its data. Show in the App Center adds it there as an app.",
     },
     /** The fold's second paragraph for a member: what only the owner can do on that sub-page. */
     readOnly: {
@@ -4738,7 +4741,7 @@ export const en: Strings = {
     /** The Plugins sub-page's two sections. */
     installedSection: "Installed",
     availableSection: "Available",
-    installedEmpty: "No plugins on this agent yet.",
+    installedEmpty: "No plugins on this Agent yet.",
     libraryEmpty: "The plugin library has nothing an agent can take yet.",
     /** A plugin's status on this agent, and what it means on hover. */
     status: {
@@ -4757,7 +4760,7 @@ export const en: Strings = {
       incomplete: "Some parts of this plugin are missing. Select Update to put them back.",
       "not-in-library":
         "An admin removed this plugin from the plugin library, so it cannot be updated.",
-      available: "This agent does not have this plugin yet.",
+      available: "This Agent does not have this plugin yet.",
     },
     /** The status hints that name the library's version, when the server named it. */
     statusHintVersion: {
@@ -4868,7 +4871,7 @@ export const en: Strings = {
     /** A part the library ships and the agent lacks. */
     missingPart: "Missing",
     missingPartHint:
-      "The library ships this part and the agent does not have it. Select Update to put it back.",
+      "The library ships this part and the Agent does not have it. Select Update to put it back.",
     /** The removal of a part a plugin installed: where it can be put back. */
     partFromPluginNote: (plugin: string) =>
       `The ${plugin} plugin installed it; Update on the Plugins sub-page puts it back.`,
@@ -4876,11 +4879,14 @@ export const en: Strings = {
     partSource: (plugin: string) =>
       `Installed by plugin ${plugin}. Click to locate it on the Plugins sub-page.`,
     /** Each kind sub-page's list with no row. */
-    skillsEmpty: "No skills on this agent yet.",
-    hooksEmpty: "No hook packages on this agent yet.",
-    workbenchesEmpty: "No workbenches on this agent yet.",
+    skillsEmpty: "No skills on this Agent yet.",
+    hooksEmpty: "No hook packages on this Agent yet.",
+    workbenchesEmpty: "No workbenches on this Agent yet.",
+    /** An import's upload given a file that is not a zip. */
+    importNotZip: "Choose a .zip file.",
     importWayChat: "In a chat (recommended)",
     importWayZip: "Upload a zip",
+    importZipRequired: "Choose the zip file to import first.",
   },
 
   /** An agent's hook packages on its Plugins tab's Hooks sub-page (the agents feature's agent-hooks.tsx): the rows, the enable switch, the import modal (chat import / zip upload) and the export. The hook-point chips carry the bare point name (`stop`, `user_prompt`) and need no string. */
@@ -4889,24 +4895,27 @@ export const en: Strings = {
     hookCount: (n: number): string => (n === 1 ? "1 hook package" : `${n} hook packages`),
     exportHook: "Export",
     importHook: "Import hook",
-    importChatTitle: "Recommended: import it by chatting with the agent",
+    importChatTitle: "Recommended: import it by chatting with the Agent",
     importChatWhy:
-      "The agent reads the source in full, reviews every script and installs the package on this agent — more reliable than a bare upload.",
+      "The Agent reads the source in full, reviews every script and installs the package on this Agent — more reliable than a bare upload.",
     importSourceLabel: "Hook source",
     importSourceHint:
       "A URL, a GitHub repository, a local path, a description, or another tool's hook config (such as the hooks block of a Claude Code settings.json)",
+    /** Under an empty source, after Open chat. */
+    importSourceRequired:
+      "Enter where the hook comes from: a link, a repository, a path or a description.",
     importSourcePlaceholder:
       'https://…, /path/to/hooks, or "write a stop hook that runs after every task…"',
     /** Preview placeholder shown in the generated prompt before a source is entered. */
     importSourceToken: "<source>",
-    importPromptLabel: "Prompt to send to the agent (preview)",
+    importPromptLabel: "Prompt to send to the Agent (preview)",
     /** Lead sentence for a URL / repo / path source; free text (a description, a pasted hooks config) is used verbatim as the lead instead. Composed with importPromptTail by buildHookImportPrompt (the agents feature's hook-import.ts). */
     importPromptLead: (s: string): string => `Import ${s} as a hook package.`,
     importCopyPrompt: "Copy prompt",
     importOpenChat: "Open a new chat",
     importUploadTitle: "Upload a hook package zip",
     importUploadDesc:
-      "hooks.json and the scripts at the zip root, or exactly one top-level directory containing them. An import takes effect at once: while this agent has hooks on, its scripts run on this machine at every hook point, so import only what you trust.",
+      "hooks.json and the scripts at the zip root, or exactly one top-level directory containing them. An import takes effect at once: while this Agent has hooks on, its scripts run on this machine at every hook point, so import only what you trust.",
     importUploadAction: "Choose zip file",
     importUploading: "Uploading…",
     importDoneToast: "Hook package installed",
@@ -4920,7 +4929,7 @@ export const en: Strings = {
         "Read the source in full first and review every script for malicious behavior (exfiltrating data, touching files outside its source, running unknown commands); continue only once it is safe.",
         'Then produce a PenguinHarness hook package: a hooks.json (name, description, description_zh, version in the YYYY.MM.DD.N format, and one command list per hook point — stop / pre_tool_use / user_prompt — each entry { "command": "<script path relative to the package>", "timeout": <seconds> }) plus plain Node .mjs scripts using builtin modules only. A hook point the package does not use may be left out or []; a user_prompt entry may add "trigger": "prompt" (every prompt the user submits, the default) or "host" (only when the host starts the package\'s flow by name).',
         'Script contract: stdin carries one JSON object — at the stop point { "hook": "stop", "session_id", "trace_path" } (trace_path is the Trace file the Session is writing, absent without a Trace); the pre_tool_use point adds tool_name, tool_call_id and arguments (the raw argument JSON string); the user_prompt point carries trace_path, scratchpad_dir and prompt (the user\'s message text). Empty stdout means no opinion; otherwise stdout is one JSON answer — stop: { "decision": "continue" | "stop", "input", "reason", "output", "subagent"? }, pre_tool_use: { "decision": "allow" | "deny", "reason", "output" }, user_prompt: { "context" }, which is sent right behind the user\'s message on every prompt. A non-zero exit, non-JSON stdout or a timeout is recorded as a failure and ignored.',
-        `Install it into agent_state/hooks/<name>/ of agent "${agentId}" in Project "${projectId}" (the directory name is the package name and must match ^[A-Za-z0-9_-]+$), then tell me what it does and at which hook point it fires.`,
+        `Install it into agent_state/hooks/<name>/ of Agent "${agentId}" in Project "${projectId}" (the directory name is the package name and must match ^[A-Za-z0-9_-]+$), then tell me what it does and at which hook point it fires.`,
       ].join("\n"),
     uninstallConfirmTitle: (name: string): string => `Uninstall ${name}`,
     uninstallConfirmBody: (name: string, agent: string): string =>
@@ -4931,7 +4940,7 @@ export const en: Strings = {
     injection: {
       enable: "Enable hooks",
       enableHint:
-        "With it on, every Session this agent starts runs all installed hook packages at the loop's hook points. With it off, a new Session runs no hooks at all and the installed packages stay on disk. A Task already running keeps the setting it started with until its context is compacted.",
+        "With it on, every Session this Agent starts runs all installed hook packages at the loop's hook points. With it off, a new Session runs no hooks at all and the installed packages stay on disk. A Task already running keeps the setting it started with until its context is compacted.",
       savedToast: "Saved — takes effect from the next turn",
     },
   },
@@ -4979,16 +4988,19 @@ export const en: Strings = {
     /** An agent's Skills on its Plugins tab's Skills sub-page (rows + import modal). */
     exportSkill: "Export",
     importSkill: "Import skill",
-    importChatTitle: "Recommended: install by chatting with the agent",
+    importChatTitle: "Recommended: install by chatting with the Agent",
     importChatWhy:
-      "The agent can read, review and adapt the skill content in full — more reliable than a raw upload.",
+      "The Agent can read, review and adapt the skill content in full — more reliable than a raw upload.",
     importSourceLabel: "Skill source",
     importSourceHint:
       "A web page / GitHub repo or directory / local path / an install command from another ecosystem",
+    /** Under an empty source, after Open chat. */
+    importSourceRequired:
+      "Enter where the skill comes from: a link, a repository, a path or an install command.",
     importSourcePlaceholder: "https://…, a git repo, /path/to/skill, or npx skills add <name>",
     /** Preview placeholder shown in the generated prompt before a source is entered. */
     importSourceToken: "<source>",
-    importPromptLabel: "Prompt to send to the agent (preview)",
+    importPromptLabel: "Prompt to send to the Agent (preview)",
     /** Per-source lead sentence of the generated install prompt; composed with importPromptTail by buildImportPrompt (the agents feature's skill-import-source.ts). */
     importPromptLead: {
       webUrl: (s: string): string =>
@@ -5019,7 +5031,9 @@ export const en: Strings = {
     importOverwriteAction: "Overwrite",
     /** Prompt-injection controls (toggle card / template alert / prompt editor), mirroring the memory tab's set. */
     injection: {
-      enable: "Enable skills",
+      enable: "Show installed skills to the Agent",
+      enableHint:
+        "When off, the prompt no longer lists the installed skills. Skills you select in a chat still work.",
       templateMissing:
         "The prompt template has no {{SKILLS}} placeholder, so the skills section never enters the context.",
       legacyTemplate:
@@ -7805,6 +7819,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     memory: "Couldn't load the memory",
     memoryScope: "Couldn't load this group of memories",
     agentApi: "Couldn't load the API settings",
+    agentPlugins: "Couldn't load this Agent's plugins",
   },
   errors: {
     networkError: "Network error, please check your connection",

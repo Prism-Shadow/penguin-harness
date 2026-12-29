@@ -444,14 +444,16 @@ export function AgentSettingsPage() {
             </div>
           )}
           {tab === "plugins" && (
-            <PluginsTab
-              key={`${projectId}:${machineId ?? ""}:${agentId}`}
-              agentId={agentId}
-              system={system}
-              subPage={system && subPage === "hooks" ? "plugins" : subPage}
-              onSubPage={switchTab}
-              onConfigChanged={refreshConfig}
-            />
+            <div className="style-penguin">
+              <PluginsTab
+                key={`${projectId}:${machineId ?? ""}:${agentId}`}
+                agentId={agentId}
+                system={system}
+                subPage={system && subPage === "hooks" ? "plugins" : subPage}
+                onSubPage={switchTab}
+                onConfigChanged={refreshConfig}
+              />
+            </div>
           )}
           {tab === "vault" && (
             <div className="style-penguin">

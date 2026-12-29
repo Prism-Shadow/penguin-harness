@@ -1594,10 +1594,12 @@ export const zh = {
     offByAll: "「启用工作台」已关闭，先打开它",
     /** The full-page route of a switched-off workbench. */
     offPage: "这个工作台已关闭。可以在 Agent 设置的「插件 › 工作台」里打开它。",
-    noMatches: "没有匹配的智能体。",
-    searchAgents: "搜索智能体",
+    noMatches: "没有匹配的 Agent。",
+    searchAgents: "搜索 Agent",
 
     reload: "重新加载",
+    /** An Agent changed the page while it holds words that aren't saved. */
+    newPageVersion: "页面有新版本",
     /**
      * 「用 AI 修复」's prompt for a workbench whose files do not load, written into the new chat's
      * composer; the user reads and sends it. `machine` is null on this server, else the machine
@@ -1651,6 +1653,8 @@ export const zh = {
     importChatWhy: "Agent 会通读来源、审查页面与服务端代码，再把工作台装到该 Agent 上并重新加载。",
     importSourceLabel: "工作台来源",
     importSourceHint: "支持网页 / GitHub 仓库或目录 / 本地路径 / 其他生态的安装命令 / 一段描述",
+    /** Under an empty source, after Open chat. */
+    importSourceRequired: "请填写工作台从哪里来：链接、仓库、路径或一段描述。",
     importSourcePlaceholder: "https://…、git 仓库、/path/to/workbench 或一段描述",
     /** Preview placeholder shown in the generated prompt before a source is entered. */
     importSourceToken: "<来源>",
@@ -1672,7 +1676,7 @@ export const zh = {
         "安装前先完整阅读来源中的每一个文件。工作台的页面在应用内运行，服务端处理器在本服务器上运行，所以要审查它有没有外传数据、运行用不到的命令或访问自身目录之外的内容；发现任何可疑之处就停下来告诉我，不要安装。",
         `确认安全后，按 penguin-plugin Skill 的包布局（package.json 的 penguin.modules、index.ts 与 ui/）整理它，放进 Project「${projectId}」中 Agent「${agentId}」的 agent_state/workbenches/<id>/ 目录（目录名即工作台 id），重新加载并确认加载成功，最后向我说明它做什么、带来哪些页面。`,
       ].join("\n"),
-    importCopyPrompt: "复制 Prompt",
+    importCopyPrompt: "复制提示词",
     importOpenChat: "打开新对话",
     importUploadTitle: "上传工作台 zip",
     importUploadDesc:
@@ -2911,7 +2915,7 @@ export const zh = {
     systemAppsEmpty: "还没有系统应用。",
     /** A system app's row there: its tag, and the system Agent's card's count of them. */
     systemAppTag: "系统应用",
-    systemInventoryHint: "系统智能体的已装内容可供查看。",
+    systemInventoryHint: "系统 Agent 的已装内容可供查看。",
     pluginCountUnknown: "该来源未提供插件数量",
     systemAppCount: (n: number) => `${n} 个系统应用`,
     /** The Agents page's notice to the owner: an Agent of theirs holds the id reserved for the system Agent. */
@@ -4958,14 +4962,10 @@ export const zh = {
     },
     /** Each sub-page's fold: what it holds and what its actions do. */
     desc: {
-      plugins:
-        "这个 Agent 装了哪些插件，以及插件库里还能给它装哪些。安装会把插件的技能、钩子包、MCP 服务器和工作台写进这个 Agent，卸载会一次删掉它们。",
-      skills:
-        "这个 Agent 的全部技能，插件装进来的和你自己创建或导入的都在这里。元数据进入系统提示词，正文由模型按需读取。卸载会删除整个技能目录。",
-      hooks:
-        "这个 Agent 的全部钩子包：harness 在循环的钩子点运行的脚本，例如每个 Task 结束后。卸载会删除整个钩子包目录。",
-      workbenches:
-        "这个 Agent 的全部工作台。可以打开、重新加载、查看历史版本、导出或移除，也可以只关掉它而保留数据。「展示到应用中心」把工作台作为应用放到应用中心页面。",
+      plugins: "安装插件会加入它的技能、钩子、MCP Server 和工作台；卸载会一并移除。",
+      skills: "包括插件带来的技能和你自己的技能。卸载会删除技能目录。",
+      hooks: "Harness 在钩子点运行的脚本，例如每个任务结束后。卸载会删除整个钩子包。",
+      workbenches: "关闭工作台会保留它的数据。「展示到应用中心」把它作为应用放到应用中心。",
     },
     /** The fold's second paragraph for a member: what only the owner can do on that sub-page. */
     readOnly: {
@@ -5112,9 +5112,12 @@ export const zh = {
     skillsEmpty: "这个 Agent 还没有技能。",
     hooksEmpty: "这个 Agent 还没有钩子包。",
     workbenchesEmpty: "这个 Agent 还没有工作台。",
+    /** An import's upload given a file that is not a zip. */
+    importNotZip: "请选择 .zip 文件。",
     /** The import dialog's two ways (its segmented choice), and Import pressed with no zip picked. */
     importWayChat: "在对话中导入（推荐）",
     importWayZip: "上传 zip",
+    importZipRequired: "请先选择要导入的 zip 文件。",
   },
 
   /** An Agent's hook packages on its Plugins tab's Hooks sub-page (the agents feature's agent-hooks.tsx): the rows, the enable switch, the import modal (chat import / zip upload) and the export. The hook-point chips carry the bare point name (`stop`, `user_prompt`) and need no string. */
@@ -5129,13 +5132,15 @@ export const zh = {
     importSourceLabel: "钩子来源",
     importSourceHint:
       "支持 URL / GitHub 仓库 / 本地路径 / 一段描述，或其他工具的钩子配置（如 Claude Code settings.json 的 hooks 块）",
+    /** Under an empty source, after Open chat. */
+    importSourceRequired: "请填写钩子从哪里来：链接、仓库、路径或一段描述。",
     importSourcePlaceholder: "https://…、/path/to/hooks，或「写一个 stop 钩子：每次任务结束后…」",
     /** Preview placeholder shown in the generated prompt before a source is entered. */
     importSourceToken: "<来源>",
     importPromptLabel: "发送给 Agent 的 Prompt（预览）",
     /** Lead sentence for a URL / repo / path source; free text (a description, a pasted hooks config) is used verbatim as the lead instead. Composed with importPromptTail by buildHookImportPrompt (the agents feature's hook-import.ts). */
     importPromptLead: (s: string): string => cjk`把 ${s} 导入为钩子包。`,
-    importCopyPrompt: "复制 Prompt",
+    importCopyPrompt: "复制提示词",
     importOpenChat: "打开新对话",
     importUploadTitle: "上传钩子包 zip",
     importUploadDesc:
@@ -5224,6 +5229,8 @@ export const zh = {
     importChatWhy: "Agent 能完整阅读、审查并按需调整技能内容，比直接上传更可靠。",
     importSourceLabel: "技能来源",
     importSourceHint: "支持网页 / GitHub 仓库或目录 / 本地路径 / 其他生态的安装命令",
+    /** Under an empty source, after Open chat. */
+    importSourceRequired: "请填写技能从哪里来：链接、仓库、路径或安装命令。",
     importSourcePlaceholder: "https://…、git 仓库、/path/to/skill 或 npx skills add <name>",
     /** Preview placeholder shown in the generated prompt before a source is entered. */
     importSourceToken: "<来源>",
@@ -5244,7 +5251,7 @@ export const zh = {
     /** Shared security tail appended to every prompt variant (skill-porting reads fine even when that skill is absent). */
     importPromptTail:
       "安装前请完整阅读全部内容，确认安全、无恶意指令后再写入，并向我说明它的用途。如果你安装了 skill-porting 技能，请先阅读并按其流程处理。",
-    importCopyPrompt: "复制 Prompt",
+    importCopyPrompt: "复制提示词",
     importOpenChat: "打开新对话",
     importUploadTitle: "上传技能 zip 包",
     importUploadDesc: "zip 根目录为 SKILL.md，或仅含一个内含 SKILL.md 的顶层目录。",
@@ -5257,7 +5264,8 @@ export const zh = {
     importOverwriteAction: "覆盖安装",
     /** Prompt-injection controls (toggle card / template alert / prompt editor), mirroring the memory tab's set. */
     injection: {
-      enable: "启用技能",
+      enable: "让 Agent 看到已装技能",
+      enableHint: "关闭后不再向提示词列出已装技能；在对话中选中的技能仍然生效。",
       templateMissing: "提示词模板中没有 {{SKILLS}} 占位符，技能小节不会进入上下文。",
       legacyTemplate:
         "模板仍是旧版硬编码的 # Skills 段落：一键迁移会将该段落原位替换为 {{SKILLS}} 占位符，措辞不变，此后可在下方编辑。",
@@ -8139,6 +8147,7 @@ export const zh = {
     memory: "无法加载记忆",
     memoryScope: "无法加载这一组记忆",
     agentApi: "无法加载 API 设置",
+    agentPlugins: "无法加载这个 Agent 的插件",
   },
   errors: {
     networkError: "网络错误，请检查连接",
