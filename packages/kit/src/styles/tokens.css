@@ -327,12 +327,16 @@
   transition-property: opacity, scale;
   transition-duration: var(--motion-enter-duration, var(--duration-spring-effects-default)), var(--motion-enter-duration, var(--duration-spring-spatial-fast));
   transition-timing-function: var(--motion-enter-ease, var(--ease-spring-effects-default)), var(--motion-enter-ease, var(--ease-spring-spatial-fast));
-  &:is([data-starting-style], [data-ending-style], [data-entering], [data-exiting]) {
+  &[data-starting-style],
+  &[data-ending-style],
+  &[data-entering],
+  &[data-exiting] {
     will-change: opacity, scale;
     opacity: 0;
     scale: var(--motion-from-scale, 0.96);
   }
-  &:is([data-ending-style], [data-exiting]) {
+  &[data-ending-style],
+  &[data-exiting] {
     scale: max(var(--motion-from-scale, 0.96), var(--motion-exit-scale));
     transition-duration: var(--motion-exit-duration, var(--duration-spring-effects-fast));
     transition-timing-function: var(--motion-exit-ease, var(--ease-spring-effects-fast));
@@ -356,12 +360,16 @@
   transition-property: opacity, scale;
   transition-duration: var(--motion-enter-duration, var(--duration-spring-effects-default)), var(--motion-enter-duration, var(--duration-spring-spatial-default));
   transition-timing-function: var(--motion-enter-ease, var(--ease-spring-effects-default)), var(--motion-enter-ease, var(--ease-spring-spatial-default));
-  &:is([data-starting-style], [data-ending-style], [data-entering], [data-exiting]) {
+  &[data-starting-style],
+  &[data-ending-style],
+  &[data-entering],
+  &[data-exiting] {
     will-change: opacity, scale;
     opacity: 0;
     scale: var(--motion-from-scale, 0.96);
   }
-  &:is([data-ending-style], [data-exiting]) {
+  &[data-ending-style],
+  &[data-exiting] {
     transition-duration: var(--motion-exit-duration, var(--duration-spring-effects-fast)), var(--motion-exit-duration, var(--duration-spring-spatial-fast));
     transition-timing-function: var(--motion-exit-ease, var(--ease-spring-effects-fast)), var(--motion-exit-ease, var(--ease-spring-spatial-fast));
   }
@@ -378,11 +386,15 @@
   transition-property: opacity;
   transition-duration: var(--motion-enter-duration, var(--duration-spring-effects-default));
   transition-timing-function: var(--motion-enter-ease, var(--ease-spring-effects-default));
-  &:is([data-starting-style], [data-ending-style], [data-entering], [data-exiting]) {
+  &[data-starting-style],
+  &[data-ending-style],
+  &[data-entering],
+  &[data-exiting] {
     will-change: opacity;
     opacity: 0;
   }
-  &:is([data-ending-style], [data-exiting]) {
+  &[data-ending-style],
+  &[data-exiting] {
     transition-duration: var(--motion-exit-duration, var(--duration-spring-effects-fast));
     transition-timing-function: var(--motion-exit-ease, var(--ease-spring-effects-fast));
   }
@@ -784,7 +796,10 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0s !important;
   }
-  :is([class~="animate-in"], [class~="animate-out"], [class*=":animate-in"], [class*=":animate-out"]) {
+  [class~="animate-in"],
+  [class~="animate-out"],
+  [class*=":animate-in"],
+  [class*=":animate-out"] {
     --tw-enter-translate-x: 0 !important;
     --tw-enter-translate-y: 0 !important;
     --tw-enter-scale: 1 !important;
@@ -801,12 +816,15 @@
   /* The two overlays that do not take a motion-* utility, because they also follow the finger
      (the drawer) or move on the stack (the toast), fade the same way: their travel jumps, a
      swipe still tracks the pointer, and they arrive and leave on opacity alone. */
-  :is(.pk-toast, .pk-drawer-popup, .pk-drawer-overlay:not([data-swiping])) {
+  .pk-toast,
+  .pk-drawer-popup,
+  .pk-drawer-overlay:not([data-swiping]) {
     transition-property: opacity !important;
     transition-duration: var(--duration-spring-effects-fast) !important;
     transition-timing-function: var(--ease-spring-effects-fast) !important;
   }
-  :is(.pk-toast, .pk-drawer-popup):is([data-starting-style], [data-ending-style]) {
+  .pk-toast:is([data-starting-style], [data-ending-style]),
+  .pk-drawer-popup:is([data-starting-style], [data-ending-style]) {
     opacity: 0 !important;
   }
   /* Each fades where it rests, not from its closed place off the edge. */

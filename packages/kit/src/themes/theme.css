@@ -219,7 +219,10 @@
   /* What a pressable element may animate: colour, lines, opacity and shadow, never geometry.
      Only the list is set here: nothing moves until a component adds a duration, and any
      `transition-*` utility replaces the list, since `:where()` weighs nothing. */
-  :where(button, a, [role="button"], [role="tab"]) {
+  :where(button),
+  :where(a),
+  :where([role="button"]),
+  :where([role="tab"]) {
     transition-property: color, background-color, border-color, opacity, box-shadow;
   }
   /* Keyboard focus for buttons and links; text controls draw their own ring and do not stack this one. */
