@@ -37,7 +37,7 @@ export function DesignColorTinted() {
           {/* ui-allow hand-frame: the mistake this picture shows */}
           <Item size="sm" className={cn("border-l-4", run.row)}>
             <ItemContent>
-              <ItemTitle>{run.title}</ItemTitle>
+              <ItemTitle lines={2}>{run.title}</ItemTitle>
               <ItemDescription className={run.text}>{run.note}</ItemDescription>
             </ItemContent>
           </Item>

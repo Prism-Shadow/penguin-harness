@@ -2,17 +2,16 @@
 
 import type * as React from "react"
 import { AppIcon, type AppIconHue } from "@prismshadow/penguin-kit"
-import { CalendarDaysIcon, FileSearchIcon, ImageIcon, QuoteIcon, ReceiptIcon, RssIcon, SquareKanbanIcon } from "lucide-react"
+import { CalendarDaysIcon, FileSearchIcon, QuoteIcon, ReceiptIcon, RssIcon, SquareKanbanIcon } from "lucide-react"
 
-/** The hues a manifest may name, each with an icon an app of that kind might name, and the tile it lands on. */
+/** The tiles, each under the hues a manifest names it by, with an icon an app of that kind might name. */
 const hues = [
-  { hue: "red", tile: "red", icon: CalendarDaysIcon },
+  { hue: "red, pink", tile: "red", icon: CalendarDaysIcon },
   { hue: "amber", tile: "orange", icon: SquareKanbanIcon },
   { hue: "green", tile: "green", icon: ReceiptIcon },
   { hue: "teal", tile: "teal", icon: RssIcon },
   { hue: "blue", tile: "blue", icon: FileSearchIcon },
   { hue: "violet", tile: "purple", icon: QuoteIcon },
-  { hue: "pink", tile: "red", icon: ImageIcon },
 ] as const satisfies readonly { hue: string; tile: AppIconHue; icon: unknown }[]
 
 function Row({ caption, children }: { caption: string; children: React.ReactNode }) {
