@@ -32,7 +32,7 @@ export type ThreadOrder =
   | { data: ThreadData }
   | { id: number; job: ThreadJob }
   | { nodeTypes: string | null }
-  | { pageTypes: { dir: string; web: WebFiles } };
+  | { pageTypes: { dir: string; web: WebFiles; kit: boolean } };
 export type ThreadAnswer =
   | { ready: true }
   | { taken: number }
@@ -170,12 +170,15 @@ export class CompilerThread {
     }
   }
 
-  /** Has the page runtime's declarations written into a workbench's folder, after the jobs before it. */
-  givePageTypes(dir: string, web: WebFiles): void {
+  /**
+   * Has the page runtime's declarations written into a workbench's folder, after the jobs before it;
+   * the component kit's with them for pages that draw with it.
+   */
+  givePageTypes(dir: string, web: WebFiles, kit: boolean): void {
     if (this.closed) return;
     try {
       this.worker ??= this.start();
-      this.worker.post({ pageTypes: { dir, web: pageRuntimeOf(web) } });
+      this.worker.post({ pageTypes: { dir, web: pageRuntimeOf(web), kit } });
       if (this.jobs.length === 0) this.begin();
     } catch {
       // The next compile writes them.

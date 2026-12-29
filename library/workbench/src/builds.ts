@@ -52,7 +52,13 @@ import {
 } from "@prismshadow/penguin-library-http/typescript";
 import { buildWorkbench, type BuildJob, type BuildOutput, type IfaceAsk } from "./build.js";
 import { BUILD_DIR } from "./compile.js";
-import { commitPages, discardPages, hasTsxPages, stagePages } from "./compile-ui.js";
+import {
+  PAGE_LINKS_FILE,
+  commitPages,
+  discardPages,
+  hasTsxPages,
+  stagePages,
+} from "./compile-ui.js";
 import { harnessIdentity, installHarnessTypes, ownHarnessIdentity } from "./harness-types.js";
 import { COMPILE_WORKER_FILE, CompilerThread, ThreadUnavailable } from "./compiler-thread.js";
 import { digest } from "./source-host.js";
@@ -371,21 +377,22 @@ export class WorkbenchBuilds {
     if (staging === null) return build;
     const commit = async () => {
       await build.commit();
-      this.givePageTypes(folder.dir);
+      this.givePageTypes(folder.dir, files.has(`${UI_DIR}/${PAGE_LINKS_FILE}`));
     };
     return { ...build, commit };
   }
 
   /**
    * The declarations a compile leaves for whoever edits the pages. Nobody who opens the workbench
-   * waits for them, and they are many files, so the compile thread writes them.
+   * waits for them, and they are many files, so the compile thread writes them. `kit`: with the
+   * component kit's, which its pages draw with.
    */
-  private givePageTypes(dir: string): void {
+  private givePageTypes(dir: string, kit: boolean): void {
     const web = this.host.web();
     try {
       const thread = this.compiler();
-      if (thread === null) installUiTypes(dir, requireUiRuntime(web));
-      else thread.givePageTypes(dir, web);
+      if (thread === null) installUiTypes(dir, requireUiRuntime(web), kit);
+      else thread.givePageTypes(dir, web, kit);
     } catch (err) {
       // The next compile writes them.
       const why = err instanceof Error ? err.message : String(err);

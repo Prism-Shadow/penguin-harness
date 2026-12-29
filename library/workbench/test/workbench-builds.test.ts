@@ -20,8 +20,9 @@
  * - Given the page runtime as the installed app has it, where electron-builder has shortened every
  *   package.json, or as a push leaves it, in memory, then what the app was packed with still fits;
  *   given a package that names other declarations, then it is compiled.
- * - Given a packed app whose page is TSX, then its declarations are written for whoever edits it, on
- *   the compile thread as without one.
+ * - Given a packed app whose page draws with the component kit, then the page's own sheet and links
+ *   come along, and the kit's declarations are written for whoever edits it, on the compile thread as
+ *   without one; given another kit, then it is compiled.
  * - Given an update that leaves the compile thread's file as it is, then what was compiled still
  *   loads; given a thread that does not start, then what is compiled here is not kept by its name.
  * - Given an earlier packing's output, then the next one takes what is still the same.
@@ -37,7 +38,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
 import type { IfaceQuestion } from "@prismshadow/penguin-library-http/iface-check";
 import { buildWorkbenchCompiler } from "../../../scripts/workbench-compiler.mjs";
-import { webDistWithUiRuntime } from "../../../packages/server/test/fixtures/workbench-runtime.js";
+import {
+  addKit,
+  webDistWithUiRuntime,
+} from "../../../packages/server/test/fixtures/workbench-runtime.js";
 import { WorkbenchBuilds, type BuildsHost } from "../src/builds.js";
 import { createWorkbenchPlatformTable } from "../src/harness-types.js";
 import { COMPILE_WORKER_FILE } from "../src/compiler-thread.js";
@@ -287,20 +291,67 @@ describe("the kept output of a Workbench", { timeout: 180_000 }, () => {
     expect(app.log).toEqual([]);
   });
 
-  it("comes with its pages' declarations also where the compiler has a thread", async () => {
-    const [packing, installed] = [await withPage("thread"), await withPage("thread")];
+  it("comes with what a page that draws with the kit needs, its declarations too", async () => {
+    const kitPage = async () => {
+      const at = await withPage("kit");
+      await fs.writeFile(
+        path.join(at.dir, "ui", "app.tsx"),
+        `import { Card } from "@prismshadow/penguin-kit";
+export const card = <Card title="Orders" className="w-1/2 sm:w-full" />;
+`,
+      );
+      return at;
+    };
+    const [packing, here, onThread, plain, later] = [
+      await kitPage(),
+      await kitPage(),
+      await kitPage(),
+      await withPage("plain"),
+      await kitPage(),
+    ];
     const app = await desktop();
-    const thread = () => path.join(shipped, COMPILE_WORKER_FILE);
-    await app.opens(packing, { thread, packing: { into: app.dir } });
-    expect(await app.opens(installed, { thread })).toMatchObject({ compiled: false });
-    const types = path.join(installed.dir, ".harness/ui/node_modules/@types/react/index.d.ts");
-    const there = () =>
-      fs.access(types).then(
+    await addKit(app.web.dir);
+    await app.packed(packing);
+    await app.packed(plain);
+    const written = (at: { dir: string }, revision: string) => {
+      const dir = path.join(at.dir, ".build", revision, "ui");
+      const names = ["app.js", "__page__.json", "__page__.css"];
+      return Promise.all(names.map((name) => fs.readFile(path.join(dir, name), "utf8")));
+    };
+    const kit = ".harness/ui/node_modules/@prismshadow/penguin-kit/index.d.ts";
+    const has = (at: { dir: string }, file: string) =>
+      fs.access(path.join(at.dir, file)).then(
         () => true,
         () => false,
       );
-    await expect.poll(there, { timeout: 60_000 }).toBe(true);
+
+    const { revision, ...first } = await app.opens(here);
+    expect(first).toEqual({ said: "kit", compiled: false });
+    expect(await written(here, revision)).toEqual(await written(packing, revision));
+    expect(await has(here, kit)).toBe(true);
+
+    const thread = () => path.join(shipped, COMPILE_WORKER_FILE);
+    const from = path.join(app.dir, "../by-thread");
+    await app.opens(packing, { thread, packing: { into: from } }, true);
+    expect(await app.opens(onThread, { thread, packing: { into: app.dir, from } })).toMatchObject({
+      compiled: false,
+    });
+    await expect.poll(() => has(onThread, kit), { timeout: 60_000 }).toBe(true);
+    // The thread's file lies where no package is: it brings what page classes are compiled with. A
+    // failure would be told here, and the page compiled on this thread.
     expect(app.log).toEqual([]);
+
+    // The kit's are many files, and only a page that draws with it is given them.
+    const old = await withPage("plain");
+    expect(await app.opens(old)).toMatchObject({ said: "plain", compiled: false });
+    expect(await has(old, ".harness/ui/node_modules/@types/react/index.d.ts")).toBe(true);
+    expect(await has(old, kit)).toBe(false);
+
+    const file = path.join(app.web.dir, "workbench-runtime", "manifest.json");
+    const manifest = JSON.parse(await fs.readFile(file, "utf8"));
+    manifest.kit.hash = "2";
+    await fs.writeFile(file, JSON.stringify(manifest));
+    expect(await app.opens(later)).toMatchObject({ said: "kit", compiled: true });
   });
 
   it("outlives an update of the server that compiles as before", async () => {

@@ -78,12 +78,12 @@ export function parseDeclarations(ts: TypeScript, nodeTypes: string | null): voi
  * Checks and emits one workbench; throws the load's error. A new one takes its types from `base`,
  * whatever else its manifests ask for.
  */
-export function buildWorkbench(
+export async function buildWorkbench(
   ts: TypeScript,
   base: IfaceTable & { hash?: string },
   keys: readonly [host: string, main: string],
   job: BuildJob,
-): BuildOutput {
+): Promise<BuildOutput> {
   const { folder, source, ask } = job;
   // A new workbench takes its types from THIS harness; one that has them keeps them, and they
   // are its side of the comparison below.
@@ -94,7 +94,7 @@ export function buildWorkbench(
   // Pages in TSX are the same load's second program, checked against the runtime this server
   // serves them with; a folder of plain pages never touches the runtime.
   const pages = hasTsxPages(folder.files)
-    ? compileWorkbenchUi(ts, folder, source, requireUiRuntime(job.web))
+    ? await compileWorkbenchUi(ts, folder, source, requireUiRuntime(job.web))
     : null;
   try {
     const written = readHarnessTable(folder.dir);

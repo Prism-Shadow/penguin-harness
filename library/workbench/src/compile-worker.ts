@@ -34,9 +34,9 @@ const onOrder = (order: ThreadOrder) => {
     return;
   }
   if ("pageTypes" in order) {
-    const { dir, web } = order.pageTypes;
+    const { dir, web, kit } = order.pageTypes;
     try {
-      installUiTypes(dir, requireUiRuntime(asBuffers(web)));
+      installUiTypes(dir, requireUiRuntime(asBuffers(web)), kit);
     } catch {
       // The workbench is gone, or the next compile writes them.
     }
@@ -52,11 +52,11 @@ const onOrder = (order: ThreadOrder) => {
     return;
   }
   const { id, job } = order;
-  ts.then((loaded) => {
+  ts.then(async (loaded) => {
     // Only now: the declarations asked for before it may still have been to parse.
     answer({ taken: id });
     asBuffers(job.web);
-    answer({ id, output: buildWorkbench(loaded, platform, keys, job) });
+    answer({ id, output: await buildWorkbench(loaded, platform, keys, job) });
   }).catch((err: unknown) => {
     answer({ id, error: err instanceof Error ? err.message : String(err) });
   });

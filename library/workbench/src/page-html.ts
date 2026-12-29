@@ -28,9 +28,17 @@ export function withUiRuntime(html: string, depth: number, runtime: WorkbenchUiR
   );
   // `<` escaped so nothing in the map can close the script element early.
   const map = JSON.stringify({ imports }).replace(/</g, "\\u003c");
+  const sheets = runtime.stylesheets.map((file) => base + file);
+  if (runtime.classes !== null) sheets.push("../".repeat(depth) + runtime.classes);
   const tags =
-    `<link rel="stylesheet" href="${escapeAttr(base + runtime.stylesheet)}" ${PENGUIN_UI_ATTR}>` +
-    `<script type="importmap">${map}</script>`;
+    sheets
+      .map((href) => `<link rel="stylesheet" href="${escapeAttr(href)}" ${PENGUIN_UI_ATTR}>`)
+      .join("") +
+    `<script type="importmap">${map}</script>` +
+    // After the map: a module asked for before it would keep it from being read.
+    runtime.preload
+      .map((file) => `<link rel="modulepreload" href="${escapeAttr(base + file)}">`)
+      .join("");
   for (const opening of OPENINGS) {
     const found = opening.exec(html);
     if (found === null) continue;
