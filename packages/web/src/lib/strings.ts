@@ -8770,6 +8770,7 @@ export const zh = {
     /** A settings field's address that is none (a plugin index, say), under its box; `value` is the one refused. */
     invalidHttpUrl: (value: string) =>
       `「${value}」不是有效的地址：要以 http:// 或 https:// 开头，中间不能有空格。`,
+    projectConfigTitle: "Project 的配置文件读不出来",
     projectConfigUnreadable: (file: string, line: string) =>
       `这个 Project 的配置文件第 ${line} 行有语法错误，读不出来：${file}。改好后请重试。`,
     /**

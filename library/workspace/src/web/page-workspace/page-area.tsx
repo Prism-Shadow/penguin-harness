@@ -9,6 +9,8 @@ import {
   useEscapeLeaves,
   usePaletteActions,
   type PaletteAction,
+  type OpenPage,
+  pageSessionId,
   useRunningAppRecords,
   usePageReloads,
   usePageWorkspace,
@@ -82,12 +84,23 @@ function useFullPageExit(exit: (() => void) | undefined): PaletteAction[] {
   );
 }
 
+/**
+ * Whether a page stays as it is when the Project's config file can be read again: a conversation
+ * someone may be reading, and an app at work. A draft starts over, since what it starts with comes
+ * from that file.
+ */
+const staysOpen = (page: OpenPage): boolean =>
+  page.kind === "window" || (page.kind === "session" && pageSessionId(page) !== "new");
+
 export function PageArea({
   renderRoute,
   layers,
+  mended = 0,
 }: {
   renderRoute: (location: string | Location) => ReactNode;
   layers: ReactNode;
+  /** Counts the mendings of the Project's config file: the pages it was refused to start over. */
+  mended?: number;
 }) {
   useLayoutEffect(() => {
     mountedPageViewports += 1;
@@ -194,7 +207,7 @@ export function PageArea({
         </div>
       )}
       {unread === null && !current && (
-        <div key={location.pathname} data-page-route="" className="relative h-full">
+        <div key={`${mended}:${location.pathname}`} data-page-route="" className="relative h-full">
           <ErrorBoundary fallback={(error) => <RescuePanel error={error} />}>
             <Outlet />
           </ErrorBoundary>
@@ -210,7 +223,7 @@ export function PageArea({
         >
           {/* Keyed on its reloads: a reload mounts the page afresh in the slot it keeps. */}
           <ErrorBoundary
-            key={reloads.get(page.id) ?? 0}
+            key={`${reloads.get(page.id) ?? 0}:${staysOpen(page) ? 0 : mended}`}
             fallback={(error) => <RescuePanel error={error} />}
           >
             {page.kind === "workbenches" ? (

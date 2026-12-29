@@ -17,7 +17,7 @@ import type { ReactNode } from "react";
 import { PageWorkspace } from "../lib/page-workspace";
 import { usePageWorkspace } from "../lib/page-workspace-context";
 import * as dock from "@prismshadow/penguin-library-session/web";
-import { PageArea } from "@prismshadow/penguin-library-workspace/web/page-workspace";
+import { PAGE_MAIN_ID, PageArea } from "@prismshadow/penguin-library-workspace/web/page-workspace";
 import { AppShell, Drawer, MobileTopBar, Notice, UpdateDot } from "@prismshadow/penguin-ui";
 import * as api from "../api/endpoints";
 import { nagsAboutInitialPassword } from "../lib/account-menu";
@@ -31,12 +31,14 @@ import { useAiBridge } from "@prismshadow/penguin-library-agent/web/ai-create";
 import { useWebAppLayers } from "./index";
 import { webAppDeps } from "./deps";
 import { useAuth } from "../state/auth";
+import { useProject } from "../state/project";
 import { useCompletionNotifications } from "../state/use-completion-notifications";
 import { useTrayLocale } from "../state/use-tray-locale";
 import { ChangePasswordDialog } from "../components/account/change-password-dialog";
 import { UpdateNotice } from "../components/account/update-notice";
 import { HostCommandNotice } from "./host-command-notice";
 import { ServerAwayNotice } from "./server-away-notice";
+import { ProjectConfigNotice, useConfigMended } from "./project-config-notice";
 import { SafeModeNotice } from "../rescue/safe-mode-notice";
 
 import { FindBar } from "../components/find/find-bar";
@@ -178,6 +180,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
     setOpenSearchOnExpand(false);
     toggleCollapsed();
   };
+  const configMended = useConfigMended(useProject().currentProject);
   // In the desktop window the band's toggle is the one fold button: the column offers none.
   const band = windowBridge() !== null;
   return (
@@ -264,16 +267,19 @@ function ShellLayout({ renderRoute }: LayoutProps) {
 
       <SafeModeNotice />
 
-      {/* PenguinHarness out of reach. On the kit: its styles hold inside this class
-          (kit-beside/scope.ts). */}
+      {/* On the kit: its styles hold inside this class (kit-beside/scope.ts). */}
       <div className="style-penguin contents">
+        {/* PenguinHarness itself out of reach: it lies over the page and moves nothing. */}
         <ServerAwayNotice />
+        {/* The current Project's config file, and the host's suggestion (the desktop shell's penguin
+            install waiting for permission): both come with an answer the page asks for once it is
+            there, so they lie in the same strip, one at a time. */}
+        <ProjectConfigNotice pageId={PAGE_MAIN_ID} />
+        <HostCommandNotice />
       </div>
 
-      {/* The host's suggestion (the desktop shell's penguin install waiting for permission). */}
-      <HostCommandNotice />
-
       <PageArea
+        mended={configMended}
         renderRoute={renderRoute}
         layers={layers.map(({ id, Component, area }) => area === "page" && <Component key={id} />)}
       />
