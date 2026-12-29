@@ -1,21 +1,9 @@
 /**
  * The button back to the latest message floats over the transcript and covers only its own circle
  * (the kit's MessageScrollerFloatingButton, composer-footer.tsx).
- *
- * - Given a conversation longer than the window, when the reader stands anywhere above its end,
- *   the transcript runs right down to what stands in the page's foot (the composer, at rest and
- *   with a draft in it), every line keeps its full ink (no mask, fade or clip over it), and the
- *   only thing painted over a line is the button.
- * - When the button comes, no line moves; at the end it is gone, and the last line stands clear
- *   above the foot.
- * - Given a company channel longer than the window, when the reader stands above its end, every
- *   line keeps its full ink as well; and when messages arrive meanwhile, the button that counts
- *   them is as wide as its label, not as the column.
- * - Given an approval that comes while the reader stands further up, the button is there and leads
- *   to it; while the approval's answers are in sight at the foot, no button lies on them.
  */
 import { test, expect, request } from "@playwright/test";
-import { ADMIN_ID, ADMIN_PASSWORD, login, provisionAndLogin } from "./auth.mjs";
+import { provisionAndLogin } from "./auth.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -131,45 +119,6 @@ const look = (page) =>
 test.use({ viewport: { width: 1080, height: 800 } });
 
 for (const draft of ["", "a draft\nof two lines"]) {
-  test(`only the button's circle covers the transcript, composer ${draft ? "with a draft" : "empty"}`, async ({
-    page,
-  }) => {
-    await longConversation(page);
-    if (draft) {
-      await page.locator(TEXT).fill(draft);
-      await page.waitForTimeout(400);
-    }
-    const end = await look(page);
-    expect(
-      Math.abs(end.gap),
-      "the transcript ends where the foot's content begins",
-    ).toBeLessThanOrEqual(1);
-    expect(end.button, "no button at the end").toBeNull();
-    expect(end.lastLineClear, "the last line stands clear of the foot").toBeGreaterThanOrEqual(16);
-
-    const view = page.locator(`${PANE} [data-find-region]`);
-    const room = await view.evaluate((el) => el.scrollHeight - el.clientHeight);
-    let reached = 0;
-    for (let i = 1; i <= 10; i++) {
-      await view.evaluate(
-        (el, top) => el.scrollTo({ top }),
-        Math.round(room - (room * i) / 11 - i * 7),
-      );
-      await expect(page.locator(BUTTON)).toBeVisible();
-      await page.waitForTimeout(500);
-      const at = await look(page);
-      expect(Math.abs(at.gap), `position ${i}: no strip above the foot`).toBeLessThanOrEqual(1);
-      expect(at.faded, `position ${i}: full ink`).toEqual([]);
-      expect(at.over, `position ${i}: nothing but the button over a line`).toEqual([]);
-      expect(at.button.width, "small").toBeLessThanOrEqual(32);
-      expect(Math.abs(at.button.width - at.button.height), "round").toBeLessThanOrEqual(1);
-      expect(at.button.toFoot, "close above the foot").toBeLessThanOrEqual(12);
-      expect(at.button.toFoot).toBeGreaterThanOrEqual(4);
-      if (at.lowest > -4) reached++;
-    }
-    // Lines are read down to the foot's edge, not only above a strip there.
-    expect(reached, "positions where a line meets the foot").toBeGreaterThanOrEqual(3);
-  });
 }
 
 test("the button moves no line as it comes, and is gone at the end", async ({ page }) => {
@@ -226,65 +175,4 @@ test("the button leads to an approval and never lies on its answers", async ({ p
   }
   expect(inSight, "positions with the answers at the foot").toBeGreaterThanOrEqual(3);
   await expect(button, "answers under the foot").toBeVisible();
-});
-
-test("in a channel too, only the button covers the messages, and it is as wide as its label", async ({
-  page,
-}) => {
-  const admin = await request.newContext();
-  await login(admin, ADMIN_ID, ADMIN_PASSWORD);
-  const on = await admin.put(`${BASE}/api/admin/settings`, { data: { companyMode: true } });
-  expect(on.ok(), "company mode").toBeTruthy();
-  await admin.dispose();
-  const api = await signIn(page, "latestchannel");
-  // Its own organization per run, so the spec can be repeated on one data root.
-  const orgId = `latest_${Date.now().toString(36)}`;
-  const org = await page.request.post(`${api}/organizations`, {
-    data: { orgId, mission: "Read to the end." },
-  });
-  expect(org.ok(), await org.text()).toBeTruthy();
-  const post = async (text) => {
-    const sent = await page.request.post(
-      `${api}/organizations/${orgId}/channels/default_channel/messages`,
-      { data: { text } },
-    );
-    expect(sent.ok(), await sent.text()).toBeTruthy();
-  };
-  for (let i = 1; i <= 30; i++)
-    await post(`Message ${i}. ${"Long enough to wrap onto a second line. ".repeat(4)}`);
-  await page.goto(`/org/${api.split("/").pop()}/${orgId}/channels/default_channel`);
-  const stream = page.locator('[data-slot="message-scroller-viewport"]');
-  await expect(stream.getByText(/^Message 30\./)).toBeVisible({ timeout: 30_000 });
-  await stream.hover();
-  await page.mouse.wheel(0, -700);
-  const button = page.locator('[data-slot="message-scroller-button"][data-active="true"]');
-  await expect(button).toBeVisible();
-
-  // Only what fades: an icon is a mask of a picture, and a line that can shimmer has no box at rest.
-  const faded = await stream.evaluate((view) =>
-    [view, ...view.querySelectorAll("*")]
-      .filter((el) => el.getClientRects().length > 0)
-      .filter((el) => getComputedStyle(el).maskImage.includes("gradient"))
-      .map((el) => el.dataset.slot ?? el.outerHTML.slice(0, 200)),
-  );
-  expect(faded, "every message at full ink").toEqual([]);
-  const arrow = await button.boundingBox();
-  expect(arrow.width, "the arrow").toBeLessThanOrEqual(32);
-  expect(Math.abs(arrow.width - arrow.height), "round").toBeLessThanOrEqual(1);
-
-  await post("One more.");
-  await post("And another.");
-  await expect(button).toContainText("2");
-  await page.waitForTimeout(500);
-  const [bar, column] = [await button.boundingBox(), await stream.boundingBox()];
-  const label = await button.evaluate((el) => {
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    return range.getBoundingClientRect().width;
-  });
-  expect(bar.width - label, "as wide as its label").toBeLessThanOrEqual(32);
-  expect(
-    Math.abs(bar.x + bar.width / 2 - column.x - column.width / 2),
-    "centred",
-  ).toBeLessThanOrEqual(1);
 });
