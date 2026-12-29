@@ -15,6 +15,7 @@
       "style": "./src/styles/index.css",
       "default": "./src/styles/index.css"
     },
+    "./prebuilt.css": "./dist/prebuilt.css",
     "./theme-pack.css": "./src/styles/theme-pack.css",
     "./theme.css": {
       "style": "./src/themes/theme.css",
@@ -32,7 +33,13 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run --passWithNoTests",
+    "test": "vitest run --passWithNoTests && node scripts/gen-index.mjs --check && node scripts/gen-motion-tokens.mjs --check && node scripts/check-motion-literals.mjs",
+    "gen:index": "node scripts/gen-index.mjs",
+    "check:index": "node scripts/gen-index.mjs --check",
+    "gen:motion": "node scripts/gen-motion-tokens.mjs",
+    "check:motion": "node scripts/gen-motion-tokens.mjs --check && node scripts/check-motion-literals.mjs",
+    "build": "node scripts/build-css.mjs",
+    "check:css": "node scripts/build-css.mjs --check",
     "build:workbench": "node scripts/build-workbench.mjs"
   },
   "peerDependencies": {
@@ -78,6 +85,7 @@
   },
   "devDependencies": {
     "@tailwindcss/node": "4.3.2",
+    "@tailwindcss/oxide": "4.3.2",
     "@types/node": "^24.0.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",

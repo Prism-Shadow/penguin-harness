@@ -2109,6 +2109,9 @@ importers:
       '@tailwindcss/node':
         specifier: 4.3.2
         version: 4.3.2
+      '@tailwindcss/oxide':
+        specifier: 4.3.2
+        version: 4.3.2
       '@types/node':
         specifier: ^24.0.0
         version: 24.13.3
