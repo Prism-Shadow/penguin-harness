@@ -3,7 +3,11 @@
  * how far each is below the top. A transcript read again keeps its elements, so one of them says
  * how far the text went.
  */
-export type ReadingPlace = readonly { el: HTMLElement; top: number }[];
+export interface ReadingPlace {
+  marks: readonly { el: HTMLElement; top: number }[];
+  /** Of the whole transcript. */
+  height: number;
+}
 
 const topIn = (scroller: HTMLElement, el: Element): number =>
   el.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
@@ -12,8 +16,12 @@ const topIn = (scroller: HTMLElement, el: Element): number =>
 const inFlow = (el: Element): boolean =>
   !["sticky", "absolute", "fixed"].includes(getComputedStyle(el).position);
 
-/** The best first: the innermost element at the top, those it is in, then the other rows. */
 export function readingPlace(scroller: HTMLElement): ReadingPlace {
+  return { marks: marksOf(scroller), height: scroller.scrollHeight };
+}
+
+/** The best first: the innermost element at the top, those it is in, then the other rows. */
+function marksOf(scroller: HTMLElement): ReadingPlace["marks"] {
   const mark = (el: Element) => ({ el: el as HTMLElement, top: topIn(scroller, el) });
   const reaches = (el: Element) => {
     const { height, bottom } = el.getBoundingClientRect();
@@ -33,8 +41,10 @@ export function readingPlace(scroller: HTMLElement): ReadingPlace {
   return [...inner, ...rows.slice(first + 1), ...rows.slice(0, first).reverse()].map(mark);
 }
 
-/** How far the text went down the screen since; 0 where nothing of it is left. */
+/** How far the text went down the screen since. Where no mark is left, as far as it is from its end. */
 export function movedSince(scroller: HTMLElement, place: ReadingPlace): number {
-  const mark = place.find(({ el }) => scroller.contains(el));
-  return mark === undefined ? 0 : topIn(scroller, mark.el) - mark.top;
+  const mark = place.marks.find(({ el }) => scroller.contains(el));
+  return mark === undefined
+    ? scroller.scrollHeight - place.height
+    : topIn(scroller, mark.el) - mark.top;
 }

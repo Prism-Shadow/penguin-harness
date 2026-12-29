@@ -206,6 +206,9 @@ export const HISTORY_AUTO_LOAD_BYTES = 16 * 1024 * 1024;
  */
 const PREPEND_ID_SPAN = 1_000_000;
 
+/** Which window an item came with, by its id: 0 for the live end, less for each one joined above. */
+export const windowOfItem = (id: number): number => Math.floor(id / PREPEND_ID_SPAN);
+
 /** A resync's bridge between a moved tail and the earlier windows gives up after this many reads. */
 const MAX_BRIDGE_WINDOWS = 20;
 

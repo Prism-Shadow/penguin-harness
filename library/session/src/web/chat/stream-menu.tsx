@@ -263,6 +263,10 @@ export function streamMenu(target: StreamTarget, acts: StreamActs): RowActionIte
   ];
 }
 
+const isFromPerson = ({ kind }: ChatItem): boolean =>
+  kind === "user_text" || kind === "user_image" || kind === "user_steering";
+const endsTurn = (item: ChatItem): boolean => isFromPerson(item) || item.kind === "task_stats";
+
 /**
  * The whole turn that a block of the stream belongs to, and where the conversation forks there. A
  * turn still being written says why it can't be forked yet. Null for no turn, and for one with no
@@ -275,12 +279,14 @@ export function replyOfBlock(
 ): Pick<StreamTarget, "text" | "fork"> | null {
   if (!block.startsWith("turn-")) return null;
   const id = Number(block.slice("turn-".length));
-  const at = items.findIndex((item) => item.id === id);
+  let at = items.findIndex((item) => item.id === id);
   if (at < 0) return null;
+  // A turn whose beginning joined later goes by an item in its middle (`lastingId`).
+  while (at > 0 && !endsTurn(items[at - 1]!)) at -= 1;
   const written: string[] = [];
   let open = running;
   for (const item of items.slice(at)) {
-    if (item.kind === "user_text" || item.kind === "user_image" || item.kind === "user_steering") {
+    if (isFromPerson(item)) {
       // A steer cuts a turn in two, and the part after it has the footer.
       open = false;
       break;

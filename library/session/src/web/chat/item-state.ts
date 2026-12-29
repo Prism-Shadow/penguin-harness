@@ -3,7 +3,18 @@
  * place, so by the time a memo looks both of its sides are the new item: a row takes this copy too,
  * which stays the same object while no field has changed.
  */
+import { windowOfItem } from "@prismshadow/penguin-web/internal";
 import type { ChatItem } from "@prismshadow/penguin-web/internal";
+
+/**
+ * The id a turn or a work group goes by, as long as it is on screen. A window can begin in the middle
+ * of one, and the next that joins above brings its beginning: it keeps the id it had until then, the
+ * first of its newest window. Under another it would be mounted anew, under the reader's eyes.
+ */
+export function lastingId(items: readonly ChatItem[]): number {
+  const newest = windowOfItem(items[items.length - 1]!.id);
+  return items.find(({ id }) => windowOfItem(id) === newest)!.id;
+}
 
 const states = new WeakMap<ChatItem, ChatItem>();
 

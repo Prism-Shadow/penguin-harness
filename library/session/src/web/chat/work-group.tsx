@@ -9,7 +9,7 @@ import { memo } from "react";
 import { S, useLastingWait } from "@prismshadow/penguin-web/internal";
 import type { ChatItem } from "@prismshadow/penguin-web/internal";
 
-import { itemState, sameList } from "./item-state";
+import { itemState, lastingId, sameList } from "./item-state";
 import { MessageItem } from "./message-item";
 import type { StreamRenderContext } from "./message-stream";
 import { SessionStepGroup, stepActive, stepNeedsAction, type StepGroupHead } from "./step-group";
@@ -132,7 +132,7 @@ const DrawnGroup = memo(
         ctx={ctx}
         live={isLast && ctx.taskRunning}
         renderStep={(item, last) => <MessageItem item={item} ctx={ctx} last={last} />}
-        persistKey={items[0] ? `${originPrefix}wg-${items[0].id}` : undefined}
+        persistKey={items[0] ? `${originPrefix}wg-${lastingId(items)}` : undefined}
       />
     );
   },
