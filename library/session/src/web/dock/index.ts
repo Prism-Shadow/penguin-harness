@@ -1,5 +1,7 @@
 export { docksOnScreen } from "./dock-state";
 
+export { DockOwnerProvider, useDockOwner, useHeld } from "./dock-owner";
+
 export {
   clearDockPages,
   closeDockPage,
@@ -88,9 +90,10 @@ export { LAUNCHER_HIDDEN_KEY } from "./dock-launcher-state";
 
 export {
   createShell,
+  emptyTerminal,
+  noteShells,
   ownTerminals,
   selectTerminal,
-  shellEndedAway,
   shownTerminalId,
   terminalMachineOf,
   useDockSessionId,

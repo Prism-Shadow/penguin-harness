@@ -491,7 +491,7 @@ export function DockPanel({
           name: definition.label(),
           icon: definition.icon,
           ...(definition.shortcut !== undefined ? { shortcut: definition.shortcut } : {}),
-          choose: () => openNativePanel(definition.id, position, definition.defaultPosition),
+          choose: () => openNativePanel(definition.id, position),
         }));
 
   const addMenu = (
