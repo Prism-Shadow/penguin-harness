@@ -8,18 +8,13 @@
  */
 import { describe, expect, it } from "vitest";
 import {
-  changesOf,
   checkColors,
   contrast,
   exportOwnTheme,
-  hexOf,
   mix,
   importOwnTheme,
   ownThemeValues,
   readOwnTheme,
-  readOwnThemes,
-  readable,
-  shownColors,
   unreadableIn,
   withReadableText,
   type BaseLook,

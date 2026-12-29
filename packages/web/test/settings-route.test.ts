@@ -30,15 +30,12 @@ import {
   field,
   hasButton,
   mount,
-  pressEscape,
   run,
   settle,
   type,
   unmountAll,
   waitFor,
 } from "./helpers/dom";
-import { section } from "./helpers/settings-search-rows";
-import { mixedIconLists } from "../e2e/one-icon-kind.mjs";
 import { settingsTree, stubMatchMedia } from "./helpers/settings-tree";
 
 let router: DataRouter | null = null;
@@ -63,15 +60,6 @@ async function open(path: string, from = "/chat/abc") {
 const here = () => `${router!.state.location.pathname}${router!.state.location.hash}`;
 const go = (to: string) => run(() => void router!.navigate(to));
 const heroTitle = () => document.querySelector("h1")?.textContent ?? "";
-/** The link rows' names: each row's title, without its value or its "Configure". */
-const rows = () =>
-  [...document.querySelectorAll('[data-slot="inset-group-content"] a')].map(
-    (a) => a.querySelector('[data-slot="item-title"]')?.textContent ?? "",
-  );
-const partHeadings = () =>
-  [...document.querySelectorAll('[data-slot="page-part"] h3, section h3')].map(
-    (e) => e.textContent?.trim() ?? "",
-  );
 
 const BROWSER = "@acme/browser";
 const HELPER = "@acme/helper";
