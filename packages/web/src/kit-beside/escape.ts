@@ -11,9 +11,11 @@ import {
   pushEscLayer,
 } from "@prismshadow/penguin-ui";
 
+/** What waits with a page that was left (page-slot.tsx) is open for its return, and no layer now. */
+const WAITS = ':not([data-overlays]:not([data-overlays="here"]) *)';
 const OPEN_KIT_LAYER = [
-  '[data-slot][data-open]:is([role="dialog"], [role="alertdialog"], [role="menu"])',
-  '[data-slot="select-content"][data-open]',
+  `[data-slot][data-open]:is([role="dialog"], [role="alertdialog"], [role="menu"])${WAITS}`,
+  `[data-slot="select-content"][data-open]${WAITS}`,
 ].join(", ");
 
 /** The kit's places on the stack, in the order its layers opened. */
@@ -34,7 +36,7 @@ export function joinEscapeLayers(): void {
   };
   // Two observers: one that watches the same element twice keeps only the second watch.
   new MutationObserver(sync).observe(document.body, { childList: true });
-  const marks = { subtree: true, attributeFilter: ["data-open"] };
+  const marks = { subtree: true, attributeFilter: ["data-open", "data-overlays"] };
   new MutationObserver(sync).observe(document.body, marks);
   // A popup inside a kit dialog mounts deeper than the observer looks: it is counted by the press
   // that opens the next layer.
