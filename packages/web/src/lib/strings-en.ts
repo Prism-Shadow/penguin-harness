@@ -4861,6 +4861,7 @@ export const en: Strings = {
       filter: "Filter",
       showSidebar: "Show sidebar",
       hideSidebar: "Hide sidebar",
+      sidebar: "Sidebar",
       quickAccess: "Quick access",
       thisPc: "This PC",
       locations: "Locations",
@@ -6449,6 +6450,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** The search box above the tree; it reaches only as far as the lazy tree has been loaded. */
     searchPlaceholder: "Search files",
     searchShort: "Search",
+    workspaceFolderTitle: "Choose a workspace folder",
+    useAsWorkspace: "Use as workspace",
     searchClear: "Clear search",
     searchNoMatch: "No matches in the Workspace",
     /** The walk is server-side and covers the whole Workspace, so it is not instant on a large one. */

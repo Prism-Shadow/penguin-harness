@@ -5087,6 +5087,8 @@ export const zh = {
       filter: "筛选",
       showSidebar: "显示侧边栏",
       hideSidebar: "隐藏侧边栏",
+      /** The places sheet on a phone: its title. */
+      sidebar: "侧边栏",
       quickAccess: "常用",
       /** Windows only: the section listing the drives. */
       thisPc: "此电脑",
@@ -6766,6 +6768,8 @@ export const zh = {
     /** The search box above the tree; it reaches only as far as the lazy tree has been loaded. */
     searchPlaceholder: "搜索文件",
     searchShort: "搜索",
+    workspaceFolderTitle: "选择工作区文件夹",
+    useAsWorkspace: "用作工作区",
     searchClear: "清除搜索",
     searchNoMatch: "Workspace 中没有匹配项",
     /** The walk is server-side and covers the whole Workspace, so it is not instant on a large one. */
