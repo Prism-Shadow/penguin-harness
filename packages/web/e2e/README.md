@@ -36,9 +36,8 @@ run with the renderer CPU throttled and every API answer delayed from a fixed se
 anything of one Project shown under the other, on any request that pairs a Project with an Agent
 it does not have, and on any `agent_not_found` answer.
 
-PR CI also runs `page-switch.spec.mjs`: a change of page read on every painted frame, never empty,
-never two pages through each other, and the message box in its place from its first frame, while
-the messages are read and when they cannot be.
+PR CI also runs `page-switch.spec.mjs`: a change of conversation read on every painted frame, never
+empty, never two pages through each other, and what is typed or sent on the way in the new one.
 
 PR CI also runs `model-picker.spec.mjs`: the `/model` dialog and the message box's picker have the
 same four edges on every painted frame while a search is typed and emptied and another provider is

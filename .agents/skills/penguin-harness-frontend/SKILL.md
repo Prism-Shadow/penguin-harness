@@ -208,7 +208,6 @@ before any request. The helpers decide, so a call site never does:
   the same, renders nothing.
 - What is closed or unchanged asks for no render from a layout effect, its cleanup or a ref: React then
   runs that render and the arriving page's late effects in the same frame.
-  `packages/web/e2e/switch-quiet-commit.spec.mjs` names who asked.
 - A long list draws what is in view: `content-visibility` with the height its rows will have
   (`library/session/src/web/session-list/gradual-rows.tsx`), or the kit's `MessageScroller` and `LogView`.
 - An attribute that turns on a large wrapper can have everything below it styled again.
