@@ -756,6 +756,14 @@ export function planCI({
       add(`${prefix}web`);
       return true;
     }
+    if (owner.dir === "packages/kit") {
+      // These take the kit's sources by an alias; no package.json names it but the kit's site.
+      add(owner.name);
+      add(`${prefix}web`);
+      addDirect(`${prefix}outer-pages`);
+      addDirect(`${prefix}browser-extension`);
+      return true;
+    }
     if (owner.dir.startsWith("plugins/")) {
       const rest = file.slice(owner.dir.length + 1);
       const addGitclConsumers = () => {
