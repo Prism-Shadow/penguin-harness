@@ -9,6 +9,7 @@
  * - Given a dialog left open, a failed request's link to another model asks about its edits, and then
  *   opens that model with its own values; a second opening of one model never has the first's edits.
  * - What was typed or opened in one Project is not there in the next, though the page stays mounted.
+ * - A provider that signs in and whose models work on keys of their own still offers Sign in.
  * - "Use model" chooses a tool model for every job it can do, after naming them.
  * - An import writes the ticked models once, with the connection once; the second click of a
  *   double-click imports nothing. A list read with another key, URL or protocol is hidden.
@@ -717,6 +718,26 @@ describe("the model config dialog", () => {
     await click(button(en.common.keepEditing));
     await waitFor(() => !promptOpen());
     expect(field(en.models.displayName).value).toBe("Atlas Prime");
+  });
+
+  it("offers Sign in beside models that work on keys of their own", async () => {
+    await openModelsPage([
+      ATLAS,
+      model({
+        provider: "tokendance",
+        modelId: "seed-evolving",
+        credential: { apiKeyMasked: "sk-o…0001" },
+        effective: { baseUrlSource: "model", clientTypeSource: "model", apiKeySource: "model" },
+      }),
+      model({ provider: "tokendance", modelId: "seedance-lite" }),
+    ]);
+    await openProvider("tokendance");
+    const words = (id: string) =>
+      document.querySelector(`[data-model="tokendance/${id}"] [data-word="key"]`)?.textContent;
+    expect(words("seed-evolving")).toContain(en.models.ownKey);
+    expect(words("seedance-lite")).toBe(en.models.noKey);
+    expect(hasButton(en.models.signInAction)).toBe(true);
+    expect(hasButton(en.models.groupSettingsEntry)).toBe(true);
   });
 
   it("offers Set as default model for a chat model, Use model then Stop using model for a tool model", async () => {

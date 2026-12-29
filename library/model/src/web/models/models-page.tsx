@@ -407,6 +407,7 @@ function ProjectModels() {
                   rows: byKind(group.rows).flatMap((part) => part.rows),
                   group: providers[group.provider.id],
                   answered: answered(group.rows),
+                  usable: sections.usable.includes(group),
                 })),
               )
             ) : shown === DEFAULTS_VIEW ? (
