@@ -97,12 +97,6 @@
   width: 100%;
   height: 100%;
 }
-/* A drawing stands on the field by itself, at the tile's size. */
-.showcase-art-drawing {
-  display: block;
-  width: 30cqw;
-  aspect-ratio: 1;
-}
 /* A third party's monochrome icon on the app tile: the drawings' grid box, four fifths. */
 .showcase-art-mask {
   display: block;
@@ -177,7 +171,7 @@
   padding: 0.85rem 1rem 1rem;
 }
 /* A foot carries its own top padding; a bar or a version chip under the opener does not. */
-.showcase-card[data-has-foot] > .showcase-card-open > .showcase-card-body {
+.showcase-card-open:has(+ .showcase-card-foot) > .showcase-card-body {
   padding-bottom: 0;
 }
 .showcase-card-title {
@@ -277,7 +271,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.showcase-card-bar > button:not(:first-child) {
+.showcase-card-bar > button + button {
   border-inline-start: var(--showcase-line-w, 1px) solid
     var(--showcase-line, color-mix(in srgb, currentColor 14%, transparent));
 }
@@ -363,7 +357,9 @@
     gap: 0.75rem;
     padding: 0.75rem 0.75rem 0;
   }
-  .showcase-grid[data-layout="cards"] > .showcase-card:not([data-has-foot]) > .showcase-card-open {
+  .showcase-grid[data-layout="cards"]
+    > .showcase-card
+    > .showcase-card-open:not(:has(+ .showcase-card-foot)) {
     padding-bottom: 0.75rem;
   }
   .showcase-grid[data-layout="cards"] > .showcase-card > .showcase-card-open > .showcase-cover {
@@ -384,7 +380,7 @@
   }
   /* Lying down, the chip stands over the text: the title starts under it. */
   .showcase-grid[data-layout="cards"]
-    > .showcase-card[data-has-version]
+    > .showcase-card:has(> .showcase-card-version)
     > .showcase-card-open
     > .showcase-card-body {
     padding-top: 1.125rem;
@@ -411,7 +407,7 @@
   );
   gap: 0 var(--showcase-list-gap, 1.5rem);
 }
-.showcase-grid[data-layout="list"][data-has-foot] {
+.showcase-grid[data-layout="list"]:has(> .showcase-card > .showcase-card-foot) {
   --showcase-list-row: var(--showcase-list-min, 34rem);
 }
 /* A row: the cover or the caller's icon tile, the title over a one-line description, and the
@@ -473,10 +469,12 @@
 /* The bar's actions inline at the row's end, each as wide as its words: no rule above them, no
    box. The text beside them gives way first (the opener's basis is nothing), so the actions keep
    their words whole unless they alone outgrow the row. */
-.showcase-grid[data-layout="list"] > .showcase-card[data-has-bar] {
+.showcase-grid[data-layout="list"] > .showcase-card:has(> .showcase-card-bar) {
   flex-wrap: nowrap;
 }
-.showcase-grid[data-layout="list"] > .showcase-card[data-has-bar] > .showcase-card-open {
+.showcase-grid[data-layout="list"]
+  > .showcase-card:has(> .showcase-card-bar)
+  > .showcase-card-open {
   flex-basis: 0;
 }
 .showcase-grid[data-layout="list"] .showcase-card-bar {
@@ -492,7 +490,7 @@
   border-radius: var(--showcase-radius-sm, 0.5rem);
   font-size: var(--showcase-text-xs, 0.75rem);
 }
-.showcase-grid[data-layout="list"] .showcase-card-bar > button:not(:first-child) {
+.showcase-grid[data-layout="list"] .showcase-card-bar > button + button {
   border-inline-start: 0;
 }
 /* A narrow column has no room beside the text: the end part drops under the row. Tags and facts
@@ -505,7 +503,7 @@
   }
 }
 @container showcase-grid (width < 26rem) {
-  .showcase-grid[data-layout="list"] > .showcase-card[data-has-bar] {
+  .showcase-grid[data-layout="list"] > .showcase-card:has(> .showcase-card-bar) {
     flex-wrap: wrap;
   }
   .showcase-grid[data-layout="list"] .showcase-card-bar {

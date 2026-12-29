@@ -40,9 +40,7 @@ describe("ActivityGroup", () => {
       count: "2 steps",
       rows: ROWS,
     });
-    expect(html).toMatch(
-      /<div class="ui-frame [^"]*" data-activity-frame="" data-group-frame="" data-has-body=""><button type="button" data-group-header/,
-    );
+    expect(html).toMatch(/<div class="ui-frame [^"]*"><button type="button" data-group-header/);
     expect(html).toContain('aria-expanded="true"');
     expect(html).toMatch(
       /class="ui-activity sticky [^"]*" data-slot="head" data-kind="tool" data-state="running"/,
@@ -50,7 +48,7 @@ describe("ActivityGroup", () => {
     expect(html).toContain(">2 steps</span>");
     expect(html).toContain('data-slot="progress"');
     expect(html).toMatch(
-      /<div data-layout-motion="true" data-fold="settled" data-slot="body" class="grid"><div class="min-h-0 min-w-0 ui-tree [^"]*" data-no-root="">/,
+      /<div data-layout-motion="true" data-fold="settled" data-slot="body" class="grid"><div class="min-h-0 min-w-0 ui-tree [^"]*">/,
     );
     expect(html).toContain('<div data-depth="1">first step</div>');
     expect(html).toContain('<div data-depth="1" data-last="true">second step</div>');
@@ -116,7 +114,7 @@ describe("ActivityGroup", () => {
       rows: ROWS,
       actions,
     });
-    expect(expandable).not.toContain('data-act=""');
+    expect(expandable).not.toContain("data-act");
   });
 
   it("ends an expandable failed card's open body with its detail and actions, none in the head", () => {
@@ -131,7 +129,7 @@ describe("ActivityGroup", () => {
       actions,
     });
     const [head, body] = html.split('data-slot="body"');
-    expect(head).not.toContain('data-act=""');
+    expect(head).not.toContain("data-act");
     expect(body).toMatch(
       /second step<\/div><div data-slot="foot"[^>]*><span[^>]*>failed \(the provider refused\)<\/span><span data-slot="actions"[^>]*><button type="button" data-act="">Report</,
     );

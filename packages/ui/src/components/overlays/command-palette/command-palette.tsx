@@ -145,7 +145,6 @@ function PaletteSearch({
 
   return (
     <>
-      {/* ui-allow focus-hidden: the palette's one stop, focused for as long as it is open; the caret is in it */}
       <input
         autoFocus
         value={query}

@@ -287,7 +287,6 @@ export function SessionRow({
       )}
       <div
         data-title-reveal
-        data-active-session-row={active ? "" : undefined}
         ref={ctx.rowRef}
         // Right-click, Shift+F10 and press-and-hold open the row's menu; the browser's own menu
         // is suppressed on this row only. select-none keeps a held press from raising the text
