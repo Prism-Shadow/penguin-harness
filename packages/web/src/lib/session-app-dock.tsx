@@ -1,10 +1,12 @@
 import {
   useContext,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useSyncExternalStore,
   type ComponentType,
+  type MouseEvent,
   type ReactNode,
 } from "react";
 import { matchPath, useLocation } from "react-router";
@@ -104,10 +106,20 @@ interface DockBounds {
   top: number;
   width: number;
   height: number;
+  /** The app stands on the edge the dock is resized by, and covers the inside of its handle. */
+  onEdge: boolean;
+  /** The dock is the right one, over the whole page or not. */
+  inRight: boolean;
   /** The conversation page whose panel this is. */
   host: string;
 }
 const bounds = new Map<string, DockBounds>();
+/**
+ * The docks an app is anchored in, by their `measure`. There are two while one conversation gives
+ * way to another with the same app beside it; the newest places the app, and when it goes, the
+ * one still there does.
+ */
+const anchors = new Map<string, Array<() => void>>();
 const listeners = new Set<() => void>();
 function subscribe(listener: () => void) {
   listeners.add(listener);
@@ -125,6 +137,13 @@ export function useDockBounds(id: string) {
     () => null,
   );
 }
+/** How far the sidebar's fold still carries this inside its page (web-app/fold-carry.ts), in px. */
+function carried(element: HTMLElement, page: HTMLElement): number {
+  let by = 0;
+  for (let at: HTMLElement | null = element; at !== null && at !== page; at = at.parentElement)
+    by += Number.parseFloat(getComputedStyle(at).translate) || 0;
+  return by;
+}
 /** Where a page stands over a panel of the conversation on screen, null while it does not. */
 export function usePanelPlace(id: string) {
   const place = useDockBounds(id);
@@ -134,18 +153,61 @@ export function usePanelPlace(id: string) {
 }
 export const slotDomId = (id: string) => "workspace-page-" + encodeURIComponent(id);
 
+/**
+ * The inside of the dock's resize handle, over an app laid on the dock: the handle is in the Chat
+ * window, a layer of its own under the app's. What the pointer does here is the handle's.
+ */
+export function DockAppEdge({ id }: { id: string }) {
+  const handle = () =>
+    document
+      .querySelector(`[aria-owns="${CSS.escape(slotDomId(id))}"]`)
+      ?.closest('[data-slot="dock"]')
+      ?.querySelector('[data-slot="dock-resize-handle"]');
+  const pass = ({ nativeEvent }: MouseEvent) => {
+    const Kind = nativeEvent.constructor as typeof globalThis.MouseEvent;
+    if (handle()?.dispatchEvent(new Kind(nativeEvent.type, nativeEvent)) === false)
+      nativeEvent.preventDefault();
+  };
+  const lit = useRef<Element>(null);
+  const hover = (on: boolean) => () => {
+    lit.current = handle() ?? null;
+    lit.current?.toggleAttribute("data-hover", on);
+  };
+  // Closed under a resting pointer, the app takes the line's light with it.
+  useEffect(() => () => lit.current?.removeAttribute("data-hover"), []);
+  return (
+    <div
+      aria-hidden
+      data-dock-edge
+      className="absolute inset-y-0 start-0 z-handle w-1.5 cursor-col-resize touch-none"
+      onPointerDown={pass}
+      onDoubleClick={pass}
+      onPointerEnter={hover(true)}
+      onPointerLeave={hover(false)}
+    />
+  );
+}
+
+const sizesPanel = (animation: Animation) =>
+  ["width", "height"].includes((animation as CSSTransition).transitionProperty);
+
 function DockAppAnchor({ id, host: owner, active }: { id: string; host: string; active: boolean }) {
   const anchor = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const element = anchor.current;
     const host = element?.closest<HTMLElement>("[data-page-viewport]");
     const content = element?.closest<HTMLElement>("[data-dock-content]");
+    const dock = element?.closest<HTMLElement>('[data-slot="dock"]');
     if (!element || !host || !active) return;
+    const docks = anchors.get(id) ?? [];
+    anchors.set(id, docks);
+    docks.push(measure);
     /** The page may stand in the next conversation's panel by the time this one's goes. */
     function leave() {
       if (bounds.get(id)?.host === owner && bounds.delete(id)) changed();
     }
     function measure() {
+      if (docks.at(-1) !== measure) return;
       const rect = element!.getBoundingClientRect();
       const frame = content?.getBoundingClientRect();
       if (frame && (frame.width < 1 || frame.height < 1)) {
@@ -160,10 +222,12 @@ function DockAppAnchor({ id, host: owner, active }: { id: string; host: string; 
         return;
       const root = host!.getBoundingClientRect();
       const next = {
-        left: rect.left - root.left,
+        left: rect.left - carried(element!, host!) - root.left,
         top: rect.top - root.top,
         width: rect.width,
         height: rect.height,
+        onEdge: dock?.dataset.side === "right" && !dock.hasAttribute("data-fullscreen"),
+        inRight: dock?.dataset.side === "right",
         host: owner,
       };
       const before = bounds.get(id);
@@ -173,6 +237,8 @@ function DockAppAnchor({ id, host: owner, active }: { id: string; host: string; 
         next.top === before.top &&
         next.width === before.width &&
         next.height === before.height &&
+        next.onEdge === before.onEdge &&
+        next.inRight === before.inRight &&
         next.host === before.host
       )
         return;
@@ -184,12 +250,33 @@ function DockAppAnchor({ id, host: owner, active }: { id: string; host: string; 
     observer.observe(element);
     observer.observe(host);
     if (content) observer.observe(content);
+    // Grown over the page and back, it may end at the size it had.
+    const grown = new MutationObserver(measure);
+    if (dock) grown.observe(dock, { attributes: true, attributeFilter: ["data-fullscreen"] });
+    // The panel grows and shrinks around contents that have their last size already: till it is
+    // there the place only moves, which no observer tells.
+    let frame = 0;
+    function follow() {
+      cancelAnimationFrame(frame);
+      measure();
+      const moving = dock?.getAnimations?.().some(sizesPanel);
+      if (moving) frame = requestAnimationFrame(follow);
+    }
+    dock?.addEventListener("transitionrun", follow);
     content?.addEventListener("transitionend", measure);
     window.addEventListener("resize", measure);
     return () => {
       observer.disconnect();
+      grown.disconnect();
+      cancelAnimationFrame(frame);
+      dock?.removeEventListener("transitionrun", follow);
       content?.removeEventListener("transitionend", measure);
       window.removeEventListener("resize", measure);
+      const placed = docks.at(-1) === measure;
+      docks.splice(docks.indexOf(measure), 1);
+      if (!placed) return;
+      if (docks.length > 0) return docks.at(-1)!();
+      anchors.delete(id);
       leave();
     };
   }, [id, owner, active]);

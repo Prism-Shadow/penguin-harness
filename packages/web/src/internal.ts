@@ -348,6 +348,8 @@ export {
   useModuleGates,
 } from "./lib/module-gate";
 export * from "./lib/page-agent";
+export { pageDropArea, takePages } from "./lib/page-drop";
+export { pageSessionId } from "./lib/page-layout";
 export {
   PageArrival,
   PageIdentity,
@@ -355,10 +357,15 @@ export {
   usePageArrival,
   usePaneFocus,
 } from "./lib/page-focus";
-export { goAhead, isSessionLeft, useIsPageLeft, usePageSession } from "./lib/page-asked";
-export { pageDropArea, takePages } from "./lib/page-drop";
-export { pageSessionId } from "./lib/page-layout";
+export {
+  addressIsAhead,
+  goAhead,
+  isSessionLeft,
+  useIsPageLeft,
+  usePageSession,
+} from "./lib/page-asked";
 export type { OpenPage } from "./lib/page-layout";
+export { onceLeft } from "./lib/swap-fade";
 export * from "./lib/canvas-view";
 export * from "./lib/page-slot";
 export * from "./lib/page-workspace-context";

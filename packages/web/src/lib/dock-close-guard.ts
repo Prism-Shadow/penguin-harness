@@ -5,7 +5,8 @@
  * the panel's own confirm dialog and resolves with the user's answer. A tab with no guard
  * closes at once.
  *
- * A tab's Reload asks its guard as well. Hiding a dock (its × or the toolbar's toggle) leaves every
+ * A running app with unsaved words has a guard too (frame-unsaved.ts), which its × in the
+ * sidebar and its Reload ask as well. Hiding a dock (its × or the toolbar's toggle) leaves every
  * body mounted at zero size, so it takes nothing away and asks nothing.
  */
 export type CloseGuard = () => Promise<boolean>;

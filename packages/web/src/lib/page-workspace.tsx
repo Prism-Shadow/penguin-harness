@@ -1,15 +1,29 @@
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { matchPath, useLocation, useNavigate } from "react-router";
-import { leaveWindow, pathWithAt, windowAt, windowInFront } from "./app-window-address";
-import { parseSessionWorkbenchPage } from "./session-workbenches";
-import { closeApp, useRunningAppRecords } from "./running-apps";
-import { useSystemApps, systemAppFullPage } from "./system-apps";
-import { localizedText } from "./skill-use";
+import {
+  startTransition,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import {
+  UNSAFE_DataRouterContext as RouterContext,
+  matchPath,
+  useLocation,
+  useNavigate,
+} from "react-router";
+import { leaveWindow, pathWithAt, windowAt, windowOfPath } from "./app-window-address";
+import { closeApp } from "./running-apps";
+import { systemAppFullPage } from "./system-apps";
 import { S } from "./strings";
-import { useLocale } from "../state/locale";
 import { useAuth } from "../state/auth";
 import { useProject } from "../state/project";
-import { useSessions } from "../state/sessions";
+import { useSessionsStore } from "../state/sessions";
+import { endTyping } from "@prismshadow/penguin-library-session/web/chat/type-ahead";
+import { cameAfterDelete } from "@prismshadow/penguin-library-session/web/lib/leaving-session";
+import { askForPages, goAhead, holdWhatIsTyped, pagesArrived, pagesSettled } from "./page-asked";
 import {
   closePage,
   emptyLayout,
@@ -20,7 +34,6 @@ import {
   pageSessionId,
   scopedChatId,
 } from "./page-layout";
-
 import {
   panelHost,
   sessionAppPair,
@@ -29,9 +42,8 @@ import {
   dockPageKey,
   dockPageId,
 } from "./session-app-dock";
-import { confirmClose } from "./dock-close-guard";
-import { openFullPage, returnToHostEntry } from "./host-history";
-
+import { confirmClose, endWhenAllowed } from "./dock-close-guard";
+import { returnToHostEntry } from "./host-history";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import { getSession } from "../api/endpoints";
 import { focusSessionMachine, machineForSession } from "./session-machines";
@@ -39,11 +51,20 @@ import { readsSession } from "./session-page";
 import { toastApiError } from "./toast-api-error";
 import {
   PageWorkspaceContext as Context,
+  setLatestPageWorkspace,
   type PageAskedBy,
   type SessionLocation,
-  setLatestPageWorkspace,
   type Workspace,
 } from "./page-workspace-context";
+import {
+  DOCK_PARAMS,
+  addressOf,
+  addressedSession,
+  canDockRunningApp,
+  useAddressedPage,
+} from "./page-address";
+import { useNativeFullScreen } from "./page-full-screen";
+import { useKeysWhileAhead } from "./page-keys-ahead";
 
 /** The docks a conversation's page uses: its own, or its window's (dock-scope.tsx). */
 const dockOwner = (page: OpenPage) =>
@@ -55,8 +76,8 @@ interface DockOperations {
   dockActiveKey(position: DockPosition): string | null;
   /** What a page's tab in a conversation's docks (or its window's, by page id) kept of the page. */
   keptDockPage(key: string, owner: string): { title: string } | null;
-  isDockVisible(position: DockPosition): boolean;
   /** The user asked for this page: its pairing brings the dock forward even if put away. */
+  isDockVisible(position: DockPosition): boolean;
   revealDockPage(
     key: string,
     asker?: { to?: DockPosition | undefined; beside?: string | undefined },
@@ -72,95 +93,33 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
   const projectId = useProject().currentProject?.projectId ?? null;
   const location = useLocation();
   const navigate = useNavigate();
-  const { sessions } = useSessions();
-  const apps = useRunningAppRecords();
-  const systems = useSystemApps();
-  const { locale } = useLocale();
-  const path = location.pathname + location.search + location.hash;
-  const params = new URLSearchParams(location.search);
-  const toolSession = sessionToolTarget(path);
-  const beside = params.get("beside") ?? toolSession;
-  const fromCatalog = !!params.get("beside") && params.get("fromCatalog") === "1";
-  const hostMachine = params.get("besideMachine");
-  const dockProject = params.get("besideProject");
-  for (const key of ["beside", "fromCatalog", "besideMachine", "besideProject"]) params.delete(key);
-  const contentPath =
-    location.pathname + (params.size ? "?" + params.toString() : "") + location.hash;
-  const directoryAgent = params.get("workbenches");
-  const win = windowInFront(location);
-  const sessionId = matchPath("/chat/:sessionId", location.pathname)?.params.sessionId;
-  const catalog: OpenPage = {
-    id: "catalog",
-    kind: "catalog",
-    title: S.appCenter.title,
-    path: "/apps",
-  };
-  const app = apps.find((entry) => entry.key === win);
-  const sys = systems.find((entry) =>
-    matchPath({ path: entry.path, end: false }, location.pathname),
-  );
-  const hostProject = params.get("project");
-  const qualified =
-    sessionId && hostProject && params.has("machine")
-      ? scopedChatId(hostProject, params.get("machine") || null, sessionId)
-      : null;
-  /** A page's name on its tab beside the conversation, for an app that has not started yet. */
-  const tabTitle = (id: string) => {
-    if (!beside) return undefined;
-    const window =
-      dockProject && hostMachine !== null
-        ? scopedChatId(dockProject, hostMachine || null, beside)
-        : beside;
-    const key = dockPageKey(id);
-    return (keptDockPage(key, beside) ?? keptDockPage(key, window))?.title;
-  };
-  const hosts = useRef(new Map<string, OpenPage>());
-  const resourceOwners = useRef(new Map<string, NonNullable<OpenPage["resourceHost"]>>());
-  let current: OpenPage | null = null;
-  if (win)
-    current = {
-      id: "app:" + win,
-      kind: "window",
-      path: contentPath,
-      title: app
-        ? localizedText(locale, app.shortcut.title, app.shortcut.titleZh)
-        : (tabTitle("app:" + win) ?? win.split("/").at(-1)!),
-    };
-  else if (sessionId)
-    current = (qualified && hosts.current.get(qualified)) || {
-      id: qualified ?? "chat:" + sessionId,
-      kind: "session",
-      path: contentPath,
-      title:
-        (!qualified && sessions.find((row) => row.sessionId === sessionId)?.title) ||
-        S.chat.defaultSessionTitle,
-    };
-  else if (location.pathname === "/apps" && directoryAgent)
-    current = {
-      id: "workbenches:" + directoryAgent + ":" + (params.get("machine") ?? ""),
-      kind: "workbenches",
-      title: S.pageWorkspace.workbenches,
-      path: contentPath,
-    };
-  else if (location.pathname === "/apps") current = { ...catalog, path: contentPath };
-  else if (contextualDockPage(contentPath)) current = contextualDockPage(contentPath);
-  else if (sys)
-    current = {
-      id: "app:system_agent/" + sys.key,
-      kind: "system",
-      path: contentPath,
-      title: localizedText(locale, sys.title, sys.titleZh),
-    };
-  if (fromCatalog && current) {
-    current = {
-      ...current,
-      catalogDock: true,
-      resourceHost: resourceOwners.current.get(current.id),
-    };
-  }
-  const [layout, setLayout] = useState<PageLayout>(() =>
+  const {
+    apps,
+    systems,
+    catalog,
+    path,
+    contentPath,
+    win,
+    toolSession,
+    beside,
+    fromCatalog,
+    hostMachine,
+    dockProject,
+    hosts,
+    resourceOwners,
+    current,
+  } = useAddressedPage(keptDockPage);
+  const sessionsStore = useSessionsStore();
+  const [arranged, setLayout] = useState<PageLayout>(() =>
     current ? visitPage(emptyLayout, current) : emptyLayout,
   );
+  // The next conversation was pressed while this one was still being prepared: it is not shown on
+  // the way there, and nothing more is rendered for it. What is on screen stands until the next.
+  const prepared = useRef(new WeakSet<PageLayout>());
+  const onScreen = useRef(arranged);
+  const passedBy =
+    prepared.current.has(arranged) && current !== null && !arranged.visible.includes(current.id);
+  const layout = passedBy ? onScreen.current : arranged;
   // Attachments belong to the open window. An ordinary navigation to another Session
   // can restore its own app without transferring this Session's right-hand tab.
   // A global visit can open the same catalog or app in another folder or without
@@ -168,12 +127,45 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
   const bySession = useRef(new Map<string, OpenPage>());
   const byApp = useRef(new Map<string, { session: OpenPage; app: OpenPage }>());
   const readNumber = useRef(0);
-  const ref = useRef(layout);
-  ref.current = layout;
+  // The arrangement last asked for: a conversation in it may still be on its way to the screen.
+  const ref = useRef(arranged);
   const publish = useCallback((next: PageLayout) => {
     ref.current = next;
+    askForPages(null);
     setLayout(next);
   }, []);
+  /** The same for a conversation or App Center: rendered in small pieces while the page on screen
+   * stands, it takes its place in one frame, whole. The page on screen has been left already. */
+  const prepare = useCallback((next: PageLayout) => {
+    ref.current = next;
+    prepared.current.add(next);
+    askForPages(next);
+    startTransition(() => setLayout(next));
+  }, []);
+  useLayoutEffect(() => {
+    onScreen.current = layout;
+    if (layout === ref.current) pagesArrived(layout);
+  }, [layout]);
+  useEffect(pagesSettled, [layout]);
+  // The router has a new address at once, and React renders it in a transition: a page that is not
+  // of that address has been left already.
+  const router = useContext(RouterContext)?.router;
+  const shownKey = useRef(location.key);
+  const followed = useRef<string | undefined>(location.key);
+  const follow = useCallback(() => {
+    const to = router?.state.location;
+    const session = to ? addressedSession(to) : null;
+    goAhead(!to || to.key === shownKey.current ? null : { session }, cameAfterDelete(to?.state));
+    // Only the conversation that is addressed now may have the keyboard before it is there. The
+    // router also reports what is no new address. One that an unsaved form holds back ends it too.
+    const { blockers = new Map() } = router?.state ?? {};
+    const isHeldBack = [...blockers.values()].some(({ state }) => state === "blocked");
+    if (to && (to.key !== followed.current || isHeldBack)) endTyping((id) => id !== session);
+    followed.current = to?.key;
+    holdWhatIsTyped();
+  }, [router]);
+  useLayoutEffect(() => router?.subscribe(follow), [router, follow]);
+  useKeysWhileAhead(setLayout);
   // Selecting a tab goes through the same leave guard as an ordinary link. Keep its
   // arrangement and any window to close pending until that history entry really arrives.
   const pending = useRef<{ to: string; token: number; layout: PageLayout; closed?: string } | null>(
@@ -200,7 +192,8 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       hosts.current.clear();
       resourceOwners.current.clear();
       readNumber.current++;
-      setLayout(current ? visitPage(emptyLayout, current) : emptyLayout);
+      ref.current = current ? visitPage(emptyLayout, current) : emptyLayout;
+      setLayout(ref.current);
     }
   }
   const lastScope = useRef(lifetime.scope);
@@ -211,11 +204,19 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
   }, [lifetime.scope]);
   const currentId = current?.id;
   const title = current?.title;
-  const nativeFullScreen =
-    current?.kind === "system" && location.state?.nativeAppFullScreen === current.id;
-  const dockedFullScreen =
-    current?.kind === "window" && location.state?.dockedFullScreen === current.id;
+  const { nativeFullScreen, endNativeFullScreen } = useNativeFullScreen(current, path, contentPath);
+  const windowFullScreen =
+    current?.kind === "window" && location.state?.windowFullScreen === current.id;
+  // Whether the page on screen is one of the arrangement, and can stand until the next is ready. One
+  // outside it (Agents, Settings) goes with its address.
+  const canStand = useRef(false);
   useLayoutEffect(() => {
+    // The address, and with it the sidebar's row, has changed already.
+    const stands = canStand.current;
+    canStand.current = current !== null;
+    const inPieces = current?.kind === "session" || current?.kind === "catalog";
+    const show = (next: PageLayout) =>
+      stands && inPieces && next !== layout ? prepare(next) : publish(next);
     const request = pending.current;
     const arrived =
       request?.to === path &&
@@ -223,7 +224,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     if (arrived && request) {
       pending.current = null;
       if (request.closed) closeApp(request.closed);
-      publish(
+      show(
         sessionAppPair(request.layout)
           ? request.layout
           : current
@@ -249,37 +250,18 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       } else if (current.kind === "session") {
         const attached = bySession.current.get(current.id);
         if (attached) next = paired(next, current, attached);
-      } else if (!nativeFullScreen && !dockedFullScreen && !toolSession) {
+      } else if (!nativeFullScreen && !windowFullScreen && !toolSession) {
         byApp.current.delete(current.id);
       }
-      publish(next);
+      show(next);
     }
-  }, [path, location.key, currentId, title, publish]);
+    // What is asked for now takes over from the address: a page that was left stays left.
+    shownKey.current = location.key;
+    follow();
+  }, [path, location.key, currentId, title, publish, prepare, follow]);
   function go(next: PageLayout, replace = false, closed?: string) {
-    // The last open draft already occupies /chat/new. Dismissing it must reveal another surface.
-    const fallback =
-      currentId === "chat:new" || next.minimized.includes("chat:new") ? "/apps" : "/chat/new";
     const pair = sessionAppPair(next);
-    let to = next.pages.find((entry) => entry.id === next.focus)?.path ?? fallback;
-    if (pair) {
-      const target = new URL(pair.app.path, window.location.origin);
-      target.searchParams.set("beside", pageSessionId(pair.session));
-      if (pair.app.catalogDock) {
-        target.searchParams.set("fromCatalog", "1");
-        const owner = pair.session.sessionHost;
-        if (owner) {
-          target.searchParams.set("besideProject", owner.session.projectId);
-          target.searchParams.set("besideMachine", owner.machineId ?? "");
-        } else {
-          const source = new URL(pair.session.path, window.location.origin).searchParams;
-          if (source.has("project") && source.has("machine")) {
-            target.searchParams.set("besideProject", source.get("project")!);
-            target.searchParams.set("besideMachine", source.get("machine")!);
-          }
-        }
-      }
-      to = target.pathname + target.search + target.hash;
-    }
+    const to = addressOf(next, currentId);
     if (path === to) {
       if (closed) closeApp(closed);
       publish(next);
@@ -299,7 +281,9 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
   function pageForDrag(id: string): OpenPage | undefined {
     const open = ref.current.pages.find((page) => page.id === id);
     if (open) return open;
-    const session = sessions.find((row) => "chat:" + row.sessionId === id);
+    const storeState = sessionsStore?.getState();
+    const list = storeState && storeState.projectId === projectId ? storeState.sessions : [];
+    const session = list.find((row) => "chat:" + row.sessionId === id);
     if (session)
       return {
         id,
@@ -541,6 +525,12 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     else publish(next);
   }
   const focus = (page: OpenPage) => {
+    // Alone on screen, it only comes before the conversation it is beside: an address of the two
+    // would end the full screen.
+    if ((windowFullScreen || nativeFullScreen) && page.id === currentId) {
+      publish({ ...ref.current, focus: page.id });
+      return;
+    }
     if (pair && pair.app.id === page.id && pair.app.catalogDock) {
       showDockPage(dockPageKey(page.id));
       return;
@@ -639,34 +629,80 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       publish(next);
     }
   };
-  function fullScreen(page: OpenPage) {
+  /**
+   * Where the page stands once full screen is left: where it stands now, or, for one that is not on
+   * screen (its row in the sidebar, its tile in the App Center), where opening it puts it. So the
+   * way out always leads to the page.
+   */
+  function placeOf(page: OpenPage, listed: boolean): string {
+    if (currentId === page.id || pair?.app.id === page.id) return path;
+    const docked = byApp.current.get(page.id);
+    if (docked) {
+      const session =
+        ref.current.pages.find((entry) => entry.id === docked.session.id) ?? docked.session;
+      revealDockPage(dockPageKey(page.id));
+      const app = { ...docked.app, path: page.path, title: page.title };
+      return addressOf(paired(ref.current, session, app), currentId);
+    }
+    const host = listed ? panelHost(layout) : null;
+    if (!host) return page.path;
+    hosts.current.set(page.id, host);
+    revealDockPage(dockPageKey(page.id), { beside: dockPageKey(catalog.id) });
+    return addressOf(paired(ref.current, host, { ...page, catalogDock: true }), currentId);
+  }
+  function fullScreen(page: OpenPage, listed?: string) {
     if (contextualDockPage(page.path)) {
-      void navigate(page.path, { state: { fullScreenSessionTool: page.id } });
-      return;
-    }
-    if (page.kind === "system") {
-      void navigate(page.path, { state: { nativeAppFullScreen: page.id, returnTo: path } });
-      return;
-    }
-    const record = apps.find((entry) => "app:" + entry.key === page.id);
-    if (!record) return;
-    const { shortcut, projectId, selectedPath } = record;
-    // Either kind of app opens its full page where its window's page is.
-    const at = windowAt(new URL(page.path, window.location.origin));
-    const target =
-      shortcut.system?.frame !== undefined
-        ? systemAppFullPage(projectId, shortcut.workbenchId, at)
-        : pathWithAt(selectedPath ?? shortcut.path, at);
-    if (pair?.app.id === page.id) {
-      // Keep both live panes; the address bar and a separately opened link still use
-      // the workbench's standalone route.
-      void navigate(currentId === page.id ? path : page.path, {
-        mask: target,
-        state: { dockedFullScreen: page.id, returnTo: path },
+      void navigate(page.path, {
+        state: { fullScreenSessionTool: page.id },
+        viewTransition: true,
       });
       return;
     }
-    openFullPage(navigate, target, path, { fromWindow: currentId === page.id });
+    // Going full screen keeps the page and drops the shell around it: the theme's page
+    // transition plays it (web-app/page-transitions.ts), and the way back plays it in reverse.
+    if (page.kind === "system") {
+      void navigate(page.path, {
+        state: { nativeAppFullScreen: page.id, returnTo: placeOf(page, false) },
+        viewTransition: true,
+      });
+      return;
+    }
+    const record = apps.find((entry) => "app:" + entry.key === page.id);
+    if (!record && listed === undefined) return;
+    // Either kind of app opens its full page where its window's page is.
+    const at = windowAt(new URL(page.path, window.location.origin));
+    const target =
+      record === undefined
+        ? listed!
+        : record.shortcut.system?.frame !== undefined
+          ? systemAppFullPage(record.projectId, record.shortcut.workbenchId, at)
+          : pathWithAt(record.selectedPath ?? record.shortcut.path, at);
+    // The app's window stays as it is, with all that runs in it, and fills the shell; the address
+    // bar and a separately opened link use the workbench's standalone route.
+    void navigate(currentId === page.id ? path : page.path, {
+      mask: target,
+      state: { windowFullScreen: page.id, returnTo: placeOf(page, listed !== undefined) },
+      viewTransition: true,
+    });
+  }
+  /** Leaves full screen for the page's place, at what it shows by now. */
+  function leaveFullScreen() {
+    const back: string = location.state?.returnTo ?? contentPath;
+    let to = back;
+    if (nativeFullScreen && current) {
+      endNativeFullScreen();
+      const url = new URL(back, window.location.origin);
+      const system = systems.find((entry) => "app:system_agent/" + entry.key === current.id);
+      if (system && matchPath({ path: system.path, end: false }, url.pathname)) {
+        const inside = new URL(contentPath, window.location.origin);
+        for (const key of DOCK_PARAMS) {
+          const value = url.searchParams.get(key);
+          if (value !== null) inside.searchParams.set(key, value);
+        }
+        to = inside.pathname + inside.search + inside.hash;
+      }
+    } else if (windowOfPath(back) === win) to = pathWithAt(back, windowAt(location));
+    returnToHostEntry(navigate, to);
   }
   // A conversation row still owns its draft, including files staged only in its composer.
   // Closing its view takes it out of the pane while the row can reopen that same composer.
@@ -678,7 +714,8 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       void confirmClose([dockPageKey(id)]).then((allowed) => {
         if (allowed && lastScope.current === lifetime) dismiss(id, false);
       });
-    } else dismiss(id, page.kind === "session");
+    } else if (page.kind === "session") dismiss(id, true);
+    else endWhenAllowed(dockPageKey(id), () => dismiss(id, false));
   };
   const openPage = (page: OpenPage) => {
     const docked = byApp.current.get(page.id);
@@ -715,19 +752,6 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     go(paired(ref.current, host, { ...page, catalogDock: true }), replace);
     return true;
   }
-  function canDockRunningApp(session: OpenPage, app: OpenPage) {
-    if (session.kind !== "session" || (app.kind !== "window" && app.kind !== "system"))
-      return false;
-    const resource = parseSessionWorkbenchPage(app);
-    if (!resource) return sessionToolTarget(app.path) === undefined;
-    const id = pageSessionId(session);
-    const host = session.sessionHost;
-    return (
-      resource.address.sessionId === id &&
-      resource.address.projectId === (host?.session.projectId ?? projectId) &&
-      resource.address.machineId === (host ? host.machineId : machineForSession(id))
-    );
-  }
   const separate = (page: OpenPage) => {
     window.open(page.path, "_blank", "noopener");
   };
@@ -743,9 +767,9 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     resumeDockedPage,
     focus,
     openPage,
-    canDockRunningApp,
+    canDockRunningApp: (session, app) => canDockRunningApp(session, app, projectId),
     dockRunningApp: (session, app) => {
-      if (!canDockRunningApp(session, app)) return;
+      if (!canDockRunningApp(session, app, projectId)) return;
       if (session.sessionHost) {
         hosts.current.set(app.id, session);
         hosts.current.set(session.id, session);
@@ -760,13 +784,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     },
     close,
     fullScreen,
-    ...(dockedFullScreen || nativeFullScreen
-      ? {
-          exitFullScreen: () => {
-            returnToHostEntry(navigate, location.state?.returnTo ?? path);
-          },
-        }
-      : {}),
+    ...(windowFullScreen || nativeFullScreen ? { exitFullScreen: leaveFullScreen } : {}),
     reorder,
     openAppCenterBesideSession,
     openFromAppCenter,
