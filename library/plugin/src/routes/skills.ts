@@ -40,7 +40,7 @@ export interface SkillsRouteDeps {
   /** Tells the open tabs that what the Agent has installed changed; absent in standalone route tests. */
   installsChanged?: (projectId: string, agentId: string) => void;
 }
-import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { HttpError, isHttpError } from "@prismshadow/penguin-library-http/errors";
 import {
   badRequest,
   readJson,
@@ -81,7 +81,7 @@ function parseSkillArchive(archive: Buffer): ArchiveSkill {
   try {
     entries = unzipBounded(new Uint8Array(archive));
   } catch (err) {
-    if (err instanceof HttpError) throw err;
+    if (isHttpError(err)) throw err;
     throw badRequest("dataBase64 is not a valid zip archive.");
   }
   const files = Object.entries(entries).filter(([name]) => !name.endsWith("/"));

@@ -60,7 +60,7 @@ import type {
   MemoryScopeInfo,
   SessionMemoryScope,
 } from "./types.js";
-import { HttpError } from "@prismshadow/penguin-library-http";
+import { HttpError, isHttpError } from "@prismshadow/penguin-library-http";
 import { badRequest } from "@prismshadow/penguin-library-http/validate";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { AgentConfig, Memory } from "./contract.js";
@@ -443,7 +443,7 @@ export class MemoryService implements Memory {
         );
         scopes.push({ info, files, orphanFiles });
       } catch (err) {
-        if (!(err instanceof HttpError && err.code === "memory_scope_not_found")) throw err;
+        if (!(isHttpError(err) && err.code === "memory_scope_not_found")) throw err;
       }
     }
     return scopes;

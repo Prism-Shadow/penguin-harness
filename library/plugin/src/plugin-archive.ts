@@ -18,7 +18,7 @@ import os from "node:os";
 import path from "node:path";
 import { strFromU8, unzipSync, zipSync } from "fflate";
 import { PLUGIN_NAME_PATTERN, readLibraryPackage } from "@prismshadow/penguin-core";
-import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { HttpError, isHttpError } from "@prismshadow/penguin-library-http/errors";
 import { PACKAGE_NAME } from "./loader.js";
 import { packedFiles } from "./packlist.js";
 import { vetPluginDirectory } from "./vet.js";
@@ -209,7 +209,7 @@ function zipPackageFiles(archive: Uint8Array): Map<string, Uint8Array> {
   try {
     entries = unzipBounded(archive);
   } catch (err) {
-    if (err instanceof HttpError) throw err;
+    if (isHttpError(err)) throw err;
     throw invalid("The upload is not a valid zip archive.");
   }
   const files = Object.entries(entries).filter(([name]) => !name.endsWith("/"));

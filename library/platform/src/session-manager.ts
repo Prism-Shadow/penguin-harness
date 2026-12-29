@@ -127,6 +127,7 @@ import { agentNoProxy, cliShimDir } from "./agent-env.js";
 import { HostedRound } from "./hosted-round.js";
 import {
   HttpError,
+  isHttpError,
   isMissingCredential,
   modelCredentialMissing,
   refusedByDisk,
@@ -495,7 +496,7 @@ function modelConfigFingerprint(cfg: ProjectConfig): string {
 
 /** A plain Error thrown by core recovery/self-heal rebuild → 409 (preserving the original, actionable message). */
 function toUnrecoverableError(err: unknown, code = "session_unrecoverable"): HttpError {
-  if (err instanceof HttpError) return err;
+  if (isHttpError(err)) return err;
   return new HttpError(
     409,
     code,
@@ -2566,7 +2567,7 @@ export class SessionManager {
       const started = await entry.session
         .runUserPromptHook?.("goal", objective, { budget: args.budget })
         .catch((err: unknown) => {
-          if (err instanceof HttpError) throw err;
+          if (isHttpError(err)) throw err;
           const reason = err instanceof Error ? err.message : String(err);
           throw new HttpError(
             409,
@@ -3955,7 +3956,7 @@ export class SessionManager {
       } catch (err) {
         // A delete that began while the runtime was loading: ensureEntry re-checks after it.
         if (
-          err instanceof HttpError &&
+          isHttpError(err) &&
           ["session_not_found", "session_deleting", "agent_deleting"].includes(err.code)
         ) {
           return;
@@ -4101,7 +4102,7 @@ export class SessionManager {
     } catch (err) {
       if (
         switchTo === undefined ||
-        !(err instanceof HttpError) ||
+        !isHttpError(err) ||
         err.code === "agent_not_found" ||
         err.code === "invalid_agent_config"
       ) {

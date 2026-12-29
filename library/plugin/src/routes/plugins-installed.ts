@@ -79,7 +79,7 @@ import type {
   PluginInstallOutcome,
 } from "@prismshadow/penguin-library-machine/contract";
 import type { PluginModuleStatus, UnsatisfiedPlugin } from "../types.js";
-import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { HttpError, isHttpError } from "@prismshadow/penguin-library-http/errors";
 import { eventStream } from "@prismshadow/penguin-library-http/event-stream";
 import {
   readJson,
@@ -1118,10 +1118,9 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
         });
         await sink.send("result", null, JSON.stringify(next));
       } catch (err) {
-        const [status, code, message] =
-          err instanceof HttpError
-            ? [err.status, err.code, err.message]
-            : [500, "internal_error", err instanceof Error ? err.message : String(err)];
+        const [status, code, message] = isHttpError(err)
+          ? [err.status, err.code, err.message]
+          : [500, "internal_error", err instanceof Error ? err.message : String(err)];
         await sink
           .send("error", null, JSON.stringify({ status, code, message }))
           .catch(() => undefined);

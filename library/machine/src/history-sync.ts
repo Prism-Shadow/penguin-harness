@@ -57,7 +57,7 @@ import type {
   HistoryWindowPart,
   MessagesResponse,
 } from "./contract.js";
-import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { HttpError, isHttpError } from "@prismshadow/penguin-library-http/errors";
 import { assembleWindow } from "@prismshadow/penguin-library-trace/history-layout";
 import {
   historyLinesPath,
@@ -593,10 +593,7 @@ class HistoryJob {
   }
 
   #failAll(err: Error): void {
-    if (
-      err instanceof HttpError &&
-      (err.code === "machine_refused" || err.code === "session_forbidden")
-    ) {
+    if (isHttpError(err) && (err.code === "machine_refused" || err.code === "session_forbidden")) {
       void this.deps.cache.discardWindows(this.machineId, this.sessionId).catch(() => undefined);
     }
     const stream = this.#stream;
