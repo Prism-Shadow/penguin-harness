@@ -130,11 +130,12 @@ async function changeActivityDisplay(page, userId, label) {
   await page.getByRole("menuitem", { name: "设置", exact: true }).click();
   await page
     .getByRole("navigation", { name: "设置分类" })
-    .getByRole("link", { name: "外观", exact: true })
+    .getByRole("link", { name: "对话与通知", exact: true })
     .click();
-  const option = page.getByRole("main").getByRole("button", { name: label, exact: true });
-  await option.click();
-  await expect(option).toHaveAttribute("aria-pressed", "true");
+  // A picture for each display; its name is followed by the line under it.
+  const display = page.getByRole("main").getByRole("radio", { name: new RegExp(`^${label}`) });
+  await display.click();
+  await expect(display).toBeChecked();
   await page.getByRole("button", { name: "返回应用", exact: true }).click();
   await expect(page).toHaveURL(conversation);
 }

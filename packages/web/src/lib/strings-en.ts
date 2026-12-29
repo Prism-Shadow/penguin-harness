@@ -663,6 +663,8 @@ export const en: Strings = {
       general: "General & updates",
     },
     memberPages: { account: "Account", storage: "Storage" },
+    more: "More",
+    advanced: "Advanced",
     configure: "Configure",
     back: "Back",
     forward: "Forward",
@@ -1053,7 +1055,7 @@ export const en: Strings = {
       "Interface accent color. Each theme offers its own set; after a theme change, a color the new theme does not offer shows as the theme's own until you return.",
     launcher: "Shortcuts launcher",
     launcherInfo:
-      "The round button floating on the conversation's right edge that fans out shortcuts to the workbench's panels and the terminal. Turning it off here removes it; the fan's \"Hide launcher\" entry does the same.",
+      "The round button on the conversation’s right edge with shortcuts to the panels and the terminal.",
     toolAliases: "Tool short names",
     activityDisplayMode: "Reasoning display",
     activityDisplayModeInfo:
@@ -1062,7 +1064,7 @@ export const en: Strings = {
     activityDisplayExpanded: "Expanded",
     activityDisplayCompact: "Compact",
     toolAliasesInfo:
-      'Tool cards in a conversation name the built-in tools by a short alias: read_file reads as "read". Every other tool (MCP tools included) and the Trace viewer keep the tool\'s own name, and hovering a short name shows it.',
+      "Only built-in tools take a short name (read_file shows as “Read”); MCP tools and the Trace viewer keep the tool’s own name.",
     notifications: "Task completion notifications",
     notificationsNotAllowedHere:
       "You turned notifications on elsewhere, but this browser can't show them yet. Turn this on, then choose Allow when your browser asks.",

@@ -5,6 +5,7 @@
 import type { ComponentType, ReactNode } from "react";
 import type { SettingsPageKey } from "@prismshadow/penguin-web/internal";
 import { CategoryHero } from "../settings-heroes";
+import * as chat from "./chat/page";
 import { BeforeAccess, BeforeAccount, BeforeAppearance, BeforeGeneral, BeforeKeyboard, BeforeServer, BeforeStorage } from "./before";
 import { ContributedRest } from "./contributed";
 import type { PageProps } from "./page";
@@ -20,7 +21,7 @@ interface Entry {
 
 const PAGES: Readonly<Record<SettingsPageKey, Entry>> = {
   appearance: { Page: BeforeAppearance, file: {} },
-  chat: { Page: () => null, file: {} },
+  chat: { Page: chat.ChatPage, file: chat },
   keyboard: { Page: BeforeKeyboard, file: {} },
   account: { Page: BeforeAccount, file: {} },
   access: { Page: BeforeAccess, file: {} },
