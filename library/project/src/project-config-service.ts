@@ -73,7 +73,7 @@ import type {
   ModelProviderAuthTokens,
   ModelPromotions,
 } from "@prismshadow/penguin-library-model";
-import { sameOffPeakSchedule } from "@prismshadow/penguin-library-model";
+import { sameOffPeakSchedule } from "@prismshadow/penguin-library-model/off-peak-schedule";
 import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";

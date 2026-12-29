@@ -107,3 +107,4 @@ export type { UniEvent } from "@prismshadow/mmsp";
 
 export type { CredentialsUpdatedEvent, ToolBindingsChangedEvent } from "./ports.js";
 export { MODEL_SCHEMA, ModelSchema } from "./schema.js";
+export { default } from "./plugin.js";
