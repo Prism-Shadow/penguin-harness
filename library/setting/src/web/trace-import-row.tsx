@@ -1,19 +1,8 @@
 /**
  * Import of a conversation (Settings › Storage & backup): a `.jsonl` Trace exported from another
- * install becomes a conversation of an Agent. One row: a file is chosen, then a dialog asks which
- * Project and Agent it goes to, and imports it.
- *
- * Both halves of the destination are asked for, the Project included. The endpoint is
- * per-Agent and a Trace file cannot name one: its `session_meta` carries an `agent_state`
- * path belonging to the machine that exported it. The Project is asked for rather than
- * inherited because Settings does not show which one is current, and an import that silently
- * landed in whichever Project the sidebar happened to have selected would be a hard mistake to
- * notice. It also means a Trace can be imported into a Project other than the open one, as long as
- * the viewer owns it: importing is the owner's, so the dialog lists owned Projects only, and a
- * viewer who owns none gets no row.
- *
- * Export is deliberately not here: a Trace is downloaded from the conversation it belongs to, in
- * the chat's Trace panel.
+ * install becomes a conversation of an Agent. A file is chosen, then a dialog asks for the Project,
+ * too: Settings does not show which one is open, and importing into it unasked would go unnoticed.
+ * Importing is the owner's, so only owned Projects are offered, and who owns none gets no row.
  */
 import { useEffect, useId, useState } from "react";
 
@@ -56,11 +45,8 @@ const MAX_TRACE_BYTES = 14 * 1024 * 1024;
 const NO_FILES: File[] = [];
 
 /**
- * The Projects the row offers, and the one it is on. The import route answers anyone but the
- * Project's owner with 403, so a Project the viewer is only a member of is left out rather than
- * offered for an import that can only fail. The pick stands while it is still one of them;
- * otherwise the open Project, when the viewer owns it, and then the first Project they own. With
- * none owned, `projects` is empty and `projectId` is "".
+ * The Projects offered, and the one chosen: the pick, else the open one, else the first, always one
+ * that the viewer owns; "" with none.
  */
 export function traceImportTargets(
   projects: readonly ProjectSummary[],
@@ -68,14 +54,9 @@ export function traceImportTargets(
   picked: string,
 ): { projects: ProjectSummary[]; projectId: string } {
   const owned = projects.filter((p) => p.role === "owner");
-  const isOwned = (id: string | null): id is string =>
-    id !== null && owned.some((p) => p.projectId === id);
-  const projectId = isOwned(picked)
-    ? picked
-    : isOwned(currentProjectId)
-      ? currentProjectId
-      : (owned[0]?.projectId ?? "");
-  return { projects: owned, projectId };
+  const of = (id: string | null) => owned.find((p) => p.projectId === id);
+  const chosen = of(picked) ?? of(currentProjectId) ?? owned[0];
+  return { projects: owned, projectId: chosen?.projectId ?? "" };
 }
 
 export function TraceImportCard() {
@@ -135,23 +116,17 @@ function ImportDialog({ file, open, onClose }: { file: File; open: boolean; onCl
   const [importing, setImporting] = useState(false);
   const id = useId();
 
-  /** Destination Project, derived like the Agent below: only owned Projects are offered at all. */
   const { projects: ownedProjects, projectId } = traceImportTargets(
     projects,
     currentProject?.projectId ?? null,
     pickedProject,
   );
   const list = agents?.of === projectId ? agents.list : null;
-  /**
-   * Destination Agent, derived rather than stored: a pick that the selected Project has no
-   * Agent for falls back on its own, so switching Project cannot leave a stale id behind.
-   */
+  /** Derived rather than stored, so another Project can't leave a stale Agent behind. */
   const agentId = list?.some((a) => a.agentId === pickedAgent)
     ? pickedAgent
     : ((list?.find((a) => a.agentId === "default_agent") ?? list?.[0])?.agentId ?? "");
 
-  // The Agent list of whichever Project is selected: the Project context only holds the open
-  // Project's, and this dialog can target any of them.
   useEffect(() => {
     if (projectId === "") return;
     let cancelled = false;
@@ -186,8 +161,6 @@ function ImportDialog({ file, open, onClose }: { file: File; open: boolean; onCl
       toast.success(S.settings.importTraceDone(target));
       onClose();
     } catch (e: unknown) {
-      // Transient action failure → toast (the app's one notification rule); the dialog stays, so
-      // another Agent or another try is one press away.
       toastApiError(e);
     } finally {
       setImporting(false);
@@ -217,7 +190,6 @@ function ImportDialog({ file, open, onClose }: { file: File; open: boolean; onCl
                 }))}
                 onChange={(next) => {
                   setPickedProject(next);
-                  // The new Project decides the Agent; `agentId` falls back until a pick lands in it.
                   setPickedAgent("");
                 }}
               />

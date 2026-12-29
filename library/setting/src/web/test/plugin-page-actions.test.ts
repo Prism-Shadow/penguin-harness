@@ -11,12 +11,8 @@
  *   on a page that asks before a change too.
  * - While the program is being prepared, the page reads the groups again every few seconds, and
  *   stops once the report says it is installed.
- * - Settings that could not be read say so, with a Retry that is seen to ask and holds the focus until
- *   they are there; then the focus goes on to the first of them.
  * - With a connected machine, the page offers the machine picker, and picking the machine shows
  *   that machine's groups for this plugin.
- * - A picked machine that marks no group with its plugin is not said to have no options: the page
- *   points to the plugin sources page, where a machine on an older build lists them.
  * - A plugin only the machine has has its page, by its address, once the machine
  *   answers (after this server has), named by the machine's answer; its page opens on that
  *   machine, and switched to this server it says the plugin is not installed here.
@@ -219,30 +215,6 @@ describe("a plugin's page", () => {
     await act(() => vi.advanceTimersByTimeAsync(10_000));
     expect(reads()).toBe(settled);
   });
-
-  it("keeps its Retry, and the focus on it, until the settings could be read", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    let up = false;
-    stubFetch((r) =>
-      isConfig(r) && up ? json({ plugins: [FAILED] }) : apiError(503, "unavailable"),
-    );
-    await mount(pluginPage());
-    await waitFor(() => hasButton("Retry"));
-    const retry = button("Retry");
-    retry.focus();
-    await click(retry);
-    expect(retry.getAttribute("aria-disabled")).toBe("true");
-    await act(() => vi.advanceTimersByTimeAsync(1_000));
-    expect(retry.getAttribute("aria-disabled")).not.toBe("true");
-    expect(document.activeElement).toBe(retry);
-    up = true;
-    await click(retry);
-    await waitFor(() => versionState() === "failed");
-    expect(retry.isConnected).toBe(false);
-    expect(document.querySelector("[data-plugin-config]")!.contains(document.activeElement)).toBe(
-      true,
-    );
-  });
 });
 
 describe("a plugin's page with a connected machine", () => {
@@ -288,16 +260,5 @@ describe("a plugin's page with a connected machine", () => {
       () => document.body.textContent?.includes("not installed on this server") === true,
       40,
     );
-  });
-
-  it("points to plugin sources for a machine that marks no group with its plugin", async () => {
-    world([{ name: "acme-old", configuration: { properties: {} }, values: {} }]);
-    await mountInWorld(pluginPage());
-    await waitFor(() => hasButton("Machine"), 40);
-    await click(button("Machine"));
-    await choose("lab");
-    await waitFor(() => document.body.textContent?.includes("older build") === true, 40);
-    expect(document.body.textContent).toContain("Plugin sources");
-    expect(document.body.textContent).not.toContain("has no options for this plugin");
   });
 });

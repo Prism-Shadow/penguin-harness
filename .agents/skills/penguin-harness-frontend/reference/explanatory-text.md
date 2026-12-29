@@ -36,9 +36,8 @@ much as in a dialog. A toggle has no value to type, so the formatting rule above
 visible for it. The one line a toggle row may show is its **status**: its current condition (why it
 is held, what it is using now) or a caution (beta, security).
 
-`SwitchField` in `library/setting/src/web/settings-kit.tsx` is that row: `info` is the "?",
-`description` the state line. In a form's own field layout it is a `FieldLabel` with `info` beside
-the `Switch`.
+That row is a `FieldLabel` with `info` (the "?") beside the `Switch`, its state line a
+`FieldDescription`.
 
 **The Settings route is the one exception** (owner, 2026-12-22, on the reference with icon rows:
 「设置的说明放进行里」). On `/settings/…` every row of an InsetGroup card (`SettingsRow`,

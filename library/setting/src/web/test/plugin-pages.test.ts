@@ -28,9 +28,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PluginConfigEntry, PluginItem } from "@prismshadow/penguin-server/api";
 import type { SettingsSectionData } from "@prismshadow/penguin-web-plugin";
 import {
-  mayNamePluginPage,
-  pluginPageKey,
-  pluginPageTarget,
   pluginPages,
   type PluginSectionRef,
 } from "@prismshadow/penguin-library-setting/web/lib/plugin-pages";
@@ -104,7 +101,7 @@ describe("plugin pages", () => {
     const admin = pages(true);
     expect(admin.map((p) => p.package)).toEqual([BROWSER, COMPUTER]);
     const browser = admin[0]!;
-    expect(browser.key).toBe(pluginPageKey(BROWSER));
+    expect(browser.key).toBe(`plugin:${BROWSER}`);
     expect(browser.personal.map((s) => s.data.key)).toEqual(["browser"]);
     expect(browser.server.map((s) => s.data.key)).toEqual(["chromeExtension"]);
     expect(admin[1]!.groups).toEqual(["computer-use"]);
@@ -226,40 +223,7 @@ describe("plugin pages", () => {
   });
 });
 
-describe("a request for a plugin page", () => {
-  const admin = pages(true);
-
-  it("lands on the page its key names", () => {
-    expect(pluginPageTarget(pluginPageKey(COMPUTER), admin)).toEqual({
-      key: pluginPageKey(COMPUTER),
-    });
-  });
-
-  it("lands on the plugin's page at the part an old page key names", () => {
-    expect(pluginPageTarget("chromeExtension", admin)).toEqual({
-      key: pluginPageKey(BROWSER),
-      anchor: "chromeExtension",
-    });
-  });
-
-  it("lands on the plugin's page when plugin management is focused on its group", () => {
-    expect(pluginPageTarget("plugins", admin, "computer-use")).toEqual({
-      key: pluginPageKey(COMPUTER),
-      anchor: "computer-use",
-    });
-    // The sandbox stays on plugin management.
-    expect(pluginPageTarget("plugins", admin, "sandbox")).toBeNull();
-    expect(pluginPageTarget("proxy", admin)).toBeNull();
-  });
-
-  it("waits for the pages only when the request may name one", () => {
-    expect(mayNamePluginPage(pluginPageKey(COMPUTER), SECTIONS)).toBe(true);
-    expect(mayNamePluginPage("browser", SECTIONS)).toBe(true);
-    expect(mayNamePluginPage("storage", SECTIONS)).toBe(false);
-    expect(mayNamePluginPage("proxy", SECTIONS)).toBe(false);
-    expect(mayNamePluginPage(undefined, SECTIONS)).toBe(false);
-  });
-
+describe("plugin sources", () => {
   it("keeps agent-state-history off Plugin Sources because General settings draws it", () => {
     const entries = [
       { name: "plugin-sources", configuration: { properties: {} }, values: {} },

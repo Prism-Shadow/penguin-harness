@@ -70,7 +70,7 @@ export function NoticeCard() {
             <Button
               variant="secondary"
               size="sm"
-              {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
+              aria-describedby={describedBy}
               // Nothing would show; the line under the name says why. The keyboard's place stays on it.
               focusableWhenDisabled
               disabled={
@@ -101,7 +101,7 @@ export function NoticeCard() {
               checked={on}
               disabled={access === "unsupported"}
               aria-label={S.settings.notifications}
-              {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
+              aria-describedby={describedBy}
               onCheckedChange={(next) => {
                 switchTurned();
                 if (!next) {
