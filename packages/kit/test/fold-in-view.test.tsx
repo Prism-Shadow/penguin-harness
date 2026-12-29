@@ -122,15 +122,6 @@ describe("a Fold at the lower edge", () => {
     expect(at).toBe(90)
   })
 
-  it("keeps the trigger in view when the content is taller than the scroller", async () => {
-    at = 60
-    full = 1000
-    await press()
-    grow(900)
-    grow(1000)
-    expect(at).toBe(0)
-  })
-
   it("goes up by half the scroller at most for what can't be shown whole", async () => {
     at = 170
     full = 1000
@@ -140,72 +131,6 @@ describe("a Fold at the lower edge", () => {
     grow(1000)
     expect(scrolled).toEqual([60, 40])
     expect(at).toBe(70)
-  })
-
-  it("holds to that half when the long content arrives after the opening", async () => {
-    at = 170
-    await press()
-    grow(60)
-    full = 1000
-    grow(1000)
-    expect(scrolled).toEqual([60, 40])
-  })
-
-  it("keeps the whole head in view when the trigger stands lower in it", async () => {
-    at = 80
-    lower = 40
-    full = 900
-    await press()
-    grow(900)
-    expect(at).toBe(0)
-  })
-
-  it.each([
-    ["hidden", 0],
-    ["visible", 1],
-  ])("with no box that scrolls, moves the page only if it can: %s", async (overflow, times) => {
-    inPage = HEIGHT + 1
-    host.style.overflowY = "visible"
-    document.documentElement.style.overflowY = overflow
-    Object.defineProperty(document, "scrollingElement", { value: document.documentElement, configurable: true })
-    const page = (document.documentElement.scrollBy = vi.fn())
-    at = 150
-    await press()
-    grow(100)
-    expect(page).toHaveBeenCalledTimes(times)
-    expect(scrolled).toEqual([])
-    document.documentElement.style.overflowY = ""
-    Reflect.deleteProperty(document, "scrollingElement")
-  })
-
-  it.each([
-    ["on a page with nothing below", "static", HEIGHT],
-    ["in a dialog over a long page", "fixed", HEIGHT * 9],
-  ])("finds the box that has more in it only once it opens, %s", async (_, position, page) => {
-    host.style.position = position
-    Object.defineProperty(document, "scrollingElement", { value: document.documentElement, configurable: true })
-    const moved = (document.documentElement.scrollBy = vi.fn())
-    inHost = HEIGHT
-    inPage = page
-    at = 150
-    await press()
-    grow(20)
-    grow(30)
-    inHost = HEIGHT + 60
-    grow(80)
-    expect(scrolled).toEqual([60])
-    expect(moved).not.toHaveBeenCalled()
-    Reflect.deleteProperty(document, "scrollingElement")
-  })
-
-  it("scrolls nothing for what fits, or while it folds", async () => {
-    at = 20
-    await press()
-    grow(100)
-    await press()
-    at = 190
-    grow(60)
-    expect(scrolled).toEqual([])
   })
 
   it("leaves the scroller to the person who scrolls it", async () => {

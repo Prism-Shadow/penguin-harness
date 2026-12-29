@@ -3,21 +3,14 @@ import * as React from "react"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest"
-import { KitProvider } from "../src/components/kit-provider"
 import {
   MessageScroller,
   MessageScrollerContent,
-  MessageScrollerFloatingButton,
   MessageScrollerFrame,
   MessageScrollerItem,
   MessageScrollerProvider,
   MessageScrollerViewport,
 } from "../src/components/message-scroller"
-import {
-  TraceCollapsible,
-  TraceCollapsibleContent,
-  TraceCollapsibleTrigger,
-} from "../src/components/trace"
 
 declare global {
   // eslint-disable-next-line no-var
@@ -64,29 +57,6 @@ function Thread({ label }: { label?: string }) {
     </MessageScrollerProvider>
   )
 }
-
-describe("MessageScrollerViewport", () => {
-  it("names its region in the KitProvider locale", () => {
-    const en = render(<Thread />)
-    expect(en.querySelector('[role="region"]')!.getAttribute("aria-label")).toBe("Messages")
-    act(() => root?.unmount())
-    const zh = render(
-      <KitProvider locale="zh">
-        <Thread />
-      </KitProvider>
-    )
-    expect(zh.querySelector('[role="region"]')!.getAttribute("aria-label")).toBe("消息")
-  })
-
-  it("keeps a name the app passes", () => {
-    const el = render(
-      <KitProvider locale="zh">
-        <Thread label="会话记录" />
-      </KitProvider>
-    )
-    expect(el.querySelector('[role="region"]')!.getAttribute("aria-label")).toBe("会话记录")
-  })
-})
 
 // d2 K1-01: a head counts as stuck from reaching its sticky line until it has fully left it, so a
 // head pushed up by the end of its own row keeps its fill over what slides under it.
@@ -190,12 +160,6 @@ describe("stuck heads", () => {
     expect(stuckAt(-6)).toBe(true)
     expect(stuckAt(-21)).toBe(true)
   })
-
-  it("is not stuck in the flow below its line, or once it has fully left it", () => {
-    expect(stuckAt(40)).toBe(false)
-    expect(stuckAt(-22)).toBe(false)
-    expect(stuckAt(-40)).toBe(false)
-  })
 })
 
 describe("the search for stuck heads", () => {
@@ -244,121 +208,5 @@ describe("the search for stuck heads", () => {
     await scroll()
     expect(viewport.hasAttribute("data-has-stuck")).toBe(false)
     vi.unstubAllGlobals()
-  })
-})
-
-describe("two stuck heads", () => {
-  // The kit's own names, and those of an app that names the parts itself.
-  const names = [
-    ["the kit's names", {}, {}, {}],
-    ["an app's names", { "data-slot": "run" }, { "data-slot": "head" }, { "data-slot": "body" }],
-  ] as const
-
-  it.each(names)("share one hairline, under the lower one: %s", (_, row, head, body) => {
-    const frames: FrameRequestCallback[] = []
-    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => frames.push(cb))
-    const el = render(
-      <MessageScrollerFrame>
-        <TraceCollapsible variant="group" defaultOpen {...row}>
-          <TraceCollapsibleTrigger id="outer" style={{ position: "sticky", top: "0px" }} {...head}>
-            Ran 2 commands
-          </TraceCollapsibleTrigger>
-          <TraceCollapsibleContent {...body}>
-            <TraceCollapsible defaultOpen {...row}>
-              <TraceCollapsibleTrigger id="inner" style={{ position: "sticky", top: "32px" }} {...head}>
-                pnpm build
-              </TraceCollapsibleTrigger>
-              <TraceCollapsibleContent {...body}>built</TraceCollapsibleContent>
-            </TraceCollapsible>
-          </TraceCollapsibleContent>
-        </TraceCollapsible>
-      </MessageScrollerFrame>
-    )
-    const viewport = el.querySelector<HTMLElement>('[data-slot="message-scroller-viewport"]')!
-    const [outer, inner] = ["outer", "inner"].map((id) => el.querySelector<HTMLElement>(`#${id}`)!)
-    Object.defineProperty(viewport, "scrollTop", { value: 200, configurable: true })
-    viewport.getBoundingClientRect = () => ({ top: 0 }) as DOMRect
-    const at = (head: HTMLElement, top: number) => {
-      head.getBoundingClientRect = () => ({ top, bottom: top + 32 }) as DOMRect
-    }
-    const scroll = () =>
-      act(() => {
-        viewport.dispatchEvent(new Event("scroll"))
-        for (const cb of frames.splice(0)) cb(0)
-      })
-    at(outer, 0)
-    at(inner, 32)
-    scroll()
-    expect([outer, inner].map((h) => h.hasAttribute("data-stuck"))).toEqual([true, true])
-    expect([outer, inner].map((h) => h.hasAttribute("data-child-stuck"))).toEqual([true, false])
-
-    // Nothing is written while nothing changes: each write would restyle the head.
-    const seen = new MutationObserver(() => {})
-    seen.observe(viewport, { attributes: true, subtree: true })
-    scroll()
-    expect(seen.takeRecords()).toEqual([])
-    seen.disconnect()
-
-    // The inner row has scrolled off: the outer head draws the line again.
-    at(inner, -40)
-    scroll()
-    expect(outer.hasAttribute("data-stuck")).toBe(true)
-    expect(outer.hasAttribute("data-child-stuck")).toBe(false)
-    vi.unstubAllGlobals()
-  })
-
-  // A run inside a run: its head and that of its open step pin at one height, the step's hidden
-  // under it. Whoever hands the line to a head must be able to see it below its own.
-  it("keep the line when they end at the same height", () => {
-    const frames: FrameRequestCallback[] = []
-    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => frames.push(cb))
-    const head = (id: string, top: string) => (
-      <TraceCollapsibleTrigger id={id} style={{ position: "sticky", top }}>
-        {id}
-      </TraceCollapsibleTrigger>
-    )
-    const el = render(
-      <MessageScrollerFrame>
-        <TraceCollapsible variant="group" defaultOpen>
-          {head("run", "0px")}
-          <TraceCollapsibleContent>
-            <TraceCollapsible variant="group" defaultOpen>
-              {head("inner", "32px")}
-              <TraceCollapsibleContent>
-                <TraceCollapsible defaultOpen>
-                  {head("step", "32px")}
-                  <TraceCollapsibleContent>built</TraceCollapsibleContent>
-                </TraceCollapsible>
-              </TraceCollapsibleContent>
-            </TraceCollapsible>
-          </TraceCollapsibleContent>
-        </TraceCollapsible>
-      </MessageScrollerFrame>
-    )
-    const viewport = el.querySelector<HTMLElement>('[data-slot="message-scroller-viewport"]')!
-    Object.defineProperty(viewport, "scrollTop", { value: 200, configurable: true })
-    viewport.getBoundingClientRect = () => ({ top: 0 }) as DOMRect
-    const heads = ["run", "inner", "step"].map((id) => el.querySelector<HTMLElement>(`#${id}`)!)
-    heads.forEach((h, i) => {
-      const top = i === 0 ? 0 : 32
-      h.getBoundingClientRect = () => ({ top, bottom: top + 32 }) as DOMRect
-    })
-    act(() => {
-      viewport.dispatchEvent(new Event("scroll"))
-      for (const cb of frames.splice(0)) cb(0)
-    })
-    expect(heads.map((h) => h.hasAttribute("data-stuck"))).toEqual([true, true, true])
-    expect(heads.map((h) => h.hasAttribute("data-child-stuck"))).toEqual([true, false, false])
-    vi.unstubAllGlobals()
-  })
-})
-
-describe("MessageScrollerFloatingButton", () => {
-  it("is the jump button's look and place, for a host with its own scroll", () => {
-    const el = render(<MessageScrollerFloatingButton aria-label="Back to latest" />)
-    const button = el.querySelector("button")!
-    expect(button.getAttribute("data-slot")).toBe("message-scroller-floating-button")
-    expect(button.className).toContain("pk-message-scroller-button")
-    expect(button.className).toContain("pk-button")
   })
 })

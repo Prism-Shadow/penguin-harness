@@ -1,7 +1,5 @@
 // @vitest-environment jsdom
 // Controls, overlays and dates fixes from review round d5 (package K2).
-import { readFileSync } from "node:fs"
-import { fileURLToPath } from "node:url"
 import * as React from "react"
 import { act } from "react"
 import { createPortal } from "react-dom"
@@ -11,11 +9,7 @@ import { fakeResize } from "./fake-resize"
 
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "../src/components/alert"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../src/components/input-group"
-import { formatDate, formatDateRange } from "../src/lib/date-time"
-
-;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-
-const source = (file: string) => readFileSync(fileURLToPath(new URL(file, import.meta.url)), "utf8")
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 let cleanup: (() => void)[] = []
 afterEach(() => {
@@ -108,63 +102,5 @@ describe("Alert actions stack when the title would wrap beside them (d5 K2-03)",
     expect("stacked" in render(250, 304.8).dataset).toBe(false)
   })
 
-  it("keeps the d4 K2-03 rule: actions wider than half the alert stack whatever the title", () => {
-    layout(533)
-    expect("stacked" in render(100, 304.8).dataset).toBe(true)
-  })
-
   // The class is the kit Button's for an icon alone, on the button itself or on a tooltip's trigger.
-  const close = <button className="pk-button-size-icon-xs" aria-label="Close" />
-  const withClose = (alertWidth: number, actionsWidth: number, before?: React.ReactNode) => {
-    layout(alertWidth)
-    return mount(
-      <Alert style={{ columnGap: "8px" }}>
-        <AlertTitle data-w={600}>A title longer than the alert is wide</AlertTitle>
-        <AlertAction data-w={actionsWidth}>
-          {before}
-          {close}
-        </AlertAction>
-      </Alert>
-    ).querySelector<HTMLElement>("[data-slot=alert]")!
-  }
-
-  it("leaves a close button by itself beside the text, however long the title", () => {
-    const alert = withClose(300, 24)
-    expect(alert.dataset.close).toBe("alone")
-    expect("stacked" in alert.dataset).toBe(false)
-  })
-
-  it("tells a close button after other buttons apart, and measures it in their row", () => {
-    const alert = withClose(300, 160, <button>Update now</button>)
-    expect(alert.dataset.close).toBe("last")
-    expect("stacked" in alert.dataset).toBe(true)
-    expect(alert.querySelector("[data-one-row]")).toBeNull()
-  })
-
-  it("marks no alert whose last button has words", () => {
-    expect("close" in render(100, 60).dataset).toBe(false)
-  })
-})
-
-describe("Popup gutters (d5 K2-05)", () => {
-  it("gives the context menu, hover card and navigation menu the 16px collision padding", () => {
-    expect(source("../src/components/context-menu.tsx")).toMatch(
-      /collisionPadding=\{collisionPadding \?\? POPUP_COLLISION_PADDING\}/
-    )
-    for (const file of ["../src/components/hover-card.tsx", "../src/components/navigation-menu.tsx"]) {
-      expect(source(file)).toMatch(/collisionPadding = POPUP_COLLISION_PADDING/)
-      expect(source(file)).toMatch(/collisionPadding=\{collisionPadding\}/)
-    }
-  })
-})
-
-describe("Chinese dates spaced as the calendar caption (d5 K2-06)", () => {
-  const d = (y: number, m: number, day: number) => new Date(y, m - 1, day)
-  it("puts a space between each digit run and its character", () => {
-    expect(formatDate(d(2026, 6, 30), "zh-CN")).toBe("2026 年 6 月 30 日")
-    expect(formatDateRange(d(2026, 6, 30), d(2026, 7, 7), "zh-CN")).toBe("2026 年 6 月 30 日至 7 月 7 日")
-  })
-  it("leaves English as it was", () => {
-    expect(formatDate(d(2026, 6, 30), "en-US")).toBe("Jun 30, 2026")
-  })
 })

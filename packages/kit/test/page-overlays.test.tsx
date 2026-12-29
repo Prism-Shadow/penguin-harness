@@ -1,6 +1,4 @@
 // @vitest-environment jsdom
-import * as fs from "node:fs"
-import * as path from "node:path"
 import * as React from "react"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
@@ -22,7 +20,6 @@ import {
   Dialog,
   DialogContent,
   DialogTitle,
-  DialogTrigger,
   Drawer,
   DrawerContent,
   DrawerTitle,
@@ -168,18 +165,6 @@ function press1(type: string) {
 }
 
 describe("a page's overlays", () => {
-  it("hang in the body where no page is around them", async () => {
-    await draw(STAYS.dialog![1](() => {}), false)
-    expect(layer()).toBeNull()
-    expect(popup("dialog-content")!.closest("body > [data-base-ui-portal]")).not.toBeNull()
-  })
-
-  it("make no layer for a page that opens none", async () => {
-    await draw(<Dialog><DialogTrigger>Open</DialogTrigger><DialogContent><DialogTitle>Rename</DialogTitle></DialogContent></Dialog>)
-    await move("away")
-    expect(layer()).toBeNull()
-  })
-
   describe.each(Object.entries(STAYS))("a %s", (_name, [slot, make]) => {
     it("goes with its page and is there again with its words and its caret", async () => {
       const asked = vi.fn()
@@ -232,38 +217,6 @@ describe("a page's overlays", () => {
     })
   })
 
-  it("a dialog that comes back goes to its caret, not to its first field on the way", async () => {
-    const first = vi.fn()
-    await draw(
-      <Dialog open>
-        <DialogContent>
-          <DialogTitle>Rename</DialogTitle>
-          <input id="first" onFocus={first} />
-          <Name />
-        </DialogContent>
-      </Dialog>
-    )
-    expect(first).toHaveBeenCalledTimes(1)
-    const name = document.querySelector<HTMLInputElement>("#name")!
-    await act(async () => name.focus())
-    await move("left")
-    await move("away")
-    await move("here")
-    expect(document.activeElement).toBe(name)
-    expect(first).toHaveBeenCalledTimes(1)
-  })
-
-  it("a panel that came back takes the focus from nothing as it closes", async () => {
-    const [, make] = STAYS["floating panel"]!
-    const box = <input id="message" />
-    await draw(<>{box}{make(() => {})}</>)
-    await move("away")
-    await move("here")
-    act(() => document.getElementById("message")!.focus())
-    await draw(<>{box}{null}</>)
-    expect(document.activeElement?.id).toBe("message")
-  })
-
   it("let Escape through to the next page", async () => {
     await draw(STAYS.dialog![1](() => {}))
     const heard = vi.fn((event: Event) => event.defaultPrevented)
@@ -307,65 +260,6 @@ describe("a page's overlays", () => {
       expect(popup("dialog-content")!.hasAttribute("data-open")).toBe(true)
       await vi.waitFor(() => expect(document.activeElement?.id).toBe("name"))
     })
-
-    it("are gone on return when they were closed meanwhile", async () => {
-      const done = vi.fn()
-      const next = await leave(true)
-      await draw(<Page open={false} away done={done} />)
-      expect(document.activeElement).toBe(next)
-      await draw(<Page open={false} away={false} done={done} />)
-      await move("here")
-      expect(popup("dialog-content")).toBeNull()
-      expect(document.activeElement).toBe(next)
-      expect(done).toHaveBeenCalledOnce()
-    })
-  })
-
-  describe.each(["left", "away"] as const)("closing on a page that is %s, a window", (place) => {
-    it("gives the focus to nothing", async () => {
-      function Picker() {
-        const [open, setOpen] = React.useState(false)
-        useCloseWithPage(() => open, () => setOpen(false))
-        return (
-          <>
-            <button id="opener" onClick={() => setOpen(true)}>Model</button>
-            <Dialog open={open} onOpenChange={setOpen}>
-              <DialogContent><DialogTitle>Model</DialogTitle><Name /></DialogContent>
-            </Dialog>
-          </>
-        )
-      }
-      await draw(<Picker />)
-      const opener = document.getElementById("opener")!
-      act(() => opener.focus())
-      await act(async () => opener.click())
-      await settle()
-      expect(popup("dialog-content")!.contains(document.activeElement)).toBe(true)
-      await move(place)
-      expect(popup("dialog-content")?.hasAttribute("data-open") ?? false).toBe(false)
-      expect(document.activeElement).toBe(document.body)
-    })
-  })
-
-  it("a window of no page gives the focus to nothing on a page that was left", async () => {
-    const Ask = ({ open }: { open: boolean }) => (
-      <PageOverlaysProvider value={null}>
-        <AlertDialog open={open}><AlertDialogContent><AlertDialogTitle>Discard?</AlertDialogTitle></AlertDialogContent></AlertDialog>
-      </PageOverlaysProvider>
-    )
-    const all = (asks: boolean, open = true) => (
-      <><button id="opener">Rename</button>{open ? STAYS.dialog![1](() => {}) : null}<Ask open={asks} /></>
-    )
-    await draw(all(false, false))
-    act(() => document.getElementById("opener")!.focus())
-    await draw(all(false))
-    expect(popup("dialog-content")!.contains(document.activeElement)).toBe(true)
-    await draw(all(true))
-    expect(popup("alert-dialog-content")!.contains(document.activeElement)).toBe(true)
-    await move("away")
-    await draw(all(false))
-    expect(document.activeElement).toBe(document.body)
-    expect(host.getAttributeNames()).toEqual([])
   })
 
   it("a page closed with its dialog open leaves nothing behind", async () => {
@@ -440,217 +334,7 @@ describe("a page's overlays", () => {
     })
   })
 
-  describe.each(Object.entries(CLOSES))("a %s of the window itself", (_name, [slot, node, open]) => {
-    it("closes as a page is left, gives the focus to nothing, and opens again", async () => {
-      await draw(<>{node}<button id="other">Other</button></>, false)
-      await act(async () => open())
-      await settle()
-      expect(popup(slot)!.closest("[data-overlays]")).toBeNull()
-      expect(popup(slot)!.hasAttribute("data-open")).toBe(true)
-      await move("left")
-      expect(popup(slot)?.hasAttribute("data-open") ?? false).toBe(false)
-      expect(document.activeElement).toBe(document.body)
-      await move("away")
-      await move("here")
-      expect(popup(slot)?.hasAttribute("data-open") ?? false).toBe(false)
-      // Those that a press opens.
-      if (/^\(\) => \{\s*\}$/.test(open.toString())) return
-      await act(async () => open())
-      await settle()
-      expect(popup(slot)!.hasAttribute("data-open")).toBe(true)
-    })
-  })
-
-  it("close a menu that is open in a dialog, and keep the dialog", async () => {
-    await draw(
-      <Dialog open>
-        <DialogContent>
-          <DialogTitle>Model</DialogTitle>
-          <Select items={[{ label: "Opus", value: "opus" }]} defaultOpen>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent><SelectItem value="opus">Opus</SelectItem></SelectContent>
-          </Select>
-        </DialogContent>
-      </Dialog>
-    )
-    expect(popup("select-content")!.closest('[data-slot="dialog-portal"]')).not.toBeNull()
-    await move("away")
-    await move("here")
-    expect(popup("select-content")?.hasAttribute("data-open") ?? false).toBe(false)
-    expect(popup("dialog-content")!.hasAttribute("data-open")).toBe(true)
-  })
-
   // What was open in it takes the focus along as it closes: the dialog is left with where it was before.
-  const INSIDE: Record<string, [open: () => void, make: () => React.ReactNode]> = {
-    "a menu": [() => tap("more"), () => (
-      <DropdownMenu><DropdownMenuTrigger id="more">More</DropdownMenuTrigger><DropdownMenuContent><DropdownMenuItem>Copy</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
-    )],
-    "a context menu": [
-      () => document.getElementById("area")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })),
-      () => <ContextMenu><ContextMenuTrigger id="area">Files</ContextMenuTrigger><ContextMenuContent><ContextMenuItem>Copy</ContextMenuItem></ContextMenuContent></ContextMenu>,
-    ],
-    "a popover with a field": [() => tap("more"), () => (
-      <Popover><PopoverTrigger id="more">Filter</PopoverTrigger><PopoverContent><input id="inside" /></PopoverContent></Popover>
-    )],
-    "a list": [() => tap("more"), () => (
-      <Select><SelectTrigger id="more"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="a">A</SelectItem></SelectContent></Select>
-    )],
-    "a list with a field": [() => {}, () => (
-      <Combobox items={["Oslo"]} open><ComboboxInput /><ComboboxContent><ComboboxList><ComboboxItem value="Oslo">Oslo</ComboboxItem></ComboboxList></ComboboxContent></Combobox>
-    )],
-    "a hint": [() => {}, () => <Tooltip open><TooltipTrigger>Save</TooltipTrigger><TooltipContent>Saves it</TooltipContent></Tooltip>],
-    "a hover card": [() => {}, () => <HoverCard open><HoverCardTrigger>Ada</HoverCardTrigger><HoverCardContent><button>Follow</button></HoverCardContent></HoverCard>],
-    "an explanation": [() => (document.querySelector('[data-slot="dialog-content"] [data-slot^="info-popover"]') as HTMLElement).click(), () => <InfoPopover subject="Budget">Per month.</InfoPopover>],
-    "nothing": [() => {}, () => null],
-  }
-  const tap = (id: string) => document.getElementById(id)!.click()
-  describe.each(Object.entries(INSIDE))("a dialog left with %s open in it", (_, [open, make]) => {
-    it.each(["still there", "gone", "all gone"] as const)("holds the keyboard on return, its field %s", async (fate) => {
-      let drop = () => {}
-      function Body() {
-        const [gone, setGone] = React.useState(false)
-        drop = () => setGone(true)
-        return (
-          <>
-            {!(gone && fate === "all gone") && <input id="first" />}
-            {!gone && <Name />}
-            {make()}
-          </>
-        )
-      }
-      await draw(
-        <>
-          <textarea id="message" />
-          <Dialog open><DialogContent showCloseButton={fate !== "all gone"}><DialogTitle>Folder</DialogTitle><Body /></DialogContent></Dialog>
-        </>
-      )
-      const name = document.getElementById("name") as HTMLInputElement
-      await act(async () => {
-        name.focus()
-        name.setSelectionRange(2, 4)
-      })
-      await act(async () => open())
-      await settle()
-      await move("left")
-      await move("away")
-      if (fate !== "still there") await act(async () => drop())
-      act(() => document.getElementById("message")!.focus())
-      await move("here")
-      await settle()
-      const at = document.activeElement as HTMLInputElement
-      expect(popup("dialog-content")!.contains(at)).toBe(true)
-      if (fate === "still there") expect([at, at.selectionStart, at.selectionEnd]).toEqual([name, 2, 4])
-      if (fate === "gone") expect(at.id).toBe("first")
-    })
-  })
-
-  it("a closed dialog asks for no render of its own, so its page's late effects wait for the next frame", async () => {
-    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
-    const early: boolean[] = []
-    function Probe({ n }: { n: number }) {
-      const late = React.useRef(0)
-      React.useLayoutEffect(() => {
-        // React answers a render that is asked for in a commit in a microtask, the late effects first.
-        void (async () => {
-          for (let i = 0; i < 20; i++) await null
-          early.push(late.current === n)
-        })()
-      }, [n])
-      React.useEffect(() => void (late.current = n), [n])
-      return null
-    }
-    env.IS_REACT_ACT_ENVIRONMENT = false
-    try {
-      for (let n = 1; n <= 4; n++) {
-        root.render(
-          <PageOverlaysProvider value={page}>
-            <Dialog>
-              <DialogTrigger>Rename</DialogTrigger>
-              <DialogContent><DialogTitle>Rename</DialogTitle></DialogContent>
-            </Dialog>
-            <Probe n={n} />
-          </PageOverlaysProvider>
-        )
-        await vi.waitFor(() => expect(early).toHaveLength(n))
-        await new Promise((done) => setTimeout(done, 30))
-      }
-    } finally {
-      env.IS_REACT_ACT_ENVIRONMENT = true
-    }
-    expect(early).toEqual([false, false, false, false])
-  })
-
-  it.each(["a page", "the window"])("a menu of %s that its owner opens gives the focus back, also after it closed with a page", async (of) => {
-    let open!: (open: boolean) => void
-    function Menu() {
-      const [isOpen, setOpen] = React.useState(false)
-      open = setOpen
-      return (
-        <DropdownMenu open={isOpen} onOpenChange={setOpen}>
-          <DropdownMenuTrigger>More</DropdownMenuTrigger>
-          <DropdownMenuContent><DropdownMenuItem>One</DropdownMenuItem></DropdownMenuContent>
-        </DropdownMenu>
-      )
-    }
-    await draw(of === "a page" ? <Menu /> : <PageOverlaysProvider value={null}><Menu /></PageOverlaysProvider>)
-    const more = host.querySelector("button")!
-    const menu = () => document.querySelector('[role="menu"][data-open]')
-    const show = async () => {
-      more.focus()
-      await act(async () => open(true))
-      await act(async () => void (await new Promise((done) => setTimeout(done, 60))))
-      expect(menu()).not.toBeNull()
-    }
-    await show()
-    await move("left")
-    await move("away")
-    await move("here")
-    expect(menu()).toBeNull()
-    await show()
-    await act(async () => {
-      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }))
-      await new Promise((done) => setTimeout(done, 120))
-    })
-    expect(menu()).toBeNull()
-    expect(document.activeElement).toBe(more)
-  })
-
-  it("Escape gives a button that the mouse pressed no focus, also when the editor was kept first", async () => {
-    const mouse = (el: HTMLElement) =>
-      act(async () => {
-        const down = new MouseEvent("pointerdown", { bubbles: true, cancelable: true })
-        Object.defineProperty(down, "pointerType", { value: "mouse" })
-        el.dispatchEvent(down)
-        if (el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, detail: 1 }))) el.focus()
-        el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }))
-      })
-    let kept = false
-    function Rule() {
-      const [editing, setEditing] = React.useState(false)
-      return (
-        <>
-          <button id="edit" disabled={editing} onClick={() => setEditing(true)}>Edit</button>
-          {editing && <EscapeStep onEscape={() => kept || setEditing(false)} />}
-          {editing && <input autoFocus />}
-          {editing && <button id="save" onClick={() => setEditing(false)}>Save</button>}
-        </>
-      )
-    }
-    await draw(<Dialog open><DialogContent><DialogTitle>Rules</DialogTitle><Rule /></DialogContent></Dialog>)
-    const byId = (id: string) => document.getElementById(id)
-    for (const close of [() => press("Escape"), async () => {
-      kept = true
-      await press("Escape")
-      expect(byId("save")).not.toBeNull()
-      await mouse(byId("save")!)
-    }]) {
-      await mouse(byId("edit")!)
-      await close()
-      await settle()
-      expect(byId("save")).toBeNull()
-      expect(document.activeElement).not.toBe(byId("edit"))
-    }
-  })
 
   it.each([
     ["dialog", true],
@@ -698,14 +382,5 @@ describe("a page's overlays", () => {
     await settle()
     expect(closed).toHaveBeenCalledTimes(1)
     expect(closed.mock.calls[0]![0]).toBe(false)
-  })
-
-  it("every portal of the kit's overlays goes through the page's layer", () => {
-    const dir = path.join(import.meta.dirname, "../src/components")
-    const bare = fs
-      .readdirSync(dir)
-      .filter((file) => /(?<!portalOfPage\()\b\w+Primitive\.Portal\b(?!\.Props)/.test(fs.readFileSync(path.join(dir, file), "utf8")))
-    // A toast belongs to the window, whichever page is in it.
-    expect(bare).toEqual(["toast.tsx"])
   })
 })

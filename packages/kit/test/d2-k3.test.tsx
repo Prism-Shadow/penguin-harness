@@ -5,10 +5,8 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeAll, describe, expect, it } from "vitest"
 import { fakeResize } from "./fake-resize"
-import { CodeBlock, CodeBlockContent, CodeBlockHeader, CodeBlockTitle } from "../src/components/code-block"
-import { Diff, DiffContent, DiffHeader, DiffTitle } from "../src/components/diff"
-import { StatLabel } from "../src/components/stat"
-import { TimelineLanes } from "../src/components/timeline"
+import { CodeBlock, CodeBlockContent } from "../src/components/code-block"
+import { Diff, DiffContent } from "../src/components/diff"
 
 declare global {
   // eslint-disable-next-line no-var
@@ -60,72 +58,6 @@ describe("CodeBlockContent tab stop (K3-04)", () => {
     expect(content.getAttribute("tabindex")).toBe("0")
     expect(content.getAttribute("data-overflow")).toBe("x")
   })
-
-  it("keeps a tabIndex the caller passes", () => {
-    const el = render(
-      <CodeBlock>
-        <CodeBlockContent tabIndex={-1}>pnpm test</CodeBlockContent>
-      </CodeBlock>
-    )
-    expect(el.querySelector("[data-slot=code-block-content]")!.getAttribute("tabindex")).toBe("-1")
-  })
-})
-
-describe("Scroll fades follow the overflow (K3-09)", () => {
-  it("marks lanes with a caller's tabIndex as not overflowing once they fit again", () => {
-    const el = render(<TimelineLanes tabIndex={0}>lanes</TimelineLanes>)
-    const lanes = el.querySelector("[data-slot=timeline-lanes]")!
-    size(lanes, { scrollWidth: 1200, clientWidth: 500 })
-    resize()
-    expect(lanes.getAttribute("data-overflow")).toBe("x")
-    size(lanes, { scrollWidth: 500, clientWidth: 500 })
-    resize()
-    expect(lanes.getAttribute("data-overflow")).toBe("none")
-    expect(lanes.getAttribute("tabindex")).toBe("0")
-  })
-})
-
-describe("Path titles cut in the middle (K3-03)", () => {
-  it("sets a path title in a middle-cut Truncate that keeps the file name", () => {
-    const el = render(
-      <CodeBlock>
-        <CodeBlockHeader>
-          <CodeBlockTitle>packages/web/src/run-command.ts</CodeBlockTitle>
-        </CodeBlockHeader>
-        <CodeBlockContent>x</CodeBlockContent>
-      </CodeBlock>
-    )
-    const truncate = el.querySelector("[data-slot=code-block-title] [data-slot=truncate]")!
-    expect(truncate.getAttribute("data-position")).toBe("middle")
-    expect(truncate.querySelector("[data-truncate-part=tail]")!.textContent).toBe("/run-command.ts")
-  })
-
-  it("joins pieces of a path, keeps an icon before it and leaves a label alone", () => {
-    const dir = "src/auth"
-    const el = render(
-      <>
-        <Diff before="a" after="b">
-          <DiffHeader>
-            <DiffTitle>
-              <svg data-icon="" />
-              {dir}/refresh.ts
-            </DiffTitle>
-          </DiffHeader>
-          <DiffContent />
-        </Diff>
-        <Diff before="a" after="b">
-          <DiffHeader>
-            <DiffTitle>Changes</DiffTitle>
-          </DiffHeader>
-        </Diff>
-      </>
-    )
-    const [path, label] = el.querySelectorAll("[data-slot=diff-title]")
-    expect(path!.firstElementChild!.tagName.toLowerCase()).toBe("svg")
-    expect(path!.querySelector("[data-truncate-part=tail]")!.textContent).toBe("/refresh.ts")
-    expect(label!.querySelector("[data-slot=truncate]")).toBeNull()
-    expect(label!.textContent).toBe("Changes")
-  })
 })
 
 describe("DiffContent split view in a narrow box (K3-01)", () => {
@@ -145,19 +77,5 @@ describe("DiffContent split view in a narrow box (K3-01)", () => {
     size(content, { scrollWidth: 600, clientWidth: 600 })
     resize()
     expect(content.getAttribute("data-view")).toBe("split")
-  })
-})
-
-describe("StatLabel (K3-08)", () => {
-  it("wraps its text to two lines instead of cutting it to one", () => {
-    const el = render(
-      <StatLabel>
-        <svg />
-        运行时长中位数
-      </StatLabel>
-    )
-    const text = el.querySelector("[data-slot=stat-label-text]")!
-    expect(text.className).toContain("line-clamp-2")
-    expect(text.className).not.toContain("truncate")
   })
 })

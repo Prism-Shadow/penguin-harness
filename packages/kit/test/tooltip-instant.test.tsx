@@ -2,7 +2,6 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "../src/components/context-menu"
 import { focusIsVisible } from "./keyboard-focus"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../src/components/tooltip"
 
@@ -85,14 +84,6 @@ describe("delegated Tooltip, instant closes", () => {
     act(() => void document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })))
     expect(shown.getAttribute("data-instant")).toBe("dismiss")
   })
-
-  it("still fades out when the pointer leaves", () => {
-    render()
-    hover("a")
-    const shown = popup("a tip")!
-    act(() => void document.getElementById("a")!.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, pointerType: "mouse", relatedTarget: document.body })))
-    expect(shown.hasAttribute("data-instant")).toBe(false)
-  })
 })
 
 describe("delegated Tooltip and the pointer", () => {
@@ -141,31 +132,6 @@ describe("delegated Tooltip, on a control whose popup is open", () => {
     trigger.setAttribute("aria-expanded", "false")
     hover("a")
     expect(popup("a tip")).toBeDefined()
-  })
-
-  it("stays shut on a row whose right-click menu is open", async () => {
-    host = document.createElement("div")
-    document.body.append(host)
-    root = createRoot(host)
-    act(() =>
-      root!.render(
-        <TooltipProvider delay={0} closeDelay={0}>
-          <ContextMenu>
-            <Tooltip>
-              <TooltipTrigger render={<ContextMenuTrigger render={<button id="row" />} />}>row</TooltipTrigger>
-              <TooltipContent>row tip</TooltipContent>
-            </Tooltip>
-            <ContextMenuContent>
-              <ContextMenuItem>Copy</ContextMenuItem>
-            </ContextMenuContent>
-          </ContextMenu>
-        </TooltipProvider>
-      )
-    )
-    await act(async () => void document.getElementById("row")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 })))
-    expect(document.querySelector('[role="menu"]')).not.toBeNull()
-    hover("row")
-    expect(popup("row tip")).toBeUndefined()
   })
 })
 

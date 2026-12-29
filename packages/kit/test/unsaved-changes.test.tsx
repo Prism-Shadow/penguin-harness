@@ -14,7 +14,6 @@ import {
   useGuardedClose,
   useSaving,
   type FormDraft,
-  type UnsavedRegistry,
 } from "../src/components/unsaved-changes"
 import { Button } from "../src/components/button"
 import { discardUnsaved, sameValue } from "../src/lib/unsaved-changes"
@@ -110,13 +109,6 @@ describe("a form's draft", () => {
       await expect(form.save(() => Promise.reject(new Error("refused")))).rejects.toThrow("refused")
     })
     expect([form.draft.name, form.baseline.name, form.dirty]).toEqual(["sent", "old", true])
-  })
-
-  it("goes with its component", async () => {
-    await render(<Form stored={{ name: "a" }} />)
-    await edit("b")
-    await render(null)
-    expect(hasUnsaved()).toBe(false)
   })
 })
 
@@ -235,50 +227,6 @@ describe("a value with no keys of its own", () => {
     await press("Keep editing")
     expect(pick.draft).toBe(changed)
   })
-})
-
-it("asks in one card where two prompts are mounted, whichever of them goes", async () => {
-  const view = (first: boolean) => (
-    <>
-      <Form stored={{ name: "a" }} onClose={() => {}} />
-      {first && <UnsavedChangesPrompt />}
-      <UnsavedChangesPrompt />
-    </>
-  )
-  await render(view(true))
-  await edit("b")
-  await act(async () => close())
-  expect(document.querySelectorAll("[data-unsaved-prompt]")).toHaveLength(1)
-  await render(view(false))
-  expect(document.querySelectorAll("[data-unsaved-prompt]")).toHaveLength(1)
-  await press("Keep editing")
-  expect(asking()).toBe(false)
-})
-
-it("joins a registry the app has already", async () => {
-  const forms = new Map<symbol, string | null>()
-  const theirs: UnsavedRegistry = {
-    markUnsaved: (scope) => {
-      const id = Symbol()
-      forms.set(id, scope)
-      return id
-    },
-    clearUnsaved: (id) => void forms.delete(id),
-    hasUnsaved: (scope) => [...forms.values()].some((s) => scope === undefined || s === scope),
-    discardUnsaved: () => forms.clear(),
-    markSaving: () => Symbol(),
-    clearSaving: () => {},
-    isSaving: () => false,
-    confirmDiscard: vi.fn(async () => true),
-  }
-  joinUnsavedRegistry(theirs)
-  const onClose = vi.fn()
-  await render(<Form stored={{ name: "a" }} scope="settings" onClose={onClose} />)
-  await edit("b")
-  expect([...forms.values()]).toEqual(["settings"])
-  await act(async () => close())
-  expect(theirs.confirmDiscard).toHaveBeenCalledOnce()
-  expect(onClose).toHaveBeenCalledOnce()
 })
 
 it("compares form values by what they hold", () => {

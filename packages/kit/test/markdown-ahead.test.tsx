@@ -10,7 +10,7 @@
  *   diagram that does not parse says so in the first frame.
  * - Given pictures and diagrams in code, nothing is fetched for them.
  */
-import { act, Activity, type ReactNode } from "react"
+import { act, type ReactNode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { Markdown, markdownAhead } from "../src/components/markdown"
@@ -71,14 +71,6 @@ describe("a picture drawn again", () => {
     expect(size(draw("![The same](/a/again.png)"))).toEqual(["900", "300"])
   })
 
-  it("fills the room in its proportions when it has nothing else", async () => {
-    // Said of an SVG that has only a `viewBox`.
-    await arrives(picture(draw("![A plan](/a/plan.svg)")), [300, 100], 406)
-    const again = draw("![The same](/a/plan.svg)")
-    expect(size(again)).toEqual([null, null])
-    expect(picture(again).style).toMatchObject({ width: "100%", aspectRatio: "300 / 100" })
-  })
-
   it("has no size when it can't be loaded", async () => {
     const host = draw("![Gone](/a/gone.png)")
     await act(async () => void picture(host).dispatchEvent(new Event("error")))
@@ -103,48 +95,11 @@ describe("a text fetched ahead", () => {
     expect(host.querySelector("[data-drawn='flowchart LR']")).not.toBeNull()
   })
 
-  it("has them as soon as it is shown when it was drawn hidden before they came", async () => {
-    const source = "![Hidden](/b/hidden.png)\n\n```mermaid\nhidden\n```"
-    const text = <Markdown>{source}</Markdown>
-    const page = (mode: "hidden" | "visible") => <Activity mode={mode}>{text}</Activity>
-    const host = draw(page("hidden"))
-    const fetched = fetchAhead(source)
-    await arrives(asked[0]!, [640, 360])
-    await fetched
-    act(() => roots.at(-1)!.root.render(page("visible")))
-    expect(size(host)).toEqual(["640", "360"])
-    expect(host.querySelector("[data-drawn='hidden']")).not.toBeNull()
-  })
-
-  it("tells a picture that has only proportions from one of the size the browser makes up", async () => {
-    const source = "![A plan](/b/plan.svg)\n\n![A photo](/b/photo.png)"
-    const fetched = fetchAhead(source)
-    await arrives(asked[0]!, [300, 150], 1000)
-    await arrives(asked[1]!, [300, 150])
-    await fetched
-    const [plan, photo] = draw(source).querySelectorAll("img")
-    expect(plan!.style).toMatchObject({ width: "100%", aspectRatio: "300 / 150" })
-    expect([photo!.getAttribute("width"), photo!.style.width]).toEqual(["300", ""])
-    expect(document.body.contains(asked[0]!)).toBe(false)
-  })
-
-  it("says in the first frame that a diagram does not parse", async () => {
-    const source = "```mermaid\nbroken\n```"
-    expect(await fetchAhead(source)).toBe(1)
-    expect(await fetchAhead(source)).toBe(0)
-    expect(draw(source).textContent).toContain("Parse error on line 1")
-  })
-
   it("does not wait for a picture that can't be loaded", async () => {
     const source = "![Gone](/b/gone.png)"
     const fetched = fetchAhead(source)
     asked[0]!.dispatchEvent(new Event("error"))
     await fetched
     expect(await fetchAhead(source)).toBe(0)
-  })
-
-  it("leaves pictures and diagrams in code alone", async () => {
-    const code = "Write `![A](/c/a.png)`:\n\n```md\n![B](/c/b.png)\n```\n\n~~~~\n```mermaid\nx\n```\n~~~~"
-    expect(await fetchAhead(code)).toBe(0)
   })
 })

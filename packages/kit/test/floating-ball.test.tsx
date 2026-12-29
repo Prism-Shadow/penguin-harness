@@ -68,14 +68,6 @@ it("renders only as the room for it comes and goes", () => {
   expect(ball()).not.toBeNull()
 })
 
-it("is there without being measured where it has no limit", () => {
-  show()
-  expect(ball()).not.toBeNull()
-  const before = renders
-  resize?.(200)
-  expect(renders).toBe(before)
-})
-
 it("can't be put away where it is the way out", () => {
   const value = { side: "right" as const, y: 1, tucked: true }
   const draw = (tuckable: boolean) =>

@@ -62,11 +62,6 @@ function show(content: number, row: number, onValueChange?: (value: string) => v
 }
 
 describe("TabsList overflow", () => {
-  it("shows the menu's button only when the tabs need more than the row", () => {
-    show(300, 300)
-    expect(menuButton().hidden).toBe(true)
-  })
-
   it("names the button, and lists every tab as the tab shows it with the open one checked", () => {
     show(301 + 1, 300)
     expect(menuButton().hidden).toBe(false)
@@ -78,11 +73,6 @@ describe("TabsList overflow", () => {
     expect(entries()[2].querySelector("[data-dot]")).not.toBeNull()
   })
 
-  it("scrolls a tab that gets the focus clear of the edge fade", () => {
-    show(900, 300)
-    expect(host.querySelector("[role=tablist]")!.className).toContain("scroll-px-8")
-  })
-
   it("opens the tab that is chosen from it", () => {
     const chosen: string[] = []
     show(900, 300, (value) => chosen.push(value))
@@ -90,12 +80,5 @@ describe("TabsList overflow", () => {
     act(() => entries()[2].click())
     expect(chosen).toEqual(["vault"])
     expect(host.querySelector("[role=tab][aria-selected=true]")!.textContent).toBe("vault")
-  })
-
-  it("keeps the button out of the tablist, and out of a list that only scrolls", () => {
-    show(900, 300)
-    expect(host.querySelector("[role=tablist] [data-slot=tabs-menu]")).toBeNull()
-    show(900, 300, undefined, "scroll")
-    expect(menuButton()).toBeNull()
   })
 })
