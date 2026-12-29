@@ -3536,9 +3536,9 @@ export const zh = {
     unpinBalance: "取消置顶",
     /** The banner above every group: TokenDance's own connect flow, pitched as the way to skip keys. */
     tokenDanceBanner: "连接 TokenDance 钱包，无需手动配置模型密钥",
-    oauthTitle: (label: string): string => `从「${label}」授权新建 API key`,
+    oauthTitle: (label: string): string => `从「${label}」授权新建 API 密钥`,
     oauthIntro: (label: string, n: number): string =>
-      `将在你的 ${label} 账户下新建一个 API key，设为该分组的分组密钥，${n} 个模型使用它；单独设置了密钥的模型不受影响。`,
+      `将在你的 ${label} 账户下新建一个 API 密钥，设为这个 Provider 的密钥，${n} 个模型使用它；单独设置了密钥的模型不受影响。`,
     oauthAuthorize: "打开授权页",
     oauthWaiting: "等待在新标签页中完成授权…",
     /**
@@ -3547,20 +3547,24 @@ export const zh = {
      * which authorization they just finished.
      */
     oauthAppliedBody: (provider: string, n: number): string =>
-      `已完成授权：已为「${provider}」配置分组密钥（${n} 个模型使用），可以直接使用了。`,
+      `已完成授权：已为「${provider}」配置密钥（${n} 个模型使用），可以直接使用了。`,
     oauthManualSwitch: "授权页跳不回来？改为手动填写授权码",
     oauthCallbackSwitch: "改回自动跳转",
     oauthManualHint: "先打开授权页，再把页面上显示的一次性授权码粘贴到这里。",
     oauthCodeLabel: "授权码",
     oauthSubmitCode: "提交授权码",
+    /** Submit code pressed with the box empty. */
+    oauthCodeRequired: "请粘贴授权页面上显示的授权码。",
     oauthTimedOut: "没有等到授权结果。可以改为手动填写授权码，或重新开始。",
     oauthRetry: "重新开始",
+    /** The key has arrived and only its saving failed: this saves it again. */
+    oauthSaveAgain: "重试",
     oauthErrors: {
       invalid_request: "授权请求被拒绝，请重新开始。",
       code_rejected: "该授权已失效：可能已过期或被用过，请重新开始。",
-      upstream_failed: "供应商没有返回可用的 key，请重新开始。",
-      unreachable: "连不上供应商，请检查网络后重新开始。",
-      apply_failed: "key 已创建但未能保存。请重新授权，并到供应商控制台删掉那个没用上的 key。",
+      upstream_failed: "Provider 没有返回可用的密钥，请重新开始。",
+      unreachable: "连不上 Provider，请检查网络后重新开始。",
+      apply_failed: "密钥已创建但未能保存。请重新授权，并到 Provider 控制台删掉那个没用上的密钥。",
     },
     platformKeyIntro: (n: number): string =>
       `授权后会自动获取一个 Penguin Go API key，设为该分组的分组密钥，${n} 个模型使用它；单独设置了密钥的模型不受影响。`,
@@ -7912,6 +7916,15 @@ export const zh = {
     noDefaultModel: "该 Project 还没有默认模型，请先在模型库的「默认模型设置」中设置",
     /** Localized text for the common server error codes (server error messages are English-only); looked up by ApiError.code in apiErrorText, falling back to the raw message for unmapped codes. */
     byCode: {
+      model_oauth_flow_not_found: "这次授权已经过期。请重新开始，再粘贴新的授权码。",
+      model_oauth_flow_used: "这次授权已经用过。请重新开始，再粘贴新的授权码。",
+      platform_auth_flow_not_found: "这次授权已经过期。请重新开始。",
+      platform_unreachable: "无法连接 Penguin Go。请检查网络，然后再试一次。",
+      platform_start_failed: "Penguin Go 未能开始授权。请稍后重新开始。",
+      modelscope_auth_flow_not_found: "这次授权已经过期。请重新开始。",
+      modelscope_unreachable: "无法连接魔搭的授权服务。请检查网络，然后重新开始。",
+      modelscope_rate_limited: "魔搭授权请求过于频繁，请等待倒计时结束后重新开始。",
+      modelscope_start_failed: "魔搭未能开始授权。请稍后重新开始。",
       invalid_credentials: "用户名或密码错误。",
       too_many_attempts: "登录失败次数过多，请稍后重试。",
       password_mismatch: "当前密码不正确。",

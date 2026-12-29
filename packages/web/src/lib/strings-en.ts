@@ -3248,15 +3248,15 @@ export const en: Strings = {
     connectDefaultSwitchTitle: "Switch default model",
     connectDefaultOffer: (current: string, model: string): string =>
       `Switch new chats from ${current} to ${model}?`,
-    connectDefaultTools: (group: string): string =>
-      `Speech recognition, speech synthesis, web search and page reading will also switch to the available DeepSeek models from ${group}.`,
-    connectDefaultOfferUnset: (group: string, model: string): string =>
-      `${group} is connected. Make ${model} the default model? New Sessions will use it by default.`,
+    connectDefaultTools: (provider: string): string =>
+      `Speech recognition, speech synthesis, web search and page reading will also switch to the available DeepSeek models from ${provider}.`,
+    connectDefaultOfferUnset: (provider: string, model: string): string =>
+      `${provider} is connected. Make ${model} the default model? New Sessions will use it by default.`,
     connectDefaultSwitch: "Switch",
     connectDefaultKeep: "Keep current",
     connectDefaultSet: "Set as default",
     connectDefaultNotNow: "Not now",
-    modelInGroup: (name: string, group: string): string => `${name} (${group})`,
+    modelInGroup: (name: string, provider: string): string => `${name} (${provider})`,
     /**
      * A group's account balance in its header (and pinned beside the user name): the sentence
      * spoken behind the amount names the group, the vendor's own figures and the time of the
@@ -3284,7 +3284,7 @@ export const en: Strings = {
     tokenDanceBanner: "Connect your TokenDance wallet — no model keys to set by hand",
     oauthTitle: (label: string): string => `Authorize a new ${label} API key`,
     oauthIntro: (label: string, n: number): string =>
-      `A new API key will be created on your ${label} account and set as this group's key, which ${n === 1 ? "1 model uses" : `${n} models use`}; models with a key of their own are unaffected.`,
+      `A new API key will be created on your ${label} account and set as this provider's key, which ${n === 1 ? "1 model uses" : `${n} models use`}; models with a key of their own are unaffected.`,
     oauthAuthorize: "Open authorization page",
     oauthWaiting: "Waiting for the authorization to finish in the other tab…",
     /**
@@ -3293,14 +3293,18 @@ export const en: Strings = {
      * which authorization they just finished.
      */
     oauthAppliedBody: (provider: string, n: number): string =>
-      `Authorized. The ${provider} group key is set, and ${n === 1 ? "1 model uses" : `${n} models use`} it — ready to go.`,
+      `Authorized. The ${provider} provider key is set, and ${n === 1 ? "1 model uses" : `${n} models use`} it — ready to go.`,
     oauthManualSwitch: "Page can't redirect back? Enter the code by hand",
     oauthCallbackSwitch: "Go back to the automatic redirect",
     oauthManualHint: "Open the authorization page, then paste the one-time code it shows you here.",
     oauthCodeLabel: "Authorization code",
     oauthSubmitCode: "Submit code",
+    /** Submit code pressed with the box empty. */
+    oauthCodeRequired: "Paste the code the authorization page shows.",
     oauthTimedOut: "The authorization never came back. Enter the code by hand, or start again.",
     oauthRetry: "Start again",
+    /** The key has arrived and only its saving failed: this saves it again. */
+    oauthSaveAgain: "Try again",
     oauthErrors: {
       invalid_request: "The authorization request was rejected. Start again.",
       code_rejected:
@@ -3315,7 +3319,7 @@ export const en: Strings = {
     platformKeyAppliedBody: (n: number): string =>
       `Authorized. The Penguin Go group key is set, and ${n === 1 ? "1 model uses" : `${n} models use`} it — ready to go.`,
     platformKeyStarting: "Starting authorization…",
-    platformKeyApplying: "Authorization completed. Writing the key to the model group…",
+    platformKeyApplying: "Authorization completed. Writing the key to the model provider…",
     platformKeyErrors: {
       unreachable: "Penguin Go could not be reached. Check the network and start again.",
       upstream_failed: "Penguin Go could not complete authorization. Start again.",
@@ -7590,6 +7594,22 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "This project has no default model yet — set one under Default model settings on the Models page",
     /** Localized text for the common server error codes (server error messages are English-only); looked up by ApiError.code in apiErrorText, falling back to the raw message for unmapped codes. */
     byCode: {
+      model_oauth_flow_not_found:
+        "This authorization has expired. Start again, then paste the new code.",
+      model_oauth_flow_used:
+        "This authorization has already been used. Start again, then paste the new code.",
+      platform_auth_flow_not_found: "This authorization has expired. Start again.",
+      platform_unreachable:
+        "Couldn't reach Penguin Go. Check your network connection, then try again.",
+      platform_start_failed:
+        "Penguin Go didn't start the authorization. Wait a moment, then start again.",
+      modelscope_auth_flow_not_found: "This authorization has expired. Start again.",
+      modelscope_unreachable:
+        "Couldn't reach ModelScope's authorization service. Check your network connection, then start again.",
+      modelscope_rate_limited:
+        "Too many ModelScope authorization requests. Start again when the countdown ends.",
+      modelscope_start_failed:
+        "ModelScope didn't start the authorization. Wait a moment, then start again.",
       invalid_credentials: "Incorrect username or password.",
       too_many_attempts: "Too many failed sign-in attempts. Try again shortly.",
       password_mismatch: "The current password is incorrect.",
