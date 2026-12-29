@@ -9,7 +9,7 @@
   "description": "PenguinHarness web frontend SPA: React + Vite + Tailwind CSS, rendering conversations streamed as AMSP records, plus Agent configuration, model configuration, usage stats, and Traces.",
   "scripts": {
     "dev": "pnpm gen:ifaces && vite",
-    "build": "pnpm gen:ifaces && vite build",
+    "build": "pnpm gen:ifaces && node ../kit/scripts/build-workbench.mjs && vite build",
     "preview": "vite preview",
     "typecheck": "node scripts/gen-web-table.mjs --tests && tsc --noEmit -p tsconfig.json",
     "gen:ifaces": "node scripts/gen-web-table.mjs",

@@ -2118,6 +2118,9 @@ importers:
       '@types/react-dom':
         specifier: ^19.1.0
         version: 19.2.3(@types/react@19.2.17)
+      esbuild:
+        specifier: ^0.28.1
+        version: 0.28.1
       jsdom:
         specifier: ^30.1.2
         version: 30.1.2(@noble/hashes@1.8.0)
@@ -2127,6 +2130,12 @@ importers:
       react-dom:
         specifier: ^19.1.0
         version: 19.2.7(react@19.2.7)
+      rollup:
+        specifier: ^4.40.0
+        version: 4.62.0
+      rollup-plugin-dts:
+        specifier: ^6.2.1
+        version: 6.5.1(rollup@4.62.0)(typescript@5.9.3)
       tailwindcss:
         specifier: ^4.1.0
         version: 4.3.2
