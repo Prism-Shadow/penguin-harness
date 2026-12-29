@@ -62,14 +62,12 @@ import type {
   WheelEvent as ReactWheelEvent,
 } from "react";
 import type { Components } from "react-markdown";
-import { hasNativeRAF } from "../../../lib/native-env";
 import { ICON_SIZE } from "../../../icon-scale";
 import { useUiStrings } from "../../../strings";
 import { filesActionClass } from "../../files/files-frame/files-frame";
 import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
 import { ICONS } from "../../icons/icons";
-import { useLiveSize } from "../../layout/measure/live-size";
-import { useElementWidth } from "../../layout/measure/use-measured-width";
+import { useMeasuredWidth } from "../../layout/measure/use-measured-width";
 import { navRowClass } from "../../navigation/nav-list/nav-list";
 import { Dropdown } from "../../overlays/dropdown/dropdown";
 import { clearHighlights, indexRegions, paintHits, revealHit } from "../find/find-dom";
@@ -210,10 +208,7 @@ export function useMarkdownReader({
   const content = useRef<HTMLDivElement | null>(null);
   const rail = useRef<HTMLElement | null>(null);
   const input = useRef<HTMLInputElement | null>(null);
-  // Its host renders with this state (a whole files panel), so a drag changes it only where the
-  // outline moves in or out of the text's side.
-  const width = useElementWidth(root);
-  const railFits = useLiveSize(width, (px) => (px ?? 0) >= railMinWidth);
+  const width = useMeasuredWidth(root);
   const [attached, setAttached] = useState(false);
 
   // ------------------------------------------------------------------------------ outline
@@ -244,10 +239,6 @@ export function useMarkdownReader({
       setActive(pinnedRef.current);
       return;
     }
-    if (outlineRef.current.elements.length === 0) {
-      setActive(-1);
-      return;
-    }
     const tops = outlineRef.current.elements.map((el) => offsetIn(box, el));
     setActive(
       activeEntry(tops, {
@@ -262,14 +253,8 @@ export function useMarkdownReader({
     frameRef.current = requestAnimationFrame(updateActive);
   };
   // A new outline, or a new width (which reflows the text), moves the headings.
-  // On native browsers, defer the initial getBoundingClientRect scan to rAF so mounting a
-  // markdown document does not force a synchronous layout pass before first paint.
-  useEffect(() => {
-    const follow = () => (hasNativeRAF() ? scheduleActive() : updateActive());
-    follow();
-    return width.subscribe(follow);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [outline, width]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(updateActive, [outline, width]);
   useEffect(() => () => cancelAnimationFrame(frameRef.current), []);
 
   /** Releases a chosen row: the reader is being scrolled by hand. */
@@ -292,7 +277,7 @@ export function useMarkdownReader({
   };
 
   const hasOutline = outline.entries.length >= OUTLINE_MIN_ENTRIES;
-  const showRail = hasOutline && railFits;
+  const showRail = hasOutline && width >= railMinWidth;
 
   // The rail keeps its current row in view as the reader scrolls past more headings than it shows.
   useEffect(() => {

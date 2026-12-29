@@ -32,6 +32,7 @@ import { useMeasuredWidth } from "../../layout/measure/use-measured-width";
 import { ResizeHandle } from "../../layout/resize-handle/resize-handle";
 import { clampNavWidth, NAV_MIN_WIDTH, navMaxWidth } from "./nav-width";
 import { useWindowWidth } from "./use-window-width";
+import { NavigationBackdrop } from "./wallpaper";
 
 /** Lets the reader size the open column by dragging its end edge. */
 export interface NavResize {
@@ -124,6 +125,7 @@ export function NavColumn({
       style={sizeStyle}
       className={`relative hidden shrink-0 border-r border-line bg-surface-muted md:block${sizeClass}`}
     >
+      <NavigationBackdrop />
       <div className="h-full overflow-hidden">
         <div
           ref={measuring ? contentRef : undefined}

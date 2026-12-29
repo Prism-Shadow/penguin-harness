@@ -109,7 +109,7 @@ you run on; where the two differ, that server is right.
 - ControlSize: `"base" | "sm"`
 - DateRangeValue: `{ from: string; to: string }`
 - DropdownPortal: `{ direction: "up" | "down"; align: "left" | "right" }`
-- ErrorToastOptions: `{ report?: ErrorReport | (() => ErrorReport); action?: ToastAction }`
+- ErrorToastOptions: `{ report?: ErrorReport | (() => ErrorReport) }`
 - HBarRow: `HBarSpanRow | HBarStackRow`
 - HBarSeries: `{ label: string; paint?: ChartPaint }`
 - HBarSpanRow: `{ from?: number; to: number; paint?: ChartPaint; tone?: ToneName; series?: number; stack?: undefined; label: ReactNode; value?: ReactNode; aside?: ReactNode }`
@@ -127,7 +127,6 @@ you run on; where the two differ, that server is right.
 - TabItem: `{ key: K; label: string; badge?: string | null }`
 - TabScrollLabels: `{ previous: string; next: string }`
 - TableAlign: `"left" | "center" | "right"`
-- ToastAction: `{ label: string; onPress: () => void }`
 - ToneName: `"attention" | "danger" | "done" | "info" | "neutral" | "success"`
 - ToolbarTriggerProps: `{ glyph: string | ReactNode; label?: ReactNode; caret?: boolean; badge?: number; ariaLabel: string; tooltip?: string; disabled?: boolean; width?: "sm" | "md"; expanded?: boolean; ariaHaspopup?: "dialog" | "listbox" | "menu"; onClick?: () => void }`
 - UsageSegment: `{ key: string; label: string; value: number; paint: ChartPaint; display: string }`

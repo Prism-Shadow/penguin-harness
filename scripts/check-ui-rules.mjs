@@ -15,9 +15,9 @@
  * Held by library/ui-rules/baseline.json, place by place:
  * - The product (packages/web, the web halves of the libraries and of the bundled plugins) and the
  *   pages of the bundled plugins' workbenches: every rule of their surface.
- * - The component kit and the shared UI package: the rules that hold on any page, those of the
- *   `standalone` surface. The others would forbid what these two define: the theme's colours and
- *   sizes, the raw controls inside each component, the kit's own `pk-` classes.
+ * - The component kit: the rules that hold on any page, those of the `standalone` surface. The
+ *   others would forbid what it defines: the theme's colours and sizes, the raw controls inside
+ *   each component, its own `pk-` classes. The old library (packages/ui) stays as it is.
  * The baseline knows a place by its line, so a new fault under an old comment, or in place of an
  * old one, is found. Fails on a problem it does not hold, on an excused place it does not list and
  * on an entry nothing has any more. Advice is printed and never fails.
@@ -66,7 +66,7 @@ for (const flag of flags)
   }
 
 const TEST = /(^|\/)(test|tests|__tests__|fixtures)\/|\.(test|spec)\.\w+$/;
-const SHARED = /^packages\/(kit|ui)\/src\/(?!testing\/)/;
+const SHARED = /^packages\/kit\/src\/(?!testing\/)/;
 const PRODUCT = /^(packages\/web\/src|(library|plugins)\/[^/]+\/src\/web)\//;
 const PAGE = /^(plugins\/[^/]+\/workbenches\/[^/]+)\/ui\//;
 
@@ -181,7 +181,6 @@ const listed = execFileSync(
     "--exclude-standard",
     "packages/web/src",
     "packages/kit/src",
-    "packages/ui/src",
     "library",
     "plugins",
   ],
@@ -202,7 +201,7 @@ const groups = [
     files: listed.filter((path) => PRODUCT.test(path)).map(read),
   },
   {
-    name: "kit and shared UI",
+    name: "kit",
     surface: "standalone",
     files: listed.filter((path) => SHARED.test(path)).map(read),
   },

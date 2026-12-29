@@ -105,14 +105,6 @@
         "& [data-slot=\"image-lightbox-content\"] {"
       ]
     },
-    "packages/ui/src/components/overlays/command-palette/command-palette.tsx focus-hidden": {
-      "the palette's one stop, focused for as long as it is open; the caret is in it": [
-        "className=\"w-full border-b border-line bg-transparent px-4 py-3 text-sm outline-none placeholder:text-fg-subtle\""
-      ]
-    },
-    "packages/ui/src/primitives/dropdown-menu.tsx clickable-box": {
-      "hears the click of the button it wraps, which has the keyboard": ["<span"]
-    },
     "packages/web/src/components/palette/palette-dialog.tsx focus-hidden": {
       "the palette's one stop, focused for as long as it is open; the caret is in it": [
         "className=\"h-full min-w-0 flex-1 bg-transparent text-sm outline-hidden placeholder:text-muted-foreground\""
