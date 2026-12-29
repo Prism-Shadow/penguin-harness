@@ -91,13 +91,13 @@ function DialogContent(
         data-has-footer={hasFooter ? "" : undefined}
         initialFocus={initialFocus}
         render={render}
-        finalFocus={finalFocus}
         className={cn(
           "pk-dialog-content fixed left-1/2 z-50 flex w-full flex-col -translate-x-1/2 outline-none",
           placement === "center" && "top-1/2 -translate-y-1/2",
           className
         )}
         {...props}
+        finalFocus={props.finalFocus ?? finalFocus}
       >
         {children}
         {showCloseButton && (

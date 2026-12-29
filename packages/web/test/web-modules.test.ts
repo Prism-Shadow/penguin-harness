@@ -170,9 +170,7 @@ const unfound = (tests: string[]) =>
 
 describe("web modules", () => {
   it("vitest.config.ts runs every suite of the app", () => {
-    // The Base UI patches have a config of their own (vitest.patches.config.ts).
-    const tests = testFiles(TESTS).filter((f) => !f.includes(`${sep}base-ui-patches${sep}`));
-    expect(unfound(tests)).toEqual([]);
+    expect(unfound(testFiles(TESTS))).toEqual([]);
   });
 
   for (const m of WEB_MODULES) {
