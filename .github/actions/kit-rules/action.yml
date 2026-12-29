@@ -1,7 +1,6 @@
 # The part of Kit Checks that one machine ends in a minute: rules and limits, read from the sources.
 # "Kit and docs" runs it in a whole run, and the first job alone for a push that asks for no more
-# (scripts/ci-how-much.mjs). It needs the installed dependencies, no build, and the whole history:
-# the UI rules look for who raised a limit since the branch began.
+# (scripts/ci-how-much.mjs). It needs the installed dependencies and no build.
 name: Check the rules and the limits of the kit
 description: Styles, public imports, budgets, the UI rules, and the scripts that leave checks out.
 runs:
