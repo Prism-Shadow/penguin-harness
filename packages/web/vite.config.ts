@@ -22,7 +22,6 @@
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { minifySurely } from "../../scripts/tailwind-optimize.mjs";
-import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,7 +37,6 @@ import {
 import { WEB_APP_CSP } from "../../library/http/src/page-csp";
 import { penguinManifest } from "./scripts/penguin-manifest";
 import { penguinSharedRuntime } from "./scripts/plugin-shared-runtime";
-import { optimizeWebCss, verifyKitExtraCascade } from "./scripts/optimize-web-css.mjs";
 
 /**
  * Resolves the `/api` proxy target: PENGUIN_API_PROXY replaces it outright, otherwise the
@@ -277,100 +275,6 @@ export const libraryWebAliases = [
   ...kitAliases,
 ];
 
-function isShikiDataChunk(moduleIds: readonly string[]): boolean {
-  if (moduleIds.length === 0) return false;
-  return moduleIds.every((id) =>
-    /(?:@shikijs\/(?:langs|themes)|\/shiki\/dist\/(?:langs|themes))\//.test(id),
-  );
-}
-
-function optimizeBlinkCss(): Plugin {
-  return {
-    name: "penguin:optimize-blink-css",
-    enforce: "post",
-    generateBundle(_options, bundle) {
-      const jsChunks: string[] = [];
-      const htmlTexts: string[] = [];
-
-      for (const item of Object.values(bundle)) {
-        if (item.type === "chunk" && typeof item.code === "string") {
-          if (isShikiDataChunk(item.moduleIds)) continue;
-          jsChunks.push(item.code);
-        } else if (
-          item.type === "asset" &&
-          item.fileName.endsWith(".js") &&
-          typeof item.source === "string"
-        ) {
-          jsChunks.push(item.source);
-        } else if (
-          item.type === "asset" &&
-          item.fileName.endsWith(".html") &&
-          typeof item.source === "string"
-        ) {
-          htmlTexts.push(item.source);
-        }
-      }
-
-      let kitExtraHref: string | null = null;
-      for (const item of Object.values(bundle)) {
-        if (item.type !== "asset" || !item.fileName.endsWith(".css")) continue;
-        if (typeof item.source !== "string") continue;
-        const isIndex = item.fileName.includes("index-");
-        const rawCss = item.source;
-        const { code, kitExtraCss, stats } = optimizeWebCss(rawCss, "", {
-          jsChunks,
-          htmlTexts,
-          emitKitExtra: isIndex,
-        });
-        item.source = code;
-        if (isIndex) {
-          if (kitExtraCss.length > 0) {
-            const report = verifyKitExtraCascade(code, kitExtraCss, {
-              jsChunks,
-              htmlTexts,
-              unprunedCss: rawCss,
-            });
-            const hash = createHash("sha256").update(kitExtraCss).digest("hex").slice(0, 8);
-            const kitExtraFileName = `assets/kit-extra-${hash}.css`;
-            this.emitFile({ type: "asset", fileName: kitExtraFileName, source: kitExtraCss });
-            kitExtraHref = `/${kitExtraFileName}`;
-            console.log(
-              `[optimize-web-css] ${kitExtraFileName}: ${(stats.kitExtraBytes / 1024).toFixed(1)} KB` +
-                ` (rules=${report.checkedExtraRules}, branches=${report.checkedExtraBranches}, kf=${stats.kitExtraKeyframes}, prop=${stats.kitExtraProperties}, layers=[${report.layers.join(",")}], cascade=OK)`,
-            );
-          }
-          console.log(
-            `[optimize-web-css] ${item.fileName}: ${(stats.originalBytes / 1024).toFixed(1)} KB -> ${(stats.finalBytes / 1024).toFixed(1)} KB` +
-              ` (prunedRules=${stats.prunedRules}, prunedSel=${stats.prunedSelectors}, flatIs=${stats.flattenedIs}, debucket=${stats.debucketedUniversal}, coalescedAt=${stats.coalescedAtBlocks}, merged=${stats.mergedRules}+${stats.mergedBodies}, blinkRewritten=${stats.rewrittenBlinkRules})`,
-          );
-        }
-      }
-
-      if (kitExtraHref !== null) {
-        const htmlAsset = Object.values(bundle).find(
-          (item) =>
-            item.type === "asset" &&
-            item.fileName === "index.html" &&
-            typeof item.source === "string",
-        );
-        if (!htmlAsset || htmlAsset.type !== "asset" || typeof htmlAsset.source !== "string") {
-          throw new Error(
-            "[optimize-web-css] Could not find index.html asset to record penguin-kit-extra-css metadata",
-          );
-        }
-        const metaTag = `    <meta name="penguin-kit-extra-css" content="${kitExtraHref}" />\n  </head>`;
-        if (htmlAsset.source.includes("  </head>")) {
-          htmlAsset.source = htmlAsset.source.replace("  </head>", metaTag);
-        } else if (htmlAsset.source.includes("</head>")) {
-          htmlAsset.source = htmlAsset.source.replace("</head>", metaTag);
-        } else {
-          throw new Error("[optimize-web-css] index.html is missing </head>");
-        }
-      }
-    },
-  };
-}
-
 /**
  * The runtime of Agents' pages, the one thing the app's build still takes from the old library: its
  * themes and licences come from the kit (`penguinThemes`).
@@ -407,7 +311,6 @@ export default defineConfig({
     minifySurely(import.meta.url, /\/(?:styles|older-utilities)\.css(?:\?transform-only)?$/),
     katexWoff2Only(),
     olderSheetsStayHere(),
-    optimizeBlinkCss(),
   ],
   // The module classes (`module.ts`, web-root.ts) use standard decorators, which no browser
   // runs yet. The production build lowers them for its browser target; the dev server
