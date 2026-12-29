@@ -16,11 +16,7 @@ import {
   presetProviderTable,
 } from "@prismshadow/penguin-server/model-catalog";
 import type { ProviderConnectionShape } from "@prismshadow/penguin-core/model-connection";
-import {
-  clientTypeAfterProviderChange,
-  rowToEntry,
-  type RowState,
-} from "@prismshadow/penguin-library-model/web/models/models-page";
+import { clientTypeAfterProviderChange, rowToEntry, type RowState } from "../models/model-rows";
 import {
   detectableBaseUrl,
   envHintFor,

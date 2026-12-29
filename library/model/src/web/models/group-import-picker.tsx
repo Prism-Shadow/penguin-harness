@@ -1,19 +1,7 @@
 /**
- * The add-group import's pick list: the models an endpoint serves, one id per row with a
- * checkbox, so only the ticked ones are imported. It sits in the dialog's body under the
- * endpoint fields; the dialog owns the ticks and commits them with its Import button, so a tick
- * here writes nothing.
- *
- * Above the rows: the title, how many are ticked out of how many listed, and Select all /
- * Select none. A long listing adds a filter box (by id, case-insensitive), and the two bulk
- * actions act on the rows the filter leaves on screen — with a query typed, that is the only
- * reading that matches what the user sees. Filtering never changes a tick: a row it hides keeps
- * its state, and the count and the Import button go on counting it.
- *
- * The rows are kit `Item`s, each a `Checkbox` and its label, in one framed list of a capped height
- * that scrolls, so a listing of hundreds keeps the fields above it and the dialog's footer
- * where they are. A row is one line, its maker's mark before the id: an id too long for it is cut
- * in the middle, and shows whole on hover.
+ * The models an endpoint serves, to tick. Select all and none act on the rows the filter leaves; a
+ * hidden row keeps its tick and is counted. The list scrolls, so the fields and the buttons stay in
+ * view; a long id is cut in the middle.
  */
 import { useId, useState } from "react";
 import {

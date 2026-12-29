@@ -40,12 +40,9 @@ import type { ModelInfo } from "@prismshadow/penguin-server/api";
 import {
   clientTypeAfterProviderChange,
   connectionPlaceholders,
-  decimalOnly,
   detectedEnvKeys,
-  digitsOnly,
   fastModeState,
   modelLabelOf,
-  priceToSubmit,
   canUse,
   hasKey,
   keyStatusNote,
@@ -55,7 +52,8 @@ import {
   rowToEntry,
   toRow,
   type RowState,
-} from "@prismshadow/penguin-library-model/web/models/models-page";
+} from "../models/model-rows";
+import { decimalOnly, digitsOnly, priceToSubmit } from "../models/price-input";
 
 import {
   DetailsFold,

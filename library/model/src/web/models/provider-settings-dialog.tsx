@@ -1,33 +1,10 @@
 /**
- * A group's settings — the gear at the end of every group header (owner only): the connection
- * the group holds once, in `[providers.<id>]`, which every model in it follows for each field it
- * leaves blank (the group key only where it reaches the model: core's groupKeyReaches). This is
- * also where the group key is set by hand.
- *
- * Three fields, in the model dialog's rhythm: the group key, the base URL, and the protocol as
- * the base URL field's in-field suffix menu, whose first row "Not set" sets none (a model with no
- * protocol of its own is then routed by its id; on custom and user-defined groups each model
- * keeps its own). Every group takes a protocol, OpenCode Go included: a model's own protocol
- * always wins over its group's. The exception is a group whose protocol is fixed (core's
- * fixedClientType: Penguin Go, whose platform speaks MMSP alone): its suffix is the read-only
- * path, it has no Detect, and one short line under the field names the protocol. The fields
- * hold the file's values and nothing else: the catalog only seeds a new Project's file and is
- * never a fallback, so the dialog does not quote it (Restore defaults puts the catalog's values
- * back). Where the catalog names the
- * vendor's model list, a link to it closes the dialog's body.
- *
- * Save is live once a field differs from what the group stores and the base URL is acceptable:
- * one that is set but is not an absolute http(s) URL, or a blank one the group needs, is said
- * under the field as it is typed. Closing the dialog with edits asks before they are dropped.
- * Saving sends the fields that changed and nothing else (`PUT …/models/providers/:id`), and never probes
- * the endpoint, with one exception: a custom or user-defined group given a base URL and left on
- * "Not set", with a model that has no protocol of its own (or no model yet), has nothing that
- * decides how that model is spoken to, so the endpoint is asked once first (a miss saves on Chat
- * Completions, as the model dialog does). The dialog cannot be closed while a save, that probe
- * included, is in flight, and a save whose dialog went away before the write writes nothing.
- *
- * Everything that decides what is shown and what is sent is a pure function below, so the rules
- * are checked without a DOM; the component only holds the draft and runs the requests.
+ * A provider's settings: the key, base URL and protocol its models follow where they set none.
+ * The fields hold the file's values; the catalog only seeds a new Project. A provider whose
+ * protocol is fixed (Penguin Go) shows it read-only. Save sends what changed. It asks the endpoint
+ * first in one case: a custom provider with a URL, no protocol, and a model that sets none. A save
+ * whose dialog went away before the write writes nothing.
+ * What is shown and sent is decided by the pure functions below.
  */
 import { useEffect, useId, useRef, useState } from "react";
 import type {
@@ -71,7 +48,6 @@ import {
   providerEnvFallbackKey,
   type ModelProviderInfo,
 } from "../../model-catalog/index";
-
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   formatDateTime,
@@ -89,8 +65,7 @@ import {
   protocolSelectorValue,
   type ProtocolClientType,
 } from "./protocol-types";
-
-import type { RowState } from "./models-page";
+import type { RowState } from "./model-rows";
 import { toastDetectFailed, type DetectMiss } from "./detect-failure";
 import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
@@ -109,13 +84,7 @@ export interface ProviderSettingsDraft {
   clientType: string | null;
 }
 
-/**
- * The protocol the picker shows checked: "Not set" (null) while the group sets none, the group's
- * pick among the picker's protocols, or — for a stored protocol outside them, written from the
- * CLI — that protocol itself, so the dialog never misstates the setting. Saving leaves such a
- * value as it is unless another row is picked (providerSettingsUpdate compares against what is
- * stored).
- */
+/** The picker's row: "Not set" (null), one of its own, or a stored one it doesn't have. */
 export function protocolChoice(
   draft: Pick<ProviderSettingsDraft, "clientType">,
 ): ProtocolClientType | string | null {
@@ -135,11 +104,7 @@ export function initialDraft(group: ProviderConnectionDto | undefined): Provider
   };
 }
 
-/**
- * What saving sends: the fields that differ from what the group stores, and no others — a base
- * URL or protocol cleared is sent as `null`, a key only when one was typed (or the clear box
- * ticked on a stored one). Null when nothing changed.
- */
+/** The fields that differ from what is stored, a cleared one as null; null when none does. */
 export function providerSettingsUpdate(
   group: ProviderConnectionDto | undefined,
   draft: ProviderSettingsDraft,
@@ -155,11 +120,7 @@ export function providerSettingsUpdate(
   return Object.keys(update).length > 0 ? update : null;
 }
 
-/**
- * Whether the group's base URL is required: on custom and user-defined groups, whose models
- * speak a generic protocol to the user's own server, while some model in the group stores no
- * base URL of its own and would be left with the client's default endpoint.
- */
+/** Whether it needs a base URL: a custom provider with a model that has none of its own. */
 export function providerBaseUrlRequired(providerId: string, rows: readonly GroupRow[]): boolean {
   return isCustomLikeGroup(providerId) && rows.some((r) => r.originalBaseUrl.trim() === "");
 }
@@ -173,11 +134,7 @@ export function providerBaseUrlMissing(
   return draft.baseUrl.trim() === "" && providerBaseUrlRequired(providerId, rows);
 }
 
-/**
- * Why saving refuses the base URL as typed, or null: blank where the group needs one
- * (providerBaseUrlMissing), or set but not an absolute http(s) URL — every model of the group
- * without a base URL of its own would be sent there, and the server refuses it as well.
- */
+/** Blank where one is needed, or no absolute http(s) URL; the server refuses both too. */
 export function providerBaseUrlError(
   providerId: string,
   rows: readonly GroupRow[],
@@ -188,13 +145,7 @@ export function providerBaseUrlError(
   return baseUrl !== "" && !detectableBaseUrl(baseUrl) ? S.models.baseUrlInvalid : null;
 }
 
-/**
- * Whether saving asks the endpoint for its protocol first: only where nothing else would decide
- * it — a custom or user-defined group, given a base URL, left on "Not set", with some model that
- * stores no protocol of its own and so would follow the group's (a group with no model yet
- * counts: the models added to it will). A protocol picked, a built-in group, and every model
- * storing its own protocol all mean there is nothing to probe for.
- */
+/** Whether saving asks the endpoint for its protocol: only where nothing else decides it. */
 export function providerDetectOnSave(
   providerId: string,
   rows: readonly GroupRow[],
@@ -208,12 +159,7 @@ export function providerDetectOnSave(
   );
 }
 
-/**
- * The detection request: the base URL in the field (or, left blank, the one the group stores),
- * the key typed, and the group — never a model, since this dialog has none, which is how the
- * server knows to back the probes with the GROUP key when no key is typed. Null when there is no
- * URL that could be probed: Detect then waits for one.
- */
+/** What to probe, or null without a URL. No model in it: the server then uses the group's key. */
 export function providerDetectRequest(
   providerId: string,
   group: ProviderConnectionDto | undefined,
@@ -235,10 +181,7 @@ export interface ProbeFound {
   baseUrl?: string;
 }
 
-/**
- * One probe of the endpoint the draft names (providerDetectRequest). Null when there is no URL
- * to probe or nothing answered; a failed request throws.
- */
+/** Null when nothing answered or there is nothing to ask; a failed request throws. */
 export async function probeGroupProtocol(
   projectId: string,
   providerId: string,

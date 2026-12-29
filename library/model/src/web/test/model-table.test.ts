@@ -9,7 +9,7 @@ import { createElement } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { ModelTable } from "@prismshadow/penguin-library-model/web/models/model-table";
 import { byKind } from "@prismshadow/penguin-library-model/web/models/model-kinds";
-import type { RowState } from "@prismshadow/penguin-library-model/web/models/models-page";
+import type { RowState } from "../models/model-rows";
 import { S } from "@prismshadow/penguin-web/internal";
 import { click, mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 

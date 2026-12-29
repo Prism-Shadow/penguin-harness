@@ -6,7 +6,7 @@
 import { createElement } from "react";
 import { afterEach, expect, it } from "vitest";
 import { ModelFacts } from "@prismshadow/penguin-library-model/web/models/model-facts";
-import type { RowState } from "@prismshadow/penguin-library-model/web/models/models-page";
+import type { RowState } from "../models/model-rows";
 import { S } from "@prismshadow/penguin-web/internal";
 import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 

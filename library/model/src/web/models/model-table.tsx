@@ -1,20 +1,7 @@
 /**
- * The models of one provider as the page's list: a kit `Table` in parts, one for each thing models
- * are for (model-kinds.ts), or one for each provider while a search runs. The columns are what
- * models are chosen by, so two of them compare at a glance, and are named once, over the first part.
- *
- * - The name opens the model's dialog and covers its row (`TableRowButton`). Its maker's mark stands
- *   before it only where the rows' marks differ (OpenRouter), as one mark on every row says nothing.
- *   After it stand, as quiet words, "Preview", what the Project uses the model for, and a key of its
- *   own, or none that reaches it while its provider has one.
- *   What the Project uses is the one of them in color.
- * - What it reads besides text, the context window, the lifetime Tokens once there are some, and the
- *   price billed right now for what goes in and what comes out, with what it saves before it. Every
- *   bucket of the price is its hover note. A speed test adds its readings as a column.
- * - A model id its provider cannot route has the warning and the way out in a row under it.
- *
- * In a table too narrow for the columns a row has two lines: the name over what it reads, the
- * context over the price. The Tokens are then in the model's dialog alone.
+ * A provider's models in a table, in one part for each thing models are for, or one for each
+ * provider of a search's answer. The name opens the dialog and covers its row; a maker's mark
+ * stands only where they differ. In a narrow table a row has two lines and leaves the Tokens out.
  */
 import { memo, useMemo, useRef, type ReactNode } from "react";
 import type { ProviderConnectionDto } from "@prismshadow/penguin-server/api";
@@ -57,7 +44,7 @@ import { ModelMark, oneMark } from "../brand-mark";
 import { inheritedConnection, rowKey } from "./connection";
 import { modelReads, previewName } from "./model-kinds";
 import { Price, rowPrice } from "./model-price";
-import { canUse, modelLabelOf, unroutableFix, type RowState } from "./models-page";
+import { canUse, modelLabelOf, unroutableFix, type RowState } from "./model-rows";
 import { formatLatency, tpsTone, ttftTone, type SpeedResult, type SpeedTone } from "./speed-test";
 
 export type SpeedReading = SpeedResult | "pending";

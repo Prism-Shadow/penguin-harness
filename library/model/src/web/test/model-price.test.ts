@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { catalogEntryFor } from "@prismshadow/penguin-library-model/model-catalog";
 import { rowPrice } from "@prismshadow/penguin-library-model/web/models/model-price";
-import type { RowState } from "@prismshadow/penguin-library-model/web/models/models-page";
+import type { RowState } from "../models/model-rows";
 import { S } from "@prismshadow/penguin-web/internal";
 
 /** The row a built-in model gets: its stored prices are the catalogue's list prices. */
