@@ -22,7 +22,7 @@ import {
   ProjectProvider,
   SessionsProvider,
 } from "@prismshadow/penguin-web/internal";
-import { ProjectSettingsDialog } from "@prismshadow/penguin-library-project/web/projects/project-dialogs/project-settings-dialog";
+import { ProjectSettings } from "./open-project-settings";
 import { ChatDefaultsSection } from "@prismshadow/penguin-library-project/web/projects/project-dialogs/chat-defaults-section";
 import {
   FACTORY_RULE,
@@ -55,7 +55,7 @@ const inApp = (...children: ReactNode[]) =>
   );
 
 async function open(tab: string, ready: () => boolean) {
-  await mount(inApp(h(ProjectSettingsDialog, { open: true, onClose: vi.fn() }), h(UnsavedPrompt)));
+  await mount(inApp(h(ProjectSettings, { first: "general", onClose: vi.fn() }), h(UnsavedPrompt)));
   await waitFor(() => hasButton(tab));
   await click(button(tab));
   await waitFor(ready);

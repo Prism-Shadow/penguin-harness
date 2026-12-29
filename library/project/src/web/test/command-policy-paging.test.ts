@@ -17,7 +17,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
 import type { CommandPolicyRuleDto } from "@prismshadow/penguin-server/api";
-import { ProjectSettingsDialog } from "@prismshadow/penguin-library-project/web/projects/project-dialogs/project-settings-dialog";
+import { ProjectSettings } from "./open-project-settings";
 import {
   setActiveStrings,
   zh,
@@ -55,7 +55,7 @@ async function openSecurityPage(rules: CommandPolicyRuleDto[] = RULES) {
       h(
         ProjectProvider,
         null,
-        h(ProjectSettingsDialog, { open: true, onClose: vi.fn() }),
+        h(ProjectSettings, { first: "general", onClose: vi.fn() }),
         h(UnsavedPrompt),
       ),
     ),

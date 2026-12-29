@@ -14,7 +14,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ProjectSettingsDialog } from "@prismshadow/penguin-library-project/web/projects/project-dialogs/project-settings-dialog";
+import { ProjectSettings } from "./open-project-settings";
 import { RuleEditor } from "@prismshadow/penguin-library-project/web/projects/project-dialogs/security-policy-section";
 import {
   setActiveStrings,
@@ -66,7 +66,7 @@ describe("command policy: what a new rule does on a hit", () => {
         h(
           ProjectProvider,
           null,
-          h(ProjectSettingsDialog, { open: true, onClose: vi.fn() }),
+          h(ProjectSettings, { first: "general", onClose: vi.fn() }),
           h(UnsavedPrompt),
         ),
       ),

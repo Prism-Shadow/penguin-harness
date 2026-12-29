@@ -19,7 +19,7 @@ import {
   AuthProvider,
   ProjectProvider,
 } from "@prismshadow/penguin-web/internal";
-import { ProjectSettingsDialog } from "@prismshadow/penguin-library-project/web/projects/project-dialogs/project-settings-dialog";
+import { ProjectSettings } from "./open-project-settings";
 import {
   FACTORY_RULE,
   projectSettingsServer,
@@ -45,7 +45,7 @@ async function openSecurityPage() {
       h(
         ProjectProvider,
         null,
-        h(ProjectSettingsDialog, { open: true, onClose: vi.fn() }),
+        h(ProjectSettings, { first: "general", onClose: vi.fn() }),
         h(UnsavedPrompt),
       ),
     ),
