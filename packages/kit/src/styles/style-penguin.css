@@ -8256,7 +8256,24 @@
   /* The shade is whole behind the bar, then fades: over a white picture the text and the marks keep
      4.5:1, the track 3:1, against the shade and against the part already played. */
   .pk-video-controls {
-    @apply gap-1 bg-linear-to-t from-media-surface/80 from-65% to-transparent px-2 pt-8 pb-1.5 text-xs text-media-ink opacity-0 transition-opacity group-hover/video:opacity-100 has-focus-visible:opacity-100 group-data-paused/video:opacity-100 pointer-coarse:opacity-100 group-data-[status=error]/video:hidden;
+    @apply gap-1 bg-linear-to-t from-media-surface/80 from-65% to-transparent px-2 pt-8 pb-1.5 text-xs text-media-ink opacity-0 transition-opacity group-hover/video:opacity-100 has-focus-visible:opacity-100 group-data-paused/video:opacity-100 pointer-coarse:opacity-100;
+    container-type: inline-size;
+  }
+
+  /* One line needs up to 23rem, with the time of a video of hours. The bar lies over the picture, so
+     the picture stands still when the second line comes. */
+  @container (width < 24rem) {
+    .pk-video-track {
+      order: -1;
+      flex-basis: 100%;
+    }
+
+    /* At the largest text, 200px still hold all four buttons beside each other, "1.25×" too. */
+    .pk-video-speed {
+      min-width: calc(var(--spacing) * 7);
+      padding-inline: 0;
+      font-size: inherit;
+    }
   }
 
   .pk-video-button {
