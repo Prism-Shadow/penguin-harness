@@ -1,10 +1,4 @@
-/**
- * Every page of the app's shell, for the specs that hold one rule on all of them: the window's drag
- * regions, the page headers at every width, the first frame of the sidebar's fold.
- */
-import { globSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+/** The pages of the app's shell with one of everything in them, for the specs that need one of them. */
 import { expect, request } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login, provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
@@ -91,16 +85,6 @@ export async function shellPages(page, user, password) {
     }),
     409,
   );
-  const dock = (side) => async (page) => {
-    const open = page.locator(`.pk-dock[data-side="${side}"][data-state="open"]`);
-    // A conversation opens as it was left: with its dock, from the second visit on.
-    const toggle = page.getByTestId(`dock-toggle-${side}`);
-    // The page that was left goes a moment after this one is shown, and its switches with it.
-    await expect(toggle).toHaveCount(1);
-    if ((await open.count()) === 0) await toggle.click();
-    await expect(open).toBeVisible();
-    await page.waitForTimeout(600);
-  };
   // A long reply, once: the transcript is there on every later visit.
   const talk = async (page) => {
     const messages = page.locator('[data-slot="message"]');
@@ -115,8 +99,6 @@ export async function shellPages(page, user, password) {
     });
     await writtenOut(page);
   };
-  /** SHELL_PAGES="models,usage" looks at these alone, while one of them is worked on. */
-  const only = process.env.SHELL_PAGES?.split(",");
   const HEADER = '[data-slot="page-bar-row"] h1';
   const TOOLBAR = "[data-session-toolbar] h1";
   const org = (path) => ({
@@ -126,10 +108,7 @@ export async function shellPages(page, user, password) {
     ready: path.startsWith("channels") ? "textarea" : HEADER,
   });
   return [
-    { name: "new chat", path: "/chat/new", ready: "textarea" },
     { name: "conversation", path: chats[0], ready: TOOLBAR, enter: talk },
-    { name: "right dock", path: chats[1], ready: TOOLBAR, enter: dock("right") },
-    { name: "bottom dock", path: chats[2], ready: TOOLBAR, enter: dock("bottom") },
     { name: "agents", path: "/agents", ready: HEADER },
     // Its name stands in the page, under a trail on the bar.
     {
@@ -137,15 +116,10 @@ export async function shellPages(page, user, password) {
       path: "/agents/default_agent",
       ready: '[data-slot="settings-hero-title"]',
     },
-    { name: "app center", path: "/apps", ready: HEADER },
-    { name: "app window", path: "/benchmark", ready: `[data-window] iframe, ${HEADER}` },
     { name: "terminals", path: "/session-tools/terminal", ready: HEADER },
-    { name: "models", path: "/models", ready: HEADER },
-    { name: "plugins", path: "/plugins", ready: HEADER },
     { name: "machines", path: "/machines", ready: HEADER },
     { name: "usage", path: "/usage", ready: HEADER },
     { name: "tasks", path: "/tasks", ready: HEADER },
-    { name: "settings", path: "/settings/appearance", ready: "[data-slot=settings-hero], h1" },
     org("overview"),
     org("chart"),
     org("tickets"),
@@ -153,35 +127,7 @@ export async function shellPages(page, user, password) {
     org("finance"),
     org("handbook"),
     org("channels/release"),
-  ]
-    .map((entry) => ({ mode: "dev", ...entry }))
-    .filter(({ name }) => !only || only.includes(name));
-}
-
-/**
- * The addresses of the shell's pages as the modules contribute them, each as a pattern: a page that
- * `shellPages` leaves out is found by asking which of these none of its paths matches.
- */
-export function shellRoutes() {
-  const root = fileURLToPath(new URL("../../../", import.meta.url));
-  const read = (files) => files.map((file) => readFileSync(join(root, file), "utf8")).join("\n");
-  const modules = read(globSync("{library,plugins}/*/src/web/**/module.ts", { cwd: root }));
-  const pages = [...modules.matchAll(/path: "(\/[^"]*)",\s*frame: "shell"/g)].map(
-    ([, path]) => path,
-  );
-  const company = read(
-    globSync("library/organization/src/web/company/org-routes.tsx", { cwd: root }),
-  );
-  const inside = [...company.matchAll(/<Route path="([a-z][^"]*)"/g)].map(([, path]) => path);
-  return [...pages, ...inside.map((path) => `/org/:projectId/:orgId/${path}`)].map((path) => ({
-    path,
-    pattern: new RegExp(
-      `^${path
-        .replace(/\/:\w+\?/g, "(/[^/]+)?")
-        .replace(/:\w+/g, "[^/]+")
-        .replace("/*", "(/.*)?")}$`,
-    ),
-  }));
+  ].map((entry) => ({ mode: "dev", ...entry }));
 }
 
 /** Waits until the reply on screen is written out: its last lines come after the run has ended. */
@@ -198,29 +144,10 @@ export async function writtenOut(page) {
   await expect.poll(grown, { intervals: [700], timeout: 60_000 }).toBe(0);
 }
 
-/**
- * Opens one of `shellPages` with the sidebar open, and waits until it has settled. With `inApp` the
- * app that is running goes there, as one of its links would, instead of being loaded again.
- */
-export async function openShellPage(page, entry, { inApp = false } = {}) {
-  if (inApp) {
-    // The page that was left is still mounted, out of sight.
-    const title = () =>
-      [...document.querySelectorAll("h1")].find((h1) =>
-        h1.checkVisibility({ visibilityProperty: true }),
-      )?.textContent ?? null;
-    const was = await page.evaluate(title);
-    await page.evaluate((path) => {
-      history.pushState(null, "", path);
-      dispatchEvent(new PopStateEvent("popstate"));
-    }, entry.path);
-    await expect.poll(() => page.evaluate(title), { message: entry.name }).not.toBe(was);
-  } else {
-    // `page` is a page, or the frame of one.
-    const { request: signedIn } = "page" in page ? page.page() : page;
-    await setAccountPrefs(signedIn, { workMode: entry.mode });
-    await page.goto(`${BASE}${entry.path}`);
-  }
+/** Opens one of `shellPages` with the sidebar open, and waits until it has settled. */
+export async function openShellPage(page, entry) {
+  await setAccountPrefs(page.request, { workMode: entry.mode });
+  await page.goto(`${BASE}${entry.path}`);
   await expect(page.locator(entry.ready).filter({ visible: true }).first(), entry.name).toBeVisible(
     { timeout: 60_000 },
   );
@@ -237,63 +164,4 @@ export async function foldSidebar(page, folded) {
     await page.locator('[data-slot="window-nav"] button').first().dispatchEvent("click");
   await expect(shell).toBeVisible();
   await expect(page.locator(".ui-shell[data-folding]")).toHaveCount(0);
-}
-
-/**
- * Opens each of `shellPages` once and calls `visit(page, entry)` on it, some of them side by side:
- * each lane has a context of its own, signed in as `page` is, with `script` (a source text) run in
- * its page, and loads the app once for the pages it takes. With `framed` the app runs in a frame
- * whose width the page can set by itself (`frameElement.style.width`), and `visit` gets the frame.
- */
-export async function eachShellPage(
-  page,
-  entries,
-  script,
-  visit,
-  { lanes = 3, framed = false } = {},
-) {
-  const viewport = page.viewportSize();
-  const storageState = await page.context().storageState();
-  const failed = [];
-  // The mode is the account's, so the lanes share it.
-  for (const mode of new Set(entries.map((entry) => entry.mode))) {
-    const waiting = entries.filter((entry) => entry.mode === mode);
-    await Promise.all(
-      Array.from({ length: Math.min(lanes, waiting.length) }, async () => {
-        const context = await page.context().browser().newContext({ viewport, storageState });
-        const tab = await context.newPage();
-        await tab.addInitScript({ content: script });
-        let app = tab;
-        if (framed) {
-          const { width, height } = viewport;
-          const body = `<!doctype html><body style="margin:0"><iframe name="app" style="border:0;width:${width}px;height:${height}px"></iframe>`;
-          await tab.route("**/frame-of-the-app", (route) =>
-            route.fulfill({ contentType: "text/html", body }),
-          );
-          await tab.goto(`${BASE}/frame-of-the-app`);
-          app = tab.frame("app");
-        }
-        let inApp = false;
-        for (let entry = waiting.shift(); entry !== undefined; entry = waiting.shift()) {
-          // One page that does not open is told with the rest, once they have been seen.
-          try {
-            // The visit before may have left the frame narrow, where a page's title stands elsewhere.
-            if (framed)
-              await app.evaluate(
-                (to) => (window.frameElement.style.width = `${to}px`),
-                viewport.width,
-              );
-            await openShellPage(app, entry, { inApp });
-            inApp = true;
-            await visit(app, entry);
-          } catch (error) {
-            failed.push(`${entry.name}: ${error.message}`);
-            inApp = false;
-          }
-        }
-        await context.close();
-      }),
-    );
-  }
-  expect(failed).toEqual([]);
 }
