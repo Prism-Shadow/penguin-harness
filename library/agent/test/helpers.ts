@@ -376,6 +376,7 @@ export class AgentWorld {
         }),
       },
       sessionsRepo: this.sessionsRepo,
+      projectEvents: { notifyProjectUsers: () => {} },
       traceIndex: this.traceIndex,
       workbenches,
       drafts: rows,
