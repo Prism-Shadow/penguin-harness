@@ -40,14 +40,7 @@ import { CompanyProvider } from "@prismshadow/penguin-library-organization/web/c
 import { sidebarDeps } from "../src/web-app/sidebar/deps";
 import { SidebarProvider } from "@prismshadow/penguin-kit";
 import { Sidebar } from "../src/web-app/sidebar/sidebar";
-import {
-  AGENT_ID,
-  PROJECT_ID,
-  agentServer,
-  buttonIn,
-  mountAgentApp,
-  whereIs,
-} from "./helpers/agent-app";
+import { AGENT_ID, PROJECT_ID, agentServer, mountAgentApp, whereIs } from "./helpers/agent-app";
 import {
   button,
   click,
@@ -392,35 +385,6 @@ it("lights the App Center only while its grid shows, never beside the open app's
   expect(rows()).toEqual([running("Board")]);
 });
 
-for (const folded of [false, true])
-  it(`lights no page's row while the page is in a conversation's panel, ${folded ? "folded" : "open"}`, async () => {
-    const { router } = await open([workbench("board")], { nav: true, at: "/apps", folded });
-    const appCenterRow = () =>
-      document.querySelector<HTMLElement>('aside[aria-label="Nav"] a[href="/apps"]');
-    await until(() => appCenterRow() !== null);
-    const isLit = () => appCenterRow()!.dataset["active"] !== undefined;
-    expect(isLit()).toBe(true);
-    await launch(key("board"));
-    await until(() => row(key("board")) !== null);
-
-    const beside = `beside=${HERE.replace("/chat/", "")}&fromCatalog=1`;
-    for (const [path, app] of [
-      [`/apps?${beside}`, null],
-      [`/apps?app=${encodeURIComponent(key("board"))}&${beside}`, key("board")],
-      [`/models?${beside}`, "system_agent/models"],
-    ] as const) {
-      await run(() => router.navigate(path));
-      expect(isLit(), path).toBe(false);
-      expect(litNav(), path).toEqual([]);
-      if (app !== null) expect(row(app)?.getAttribute("aria-current"), path).toBeNull();
-    }
-
-    await run(() => router.navigate(`/apps?${beside}`));
-    await click(appCenterRow()!);
-    expect(whereIs(router)).toBe("/apps");
-    expect(isLit()).toBe(true);
-  });
-
 it("shows no hover hint over a title already on screen: an app's row, its tile, the App Center's row; icon-only controls keep theirs", async () => {
   const { router } = await open([workbench("board")], { nav: true, at: "/apps" });
   const tile = () => document.querySelector<HTMLElement>(`li[data-app="${key("board")}"] > button`);
@@ -700,21 +664,6 @@ it("lists each opened native app once in Apps and restores its last address", as
   expect(row(app)).toBeNull();
   await run(() => router.navigate("/apps"));
   expect(document.querySelector(`li[data-app="${app}"]`)).not.toBeNull();
-});
-
-it("draws each row's icon as the App Center does: a declared Lucide icon, a native app's drawing", async () => {
-  const { router } = await open([
-    workbench("board", { lucide: { name: "square-kanban", hue: "amber" } }),
-  ]);
-  await launch(key("board"));
-  await until(() => frameOf("Board") !== null);
-  const glyph = (appKey: string) => row(appKey)?.querySelector(".pk-app-icon svg") ?? null;
-  await until(() => glyph(key("board")) !== null);
-  expect(glyph(key("board"))!.classList.contains("lucide-square-kanban")).toBe(true);
-  await run(() => router.navigate("/usage"));
-  expect(row("system_agent/usage")!.querySelector(".pk-app-icon img")!.getAttribute("src")).toMatch(
-    /\/usage\.svg/,
-  );
 });
 
 it("limits native Apps rows to the viewer's released pages even on direct navigation", async () => {

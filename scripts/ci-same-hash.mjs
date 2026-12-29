@@ -3,9 +3,9 @@
  * Asks whether another run of this workflow has checked the very commit this one is for, so that
  * one commit pushed to several branches is checked once. For Kit Checks, before its other jobs.
  *
- * - A green run counts when every job of `JOBS` succeeded in it and left nothing out: `green=true`,
- *   and the other jobs are left out. A run of a topic branch that asked for no more is green with the
- *   rules alone, and one that this script has emptied is green too; neither counts.
+ * - A green run counts when every job of `JOBS` succeeded in it: `green=true`, and the other jobs
+ *   are left out. A run of a topic branch that asked for no more is green with the rules alone, and
+ *   one that this script has emptied is green too; neither counts.
  * - One that started earlier and can become such a run: waits for its result.
  * - It was red or cancelled, there is none, or GitHub doesn't answer: `green=false`, and everything
  *   runs. No doubt ever leaves a check out.
@@ -18,25 +18,11 @@ import { fileURLToPath } from "node:url";
 import { asks, LINE } from "./ci-how-much.mjs";
 
 /** Every job of .github/workflows/kit-checks.yml that checks something, by its name there. */
-export const JOBS = [
-  "Kit and docs",
-  "Types and app",
-  "Web 1",
-  "Web 2",
-  "What the owner sees 1",
-  "What the owner sees 2",
-  "What the owner sees 3",
-  "Gallery and pictures",
-];
-/** How the name of a step begins that runs in place of what a job has left out. */
-export const LEFT_OUT = "Left out:";
+export const JOBS = ["Kit and docs", "Types and app", "Web 1", "Web 2", "Gallery and pictures"];
 
 /** Whether these jobs of one run are all there is to check. */
 export const whole = (jobs) =>
-  JOBS.every((name) => jobs.some((job) => job.name === name && job.conclusion === "success")) &&
-  !jobs.some(({ steps = [] }) =>
-    steps.some((step) => step.name.startsWith(LEFT_OUT) && step.conclusion === "success"),
-  );
+  JOBS.every((name) => jobs.some((job) => job.name === name && job.conclusion === "success"));
 
 /** Whether an unfinished run will check everything if nothing goes wrong. */
 const promises = ({ event, head_branch: branch, head_commit: commit }) =>

@@ -13,9 +13,11 @@
  */
 import { useLayoutEffect, useRef } from "react";
 import { AppShellSurface, useSidebar } from "@prismshadow/penguin-kit";
-import { GROWN, carry, holdReading, snapshot, type Carried, type Snapshot } from "./fold-carry";
+import { carry, type Carried } from "./fold-carry";
+import { GROWN } from "./fold-compare";
 import { begunNow, edgeNow, edgeOf, type Edge } from "./fold-edge";
 import { runParts } from "./fold-parts";
+import { holdReading, snapshot, type Snapshot } from "./fold-snapshot";
 
 /** With less than this part of the edge's way left, the page takes its own time. */
 const LATE = 0.5;

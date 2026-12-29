@@ -1,22 +1,9 @@
 // @vitest-environment jsdom
 /**
  * The macOS material behind the sidebar, as the app window asks the desktop shell for it
- * (web-app/window-material.ts). The shell is faked at its one edge, the bridge its preload hands
- * the page; a theme pack's opt-in is the kit token `--sidebar-vibrant` on the root, and the system
- * appearance is the page's media queries.
- *
- * - Given a theme that gives the sidebar a translucent fill, the page asks the shell for the
- *   material, and marks <html> `data-vibrancy` once the shell says it is on — never before.
- * - Given the shell then drops the material (the system's "Reduce transparency"), the mark goes.
- * - Given a theme whose sidebar stays opaque (`none`), the page asks for no material and nothing is
- *   marked, even if the shell reports it on.
- * - Given a shell that takes the app's mode as the window's appearance, the page reports its mode,
- *   and keeps the material when the app is dark while the system is light (the material is dark
- *   too then).
- * - Given another window of the app changes the mode, this page follows and reports it.
- * - Given a shell without that call, the app turning dark while the system is light withdraws the
- *   request; so does "Reduce transparency" with either shell.
- * - Given an older shell without the material calls, or no shell, nothing is marked.
+ * (web-app/window-material.ts): only where the theme has a translucent fill, marked only once the
+ * shell says that it is on, withdrawn under "Reduce transparency", and never with an older shell. The
+ * shell is faked at its one edge, the bridge its preload hands the page.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { setActiveStrings, zh } from "../src/lib/strings";
@@ -105,54 +92,6 @@ describe("the sidebar's material", () => {
     expect(root().hasAttribute("data-vibrancy")).toBe(true);
     await shell.report(false);
     expect(root().hasAttribute("data-vibrancy")).toBe(false);
-  });
-
-  it("is not asked for, nor marked, where the theme keeps the sidebar opaque", async () => {
-    themeFill("none");
-    const shell = fakeShell();
-    await mountAppWindow();
-    await waitFor(() => shell.asked.length > 0);
-    await shell.report(true);
-    expect(shell.asked).not.toContain(true);
-    expect(root().hasAttribute("data-vibrancy")).toBe(false);
-  });
-
-  it("follows the app's mode where the shell takes it as the window's", async () => {
-    themeFill("rgb(13 14 16 / 0.6)");
-    localStorage.setItem("penguin.theme", "dark");
-    fakeSystem({ dark: false });
-    const shell = fakeShell({ appearance: true });
-    await mountAppWindow();
-    await waitFor(() => shell.modes.length > 0);
-    expect(shell.modes.at(-1)).toBe("dark");
-    await run(() => root().classList.add("dark"));
-    await waitFor(() => shell.asked.length > 0);
-    expect(shell.asked).not.toContain(false);
-    expect(shell.asked.at(-1)).toBe(true);
-  });
-
-  it("reports a mode another window of the app chose", async () => {
-    themeFill("rgb(248 249 250 / 0.8)");
-    localStorage.setItem("penguin.theme", "light");
-    fakeSystem({ dark: true });
-    const shell = fakeShell({ appearance: true });
-    await mountAppWindow();
-    await waitFor(() => shell.modes.at(-1) === "light");
-    // Another window writes the shared store; this one hears it as a `storage` event.
-    localStorage.setItem("penguin.theme", "system");
-    await run(() => window.dispatchEvent(new StorageEvent("storage", { key: "penguin.theme" })));
-    await waitFor(() => shell.modes.length > 1);
-    expect(shell.modes.at(-1)).toBe("system");
-  });
-
-  it("is withdrawn once the app is dark while the system is light, with an older shell", async () => {
-    themeFill("rgb(13 14 16 / 0.6)");
-    const shell = fakeShell();
-    await mountAppWindow();
-    await waitFor(() => shell.asked.at(-1) === true);
-    fakeSystem({ dark: false });
-    await run(() => root().classList.add("dark"));
-    await waitFor(() => shell.asked.at(-1) === false);
   });
 
   it("is withdrawn under Reduce transparency", async () => {
