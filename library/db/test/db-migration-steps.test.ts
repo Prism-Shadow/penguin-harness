@@ -316,6 +316,7 @@ describe("2026-09-23-machines-columns → current: 2026-10-04-browser-extensions
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-24-user-fonts",
       ]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(
@@ -386,6 +387,7 @@ describe("a sessions table from before the sidebar mark: 2026-10-12-sessions-kep
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-24-user-fonts",
       ]);
       expect(db.prepare("SELECT session_id, kept_at FROM sessions").all()).toEqual([
         { session_id: "s1", kept_at: null },
@@ -450,6 +452,7 @@ describe("an agent_api table from before the session settings: 2026-10-14-agent-
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-24-user-fonts",
       ]);
       expect(db.prepare("SELECT * FROM agent_api").get()).toMatchObject({
         enabled: 1,
@@ -517,6 +520,7 @@ describe("an agent_api table from before the concurrency limit: 2026-10-14-agent
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-24-user-fonts",
       ]);
       expect(db.prepare("SELECT * FROM agent_api").get()).toMatchObject({
         enabled: 1,
@@ -572,6 +576,7 @@ describe("a machines table from before the adoption times: 2026-10-16-machines-a
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-24-user-fonts",
       ]);
       expect(db.prepare("SELECT address, adopted_at FROM machines").all()).toEqual([
         { address: "ssh:nas", adopted_at: null },
@@ -624,6 +629,7 @@ describe("a database from before the account's drafts: 2026-10-26-user-drafts", 
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-24-user-fonts",
       ]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(
@@ -693,6 +699,7 @@ describe("a usage table from before the purpose column: 2026-11-19-usage-records
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-24-user-fonts",
       ]);
       expect(db.prepare("SELECT session_id, purpose FROM usage_records").all()).toEqual([
         { session_id: "s1", purpose: null },
@@ -742,6 +749,7 @@ describe("a usage table from before the modality split: 2026-12-09-usage-records
       insertUsage(db);
       expect(migrate(db, { swapPath: true }).applied).toEqual([
         "2026-12-09-usage-records-modalities",
+        "2026-12-24-user-fonts",
       ]);
       expect(db.prepare("SELECT session_id, modalities FROM usage_records").all()).toEqual([
         { session_id: "s1", modalities: null },
@@ -787,6 +795,7 @@ describe("a database from before the module requests: 2026-11-19-plugin-module-r
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-24-user-fonts",
       ]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(
@@ -843,6 +852,7 @@ describe("a database from before the preinstall record: 2026-11-19-plugin-module
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-24-user-fonts",
       ]);
       const record = db.prepare(
         "INSERT OR IGNORE INTO plugin_module_preinstalls (package, project_id, listed_at) VALUES (?, ?, ?)",
@@ -895,6 +905,7 @@ describe("a database from before the project data migrations record: 2026-11-26-
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-24-user-fonts",
       ]);
       const begin = db.prepare(
         "INSERT OR IGNORE INTO project_data_migrations (name, project_id, begun_at) VALUES (?, ?, ?)",
@@ -956,6 +967,7 @@ describe("a database from before platform off-peak schedules: 2026-12-14-model-o
       expect(migrate(db, { swapPath: true }).applied).toEqual([
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-24-user-fonts",
       ]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(
@@ -999,6 +1011,38 @@ describe("numbered roots other lines stamped: adopted whole", () => {
       migrate(db, { swapPath: true });
       expect(db.prepare("SELECT * FROM model_promotions").all()).toEqual([]);
       expect(db.prepare("SELECT * FROM model_provider_auth_tokens").all()).toEqual([]);
+    } finally {
+      db.close();
+    }
+  });
+});
+
+// Given a database from before the fonts' files, the upgrade adds their table on the swap path, a
+// user's fonts go with the user, and down takes the table away.
+describe("a database from before the fonts' files: 2026-12-24-user-fonts", () => {
+  it("adds the table, whose rows go with their user, and down drops it", () => {
+    const db = openFresh();
+    try {
+      db.exec("DROP TABLE user_fonts");
+      stampThrough(db, "2026-12-09-usage-records-modalities");
+      expect(migrate(db, { swapPath: true }).applied).toEqual(["2026-12-24-user-fonts"]);
+      db.exec("PRAGMA foreign_keys = ON");
+      db.exec(
+        "INSERT INTO users (user_id, password_hash, created_at) VALUES ('ann', 'x', '2026-12-24T00:00:00.000Z')," +
+          " ('ben', 'x', '2026-12-24T00:00:00.000Z')",
+      );
+      db.exec(
+        "INSERT INTO user_fonts (user_id, font_id, name, format, weight, italic, variable, added_at, bytes)" +
+          " VALUES ('ann', 'f', 'A', 'ttf', 400, 0, 0, '2026-12-24T00:00:00.000Z', x'00')," +
+          " ('ben', 'f', 'A', 'ttf', 400, 0, 0, '2026-12-24T00:00:00.000Z', x'00')",
+      );
+      db.exec("DELETE FROM users WHERE user_id = 'ben'");
+      expect(db.prepare("SELECT user_id FROM user_fonts").all()).toEqual([{ user_id: "ann" }]);
+      const after = shape(db);
+      rollbackTo(db, "2026-12-09-usage-records-modalities");
+      expect(hasTable(db, "user_fonts")).toBe(false);
+      migrate(db);
+      expect(shape(db)).toBe(after);
     } finally {
       db.close();
     }
