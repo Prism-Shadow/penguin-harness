@@ -19,16 +19,17 @@
  *    that takes part in the model (those two, or `useGuardedClose` for a dialog shell whose
  *    pages hold the forms), found by the scan — every
  *    `<Modal>` and `<PagedDialog>` gets an `onClose` declared from `useGuardedClose(` — Esc, the
- *    ×, the scrim and Cancel all arrive there — unless `EXCUSED_DIALOGS` names its component with
- *    a reason.
+ *    ×, the scrim and Cancel all arrive there — and every kit `<Dialog>` an `onOpenChange` that
+ *    is, or calls, such a close, unless `EXCUSED_DIALOGS` names its component with a reason. A
+ *    `<FormDialog at={…}>` gets the whole form, so its `at` comes from a form's hook.
  * 4. **A page's save holds the dialog it sits in.** The Settings and Project settings dialogs
  *    cannot see their pages' saves, so a component that registers a form under one of their
  *    scopes (`SHELL_SCOPES`, named in its `useFormDraft` / `useUnsavedChanges` options) and offers
  *    `S.common.save` also calls `useSaving(…, <that scope>)`.
  *
- * A form's state may be a hook in a file of its own (`use-proxy-settings.ts`), drawn by more than
- * one page: a `use…` function of a library that registers with the model counts for the pages that
- * call it (checks 2 and 3), and holds its shell's close itself (check 4).
+ * A form's state may be a hook in a file of its own (`use-proxy-settings.ts`, `agent-forms.tsx`),
+ * drawn by more than one page: a `use…` function of a library that registers with the model counts
+ * for the pages that call it (checks 2 and 3), and holds its shell's close itself (check 4).
  *
  * A new settings form joins check 3 the moment it registers with the model.
  *
@@ -52,6 +53,16 @@ const appKey = (file: SourceFile) => appKeyOf(file.id);
 /** [module, component, why its dialog closes without the guard]. */
 const EXCUSED_DIALOGS: ReadonlyArray<readonly [string, string, string]> = [
   [
+    "library/setting/src/web/own-theme-page.tsx",
+    "NameDialog",
+    "asks only what the theme is to be called: a close goes back to the page, which still holds the theme as unsaved",
+  ],
+  [
+    "library/organization/src/web/company/employee-dialogs.tsx",
+    "FormDialog",
+    "the shared frame of the hire and edit dialogs: it closes through its onRequestClose prop, and every caller passes its useGuardedClose",
+  ],
+  [
     "library/auth/src/web/admin-users-page.tsx",
     "DeleteUserDialog",
     "a two-step confirmation with nothing typed",
@@ -67,12 +78,7 @@ const EXCUSED_DIALOGS: ReadonlyArray<readonly [string, string, string]> = [
     "its draft is kept in the browser on every keystroke and restored on reopen (spec 06), so a close loses nothing",
   ],
   [
-    "library/model/src/web/models/models-page.tsx",
-    "ModelsPage",
-    "the speed-test confirmation: nothing typed",
-  ],
-  [
-    "library/model/src/web/models/models-page.tsx",
+    "library/model/src/web/models/model-oauth-dialog.tsx",
     "ModelOAuthDialog",
     "an authorization flow: closing abandons the flow, and its one code field is submitted by its own button",
   ],
@@ -97,12 +103,12 @@ const EXCUSED_FILES: ReadonlyArray<readonly [string, string]> = [
     "the Workspace file editor keeps its own guard and its file-naming discard prompt",
   ],
   [
-    "library/messaging/src/web/messaging-binding-editor.tsx",
-    "the first connection's button in the remote control panel and dialog, which register the whole form themselves",
-  ],
-  [
     "library/model/src/web/models/model-dialog-confirms.tsx",
     "the model dialog's question before a save; the dialog registers the form",
+  ],
+  [
+    "library/messaging/src/web/messaging-binding-editor.tsx",
+    "the first connection's button in the remote control panel and dialog, which register the whole form themselves",
   ],
 ];
 
@@ -183,7 +189,8 @@ function commitCalls(body: ts.Node): string[] {
   visit(body, (node) => {
     if (!ts.isCallExpression(node)) return;
     const callee = node.expression.getText();
-    if (callee.startsWith("api.") || COMMITS.test(callee)) calls.push(callee);
+    if (callee.startsWith("api.") || COMMITS.test(callee.slice(callee.lastIndexOf(".") + 1)))
+      calls.push(callee);
   });
   return calls;
 }
@@ -230,6 +237,9 @@ const callsAny = (sf: ts.SourceFile, names: ReadonlySet<string>): boolean => {
 const REGISTERS = new Set(["useFormDraft", "useUnsavedChanges"]);
 const TAKES_PART = new Set(["useFormDraft", "useUnsavedChanges", "useGuardedClose"]);
 
+/** The scopes of the dialogs whose pages save on their own: Settings, and Project settings. */
+const SHELL_SCOPES = new Set(["SETTINGS_SCOPE", "PROJECT_SETTINGS_SCOPE"]);
+
 const hookName = (node: ts.Node): string | null =>
   ts.isFunctionDeclaration(node) && node.name?.text.startsWith("use") ? node.name.text : null;
 
@@ -263,9 +273,6 @@ const FORM_MODULES: readonly SourceFile[] = SCAN.files.filter(
     (callsAny(parse(f), TAKES_PART) || callsAny(parse(f), FORM_HOOKS)),
 );
 
-/** The scopes of the dialogs whose pages save on their own: Settings, and Project settings. */
-const SHELL_SCOPES = new Set(["SETTINGS_SCOPE", "PROJECT_SETTINGS_SCOPE"]);
-
 /** Check 2's trigger: the module offers Save or Create. */
 function offersSave(sf: ts.SourceFile): boolean {
   let hit = false;
@@ -282,15 +289,17 @@ function offersSave(sf: ts.SourceFile): boolean {
 function unguardedDialogs(file: SourceFile): string[] {
   const sf = parse(file);
   const guarded = new Set<string>();
+  const forms = new Set<string>();
   visit(sf, (node) => {
     if (
       ts.isVariableDeclaration(node) &&
       ts.isIdentifier(node.name) &&
       node.initializer !== undefined &&
-      ts.isCallExpression(node.initializer) &&
-      node.initializer.expression.getText() === "useGuardedClose"
+      ts.isCallExpression(node.initializer)
     ) {
-      guarded.add(node.name.text);
+      const callee = node.initializer.expression.getText();
+      if (callee === "useGuardedClose") guarded.add(node.name.text);
+      if (FORM_HOOKS.has(callee)) forms.add(node.name.text);
     }
   });
   const componentOf = (node: ts.Node): string => {
@@ -299,14 +308,35 @@ function unguardedDialogs(file: SourceFile): string[] {
     }
     return "(module)";
   };
+  /** Whether a kit dialog's `onOpenChange` reaches a guarded close: named, or called in its body. */
+  const closesGuarded = (expr: ts.Expression | undefined): boolean => {
+    if (expr === undefined) return false;
+    if (ts.isIdentifier(expr)) return guarded.has(expr.text);
+    const body = handlerBody(sf, expr);
+    if (body === undefined) return false;
+    let hit = false;
+    visit(body, (inner) => {
+      if (ts.isIdentifier(inner) && guarded.has(inner.text)) hit = true;
+    });
+    return hit;
+  };
   const found: string[] = [];
   visit(sf, (node) => {
     const tag = jsxTag(node);
-    if (tag !== "Modal" && tag !== "PagedDialog") return;
+    const at = tag === "FormDialog" ? attribute(node, "at") : undefined;
+    if (tag !== "Modal" && tag !== "PagedDialog" && tag !== "Dialog" && at === undefined) return;
     const component = componentOf(node);
     if (EXCUSED_DIALOGS.some(([f, c]) => f === appKey(file) && c === component)) return;
-    const onClose = attributeValue(attribute(node, "onClose"));
-    if (onClose !== undefined && ts.isIdentifier(onClose) && guarded.has(onClose.text)) return;
+    if (at !== undefined) {
+      const form = attributeValue(at);
+      if (form !== undefined && ts.isIdentifier(form) && forms.has(form.text)) return;
+    } else if (tag === "Dialog") {
+      // The kit's dialog (Base UI) reports every way of leaving through `onOpenChange`.
+      if (closesGuarded(attributeValue(attribute(node, "onOpenChange")))) return;
+    } else {
+      const onClose = attributeValue(attribute(node, "onClose"));
+      if (onClose !== undefined && ts.isIdentifier(onClose) && guarded.has(onClose.text)) return;
+    }
     found.push(`${appKey(file)}:${lineOf(sf, node)} <${tag}> in ${component}`);
   });
   return found;
@@ -396,6 +426,7 @@ describe("the settings commit model in the source", () => {
   it("closes every dialog of a form module through the guard", () => {
     // The form modules are found: a renamed hook must not turn this check into a no-op.
     expect(FORM_MODULES.length).toBeGreaterThan(0);
+    expect([...FORM_HOOKS]).toContain("useDialogForm");
     const found = FORM_MODULES.flatMap((file) => unguardedDialogs(file));
     expect(found).toEqual([]);
   });

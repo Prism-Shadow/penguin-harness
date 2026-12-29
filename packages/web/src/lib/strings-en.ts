@@ -2626,6 +2626,8 @@ export const en: Strings = {
       "The line sent to the model after the tool outputs of each tool round while it writes the summary.",
     compactionReminderHint:
       "Placeholders: {{ROUNDS_USED}}, {{ROUNDS_LEFT}}, {{SCRATCHPAD_DIR}}. Leave blank to send none",
+    insertPlaceholderHere: "Insert at the cursor",
+    placeholderChips: "Placeholders",
     compactionHandoffNote: "Hand-off note",
     compactionHandoffNoteInfo:
       "When no summary could be had, the next context opens with this note: the harness fills its placeholders from the Trace file, without asking the model.",
@@ -2734,6 +2736,9 @@ export const en: Strings = {
     home: {
       edit: "Edit profile",
       replace: "Choose file…",
+      placeholders: "Placeholders",
+      promptHolds: "What the model is told",
+      unsavedInside: "Unsaved changes",
     },
     /** A list row's menu of its other actions (settings, usage, export, delete). */
     actionsFor: (name: string) => `More actions for ${name}`,
@@ -3633,41 +3638,51 @@ export const en: Strings = {
   },
 
   vault: {
-    desc: "Environment variables owned by this agent (stored in agent_state/.vault.toml), injected into the environment of its shell commands (exec_command); key names are shared with the model, values never enter the model context. Subagents use their own vaults and do not inherit this one. Saved changes take effect from the next task (a task already running is unaffected).",
+    desc: "Values reach only this agent's shell commands; the model sees key names, never values. Changes apply from the next task.",
     key: "Name",
     value: "Value",
     valueMasked: "Value (masked)",
     add: "Add",
-    addTitle: "Add variable",
+    create: {
+      own: "Fill in the form",
+      ownHint: "The name and value stay here",
+      ai: "Have AI prepare it",
+      aiHint: "It creates the names, you enter the values",
+    },
+    addTitle: "Add key",
     remove: "Remove",
-    deleteTitle: "Delete variable",
-    deleteConfirm: (key: string): string =>
-      `Delete variable "${key}"? Its value cannot be recovered.`,
-    overwriteTitle: "Overwrite existing variable",
+    deleteTitle: "Delete key",
+    deleteConfirm: (key: string): string => `Delete key "${key}"? Its value cannot be recovered.`,
+    overwriteTitle: "Overwrite existing key",
     overwriteConfirm: (key: string): string =>
       `"${key}" already exists — saving will overwrite its value, which cannot be recovered.`,
-    empty: "No variables configured yet",
-    readOnlyHint: "Members are read-only; only the owner can edit the vault",
+    empty: "No keys yet",
+    /** A variable row's menu, named with its key. */
+    rowActions: (key: string): string => `More actions for ${key}`,
+    readOnlyHint: "Only an owner can change keys",
     keyHint: "Letters, digits and underscores; must not start with a digit",
     keyInvalid: "Invalid name: only letters, digits and underscores, not starting with a digit",
-    aiAddTitle: "Add secrets with AI",
+    /** Under an empty field, after Add. */
+    keyRequired: "Enter a key name, such as OPENAI_API_KEY.",
+    valueRequired: "Enter the key's value.",
+    aiAddTitle: "Create keys with AI",
     aiAddIntro:
-      "A secret value typed here is sent to the model provider, recorded in the conversation's Trace, and shown again in the command the agent runs. The safer way is to let AI create only the key names and tell you what each is for, then fill in the values in the vault by hand.",
+      "A secret value typed here is sent to the model provider, recorded in the conversation's Trace, and shown again in the command the agent runs. The safer way is to let AI create only the key names and tell you what each is for, then fill in the values under Keys by hand.",
     aiAddPlaceholder: "Ask which API keys this agent needs, or name the keys to create…",
     aiAddExamples: [
       {
         key: "audit",
         label: "Find the keys this agent needs",
-        description: "Key names now, values filled in by hand",
+        description: "Key names now, values by hand",
         prompt:
-          "Check which API keys this agent's installed skills need, create the key names now, and tell me what each one is for and where to apply for it — I will fill in the values in the vault myself.",
+          "Check which API keys this agent's installed skills need, create the key names now, and tell me what each one is for and where to apply for it — I will fill in the values under Keys myself.",
       },
       {
         key: "rotate",
         label: "Reset an expired token",
-        description: "Clears the value; you paste the new one",
+        description: "Clears it; you paste the new one",
         prompt:
-          "GH_TOKEN has expired. Reset it to a placeholder value and tell me where to issue a new one — I will paste the new token in the vault myself.",
+          "GH_TOKEN has expired. Reset it to a placeholder value and tell me where to issue a new one — I will paste the new token under Keys myself.",
       },
       {
         key: "endpoint",
@@ -3679,29 +3694,31 @@ export const en: Strings = {
     ],
     aiAddTail: (agentId: string, projectId: string): string =>
       [
-        `Use the penguin-config skill to write the secrets above into the vault of agent ${agentId} (Project ${projectId}):`,
-        "- Every command below carries `--root <data root>`: the App Data Dir in your Environment section is `<data root>/projects/<project id>`, so the data root is the directory two levels above it. Your command environment does not name that root, so a command without `--root` writes into a different one and this agent's vault stays empty.",
+        `Use the penguin-config skill to store the keys above for agent ${agentId} (Project ${projectId}):`,
+        "- Every command below carries `--root <data root>`: the App Data Dir in your Environment section is `<data root>/projects/<project id>`, so the data root is the directory two levels above it. Your command environment does not name that root, so a command without `--root` writes into a different one and this agent stays without them.",
         `- Run \`penguin config vault set --key <NAME> --value <value> --agent-id ${agentId} --project-id ${projectId} --root <data root>\` once per secret; when only the key name is wanted, store the placeholder value TODO and tell me what the key is for and where to apply for it.`,
         "- Never repeat a value back in your reply, and never read .vault.toml.",
         `- Finish with \`penguin config vault list --agent-id ${agentId} --project-id ${projectId} --root <data root>\` to list the key names.`,
       ].join("\n"),
     /** Prompt-injection controls (toggle card / template alert / prompt editor), mirroring the memory tab's set. */
     injection: {
-      enable: "Enable vault",
+      enable: "Show key names to the Agent",
+      enableHint:
+        "When off, the Agent isn't told which keys there are. They still work in its shell commands.",
       templateMissing:
-        "The prompt template has no {{VAULT}} placeholder, so the vault section never enters the context.",
+        "The prompt template has no {{VAULT}} placeholder, so the keys section never enters the context.",
       legacyTemplate:
         "The template still carries the legacy hardcoded # Vault section: one-click migration replaces it in place with the {{VAULT}} placeholder, wording unchanged, after which it is editable below.",
       insertPlaceholder: "Insert the {{VAULT}} placeholder",
       migrate: "Migrate to the {{VAULT}} placeholder",
-      promptSection: "Vault prompt",
+      promptSection: "Keys prompt",
       promptSectionHint:
         "What the template's {{VAULT}} placeholder expands to; nothing is injected when the toggle is off or the template lacks the placeholder.",
       promptLabel: "Prompt",
       promptPlaceholders: [
         [
           "{{VAULT_KEYS}}",
-          'Vault key-name list (one "- KEY" line per key, names only — values are never injected; empty when no keys)',
+          'Key-name list (one "- KEY" line per key, names only — values are never injected; empty when no keys)',
         ],
       ] as ReadonlyArray<readonly [string, string]>,
     },
@@ -7705,6 +7722,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     channel: "Couldn't load this channel's details",
     machines: "Couldn't load the machines",
     dictation: "Couldn't load the dictation settings",
+    vault: "Couldn't load the keys",
   },
   errors: {
     networkError: "Network error, please check your connection",

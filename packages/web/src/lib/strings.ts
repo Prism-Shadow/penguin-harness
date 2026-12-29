@@ -2777,6 +2777,8 @@ export const zh = {
     compactionReminderInfo: "生成摘要期间，每个工具轮之后附在工具输出后面发给模型的一行。",
     compactionReminderHint:
       "可用占位符 {{ROUNDS_USED}}、{{ROUNDS_LEFT}}、{{SCRATCHPAD_DIR}}；留空则不发提醒",
+    insertPlaceholderHere: "插入到光标处",
+    placeholderChips: "占位符",
     compactionHandoffNote: "交接说明",
     compactionHandoffNoteInfo:
       "取不到摘要时，下一个上下文以这段说明开头：harness 从 Trace 文件填入占位符，不再请求模型。",
@@ -2948,6 +2950,10 @@ export const zh = {
     home: {
       edit: "编辑资料",
       replace: "选择文件…",
+      placeholders: "占位符",
+      promptHolds: "发给模型的说明",
+      /** On a fold that may be closed over a text with edits. */
+      unsavedInside: "有未保存的修改",
     },
     /** Agent State section: the State version with the export / replace actions, plus the copyable State path. */
     stateTitle: "Agent State",
@@ -3905,21 +3911,32 @@ export const zh = {
   },
 
   vault: {
-    desc: "本 Agent 专属的环境变量（存于 agent_state/.vault.toml）：键值对注入其 shell 命令（exec_command）的子进程环境；键名会告知模型，值不进入模型上下文。子 Agent 使用各自的保险柜，不继承。保存后自下一个任务起生效（进行中的任务不受影响）。",
+    desc: "值只交给本 Agent 的 shell 命令；模型只看到键名，看不到值。修改从下一个任务起生效。",
     key: "键名",
     value: "值",
     valueMasked: "值（掩码）",
     add: "添加",
-    addTitle: "添加环境变量",
+    create: {
+      own: "自己填写",
+      ownHint: "键名和值只保存在这里",
+      ai: "让 AI 准备",
+      aiHint: "先建好键名，值由你填写",
+    },
+    addTitle: "添加密钥",
     remove: "删除",
-    deleteTitle: "删除环境变量",
-    deleteConfirm: (key: string): string => `确认删除环境变量「${key}」？值不可恢复。`,
-    overwriteTitle: "覆盖已有环境变量",
+    deleteTitle: "删除密钥",
+    deleteConfirm: (key: string): string => `确认删除密钥「${key}」？值不可恢复。`,
+    overwriteTitle: "覆盖已有密钥",
     overwriteConfirm: (key: string): string => `「${key}」已存在，保存将覆盖原值且不可恢复。`,
-    empty: "尚未配置任何环境变量",
-    readOnlyHint: "member 只读；Vault 修改仅 owner 可执行",
+    empty: "还没有密钥",
+    /** A variable row's menu, named with its key. */
+    rowActions: (key: string): string => `${key} 的更多操作`,
+    readOnlyHint: "只有所有者能修改密钥",
     keyHint: "字母、数字与下划线，不能以数字开头",
     keyInvalid: "键名不合法：仅字母、数字与下划线，且不能以数字开头",
+    /** Under an empty field, after Add. */
+    keyRequired: "请填写键名，例如 OPENAI_API_KEY。",
+    valueRequired: "请填写这个键的值。",
     /**
      * The tab's "add with AI" entry: the dialog's title and lead (an honest warning — a value
      * typed into the prompt reaches the provider, the Trace and the agent's own command line),
@@ -3929,54 +3946,55 @@ export const zh = {
      * because the prompt goes to the Project's default agent, which is not necessarily the agent
      * whose vault this is; it names the data root for the same reason the models tail does.
      */
-    aiAddTitle: "让 AI 添加密钥",
+    aiAddTitle: "用 AI 创建密钥",
     aiAddIntro:
-      "写进提示词的密钥值会发给模型服务商、写入对话记录（Trace），还会出现在智能体执行的命令里。更稳妥的做法是让 AI 只创建键名并告诉你用途，值在保险柜里手动填写。",
-    aiAddPlaceholder: "让它检查这个智能体需要哪些 API key，或说明要建哪些键名…",
+      "写进提示词的密钥值会发给模型服务商、写入对话记录（Trace），还会出现在 Agent 执行的命令里。更稳妥的做法是让 AI 只创建键名并告诉你用途，值在「密钥」里手动填写。",
+    aiAddPlaceholder: "让它检查这个 Agent 需要哪些 API 密钥，或说明要建哪些键名…",
     aiAddExamples: [
       {
         key: "audit",
-        label: "盘点这个智能体需要的 key",
+        label: "盘点这个 Agent 需要的密钥",
         description: "先建键名，值稍后手动填",
         prompt:
-          "检查这个智能体已安装的技能需要哪些 API key，先把键名建好，并逐个告诉我用途和申请地址——值我自己在保险柜里填。",
+          "检查这个 Agent 已安装的技能需要哪些 API 密钥，先把键名建好，并逐个告诉我用途和申请地址——值我自己在「密钥」里填。",
       },
       {
         key: "rotate",
         label: "重置一个过期 token",
         description: "把值清成占位符，新值手动填",
         prompt:
-          "GH_TOKEN 已经过期，把它重置为占位值，并告诉我去哪里申请新的——新 token 我自己在保险柜里填。",
+          "GH_TOKEN 已经过期，把它重置为占位值，并告诉我去哪里申请新的——新 token 我自己在「密钥」里填。",
       },
       {
         key: "endpoint",
         label: "接入一个内部服务",
         description: "地址直接写入，token 留给你填",
         prompt:
-          "这个智能体要访问我们内部的 Gitea（https://git.example.com）。把 GITEA_BASE_URL 设为该地址，GITEA_TOKEN 先用占位值创建，并告诉我去哪里签发 token。",
+          "这个 Agent 要访问我们内部的 Gitea（https://git.example.com）。把 GITEA_BASE_URL 设为该地址，GITEA_TOKEN 先用占位值创建，并告诉我去哪里签发 token。",
       },
     ],
     aiAddTail: (agentId: string, projectId: string): string =>
       [
-        `请使用 penguin-config 技能，把上面的密钥写进智能体 ${agentId} 的保险柜（Project ${projectId}）：`,
-        "- 下面每条命令都要带 `--root <数据根目录>`：环境信息中的 App Data Dir 为 `<数据根目录>/projects/<project id>`，数据根目录即它往上两级的目录。命令的环境里没有这个值，不带 `--root` 会写到另一个数据根目录，这个智能体的保险柜仍然是空的。",
+        `请使用 penguin-config 技能，把上面的密钥存进 Agent ${agentId}（Project ${projectId}）：`,
+        "- 下面每条命令都要带 `--root <数据根目录>`：环境信息中的 App Data Dir 为 `<数据根目录>/projects/<project id>`，数据根目录即它往上两级的目录。命令的环境里没有这个值，不带 `--root` 会写到另一个数据根目录，这个 Agent 仍然没有这些密钥。",
         `- 每个密钥执行一次 \`penguin config vault set --key <键名> --value <值> --agent-id ${agentId} --project-id ${projectId} --root <数据根目录>\`；只需创建键名时，值先填占位符 TODO，并告诉我该键的用途与申请地址。`,
         "- 不要在回复里复述任何值，不要读取 .vault.toml。",
         `- 最后运行 \`penguin config vault list --agent-id ${agentId} --project-id ${projectId} --root <数据根目录>\` 列出键名。`,
       ].join("\n"),
     /** Prompt-injection controls (toggle card / template alert / prompt editor), mirroring the memory tab's set. */
     injection: {
-      enable: "启用密钥保险柜",
-      templateMissing: "提示词模板中没有 {{VAULT}} 占位符，保险柜小节不会进入上下文。",
+      enable: "让 Agent 看到密钥的名字",
+      enableHint: "关闭后，不再告诉 Agent 有哪些密钥；shell 命令里仍能用。",
+      templateMissing: "提示词模板中没有 {{VAULT}} 占位符，密钥小节不会进入上下文。",
       legacyTemplate:
         "模板仍是旧版硬编码的 # Vault 段落：一键迁移会将该段落原位替换为 {{VAULT}} 占位符，措辞不变，此后可在下方编辑。",
       insertPlaceholder: "插入 {{VAULT}} 占位符",
       migrate: "迁移为 {{VAULT}} 占位符",
-      promptSection: "保险柜提示词",
+      promptSection: "密钥提示词",
       promptSectionHint: "注入模板 {{VAULT}} 占位符的内容；开关关闭或模板无占位符时不注入。",
       promptLabel: "提示词",
       promptPlaceholders: [
-        ["{{VAULT_KEYS}}", "保险柜键名列表（每键一行「- KEY」，仅键名，值永不注入；无键时为空）"],
+        ["{{VAULT_KEYS}}", "密钥的名字列表（每键一行「- KEY」，仅键名，值永不注入；无键时为空）"],
       ] as ReadonlyArray<readonly [string, string]>,
     },
   },
@@ -8035,6 +8053,7 @@ export const zh = {
     channel: "无法加载这个频道的信息",
     machines: "无法加载机器列表",
     dictation: "无法加载语音输入设置",
+    vault: "无法加载密钥",
   },
   errors: {
     networkError: "网络错误，请检查连接",

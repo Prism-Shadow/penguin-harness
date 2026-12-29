@@ -217,7 +217,8 @@ describe("the kind sub-pages of the Plugins tab", () => {
     });
     const greyed = async (name: string) => {
       const control = switchNamed(name);
-      expect([control.disabled, control.getAttribute("aria-checked")]).toEqual([true, "true"]);
+      const off = control.disabled || control.getAttribute("aria-disabled") === "true";
+      expect([off, control.getAttribute("aria-checked")]).toEqual([true, "true"]);
       await click(control);
     };
     await greyed(en.skills.injection.enable);

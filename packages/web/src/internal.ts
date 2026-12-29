@@ -58,7 +58,6 @@ export * from "./lib/default-models-request";
 export * from "./lib/desktop-renderer";
 export * from "./lib/dock-panel-empty";
 export * from "./lib/failure";
-export type { Failure } from "@prismshadow/penguin-ui";
 export * from "./lib/frame-unsaved";
 export { inKitShell } from "./kit-beside/shell";
 export * from "./lib/format";
@@ -511,6 +510,10 @@ export {
   languageForFileName,
   toldReport,
   type CodeHighlighter,
+  closeReport,
+  openReport,
+  reportStore,
+  type Failure,
   type ReportMask,
   type ToldFailure,
 } from "@prismshadow/penguin-ui";
