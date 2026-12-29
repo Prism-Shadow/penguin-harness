@@ -4865,6 +4865,8 @@ export const zh = {
     deleteWorkspace: "删除工作区",
     /** A Workspace group's "more" menu: the dock's Files panel on that directory. */
     browseWorkspaceFiles: "打开文件浏览",
+    /** A Workspace group's menu: its directory's full path. */
+    copyWorkspacePath: "复制路径",
     deleteWorkspaceConfirm: (name: string, count: number) =>
       count > 0
         ? `删除工作区「${name}」？其中的 ${count} 个对话将被归档，磁盘上的文件不受影响。在「已归档对话」中取消归档任一对话，这个工作区会重新出现。`
@@ -7027,6 +7029,17 @@ export const zh = {
       empty: "组织图为空",
       nodeMenu: "员工操作",
       hire: "招募下属",
+      /** The page's own button: a hire for the company, whoever it reports to. */
+      hireEmployee: "招募员工",
+      hireAction: "招募",
+      /** Under the chart while the CEO is alone. */
+      onlyCeo: "目前只有 CEO。",
+      hireFirst: "招募第一位员工",
+      /** A person's details: the tickets in progress. */
+      workingOn: "正在处理",
+      /** On a person's box, from the warning ratio on: how much of the budget is spent. */
+      budgetUsed: (percent: string): string => `预算 ${percent}`,
+      editTitle: (name: string): string => `编辑 ${name}`,
       setBudget: "设预算",
       changeReportsTo: "调整汇报线",
       nameAndAvatar: "名字与头像",
@@ -7049,11 +7062,15 @@ export const zh = {
       /** Hire dialog. */
       hireTitle: (manager: string): string => `为 ${manager} 招募下属`,
       hireSource: "来源",
-      hireExisting: "选择已有 Agent",
-      hireNew: "新建 Agent",
+      hireExisting: "已有 Agent",
+      hireNew: "新建员工",
+      /** Under the empty name, after Hire. */
+      hireNameRequired: "请给新员工起个名字。",
       agent: "Agent",
       pickAgent: "选择 Agent…",
       noAgentsLeft: "本 Project 没有可招募的 Agent",
+      agentSearch: "搜索 Agent",
+      agentNoMatch: "没有匹配的 Agent",
       agentId: "Agent id",
       agentIdHint: "2~64 位：小写字母开头，仅小写字母、数字与下划线",
       agentName: "名称",
@@ -7065,9 +7082,13 @@ export const zh = {
       pluginsPicked: (n: number): string => `已选 ${n} 个插件`,
       pluginsEmpty: "插件库暂无可安装的插件",
       employeeTitle: "头衔",
+      /** The title of somebody hired without one. */
+      defaultTitle: "员工",
       employeeTitlePlaceholder: "例如：文档工程师",
       duties: "职责",
       dutiesHint: "写进组织图，员工每次工作轮都会读到",
+      /** In the empty box of a hire: what applies then. */
+      dutiesEmpty: "留空则只按头衔工作",
       workspace: "工作区",
       workspaceHint: "公共工作区下的子目录（`.` 为整个公共工作区），或一个已存在的绝对路径",
       budget: "月预算",
@@ -7075,6 +7096,9 @@ export const zh = {
       /** The confirmation a new Agent's picked plugin with a stdio MCP server asks for before the hire: the question; the commands follow it. */
       hireStdioQuestion: (name: string): string => `招募 ${name}？`,
       hired: (name: string): string => `已招募 ${name}`,
+      /** Hired, but the thinking level picked in the same form was not written. */
+      hiredWithoutLevel: (name: string, reason: string): string =>
+        `已招募 ${name}，但思考等级没有保存：${reason}`,
       /** Budget / reporting line / desk renewal / leave dialogs. */
       budgetTitle: (name: string): string => `设置 ${name} 的预算`,
       reportsToTitle: (name: string): string => `调整 ${name} 的汇报线`,
@@ -7082,6 +7106,9 @@ export const zh = {
       renewDeskTitle: (name: string): string => `为 ${name} 换工位`,
       renewDeskExplain: "换工位会开一个新的工位会话并重置上下文；改了工作区就写入员工树。",
       workspaceInvalid: "工作区无效：需要是公共工作区下的子目录，或一个已存在的绝对路径。",
+      /** Under an empty required field, after Hire or Renew: what to put there. */
+      agentRequired: "请选择要聘用的 Agent。",
+      workspaceRequired: "请填写工作区；要用公共工作区本身，填一个点（.）即可。",
       renewed: "已换到新的工位会话",
       leaveConfirm: (name: string): string =>
         `让 ${name} 离任？它会移出组织图，其下属改为汇报给它的上级；Agent 本身与所有会话保留。`,
@@ -7099,7 +7126,7 @@ export const zh = {
       refreshFailed: (error: string): string => `刷新失败：${error}`,
       detached: "上级不在组织图中",
       detachedNotice: (n: number): string =>
-        `${n} 位员工的汇报线接不到 CEO：上级已离开组织，或汇报线成环。用「调整汇报线」把它们接回员工树。`,
+        `${n} 位员工的汇报线接不到 CEO：上级已离开组织，或汇报线成环。编辑这些员工，重新选择上级。`,
       /** Hire and edit dialogs: the two sections, the current value, and the field hints. */
       hireAgentSection: "Agent",
       hirePositionSection: "职位",
@@ -7107,6 +7134,7 @@ export const zh = {
       clearBudget: "设为不限",
       currentValue: (value: string): string => `当前：${value}`,
       manager: "上级",
+      chooseManager: "选择上级",
       reportsToHint: "只列出不在其下属范围内的员工；其下属随之一起移动",
       /** The thinking-level edit: it writes the employee's Agent config, the place a desk reads it from. */
       thinkingLevelTitle: (name: string): string => `设置 ${name} 的思考等级`,
@@ -7554,7 +7582,10 @@ export const zh = {
   },
   /** A part of a page could not be read: the alert's title, in the part's place (ReadFailed). */
   readFailed: {
+    /** A later read failed: what the last one brought is still on screen. */
+    stale: "刷新失败，显示的是上次读取的数据",
     usage: "无法加载成本数据",
+    orgChart: "无法加载组织图",
   },
   errors: {
     networkError: "网络错误，请检查连接",

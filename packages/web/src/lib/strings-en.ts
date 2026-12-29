@@ -4661,6 +4661,7 @@ export const en: Strings = {
     deleteWorkspace: "Delete workspace",
     /** A Workspace group's "more" menu: the dock's Files panel on that directory. */
     browseWorkspaceFiles: "Browse files",
+    copyWorkspacePath: "Copy path",
     deleteWorkspaceConfirm: (name: string, count: number) =>
       count > 0
         ? `Delete workspace "${name}"? Its ${count === 1 ? "1 chat" : `${count} chats`} will be archived; files on disk are not touched. Unarchive any of them under Archived chats and the workspace comes back.`
@@ -6643,7 +6644,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     },
     /** Spend against a budget, and the unbounded case. */
     spendOfBudget: (spend: string, budget: string): string => `${spend} / ${budget}`,
-    noBudget: "Unbounded",
+    noBudget: "No limit",
     budgetUnit: (symbol: string): string => `${symbol} / month`,
     budgetStoredAs: (amount: string): string => `Stored as ${amount} / month`,
     /** The 工位 group under the company sidebar's channel list: one row per employee. */
@@ -6744,6 +6745,17 @@ Example: Optimize the current app's interface so complete beginners with no tech
       empty: "The chart is empty",
       nodeMenu: "Employee actions",
       hire: "Hire a subordinate",
+      /** The page's own button: a hire for the company, whoever it reports to. */
+      hireEmployee: "Hire an employee",
+      hireAction: "Hire",
+      /** Under the chart while the CEO is alone. */
+      onlyCeo: "Only the CEO so far.",
+      hireFirst: "Hire the first employee",
+      /** A person's details: the tickets in progress. */
+      workingOn: "Working on",
+      /** On a person's box, from the warning ratio on: how much of the budget is spent. */
+      budgetUsed: (percent: string): string => `Budget ${percent}`,
+      editTitle: (name: string): string => `Edit ${name}`,
       setBudget: "Set budget",
       changeReportsTo: "Change reporting line",
       nameAndAvatar: "Name and avatar",
@@ -6765,11 +6777,14 @@ Example: Optimize the current app's interface so complete beginners with no tech
       /** Hire dialog. */
       hireTitle: (manager: string): string => `Hire a subordinate for ${manager}`,
       hireSource: "Source",
-      hireExisting: "Pick an existing Agent",
-      hireNew: "Create a new Agent",
+      hireExisting: "Existing Agent",
+      hireNew: "New employee",
+      hireNameRequired: "Give the new employee a name.",
       agent: "Agent",
       pickAgent: "Pick an Agent…",
       noAgentsLeft: "No Agent in this Project is left to hire",
+      agentSearch: "Search Agents",
+      agentNoMatch: "No Agent matches",
       agentId: "Agent id",
       agentIdHint:
         "2–64 characters: a lowercase letter, then lowercase letters, digits or underscores",
@@ -6783,9 +6798,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
       pluginsPicked: (n: number): string => `${n} plugin${n === 1 ? "" : "s"} picked`,
       pluginsEmpty: "The plugin library has nothing to install",
       employeeTitle: "Title",
+      defaultTitle: "Employee",
       employeeTitlePlaceholder: "e.g. Docs engineer",
       duties: "Duties",
       dutiesHint: "Written into the chart; the employee reads it at every work run",
+      dutiesEmpty: "Left empty, they work by their title alone",
       workspace: "Workspace",
       workspaceHint:
         "A sub-directory of the shared workspace (`.` for all of it), or an absolute path that already exists",
@@ -6794,6 +6811,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
         "A monthly cap, leave empty for unbounded; counts the employee plus every subordinate",
       hireStdioQuestion: (name: string): string => `Hire ${name}?`,
       hired: (name: string): string => `Hired ${name}`,
+      hiredWithoutLevel: (name: string, reason: string): string =>
+        `Hired ${name}, but the thinking level was not saved: ${reason}`,
       /** Budget / reporting line / desk renewal / leave dialogs. */
       budgetTitle: (name: string): string => `Set the budget of ${name}`,
       reportsToTitle: (name: string): string => `Change who ${name} reports to`,
@@ -6803,6 +6822,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
         "A new desk session opens with a fresh context; a changed workspace is written to the org chart.",
       workspaceInvalid:
         "Invalid workspace: it must be a sub-directory of the shared workspace, or an absolute path that already exists.",
+      /** Under an empty required field, after Hire or Renew: what to put there. */
+      agentRequired: "Choose the Agent to hire.",
+      workspaceRequired: "Enter a workspace; for the shared workspace itself, enter a dot (.).",
       renewed: "Moved to a new desk session",
       leaveConfirm: (name: string): string =>
         `Have ${name} leave? It is removed from the chart and its subordinates report to its manager instead; the Agent and every session are kept.`,
@@ -6820,7 +6842,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       refreshFailed: (error: string): string => `Refresh failed: ${error}`,
       detached: "Manager not in the chart",
       detachedNotice: (n: number): string =>
-        `${n} employee${n === 1 ? "" : "s"} cannot reach the CEO along the reporting line: the manager left the organization, or the line loops. Use "Change reporting line" to reattach them.`,
+        `${n} employee${n === 1 ? "" : "s"} cannot reach the CEO along the reporting line: the manager left the organization, or the line loops. Edit them and pick a manager.`,
       /** Hire and edit dialogs: the two sections, the current value, and the field hints. */
       hireAgentSection: "Agent",
       hirePositionSection: "Position",
@@ -6828,6 +6850,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       clearBudget: "Set unbounded",
       currentValue: (value: string): string => `Current: ${value}`,
       manager: "Manager",
+      chooseManager: "Choose a manager",
       reportsToHint:
         "Only employees outside its own subtree are listed; its subordinates move along with it",
       thinkingLevelTitle: (name: string): string => `Set ${name}'s thinking level`,
@@ -7272,7 +7295,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
   },
   /** A part of a page could not be read: the alert's title, in the part's place (ReadFailed). */
   readFailed: {
+    /** A later read failed: what the last one brought is still on screen. */
+    stale: "The refresh failed; this is the last data read",
     usage: "Couldn't load the costs",
+    orgChart: "Couldn't load the org chart",
   },
   errors: {
     networkError: "Network error, please check your connection",

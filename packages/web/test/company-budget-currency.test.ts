@@ -11,13 +11,15 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { createElement as h, Fragment, type ReactElement } from "react";
 import { CompanyProvider } from "@prismshadow/penguin-library-organization/web/company/company-state";
+import { HireDialog } from "@prismshadow/penguin-library-organization/web/company/employee-dialogs";
+import type { OrgEmployeeItem } from "@prismshadow/penguin-server/api";
 import { CreateOrganizationDialog } from "@prismshadow/penguin-library-organization/web/company/org-dialogs";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { ThemeProvider, useTheme, type CurrencyPref } from "../src/state/theme";
 import "./helpers/kit-beside";
 import { PROJECT_ID, agentServer, buttonIn, mountAgentApp, topDialog } from "./helpers/agent-app";
-import { click, field, run, type, unmountAll, waitFor } from "./helpers/dom";
+import { button, click, field, run, type, unmountAll, waitFor } from "./helpers/dom";
 
 let chooseCurrency: (currency: CurrencyPref) => void;
 function Currency() {
@@ -30,6 +32,17 @@ const inApp = (form: ReactElement) =>
     h(ThemeProvider, null, h(CompanyProvider, null, h(Fragment, null, h(Currency), form))),
     { route: "/list", at: "/list" },
   );
+
+const CEO: OrgEmployeeItem = {
+  agentId: "acme_ceo",
+  name: "Ceo",
+  title: "CEO",
+  reportsTo: null,
+  workspace: "ceo",
+  budget: 100,
+  state: "idle",
+  spend: { own: 0, cumulative: 0 },
+};
 
 beforeAll(() => setActiveStrings(en));
 beforeEach(() => {
@@ -68,4 +81,33 @@ it("gives a new company the money that was typed", async () => {
   await waitFor(() => onCreated.mock.calls.length === 1);
   const [sent] = server.writes(`/api/projects/${PROJECT_ID}/organizations`);
   expect(sent!.body).toMatchObject({ ceoBudget: 200 });
+});
+
+it("hires with the money that was typed", async () => {
+  const server = agentServer(undefined, {
+    organizations: [
+      { orgId: "acme", name: "Acme", employees: [{ agentId: "acme_ceo", title: "CEO" }] },
+    ],
+  });
+  const onHired = vi.fn();
+  localStorage.setItem("penguin.currency", "CNY");
+  await inApp(
+    h(HireDialog, {
+      open: true,
+      projectId: PROJECT_ID,
+      orgId: "acme",
+      manager: CEO,
+      employees: [CEO],
+      onClose: () => {},
+      onHired,
+    }),
+  );
+  await type(field(en.company.chart.employeeName), "Writer");
+  await click(button(en.semanticId.details));
+  await type(field(en.company.chart.budget), "700");
+  await run(() => chooseCurrency("USD"));
+  await click(buttonIn(topDialog(), en.company.chart.hire));
+  await waitFor(() => onHired.mock.calls.length === 1);
+  const [sent] = server.writes(`/api/projects/${PROJECT_ID}/organizations/acme/employees`);
+  expect(sent!.body).toMatchObject({ budget: 100 });
 });

@@ -3,7 +3,7 @@
  * end through the browser with the mock LLM — the sequence a user reported on 2026-10-10:
  *
  * 1. An organization exists with a CEO and one hire. Development mode lists both on the Agents
- *    page under 「公司模式员工」, each with its organization and title, and the hire's delete
+ *    page under 「公司模式创建」, each with its organization and title, and the hire's delete
  *    button is off; the server refuses the delete outright (409 agent_employed).
  * 2. A development conversation runs, so it is the latest conversation of the user.
  * 3. An employee whose Agent no longer exists is seeded on disk, its desk naming a Session that
@@ -82,14 +82,10 @@ test("an employee's Agent cannot be deleted, and a deleted one never opens anoth
 
   // Development mode's Agents page: the employees in their own section, the delete off.
   await page.goto("/agents");
-  const employees = page.locator("section", {
-    has: page.getByRole("heading", { name: /公司模式员工/ }),
-  });
-  await expect(employees).toBeVisible();
-  const hrCard = employees.locator("> div > div", { hasText: HR });
-  await expect(hrCard).toContainText("Ops Desk · HR");
-  await expect(employees.locator("> div > div", { hasText: CEO })).toContainText("Ops Desk · CEO");
-  await expect(hrCard.getByRole("button", { name: "删除 Agent" })).toBeDisabled();
+  const card = (id) => page.locator("[data-agent-card]", { hasText: id });
+  await expect(card(HR)).toContainText("Ops Desk · HR");
+  await expect(card(CEO)).toContainText("Ops Desk · CEO");
+  await expect(card(HR).getByRole("button", { name: "删除 Agent" })).toBeDisabled();
   // And the server refuses it whoever asks.
   const refused = await page.request.delete(api(`/agents/${HR}`));
   expect(refused.status()).toBe(409);
@@ -157,8 +153,13 @@ test("an employee's Agent cannot be deleted, and a deleted one never opens anoth
   await ghostRow.click({ force: true });
   await expect(page).toHaveURL(new RegExp(`/org/${projectId}/${ORG}/chart$`));
 
-  // The card's menu has no desk to open, and 离任 is how the entry goes.
-  await page.getByRole("button", { name: `${GHOST} · 员工操作` }).click();
+  // The person has no desk to open, and 离任 is how the entry goes.
+  const ghost = page.locator("[data-org-person]", { hasText: GHOST });
+  await ghost.click();
+  await expect(page.getByRole("dialog").getByRole("button", { name: "打开工位会话" })).toHaveCount(
+    0,
+  );
+  await page.getByRole("dialog").getByRole("button", { name: "员工操作" }).click();
   const menu = page.getByRole("menu");
   await expect(menu.getByRole("menuitem", { name: "离任" })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: "打开工位会话" })).toHaveCount(0);
@@ -174,9 +175,10 @@ test("an employee's Agent cannot be deleted, and a deleted one never opens anoth
 
   // 离任 removes the entry; nothing else did.
   await page.goto(`/org/${projectId}/${ORG}/chart`);
-  await page.getByRole("button", { name: `${GHOST} · 员工操作` }).click();
+  await ghost.click();
+  await page.getByRole("dialog").getByRole("button", { name: "员工操作" }).click();
   await page.getByRole("menu").getByRole("menuitem", { name: "离任" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "离任" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "离任" }).click();
   await expect(page.getByText("Agent 已删除")).toHaveCount(0);
   const after = await (await page.request.get(api(`/organizations/${ORG}/chart`))).json();
   expect(after.employees.map((e) => e.agentId)).not.toContain(GHOST);

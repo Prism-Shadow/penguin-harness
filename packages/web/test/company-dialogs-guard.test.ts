@@ -22,7 +22,8 @@
  * - Hire is always pressable: on an empty form it asks for the name and hires nothing. A new
  *   employee takes only a name: the id is made from it, and the rest stands under Details. A thinking level picked there is written to the new
  *   Agent; when that fails, the hire stands. A hire that got no answer is looked for on the chart
- *   before the next press sends another one. A hire writes at once; a new Agent whose picked plugin
+ *   before the next press sends another one, also when the form was closed meanwhile and opened again
+ *   with what was typed. A hire writes at once; a new Agent whose picked plugin
  *   runs a stdio MCP server asks first, showing the command it runs on this server, and the
  *   question's own Hire hires. Every Agent of the Project but the system Agent can be hired as it is.
  * - An employee's edit sends only the fields that changed, a budget only when it is one, and Esc
@@ -35,13 +36,19 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { act, createElement as h, Fragment, type ReactElement } from "react";
 
 import { MemoryRouter } from "react-router";
+import { toast, hasUnsaved } from "@prismshadow/penguin-kit";
 import type { OrgEmployeeItem, OrganizationSettings } from "@prismshadow/penguin-server/api";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { UnsavedPrompt } from "../src/lib/unsaved/unsaved-prompt";
 import { OrganizationSettingsDialog } from "@prismshadow/penguin-library-organization/web/company/org-dialogs";
+import {
+  DeskRenewDialog,
+  EmployeeEditDialog,
+  HireDialog,
+} from "@prismshadow/penguin-library-organization/web/company/employee-dialogs";
 import { ChannelTextDialog } from "@prismshadow/penguin-library-organization/web/company/channel-dialogs";
-import { ThemeProvider } from "../src/state/theme";
+import { ThemeProvider, useTheme, type CurrencyPref } from "../src/state/theme";
 import { AuthProvider } from "../src/state/auth";
 import { CompanyProvider } from "@prismshadow/penguin-library-organization/web/company/company-state";
 import { ProjectProvider } from "../src/state/project";
@@ -49,7 +56,7 @@ import { LocaleProvider } from "../src/state/locale";
 import { SessionsProvider } from "../src/state/sessions";
 import "./helpers/kit-beside";
 import { ADMIN_ME } from "./helpers/admin-settings";
-import { topDialog } from "./helpers/agent-app";
+import { buttonIn, topDialog } from "./helpers/agent-app";
 import { PROJECT } from "./helpers/project-settings";
 import { apiError, json, stubFetch, type FakeFetch } from "./helpers/fetch";
 
@@ -267,7 +274,82 @@ async function choose(select: string, option: string): Promise<void> {
   await click(named()!);
 }
 
+describe("a desk renewal", () => {
+  beforeAll(() => setActiveStrings(en));
+  afterAll(() => setActiveStrings(zh));
+  afterEach(async () => {
+    await unmountAll();
+  });
+
+  async function openRenewal() {
+    const network = stubFetch((req) =>
+      req.path.endsWith("/desk") ? json({ sessionId: "desk-2" }) : json(EMPLOYEE),
+    );
+    const onClose = vi.fn();
+    const onRenewed = vi.fn();
+    await mount(
+      h(
+        Fragment,
+        null,
+        h(DeskRenewDialog, {
+          open: true,
+          projectId: "p1",
+          orgId: "acme",
+          employee: EMPLOYEE,
+          onClose,
+          onChartChanged: () => {},
+          onRenewed,
+        }),
+        h(UnsavedPrompt),
+      ),
+    );
+    return { network, onClose, onRenewed };
+  }
+
+  it("renews untouched without rewriting the workspace", async () => {
+    const { network, onRenewed } = await openRenewal();
+    await click(button(en.company.chart.renewDesk));
+    await waitFor(() => onRenewed.mock.calls.length === 1);
+    expect(network.requests.map((r) => r.method)).toEqual(["POST"]);
+  });
+
+  it("leaves nothing unsaved by the time it hands a renewed desk on", async () => {
+    const { onRenewed } = await openRenewal();
+    let unsavedAtHandOff: boolean | null = null;
+    onRenewed.mockImplementation(() => {
+      unsavedAtHandOff = hasUnsaved();
+    });
+    await type(field(en.company.chart.workspace), "docs-v2");
+    await click(button(en.company.chart.renewDesk));
+    await waitFor(() => onRenewed.mock.calls.length === 1);
+    expect(unsavedAtHandOff).toBe(false);
+  });
+
+  it("asks before Esc drops a changed workspace", async () => {
+    const { onClose } = await openRenewal();
+    await type(field(en.company.chart.workspace), "docs-v2");
+    // The kit's dialog hears Esc where a key pressed inside it lands.
+    await act(async () => {
+      topDialog().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    await waitFor(promptOpen);
+    expect(promptOpen()).toBe(true);
+    await click(button(en.common.discard));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
 const ORG = "/api/projects/p1/organizations/acme";
+
+const CEO: OrgEmployeeItem = {
+  agentId: "ceo",
+  name: "Chief",
+  title: "CEO",
+  reportsTo: null,
+  workspace: ".",
+  state: "idle",
+  spend: { own: 0, cumulative: 0 },
+};
 
 /** The plugin library: one plugin whose MCP server is a command this server runs. */
 const LIBRARY = {
@@ -297,6 +379,9 @@ const LIBRARY = {
     },
   ],
 };
+
+/** The Project's system Agent, which no organization can hire. */
+const SYSTEM_AGENT = { agentId: "system_agent", name: "System", system: true };
 
 /**
  * The org routes a personnel dialog writes, inside the shell the company surfaces sit in. The
@@ -347,3 +432,410 @@ async function mountInCompany(dialog: ReactElement) {
     ),
   );
 }
+
+/** The posts a hire made, by their bodies. */
+const hires = (network: FakeFetch) =>
+  network.requests.filter((r) => r.method === "POST" && r.path === `${ORG}/employees`);
+
+describe("hiring", () => {
+  beforeAll(() => setActiveStrings(en));
+  afterAll(() => setActiveStrings(zh));
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    vi.stubGlobal(
+      "EventSource",
+      class {
+        addEventListener() {}
+        removeEventListener() {}
+        close() {}
+      },
+    );
+  });
+  afterEach(async () => {
+    await unmountAll();
+  });
+
+  async function openHire(manager = CEO, network = companyServer()) {
+    const onHired = vi.fn();
+    const onClose = vi.fn();
+    await mountInCompany(
+      h(HireDialog, {
+        open: true,
+        projectId: "p1",
+        orgId: "acme",
+        manager,
+        employees: [CEO, EMPLOYEE],
+        onClose,
+        onHired,
+      }),
+    );
+    await waitFor(() => network.requests.some((r) => r.path === "/api/plugins"));
+    return { network, onHired, onClose };
+  }
+
+  /** The kit's Select takes a pick that began with a press on the option. */
+  async function pick(box: Element, label: string) {
+    await click(box);
+    const option = [...document.querySelectorAll('[role="option"]')].find(
+      (o) => o.textContent === label,
+    )!;
+    await run(() => option.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })));
+    await click(option);
+  }
+
+  it("offers every Agent but the system Agent to hire as it is", async () => {
+    const network = companyServer([SYSTEM_AGENT, { agentId: "scout", name: "Scout" }]);
+    await mountInCompany(
+      h(HireDialog, {
+        open: true,
+        projectId: "p1",
+        orgId: "acme",
+        manager: CEO,
+        employees: [CEO],
+        onClose: () => {},
+        onHired: () => {},
+      }),
+    );
+    await waitFor(() => network.requests.some((r) => r.path === "/api/projects/p1/agents"));
+    // The source is the kit's Segmented: each option a radio.
+    const existing = () =>
+      [...document.querySelectorAll('[role="radio"]')].find(
+        (r) => r.textContent?.trim() === en.company.chart.hireExisting,
+      );
+    await waitFor(() => existing() !== undefined);
+    await click(existing()!);
+    // Nobody is picked beforehand: Hire asks for the Agent, and a click opens the list.
+    await click(button(en.company.chart.hire));
+    expect(topDialog().textContent).toContain(en.company.chart.agentRequired);
+    await click(document.querySelector('input[role="combobox"]')!);
+    const options = () =>
+      [...document.querySelectorAll('[role="listbox"] [role="option"]')].map((o) =>
+        o.textContent?.trim(),
+      );
+    expect(options()).toEqual(["Scout (scout)"]);
+  });
+
+  it("asks on Hire for the name alone, and hires nothing without it", async () => {
+    const { network, onHired } = await openHire();
+    // The choice of new or existing stands above the name; the name has the caret.
+    expect(document.querySelectorAll('[role="radio"]')).toHaveLength(2);
+    await waitFor(() => document.activeElement === field(en.company.chart.employeeName));
+    expect(document.body.textContent).not.toContain(en.company.chart.agentIdHint);
+    expect(button(en.company.chart.hire).disabled).toBe(false);
+    await click(button(en.company.chart.hire));
+    expect(document.body.textContent).toContain(en.company.chart.hireNameRequired);
+    expect(hires(network)).toEqual([]);
+    expect(onHired).not.toHaveBeenCalled();
+    await type(field(en.company.chart.employeeName), "Wren");
+    expect(document.body.textContent).not.toContain(en.company.chart.hireNameRequired);
+  });
+
+  it("hires at once with a name alone, for the manager it was opened on", async () => {
+    const { network, onHired, onClose } = await openHire();
+    await type(field(en.company.chart.employeeName), "Wren Writer");
+    await click(button(en.company.chart.hire));
+    await waitFor(() => onHired.mock.calls.length === 1);
+    expect(hires(network).map((r) => r.body)).toEqual([
+      {
+        title: en.company.chart.defaultTitle,
+        reportsTo: "ceo",
+        newAgent: {
+          agentId: "wren_writer",
+          name: "Wren Writer",
+          plugins: ["agent-company", "agent-development"],
+        },
+      },
+    ]);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(network.requests.filter((r) => r.method === "PUT")).toEqual([]);
+  });
+
+  it("sends what Details holds, and the hire stands when the thinking level is refused", async () => {
+    const { network, onHired } = await openHire();
+    await type(field(en.company.chart.employeeName), "Wren");
+    await click(button(en.semanticId.details));
+    await type(field(en.company.chart.employeeTitle), "Docs engineer");
+    await type(field(en.company.chart.duties), "Keeps the guide true");
+    await type(field(en.company.chart.agentId), "docs_wren");
+    // The manager's box, and the level's once the model's levels are read.
+    const boxes = () => topDialog().querySelectorAll('[data-slot="select-trigger"]');
+    await waitFor(() => boxes().length === 2);
+    await pick(boxes()[1]!, en.chat.thinkingLevelNames.high!);
+    await click(button(en.company.chart.hire));
+    await waitFor(() => onHired.mock.calls.length === 1);
+    expect(hires(network).map((r) => r.body)).toEqual([
+      {
+        title: "Docs engineer",
+        reportsTo: "ceo",
+        duties: "Keeps the guide true",
+        newAgent: {
+          agentId: "docs_wren",
+          name: "Wren",
+          description: "Keeps the guide true",
+          plugins: ["agent-company", "agent-development"],
+        },
+      },
+    ]);
+    // The server of these cases answers the hire with "writer", and takes no level.
+    expect(network.requests.filter((r) => r.method === "PUT").map((r) => [r.path, r.body])).toEqual(
+      [["/api/projects/p1/agents/writer/config", { config: { model: { thinkingLevel: "high" } } }]],
+    );
+  });
+
+  it.each([
+    ["had landed: it is found on the chart, not sent twice", true],
+    ["had not landed: it is sent again under the same id", false],
+  ])("after a hire without an answer that %s", async (_, landed) => {
+    const { network, onHired, onClose } = await openHire();
+    const said = vi.spyOn(toast, "success");
+    const answered = fetch;
+    let first = true;
+    vi.stubGlobal("fetch", async (input: string | URL, init: RequestInit = {}) => {
+      const path = String(input);
+      if (path.endsWith("/acme/chart")) {
+        const wren = { ...EMPLOYEE, agentId: "wren", name: "Wren" };
+        return json({ employees: landed ? [CEO, wren] : [CEO] });
+      }
+      const response = await answered(input, init);
+      if (init.method === "POST" && path.endsWith("/employees") && first) {
+        first = false;
+        throw new TypeError("Failed to fetch");
+      }
+      return response;
+    });
+    await type(field(en.company.chart.employeeName), "Wren");
+    await click(button(en.company.chart.hire));
+    // The chart behind the form is read again: they may stand there already.
+    await waitFor(() => onHired.mock.calls.length === 1);
+    expect(onClose).not.toHaveBeenCalled();
+    await waitFor(() => !button(en.company.chart.hire).disabled);
+    await click(button(en.company.chart.hire));
+    await waitFor(() => onClose.mock.calls.length === 1);
+    expect(
+      hires(network).map((r) => (r.body as { newAgent: { agentId: string } }).newAgent.agentId),
+    ).toEqual(landed ? ["wren"] : ["wren", "wren"]);
+    expect(said.mock.calls.map(([text]) => text)).toEqual([en.company.chart.hired("Wren")]);
+    said.mockRestore();
+  });
+
+  it("opened again after a hire that was left and got no answer, has the words and hires nobody twice", async () => {
+    const network = companyServer();
+    const answered = fetch;
+    let drop = () => {};
+    vi.stubGlobal("fetch", async (input: string | URL, init: RequestInit = {}) => {
+      if (String(input).endsWith("/acme/chart"))
+        return json({ employees: [CEO, { ...EMPLOYEE, agentId: "wren", name: "Wren" }] });
+      const response = await answered(input, init);
+      if (init.method === "POST" && String(input).endsWith("/employees"))
+        await new Promise((_, refuse) => (drop = () => refuse(new TypeError("Failed to fetch"))));
+      return response;
+    });
+    const first = await openHire(CEO, network);
+    await type(field(en.company.chart.employeeName), "Wren");
+    await click(button(en.semanticId.details));
+    await type(field(en.company.chart.duties), "Keeps the guide true");
+    await click(button(en.company.chart.hire));
+    await waitFor(() => hires(network).length === 1);
+    await click(button(en.common.cancel));
+    expect(first.onClose).toHaveBeenCalledTimes(1);
+    await unmountAll();
+    await run(() => drop());
+
+    const { onClose } = await openHire(EMPLOYEE, network);
+    expect(field(en.company.chart.employeeName).value).toBe("Wren");
+    await click(button(en.semanticId.details));
+    expect(field(en.company.chart.duties).value).toBe("Keeps the guide true");
+    // Opened from another person this time, who is then the manager.
+    expect(topDialog().querySelector('[data-slot="select-trigger"]')!.textContent).toContain(
+      EMPLOYEE.name,
+    );
+    await click(button(en.company.chart.hire));
+    await waitFor(() => onClose.mock.calls.length === 1);
+    expect(hires(network)).toHaveLength(1);
+  });
+
+  it("asks before a new Agent whose picked plugin runs a stdio server is hired, and the question's Hire hires", async () => {
+    const { network, onHired } = await openHire();
+    await type(field(en.company.chart.employeeName), "Writer");
+    await click(button(en.semanticId.details));
+    await click(button(en.company.chart.plugins));
+    const row = [...document.querySelectorAll("[aria-pressed]")].find((b) =>
+      b.textContent?.includes("mail"),
+    );
+    await click(row!);
+    await click(button(en.company.chart.hire));
+    expect(topDialog().textContent).toContain("node mail-server.js");
+    expect(hires(network)).toEqual([]);
+
+    await click(buttonIn(topDialog(), en.company.chart.hire));
+    await waitFor(() => onHired.mock.calls.length === 1);
+    expect(
+      hires(network).map((r) => (r.body as { newAgent: { plugins: string[] } }).newAgent.plugins),
+    ).toEqual([["agent-company", "agent-development", "mail"]]);
+  });
+});
+
+describe("editing an employee", () => {
+  beforeAll(() => setActiveStrings(en));
+  afterAll(() => setActiveStrings(zh));
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    vi.stubGlobal(
+      "EventSource",
+      class {
+        addEventListener() {}
+        removeEventListener() {}
+        close() {}
+      },
+    );
+  });
+  afterEach(async () => {
+    await unmountAll();
+  });
+
+  it("writes a changed name with Save alone, and asks before Esc drops a typed one", async () => {
+    const network = companyServer();
+    const onClose = vi.fn();
+    const onChanged = vi.fn();
+    await mountInCompany(
+      h(EmployeeEditDialog, {
+        open: true,
+        projectId: "p1",
+        orgId: "acme",
+        employee: EMPLOYEE,
+        employees: [CEO, EMPLOYEE],
+        ceo: false,
+        onClose,
+        onChanged,
+      }),
+    );
+    expect(button(en.common.save).disabled).toBe(true);
+    await type(field(en.company.chart.employeeName), "Wren");
+    expect(button(en.common.save).disabled).toBe(false);
+    // The kit's dialog hears Esc where a key pressed inside it lands.
+    await act(async () => {
+      topDialog().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    await waitFor(promptOpen);
+    expect(promptOpen()).toBe(true);
+    await click(button(en.common.keepEditing));
+    expect(field(en.company.chart.employeeName).value).toBe("Wren");
+
+    await click(button(en.common.save));
+    await waitFor(() => onClose.mock.calls.length === 1);
+    expect(network.requests.filter((r) => r.method === "PATCH").map((r) => r.body)).toEqual([
+      { name: "Wren" },
+    ]);
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    expect(promptOpen()).toBe(false);
+  });
+
+  it("writes only a budget that is one, and a budget alone when nothing else changed", async () => {
+    const network = companyServer();
+    const onClose = vi.fn();
+    await mountInCompany(
+      h(EmployeeEditDialog, {
+        open: true,
+        projectId: "p1",
+        orgId: "acme",
+        employee: EMPLOYEE,
+        employees: [CEO, EMPLOYEE],
+        ceo: false,
+        onClose,
+        onChanged: vi.fn(),
+      }),
+    );
+    const writes = () => network.requests.filter((r) => r.method !== "GET").map((r) => r.body);
+    await type(field(en.company.chart.budget), "-5");
+    expect(field(en.company.chart.budget).getAttribute("aria-invalid")).toBeNull();
+    await click(button(en.common.save));
+    expect(field(en.company.chart.budget).getAttribute("aria-invalid")).toBe("true");
+    expect(writes()).toEqual([]);
+    await type(field(en.company.chart.budget), "80");
+    await click(button(en.common.save));
+    await waitFor(() => onClose.mock.calls.length === 1);
+    expect(writes()).toEqual([{ budget: 80 }]);
+  });
+
+  it("writes the money that was typed when the reader's currency changes under the form", async () => {
+    let chooseCurrency: (currency: CurrencyPref) => void = () => {};
+    function Currency() {
+      chooseCurrency = useTheme().setCurrency;
+      return null;
+    }
+    localStorage.setItem("penguin.currency", "CNY");
+    const network = companyServer();
+    const onClose = vi.fn();
+    await mountInCompany(
+      h(
+        Fragment,
+        null,
+        h(Currency),
+        h(EmployeeEditDialog, {
+          open: true,
+          projectId: "p1",
+          orgId: "acme",
+          employee: EMPLOYEE,
+          employees: [CEO, EMPLOYEE],
+          ceo: false,
+          onClose,
+          onChanged: vi.fn(),
+        }),
+      ),
+    );
+    expect(field(en.company.chart.budget).value).toBe("350");
+    await type(field(en.company.chart.budget), "1400");
+    await run(() => chooseCurrency("USD"));
+    await click(button(en.common.save));
+    await waitFor(() => onClose.mock.calls.length === 1);
+    expect(network.requests.find((r) => r.method === "PATCH")!.body).toEqual({ budget: 200 });
+    localStorage.removeItem("penguin.currency");
+  });
+
+  it("asks before Restore default removes the picture, and writes nothing when cancelled", async () => {
+    const network = companyServer();
+    const onChanged = vi.fn();
+    await mountInCompany(
+      h(EmployeeEditDialog, {
+        open: true,
+        projectId: "p1",
+        orgId: "acme",
+        employee: { ...EMPLOYEE, avatarRev: "e1" },
+        employees: [CEO, EMPLOYEE],
+        ceo: false,
+        onClose: vi.fn(),
+        onChanged,
+      }),
+    );
+    const restore = () => button(en.profile.restoreDefaultOf(en.profile.avatar));
+    const avatarWrites = () =>
+      network.requests
+        .filter((r) => r.method === "PUT" && r.path === `${ORG}/employees/writer/avatar`)
+        .map((r) => r.body);
+    const openDialogs = () =>
+      document.querySelectorAll('[role="dialog"], [role="alertdialog"]').length;
+
+    await click(restore());
+    expect(openDialogs()).toBe(2);
+    expect(topDialog().textContent).toContain(en.profile.avatarResetConfirm);
+    await click(buttonIn(topDialog(), en.common.cancel));
+    expect(openDialogs()).toBe(1);
+    expect(avatarWrites()).toEqual([]);
+
+    await click(restore());
+    await click(buttonIn(topDialog(), en.profile.restoreDefault));
+    await waitFor(() => onChanged.mock.calls.length === 1);
+    expect(avatarWrites()).toEqual([{ avatar: null }]);
+    expect(openDialogs()).toBe(1);
+  });
+});
