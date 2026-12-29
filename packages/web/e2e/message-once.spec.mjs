@@ -117,7 +117,8 @@ for (const file of [false, true]) {
         mimeType: "text/plain",
         buffer: Buffer.from("notes"),
       });
-      await expect(page.locator("[data-pane]").getByText("notes.txt")).toBeVisible();
+      // Its size takes the place of the upload's progress: until then Enter sends nothing.
+      await expect(page.locator("[data-pane]").getByText("5B", { exact: true })).toBeVisible();
     }
     await write(page, "alpha once");
     const cut = frames.cutAt(isTask, "answer");
