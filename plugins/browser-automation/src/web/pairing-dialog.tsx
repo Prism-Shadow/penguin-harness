@@ -14,21 +14,24 @@
  * closes itself.
  */
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
-
+import { DownloadIcon, PuzzleIcon } from "lucide-react";
 import {
   Button,
   CopyButton,
-  FailureText,
-  GlyphIcon,
-  ICONS,
-  ICON_GAP,
-  ICON_SIZE,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Item,
+  ItemActions,
+  ItemContent,
   Link,
-  Modal,
   Spinner,
-} from "@prismshadow/penguin-ui";
+  Status,
+} from "@prismshadow/penguin-kit";
+import { failureWords } from "@prismshadow/penguin-web-plugin";
 import { S } from "./strings";
-import { toneInk } from "@prismshadow/penguin-web-plugin";
 import { browserState, subscribeBrowser } from "./browser-store";
 import {
   ensurePairingCode,
@@ -60,7 +63,7 @@ function clockTime(iso: string): string {
   return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-/** One value the user copies into the extension: its name small and grey, the value itself, Copy. */
+/** One value the user copies into the extension: its name, the value in the code face, Copy. */
 function CopyValue({
   label,
   value,
@@ -73,20 +76,21 @@ function CopyValue({
   testId: string;
 }) {
   return (
-    <div>
-      <p className="text-xs text-fg-muted">{label}</p>
-      <div className={`mt-0.5 flex items-center ${ICON_GAP.row}`}>
-        {/* deslop-ignore-next-line 34: a literal the user pastes into the extension, character for character. */}
-        <code data-testid={testId} className="min-w-0 break-all font-mono text-xs font-semibold">
-          {value}
-        </code>
-        <CopyButton
-          text={value}
-          label={`${S.common.copy}: ${label}`}
-          size="sm"
-          className="shrink-0"
-        />
-      </div>
+    <div className="flex flex-col gap-1">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      {/* A well: the value breaks anywhere inside it, so a long code fills each line to the
+          well's edge (never one stray character on a line of its own), and Copy holds the first
+          line's end whatever the value's length. */}
+      <Item variant="muted" size="xs" className="flex-nowrap items-start">
+        <ItemContent className="self-center">
+          <code data-testid={testId} className="font-mono text-sm font-medium break-all">
+            {value}
+          </code>
+        </ItemContent>
+        <ItemActions>
+          <CopyButton value={value} aria-label={`${S.common.copy}: ${label}`} />
+        </ItemActions>
+      </Item>
       {note}
     </div>
   );
@@ -106,9 +110,7 @@ function CodeValue({ state, now }: { state: PairingCodeState; now: number }) {
         value={state.code}
         testId="browser-pairing-code"
         note={
-          <p
-            className={`mt-0.5 flex flex-wrap items-center ${ICON_GAP.menu} text-xs text-fg-muted`}
-          >
+          <p className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
             {S.builtinBrowser.pairCodeExpiry(clockTime(state.expiresAt))}
             {renew}
           </p>
@@ -117,22 +119,20 @@ function CodeValue({ state, now }: { state: PairingCodeState; now: number }) {
     );
   }
   return (
-    <div>
-      <p className="text-xs text-fg-muted">{S.builtinBrowser.pairCode}</p>
-      <div className={`mt-0.5 flex flex-wrap items-center ${ICON_GAP.menu} text-xs`}>
+    <div className="flex flex-col gap-1">
+      <p className="text-xs text-muted-foreground">{S.builtinBrowser.pairCode}</p>
+      <div className="flex flex-wrap items-center gap-1 text-xs">
         {state.status === "failed" ? (
-          <span className={toneInk.danger}>
-            <FailureText
-              failure={{
-                ...state.failure,
-                text: S.builtinBrowser.pairCodeFailed(state.failure.text),
-              }}
-            />
+          <span className="text-destructive">
+            {failureWords({
+              ...state.failure,
+              text: S.builtinBrowser.pairCodeFailed(state.failure.text),
+            })}
           </span>
         ) : state.status === "ready" ? (
-          <span className="text-fg-muted">{S.builtinBrowser.pairCodeExpired}</span>
+          <span className="text-muted-foreground">{S.builtinBrowser.pairCodeExpired}</span>
         ) : (
-          <Spinner size="sm" label={S.common.loading} className="text-fg-subtle" />
+          <Spinner aria-label={S.common.loading} />
         )}
         {state.status !== "loading" && state.status !== "idle" && renew}
       </div>
@@ -158,26 +158,30 @@ export function PairingSteps({ origin }: { origin: string }) {
   }, [expiresAt]);
 
   return (
-    <ol className="list-decimal space-y-3 pl-5 text-sm marker:text-fg-subtle">
+    <ol className="flex list-decimal flex-col gap-4 ps-5 text-sm marker:text-muted-foreground">
       <li>
-        <p>{S.builtinBrowser.pairStepInstall}</p>
-        <Link href={EXTENSION_STORE_URL} external variant="standalone" className="mt-1 text-xs">
-          <GlyphIcon d={ICONS.puzzle} size={ICON_SIZE.inlineGlyph} />
-          {S.builtinBrowser.pairStore}
-        </Link>
-        {/* The zip is the way round a store the network cannot reach: a quieter second option. */}
-        <p className="mt-2 text-xs text-fg-muted">{S.builtinBrowser.pairStepInstallZip}</p>
-        <Link href={EXTENSION_DOWNLOAD_URL} external variant="standalone" className="mt-1 text-xs">
-          <GlyphIcon d={ICONS.download} size={ICON_SIZE.inlineGlyph} />
-          {S.builtinBrowser.pairDownload}
-        </Link>
+        <div className="flex flex-col items-start gap-1">
+          <p>{S.builtinBrowser.pairStepInstall}</p>
+          <Link href={EXTENSION_STORE_URL} external variant="standalone">
+            <PuzzleIcon aria-hidden className="me-1 size-4" />
+            {S.builtinBrowser.pairStore}
+          </Link>
+          {/* The zip is the way round a store the network cannot reach: a quieter second option. */}
+          <p className="mt-2 text-xs text-muted-foreground">
+            {S.builtinBrowser.pairStepInstallZip}
+          </p>
+          <Link href={EXTENSION_DOWNLOAD_URL} external variant="standalone" className="text-xs">
+            <DownloadIcon aria-hidden className="me-1 size-3.5" />
+            {S.builtinBrowser.pairDownload}
+          </Link>
+        </div>
       </li>
       <li>
         <p>{S.builtinBrowser.pairStepOpen}</p>
       </li>
       <li>
-        <p>{S.builtinBrowser.pairStepPaste}</p>
-        <div className="mt-2 space-y-3">
+        <div className="flex flex-col gap-3">
+          <p>{S.builtinBrowser.pairStepPaste}</p>
           <CopyValue
             label={S.builtinBrowser.pairServer}
             value={origin}
@@ -192,19 +196,10 @@ export function PairingSteps({ origin }: { origin: string }) {
 
 /** The dialog's foot: waiting for the extension, then connected. */
 export function PairingStatus({ connected }: { connected: boolean }) {
-  return connected ? (
-    <p
-      role="status"
-      className={`mr-auto flex items-center ${ICON_GAP.row} text-xs ${toneInk.success}`}
-    >
-      <GlyphIcon d={ICONS.checkCircle} size={ICON_SIZE.rowLead} />
-      {S.builtinBrowser.pairConnected}
-    </p>
-  ) : (
-    <p role="status" className={`mr-auto flex items-center ${ICON_GAP.row} text-xs text-fg-muted`}>
-      <Spinner size="sm" label={S.builtinBrowser.pairWaiting} className="text-fg-subtle" />
-      {S.builtinBrowser.pairWaiting}
-    </p>
+  return (
+    <Status role="status" status={connected ? "success" : "running"}>
+      {connected ? S.builtinBrowser.pairConnected : S.builtinBrowser.pairWaiting}
+    </Status>
   );
 }
 
@@ -237,20 +232,24 @@ export function PairingDialog({ open, onClose }: { open: boolean; onClose: () =>
   }, [connected, onClose]);
 
   return (
-    <Modal
+    <Dialog
       open={open}
-      title={S.builtinBrowser.pairTitle}
-      onClose={onClose}
-      footer={
-        <>
-          <PairingStatus connected={connected} />
-          <Button size="sm" onClick={onClose}>
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+    >
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{S.builtinBrowser.pairTitle}</DialogTitle>
+        </DialogHeader>
+        {open && <PairingSteps origin={window.location.origin} />}
+        <PairingStatus connected={connected} />
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
             {S.common.close}
           </Button>
-        </>
-      }
-    >
-      {open && <PairingSteps origin={window.location.origin} />}
-    </Modal>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

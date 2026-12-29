@@ -141,7 +141,7 @@ export function isSettingsPath(pathname: string): boolean {
 }
 
 /**
- * The Settings dialog's old page keys, each with the place it moved to. Pinned by
+ * The old page keys of Settings, each with the place it moved to. Pinned by
  * test/settings-map.test.ts; a key leaves this table only when nothing can still send it.
  */
 export const LEGACY_SETTINGS_KEYS = {
@@ -163,6 +163,7 @@ export const LEGACY_SETTINGS_KEYS = {
   // Pages the bundled plugins contributed under their own keys.
   storage: { category: "conversations", anchor: "storage" },
   backup: { category: "backup" },
+  browser: { category: "access", anchor: "browser" },
 } as const satisfies Record<string, SettingsTarget>;
 
 export type LegacySettingsKey = keyof typeof LEGACY_SETTINGS_KEYS;

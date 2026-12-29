@@ -114,11 +114,12 @@ describe("the table of what moved", () => {
       users: "/settings/account#users",
       storage: "/settings/storage#storage",
       backup: "/settings/storage#backup",
+      browser: "/settings/access#browser",
     };
     expect(Object.keys(LEGACY_SETTINGS_KEYS).sort()).toEqual(Object.keys(keys).sort());
     const others = {
       "plugin:@penguinharness/computer-use": "/settings/plugins/@penguinharness/computer-use",
-      browser: "/settings?section=browser",
+      unknown: "/settings?section=unknown",
       "": "/settings",
     };
     for (const [key, path] of Object.entries({ ...keys, ...others })) {
