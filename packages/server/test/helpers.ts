@@ -312,7 +312,7 @@ export function flattenForTests(boot: ServerBoot): TestDeps {
     traceService: api("TracesModule", "Traces"),
     traceIndex: api("TracesModule", "TraceIndex"),
     usageService: api("ObservabilityModule", "UsageQueries"),
-    updateCheck: api("ApiModule", "UpdateCheck"),
+    updateCheck: api("DesktopBridgeModule", "UpdateCheck"),
     workspaceFiles: api("WorkspaceFilesModule", "WorkspaceFiles"),
     previewTokens: api("WorkspaceModule", "PreviewTokens"),
     snapshots: api("AgentsModule", "Snapshots"),
