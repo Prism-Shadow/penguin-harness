@@ -24,6 +24,7 @@ function installed(name, from) {
 const WEB = path.join(ROOT, "packages/web");
 const KIT = path.join(ROOT, "packages/kit");
 const kubai = installed("kubai-icons-react", WEB);
+const dayPicker = installed("react-day-picker", KIT);
 const baseUi = installed("@base-ui/react", KIT);
 
 /**
@@ -47,6 +48,9 @@ const PACKAGES = [
     ),
   },
   { dir: baseUi, entries: exported(baseUi) },
+  { dir: dayPicker, entries: ["dist/esm/index.js"] },
+  // The day picker imports every locale.
+  { dir: installed("date-fns", dayPicker), entries: ["index.js", "locale.js"] },
 ];
 
 /** The modules a package's `exports` name one by one. */

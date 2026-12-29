@@ -6,7 +6,8 @@
      class (put a condition in :where): nested rules weigh as much as its heaviest. A wrapped
      code block takes both lists; the later one counts. */
   .pk-tabs-list:is(:where(.group\/tabs[data-orientation="horizontal"]) *),
-  .pk-table-container {
+  .pk-table-container,
+  .pk-page-frame-bleed {
     @apply scroll-fade-x;
   }
 
@@ -52,7 +53,8 @@
   .pk-checkbox:focus-visible,
   .pk-info-popover-trigger:focus-visible,
   .pk-select-trigger:focus-visible,
-  .pk-link-variant-standalone:focus-visible {
+  .pk-link-variant-standalone:focus-visible,
+  .pk-calendar-dropdown-root:has(:focus) {
     @apply ring-2 ring-ring ring-offset-2 ring-offset-background;
   }
 
@@ -588,6 +590,59 @@
 
   .pk-button-group-separator {
     @apply bg-input-fill;
+  }
+
+  /* MARK: Calendar */
+  /* A cell is 28px at the stock unit and stays on whole pixels under a fractional one. */
+  .pk-calendar {
+    @apply p-2 [--cell-radius:var(--radius-md)] [--cell-size:--spacing(7)];
+
+    @supports (width: round(1.5px, 1px)) {
+      --cell-size: round(calc(var(--spacing) * 7), 1px);
+    }
+  }
+
+  /* In dark the range band and today step 10% off the plane under them, a lifted flyout too. */
+  .pk-calendar:is(.dark *) {
+    --muted: color-mix(in oklab, var(--popover), var(--foreground) 10%);
+  }
+
+  /* A day is one rounded square: the same radius on all four corners, whichever column it is in.
+     Only the middle of a range is square, so the band runs through. */
+  .pk-calendar-day-button:not([data-range-middle="true"]) {
+    border-radius: var(--cell-radius) !important;
+  }
+
+  /* Today, selected: the selected chip alone, with no "today" fill showing at its corners. At an
+     end of a range the cell keeps the band's fill and the band's rounded outer end. */
+  .pk-calendar .rdp-today[data-selected="true"]:not(.rdp-range_start, .rdp-range_end, .rdp-range_middle) {
+    background-color: transparent !important;
+  }
+
+  .pk-calendar .rdp-today.rdp-range_start:not(.rdp-range_end) {
+    border-radius: var(--cell-radius) 0 0 var(--cell-radius) !important;
+  }
+
+  .pk-calendar .rdp-today.rdp-range_end:not(.rdp-range_start) {
+    border-radius: 0 var(--cell-radius) var(--cell-radius) 0 !important;
+  }
+
+  .pk-calendar .rdp-today.rdp-range_start.rdp-range_end {
+    border-radius: var(--cell-radius) !important;
+  }
+
+  .pk-calendar-dropdown-root {
+    @apply hover:bg-accent;
+  }
+
+  /* The two dropdowns of a caption fit between the month arrows in every language (「2026 年」
+     「12 月」 is the widest), so the caption never widens the grid and the cells keep their size. */
+  .pk-calendar-caption-label {
+    @apply h-6 px-1;
+  }
+
+  .pk-calendar .rdp-dropdowns {
+    gap: calc(var(--spacing) * 0.5) !important;
   }
   /* The card surface, shared with EntityCard (MARK: Entity Card). */
   .pk-card, .pk-entity-card {
@@ -1644,6 +1699,44 @@
     @apply rounded-[min(var(--radius-md),10px)] px-2 md:text-13;
     height: var(--bar-field, calc(var(--spacing) * 7));
     padding-block: var(--bar-inset, calc(var(--spacing) * 0.5));
+  }
+
+  /* MARK: Pagination */
+  .pk-pagination-content {
+    @apply gap-0.5;
+  }
+
+  /* A page number can be any length: the link keeps its 32px square as a minimum and grows. */
+  .pk-pagination-link.pk-button-size-icon {
+    @apply w-auto min-w-8 px-1.5;
+  }
+
+  .pk-pagination-ellipsis {
+    @apply size-8 items-center justify-center [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  .pk-pagination-previous.pk-button {
+    @apply pl-1.5;
+  }
+
+  .pk-pagination-next.pk-button {
+    @apply pr-1.5;
+  }
+
+  .pk-pagination-link[data-disabled] {
+    @apply pointer-events-none opacity-50;
+  }
+
+    .pk-pagination-page-field {
+    @apply gap-1.5 text-sm;
+  }
+
+  .pk-pagination-page-field-input {
+    @apply h-8 px-2 text-center tabular-nums;
+  }
+
+  .pk-pagination-page-field-total {
+    @apply text-muted-foreground whitespace-nowrap tabular-nums;
   }
 
   /* MARK: Popover */
@@ -2712,6 +2805,65 @@
     @apply text-muted-foreground;
   }
 
+  /* MARK: Date Picker */
+  /* The default size is a form field: the Input's 16px under md (20px line, so the button keeps its
+     control height) and 14px from md, regular. sm is the toolbar size of a sm SelectTrigger:
+     28px at the stock unit, 13px at weight 500. */
+  .pk-date-picker-trigger {
+    @apply font-normal data-clearable:pr-8 data-empty:text-muted-foreground data-[size=default]:text-base/5 data-[size=default]:md:text-sm data-[size=sm]:font-medium data-[size=sm]:data-clearable:pr-7;
+  }
+
+  .pk-date-picker-clear {
+    @apply text-muted-foreground right-1;
+  }
+
+  .pk-date-picker-content {
+    @apply gap-0;
+  }
+
+  /* The range popover is as wide as its calendar. Its summary writes the shared year and month
+     once ("Jun 24 – 30, 2026", "2026年6月24日至30日"), so it stays on one line above it. */
+  .pk-date-picker-content[data-mode="range"] {
+    width: min-content !important;
+  }
+
+  .pk-date-picker-footer {
+    @apply gap-1 border-t px-2 py-1.5;
+  }
+
+  .pk-date-picker-headline {
+    @apply gap-1.5 border-b px-3 py-2 text-sm font-medium [&>[data-empty]]:text-muted-foreground [&>[data-empty]]:font-normal;
+  }
+
+  .pk-date-picker-wheels {
+    @apply mx-auto w-56 px-3 py-2;
+  }
+
+  .pk-date-picker-time {
+    @apply font-normal aria-pressed:bg-accent;
+  }
+
+  /* MARK: Time Wheels */
+  .pk-time-wheels {
+    @apply gap-1 text-sm [--wheel-row:--spacing(8)];
+  }
+
+  .pk-time-wheels-band {
+    @apply bg-muted h-(--wheel-row) rounded-md;
+  }
+
+  .pk-time-wheels-column {
+    @apply h-[calc(var(--wheel-row)*5)] w-14 snap-y snap-mandatory cursor-default data-dragging:snap-none;
+  }
+
+  .pk-time-wheels-spacer {
+    @apply h-[calc(var(--wheel-row)*2)];
+  }
+
+  .pk-time-wheels-row {
+    @apply text-muted-foreground h-(--wheel-row) rounded-md transition-colors hover:text-foreground data-current:text-foreground data-current:font-medium group-focus-visible/wheel:data-current:ring-2 group-focus-visible/wheel:data-current:ring-ring group-focus-visible/wheel:data-current:ring-inset;
+  }
+
   /* MARK: Link */
   .pk-link {
     @apply text-foreground decoration-foreground/40 rounded-xs font-medium underline-offset-4 outline-none hover:decoration-foreground;
@@ -2896,6 +3048,182 @@
     :where([data-dock-host]) {
       position: relative;
     }
+  }
+
+  /* MARK: PageHeader */
+  /* One scroller and one centred column for every top-level page. The scrollbar's room is
+     reserved on its own side; the column's gutter gives it back below. The padding steps with
+     the frame's own width. */
+  .pk-page-frame {
+    scrollbar-gutter: stable;
+    @apply @container/page-frame h-full min-h-0 w-full flex-1 overflow-y-auto overscroll-contain;
+  }
+
+  /* The scrollbar's room (--frame-scrollbar, which the frame reads off itself) is taken out of the
+     gutter on its side, so the column is in the middle of the frame. */
+  .pk-page-frame-content {
+    --gutter: --spacing(4);
+    --gutter-end: calc(var(--gutter) - var(--frame-scrollbar, 0px));
+    @apply mx-auto flex w-full max-w-5xl flex-col gap-6 ps-(--gutter) pe-(--gutter-end) pt-4 pb-8 @3xl/page-frame:pt-6 @3xl/page-frame:[--gutter:--spacing(6)];
+  }
+
+  .pk-page-frame[data-width="full"] > .pk-page-frame-content {
+    @apply max-w-none;
+  }
+
+  /* A sideways scroller that runs over the column's gutter to the frame's edge and pads it back:
+     its content starts on the gutter line and fades out at the edge. A unit above and below,
+     taken back by the margin, keeps focus rings out of its clip. */
+  .pk-page-frame-bleed {
+    @apply no-scrollbar min-w-0 overflow-x-auto overscroll-x-contain -my-1 py-1 -ms-(--gutter) ps-(--gutter) scroll-ps-(--gutter) -me-(--gutter-end) pe-(--gutter-end) scroll-pe-(--gutter-end) [--scroll-fade-size:1.5rem];
+  }
+
+  .pk-page-header {
+    @apply gap-x-4 gap-y-3;
+  }
+
+  /* The title's column asks for the title's own width, so a full row of actions stays beside a
+     short title. With a description under it the column asks for 15rem: a sentence needs that
+     much to read, and the actions go under it sooner. */
+  .pk-page-header-content {
+    @apply basis-auto has-[>.pk-page-header-description]:basis-60;
+  }
+
+  .pk-page-header-media {
+    @apply group-data-[size=sm]/page-header:-me-1;
+  }
+
+  /* The title's row has the height of the controls beside it, so the title is at one height on
+     every page: with actions or none, with a description or none. */
+  .pk-page-header-title {
+    @apply text-pretty wrap-anywhere min-h-8 gap-x-2 gap-y-1 text-xl leading-tight font-semibold group-data-[size=md]/page-header:min-h-0 group-data-[size=sm]/page-header:min-h-7 group-data-[size=sm]/page-header:text-base group-data-[size=sm]/page-header:leading-snug;
+  }
+
+  .pk-page-header-description {
+    @apply wrap-break-word text-muted-foreground mt-1 text-sm group-data-[size=sm]/page-header:mt-0.5;
+  }
+
+  /* On the title's row, at its end. When they do not all fit there (`data-wrapped`) they go
+     under the title from its leading edge, a field first on a line of its own: beside the
+     buttons it would be too narrow for its placeholder. A flex-basis, not a width: the field's
+     own full width is a utility. */
+  .pk-page-header-actions {
+    @apply flex-wrap justify-start gap-2 self-start;
+    min-height: var(--bar-inset, calc(var(--spacing) * 8));
+
+    [data-size="sm"] > & {
+      min-height: var(--bar-inset, calc(var(--spacing) * 7));
+    }
+
+    &[data-wrapped] {
+      @apply basis-full;
+    }
+
+    > * > [data-slot="input"],
+    > * > [data-slot="input-group"],
+    > * > [data-slot="search-input"],
+    > * > [data-grow] {
+      flex: 1 1 12rem;
+      max-width: 14rem;
+    }
+  }
+
+  .pk-page-header-actions[data-wrapped] {
+    > * > [data-slot="input"],
+    > * > [data-slot="input-group"],
+    > * > [data-slot="search-input"],
+    > * > [data-grow] {
+      flex-basis: 100%;
+      order: -1;
+      max-width: none;
+    }
+  }
+
+  /* The "…" menu: the controls themselves, each a row of it from edge to edge, an icon button with
+     its name, and with the icon, text and gap of the sm buttons beside it. */
+  .pk-page-header-menu {
+    @apply w-auto min-w-48 gap-0.5 p-1;
+
+    > .pk-button,
+    > .pk-select-trigger,
+    > div > .pk-button:only-child {
+      @apply w-full justify-start border-transparent bg-transparent bg-none px-1.5 font-normal text-popover-foreground shadow-none;
+    }
+
+    @media (hover: hover) {
+      > .pk-button:hover,
+      > .pk-select-trigger:hover,
+      > div > .pk-button:only-child:hover {
+        @apply bg-accent text-accent-foreground;
+      }
+    }
+
+    > .pk-button[class*="size-icon"],
+    > div > .pk-button:only-child[class*="size-icon"] {
+      @apply gap-1 text-13;
+    }
+
+    > .pk-button[class*="size-icon"] svg,
+    > div > .pk-button:only-child[class*="size-icon"] svg {
+      @apply size-3.5!;
+    }
+
+    > .pk-button[class*="size-icon"]::after,
+    > div > .pk-button:only-child[class*="size-icon"]::after {
+      content: attr(aria-label);
+    }
+  }
+
+  /* PageBar: the page's header on one line in a fixed bar over the page, as a ChatHeader is: the
+     pane-header height, the title at the chat title's size, nothing wrapping. The rule under it is
+     there only with a header in it. */
+  .pk-page-bar-row {
+    @apply @container/page-frame flex h-(--pane-header-height) shrink-0 items-center border-b px-4 empty:border-transparent;
+
+    > .pk-page-header {
+      @apply flex-1 justify-end;
+
+      > .pk-page-header-content {
+        @apply basis-0;
+        min-width: var(--page-title-room) !important;
+      }
+
+      /* The mark is as tall as the buttons on the line, whatever it is on a page's own header. */
+      > .pk-page-header-media {
+        --mark: min(var(--spacing) * 7, var(--bar-control, var(--spacing) * 7));
+        @apply -me-1 self-center;
+
+        > * {
+          @apply size-(--mark)!;
+        }
+      }
+
+      .pk-page-header-title {
+        @apply min-h-0 flex-nowrap text-sm font-medium whitespace-nowrap;
+      }
+
+      /* What does not fit is in the "…" menu; a field gives a little of its width first. */
+      > .pk-page-header-actions {
+        @apply max-w-none flex-initial flex-nowrap self-center;
+
+        > * > * {
+          @apply flex-none;
+        }
+
+        > * > [data-slot="search-input"] {
+          @apply w-48 flex-initial;
+        }
+
+        /* Whole or in the menu: one that wrapped here would count as narrow enough, and stay so. */
+        > * > .pk-segmented {
+          @apply w-max max-w-none;
+        }
+      }
+    }
+  }
+
+  [data-slot="page-header-intro"] > .pk-page-header-description {
+    @apply mt-0;
   }
 
   /* MARK: Section */
@@ -3615,6 +3943,7 @@
   .pk-field-description,
   .pk-item-description,
   .pk-popover-description,
+  .pk-page-header-description,
   .pk-section-description,
   .pk-stat-description,
   .pk-timeline-description,
@@ -3672,6 +4001,8 @@
   .pk-input:not(.pk-button),
   .pk-input-group:not(.pk-button),
   .pk-input-group-addon:not(.pk-button),
+  .pk-calendar-dropdown-root:not(.pk-button),
+  .pk-calendar .rdp-day:not(.pk-button),
   .pk-entity-card-media-variant-icon:not(.pk-button),
   .pk-item:not(.pk-button),
   .pk-empty-description > a:not(.pk-button),
