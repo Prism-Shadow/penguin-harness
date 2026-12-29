@@ -20,7 +20,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import "@xterm/xterm/css/xterm.css";
 import { ContextMenuTrigger } from "@prismshadow/penguin-kit";
 // Types only (erased at compile time): the xterm runtime stays behind loadXterm() below.
-import type { ITheme, Terminal as XTerminal } from "@xterm/xterm";
+import type { Terminal as XTerminal } from "@xterm/xterm";
 import { TerminalOpcode, encodeFrame, encodeResize } from "./terminal-frames";
 import { TerminalConnection } from "./terminal-connection";
 import { openTerminalStream } from "./terminal-stream";
@@ -51,11 +51,13 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import {
   applyTerminalTextSpacing,
+  applyTheme,
   loadTerminalWideFace,
-  screenSurface,
   ownTerminalFace,
   terminalFontFamily,
+  terminalTheme,
 } from "./terminal-appearance";
+import { answerNothing, writeEnd } from "./terminal-away";
 import { TerminalKeyBar, type TerminalControl } from "./terminal-keybar";
 import { terminalMenu, type TerminalMenuActs } from "./terminal-menu";
 import {
@@ -65,7 +67,7 @@ import {
   hasModifier,
   type TerminalModifiers,
 } from "./terminal-keys";
-import { TouchScroll } from "./terminal-touch";
+import { scrollByTouch } from "./terminal-touch";
 import { followScreen } from "./terminal-follow";
 export { fetchJson, probeJson, HttpStatusError } from "@prismshadow/penguin-web/internal";
 
@@ -107,16 +109,6 @@ const MOUSE_REPORT = /^\x1b\[(?:<[\d;]+[Mm]|M[^]{3})$/;
 /** How much output a view off screen holds before it reads it: about a millisecond's work. */
 const HELD_OUTPUT = 16 * 1024;
 
-/** Device attributes, status and cursor reports, and mode requests: what a program may ask. */
-const QUERIES = [
-  { final: "c" },
-  { prefix: ">", final: "c" },
-  { final: "n" },
-  { prefix: "?", final: "n" },
-  { intermediates: "$", final: "p" },
-  { prefix: "?", intermediates: "$", final: "p" },
-];
-
 /**
  * How long the container has to hold still before its size is passed on. Long enough to
  * swallow a soft keyboard's animation, short enough that a deliberate drag lands promptly.
@@ -125,8 +117,7 @@ export const RESIZE_SETTLE_MS = 120;
 
 /**
  * While the box is moving under a mouse, the screen is refitted this often at most, and no more
- * than an eighth of the time goes into it: wrapping a long scrollback again and drawing the
- * screen takes a few ms, which every frame of the drag would pay. In between the edge cuts it.
+ * than an eighth of the time goes into it: wrapping a long scrollback again takes a few ms.
  */
 const FOLLOW_GAP_MS = 70;
 const FOLLOW_SHARE = 8;
@@ -135,10 +126,7 @@ const FOLLOW_PROGRAM_GAP_MS = 100;
 
 /** Lines kept above the screen. */
 const SCROLLBACK = 5000;
-/**
- * And while the box is moving: a narrow screen wraps the same lines into more rows, and the ones
- * past the limit would be gone when it is wide again.
- */
+/** While the box moves: a narrow screen wraps lines into more rows, and drops those past the limit. */
 const SCROLLBACK_MOVING = 100_000;
 
 /**
@@ -147,92 +135,6 @@ const SCROLLBACK_MOVING = 100_000;
  * page's socket is not, and it is being reattached (terminal-connection.ts).
  */
 export type TerminalStatus = "connecting" | "ready" | "reconnecting" | "exited" | "error";
-
-/**
- * The screen's own palette, one per appearance. Two things matter here.
- *
- * The surface colours are the app's, not a terminal's: `#0a0a0a`/`#ffffff` are the kit's
- * canvas (`--background` in packages/kit/src/styles/tokens.css, oklch 0.145 and 1) and the inks
- * are its `--foreground`. A panel docked inside the app that brought its own charcoal along read
- * as a foreign window sitting on top of it.
- *
- * The sixteen ANSI slots are NOT the app's palette and must not be: programs pick them by
- * meaning ("red = error"), so they have to stay recognisable, and legible against the
- * background they land on — which is why light mode has its own set rather than a dimmed
- * copy. These are the values editor terminals converged on; xterm's built-in defaults are
- * VGA-bright and unreadable on white.
- */
-const DARK_THEME = {
-  background: "#0a0a0a",
-  foreground: "#fafafa",
-  cursor: "#fafafa",
-  cursorAccent: "#0a0a0a",
-  selectionBackground: "rgba(255, 255, 255, 0.18)",
-  black: "#000000",
-  red: "#cd3131",
-  green: "#0dbc79",
-  yellow: "#e5e510",
-  blue: "#2472c8",
-  magenta: "#bc3fbc",
-  cyan: "#11a8cd",
-  white: "#e5e5e5",
-  brightBlack: "#666666",
-  brightRed: "#f14c4c",
-  brightGreen: "#23d18b",
-  brightYellow: "#f5f543",
-  brightBlue: "#3b8eea",
-  brightMagenta: "#d670d6",
-  brightCyan: "#29b8db",
-  brightWhite: "#ffffff",
-};
-
-const LIGHT_THEME = {
-  background: "#ffffff",
-  foreground: "#0a0a0a",
-  cursor: "#0a0a0a",
-  cursorAccent: "#ffffff",
-  selectionBackground: "rgba(0, 0, 0, 0.12)",
-  black: "#000000",
-  red: "#cd3131",
-  green: "#00bc00",
-  yellow: "#949800",
-  blue: "#0451a5",
-  magenta: "#bc05bc",
-  cyan: "#0598bc",
-  white: "#555555",
-  brightBlack: "#666666",
-  brightRed: "#cd3131",
-  brightGreen: "#14ce14",
-  brightYellow: "#b5ba00",
-  brightBlue: "#0451a5",
-  brightMagenta: "#bc05bc",
-  brightCyan: "#0598bc",
-  brightWhite: "#a5a5a5",
-};
-
-/**
- * The palette for an appearance, on the surface the screen sits in when there is one to read:
- * the pane's own fill and ink (a theme pack's canvas is not the kit's stock one), so the screen
- * is the pane and not a slab laid in it. The ANSI slots never follow the surface.
- */
-export function terminalTheme(dark: boolean, host?: HTMLElement | null): ITheme {
-  const theme = dark ? DARK_THEME : LIGHT_THEME;
-  const surface = host ? screenSurface(host) : null;
-  if (surface === null) return theme;
-  return {
-    ...theme,
-    background: surface.background,
-    foreground: surface.foreground,
-    cursor: surface.foreground,
-    cursorAccent: surface.background,
-  };
-}
-
-/** Paints the palette of terminalTheme, unless `term` wears it already: setting one redraws it all. */
-function applyTheme(term: XTerminal, dark: boolean, host: HTMLElement | null): void {
-  const theme = terminalTheme(dark, host);
-  if (JSON.stringify(theme) !== JSON.stringify(term.options.theme)) term.options.theme = theme;
-}
 
 /**
  * Always THIS server's stream. A pty on a machine is named in the id instead of the path —
@@ -309,8 +211,7 @@ export function TerminalView({
   const menu = useRef<TerminalMenuActs | null>(null);
   const external = useRef(false);
   external.current = isDesktopShellWindow({ sessionVia });
-  // The app's own mode and pack move the surface the screen reads. The page has them later than
-  // React: the mode once its cross-fade has photographed the old window, a pack with its stylesheet.
+  // The app's own mode and pack move the surface the screen reads, and reach the page after React.
   useEffect(() => {
     if (!shown) return;
     const apply = (): void => {
@@ -404,8 +305,7 @@ export function TerminalView({
           leave: () => links.leave(),
         },
       });
-      // Both faces arrive after the first paint at the earliest; naming them then makes the
-      // renderer measure its glyphs again.
+      // Both faces come after the first paint; naming them then makes xterm measure again.
       setFace.current = async () => {
         const [wide, own] = await Promise.all([loadTerminalWideFace(), ownTerminalFace()]);
         const family = terminalFontFamily(wide, own);
@@ -622,72 +522,7 @@ export function TerminalView({
         },
         { signal },
       );
-      /**
-       * A finger dragging while a program owns the mouse: the wheel it does not have.
-       *
-       * xterm turns its own touch scrolling off for exactly these programs, and they are the
-       * ones that need it most — a TUI on the alternate screen (Claude Code) leaves the
-       * terminal no scrollback to scroll, draws its transcript itself, and pages it only when
-       * a wheel reports. So the travel becomes wheel events (terminal-touch.ts for the
-       * arithmetic), dispatched at xterm's own element so IT encodes them in whatever
-       * protocol the program asked for — hand-rolled SGR here would be a second encoder to
-       * keep in step with the first.
-       *
-       * A tap is left alone: nothing scrolls until the travel passes the slop, so the
-       * browser's tap-to-click still reaches a program that answers clicks. Where the mouse
-       * is free, xterm's own touch handling runs first (on its element, below this one) and
-       * this stays out of the way entirely.
-       */
-      const touchScroll = new TouchScroll();
-      /** The height of one row, in pixels: the screen element is exactly rows cells tall. */
-      const cellHeight = (): number => {
-        const screen = term.element?.querySelector(".xterm-screen");
-        if (!screen || term.rows <= 0) return 0;
-        return screen.getBoundingClientRect().height / term.rows;
-      };
-      const wheelLine = (x: number, y: number, down: boolean): void => {
-        term.element?.dispatchEvent(
-          new WheelEvent("wheel", {
-            deltaY: down ? 1 : -1,
-            // Lines, not pixels: one event is one line, whatever this device's cells measure.
-            deltaMode: 1,
-            clientX: x,
-            clientY: y,
-            bubbles: true,
-            cancelable: true,
-          }),
-        );
-      };
-      container.addEventListener(
-        "touchstart",
-        (event) => {
-          if (!appOwnsMouse() || event.touches.length !== 1) {
-            touchScroll.end(); // a second finger (pinch) is not a scroll
-            return;
-          }
-          touchScroll.start(event.touches[0]!.clientY);
-        },
-        { signal, passive: true },
-      );
-      container.addEventListener(
-        "touchmove",
-        (event) => {
-          const touch = event.touches[0];
-          if (!touchScroll.started || event.touches.length !== 1 || touch === undefined) return;
-          const lines = touchScroll.move(touch.clientY, cellHeight());
-          if (!touchScroll.engaged) return;
-          // The host carries `touch-none` on a touch device, so there is normally nothing
-          // left to cancel; this is for the device that reports a fine pointer and is one
-          // anyway, where the page would otherwise scroll out from under the gesture.
-          if (event.cancelable) event.preventDefault();
-          for (let i = Math.abs(lines); i > 0; i--) {
-            wheelLine(touch.clientX, touch.clientY, lines > 0);
-          }
-        },
-        { signal, passive: false },
-      );
-      container.addEventListener("touchend", () => touchScroll.end(), { signal, passive: true });
-      container.addEventListener("touchcancel", () => touchScroll.end(), { signal, passive: true });
+      scrollByTouch(term, container, appOwnsMouse, signal);
 
       // Click-to-focus anywhere in the view, padding included — finishing a selection drag
       // also lands here, which is fine: focusing xterm's textarea keeps the selection.
@@ -713,8 +548,7 @@ export function TerminalView({
         connection.send(encodeFrame(TerminalOpcode.Input, data));
       };
 
-      // Output for a view off screen waits here unread: xterm lays its scroll area out for every
-      // line it reads, seen or not.
+      // Output for a view off screen waits here: xterm lays out every line it reads, seen or not.
       let held = "";
       let late = false;
       /** What was held is with xterm, which reads it in a moment: until then the size stays. */
@@ -728,15 +562,7 @@ export function TerminalView({
         term.write(held, () => (late = reading = false));
         held = "";
       };
-      // What a program asked meanwhile gets no answer now: the server gave it one at the time
-      // (session.ts there), and the shell would take a late one for typed keys.
-      const alreadyAnswered = (): boolean => late;
-      for (const id of QUERIES) term.parser.registerCsiHandler(id, alreadyAnswered);
-      term.parser.registerDcsHandler({ intermediates: "$", final: "q" }, alreadyAnswered);
-      for (const code of [4, 10, 11, 12])
-        term.parser.registerOscHandler(code, (data) => late && data.includes("?"));
-      // Nor does a program's copy of back then replace what has been copied since.
-      term.parser.registerOscHandler(52, () => late);
+      answerNothing(term, () => late);
 
       // While the link is down, what is typed waits for it (terminal-connection.ts); where the mouse
       // was then is nothing to tell a program afterwards. A wheel over a full-screen program would
@@ -812,20 +638,17 @@ export function TerminalView({
               connection.stop(); // an exited pty is not something to reattach to
               catchUp();
               // Nobody saw it end: the screen says so when it is looked at again.
-              if (!shownRef.current)
+              if (!shownRef.current) {
                 term.write("", () => {
                   if (disposed) return;
-                  const how = end.signal
-                    ? S.terminal.endedBySignal(String(end.signal))
-                    : S.terminal.exitedWithCode(code);
-                  // Below the shell's output, or on the last row of a program that had the screen,
-                  // whatever colours and scroll region it left behind.
-                  const row =
-                    term.buffer.active.type === "alternate" ? `\x1b[${term.rows}H` : "\r\n";
-                  term.write(
-                    `\x1b[!p${row}\x1b[2K\x1b[?25l\x1b[2m${S.terminal.endedAway(how)}\x1b[0m`,
+                  writeEnd(
+                    term,
+                    end.signal
+                      ? S.terminal.endedBySignal(String(end.signal))
+                      : S.terminal.exitedWithCode(code),
                   );
                 });
+              }
               report("exited", code);
               break;
             }
@@ -873,9 +696,8 @@ export function TerminalView({
         redrawn = false;
         connection.send(encodeResize(term.cols, term.rows, "update"));
       };
-      // Under a mouse the screen itself does not wait for that: it follows the edge being
-      // dragged, or its text would be cut off there until the hand rests. A full-screen program
-      // lays its own screen out, so it is told as it goes, one size for each time it draws.
+      // Under a mouse the screen itself follows the edge being dragged. A full-screen program lays
+      // its own screen out, so it is told as it goes, one size for each time it draws.
       let followAt = 0;
       const follow = (): void => {
         const from = performance.now();
@@ -906,8 +728,8 @@ export function TerminalView({
         if (disposed || !shownRef.current) return;
         const moving = resizeTimer !== null;
         if (resizeTimer !== null) clearTimeout(resizeTimer);
-        // A narrower one can be a panel on its way open: the shell hears of it when it rests. Told
-        // on the way, it draws its prompt again a row too high, over the last lines printed.
+        // A narrower one can be a panel on its way open: told on the way, the shell draws its prompt
+        // a row too high, over the last lines printed.
         const narrower = moving || (fit.proposeDimensions()?.cols ?? term.cols) < term.cols;
         if (returning.current && !narrower) return refit();
         // A view off the page has no box to follow.
