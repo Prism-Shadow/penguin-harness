@@ -1,12 +1,20 @@
+/**
+ * One thing has one icon, as a browser draws it: a dock tool wears one drawing in the launcher's
+ * menu, in the "+" menu and on its tab, and the docked App Center's tab wears the App Center's.
+ */
 import { expect, test } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
+import { shortcutsButton } from "./shortcuts.mjs";
 
 const catalogKinds = ["terminal", "builtin-browser"];
 const kinds = ["workspace", ...catalogKinds, "agents", "trace", "memory"];
-const line = (root) => root.locator("svg.ui-glyph > [data-set=line]");
-// An app's icon, by its app id: a session tool's is its dock kind on every surface.
-const mark = (root, kind) => root.locator('[data-app-id="' + kind + '"]');
+/** A row's or a tab's drawing: one file at every size, so the same address. */
+const drawing = (root) => root.locator(".pk-app-icon > img").first().getAttribute("src");
+// An app's own picture, on its card.
+const mark = (root, kind) =>
+  root.locator('[data-app="system_agent/session-tools-' + kind + '"] img');
+const picture = (root, kind) => mark(root, kind).first().getAttribute("src");
 
 for (const [name, width, themeId, themeMode] of [
   ["desktop", 1280, "modern", "dark"],
@@ -15,9 +23,7 @@ for (const [name, width, themeId, themeMode] of [
   test.describe(name, () => {
     test.use({ viewport: { width, height: 800 }, hasTouch: name === "phone" });
 
-    test("session shortcuts, add menus and tabs share the theme glyph while app entries retain their own marks", async ({
-      page,
-    }) => {
+    test("a dock tool wears one drawing in the menus and on its tab", async ({ page }) => {
       await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
       await setAccountPrefs(page.request, { lang: "en", themeId, themeMode });
       const { projects } = await (await page.request.get("/api/projects")).json();
@@ -39,9 +45,8 @@ for (const [name, width, themeId, themeMode] of [
       const marks = new Map();
       const shortcutsByKind = new Map();
       for (const kind of catalogKinds) {
-        const tile = mark(catalog, kind);
-        await expect(tile).toBeVisible();
-        marks.set(kind, await tile.locator("svg").innerHTML());
+        await expect(mark(catalog, kind)).toBeVisible();
+        marks.set(kind, await picture(catalog, kind));
       }
       const filesTile = catalog.locator('li[data-app="system_agent/session-tools-workspace"]');
       await expect(filesTile).toHaveCount(0);
@@ -64,53 +69,57 @@ for (const [name, width, themeId, themeMode] of [
             .first()
             .click();
         }
-        const shortcuts = page.getByRole("button", { name: "Shortcuts", exact: true });
+        const shortcuts = await shortcutsButton(page);
         await shortcuts.click();
         for (const kind of kinds) {
-          const entry = page.getByTestId("dock-launcher-open-" + kind);
-          await expect(entry.locator("svg.ui-glyph").first()).toHaveAttribute(
-            "viewBox",
-            "0 0 24 24",
-          );
-          const glyph = await line(entry).innerHTML();
+          const entry = page.getByTestId("dock-launcher-open-" + kind).filter({ visible: true });
+          const glyph = await drawing(entry);
           if (shortcutsByKind.has(kind)) expect(glyph).toBe(shortcutsByKind.get(kind));
           else shortcutsByKind.set(kind, glyph);
         }
         expect(new Set(shortcutsByKind.values()).size).toBe(kinds.length);
         if (id === ids[0]) {
-          await page.getByTestId("dock-launcher-open-app-center").click();
+          const appCenter = page
+            .getByTestId("dock-launcher-open-app-center")
+            .filter({ visible: true });
+          const catalogIcon = await drawing(appCenter);
+          await appCenter.click();
           for (const kind of catalogKinds) {
             await expect(mark(catalog, kind)).toBeVisible();
-            expect(await mark(catalog, kind).locator("svg").innerHTML()).toBe(marks.get(kind));
+            expect(await picture(catalog, kind)).toBe(marks.get(kind));
           }
           await expect(filesTile).toHaveCount(0);
-          const closeCatalog = page.getByRole("button", {
-            name: "Close panel: App Center",
-            exact: true,
-          });
+          const closeCatalog = page.locator(
+            '[data-slot="dock-tab-close"][aria-label="Close panel: App Center"]',
+          );
+          const catalogTab = page.getByTestId("dock-tab").filter({ hasText: "App Center" });
+          expect(await drawing(catalogTab)).toBe(catalogIcon);
           const dock = page.getByTestId("dock").filter({ has: closeCatalog });
           await dock.getByTestId("dock-add").click();
           for (const kind of kinds) {
             const entry = page.getByTestId("dock-add-" + kind);
             await expect(entry).toBeVisible();
-            expect(await line(entry).innerHTML()).toBe(shortcutsByKind.get(kind));
+            expect(await drawing(entry)).toBe(shortcutsByKind.get(kind));
           }
           await page.keyboard.press("Escape");
           await closeCatalog.click();
-          await shortcuts.click();
+          // The dock without a tab stays open on its start page, and the ball tucked away.
+          await page.locator('[data-testid^="dock-toggle-"][aria-pressed="true"]').click();
+          await (await shortcutsButton(page)).click();
         }
-        const terminal = page.getByTestId("dock-launcher-open-terminal");
+        const terminal = page.getByTestId("dock-launcher-open-terminal").filter({ visible: true });
         if (name === "phone") await terminal.tap();
         else await terminal.click();
         const tab = page.locator(
           '[data-testid="dock-tab"][data-tab-id^=":app:session-tool/terminal"]:visible',
         );
         await expect(tab).toBeVisible();
-        expect(await line(tab).first().innerHTML()).toBe(shortcutsByKind.get("terminal"));
+        expect(await drawing(tab)).toBe(shortcutsByKind.get("terminal"));
       }
       if (name === "phone") await drawer.click();
       const running = page.getByRole("navigation", { name: "Apps", exact: true });
-      await expect(mark(running, "terminal")).toHaveCount(0);
+      const row = running.locator('[data-app-row="system_agent/session-tools-terminal"]');
+      await expect(row).toHaveCount(0);
       await page.getByRole("link", { name: /^App Center(?: ·|$)/ }).click();
       await catalog
         .locator('li[data-app="system_agent/session-tools-terminal"] > button')
@@ -120,9 +129,7 @@ for (const [name, width, themeId, themeMode] of [
         page.getByRole("searchbox", { name: "Search Sessions with open terminals" }),
       ).toBeVisible();
       if (name === "phone") await drawer.click();
-      const terminalMark = mark(running, "terminal");
-      await expect(terminalMark).toBeVisible();
-      expect(await terminalMark.locator("svg").innerHTML()).toBe(marks.get("terminal"));
+      await expect(row).toBeVisible();
     });
   });
 }

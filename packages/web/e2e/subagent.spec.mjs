@@ -268,6 +268,50 @@ test("subagent renders as a chip; the panel shows the call graph and child conve
   await expect(page.getByTestId("dock").getByText("Subagent report: 3 TODOs")).toBeVisible();
 });
 
+test("the chip, shortcuts and right dock reuse the Agent panel in its own conversation", async ({
+  page,
+}) => {
+  const { sessionId, projectId, agentId } = await provisionSession(page, "oneagentpanel");
+  const other = await page.request.post(
+    BASE + "/api/projects/" + projectId + "/agents/" + agentId + "/sessions",
+    {
+      data: { provider: "custom", modelId: "claude-4-8" },
+    },
+  );
+  expect(other.ok()).toBe(true);
+  const otherId = (await other.json()).session.sessionId;
+  const tab = page.getByRole("tab", { name: "智能体面板", exact: true });
+  async function fromMenus() {
+    const toggle = page.getByTestId("dock-toggle-right");
+    if ((await toggle.getAttribute("aria-pressed")) === "true") await toggle.click();
+    await page.getByRole("button", { name: "快捷方式", exact: true }).click();
+    await page.getByTestId("dock-launcher-open-agents").click();
+    await expect(tab).toHaveCount(1);
+    await page.getByTestId("dock-add").click();
+    await page.getByTestId("dock-add-agents").click();
+    await expect(tab).toHaveCount(1);
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+  }
+  await page.goto(BASE + "/chat/" + sessionId);
+  const composer = page.locator('[data-slot="composer"]:not([data-testid="dock"] *)').first();
+  await composer.locator("textarea").fill("run a subagent");
+  await composer.getByRole("button", { name: "发送", exact: true }).click();
+  await revealChip(page);
+  await openPanelViaChip(page);
+  await fromMenus();
+  await page.reload();
+  await revealChip(page);
+  await openPanelViaChip(page);
+  await expect(page.getByTestId("dock").getByText("Subagent report: 3 TODOs")).toBeVisible();
+  await page.goto(BASE + "/chat/" + otherId);
+  await fromMenus();
+  await expect(page.getByTestId("dock").getByText("Subagent report: 3 TODOs")).toHaveCount(0);
+  await page.goto(BASE + "/chat/" + sessionId);
+  await revealChip(page);
+  await openPanelViaChip(page);
+  await expect(page.getByTestId("dock").getByText("Subagent report: 3 TODOs")).toBeVisible();
+});
+
 test("auto-open lifecycle: spawn opens the tab, a plain task keeps it, manual close is respected per task", async ({
   page,
 }) => {
@@ -345,7 +389,7 @@ test("an approval inside the subagent stays discoverable via the chip badge and 
   const pendingChip = parent.getByRole("button", { name: /子会话.*待审批/ });
   await expect(pendingChip).toBeVisible();
   const rightToggle = page.getByTestId("dock-toggle-right");
-  await expect(rightToggle.locator("span.bg-tone-attention-emphasis")).toBeVisible();
+  await expect(rightToggle.locator("[data-slot=corner-mark] [data-status=pending]")).toBeVisible();
 
   // Open the panel from the chip and approve the child's tool call from inside it.
   await pendingChip.click();
@@ -360,7 +404,7 @@ test("an approval inside the subagent stays discoverable via the chip badge and 
   await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible();
   // The pending badge is gone once the approval is decided (asserted on the always-visible
   // toolbar toggle — the chip itself collapses with its group when the turn ends).
-  await expect(rightToggle.locator("span.bg-tone-attention-emphasis")).toHaveCount(0);
+  await expect(rightToggle.locator("[data-slot=corner-mark] [data-status=pending]")).toHaveCount(0);
   await expect(parent.locator("[data-group-header]")).toHaveAttribute("aria-expanded", "false");
 });
 
@@ -450,8 +494,8 @@ test("previous and next turns retain the original child through another send and
     .first()
     .waitFor();
   const toggle = cold.getByTestId("dock-toggle-right");
-  await expect(toggle).toHaveAttribute("aria-expanded", /true|false/);
-  if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", /true|false/);
+  if ((await toggle.getAttribute("aria-pressed")) === "false") await toggle.click();
   const pick = cold.getByTestId("dock-pick-agents");
   if (await pick.isVisible()) await pick.click();
   await expect(agentsTabActive(cold)).toBeVisible();
@@ -476,8 +520,8 @@ test("previous and next turns retain the original child through another send and
   const composer = cold.locator(`[data-workspace-page="chat:${sessionId}"] textarea`).first();
   await expect(composer).toBeVisible();
   const englishToggle = cold.getByTestId("dock-toggle-right");
-  await expect(englishToggle).toHaveAttribute("aria-expanded", /true|false/);
-  if ((await englishToggle.getAttribute("aria-expanded")) === "false") await englishToggle.click();
+  await expect(englishToggle).toHaveAttribute("aria-pressed", /true|false/);
+  if ((await englishToggle.getAttribute("aria-pressed")) === "false") await englishToggle.click();
   // A Session tool opened from the start page lives in its window, so the reload can come back
   // on the start page instead: its Agents tile opens the panel again.
   const englishPick = cold.getByTestId("dock-pick-agents");

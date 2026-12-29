@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { watchSocket } from "./api-socket.mjs";
 import { ADMIN_ID, ADMIN_PASSWORD, login, provisionAndLogin } from "./auth.mjs";
+import { shortcutsButton } from "./shortcuts.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 
 async function seed(page, user, lang) {
@@ -58,7 +59,7 @@ test("the catalog in a conversation opens a native app beside its original draft
     buffer: Buffer.from("Keep this attachment"),
   });
   await chat.getByRole("button", { name: "Shortcuts", exact: true }).click();
-  const openCatalog = chat.getByRole("button", { name: "Open App Center", exact: true });
+  const openCatalog = page.getByRole("menuitem", { name: "Open App Center", exact: true });
   await expect(openCatalog).toBeVisible();
   config.resolve();
   await expect(chat.getByRole("button", { name: "Change to 175k", exact: true })).toBeVisible();
@@ -66,7 +67,11 @@ test("the catalog in a conversation opens a native app beside its original draft
   const catalog = page.locator('[data-workspace-page="catalog"]');
   const modelsTile = catalog.locator('li[data-app="system_agent/models"] > button').first();
   await expect(catalog).toHaveAttribute("data-pane", "right");
-  await modelsTile.focus();
+  // The page is there before it is shown, and takes the keyboard only then.
+  await expect(async () => {
+    await modelsTile.focus();
+    await expect(modelsTile).toBeFocused({ timeout: 500 });
+  }).toPass();
   await page.keyboard.press("Enter");
   const models = page.locator('[data-workspace-page="app:system_agent/models"]');
   await expect(models).toHaveAttribute("data-pane", "right");
@@ -87,8 +92,8 @@ test("the catalog in a conversation opens a native app beside its original draft
   await expect(models).toHaveAttribute("data-pane", "full");
 });
 
-// A shorter viewport can turn the arc into a scrollable list while the keyboard is on
-// its last shortcut. The same action stays focused and visible in both layouts.
+// A shorter viewport makes the menu scroll while the keyboard is on its last shortcut. The same
+// action stays focused and visible at every size.
 test("the focused Session shortcut follows the available space", async ({ page }) => {
   const session = await seed(page, "resizedshortcuts", "en");
   await page.setViewportSize({ width: 390, height: 1100 });
@@ -96,11 +101,12 @@ test("the focused Session shortcut follows the available space", async ({ page }
   await page.goto("/chat/" + session.sessionId);
   const chat = page.locator('[data-workspace-page="chat:' + session.sessionId + '"]');
   await expect(chat.getByRole("button", { name: "Change to 175k" })).toBeVisible();
-  const shortcuts = chat.getByRole("button", { name: "Shortcuts", exact: true });
+  const shortcuts = await shortcutsButton(chat);
   await shortcuts.focus();
   await page.keyboard.press("Enter");
+  await expect(page.getByTestId("dock-launcher-fan").locator(":focus")).toBeVisible();
   await page.keyboard.press("End");
-  const last = chat.getByTestId("dock-launcher-hide");
+  const last = page.getByTestId("dock-launcher-hide");
   await expect(last).toBeFocused();
   await expect(last).toBeInViewport({ ratio: 0.99 });
   await page.setViewportSize({ width: 390, height: 620 });
@@ -108,7 +114,7 @@ test("the focused Session shortcut follows the available space", async ({ page }
   await expect(last).toBeFocused();
   await expect(last).toBeInViewport({ ratio: 0.99 });
   await page.setViewportSize({ width: 844, height: 900 });
-  await expect(last).toHaveText("");
+  await expect(last).toHaveText("Hide launcher");
   await expect(last).toBeFocused();
   await expect(last).toBeInViewport({ ratio: 0.99 });
   await page.keyboard.press("Escape");
@@ -132,11 +138,23 @@ test.describe("Shortcuts in a short Session", () => {
       await expect(notice).toBeVisible();
       const composer = chat.locator('[data-slot="composer"] textarea').first();
       await composer.fill("Keep this draft");
-      const shortcuts = chat.getByRole("button", { name: "Shortcuts", exact: true });
-      await shortcuts.tap();
-      const last = chat.getByRole("button", { name: "Hide launcher", exact: true });
       if (startHeight === 360) {
-        const list = chat.getByRole("group", { name: "Shortcuts", exact: true });
+        // The notice and the draft leave no room for the button. It steps aside, and is back once
+        // the notice is put away.
+        const ball = chat.locator(
+          '[data-slot="floating-ball-trigger"], [data-slot="floating-ball-handle"]',
+        );
+        await expect(ball.filter({ visible: true })).toHaveCount(0);
+        await chat.getByRole("button", { name: "Dismiss", exact: true }).tap();
+        await expect(notice).toHaveCount(0);
+      }
+      const shortcuts = await shortcutsButton(chat);
+      await shortcuts.tap();
+      const list = page.getByTestId("dock-launcher-fan");
+      const last = list.getByRole("menuitem", { name: "Hide launcher", exact: true });
+      await expect(last).toBeVisible();
+      if (startHeight === 360) {
+        // Too low for all of its rows: the list scrolls under a finger.
         const box = await list.boundingBox();
         const x = box.x + box.width / 2;
         const cdp = await page.context().newCDPSession(page);
@@ -152,7 +170,7 @@ test.describe("Shortcuts in a short Session", () => {
         await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
         await cdp.detach();
       }
-      await shortcuts.press("End");
+      await page.keyboard.press("End");
       await page.setViewportSize({ width: 390, height: 360 });
       await expect(last).toHaveText("Hide launcher");
       await expect(last).toBeFocused();
@@ -160,7 +178,7 @@ test.describe("Shortcuts in a short Session", () => {
       const box = await last.boundingBox();
       await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
       await expect(shortcuts).toBeHidden();
-      await expect(notice).toBeVisible();
+      if (startHeight === 1100) await expect(notice).toBeVisible();
       await expect(composer).toHaveValue("Keep this draft");
     });
   }
@@ -179,27 +197,39 @@ for (const lang of ["en", "zh"]) {
     await chat
       .getByRole("button", { name: lang === "en" ? "Shortcuts" : "快捷方式", exact: true })
       .click();
-    const fan = chat.locator(
+    const fan = page.locator(
       '[data-testid^="dock-launcher-open-"],[data-testid="dock-launcher-hide"]',
     );
     const labels = (node) =>
       node.evaluateAll((rows) =>
         rows.map((row) => row.getAttribute("aria-label") || row.textContent.trim()),
       );
+    await expect(fan.first()).toBeVisible();
     // The ball's own "hide launcher" row is not a "+" menu choice.
     const choices = (await labels(fan)).slice(0, -1);
-    await expect(chat.getByTestId("dock-launcher-hide")).toHaveCount(1);
-    const launch = chat.getByTestId("dock-launcher-open-app-center");
+    await expect(page.getByTestId("dock-launcher-hide")).toHaveCount(1);
+    const launch = page.getByTestId("dock-launcher-open-app-center");
     await launch.focus();
     await page.keyboard.press("Enter");
     const catalog = page.locator('[data-workspace-page="catalog"][data-pane="right"]');
     const models = catalog.locator('li[data-app="system_agent/models"] > button').first();
     await expect(models).toBeVisible();
     const handle = chat.getByTestId("dock-resizer").filter({ visible: true }).first();
-    const box = await handle.boundingBox();
-    await page.mouse.move(box.x + box.width / 2, box.y + 40);
+    // The dock is still opening: its divider stands once two frames find it in one place.
+    let box = null;
+    await expect
+      .poll(async () => {
+        const before = box?.x;
+        box = await handle.boundingBox();
+        return box?.x === before;
+      })
+      .toBe(true);
+    // Halfway down, under the notice a new account has over the page's top, and at the outer side:
+    // the page in the dock lies over the inner half of its edge.
+    const middle = box.y + box.height / 2;
+    await page.mouse.move(box.x + 1, middle);
     await page.mouse.down();
-    await page.mouse.move(box.x + 245, box.y + 40, { steps: 10 });
+    await page.mouse.move(box.x + 245, middle, { steps: 10 });
     await page.mouse.up();
     const scroller = catalog.locator("[data-app-center-scroll]");
     await expect.poll(() => scroller.evaluate((el) => el.clientWidth)).toBeLessThan(380);
@@ -244,6 +274,9 @@ for (const lang of ["en", "zh"]) {
     await contributed.click();
     const frame = page.locator('[data-workspace-page^="app:"][data-pane="right"] iframe').first();
     await expect(frame).toBeVisible();
+    // The App's own page, not the empty one its frame begins with.
+    const title = frame.contentFrame().getByRole("heading", { level: 1 });
+    await expect(title.filter({ visible: true }).first()).toBeVisible();
     const appBody = frame.contentFrame().locator("body");
     await appBody.evaluate((body) => {
       body.dataset.resizeCheck = "kept";
@@ -251,10 +284,7 @@ for (const lang of ["en", "zh"]) {
     const location = page.url();
     const divider = chat.locator('[data-testid="dock-resizer"][aria-orientation="vertical"]');
     const dividerBox = await divider.boundingBox();
-    await page.mouse.move(
-      dividerBox.x + dividerBox.width / 2,
-      dividerBox.y + dividerBox.height / 2,
-    );
+    await page.mouse.move(dividerBox.x + 1, dividerBox.y + dividerBox.height / 2);
     await page.mouse.down();
     await page.mouse.move(1, dividerBox.y + dividerBox.height / 2, { steps: 6 });
     await page.mouse.move(dividerBox.x + 32, dividerBox.y + dividerBox.height / 2, { steps: 6 });
@@ -339,7 +369,7 @@ test("only an opened resource directory appears in Apps when two Sessions use Br
     await expect(tab(session)).toBeVisible();
     await expect(appRows).toHaveCount(2);
   }
-  await tab(first).getByTestId("dock-tab-close").click();
+  await tab(first).locator('xpath=../*[@data-slot="dock-tab-close"]').click();
   await expect(appRows).toHaveCount(2);
   await sessionRow(second).click();
   await expect(tab(second)).toBeVisible();

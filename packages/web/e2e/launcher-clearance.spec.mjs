@@ -1,9 +1,9 @@
 /**
  * The floating dock launcher (the "Shortcuts" ball on the conversation's right edge)
  * stays clear of the conversation controls:
- * - on a phone, Edit on an interrupted turn stays clear of the launcher and its caption,
+ * - on a phone, Edit on an interrupted turn stays clear of the launcher,
  *   including after it puts the message back in the composer;
- * - at 1024, 1280 and 1440 wide, in Chinese and in English, neither the ball nor the caption
+ * - at 1024, 1280 and 1440 wide, in Chinese and in English, the ball does not
  *   under it intersects the transcript's column, a pending approval card, a wide table's
  *   scroller, the user's bubble or the composer — the column keeps a right gutter for the ball
  *   where the window is too narrow for the centred column's own margin to hold it (it used to
@@ -60,7 +60,7 @@ async function openSession(page, userId, lang) {
 }
 
 /**
- * Which of the conversation's boxes the ball or its caption intersects, by name; an empty list
+ * Which of the conversation's boxes the ball intersects, by name; an empty list
  * is the pass. Boxes that are not on the page are skipped, so one helper serves the pending
  * approval and the finished reply.
  */
@@ -68,7 +68,6 @@ function overlaps(page) {
   return page.evaluate((text) => {
     const ball = document.querySelector('[data-testid="dock-launcher-ball"]');
     if (!ball) return ["no ball"];
-    const caption = ball.querySelector("span.ui-glass");
     const column = document.querySelector('[data-find-region="conversation"] > .max-w-3xl');
     const composer = document.querySelector("textarea")?.closest(".max-w-3xl");
     // The pending approval's attention panel, the full-width part of its card.
@@ -90,12 +89,9 @@ function overlaps(page) {
     const hit = (a, b, name) =>
       across(a, b) && (name === "column" || (a.top < b.bottom && b.top < a.bottom));
     const out = [];
-    for (const [floatName, floating] of Object.entries({ ball, caption })) {
-      if (!floating) continue;
-      const f = floating.getBoundingClientRect();
-      for (const [name, el] of Object.entries(content)) {
-        if (el && hit(f, el.getBoundingClientRect(), name)) out.push(`${floatName} × ${name}`);
-      }
+    const f = ball.getBoundingClientRect();
+    for (const [name, el] of Object.entries(content)) {
+      if (el && hit(f, el.getBoundingClientRect(), name)) out.push(`ball × ${name}`);
     }
     return out;
   }, PROMPT);
@@ -191,6 +187,5 @@ test("Edit stays clear of the phone launcher after restoring an interrupted mess
   // The launcher can be dragged to any height along the right edge.
   const button = await edit.boundingBox();
   const launcher = await ball.boundingBox();
-  const caption = await ball.locator("span.ui-glass").boundingBox();
-  expect(button.x + button.width).toBeLessThanOrEqual(Math.min(launcher.x, caption.x));
+  expect(button.x + button.width).toBeLessThanOrEqual(launcher.x);
 });

@@ -36,11 +36,15 @@ import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 import { watchSocket } from "./api-socket.mjs";
+import { moveDock } from "./move-dock.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
 const U = "dockuser";
 const P = "password123";
+
+/** The key the browser itself pastes with; the terminal leaves it alone (terminal-clipboard.ts). */
+const PASTE = process.platform === "darwin" ? "Meta+V" : "Control+Shift+V";
 
 /**
  * A Project without model credentials pops the onboarding overlay (fixed inset-0) as soon
@@ -52,7 +56,9 @@ async function configureProjectModel(request, { setDefault = true } = {}) {
     .projectId;
   const put = await request.put(`${BASE}/api/projects/${projectId}/models`, {
     data: {
-      ...(setDefault && { defaultModel: { provider: "custom", modelId: "claude-4-8" } }),
+      ...(setDefault && {
+        defaultModel: { provider: "custom", modelId: "claude-4-8" },
+      }),
       models: [
         {
           provider: "custom",
@@ -110,12 +116,26 @@ const screenText = (page) => terminalBody(page).locator(".xterm-rows").innerText
  * keyed by the tool's page rather than the panel's id.
  */
 const toolTab = (scope, kind) =>
-  scope.locator(`[data-testid="dock-tab"][data-tab-id^=":app:session-tool/${kind}/"]`);
+  scope.locator(
+    // A key pressed before the page knows its tools opens the panel under its plain name.
+    `[data-testid="dock-tab"]:is([data-tab-id^=":app:session-tool/${kind}/"], [data-tab-id="${kind}"])`,
+  );
+
+/** Pastes from the terminal's own menu, which gives the keyboard back to it. */
+async function pasteFromMenu(page) {
+  await terminalBody(page).locator(".xterm-screen").click({ button: "right" });
+  await page.getByRole("menuitem", { name: /^粘贴/ }).click();
+  await expect(terminalBody(page).locator(".xterm-helper-textarea")).toBeFocused();
+}
 
 /** Pull a dock open from the toolbar and pick an element on its start page. */
 async function openViaPicker(page, position, kind) {
-  await page.getByTestId(`dock-toggle-${position}`).click();
-  await page.getByTestId(`dock-pick-${kind}`).click();
+  await page.getByTestId(`dock-toggle-${position}`).filter({ visible: true }).click();
+  // The other dock may be open on its own start page.
+  await page
+    .locator(`[data-testid="dock"][data-position="${position}"][data-open="true"]`)
+    .getByTestId(`dock-pick-${kind}`)
+    .click();
 }
 
 /** The terminal panel's tabs, one per shell of the conversation (their data-tab-id is the shell's id). */
@@ -126,16 +146,6 @@ async function killTabConfirmed(page, tabLocator) {
   // The kit's DockTab: the × is the tab's sibling inside its [data-slot="dock-tab"] wrapper.
   await tabLocator.locator("xpath=..").locator('[data-slot="dock-tab-close"]').click();
   await page.getByRole("alertdialog").getByRole("button", { name: "关闭此终端" }).click();
-}
-
-/** The key the browser itself pastes with; the terminal leaves it alone (terminal-clipboard.ts). */
-const PASTE = process.platform === "darwin" ? "Meta+V" : "Control+Shift+V";
-
-/** Pastes from the terminal's own menu, which gives the keyboard back to it. */
-async function pasteFromMenu(page) {
-  await terminalBody(page).locator(".xterm-screen").click({ button: "right" });
-  await page.getByRole("menuitem", { name: /^粘贴/ }).click();
-  await expect(terminalBody(page).locator(".xterm-helper-textarea")).toBeFocused();
 }
 
 async function runInTerminal(page, command) {
@@ -221,7 +231,9 @@ test("Ctrl+` opens the terminal group in the right dock; closing its tab keeps i
   await expect.poll(() => screenText(page)).toContain("PASTE_READY");
 
   // Close the terminal's tab: the dock stays, on its start page, and the shell keeps running.
-  await toolTab(dockAt(page, "right"), "terminal").getByTestId("dock-tab-close").click();
+  await toolTab(dockAt(page, "right"), "terminal")
+    .locator('xpath=../*[@data-slot="dock-tab-close"]')
+    .click();
   await expect(dockAt(page, "right").getByTestId("dock-picker")).toBeVisible();
   await expect
     .poll(async () => {
@@ -294,7 +306,9 @@ test("an opening terminal sends cursor keys in the foreground program's mode", a
     `node -e "process.stdin.setRawMode(true);process.stdout.write('\\x1b[?1h'+'MODE_'+'READY\\n');let bytes='';process.stdin.on('data',b=>console.log('HEX_'+(bytes+=b.toString('hex'))))"`,
   );
   await expect.poll(() => screenText(page)).toContain("MODE_READY");
-  await toolTab(dockAt(page, "right"), "terminal").getByTestId("dock-tab-close").click();
+  await toolTab(dockAt(page, "right"), "terminal")
+    .locator('xpath=../*[@data-slot="dock-tab-close"]')
+    .click();
   await expect(dockAt(page, "right").getByTestId("dock-picker")).toBeVisible();
   const attach = await holdTerminalLookup(page);
   await page.keyboard.press("Control+Backquote");
@@ -302,7 +316,11 @@ test("an opening terminal sends cursor keys in the foreground program's mode", a
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("Control+ArrowUp");
   const ime = await page.context().newCDPSession(page);
-  await ime.send("Input.imeSetComposition", { text: "界", selectionStart: 1, selectionEnd: 1 });
+  await ime.send("Input.imeSetComposition", {
+    text: "界",
+    selectionStart: 1,
+    selectionEnd: 1,
+  });
   await ime.send("Input.insertText", { text: "界" });
   await ime.detach();
   attach();
@@ -324,8 +342,8 @@ test("two toolbar toggles: an opened empty dock shows its start page; hiding kee
   await page.getByPlaceholder(/输入消息/).waitFor();
 
   // Exactly two dock buttons, both reading closed; no per-element toolbar icons.
-  await expect(page.getByTestId("dock-toggle-bottom")).toHaveAttribute("aria-expanded", "false");
-  await expect(page.getByTestId("dock-toggle-right")).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByTestId("dock-toggle-bottom")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByTestId("dock-toggle-right")).toHaveAttribute("aria-pressed", "false");
   await expect(page.getByTestId("panels-toolbar").locator("button")).toHaveCount(2);
 
   // Pull open the right dock: its start page lists every element; picking Trace opens its tool.
@@ -336,13 +354,13 @@ test("two toolbar toggles: an opened empty dock shows its start page; hiding kee
     await expect(right.getByTestId(`dock-pick-${kind}`)).toBeVisible();
   }
   await right.getByTestId("dock-pick-trace").click();
-  await expect(toolTab(right, "trace")).toHaveAttribute("data-active", "true");
-  await expect(page.getByTestId("dock-toggle-right")).toHaveAttribute("aria-expanded", "true");
+  await expect(toolTab(right, "trace")).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByTestId("dock-toggle-right")).toHaveAttribute("aria-pressed", "true");
 
   // The bottom dock opens independently — both docks on screen at once.
   await openViaPicker(page, "bottom", "memory");
   await expect(
-    dockAt(page, "bottom").locator('[data-tab-id="memory"][data-active="true"]'),
+    dockAt(page, "bottom").locator('[data-tab-id="memory"][aria-selected="true"]'),
   ).toBeVisible();
   await expect(anyDock(page)).toHaveCount(2);
 
@@ -350,23 +368,24 @@ test("two toolbar toggles: an opened empty dock shows its start page; hiding kee
   await page.getByTestId("dock-toggle-right").click();
   await expect(dockAt(page, "right")).toHaveCount(0);
   await page.getByTestId("dock-toggle-right").click();
-  await expect(toolTab(right, "trace")).toHaveAttribute("data-active", "true");
+  await expect(toolTab(right, "trace")).toHaveAttribute("aria-selected", "true");
   await expect(right.getByTestId("dock-picker")).toHaveCount(0);
 
   // A tab's × closes it; the last one leaves the dock open on its start page, at its width
   // (measured once the reopening has settled, and again before anything could animate), and
   // only the dock's own toggle puts it away.
   await right.evaluate((el) =>
-    Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)),
+    // One that something newer cut short has ended too.
+    Promise.allSettled(el.getAnimations({ subtree: true }).map((a) => a.finished)),
   );
   const width = (await right.boundingBox()).width;
-  await toolTab(right, "trace").getByTestId("dock-tab-close").click();
+  await toolTab(right, "trace").locator('xpath=../*[@data-slot="dock-tab-close"]').click();
   await expect(right.getByTestId("dock-picker")).toBeVisible();
   expect(Math.abs((await right.boundingBox()).width - width)).toBeLessThan(2);
-  await expect(page.getByTestId("dock-toggle-right")).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByTestId("dock-toggle-right")).toHaveAttribute("aria-pressed", "true");
   await page.getByTestId("dock-toggle-right").click();
   await expect(dockAt(page, "right")).toHaveCount(0);
-  await expect(page.getByTestId("dock-toggle-right")).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByTestId("dock-toggle-right")).toHaveAttribute("aria-pressed", "false");
 });
 
 test("the Session toolbar and bottom dock share the middle column; resizing never opens fullscreen", async ({
@@ -379,7 +398,7 @@ test("the Session toolbar and bottom dock share the middle column; resizing neve
   await page.goto(`${BASE}/chat/${sessionId}`);
   const composer = page.getByPlaceholder(/输入消息/);
   await composer.fill("Draft kept while resizing");
-  const host = page.locator("[data-dock-host]:visible");
+  const host = page.locator("[data-dock-row]:visible");
   const toolbar = host.locator("[data-session-toolbar]");
   const handle = host.locator('[data-testid="dock-resizer"][aria-orientation="vertical"]');
   const right = dockAt(page, "right");
@@ -411,16 +430,15 @@ test("the Session toolbar and bottom dock share the middle column; resizing neve
     await page.setViewportSize({ width, height: 900 });
     await expect
       .poll(async () => {
-        const [app, title, side, divider, lower] = await Promise.all(
-          [host, toolbar, right, handle, bottom].map(edges),
+        const [app, title, side, lower] = await Promise.all(
+          [host, toolbar, right, bottom].map(edges),
         );
         return Math.max(
           Math.abs(app.top - side.top),
           Math.abs(app.bottom - side.bottom),
-          Math.abs(title.right - divider.left),
-          Math.abs(lower.right - divider.left),
+          Math.abs(title.right - side.left),
+          Math.abs(lower.right - side.left),
           Math.abs(title.left - app.left),
-          Math.abs(divider.right - side.left),
         );
       })
       .toBeLessThan(2);
@@ -471,7 +489,7 @@ test("the Session toolbar and bottom dock share the middle column; resizing neve
   await page.keyboard.press("Enter");
   await expect(info).toHaveAttribute("aria-expanded", "true");
   await page.keyboard.press("Escape");
-  await expect(toolTab(right, "trace")).toHaveAttribute("data-active", "true");
+  await expect(toolTab(right, "trace")).toHaveAttribute("aria-selected", "true");
   await bottom.getByTestId("dock-fullscreen").click();
   await expect(bottom).toHaveAttribute("data-fullscreen", "full");
   const lower = await edges(bottom.locator("[data-dock-content]"));
@@ -497,7 +515,7 @@ test("tabs of every kind share a dock: switch, close a panel tab, terminals numb
 
   await openViaPicker(page, "right", "workspace");
   const right = dockAt(page, "right");
-  await expect(toolTab(right, "workspace")).toHaveAttribute("data-active", "true");
+  await expect(toolTab(right, "workspace")).toHaveAttribute("aria-selected", "true");
 
   // The right-side shortcut opens this conversation's terminal group. Creating a shell is explicit.
   await right.getByTestId("dock-add").click();
@@ -505,7 +523,7 @@ test("tabs of every kind share a dock: switch, close a panel tab, terminals numb
   const terminalTab = right.locator(
     `[data-tab-id=":app:session-tool/terminal/${projectId}//${sessionId}"]`,
   );
-  await expect(terminalTab).toHaveAttribute("data-active", "true");
+  await expect(terminalTab).toHaveAttribute("aria-selected", "true");
   await expect(shellTabs(page)).toHaveCount(1);
   await waitForShell(page, "MIXED_DOCK");
   // The dock's strip lists both panels; the shell's own tab carries its stable `N:` seq prefix.
@@ -515,13 +533,13 @@ test("tabs of every kind share a dock: switch, close a panel tab, terminals numb
 
   // Tab click switches; the terminal's view survives being covered (still attached below).
   await toolTab(right, "workspace").click();
-  await expect(toolTab(right, "workspace")).toHaveAttribute("data-active", "true");
+  await expect(toolTab(right, "workspace")).toHaveAttribute("aria-selected", "true");
   await expect(right.getByPlaceholder("搜索", { exact: true })).toBeVisible();
   await terminalTab.click();
   await expect.poll(() => screenText(page), { timeout: 20000 }).toContain("MIXED_DOCK");
 
   // A panel tab's × closes just the panel; the terminal tab remains, dock stays.
-  await toolTab(right, "workspace").getByTestId("dock-tab-close").click();
+  await toolTab(right, "workspace").locator('xpath=../*[@data-slot="dock-tab-close"]').click();
   await expect(right.locator('[data-testid="dock-tab"]')).toHaveCount(1);
   await expect(right).toBeVisible();
   await killAllTerminals(page.request);
@@ -532,22 +550,29 @@ test("Files moves to the bottom and enters fullscreen after the first chat reply
 }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await provisionAndLogin(page.request, "dockfirstreply", P);
-  await setAccountPrefs(page.request, { lang: "en", initialPasswordBannerDismissed: true });
+  await setAccountPrefs(page.request, {
+    lang: "en",
+    initialPasswordBannerDismissed: true,
+  });
   await page.goto(`${BASE}/chat/new`);
-  const openModels = page.getByRole("button", { name: /^(Add an API key|Open Models)$/ });
+  const openModels = page.getByRole("button", {
+    name: /^(Add an API key|Open Models)$/,
+  });
   const fromWorkbenchGuide = (await openModels.innerText()).includes("Open Models");
-  // Models reads the fixture provider on arrival. The API-key flow then opens the
-  // defaults dialog itself; the workbench guide leaves the settings button available.
+  // Models reads the fixture provider on arrival. The API-key flow then opens the defaults
+  // dialog itself; after the workbench guide they are the page's first entry.
   await configureProjectModel(page.request, { setDefault: false });
   await openModels.click();
   await expect(page).toHaveURL(/\/models$/);
   if (fromWorkbenchGuide) {
-    await page.getByRole("button", { name: "Default model settings", exact: true }).click();
+    await page.getByRole("button", { name: "Used by default", exact: true }).click();
   }
-  const preferences = page.getByRole("dialog", { name: "Default model settings" });
+  const preferences = fromWorkbenchGuide
+    ? page.locator('[data-slot="list-detail-content"]')
+    : page.getByRole("dialog", { name: "Default model settings" });
   await preferences.locator('[data-default-row="chat"] button').click();
   await page.getByRole("option", { name: /claude-4-8/ }).click();
-  await preferences.getByRole("button", { name: "Done" }).click();
+  if (!fromWorkbenchGuide) await preferences.getByRole("button", { name: "Done" }).click();
   await page
     .getByRole("complementary")
     .getByRole("button", { name: "New chat", exact: true })
@@ -557,12 +582,12 @@ test("Files moves to the bottom and enters fullscreen after the first chat reply
   await input.press("Enter");
   await expect(page.getByText("Auth restored; hello again.", { exact: true })).toBeVisible();
   await openViaPicker(page, "right", "workspace");
-  await dockAt(page, "right").getByTestId("dock-move").click();
+  await moveDock(dockAt(page, "right"));
   const bottom = dockAt(page, "bottom");
   expect((await bottom.boundingBox()).height).toBeGreaterThan(24);
   await bottom.getByTestId("dock-fullscreen").click();
   await expect(bottom).toHaveAttribute("data-fullscreen", "full");
-  await expect(toolTab(bottom, "workspace")).toHaveAttribute("data-active", "true");
+  await expect(toolTab(bottom, "workspace")).toHaveAttribute("aria-selected", "true");
 });
 
 test("the Memory tool opened from Shortcuts lists the Agent's memory; a listing that fails says so", async ({
@@ -616,7 +641,7 @@ test("the Memory tool opened from Shortcuts lists the Agent's memory; a listing 
   // The same tool, reopened from the start page its closed tab left while the Agent's memory
   // cannot be read: the failure and its report take the list's place, and nothing is left
   // waiting.
-  await tool.getByTestId("dock-tab-close").click();
+  await tool.locator('xpath=../*[@data-slot="dock-tab-close"]').click();
   await expect(tool).toHaveCount(0);
   socket.answer("GET", listing, {
     status: 500,
@@ -629,7 +654,7 @@ test("the Memory tool opened from Shortcuts lists the Agent's memory; a listing 
   await expect(panel.locator(".ui-waiting")).toHaveCount(0);
 });
 
-test("a whole dock moves to the other edge; a single tab moves by drag onto the drop target", async ({
+test("a whole dock moves to the other edge; a single tab moves by drag, onto the place drawn for it", async ({
   page,
 }) => {
   await provisionAndLogin(page.request, U, P);
@@ -645,38 +670,72 @@ test("a whole dock moves to the other edge; a single tab moves by drag onto the 
   await page.getByTestId("dock-add-trace").click();
   await expect(right.locator('[data-testid="dock-tab"]')).toHaveCount(2);
   const traceTab = `[data-tab-id=":app:session-tool/trace/${projectId}//${sessionId}"]`;
-  await expect(right.locator(traceTab)).toHaveAttribute("data-active", "true");
+  await expect(right.locator(traceTab)).toHaveAttribute("aria-selected", "true");
 
-  // Header button: the whole dock (both tabs) onto the bottom edge.
-  await right.getByTestId("dock-move").click();
+  // From the "+" menu: the whole dock (both tabs) onto the bottom edge.
+  await moveDock(right);
   await expect(dockAt(page, "right")).toHaveCount(0);
   const bottom = dockAt(page, "bottom");
   await expect(bottom.locator('[data-testid="dock-tab"]')).toHaveCount(2);
   // The shown tab (trace, active before the move) stays the shown tab after it.
-  await expect(bottom.locator(traceTab)).toHaveAttribute("data-active", "true");
+  await expect(bottom.locator(traceTab)).toHaveAttribute("aria-selected", "true");
 
-  // Drag the workspace tab out of the strip: the edge overlay appears; dropping on the
-  // RIGHT target splits it back out into its own right dock.
+  // Out of the strip the tab goes with the hand, and the one place it can go to is drawn.
   const wsTab = toolTab(bottom, "workspace");
-  const wb = await wsTab.boundingBox();
-  await page.mouse.move(wb.x + wb.width / 2, wb.y + wb.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(wb.x + wb.width / 2 + 10, wb.y - 120, { steps: 5 });
-  await expect(page.getByTestId("dock-layout-widget")).toBeVisible();
-  const target = page.locator('[data-testid="dock-layout-target"][data-dock-pos="right"]');
-  const tb = await target.boundingBox();
-  await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2, { steps: 4 });
-  await expect(page.locator('[data-testid="dock-layout-preview"][data-pos="right"]')).toBeVisible();
+  const picture = page.locator(".pk-drag-picture");
+  const landing = page.getByTestId("dock-landing");
+  const lift = async (from = wsTab) => {
+    const tab = await from.boundingBox();
+    await page.mouse.move(tab.x + tab.width / 2, tab.y + tab.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(tab.x + tab.width / 2 - 40, tab.y - 60, { steps: 5 });
+    await expect(landing).toBeVisible();
+    return landing.boundingBox();
+  };
+  const place = await lift();
+  await expect(landing).toHaveText("移到右侧");
+  await expect(picture).toContainText("文件");
+  // Let go outside it, or given up with Escape over it, everything stays.
   await page.mouse.up();
-  await expect(toolTab(dockAt(page, "right"), "workspace")).toHaveAttribute("data-active", "true");
+  await expect(landing).toHaveCount(0);
+  await expect(bottom.locator('[data-testid="dock-tab"]')).toHaveCount(2);
+  await lift();
+  await page.mouse.move(place.x + place.width / 2, place.y + place.height / 2, {
+    steps: 8,
+  });
+  await expect(landing).toHaveAttribute("data-over", "");
+  await page.keyboard.press("Escape");
+  await expect(landing).toHaveCount(0);
+  await page.mouse.up();
+  await expect(bottom.locator('[data-testid="dock-tab"]')).toHaveCount(2);
+  // Let go over it, the panel stands exactly there.
+  await lift();
+  await page.mouse.move(place.x + 20, place.y + 40, { steps: 4 });
+  await expect(landing).toHaveAttribute("data-over", "");
+  await page.mouse.up();
+  await expect(toolTab(dockAt(page, "right"), "workspace")).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
   await expect(bottom.locator(traceTab)).toBeVisible();
+
+  // A dock's only tab takes its dock along: the strip it was dragged from leaves the page.
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const beside = await lift(bottom.locator(traceTab));
+  await page.mouse.move(beside.x + 40, beside.y + 80, { steps: 4 });
+  await page.mouse.up();
+  await expect(dockAt(page, "bottom")).toHaveCount(0);
+  await expect(dockAt(page, "right").locator('[data-testid="dock-tab"]')).toHaveCount(2);
+  await expect(picture).toHaveCount(0);
+  expect(errors).toEqual([]);
 });
 
 test("sizes and the arrangement survive a reload; hidden stays hidden", async ({ page }) => {
   // Tall enough that the bottom dock's default height sits well below its ceiling, which keeps
-  // the composer whole (with the right dock open the composer wraps taller): the drag below has
-  // room to grow it.
-  await page.setViewportSize({ width: 1280, height: 1100 });
+  // the composer whole (with the right dock open the composer wraps taller), and wide enough that
+  // the conversation is above its least width beside the right one: both drags have room to grow.
+  await page.setViewportSize({ width: 1600, height: 1100 });
   await provisionAndLogin(page.request, U, P);
   const projectId = await configureProjectModel(page.request);
   await killAllTerminals(page.request);
@@ -686,13 +745,13 @@ test("sizes and the arrangement survive a reload; hidden stays hidden", async ({
 
   // Files from the bottom dock's start page, moved to the right edge, then Trace at the bottom.
   await openViaPicker(page, "bottom", "workspace");
-  await dockAt(page, "bottom").getByTestId("dock-move").click();
+  await moveDock(dockAt(page, "bottom"));
   await expect(
-    dockAt(page, "right").locator('[data-tab-id="workspace"][data-active="true"]'),
+    dockAt(page, "right").locator('[data-tab-id="workspace"][aria-selected="true"]'),
   ).toBeVisible();
   await openViaPicker(page, "bottom", "trace");
   const bottom = dockAt(page, "bottom");
-  await expect(bottom.locator('[data-tab-id="trace"][data-active="true"]')).toBeVisible();
+  await expect(bottom.locator('[data-tab-id="trace"][aria-selected="true"]')).toBeVisible();
 
   // Drag the bottom boundary up ~120px: the height ratio grows and persists.
   const before = (await bottom.boundingBox()).height;
@@ -725,7 +784,7 @@ test("sizes and the arrangement survive a reload; hidden stays hidden", async ({
   await page.reload();
   await page.getByPlaceholder(/输入消息/).waitFor();
   await expect(
-    dockAt(page, "bottom").locator('[data-tab-id="trace"][data-active="true"]'),
+    dockAt(page, "bottom").locator('[data-tab-id="trace"][aria-selected="true"]'),
   ).toBeVisible();
   await expect(dockAt(page, "right")).toHaveCount(0);
   // Polled: the initial restore slides the dock in, so a one-shot measure can catch the
@@ -735,7 +794,7 @@ test("sizes and the arrangement survive a reload; hidden stays hidden", async ({
     .toBeLessThan(24);
   await page.getByTestId("dock-toggle-right").click();
   await expect(
-    dockAt(page, "right").locator('[data-tab-id="workspace"][data-active="true"]'),
+    dockAt(page, "right").locator('[data-tab-id="workspace"][aria-selected="true"]'),
   ).toBeVisible();
 });
 
@@ -752,7 +811,7 @@ test("each conversation manages its own tabs: nothing leaks, and each side survi
   await page.getByPlaceholder(/输入消息/).waitFor();
   // A Files panel tab on the right, which the stored arrangement keeps across the reloads below.
   await openViaPicker(page, "bottom", "workspace");
-  await dockAt(page, "bottom").getByTestId("dock-move").click();
+  await moveDock(dockAt(page, "bottom"));
   await expect(dockAt(page, "right").locator('[data-tab-id="workspace"]')).toBeVisible();
   await page.keyboard.press("Control+Backquote");
   await expect(
@@ -768,7 +827,7 @@ test("each conversation manages its own tabs: nothing leaks, and each side survi
   await expect(anyDock(page)).toHaveCount(0);
   await openViaPicker(page, "bottom", "memory");
   await expect(
-    dockAt(page, "bottom").locator('[data-tab-id="memory"][data-active="true"]'),
+    dockAt(page, "bottom").locator('[data-tab-id="memory"][aria-selected="true"]'),
   ).toBeVisible();
 
   // Both tabs of A survive a round trip, the terminal in front as it was left, on the same
@@ -777,7 +836,7 @@ test("each conversation manages its own tabs: nothing leaks, and each side survi
   await page.getByPlaceholder(/输入消息/).waitFor();
   await expect(dockAt(page, "right").locator('[data-tab-id="workspace"]')).toBeVisible();
   await expect(
-    page.locator(`[data-testid="terminal-tab"][data-tab-id="${shellId}"][data-active="true"]`),
+    page.locator(`[data-testid="terminal-tab"][data-tab-id="${shellId}"][aria-selected="true"]`),
   ).toBeVisible();
   await waitForShell(page, "STILL_SAME_SHELL");
   await expect(page.locator('[data-tab-id="memory"]')).toHaveCount(0);
@@ -817,7 +876,7 @@ test("a shell belongs to its conversation: another's panel never lists it, the o
   await page.getByPlaceholder(/输入消息/).waitFor();
   await page.keyboard.press("Control+Backquote");
   await expect(
-    page.locator(`[data-testid="terminal-tab"][data-tab-id="${shellOfA}"][data-active="true"]`),
+    page.locator(`[data-testid="terminal-tab"][data-tab-id="${shellOfA}"][aria-selected="true"]`),
   ).toBeVisible({ timeout: 20000 });
   await expect(shellTabs(page)).toHaveCount(1);
   await waitForShell(page, "OWNED_SHELL");
@@ -841,7 +900,7 @@ test("the terminal panel's + starts another shell and shows it; ending the last 
 
   await page.getByTestId("terminal-new-tab").click();
   await expect(shellTabs(page)).toHaveCount(2, { timeout: 20000 });
-  await expect(shellTabs(page).nth(1)).toHaveAttribute("data-active", "true");
+  await expect(shellTabs(page).nth(1)).toHaveAttribute("aria-selected", "true");
   await waitForShell(page, "SECOND_SHELL");
   // The first one is still there: back to it, its screen comes back.
   await shellTabs(page).first().click();
@@ -915,7 +974,9 @@ test("a failed shell create surfaces as a toast, and a later attempt recovers", 
   await page.keyboard.press("Control+Backquote");
 
   // The failure says WHY instead of doing nothing — the server's message included.
-  await expect(page.getByText("posix_spawn failed (mock)")).toBeVisible({ timeout: 10000 });
+  await expect(page.getByText("posix_spawn failed (mock)")).toBeVisible({
+    timeout: 10000,
+  });
   await expect(page.getByTestId("terminal-new-tab")).toBeVisible();
 
   // Server recovers (unroute) → the next attempt starts a real shell.

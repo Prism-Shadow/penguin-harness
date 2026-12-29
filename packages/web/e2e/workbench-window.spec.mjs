@@ -1,6 +1,7 @@
 /** The real window host, Apps rows, and workbench subpages in the conversation workspace. */
 import { readFile } from "node:fs/promises";
 import { test, expect } from "@playwright/test";
+import { moveDock } from "./move-dock.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 import { zip } from "./workbench-zip.mjs";
 
@@ -110,7 +111,7 @@ const row = (page, key = KEY) =>
   page.getByRole("navigation", { name: "应用", exact: true }).locator(`[data-app-row="${key}"]`);
 async function launchFromChat(page) {
   await page.getByRole("button", { name: "快捷方式", exact: true }).click();
-  await page.getByRole("button", { name: "打开应用中心", exact: true }).click();
+  await page.getByRole("menuitem", { name: "打开应用中心", exact: true }).click();
   await page
     .getByRole("list", { name: "应用中心", exact: true })
     .locator(`li[data-app="${KEY}"] > button`)
@@ -184,7 +185,7 @@ test("the workbench opened beside a conversation returns to its docked App Cente
   // A Trace panel tab on the right, put away: the bottom dock's start page opens it, and the
   // whole dock moves over.
   await openDock(page, "bottom", "trace");
-  await dockAt(page, "bottom").getByTestId("dock-move").click();
+  await moveDock(dockAt(page, "bottom"));
   await page.getByTestId("dock-toggle-right").click();
   await expect(dockAt(page, "right")).toHaveCount(0);
 
@@ -240,7 +241,7 @@ test("the workbench opened beside a conversation returns to its docked App Cente
   await expect(page.locator("iframe[title='Clear']")).toHaveCount(0);
   await dockAt(page, "right")
     .locator('[data-tab-id=":catalog"]')
-    .getByTestId("dock-tab-close")
+    .locator('xpath=../*[@data-slot="dock-tab-close"]')
     .click();
   // The dock stays where the App Center was, on the conversation's own tab.
   await expect(page).toHaveURL(`${BASE}/chat/${sessionId}`);

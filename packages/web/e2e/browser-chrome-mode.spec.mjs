@@ -117,7 +117,7 @@ test("reloading a Session's Browser shortcut waits for desktop availability", as
   const projectId = await configureProjectModel(page.request);
   const sessionId = await createSession(page.request, projectId);
   await page.goto(`${BASE}/chat/${sessionId}`);
-  await page.getByTestId("dock-launcher").click();
+  await page.getByTestId("dock-launcher-ball").click();
   await page.getByTestId("dock-launcher-open-builtin-browser").click();
   const surface = page.getByTestId("browser-chrome-surface");
   await expect(surface).toHaveAttribute("data-standing", "unpaired");
@@ -153,7 +153,7 @@ test("a member pairs their own Chrome from the Browser panel, and drives its tab
   await page.getByPlaceholder(/输入消息/).waitFor();
 
   // Offered without a page host: this window has no <webview>.
-  await page.getByTestId("dock-launcher").click();
+  await page.getByTestId("dock-launcher-ball").click();
   await page.getByTestId("dock-launcher-open-builtin-browser").click();
   await expect(page).toHaveURL(/session-tools\/builtin-browser/);
   const surface = page.getByTestId("browser-chrome-surface");

@@ -877,7 +877,7 @@ test("only open workbenches appear across the App Center, Session directory and 
 
   await page.getByText("Directory inspection", { exact: true }).first().click();
   await (await shortcutsButton(page)).click();
-  await page.getByRole("button", { name: "Open App Center", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Open App Center", exact: true }).click();
   const directory = page.getByRole("list", { name: "App Center", exact: true });
   const secondApp = directory.locator('li[data-app="default_agent/cabinet30"] > button').first();
   await expect(secondApp).toBeVisible();
