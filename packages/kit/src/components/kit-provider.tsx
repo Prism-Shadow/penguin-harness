@@ -189,6 +189,7 @@ const en = {
   // Read before a task list item's text.
   taskDone: "Done:",
   taskToDo: "To do:",
+  subagents: "Sub-agents",
 }
 
 type KitStrings = Record<keyof typeof en, string>
@@ -364,6 +365,7 @@ const zh: KitStrings = {
   noChanges: "没有改动",
   taskDone: "已完成：",
   taskToDo: "待办：",
+  subagents: "子 Agent",
 }
 
 /** The built-in dictionaries. Spread one to start a custom set: `{ ...kitStrings.en, close: "Dismiss" }`. */

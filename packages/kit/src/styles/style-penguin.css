@@ -77,6 +77,7 @@
   .pk-color-picker-area-thumb:focus-visible,
   .pk-color-picker-hue-thumb:has(:focus-visible),
   .pk-color-picker-input:has(input:focus-visible),
+  .pk-subagent-chip:is(button, a):focus-visible,
   .pk-log-view:has([role="log"]:focus-visible) {
     @apply ring-2 ring-ring ring-offset-2 ring-offset-background;
   }
@@ -5011,6 +5012,43 @@
     @apply rounded-full px-3 text-sm;
   }
 
+  /* MARK: Subagent Chip */
+  .pk-subagent-chip {
+    @apply @container/subagent-chip rounded-lg border bg-card px-3 py-2 text-sm transition-colors [button,a]:hover:bg-muted;
+  }
+
+  /* Under 22rem the row wraps, so the description can take a line of its own. */
+  .pk-subagent-chip-body {
+    /* ui-allow hand-width: where its own parts no longer fit side by side, not a step of the page */
+    @apply gap-x-2 gap-y-0.5 @max-[22rem]/subagent-chip:flex-wrap;
+  }
+
+  /* An Agent is a rounded square, never a disc: the slot holds its AgentAvatar (the mascot),
+     resized to the slot's 20px; a glyph for a row that is not an agent sits on the muted tile. */
+  .pk-subagent-chip-avatar {
+    @apply size-5 rounded-[min(var(--radius-sm),6px)] bg-muted text-xs [&_svg:not([class*='size-'])]:size-3.5 *:data-[slot=avatar]:size-5 has-[>[data-agent-avatar]]:bg-transparent;
+  }
+
+  /* The name is who the agent is: the description gives way first, and the name truncates only
+     past three fifths of the chip. */
+  .pk-subagent-chip-name {
+    @apply max-w-3/5 shrink-0 font-medium;
+  }
+
+  /* In a narrow chip a description beside the name would be cut to a stub ("Readi…"): it goes
+     under the name instead, after the status, indented past the avatar (size-5 + gap-2). */
+  .pk-subagent-chip-description {
+    /* ui-allow hand-width: where its own parts no longer fit side by side, not a step of the page */
+    @apply shrink-[4] text-muted-foreground @max-[22rem]/subagent-chip:order-last @max-[22rem]/subagent-chip:basis-full @max-[22rem]/subagent-chip:ps-7;
+  }
+
+  /* Figures before the status (a duration, a cost): the row's trailing meta. */
+
+  /* The status at the chip's end: a mark and a word. */
+  .pk-subagent-chip-status {
+    @apply gap-1.5 text-xs text-muted-foreground [&_svg]:size-3.5;
+  }
+
   /* MARK: Org Chart */
   /* Every box takes the same share of the width, 11.5rem (ITEM_MIN in org-chart.tsx) to 16rem,
      28rem in a single list. The lines are borders: down from a box to half the gap below its
@@ -5105,6 +5143,44 @@
   }
 
   /* MARK: Subagent Tree */
+  /* A Tree whose rows read like SubagentChip's: avatar, name, tag, then figures and the status at
+     the end. Rows stay 28px, as the tree's. */
+  .pk-subagent-tree-row {
+    @apply gap-2;
+  }
+
+  /* The name and its tag share one line that gives way, while the figures and the status keep
+     their columns. The tag goes first: it wraps onto a second line that is clipped, so it is
+     either whole or gone, never cut. Only then does the name truncate. */
+  .pk-subagent-tree-name {
+    @apply h-[1lh] min-w-0 shrink flex-wrap items-baseline gap-x-2 overflow-hidden;
+  }
+
+  .pk-subagent-tree-row .pk-subagent-chip-name {
+    @apply max-w-none shrink;
+  }
+
+  /* What the agent does takes the room the name leaves and is cut first, but its beginning stays:
+     past that the name gives way too. */
+  .pk-subagent-tree-row .pk-subagent-chip-description {
+    @apply shrink-0 grow basis-16;
+  }
+
+  /* Figures and the status sit at the row's end: whichever comes first takes the free space. */
+  .pk-subagent-tree-meta {
+    @apply ms-auto ps-2 text-end text-xs text-muted-foreground;
+  }
+
+  /* The column has one width on every row, the widest status in this tree (measured into
+     `--subagent-status-width`), so the figures before it share a right edge. */
+  .pk-subagent-tree-status {
+    @apply ms-auto w-[var(--subagent-status-width,--spacing(18))] min-w-0 justify-end gap-1.5 text-xs text-muted-foreground [&_svg]:size-3.5 [&_svg]:shrink-0 [.pk-subagent-tree-meta~&]:ms-0;
+  }
+
+  /* No row has a status: the empty column and the gap before it go, so the figures end the row. */
+  .pk-subagent-tree[data-statusless] .pk-subagent-tree-meta ~ .pk-subagent-tree-status {
+    @apply -ms-2;
+  }
 
   /* MARK: Compaction */
 
