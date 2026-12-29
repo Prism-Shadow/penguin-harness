@@ -49,11 +49,7 @@ async function hook<Scope, Result>(use: (scope: Scope) => Result, part: object):
 
 it("says that an answer to an approval didn't arrive, unless somebody else gave one", async () => {
   const resolveApproval = vi.fn();
-  const stream = {
-    markLocalDecision: vi.fn(),
-    pendingApprovals: new Map(),
-    resolveApproval,
-  };
+  const stream = { markLocalDecision: vi.fn(), forgetLocalDecision: vi.fn(), resolveApproval };
   const { onApprove } = await hook(useMainChatComposer, {
     selected: SESSION,
     unanswered: null,

@@ -5705,20 +5705,19 @@ Example: Optimize the current app's interface so complete beginners with no tech
      * `errorCode`; `errorMessage` (raw, untranslatable) rides verbatim. The turn cap's line is
      * localized whole (its message only restates the cap in English). A code this build does not
      * know (a newer writer's) is never shown raw: the marker keeps only `errorMessage`, bare when
-     * there is none. A legacy Trace
-     * without a code renders its English `reason` prose as-is.
+     * there is none. A legacy Trace without a code renders its English `reason` prose as-is.
      */
     aborted: (item?: { errorCode?: string; errorMessage?: string; reason?: string }) => {
-      if (item?.errorCode === "max_turns") return "[Stopped]: reached the maximum turns per task";
+      if (item?.errorCode === "max_turns") return "Stopped: reached the maximum turns per task";
       const cause =
         item?.errorCode === "user_abort"
-          ? "aborted by user"
+          ? "You stopped this run"
           : item?.errorCode === "backoff_interrupted"
-            ? "stopped while waiting to retry"
+            ? "You stopped this run while it waited to retry"
             : item?.errorCode === "compaction_interrupted"
-              ? "aborted during compaction"
+              ? "This run stopped during compaction"
               : item?.errorCode === "server_shutdown"
-                ? "server restarted"
+                ? "This run stopped: PenguinHarness was closed or restarted"
                 : item?.errorCode === undefined
                   ? (item?.reason ?? "")
                   : "";
@@ -5726,15 +5725,15 @@ Example: Optimize the current app's interface so complete beginners with no tech
       const text = cause
         ? `${cause}${item?.errorMessage ? `: ${item.errorMessage}` : ""}`
         : (item?.errorMessage ?? "");
-      return `[Aborted]${text ? `: ${text}` : ""}`;
+      return cause && item?.errorCode !== undefined ? text : `Stopped${text ? `: ${text}` : ""}`;
     },
     requestRetry: {
       waiting: (what, seconds, n, asks) =>
-        `[Retrying]: ${what}. ${asks}Attempt ${n} starts in ${waitOf(seconds)}.`,
-      trying: (what, n) => `[Retrying]: ${what}. Attempt ${n} is running.`,
-      retried: (what, n) => `[Retried]: ${what}. It was sent again, as attempt ${n}.`,
+        `${what}. ${asks}Trying again in ${waitOf(seconds)} (attempt ${n})`,
+      trying: (what, n) => `${what}. Trying again (attempt ${n})`,
+      retried: (what, n) => `${what}. Sent again (attempt ${n})`,
       why: (cause: string, status: number | null) =>
-        status === null ? cause : `${cause}, HTTP ${status}`,
+        status === null ? cause : `${cause} (HTTP ${status})`,
       cause: (kind: string | undefined): string | null =>
         kind === "timeout"
           ? "connection timed out"
@@ -5759,14 +5758,13 @@ Example: Optimize the current app's interface so complete beginners with no tech
                             : kind === "failed"
                               ? "the provider returned an error"
                               : kind === "denied"
-                                ? "the provider will not serve this account or model (balance, permission, or no such model)"
+                                ? "the provider will not serve this account or model: no balance, no permission, or no such model"
                                 : null,
       retryNow: "Retry now",
       stop: "Stop retrying",
     },
     /** What a failed model request means to the person (see the zh dictionary). */
     failure: {
-      line: (what: string, todo: string) => `[Failed]: ${what}. ${todo}`.trim(),
       provider: "the model provider",
       model: "this model",
       what: {

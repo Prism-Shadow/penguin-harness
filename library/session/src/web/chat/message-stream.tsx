@@ -36,20 +36,12 @@ import {
   useRegionRevealed,
 } from "@prismshadow/penguin-web/internal";
 import { WorkspaceLinksProvider } from "@prismshadow/penguin-web/internal-hub";
-import type {
-  A2uiActions,
-  ChatItem,
-  ComposerReference,
-  MemoryChangeRow,
-  TaskStats,
-} from "@prismshadow/penguin-web/internal";
+import type { A2uiActions, ChatItem, ComposerReference } from "@prismshadow/penguin-web/internal";
 
-import type { ElidedBodies, HistoryTransfer, PendingApproval } from "./use-session-stream";
+import type { HistoryTransfer } from "./use-session-stream";
 import { MessageItem } from "./message-item";
-import type { LockedSettings } from "./failure-help";
 import { TranscriptPaintedContext } from "./reply-markdown";
 import { ReplyTableRule } from "./reply-table-box";
-import type { FailurePress, RequestFailure } from "./request-failure-report";
 import { parseUserMessageBody } from "./user-message-body";
 import { interactiveReplyIndex } from "./a2ui-reply";
 import { runEnd } from "./run-end";
@@ -63,133 +55,17 @@ import { createStreamFollow, followToBottom, stickToBottom } from "./stream-foll
 import { useOwnSend } from "./own-send";
 import type { StreamFollow } from "./stream-follow";
 import { movedSince, readingPlace, type ReadingPlace } from "./reading-place";
-import type { ForkTarget } from "./task-stats-line";
+import type { StreamRenderContext } from "./stream-context";
 import { useStreamSelectionMenu } from "./stream-selection-menu";
 import { openLinkByContributor } from "./link-actions";
 import { PlainLinksProvider } from "./linked-text";
-import { stoppedTurnMessage, type StoppedMessage } from "./stopped-turn";
+import { stoppedTurnMessage } from "./stopped-turn";
 
+export type { StreamRenderContext } from "./stream-context";
 export type { A2uiActions };
 
 /** No reply yet: the read-only actions a first render starts from. */
 const NO_ACTIONS: ReadonlyMap<number, A2uiActions> = new Map();
-
-/** Context passed down to nested rendering (pending approvals + approval submit callback + current origin chain). */
-export interface StreamRenderContext {
-  /** approvalKey(origin, toolCallId) → pending approval (disambiguates by origin when parent/child session tool_call_ids collide). */
-  pendingApprovals: ReadonlyMap<string, PendingApproval>;
-  /** `id` is the question's own, where it has one: the same call can be asked about again. */
-  onApprove: (
-    toolCallId: string,
-    decision: "allow" | "deny",
-    origin: string[],
-    id?: string,
-  ) => Promise<void>;
-  /**
-   * "Move to background" on an executing tool call: the call hands its work back as a
-   * background task and the turn carries on. Only honored on main-session items — a
-   * subagent's call belongs to the child Session's environment, which the route does not
-   * target (same rule as onRetryNow). The button does not render if this isn't wired up.
-   */
-  onSendToBackground?: (toolCallId: string) => Promise<void>;
-  /** Origin chain at the current render level (empty array for the main session; subagent cards append one level each). */
-  origin: string[];
-  /**
-   * Whether the Task at this level is still running (taskState for the main session, its own
-   * running state for a subagent card). The "Reasoning & Tools" group uses this to decide: as
-   * long as the model might still call another tool, the trailing group always shows "Running".
-   */
-  taskRunning: boolean;
-  /** Converts this turn's stats into cost (USD) at the current pricing of `model`, the model the turn ran on (the Session's own when the turn names none); returns null when no price is configured (cost is hidden). */
-  taskCost?: (stats: TaskStats, model?: { provider: string; modelId: string }) => number | null;
-  /**
-   * "Retry now" on the live reconnect countdown: skips the remaining backoff wait
-   * server-side (POST /retry-now); the line flips to "retrying" when the request_begin
-   * arrives. Only honored on main-session items — a subagent's backoff belongs to the
-   * child session, which the route does not target.
-   */
-  onRetryNow?: () => void;
-  /** "Give up" on the live reconnect countdown: the ordinary session abort (same call as the Stop button). */
-  onGiveUp?: () => void;
-  /**
-   * "Retry" on the line a run ended on (the fatal error banner, a reconnect line that gave up, or
-   * the stop marker): runs the Session once with no new input, so only the unfinished turn's
-   * held input is sent (POST /retry); rejects when the server refuses it. Offered only on the
-   * stream's last item while no Task runs — anything after it has already resent that input —
-   * and only on main-session items, since a subagent's run belongs to the child session, which
-   * the route does not target. The button does not render if this isn't wired up.
-   */
-  onRetry?: () => Promise<void>;
-  /**
-   * "Edit" beside the stop marker's Retry: puts the message that opened the stopped run back in
-   * the composer for the person to change and send again (stopped-turn.ts says which message).
-   * Resolves true once it is there, false when the composer refused it. Offered where Retry is,
-   * and only when that message was one the person sent. The action does not render if this
-   * isn't wired up.
-   */
-  onEditStopped?: (message: StoppedMessage) => Promise<boolean>;
-  /**
-   * Opens a failed or retrying model request's details — 「[详情]」 on its line — with the press
-   * that helps, when the line has one. On every level (a subagent's request fails the same way).
-   * The action does not render if this isn't wired up.
-   */
-  onShowFailure?: (failure: RequestFailure, press: FailurePress | null) => void;
-  /**
-   * Opens what helps with a failed request (failure-help.ts): where the model's key is set, the
-   * model's own settings, the proxy's, or the model picker. `model` is the model the request went to, null when
-   * the records do not say. Offered where Retry is; the button does not render if this isn't wired up.
-   */
-  onFixRequest?: (
-    fix: "key" | "settings" | "model" | "network",
-    model: { provider: string; modelId: string } | null,
-  ) => void;
-  /** Which of those settings the person may not change: a failed request then offers another way on. */
-  lockedSettings?: LockedSettings;
-  /**
-   * Opens the Files panel and navigates to this file (a file-summary card's row, or a link in
-   * the stream's Markdown naming a Workspace file; takes a Workspace-relative path). The card
-   * doesn't render and links keep opening a new tab if this isn't wired up. Must be stable:
-   * every rendered link reads it through context (see WorkspaceLinksProvider).
-   */
-  onOpenFile?: (path: string) => void;
-  /** Opens the subagents panel focused on this child session (subagent chip click); `origin` is the ctx.origin at the chip's render level — the child's ancestor chain, excluding its own id. */
-  onOpenSubagent?: (sessionId: string, origin: string[]) => void;
-  /**
-   * The server's subagent listing of the open Session (session id → running, read from each
-   * child's Trace by the rule the page applies to the records it holds). A chip falls back to
-   * it only for a child whose records this page does not hold (agent-topology.ts childRunning).
-   */
-  listedSubagents?: ReadonlyMap<string, boolean>;
-  /** Opens the Memory panel on its list (memory-changes card header); the button doesn't render if this isn't wired up. */
-  onOpenMemory?: () => void;
-  /** Opens the Memory panel on this row's memory content (memory-changes card row click); rows render inert if this isn't wired up. */
-  onLocateMemoryChange?: (row: MemoryChangeRow) => void;
-  /** Keys of changed memory files that no longer exist (deleted after the change): the card drops those rows. Absent while the listing hasn't loaded. */
-  deletedMemoryKeys?: ReadonlySet<string>;
-  /** Absolute Workspace path of the current Session (used by the file-summary card to normalize body paths). */
-  workspace?: string | null;
-  /** Batch file-existence check (with session-level caching); the card doesn't render if this isn't wired up. */
-  statFiles?: (paths: string[]) => Promise<ReadonlySet<string>>;
-  /** Creates a new root Session through the selected completed assistant turn. */
-  onFork?: (target: ForkTarget) => Promise<void>;
-  /**
-   * The actions of the reply whose blocks take input: `interactive` set, `fill` putting the
-   * picked text in this conversation's composer (an empty fill, a choice's "Other…", empties
-   * it), `lang` the interface language, and `drafts` + `draftScope` keeping a form's or a
-   * multi-select's answers in progress across a reload. Honored for the main conversation only,
-   * and there for the latest reply with nothing said after it (see a2ui-reply.ts); every other
-   * reply gets the same language with input off, no drafts, and the text of the message that
-   * answered it, which its blocks read their answers back from (a2ui-answered.ts). Must keep its
-   * identity while its inputs do: the blocks read it through context, past the memoized
-   * Markdown, so a fresh object per render would re-render every block on every stream frame.
-   */
-  a2uiActions?: A2uiActions;
-  /**
-   * Unfolds the values a history window carried folded (a tool's output, a long argument, a
-   * thinking block) when their row is opened. Absent, a folded row keeps its preview.
-   */
-  bodies?: ElidedBodies;
-}
 
 /**
  * Whether the image items right behind this one belong to the same message: a prompt the person
@@ -257,9 +133,12 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
 
   const renderSeg = (seg: Seg, i: number): ReactNode =>
     seg.type === "group" ? (
-      <div key={`wg-${seg.items[0]!.id}`} className="style-penguin contents">
-        <SessionWorkGroup items={seg.items} ctx={ctx} isLast={i === segs.length - 1} />
-      </div>
+      <SessionWorkGroup
+        key={`wg-${seg.items[0]!.id}`}
+        items={seg.items}
+        ctx={ctx}
+        isLast={i === segs.length - 1}
+      />
     ) : seg.item.kind === "assistant_text" && live !== undefined && still !== undefined ? (
       // Every reply gets a provider and only its value moves between the two: when the user
       // answers, the question's reply changes a context value rather than its place in the
@@ -785,7 +664,7 @@ export function MessageStream({
         className="anim-fade h-full overflow-y-auto px-[var(--stream-pad)] py-4 [--stream-pad:1rem] sm:pr-[clamp(var(--stream-pad),calc(2*var(--launcher-gutter,0px)_+_48rem_+_var(--stream-pad)_-_100%),var(--launcher-gutter,0px))] md:[--stream-pad:1.5rem]"
       >
         {/* `flow-root`: the last margin counts in the column's own height, which AnswerRoom keeps. */}
-        <div className="mx-auto flow-root max-w-3xl">
+        <div className="style-penguin mx-auto flow-root max-w-3xl">
           {/* Top-of-history affordance: spinner while the previous window loads, a notice with
               Retry after a failure, and — once at least one window was backfilled — a quiet
               beginning-of-conversation marker when there is nothing older. Idle-with-more shows
@@ -798,13 +677,11 @@ export function MessageStream({
           {older && items.length > 0 && (older.hasMore || older.prependedCount > 0) && (
             <div data-history-line="" className="flex min-h-7 items-center justify-center">
               {reading ? (
-                <div className="style-penguin contents">
-                  <HistoryTransferLine
-                    loading={older.loading}
-                    older={older.transfer?.older ?? null}
-                    fill={older.transfer?.fill ?? null}
-                  />
-                </div>
+                <HistoryTransferLine
+                  loading={older.loading}
+                  older={older.transfer?.older ?? null}
+                  fill={older.transfer?.fill ?? null}
+                />
               ) : older.error !== null ? (
                 // A notice line like the transcript's others, the error in it and Retry after it
                 // — not a red sentence that is itself the button. A press that starts no load

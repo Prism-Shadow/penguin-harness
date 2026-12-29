@@ -16,7 +16,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
-import { ClipboardWriterProvider, toastStore } from "@prismshadow/penguin-ui";
+import { Toaster } from "@prismshadow/penguin-kit";
 import type { VersionResponse } from "@prismshadow/penguin-server/api";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import {
@@ -41,11 +41,16 @@ import {
   AuthProvider,
 } from "@prismshadow/penguin-web/internal";
 
-/** The clipboard entry the app hands the UI package (its own behaviour is clipboard.test.ts's). */
+/** The app's one clipboard entry (its own behaviour is clipboard.test.ts's). */
 const writeClipboard = vi.hoisted(() => vi.fn<(text: string) => Promise<boolean>>());
+vi.mock("../../../../../packages/web/src/lib/clipboard", async (original) => ({
+  ...(await original<object>()),
+  writeClipboard,
+}));
 
 /** The toasts on screen, by their words. */
-const toasts = () => toastStore.getState().items.map((item) => item.text);
+const toasts = () =>
+  [...document.querySelectorAll('[data-slot="toast-title"]')].map((line) => line.textContent);
 
 const SESSION = "session-2026-11-02-08-40-00-a1b2c3d4";
 const MACHINE = "QS7J4YVgSovi-Z2c";
@@ -106,22 +111,19 @@ async function open(
   rememberSessionMachine(SESSION, machine);
   await mount(
     h(
-      ClipboardWriterProvider,
-      { write: writeClipboard },
-      h(
-        AuthProvider,
-        null,
-        // The app's root hands every report its environment; the dialog reads it from there.
-        h(ReportEnvironmentSync),
-        h(RequestFailureDialog, {
-          failure,
-          press,
-          sessionId: SESSION,
-          sessionModel: null,
-          workspace: "/home/alice/acme",
-          onClose,
-        }),
-      ),
+      AuthProvider,
+      null,
+      h(Toaster),
+      // The app's root hands every report its environment; the dialog reads it from there.
+      h(ReportEnvironmentSync),
+      h(RequestFailureDialog, {
+        failure,
+        press,
+        sessionId: SESSION,
+        sessionModel: null,
+        workspace: "/home/alice/acme",
+        onClose,
+      }),
     ),
   );
   return { words: en.report, onClose };
@@ -132,7 +134,6 @@ const report = () => document.querySelector("[data-report]")?.textContent ?? "";
 afterEach(async () => {
   await unmountAll();
   setActiveStrings(zh);
-  toastStore.setState({ items: [] });
   writeClipboard.mockReset();
   vi.unstubAllGlobals();
 });
@@ -159,7 +160,7 @@ describe("a failed request's details", () => {
     await waitFor(() => report().includes("Installed as"));
     await click(button(words.copy));
     expect(writeClipboard).toHaveBeenCalledExactlyOnceWith(report());
-    expect(toasts()).toEqual([words.copied]);
+    await waitFor(() => toasts().includes(words.copied));
   });
 
   it("leads with what helps with a provider's failure, and offers no issue", async () => {

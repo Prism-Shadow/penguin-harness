@@ -67,8 +67,6 @@ export function headerStats(model: StreamModel, cost: CostStatDisplay): HeaderSt
   };
 }
 
-export const STAT_PATHS_PER_REQUEST = 100;
-
 /**
  * Asks until there is an answer: again 1 s after a failure, then 2 s, at most 30 s apart. Null once
  * `ended` says that nobody waits for it any more. `failed` hears of every failure meanwhile.

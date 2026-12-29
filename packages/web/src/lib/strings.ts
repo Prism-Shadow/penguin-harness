@@ -5932,20 +5932,20 @@ export const zh = {
      * `errorCode`; `errorMessage` (raw, untranslatable) rides verbatim. The turn cap's line is
      * localized whole (its message only restates the cap in English). A code this build does not
      * know (a newer writer's) is never shown raw: the marker keeps only `errorMessage`, bare when
-     * there is none. A legacy Trace
-     * without a code renders its English `reason` prose as-is.
+     * there is none. A legacy Trace without a code renders its English `reason` prose as-is.
      */
     aborted: (item?: { errorCode?: string; errorMessage?: string; reason?: string }) => {
-      if (item?.errorCode === "max_turns") return "[已停止]：已达到单次任务最大轮数";
+      if (item?.errorCode === "max_turns") return "已停止：已达到单次任务最大轮数";
+      // The line under the stopped steps, which say that they were stopped: this says why.
       const cause =
         item?.errorCode === "user_abort"
-          ? "用户中断"
+          ? "你停止了这次运行"
           : item?.errorCode === "backoff_interrupted"
-            ? "在等待重试时停止"
+            ? "你在等待重试时停止了这次运行"
             : item?.errorCode === "compaction_interrupted"
-              ? "压缩过程中被中断"
+              ? "这次运行在压缩过程中停止了"
               : item?.errorCode === "server_shutdown"
-                ? "服务器重启"
+                ? "PenguinHarness 关闭或重启了，这次运行因此停止"
                 : item?.errorCode === undefined
                   ? (item?.reason ?? "")
                   : "";
@@ -5953,7 +5953,7 @@ export const zh = {
       const text = cause
         ? `${cause}${item?.errorMessage ? `：${item.errorMessage}` : ""}`
         : (item?.errorMessage ?? "");
-      return `[已中断]${text ? `：${text}` : ""}`;
+      return cause && item?.errorCode !== undefined ? text : `已停止${text ? `：${text}` : ""}`;
     },
     /**
      * A model request's retry ladder, one line per ladder, in the shape of the stop marker
@@ -5969,16 +5969,16 @@ export const zh = {
        * the wait the provider asks for (`failure.asksToWait`), or nothing.
        */
       waiting: (what: string, seconds: number, n: number, asks: string) =>
-        `[重试中]：${what}。${asks}第 ${n} 次尝试将在 ${waitOf(seconds)}后开始。`,
-      trying: (what: string, n: number) => `[重试中]：${what}。第 ${n} 次尝试正在进行。`,
+        `${what}${asks === "" ? "，" : `。${asks}`}${waitOf(seconds)}后再试（第 ${n} 次尝试）`,
+      trying: (what: string, n: number) => `${what}，正在再试（第 ${n} 次尝试）`,
       /** The line once something has followed it: the record of a ladder that recovered. */
-      retried: (what: string, n: number) => `[已重试]：${what}。已重新发送，这是第 ${n} 次尝试。`,
+      retried: (what: string, n: number) => `${what}，已重新发送（第 ${n} 次尝试）`,
       /**
        * Why, in short, for a compaction that failed (compaction-degraded-hint.ts): the cause in
        * words, and the HTTP status when the provider's message names one.
        */
       why: (cause: string, status: number | null) =>
-        status === null ? cause : `${cause}，HTTP ${status}`,
+        status === null ? cause : `${cause}（HTTP ${status}）`,
       /**
        * The cause in words, from `error_code` (the legacy status spellings failed/timeout/malformed
        * say the same thing for pre-convergence Traces); null for a code it has no words for.
@@ -6007,7 +6007,7 @@ export const zh = {
                             : kind === "failed"
                               ? "模型服务返回错误"
                               : kind === "denied"
-                                ? "服务商不为该账号或模型提供服务（余额、权限或模型不存在）"
+                                ? "Provider 不为该账号或模型提供服务：余额不足、没有权限或模型不存在"
                                 : null,
       /** Skips the remaining backoff wait. */
       retryNow: "立即重试",
@@ -6020,8 +6020,6 @@ export const zh = {
      * that does it (`fix`). The kinds are failure-help.ts's.
      */
     failure: {
-      /** The line the run ended on: what happened, and what to do. */
-      line: (what: string, todo: string) => `[请求失败]：${what}。${todo}`,
       /** The provider and the model where the records name neither. */
       provider: "模型服务",
       model: "这个模型",

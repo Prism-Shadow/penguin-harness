@@ -1,6 +1,6 @@
 /**
  * The report a failed model request hands the person (features/chat/request-failure-report.ts),
- * as the UI package's report kit builds it in the app's environment, and the bug form it opens.
+ * as the app's problem report builds it in the app's environment, and the bug form it opens.
  *
  * - Given a failure and where it ran, the report says what happened (the attempts made), the
  *   error code and the request's status, the HTTP status and the request id the
@@ -30,9 +30,14 @@ import {
   userText,
 } from "@prismshadow/amsp";
 import type { AmspRecord } from "@prismshadow/amsp";
-import { ISSUE_FORM_URL, ISSUE_URL_CAP, buildReport } from "@prismshadow/penguin-ui";
-import type { ReportEnvironment } from "@prismshadow/penguin-ui";
-import { refusalHandoff, createStreamModel, pushMessages } from "@prismshadow/penguin-web/internal";
+import {
+  ISSUE_FORM_URL,
+  ISSUE_URL_CAP,
+  buildReport,
+  refusalHandoff,
+  createStreamModel,
+  pushMessages,
+} from "@prismshadow/penguin-web/internal";
 import { handoffFailure } from "@prismshadow/penguin-library-session/web/chat/request-notice";
 import { requestFailureReport } from "@prismshadow/penguin-library-session/web/chat/request-failure-report";
 import type {
@@ -55,6 +60,7 @@ const failure = (over: Partial<RequestFailure> = {}): RequestFailure => ({
   ...over,
 });
 
+type ReportEnvironment = Parameters<typeof buildReport>[1];
 const ENV: ReportEnvironment = { version: "v0.2.18", install: "desktop", os: "macOS (arm64)" };
 
 /** The failure's report as the app builds it: in the app's environment, its Workspace kept out. */

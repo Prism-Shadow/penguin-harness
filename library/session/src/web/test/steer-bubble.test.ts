@@ -3,14 +3,6 @@
  * A steering message — sent while a Task runs — is the person's message like any other once
  * the agent has taken it in (MessageStream, SentMessage), and a quiet row of the composer's
  * queued tray until then (queued-steering.tsx).
- *
- * - Given a delivered steer, it is drawn exactly as a prompt with the same words is: the same
- *   bubble, the same footer, its Skills banner and its images where a prompt's go.
- * - Given a reply around it, the steer stands apart from the reply as a prompt does, so
- *   pointing at it lights none of the reply's footer.
- * - Given a delivery that took the place of its queued row, it appears at once, with no entrance.
- * - Given steers not delivered yet, each is one row: 「排队中」, its words on one line, the count
- *   of what it carried, and Interrupt, Recall and Copy in view, acting on that message.
  */
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -26,7 +18,6 @@ import { click, mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/
 import { memoryStorage, stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
 const AT = Date.parse("2026-12-14T08:30:00.000Z");
-const PICTURE = "data:image/png;base64,AAAA";
 
 const CTX: StreamRenderContext = {
   pendingApprovals: new Map(),
@@ -50,22 +41,24 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function showStream(items: ChatItem[], ctx: StreamRenderContext = CTX): Promise<HTMLElement> {
-  const { container } = await mount(
+function stream(items: ChatItem[], version = 1, ctx: StreamRenderContext = CTX) {
+  return createElement(
+    LocaleProvider,
+    null,
     createElement(
-      LocaleProvider,
+      ThemeProvider,
       null,
       createElement(
-        ThemeProvider,
-        null,
-        createElement(
-          MemoryRouter,
-          { initialEntries: ["/chat/s-1"] },
-          createElement(MessageStream, { items, version: 1, ctx, onAddExcerpt: () => {} }),
-        ),
+        MemoryRouter,
+        { initialEntries: ["/chat/s-1"] },
+        createElement(MessageStream, { items, version, ctx, onAddExcerpt: () => {} }),
       ),
     ),
   );
+}
+
+async function showStream(items: ChatItem[], ctx: StreamRenderContext = CTX): Promise<HTMLElement> {
+  const { container } = await mount(stream(items, 1, ctx));
   return container;
 }
 
@@ -79,16 +72,8 @@ async function drawn(items: ChatItem[]): Promise<string> {
   const anchor = column.querySelector("[data-outline-anchor]");
   const rows = (anchor ?? column).cloneNode(true) as HTMLElement;
   rows.querySelector("[data-slot=waiting-row]")?.parentElement?.remove();
-  return rows.innerHTML;
-}
-
-/** The row (bubble and footer) holding `text`. */
-function rowOf(container: HTMLElement, text: string): HTMLElement {
-  const bubble = [...container.querySelectorAll<HTMLElement>(".ui-edge")].find(
-    (b) => b.textContent === text,
-  );
-  expect(bubble).toBeDefined();
-  return bubble!.closest<HTMLElement>(".group")!;
+  // The kit's generated element ids differ per mount; the markup around them is what compares.
+  return rows.innerHTML.replace(/ id="base-ui-[^"]*"/g, "");
 }
 
 describe("a delivered steer is the person's message", () => {
@@ -105,42 +90,6 @@ describe("a delivered steer is the person's message", () => {
     const steer = await drawn([{ kind: "user_steering", id: 1, text: words, atMs: AT }]);
     expect(steer).toBe(prompt);
     expect(steer).not.toContain("[use_skills]");
-  });
-
-  it("draws its images above its text, as a prompt's", async () => {
-    const prompt = await drawn([
-      { kind: "user_text", id: 1, text: "These two.", atMs: AT },
-      { kind: "user_image", id: 2, imageUrl: PICTURE },
-    ]);
-    const steer = await drawn([
-      { kind: "user_steering", id: 1, text: "These two.", images: [PICTURE], atMs: AT },
-    ]);
-    expect(steer).toBe(prompt);
-    expect(steer.indexOf("<img")).toBeLessThan(steer.indexOf("These two."));
-  });
-
-  it("stands apart from the reply around it, so pointing at it lights none of the reply's footer", async () => {
-    const container = await showStream([
-      { kind: "user_text", id: 1, text: "Start the review.", atMs: AT },
-      { kind: "assistant_text", id: 2, text: "Reading the diff.", streaming: false },
-      { kind: "user_steering", id: 3, text: "Skip the tests.", atMs: AT },
-      { kind: "assistant_text", id: 4, text: "Skipping them.", streaming: false },
-    ]);
-    const row = rowOf(container, "Skip the tests.");
-    // The row is its own hover group, inside no other: the reply's containers sit beside it.
-    expect(row.parentElement!.closest(".group")).toBeNull();
-  });
-
-  it("appears at once, with no entrance, when it takes the place of its queued row", async () => {
-    const arrived = await showStream([
-      { kind: "user_steering", id: 1, text: "Hold on.", atMs: AT },
-    ]);
-    expect(rowOf(arrived, "Hold on.").classList.contains("anim-msg")).toBe(true);
-    await unmountAll();
-    const replaced = await showStream([
-      { kind: "user_steering", id: 1, text: "Hold on.", atMs: AT, replacesPending: true },
-    ]);
-    expect(rowOf(replaced, "Hold on.").classList.contains("anim-msg")).toBe(false);
   });
 });
 

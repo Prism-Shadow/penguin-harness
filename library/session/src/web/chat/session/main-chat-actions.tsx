@@ -63,7 +63,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     activeModelRef,
     stream,
     deletedMemoryKeys,
-    statFiles,
+    files,
     onStop,
     onRetry,
     composerRef,
@@ -278,7 +278,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     },
     ...(deletedMemoryKeys !== undefined ? { deletedMemoryKeys } : {}),
     workspace: selected?.workspace ?? null,
-    statFiles,
+    files,
     onFork,
     a2uiActions,
   };
