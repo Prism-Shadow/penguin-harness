@@ -215,7 +215,7 @@ export function TerminalPage() {
         ...(viewportHeight !== null ? { height: viewportHeight } : {}),
       }}
       // ui-allow page-background: a page outside the shell, on the terminal's own light or dark
-      className={`flex h-dvh w-full flex-col bg-background text-foreground ${chrome.root.className}`}
+      className={`flex h-full w-full flex-col bg-background text-foreground ${chrome.root.className}`}
     >
       <header className="flex shrink-0 items-center gap-2 border-b px-3 py-1.5 text-xs sm:gap-3 sm:px-4">
         <span className="hidden shrink-0 font-medium sm:inline">{S.terminal.title}</span>

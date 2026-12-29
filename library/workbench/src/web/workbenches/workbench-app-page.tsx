@@ -147,7 +147,8 @@ export function WorkbenchAppPage() {
   const bodyRef = useRef<HTMLDivElement>(null);
   useSwapFade(bodyRef, tab ? "frame" : "status");
 
-  if (safe) return <div role="status">{S.rescue.marker}</div>;
+  // The notice at the window's foot says why nothing is here (rescue/safe-mode-notice.tsx).
+  if (safe) return <FullPage>{null}</FullPage>;
 
   return (
     <FullPage className="flex flex-col">

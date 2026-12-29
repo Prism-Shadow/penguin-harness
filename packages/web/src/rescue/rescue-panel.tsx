@@ -23,6 +23,7 @@ import { useShortcutLabel } from "../lib/shortcuts/use-keymap";
 import { S } from "../lib/strings";
 import { HarnessHistoryOverlay } from "./harness-history-overlay";
 import { isSafeMode, SAFE_PARAM, setSafeMode } from "./safe-mode";
+import { SafeModeFrame } from "./safe-mode-notice";
 
 function messageOf(error: unknown): string {
   if (error instanceof Error) return error.message || error.name;
@@ -46,7 +47,7 @@ export function RescuePanel({
   const palette = useShortcutLabel("palette.toggle");
   return (
     // ui-allow page-background: an error has to be readable whatever the page behind it became
-    <div className="flex h-dvh w-full items-center justify-center overflow-y-auto bg-background px-4 py-8 text-foreground">
+    <div className="flex h-full w-full items-center justify-center overflow-y-auto bg-background px-4 py-8 text-foreground">
       <section role="alert" aria-labelledby="rescue-title" className="w-full max-w-xl">
         <h1 id="rescue-title" className="text-lg font-semibold">
           {t.title}
@@ -110,6 +111,10 @@ export function RescuePanel({
 /** The root the app mounts when the module tree failed to boot: the panel, with the boot error. */
 export function bootFailedRoot(error: unknown): ComponentType {
   return function BootFailed() {
-    return <RescuePanel error={error} what="the app's modules failed to load" />;
+    return (
+      <SafeModeFrame>
+        <RescuePanel error={error} what="the app's modules failed to load" />
+      </SafeModeFrame>
+    );
   };
 }
