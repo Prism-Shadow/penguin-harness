@@ -16,6 +16,9 @@
  * drops it (`discardOnError`), and {@link forgetCatalogs} drops the copies of keys that no longer
  * hold — a machine that left the Project, a sign-out, another data root — including copies a page
  * that has not mounted in this tab yet saved earlier.
+ *
+ * A `lasting` store is kept over a restart too, in `localStorage`: for what the window's first frame
+ * names, the open company. All the rest holds for it as well.
  */
 import { ApiError } from "../api/client";
 import { createReadStore, readKey, type ReadStorage, type ReadStore } from "./read-store";
@@ -40,44 +43,50 @@ export const inCatalogScope = (key: string, scope: string): boolean => key.start
 export const catalogAccessDenied = (err: unknown): boolean =>
   err instanceof ApiError && [401, 403, 404].includes(err.status);
 
-/** Forgets every kept answer whose read key passes `test`, in memory and in the tab's storage. */
+/** Forgets every kept answer whose read key passes `test`, in memory and in both storages. */
 export function forgetCatalogs(test: (key: string) => boolean): void {
   for (const forget of forgetters) forget(test);
-  try {
-    for (let i = sessionStorage.length - 1; i >= 0; i--) {
-      const key = sessionStorage.key(i);
-      if (key?.startsWith(CATALOG_PREFIX) && test(key.slice(key.indexOf(SEP) + 1)))
-        sessionStorage.removeItem(key);
+  for (const storage of [() => sessionStorage, () => localStorage]) {
+    try {
+      const kept = storage();
+      for (let i = kept.length - 1; i >= 0; i--) {
+        const key = kept.key(i);
+        if (key?.startsWith(CATALOG_PREFIX) && test(key.slice(key.indexOf(SEP) + 1)))
+          kept.removeItem(key);
+      }
+    } catch {
+      // Storage refused: there is nothing kept to forget.
     }
-  } catch {
-    // Storage refused: there is nothing kept to forget.
   }
 }
 
 /**
- * A read store (lib/read-store.ts) whose answers are kept in the tab under `kind`. `valid` rejects
- * a kept copy that no longer has the shape this build reads, so a stale one reads as nothing.
+ * A read store (lib/read-store.ts) whose answers are kept in the tab under `kind`, or over a restart
+ * with `lasting`. `valid` rejects a kept copy that no longer has the shape this build reads, so a
+ * stale one reads as nothing.
  */
 export function createCatalogStore<T>(
   kind: string,
   snapshot: (value: T) => T,
   valid: (value: T) => boolean,
+  { lasting = false }: { lasting?: boolean } = {},
 ): ReadStore<T> {
+  const kept = () => (lasting ? localStorage : sessionStorage);
   const prefix = CATALOG_PREFIX + kind + SEP;
   const seen = new Set<string>();
   const storage: ReadStorage<T> = {
     load(key) {
       seen.add(key);
-      const raw = sessionStorage.getItem(prefix + key);
+      const raw = kept().getItem(prefix + key);
       if (!raw) return null;
       const value = JSON.parse(raw) as T;
       return valid(value) ? value : null;
     },
     save(key, value) {
-      sessionStorage.setItem(prefix + key, JSON.stringify(snapshot(value)));
+      kept().setItem(prefix + key, JSON.stringify(snapshot(value)));
     },
     clear(key) {
-      sessionStorage.removeItem(prefix + key);
+      kept().removeItem(prefix + key);
     },
   };
   const store = createReadStore<T>({ storage, discardOnError: catalogAccessDenied });
