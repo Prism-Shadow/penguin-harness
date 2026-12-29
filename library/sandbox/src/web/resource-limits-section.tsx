@@ -97,9 +97,8 @@ export function ResourceLimitsSection() {
     };
   }, [retry]);
   const valid = fields.every((field) => positiveInteger(form.draft[field]) !== null);
-  // Both boxes are checked once Save is pressed, and from then on as they change. Not as one is left:
-  // the error's line would push Reset and Save from under the press that leaves it (the kit's Forms
-  // pattern).
+  // Checked on Save and from then on as they change, not as one is left: the error's line would push
+  // the buttons from under the press that leaves it.
   const [submitted, setSubmitted] = useState(false);
   async function save() {
     if (!stored || busy || !form.dirty) return;
@@ -127,10 +126,6 @@ export function ResourceLimitsSection() {
     }
   }
   const words = S.settings.resourceLimits;
-  // A settings form like its neighbours: the number fields, each with the range it takes under
-  // it, and the actions in the dialog's fixed row: Restore defaults (the factory values, still
-  // to be saved) at the start, then Reset (the stored values back) and Save. A failed read is an
-  // Alert with its retry, not a stray button among the actions.
   const atDefaults = fields.every(
     (field) => positiveInteger(form.draft[field]) === defaults[field],
   );

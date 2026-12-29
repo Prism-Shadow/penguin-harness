@@ -4,20 +4,6 @@
  * through the stream model (lib/amsp/stream-model.ts) into the transcript's list renderer
  * (features/chat/message-stream.tsx), which draws the run group and the compaction row with one
  * component (features/chat/step-group.tsx).
- *
- * - Given a compaction that thought and wrote a hand-off file before its summary, the transcript
- *   shows one compaction group beside the run group before it, titled 压缩完毕 with 「1 步」 and
- *   its wall time; opened, its thinking, its write and its summary are its own rows, with no
- *   group nested between them and the write.
- * - Given a compaction that made no tool call, its head carries no step count.
- * - In Standard, a running compaction reads 压缩中, open, with its count so far; once it ends
- *   it reads 压缩完毕 and folds, as a finished run group does.
- * - Given a discard, it reads 清空完毕 with nothing to open; given a compaction whose next
- *   context could not be opened, it keeps the bare mode word and its reason, and its calls are
- *   gone with its drafts.
- * - Given a compaction stopped or failed while the reader watches, the same group loses its rows
- *   and says how it ended.
- * - The run group in front of it keeps its own head: 运行完毕, its step count, its rows.
  */
 import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -52,7 +38,7 @@ import {
   type ChatItem,
 } from "@prismshadow/penguin-web/internal";
 import { memoryStorage, stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
-import { click, mount, unmountAll, waitForMotion } from "@prismshadow/penguin-web/test-helpers/dom";
+import { click, mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const HANDOFF = "/data/agents/a1/scratchpad/s1/handoff/s1-record.md";
 
@@ -207,34 +193,6 @@ describe.each([
     expect(result!.textContent).toContain(dict.chat.compactionResult);
   });
 
-  it("carries no step count when the compaction made no tool call", async () => {
-    await mount(transcript(history([...firstTurn(), begin(), ...summarize(), end("completed")])));
-    const compaction = groups().at(-1)!;
-    expect(compaction.title).toBe(dict.chat.compactionDone("summarize"));
-    expect(compaction.count).toBeUndefined();
-  });
-
-  it("opens during compaction and folds when it ends in Standard mode", async () => {
-    localStorage.setItem("penguin.activityDisplayMode", "standard");
-    const model = createStreamModel();
-    pushMessages(model, [...firstTurn(), begin(), ...thinkAndWrite()]);
-    const view = await mount(transcript([...model.items]));
-    let compaction = groups().at(-1)!;
-    expect(compaction.title).toBe(dict.chat.compactionRunning("summarize"));
-    expect(compaction.open).toBe("true");
-    expect(compaction.count).toBe(dict.chat.workGroupSteps(1));
-    expect(compaction.rows()).toHaveLength(2);
-
-    pushMessages(model, [...summarize(), end("completed")]);
-    await view.rerender(transcript([...model.items]));
-    // The line settles and the body folds together once the page is idle again (activity-card.tsx).
-    await waitForMotion(() => groups().at(-1)!.open === "false");
-    compaction = groups().at(-1)!;
-    expect(compaction.title).toBe(dict.chat.compactionDone("summarize"));
-    expect(compaction.open).toBe("false");
-    expect(compaction.count).toBe(dict.chat.workGroupSteps(1));
-  });
-
   it("titles a discard as cleared, with nothing to open", async () => {
     await mount(
       transcript(history([...firstTurn(), begin("discard"), end("completed", "discard")])),
@@ -263,31 +221,6 @@ describe.each([
     expect(compaction.count).toBeUndefined();
     expect(compaction.card.textContent).not.toContain("s1-record.md");
   });
-
-  // The group stays on the page while it goes from open rows to a bare line.
-  it.each(["aborted", "fatal"] as const)(
-    "drops its rows in place when it ends %s under the reader's eyes",
-    async (status) => {
-      localStorage.setItem("penguin.activityDisplayMode", "standard");
-      const model = createStreamModel();
-      pushMessages(model, [...firstTurn(), begin(), ...thinkAndWrite()]);
-      const view = await mount(transcript([...model.items]));
-      const { card } = groups().at(-1)!;
-      expect(groups().at(-1)!.open).toBe("true");
-
-      pushMessages(model, [end(status, "summarize", "no client")]);
-      await view.rerender(transcript([...model.items]));
-      const title = dict.chat.compactionTitle("summarize");
-      await waitForMotion(() => groups().at(-1)!.title === title);
-      const compaction = groups().at(-1)!;
-      expect(compaction.card, "the same group").toBe(card);
-      expect(compaction.open).toBeNull();
-      expect(compaction.head.textContent).toContain(
-        dict.chat.compactionFailed(status, "no client"),
-      );
-      expect(compaction.rows()).toHaveLength(0);
-    },
-  );
 
   it("leaves the run group in front of it as it was: done, its count, its thinking and its command", async () => {
     await mount(

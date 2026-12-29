@@ -1,4 +1,3 @@
-import * as React from "react"
 import type { EmojiDataResolver } from "frimousse"
 import { renderToString } from "react-dom/server"
 import { expect, it, vi } from "vitest"

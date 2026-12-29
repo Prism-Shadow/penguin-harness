@@ -131,7 +131,7 @@ const SendRow = memo(function SendRow() {
         <Segmented
           size="sm"
           aria-labelledby="chat-send"
-          {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
+          aria-describedby={describedBy}
           value={sendsWith}
           onValueChange={(next) => setSendShortcut(next as SendShortcut)}
         >
@@ -162,18 +162,21 @@ const SteerRow = memo(function SteerRow() {
       labelId="chat-send-mode"
       description={ways[mode][1]}
     >
-      <Segmented
-        size="sm"
-        aria-labelledby="chat-send-mode"
-        value={mode}
-        onValueChange={(next) => setSteerMode(next as SteerMode)}
-      >
-        {Object.entries(ways).map(([value, [name]]) => (
-          <SegmentedItem key={value} value={value}>
-            {name}
-          </SegmentedItem>
-        ))}
-      </Segmented>
+      {(describedBy) => (
+        <Segmented
+          size="sm"
+          aria-labelledby="chat-send-mode"
+          aria-describedby={describedBy}
+          value={mode}
+          onValueChange={(next) => setSteerMode(next as SteerMode)}
+        >
+          {Object.entries(ways).map(([value, [name]]) => (
+            <SegmentedItem key={value} value={value}>
+              {name}
+            </SegmentedItem>
+          ))}
+        </Segmented>
+      )}
     </SettingsRow>
   );
 });

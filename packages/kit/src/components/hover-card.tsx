@@ -2,21 +2,15 @@
 
 import { PreviewCard as PreviewCardPrimitive } from "@base-ui/react/preview-card"
 import { closesWithPage, portalOfPage } from "../lib/page-overlays"
+import { slotted, type Of } from "../lib/part"
 import { cn } from "../lib/utils"
 import { POPUP_COLLISION_PADDING } from "./popover"
 
 const HoverCardRoot = closesWithPage(PreviewCardPrimitive.Root)
 const PagePortal = portalOfPage(PreviewCardPrimitive.Portal)
 
-function HoverCard({ ...props }: PreviewCardPrimitive.Root.Props) {
-  return <HoverCardRoot data-slot="hover-card" {...props} />
-}
-
-function HoverCardTrigger({ ...props }: PreviewCardPrimitive.Trigger.Props) {
-  return (
-    <PreviewCardPrimitive.Trigger data-slot="hover-card-trigger" {...props} />
-  )
-}
+const HoverCard: Of<PreviewCardPrimitive.Root.Props> = slotted(HoverCardRoot, "hover-card")
+const HoverCardTrigger: Of<PreviewCardPrimitive.Trigger.Props> = slotted(PreviewCardPrimitive.Trigger, "hover-card-trigger")
 
 function HoverCardContent({
   className,

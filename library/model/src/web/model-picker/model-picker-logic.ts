@@ -1,17 +1,6 @@
 /**
- * Pure logic behind the model picker (model-picker-panel.tsx), kept out of the component so the
- * node-only test suite can pin it without a DOM:
- *
- * - which models the picker holds, grouped by provider: the ones with a key (plus the selected and
- *   the default one), and apart from them the ones without (visibleChatModels' rule);
- * - what each view lists, as one flat run of items: everything with the recent models first, one
- *   provider, the models without a key, or what a search finds;
- * - which marks a row wears, and which columns the rows of a view need;
- * - where each item stands, so that only the ones in sight are drawn;
- * - what a key does, and where it takes the highlight.
- *
- * `modelLabel` lives here too (model-select.tsx re-exports it for its existing importers), so
- * the panel and the triggers share it without importing each other.
+ * What the model picker lists in each view, the marks and columns of its rows, where each line
+ * stands, and what a key does. Pure functions.
  */
 import type { ModelProviderInfo } from "../../model-catalog/index";
 import type { ModelInfo } from "@prismshadow/penguin-server/api";
@@ -29,19 +18,14 @@ import {
   modelTags,
   ModelTag,
 } from "@prismshadow/penguin-web/internal";
-/**
- * Display label for a model: the display name, or falls back to the upstream id (model_id is
- * the raw field, no prefix parsing). Blank counts as absent — a name the user cleared is sent
- * as the empty string, which must read as the id rather than as an empty label.
- */
+/** The name, or the id: a cleared name is an empty string. */
 export function modelLabel(m: Pick<ModelRowLike, "displayName" | "modelId">): string {
   return m.displayName?.trim() || m.modelId;
 }
 
 /**
- * The words before a model's own name that say whose it is ("DeepSeek " in "DeepSeek V4.1 Flash"),
- * and the rest, for a place that may have room for the name alone. Only where the rest still names
- * the model by itself: it starts with a letter, and more follows ("Gemini 3.1 Pro" stays whole).
+ * The maker's words before a model's own name ("DeepSeek " in "DeepSeek V4.1 Flash"), split off
+ * only where the rest still names it ("Gemini 3.1 Pro" stays whole).
  */
 export function splitFamily(label: string): [family: string, name: string] {
   const cut = /^\p{L}+ (?=\p{L}\S* \S)/u.exec(label)?.[0].length ?? 0;
@@ -110,11 +94,8 @@ export const countOf = <T>(groups: readonly PickerGroup<T>[]): number =>
   groups.reduce((n, g) => n + g.rows.length, 0);
 
 /**
- * The marks a picker row wears after its name — the models page's card marks (model-tags.ts),
- * read off the models endpoint's DTO: the Project default, vision (an unannotated entry counts
- * as supporting it, as everywhere else), fast mode, zero cost, and the saving in effect at
- * `now`. The vision proxy is left to the models page: it says nothing about which model to
- * chat with.
+ * The marks after a name (model-tags.ts), with the saving in effect at `now`. The vision model's is
+ * left out: it says nothing about which model to chat with.
  */
 export function pickerRowTags(
   m: Pick<
@@ -168,12 +149,7 @@ export function matchesWords(
   return words.every((w) => fields.some((f) => f.includes(w)));
 }
 
-/**
- * How well a row matches a query, lower is better: an exact name or id (0), a prefix (1), a
- * match at a word boundary (2), a match anywhere in the name or id (3), the words apart from each
- * other in the name or id (4), and a row that matches only through its provider's name (5). It
- * orders results and never filters them.
- */
+/** Lower is better: exact, prefix, at a word, anywhere, its words apart, by its provider only. */
 export function matchRank(row: ModelRowLike, query: string): number {
   const q = query.trim().toLowerCase();
   if (!q) return 0;
@@ -249,10 +225,7 @@ export type MatchesHeading = (count: number, provider: string | null) => string;
 const RECENT_SHOWN = 4;
 const RECENT_FROM = 9;
 
-/**
- * The lines of one view. With everything shown each model stands once: a recent one leads the list
- * and is left out of its group, whose own view is complete.
- */
+/** In the view of everything a recent model leads the list and is left out of its group. */
 export function pickerItems<T extends ModelCredentialRowLike>(
   { groups, keyless }: PickerCatalog<T>,
   {
@@ -346,9 +319,8 @@ export const canPick = <T>(item: PickerItem<T> | undefined): boolean =>
   item !== undefined && item.kind !== "heading" && item.kind !== "rule";
 
 /**
- * Where the highlight stands in a view nobody has moved in yet: on the current model; with nothing
- * chosen, on the first model with a key, the one the user can actually run; else on the first line.
- * A search stands on its best match.
+ * Where the highlight starts: the current model, else the first with a key, else the first line; in
+ * a search the best match.
  */
 export function openingItem<T extends ModelCredentialRowLike>(
   items: readonly PickerItem<T>[],
@@ -457,10 +429,7 @@ export const isTyping = (e: {
   metaKey: boolean;
 }): boolean => e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.altKey && !e.metaKey;
 
-/**
- * Where an action takes the highlight. One step wraps at the ends; a page and a group stop there.
- * `page` is how many lines a page holds.
- */
+/** One step wraps at the ends; a page and a group stop there. */
 export function moveHighlight<T>(
   items: readonly PickerItem<T>[],
   from: number,
@@ -496,13 +465,8 @@ export function moveHighlight<T>(
 }
 
 /**
- * The provider an ⌥1–9 (Alt+1–9 off macOS) chord goes to, as a 0-based index, or null when the
- * event is not such a chord.
- *
- * Not ⌘/Ctrl+1–9: browsers reserve those for switching tabs and handle them before the page,
- * so the chord would leave the app instead of moving the picker. Alt reaches the page. The
- * digit is read from `code`, not `key`, because on macOS Option+1 types "¡" — the physical key
- * is the only stable thing about the chord.
+ * The provider an ⌥1–9 chord goes to, from 0, or null. Browsers keep ⌘/Ctrl+1–9 for their tabs.
+ * Read from `code`: on macOS Option+1 types "¡".
  */
 export function groupShortcutIndex(e: {
   code: string;

@@ -1,42 +1,22 @@
 /**
  * The archive page's state (Settings › Archived chats): the groups the server counts, the rows
  * each shown group has loaded, the selection, and the actions that move Sessions out of the
- * archive — unarchive, which returns them to the sidebar, and delete.
+ * archive: unarchive, which returns them to the sidebar, and delete.
  *
- * - The groups come first (one request, with their counts); then each shown group's first page.
- *   Groups show twenty at a time, and a group shows one page of ten rows at a time
- *   (archived-sessions-paging.ts): a page not held yet is read below the last row held while
- *   the page shown stays, and a page already held turns at once.
- * - The selection: rows chosen one by one, and groups chosen whole with Select all — every
- *   Session the group's count saw, loaded or not, but the rows unticked since and those a row's
- *   own button has acted on. A whole group is pinned to the time its count was read at, so
- *   acting on it touches no Session archived, created or run after that. A row picked carries the
- *   time it was read at the same way: used after that, a delete keeps it (and says so), and the
- *   next read unticks it. Turning a page keeps the selection: it names Sessions, not places.
- * - A new query or filter starts over: no rows, every group on its first page, no selection.
- * - An action takes its rows off the page at once, then reads the counts and every shown group
- *   again (as far as each was read, so each keeps its page), so what is left is the server's
- *   word. A page left with no rows falls back to the last page that has some.
- * - One group's reads go one after another: a page turned while the group reads itself again
- *   continues below what that read brings, and a read again after a turn reaches the new page.
- * - The page follows the user channel: a Session archived, unarchived, deleted or opened by a
- *   program elsewhere refreshes it the same way, debounced; a run starting or settling redraws
- *   its row's busy glyph in place, with nothing read again.
- * - An admin's groups include the machines their Projects use (this server asks each one): a
- *   machine's group is read from that machine, acted on there — its rows by id, the whole group
- *   pinned to the machine's own count time — and its events reach the page through this
- *   server's channel, wrapped as `machine_event`. Machines that could not be asked are named.
- *   The machines' groups are asked apart from this server's and join them when they answer.
- *
- * A vanilla store with its async actions, so the page's whole behaviour is exercised in Node
- * against the fetch fake (the component only renders it and asks before a delete).
+ * - The groups come first, then each shown group's first page (archived-sessions-paging.ts). One
+ *   group's reads go one after another; a new query or filter starts everything over.
+ * - Rows are chosen one by one, and groups whole: every Session the group's count saw, loaded or
+ *   not, but the rows unticked since. Both carry the time they were read at, so an action touches
+ *   no Session archived, created or used after that.
+ * - An action takes its rows off the page at once, then reads all that is shown again, so what is
+ *   left is the server's word.
+ * - A Session archived, unarchived or deleted elsewhere refreshes the page, debounced; a run
+ *   starting or settling redraws its row in place.
  */
 import { createStore } from "zustand/vanilla";
-import type { Failure } from "@prismshadow/penguin-web/internal";
 import type {
   ArchivedSessionGroup,
   ArchivedSessionGroupsResponse,
-  ArchivedSessionSource,
   ArchivedSessionsBatch,
   ArchivedSessionsBatchResponse,
   ArchivedSessionsQuery,
@@ -55,12 +35,27 @@ import {
 import {
   ARCHIVE_ROW_PAGE,
   joinBelow,
-  pageRows,
   readThrough,
   rowsThrough,
   settlePage,
 } from "./archived-sessions-paging";
-import type { HeldRows } from "./archived-sessions-paging";
+import {
+  NO_ROWS,
+  NO_SELECTION,
+  groupKey,
+  groupOrder,
+  onMachine,
+  rowTime,
+  targetCount,
+  wholeGroupChosen,
+  type ArchiveFilters,
+  type ArchiveState,
+  type ArchiveTarget,
+  type GroupRows,
+  type WholeGroup,
+} from "./archived-sessions-model";
+
+export * from "./archived-sessions-model";
 
 /** Groups shown before "more groups". */
 export const ARCHIVE_GROUP_PAGE = 20;
@@ -79,192 +74,6 @@ export const DELETE_BATCH = 10;
 
 /** How long a burst of live events gathers before the page reads itself again. */
 export const ARCHIVE_REFRESH_DELAY_MS = 300;
-
-/** The page's filters: the title query, and the two pickers (null = all). */
-export interface ArchiveFilters {
-  q: string;
-  source: ArchivedSessionSource | null;
-  projectId: string | null;
-}
-
-/**
- * One group's rows: those held from its top through the furthest page read, whether the server
- * has more below them, and the page shown.
- */
-export interface GroupRows extends HeldRows {
-  /**
-   * When these rows were read, or earlier, by the clock of the server they are on: the time of the
-   * counts they were asked for with. The counts on the page can be newer, while the rows of the
-   * next read are on their way or when that read failed.
-   */
-  asOf: string | null;
-  /** The page shown, 0-based. */
-  page: number;
-  /** The group is being read from its top (its first read, or the page reading itself again). */
-  loading: boolean;
-  /** A turn to a page not held yet is on its way: the page shown stays, and the pager waits. */
-  turning: boolean;
-}
-
-/** A group with nothing read yet. */
-const NO_ROWS: GroupRows = {
-  asOf: null,
-  sessions: [],
-  hasMore: false,
-  page: 0,
-  loading: false,
-  turning: false,
-};
-
-/**
- * What an action acts on: some rows by id (a row's own buttons, with the machine of the group
- * they are in and, for a delete, the row's time and whether it is shown running, which the delete
- * then stops), or the selection (the bar's).
- */
-export type ArchiveTarget =
-  | { kind: "ids"; ids: string[]; machineId?: string; until?: string; evenInUse?: true }
-  | { kind: "selection" };
-
-/** What a row on screen is known up to: used, archived or unarchived after it, a delete keeps it. */
-export function rowTime(rows: GroupRows, row: SessionInfo): string | undefined {
-  const { asOf } = rows;
-  if (asOf === null) return undefined;
-  // A row can tell of activity after the time of its read.
-  return Date.parse(row.lastActiveAt) > Date.parse(asOf) ? row.lastActiveAt : asOf;
-}
-
-/**
- * A group chosen whole with Select all: every Session its count saw at `until`, loaded or not,
- * but the rows unticked since. Its Project and Workspace ride along, so the batch names the
- * group even if a refresh drops it from the page.
- */
-export interface WholeGroup {
-  projectId: string;
-  workspace: string;
-  /** The machine the group is on; absent on this server. */
-  machineId?: string;
-  /** The time the group's count was read at, by the clock of the server that counted it. */
-  until: string;
-  /** How many Sessions the group held at `until`. */
-  count: number;
-  /** Rows unticked since the group was chosen: left out of every action. */
-  excluded: ReadonlySet<string>;
-}
-
-/** A row picked, as it stood then: a delete keeps it when it was used after `until`. */
-export interface PickedRow {
-  /** When it was read, by the clock of the server it is on. */
-  until: string;
-  lastActiveAt: string;
-}
-
-/** What is chosen: rows one by one (by id), and groups whole (by groupKey). */
-export interface ArchiveSelection {
-  picked: ReadonlyMap<string, PickedRow>;
-  wholes: ReadonlyMap<string, WholeGroup>;
-}
-
-const NO_SELECTION: ArchiveSelection = { picked: new Map(), wholes: new Map() };
-
-export interface DeleteRun {
-  /** Answered for by the server: deleted, kept or failed. */
-  done: number;
-  total: number;
-  /** It ends with the request now on its way. */
-  stopping: boolean;
-}
-
-export interface ArchiveState {
-  filters: ArchiveFilters;
-  /** The groups, newest first; null until the first answer. */
-  groups: ArchivedSessionGroup[] | null;
-  /** Sum of the groups' counts. */
-  total: number;
-  /** When the server took the counts on screen; null until the first answer. */
-  asOf: string | null;
-  /** Groups shown (a multiple of ARCHIVE_GROUP_PAGE). */
-  groupLimit: number;
-  /** Each shown group's rows, by groupKey. */
-  rows: ReadonlyMap<string, GroupRows>;
-  /** What is chosen, across groups. */
-  selection: ArchiveSelection;
-  /** An action is running: its buttons stay disabled until it settles. */
-  busy: boolean;
-  /** A delete that takes more than one request: how far it is; null when none runs. */
-  run: DeleteRun | null;
-  /** Why the last read failed — its words and, for a failure, its report; null when it did not. */
-  error: Failure | null;
-  /** Machines whose archive could not be read this time, by alias. */
-  unreachable: string[];
-}
-
-/**
- * A group's key: its machine (none for this server), its Project and its Workspace (a path or
- * `temp`), which no id or path can forge. The same path on two machines is two directories.
- */
-export const groupKey = (
-  group: Pick<ArchivedSessionGroup, "projectId" | "workspace" | "machineId">,
-): string => `${group.machineId ?? ""}\0${group.projectId}\0${group.workspace}`;
-
-/** Newest activity first, then Project, machine and Workspace: the order the server lists groups in. */
-function groupOrder(a: ArchivedSessionGroup, b: ArchivedSessionGroup): number {
-  if (a.latest !== b.latest) return a.latest > b.latest ? -1 : 1;
-  if (a.projectId !== b.projectId) return a.projectId < b.projectId ? -1 : 1;
-  const am = a.machineId ?? "";
-  const bm = b.machineId ?? "";
-  if (am !== bm) return am < bm ? -1 : 1;
-  return a.workspace < b.workspace ? -1 : a.workspace > b.workspace ? 1 : 0;
-}
-
-/** The groups on screen: the first `groupLimit`. */
-export function shownGroups(state: ArchiveState): ArchivedSessionGroup[] {
-  return (state.groups ?? []).slice(0, state.groupLimit);
-}
-
-/** The rows of one group on screen: its page's, out of those held. */
-export function shownRows(rows: GroupRows | undefined): SessionInfo[] {
-  return rows === undefined ? [] : pageRows(rows.sessions, rows.page);
-}
-
-/** How many Sessions the selection names: the rows picked, and each whole group's count but its unticked rows. */
-export function selectedCount(state: ArchiveState): number {
-  let n = state.selection.picked.size;
-  for (const whole of state.selection.wholes.values()) {
-    n += Math.max(0, whole.count - whole.excluded.size);
-  }
-  return n;
-}
-
-/** Whether a row of the group `key` is chosen: picked, or in a whole group and not unticked. */
-export function isChosen(state: ArchiveState, key: string, sessionId: string): boolean {
-  const whole = state.selection.wholes.get(key);
-  return whole !== undefined
-    ? !whole.excluded.has(sessionId)
-    : state.selection.picked.has(sessionId);
-}
-
-/**
- * Whether every Session of the group is chosen — what turns its Select all into Deselect all:
- * chosen whole with nothing unticked, or every row picked once all of them are loaded.
- */
-export function wholeGroupChosen(state: ArchiveState, group: ArchivedSessionGroup): boolean {
-  const key = groupKey(group);
-  const whole = state.selection.wholes.get(key);
-  if (whole !== undefined) return whole.excluded.size === 0;
-  const rows = state.rows.get(key);
-  return (
-    rows !== undefined &&
-    !rows.hasMore &&
-    rows.sessions.length > 0 &&
-    rows.sessions.length >= group.count &&
-    rows.sessions.every((s) => state.selection.picked.has(s.sessionId))
-  );
-}
-
-/** How many Sessions an action on `target` acts on, as the confirm before a delete counts them. */
-export function targetCount(state: ArchiveState, target: ArchiveTarget): number {
-  return target.kind === "ids" ? target.ids.length : selectedCount(state);
-}
 
 const query = (filters: ArchiveFilters): ArchivedSessionsQuery => ({
   ...(filters.q.trim() !== "" ? { q: filters.q.trim() } : {}),
@@ -368,7 +177,7 @@ export function createArchiveStore(
         workspace: group.workspace,
         limit,
         ...(before !== undefined ? { before: activityKeyOf(before) } : {}),
-        ...(group.machineId !== undefined ? { machineId: group.machineId } : {}),
+        ...onMachine(group.machineId),
       });
 
     const setRows = (key: string, rows: GroupRows) => {
@@ -484,14 +293,9 @@ export function createArchiveStore(
     };
 
     /**
-     * Reads the groups, then their rows; a group already held is read as far as it was, so it
-     * keeps its page.
-     *
-     * This server's groups and the machines' are asked apart: this server's first, on the page
-     * the moment they come, the machines' after that. A machine that holds its connection but
-     * answers nothing must not keep the archive this server holds off the page for as long as
-     * its read takes to time out. Until the machines' answer lands, a refresh keeps the machine
-     * groups it showed.
+     * Reads the groups, then their rows. This server's come first and are on the page at once: a
+     * machine that answers nothing must not keep them off it. Until the machines' answer lands, a
+     * refresh keeps the machine groups it showed.
      */
     const read = async () => {
       const g = ++gen;
@@ -590,10 +394,7 @@ export function createArchiveStore(
       if (target.kind === "ids") {
         const { ids, machineId } = target;
         // Unarchiving loses nothing: it takes no time.
-        together.set(
-          "",
-          action === "delete" ? target : { ids, ...(machineId !== undefined ? { machineId } : {}) },
-        );
+        together.set("", action === "delete" ? target : { ids, ...onMachine(machineId) });
       } else {
         const held = machinesOfHeld();
         for (const [id, row] of get().selection.picked) {
@@ -603,7 +404,7 @@ export function createArchiveStore(
           const batch = together.get(key) ?? {
             ids: [],
             ...(until !== undefined ? { until } : {}),
-            ...(machineId !== undefined ? { machineId } : {}),
+            ...onMachine(machineId),
           };
           batch.ids.push(id);
           together.set(key, batch);
@@ -617,7 +418,7 @@ export function createArchiveStore(
             sessionIds: ids.slice(i, i + size),
             ...(until !== undefined ? { until } : {}),
             ...(evenInUse === true ? { evenInUse } : {}),
-            ...(machineId !== undefined ? { machineId } : {}),
+            ...onMachine(machineId),
           });
         }
       }
@@ -632,7 +433,7 @@ export function createArchiveStore(
             ...(whole.excluded.size > 0 ? { exclude: [...whole.excluded] } : {}),
             ...(action === "delete" ? { limit: DELETE_BATCH } : {}),
           },
-          ...(whole.machineId !== undefined ? { machineId: whole.machineId } : {}),
+          ...onMachine(whole.machineId),
         });
       }
       return out;
@@ -660,7 +461,7 @@ export function createArchiveStore(
       const key = groupKey({
         projectId: filter.projectId!,
         workspace: filter.workspace!,
-        ...(machineId !== undefined ? { machineId } : {}),
+        ...onMachine(machineId),
       });
       const whole = get().selection.wholes.get(key);
       if (whole === undefined) return;
@@ -759,9 +560,7 @@ export function createArchiveStore(
         await read();
       },
 
-      refresh: async () => {
-        await read();
-      },
+      refresh: read,
 
       showMoreGroups: async () => {
         const before = get().groupLimit;
@@ -857,7 +656,7 @@ export function createArchiveStore(
           wholes.set(key, {
             projectId: group.projectId,
             workspace: group.workspace,
-            ...(group.machineId !== undefined ? { machineId: group.machineId } : {}),
+            ...onMachine(group.machineId),
             until: Date.parse(shown) < Date.parse(counted) ? shown : counted,
             count: group.count,
             excluded: new Set(),

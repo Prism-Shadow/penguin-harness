@@ -2,7 +2,7 @@
 
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 import * as React from "react"
-import { timingOf } from "../lib/presence"
+import { timingOf, prefersReducedMotion } from "../lib/presence"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 import useEmblaCarousel, {
@@ -91,7 +91,7 @@ function Carousel({
       move(true)
       const delta = from - offset()
       if (!delta || typeof track.animate !== "function") return
-      if (track.ownerDocument.defaultView?.matchMedia("(prefers-reduced-motion: reduce)").matches) return
+      if (prefersReducedMotion(track)) return
       const timing = timingOf(track, "spatial-default")
       if (!timing.duration) return
       const start = orientation === "horizontal" ? `${delta}px 0` : `0 ${delta}px`

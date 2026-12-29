@@ -10,13 +10,11 @@ import {
   Fold,
   FoldContent,
   FoldTrigger,
-  Input,
-  PasswordInput,
 } from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 import { QQScanConnect } from "../../qq-scan-connect";
 import type { ChannelFieldsProps } from "../channel-form";
-import { CredentialField, StoredSecretRow, errorText } from "../fields-kit";
+import { CredentialField, SecretField, errorText } from "../fields-kit";
 import type { QQFormFields } from "./form";
 
 export function QQFields({
@@ -30,50 +28,31 @@ export function QQFields({
   submit,
   onBound,
 }: ChannelFieldsProps<QQFormFields>) {
-  const appIdError = errorText(errors.appId, S.qq.appIdRequired);
-  const secretError = errorText(errors.appSecret, S.qq.appSecretRequired);
   const typed = (
     <>
-      <CredentialField label={S.qq.appId} htmlFor={fieldId("app-id")} error={appIdError}>
-        <Input
-          id={fieldId("app-id")}
-          disabled={readOnly}
-          required
-          aria-invalid={appIdError !== undefined || undefined}
-          value={fields.appId}
-          onChange={(e) => patch({ appId: e.target.value })}
-          className="font-mono"
-          placeholder="102000000"
-          autoComplete="off"
-        />
-      </CredentialField>
       <CredentialField
+        id={fieldId("app-id")}
+        label={S.qq.appId}
+        error={errorText(errors.appId, S.qq.appIdRequired)}
+        value={fields.appId}
+        placeholder="102000000"
+        readOnly={readOnly}
+        onChange={(appId) => patch({ appId })}
+      />
+      <SecretField
+        id={fieldId("app-secret")}
+        clearId={fieldId("clear-secret")}
         label={S.qq.appSecret}
-        hint={facts.secretConfigured ? S.qq.appSecretKeepHint : undefined}
-        htmlFor={fieldId("app-secret")}
-        error={secretError}
-      >
-        <PasswordInput
-          id={fieldId("app-secret")}
-          disabled={readOnly}
-          required={!facts.secretConfigured}
-          aria-invalid={secretError !== undefined || undefined}
-          value={fields.appSecret}
-          onChange={(e) => patch({ appSecret: e.target.value, clearSecret: false })}
-          autoComplete="off"
-        />
-      </CredentialField>
-      {facts.secretMasked !== null && fields.appSecret === "" && (
-        <StoredSecretRow
-          id={fieldId("clear-secret")}
-          masked={facts.secretMasked}
-          clearLabel={S.qq.clearSecret}
-          checked={fields.clearSecret}
-          enabled={facts.enabled}
-          readOnly={readOnly}
-          onChange={(checked) => patch({ clearSecret: checked })}
-        />
-      )}
+        keepHint={S.qq.appSecretKeepHint}
+        clearLabel={S.qq.clearSecret}
+        error={errorText(errors.appSecret, S.qq.appSecretRequired)}
+        value={fields.appSecret}
+        clearing={fields.clearSecret}
+        facts={facts}
+        readOnly={readOnly}
+        onChange={(appSecret) => patch({ appSecret, clearSecret: false })}
+        onClearing={(clearSecret) => patch({ clearSecret })}
+      />
     </>
   );
   return (
@@ -85,7 +64,7 @@ export function QQFields({
           sessionId={sessionId}
           enabled={facts.enabled}
           first={!facts.secretConfigured}
-          onBound={(binding) => onBound(binding)}
+          onBound={onBound}
         />
       </FieldSet>
       {submit === null ? (

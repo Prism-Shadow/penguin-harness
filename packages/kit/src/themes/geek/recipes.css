@@ -1,7 +1,5 @@
-/**
- * What Console says beside its values: a window without a corner, and a floating dock ruled off by
- * one hairline.
- */
+/* Console beside its values: a window without a corner, and a floating dock ruled off by one
+   hairline. */
 :root[data-theme="geek"] .ui-shell {
   background-color: var(--ui-shell-field);
   border-radius: 0;

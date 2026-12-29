@@ -37,8 +37,7 @@ export function ProjectSettingsLayer() {
   return (
     <ProjectSettingsDialog
       key={currentProject.projectId}
-      open
-      initialTab={section}
+      tab={section}
       onSelectTab={select}
       onClose={close}
     />

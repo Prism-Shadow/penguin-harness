@@ -1,11 +1,10 @@
 "use client"
 
-import { CheckIcon } from "lucide-react"
-import * as React from "react"
-import { Menu as MenuPrimitive } from "@base-ui/react/menu"
+import type * as React from "react"
 import { Menubar as MenubarPrimitive } from "@base-ui/react/menubar"
+import { menuCheckboxItem, menuRadioItem } from "../lib/menu-parts"
+import { part, slotted, type Of } from "../lib/part"
 import { cn } from "../lib/utils"
-import { selectToClick, type MenuSelectHandler } from "../lib/menu-select"
 
 import {
   DropdownMenu,
@@ -23,47 +22,15 @@ import {
   DropdownMenuTrigger,
 } from "./dropdown-menu"
 
-function Menubar({ className, ...props }: MenubarPrimitive.Props) {
-  return (
-    <MenubarPrimitive
-      data-slot="menubar"
-      className={cn("pk-menubar flex items-center", className)}
-      {...props}
-    />
-  )
-}
-
-function MenubarMenu({ ...props }: React.ComponentProps<typeof DropdownMenu>) {
-  return <DropdownMenu data-slot="menubar-menu" {...props} />
-}
-
-function MenubarGroup({
-  ...props
-}: React.ComponentProps<typeof DropdownMenuGroup>) {
-  return <DropdownMenuGroup data-slot="menubar-group" {...props} />
-}
-
-function MenubarPortal({
-  ...props
-}: React.ComponentProps<typeof DropdownMenuPortal>) {
-  return <DropdownMenuPortal data-slot="menubar-portal" {...props} />
-}
-
-function MenubarTrigger({
-  className,
-  ...props
-}: React.ComponentProps<typeof DropdownMenuTrigger>) {
-  return (
-    <DropdownMenuTrigger
-      data-slot="menubar-trigger"
-      className={cn(
-        "pk-menubar-trigger flex items-center outline-hidden select-none",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const Menubar: Of<MenubarPrimitive.Props> = part(MenubarPrimitive, "pk-menubar", "flex items-center")
+const MenubarMenu: Of<React.ComponentProps<typeof DropdownMenu>> = slotted(DropdownMenu, "menubar-menu")
+const MenubarGroup: Of<React.ComponentProps<typeof DropdownMenuGroup>> = slotted(DropdownMenuGroup, "menubar-group")
+const MenubarPortal: Of<React.ComponentProps<typeof DropdownMenuPortal>> = slotted(DropdownMenuPortal, "menubar-portal")
+const MenubarTrigger: Of<React.ComponentProps<typeof DropdownMenuTrigger>> = part(
+  DropdownMenuTrigger,
+  "pk-menubar-trigger",
+  "flex items-center outline-hidden select-none"
+)
 
 function MenubarContent({
   className,
@@ -87,176 +54,27 @@ function MenubarContent({
   )
 }
 
-function MenubarItem({
-  className,
-  inset,
-  variant = "default",
-  ...props
-}: React.ComponentProps<typeof DropdownMenuItem>) {
-  return (
-    <DropdownMenuItem
-      data-slot="menubar-item"
-      data-inset={inset}
-      data-variant={variant}
-      className={cn("pk-menubar-item group/menubar-item", className)}
-      {...props}
-    />
-  )
-}
+const MenubarItem: Of<React.ComponentProps<typeof DropdownMenuItem>> = part(DropdownMenuItem, "pk-menubar-item", "group/menubar-item")
 
-function MenubarCheckboxItem({
-  onSelect,
-  onClick,
-  className,
-  children,
-  checked,
-  inset,
-  ...props
-}: Omit<MenuPrimitive.CheckboxItem.Props, "onSelect"> & {
-  onSelect?: MenuSelectHandler
-  inset?: boolean
-}) {
-  return (
-    <MenuPrimitive.CheckboxItem
-      data-slot="menubar-checkbox-item"
-      data-inset={inset}
-      className={cn(
-        "pk-menubar-checkbox-item relative flex cursor-default items-center outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
-        className
-      )}
-      checked={checked}
-      onClick={selectToClick(onSelect, onClick)}
-      {...props}
-    >
-      <span className="pk-menubar-checkbox-item-indicator pointer-events-none absolute flex items-center justify-center">
-        <MenuPrimitive.CheckboxItemIndicator>
-          <CheckIcon />
-        </MenuPrimitive.CheckboxItemIndicator>
-      </span>
-      {children}
-    </MenuPrimitive.CheckboxItem>
-  )
-}
+const MenubarCheckboxItem = menuCheckboxItem("pk-menubar-checkbox-item", "data-disabled:opacity-50", {
+  className: "pk-menubar-checkbox-item-indicator pointer-events-none absolute flex items-center justify-center",
+})
 
-function MenubarRadioGroup({
-  ...props
-}: React.ComponentProps<typeof DropdownMenuRadioGroup>) {
-  return <DropdownMenuRadioGroup data-slot="menubar-radio-group" {...props} />
-}
+const MenubarRadioGroup: Of<React.ComponentProps<typeof DropdownMenuRadioGroup>> = slotted(DropdownMenuRadioGroup, "menubar-radio-group")
 
-function MenubarRadioItem({
-  onSelect,
-  onClick,
-  className,
-  children,
-  inset,
-  ...props
-}: Omit<MenuPrimitive.RadioItem.Props, "onSelect"> & {
-  onSelect?: MenuSelectHandler
-  inset?: boolean
-}) {
-  return (
-    <MenuPrimitive.RadioItem
-      data-slot="menubar-radio-item"
-      data-inset={inset}
-      className={cn(
-        "pk-menubar-radio-item relative flex cursor-default items-center outline-hidden select-none data-disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0",
-        className
-      )}
-      onClick={selectToClick(onSelect, onClick)}
-      {...props}
-    >
-      <span className="pk-menubar-radio-item-indicator pointer-events-none absolute flex items-center justify-center">
-        <MenuPrimitive.RadioItemIndicator>
-          <CheckIcon />
-        </MenuPrimitive.RadioItemIndicator>
-      </span>
-      {children}
-    </MenuPrimitive.RadioItem>
-  )
-}
+const MenubarRadioItem = menuRadioItem("pk-menubar-radio-item", "", {
+  className: "pk-menubar-radio-item-indicator pointer-events-none absolute flex items-center justify-center",
+})
 
-function MenubarLabel({
-  className,
-  inset,
-  ...props
-}: React.ComponentProps<typeof DropdownMenuLabel> & {
-  inset?: boolean
-}) {
-  return (
-    <DropdownMenuLabel
-      data-slot="menubar-label"
-      data-inset={inset}
-      className={cn("pk-menubar-label", className)}
-      {...props}
-    />
-  )
-}
+const MenubarLabel: Of<React.ComponentProps<typeof DropdownMenuLabel>> = part(DropdownMenuLabel, "pk-menubar-label")
 
-function MenubarSeparator({
-  className,
-  ...props
-}: React.ComponentProps<typeof DropdownMenuSeparator>) {
-  return (
-    <DropdownMenuSeparator
-      data-slot="menubar-separator"
-      className={cn("pk-menubar-separator -mx-1 my-1 h-px", className)}
-      {...props}
-    />
-  )
-}
+const MenubarSeparator: Of<React.ComponentProps<typeof DropdownMenuSeparator>> = part(DropdownMenuSeparator, "pk-menubar-separator", "-mx-1 my-1 h-px")
+const MenubarShortcut: Of<React.ComponentProps<typeof DropdownMenuShortcut>> = part(DropdownMenuShortcut, "pk-menubar-shortcut", "ml-auto")
+const MenubarSub: Of<React.ComponentProps<typeof DropdownMenuSub>> = slotted(DropdownMenuSub, "menubar-sub")
 
-function MenubarShortcut({
-  className,
-  ...props
-}: React.ComponentProps<typeof DropdownMenuShortcut>) {
-  return (
-    <DropdownMenuShortcut
-      data-slot="menubar-shortcut"
-      className={cn("pk-menubar-shortcut ml-auto", className)}
-      {...props}
-    />
-  )
-}
+const MenubarSubTrigger: Of<React.ComponentProps<typeof DropdownMenuSubTrigger>> = part(DropdownMenuSubTrigger, "pk-menubar-sub-trigger")
 
-function MenubarSub({
-  ...props
-}: React.ComponentProps<typeof DropdownMenuSub>) {
-  return <DropdownMenuSub data-slot="menubar-sub" {...props} />
-}
-
-function MenubarSubTrigger({
-  className,
-  inset,
-  ...props
-}: React.ComponentProps<typeof DropdownMenuSubTrigger> & {
-  inset?: boolean
-}) {
-  return (
-    <DropdownMenuSubTrigger
-      data-slot="menubar-sub-trigger"
-      data-inset={inset}
-      className={cn("pk-menubar-sub-trigger", className)}
-      {...props}
-    />
-  )
-}
-
-function MenubarSubContent({
-  className,
-  ...props
-}: React.ComponentProps<typeof DropdownMenuSubContent>) {
-  return (
-    <DropdownMenuSubContent
-      data-slot="menubar-sub-content"
-      className={cn(
-        "pk-menubar-sub-content pk-menu-target",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const MenubarSubContent: Of<React.ComponentProps<typeof DropdownMenuSubContent>> = part(DropdownMenuSubContent, "pk-menubar-sub-content", "pk-menu-target")
 
 export {
   Menubar,

@@ -1,14 +1,7 @@
 /**
- * Moving between the pages of Settings from inside one: the route provides it, and a page that
- * links to another (a sandbox backend's line linking to its plugin's page) reads it. `open` goes
- * the way the sidebar does — through the unsaved-changes guard — and `has` says whether this
- * viewer has that page at all, so a link to a page they do not have is never drawn. Outside
- * Settings there is none, and such links are not drawn either.
- *
- * `trail` is where a sub-page says where it is (settings-trail.tsx): the category it is under, and
- * the room the pane's top bar keeps for it, once that is on screen. `actions` is the bar's other
- * end, for what acts on the whole page. `foot` is the room under the
- * page's scroller, for what a contributed page keeps in reach (`SettingsPageProps.foot`).
+ * What a page of Settings gets from the route: moving to another page (`has` says whether this viewer
+ * has it, so no link to a missing page is drawn), and the rooms around the page: `trail` and
+ * `actions` at the ends of its top bar, `foot` under its scroller. None outside Settings.
  */
 import { createContext, useContext } from "react";
 import type { SettingsCategoryKey } from "@prismshadow/penguin-web/internal";

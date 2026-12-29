@@ -1,13 +1,6 @@
 /**
- * The models page's two catalog actions, both run by the server against the saved table
- * (`POST …/models/sync-presets`): "Add new models" (`add`) puts in the presets the table lacks
- * and touches nothing else; "Restore defaults" (`restore`) resets the model configuration to a
- * new Project's, keeping only the API keys, behind a danger confirmation.
- *
- * Both run only from their confirmation, each bound to its mode here through runPresetSync, so
- * which control sends which mode lives in one place: "Add new models" (the header button) opens a confirmation listing what would be added; "Restore defaults" opens a
- * danger one saying what it keeps and deletes. The controls hold no state of their own: the page
- * owns the busy flags and the table, and hands them in as a {@link PresetSyncHost}.
+ * The page's two catalogue actions, each behind its confirmation: "Add new models" puts in the
+ * built-in ones the table lacks; "Restore defaults" resets the table but for the API keys.
  */
 import type * as React from "react";
 import type { ModelsResponse, PresetSyncMode } from "@prismshadow/penguin-server/api";
@@ -33,6 +26,7 @@ import { RefreshCwIcon } from "lucide-react";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, toastApiError } from "@prismshadow/penguin-web/internal";
 import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
+
 /** What a catalog action needs from the page. */
 export interface PresetSyncHost {
   projectId: string;
@@ -40,19 +34,11 @@ export interface PresetSyncHost {
   adopt: (res: ModelsResponse) => void;
   /** The page's busy flag, held for the length of the request. */
   setBusy: (busy: boolean) => void;
-  /**
-   * Re-probes the Models badge. It is gated on the SAVED table, so the dot goes down on the
-   * server's answer rather than on the assumption that the write covered everything — and, after
-   * a "no new presets" answer, a badge left raised by a stale probe goes too.
-   */
+  /** Asks again whether models are missing, after a write or a "nothing new". */
   refreshTodos: () => void;
 }
 
-/**
- * Runs one catalog action and reports it in a toast: that defaults are restored, the added
- * count, or "nothing new". Resolves once the request settles, success or not, so a confirmation
- * can hold its busy state until then.
- */
+/** Resolves once it is settled, so that a confirmation can stay busy until then. */
 export async function runPresetSync(host: PresetSyncHost, mode: PresetSyncMode): Promise<void> {
   host.setBusy(true);
   try {
@@ -69,10 +55,7 @@ export async function runPresetSync(host: PresetSyncHost, mode: PresetSyncMode):
   }
 }
 
-/**
- * "Add 5 new models" in the page header: a quiet button, there only while new presets are waiting
- * (the caller's gate). It opens the add confirmation (`onOpen`) rather than writing.
- */
+/** Only while new ones are waiting. */
 export function AddNewModelsButton({
   count,
   onOpen,
@@ -103,11 +86,7 @@ export function AddNewModelsButton({
   );
 }
 
-/**
- * One catalog action's confirmation, an AlertDialog: its title, what it does, and its two
- * buttons. Confirming runs the action, which holds the dialog (a spinner on the action, no way
- * out) until the request settles and then closes it.
- */
+/** Stays, busy, until the request is settled. */
 function PresetSyncConfirm({
   open = true,
   onOpenChangeComplete,
@@ -167,11 +146,7 @@ function PresetSyncConfirm({
   );
 }
 
-/**
- * The "Add new models" confirmation, opened from the header button:
- * what an add does and leaves alone, over the list of exactly the models it would add (`items`,
- * the refs the badge's delta named). Confirming runs the add and closes once the request settles.
- */
+/** Lists exactly the models it would add. */
 export function AddNewModelsConfirm({
   host,
   title,
@@ -224,11 +199,7 @@ export function AddNewModelsConfirm({
   );
 }
 
-/**
- * The "Restore defaults" confirmation. It deletes whatever the built-in defaults do not have, so
- * the description says what is kept, what is deleted, and that it is final; confirming runs the
- * restore and closes once the request settles.
- */
+/** Says what is kept, what is deleted, and that it is final. */
 export function RestoreDefaultsConfirm({
   host,
   busy,

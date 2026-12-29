@@ -1,12 +1,8 @@
 /**
- * What a failed model request means to the person whose request it was: what happened, in one
- * sentence, and the one thing that helps. Each kind has both (`S.chat.failure`), and the notice,
- * the retry card and the failure's details say it alike.
- *
- * The kind is read from the record's `error_code`, the HTTP status the provider's message names
- * and, where neither tells two causes apart, the provider's own words (provider-error.ts). What
- * helps follows from the kind: the key, the provider's account, another model, or trying
- * again. Filing an issue is the answer only to a fault of ours.
+ * What a failed model request means to the person: what happened, and the one thing that helps
+ * (`S.chat.failure`), alike in the notice, the retry and the details. The kind comes from the
+ * record's `error_code`, the HTTP status, and where those don't tell two causes apart the
+ * provider's own words. An issue is the answer only to a fault of ours.
  */
 import { S, providerInfo } from "@prismshadow/penguin-web/internal";
 

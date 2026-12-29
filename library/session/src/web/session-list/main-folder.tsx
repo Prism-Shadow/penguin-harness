@@ -1,11 +1,8 @@
 /**
  * A folder of the list (a Workspace, an Agent) with its conversations, drawn again only when what
- * it shows has changed. Something changes in the list many times while others work, and nearly
- * always in one folder: the others, each with its row, its menu and its moving rows, stay as they
- * are.
- *
- * So a folder is drawn from plain data (`shown`), and what a press on it does is asked for by its
- * key when it is pressed (`acts`), from the list as it is by then.
+ * it shows has changed: the list changes often while others work, and nearly always in one folder.
+ * So it is drawn from plain data (`shown`), and what a press does is asked for by key as it is
+ * pressed (`acts`).
  */
 import { memo, useRef } from "react";
 import { FolderIcon, FolderOpenIcon } from "kubai-icons-react/line";

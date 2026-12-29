@@ -1,9 +1,4 @@
-/**
- * The export dialog of an Agent card and the settings Overview: the parts beside the config
- * (Schedules off, since an imported task runs) and the conversations. Instant controls, mounted
- * only while open, so every opening starts at the defaults; the archive goes to the download
- * panel, which shows a refusal with its reason.
- */
+/** What an exported Agent takes along. Schedules start off, since an imported task runs. */
 import { useId, useState } from "react";
 import {
   Button,

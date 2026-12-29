@@ -191,10 +191,9 @@ function Confirmation({
           target.focus()
           target.click()
         }}
-        // Y and N answer only once a key has moved the focus here. After a click in the block (to
-        // copy from the command, say), or when a dialog gives the focus back, a person may believe
-        // they are typing into the message box, and the first letter of "yes" would allow the call.
-        // The buttons drop the letters after the click, not under it.
+        // Y and N answer only once a key has moved the focus here: after a click in the block, or when
+        // a dialog gives the focus back, the first letter of "yes" typed for the message box would
+        // allow the call.
         onMouseDownCapture={(event) => {
           onMouseDownCapture?.(event)
           steering = false

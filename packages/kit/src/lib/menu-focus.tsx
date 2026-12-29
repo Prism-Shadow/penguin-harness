@@ -2,6 +2,7 @@ import * as React from "react"
 import type { Menu } from "@base-ui/react/menu"
 import { isApplePlatform } from "./hotkey"
 import { entryOf } from "./menu-hotkey"
+import { onSize } from "./observe-size"
 import { useMenuLeft } from "./page-overlays"
 import { dropHeldKey, fadesOut, giveFocus, mouseInHand, origins, standOf, type Stand } from "./return-focus"
 
@@ -13,19 +14,12 @@ const OPEN_MENU = `${IN_MENU}[data-open]`
 const BACKDROP = '[role="presentation"][data-base-ui-inert]'
 
 /**
- * A menu's popup. As the menu starts to close, the focus goes back to where it last was outside:
- * to what had it before, or to where an entry has put it. Base UI waits until the menu has faded
- * out, and what a person types until then goes nowhere.
- *
- * From the moment a menu is open the keys are its own, though it has the focus only a frame later,
- * more on a busy machine: until then the message box would get the letter. A key held since before it
- * opened, such as the one that opened it, is nobody's: the next press is the first that counts.
- *
- * An entry that deletes takes no key that was pressed before the menu was drawn, whoever has the focus
- * by the time the key arrives: nobody had seen what it would do.
- *
- * `fromKey`: a key opened it, so it stands on its first entry. Base UI does that only for the keys
- * of a menu's own button.
+ * A menu's popup. The focus goes back as the menu starts to close, not once it has faded out: what a
+ * person types until then would go nowhere. From the moment it is open the keys are its own, though it
+ * has the focus only a frame later. A key held since before it opened is nobody's, and an entry that
+ * deletes takes no key pressed before the menu was drawn: nobody had seen what it would do.
+ * `fromKey`: a key opened it, so it stands on its first entry. Base UI does that only for the keys of a
+ * menu's own button.
  */
 function MenuPopup({
   open,
@@ -124,13 +118,11 @@ function MenuPopup({
   // entry the keyboard stands on stays in sight.
   React.useEffect(() => {
     const menu = open && id !== undefined ? document.getElementById(id) : null
-    if (!menu || typeof ResizeObserver === "undefined") return
-    const size = new ResizeObserver(() => {
+    if (!menu) return
+    return onSize([menu], () => {
       const at = document.activeElement
       if (at !== menu && menu.contains(at)) at!.scrollIntoView({ block: "nearest" })
     })
-    size.observe(menu)
-    return () => size.disconnect()
   }, [open, id])
   return (
     <div
@@ -148,9 +140,9 @@ function MenuPopup({
   )
 }
 
-// What a menu's Base UI popup takes for it. `toTrigger`: with nothing to go back to, the focus goes
-// to the menu's button, unless the mouse opened it. A right-click menu has none, nor has a menu with
-// an anchor of its own. `own`: the menu's own `finalFocus`; where it names no place, this rule holds.
+// What a menu's popup takes for it. `toTrigger`: with nothing to go back to, the focus goes to the
+// menu's button, unless the mouse opened it. `own` is the menu's own `finalFocus`; where it names no
+// place, this rule holds.
 function useMenuFocus(
   toTrigger: boolean,
   fromKey: () => boolean,
@@ -158,9 +150,8 @@ function useMenuFocus(
 ): Pick<Menu.Popup.Props, "render" | "finalFocus" | "onContextMenu"> {
   const back = React.useRef<Stand | null>(null)
   const isPageLeft = useMenuLeft()
-  // As the popup leaves the page, for what `MenuPopup` did not reach: a menu that closes without a
-  // motion takes the focus with it, onto the page itself. Another menu that opened while this one
-  // faded keeps the focus it has.
+  // As the popup leaves the page, for a menu that closed without a motion. Another menu that opened
+  // while this one faded keeps the focus.
   const finalFocus: Place = (by) => {
     // The page that comes has the focus.
     if (isPageLeft()) return false
@@ -188,9 +179,8 @@ function useMenuFocus(
   }
 }
 
-// The press of a right-click takes the focus from nobody: a browser would move it from the message
-// box to the row, and the menu that opens would then give it back to the row. A field keeps the
-// press, as its own menu pastes where the caret lands.
+// A right-click takes the focus from nobody, or the menu that opens would give it back to the row and
+// not to the message box. A field keeps the press: its own menu pastes where the caret lands.
 function holdFocus(event: React.MouseEvent) {
   const secondary = event.button === 2 || (event.button === 0 && event.ctrlKey && isApplePlatform())
   if (!secondary || (event.target as Element).closest("input, textarea, [contenteditable]")) return

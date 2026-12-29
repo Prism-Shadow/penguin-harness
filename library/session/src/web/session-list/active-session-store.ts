@@ -1,10 +1,6 @@
 /**
- * Per-sidebar external store for the currently active / pending-click Session row.
- *
- * Clicking a session row updates `pendingId` synchronously so only the two affected
- * `SidebarSessionRow` wrappers re-render on Frame 1 (leaving the rest of the sidebar tree,
- * group blocks, MotionList, and sibling rows untouched). Once React Router commits the new
- * `routeActiveId`, `syncRouteActive` clears `pendingId` with zero extra row re-renders.
+ * Which row of the sidebar is the open conversation's. A click sets `pendingId` at once, so that
+ * only the two rows concerned are drawn before the route follows; `syncRouteActive` clears it then.
  */
 export interface SidebarActiveSessionStore {
   subscribe: (listener: () => void) => () => void;

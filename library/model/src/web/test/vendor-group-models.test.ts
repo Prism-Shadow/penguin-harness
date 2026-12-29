@@ -19,10 +19,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ModelTable } from "@prismshadow/penguin-library-model/web/models/model-table";
-import {
-  unroutableFix,
-  type RowState,
-} from "@prismshadow/penguin-library-model/web/models/models-page";
+import { unroutableFix, type RowState } from "../models/model-rows";
 import { S } from "@prismshadow/penguin-web/internal";
 
 const noop = () => {};

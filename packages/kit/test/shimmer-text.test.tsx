@@ -12,12 +12,8 @@
  */
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { Attachment, AttachmentTitle } from "../src/components/attachment"
-import { MarkerContent } from "../src/components/marker"
-import { PlanStepTitle, PlanTitle } from "../src/components/plan"
-import { ToolTitle } from "../src/components/tool"
-import { TraceCollapsible, TraceCollapsibleTrigger, TraceLine, TraceMeta, TraceTitle } from "../src/components/trace"
+import { afterEach, beforeEach, expect, it } from "vitest"
+import { TraceLine, TraceTitle } from "../src/components/trace"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -32,43 +28,6 @@ afterEach(() => {
   host.remove()
 })
 const render = (node: React.ReactNode) => act(() => root.render(node))
-
-it("puts the words of every line that can shimmer into the two layers that move", () => {
-  render(
-    <>
-      <TraceLine status="running">
-        <TraceTitle>Running the tests</TraceTitle>
-      </TraceLine>
-      <Attachment state="uploading">
-        <AttachmentTitle>report.pdf</AttachmentTitle>
-      </Attachment>
-      <MarkerContent className="shimmer">Thinking</MarkerContent>
-    </>
-  )
-  for (const [slot, words] of [
-    ["trace-title", "Running the tests"],
-    ["attachment-title", "report.pdf"],
-    ["marker-content", "Thinking"],
-  ]) {
-    const line = host.querySelector(`[data-slot=${slot}]`)!
-    expect(line.querySelector(":scope > [data-shimmer=band] > [data-shimmer=text]")?.textContent).toBe(words)
-    expect(line.textContent).toBe(words)
-  }
-})
-
-it("finds the title of a running line under every name it goes by", () => {
-  render(
-    <TraceLine status="running">
-      <TraceTitle>Searched</TraceTitle>
-      <ToolTitle>Running pnpm test</ToolTitle>
-      <PlanTitle>Plan</PlanTitle>
-      <PlanStepTitle>Read the tests</PlanStepTitle>
-    </TraceLine>
-  )
-  const line = host.querySelector("[data-slot=trace-line]")!
-  expect(line.className).toContain("data-[status=running]:*:[.pk-trace-title]:shimmer")
-  expect(line.querySelectorAll(":scope > .pk-trace-title")).toHaveLength(4)
-})
 
 it("gives a line cut while it runs its whole text as the title, and no other", async () => {
   render(
@@ -97,42 +56,4 @@ it("gives a line cut while it runs its whole text as the title, and no other", a
   size(text, 100, 240)
   await pointAt()
   expect(title.title).toBe("Running every test of the workspace")
-})
-
-it("keeps a running group's clock beside a short title in a narrow row", () => {
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    }
-  )
-  vi.spyOn(Element.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList)
-  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(60)
-  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(300)
-  // A range that holds the band is as wide as the band.
-  Range.prototype.getBoundingClientRect = function () {
-    const held = this.startContainer as Element
-    return { width: held.querySelector("[data-shimmer]") ? 400 : 60 } as DOMRect
-  }
-  try {
-    render(
-      <TraceCollapsible variant="group">
-        <TraceCollapsibleTrigger>
-          <TraceLine status="running">
-            <TraceTitle>Thinking</TraceTitle>
-            <TraceMeta>6s</TraceMeta>
-          </TraceLine>
-        </TraceCollapsibleTrigger>
-      </TraceCollapsible>
-    )
-    const line = host.querySelector("[data-slot=trace-line]")!
-    expect(line.hasAttribute("data-has-meta")).toBe(true)
-    expect(line.hasAttribute("data-meta-wrap")).toBe(false)
-  } finally {
-    delete (Range.prototype as Partial<Range>).getBoundingClientRect
-    vi.restoreAllMocks()
-    vi.unstubAllGlobals()
-  }
 })

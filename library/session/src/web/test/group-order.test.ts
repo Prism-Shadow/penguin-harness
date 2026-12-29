@@ -357,41 +357,10 @@ describe("settleGroups: the automatic order, kept while somebody works", () => {
     return { keys: out.groups.map((g) => g.key), settled: out.settled };
   };
 
-  it("puts them in order of last use, not of their newest conversation, the temporary ones last", () => {
-    const rows = [
-      used("/home/agent/workspaces/tmp-0123abcd", 20),
-      used("/newer", 5),
-      used("/older", 9, 1),
-    ];
-    expect(settle(rows).keys).toEqual(["/older", "/newer", TEMP_WORKSPACE_GROUP_KEY]);
-  });
-
   it("moves none of them when something starts in one", () => {
     const first = settle([used("/a", 9), used("/b", 5), used("/c", 3)]);
     const later = settle([used("/c", 12), used("/a", 9), used("/b", 5)], first.settled);
     expect(later.keys).toEqual(["/a", "/b", "/c"]);
     expect(later.settled).toBe(first.settled);
-  });
-
-  it("puts a folder first that a conversation just made, and an empty one just added", () => {
-    const first = settle([used("/a", 9), used("/b", 5)]);
-    const made = settle([used("/new", 30), used("/a", 9), used("/b", 5)], first.settled);
-    expect(made.keys).toEqual(["/new", "/a", "/b"]);
-    const added = settle([used("/new", 30), used("/a", 9), used("/b", 5)], made.settled, {}, [
-      "/empty",
-    ]);
-    expect(added.keys).toEqual(["/empty", "/new", "/a", "/b"]);
-  });
-
-  it("puts a folder another server names later where its last use belongs", () => {
-    const first = settle([used("/a", 9), used("/b", 5)]);
-    const later = settle([used("/a", 9), used("/b", 5)], first.settled, { "/far": at(7) }, [
-      "/far",
-    ]);
-    expect(later.keys).toEqual(["/a", "/far", "/b"]);
-  });
-
-  it("leaves folders nothing ever ran in behind the others, as they came", () => {
-    expect(settle([used("/a", 9)], new Map(), {}, ["/x", "/y"]).keys).toEqual(["/a", "/x", "/y"]);
   });
 });

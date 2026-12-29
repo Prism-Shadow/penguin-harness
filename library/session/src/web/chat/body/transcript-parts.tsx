@@ -1,29 +1,10 @@
 /**
- * The transcript's own parts on the component kit: what the UI package used to draw for the
- * stream (the activity group and its rows, the one-line notices and their presses, the harness
- * notes, the retry and transfer rows, the "could not load" and cover layouts) composed from kit
- * pieces, so every file of the transcript draws from one place.
- *
- * The rows are the kit's Trace anatomy (AI SDK Elements'): a line with its mark, its words and
- * a short fact after them, that opens to an indented body ruled on its left. A work group is
- * such a line whose body holds its steps, each a line of the same kind (a Tool, a thinking
- * line), so the parent and its children read apart by the indent alone.
- *
- * Behaviour kept from the UI package's rows: a body is mounted only while it is open (Base UI's
- * Collapsible unmounts a closed panel), so mounting is the sign that the reader opened it; a
- * group can hold its rows' disclosure (`DisclosureControlContext`) and tell a row whether the
- * reader opened it or a policy did (`useDisclosureRequested`); a group's head stays pinned
- * against the transcript's scrollport while its body scrolls under it.
+ * The lines a transcript is made of, from the kit's parts: a step and a group of them, a notice
+ * with its presses, a note of the harness, a transfer, and what stands in for the messages. A step
+ * is a line that opens to an indented body, which is mounted only while it is open. A list of steps
+ * can keep their open states.
  */
-import {
-  Fragment,
-  createContext,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Alert,
   AlertAction,
@@ -38,7 +19,6 @@ import {
   ClampedText,
   ClampedTextContent,
   ClampedTextTrigger,
-  Countdown,
   ElapsedTime,
   Empty,
   EmptyContent,
@@ -79,7 +59,6 @@ import {
   CircleXIcon,
   FileTextIcon,
   HourglassIcon,
-  PauseIcon,
   RotateCwIcon,
 } from "lucide-react";
 import type { ErrorReport } from "@prismshadow/penguin-web/internal";
@@ -95,30 +74,6 @@ import { readRowDisclosure, useSessionUiContext, writeRowDisclosure } from "../s
 
 // ---------------------------------------------------------------------------------------------
 // Clocks
-
-/** `Date.now()`, re-read once a second on the second while `active`. */
-export function useNow(active: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!active) return;
-    let id: ReturnType<typeof setTimeout>;
-    const tick = () => {
-      setNow(Date.now());
-      id = setTimeout(tick, 1000 - (Date.now() % 1000));
-    };
-    id = setTimeout(tick, 1000 - (Date.now() % 1000));
-    return () => clearTimeout(id);
-  }, [active]);
-  return active ? now : Date.now();
-}
-
-/** Whole seconds left until `targetMs` (rounded up), on the page's one second-aligned clock; null with no target. */
-export function useCountdown(targetMs: number | null | undefined): number | null {
-  const ahead = targetMs !== null && targetMs !== undefined && targetMs > Date.now();
-  const now = useNow(ahead);
-  if (targetMs === null || targetMs === undefined) return null;
-  return Math.max(0, Math.ceil((targetMs - now) / 1000));
-}
 
 /** Whether `thresholdMs` has passed since `sinceMs`; false while there is no start. */
 export function useElapsedPast(sinceMs: number | undefined, thresholdMs: number): boolean {
@@ -142,15 +97,10 @@ export function useElapsedPast(sinceMs: number | undefined, thresholdMs: number)
   return reached && sinceMs !== undefined;
 }
 
-/** A live clock from `sinceMs` on top of a settled `offsetMs`, in the app's duration words; "…" with no start. */
-/** A duration slot: the live clock, a settled span, or nothing. */
+/** A settled span, or a clock from `sinceMs` on, on top of `offsetMs`; without a start, an ellipsis. */
 export type RowDuration =
   { live: false; ms: number } | { live: true; sinceMs?: number; offsetMs?: number };
 
-/**
- * A row's time on the kit's ElapsedTime, in the app's duration words: a live clock from the
- * work's own start (so a remount does not restart it), or a settled span.
- */
 export function DurationText({ duration }: { duration: RowDuration | undefined }) {
   if (duration === undefined) return null;
   if (!duration.live) {
@@ -171,11 +121,7 @@ export function DurationText({ duration }: { duration: RowDuration | undefined }
 /** The run states a transcript row shows. `exited`: done, but its command ended with an error code. */
 export type RunState = "running" | "waiting" | "done" | "exited" | "failed" | "stopped" | "denied";
 
-/**
- * A row's state as one Lucide mark: running is quiet (a muted spinner), a wait and a failure take
- * their status colour, a settled step recedes. `label` names it (its tooltip and accessible name);
- * without one it is decoration beside words that already say the state.
- */
+/** A row's state as a mark. Without a `label` it is decoration beside words that say the same. */
 export function RunMark({ state, label }: { state: RunState; label?: string | undefined }) {
   // A new state's mark (the spinner settling into a check) fades in over the old one's place.
   const markRef = useRef<HTMLSpanElement>(null);
@@ -213,9 +159,8 @@ export function RunMark({ state, label }: { state: RunState; label?: string | un
 // Presses
 
 /**
- * A press inside the conversation (Retry, Details, Stop retrying): a small pill, as the kit sets
- * every action inside a conversation. `busy` spins it while its own request is in flight; the
- * button keeps its width and the keyboard's focus meanwhile.
+ * A press in the conversation. `busy` spins it in its own width and keeps the keyboard's focus on
+ * it.
  */
 export function LineAction({
   onClick,
@@ -271,85 +216,13 @@ export function ReportAction({
   );
 }
 
-/** One press of a retry row. A returned promise keeps it spinning; one that rejects releases it. */
-export interface RetryPress {
-  label: string;
-  onClick: () => unknown;
-  disabled?: boolean;
-  busy?: boolean;
-}
-
-const isThenable = (value: unknown): value is PromiseLike<unknown> =>
-  typeof (value as PromiseLike<unknown> | null)?.then === "function";
-
-/**
- * A retry's two presses ("Retry now" and "Stop retrying", or "Retry"). They belong to one
- * attempt: a press holds both until `attemptKey` changes, so a later attempt never inherits dead
- * controls, and a press that is refused (its promise rejects) can be made again.
- */
-export function RetryPresses({
-  retry = null,
-  secondary = null,
-  attemptKey,
-}: {
-  retry?: RetryPress | null;
-  secondary?: RetryPress | null;
-  attemptKey: string | number;
-}) {
-  const [press, setPress] = useState<{ which: string; pending: boolean; token: number } | null>(
-    null,
-  );
-  const [seenKey, setSeenKey] = useState(attemptKey);
-  const tokens = useRef(0);
-  const current = seenKey === attemptKey ? press : null;
-  if (seenKey !== attemptKey) {
-    setSeenKey(attemptKey);
-    setPress(null);
-  }
-  if (retry === null && secondary === null) return null;
-  const pressOn = (which: string, action: RetryPress) => {
-    if (current !== null) return;
-    const token = ++tokens.current;
-    const outcome = action.onClick();
-    if (!isThenable(outcome)) {
-      setPress({ which, pending: false, token });
-      return;
-    }
-    setPress({ which, pending: true, token });
-    outcome.then(
-      () => setPress((was) => (was?.token === token ? { ...was, pending: false } : was)),
-      () => setPress((was) => (was?.token === token ? null : was)),
-    );
-  };
-  const button = (which: string, action: RetryPress) => (
-    <LineAction
-      key={which}
-      data-retry-action={which}
-      disabled={action.disabled === true || current !== null}
-      busy={action.busy === true || (current?.which === which && current.pending)}
-      onClick={() => pressOn(which, action)}
-    >
-      {action.label}
-    </LineAction>
-  );
-  return (
-    <>
-      {retry !== null && button("retry", retry)}
-      {secondary !== null && button("secondary", secondary)}
-    </>
-  );
-}
-
 // ---------------------------------------------------------------------------------------------
 // One-line notices
 
 /**
- * What the run leaves between turns when it did not end as asked. A stop the reader made is a
- * Marker, the kit's one-line note between messages. A failure (a model request that failed or is
- * retrying, a part of the conversation that could not be read) is an Alert in its own place, as
- * Degraded service has it: the mark and `title` (what failed, in a word or two) on one line with
- * the presses at its end, and one plain sentence (or none) under it. Without a title the sentence takes the
- * title's place beside the presses. A long sentence is clamped at three lines with Show more.
+ * What a run leaves when it did not end as asked: a stop of the reader's is a note between
+ * messages; a failure is an alert with what failed (`title`), a sentence and its presses. A long
+ * sentence has Show more.
  */
 export function NoticeLine({
   children,
@@ -363,8 +236,7 @@ export function NoticeLine({
   title?: ReactNode;
   actions?: ReactNode;
   /**
-   * `neutral` for a stop the reader made; `warning` while it retries; `settled` for the record that
-   * it did; `error` once it failed.
+   * `neutral`: the reader stopped it. `warning`: it is tried again. `settled`: it was, and worked.
    */
   tone?: "neutral" | "warning" | "settled" | "error";
   className?: string;
@@ -418,133 +290,7 @@ export function NoticeLine({
   );
 }
 
-/**
- * A sentence whose seconds count down ("Retrying in 12s"). From 10 to 9 its last words close up:
- * room kept beside the figure would read as a hole. The digit's room goes to the sentence's end
- * instead, so the presses after it do not move. It is not announced on every tick.
- */
-export function CountdownText({
-  sentence,
-  seconds,
-  wait,
-}: {
-  sentence: (seconds: number) => string;
-  seconds: number;
-  /** The wait being counted (its end). */
-  wait: number;
-}) {
-  // The sentence around the kit's Countdown: the seconds tick inside it. Their place is asked for
-  // with a number no sentence holds otherwise: the count of attempts beside them may read the same.
-  const [before = "", after] = sentence(NaN).split("NaN");
-  const [digits] = useState(() => String(seconds).length);
-  const said = sentence(seconds);
-  // Seconds ticking in their place have to read as the sentence does: a long wait names minutes.
-  if (said !== `${before}${seconds}${after}`)
-    return (
-      <span data-retry-countdown="" aria-live="off">
-        {said}
-      </span>
-    );
-  const spare = digits - String(seconds).length;
-  return (
-    <span
-      data-retry-countdown=""
-      aria-live="off"
-      style={spare > 0 ? { paddingInlineEnd: `${spare}ch` } : undefined}
-    >
-      {before}
-      <Countdown to={wait} format={(ms) => String(Math.ceil(ms / 1000))} style={{ minWidth: 0 }} />
-      {after}
-    </span>
-  );
-}
-
-/** What a retry row says and offers; the shape the machines account's `retryStatus` builds. */
-export interface RetryRowProps {
-  phase: "trying" | "waiting" | "gaveUp" | "cancelled" | "blocked";
-  size?: "xs" | "sm";
-  label: string;
-  countdown?: (seconds: number) => string;
-  nextAt?: number | null;
-  reason?: string | null;
-  retry?: RetryPress | null;
-  secondary?: RetryPress | null;
-  /** In a centred column: the sentence with its mark in the middle, the presses under it. */
-  centered?: boolean;
-  className?: string;
-}
-
-/**
- * Where a retry stands, in one sentence after its mark (a spinner while an attempt runs, the
- * hourglass while it waits — counting down to the next — a cross once it gave up), the last
- * failure after it, and its presses.
- */
-export function RetryRow({
-  phase,
-  label,
-  countdown,
-  nextAt = null,
-  reason = null,
-  retry = null,
-  secondary = null,
-  size = "xs",
-  centered = false,
-  className,
-}: RetryRowProps) {
-  const target = phase === "waiting" ? nextAt : null;
-  const seconds = useCountdown(target);
-  const counting = target !== null && seconds !== null && seconds > 0 && countdown !== undefined;
-  const mark =
-    phase === "trying" ? (
-      <Spinner />
-    ) : phase === "waiting" ? (
-      <HourglassIcon className="text-warning-mark" />
-    ) : phase === "cancelled" ? (
-      <PauseIcon className="text-warning-mark" />
-    ) : (
-      <CircleXIcon className="text-destructive" />
-    );
-  // A Marker, the kit's one-line status note: the phase's mark, what it is doing, and its presses.
-  return (
-    <div
-      data-retry-phase={phase}
-      className={cn(
-        "flex min-w-0 items-center",
-        centered ? "flex-col gap-2" : "flex-wrap gap-x-3 gap-y-1",
-        className,
-      )}
-    >
-      <Marker
-        role="status"
-        className={cn("w-auto min-w-0", size === "sm" && "text-sm", centered && "max-w-full")}
-      >
-        <MarkerIcon>{mark}</MarkerIcon>
-        <MarkerContent className="wrap-break-word">
-          {counting ? (
-            <CountdownText sentence={countdown} seconds={seconds} wait={target} />
-          ) : (
-            label
-          )}
-          {reason !== null && ` (${reason})`}
-        </MarkerContent>
-      </Marker>
-      {(retry !== null || secondary !== null) && (
-        <div className={cn("flex flex-wrap items-center gap-2", centered && "justify-center")}>
-          <RetryPresses
-            retry={retry}
-            secondary={secondary}
-            attemptKey={`${phase}:${nextAt ?? ""}`}
-          />
-        </div>
-      )}
-    </div>
-  );
-}
-
-/**
- * How far a read has come over: where from (the sentence), the amount against the whole, and a
- * thin bar (indeterminate while the whole is unknown). An optional mark leads the sentence.
- */
+/** How far a read has come over: the amount of the whole, and a bar. */
 export function TransferLine({
   label,
   amount = null,
@@ -592,12 +338,9 @@ export function TransferLine({
 // Harness notes
 
 /**
- * Something the harness did or injected, folded into one line between messages (a schedule, a
- * skill, a trigger, a handoff): a fixed phrase, the names it is about after it in the ink, any
- * trailing facts muted. `facts` stand a wider space apart, each kept whole when the line wraps;
- * `trailing` is a value at the line's end, under the facts when they fill the line. With `labelHidden` the phrase
- * is the mark's accessible name only, for a note whose facts already say what it is. With
- * `action` the line is a button that leads somewhere.
+ * What the harness did, in one line between messages: a phrase, the names it is about, and `facts`
+ * apart from each other, each kept whole. With `labelHidden` the facts say what it is, and the
+ * phrase is the mark's name.
  */
 export function HarnessNote({
   icon,
@@ -605,47 +348,38 @@ export function HarnessNote({
   labelHidden = false,
   subject,
   truncate = false,
-  tag,
-  code,
   facts = [],
-  meta = [],
+  meta,
   trailing,
   end,
   action,
   className,
 }: {
-  icon?: ReactNode;
-  /** A value of its own after the facts (a budget): the last fact, kept whole, flowing with them. */
-  trailing?: ReactNode;
+  icon: ReactNode;
   label: string;
   labelHidden?: boolean;
-  /** Facts after the subject, a wider space apart and each kept whole. */
-  facts?: readonly (string | null | undefined)[];
   subject?: string | undefined;
   truncate?: boolean;
-  tag?: ReactNode;
-  code?: string | undefined;
-  meta?: readonly (string | null | undefined)[];
+  /** After the subject, a wider space apart, each kept whole. */
+  facts?: readonly string[];
+  /** The last fact, a figure. */
+  trailing?: string | undefined;
+  /** A figure close after the subject, in a note without facts. */
+  meta?: string;
   end?: ReactNode;
   action?: { onClick: () => void; hint?: string; name?: string };
   className?: string;
 }) {
-  const said = facts.filter((fact): fact is string => !!fact);
-  const hasTrailing = trailing !== undefined && trailing !== null;
   // A note with facts may wrap (a phone): its mark then stays on the first line.
   const parts = (
     <>
-      {icon !== undefined && (
-        <MarkerIcon className={said.length > 0 ? "mt-0.5 self-start" : undefined}>
-          {icon}
-        </MarkerIcon>
-      )}
+      <MarkerIcon className={facts.length > 0 ? "mt-0.5 self-start" : undefined}>{icon}</MarkerIcon>
       {/* A truncated subject starts at 6rem and grows into the line; where the facts after it
           would squeeze it below that (a phone), they wrap to a line of their own. */}
       <MarkerContent
         className={cn(
           "flex min-w-0 flex-1 flex-wrap items-center",
-          said.length > 0 ? "gap-x-3" : "gap-x-1.5",
+          facts.length > 0 ? "gap-x-3" : "gap-x-1.5",
         )}
       >
         <span className={labelHidden ? "sr-only" : "shrink-0"}>{label}</span>
@@ -662,23 +396,13 @@ export function HarnessNote({
           ) : (
             <span className="text-foreground">{subject}</span>
           ))}
-        {tag}
-        {code !== undefined && <code className="font-mono text-xs text-foreground">{code}</code>}
-        {said.map((fact, i) => (
-          <Fragment key={`fact-${i}`}>
-            <span className="whitespace-nowrap">{fact}</span>
-          </Fragment>
+        {facts.map((fact, i) => (
+          <span key={i} className="whitespace-nowrap">
+            {fact}
+          </span>
         ))}
-        {meta.map((fact, i) =>
-          fact ? (
-            <span key={i} className="shrink-0 whitespace-nowrap">
-              {fact}
-            </span>
-          ) : null,
-        )}
-        {hasTrailing && (
-          // The last fact, never pushed to the far edge: one left-aligned flow at every width,
-          // wrapping as text from the subject's column.
+        {meta !== undefined && <span className="shrink-0 whitespace-nowrap">{meta}</span>}
+        {trailing !== undefined && (
           <span className="shrink-0 whitespace-nowrap tabular-nums">{trailing}</span>
         )}
       </MarkerContent>
@@ -730,10 +454,10 @@ export function useDisclosureRequested(): boolean {
 }
 
 /**
- * A row's open state: the holding list's when one holds it, else its own. Collapsing a row
- * whose head is pinned lands the view back on the row.
+ * A row's open state, its list's when that holds one. Closing a row whose head is pinned puts the
+ * view back on it.
  */
-function useRowOpen(defaultOpen: boolean, persistKey?: string) {
+export function useRowOpen(defaultOpen: boolean, persistKey?: string) {
   const control = useContext(DisclosureControlContext);
   const uiCtx = useSessionUiContext();
   const [local, setLocal] = useState(
@@ -755,10 +479,8 @@ function useRowOpen(defaultOpen: boolean, persistKey?: string) {
 }
 
 /**
- * One line of the agent's work or of a harness event (a thinking step, an MCP server, a
- * compaction's hand-over) in the kit's row anatomy: its mark, its words, what it is about after
- * them (`description`, the part that gives way) and its figures at the row's end (`meta`: a
- * duration, a count), opening to an indented body. With no body it is the same line, held still.
+ * One line of work: its mark, its words, what it is about (`description`, which gives way) and its
+ * figures at the end.
  */
 export function ActivityRow({
   mark,
@@ -806,32 +528,13 @@ export function ActivityRow({
     >
       <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
       <TraceCollapsibleContent>
-        <DisclosureControlContext.Provider value={null}>
-          <DisclosureRequested.Provider value={row.requested}>
-            {children}
-          </DisclosureRequested.Provider>
-        </DisclosureControlContext.Provider>
+        <RequestedScope requested={row.requested}>{children}</RequestedScope>
       </TraceCollapsibleContent>
     </TraceCollapsible>
   );
 }
 
-/** The provider a holding list wraps each of its rows in. */
-export function HeldRow({
-  control,
-  children,
-}: {
-  control: DisclosureControl;
-  children: ReactNode;
-}) {
-  return (
-    <DisclosureControlContext.Provider value={control}>
-      {children}
-    </DisclosureControlContext.Provider>
-  );
-}
-
-/** The requested flag for a body a component mounts itself (a Tool's content). */
+/** Around a row's body: whether the reader asked for it, and no list's hold on what is in it. */
 export function RequestedScope({
   requested,
   children,
@@ -846,23 +549,17 @@ export function RequestedScope({
   );
 }
 
-/** A row's open state for a component with its own collapsible (a Tool): the list's or its own. */
-export { useRowOpen };
-
 // ---------------------------------------------------------------------------------------------
 // Whole-pane states
 
 /**
- * The transcript's column: the padding on its scroller, and the centred measure inside. What
- * stands in for the messages takes both, so that it stands where they will.
+ * The transcript's column: the padding of what scrolls, and the measure in it. What stands in for
+ * the messages takes both.
  */
 export const TRANSCRIPT_SIDES = "px-4 md:px-6";
 export const TRANSCRIPT_COLUMN = "mx-auto max-w-3xl pt-4";
 
-/**
- * A pane-filling state in place of the transcript (could not load, archived, out of reach): a
- * mark, a title, the reason under it, then what can be done.
- */
+/** A state in place of the transcript: a mark, a title, the reason, and what can be done. */
 export function PaneState({
   icon,
   title,
@@ -897,10 +594,7 @@ export function PaneState({
 // ---------------------------------------------------------------------------------------------
 // What a message carried
 
-/**
- * An image a message carried, as a tile that opens larger: `md` above a prompt's text, `sm` in a
- * steer's chip. A picture that does not load says so in its frame (the kit's Image).
- */
+/** An image of a message, that opens larger. One that doesn't load says so in its frame. */
 export function ImageTile({ src, alt, size }: { src: string; alt: string; size: "sm" | "md" }) {
   return (
     <ImageLightbox>
@@ -938,10 +632,7 @@ export function FileTile({ name }: { name: string }) {
 // ---------------------------------------------------------------------------------------------
 // Covers
 
-/**
- * What stands over a pane that cannot be used while its machine is away: what is happening in
- * one line, the live status and its presses under it, and a muted note.
- */
+/** Over a pane that can't be used while its machine is away. */
 export function AwayCover({
   title,
   status,

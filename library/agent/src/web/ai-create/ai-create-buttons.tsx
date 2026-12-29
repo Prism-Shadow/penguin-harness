@@ -1,9 +1,4 @@
-/**
- * The create pair in the "Create with AI" kit's words: two separate buttons, not a split control
- * or a menu, so both paths are visible at once — the wand (the AI path, the primary action) and
- * the hand (the manual path). Labelled "Create with AI" / "Create manually" unless the object has
- * a verb of its own ("Import with AI" / "Import manually").
- */
+/** The two ways to make something, side by side: with AI, and by hand. */
 import { Button, cn } from "@prismshadow/penguin-kit";
 import { HandIcon, WandSparklesIcon } from "lucide-react";
 
@@ -22,9 +17,7 @@ export interface AiCreateButtonsProps {
   /** Greys both paths. */
   disabled?: boolean;
   /**
-   * Greys the manual path alone — for a surface whose form needs data it failed to load. The AI
-   * path stays live: it only composes a prompt and opens a conversation, often the one that
-   * repairs what the failed load was reading.
+   * For a form whose data failed to load. The AI way stays: it is often the one that repairs it.
    */
   manualDisabled?: boolean;
   className?: string;

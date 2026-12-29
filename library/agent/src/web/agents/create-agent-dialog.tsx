@@ -1,37 +1,12 @@
 /**
- * The Agents page's "Create Agent" dialog (agents-page.tsx): name and description, and what the
- * new Agent starts with — plugins from the library (each one's skills, hook package and MCP
- * servers), and Skills from a project directory's .agents/skills or .claude/skills — through
- * form-variant dropdowns over the shared multi-select panel, with select all / select none. A
- * plain new Agent otherwise starts with none; one from an exported file is the page's "Import
- * agent", which the line under the title points to.
- * A picked plugin with a stdio MCP server asks before the Agent is created, showing the command
- * it runs on this server.
+ * The "Create Agent" dialog: a name, a description, the plugins and a directory's Skills the Agent
+ * starts with, and where a machine is connected, on which server it is made. Everything below the
+ * location is read from that server, so a new one drops what was picked for the old.
  *
- * A record dialog under the settings commit model: the dialog is one form. Create is always
- * pressable (the kit's Forms pattern): pressing it without a name says so under the name and puts
- * the caret there. The id is made from the name; it stands folded away at the end for who wants a
- * certain one, and a typed one is checked against the naming rule. The description and the
- * directory's Skills are marked optional. Closing it with anything filled in (Cancel, Esc, the ×, a press
- * outside) asks before it is thrown away. The form is mounted
- * only while the dialog is open, so every opening starts empty — the spec's 「创建弹窗不留草稿」.
- * A refusal of the id lands under the id, unfolded, any other at the end of the form, and the dialog
- * stays open as it was.
- *
- * Where a machine is connected, the first field is where the Agent is created: this server, or
- * that machine — where it then lives (lib/agent-location.ts). On a machine the whole create runs
- * there: the plugins on offer are that machine's library, the Skills directory is browsed on it,
- * and it decides whether the id is free. A new location drops the plugins
- * and the directory picked for the old one, which would name things the new one may not have.
- *
- * The plugins start ticked with the library's default-install ones (`PluginItem.defaultInstall`), which the user may untick. Until the plugin field is touched it
- * follows the location's library as it arrives; Create then sends the list on screen together with
- * `defaultPlugins: false`, so the server installs exactly what was shown. With no library to show
- * and nothing picked, it sends neither, and the server adds its defaults.
- *
- * A caller may open the form prefilled (`initial`): the plugin market's 「新建空白 Agent」 starts
- * it with the plugin's title as the name and the plugin ticked beside the defaults. The prefill is the form's baseline,
- * not something the user typed, so closing it untouched asks nothing.
+ * The id is made from the name and stands folded away at the end. The plugins start ticked with the
+ * library's defaults, and Create sends the list on screen with `defaultPlugins: false`, so the
+ * server installs exactly what was shown. A caller's `initial` is the form's baseline, so closing
+ * it untouched asks nothing.
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
@@ -121,9 +96,7 @@ export interface CreateAgentDraft {
    */
   plugins: string[] | null;
   /**
-   * The project directory Skills are imported from, kept apart from the library picks: the
-   * server lets a directory Skill and a library plugin's Skill share a name (the directory one
-   * wins), which one flat list of picked names could not express.
+   * Apart from the library picks: a directory's Skill may have the name of a plugin's, and wins.
    */
   skillsDir: string;
   /** The Skills picked from that directory. */
@@ -145,10 +118,7 @@ export function defaultPicks(library: readonly PluginPickItem[] | null): string[
   return (library ?? []).filter((plugin) => plugin.defaultInstall === true).map((p) => p.name);
 }
 
-/**
- * What Create would send, for the dirty comparison: the text trimmed, and the plugins as a set
- * with an untouched field read as the defaults — so ticking a default off and on again is clean.
- */
+/** With an untouched plugin field read as the defaults: ticking one off and on again is clean. */
 const normalizeCreate = (defaults: readonly string[]) => (draft: CreateAgentDraft) => ({
   ...draft,
   name: draft.name.trim(),
@@ -173,11 +143,7 @@ export interface CreateAgentDialogProps {
   onClose: () => void;
   /** The footer's way to "Import agent": the page closes this dialog and opens that one. */
   onImport?: () => void;
-  /**
-   * The Agent was created on `machineId` (null: this server), `agent` as the server answered it.
-   * The Agents page closes the dialog and goes to it; the plugin market closes it and keeps its
-   * manage-installs list open.
-   */
+  /** Null for this server. */
   onCreated: (
     agentId: string,
     machineId: string | null,
@@ -219,10 +185,8 @@ function CreateAgentForm({
 }: CreateAgentDialogProps) {
   const [defaults, setDefaults] = useState<string[]>(() => defaultPicks(libraryHere));
   /**
-   * Where the dialog puts focus on opening, given to the kit's dialog rather than as `autoFocus`.
-   * `autoFocus` lands before the dialog notes where focus was, so it would note this field, and
-   * closing would hand focus to an older control (one under another dialog, even) instead of to
-   * the control that opened it.
+   * Not `autoFocus`, which comes before the dialog notes where the focus was, so that closing would
+   * hand it to the wrong control.
    */
   const nameRef = useRef<HTMLInputElement>(null);
   const form = useFormDraft(initial === undefined ? EMPTY : { ...EMPTY, ...initial }, {
@@ -271,8 +235,7 @@ function CreateAgentForm({
   /** The library the picked location installs from, and why it could not be read. */
   const library = location === null ? libraryHere : (onMachine?.items ?? null);
   const libraryError = location === null ? libraryErrorHere : (onMachine?.error ?? null);
-  // The defaults follow the location's library as it arrives, kept in state so the dirty
-  // comparison reads the same list the field shows.
+  // Kept in state, so that the dirty comparison reads the list the field shows.
   const libraryDefaults = defaultPicks(library);
   if (libraryDefaults.join("\0") !== defaults.join("\0")) setDefaults(libraryDefaults);
   /** The plugins on screen: the picks, or the defaults while the field is untouched. */
@@ -318,8 +281,6 @@ function CreateAgentForm({
   const idError = refused ?? (submitted && idBroken ? S.agent.idHint : undefined);
   const nameError = submitted && nameMissing ? S.agent.nameRequired : undefined;
 
-  // Re-read whenever the picked directory changes. A directory that carries no Skills answers with
-  // an empty list, which the field states in place of its hint rather than treating as a failure.
   useEffect(() => {
     if (!skillsDir || !projectId) {
       setDirSkills(null);
@@ -327,8 +288,7 @@ function CreateAgentForm({
       return;
     }
     let cancelled = false;
-    // The previous directory's Skills go first: keeping them would leave their rows on offer and
-    // their picked names submittable against the newly picked directory.
+    // Its rows could else be picked and sent with the new directory.
     setDirSkills(null);
     setDirSkillsError(null);
     api
@@ -346,8 +306,7 @@ function CreateAgentForm({
     };
   }, [projectId, skillsDir, location]);
 
-  // Picked names are dropped when they are no longer on offer, so switching directories cannot
-  // submit a name the new one does not carry.
+  // Names no longer on offer are dropped.
   const { setDraft } = form;
   useEffect(() => {
     setDraft((d) => {
@@ -359,7 +318,7 @@ function CreateAgentForm({
     });
   }, [dirSkills, setDraft]);
 
-  /** The picked seed plugins that carry a stdio MCP server: creating the Agent runs their commands on this server. */
+  /** They run a command on this server whenever a Session of the Agent starts. */
   const stdioSeeds = (library ?? []).filter(
     (plugin) => plugins.includes(plugin.name) && stdioServers(plugin).length > 0,
   );
@@ -373,9 +332,6 @@ function CreateAgentForm({
       focusFirstInvalid();
       return;
     }
-    // A seed plugin with a stdio server runs a command on this server whenever a session of the
-    // new Agent starts — said, and confirmed, before anything is created, as installing it later
-    // from the Plugins page would ask.
     if (!confirmed && stdioSeeds.length > 0) {
       setStdioConfirmOpen(true);
       return;
@@ -384,18 +340,13 @@ function CreateAgentForm({
     setRefused(undefined);
     setFailed(undefined);
     try {
-      // Without a name the server takes the id for it. A person fills this dialog, so the new
-      // Agent's author is `user`.
+      // Without a name the server takes the id for it.
       const body: Omit<AgentCreateRequest, "agentId"> = { author: "user" };
       if (name.trim()) body.name = name.trim();
       if (description.trim()) body.description = description.trim();
-      // Picked plugins are seeded server-side inside the same create call, so a failure leaves
-      // no half-equipped Agent behind. The list on screen is the whole list, defaults included;
-      // only when there was none to show does the server pick its defaults.
+      // Without a library to show, the server picks its defaults.
       if (plugins.length > 0) body.plugins = plugins;
       if (pickedPlugins !== null || library !== null) body.defaultPlugins = false;
-      // The pair only means anything together, so it is sent only when a directory actually
-      // contributed something — picking a directory and then no Skills from it is a plain Agent.
       if (skillsDir && pickedDirSkills.length > 0) {
         body.skillsDirectory = skillsDir;
         body.directorySkills = pickedDirSkills;
@@ -404,9 +355,7 @@ function CreateAgentForm({
         (made) => api.createAgent(projectId, { agentId: made, ...body }, location),
         current,
       );
-      // Created: nothing typed is unsaved any more. Forgotten now rather than when the dialog
-      // unmounts, since the page navigates to the new Agent right after and the leave guard
-      // would otherwise ask about a form that was just saved.
+      // Now rather than on unmount: the page navigates right after, and the leave guard would ask.
       if (!current.left) discardUnsaved(form.scope);
       else toast.success(S.semanticId.createdAnyway(name.trim() || res.agent.agentId));
       await onCreated(res.agent.agentId, location, res.agent, current.left);
@@ -435,8 +384,6 @@ function CreateAgentForm({
         <DialogContent className="sm:max-w-lg" initialFocus={nameRef}>
           <DialogHeader>
             <DialogTitle>{S.agent.createTitle}</DialogTitle>
-            {/* An Agent from an exported file is the page's import: said under the title, so the
-                footer holds only Cancel and Create on one row. */}
             {onImport !== undefined && (
               <DialogDescription className="flex flex-wrap items-center gap-x-2">
                 <span>{S.agent.createFromFileHint}</span>
@@ -446,12 +393,8 @@ function CreateAgentForm({
               </DialogDescription>
             )}
           </DialogHeader>
-          {/* The fields scroll between the fixed header and footer, so Create stays on screen when
-              an error or a picked directory makes the form taller than the window. */}
           <DialogBody>
             <FieldGroup className="gap-4">
-              {/* Where the Agent is created, first: everything below is read from that server. Only
-                  once there is a machine to pick. */}
               {machines.length > 0 && (
                 <Field>
                   <FieldLabel htmlFor={`${fieldId}-location`} info={S.agent.createLocationInfo}>
@@ -488,7 +431,6 @@ function CreateAgentForm({
                   </Select>
                 </Field>
               )}
-              {/* The name is all it takes: the id is made from it, and stands folded away at the end. */}
               <Field data-invalid={nameError !== undefined || undefined}>
                 <FieldLabel htmlFor={`${fieldId}-name`}>{S.common.name}</FieldLabel>
                 <Input
@@ -514,8 +456,6 @@ function CreateAgentForm({
                   onChange={(e) => form.patch({ description: e.target.value })}
                 />
               </Field>
-              {/* Seed plugins: a picker field over the shared multi-select list, so a dialog field
-                  and the composer's dropdown offer one list with one set of row semantics. */}
               <Field data-invalid={libraryError ? true : undefined}>
                 <FieldLabel htmlFor={`${fieldId}-plugins`} optional>
                   {S.agent.createPlugins}
@@ -565,10 +505,7 @@ function CreateAgentForm({
                   <FieldDescription>{S.agent.createPluginsHint}</FieldDescription>
                 )}
               </Field>
-              {/* Skills a checkout already carries: pick the project directory, then pick from what
-                  its .agents/skills / .claude/skills hold. Separate from the library field because a
-                  directory Skill may share a library plugin's Skill name and still be the one
-                  installed. */}
+              {/* A project directory's .agents/skills or .claude/skills. */}
               <Field data-invalid={dirSkillsError ? true : undefined}>
                 <FieldLabel optional>{S.agent.createDirSkills}</FieldLabel>
                 <WorkspaceSelect
@@ -650,7 +587,6 @@ function CreateAgentForm({
               />
             </FieldGroup>
           </DialogBody>
-          {/* Over the button that asked, in sight wherever the fields are scrolled to. */}
           <FieldError>{failed}</FieldError>
           <DialogFooter>
             <Button variant="outline" onClick={requestClose}>
@@ -663,8 +599,6 @@ function CreateAgentForm({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      {/* A picked plugin with a stdio MCP server: the command it runs on this server, before the
-          Agent exists. */}
       <ConfirmDialog
         open={stdioConfirmOpen}
         title={S.agent.createStdioQuestion(name.trim() || ids.value)}

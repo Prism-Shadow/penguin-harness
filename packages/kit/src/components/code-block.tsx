@@ -5,11 +5,11 @@ import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { hasChildElement, incrementFlag, useAncestorFlag } from "../lib/dom-flag"
 import { useSwapAnimation } from "../lib/presence"
+import { part } from "../lib/part"
 import { useScrollFocusable } from "../lib/scroll"
 import { useComposedRefs, useOverflowTitle } from "../lib/text"
 import { pathTitleRow, usePathTitle } from "../lib/path-title"
 import { cn } from "../lib/utils"
-import { part } from "../lib/part"
 import { useKitStrings } from "./kit-provider"
 
 import { Button } from "./button"
@@ -93,21 +93,11 @@ function CodeBlockTitle(allProps: React.ComponentProps<"div">) {
   )
 }
 
-function CodeBlockActions({
-  className,
-  ...props
-}: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="code-block-actions"
-      className={cn(
-        "pk-code-block-actions ms-auto flex shrink-0 items-center [[data-slot=code-block]>&]:absolute [[data-slot=code-block]>&]:z-10 [[data-slot=code-block]>&]:opacity-0 [[data-slot=code-block]>&]:transition-opacity [[data-slot=code-block]>&]:group-focus-within/code-block:opacity-100 [[data-slot=code-block]>&]:group-hover/code-block:opacity-100 [[data-slot=code-block]>&]:pointer-coarse:opacity-100",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const CodeBlockActions = part(
+  "div",
+  "pk-code-block-actions",
+  "ms-auto flex shrink-0 items-center [[data-slot=code-block]>&]:absolute [[data-slot=code-block]>&]:z-10 [[data-slot=code-block]>&]:opacity-0 [[data-slot=code-block]>&]:transition-opacity [[data-slot=code-block]>&]:group-focus-within/code-block:opacity-100 [[data-slot=code-block]>&]:group-hover/code-block:opacity-100 [[data-slot=code-block]>&]:pointer-coarse:opacity-100"
+)
 
 function CodeBlockCopyButton({
   value,

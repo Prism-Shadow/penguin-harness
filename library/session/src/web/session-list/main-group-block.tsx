@@ -1,18 +1,9 @@
 /**
- * One group of the sidebar's list (a Workspace folder, an Agent, a time bucket, the drafts), drawn
- * as a plain row: the kit's `SidebarMenuButton` as the fold's `CollapsibleTrigger`, holding the
- * leading icon (the folder, open while the group is; an Agent's avatar) and the name, with no
- * count. Its conversations follow as plain rows one icon in, rendered only while the group is open
- * or closing (`CollapsibleContent`).
- *
- * The row's end box shows a pinned group's pin at rest, else for a group whose leading visual does
- * not fold (an Agent, a time bucket, the drafts) a small chevron that turns with the fold; on
- * hover, keyboard focus or an open menu the group's "more" button takes that box. The button and a
- * right-click anywhere on the row open one menu (`menu`: its entries, asked for as it opens).
- *
- * The row sticks under the list's heading while its conversations scroll past (sticky-heads.tsx),
- * so the rows on screen always say which group they belong to. It doubles as the drag handle when
- * the groups can be put in order by hand, so the row costs no width.
+ * One group of the sidebar's list (a Workspace folder, an Agent, a time bucket, the drafts): a row
+ * that folds it, its conversations one icon in. The row's end box shows a pinned group's pin, else
+ * a chevron where the leading icon does not fold itself; on hover the "more" button takes it. The
+ * row sticks under the list's heading (sticky-heads.tsx) and is the drag handle where groups are
+ * put in order by hand.
  */
 import { Fragment, cloneElement, useCallback, useContext, type ReactNode, type Ref } from "react";
 import { ChevronDownIcon, PinIcon } from "kubai-icons-react/line";
@@ -45,11 +36,7 @@ import type { RowExtensions } from "./row-actions";
 import { GROUP_HEAD_STICKY, HeadCut } from "./sticky-heads";
 import { FadeMark } from "./list-motion";
 
-/**
- * The group's rows, built only while the panel is mounted: the kit's `CollapsibleContent` keeps
- * them through its closing animation and drops them after, so the fold animates whole rows and a
- * closed group costs nothing.
- */
+/** The group's rows, built only while the panel is mounted, its closing animation included. */
 function GroupRows({ children }: { children: () => ReactNode }) {
   return children();
 }
@@ -65,8 +52,8 @@ function PathText({ path }: { path: string }) {
 }
 
 /**
- * The row's two ways into its menu: the right-click on it (or a press-and-hold, or Shift+F10) and
- * its "more" button. The entries are built as either opens and dropped once it has closed.
+ * The row's two ways into its menu: the right-click (or a long press, or Shift+F10) and "more". The
+ * entries are built as either opens.
  */
 function GroupHeadMenu({
   menu,
@@ -120,9 +107,7 @@ export function GroupBlock({
   /** Pinned groups sort first and say so at the row's end. */
   pinned?: boolean;
   /**
-   * A small chevron at the row's end that turns as the group folds, for a group whose leading
-   * visual does not change with the fold (an Agent's avatar, a time bucket with none); a
-   * Workspace folder's own icon opens and closes instead.
+   * Turns as the group folds, where the leading icon does not (an Agent's avatar, a time bucket).
    */
   foldCue?: boolean;
   /** The group's menu (menus.tsx), built when it opens; the contributed entries are handed in. */

@@ -1,6 +1,6 @@
-import type * as React from "react"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
+import { part } from "../lib/part"
 import { useOverflowTitle, useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
@@ -10,15 +10,7 @@ import { cn } from "../lib/utils"
  * would strand a rule at a line end: every item keeps its width except the last, which takes what
  * is left and ends in an ellipsis, with its full text as a title.
  */
-function MetaLine({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="meta-line"
-      className={cn("pk-meta-line flex min-w-0 items-center overflow-hidden whitespace-nowrap", className)}
-      {...props}
-    />
-  )
-}
+const MetaLine = part("div", "pk-meta-line", "flex min-w-0 items-center overflow-hidden whitespace-nowrap")
 
 function MetaLineItem({
   className,

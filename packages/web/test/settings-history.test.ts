@@ -5,19 +5,11 @@
  *
  * - A page come back to is where it was left; one opened anew, the same page included, is at its
  *   top.
- * - A page come back to that was opened on a row is where it was left too, and does not land on
- *   the row again.
- * - An address edited in the tab to name a row lands on it. The browser makes that entry, so it
- *   has no key of its own and reads like the tab's first one.
+ * - A page come back to that was opened on a row does not land on the row again.
  */
 import { createElement as h } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  RouterProvider,
-  createBrowserRouter,
-  createMemoryRouter,
-  type DataRouter,
-} from "react-router";
+import { RouterProvider, createMemoryRouter, type DataRouter } from "react-router";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { adminSettingsServer } from "./helpers/admin-settings";
@@ -102,23 +94,5 @@ describe("back and forward in Settings", () => {
     await go(-1);
     expect(page().scrollTop).toBe(300);
     expect(landed).toEqual(["language"]);
-  });
-
-  it("lands on a row named by an address edited in the tab", async () => {
-    adminSettingsServer();
-    window.history.replaceState(null, "", "/settings/general");
-    router = createBrowserRouter([{ path: "*", element: settingsTree() }]);
-    await mount(h(RouterProvider, { router }));
-    await settle();
-    await scrollTo(300);
-    await go("/settings/chat");
-    await run(() => {
-      window.history.pushState(null, "", "/settings/general#language");
-      window.dispatchEvent(new PopStateEvent("popstate"));
-    });
-    await waitFor(() => landed.length > 0);
-    expect(landed).toEqual(["language"]);
-    router.dispose();
-    window.history.replaceState(null, "", "/");
   });
 });

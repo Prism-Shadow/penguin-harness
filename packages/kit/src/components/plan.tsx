@@ -4,6 +4,7 @@ import * as React from "react"
 import { CircleCheckIcon, CircleDotIcon, CircleIcon, CircleXIcon, RouteIcon } from "lucide-react"
 import { fill } from "../lib/duration"
 import { MotionChildren } from "../lib/motion-children"
+import { part, type Of } from "../lib/part"
 import { cn } from "../lib/utils"
 
 import { useKitStrings } from "./kit-provider"
@@ -19,7 +20,6 @@ import {
   TraceTitle,
   useTraceStickyHead,
 } from "./trace"
-import { part } from "../lib/part"
 
 const PlanContext = React.createContext<{ isStreaming: boolean }>({ isStreaming: false })
 
@@ -148,18 +148,7 @@ function PlanProgress({
 }
 
 /** The expanded body: an optional lead paragraph (`PlanDescription`), then the steps. */
-function PlanContent({
-  className,
-  ...props
-}: React.ComponentProps<typeof TraceCollapsibleContent>) {
-  return (
-    <TraceCollapsibleContent
-      data-slot="plan-content"
-      className={cn("pk-plan-content flex flex-col", className)}
-      {...props}
-    />
-  )
-}
+const PlanContent: Of<React.ComponentProps<typeof TraceCollapsibleContent>> = part(TraceCollapsibleContent, "pk-plan-content", "flex flex-col")
 
 /**
  * A lead paragraph above the steps, inside PlanContent. Inside PlanHeader it is the short fact at

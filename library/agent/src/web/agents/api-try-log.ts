@@ -1,27 +1,11 @@
 /**
- * The API tab's Try it, without React: the state of one panel, the reducer that folds a run into
- * it, and the async driver that feeds it.
+ * The API tab's Try it without React: the reducer that folds a run into the panel's state, and the
+ * driver that feeds it. The run is the Agent API's own, read by the SDK's `AgentClient` over the
+ * Web App's routes (api-try-transport.ts), so the panel sees the records a program would.
  *
- * A run is the Agent API's own run, sent through the owner's try route and read by the SDK's
- * `AgentClient` over a transport of the Web App's routes (api-try-transport.ts), so the panel sees
- * the records a program would. The raw view prints them back, one numbered `data:` line each. The
- * rendered view reads the same records as rows, one per item or event, labelled by the record's
- * `payload.type`:
- *
- * - A message's `partial_*` fragments and its complete record are one row (`text`, `thinking`,
- *   `tool_call`, `tool_call_output`). While fragments arrive the row shows them joined; once the
- *   complete record arrives it shows that record's content instead. The two are the same message,
- *   so nothing compares them: the latest is what shows. Fragments find their row by the message
- *   they belong to — a tool call or its output by its `tool_call_id` — so a row keeps its place
- *   when other rows come between its fragments.
- * - Every other record is a row of its own, with its key fields. The control frame `ping` is not
- *   a row.
- *
- * The outcome strip is the SDK's `RunResult`. The Session the run is on (a new one's is named by
- * its `session_meta`) stays after the run, so the next run continues the conversation, the way a
- * program passes `session_id`; New conversation forgets it. An approval the Agent's API approval
- * mode asks for reaches the panel through the SDK's approval loop: the `tool_call` row it is
- * about offers Allow and Deny, and the answer goes back through the SDK.
+ * A message's `partial_*` fragments and its complete record are one row, which shows whichever came
+ * last; fragments find their row by the message they belong to, so a row keeps its place when
+ * others come in between. Every other record is a row of its own, except the control frame `ping`.
  */
 import { AgentClient, AmspHttpError, updatedModel } from "@prismshadow/amsp";
 import type {
@@ -58,10 +42,7 @@ export interface TryItemRow {
   key: string;
   /** Fragments arrived and the complete record has not yet. */
   open: boolean;
-  /**
-   * The content so far: the fragments joined, or the complete record's own once it came. A text
-   * or a thinking's text; a tool call's arguments; a tool output's output.
-   */
+  /** The fragments joined, or the complete record's own content once it came. */
   text: string;
   /** A tool call's tool. */
   name?: string;
@@ -73,10 +54,7 @@ export interface TryItemRow {
   tags: string[];
   /** The child Session chain it came from, outer→inner; absent for the main Session. */
   origin?: string;
-  /**
-   * On a tool call: which call it is (approvalKey: two subagents can ask under one
-   * `tool_call_id`), and whether the run waits on an answer here.
-   */
+  /** On a tool call: which one (two subagents can ask under one id), and whether it waits here. */
   approval?: { key: string; pending: boolean };
 }
 
@@ -334,8 +312,7 @@ function settle(
 }
 
 /**
- * The rendered view's rows with one more record: a message's record lands on that message's open
- * row (or opens one), anything else is a row of its own. Rows keep their places.
+ * A message's record lands on that message's open row, or opens one; anything else is a new row.
  */
 export function addRecord(rows: readonly TryRow[], rec: AmspRecord): TryRow[] {
   const id = rows.length;
@@ -532,10 +509,7 @@ export interface TryTarget {
   machineId?: string | null;
 }
 
-/**
- * The answers the panel owes the SDK's approval loop: each question waits here until a button
- * answers it, or the run ends (`deny`, which the loop no longer posts).
- */
+/** Each question waits here for a button, or for the run's end. */
 export function approvalDesk(dispatch: (action: TryAction) => void) {
   const waiting = new Map<string, (answer: "allow" | "deny") => void>();
   return {
@@ -566,10 +540,8 @@ export function approvalDesk(dispatch: (action: TryAction) => void) {
 export type ApprovalDesk = ReturnType<typeof approvalDesk>;
 
 /**
- * One run: the SDK's client over the try transport, one `record` per record as it arrives, then
- * `done` with the result. A refusal before the stream is `httpError`; a stream that breaks is
- * `ended`; aborting `signal` (Stop before the run named its Session, or leaving the tab) ends it
- * as stopped.
+ * One run: a `record` as each arrives, then `done`. A refusal before the stream is `httpError`, a
+ * stream that breaks `ended`; aborting `signal` ends it as stopped.
  */
 export async function runTry(
   target: TryTarget,
@@ -605,9 +577,8 @@ export async function runTry(
 }
 
 /**
- * Stop: once the run has named its Session, the Session's abort route — the stream stays open and
- * ends with [DONE], its records saying the run was aborted; before that, the request itself is
- * aborted.
+ * Once the run has named its Session, the Session's abort route: the stream stays open and its
+ * records say so. Before that, the request itself is aborted.
  */
 export async function stopTry(
   state: TryState,

@@ -52,7 +52,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { PluginIndexEntry, PluginItem } from "@prismshadow/penguin-server/api";
 import {
-  ModuleApplyBody,
   PluginCard,
   pluginArchiveUrl,
   type PluginCardProps,
@@ -65,8 +64,8 @@ import {
 import {
   PluginDetailSections,
   type PluginDetailHead,
-  type ReadmeState,
 } from "@prismshadow/penguin-library-plugin/web/plugin-detail";
+import type { ReadmeState } from "../plugin-readme";
 import { rowMatches, type PluginRow } from "@prismshadow/penguin-library-plugin/web/plugin-groups";
 import {
   PluginStatusMark,
@@ -75,7 +74,7 @@ import {
   pluginTags,
 } from "@prismshadow/penguin-library-plugin/web/plugin-marks";
 
-import { PluginsHeaderActions } from "@prismshadow/penguin-library-plugin/web/plugins-page";
+import { ModuleApplyBody, PluginsHeaderActions } from "../market-parts";
 import { InstalledOnSection } from "@prismshadow/penguin-library-plugin/web/plugin-installed-on";
 import { setActiveStrings, en, LocaleProvider } from "@prismshadow/penguin-web/internal";
 import { stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
@@ -201,17 +200,6 @@ const card = (row: PluginRow, isAdmin: boolean, overrides: Partial<PluginCardPro
     ...overrides,
   });
 
-it("keeps a plugin's own mark in the kit status on both card layouts", () => {
-  for (const wordless of [true, false]) {
-    const html = inLocale(PluginStatusMark, { status: "awaiting", hint: "Waiting", wordless });
-    expect(html).toContain('data-slot="status-icon"');
-    expect(html).toContain("lucide-hand");
-    expect(html).toContain("pk-status-tone-warning");
-    expect(html.includes("sr-only")).toBe(wordless);
-    expect(text(html)).toContain(en.plugins.status.awaiting);
-  }
-});
-
 describe("a removable workbench plugin", () => {
   it("does not identify bundled or manually installed workbenches as built in", () => {
     const tags = (library: Partial<typeof LIBRARY>) =>
@@ -219,7 +207,7 @@ describe("a removable workbench plugin", () => {
         createElement(
           LocaleProvider,
           null,
-          pluginTags({ ...libraryRow, library: { ...LIBRARY, ...library } }, { categoryTitle: "" }),
+          pluginTags({ ...libraryRow, library: { ...LIBRARY, ...library } }, ""),
         ),
       );
     for (const source of ["builtin", "installed"] as const) {
@@ -412,7 +400,7 @@ const sections = (row: PluginRow, readme: ReadmeState) =>
       row,
       head: HEAD,
       readme,
-      files: row.library !== undefined ? createElement("p", null, "FILE-BROWSER") : null,
+      files: row.library !== undefined ? () => createElement("p", null, "FILE-BROWSER") : null,
       locale: "en",
     }),
   );

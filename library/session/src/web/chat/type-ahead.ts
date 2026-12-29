@@ -1,37 +1,16 @@
 /**
- * Typing on while the next conversation is not there yet: after the first message was sent from
- * home, and after a conversation or New chat was asked for. Its composer can hold neither focus nor
- * text before its history is in and it is drawn, and by then the box that was typed in is hidden,
- * or belongs to the conversation that was left: what is typed in between would go nowhere.
+ * Typing on while the next conversation isn't there yet: after the first message was sent from
+ * home, and after a conversation was asked for. Its box can take neither focus nor text until it is
+ * drawn, and what is typed meanwhile would go nowhere.
  *
- * A stand-in text box takes the keyboard in the same step that reads what is left on home
- * ({@link holdTyping}). It holds the whole next message, and hands text, caret and focus to the
- * conversation's composer when that comes on screen ({@link useTypeAhead}). It is not drawn, but
- * lies where home's box was, so an input method opens its candidates there; whatever stands in for
- * the composer on screen can show its text (`textarea[data-next-message]`).
+ * A stand-in text box takes the keyboard ({@link holdTyping}, {@link holdWords}), and hands text,
+ * caret and focus to the conversation's box when that comes on screen ({@link useTypeAhead}). It
+ * isn't drawn, but lies where the box was, so an input method opens its candidates there. An Enter in
+ * it sends the words as soon as the box can, unless that box has a draft the person hasn't seen: it
+ * would be sent along.
  *
- * It has the keyboard only while its conversation is on screen and still being read: it gives it
- * up when the person moves on to another page, or the history could not be read
- * ({@link endTyping}). The text is the conversation's draft, and its composer still takes it.
- *
- * A word being composed (Chinese, Japanese, Korean input) lives in the box it was begun in, and
- * moving the focus would cut it off: both changes wait until it is committed ({@link composed}).
- *
- * A menu that is open has the keyboard, also in the moment before it takes the focus: a box that took
- * the focus then would get the letter meant for an entry. The stand-in keeps its words until the menu
- * closes, which gives the focus back to it ({@link free}). A message sent in it doesn't wait.
- *
- * For a conversation that was asked for ({@link holdWords}) it holds the words typed on the way, and
- * the composer adds them at its caret, to the draft it may have.
- *
- * An Enter in either sends the words as soon as the composer can: the first one only, what follows
- * stays in the box. With a draft that the person has not seen yet, nothing goes: it would be sent
- * along.
- *
- * The stand-in can go once the conversation's composer is on screen, with a box that takes text
- * and focus, in the same commit that changes the page: then nothing is left between the two
- * boxes, and `home-send-typing.spec.mjs` passes without it. {@link composed} is needed for as long
- * as home and the conversation have a box each; one box that stays mounted needs neither.
+ * Moving the focus would cut off a word being composed (Chinese, Japanese, Korean), and take the
+ * keyboard from an open menu: both are waited for ({@link composed}, {@link free}).
  */
 import { useEffect, useRef, type RefObject } from "react";
 import { flushSync } from "react-dom";

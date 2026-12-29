@@ -1,17 +1,10 @@
-/**
- * Doodle's own faces: LXGW WenKai GB Screen 1.530, its Han face, 400 — the 48 slices
- * of lxgw-wenkai-screen-web-1.530.0.tgz that hold any GB2312 character, in this pack's fonts/.
- * Written by scripts/vendor-wenkai.mjs — do not edit by hand. SIL OFL 1.1, with the author's
- * permission for web-delivery subsets to keep the font's name: src/fonts/LICENSES/lxgw-wenkai-gb-screen.txt.
- *
- * A pack's fonts.css names only the pack's own fonts/*.woff2, so this is the sheet an export of
- * Doodle carries. Its Latin face, Shantell Sans, comes from a font package the app shares, as
- * Console's faces do, and is declared beside the app's other faces in src/fonts/shantell-sans.css.
- * Frost's recipes turn weight synthesis off, so a bold title's Han stays in the one weight it
- * ships. fonts/index.css imports this sheet; the pack's index.css does not, so the faces stay out
- * of the published styles.css. The url()s are relative to this file on purpose — see
- * src/fonts/index.css.
- */
+/* Doodle's Han face, LXGW WenKai GB Screen 1.530, weight 400: the 48 slices that hold any GB2312
+   character. Written by scripts/vendor-wenkai.mjs, do not edit by hand. SIL OFL 1.1, with the
+   author's permission for web subsets to keep the font's name:
+   src/fonts/LICENSES/lxgw-wenkai-gb-screen.txt. A pack's fonts.css names only the pack's own
+   files, so an export of Doodle carries this sheet; its Latin face is declared in
+   src/fonts/shantell-sans.css. Imported by fonts/index.css; the url()s are relative to this file
+   on purpose, as said there. */
 @font-face {
   font-family: "LXGW WenKai GB Screen";
   font-style: normal;

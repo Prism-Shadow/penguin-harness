@@ -1,7 +1,5 @@
 // Whether a person pointed at something, or only had the pointer or the focus there. A hint opens for
-// the first alone (owner 2026-12-24): a drawer that slides under a pointer at rest, a list that scrolls
-// past it and a dialog that takes the focus as it opens are no question about what lies there.
-// Plain comments: a doc comment would go into the kit's declarations, which have a limit.
+// the first alone: a drawer that slides under a pointer at rest is no question about what lies there.
 
 let x = NaN
 let y = NaN
@@ -20,9 +18,9 @@ if (typeof document !== "undefined") {
   document.addEventListener("keydown", (event) => void (tabbed = event.key === "Tab"), true)
 }
 
-// The event came to an element because the page moved, not the pointer: it is where it last was. An
-// enter comes before the move it belongs to is noted, a move after. One with no place noted before it is
-// the page that loaded under a pointer at rest: if a person did point, their move follows at once.
+// The event came because the page moved, not the pointer: it is where it last was. An enter comes
+// before the move it belongs to is noted, a move after. With no place noted the page loaded under a
+// pointer at rest.
 export function isAtRest(event: { type: string; clientX: number; clientY: number }) {
   if (event.type === "pointermove") return !moved
   return Number.isNaN(x) || (event.clientX === x && event.clientY === y)

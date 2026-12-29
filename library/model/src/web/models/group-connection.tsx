@@ -1,15 +1,6 @@
 /**
- * A provider's connection in its header, for one that signs in (TokenDance, Penguin Go,
- * ModelScope) and holds a key: a check, "Connected" and a chevron, opening a kit `DropdownMenu`
- * with Sync models (Penguin Go only: it reads the platform's catalog with the key), Reconnect (the
- * sign-in again, for a fresh key or another account) and Disconnect, the destructive row. Without
- * a key the card under the header connects it (provider-connect.tsx). A member reads the key's
- * line there, and has nothing to press.
- *
- * "Connected" is the provider holding a key of its own, however it got there (group-header.ts).
- * Disconnect clears that key (`PUT …/models/providers/:id { clearApiKey: true }`) behind a kit
- * `AlertDialog`, and the table the server answers with is adopted, so the page offers to connect
- * again without a reload.
+ * The connection of a provider that signs in and has a key: "Connected", with a menu to sync its
+ * models, sign in again or disconnect. Disconnect clears the provider's key.
  */
 import type * as React from "react";
 import { ChevronDownIcon, CircleCheckIcon } from "lucide-react";
@@ -37,6 +28,7 @@ import { S, toastApiError, MENU_KEY } from "@prismshadow/penguin-web/internal";
 import { connectedMenuItems } from "./group-header";
 import type { ConnectedMenuItem } from "./group-header";
 import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
+
 /** What a menu row runs; the page supplies each. */
 export interface ConnectionActions {
   /** Starts the group's connect flow again. */
@@ -119,13 +111,7 @@ export function GroupConnection({
   );
 }
 
-/**
- * One question before a group-wide action, as a kit `AlertDialog`: the title, the body as its
- * description, Cancel and the action (`destructive` for one that deletes). Open while mounted;
- * Esc, Cancel and the backdrop close it unless the action is running (`busy`), which also spins
- * the action. The models page asks its group questions through it too: the speed test and
- * Delete group.
- */
+/** One question before an action on a provider; stays while the action runs. */
 export function GroupConfirm({
   open = true,
   onOpenChangeComplete,
@@ -183,11 +169,7 @@ export interface DisconnectHost {
   setBusy: (busy: boolean) => void;
 }
 
-/**
- * Clears the group key and adopts the table the server answers with, which carries the group
- * without its key — so the header reads "Not connected" from that answer, not from a guess.
- * Models with a key of their own keep it; the server clears nothing else. Reports in a toast.
- */
+/** Models with a key of their own keep it. */
 export async function disconnectGroup(
   host: DisconnectHost,
   provider: ModelProviderInfo,
@@ -206,10 +188,7 @@ export async function disconnectGroup(
   }
 }
 
-/**
- * The Disconnect confirmation, destructive: it deletes the group key, which every model without
- * one of its own uses. Confirming runs the clear and closes once the request settles.
- */
+/** Deletes the key that every model without its own uses. */
 export function DisconnectConfirm({
   host,
   provider,

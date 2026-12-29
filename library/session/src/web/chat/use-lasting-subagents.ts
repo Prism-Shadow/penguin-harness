@@ -6,9 +6,8 @@ import type { WaitingSubagent } from "../lib/waiting-subagents";
 const NONE: ReadonlySet<string> = new Set();
 
 /**
- * The subagents that wait, as their marks say it: `useLastingWait` for each of them. One that was
- * answered and goes on (`goesOn`) still counts for a moment, after those that do wait: it may ask
- * again at once, and its marks would only flicker. One that is over is gone from the same render.
+ * The subagents that wait, as their marks say it. One that was answered and goes on (`goesOn`)
+ * counts for a moment longer, as it may ask again at once and its marks would flicker.
  */
 export function useLastingSubagents(
   waiting: readonly WaitingSubagent[],

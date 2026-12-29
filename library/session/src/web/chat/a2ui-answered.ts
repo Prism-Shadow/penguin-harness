@@ -1,20 +1,7 @@
 /**
- * What a reply's read-only blocks read: the message that answered it.
- *
- * A pick or a submit in a reply's choice or form fills the composer, and the reader sends that
- * text as an ordinary message. So the answers to a question are already on record, in the
- * message that followed its reply, and the blocks read them back from there (the UI package
- * parses the text against each block) — after a reload, an answered form shows what the reader
- * answered, not the model's defaults, with nothing stored besides the transcript.
- *
- * Each reply is handed the text of the first message the person wrote after it, as the
- * transcript reads it: a prompt's own words with its source blocks and attachment lines taken
- * off (`parseUserMessageBody`), or a steer's. What the harness fed in — a goal round, a hook's
- * continue, a scheduled or an organization trigger, a background completion — is not an answer
- * and is passed over. A reply with no message after it gets none.
- *
- * Kept free of React (test/a2ui-answered.test.ts); the transcript hands the result out in
- * MessageItems, alongside the open question's actions (a2ui-reply.ts).
+ * What was answered to a reply's choice or form. The answer went out as an ordinary message, so it
+ * is read back from the first message the person wrote after that reply, also after a reload. What
+ * the harness sent is no answer.
  */
 import { splitAttachments } from "@prismshadow/penguin-web/internal";
 import type { A2uiActions, ChatItem } from "@prismshadow/penguin-web/internal";
@@ -37,10 +24,7 @@ function writtenText(item: ChatItem): string | undefined {
   return body.body;
 }
 
-/**
- * The text of the message that answered each reply, by the reply's item id: the first message
- * the person wrote after it. One pass from the end, carrying the latest such message back.
- */
+/** The text of that message, by the reply's item id. */
 export function replyAnswers(items: readonly ChatItem[]): ReadonlyMap<number, string> {
   const out = new Map<number, string>();
   let next: string | undefined;
@@ -57,11 +41,8 @@ export function replyAnswers(items: readonly ChatItem[]): ReadonlyMap<number, st
 }
 
 /**
- * Every reply's read-only actions, by item id: input off, the interface language, and the
- * message that answered it. A reply whose language and answer are what they were in `previous`
- * keeps that object, so a stream frame that changes neither hands every block the value it
- * already holds — the blocks read it through context, past the memoized Markdown, and a fresh
- * object would re-render each of them.
+ * The read-only state of each reply. One that has not changed keeps its object of `previous`, or
+ * every block would render with every chunk.
  */
 export function readOnlyActions(
   previous: ReadonlyMap<number, A2uiActions>,

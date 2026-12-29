@@ -1,22 +1,13 @@
 /**
- * The proxy settings of the server and the test of what they reach, as the Server
- * page uses them (pages/server/proxy.tsx): the two switches, the typed address and the
- * probe of every provider.
+ * The proxy settings of the server and the test of what they reach (pages/server/proxy.tsx).
  *
- * Each switch writes the moment it is flipped, with only its own value in the PUT, shows the new
- * position at once and settles on the server's answer; a refused write puts it back and says why in
- * a toast. The address is a typed form, written only by Save. Both switches act on the SAVED
- * address, so while it has unsaved edits they are held (`held`, `heldHint`). Save is pressable
- * whenever there are edits; an address that cannot be one is said under the box and sends nothing.
+ * The switches and the probe act on the SAVED address, so while it has unsaved edits the switches are
+ * held. The box never holds a saved password: `address.text` has a mask in its place, and the
+ * password is kept beside it (proxy-address.ts) until Save joins the two.
  *
- * The box never holds a saved password: `address.text` has a mask in its place, and the password is
- * kept beside it (proxy-address.ts) until Save joins the two.
- *
- * The probe measures the SAVED configuration as this server uses it, so a write that changes that
- * path (the address, the app's switch) clears its results, and an answer still on its way from
- * before is dropped. One request per provider, fired together and shown as each lands: a host that
- * black-holes connections takes five seconds and holds up nobody else. Nothing is requested from a
- * provider before `run` is called.
+ * A write that changes the way out clears the probe's results and drops answers still on their way
+ * from before. One request per provider, so a host that hangs holds up nobody else, and none before
+ * `run` is called.
  */
 import type {
   ProxyProbeDto,
@@ -62,23 +53,14 @@ export function useProxySettings() {
   /** Results by provider (null until a run starts, then filled one at a time), and the probe's own busy flag. */
   const [results, setResults] = useState<Map<ProxyProbeProvider, ProxyProbeDto> | null>(null);
   const [probing, setProbing] = useState(false);
-  /**
-   * Which run each in-flight answer belongs to. A result can land after its run stopped being
-   * the current one — a save adopts new settings mid-flight — and a row filled from a
-   * superseded run would report a path nothing travelled.
-   */
+  /** The current run: an answer to an older one would report a way nothing took. */
   const runSeq = useRef(0);
   const addressId = useId();
 
-  /**
-   * Adopt server-side truth. The address draft follows it only while it holds no edits of its
-   * own (useFormDraft), so a switch flipped beside a half-typed address keeps the typing.
-   */
+  /** Takes the server's settings; the address's draft follows only while it has no edits. */
   const adopt = (next: ServerSettings, samePath = false) => {
     setSettings(next);
     if (samePath) return;
-    // Results describe the path they travelled; a write may have replaced it. Bumping the run
-    // counter also discards whatever is still in flight against the old one.
     runSeq.current += 1;
     setResults(null);
     setProbing(false);
@@ -104,8 +86,7 @@ export function useProxySettings() {
         // Controls stay disabled; leaving and returning to the section retries the fetch.
         if (!cancelled) toastApiError(e);
       });
-    // The target list is static server-side, so its failure is not worth a second toast on
-    // top of the settings one — the block simply stays empty until a retry succeeds.
+    // No second toast on top of the settings' one: the block stays empty.
     void api
       .adminGetProxyProbeTargets()
       .then((res) => {
@@ -159,12 +140,9 @@ export function useProxySettings() {
     if (settings === null || targets === null || probing) return;
     const run = (runSeq.current += 1);
     setProbing(true);
-    // The previous run's numbers go now rather than lingering under a running test: a stale
-    // figure beside a live one cannot be told apart. An empty map, not null — null is "never
-    // run", and the rows read it to tell "not tested" from "still measuring".
+    // The previous run's numbers go now. Not null, which is "never run".
     setResults(new Map());
-    // One toast per run, not one per target: a lost session fails every request identically,
-    // and six copies of the same sentence is not six pieces of information.
+    // One toast per run: a lost session fails every request alike.
     let reported = false;
     void Promise.allSettled(
       targets.map((t) =>
@@ -175,8 +153,6 @@ export function useProxySettings() {
             setResults((prev) => new Map(prev ?? []).set(res.probe.provider, res.probe));
           })
           .catch((e: unknown) => {
-            // Every outcome the probe itself can have, reachable or not, comes back inside a
-            // 200; only the request failing (a lost session, a dead server) lands here.
             if (runSeq.current !== run || reported) return;
             reported = true;
             toastApiError(e);

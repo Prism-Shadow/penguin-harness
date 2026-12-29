@@ -26,6 +26,7 @@ import {
   Spinner,
 } from "@prismshadow/penguin-kit";
 import { CircleAlertIcon } from "lucide-react";
+
 const POLL_MS = 3_000;
 
 type Phase = "starting" | "ready" | "waiting" | "applying" | "failed" | "done";
@@ -38,11 +39,7 @@ const FLOW_REFUSALS: ReadonlySet<PlatformAuthFlowErrorCode> = new Set([
   "already_delivered",
 ]);
 
-/**
- * The localized copy a group's dialog shows. Everything else — the phases, the poll, the
- * apply/retry path — is the same for every group that uses this component, so the vendor's
- * name appears in these three and nowhere else.
- */
+/** The words that name the vendor; the rest is the same for all. */
 export interface KeyAuthTexts {
   intro: (count: number) => string;
   appliedBody: (applied: number) => string;
@@ -50,12 +47,9 @@ export interface KeyAuthTexts {
 }
 
 /**
- * A group whose credential the server fetches for the user, presented like any other provider's
- * "authorize a key" action. The wire protocol behind it is a device-style start/poll rather
- * than OAuth/PKCE, and which one applies is the `endpoints` prop's business: Penguin Go polls
- * its own relay, ModelScope polls the harness's authorization bridge. Account metadata never
- * enters this component; a completed flow writes the group key and only reports how many models
- * use it (those without a key of their own), and the default model the key offers, if any.
+ * Signing in where the server fetches the key: start, then poll, on the endpoints given (Penguin
+ * Go's relay, ModelScope's bridge). It reports how many models use the key and the default model it
+ * offers.
  */
 export function KeyAuthDialog({
   projectId,
@@ -74,12 +68,8 @@ export function KeyAuthDialog({
   onClose: () => void;
   onApplied: (applied: number, defaultOffer: DefaultModelOffer | undefined) => void;
 }) {
-  // A browser needs a tab opened inside the click, before the server has the URL, or its
-  // popup blocker eats the navigation. The desktop shell's window has no popup blocker and its
-  // shell refuses every blank window, so there the URL is opened once it is known and the
-  // shell hands it to the system browser. Decided by the renderer, not the session: what the
-  // page is drawn in, not who it is signed in as, decides how a tab may open (see
-  // lib/desktop-renderer).
+  // A browser needs the tab opened inside the click, before the URL is known, or its popup blocker
+  // stops it. The desktop window refuses a blank one and opens the URL once it is known.
   const bridge = !isElectronRenderer(navigator.userAgent);
   const [phase, setPhase] = useState<Phase>("ready");
   const [flow, setFlow] = useState<PlatformAuthStartResponse | null>(null);

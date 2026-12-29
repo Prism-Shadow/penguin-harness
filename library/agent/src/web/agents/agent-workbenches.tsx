@@ -1,34 +1,11 @@
 /**
- * The workbenches of one Agent on its settings page's Plugins tab, Workbenches sub-page
- * (plugins-tab.tsx): the row each workbench shows — broken and handler-only packages included —
- * and the "Import workbench" dialog. The files are the truth, so the tab reads its lists again
- * after every action.
+ * The workbenches of an Agent: a row each, broken and handler-only ones included, and the import
+ * dialog. The Enable switch is the Project owner's and commits at once; everything else is any
+ * member's. One that does not run has nothing to open or reload, but keeps its history, restore,
+ * export and removal.
  *
- * A row offers Enable and Open. The title, and a click anywhere else on the row that
- * is not one of its controls, opens the workbench's own files read-only (part-files-dialog.tsx).
- * A workbench a plugin installed shows the puzzle mark in its file details, naming the plugin and
- * pointing at its row on the Plugins sub-page, and its removal says which plugin installed it.
- *
- * - The Enable switch is the Project owner's and commits at once; while the Agent-wide "Enable
- *   workbenches" is off every row's switch is greyed at its own value, and a server older than
- *   the switches gets none. A workbench that does not run (its own switch or the Agent-wide one
- *   is off) has nothing to open or reload; its history, restore, export and removal stay.
- * - "Open" opens the app's window over the main area, the one the App Center and the sidebar's
- *   list open (lib/running-apps.ts): the same live window when the app runs, and closing or
- *   minimizing it comes back here.
- * - A workbench without a page has no window to show what its load said, so its row does: the
- *   load error, else the first hint, with every hint in the row's hint. While its files do not
- *   load, the More menu also offers "Fix with AI" (library/agent/src/web/ai-create/workbench-repair.tsx) and the
- *   error's report.
- *
- * Everything but the Enable switch is member-level, matching the workbench routes, and goes to
- * the server the Agent lives on.
- *
- * "Import workbench" is the Skills import's dialog (chat-or-zip-import-dialog.tsx): a chat in
- * which this Agent reviews and installs a workbench from a pasted source (workbench-import.ts),
- * or an upload of a workbench's source as a zip, where a taken id (409 `workbench_exists`) asks
- * before overwriting and an overwrite keeps the workbench's data. Export downloads the source as
- * a zip that imports back unchanged.
+ * A workbench without a page has no window to show what its load said, so its row does; while its
+ * files do not load, its menu also offers "Fix with AI" and the error's report.
  */
 import type { ReactNode } from "react";
 import {
@@ -86,10 +63,7 @@ export interface WorkbenchRowsOptions {
   onShowPlugin: (plugin: string) => void;
 }
 
-/**
- * One workbench's own switch: written at once, alone, rolled back with a toast when refused.
- * Greyed at its own value while the Agent-wide switch is off, which the hint says.
- */
+/** Greyed at its own value while the Agent-wide switch is off, which the hint says. */
 function WorkbenchSwitch({
   workbench,
   title,
@@ -129,9 +103,8 @@ function WorkbenchSwitch({
 }
 
 /**
- * What a row says under its title: the load error when its files do not load; for a workbench
- * without a page, which has no window to say it in, the first thing its load noticed (every one
- * in the hint); else its id.
+ * The load error when its files do not load; without a page the first thing its load noticed; else
+ * its id.
  */
 function loadNotice(workbench: WorkbenchInfo): ReactNode {
   // Strings stay strings: the row caps a long line it is given as text.
@@ -145,11 +118,7 @@ function loadNotice(workbench: WorkbenchInfo): ReactNode {
   );
 }
 
-/**
- * The rows of an Agent's workbenches, and the history dialog and the confirmation (restore,
- * remove) they share. A row shows the icon of the plugin it came from when the workbench declares
- * no App Center icon of its own; the anvil without either.
- */
+/** The rows, and the history dialog and the confirmations they share. */
 export function useWorkbenchRows(options: WorkbenchRowsOptions): {
   row: (workbench: WorkbenchInfo) => ReactNode;
   detailActions: (workbench: WorkbenchInfo, title: string) => ReactNode;
@@ -176,10 +145,7 @@ export function useWorkbenchRows(options: WorkbenchRowsOptions): {
       {repairModal}
     </>
   );
-  /**
-   * The More menu's two extra rows while the files do not load. The report is made when it is
-   * asked for: the row shows the error long after the load that wrote it.
-   */
+  /** While the files do not load. The report is made when it is asked for, long after the load. */
   const failedActions = (
     workbench: WorkbenchInfo,
     title: string,
@@ -280,11 +246,8 @@ export function useWorkbenchRows(options: WorkbenchRowsOptions): {
 }
 
 /**
- * The "Import workbench" dialog: the shared chat-or-zip import, whose chat prompt leads with a
- * sentence for the kind of source and ends with the review, layout and install steps
- * (workbench-import.ts), and whose zip goes to the workbench archive endpoint. A 409
- * `workbench_exists` asks before overwriting, for the id the answer's `details.workbenchId`
- * names (the picked file's stem covers an answer without it).
+ * A chat in which this Agent reviews and installs a workbench, or a zip; a taken id asks before
+ * overwriting.
  */
 export function WorkbenchImportDialog({
   projectId,

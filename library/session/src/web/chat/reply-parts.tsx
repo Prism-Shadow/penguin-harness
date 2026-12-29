@@ -1,22 +1,11 @@
 /**
  * A long reply still being written, shown again, is drawn in part: the blocks on the screen and a
- * little more. A spacer has the room of the others, and they are drawn once they are needed.
+ * little more. A spacer has the room of the others, by what they measured when the conversation was
+ * left. They come as the reader gets near, one step a frame; a jump draws its whole screen at once.
  *
- * - The room is what the blocks had when the conversation was left (`ReplyRooms`). A block that is
- *   new, or stands in another width or type, is estimated from the ones that are known.
- * - Blocks are drawn as the reader comes within a screen of them, one step a frame, as many as the
- *   last steps say fit in `STEP_MS`. After a jump, or on a quick drag of the scrollbar, the frame
- *   draws the blocks on the screen instead, all of them.
- * - A screen reader finds a button in the spacer that draws the rest. Where the app knows that one is
- *   in use (the desktop shell says so), nothing is left out.
- * - What needs the whole text gets it: find, a jump to a prompt, print and a copy that reaches over a
- *   spacer before they go on; select all, whose rest joins the selection in steps. The steps begin
- *   as Ctrl or Command goes down. A finished reply is drawn whole as soon as the page rests.
- * - The browser's own find gets the left out text, unseen in the spacer, without the marks
- *   of Markdown, which are not there either once it is drawn. A hit in it draws the rest, and the
- *   browser goes to the line.
- * - What is drawn takes its true room from the spacer it stood in for, before the frame is painted:
- *   the text after it stays where it is, and so does the scrollbar.
+ * What is drawn takes its true room from the spacer before the frame is painted, so the text after it
+ * stays where it is. What needs the whole text gets it first: find, print, a copy, select all, a jump to
+ * a prompt, a screen reader. A finished reply is drawn whole as soon as the page rests.
  */
 import {
   useCallback,
@@ -69,7 +58,7 @@ export interface ReplyRooms {
 const VIEWPORT = '[data-slot="message-scroller-viewport"]';
 /** Screens drawn above the end, or around the place a reader left. */
 const OPENING = 1.25;
-/** What a step may take, its style and layout included, and the characters it starts with. */
+/** What a step may take with its style and layout (ms), and the characters it starts with. */
 const STEP_MS = 4;
 /** The same where somebody is waiting for the whole text, and the fewest characters it draws then. */
 const WAITED_STEP_MS = 8;
@@ -101,9 +90,8 @@ const isTyping = (at: Node) =>
   at instanceof HTMLElement && (at.isContentEditable || at.matches("input, textarea, select"));
 
 /**
- * The browser holds the first text that was on the screen when the view last moved. Blocks drawn
- * above that since, on the screen, are over the line it holds: one of them that grows, for a
- * picture that has loaded, would push out the line the reader is at. A move has it choose again.
+ * The browser holds the first text that was on the screen when the view last moved. A block drawn over
+ * that since, that grows, would push it out. A move has it choose again.
  */
 function chooseAnchorAgain(scroller: Element): void {
   const { scrollTop } = scroller;
@@ -250,9 +238,8 @@ export function useReplyParts({
               text={textRef.current.slice(blocks[gap.from]![0], blocks[gap.to - 1]![1])}
               onFound={() => drawAllRef.current()}
             />
-            {/* Out of sight until the keyboard is on it, but always beside the text it goes on from:
-                the browser scrolls to where it is before it shows. One of them is enough for Tab, as
-                each draws all; a screen reader meets every one on its way through the text. */}
+            {/* Beside the text it goes on from: the browser scrolls to it before it shows. One is
+                enough for Tab, as each draws all; a screen reader meets every one. */}
             <Button
               tabIndex={index === 0 ? undefined : -1}
               variant="outline"
@@ -495,10 +482,12 @@ export function useReplyParts({
       moved = performance.now();
       look();
     };
-    scroller.addEventListener("scroll", onScroll, { passive: true });
-    scroller.addEventListener("focusout", look);
+    const listening = new AbortController();
+    const { signal } = listening;
+    scroller.addEventListener("scroll", onScroll, { passive: true, signal });
+    scroller.addEventListener("focusout", look, { signal });
     for (const type of ["wheel", "pointerdown", "touchstart"])
-      scroller.addEventListener(type, letGo, { passive: true });
+      scroller.addEventListener(type, letGo, { passive: true, signal });
     // Asked of the range: the selection leaves out what has no text to see at its ends.
     const reachesOver = () => {
       const picked = document.getSelection();
@@ -527,29 +516,23 @@ export function useReplyParts({
       isPicked.current = reachesOver();
       if (isPicked.current) look();
     };
-    const reply = host.current;
-    document.addEventListener("keydown", onKey, true);
-    document.addEventListener("selectionchange", onPicked);
-    for (const type of READS) window.addEventListener(type, onRead, true);
-    reply?.addEventListener(REPLY_READ, drawAll);
+    document.addEventListener("keydown", onKey, { capture: true, signal });
+    document.addEventListener("selectionchange", onPicked, { signal });
+    for (const type of READS) window.addEventListener(type, onRead, { capture: true, signal });
+    host.current?.addEventListener(REPLY_READ, drawAll, { signal });
+    window.addEventListener("beforeprint", drawAll, { signal });
+    scroller.addEventListener("penguin:outline-jump", drawAll, { capture: true, signal });
     const sized = new ResizeObserver(look);
     sized.observe(scroller);
     return () => {
-      scroller.removeEventListener("scroll", onScroll);
-      scroller.removeEventListener("focusout", look);
-      for (const type of ["wheel", "pointerdown", "touchstart"])
-        scroller.removeEventListener(type, letGo);
+      listening.abort();
       sized.disconnect();
-      document.removeEventListener("keydown", onKey, true);
-      document.removeEventListener("selectionchange", onPicked);
-      for (const type of READS) window.removeEventListener(type, onRead, true);
-      reply?.removeEventListener(REPLY_READ, drawAll);
       cancelAnimationFrame(frame);
       clearTimeout(later);
     };
   }, [partly, host, following, draw, drawAll, isWaited]);
 
-  // What needs the whole text.
+  // The find bar reads the page, and so does a screen reader.
   const finding = useContext(FindRevealContext) || isRead;
   useLayoutEffect(() => {
     if (finding && gapsRef.current.length > 0) {
@@ -557,19 +540,10 @@ export function useReplyParts({
       setGaps([]);
     }
   }, [finding]);
-  useEffect(() => {
-    const scroller = host.current?.closest(VIEWPORT);
-    if (!partly || !scroller) return;
-    window.addEventListener("beforeprint", drawAll);
-    scroller.addEventListener("penguin:outline-jump", drawAll, true);
-    return () => {
-      window.removeEventListener("beforeprint", drawAll);
-      scroller.removeEventListener("penguin:outline-jump", drawAll, true);
-    };
-  }, [partly, host, drawAll]);
 
   // Finished, and the page rests.
   useEffect(() => {
+    // Safari has no `requestIdleCallback`: there the rest waits for the reader.
     if (!partly || streaming || typeof requestIdleCallback !== "function") return;
     let idle = 0;
     const step = () => {
@@ -601,8 +575,7 @@ export function useReplyParts({
       if (!scroller || box.height === 0) return;
       const tops = topsOf(el, blockRoots.current, gapsRef.current);
       if (tops === null) return;
-      const { rooms: known, refused } = roomsFrom(tops, box.height);
-      if (refused > 0) console.warn(`[reply] ${refused} of ${tops.length} heights not kept`);
+      const known = roomsFrom(tops, box.height);
       const now = lookOf(el);
       const kept = now === lookRef.current ? rooms.current : [];
       for (const gap of gapsRef.current) {

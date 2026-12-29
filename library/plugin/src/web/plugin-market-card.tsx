@@ -1,22 +1,8 @@
 /**
- * A plugin in the market, in the kit's parts, with exactly one action, the same one wherever it
- * stands (market-action.ts): Install while it is installed nowhere, Update while a newer copy
- * waits, Open once an Agent carries it, the step words while it installs, its status as a mark
- * where there is nothing to open (a running server module, an Agent out of reach), a placeholder
- * while this server has not said yet.
- *
- * - `row`: an `Item` of a group (plugins-page.tsx): the tile, the title, one line of what it does.
- * - `featured`: an upright `EntityCard`: the tile, the title, two lines, the action.
- *
- * Neither says what is true of every plugin (a version, who has it): the detail does. What differs
- * stands under the line (`meta`: an update's versions, its machine) or beside the action (`state`: a
- * build that cannot run it, or not all of it).
- *
- * The action is named `<verb> <title>` so several rows' "Install" are told apart; a hint says on
- * hover (and as the button's description) what the word does not. While the server install the
- * action started runs, its staged bar sits under the line.
- *
- * A right-click opens the plugin's menu: its details and what else can be done with it.
+ * A plugin in the market, as a row or as one of the picks, with one action (market-action.ts). What
+ * is true of every plugin stays in its detail; what differs stands under the line (`meta`) or
+ * beside the action (`state`). The action is named with the plugin, so that several "Install" are
+ * told apart. A right-click opens its menu.
  */
 import type { ReactNode } from "react";
 import {

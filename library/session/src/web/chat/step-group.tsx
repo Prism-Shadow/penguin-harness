@@ -1,17 +1,8 @@
 /**
- * The work group's one head and body, shared by both groups the transcript draws: the agent's run
- * (运行中 / 运行完毕, work-group.tsx) and a compaction (压缩中 / 压缩完毕, compaction-banner.tsx).
- * Both are the transcript's `ActivityGroup` (body/activity-card.tsx, on the kit's Trace) given step navigation, so they share one
- * header (title as status, step count, duration, chevron, the running mark, the failed state),
- * one body (the steps one tree level down, each the transcript's own thinking or tool row) and
- * one expand policy (open while running, folded once settled, the reader's toggles kept, the
- * display mode honoured, forced open while a step waits on the reader or a search needs the
- * rows). What differs is what the caller decides: the title words, the run state and the clock,
- * and the rows a compaction adds after its steps (its summary or its hand-over).
- *
- * The count is the run group's: the tool calls started in the group, omitted at zero. Thinking
- * and retry rows are steps on screen but add nothing to it. Refused calls are counted beside it, so
- * a folded group never passes one off as done.
+ * The head and the steps that the two groups of the transcript share: the Agent's run
+ * (work-group.tsx) and a compaction (compaction-banner.tsx). They say what their title, state and
+ * clock are, and which rows come after the steps. The count is of the tool calls; refused ones are
+ * counted beside it, so that a folded group never passes one off as done.
  */
 import { Fragment, useContext } from "react";
 import type { ReactNode } from "react";
@@ -52,8 +43,8 @@ export function stepActive(item: ChatItem, ctx: StreamRenderContext): boolean {
 }
 
 /**
- * Which steps have an action the reader may need to reach from a different page. `last`: the step
- * the run is at, where a retry goes on for as long as its attempt runs.
+ * Whether the person may have to act on a step from here. `last`: the step the run is at, where a
+ * retry goes on for as long as its attempt runs.
  */
 export function stepNeedsAction(item: ChatItem, ctx: StreamRenderContext, last = false): boolean {
   if (item.kind === "reconnect") return ladderGoesOn(item, last);
@@ -158,10 +149,8 @@ export function SessionStepGroup({
 }) {
   const appearance = useActivityAppearance();
   const toolAliases = appearance?.toolAliases ?? false;
-  // `pending` forces the body open without touching the group's own open state, so the reader's
-  // choice is back once the reason is gone: a subagent's approval waiting inside, or a search of
-  // this region, which can only see the rows while they are mounted. What the person can answer
-  // here, a step's own approval or a retry that goes on, stands under the group and forces nothing.
+  // These open the body and leave the group's own state alone, so the reader's choice is back
+  // afterwards. What can be answered here stands under the group and opens nothing.
   const revealedForFind = useContext(FindRevealContext);
   const { steps: count } = summarizeWork(steps);
   const lastStep = live ? steps.at(-1) : undefined;

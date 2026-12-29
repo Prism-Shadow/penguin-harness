@@ -23,9 +23,8 @@ import { conversationMenu } from "./menus";
 import { pinnedSessionsOf } from "./use-pinned-sessions";
 
 /**
- * The title goes with its conversation, and the next one's message box does not take the keyboard
- * (leaving-session.ts): the page itself does, so the next Tab goes on in it and not at the window's
- * start. Unless something else has the focus by then.
+ * The title goes with its conversation, and the focus then goes to the page, not to the next one's
+ * message box or the window's start, unless something else has it by then.
  */
 function focusPage(main: HTMLElement): void {
   requestAnimationFrame(() => {

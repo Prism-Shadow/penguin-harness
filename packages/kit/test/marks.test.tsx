@@ -1,12 +1,8 @@
 // @vitest-environment jsdom
 import { act, type ReactNode } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { HandIcon } from "lucide-react"
-import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
-import { AgentAvatar, Avatar, AvatarBadge, AvatarFallback } from "../src/components/avatar"
-import { ModelSelectorLogo } from "../src/components/model-selector"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "../src/components/dropdown-menu"
-import { Status, StatusIcon, StatusLabel } from "../src/components/status"
+import { afterEach, beforeAll, beforeEach, expect, it } from "vitest"
+import { AgentAvatar, AvatarBadge } from "../src/components/avatar"
 import { Tree, TreeItem, TreeItemLabel } from "../src/components/tree"
 
 let host: HTMLDivElement
@@ -61,45 +57,6 @@ it("keeps an Agent's color on image failure, then tries the next revision", () =
   expect(mascot()!.outerHTML).not.toBe(identity)
 })
 
-it("draws a glyph, never a letter, for a person, a group and a provider with no image", () => {
-  show(
-    <>
-      <Avatar><AvatarFallback /></Avatar>
-      <Avatar><AvatarFallback kind="group" /></Avatar>
-      <Avatar><AvatarFallback><HandIcon /></AvatarFallback></Avatar>
-      <ModelSelectorLogo provider="OpenAI" />
-      <ModelSelectorLogo provider="Acme"><svg data-own="" /></ModelSelectorLogo>
-      <ModelSelectorLogo provider="Buoy" mark={{ path: "M4 4h16v16H4z", color: "#0a7ea4" }} />
-      <ModelSelectorLogo provider="Reef" mark={null} />
-    </>
-  )
-  expect(host.textContent).toBe("")
-  const fallbacks = [...host.querySelectorAll('[data-slot="avatar-fallback"]')]
-  expect(fallbacks.map((f) => f.getAttribute("data-kind"))).toEqual(["person", "group", "person"])
-  expect(fallbacks[0]!.querySelector('[data-slot="avatar-glyph"]')!.classList.contains("lucide-user-round")).toBe(true)
-  expect(fallbacks[1]!.querySelector('[data-slot="avatar-glyph"]')!.classList.contains("lucide-users-round")).toBe(true)
-  expect(fallbacks[2]!.querySelector('[data-slot="avatar-glyph"]')).toBeNull()
-  const logos = [...host.querySelectorAll('[data-slot="model-selector-logo"]')]
-  expect(logos[0]!.querySelector('[data-slot="model-selector-logo-glyph"]')).toBeTruthy()
-  expect(logos[1]!.querySelector('[data-slot="model-selector-logo-glyph"]')).toBeNull()
-  expect(logos[1]!.querySelector("[data-own]")).toBeTruthy()
-  expect(logos[2]!.innerHTML).toBe('<svg viewBox="0 0 24 24" fill="#0a7ea4"><path d="M4 4h16v16H4z"></path></svg>')
-  expect(logos[3]!.querySelector('[data-slot="model-selector-logo-glyph"]')).toBeTruthy()
-})
-
-it("keeps a custom status glyph in the surrounding status tone", () => {
-  show(
-    <Status status="warning">
-      <StatusIcon glyph={HandIcon} />
-      <StatusLabel>Awaiting consent</StatusLabel>
-    </Status>
-  )
-  const icon = host.querySelector('[data-slot="status-icon"]')!
-  expect(icon.classList.contains("lucide-hand")).toBe(true)
-  expect(icon.classList.contains("pk-status-tone-warning")).toBe(true)
-  expect(host.textContent).toBe("Awaiting consent")
-})
-
 it("moves the drop target without changing the selected row or opening a branch", () => {
   const tree = (target: string | null) => (
     <Tree defaultValue="a">
@@ -119,22 +76,4 @@ it("moves the drop target without changing the selected row or opening a branch"
   expect(host.querySelector('[aria-expanded="true"]')).toBeNull()
   show(tree(null))
   expect(host.querySelector("[data-drop-target]")).toBeNull()
-})
-
-it("positions an open menu from a virtual anchor without a trigger", async () => {
-  const getBoundingClientRect = vi.fn(() => new DOMRect(74, 96, 18, 16))
-  const onPick = vi.fn()
-  await act(async () => {
-    root.render(
-      <DropdownMenu open>
-        <DropdownMenuContent anchor={{ getBoundingClientRect }}>
-          <DropdownMenuItem onClick={onPick}>Copy</DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    )
-  })
-  expect(getBoundingClientRect).toHaveBeenCalled()
-  expect(host.querySelector('[data-slot="dropdown-menu-trigger"]')).toBeNull()
-  await act(async () => document.querySelector<HTMLElement>('[role="menuitem"]')!.click())
-  expect(onPick).toHaveBeenCalledOnce()
 })

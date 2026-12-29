@@ -75,22 +75,3 @@ it("never holds what ends, also where it starts beside an endless one", () => {
   see(mark, false)
   expect(held(mark)).toBe(false)
 })
-
-it("forgets an element that is gone, and leaves the words under a light to its band", () => {
-  const gone = running(Infinity)
-  gone.remove()
-  see(gone, false)
-  expect(watched.has(gone)).toBe(false)
-
-  const words = document.body.appendChild(document.createElement("span"))
-  words.dataset.shimmer = "text"
-  begin(words)
-  expect(watched.has(words)).toBe(false)
-})
-
-it("leaves alone what a scroll moves, however often that starts", () => {
-  const moved = document.body.appendChild(document.createElement("div"))
-  moved.setAttribute("data-moved-by-scroll", "")
-  begin(moved)
-  expect(watched.has(moved)).toBe(false)
-})

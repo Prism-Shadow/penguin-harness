@@ -380,8 +380,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
       sidebarMin={sidebarMin}
       inDefaultMode={inDefaultMode}
     >
-      {/* The keyboard's first stop: past the title bar and the sidebar to the page
-            (p4-r1-a11y-005). The target is PageArea's <main>. */}
+      {/* The keyboard's first stop: past the title bar and the sidebar to the page. The target is PageArea's <main>. */}
       <AppShellSkipLink target={PAGE_MAIN_ID} />
       {background.image !== null && (
         <>

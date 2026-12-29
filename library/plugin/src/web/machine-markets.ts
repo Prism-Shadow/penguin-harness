@@ -1,9 +1,6 @@
 /**
- * What each of the Project's machines offers the plugin market, read on that machine: its
- * library, its registry index and the server modules it runs. The answers are kept for the tab
- * (lib/catalog-storage.ts) as display data only — no file locations, no MCP setup or targets — so
- * a machine out of reach keeps its cards. Which rows they make, and where each row's actions go,
- * is market-rows.ts.
+ * What each machine offers the market, read on that machine and kept for the tab for display only:
+ * no file locations, no MCP setup. A machine out of reach keeps its cards.
  */
 import { useRef } from "react";
 import type { InstalledPluginsResponse } from "@prismshadow/penguin-library-machine/contract";
@@ -178,11 +175,7 @@ function sameMarketData(a: MachineMarket, b: MachineMarket): boolean {
   );
 }
 
-/**
- * Every machine's library, registry index and running modules, each read on that machine
- * through this server's proxy (lib/machine-catalogs.ts), in the machines list's order.
- * Keeps referential stability when no machine's data changed so downstream market memos hit.
- */
+/** The same array while nothing changed, so that the market isn't worked out again. */
 export function useMachineMarkets(projectId: string | null): MachineMarket[] {
   const libs = useMachineCatalogs(libraries, projectId, loadLibrary);
   const registry = useMachineCatalogs(indexes, projectId, loadIndex);

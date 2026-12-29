@@ -15,9 +15,8 @@ export interface ListSection {
 }
 
 /**
- * The workspace list (workspace-sections.ts): on one machine, one flat run of folders under the
- * list's heading; on several, a section per machine under its name. Each folder is a plain row
- * (the folder icon, open while the folder is, and its name), its conversations under it.
+ * The workspace list (workspace-sections.ts): one flat run of folders, or on several machines a
+ * section per machine under its name.
  */
 export function renderMainGroupByWorkspace(scope: MainSidebarState): ListSection[] {
   const {
@@ -41,9 +40,8 @@ export function renderMainGroupByWorkspace(scope: MainSidebarState): ListSection
   if (loading && sessions.length === 0) return whole(<ListWaiting rows={5} />);
   if (orderedWorkspaceGroups.length === 0 && !searching)
     return whole(<ListNote>{S.chat.noSessions}</ListNote>);
-  // Same search treatment as agent mode: zero-match groups hidden, the rest forced open. Whether to
-  // cut by machine follows every group the list knows, not the matching ones, so a search never
-  // adds or drops the machine headings.
+  // In a search, groups without a match are hidden and the rest open. Whether to cut by machine
+  // follows every group, so a search never adds or drops the machine headings.
   const shown = orderedWorkspaceGroups.filter(
     (group) => !searching || filterRows(group.sessions).length > 0,
   );

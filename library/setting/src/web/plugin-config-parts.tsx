@@ -1,20 +1,25 @@
-/**
- * The plugin settings pages' own small pieces on the kit: a select whose options this machine may
- * not honour (listed, not pickable), and a state as the kit's Status with its meaning on hover.
- */
+/** What the plugin settings pages share: a plugin's words, and a select over its options. */
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Status,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
   cn,
-  type RunStatus,
 } from "@prismshadow/penguin-kit";
+import { localizedText, type Locale } from "@prismshadow/penguin-web/internal";
+
+type Words = string | undefined;
+
+/** Reads a plugin's own texts in `locale`; one it did not send stays undefined. */
+export function pluginWords(locale: Locale) {
+  function say(en: string, zh?: Words): string;
+  function say(en: Words, zh?: Words): Words;
+  function say(en: Words, zh?: Words): Words {
+    return en === undefined ? undefined : localizedText(locale, en, zh);
+  }
+  return say;
+}
 
 export interface OptionChoice {
   value: string;
@@ -23,7 +28,6 @@ export interface OptionChoice {
   disabled?: boolean;
 }
 
-/** A select over choices some of which this machine cannot honour (listed, not pickable). */
 export function OptionSelect({
   value,
   options,
@@ -74,29 +78,5 @@ export function OptionSelect({
         ))}
       </SelectContent>
     </Select>
-  );
-}
-
-/** A state as the kit's mark and our word; what it means, when the word alone does not say, on hover. */
-export function StateMark({
-  status,
-  label,
-  hint,
-}: {
-  status: RunStatus;
-  label: string;
-  hint?: string;
-}) {
-  const mark = (
-    <Status status={status} className="text-xs">
-      {label}
-    </Status>
-  );
-  if (hint === undefined) return mark;
-  return (
-    <Tooltip>
-      <TooltipTrigger render={<span className="inline-flex min-w-0" />}>{mark}</TooltipTrigger>
-      <TooltipContent>{hint}</TooltipContent>
-    </Tooltip>
   );
 }

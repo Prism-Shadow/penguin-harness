@@ -142,7 +142,7 @@ export function isSettingsPath(pathname: string): boolean {
 
 /**
  * The Settings dialog's old page keys, each with the place it moved to. Pinned by
- * test/settings-categories.test.ts; a key leaves this table only when nothing can still send it.
+ * test/settings-map.test.ts; a key leaves this table only when nothing can still send it.
  */
 export const LEGACY_SETTINGS_KEYS = {
   profile: { category: "account" },

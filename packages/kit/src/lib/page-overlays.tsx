@@ -3,18 +3,11 @@
 import * as React from "react"
 import { initialFocusOutsideFooter } from "./focus"
 
-// What a page draws over the window goes with that page. Dialogs, menus and hints hang in the
-// document's body, outside the page's own box, so hiding the box leaves them where they are. A host
-// that keeps its pages in memory gives each of them a `PageOverlays` and says where the page is.
-// Every overlay of the kit below the provider then hangs in that page's layer, which is hidden and
-// shown with the page. What asks for work in itself (a dialog, a sheet, a drawer, a floating panel, a
-// lightbox) stays open for when the page comes back, with its words and its caret, and holds neither
-// the scroll nor the keyboard meanwhile. What hangs on a control (a menu, a popover, a list, a hint)
-// closes. Without a provider nothing of this applies, except that a menu of the window itself, such as
-// a sidebar's, closes too as any page is left: its keys would run entries over the next page.
-//
-// These comments are not doc comments: the kit's declarations have a limit, and only `PageOverlays`
-// and its provider are public.
+// What a page draws over the window goes with that page. A host that keeps its pages in memory gives
+// each a `PageOverlays` and says where the page is; every overlay below its provider hangs in that
+// page's layer. A dialog, a sheet, a drawer or a panel stays open for when the page comes back, and
+// holds neither the scroll nor the keyboard meanwhile. What hangs on a control (a menu, a popover, a
+// hint) closes, and so does a menu of the window itself: its keys would run entries over the next page.
 
 // `here`: on screen, and at work. `left`: still drawn while the next page gets ready, but it takes no
 // key and no press. `away`: out of sight.
@@ -298,9 +291,8 @@ export function staysWithPage<T>(root: T): T {
   function StaysWithPage({ page, ...props }: RootProps & { page: PageOverlays }) {
     const isOpen = useIsOpen(props)
     const modal = props.modal !== false
-    // Where the page is, for one that is open: a closed one takes no part, and renders nothing new.
-    // It asks for a render only when that changed: any other ask in a commit has React run the late
-    // effects of the page that arrives in the same frame, also where the state stays as it is.
+    // Where the page is, for one that is open. It asks for a render only when that changed: any other
+    // ask in a commit has React run the late effects of the page that arrives in the same frame.
     const [place, setPlace] = React.useState<PagePlace>("here")
     const known = React.useRef(place)
     const follow = React.useCallback(() => {
@@ -346,9 +338,8 @@ export function staysWithPage<T>(root: T): T {
         setWaking(3)
       })
     }, [place, isOpen, page, modal])
-    // A store's change is lost on a tree that is hidden, and the popup is taken out of its root's store
-    // and put back while it is: the root finds it in its next render and passes it on in the one after,
-    // which starts the focus trap again. Then the popup may think of the focus itself.
+    // A store's change is lost on a hidden tree: the root finds the popup again in its next render and
+    // starts the focus trap in the one after. Then the popup may think of the focus itself.
     const [waking, setWaking] = React.useState(0)
     React.useLayoutEffect(() => {
       if (!waking) return
@@ -365,9 +356,8 @@ export function staysWithPage<T>(root: T): T {
         if (page.place === "here") setFocus(kept.current ? { opener: back } : {})
       })
     }, [waking, page])
-    // A hidden tree doesn't hear its own store, and would come back as it went, or halfway through its
-    // exit. Unless it was open and still is it starts again, and is open, or gone, from the first frame
-    // on.
+    // A hidden tree doesn't hear its own store, and would come back halfway through its exit. Unless it
+    // was open and still is it starts again.
     const hidden = place === "away" && focus.finalFocus === false
     const [went, setWent] = React.useState<boolean | null>(null)
     const [round, setRound] = React.useState(0)
@@ -426,7 +416,7 @@ export function popupOfPage<T>(popup: T): T {
   const Popup = popup as Part<FocusProps>
   function PopupOfPage(props: FocusProps) {
     const { opener, ...focus } = React.useContext(FocusContext)
-    return <Popup {...props} {...focus} {...(opener && !("finalFocus" in props) && { finalFocus: opener })} />
+    return <Popup {...props} {...focus} {...(opener && props.finalFocus === undefined && { finalFocus: opener })} />
   }
   return PopupOfPage as T
 }

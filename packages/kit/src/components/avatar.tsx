@@ -6,6 +6,7 @@ import { UserRoundIcon, UsersRoundIcon } from "lucide-react"
 import { AgentMascot } from "../lib/agent-mascot"
 import { hasChildElement, useAncestorFlag } from "../lib/dom-flag"
 import type { Colored } from "../lib/kind-color"
+import { part, type Of } from "../lib/part"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
@@ -35,18 +36,7 @@ function Avatar({
   )
 }
 
-function AvatarImage({ className, ...props }: AvatarPrimitive.Image.Props) {
-  return (
-    <AvatarPrimitive.Image
-      data-slot="avatar-image"
-      className={cn(
-        "pk-avatar-image aspect-square size-full object-cover",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const AvatarImage: Of<AvatarPrimitive.Image.Props> = part(AvatarPrimitive.Image, "pk-avatar-image", "aspect-square size-full object-cover")
 
 /**
  * What an avatar shows without a picture. With no children it draws the default for its `kind`:
@@ -183,22 +173,7 @@ function AvatarGroup({ className, children, ...props }: React.ComponentProps<"di
   )
 }
 
-function AvatarGroupCount({
-  className,
-  ...props
-}: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="avatar-group-count"
-      className={cn(
-        "pk-avatar-group-count relative flex shrink-0 items-center justify-center ring-2 ring-background",
-        "",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const AvatarGroupCount = part("div", "pk-avatar-group-count", "relative flex shrink-0 items-center justify-center ring-2 ring-background ")
 
 export {
   AgentAvatar,

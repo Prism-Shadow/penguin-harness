@@ -1,33 +1,14 @@
 /**
- * Agent settings page "API" tab: whether external programs may talk to this Agent over its public
- * API (the AMSP stream under /api/amsp/v1), the defaults its API conversations start with,
- * the address and id a program needs, the keys, and two examples that call it.
+ * An Agent's public API (the AMSP stream under /api/amsp/v1): the switch, how a program reaches the
+ * Agent (address, keys), how its conversations run, how to call it, and Try it. Any member reads
+ * it; only the Project owner changes it.
  *
- * Everything here is this server's, kept in its database — not in the Agent State, not in the
- * synced Project file — so the Agent can neither expose itself nor loosen its own approvals. Any
- * member reads it; only the Project owner changes it. Selectors apply immediately; typed
- * concurrency changes use Save. Turning the API on writes at once, while turning it off and
- * deleting a key ask first,
- * because a program using them is refused from then on. A new key's secret exists only in the
- * create response: it is shown once, in a panel with its copy button, until Done, and afterwards
- * the list names the key by its prefix alone. The name typed for a new key is a one-field form:
- * Create (or Enter) is live once a name is typed, Cancel or Esc drops it, and leaving the tab
- * with a name typed asks first.
- *
- * Laid out as a settings page: the switch alone while it is off; once on, the address as a
- * description list, the keys as a card whose rows each carry a menu (Delete) and whose foot holds
- * keyless access, the new-Session defaults and the run settings as field sets, the examples as a
- * card, and Try it last.
- *
- * The admin's server-wide switch (Settings › Server › Agent API) overrides every Agent: when it is
- * off the switch here is disabled and says so, and nothing is lost. The tab's own read carries that
- * switch (`serverEnabled`), so every member sees it, not only an admin.
- *
- * The owner's tab ends with Try it (api-try-panel.tsx): one real API run on the owner's sign-in,
- * its stream shown as a program would receive it.
+ * All of it is this server's, kept in its database and not in the Agent State, so that the Agent
+ * can neither expose itself nor loosen its own approvals. The admin's server-wide switch overrides
+ * every Agent, and the tab's own read carries it, so every member sees why the switch is off.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { KeyboardEvent, ReactNode } from "react";
+import type { ReactNode } from "react";
 import type {
   AgentApiKeyInfo,
   AgentApiResponse,
@@ -35,43 +16,10 @@ import type {
   AgentApiUpdateRequest,
   ApprovalMode,
 } from "@prismshadow/penguin-server/api";
-import {
-  Alert,
-  AlertAction,
-  AlertDescription,
-  AlertTitle,
-  Button,
-  CodeBlock,
-  CodeBlockActions,
-  CodeBlockContent,
-  CodeBlockCopyButton,
-  CodeBlockLine,
-  CopyButton,
-  Field,
-  FieldError,
-  FieldLabel,
-  InsetGroup,
-  InsetGroupLabel,
-  Input,
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemTitle,
-  Spinner,
-  useFieldReturnFocus,
-  useHighlightedCode,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-  useUnsavedChanges,
-} from "@prismshadow/penguin-kit";
-import { PlusIcon, TriangleAlertIcon } from "lucide-react";
-import { KeyRoundIcon } from "kubai-icons-react/line";
+import { Alert, AlertDescription, CopyButton, useUnsavedChanges } from "@prismshadow/penguin-kit";
+import { TriangleAlertIcon } from "lucide-react";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
-  formatDateTime,
   S,
   useLocale,
   useAgentLocation,
@@ -79,329 +27,21 @@ import {
   toastApiError,
   failureNode,
   ReadFailed,
-  ThingMenu,
-  ThingMenuButton,
-  deleteEntry,
 } from "@prismshadow/penguin-web/internal";
 import { APPROVAL_MODES } from "@prismshadow/penguin-web/internal-hub";
 import {
-  SettingsBlock,
   SettingsCard,
   SettingsRow,
   ChoiceSelect,
   SettingsSwitchRow,
 } from "@prismshadow/penguin-library-setting/web/settings-kit";
 import { ApiSessionSettings, ApiConcurrencySettings } from "./api-session-settings";
+import { AgentApiOffConfirm, DeleteKeyConfirm, KeylessOnConfirm } from "./api-confirms";
+import { ApiExamples, agentApiBaseUrl, agentApiRef } from "./api-examples";
+import { ApiKeys } from "./api-keys";
 import { ApiTryPanel } from "./api-try-panel";
-import { ConfirmDialog, Loading, Tip } from "./kit-parts";
-import { memoryDate } from "./memory-date";
+import { Loading, Tip } from "./kit-parts";
 import { useAgentListReload } from "./use-agent-list-reload";
-export const AGENT_API_DOCS_URL = "https://penguin.ooo/docs/agent-api";
-
-/** One example, highlighted, with a copy button; the tab over it names its language. */
-function ExampleCode({ code, language }: { code: string; language: string }) {
-  const lines = useHighlightedCode(code, language);
-  return (
-    <CodeBlock data-language={language}>
-      <CodeBlockActions>
-        <CodeBlockCopyButton value={code} />
-      </CodeBlockActions>
-      <CodeBlockContent>
-        {lines.map((line, index) => (
-          <CodeBlockLine key={index}>{line}</CodeBlockLine>
-        ))}
-      </CodeBlockContent>
-    </CodeBlock>
-  );
-}
-
-/** The public API's root on the server this page was served from. */
-export function agentApiBaseUrl(origin: string): string {
-  return `${origin}/api/amsp/v1`;
-}
-
-/** How the API names an Agent: the Project and the Agent, qualified. */
-export function agentApiRef(projectId: string, agentId: string): string {
-  return `${projectId}/${agentId}`;
-}
-
-/** A curl call and an SDK call against this Agent, with the key left as an environment variable. */
-export function agentApiExamples(baseUrl: string, agentRef: string): { curl: string; sdk: string } {
-  const curl = [
-    `curl -N ${baseUrl}/agents/${agentRef}/runs \\`,
-    `  -H "Authorization: Bearer $PENGUIN_AGENT_KEY" \\`,
-    `  -H "Content-Type: application/json" \\`,
-    `  -d '{"input":"Hello"}'`,
-  ].join("\n");
-  const sdk = [
-    `import { AgentClient } from "@prismshadow/amsp";`,
-    ``,
-    `const client = new AgentClient({`,
-    `  baseUrl: "${baseUrl}",`,
-    `  agent: "${agentRef}",`,
-    `  apiKey: process.env.PENGUIN_AGENT_KEY,`,
-    `});`,
-    ``,
-    `// The Session's records as they stream; run() returns the result alone.`,
-    `const run = client.stream({ input: "Hello" });`,
-    `for await (const record of run) {`,
-    `  const p = record.payload;`,
-    `  if ("type" in p && p.type === "partial_text") process.stdout.write(p.text);`,
-    `}`,
-    `const { text, sessionId } = await run.result();`,
-  ].join("\n");
-  return { curl, sdk };
-}
-
-/** Writes the Agent's API off. Reached only through the confirm. */
-const switchOffAgentApi = (
-  projectId: string,
-  agentId: string,
-  machineId: string | null,
-): Promise<AgentApiResponse> => api.putAgentApi(projectId, agentId, { enabled: false }, machineId);
-
-/** Opens the Agent to callers without a key. Reached only through the confirm. */
-const switchOnKeyless = (
-  projectId: string,
-  agentId: string,
-  machineId: string | null,
-): Promise<AgentApiResponse> => api.putAgentApi(projectId, agentId, { open: true }, machineId);
-
-/**
- * The warning before keyless access goes on, in the danger tone: once it is on, anything that
- * can reach the server talks to the Agent on the Project's models and credentials. Answered yes,
- * it says the write began, writes the switch on and hands on the outcome. Turning it off needs
- * no question.
- */
-export function KeylessOnConfirm({
-  open,
-  projectId,
-  agentId,
-  machineId = null,
-  onClose,
-  onWriting,
-  onSettled,
-}: {
-  open: boolean;
-  projectId: string;
-  agentId: string;
-  /** The machine the Agent lives on, where the switch is written; null for this server. */
-  machineId?: string | null;
-  onClose: () => void;
-  onWriting: () => void;
-  onSettled: (outcome: AgentApiResponse | { error: unknown }) => void;
-}) {
-  return (
-    <ConfirmDialog
-      open={open}
-      title={S.agent.apiOpenTitle}
-      onClose={onClose}
-      onConfirm={() => {
-        onClose();
-        onWriting();
-        switchOnKeyless(projectId, agentId, machineId).then(
-          (res) => onSettled(res),
-          (error: unknown) => onSettled({ error }),
-        );
-      }}
-      confirmLabel={S.agent.apiOpenConfirm}
-    >
-      <p>{S.agent.apiOpenBody}</p>
-    </ConfirmDialog>
-  );
-}
-
-/** Deletes one key. Reached only through the confirm. */
-const deleteKey = (
-  projectId: string,
-  agentId: string,
-  keyId: string,
-  machineId: string | null,
-): Promise<void> => api.deleteAgentApiKey(projectId, agentId, keyId, machineId);
-
-/**
- * The question before the Agent's API goes off, in the danger tone. Answered yes, it says the
- * write began, writes the switch off and hands on the outcome: what the server stored, or the
- * failure.
- */
-export function AgentApiOffConfirm({
-  open,
-  projectId,
-  agentId,
-  machineId = null,
-  onClose,
-  onWriting,
-  onSettled,
-}: {
-  open: boolean;
-  projectId: string;
-  agentId: string;
-  /** The machine the Agent lives on, where the switch is written; null for this server. */
-  machineId?: string | null;
-  onClose: () => void;
-  onWriting: () => void;
-  onSettled: (outcome: AgentApiResponse | { error: unknown }) => void;
-}) {
-  return (
-    <ConfirmDialog
-      open={open}
-      title={S.agent.apiOffTitle}
-      onClose={onClose}
-      onConfirm={() => {
-        onClose();
-        onWriting();
-        switchOffAgentApi(projectId, agentId, machineId).then(
-          (res) => onSettled(res),
-          (error: unknown) => onSettled({ error }),
-        );
-      }}
-      confirmLabel={S.agent.apiOff}
-    >
-      <p>{S.agent.apiOffBody}</p>
-    </ConfirmDialog>
-  );
-}
-
-/**
- * The question before a key is deleted, naming it, in the danger tone. Answered yes, it deletes
- * the key and hands on which one went; a refused delete says why and hands on nothing.
- */
-export function DeleteKeyConfirm({
-  record,
-  projectId,
-  agentId,
-  machineId = null,
-  onClose,
-  onDeleted,
-}: {
-  /** The key in question; null keeps the dialog closed. */
-  record: AgentApiKeyInfo | null;
-  projectId: string;
-  agentId: string;
-  /** The machine the Agent lives on, where the key is deleted; null for this server. */
-  machineId?: string | null;
-  onClose: () => void;
-  onDeleted: (keyId: string) => void;
-}) {
-  return (
-    <ConfirmDialog
-      open={record !== null}
-      title={S.agent.apiDeleteKey}
-      onClose={onClose}
-      onConfirm={() => {
-        if (record === null) return;
-        onClose();
-        deleteKey(projectId, agentId, record.keyId, machineId).then(
-          () => onDeleted(record.keyId),
-          (error: unknown) => toastApiError(error),
-        );
-      }}
-      confirmLabel={S.common.delete}
-    >
-      <p>{record !== null ? S.agent.apiDeleteKeyBody(record.name) : ""}</p>
-    </ConfirmDialog>
-  );
-}
-
-/** One value a program needs, with its copy button. */
-function ConnectionRow({ label, value }: { label: string; value: string }) {
-  return (
-    <SettingsRow label={label} description={<span className="font-mono break-all">{value}</span>}>
-      <Tip label={S.agent.apiCopy(label)}>
-        <CopyButton value={value} size="icon-sm" aria-label={S.agent.apiCopy(label)} />
-      </Tip>
-    </SettingsRow>
-  );
-}
-
-/**
- * A just-created key's secret, the one time it is on screen: an alert in the warning tone that
- * stays until Done, the secret in mono with its copy button.
- */
-export function OneTimeKey({ secret, onDone }: { secret: string; onDone: () => void }) {
-  return (
-    <Alert variant="warning">
-      <KeyRoundIcon aria-hidden />
-      <AlertTitle>{S.agent.apiKeyShownOnce}</AlertTitle>
-      <AlertDescription className="flex items-start gap-1">
-        <span className="min-w-0 flex-1 font-mono break-all text-foreground">{secret}</span>
-        <Tip label={S.agent.apiCopySecret}>
-          <CopyButton value={secret} size="icon-xs" aria-label={S.agent.apiCopySecret} />
-        </Tip>
-      </AlertDescription>
-      <AlertAction>
-        <Button size="sm" onClick={onDone}>
-          {S.agent.apiKeyDone}
-        </Button>
-      </AlertAction>
-    </Alert>
-  );
-}
-
-/** What happened to a key and on which day; the exact time is its hint. */
-function KeyDay({
-  at,
-  say,
-  locale,
-}: {
-  at: string;
-  say: (day: string) => string;
-  locale: "zh" | "en";
-}) {
-  return (
-    <Tip label={formatDateTime(at)}>
-      <time dateTime={at} className="whitespace-nowrap">
-        {say(memoryDate({ modifiedAt: at }, locale) ?? at)}
-      </time>
-    </Tip>
-  );
-}
-
-/**
- * One key: its name, and under it the prefix it is told apart by, when it was made and when
- * it was last used. The owner's row ends in its menu, which holds Delete.
- */
-function KeyRow({
-  record,
-  locale,
-  canDelete,
-  onDelete,
-}: {
-  record: AgentApiKeyInfo;
-  locale: "zh" | "en";
-  canDelete: boolean;
-  onDelete: (record: AgentApiKeyInfo) => void;
-}) {
-  return (
-    <ThingMenu
-      getItems={() =>
-        canDelete ? [deleteEntry(() => onDelete(record), S.agent.apiDeleteKey)] : []
-      }
-      render={<Item data-testid="api-key" size="sm" />}
-    >
-      <ItemContent className="min-w-0">
-        <ItemTitle className="font-normal">{record.name}</ItemTitle>
-        <ItemDescription>
-          <span className="font-mono">{record.prefix}…</span>
-          {S.todo.listSeparator}
-          <KeyDay at={record.createdAt} say={S.agent.apiKeyCreated} locale={locale} />
-          {S.todo.listSeparator}
-          {record.lastUsedAt === null ? (
-            S.agent.apiKeyNever
-          ) : (
-            <KeyDay at={record.lastUsedAt} say={S.agent.apiKeyUsed} locale={locale} />
-          )}
-        </ItemDescription>
-      </ItemContent>
-      {canDelete && (
-        <ItemActions>
-          <ThingMenuButton label={S.agent.actionsFor(record.name)} />
-        </ItemActions>
-      )}
-    </ThingMenu>
-  );
-}
-
 export interface ApiTabViewProps {
   projectId: string;
   agentId: string;
@@ -433,30 +73,21 @@ export interface ApiTabViewProps {
   onDeleteKey: (record: AgentApiKeyInfo) => void;
 }
 
-/** The key's name has the place of the "New key" button, which has the focus again after it. */
-function BackToNewKey() {
-  useFieldReturnFocus();
-  return null;
+/** One value a program needs, with its copy button. */
+function ConnectionRow({ label, value }: { label: string; value: string }) {
+  return (
+    <SettingsRow label={label} description={<span className="font-mono break-all">{value}</span>}>
+      <Tip label={S.agent.apiCopy(label)}>
+        <CopyButton value={value} size="icon-sm" aria-label={S.agent.apiCopy(label)} />
+      </Tip>
+    </SettingsRow>
+  );
 }
 
-/**
- * The tab as it reads for one state of the settings: no state of its own. A settings page: the
- * switch, then how a program reaches the Agent (the address, the keys), how its conversations
- * run (the new-Session defaults, the run settings), and how to call it (the examples, Try it).
- */
+/** The tab as it reads for one state of the settings: it has no state of its own. */
 export function ApiTabView(p: ApiTabViewProps) {
   const serverOff = !p.serverEnabled;
-  const examples = agentApiExamples(p.baseUrl, p.agentRef);
-  const nameTyped = (p.draftName ?? "").trim() !== "";
-  // Plain, not useId: the view is a function of its props alone, and is called as one.
   const approvalId = `api-approval-mode-${p.agentRef}`;
-  const draftId = `api-key-name-${p.agentRef}`;
-  const onDraftKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Escape" && !e.nativeEvent.isComposing) {
-      e.stopPropagation();
-      p.onCancelKey();
-    }
-  };
   return (
     <div className="flex flex-col gap-6">
       {serverOff && (
@@ -482,81 +113,7 @@ export function ApiTabView(p: ApiTabViewProps) {
             <ConnectionRow label={S.agent.apiAgentId} value={p.agentRef} />
           </SettingsCard>
 
-          <SettingsCard
-            title={S.agent.apiKeys}
-            action={
-              p.isOwner && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={p.busy || p.draftName !== null}
-                  onClick={p.onStartKey}
-                >
-                  <PlusIcon data-icon="inline-start" aria-hidden />
-                  {S.agent.apiNewKey}
-                </Button>
-              )
-            }
-          >
-            {p.settings.keys.length === 0 && <SettingsRow label={S.agent.apiKeysEmpty} />}
-            {p.settings.keys.map((record) => (
-              <KeyRow
-                key={record.keyId}
-                record={record}
-                locale={p.locale}
-                canDelete={p.isOwner}
-                onDelete={p.onDeleteKey}
-              />
-            ))}
-            {p.secret !== null && (
-              <SettingsBlock>
-                <OneTimeKey secret={p.secret} onDone={p.onSecretDone} />
-              </SettingsBlock>
-            )}
-            {p.draftName !== null && (
-              // A one-field form: Create (or Enter) once a name is typed, Cancel or Esc drops it.
-              <SettingsBlock>
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (nameTyped && !p.busy) p.onCreateKey();
-                  }}
-                >
-                  <BackToNewKey />
-                  <Field data-invalid={p.draftError ? true : undefined}>
-                    <FieldLabel htmlFor={draftId}>{S.agent.apiKeyName}</FieldLabel>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Input
-                        id={draftId}
-                        className="min-w-0 flex-1 sm:max-w-xs"
-                        value={p.draftName}
-                        maxLength={64}
-                        aria-invalid={p.draftError ? true : undefined}
-                        autoFocus
-                        onChange={(e) => p.onDraftName(e.target.value)}
-                        onKeyDown={onDraftKey}
-                      />
-                      <Button size="sm" type="submit" disabled={!nameTyped || p.busy}>
-                        {p.busy && <Spinner data-icon="inline-start" />}
-                        {S.common.create}
-                      </Button>
-                      <Button size="sm" variant="ghost" onClick={p.onCancelKey}>
-                        {S.common.cancel}
-                      </Button>
-                    </div>
-                    <FieldError>{p.draftError}</FieldError>
-                  </Field>
-                </form>
-              </SettingsBlock>
-            )}
-            <SettingsSwitchRow
-              label={S.agent.apiOpen}
-              description={S.agent.apiOpenHint}
-              checked={p.settings.open}
-              onChange={p.onToggleOpen}
-              disabled={!p.isOwner || p.busy}
-            />
-          </SettingsCard>
+          <ApiKeys {...p} />
 
           {p.sessionSettings}
 
@@ -582,41 +139,7 @@ export function ApiTabView(p: ApiTabViewProps) {
             {p.concurrencySettings}
           </SettingsCard>
 
-          {/* The code is boxes of its own: no card around them. */}
-          <InsetGroup>
-            <InsetGroupLabel>{S.agent.apiExamples}</InsetGroupLabel>
-            <div className="flex flex-col gap-3">
-              <Tabs defaultValue="bash">
-                <TabsList>
-                  <TabsTrigger value="bash">bash</TabsTrigger>
-                  <TabsTrigger value="typescript">TypeScript</TabsTrigger>
-                </TabsList>
-                <TabsContent value="bash">
-                  <ExampleCode language="bash" code={examples.curl} />
-                </TabsContent>
-                <TabsContent value="typescript">
-                  <ExampleCode language="typescript" code={examples.sdk} />
-                </TabsContent>
-              </Tabs>
-              <div className="flex flex-wrap gap-2">
-                <CopyButton
-                  variant="outline"
-                  size="sm"
-                  value={() => S.agent.apiAgentPrompt(AGENT_API_DOCS_URL, p.baseUrl, p.agentRef)}
-                >
-                  {S.agent.apiCopyAgentPrompt}
-                </CopyButton>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  nativeButton={false}
-                  render={<a href={AGENT_API_DOCS_URL} target="_blank" rel="noopener noreferrer" />}
-                >
-                  {S.agent.apiReadDocs}
-                </Button>
-              </div>
-            </div>
-          </InsetGroup>
+          <ApiExamples baseUrl={p.baseUrl} agentRef={p.agentRef} />
 
           {p.isOwner && (
             <ApiTryPanel
@@ -643,15 +166,11 @@ export function ApiTab({
   isOwner: boolean;
 }) {
   const { locale } = useLocale();
-  /**
-   * The machine the Agent lives on (null: this server). Its API is served by that machine's
-   * server, on the port it listens on over there.
-   */
+  /** Where the Agent lives (null: this server). Its API is served over there, on that port. */
   const machineId = useAgentLocation();
   const machine = useMachineInfo(machineId);
   const reloadAgents = useAgentListReload(machineId);
   const [settings, setSettings] = useState<AgentApiSettings | null>(null);
-  // Only the initial load failure renders inline; writes report via toast.
   const [failed, setFailed] = useState<{ cause: unknown } | null>(null);
   const [serverEnabled, setServerEnabled] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -661,13 +180,15 @@ export function ApiTab({
   const [draftName, setDraftName] = useState<string | null>(null);
   const [draftError, setDraftError] = useState<ReactNode>(undefined);
   const [secret, setSecret] = useState<string | null>(null);
-  /** Drops the name typed for a new key: Cancel, Esc, and what a confirmed leave runs. */
+  const take = (res: AgentApiResponse) => {
+    setSettings(res.api);
+    setServerEnabled(res.serverEnabled);
+  };
   const dropDraft = () => {
     setDraftName(null);
     setDraftError(undefined);
   };
-  // A typed key name is unsaved input: leaving the tab with one asks first. The row's own
-  // Cancel and Esc drop it without asking — they are the explicit discard, like a Reset.
+  // Leaving the tab with a typed name asks first; the row's own Cancel and Esc do not.
   useUnsavedChanges((draftName ?? "").trim() !== "", { discard: dropDraft });
 
   /** The newest read: an answer to an older one is not taken. */
@@ -677,8 +198,7 @@ export function ApiTab({
     try {
       const res = await api.getAgentApi(projectId, agentId, machineId);
       if (asked.current !== mine) return;
-      setSettings(res.api);
-      setServerEnabled(res.serverEnabled);
+      take(res);
       setFailed(null);
     } catch (e) {
       if (asked.current === mine) setFailed({ cause: e });
@@ -694,23 +214,18 @@ export function ApiTab({
   }, [load]);
 
   /** One settings write: the stored answer replaces the view, a failure says why. */
-  const write = useCallback(
-    async (patch: AgentApiUpdateRequest) => {
-      setBusy(true);
-      try {
-        const res = await api.putAgentApi(projectId, agentId, patch, machineId);
-        setSettings(res.api);
-        setServerEnabled(res.serverEnabled);
-        // The Agents list marks an Agent whose API is on.
-        if (patch.enabled !== undefined) void reloadAgents();
-      } catch (e) {
-        toastApiError(e);
-      } finally {
-        setBusy(false);
-      }
-    },
-    [projectId, agentId, machineId, reloadAgents],
-  );
+  const write = async (patch: AgentApiUpdateRequest) => {
+    setBusy(true);
+    try {
+      take(await api.putAgentApi(projectId, agentId, patch, machineId));
+      // The Agents list marks an Agent whose API is on.
+      if (patch.enabled !== undefined) void reloadAgents();
+    } catch (e) {
+      toastApiError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const createKey = async () => {
     const name = (draftName ?? "").trim();
@@ -767,10 +282,7 @@ export function ApiTab({
             agentId={agentId}
             settings={settings}
             disabled={!isOwner || busy}
-            onSaved={(res) => {
-              setSettings(res.api);
-              setServerEnabled(res.serverEnabled);
-            }}
+            onSaved={take}
             onBusy={setBusy}
           />
         }
@@ -781,10 +293,7 @@ export function ApiTab({
             agentId={agentId}
             settings={settings}
             disabled={!isOwner || busy}
-            onSaved={(res) => {
-              setSettings(res.api);
-              setServerEnabled(res.serverEnabled);
-            }}
+            onSaved={take}
             onBusy={setBusy}
           />
         }
@@ -819,8 +328,7 @@ export function ApiTab({
         onWriting={() => setBusy(true)}
         onSettled={(outcome) => {
           if ("api" in outcome) {
-            setSettings(outcome.api);
-            setServerEnabled(outcome.serverEnabled);
+            take(outcome);
             void reloadAgents();
           } else toastApiError(outcome.error);
           setBusy(false);
@@ -834,10 +342,8 @@ export function ApiTab({
         onClose={() => setConfirmKeyless(false)}
         onWriting={() => setBusy(true)}
         onSettled={(outcome) => {
-          if ("api" in outcome) {
-            setSettings(outcome.api);
-            setServerEnabled(outcome.serverEnabled);
-          } else toastApiError(outcome.error);
+          if ("api" in outcome) take(outcome);
+          else toastApiError(outcome.error);
           setBusy(false);
         }}
       />

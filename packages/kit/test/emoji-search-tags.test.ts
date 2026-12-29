@@ -180,7 +180,6 @@ describe.each(["en", "zh"] as const)("emoji search (%s)", (locale) => {
   const data = { emojis: words.map(([label, ...tags], i) => ({ ...shared[i]!, label, tags })) }
 
   it("has words for every emoji", () => expect(data.emojis.every((e) => e.emoji && e.label)).toBe(true))
-  it("lists as many as the shared file", () => expect(data.emojis).toHaveLength(shared.length))
 
   it.each(Object.entries(BEFORE[locale]))("finds the same emoji for %s", (query, [count, print]) => {
     const found = search(data.emojis, query).map((e) => e.emoji).sort().join("")

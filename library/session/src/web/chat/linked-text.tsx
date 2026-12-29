@@ -1,21 +1,7 @@
 /**
- * Plain text with its web addresses as links: a tool's output, the expanded body of the
- * background-done and harness-injected cards, a notice line, the person's own message.
- *
- * Only `http(s)://` and `www.` addresses count, never a path or an email. An address is ASCII URL
- * characters only, so it ends where Chinese text or full-width punctuation begins, and a
- * sentence's trailing punctuation (`.`, `,`, `)` it did not open, …) stays outside it.
- *
- * The rest of the text is left exactly as it is, and each address is an `<a>` in the kit's inline
- * link look, its text as written and its href what the rule makes of it (`www.…` opens as
- * `http://www.…`). What a click does is the nearest `PlainLinksProvider`'s (the conversation's,
- * set beside its `WorkspaceLinksProvider` with the same inputs, so a plain-text link and a reply's
- * Markdown link behave alike): the built-in browser or the "Open links in" setting on a plain
- * click, the system browser on Ctrl/⌘/middle click, an App route in place; elsewhere a new tab.
- *
- * `plain` draws each run between the addresses (the Session ids in a message); the addresses are
- * found first, so a mark never cuts a URL in two. The scan is memoized on the text, and text with
- * no address renders as the bare string it was.
+ * Plain text with its web addresses as links: only `http(s)://` and `www.`, in ASCII, so an address
+ * ends where Chinese text begins, and without a sentence's last punctuation. A click does what it
+ * does on a link of a reply (`PlainLinksProvider`). `plain` draws the text between the addresses.
  */
 import { createContext, Fragment, useContext, useMemo, type ReactNode } from "react";
 import { linkVariants } from "@prismshadow/penguin-kit";
@@ -30,11 +16,7 @@ const PlainLinksContext = createContext<LinkResolver>(NEW_TAB_RESOLVER);
 /** The page's origin in a browser; absent elsewhere (tests), where no host-bearing URL is claimed. */
 const pageOrigin: string | null = typeof location === "undefined" ? null : location.origin;
 
-/**
- * Hands the plain-text links below the conversation's link handling: the inputs
- * `WorkspaceLinksProvider` takes, sorted by the same rule (lib/reply-link.ts). Memoized on them,
- * as every link below re-renders when it changes.
- */
+/** The conversation's rule for what a click on a link does, for the plain text below it. */
 export function PlainLinksProvider({
   workspace,
   onOpenFile,
@@ -71,7 +53,7 @@ export interface PlainWebUrl {
 }
 
 const MAY_HOLD_URL = /https?:\/\/|www\./i;
-/** An address's start, preceded by anything but an ASCII letter, digit, `@` or `.` (so an email's `www.` part stays text), then ASCII URL characters. */
+/** An address, and no part of an email: nothing before it but what is no letter, digit, `@` or `.`. */
 const URL_RUN = /(?<![A-Za-z0-9@.])(?:https?:\/\/|www\.)[!#-;=?-[\]_a-z~]+/gi;
 const TRAILING = /[.,:;!?'"*_~]$/;
 

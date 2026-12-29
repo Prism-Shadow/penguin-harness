@@ -1,7 +1,6 @@
 /**
- * The menu of a tab in the dock's strip, as data: the tab full screen, the tab at the other edge,
- * and closing it or all but it. A tab whose body holds unsaved text asks before it closes, as its ×
- * does (`closeWhenAllowed`), so nothing here can lose work.
+ * The menu of a tab in the dock's strip. A tab whose body holds unsaved text asks before it closes,
+ * as its × does (`closeWhenAllowed`).
  */
 import { Maximize2Icon, Minimize2Icon, PanelBottomIcon, PanelRightIcon, XIcon } from "lucide-react";
 import { MENU_KEY, S } from "@prismshadow/penguin-web/internal";

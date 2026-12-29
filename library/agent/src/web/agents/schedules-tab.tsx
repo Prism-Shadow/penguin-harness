@@ -1,10 +1,7 @@
 /**
- * An Agent's scheduled tasks (agent_state/schedule/*.toml): the tasks as in the chat's own panel
- * (ScheduleRow), files that could not be read, then the switch that tells the model it may manage them, and folded at the end what it is told. With no
- * task, everyday schedules to start from.
- *
- * Any member reads them; only an owner changes one. A write replaces the whole file, so a switch on
- * a row resends every field. The switch under them never stops the server from running a task.
+ * An Agent's scheduled tasks (agent_state/schedule/*.toml), then the switch that tells the model it
+ * may manage them, which never stops the server from running one. Any member reads them; only an
+ * owner changes one, and a write replaces the whole file.
  */
 import { useCallback, useEffect, useState } from "react";
 import type {

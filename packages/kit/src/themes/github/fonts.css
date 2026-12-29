@@ -1,12 +1,6 @@
-/**
- * The Latin faces first bundled for Primer (`github`): Mona Sans (sans) and JetBrains Mono,
- * variable `wght`, latin + latin-ext slices only, from @fontsource-variable/mona-sans and
- * @fontsource-variable/jetbrains-mono (OFL-1.1).
- *
- * Every theme's mono stack names JetBrains Mono, declared once here; Mona Sans is a pairing
- * option (`data-font-latin="mona-sans"`) named by no theme. The `url()`s are relative to this
- * file on purpose — see `fonts/index.css`, which imports this sheet.
- */
+/* Mona Sans, a font a reader may choose, and JetBrains Mono, which every theme's mono stack
+   names: variable `wght`, latin + latin-ext, OFL-1.1, from their @fontsource-variable packages.
+   The `url()`s are relative to this file on purpose: see `fonts/index.css`, which imports it. */
 
 @font-face {
   font-family: "Mona Sans Variable";

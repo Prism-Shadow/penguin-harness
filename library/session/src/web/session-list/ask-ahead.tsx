@@ -1,13 +1,9 @@
 /**
- * Asks for a conversation before it is opened: once the pointer has rested on its row for a
- * moment, and at the latest when it goes down (ask-ahead-pointer.ts). The visit takes the answer
- * over (openVisitAhead), so what the server needs for it passes while the reader still aims.
- *
- * One conversation at a time. The answer is thrown away when the pointer leaves the row, when the
- * list scrolls under it, when the row goes away and when nobody comes for it in time. A row that
- * only scrolls past is never asked for: resting counts from a movement of the pointer itself,
- * never from the list's. Left alone are the conversation on screen, those still in memory, and
- * those of another machine, where asking would start a transfer over its connection.
+ * Asks for a conversation before it is opened: once the pointer has rested on its row, at the
+ * latest when it goes down (ask-ahead-pointer.ts). The visit takes the answer over
+ * (openVisitAhead). One at a time; the answer is dropped when the pointer or the row goes, or
+ * nobody comes for it. Left alone are the conversation on screen, those in memory, and those of
+ * another machine, where asking would start a transfer.
  */
 import { FIRST_READ, machineForSession, openVisitAhead } from "@prismshadow/penguin-web/internal";
 import { useEffect, useRef } from "react";

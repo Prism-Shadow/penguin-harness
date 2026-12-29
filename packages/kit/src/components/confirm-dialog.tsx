@@ -72,7 +72,12 @@ function ConfirmDialog({
         <AlertDialogHeader>
           {icon ? <AlertDialogMedia>{icon}</AlertDialogMedia> : null}
           <AlertDialogTitle>{title}</AlertDialogTitle>
-          {description ? <AlertDialogDescription>{description}</AlertDialogDescription> : null}
+          {description ? (
+            // Blocks can't stand in a paragraph.
+            <AlertDialogDescription render={typeof description === "string" ? undefined : <div />}>
+              {description}
+            </AlertDialogDescription>
+          ) : null}
         </AlertDialogHeader>
         {children ? (
           <div className="flex min-w-0 flex-col gap-3 empty:hidden text-sm text-pretty text-muted-foreground">{children}</div>

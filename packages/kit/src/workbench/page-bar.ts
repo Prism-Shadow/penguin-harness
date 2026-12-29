@@ -1,10 +1,7 @@
 /**
- * The room of a page's own scroll bar, on a computer whose scroll bars take room.
- *
- * Under a dialog a page doesn't scroll, and the parts keep the bar's room free so that nothing moves.
- * But a veil can't reach into that room: a strip as bright as the page would stay beside the dimmed
- * page. So page.css gives the room up while a veil is there, and keeps the page's width by what is
- * noted here. What scrolls, and what doesn't, stays with the parts.
+ * The room of a page's own scroll bar, on a computer whose scroll bars take room. Under a dialog the
+ * parts keep it free so that nothing moves, but a veil can't reach into it: page.css gives the room up
+ * while a veil is there, and keeps the page's width by what is noted here.
  */
 export function notePageBar(page: Document = document): () => void {
   const { documentElement: root } = page

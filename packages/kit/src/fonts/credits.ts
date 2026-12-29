@@ -1,18 +1,8 @@
 /**
- * The bundled fonts' credits, for the app's Credits page: each face the package ships, which
- * themes name it by default, where it comes from, and its licence — title and full text. The
- * licences are the texts in `LICENSES/` (the mirror `scripts/sync-font-licenses.mjs` keeps and
- * `font-licenses.test.ts` holds to the packages), imported whole, so the page shows the very
- * text that ships beside the font files. A test holds this list to that directory: every text
- * credited once, every credit naming its licence, the vendored font's title and source equal to
- * `vendored-fonts.json`.
- *
- * MiSans's licence asks the software to credit the font; the sentence that does so is UI copy
- * and lives in the app's dictionaries, on the same page.
- *
- * The icon families the package's drawings come from are credited on the same page
- * (`ICON_CREDITS`, below), their licence texts in `icons/`, imported
- * whole the same way.
+ * The bundled fonts' credits, for the app's Credits page: each face, the themes that name it, where it
+ * comes from, and its licence's text from `LICENSES/`, imported whole. A test holds this list to that
+ * directory. MiSans's licence asks the software to credit the font: that sentence lives in the app's
+ * dictionaries.
  */
 import { THEME_IDS } from "../themes/tokens";
 import type { ThemeId } from "../themes/tokens";
@@ -157,10 +147,8 @@ export interface IconCredit {
 }
 
 /**
- * The icon families in the app, credited beside the fonts. Lucide draws every icon of the kit,
- * Kubai the sidebar's and the settings' icons, Simple Icons the marks of model providers, each in
- * every theme. Octicons are GitHub's path data, which the old library still brings to Agents'
- * older pages. Kubai's line icons may hold material of Lucide and Feather, whose notices are
+ * The icon families in the app. Octicons are GitHub's path data, which the old library still brings to
+ * Agents' older pages. Kubai's line icons may hold material of Lucide and Feather, whose notices are
  * Lucide's text.
  */
 export const ICON_CREDITS: readonly IconCredit[] = [

@@ -1,11 +1,4 @@
-/**
- * Selection arithmetic for the multi-select skill panel (pure, unit tested), shared by the
- * composer's dropdown and the Agent create dialog's seed picker.
- *
- * The selection is an ordered list rather than a set because pick order is what the composer
- * renders and sends: a name joins at the end and keeps its place, so nothing reshuffles under
- * the user while they keep picking. Every function returns a new array and never mutates.
- */
+/** The picked Skills, in the order they were picked, which is the order they are sent in. */
 
 /** Adds the name when absent, drops it when present. */
 export function toggleSkillName(selected: readonly string[], name: string): string[] {

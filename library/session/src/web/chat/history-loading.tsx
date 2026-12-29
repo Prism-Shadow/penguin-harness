@@ -1,31 +1,10 @@
 /**
- * How a conversation's history coming over from its machine is shown.
- *
- * `HistoryLoading` stands in for the transcript until its newest messages arrive. Most reads are
- * over in a few frames, so it says nothing at first and the skeleton (`HistoryBars`) fades in after
- * that. For the rest of the first second it is all there is, so a fast read flashes nothing else;
- * a conversation on this server keeps the skeleton throughout, since its reads report no
- * progress. Past that second, for a conversation on a machine: the transfer row (where the
- * messages come from, the amount against the whole, a thin bar), centred where the could-not-load
- * notice would stand, and under it how the link stands when it does not — the machine's own retry
- * row while the machine reads as away (the Machines page's account of it, built as the
- * could-not-load notice builds it), or the server's retry of the link to it (the attempt, the
- * countdown, Retry now). The line under the transfer row keeps its height whether or not anything
- * is in it, so the row does not move when the link drops or comes back.
- *
- * `HistoryTransferLine` is the one line at the transcript's top, in the older-history row, while
- * a read runs behind the transcript: an older window coming over (the first paint's backfill is
- * one such read from its first window to its last), or the rest of the conversation syncing
- * behind the first paint. Like the skeleton it says nothing for its first second, and it goes when
- * the read does — the data changed: there is nothing left to fetch. While the server waits for
- * the machine the same line says so: the hourglass in its mark slot and the waiting words in its
- * sentence, the amount and the bar as they stood — one line in one ink, in one place, from the
- * first byte to the last.
- *
- * Nothing on these rows changes while its data does not: the machine is named only once the
- * machine list has answered (the skeleton stays until then, then the row keeps the name it
- * started with), and the link's state is said by what the server reports of it — a machine that
- * is not connected is not one that is slow to answer.
+ * A conversation's history on its way. `HistoryLoading` stands in for the transcript: at first
+ * nothing, then bars, and after a second, for one on another machine, how far it has come and how
+ * the link to that machine stands. The line of the link keeps its height when it is empty, so
+ * nothing moves as it comes and goes. `HistoryTransferLine` is the same in one line, over a
+ * transcript that is there already. The machine is named only once the list of machines has
+ * answered.
  */
 import { createContext, use, useState, type ReactNode } from "react";
 import type { HistoryProgress } from "@prismshadow/penguin-server/api";
@@ -42,13 +21,12 @@ import {
 import { QUIET_MS } from "../quiet-time";
 import { machineAway } from "./machine-away";
 import {
-  RetryRow,
   TRANSCRIPT_COLUMN,
   TRANSCRIPT_SIDES,
   TransferLine,
-  useCountdown,
   useElapsedPast,
 } from "./body/transcript-parts";
+import { RetryRow, useCountdown } from "./body/retry-parts";
 
 /** How long a read may take before its progress replaces the skeleton. */
 const SKELETON_MS = 1_000;
@@ -56,8 +34,8 @@ const SKELETON_MS = 1_000;
 const WaitingSince = createContext<number | null>(null);
 
 /**
- * Remembers since when the page waits for the conversation it opens, first for its record and then
- * for its messages: the bars of the second wait stand where those of the first one stood.
+ * Since when the page waits for the conversation, first for its record and then for its messages:
+ * the bars of the second wait stand where those of the first stood.
  */
 export function HistoryWait({ waiting, children }: { waiting: boolean; children: ReactNode }) {
   const [since, setSince] = useState<number | null>(null);
@@ -66,10 +44,7 @@ export function HistoryWait({ waiting, children }: { waiting: boolean; children:
   return <WaitingSince value={since}>{children}</WaitingSince>;
 }
 
-/**
- * The transcript's place while it is read: bars where its first lines will stand, on the same
- * column, with the scrollbar's gutter kept free as the scroller keeps it.
- */
+/** Bars where the transcript's first lines will stand, with the room of its scrollbar. */
 export function HistoryBars() {
   const since = use(WaitingSince);
   // Below zero, the fade is that far along when the bars mount.
@@ -88,10 +63,7 @@ export function HistoryBars() {
   );
 }
 
-/**
- * A machine's alias from the live machines account, and whether the account has answered: a
- * row that names the machine waits for it, so its words do not change when the name arrives.
- */
+/** A machine's name, and whether the list of machines has answered. */
 function useMachineAlias(machineId: string | null): { alias: string | null; known: boolean } {
   const machines = useMachines();
   const alias =
@@ -111,12 +83,8 @@ function useQuietSecond(active: boolean): boolean {
 }
 
 /**
- * The words for the server's wait on the machine. A retry (`not_connected`: it reconnects;
- * `unreachable`: connected, but the machine's server is not reached; `retrying`: connected and
- * silent, it asks again) says its attempt out of the most it makes and counts down to the next,
- * and can be made now. `slow` — connected and beating, but no data for a minute — retries
- * nothing: no attempt, no countdown, nothing to press. A reason this build does not know is said
- * plainly, without guessing at its cause.
+ * The words for the wait. `slow`, connected but silent for a minute, tries nothing again: there is
+ * no count and nothing to press. A reason this build doesn't know is said without a cause.
  */
 function waitingWords(
   waiting: NonNullable<HistoryProgress["waiting"]>,
@@ -150,10 +118,7 @@ function waitingWords(
   }
 }
 
-/**
- * The server's wait on the machine, as the shared retry row, in the words of what it reports
- * (waitingWords): a retry with its countdown and Retry now, or a wait that retries nothing.
- */
+/** The server's wait for the machine: a retry with its countdown, or a wait. */
 function LinkRetry({
   waiting,
   alias,
@@ -244,11 +209,8 @@ export function HistoryLoading({
 const WAITING_MARK = <HourglassIcon aria-hidden className="text-warning-mark" />;
 
 /**
- * The older-history row while a read runs behind the transcript, or null when none does: an
- * older window being read (`loading`: its progress when the server reports one, the plain
- * spinner line when it does not, as for a Session on this server), else the sync behind the
- * first paint — and, while the server waits on the machine, the same line saying so. Nothing
- * for the first second, as the skeleton.
+ * The line over the transcript while a window is read behind it, or the rest of the conversation.
+ * Null when nothing is, and for the first second.
  */
 export function HistoryTransferLine({
   loading,
@@ -298,11 +260,7 @@ export function HistoryTransferLine({
   );
 }
 
-/**
- * A Trace file being brought over from its machine before the Trace panel opens it: the
- * skeleton for the first second, then the transfer row (where it comes from, the amount against
- * the whole, a thin bar) and the server's retry of the link while it drops.
- */
+/** A Trace file on its way from its machine. */
 export function HistoryFileLoading({
   since,
   progress,

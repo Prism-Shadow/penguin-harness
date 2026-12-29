@@ -29,7 +29,7 @@ import { buildRecordsDir, WorkbenchBuilds, type BuildsHost } from "../src/builds
 import { COMPILE_WORKER_FILE, CompilerThread, type ThreadJob } from "../src/compiler-thread.js";
 import { findHints } from "../src/page-hints.js";
 import { readFolderSource } from "../src/store.js";
-import { agentWith, hostFor, index } from "./builds-fixture.js";
+import { agentWith, hostFor, index, NOTHING } from "./builds-fixture.js";
 
 describe("the compile thread", { timeout: 120_000 }, () => {
   const made: string[] = [];
@@ -53,7 +53,7 @@ describe("the compile thread", { timeout: 120_000 }, () => {
     const builds = new WorkbenchBuilds(hostFor(at.root, over));
     open.push(builds);
     const read = (await readFolderSource(at.dir, "desk"))!;
-    const build = () => builds.build(at.root, read.folder, read.source, [], true);
+    const build = () => builds.build(at.root, read.folder, read.source, NOTHING, true);
     return { ...at, builds, build };
   }
   const outcome = async (source: string, over: Partial<BuildsHost>) => {
@@ -82,7 +82,7 @@ describe("the compile thread", { timeout: 120_000 }, () => {
         .run({
           folder,
           source: new Map(source.map((file) => [file.rel, file.body])),
-          questions: [],
+          ask: NOTHING,
           nodeTypes: null,
           web: host.web(),
           now: host.now(),

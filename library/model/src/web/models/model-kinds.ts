@@ -1,14 +1,10 @@
 /**
- * What a model is for, read from what it gives back: the parts a provider's table is divided into,
- * and the tiles that say what it takes in and gives back.
- *
- * A model says it itself where MMSP's registry lists it (`modalities`, by the connection it is used
- * on). The catalog's mark on a tool model (`chatEligible` false) keeps an unlisted one out of the
- * chat models, and what it is paid for tells its part. What a chat model reads follows the row, not the registry, for images and audio: the
- * first is the person's own setting, the second the connection's.
+ * What a model is for, by what it gives back: the parts of a provider's table, and its tiles.
+ * MMSP's registry says it for the models it lists; the catalog's mark and what it is paid for tell
+ * the rest. For images the person's own setting counts, for audio the connection's.
  */
 import type { Modality } from "@prismshadow/penguin-kit";
-import type { RowState } from "./models-page";
+import type { RowState } from "./model-rows";
 
 /** The parts in the order they stand in. */
 export const MODEL_KINDS = [

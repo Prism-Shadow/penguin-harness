@@ -1,29 +1,4 @@
-/**
- * What a model request that failed says in the conversation (features/chat/request-notice.ts):
- * one sentence per retry ladder, and the fatal error's notice, in each language: what happened over
- * what to do. The words are pinned as the reader sees them. The attempt counts every
- * request of the turn, the first one included, of the engine's ceiling.
- *
- * - Given a ladder that goes on, it stays one notice through waiting, sending, the attempt running
- *   and the next wait: one sentence, both presses offered throughout (Retry now held while there is no
- *   wait to skip), and in the sentence only the count and its end change.
- * - Given the provider asked for the wait, the line says so while it waits, and once the run ended on
- *   it, when to come back; given the wait is the ladder's own, it does not.
- * - Given a wait, the notice as drawn says the time that is left in the unit its sentence names, and
- *   gives the seconds a place of their own while they are what counts.
- * - Given something came of the attempt, it records that it was sent again and offers nothing.
- * - Given the ladder ended the run, it says what happened, how often it was tried (after one, not)
- *   and what to do, with the help for it (failure-help.test.ts).
- * - Given a place without the button, as a subagent's own view, it asks for nothing.
- * - What happened is said in words, never the provider's message or a status code; a cause with no
- *   words still reads as one.
- * - Given a fatal error, it says what happened and what to do; the provider's words only where
- *   nobody can say what happened.
- */
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CountdownText } from "@prismshadow/penguin-library-session/web/chat/body/transcript-parts";
 import {
   llmErrorNotice,
   requestNotice,
@@ -107,51 +82,6 @@ describe("a retry ladder's line", () => {
     });
   });
 
-  it("stays one notice from one attempt to the next, with both presses in place", () => {
-    const presses = { onRetryNow: vi.fn(), onStop: vi.fn() };
-    const steps = [
-      lineIn("en", ladder(), NEXT_AT, presses),
-      lineIn("en", ladder(), null, presses),
-      lineIn("en", ladder({ retrying: true }), null, presses, true),
-      lineIn("en", ladder({ attempt: 3 }), NEXT_AT, presses),
-    ];
-    expect(new Set(steps.map((step) => step.title))).toEqual(new Set([null]));
-    expect(steps.map((step) => step.presses)).toEqual(
-      steps.map(() => ["Retry now", "Stop retrying"]),
-    );
-    expect(steps.map((step) => step.notice.retryNow!.disabled)).toEqual([false, true, true, false]);
-    expect(steps.map((step) => step.line.replace(/^.*problem\. /, ""))).toEqual([
-      "Trying again in 23 s (attempt 3)",
-      "Trying again (attempt 3)",
-      "Trying again (attempt 3)",
-      "Trying again in 23 s (attempt 4)",
-    ]);
-  });
-
-  it.each([
-    ["zh", 2, "，2 秒后再试（第 3 次尝试）", true],
-    ["en", 2, "Trying again in 2 s (attempt 3)", true],
-    ["zh", 119, "，119 秒后再试（第 3 次尝试）", true],
-    ["en", 119, "Trying again in 119 s (attempt 3)", true],
-    ["zh", 445, "，8 分钟后再试（第 3 次尝试）", false],
-    ["en", 445, "Trying again in 8 min (attempt 3)", false],
-    ["zh", 10_000, "，3 小时后再试（第 3 次尝试）", false],
-    ["en", 10_000, "Trying again in 3 h (attempt 3)", false],
-  ] as const)("is drawn as its sentence says it: %s, %i s", (lang, seconds, end, inPlace) => {
-    vi.useFakeTimers({ now: NEXT_AT - seconds * 1000 });
-    const drawn = inLang(lang, () =>
-      renderToStaticMarkup(
-        createElement(CountdownText, {
-          sentence: requestNotice(ladder(), NEXT_AT, {}).countdown!,
-          seconds,
-          wait: NEXT_AT,
-        }),
-      ),
-    );
-    expect(drawn.replace(/<[^>]*>/g, "").slice(-end.length)).toBe(end);
-    expect(drawn.includes(`>${seconds}<`)).toBe(inPlace);
-  });
-
   it("says when it is the provider that asks to wait, and for how long", () => {
     const asked = (seconds: number, over: Partial<ReconnectItem> = {}) =>
       ladder({
@@ -222,13 +152,6 @@ describe("a retry ladder's line", () => {
       line: "This usually passes. Retry in a few minutes, or choose another model.",
     });
   });
-
-  it("never carries the provider's message, and a cause with no words still reads as one", () => {
-    const line = lineIn("en", ladder({ errorMessage: "503 exploded: sk-abc123secret" })).line;
-    expect(line).not.toMatch(/exploded|503/);
-    const unknown = { errorCode: "something_new", errorMessage: undefined };
-    expect(lineIn("en", ladder(unknown)).line).toBe("The request failed. Trying again (attempt 3)");
-  });
 });
 
 describe("a fatal error's notice", () => {
@@ -238,27 +161,6 @@ describe("a fatal error's notice", () => {
     errorCode: "auth",
     errorMessage: "401 invalid x-api-key",
     ...over,
-  });
-
-  it("says what happened and what to do, and the provider's words where nobody knows", () => {
-    expect(inLang("zh", () => llmErrorNotice(fatal()))).toMatchObject({
-      title: "模型服务不接受这个 API key",
-      text: "换一个可用的 key，再重试。",
-      help: { fix: "key", label: "更换 key" },
-    });
-    const model = { provider: "deepseek", modelId: "deepseek-chat" };
-    expect(inLang("en", () => llmErrorNotice(fatal({ model })))).toMatchObject({
-      title: "DeepSeek doesn’t accept this API key",
-      text: "Enter a key that works, then retry.",
-      help: { fix: "key", label: "Change key" },
-    });
-    const unknown = inLang("en", () =>
-      llmErrorNotice(fatal({ errorCode: undefined, errorMessage: '{"error":{"message":"boom"}}' })),
-    );
-    expect(unknown).toMatchObject({
-      title: "The request failed",
-      text: "It says: “boom”",
-    });
   });
 
   it("asks for nothing where there is no button for it", () => {

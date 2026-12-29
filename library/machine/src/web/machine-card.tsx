@@ -1,23 +1,7 @@
 /**
- * A machine's row on the Machines page: a kit `Item` in the page's `InsetGroup`, as a settings
- * page's rows.
- *
- * - `ItemMedia`: the server icon. `ItemTitle`: the alias, this server's "local" tag, the state as
- *   a kit `Status` (an icon and a word): running quiet, colour only
- *   where the machine needs someone; and an "Update needed" badge while it carries another build.
- *   The order is the same on every row: name, state, badges.
- * - `ItemDescription`: the facts on a kit `MetaLine` — how this server reaches the machine, the
- *   build it carries, the port its server answers on.
- * - `ItemActions`: the one thing to do with it now — Use (start a conversation there) while it is
- *   connected, else what brings it there (`wayToUse`: Start, or Enable where nothing is installed),
- *   or nothing where the row's retry says it — and the "More actions" menu: Settings (the
- *   Machine sheet), Copy data directory, and Sync config and Delete when the machine has them.
- * - `ItemFooter`, when there is something to say: the job's `StagedProgress` while one is queued
- *   or running; else the retry status while the server brings the machine back (retry-row.tsx);
- *   else what stands behind the state, and why Use waits, as muted lines.
- *
- * A click on the row's body opens the Machine sheet too (lib/card-open.ts); the controls in it act
- * on their own.
+ * A machine's row on the Machines page. One order on every row: name, state, badges; the one thing to
+ * do with it now, or nothing where the row's retry says it; and under it the job's progress, else the
+ * retry status, else what stands behind the state. A click on the row's body opens the Machine sheet.
  */
 import type { MachineInfo, MachineJob } from "@prismshadow/penguin-library-machine/contract";
 import {
@@ -132,13 +116,7 @@ export function machineMark(reading: MachineReading | null): MachineMark {
   };
 }
 
-/**
- * The kit status each machine state shows, by the Status pattern: work that runs or comes back is
- * `running` (its dot the only motion); a machine in contact is `success` here but is drawn quiet
- * (its word alone, see `MachineStatus`), since it needs nothing from anyone; what waits on someone or
- * something is `warning`; a failure is `error`; a server that is off, or a person's own stop, is
- * `stopped`; what is merely not set up yet is `idle`. The word always says the state.
- */
+/** The kit status each machine state shows; a machine in contact is drawn quiet (`MachineStatus`). */
 export const STATE_STATUS: Readonly<Record<MachineState, RunStatus>> = {
   serving: "success",
   ready: "success",
@@ -159,10 +137,7 @@ export const STATE_STATUS: Readonly<Record<MachineState, RunStatus>> = {
   unknown: "idle",
 };
 
-/**
- * A machine's state as a kit `Status`, its icon and its word.
- * `data-machine-state` names the state for whatever reads the markup.
- */
+/** A machine's state: its icon and its word. */
 export function MachineStatus({
   state,
   word,

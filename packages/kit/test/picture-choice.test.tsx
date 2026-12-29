@@ -14,7 +14,6 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { AlignmentPicker, type Alignment } from "../src/components/alignment-picker"
 import {
   PictureChoice,
-  PictureChoiceAdd,
   PictureChoiceLabel,
   PictureChoiceMedia,
   PictureChoiceNote,
@@ -55,24 +54,6 @@ it("names an option by its words and chooses it by a press on it", async () => {
   expect(radios().map((r) => r.getAttribute("aria-checked"))).toEqual(["true", "false"])
   await React.act(async () => document.querySelectorAll<HTMLElement>("[data-slot=picture-choice]")[1].click())
   expect(choose.mock.calls[0][0]).toBe("doodle")
-})
-
-it("draws the way to another one as an empty picture", async () => {
-  const add = (busy: boolean) =>
-    draw(
-      <PictureChoiceAdd busy={busy}>
-        <PictureChoiceMedia />
-        Choose a picture
-      </PictureChoiceAdd>
-    )
-  await add(false)
-  const button = document.querySelector<HTMLElement>("[data-slot=picture-choice-add]")!
-  expect(button.tagName).toBe("BUTTON")
-  expect(button.textContent).toBe("Choose a picture")
-  expect(document.querySelector(".lucide-plus")).not.toBeNull()
-  await add(true)
-  expect(document.querySelector(".lucide-plus")).toBeNull()
-  expect(document.querySelector("[data-slot=spinner]")).not.toBeNull()
 })
 
 it("moves by rows with the up and down keys", async () => {

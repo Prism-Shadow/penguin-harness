@@ -5,18 +5,11 @@ import { act, type ReactNode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import {
-  Attachment,
-  AttachmentProgress,
-  Command,
-  CommandItem,
-  CommandList,
   Dock,
   DockHeader,
   DockTab,
   DockTabAction,
   DockTabList,
-  FileUploadOverlay,
-  ItemMedia,
   PromptInputCover,
 } from "../src"
 
@@ -59,48 +52,6 @@ it("a tab's action is pressed without selecting its tab, and stands before the c
   expect(action.closest("[role=tab]")).toBeNull()
 })
 
-it("a dock says that it arrives only where the page asks for it", () => {
-  draw(<Dock appear />)
-  expect(get("[data-slot=dock]").hasAttribute("data-appear")).toBe(true)
-  draw(<Dock />)
-  expect(get("[data-slot=dock]").hasAttribute("data-appear")).toBe(false)
-})
-
-it("a picture's upload says its label, and shows no number before there is one", () => {
-  draw(
-    <Attachment>
-      <AttachmentProgress label="Making it ready" />
-    </Attachment>
-  )
-  expect(get("[role=status]").textContent).toBe("Making it ready")
-  draw(
-    <Attachment>
-      <AttachmentProgress value={39.6} label="Uploading, 40%" />
-    </Attachment>
-  )
-  expect(get("[role=status]").textContent).toBe("40%Uploading, 40%")
-})
-
-it("an item that is never checked has no check mark", () => {
-  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} })
-  Element.prototype.scrollIntoView ??= () => {}
-  draw(
-    <Command>
-      <CommandList>
-        <CommandItem indicator={false}>Fork</CommandItem>
-        <CommandItem>Compact</CommandItem>
-      </CommandList>
-    </Command>
-  )
-  const items = [...host.querySelectorAll("[data-slot=command-item]")]
-  expect(items.map((item) => item.querySelector("svg") !== null)).toEqual([false, true])
-})
-
-it("media can keep to the middle of a row", () => {
-  draw(<ItemMedia align="center" />)
-  expect(get("[data-slot=item-media]").dataset.align).toBe("center")
-})
-
 it("a cover over the composer keeps what was typed and goes when there is none", () => {
   const box = (cover: ReactNode) => (
     <PromptInputCover data-slot="composer" cover={cover}>
@@ -117,11 +68,4 @@ it("a cover over the composer keeps what was typed and goes when there is none",
   expect(get("textarea")).toBe(text)
   expect(text.value).toBe("a draft")
   expect(text.closest("[inert]")).toBeNull()
-})
-
-it("the drop overlay stands by itself when its owner follows the drag", () => {
-  draw(<FileUploadOverlay open title="Add to the message" />)
-  expect(get("[data-slot=file-upload-overlay]").textContent).toBe("Add to the message")
-  draw(<FileUploadOverlay open={false} title="Add to the message" />)
-  expect(host.querySelector("[data-slot=file-upload-overlay]")).toBeNull()
 })

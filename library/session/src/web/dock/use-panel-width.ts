@@ -24,16 +24,12 @@ import { rootFontPx } from "./root-font";
 import { docksOnScreen, fullscreenDock, isDockVisible, isNarrow, MERGED_BELOW } from "./dock-state";
 
 /**
- * The least width of a right dock, in rem: its tabs, its buttons and what it shows are sized with
- * the text, and narrower it is of no use. Where it does not fit beside the chat the sidebar goes,
- * or the dock is kept back (dock-state.ts); it is never drawn narrower.
+ * The least width of a right dock, in rem, as what is in it is sized with the text. Where it does
+ * not fit beside the chat the sidebar goes, or the dock is kept back (dock-state.ts).
  */
 export const MIN_WIDTH_REM = 20;
 export const panelMinWidth = (): number => MIN_WIDTH_REM * rootFontPx();
-/**
- * The chat's reading width beside a right dock (px): its title keeps its stats, a context
- * alert keeps its actions on one row. A dock never opens or drags wider than that leaves.
- */
+/** The chat's reading width beside a right dock (px), which no dock takes from it. */
 export const MIN_CONVERSATION_WIDTH = 480;
 const WIDTH_STORAGE_KEY = "penguin.panelWidth";
 
@@ -42,10 +38,7 @@ export function maxWidthFor(windowWidth: number): number {
   return Math.max(panelMinWidth(), Math.min(720, Math.round(windowWidth * 0.5)));
 }
 
-/**
- * The room the right dock's resize handle takes from the conversation (px): kept as a margin in
- * the width sums, so the conversation never measures right up to the handle's grab zone.
- */
+/** The room the right dock's resize handle takes from the conversation (px). */
 export const RESIZE_HANDLE_PX = 6;
 
 /** What the window has to gain past the width at which the sidebar left, before it comes back (px). */
@@ -58,23 +51,18 @@ export function dockWidthFor(preferred: number, hostWidth: number): number {
 }
 
 /**
- * The same rule as {@link dockWidthFor}, as the CSS of the dock's box in the row it stands in. The
- * percentage makes it follow the row in the row's own layout, so a window or a sidebar that changes
- * its width neither starts the dock's motion nor waits for a measurement.
+ * The same rule as {@link dockWidthFor}, as CSS: the percentage follows the row in its own layout,
+ * without the dock's motion.
  */
 export function dockWidthCss(preferred: number): string {
   return `max(${MIN_WIDTH_REM}rem, min(${preferred}px, 100% - ${MIN_CONVERSATION_WIDTH + RESIZE_HANDLE_PX}px))`;
 }
 
 /**
- * Whether the right dock, open on a wide layout, would leave the chat under its reading width
- * in a host this wide (the window less the expanded navigation column): the dock's own minimum
- * and the chat's do not both fit. The app shell answers by hiding its sidebar
- * while this holds, and bringing it back when the dock closes.
- *
- * `crowded`: it did so until now. That holds on until the window has gained a margin, and while
- * it is so narrow that both docks are one surface. There would be room for the sidebar then, but
- * a window dragged across both widths would take it away and bring it back each way.
+ * Whether an open right dock would leave the chat under its reading width in a host this wide (the
+ * window less the navigation column): the app shell then hides its sidebar. `crowded`: it did so
+ * until now, which holds on until the window has gained a margin, or a drag across the width would
+ * take the sidebar away and bring it back each way.
  */
 export function rightDockCrowdsChat(hostWidth: number, crowded = false): boolean {
   if (!docksOnScreen() || !isDockVisible("right")) return false;
@@ -87,13 +75,9 @@ export function rightDockCrowdsChat(hostWidth: number, crowded = false): boolean
 }
 
 /**
- * Computes the first-frame content width (px) of a docked panel body using the exact same
- * `dockWidthFor(panelWidth(), hostWidth)` logic that `DockPanel` and `DockPanelArea` apply.
- *
- * Covers right dock, bottom dock (full host width or beside an open right dock), fullscreen
- * dock, and the live shared panel-width store (`panelWidth()`). Returns 0 when the host area
- * has not yet been measured or when opening a right dock will hide the sidebar
- * (`rightDockCrowdsChat`), letting `ResizeObserver` + `flushSync` measure post-layout.
+ * The first-frame width (px) of a docked panel's body, by the same sums as the dock's own. 0 while
+ * the area has not been measured, or as a right dock is about to hide the sidebar: it is measured
+ * after layout then.
  */
 export function dockBodyWidthFor(input: {
   position: "right" | "bottom";
@@ -147,9 +131,8 @@ function storedWidth(): number | null {
 }
 
 /**
- * Initial width: the stored preference (within this window's cap, so an oversized value carried over
- * from another device can't crowd out the chat column) over the proportional default. A width under
- * the least stays the chosen one: the dock is drawn at the least while the text is this large.
+ * The stored preference, within this window's cap, over the proportional default. A width under the
+ * least stays the chosen one: the dock is drawn at the least while the text is this large.
  */
 function initialWidth(): number {
   const stored = storedWidth();

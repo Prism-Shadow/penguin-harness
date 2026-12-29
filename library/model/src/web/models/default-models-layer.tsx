@@ -1,21 +1,8 @@
 /**
- * The Default model settings dialog and the first-run guide before it, mounted once beside every
- * page (`WebAppModule.layers`).
- *
- * - The dialog opens on a request (lib/default-models-request.ts): the Models page's header, the
- *   composer's reminder, a connect flow that left the Project with keys and no default.
- * - On its own, when the current Project has no default chat model and its owner has not closed
- *   the guide in this browser (lib/model-onboarding.ts): the dialog straight away when some chat
- *   model already has a key (one the server's environment holds counts), else the guide to
- *   connecting a provider (TokenDance, Penguin Go) or adding a key.
- * - The guide's buttons lead to the Models page and step aside; the layer keeps watching the
- *   Project's models (a change in this window, or the window shown again — a connect flow runs
- *   in another tab), and opens the dialog as soon as a chat model has a key.
- * - What the onboarding opens on its own when a Project is opened shows over the chat pages only
- *   — where the app opens, and where a model is needed — never over a terminal or a settings
- *   page; it waits until the reader is on one. The dialog a request opens, and the one that
- *   follows a key landing while the reader is on the Models page, show where the reader is, and
- *   belong to that page: they go with it, and are there again at its return.
+ * The default models dialog and the first-run guide, mounted once beside every page. A request
+ * opens the dialog where the reader is. By itself it opens for an owner whose Project has no
+ * default chat model: straight away when a chat model has a key, else after the guide, as soon as
+ * one has. What opens by itself shows over the chat pages only.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
@@ -56,10 +43,7 @@ import { connectPath, setKeyPath } from "../connect-link";
 import { TOKENDANCE_PROVIDER_ID } from "./tokendance";
 import { ProviderMark } from "../brand-mark";
 
-/**
- * Where the layer is: nothing on screen; the guide; waiting for a key while the reader is on the
- * Models page; the dialog, opened by the onboarding or by a request.
- */
+/** `waiting`: for a key, while the reader is on the Models page. */
 type Phase = "idle" | "guide" | "waiting" | "dialog";
 
 export function DefaultModelsLayer() {

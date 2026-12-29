@@ -1,8 +1,4 @@
-/**
- * The thinking-level picker the composer and the settings share, with the localized tier names:
- * the kit's Select, as the composer toolbar's select (PromptInputSelect, a quiet trigger with a
- * brain) or as a form field.
- */
+/** The thinking-level picker, in the composer's toolbar or as a form field. */
 import { BrainIcon } from "lucide-react";
 import {
   PromptInputSelect,
@@ -34,10 +30,7 @@ export function thinkingOnOffNames(): { off: string; on: string } {
   return { off: S.chat.thinkingOff, on: S.chat.thinkingOn };
 }
 
-/**
- * A settled level's name on a model row, as that row's picker shows it: the level it applies as
- * there, by tier name, or Off / On for an on/off model; the raw value for anything unknown.
- */
+/** The level it applies as on this model, by name; Off / On for an on/off model. */
 export function thinkingLevelName(row: ThinkingRow | null | undefined, level: string): string {
   const shown = appliedLevel(row, level);
   return (
@@ -47,9 +40,8 @@ export function thinkingLevelName(row: ThinkingRow | null | undefined, level: st
 }
 
 /**
- * The thinking-level picker. With a model `row` it lists that model's levels and shows a stored
- * level as the level it applies as there; without one (or from an older server) it lists the
- * generic ladder. Renders nothing where the model has fewer than two levels to choose between.
+ * With a `row` it lists that model's levels, else the generic ladder; nothing where there are fewer
+ * than two.
  */
 export function ThinkingLevelSelect({
   value,
@@ -143,10 +135,7 @@ export function ThinkingLevelSelect({
   );
 }
 
-/**
- * The thinking level as the conversation composer's model label shows it (its short name, muted
- * after the model's), or undefined where the model offers no choice; "…" while it loads.
- */
+/** The short name after the model's; undefined without a choice, "…" while it loads. */
 export function thinkingLevelSuffix(
   row: ThinkingRow | null | undefined,
   value: string | null,
@@ -164,11 +153,7 @@ export function thinkingLevelSuffix(
   );
 }
 
-/**
- * The thinking level as a row of choices, at the foot of the model picker the composer's one label
- * opens (model-select.tsx, "plain"): the model's levels by their short names. A pick reports as
- * ThinkingLevelSelect's does. Nothing where the model offers no choice.
- */
+/** The levels as a row of choices, at the foot of the model picker. */
 export function ThinkingLevelChoices({
   value,
   onChange,

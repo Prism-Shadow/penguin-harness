@@ -27,7 +27,7 @@ import {
   userProviderInfo,
 } from "@prismshadow/penguin-web/internal";
 import { modelEditPath } from "../connect-link";
-import { detectedEnvKeys, toRow } from "./models-page";
+import { detectedEnvKeys, toRow } from "./model-rows";
 import { ProviderSettingsDialog } from "./provider-settings-dialog";
 
 export function ModelKeyLayer() {

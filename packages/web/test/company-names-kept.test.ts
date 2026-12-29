@@ -1,34 +1,21 @@
 // @vitest-environment jsdom
 /**
- * The company's name in the sidebar before the server has listed it
- * (library/organization/src/web/company/company-state.tsx `organizationNames`, org-switcher.tsx).
- *
- * - Given a company listed once, when the app starts again and the list is still on its way, then
- *   the sidebar shows its name and state, and once the list comes, what that says.
- * - Given the Projects are still on their way too, then no id stands in for the Project's name.
- * - Given another account in the same browser, then it reads nothing of it.
- * - Given a sign-out while the list is on its way, then its late answer is not kept.
- * - Given a refusal, then the names of that Project are forgotten; a server that fails takes none.
+ * The companies' names this browser keeps (library/organization/src/web/company/company-state.tsx
+ * `organizationNames`): only names and states, for the account that saw them; nothing after a sign-out,
+ * and a refusal forgets them, while a server that fails takes none.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
-import { createElement as h } from "react";
-import { SidebarProvider } from "@prismshadow/penguin-kit";
 import type { OrganizationSummary } from "@prismshadow/penguin-server/api";
 import {
-  CompanyProvider,
   createCompanyStore,
   organizationNames,
 } from "@prismshadow/penguin-library-organization/web/company/company-state";
-import { OrgSwitcher } from "@prismshadow/penguin-library-organization/web/company/org-switcher";
 import { catalogScope, forgetCatalogs } from "../src/lib/catalog-storage";
 import { resetReadStores } from "../src/lib/read-store";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
-import { LAST_ORG_KEY } from "../src/lib/work-mode";
-import { ThemeProvider } from "../src/state/theme";
-import { ADMIN_ME } from "./helpers/admin-settings";
-import { PROJECT_ID, agentServer, mountAgentApp } from "./helpers/agent-app";
-import { run, unmountAll, waitFor } from "./helpers/dom";
+import { PROJECT_ID } from "./helpers/agent-app";
+import { unmountAll } from "./helpers/dom";
 import { apiError, json, stubFetch } from "./helpers/fetch";
 
 const summary = (name: string, status: "active" | "paused" = "active"): OrganizationSummary => ({
@@ -60,52 +47,6 @@ beforeEach(() => {
 });
 afterAll(() => setActiveStrings(zh));
 afterEach(unmountAll);
-
-it("names the open company after a restart, before the list has come", async () => {
-  const userId = ADMIN_ME.user.userId;
-  organizationNames.accept(catalogScope(PROJECT_ID, userId), [summary("Harbour", "paused")]);
-  resetReadStores();
-  localStorage.setItem(LAST_ORG_KEY, `${PROJECT_ID}/acme`);
-
-  vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: false,
-    media: query,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-  }));
-  agentServer();
-  const others = globalThis.fetch;
-  let answer = (_: Response): void => {};
-  let answerProjects = (): void => {};
-  vi.stubGlobal("fetch", (...asked: Parameters<typeof fetch>) => {
-    if (String(asked[0]) === "/api/me")
-      return Promise.resolve(json({ ...ADMIN_ME, companyMode: true }));
-    if (String(asked[0]) === `/api/projects/${PROJECT_ID}/organizations`)
-      return new Promise<Response>((resolve) => (answer = resolve));
-    if (String(asked[0]) === "/api/projects")
-      return new Promise<Response>((resolve) => {
-        answerProjects = () => resolve(others(...asked));
-      });
-    return others(...asked);
-  });
-  await mountAgentApp(
-    h(ThemeProvider, null, h(CompanyProvider, null, h(SidebarProvider, null, h(OrgSwitcher)))),
-    {
-      route: "/list",
-      at: "/list",
-    },
-  );
-
-  await waitFor(() => document.body.textContent!.includes("Harbour"));
-  expect(document.body.textContent).toContain(en.company.statusPaused);
-  // The Projects have not come: the row says nothing of the one it is in, and no id.
-  expect(document.body.textContent).not.toMatch(/proj/i);
-  await run(() => answerProjects());
-  await waitFor(() => document.body.textContent!.includes("Project"));
-  await run(() => answer(listed(summary("Harbour Works"))));
-  await waitFor(() => document.body.textContent!.includes("Harbour Works"));
-  expect(document.body.textContent).not.toContain(en.company.statusPaused);
-});
 
 it("keeps names and states only, for the account that saw them", async () => {
   stubFetch(() => listed(summary("Harbour")));

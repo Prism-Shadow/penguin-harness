@@ -1,6 +1,6 @@
-import * as React from "react"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
+import { part } from "../lib/part"
 import { cn } from "../lib/utils"
 
 /**
@@ -9,15 +9,7 @@ import { cn } from "../lib/utils"
  * clear of the home indicator (`env(safe-area-inset-bottom)`). Hide it where the sidebar takes
  * over: `className="md:hidden"`.
  */
-function TabBar({ className, ...props }: React.ComponentProps<"nav">) {
-  return (
-    <nav
-      data-slot="tab-bar"
-      className={cn("pk-tab-bar flex shrink-0 items-stretch", className)}
-      {...props}
-    />
-  )
-}
+const TabBar = part("nav", "pk-tab-bar", "flex shrink-0 items-stretch")
 
 /**
  * One destination: a button by default, a link with `render={<a href="/inbox" />}` (or your

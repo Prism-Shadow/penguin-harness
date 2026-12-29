@@ -157,7 +157,7 @@ it("a tab closed from elsewhere leaves the focus where the person was typing", a
   await mount(h(RightDock));
   composer.focus();
 
-  await run(() => dock.closePanel("test-log"));
+  await run(() => dock.removeTab("test-log"));
   await waitFor(() => document.querySelector('[data-testid="dock-picker"]') !== null);
   expect(rightDockOpen()).toBe(true);
   expect(document.activeElement).toBe(composer);

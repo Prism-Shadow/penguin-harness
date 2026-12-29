@@ -1,9 +1,6 @@
 /**
- * The one line over a conversation that stays on screen though its newest state could not be read,
- * with Retry. The page asks again by itself behind it, and the line goes with the answer.
- *
- * It floats at the head of the transcript, as the button back to the latest does at its foot: no row
- * moves when it comes or goes, and the end, where a reply is read, stays clear.
+ * Over a conversation that stays on screen though its newest state could not be read, with Retry.
+ * The page asks again by itself, and the line goes with the answer. It floats, so no row moves.
  */
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { MessageScrollerNotice } from "@prismshadow/penguin-kit";

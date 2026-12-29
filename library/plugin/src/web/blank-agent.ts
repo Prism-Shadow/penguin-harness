@@ -1,16 +1,6 @@
 /**
- * The install guide's 「新建空白 Agent」 (plugin-install-guide.tsx): the last choice of the
- * location, and once chosen one step of the install's run — the run creates the Agent carrying
- * the plugin, then goes on to the plugin's apps as for any Agent it added the plugin to.
- *
- * Blank means the default template with nothing installed beyond the plugin and the library's
- * default-install plugins, no model and no description of its own, on this server. Its name is
- * the plugin's title in the UI language; its id is made from the plugin's name (snake_case, the
- * Agent id's shape) without asking a model, and moves on to `_2`, `_3`… past an id this server
- * already holds.
- *
- * Once the Agent exists the page reads it into the list (`BlankAgentSource.onCreated`), so the
- * run's next steps — and Open — find it.
+ * The guide's 「新建空白 Agent」: a new Agent on this server with the plugin and the default ones, named
+ * by the plugin's title. Its id comes from the plugin's name and counts on past a taken one.
  */
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import type { AgentCreateRequest } from "@prismshadow/penguin-library-plugin/types";
@@ -48,11 +38,7 @@ export function blankAgentId(plugin: string): string {
   return /^[a-z][a-z0-9_-]{1,}$/.test(slug) ? slug : `agent_${slug}`.slice(0, ID_ROOM);
 }
 
-/**
- * Creates the blank Agent carrying `plugin` (by library name), named `title`, on this server:
- * the Agent as the server returns it. An id the list already shows is skipped before asking, and
- * an id the server refuses as taken (a folder the list does not show) moves on to the next.
- */
+/** An id refused as taken goes on to the next. */
 export async function createBlankAgent(options: {
   projectId: string;
   plugin: string;

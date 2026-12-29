@@ -1,12 +1,8 @@
 /**
- * Whether a conversation just opened may show its messages: once what its replies draw later than
- * their text is here, so that nothing moves the text a moment after it is shown.
- *
- * Later come: which of the files a reply names exist (its files card), which of the memories it
- * changed do (the memory card), its pictures and its diagrams. They are waited for together, for
- * `READY_WAIT_MS` at most. Of what is slower, a card joins off the screen; a picture and a diagram
- * take their full size as they come, for they are there to be looked at. A conversation shown
- * before has them all at hand and waits for nothing.
+ * Whether a conversation just opened may show its messages: once what comes later than their text
+ * is here, so that nothing moves it a moment after. That is which files and memories of its cards
+ * still exist, its pictures and its diagrams, waited for together and for `READY_WAIT_MS` at most.
+ * One shown before has them all at hand.
  */
 import { useEffect, useMemo, useState } from "react";
 import { markdownAhead } from "@prismshadow/penguin-kit";

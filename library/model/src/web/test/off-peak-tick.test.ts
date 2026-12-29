@@ -26,10 +26,8 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { MODEL_GROUP_SORTS_KEY } from "@prismshadow/penguin-library-model/web/models/model-sort";
 import { rowPrice } from "@prismshadow/penguin-library-model/web/models/model-price";
-import {
-  ModelsPage,
-  type RowState,
-} from "@prismshadow/penguin-library-model/web/models/models-page";
+import { ModelsPage } from "@prismshadow/penguin-library-model/web/models/models-page";
+import { type RowState } from "../models/model-rows";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import { mount, type, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";

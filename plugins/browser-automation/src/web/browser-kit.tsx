@@ -1,11 +1,6 @@
 /**
- * Pieces the browser's settings pages and dialogs share, in the kit's own parts (the same
- * composition as the Settings pages' `SwitchField`, which a plugin cannot import from the Web App):
- *
- * - `SettingRow`: one setting as a row of the Settings route's inset card (the same composition as
- *   its `SettingsRow`): a line icon in a soft tile, the name with what it means under it, and the
- *   control at the end.
- * - `SwitchRow`: that row with a Switch, committing when flipped.
+ * Rows the browser's settings pages and dialogs share: a plugin cannot import the Settings pages'
+ * own (`SettingsRow`, `SwitchField`) from the Web App.
  */
 import { useId, type ReactNode } from "react";
 import type { KubaiIconComponent } from "kubai-icons-react";
@@ -19,7 +14,7 @@ import {
   Switch,
 } from "@prismshadow/penguin-kit";
 
-/** A row's icon: a Kubai line drawing in the row's soft tile, at the nav icons' 18/16 scale. */
+/** A row's icon, at the nav icons' 18/16 scale. */
 export function RowIcon({ icon: Icon }: { icon: KubaiIconComponent }) {
   return (
     <ItemMedia variant="icon">
@@ -28,10 +23,7 @@ export function RowIcon({ icon: Icon }: { icon: KubaiIconComponent }) {
   );
 }
 
-/**
- * One setting as a row of an inset card: its icon, its name (naming the control by `labelFor`, or
- * a group by `labelId`), what it means under the name, and the control at the end edge.
- */
+/** One setting: its icon, its name with what it means under it, and the control at the end. */
 export function SettingRow({
   icon,
   label,
@@ -45,13 +37,14 @@ export function SettingRow({
 }: {
   icon: KubaiIconComponent;
   label: string;
+  /** Names a control; `labelId` names a group. */
   labelFor?: string;
   labelId?: string;
   /** The description's id, for a control described by it (`aria-describedby`). */
   descriptionId?: string;
   description?: ReactNode;
-  anchor?: string;
-  disabled?: boolean;
+  anchor?: string | undefined;
+  disabled?: boolean | undefined;
   children: ReactNode;
 }) {
   return (
@@ -64,18 +57,13 @@ export function SettingRow({
               {label}
             </label>
           ) : (
-            <span
-              {...(labelId !== undefined ? { id: labelId } : {})}
-              className="min-w-0 text-pretty"
-            >
+            <span id={labelId} className="min-w-0 text-pretty">
               {label}
             </span>
           )}
         </ItemTitle>
         {description !== undefined && description !== null && (
-          <ItemDescription {...(descriptionId !== undefined ? { id: descriptionId } : {})}>
-            {description}
-          </ItemDescription>
+          <ItemDescription id={descriptionId}>{description}</ItemDescription>
         )}
       </ItemContent>
       <ItemActions>{children}</ItemActions>
@@ -95,7 +83,7 @@ export function SwitchRow({
 }: {
   icon: KubaiIconComponent;
   label: string;
-  /** What turning it on does, under the name (the owner's 2026-12-22 ruling for Settings rows). */
+  /** What turning it on does. */
   description?: ReactNode;
   checked: boolean;
   onChange: (checked: boolean) => void;
@@ -111,8 +99,8 @@ export function SwitchRow({
       labelFor={id}
       descriptionId={`${id}-description`}
       description={description}
-      {...(anchor !== undefined ? { anchor } : {})}
-      {...(disabled !== undefined ? { disabled } : {})}
+      anchor={anchor}
+      disabled={disabled}
     >
       <Switch
         id={id}
@@ -120,7 +108,7 @@ export function SwitchRow({
         onCheckedChange={(next) => onChange(next)}
         disabled={disabled}
         aria-label={label}
-        {...(described ? { "aria-describedby": `${id}-description` } : {})}
+        aria-describedby={described ? `${id}-description` : undefined}
       />
     </SettingRow>
   );

@@ -31,11 +31,9 @@
   }
 }
 
-/*
- * A veil covers the whole page, the room of its scroll bar included (page-bar.ts). The page keeps its
- * width, and the kit's own parts that are fixed to the window keep their place, also as the bar comes
- * back while they go.
- */
+/* A veil covers the whole page, the room of its scroll bar included (page-bar.ts). The page
+   keeps its width, and the parts that are fixed to the window their place, also as the bar comes
+   back. */
 @media screen {
   :root[data-bar-room-kept]:has(:is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"], [data-slot="sheet-overlay"], [data-slot="drawer-overlay"], [data-slot="image-lightbox-overlay"])) {
     scrollbar-gutter: auto !important;
@@ -59,11 +57,9 @@
   }
 }
 
-/*
- * A page on paper. What floats over a page is fixed to the window, and print repeats what is fixed on
- * every sheet, over the text. So toasts, hints and menus stay off paper, and an open dialog is
- * printed alone: whoever prints then means what is in front, a receipt or a preview.
- */
+/* A page on paper. Print repeats what is fixed to the window on every sheet, over the text:
+   toasts, hints and menus stay off paper, and an open dialog is printed alone, as whoever prints
+   then means what is in front. */
 @media print {
   :is(
     [data-slot="toast-viewport"],

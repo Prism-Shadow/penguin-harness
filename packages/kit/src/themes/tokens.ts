@@ -1,55 +1,22 @@
 /**
- * The token contract: every CSS custom property a theme must define, grouped the way the
- * gallery's Foundations pages present them.
- *
- * One name set for every theme. The base pack, Frost (`themes/modern/tokens.css`), gives **every**
- * name below a value in **both** modes (light and dark) on the bare root, so every `<html>` has
- * one; so does each built-in pack on its own root (`themes/<id>/tokens.css`): its base rule
- * declares all of them with the light values, and its dark rule declares only the names whose
- * value dark changes — a group that does not vary by mode (shape, families, type scale, density,
- * motion, streaming, the icons' stroke) lives once, in the base rule. A pack built on Frost
- * (`base: "modern"`) may declare only what it changes; the rest is Frost's. The contract test
- * parses every pack folder and diffs each mode (the base rule plus that mode's own) against
- * {@link TOKEN_NAMES}. Components
- * read these names only — through the semantic Tailwind utilities `theme.css` bridges
- * (`bg-surface`, `text-fg-muted`, `border-line`, …) or through `var(--ui-*)` directly — and never
- * branch on which theme is active.
- *
- * Adding, renaming or removing a name is a contract change: every complete pack changes in the
- * same commit, and so does the bridge in `theme.css` when the name has a utility alias. Removing
- * or renaming one also moves {@link THEME_API}, the version a pack is written against.
- *
- * Nothing about size is shared between themes any more. Each theme sets its own space unit
- * (`--ui-space-unit`, which `theme.css` bridges to Tailwind's `--spacing`, so every `h-8`, `px-2`,
- * `gap-3` and `w-64` scales with it), its own type rungs and line-heights, and its own control,
- * row and menu-row padding; switching themes reflows a layout, by design (user decision,
- * 2026-09-19). What every theme still shares is the NAMES, the markup they act on and the
- * anatomy the style hooks rely on — a component never asks which theme is active. All type and
- * density lengths are rem, so the 16 / 18 / 20 px root tiers keep scaling them within a theme.
- *
- * Two faces, not one: `--ui-font-ui` is the chrome's face (navigation, controls, labels, headings,
- * badges, tables — `body` reads it), `--ui-font-sans` the reading face (message text, prose, the
- * composer's input, which opt in with `font-sans`). Every theme points the chrome at its sans
- * today (Console's chrome was monospaced until 2026-09-30); the two names stay so a theme can
- * set them apart. Every sans stack reads `--ui-font-cjk` for Han, so the user's font pairing
- * (boot.ts, `data-font-latin` / `data-font-cjk`, resolved in `theme.css`'s `ui-font` layer)
- * replaces the sans and the CJK face under any theme and leaves the mono face alone.
- *
- * Dark mode is calmer than a white-on-black inversion, but not dim: `--ui-fg` is the body ink
- * at roughly 84% white (about 12:1 on the page surfaces, never under 11:1 — the owner found a
- * first, 9:1 pass too dim), `--ui-fg-emphasis` the near-white kept for headings and emphasis
- * (the two are one value in light), and the muted and subtle inks step down from the body ink
- * (muted never under 6:1, subtle — timestamps, placeholders, meta — never under 4.5:1).
- * Surfaces sit a step off pure black.
- *
- * Motion is three languages behind one set of names: the presence tokens (`--ui-dur-enter`,
- * `--ui-enter-shift`, `--ui-enter-scale`, `--ui-enter-blur`, …) drive the theme-independent
- * rules in `theme.css` for `data-presence`, `data-backdrop`, `data-reveal` and
- * `data-layout-motion`; a theme picks a quick fade, a soft spring or a `steps()` jump by value
- * alone. `--ui-dur-fast` / `base` / `slow` stay the state-change durations a component may name.
- * A reply that is still streaming is paced by the two streaming tokens (`--ui-stream-reveal`,
- * `--ui-stream-rate`) and dressed by the `ui-stream` hook: Primer shows it as it lands, Frost
- * fades it in word by word under a soft veil, Console types it out behind a block cursor.
+ * The token contract: every CSS custom property a theme must define, grouped as the gallery's
+ * Foundations pages present them.
+ * Frost (`themes/modern/tokens.css`) gives every name a value in both modes on the bare root, and so
+ * does each built-in pack on its own root; a pack built on Frost may declare only what it changes. The
+ * contract test diffs every pack against {@link TOKEN_NAMES}. Components read these names only, through
+ * the utilities `theme.css` bridges or `var(--ui-*)`, and never ask which theme is active.
+ * Adding, renaming or removing a name is a contract change: every complete pack changes in the same
+ * commit, and so does the bridge in `theme.css`. Removing or renaming one also moves {@link THEME_API}.
+ * Each theme sets its own space unit (`--ui-space-unit`, Tailwind's `--spacing`), type rungs and
+ * paddings, all in rem; switching themes reflows a layout, by design.
+ * `--ui-font-ui` is the chrome's face, `--ui-font-sans` the reading face. Every sans stack reads
+ * `--ui-font-cjk` for Han, so the user's font pairing replaces both under any theme and leaves the mono
+ * face alone.
+ * In dark, `--ui-fg` is the body ink at about 12:1, `--ui-fg-emphasis` the near-white of headings,
+ * muted never under 6:1, subtle never under 4.5:1.
+ * The presence tokens (`--ui-dur-enter`, `--ui-enter-shift`, …) drive the theme-independent rules in
+ * `theme.css`; `--ui-dur-fast` / `base` / `slow` are the state changes a component may name. A
+ * streaming reply is paced by `--ui-stream-reveal` and `--ui-stream-rate`.
  */
 
 import { THEME_IDS, builtinPack } from "./index";
@@ -63,11 +30,8 @@ export { BUILTIN_PACKS, THEME_API, THEME_IDS, builtinPack, isThemeId } from "./i
 export type { ThemeBase, ThemeId, ThemePackManifest, ThemePackSwatch } from "./index";
 
 /**
- * Frost: the base pack — the one whose values a bare root paints and whose recipes every pack
- * built on it draws — and the theme a browser starts in when it stores no choice, or an unknown
- * one (user decision, 2026-10-02; Primer before). It is written to the root like any chosen theme
- * (`data-theme` is always present), so the boot script, the provider and the gallery read this
- * one and nothing else names a default.
+ * Frost: the base pack, and the theme a browser starts in when it stores no choice, or an unknown one.
+ * It is written to the root like any chosen theme, so nothing else names a default.
  */
 export const INITIAL_THEME_ID: ThemeId = "modern";
 
@@ -76,11 +40,9 @@ export const THEME_MODES = ["light", "dark"] as const;
 export type ThemeModeName = (typeof THEME_MODES)[number];
 
 /**
- * One accent preset a theme lists: its id (the `data-accent` value, lowercase, the same in both
- * languages) and its swatch — the `--ui-accent` its light rule sets, spelled exactly as the pack's
- * `accents.css` spells it, so a picker can paint the swatch without a stylesheet probe. A theme's
- * dark rule may lift the preset (a dark theme wants a lighter fill with dark ink); the swatch is
- * the light one, and a test holds it equal to the CSS.
+ * One accent preset a theme lists: its id (the `data-accent` value) and its swatch, the `--ui-accent`
+ * of its light rule, spelled as `accents.css` spells it, so a picker paints it without a stylesheet
+ * probe. A test holds the two equal.
  */
 export interface AccentPresetSpec {
   readonly id: string;
@@ -88,24 +50,12 @@ export interface AccentPresetSpec {
 }
 
 /**
- * The user's accent presets, per theme (user decision, 2026-09-19), as each pack's manifest lists
- * them (`accent.presets`). Each theme declares its values in its own `accents.css`, served in
- * `@layer ui-accent`, on `:root[data-accent="<id>"]` scoped to that theme. A preset sets
- * `--ui-accent` — and `--ui-accent-fg` where its label's ink differs
- * from the theme's — and nothing outside the accent group: Frost and Console derive the hover
- * and active fills and the muted and line washes from `--ui-accent` in their base rules, so a
- * preset is one value per mode and carries no second copy of the family. Primer's five keep all
- * six values literal, byte for byte what the Web App has always rendered. `neutral` is the
- * absence of a preset — no `data-accent` attribute — and resolves to the active theme's accent.
- *
- * A stored choice outlives the theme that listed it: the root carries `data-accent` for any known
- * id, a theme's preset rules match only their own theme, so a preset the active theme does not
- * list paints nothing (the theme's own accent shows, as `neutral` would) and comes back when the
- * user returns to a theme that lists it. Primer keeps the five ids and values the Web App has
- * always had, so nothing there moves; Frost's six are its former forest green and five warm,
- * muted hues (its own accent went black and white on 2026-10-02, as Console's had); Console's six
- * are the orange it shipped with and five terminal hues — its own accent went black and white
- * (2026-09-30), so the orange became a preset.
+ * The accent presets of each theme, from its manifest. A preset sets `--ui-accent` (and
+ * `--ui-accent-fg` where its label's ink differs) in the pack's `accents.css`, on
+ * `:root[data-accent="<id>"]`; Frost and Console derive the washes from it, Primer's keep all six
+ * values literal. `neutral` is the absence of a preset.
+ * A stored choice outlives the theme that listed it: one the active theme does not list paints nothing,
+ * and comes back with a theme that lists it.
  */
 export const ACCENT_PRESETS: Readonly<Record<ThemeId, readonly AccentPresetSpec[]>> =
   /* @__PURE__ */ (() => byTheme((id) => builtinPack(id).accent.presets))();
@@ -116,11 +66,8 @@ export const ACCENT_PRESETS: Readonly<Record<ThemeId, readonly AccentPresetSpec[
  */
 export type AccentPreset = string;
 
-/*
- * The values below are computed when the module loads. Each computation is marked pure so a
- * bundle that never reads it drops it: a public site imports this module through the boot
- * script's storage keys and would otherwise carry every preset and token name.
- */
+/* Computed when the module loads, each marked pure: a public site imports this module for the storage
+   keys and would otherwise carry every preset and token name. */
 
 /** A table over the built-in packs, one entry per id. */
 function byTheme<T>(entry: (id: ThemeId) => T): Readonly<Record<ThemeId, T>> {
@@ -137,20 +84,16 @@ export const ACCENT_PRESET_IDS: readonly AccentPreset[] = /* @__PURE__ */ (() =>
 ])();
 
 /**
- * The accent a theme paints when no preset is chosen (`neutral`): its own `--ui-accent` per
- * mode, as the manifest spells it (`accent.own`), so a picker can paint the "theme's own" swatch
- * without a stylesheet probe (a test holds each value equal to the CSS). All three are
- * monochrome (user decision, 2026-10-02): the theme's ink in light, a near-white in dark, so that
- * swatch shows black or white rather than a hue. Primer's are Tailwind's stock gray-900 /
- * gray-100, as v0.2.13 drew them.
+ * The accent a theme paints when no preset is chosen, per mode, as the manifest spells it, so a picker
+ * paints the swatch without a stylesheet probe. All three are the theme's ink: near-black in light,
+ * near-white in dark.
  */
 export const THEME_OWN_ACCENTS: Readonly<Record<ThemeId, Readonly<Record<ThemeModeName, string>>>> =
   /* @__PURE__ */ (() => byTheme((id) => builtinPack(id).accent.own))();
 
 /**
- * What a stored choice paints under a theme: the preset when the theme lists it, otherwise
- * `null` — the theme's own accent, exactly as `neutral`. The CSS resolves the same way on its
- * own; this is for a picker that must show which swatch is in effect.
+ * What a stored choice paints under a theme: the preset when the theme lists it, otherwise `null`, the
+ * theme's own accent. The CSS resolves the same way; this is for a picker.
  */
 export function resolveAccent(
   themeId: ThemeId,
@@ -192,10 +135,8 @@ export const TOKEN_GROUPS = [
   {
     id: "color-text",
     title: "Colour — text",
-    // `fg` is the body ink; `fg-emphasis` the strong ink of headings and emphasis (the same
-    // value in light, near-white in dark where the body ink is calmer). `link-decoration` is a
-    // link-style control's line at rest: `none` where the link ink already stands apart from
-    // the body's, `underline` where the link is the body's own ink and the line is what marks it.
+    // `fg` is the body ink; `fg-emphasis` the strong ink of headings. `link-decoration` is a link's
+    // line at rest: `underline` where the link is the body's own ink, else `none`.
     names: [
       "--ui-fg",
       "--ui-fg-emphasis",
@@ -273,17 +214,12 @@ export const TOKEN_GROUPS = [
   {
     id: "chart",
     title: "Charts — series colours and geometry",
-    // The categorical palette has fixed roles across themes — 1 violet, 2 amber, 3 sky, 4 rose,
-    // 5 emerald, 6 fuchsia, 7 teal, 8 orange in Primer's hues, each theme picking its own hue
-    // for the role — and the usage charts take entity series from 1–4 in order, the Trace
-    // timeline its phases from 1, 3, 2, 4 and 5. `ref` is a reference line (a hit-rate or
-    // success-rate curve); the three token-kind blues stay their own. The geometry is what a
-    // chart draws with, read once per theme through the app's chart-style hook: the share of
-    // its band a bar fills (0–1), a bar's top radius, the series stroke, the point radius, how
-    // a line joins its points (`linear` | `smooth` | `step`), the fill under a line (0–1), and a
-    // bar's outline — its width, its colour (a colour, or the exact keyword `series` for the
-    // bar's own series colour) — and the bar's fill opacity (0–1): a theme may draw a bar pale
-    // and edge it in the full series colour. Lengths are px: the charts draw in SVG user units.
+    // The categorical palette has fixed roles across themes: 1 violet, 2 amber, 3 sky, 4 rose, 5
+    // emerald, 6 fuchsia, 7 teal, 8 orange. Usage charts take series from 1–4 in order, the Trace
+    // timeline its phases from 1, 3, 2, 4 and 5. `ref` is a reference line. The geometry: the share of
+    // its band a bar fills (0–1), a bar's top radius, the stroke, the point radius, how a line joins
+    // its points (`linear`, `smooth`, `step`), the fill under a line, and a bar's outline (width, a
+    // colour or `series`) and fill opacity. Lengths are px.
     names: [
       "--ui-chart-1",
       "--ui-chart-2",
@@ -365,13 +301,10 @@ export const TOKEN_GROUPS = [
   {
     id: "shell",
     title: "Shell",
-    // The app window's own frame (the `ui-shell` hook): the field behind it — one flat colour,
-    // never a gradient — the two columns' fills, the rule between them, and the main column's
-    // inset, corner and shadow when it floats. Primer's values are today's rendering.
-    // `--ui-shell-nav-vibrant` is the field laid translucent over the desktop window's own
-    // material (macOS vibrancy) where the pack wants the material behind its navigation column,
-    // or `none` where the column stays opaque. `--ui-shell-fg-muted-vibrant` is the muted ink on
-    // the field, which is darker than a page, and of the whole app while that material is on.
+    // The app window's own frame: the field behind it, the two columns' fills, the rule between them,
+    // and the main column's inset, corner and shadow when it floats. `--ui-shell-nav-vibrant` is the
+    // field laid over the window's own material (macOS vibrancy), or `none`;
+    // `--ui-shell-fg-muted-vibrant` the muted ink on it.
     names: [
       "--ui-shell-field",
       "--ui-shell-nav-bg",
@@ -387,11 +320,8 @@ export const TOKEN_GROUPS = [
   {
     id: "structure",
     title: "Structure — trees and fields",
-    // What the `ui-tree` and `ui-field` hooks measure with: a tree row's base inset and its
-    // indent per level (a host indents its rows by these two, so every theme's connector rules
-    // land on the same columns), the colour of a connector or guide rule, and a field's label
-    // column width (Console's tabular rows) and the gap between its label and its control.
-    // Primer's values are today's file tree and form rows.
+    // A tree row's base inset and its indent per level, the colour of a connector rule, and a field's
+    // label column width and the gap to its control.
     names: [
       "--ui-tree-inset",
       "--ui-tree-indent",
@@ -403,12 +333,9 @@ export const TOKEN_GROUPS = [
   {
     id: "controls",
     title: "Controls — the switch",
-    // The switch's off track and the knob on it, and the knob on the on track (the accent). A
-    // knob keeps 3:1 against its track in every theme, mode and preset — `knob-on` follows the
-    // accent's label ink, which already flips to a dark ink on a light fill — so the knob never
-    // vanishes on a near-white dark accent. `knob-line` is the knob's hairline edge: where the
-    // knob itself does not reach 3:1 on the off track (Primer's white knob on gray-200, kept),
-    // the edge does — a gray-500 hairline there (2026-09-30), a faint one elsewhere.
+    // The switch's off track, the knob on it, and the knob on the on track. A knob keeps 3:1 against
+    // its track in every theme; where it does not reach that itself, `knob-line`, its hairline edge,
+    // does.
     names: [
       "--ui-switch-track",
       "--ui-switch-knob",
@@ -419,14 +346,9 @@ export const TOKEN_GROUPS = [
   {
     id: "badge",
     title: "Badges — the tag",
-    // What `Badge` and `Count` draw a tag with, so a theme decides what a tag looks like without
-    // the component asking which theme runs: the width of the inset rule a soft tag draws in its
-    // tone's line (0px where the tone's tint alone sets the tag off its row — a length, never a
-    // bare 0, since the ring adds it to an offset), the tag's weight, the md tag's padding as
-    // `<block> <inline>` (a theme with one tag size gives it the sm tag's `1px` by one and a half
-    // space units), and the tag's font size and line-height (`size` / `lh`): a tag is set one step
-    // under the theme's small rung (user decision, 2026-10-02 — the model marks read too large),
-    // and the line-height is fixed so a tag's height does not follow its row's.
+    // What `Badge` and `Count` draw a tag with: the width of the inset rule of a soft tag (0px, never a
+    // bare 0, where it has none), its weight, the md tag's padding as `<block> <inline>`, and its font
+    // size and line-height, fixed so a tag's height does not follow its row's.
     names: [
       "--ui-badge-soft-ring",
       "--ui-badge-weight",
@@ -565,23 +487,16 @@ export const TOKEN_GROUPS = [
   {
     id: "stream",
     title: "Streaming — how a reply is revealed",
-    // What AssistantText's reveal hook reads, once per theme, to pace an assistant reply that
-    // is still arriving: the reveal (`instant` shows the text as it lands, `fade` reveals it word
-    // by word, each run of words fading in over the theme's `--ui-dur-reveal`, `typewriter`
-    // character by character — the exact keywords) and its rate, a plain number of characters
-    // per second (0 where the reveal is `instant` and no rate applies). The look of the arriving
-    // text is the `ui-stream` hook's (hooks.ts); these two say only how fast it arrives. Neither
-    // varies by mode.
+    // How fast a reply that is still arriving shows: the reveal ({@link STREAM_REVEALS}) and its rate
+    // in characters per second (0 where the reveal is `instant`).
     names: ["--ui-stream-reveal", "--ui-stream-rate"],
   },
   {
     id: "icons",
     title: "Icons",
-    // The line set's stroke; the opacity of its duotone body (`DUOTONE`, icons/sets/duotone.ts),
-    // 0 in a theme that draws no such layer; and the nine hues a decorative icon may wear
-    // (`ICON_TINTS`), which a theme that colours decorative icons paints them in by
-    // `data-tint`. The hues are declared in every theme, each a mark that reads at 3:1 on the
-    // theme's page surfaces and its navigation column, whether or not the theme uses them.
+    // The line set's stroke, the opacity of its duotone body (0 in a theme without one), and the nine
+    // hues a decorative icon may wear (`ICON_TINTS`), each at 3:1 on the theme's page and its
+    // navigation column.
     names: [
       "--ui-icon-stroke",
       "--ui-icon-cap",
@@ -601,19 +516,15 @@ export const TOKEN_GROUPS = [
   {
     id: "app-tile",
     title: "App tiles",
-    // What the theme gives every app icon (`AppTileIcon`, `AppFaviconIcon`): the shadow it casts
-    // on the page — a top highlight, a hairline and a soft drop — with a tight twin for tiles
-    // under 28px, where a spread shadow smears. The icon's own colours are fixed, not themed
-    // (`app-art-palette.ts`): an app's icon is its identity, the same in every theme and mode.
+    // The shadow every app icon casts, with a tight twin for tiles under 28px, where a spread shadow
+    // smears.
     names: ["--ui-app-tile-shadow", "--ui-app-tile-shadow-sm"],
   },
   {
     id: "agent-cursor",
     title: "Agent cursor",
-    // The Agent's pointer drawn over a web page it drives (`AgentCursor`): the ink of the arrow,
-    // its label and its click ring, the light edge round them, the label's shadow and the arrow's
-    // drop shadow. Fixed in every mode and the same in every pack, like a system pointer: the
-    // page under it is the site's, not the theme's.
+    // The Agent's pointer drawn over a web page it drives. The same in every mode and pack, like a
+    // system pointer: the page under it is the site's.
     names: [
       "--ui-agent-cursor-ink",
       "--ui-agent-cursor-edge",
@@ -649,11 +560,9 @@ export const TOKEN_NAMES: readonly TokenName[] = /* @__PURE__ */ TOKEN_GROUPS.fl
 );
 
 /**
- * The keywords `--ui-stream-reveal` takes, exactly: `instant` (a streaming reply shows as it
- * lands), `fade` (it is revealed word by word, each run fading in over `--ui-dur-reveal`) and
- * `typewriter` (character by character), the last two at `--ui-stream-rate` characters per
- * second. A value outside the list reads as
- * `instant`, so a reader never paces text a theme did not ask to pace.
+ * The keywords `--ui-stream-reveal` takes: `instant` (as it lands), `fade` (word by word, over
+ * `--ui-dur-reveal`) and `typewriter` (character by character), the last two at `--ui-stream-rate`.
+ * Anything else reads as `instant`.
  */
 export const STREAM_REVEALS = ["instant", "fade", "typewriter"] as const;
 export type StreamReveal = (typeof STREAM_REVEALS)[number];

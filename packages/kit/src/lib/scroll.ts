@@ -1,4 +1,5 @@
 import * as React from "react"
+import { sizeWatch } from "./observe-size"
 
 /** Default reveal distance (24 spacing units = 96px at 4px spacing). */
 const FADE_REVEAL_PX = 96
@@ -6,77 +7,39 @@ const FADE_REVEAL_PX = 96
 function easeFade(dist: number, maxScroll: number): string {
   if (maxScroll <= 1) return "0"
   const reveal = Math.min(FADE_REVEAL_PX, maxScroll)
-  const p = dist <= 0 ? 0 : dist >= reveal ? 1 : dist / reveal
-  if (p <= 0) return "0"
-  if (p >= 1) return "1"
+  const p = Math.min(1, Math.max(0, dist / reveal))
   const eased = p * p * (3 - 2 * p)
   return eased <= 0.005 ? "0" : eased >= 0.995 ? "1" : eased.toFixed(2)
 }
 
 type FadeAxis = "x" | "y" | "both"
-type FadeState = { t?: string; b?: string; s?: string; e?: string }
-const fadeStates = new WeakMap<HTMLElement, FadeState>()
+/** How much of the fade each edge shows, by its custom property. */
+type Fades = Record<string, string>
+const fadeStates = new WeakMap<HTMLElement, Fades>()
 const trackedFadeAxes = new WeakMap<HTMLElement, FadeAxis>()
 let scrollFadeListenerAttached = false
 
-type FadeSnapshot = {
-  el: HTMLElement
-  t?: string
-  b?: string
-  s?: string
-  e?: string
+function readFadeSnapshot(el: HTMLElement, axis: FadeAxis) {
+  const fades: Fades = {}
+  if (axis !== "x") {
+    const room = el.scrollHeight - el.clientHeight
+    fades["--_sf-t"] = easeFade(el.scrollTop, room)
+    fades["--_sf-b"] = easeFade(room - el.scrollTop, room)
+  }
+  if (axis !== "y") {
+    const room = el.scrollWidth - el.clientWidth
+    const start = Math.abs(el.scrollLeft)
+    fades["--_sf-s"] = easeFade(start, room)
+    fades["--_sf-e"] = easeFade(room - start, room)
+  }
+  return { el, fades }
 }
 
-function readFadeSnapshot(el: HTMLElement, axis: FadeAxis): FadeSnapshot {
-  const snap: FadeSnapshot = { el }
-  if (axis === "y" || axis === "both") {
-    const maxY = el.scrollHeight - el.clientHeight
-    if (maxY > 1) {
-      const top = el.scrollTop
-      snap.t = easeFade(top, maxY)
-      snap.b = easeFade(maxY - top, maxY)
-    } else {
-      snap.t = "0"
-      snap.b = "0"
-    }
-  }
-  if (axis === "x" || axis === "both") {
-    const maxX = el.scrollWidth - el.clientWidth
-    if (maxX > 1) {
-      const start = Math.abs(el.scrollLeft)
-      snap.s = easeFade(start, maxX)
-      snap.e = easeFade(maxX - start, maxX)
-    } else {
-      snap.s = "0"
-      snap.e = "0"
-    }
-  }
-  return snap
-}
-
-function writeFadeSnapshot(snap: FadeSnapshot) {
-  let state = fadeStates.get(snap.el)
-  if (!state) {
-    state = { t: "0", b: "0", s: "0", e: "0" }
-    fadeStates.set(snap.el, state)
-  }
-  const style = snap.el.style
-  if (snap.t !== undefined && state.t !== snap.t) {
-    state.t = snap.t
-    style.setProperty("--_sf-t", snap.t)
-  }
-  if (snap.b !== undefined && state.b !== snap.b) {
-    state.b = snap.b
-    style.setProperty("--_sf-b", snap.b)
-  }
-  if (snap.s !== undefined && state.s !== snap.s) {
-    state.s = snap.s
-    style.setProperty("--_sf-s", snap.s)
-  }
-  if (snap.e !== undefined && state.e !== snap.e) {
-    state.e = snap.e
-    style.setProperty("--_sf-e", snap.e)
-  }
+function writeFadeSnapshot({ el, fades }: ReturnType<typeof readFadeSnapshot>) {
+  const written = fadeStates.get(el) ?? {}
+  for (const [edge, value] of Object.entries(fades))
+    if ((written[edge] ?? "0") !== value) el.style.setProperty(edge, value)
+  fadeStates.set(el, { ...written, ...fades })
 }
 
 export function syncScrollFade(el: HTMLElement, axis: FadeAxis = "both") {
@@ -147,78 +110,34 @@ function lookAt(job: OverflowJob) {
   job.across = across
   return axes
 }
-const overflowJobs = new WeakMap<HTMLElement, OverflowJob>()
-const pendingOverflow = new Set<OverflowJob>()
-let overflowFrame = 0
-let sharedOverflowRO: ResizeObserver | null = null
+const overflowJobs = new Map<Element, OverflowJob>()
 
+/** The boxes of a pass together: every one is read before one is written. */
 function runOverflowJobs(jobs: Iterable<OverflowJob>) {
-  // Phase 1: batch all layout reads before any DOM attribute or style writes.
-  const attrResults: Array<[OverflowJob, string]> = []
-  const fadeResults: FadeSnapshot[] = []
-  for (const job of jobs) {
-    if (!job.el.isConnected) continue
-    if (job.update) {
-      const axes = lookAt(job)
-      if (axes !== job.last) attrResults.push([job, axes])
-    }
-    fadeResults.push(readFadeSnapshot(job.el, job.fadeAxis))
-  }
-  // Phase 2: apply attribute and style writes together.
-  for (const [job, axes] of attrResults) {
+  const found = [...jobs].filter(({ el }) => el.isConnected).map((job) => {
+    const axes = job.update ? lookAt(job) : job.last
+    return { job, axes, fade: readFadeSnapshot(job.el, job.fadeAxis) }
+  })
+  for (const { job, axes } of found) {
+    if (axes === job.last) continue
     job.last = axes
-    job.update!(axes)
+    job.update!(axes!)
   }
-  for (const snap of fadeResults) {
-    writeFadeSnapshot(snap)
-  }
+  for (const { fade } of found) writeFadeSnapshot(fade)
 }
 
-function flushOverflow() {
-  overflowFrame = 0
-  if (pendingOverflow.size === 0) return
-  const jobs = Array.from(pendingOverflow)
-  pendingOverflow.clear()
-  runOverflowJobs(jobs)
-}
+/** The boxes and what stands in them. */
+const overflowSizes = sizeWatch((els) => {
+  runOverflowJobs(new Set(els.flatMap((el) => [el, el.parentElement].flatMap((box) => overflowJobs.get(box!) ?? []))))
+})
 
-function scheduleOverflow(job: OverflowJob) {
-  pendingOverflow.add(job)
-  if (overflowFrame) return
-  overflowFrame = requestAnimationFrame(flushOverflow)
-}
-
-function getSharedOverflowRO(): ResizeObserver | null {
-  if (typeof ResizeObserver === "undefined") return null
-  if (!sharedOverflowRO) {
-    sharedOverflowRO = new ResizeObserver((entries) => {
-      // ResizeObserver fires immediately after layout, so reading scroll metrics here hits a
-      // clean layout tree without forcing a synchronous reflow in a later frame.
-      const batch = new Set<OverflowJob>()
-      for (const entry of entries) {
-        const target = entry.target as HTMLElement
-        const own = overflowJobs.get(target)
-        if (own) {
-          pendingOverflow.delete(own)
-          batch.add(own)
-        }
-        const parent = target.parentElement ? overflowJobs.get(target.parentElement) : undefined
-        if (parent) {
-          pendingOverflow.delete(parent)
-          batch.add(parent)
-        }
-      }
-      if (batch.size > 0) runOverflowJobs(batch)
-    })
-  }
-  return sharedOverflowRO
-}
+const changedJobs = new Set<OverflowJob>()
+let overflowFrame = 0
 
 /**
- * Watches whether an element's content overflows it and calls `update` with the overflowing axes
- * whenever the element or one of its children changes size, or children come and go. The first
- * answer comes between a frame's layout and its paint: start in a layout effect, or what depends on
- * it (a table's long cells go on one line once it scrolls) is drawn wrong for one frame.
+ * Calls `update` with the overflowing axes whenever the element or one of its children changes size, or
+ * children come and go. The first answer comes between a frame's layout and its paint: start in a
+ * layout effect.
  */
 function observeOverflow(
   el: HTMLElement,
@@ -228,58 +147,29 @@ function observeOverflow(
 ) {
   ensureScrollFadeListener()
   trackedFadeAxes.set(el, fadeAxis)
-  const hasNativeRO =
-    typeof ResizeObserver !== "undefined" && String(ResizeObserver).includes("[native code]")
   const job: OverflowJob = { el, update, last: null, fadeAxis, across: 0, wrapped: 0 }
-  if (!hasNativeRO) {
-    const run = () => {
-      if (update) update((job.last = lookAt(job)))
-      syncScrollFade(el, fadeAxis)
-    }
-    run()
-    if (typeof ResizeObserver === "undefined") {
-      return () => {
-        trackedFadeAxes.delete(el)
-      }
-    }
-    const resize = new ResizeObserver(run)
-    resize.observe(el)
-    for (const child of Array.from(el.children)) resize.observe(child)
-    const mutation = new MutationObserver(() => {
-      for (const child of Array.from(el.children)) resize.observe(child)
-      run()
-    })
-    mutation.observe(el, { childList: true, subtree: deep, characterData: deep })
-    return () => {
-      trackedFadeAxes.delete(el)
-      resize.disconnect()
-      mutation.disconnect()
-    }
-  }
   overflowJobs.set(el, job)
-  const ro = getSharedOverflowRO()!
-  const observed = new Set<Element>([el])
-  ro.observe(el)
-  for (const child of Array.from(el.children)) {
-    observed.add(child)
-    ro.observe(child)
+  const watched = new Map<Element, () => void>([[el, overflowSizes.watch(el)]])
+  const watchChildren = () => {
+    for (const child of el.children)
+      if (!watched.has(child)) watched.set(child, overflowSizes.watch(child as HTMLElement))
   }
+  watchChildren()
   const mutation = new MutationObserver(() => {
-    for (const child of Array.from(el.children)) {
-      if (!observed.has(child)) {
-        observed.add(child)
-        ro.observe(child)
-      }
-    }
-    scheduleOverflow(job)
+    watchChildren()
+    changedJobs.add(job)
+    overflowFrame ||= requestAnimationFrame(() => {
+      overflowFrame = 0
+      runOverflowJobs(changedJobs)
+      changedJobs.clear()
+    })
   })
   mutation.observe(el, { childList: true, subtree: deep, characterData: deep })
   return () => {
-    pendingOverflow.delete(job)
+    changedJobs.delete(job)
     overflowJobs.delete(el)
     trackedFadeAxes.delete(el)
-    for (const target of observed) ro.unobserve?.(target)
-    observed.clear()
+    for (const stop of watched.values()) stop()
     mutation.disconnect()
   }
 }

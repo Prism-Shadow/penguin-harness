@@ -2,6 +2,7 @@ import { ChevronDownIcon } from "lucide-react"
 import { NavigationMenu as NavigationMenuPrimitive } from "@base-ui/react/navigation-menu"
 import { cva } from "class-variance-authority"
 import { portalOfPage } from "../lib/page-overlays"
+import { part, type Of } from "../lib/part"
 import { cn } from "../lib/utils"
 import { POPUP_COLLISION_PADDING } from "./popover"
 
@@ -29,34 +30,17 @@ function NavigationMenu({
   )
 }
 
-function NavigationMenuList({
-  className,
-  ...props
-}: React.ComponentPropsWithRef<typeof NavigationMenuPrimitive.List>) {
-  return (
-    <NavigationMenuPrimitive.List
-      data-slot="navigation-menu-list"
-      className={cn(
-        "pk-navigation-menu-list group flex flex-1 list-none items-center justify-center",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const NavigationMenuList: Of<React.ComponentPropsWithRef<typeof NavigationMenuPrimitive.List>> = part(
+  NavigationMenuPrimitive.List,
+  "pk-navigation-menu-list",
+  "group flex flex-1 list-none items-center justify-center"
+)
 
-function NavigationMenuItem({
-  className,
-  ...props
-}: React.ComponentPropsWithRef<typeof NavigationMenuPrimitive.Item>) {
-  return (
-    <NavigationMenuPrimitive.Item
-      data-slot="navigation-menu-item"
-      className={cn("pk-navigation-menu-item relative", className)}
-      {...props}
-    />
-  )
-}
+const NavigationMenuItem: Of<React.ComponentPropsWithRef<typeof NavigationMenuPrimitive.Item>> = part(
+  NavigationMenuPrimitive.Item,
+  "pk-navigation-menu-item",
+  "relative"
+)
 
 const navigationMenuTriggerStyle = cva(
   "pk-navigation-menu-trigger group/navigation-menu-trigger inline-flex h-9 w-max items-center justify-center outline-none disabled:pointer-events-none"
@@ -79,21 +63,11 @@ function NavigationMenuTrigger({
   )
 }
 
-function NavigationMenuContent({
-  className,
-  ...props
-}: NavigationMenuPrimitive.Content.Props) {
-  return (
-    <NavigationMenuPrimitive.Content
-      data-slot="navigation-menu-content"
-      className={cn(
-        "pk-navigation-menu-content h-full w-auto **:data-[slot=navigation-menu-link]:focus:outline-none",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const NavigationMenuContent: Of<NavigationMenuPrimitive.Content.Props> = part(
+  NavigationMenuPrimitive.Content,
+  "pk-navigation-menu-content",
+  "h-full w-auto **:data-[slot=navigation-menu-link]:focus:outline-none"
+)
 
 function NavigationMenuPositioner({
   className,
@@ -126,18 +100,7 @@ function NavigationMenuPositioner({
   )
 }
 
-function NavigationMenuLink({
-  className,
-  ...props
-}: NavigationMenuPrimitive.Link.Props) {
-  return (
-    <NavigationMenuPrimitive.Link
-      data-slot="navigation-menu-link"
-      className={cn("pk-navigation-menu-link", className)}
-      {...props}
-    />
-  )
-}
+const NavigationMenuLink: Of<NavigationMenuPrimitive.Link.Props> = part(NavigationMenuPrimitive.Link, "pk-navigation-menu-link")
 
 function NavigationMenuIndicator({
   className,

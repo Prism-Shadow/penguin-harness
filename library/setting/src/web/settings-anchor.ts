@@ -1,15 +1,8 @@
 /**
- * Landing on a row: `/settings/<category>#<anchor>` scrolls the row or card named by `anchor`
- * (`data-settings-anchor`) to the middle of the page, or shows it from its top when it is taller
- * than the page, and lights it for a moment, then moves focus to its control when it has one. A
- * page whose rows arrive later (a read from the server) is watched until the row is there, or
- * given up on after a few seconds; a card that is there first and draws its controls later
- * (Storage, while it measures) is watched the same way for its first control, until the reader
- * takes over. Once landed, the row is held in place while the page settles (a card above it that
- * loads late, such as the proxy probe's rows, would push it off screen, and the card itself may
- * grow): for a moment it is placed again whenever it moves or changes height, until the reader
- * scrolls, presses a key or touches the page. Each landing (a new history entry, `key`) lands
- * once; scrolling away afterwards is the reader's.
+ * Landing on a row: `/settings/<category>#<anchor>` brings the row or card named by `anchor`
+ * (`data-settings-anchor`) to the middle of the page, lights it for a moment and focuses its first
+ * control. A row or a control that arrives later is waited for, and the row is held in place while
+ * the page settles, all until the reader takes over. Each history entry (`key`) lands once.
  */
 import { useEffect, useRef } from "react";
 
@@ -21,6 +14,15 @@ const SETTLE_MS = 2000;
 const HOLD_MS = 15000;
 /** By when a fold opened for a row is at its height; after that it moves by hand as always. */
 const OPENED_MS = 300;
+
+/** Runs `stop` when the reader takes over; returns the way to stop listening for it. */
+export function onReaderIntent(stop: () => void): () => void {
+  const listening = new AbortController();
+  const options = { capture: true, passive: true, signal: listening.signal };
+  for (const type of ["wheel", "touchstart", "keydown", "pointerdown"])
+    window.addEventListener(type, stop, options);
+  return () => listening.abort();
+}
 
 /** The page's height less what lies over its edges (its `scroll-padding`: a pinned head, a fade). */
 function roomIn(scroller: HTMLElement): number {
@@ -60,8 +62,9 @@ function holdInView(target: HTMLElement, scroller: HTMLElement): () => void {
   let until = start + SETTLE_MS;
   const stop = () => {
     cancelAnimationFrame(frame);
-    for (const type of READER_INTENT) window.removeEventListener(type, stop, true);
+    unlisten();
   };
+  const unlisten = onReaderIntent(stop);
   const tick = () => {
     if (!target.isConnected) return stop();
     const now = target.getBoundingClientRect();
@@ -81,14 +84,9 @@ function holdInView(target: HTMLElement, scroller: HTMLElement): () => void {
     }
     frame = requestAnimationFrame(tick);
   };
-  for (const type of READER_INTENT)
-    window.addEventListener(type, stop, { capture: true, passive: true });
   frame = requestAnimationFrame(tick);
   return stop;
 }
-
-/** What says the reader has taken over the scroll. */
-export const READER_INTENT = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
 
 /** What is chosen in a group: the keyboard's place in it, also before the group has said so. */
 const CHOSEN = "[role=radio][aria-checked=true]";
@@ -138,10 +136,9 @@ function focusWhenDrawn(target: HTMLElement, scroller: HTMLElement): () => void 
   const stop = () => {
     observer.disconnect();
     clearTimeout(giveUp);
-    for (const type of READER_INTENT) window.removeEventListener(type, stop, true);
+    unlisten();
   };
-  for (const type of READER_INTENT)
-    window.addEventListener(type, stop, { capture: true, passive: true });
+  const unlisten = onReaderIntent(stop);
   observer.observe(target, {
     childList: true,
     subtree: true,
@@ -179,10 +176,7 @@ export function useSettingsAnchor(anchor: string, key: string) {
   useEffect(() => {
     const scroller = root.current;
     if (anchor === "" || scroller === null) return;
-    let lit: HTMLElement | null = null;
-    let unlit = 0;
-    let release: (() => void) | null = null;
-    let unwatch: (() => void) | null = null;
+    const undo: (() => void)[] = [];
     const land = (): boolean => {
       const target = scroller.querySelector<HTMLElement>(
         `[data-settings-anchor="${CSS.escape(anchor)}"]`,
@@ -191,37 +185,30 @@ export function useSettingsAnchor(anchor: string, key: string) {
       if (target === null || target.closest("[data-arriving]") !== null) return false;
       openFold(target);
       place(target, scroller);
-      release = holdInView(target, scroller);
       target.setAttribute("data-highlight", "");
-      lit = target;
-      unlit = window.setTimeout(() => target.removeAttribute("data-highlight"), LIT_MS);
-      if (!focusControl(target, scroller)) unwatch = focusWhenDrawn(target, scroller);
+      const unlight = () => target.removeAttribute("data-highlight");
+      const lit = window.setTimeout(unlight, LIT_MS);
+      undo.push(holdInView(target, scroller), () => clearTimeout(lit), unlight);
+      if (!focusControl(target, scroller)) undo.push(focusWhenDrawn(target, scroller));
       return true;
     };
-    if (land()) {
-      return () => {
-        release?.();
-        unwatch?.();
-        clearTimeout(unlit);
-        lit?.removeAttribute("data-highlight");
-      };
+    if (!land()) {
+      const observer = new MutationObserver(() => {
+        if (land()) observer.disconnect();
+      });
+      observer.observe(scroller, {
+        childList: true,
+        subtree: true,
+        attributeFilter: ["data-arriving"],
+      });
+      const giveUp = window.setTimeout(() => observer.disconnect(), WAIT_MS);
+      undo.push(
+        () => observer.disconnect(),
+        () => clearTimeout(giveUp),
+      );
     }
-    const observer = new MutationObserver(() => {
-      if (land()) observer.disconnect();
-    });
-    observer.observe(scroller, {
-      childList: true,
-      subtree: true,
-      attributeFilter: ["data-arriving"],
-    });
-    const giveUp = window.setTimeout(() => observer.disconnect(), WAIT_MS);
     return () => {
-      release?.();
-      unwatch?.();
-      observer.disconnect();
-      clearTimeout(giveUp);
-      clearTimeout(unlit);
-      lit?.removeAttribute("data-highlight");
+      for (const step of undo) step();
     };
   }, [anchor, key]);
   return root;

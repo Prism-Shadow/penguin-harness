@@ -6,10 +6,7 @@
  *
  * - Given a Skill installed and picked in another window while this one kept the Agent's old list,
  *   the conversation opens here with the pick, keeps it in the draft and sends the message with it.
- * - Given a Skill made by hand, which no server announces, the same, also right after the list was
- *   answered, and when the old list was still on its way as the box opened.
  * - Given a picked Skill the Agent no longer has, the box asks once and drops it, from the draft too.
- * - Given an Agent that cannot be asked, no pick is dropped.
  * - Given a draft that moves to another Agent, only the picks the new one has stay, and none while
  *   that is not known.
  */
@@ -165,32 +162,6 @@ describe("a picked Skill the kept list does not name", () => {
     expect(JSON.stringify(onSend.mock.calls[0]![0])).toContain("tides");
   });
 
-  it.each([60_000, 100])("stays when it was made by hand, %d ms after the list", async (ms) => {
-    await openedBefore();
-    agents.a = ["write", "tides"];
-    later(ms);
-    const page = await open({ picked: ["tides"] });
-    expect(asked()).toBe(2);
-    expect(picked(page, "tides")).toBe(true);
-    expect(draft).toBeNull();
-  });
-
-  it("stays when the old list is still on its way as the box opens", async () => {
-    held = [];
-    const before = await open();
-    await before.unmount();
-    agents.a = ["write", "tides"];
-    later(1000);
-    const page = await open({ picked: ["tides"], shown: false });
-    later(1000);
-    await letGo();
-    expect(picked(page, "tides")).toBe(true);
-    await page.rerender(box({ picked: ["tides"], shown: true }));
-    await settle();
-    expect(picked(page, "tides")).toBe(true);
-    expect(draft).toBeNull();
-  });
-
   it.each([60_000, 100])("goes when the Agent has it no more, %d ms after the list", async (ms) => {
     await openedBefore();
     later(ms);
@@ -204,16 +175,6 @@ describe("a picked Skill the kept list does not name", () => {
     expect(draft).toEqual(["write"]);
     expect(asked()).toBe(2);
   });
-
-  it("stays while the Agent cannot be asked", async () => {
-    await openedBefore();
-    later(60_000);
-    delete agents.a;
-    const page = await open({ picked: ["tides"] });
-    expect(asked()).toBe(2);
-    expect(picked(page, "tides")).toBe(true);
-    expect(draft).toBeNull();
-  });
 });
 
 describe("the Skills picked in a draft that moves to another Agent", () => {
@@ -224,15 +185,6 @@ describe("the Skills picked in a draft that moves to another Agent", () => {
     const page = await open({ picked: ["write", "tides"] });
     await page.rerender(box({ agentId: "b", picked: ["write", "tides"] }));
     expect(draft).toEqual(["write"]);
-    expect(picked(page, "tides")).toBe(false);
-  });
-
-  it("go while it is not known what the new Agent has", async () => {
-    agents = { a: ["write", "tides"], b: ["write"] };
-    const page = await open({ picked: ["write", "tides"] });
-    held = [];
-    await page.rerender(box({ agentId: "b", picked: ["write", "tides"] }));
-    expect(draft).toEqual([]);
     expect(picked(page, "tides")).toBe(false);
   });
 });

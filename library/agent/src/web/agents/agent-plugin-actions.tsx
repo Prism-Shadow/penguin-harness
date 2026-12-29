@@ -1,27 +1,12 @@
 /**
- * The writes of the Agent settings Plugins sub-page — installing, updating and (the Project
- * owner's) uninstalling one library plugin on this Agent — as one hook the rows and the detail's
- * footer share, with the confirmations each asks first:
+ * Installing, updating and uninstalling a plugin on an Agent, shared by the rows and the detail's
+ * footer. A write that runs commands (a stdio server), overwrites the Agent's copy or removes
+ * something asks first and names it; an uninstall says where the workbenches' data stays and has
+ * one unticked box to delete it too. A server older than that rule deletes it anyway, and the
+ * question says so.
  *
- * - Install, any member's: at once, unless the plugin brings a stdio server the Agent does not
- *   carry yet (`installNeedsConfirm`); then it asks, naming each command and where it runs.
- * - Update, any member's: always asks, since it writes the library's copy over the Agent's, local
- *   edits included. The confirmation lists what it rewrites (`PluginUpdateParts`) and, where the
- *   plugin has stdio servers, the commands they run. For a copy newer than the library's the same
- *   reinstall is Use library version: its confirmation says so, and its parts read newer → older.
- * - Uninstall, the owner's: always asks — every part by name, and what stays: the workbenches'
- *   data folders, by path and size, read from the Agent's server when the confirmation opens,
- *   with one unticked box that deletes them too (`KeptPluginData`). A server older than that rule
- *   deletes them anyway, and the confirmation says so. One request takes the whole plugin; a part
- *   the server could not remove is named with why, and nothing left to remove counts as done.
- * - The server module of an installed plugin, any member's: at once — enabled, or asked of the
- *   administrator, by the rule an install applies (`askModuleOnAgent`). An install says in its
- *   toast what became of the module too.
- *
- * One write runs at a time: its button shows it running and the others take no press. Nothing
- * moves before the server answers — the row changes section when the lists read again land.
- * A failed write is said in a toast (a machine older than the request needs an update) and its
- * dialog stays open; nothing is read again.
+ * One write runs at a time. Nothing moves before the server answers; a failed write is said in a
+ * toast and its dialog stays open.
  */
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
@@ -76,10 +61,7 @@ export function agentPluginTitle(entry: AgentPluginGroup, locale: "zh" | "en"): 
     : localizedText(locale, entry.plugin.title || entry.name, entry.plugin.titleZh);
 }
 
-/**
- * The parts an uninstall removes, as its confirmation lists them: each kind's icon (an app its own)
- * and line.
- */
+/** Each kind's icon (an app its own) and line. */
 const partLines = (
   entry: AgentPluginGroup,
 ): Array<{ line: string; icon?: IconComponent; app?: TileIconSource }> => [
@@ -142,10 +124,7 @@ export function useAgentPluginActions({
     entry: AgentPluginGroup;
     verb: "install" | "update" | "uninstall";
   } | null>(null);
-  /**
-   * The uninstall confirmation's data folders, read when it opens: null while on the way, "legacy"
-   * for a server whose uninstall deletes them anyway. `deleteData` is its box, unticked each time.
-   */
+  /** Null while it is read, "legacy" for a server whose uninstall deletes the data anyway. */
   const [keptData, setKeptData] = useState<readonly PluginDataFolder[] | "legacy" | null>(null);
   const [deleteData, setDeleteData] = useState(false);
   const uninstalling = pending?.verb === "uninstall" ? pending.entry : null;

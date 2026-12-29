@@ -1,23 +1,12 @@
 /**
- * Dragging tiles: the kit's `useDrag`, whose picture is the tile itself, with what a drop means here.
+ * Dragging tiles with the kit's `useDrag`. The handlers stand on the element around every tile, an
+ * open folder's panel included, and read what a tile is off its attributes. A drag renders nothing:
+ * the others make room by a transform, and only the drop changes the order.
  *
- * One set of handlers, on the element around every tile, hears them all, the open folder's panel
- * included (a portal's events reach it through React), and reads what a tile is off the tile: an
- * item of the arrangement is a list item with `data-arranged`, named by `data-app` or `data-folder`,
- * inside a folder also by `data-in-folder`. A drag renders nothing: the others make room by a
- * transform (the kit's `DragRoom`), and the order is only changed by the drop.
- *
- * Where on a tile the pointer is decides the drop (`dropOnTile`): the leading quarter puts the
- * dragged item before the tile, the trailing quarter after it, and the middle half into it: onto
- * an app makes a folder of the two, onto a folder adds to it. A folder never goes into anything,
- * and neither does an app inside an open folder, so there the tile splits in two halves instead.
- * Beside a tile the others make room, a moment later than the pointer comes there: a pointer on its
- * way to the tile's middle must not find it gone. Into a tile, that tile wears a ring. The grid's
- * empty space puts the item at the end, and everything outside the open folder's panel takes an app
- * out of the folder.
- *
- * The keyboard and touch have the same moves through the tile's menu (Move to…, forward,
- * backward); this module is the pointer's way only.
+ * The leading quarter of a tile puts the dragged item before it, the trailing quarter after it, and
+ * the middle half into it: onto an app that makes a folder of the two. A folder goes into nothing,
+ * nor does an app within an open folder, so there a tile has two halves. The space under the grid is
+ * the end; outside the open folder's panel an app leaves the folder.
  */
 import { useRef } from "react";
 import { DragRoom, useDrag, type DragOver } from "@prismshadow/penguin-kit";

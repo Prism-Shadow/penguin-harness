@@ -4,6 +4,7 @@ import * as React from "react"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { useSwapAnimation } from "../lib/presence"
+import { part } from "../lib/part"
 import { useScrollFocusable } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -154,18 +155,7 @@ function TableRowButton({ className, render, ...props }: useRender.ComponentProp
   })
 }
 
-function TableCaption({
-  className,
-  ...props
-}: React.ComponentProps<"caption">) {
-  return (
-    <caption
-      data-slot="table-caption"
-      className={cn("pk-table-caption", className)}
-      {...props}
-    />
-  )
-}
+const TableCaption = part("caption", "pk-table-caption")
 
 export {
   Table,

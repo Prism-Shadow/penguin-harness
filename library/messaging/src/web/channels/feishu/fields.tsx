@@ -1,16 +1,9 @@
 /** Feishu's credential section: the platform, App ID and App Secret. */
 import { useState } from "react";
-import {
-  Field,
-  FieldLabel,
-  Input,
-  PasswordInput,
-  Segmented,
-  SegmentedItem,
-} from "@prismshadow/penguin-kit";
+import { Field, FieldLabel, Segmented, SegmentedItem } from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 import type { ChannelFieldsProps } from "../channel-form";
-import { CredentialField, StoredSecretRow, errorText } from "../fields-kit";
+import { CredentialField, SecretField, errorText } from "../fields-kit";
 import { FEISHU_DEFAULT_DOMAIN, LARK_DOMAIN, type FeishuFormFields } from "./form";
 
 /** The platforms to choose from, by the domain each stands for. */
@@ -26,9 +19,6 @@ export function FeishuFields({
   fieldId,
   submit,
 }: ChannelFieldsProps<FeishuFormFields>) {
-  const appIdError = errorText(errors.appId, S.feishu.appIdRequired);
-  const secretError = errorText(errors.appSecret, S.feishu.appSecretRequired);
-  const domainError = errorText(errors.baseDomain, S.feishu.baseDomainRequired);
   /** An own address was asked for, which one of the two may still stand in the box as. */
   const [own, setOwn] = useState(false);
   const known = (["feishu", "lark"] as const).find((name) => DOMAIN[name] === fields.baseDomain);
@@ -60,63 +50,38 @@ export function FeishuFields({
       </Field>
       {platform === "own" && (
         <CredentialField
+          id={fieldId("base-domain")}
           label={S.feishu.baseDomain}
-          htmlFor={fieldId("base-domain")}
-          error={domainError}
-        >
-          <Input
-            id={fieldId("base-domain")}
-            disabled={readOnly}
-            required
-            aria-invalid={domainError !== undefined || undefined}
-            value={fields.baseDomain}
-            onChange={(e) => patch({ baseDomain: e.target.value })}
-            className="font-mono"
-            placeholder="https://"
-            autoComplete="off"
-          />
-        </CredentialField>
-      )}
-      <CredentialField label={S.feishu.appId} htmlFor={fieldId("app-id")} error={appIdError}>
-        <Input
-          id={fieldId("app-id")}
-          disabled={readOnly}
-          required
-          aria-invalid={appIdError !== undefined || undefined}
-          value={fields.appId}
-          onChange={(e) => patch({ appId: e.target.value })}
-          className="font-mono"
-          placeholder="cli_xxxxxxxxxxxxxxxx"
-          autoComplete="off"
-        />
-      </CredentialField>
-      <CredentialField
-        label={S.feishu.appSecret}
-        hint={facts.secretConfigured ? S.feishu.appSecretKeepHint : undefined}
-        htmlFor={fieldId("app-secret")}
-        error={secretError}
-      >
-        <PasswordInput
-          id={fieldId("app-secret")}
-          disabled={readOnly}
-          required={!facts.secretConfigured}
-          aria-invalid={secretError !== undefined || undefined}
-          value={fields.appSecret}
-          onChange={(e) => patch({ appSecret: e.target.value, clearSecret: false })}
-          autoComplete="off"
-        />
-      </CredentialField>
-      {facts.secretMasked !== null && fields.appSecret === "" && (
-        <StoredSecretRow
-          id={fieldId("clear-secret")}
-          masked={facts.secretMasked}
-          clearLabel={S.feishu.clearSecret}
-          checked={fields.clearSecret}
-          enabled={facts.enabled}
+          error={errorText(errors.baseDomain, S.feishu.baseDomainRequired)}
+          value={fields.baseDomain}
+          placeholder="https://"
           readOnly={readOnly}
-          onChange={(checked) => patch({ clearSecret: checked })}
+          onChange={(baseDomain) => patch({ baseDomain })}
         />
       )}
+      <CredentialField
+        id={fieldId("app-id")}
+        label={S.feishu.appId}
+        error={errorText(errors.appId, S.feishu.appIdRequired)}
+        value={fields.appId}
+        placeholder="cli_xxxxxxxxxxxxxxxx"
+        readOnly={readOnly}
+        onChange={(appId) => patch({ appId })}
+      />
+      <SecretField
+        id={fieldId("app-secret")}
+        clearId={fieldId("clear-secret")}
+        label={S.feishu.appSecret}
+        keepHint={S.feishu.appSecretKeepHint}
+        clearLabel={S.feishu.clearSecret}
+        error={errorText(errors.appSecret, S.feishu.appSecretRequired)}
+        value={fields.appSecret}
+        clearing={fields.clearSecret}
+        facts={facts}
+        readOnly={readOnly}
+        onChange={(appSecret) => patch({ appSecret, clearSecret: false })}
+        onClearing={(clearSecret) => patch({ clearSecret })}
+      />
       {submit}
     </>
   );

@@ -1,20 +1,8 @@
 /**
- * The folded values of a history window, unfolded on demand. A window carries a bulky value (a
- * tool's output, a long argument, a thinking block) as a preview, and the whole of it is fetched
- * the moment the reader opens its row: the note below sits in the row's body, which is mounted
- * only while the row is open, so mounting it is the fetch's start. A row opened by its list
- * rather than by the reader — every step in the Expanded display mode, every step a transcript
- * search reveals — did not ask for the whole: there the note is a text action that fetches
- * only when pressed, so opening a long conversation never starts one fetch per folded
- * value.
- *
- * While the values come over the note is the transfer row (after a second, so a local fetch never
- * flashes it); a fetch that failed is a notice line like the transcript's others — 「[加载失败]：
- * 完整内容没能加载（原因）」 with 「[重试]」 after it — the failure in sight, never behind a "?".
- * When the values are in place the row shows them instead of the preview, and the note is gone.
- *
- * The loader reaches the rows through a context the message stream provides, so the subagents
- * panel's stream, which renders the same rows, unfolds them the same way.
+ * The values that a history window carries folded, fetched as the reader opens their row: this note
+ * is mounted only then. Where the list opened it, for the mode or a search, nobody has asked, and
+ * it is a button. While they come it shows how far they are, after a second; a failure says why and
+ * has a Retry.
  */
 import { createContext, useContext, useEffect, useState } from "react";
 import { reportFor, S, elidedRecordsOf, transferAmount } from "@prismshadow/penguin-web/internal";

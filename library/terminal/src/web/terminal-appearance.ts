@@ -1,37 +1,24 @@
 /**
- * The terminal's chrome appearance: the kit's tokens, scoped to the terminal's own mode.
+ * How a terminal looks. Its appearance is a setting of its own (see TerminalThemeMode), so a dark
+ * terminal can sit in a light app and a light one in a dark app. The chrome around the screen is
+ * drawn with the kit's tokens, which are pointed at the terminal's mode here: a dark terminal takes
+ * the kit's `dark` class; no class undoes `.dark`, so a light one gets the light values inline.
  *
- * The terminal's appearance is its own setting (see TerminalThemeMode), so a dark terminal can
- * sit in a light app and a light one in a dark app. The chrome around the screen (the tab strip,
- * the standalone page's header, the touch key bar) is drawn with the kit's semantic tokens, and
- * this module points those tokens at the terminal's mode for the subtree it roots:
- *
- * - a dark terminal in a light app takes the kit's `dark` class, which redefines every token;
- * - a light terminal in a dark app has no class to undo `.dark` (the kit defines its light values
- *   on `:root` only), so the neutral and status tokens the chrome uses are set back to the kit's
- *   light values inline. Overlays portal to the body and follow the app, as every overlay does.
- *
- * What the terminal SCREEN uses is a separate concern: the sixteen ANSI colours live in
- * terminal-view.tsx. Its surface and ink are the chrome's (`screenSurface` reads them off the
- * element the screen sits in), so the screen fills its pane on the pane's own colour under any
- * theme pack, and its face is `TERMINAL_FONT_FAMILY` with a wide face cut to the grid.
+ * The screen takes its surface and ink from the pane it sits in, under any theme pack, and its
+ * sixteen ANSI colours and its faces from here.
  */
 import type { CSSProperties } from "react";
+// Types only: the xterm runtime is loaded lazily (terminal-view.tsx).
+import type { ITheme, Terminal as XTerminal } from "@xterm/xterm";
 import { OWN_FONT_FACES } from "@prismshadow/penguin-kit/boot";
 import { useTheme } from "@prismshadow/penguin-web/internal";
 
 export interface TerminalChrome {
-  /** True when the terminal is painting dark, whatever the app is doing. */
-  dark: boolean;
   /** Spread on the chrome's root element: scopes the kit's tokens to the terminal's mode. */
   root: { className: string; style: CSSProperties | undefined };
 }
 
-/**
- * The kit's light values (packages/kit/src/styles/tokens.css `:root`) for the tokens the chrome
- * reads, for a light terminal inside a dark app. Tokens defined as `var(--x)` on `:root` are
- * resolved there, so their light values are spelled out here too.
- */
+/** The kit's light values (its tokens.css `:root`) for the tokens the chrome reads. */
 // ui-allow fixed-color: the light values themselves, for a light terminal inside a dark app
 const LIGHT_TOKENS = {
   colorScheme: "light",
@@ -58,9 +45,8 @@ const LIGHT_TOKENS = {
 
 /** The chrome of a terminal that paints `terminalDark`, in an app that paints `dark`. */
 export function terminalChrome(dark: boolean, terminalDark: boolean): TerminalChrome {
-  if (terminalDark)
-    return { dark: true, root: { className: dark ? "" : "dark", style: undefined } };
-  return { dark: false, root: { className: "", style: dark ? LIGHT_TOKENS : undefined } };
+  if (terminalDark) return { root: { className: dark ? "" : "dark", style: undefined } };
+  return { root: { className: "", style: dark ? LIGHT_TOKENS : undefined } };
 }
 
 export function useTerminalChrome(): TerminalChrome {
@@ -123,17 +109,12 @@ export async function ownTerminalFace(): Promise<boolean> {
 }
 
 /**
- * The screen's punctuation spacing. Chrome's default `text-spacing-trim: normal` halves a
- * fullwidth mark next to another one, and xterm measures a glyph's width from a run of that one
- * glyph, so 。：、 measured one cell and the renderer padded each drawn mark by another cell and
- * a half. `space-all` keeps every wide character at its full advance: two cells, measured and
- * drawn alike.
+ * Sets the screen's text spacing on the element xterm opens into, before it first measures. Chrome
+ * halves a fullwidth mark next to another one, and xterm measures a glyph in a run of that one glyph:
+ * 。：、 measured one cell and were drawn with a gap behind each.
  */
-export const TERMINAL_TEXT_SPACING_TRIM = "space-all";
-
-/** Sets the screen's text spacing on the element xterm opens into, before it first measures. */
 export function applyTerminalTextSpacing(element: HTMLElement): void {
-  element.style.setProperty("text-spacing-trim", TERMINAL_TEXT_SPACING_TRIM);
+  element.style.setProperty("text-spacing-trim", "space-all");
 }
 
 let wideFace: Promise<boolean> | null = null;
@@ -166,45 +147,109 @@ export function loadTerminalWideFace(): Promise<boolean> {
   return wideFace;
 }
 
-/** `rgb(r, g, b)` and `#rrggbb` as hex; any other colour syntax through a canvas pixel. */
+/** An opaque colour of any syntax as hex, by way of a canvas pixel; null for any other. */
 function toHex(color: string): string | null {
-  const value = color.trim();
-  if (/^#[0-9a-f]{6}$/i.test(value)) return value;
-  const rgb = /^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/.exec(value);
-  const hex = (parts: ArrayLike<number>): string =>
-    `#${[parts[0], parts[1], parts[2]].map((n) => (n ?? 0).toString(16).padStart(2, "0")).join("")}`;
-  if (rgb) {
-    if (rgb[4] !== undefined && Number(rgb[4]) < 1) return null;
-    return hex([Number(rgb[1]), Number(rgb[2]), Number(rgb[3])]);
-  }
-  if (value === "" || value === "transparent") return null;
-  try {
-    const canvas = document.createElement("canvas");
-    canvas.width = 1;
-    canvas.height = 1;
-    const context = canvas.getContext("2d", { willReadFrequently: true });
-    if (!context) return null;
-    context.fillStyle = value;
-    context.fillRect(0, 0, 1, 1);
-    const pixel = context.getImageData(0, 0, 1, 1).data;
-    return pixel[3] === 255 ? hex(pixel) : null;
-  } catch {
-    return null;
-  }
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 1;
+  const pen = canvas.getContext("2d", { willReadFrequently: true });
+  if (pen === null) return null;
+  pen.fillStyle = color;
+  pen.fillRect(0, 0, 1, 1);
+  const [r = 0, g = 0, b = 0, alpha] = pen.getImageData(0, 0, 1, 1).data;
+  if (alpha !== 255) return null;
+  return `#${[r, g, b].map((n) => n.toString(16).padStart(2, "0")).join("")}`;
 }
 
 /**
- * The surface and ink of the pane the screen sits in, as the colours xterm takes: `element`
- * carries `bg-background text-foreground`, so these are the kit's tokens as the terminal's own
- * mode and the theme pack resolve them. Null while the element is off the page (a pooled view
- * between two docks) or its fill is not opaque.
+ * The surface and ink of the pane the screen sits in, as the colours xterm takes. Null while the
+ * element is off the page (a pooled view between two docks) or its fill is not opaque.
  */
-export function screenSurface(
-  element: HTMLElement,
-): { background: string; foreground: string } | null {
+function screenSurface(element: HTMLElement): { background: string; foreground: string } | null {
   if (!element.isConnected) return null;
   const style = getComputedStyle(element);
   const background = toHex(style.backgroundColor);
   const foreground = toHex(style.color);
   return background !== null && foreground !== null ? { background, foreground } : null;
+}
+
+/**
+ * The screen's own palette, one per appearance. Two things matter here.
+ *
+ * The surface colours are the app's, not a terminal's: `#0a0a0a`/`#ffffff` are the kit's
+ * canvas (`--background` in packages/kit/src/styles/tokens.css, oklch 0.145 and 1) and the inks
+ * are its `--foreground`. A panel docked inside the app that brought its own charcoal along read
+ * as a foreign window sitting on top of it.
+ *
+ * The sixteen ANSI slots are NOT the app's palette and must not be: programs pick them by
+ * meaning ("red = error"), so they have to stay recognisable, and legible against the
+ * background they land on — which is why light mode has its own set rather than a dimmed
+ * copy. These are the values editor terminals converged on; xterm's built-in defaults are
+ * VGA-bright and unreadable on white.
+ */
+const DARK_THEME = {
+  background: "#0a0a0a",
+  foreground: "#fafafa",
+  cursor: "#fafafa",
+  cursorAccent: "#0a0a0a",
+  selectionBackground: "rgba(255, 255, 255, 0.18)",
+  black: "#000000",
+  red: "#cd3131",
+  green: "#0dbc79",
+  yellow: "#e5e510",
+  blue: "#2472c8",
+  magenta: "#bc3fbc",
+  cyan: "#11a8cd",
+  white: "#e5e5e5",
+  brightBlack: "#666666",
+  brightRed: "#f14c4c",
+  brightGreen: "#23d18b",
+  brightYellow: "#f5f543",
+  brightBlue: "#3b8eea",
+  brightMagenta: "#d670d6",
+  brightCyan: "#29b8db",
+  brightWhite: "#ffffff",
+};
+
+const LIGHT_THEME = {
+  background: "#ffffff",
+  foreground: "#0a0a0a",
+  cursor: "#0a0a0a",
+  cursorAccent: "#ffffff",
+  selectionBackground: "rgba(0, 0, 0, 0.12)",
+  black: "#000000",
+  red: "#cd3131",
+  green: "#00bc00",
+  yellow: "#949800",
+  blue: "#0451a5",
+  magenta: "#bc05bc",
+  cyan: "#0598bc",
+  white: "#555555",
+  brightBlack: "#666666",
+  brightRed: "#cd3131",
+  brightGreen: "#14ce14",
+  brightYellow: "#b5ba00",
+  brightBlue: "#0451a5",
+  brightMagenta: "#bc05bc",
+  brightCyan: "#0598bc",
+  brightWhite: "#a5a5a5",
+};
+
+/** The palette for an appearance, on the pane's own fill and ink where they can be read. */
+export function terminalTheme(dark: boolean, host?: HTMLElement | null): ITheme {
+  const theme = dark ? DARK_THEME : LIGHT_THEME;
+  const surface = host ? screenSurface(host) : null;
+  if (surface === null) return theme;
+  return {
+    ...theme,
+    background: surface.background,
+    foreground: surface.foreground,
+    cursor: surface.foreground,
+    cursorAccent: surface.background,
+  };
+}
+
+/** Paints the palette of terminalTheme, unless `term` wears it already: setting one redraws it all. */
+export function applyTheme(term: XTerminal, dark: boolean, host: HTMLElement | null): void {
+  const theme = terminalTheme(dark, host);
+  if (JSON.stringify(theme) !== JSON.stringify(term.options.theme)) term.options.theme = theme;
 }

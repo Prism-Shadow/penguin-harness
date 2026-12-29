@@ -1,19 +1,7 @@
 "use client"
 
-import * as React from "react"
-import { cn } from "../lib/utils"
+import { part } from "../lib/part"
 
-function Label({ className, ...props }: React.ComponentProps<"label">) {
-  return (
-    <label
-      data-slot="label"
-      className={cn(
-        "pk-label flex items-center select-none group-data-[disabled=true]:pointer-events-none peer-disabled:cursor-not-allowed",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const Label = part("label", "pk-label", "flex items-center select-none group-data-[disabled=true]:pointer-events-none peer-disabled:cursor-not-allowed")
 
 export { Label }

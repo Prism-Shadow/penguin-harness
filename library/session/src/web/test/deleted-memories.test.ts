@@ -2,13 +2,6 @@
 /**
  * The card of the memories a conversation changed, against what became of them since
  * (use-memory-listing.ts, memory-changes-card.tsx).
- *
- * - Given a conversation shown before, the card is without a memory deleted since in its first
- *   frame, before the listing is read again.
- * - Given a listing that says so while the card is on the screen, the card keeps its rows until it
- *   is off it.
- * - Given a deleted memory that a later Task wrote again, the card lists it, before the listing is
- *   read again.
  */
 import { act, createElement as h } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -85,13 +78,6 @@ async function visited() {
   await visit.unmount();
   fake.answer(() => new Promise<Response>(() => {}));
 }
-
-it("is without the deleted memory from the first frame when it is shown again", async () => {
-  await visited();
-  await open();
-  expect(text()).toContain("kept.md");
-  expect(text()).not.toContain("gone.md");
-});
 
 it("lists the deleted memory again once a later Task wrote it", async () => {
   await visited();

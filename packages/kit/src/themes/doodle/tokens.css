@@ -1,8 +1,5 @@
-/**
- * Doodle stationery. Cream paper and mint cover stock, with berry pen in light mode
- * and pale ink on plum paper in dark mode. The navigation and welcome desk share the
- * pencil-riding penguin. The accent presets live in accents.css.
- */
+/* Doodle: cream paper and mint cover stock with berry pen in light, pale ink on plum paper in
+   dark. The accent presets are in accents.css. */
 :is(:root, [data-theme-scope])[data-theme="doodle"] {
   /* ---- Gray bridge: a warm stationery ramp from vanilla paper through biscuit to roasted cocoa
      ink. white = the crisp sticker surface. ---- */

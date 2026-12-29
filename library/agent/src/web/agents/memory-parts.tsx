@@ -1,8 +1,6 @@
 /**
- * A memory, drawn the same wherever it is listed or opened (the Memory panel beside a
- * conversation, the Agent's page): its row goes by the sentence it says, never by its file name;
- * opened, that sentence is the title, the reason and the use stand under it apart, then the files
- * it keeps. Editing and deleting are `useMemoryActions`.
+ * A memory in a list and opened, the same in the Memory panel and on the Agent's page: it goes by
+ * the sentence it says, never by its file name.
  */
 import { type ReactElement, type ReactNode } from "react";
 import {

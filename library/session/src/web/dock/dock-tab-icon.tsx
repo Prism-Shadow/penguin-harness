@@ -1,11 +1,7 @@
 /**
- * The icon that leads a dock tab: what the tab holds, as every other place draws it. A tool's tab
- * wears the tool's icon (`ToolIcon`), a docked Session tool's page its tool's, and the App Center,
- * whole or at one Agent's workbenches, the App Center's. A docked app's tab
- * wears the app's own, as its sidebar row and the App Center do (`TileIcon`), read from the app's
- * running window, for a system app from the installed ones, and for a tab a reload brought back,
- * whose app runs again once it is in front, from what the tab kept (`DockedPage.icon`). An app that
- * is none of these wears the default app icon.
+ * The icon that leads a dock tab, as every other place draws it: the tool's (`ToolIcon`) or the
+ * app's (`TileIcon`), read from its running window, for a system app from the installed ones, and
+ * for a tab a reload brought back from what the tab kept (`DockedPage.icon`).
  */
 import type { ComponentType } from "react";
 import {
