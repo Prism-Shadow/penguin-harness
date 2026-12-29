@@ -166,6 +166,7 @@ import {
 } from "@prismshadow/penguin-core/kernel";
 import { Sandbox } from "@prismshadow/penguin-library-sandbox/service";
 import { SandboxModule } from "@prismshadow/penguin-library-sandbox/module";
+import { enforceable } from "@prismshadow/penguin-library-sandbox/dimensions";
 import { agentWritableRoots } from "@prismshadow/penguin-library-workbench/data-dirs";
 import { SANDBOX_GROUP } from "@prismshadow/penguin-library-sandbox/settings-store";
 import {
@@ -5024,6 +5025,7 @@ export class SessionsModule {
           pluginConfig.get(SANDBOX_GROUP),
           resolveTable,
         ).approvalMode,
+      sandboxEnforceable: (policy) => enforceable(policy, sandbox.backends()),
     });
     this.manager = manager;
     this.sessionService = sessionService;
