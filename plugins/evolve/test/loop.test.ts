@@ -381,6 +381,8 @@ describe("the run", () => {
         expect(stage.said.join("\n").includes("from 50 to 90")).toBe(graded);
         expect(news).toMatch(/the model did not answer|now at version 5/);
         expect(news).not.toMatch(/not allowed|is now tried/);
+        // What he has does not stay as it is where the better version has only now been put in place.
+        if (news.includes("from 50 to 90")) expect(news).not.toContain("stays as it is");
         expect(stage.version()).toBe(news.includes("now at version 5") ? 5 : 4);
         expect(stage.atWork()).toEqual([]);
       },

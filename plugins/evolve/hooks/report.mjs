@@ -248,7 +248,7 @@ function endText(run, t) {
     const untold = p.verdict?.gain && p.kind === "own" && !run.told?.includes("better");
     return [
       ...(untold ? betterText(run, p, t) : []),
-      `${t.early}${t.because}${why}${t.end}${t.keeps} ${t.stays(run.baseline_version)}${t.end}`,
+      `${t.early}${t.because}${why}${t.end}${untold ? "" : `${t.keeps} `}${t.stays(run.baseline_version)}${t.end}`,
     ];
   }
   const v = p.verdict;
