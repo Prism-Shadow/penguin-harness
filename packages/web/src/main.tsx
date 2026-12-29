@@ -37,6 +37,8 @@ import { holdCommandsBehindLayers } from "./lib/shortcuts/open-layers";
 // it), resolved out of node_modules so Vite emits it and its woff2 faces as local assets: the
 // desktop app has to render math with no network.
 import "./styles.css";
+// After styles.css: both name the same utilities, and inside a kit dialog the kit's must win.
+import "./kit-beside/sheet.css";
 
 // No global command runs behind an open dialog or menu.
 holdCommandsBehindLayers();

@@ -26,6 +26,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import type { Plugin } from "vite";
+import { scopeKitSheet } from "./src/kit-beside/scope";
 import { dropNonWoff2FontSources, penguinUi } from "../ui/src/vite-plugin";
 import { WEB_APP_CSP } from "../../library/http/src/page-csp";
 import { penguinManifest } from "./scripts/penguin-manifest";
@@ -233,6 +234,7 @@ export default defineConfig({
     // package (its toasts, tooltips and Esc layers) and one face holding the app's handed-over host.
     dedupe: ["react", "react-dom", "@prismshadow/penguin-ui", "@prismshadow/penguin-web-plugin"],
   },
+  css: { postcss: { plugins: [scopeKitSheet] } },
   plugins: [
     penguinManifest(),
     penguinUi({ workbenchRuntime: true }),
