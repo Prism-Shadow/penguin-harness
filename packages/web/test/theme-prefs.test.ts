@@ -1,5 +1,6 @@
 /**
- * The appearance preferences (state/theme-prefs.ts, the UI package's boot attributes). The root is a small fake answering both the `dataset`
+ * The appearance preferences (state/theme-prefs.ts, the UI package's boot attributes, and the
+ * Appearance section's font choices). The root is a small fake answering both the `dataset`
  * and the attribute API.
  *
  * - An empty store reads as the initial theme, its own accent, 16px and its own faces.
@@ -14,8 +15,10 @@
  *   named (the one an empty store starts in like a chosen one), a pack built on Frost carries
  *   the base attribute and one on the foundation alone none, and the text size sets the root
  *   font size.
+ * - The font choices put the theme's own face first, once, and word the non-names from the
+ *   dictionary.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { INITIAL_THEME_ID } from "@prismshadow/penguin-kit/themes";
 import {
   FONT_CJK_OPTIONS,
@@ -26,7 +29,12 @@ import {
 } from "@prismshadow/penguin-kit/boot";
 import { shownTheme } from "../src/state/theme-entries";
 import { effectiveAccent, readThemePrefs } from "../src/state/theme-prefs";
+import { fontChoices } from "@prismshadow/penguin-library-setting/web/appearance-fonts";
+import { setActiveStrings, zh } from "../src/lib/strings";
+import { en } from "../src/lib/strings-en";
 import { memoryStorage } from "./helpers/storage";
+
+afterEach(() => setActiveStrings(zh));
 
 /** The three-step size of earlier releases, spelled out: it is on disk whatever the code calls it. */
 const LEGACY_TEXT_SIZE_KEY = "penguin.fontScale";
@@ -201,5 +209,18 @@ describe("the attributes the preferences put on <html>", () => {
     // Every theme is named, Primer included; a pack on the foundation alone carries no base.
     expect(attrs.get("data-theme")).toBe("github");
     expect(attrs.has("data-theme-base")).toBe(false);
+  });
+});
+
+describe("the Appearance section", () => {
+  it("puts the theme's own face first, once, and words the non-names from the dictionary", () => {
+    setActiveStrings(en);
+    for (const options of [FONT_LATIN_OPTIONS, FONT_CJK_OPTIONS]) {
+      const choices = fontChoices(options);
+      expect(choices[0]).toEqual({ value: "theme", label: en.settings.fontFollowTheme });
+      expect(choices.filter((choice) => choice.value === "theme")).toHaveLength(1);
+      const system = choices.find((choice) => choice.value === "system");
+      if (system !== undefined) expect(system.label).toBe(en.settings.fontSystem);
+    }
   });
 });
