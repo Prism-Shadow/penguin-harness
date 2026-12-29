@@ -20,6 +20,7 @@
 
 // Top-of-file leaf bindings read at module evaluation time by moved session modules:
 export * from "./lib/account-sync/cache";
+export { A2uiActionsProvider, type A2uiActions } from "./reply-cards/actions";
 export {
   LAUNCHER_HIDDEN_KEY,
   PLUGINS_LAYOUT_KEY,
