@@ -281,7 +281,7 @@ describe("a preinstalled built-in module, listed in Project config", () => {
       expect(await own(projectId)).toEqual({ [PRE.name]: {} });
     }
     expect(memberEvents).toContainEqual({ type: "plugin_modules_changed" });
-  }, 30_000);
+  });
 
   it("an administrator's stop from before the package was preinstalled holds", async () => {
     const member = apiClient(t.app, (await provisionUser(t.app, "member")).cookie);

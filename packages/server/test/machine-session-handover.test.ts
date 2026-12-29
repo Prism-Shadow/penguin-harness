@@ -57,5 +57,5 @@ describe("the machine sessions across a swap", () => {
     expect(resources.claim<string | null>(SESSION_SHAPE_ID)).toBe(
       closedShape(ifaceTable as unknown as IfaceTable, MACHINE_SESSION_IFACE),
     );
-  }, 30_000);
+  });
 });

@@ -55,7 +55,7 @@ describe("plugin prefix", () => {
     );
     expect(del.status).toBe(200);
     expect(await readBootPlugins(t.root)).not.toContain(LOCKED_PRE.name);
-  }, 30_000);
+  });
 
   it("activates an uploaded tarball on this machine and loads it again after restart", async () => {
     t = await createTestApp({ durableDatabase: true });
@@ -107,5 +107,5 @@ describe("plugin prefix", () => {
     t = await restartTestApp(t);
     expect(await isLoaded(t)).toBe(true);
     expect(await readBootPlugins(t.root)).toContain(PERSISTENT_PLUGIN.name);
-  }, 30_000);
+  });
 });
