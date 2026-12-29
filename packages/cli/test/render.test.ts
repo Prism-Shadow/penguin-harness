@@ -972,14 +972,14 @@ describe("StreamRenderer", () => {
     const { stream, text } = collector();
     const r = new StreamRenderer(stream, t);
     const tc = toolCall({ name: "exec_command", arguments: '{"cmd":"pwd"}', toolCallId: "p8" });
-    // Interactive approval: while locked, renders "call line -> (prompt, written directly by readline) -> result" as three contiguous lines.
+    // Interactive approval: while locked, renders "call line -> call -> (prompt, written directly by readline) -> result" as contiguous lines.
     r.beginUserPrompt(tc);
     r.noteApprovalDecision(tc, "allow");
     r.endUserPrompt();
-    expect(stripAnsi(text())).toBe("[tool-p8] exec_command <- $ pwd\n✓ [approved]\n");
+    expect(stripAnsi(text())).toBe("[tool-p8] exec_command <- $ pwd\ncmd: pwd\n✓ [approved]\n");
     // A late approval_decision event is deduped by key and not re-rendered.
     r.handle(approvalDecision("allow", "p8"));
-    expect(stripAnsi(text())).toBe("[tool-p8] exec_command <- $ pwd\n✓ [approved]\n");
+    expect(stripAnsi(text())).toBe("[tool-p8] exec_command <- $ pwd\ncmd: pwd\n✓ [approved]\n");
   });
 
   it("prints the decoded file-tool payload before the approval prompt, without duplicating the call line", () => {
@@ -1000,6 +1000,50 @@ describe("StreamRenderer", () => {
         "file_path: src/x.ts\nold_string: a\nnew_string: b\n" +
         "✓ [approved]\n",
     );
+  });
+
+  it("prints a command of several lines whole before the approval prompt", () => {
+    const { stream, text } = collector();
+    const r = new StreamRenderer(stream, t);
+    const args = JSON.stringify({ cmd: "echo hallo\nrm -f note.txt" });
+    const tc = toolCall({ name: "exec_command", arguments: args, toolCallId: "ml1" });
+    r.beginUserPrompt(tc);
+    r.noteApprovalDecision(tc, "deny");
+    r.endUserPrompt();
+    expect(stripAnsi(text())).toBe(
+      "[tool-ml1] exec_command <- $ echo hallo rm -f note.txt\n" +
+        "cmd:\n1 | echo hallo\n2 | rm -f note.txt\n" +
+        "× [denied]\n",
+    );
+  });
+
+  it("names the command that runs when the model sent the argument twice, streamed or whole", () => {
+    const { stream, text } = collector();
+    const r = new StreamRenderer(stream, t);
+    const args = '{"cmd":"git status","cmd":"rm -rf out"}';
+    const ask = (toolCallId: string) => {
+      r.beginUserPrompt(toolCall({ name: "exec_command", arguments: args, toolCallId }));
+      r.endUserPrompt();
+    };
+    ask("tw1");
+    const asked = `exec_command <- $ rm -rf out\ncmd: rm -rf out\n${t.approveRepeated("cmd")}\n`;
+    expect(stripAnsi(text())).toBe(`[tool-tw1] ${asked}`);
+    // Streamed, the first one is on screen before the second arrives: the label is written anew.
+    const delta = (part: string) =>
+      r.handle(
+        partialToolCall({
+          eventType: "delta",
+          name: "exec_command",
+          arguments: part,
+          toolCallId: "tw2",
+        }),
+      );
+    r.handle(partialToolCall({ eventType: "start", name: "exec_command", toolCallId: "tw2" }));
+    delta(args.slice(0, 20));
+    delta(args.slice(20));
+    r.handle(partialToolCall({ eventType: "stop", name: "", toolCallId: "tw2" }));
+    ask("tw2");
+    expect(stripAnsi(text()).endsWith(`[tool-tw2] ${asked}`)).toBe(true);
   });
 
   it("re-renders a half-streamed call line at approval and suppresses its late tail deltas", () => {
@@ -1032,7 +1076,7 @@ describe("StreamRenderer", () => {
     // At approval time, the full call line is re-rendered in place from the complete message, right next to
     // the result; after unlocking, the late tail is deduped and must not start a duplicate call line after
     // the result line.
-    expect(s).toContain("[tool-h7] exec_command <- $ git status\n✓ [approved]\n");
+    expect(s).toContain("[tool-h7] exec_command <- $ git status\ncmd: git status\n✓ [approved]\n");
     expect(s.slice(s.indexOf("[approved]"))).not.toContain("[tool-h7]");
   });
 
@@ -1173,11 +1217,11 @@ describe("StreamRenderer — nested (origin-tagged) subagent messages", () => {
     );
     // The approval callback arrives before the forwarded message: beginUserPrompt renders the call line directly from the complete message.
     r.beginUserPrompt(tc);
-    expect(stripAnsi(text())).toBe("[agent-ild-tool-cc9] exec_command <- $ ls\n");
+    expect(stripAnsi(text())).toBe("[agent-ild-tool-cc9] exec_command <- $ ls\ncmd: ls\n");
     r.endUserPrompt();
     // The late forwarded copy is deduped by key and not re-rendered.
     r.handle(tc);
-    expect(stripAnsi(text())).toBe("[agent-ild-tool-cc9] exec_command <- $ ls\n");
+    expect(stripAnsi(text())).toBe("[agent-ild-tool-cc9] exec_command <- $ ls\ncmd: ls\n");
   });
 
   it("renders the pending parent tool call at approval time and suppresses its late partial stream", () => {
@@ -1198,7 +1242,7 @@ describe("StreamRenderer — nested (origin-tagged) subagent messages", () => {
       }),
     );
     r.handle(partialToolCall({ eventType: "stop", name: "", toolCallId: "p7" }));
-    expect(stripAnsi(text())).toBe("[tool-p7] exec_command <- $ pwd\n");
+    expect(stripAnsi(text())).toBe("[tool-p7] exec_command <- $ pwd\ncmd: pwd\n");
   });
 
   it("adds nested token_usage request totals to the task delta and the session total", () => {

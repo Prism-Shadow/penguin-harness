@@ -13,9 +13,12 @@
  * - file tools (read_file / edit_file / write_file): `{name} {shortened path}` — the path is
  *   shortened to at most one parent directory (`…/parent/file.ts`); the full path stays in
  *   the arguments.
- * The payload (chars / prompt) is critical for approval and later audit (writing to stdin
- * is equivalent to running a command), so the session id alone is never enough; other tools
- * fall back to `name(args-prefix)`.
+ * The payload (chars / prompt) says what the call is about (writing to stdin is equivalent to
+ * running a command), so the session id alone is never enough; other tools fall back to
+ * `name(args-prefix)`.
+ *
+ * This line is a label: it joins lines, shortens paths and cuts what is long. What a person
+ * approves is printed whole before the question (approval-request.ts).
  *
  * The render layer streams by appending to the preview (see render.ts), so the preview must
  * stay append-only — a preview that is not an extension of the previous one costs a fresh
@@ -37,35 +40,27 @@
  * File-tool paths render only once complete — shortening a still-growing path would rewrite
  * the line.
  */
+import { textLabel } from "@prismshadow/penguin-core";
 import { cutText } from "@prismshadow/penguin-server/cli";
 
 /** Max length of the single-line preview for a payload (chars / prompt / description); truncated with an ellipsis beyond this, after which the preview stops growing. */
 const MAX_PAYLOAD_PREVIEW = 120;
 
-/** Max lines of a file-tool payload printed before the approval prompt; the rest is elided with a count. */
-const MAX_APPROVAL_PAYLOAD_LINES = 24;
-
-/** Max characters per printed approval-payload line (the full text stays in the trace). */
-const MAX_APPROVAL_PAYLOAD_LINE = 200;
-
-/** Collapse to a single line: newlines/runs of whitespace become a single space, and leading/trailing whitespace is trimmed. */
-function toSingleLine(text: string): string {
-  return text.replace(/\s+/g, " ").trim();
-}
-
 /**
  * Turn control characters into a visible, faithful form so stdin writes don't garble the
  * screen: `\n`/`\r`/`\t` are shown as escape literals (whether Enter was pressed is important
  * information and must not collapse into a space), other C0 control chars and DEL use caret
- * notation (U+0003 → `^C`); backslash itself is escaped to avoid ambiguity.
+ * notation (U+0003 → `^C`), and what else would act on the line (C1 controls, direction marks)
+ * its name, as in every label; backslash itself is escaped to avoid ambiguity.
  */
 function visualizeControlChars(text: string): string {
-  return text.replace(/[\\\u0000-\u001f\u007f]/g, (ch) => {
+  return text.replace(/[\\\u0000-\u001f\u007f-\u009f\p{Bidi_Control}]/gu, (ch) => {
     if (ch === "\\") return "\\\\";
     if (ch === "\n") return "\\n";
     if (ch === "\r") return "\\r";
     if (ch === "\t") return "\\t";
     if (ch === "\u007f") return "^?";
+    if (ch > "\u007f") return textLabel(ch);
     return `^${String.fromCharCode(ch.charCodeAt(0) + 64)}`;
   });
 }
@@ -81,8 +76,27 @@ interface PartialField {
   complete: boolean;
 }
 
-/** Extract a string field from a possibly-incomplete JSON object string, reporting completeness. */
+/** The arguments as the tools read them, once all of them are here; null while they still arrive. */
+function wholeArguments(argsJson: string): Record<string, unknown> | null {
+  if (!argsJson.trimEnd().endsWith("}")) return null;
+  try {
+    return JSON.parse(argsJson) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Extract a string field from a possibly-incomplete JSON object string, reporting completeness.
+ * Complete arguments are parsed: of a name sent twice the tool gets the last one, and the first
+ * must not go on standing for it.
+ */
 function extractField(argsJson: string, field: string): PartialField | null {
+  const whole = wholeArguments(argsJson);
+  if (whole !== null) {
+    const value = whole[field];
+    return typeof value === "string" ? { value, complete: true } : null;
+  }
   const key = `"${field}"`;
   const keyIndex = argsJson.indexOf(key);
   if (keyIndex === -1) return null;
@@ -203,7 +217,7 @@ function describedState(argsJson: string, opts: ToolCallPreviewOptions): Descrip
   if (!settled && opts.expectDescription !== true) return "none";
   const field = extractField(argsJson, "description");
   if (field === null) return settled ? "none" : "pending";
-  const text = toSingleLine(field.value);
+  const text = textLabel(field.value);
   // An empty description (still opening, or explicitly "") carries nothing to show: once
   // settled it means "no description", otherwise keep waiting for its first characters.
   if (!text) return settled ? "none" : "pending";
@@ -247,9 +261,9 @@ export function renderPartialToolCall(
     const cmd = extractField(argsJson, "cmd") ?? extractField(argsJson, "command");
     if (desc !== "none") {
       if (!desc.complete || cmd === null) return `${name} <- ${desc.text}`;
-      return describedForm(name, desc.text, `$ ${toSingleLine(cmd.value)}`, cmd.complete);
+      return describedForm(name, desc.text, `$ ${textLabel(cmd.value)}`, cmd.complete);
     }
-    if (cmd !== null) return `${name} <- $ ${toSingleLine(cmd.value)}`;
+    if (cmd !== null) return `${name} <- $ ${textLabel(cmd.value)}`;
     return null;
   }
   if (name === "run_subagent") {
@@ -258,14 +272,9 @@ export function renderPartialToolCall(
     const prompt = extractField(argsJson, "prompt");
     if (desc !== "none") {
       if (!desc.complete || prompt === null) return `${name} <- ${desc.text}`;
-      return describedForm(
-        name,
-        desc.text,
-        capPreview(toSingleLine(prompt.value)),
-        prompt.complete,
-      );
+      return describedForm(name, desc.text, capPreview(textLabel(prompt.value)), prompt.complete);
     }
-    if (prompt !== null) return `${name} <- ${capPreview(toSingleLine(prompt.value))}`;
+    if (prompt !== null) return `${name} <- ${capPreview(textLabel(prompt.value))}`;
     return null;
   }
   if (name === "input_command") {
@@ -280,11 +289,11 @@ export function renderPartialToolCall(
       return describedForm(
         name,
         desc.text,
-        `${toSingleLine(pid.value)}${payloadSuffix}`,
+        `${textLabel(pid.value)}${payloadSuffix}`,
         argsComplete(argsJson),
       );
     }
-    return `${name} <- ${toSingleLine(pid!.value)}${payloadSuffix}`;
+    return `${name} <- ${textLabel(pid!.value)}${payloadSuffix}`;
   }
   if (name === "input_subagent") {
     const desc = describedState(argsJson, opts);
@@ -292,78 +301,25 @@ export function renderPartialToolCall(
     const sid = extractField(argsJson, "subagent_id");
     if (desc === "none" && sid === null) return null;
     const prompt = extractPartialStringField(argsJson, "prompt");
-    const payloadSuffix = prompt ? ` << ${capPreview(toSingleLine(prompt))}` : "";
+    const payloadSuffix = prompt ? ` << ${capPreview(textLabel(prompt))}` : "";
     if (desc !== "none") {
       if (!desc.complete || sid === null) return `${name} <- ${desc.text}`;
       return describedForm(
         name,
         desc.text,
-        `${toSingleLine(sid.value)}${payloadSuffix}`,
+        `${textLabel(sid.value)}${payloadSuffix}`,
         argsComplete(argsJson),
       );
     }
-    return `${name} <- ${toSingleLine(sid!.value)}${payloadSuffix}`;
+    return `${name} <- ${textLabel(sid!.value)}${payloadSuffix}`;
   }
   if (FILE_TOOL_NAMES.has(name)) {
     // Path rendered only once complete: shortening a still-growing path would rewrite the line.
     const filePath = extractField(argsJson, "file_path");
     if (filePath !== null && filePath.complete) {
-      return `${name} ${shortenPath(toSingleLine(filePath.value))}`;
+      return `${name} ${shortenPath(textLabel(filePath.value))}`;
     }
     return null;
   }
-  return `${name || "tool_call"}(${toSingleLine(argsJson)}`;
-}
-
-/**
- * File-tool payload for the interactive approval prompt: the full decoded arguments
- * (old_string / new_string / content …), bounded to MAX_APPROVAL_PAYLOAD_LINES lines with
- * an explicit elision note — under always-ask/read-only approval the user must see what
- * they are approving, not just the file path. Returns null for other tools or unparseable
- * arguments (arguments are complete by approval time).
- */
-export function renderFileToolApprovalPayload(name: string, argsJson: string): string | null {
-  if (!FILE_TOOL_NAMES.has(name)) return null;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(argsJson);
-  } catch {
-    return null;
-  }
-  if (parsed === null || typeof parsed !== "object") return null;
-  const args = parsed as Record<string, unknown>;
-  const lines: string[] = [];
-  const pushField = (label: string, value: unknown): void => {
-    if (value === undefined) return;
-    if (typeof value === "string" && value.includes("\n")) {
-      lines.push(`${label}:`);
-      for (const line of value.split("\n")) lines.push(`  | ${line}`);
-    } else {
-      lines.push(`${label}: ${typeof value === "string" ? value : JSON.stringify(value)}`);
-    }
-  };
-  pushField("file_path", args["file_path"]);
-  if (name === "read_file") {
-    pushField("offset", args["offset"]);
-    pushField("limit", args["limit"]);
-    // The image branch's question is sent to the vision model, so it is part of what is approved.
-    pushField("prompt", args["prompt"]);
-  } else if (name === "edit_file") {
-    pushField("old_string", args["old_string"]);
-    pushField("new_string", args["new_string"]);
-    if (args["replace_all"] === true) pushField("replace_all", true);
-  } else if (name === "write_file") {
-    pushField("content", args["content"]);
-  }
-  let shown = lines;
-  let elided = 0;
-  if (shown.length > MAX_APPROVAL_PAYLOAD_LINES) {
-    elided = shown.length - MAX_APPROVAL_PAYLOAD_LINES;
-    shown = shown.slice(0, MAX_APPROVAL_PAYLOAD_LINES);
-  }
-  const capped = shown.map((l) =>
-    l.length > MAX_APPROVAL_PAYLOAD_LINE ? `${cutText(l, MAX_APPROVAL_PAYLOAD_LINE)}…` : l,
-  );
-  if (elided > 0) capped.push(`[… ${elided} more line${elided === 1 ? "" : "s"} not shown]`);
-  return capped.join("\n");
+  return `${textLabel(name) || "tool_call"}(${textLabel(argsJson)}`;
 }

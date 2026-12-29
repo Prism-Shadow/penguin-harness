@@ -96,6 +96,23 @@ export interface SessionRuntimeText {
 
   /** Approval prompt text (the tool call is already streamed above and directly precedes this prompt, so no index and no re-rendering). */
   approvePrompt(): string;
+  /** Under a path of the call that waits: it leads outside the Session's workspace, and where to. */
+  approveOutside(path: string): string;
+  /** The same for a path that has come to lead there since the person allowed the call. */
+  approveMoved(path: string): string;
+  /** Near the question: arguments the call names more than once, `names` separated by commas. */
+  approveRepeated(names: string): string;
+  /** The model's own description of the call that waits: its word, not what runs. */
+  approveSaid(text: string): string;
+  /** Under the call: how many of its characters are printed as marks because nobody would see them. */
+  approveHidden(count: number): string;
+  /** In place of the arguments when the call carries none, or a value is an empty text. */
+  approveNoArguments(): string;
+  approveEmpty(): string;
+  /** The name of the arguments when they are no JSON object and print as they were sent. */
+  approveRaw(): string;
+  /** Before the question, when the call is longer than the window. */
+  approveLong(lines: number): string;
 
   /** Prompt for an invalid --approve mode. */
   approveModeInvalid(value: string): string;
@@ -145,6 +162,19 @@ export const sessionruntimeEn: SessionRuntimeText = {
   },
 
   approvePrompt: () => "? Approve this tool call? [Y/n] ",
+  approveOutside: (path) => `Outside the workspace: ${path}`,
+  approveMoved: (path) => `Asked again: this path now leads outside the workspace, to ${path}`,
+  approveRepeated: (names) => `Unusual: given more than once, only the last counts: ${names}`,
+  approveSaid: (text) => `The agent says: ${text}`,
+  approveHidden: (count) =>
+    count === 1
+      ? "1 character here would not be seen. It is shown as a mark."
+      : `${count} characters here would not be seen. They are shown as marks.`,
+  approveNoArguments: () => "Called without arguments",
+  approveEmpty: () => "(empty)",
+  approveRaw: () => "arguments, as sent",
+  approveLong: (lines) =>
+    `This call takes ${lines} lines, more than the window shows. Scroll up to its first line before you answer.`,
 
   approveModeInvalid: (value) =>
     `Invalid approval mode "${value}". Use allow-all, deny-all, read-only, or always-ask.`,
@@ -192,6 +222,15 @@ export const sessionruntimeZh: SessionRuntimeText = {
   },
 
   approvePrompt: () => "? 批准此工具调用？[Y/n] ",
+  approveOutside: (path) => `在工作区之外：${path}`,
+  approveMoved: (path) => `再次询问：这个路径现在指向工作区之外：${path}`,
+  approveRepeated: (names) => `异常：重复给出，只有最后一个生效：${names}`,
+  approveSaid: (text) => `Agent 的说明：${text}`,
+  approveHidden: (count) => `这里有 ${count} 个看不见的字符，已用标记显示。`,
+  approveNoArguments: () => "调用时没有参数",
+  approveEmpty: () => "（空）",
+  approveRaw: () => "参数原文",
+  approveLong: (lines) => `这次调用共 ${lines} 行，超出窗口。请先向上滚动到第一行再回答。`,
 
   approveModeInvalid: (value) =>
     `无效的审批模式 "${value}"。请使用 allow-all、deny-all、read-only 或 always-ask。`,
