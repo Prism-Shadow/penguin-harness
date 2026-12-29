@@ -339,6 +339,14 @@ export function resolvePluginPackage(
   return null;
 }
 
+/**
+ * Whether the package found at `base` is the build's own: in a prefix the build ships, or the copy
+ * of it that the data root holds while it is active (builtins.ts), which resolves first.
+ */
+export async function isShippedCopy(specifier: string, base: PluginBase): Promise<boolean> {
+  return base.builtin || (await isBuiltinStagedInPrefix(path.dirname(base.file), specifier));
+}
+
 /** Where a specifier resolves from — the entry file and the base that found it — or null. */
 function resolvePlugin(
   specifier: string,
@@ -482,9 +490,7 @@ export async function readPluginDeclaration(
   return {
     modules: [...read.plugin.modules],
     replaces: [...read.plugin.replaces],
-    builtin:
-      resolved.base.builtin ||
-      (await isBuiltinStagedInPrefix(path.dirname(resolved.base.file), specifier)),
+    builtin: await isShippedCopy(specifier, resolved.base),
   };
 }
 

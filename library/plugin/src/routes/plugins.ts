@@ -109,6 +109,7 @@ import type { OfflineArchive } from "../offline-archives.js";
 import {
   discoverBuiltinPlugins,
   isFormerBuiltin,
+  isShippedCopy,
   PACKAGE_NAME,
   resolvePluginPackage,
   type PluginBase,
@@ -568,7 +569,7 @@ async function shippedEntries(
   for (const name of await discoverBuiltinPlugins(bases)) {
     if (listed.has(name) || inLibrary?.has(name) || !PACKAGE_NAME.test(name)) continue;
     const found = resolvePluginPackage(name, bases);
-    if (found === null || !found.base.builtin) continue;
+    if (found === null || !(await isShippedCopy(name, found.base))) continue;
     if (inLibrary === null) {
       const parts = libraryParts(found.dir);
       if (!parts.modules || parts.skills || parts.hooks || parts.mcp || parts.workbenches) continue;
