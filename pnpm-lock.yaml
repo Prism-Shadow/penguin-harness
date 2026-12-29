@@ -603,9 +603,6 @@ importers:
       '@prismshadow/penguin-library-setting':
         specifier: workspace:*
         version: link:../setting
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       '@types/react':
         specifier: ^19.1.0
         version: 19.2.17
@@ -1044,9 +1041,6 @@ importers:
         specifier: workspace:*
         version: link:../setting
     devDependencies:
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       '@types/react':
         specifier: ^19.1.0
         version: 19.2.17

@@ -74,7 +74,6 @@
     "@prismshadow/penguin-library-setting": "workspace:*"
   },
   "devDependencies": {
-    "@prismshadow/penguin-ui": "workspace:*",
     "@types/react": "^19.1.0",
     "react": "^19.1.0",
     "tsup": "^8.3.0",
