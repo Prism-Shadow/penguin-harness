@@ -1,7 +1,7 @@
 /**
  * The extension's copy in English and Chinese. The pages and the toolbar title follow Chrome's
- * own language (Chinese for any zh-* locale, English otherwise) until the user picks one with the
- * switch on the options page or in the popup; storage.ts keeps the choice. The two dictionaries
+ * own language (Chinese for any zh-* locale, English otherwise) until the user picks one on the
+ * settings page; storage.ts keeps the choice. The two dictionaries
  * are typed against each other, so a key missing from one fails the typecheck.
  */
 

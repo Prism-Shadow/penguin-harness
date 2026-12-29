@@ -1,8 +1,9 @@
 /**
  * The one way the unit tests open an extension page: `openPage("pair")` loads the page's real HTML
  * into a window of its own, in a browser whose language and light or dark setting the test
- * decides, and runs the page's bundled script in it, as Chrome does when it opens the page. What a test reads and presses is what a person does: texts, buttons by their name, fields by
- * their label. Install `installChrome()` first; `vi.unstubAllGlobals()` in `afterEach` removes both.
+ * decides, and runs the page's bundled script in it, as Chrome does when it opens the page. What a
+ * test reads and presses is what a person does: texts, buttons by their name, fields by their
+ * label. Install `installChrome()` first; `vi.unstubAllGlobals()` in `afterEach` removes it.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
