@@ -5,9 +5,10 @@
  * This file keeps the assembly: the Provider binds the service's decorator-injected fields
  * and ports by hand and re-exports the moved shapes for the server's own import paths.
  */
-import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
-import { provisionProjectAgents } from "@prismshadow/penguin-core";
+import { Bind, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
+import { listProjectDirs, provisionProjectAgents } from "@prismshadow/penguin-core";
 import type { Paths } from "../hmr/capabilities.js";
+import type { AppInitializerFn } from "@prismshadow/penguin-library-platform/app-initializers";
 import type { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
 import type { AppSeeds } from "./app-seeds.js";
 import { recordMigrated } from "@prismshadow/penguin-library-workbench/rsi-workbench-migration";
@@ -15,7 +16,7 @@ import { SEEDED_PRICES_MIGRATION } from "@prismshadow/penguin-library-project/se
 import { IMAGE_INPUT_MIGRATION } from "@prismshadow/penguin-library-project/image-input-migration";
 import { MAX_OUTPUT_TOKENS_MIGRATION } from "@prismshadow/penguin-library-project/max-output-tokens-migration";
 import { PENGUIN_GO_OFF_PEAK_MIGRATION } from "@prismshadow/penguin-library-project/penguin-go-off-peak-migration";
-import { THINKING_LEVEL_MIGRATION } from "./thinking-level-migration.js";
+import { migrateThinkingLevelsOnce, THINKING_LEVEL_MIGRATION } from "./thinking-level-migration.js";
 import type {
   Access,
   AgentIndex,
@@ -37,7 +38,12 @@ import { ProjectRuns, ProjectService } from "@prismshadow/penguin-library-projec
 export * from "@prismshadow/penguin-library-project/project-service";
 
 /** The projects assembly: the service's ports and decorator-injected fields are bound by hand here (the kernel does not inject @Use on a hand-built instance). */
-@Module({ name: "ProjectService" })
+@Module({
+  name: "ProjectService",
+  contributes: {
+    "AppInitializersModule.init": [{ id: "projects.thinking-level-migration" }],
+  },
+})
 export class ProjectServiceProvider {
   @Use() private readonly paths!: Paths;
   @Use() private readonly access!: Access;
@@ -70,6 +76,7 @@ export class ProjectServiceProvider {
   @Use() private readonly appSeeds!: AppSeeds;
   @Provide() ProjectLifecycle!: ProjectLifecycle;
   @Provide() ProjectService!: ProjectService;
+  @Bind("projects.thinking-level-migration") migrateThinkingLevels!: AppInitializerFn;
 
   setup() {
     this.ProjectService = Object.assign(new ProjectService(), {
@@ -110,5 +117,28 @@ export class ProjectServiceProvider {
       provisionAgents: provisionProjectAgents,
     });
     this.ProjectLifecycle = this.ProjectService;
+
+    // ProjectConfigStore orders this after config migration and before the ready hooks.
+    // A failed Project stays unfinished for the next boot; the others still migrate.
+    this.migrateThinkingLevels = async () => {
+      const { root } = this.paths;
+      for (const { id } of await listProjectDirs(root).catch(() => [])) {
+        await migrateThinkingLevelsOnce({
+          ledger: this.dataMigrations,
+          root,
+          projectId: id,
+          projectConfig: this.projectConfig,
+          sessions: this.sessions,
+          agentApi: this.agentApi,
+          now: () => new Date().toISOString(),
+        }).catch((err: unknown) => {
+          this.errorRecorder.record({
+            source: "process",
+            err,
+            code: "thinking_level_migration_failed",
+          });
+        });
+      }
+    };
   }
 }
