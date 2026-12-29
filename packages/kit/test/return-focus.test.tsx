@@ -31,6 +31,7 @@ beforeEach(() => {
   // jsdom has none, and Base UI then takes a window off the page in the commit that closes it; a
   // browser leaves it there for a frame at least.
   Element.prototype.getAnimations = () => []
+  document.body.className = "style-penguin"
   document.body.innerHTML = `<div id="app"></div>`
   root = createRoot(document.getElementById("app")!)
 })
