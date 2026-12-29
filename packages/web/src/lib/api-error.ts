@@ -1,13 +1,19 @@
 /**
  * API error → display text: the server's `{error:{code,message}}` message is
  * **English-only**, but the UI language may be Chinese — so for any error the
- * user might actually hit, we derive localized text from the **code** (the two
+ * user might actually hit, we derive localized text from the **code** (the
  * context-dependent cases below, then the S.errors.byCode table); the raw
  * server message is only a fallback for codes we haven't mapped yet.
  */
 import { contributedErrorText } from "@prismshadow/penguin-web-plugin/host";
 import { ApiError } from "../api/client";
 import { S } from "./strings";
+
+/** Whether the page has words of its own for a server's code. */
+export function hasErrorText(code: string): boolean {
+  const byCode = S.errors.byCode as Record<string, string | undefined>;
+  return byCode[code] !== undefined || contributedErrorText(code) !== undefined;
+}
 
 /**
  * ctx supplies context needed for localized text (e.g. the model id for a
