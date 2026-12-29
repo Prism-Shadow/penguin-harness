@@ -18,3 +18,4 @@
 # Written by a program from the kit's parts, not by hand: folded in a review.
 packages/kit/src/index.ts linguist-generated
 packages/kit/src/styles/layout.css linguist-generated
+packages/kit/src/data/*.json linguist-generated
