@@ -10,21 +10,16 @@
  * from the size the content lays out at, and FULLSCREEN — the surface grown as far as its own
  * edge goes, which is the element the caller names.
  *
- * Fullscreen lifts the box out of the flow while the root keeps its place, in three phases the
- * root announces as `data-fullscreen`: ENTERING lifts the box at its docked rect and sends it to
- * the cover's on the next frame; FULL follows the cover live (the navigation column folding, the
- * window resizing, the bottom dock opening under a fullscreen right dock) with no transition;
- * EXITING sends it back to the docked rect, and the box rejoins the flow when the motion
- * ends. The motion is an animation of the box's rect on the kit's spatial spring tokens (a
- * reduced-motion reader's lands at once); a timer past its duration settles a stalled one. Layers that lay content over the dock by coordinates
- * follow the phases through `onFullscreenPhase`: the box is still lifted while it exits.
+ * Fullscreen lifts the box out of the flow while the root keeps its place, in phases the root
+ * announces as `data-fullscreen`: ENTERING it goes from its docked rect to the cover's, FULL it
+ * follows the cover live (the sidebar folding, the window resizing) with no motion, EXITING it goes
+ * back and then rejoins the flow. Layers that lay content over the dock by coordinates follow
+ * through `onFullscreenPhase`: the box is still lifted while it exits.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode, Ref, RefObject } from "react";
 import { flushSync } from "react-dom";
-import { Dock } from "@prismshadow/penguin-kit";
-import { useSwapFade } from "./dock-motion";
-import { readToken } from "../lib/motion-token";
+import { Dock, prefersReducedMotion, timingOf, useSwapAnimation } from "@prismshadow/penguin-kit";
 import { dockTransitionMs } from "./use-dock-mount";
 
 export type DockEdge = "right" | "bottom";
@@ -41,35 +36,29 @@ interface Rect {
 
 interface FullscreenState {
   phase: "docked" | DockFullscreenPhase;
-  /** The lifted box's rect — its inline style; null while it sits in the flow. */
+  /** The lifted box's rect, its inline style; null while it sits in the flow. */
   box: Rect | null;
-  /** Entering, before launch: lifted at its docked rect, waiting for the frame that sends it. */
-  launch: boolean;
 }
 
-const DOCKED: FullscreenState = { phase: "docked", box: null, launch: false };
+const DOCKED: FullscreenState = { phase: "docked", box: null };
 
-/** Grace past the motion's duration before the fallback settles a phase (a hidden tab's timeline). */
+/** What a timer waits past a motion, so it never ends one early. */
 const SETTLE_SLACK_MS = 100;
 
 /** The lifted box's left edge, for the header's tabs to keep clear of the window's row by. */
 const DOCK_LEFT = "--dock-left";
 
-/** The lift's own animation on the box, told apart from anything else animating it. */
-const LIFT = "dock-lift";
-
-function sameRect(a: Rect | null, b: Rect): boolean {
-  if (a === null) return false;
+function sameRect(a: Rect, b: Rect): boolean {
   return a.top === b.top && a.left === b.left && a.width === b.width && a.height === b.height;
 }
 
+const rectOf = (element: Element): Rect => element.getBoundingClientRect();
+
 /** The rect a lifted surface covers: the element the caller names, or the viewport. */
-function hostRect(host: HTMLElement | null): Rect {
-  if (host === null)
-    return { top: 0, left: 0, width: window.innerWidth, height: window.innerHeight };
-  const box = host.getBoundingClientRect();
-  return { top: box.top, left: box.left, width: box.width, height: box.height };
-}
+const hostRect = (host: HTMLElement | null): Rect =>
+  host === null
+    ? { top: 0, left: 0, width: window.innerWidth, height: window.innerHeight }
+    : rectOf(host);
 
 /**
  * The content box's docked rect, read off the root, which keeps its place and size through
@@ -86,11 +75,6 @@ function dockedRect(root: HTMLElement): Rect {
   };
 }
 
-/** A kit motion token's value off the root (`--duration-…` in ms, `--ease-…` as written). */
-function motionToken(name: string): string {
-  return readToken(name);
-}
-
 function rectFrame(rect: Rect): Keyframe {
   return {
     top: `${rect.top}px`,
@@ -102,141 +86,63 @@ function rectFrame(rect: Rect): Keyframe {
 }
 
 /**
- * The phase machine behind `fullscreen`: `want` is where the caller wants the surface, `jump`
- * whether a change lands at once (no motion, or the dock is closing).
+ * The phases behind `fullscreen`: `want` is where the caller wants the surface, `jump` whether a
+ * change lands at once (no motion, or the dock is closing).
  */
 function useFullscreenPhase(
   want: boolean,
   jump: boolean,
   boxRef: RefObject<HTMLDivElement | null>,
-  rootOf: () => HTMLElement | null,
+  rootRef: RefObject<HTMLElement | null>,
   fullscreenHost: (() => HTMLElement | null) | undefined,
   onFullscreenPhase: ((phase: DockFullscreenPhase | null) => void) | undefined,
 ): FullscreenState {
-  const [state, setState] = useState<FullscreenState>(DOCKED);
-  const { phase, launch } = state;
-
+  const [state, setState] = useState(DOCKED);
+  const { phase } = state;
   const hostRef = useRef(fullscreenHost);
   const reportRef = useRef(onFullscreenPhase);
-  const rootRef = useRef(rootOf);
   useLayoutEffect(() => {
     hostRef.current = fullscreenHost;
     reportRef.current = onFullscreenPhase;
-    rootRef.current = rootOf;
   });
-  const host = useCallback((): Rect => hostRect(hostRef.current?.() ?? null), []);
 
-  // Drive: a layout effect, so a lift measures the docked rect while the box still sits in the
-  // flow and the lifted first paint lands at that same rect.
+  // The box takes its new place in this commit, and an animation brings it there from where it is
+  // drawn: from the flow, or from the middle of the way it was on.
+  const lift = useRef<Animation | null>(null);
+  const wanted = useRef(false);
   useLayoutEffect(() => {
-    const root = rootRef.current();
-    if (root === null) return;
-    if (want) {
-      if (phase === "full") return;
-      const target = host();
-      if (jump) {
-        setState({ phase: "full", box: target, launch: false });
-        return;
-      }
-      if (phase === "entering") return;
-      if (phase === "docked") {
-        setState({ phase: "entering", box: dockedRect(root), launch: true });
-        return;
-      }
-      // Exiting: turn it round from wherever it is.
-      setState({ phase: "entering", box: target, launch: false });
-      return;
-    }
-    if (phase === "docked") return;
-    if (jump || launch) {
-      setState(DOCKED);
-      return;
-    }
-    if (phase === "exiting") return;
-    const target = dockedRect(root);
-    if (sameRect(state.box, target)) {
-      setState(DOCKED);
-      return;
-    }
-    setState({ phase: "exiting", box: target, launch: false });
-  }, [want, jump, state, phase, launch, host]);
-
-  // Launch: two frames after the lifted box painted at its docked rect, send it to the host's.
-  useEffect(() => {
-    if (phase !== "entering" || !launch) return;
-    let inner = 0;
-    const outer = requestAnimationFrame(() => {
-      inner = requestAnimationFrame(() => {
-        const target = host();
-        setState((s) =>
-          s.phase !== "entering" || !s.launch
-            ? s
-            : { phase: sameRect(s.box, target) ? "full" : "entering", box: target, launch: false },
-        );
-      });
-    });
-    return () => {
-      cancelAnimationFrame(outer);
-      cancelAnimationFrame(inner);
-    };
-  }, [phase, launch, host]);
-
-  // Move and settle: the box's inline rect is already the target, so the motion runs from where
-  // the box was drawn — mid-flight, where a running lift has it right now; otherwise the last rect
-  // it rested at — along the kit's spatial spring, and the phase settles when it finishes (at
-  // once with no motion, or on a timer past the duration if the timeline stalls).
-  const lastBox = useRef<Rect | null>(null);
-  useLayoutEffect(() => {
-    if ((phase !== "entering" && phase !== "exiting") || launch) return;
-    const box = boxRef.current;
-    const target = state.box;
-    if (box === null || target === null) return;
-    const settle = () =>
-      setState((s) => {
-        if (s.phase !== phase) return s;
-        return phase === "entering" ? { ...s, phase: "full" } : DOCKED;
-      });
-    const running = box.getAnimations().filter((animation) => animation.id === LIFT);
-    const drawn = box.getBoundingClientRect();
-    const from: Rect | null =
-      running.length > 0
-        ? { top: drawn.top, left: drawn.left, width: drawn.width, height: drawn.height }
-        : lastBox.current;
-    for (const animation of running) animation.cancel();
-    const ms = dockTransitionMs();
-    if (ms === 0 || from === null || sameRect(from, target)) {
-      settle();
-      return;
-    }
-    const motion = box.animate([rectFrame(from), rectFrame(target)], {
-      id: LIFT,
-      duration: ms,
-      easing: motionToken("--ease-spring-spatial-default") || "ease-out",
-    });
-    let done = false;
+    const [root, box] = [rootRef.current, boxRef.current];
+    if (root === null || box === null) return;
+    if (want === wanted.current && !(jump && lift.current)) return;
+    wanted.current = want;
+    const from = rectOf(box);
+    lift.current?.cancel();
+    lift.current = null;
+    const to = want ? hostRect(hostRef.current?.() ?? null) : dockedRect(root);
+    const rest: FullscreenState = want ? { phase: "full", box: to } : DOCKED;
+    const timing = timingOf(root, "spatial-default");
+    if (jump || prefersReducedMotion(root) || !timing.duration || sameRect(from, to))
+      return setState(rest);
+    setState({ phase: want ? "entering" : "exiting", box: to });
+    const motion = box.animate([rectFrame(from), rectFrame(to)], timing);
+    lift.current = motion;
     motion.finished.then(
       () => {
-        if (!done) settle();
+        lift.current = null;
+        setState(rest);
       },
       () => {},
     );
-    const timer = window.setTimeout(() => motion.finish(), ms + SETTLE_SLACK_MS);
-    return () => {
-      done = true;
-      window.clearTimeout(timer);
-    };
-  }, [phase, launch, boxRef, state.box]);
-  // The rect the box rests at, read by the next move; after the move above has read it.
-  useLayoutEffect(() => {
-    lastBox.current = state.box;
-  });
+  }, [want, jump, boxRef, rootRef]);
+  // A page put away in the middle of the way has it behind it when it comes back.
+  useLayoutEffect(() => () => lift.current?.finish(), []);
 
   // Full: follow the covered element's rect as it changes, with no transition.
   useEffect(() => {
     if (phase !== "full") return;
     const follow = () => {
-      const target = host();
-      setState((s) => (s.phase === "full" && !sameRect(s.box, target) ? { ...s, box: target } : s));
+      const target = hostRect(hostRef.current?.() ?? null);
+      setState((s) => (s.box && !sameRect(s.box, target) ? { ...s, box: target } : s));
     };
     const element = hostRef.current?.() ?? null;
     // Still in the frame that has the element's new size: a fold of the sidebar carries what is in the
@@ -249,7 +155,7 @@ function useFullscreenPhase(
       observer?.disconnect();
       window.removeEventListener("resize", follow);
     };
-  }, [phase, host]);
+  }, [phase]);
 
   // Keep the covered part of the host out of keyboard navigation until the surface rejoins the
   // flow; the navigation and other uncovered hosts stay reachable, and so do the panels' switches,
@@ -257,7 +163,7 @@ function useFullscreenPhase(
   const lifted = phase !== "docked";
   useLayoutEffect(() => {
     if (!lifted) return;
-    const frame = rootRef.current();
+    const frame = rootRef.current;
     const cover = hostRef.current?.();
     if (!frame || !cover || frame.parentElement !== cover) return;
     const background = Array.from(cover.children).filter(
@@ -271,7 +177,7 @@ function useFullscreenPhase(
     return () => {
       for (const node of background) node.inert = false;
     };
-  }, [lifted]);
+  }, [lifted, rootRef]);
 
   // Report each phase once it is in the DOM, never the initial docked state.
   const reported = useRef<DockFullscreenPhase | null>(null);
@@ -393,7 +299,7 @@ export function DockFrame({
     fullscreen && open,
     !animate || !open,
     boxRef,
-    () => ownRoot.current,
+    ownRoot,
     fullscreenHost,
     onFullscreenPhase,
   );
@@ -411,21 +317,14 @@ export function DockFrame({
     };
   }, [onRow]);
   const laidOutAt = useSizeKept(keptBack, open, contentSize);
-  useSwapFade(boxRef, swapKey);
+  useSwapAnimation(boxRef, swapKey);
   // Drop `@starting-style` once the initial mount entrance finishes (or if entrance motion is
   // off) so hiding and revealing the enclosing `<Activity>` never re-expands the dock from 0.
   const [entranceDone, setEntranceDone] = useState(!animateEntrance);
   useEffect(() => {
     if (entranceDone) return;
-    if (!animate || !open) {
-      setEntranceDone(true);
-      return;
-    }
-    const ms = dockTransitionMs();
-    if (ms <= 0) {
-      setEntranceDone(true);
-      return;
-    }
+    const ms = animate && open ? dockTransitionMs() : 0;
+    if (ms === 0) return setEntranceDone(true);
     const timer = window.setTimeout(() => setEntranceDone(true), ms + SETTLE_SLACK_MS);
     return () => window.clearTimeout(timer);
   }, [entranceDone, animate, open]);
@@ -480,15 +379,9 @@ export function DockFrame({
       onTransitionEnd={(event) => {
         if (event.target !== event.currentTarget) return;
         if (event.propertyName !== "width" && event.propertyName !== "height") return;
-        if (!entranceDone) setEntranceDone(true);
         boxRef.current?.dispatchEvent(
           new TransitionEvent("transitionend", { propertyName: event.propertyName }),
         );
-      }}
-      onTransitionCancel={(event) => {
-        if (event.target !== event.currentTarget) return;
-        if (event.propertyName !== "width" && event.propertyName !== "height") return;
-        if (!entranceDone) setEntranceDone(true);
       }}
     >
       {open && !lifted && handle}
