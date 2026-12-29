@@ -144,11 +144,11 @@ describe("panel tabs", () => {
   it("closing a panel tab removes it; the last one leaves the dock open on its start page", () => {
     dock.openPanel("workspace", "right");
     dock.openPanel("memory", "right");
-    dock.closePanel("memory");
+    dock.removeTab("memory");
     expect(dock.panelDock("memory")).toBeNull();
     expect(dock.dockActiveKey("right")).toBe("workspace");
     expect(dock.isDockVisible("right")).toBe(true);
-    dock.closePanel("workspace");
+    dock.removeTab("workspace");
     expect(dock.isDockVisible("right")).toBe(true);
     expect(dock.dockViews()).toEqual([
       { position: "right", merged: false, tabs: [], activeKey: null },
@@ -725,8 +725,8 @@ describe("view models", () => {
       activeKey: "memory",
     });
     // A hidden dock emptied of its tabs has no body left to keep.
-    dock.closePanel("workspace");
-    dock.closePanel("memory");
+    dock.removeTab("workspace");
+    dock.removeTab("memory");
     expect(dock.closedDockView("right")).toBeNull();
   });
 });
@@ -765,9 +765,9 @@ describe("fullscreen", () => {
     dock.openPanel("workspace", "bottom");
     dock.openPanel("memory", "bottom");
     dock.setDockFullscreen("bottom");
-    dock.closePanel("memory");
+    dock.removeTab("memory");
     expect(dock.fullscreenDock()).toBe("bottom");
-    dock.closePanel("workspace");
+    dock.removeTab("workspace");
     expect(dock.fullscreenDock()).toBe("bottom");
     dock.toggleDock("bottom");
     expect(dock.fullscreenDock()).toBeNull();

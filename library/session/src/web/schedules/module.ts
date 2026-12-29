@@ -2,12 +2,11 @@ import { mainPanelDefinition as mainPanelschedules } from "./main-dock-panel";
 /**
  * Scheduled tasks: the handler that keeps the schedule store current on the scheduler's events,
  * the mark a scheduled conversation's row wears in the session list (session-row-mark.ts), and the
- * dock's scheduled-tasks panel (schedule-dock-panel.tsx).
+ * dock's scheduled-tasks panel (main-dock-panel.tsx).
  */
 import { Bind, Module } from "@prismshadow/penguin-core/kernel";
 import { scheduleUserEvents } from "./schedule-store";
 import { scheduledRowMark } from "./session-row-mark";
-import { ScheduleDockPanel } from "./schedule-dock-panel";
 
 @Module({
   contributes: {

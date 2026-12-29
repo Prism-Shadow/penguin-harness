@@ -1134,12 +1134,6 @@ export function isTabShown(key: string): boolean {
   return narrow ? mergedActiveKey(isDockVisible) === key : area(home).active === key;
 }
 
-/** Whether a tab sits in a visible dock at all (shown or behind another tab). */
-export function isTabOnScreen(key: string): boolean {
-  const home = tabHome(key);
-  return home !== null && isDockVisible(home);
-}
-
 // ------------------------------------------------------------------------------ actions
 
 function activate(position: DockPosition, key: string): void {
@@ -1501,10 +1495,6 @@ export function openNativePanel(
   const target = position ?? panelDock(id) ?? fallback ?? "right";
   insertTab({ kind: "panel", panel: id }, target);
   commit();
-}
-
-export function closePanel(id: PanelId): void {
-  removeTab(id);
 }
 
 // ---------------------------------------------------------------------------- terminals
