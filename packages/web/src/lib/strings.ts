@@ -6884,6 +6884,8 @@ export const zh = {
     loadMore: "更多",
     /** A list's one reveal row (a sidebar group, time mode's whole list, an archive group): n = conversations that list still hides; a click shows ten more, fetching when the loaded ones run out. */
     expandRestSessions: (n: number) => `展开其余 ${n} 个对话`,
+    /** The same row when a server did not answer for the rest; a click asks again. */
+    expandRestFailed: (n: number) => `其余 ${n} 个对话没能加载，重试`,
     /**
      * Who opened a Session: a person (`user`), or the program behind it — the mark a row of one
      * a program opened carries, as its tooltip and hidden text, and the archive page's source

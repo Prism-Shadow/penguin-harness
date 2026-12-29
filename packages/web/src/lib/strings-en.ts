@@ -6512,6 +6512,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     loadMore: "More",
     /** A list's one reveal row (a sidebar group, time mode's whole list, an archive group): n = conversations that list still hides; a click shows ten more, fetching when the loaded ones run out. */
     expandRestSessions: (n: number) => `Show ${n} more ${n === 1 ? "chat" : "chats"}`,
+    expandRestFailed: (n: number) => `Couldn’t load ${n} more ${n === 1 ? "chat" : "chats"}. Retry`,
     sessionSource: {
       user: "User",
       api: "API",
