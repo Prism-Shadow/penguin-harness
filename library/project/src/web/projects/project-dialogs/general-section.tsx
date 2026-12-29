@@ -117,9 +117,9 @@ export function GeneralSection({
       }
     >
       <FieldGroup>
-        <Field data-invalid={nameError !== undefined || undefined}>
-          <FieldLabel htmlFor={`${ids}-name`}>{S.project.displayName}</FieldLabel>
-          {isOwner ? (
+        {isOwner ? (
+          <Field data-invalid={nameError !== undefined || undefined}>
+            <FieldLabel htmlFor={`${ids}-name`}>{S.project.displayName}</FieldLabel>
             <Input
               id={`${ids}-name`}
               className="sm:max-w-sm"
@@ -135,11 +135,14 @@ export function GeneralSection({
                 if (e.key === "Enter") void saveName();
               }}
             />
-          ) : (
-            <Input id={`${ids}-name`} className="sm:max-w-sm" value={savedName} readOnly />
-          )}
-          <FieldError id={`${ids}-name-error`}>{nameError}</FieldError>
-        </Field>
+            <FieldError id={`${ids}-name-error`}>{nameError}</FieldError>
+          </Field>
+        ) : (
+          <Field>
+            <FieldTitle>{S.project.displayName}</FieldTitle>
+            <p className="text-sm wrap-anywhere">{savedName}</p>
+          </Field>
+        )}
         <Field>
           <FieldTitle>{S.project.projectIdLabel}</FieldTitle>
           <code className="font-mono text-sm text-muted-foreground select-all">{projectId}</code>
