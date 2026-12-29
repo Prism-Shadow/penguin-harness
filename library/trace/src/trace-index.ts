@@ -56,6 +56,7 @@ import {
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { TraceFileRow, TraceSessionRow } from "./repos/trace-index.js";
 import { TraceIndexRepo } from "./repos/trace-index.js";
+import { isDiskFull } from "@prismshadow/penguin-library-http/errors";
 import { cacheable } from "@prismshadow/penguin-library-session/mtime-gate";
 import { traceFilePath } from "@prismshadow/penguin-library-session/trace-file-path";
 import { readTraceHead } from "./trace-head.js";
@@ -369,7 +370,12 @@ export class TraceIndexService implements TraceIndex {
 
   /** Write-time removal for Session deletion (files are being rm'ed by the caller). */
   removeSession(projectId: string, agentId: string, sessionId: string): void {
-    this.repo.deleteBySession(sessionId);
+    try {
+      this.repo.deleteBySession(sessionId);
+    } catch (err) {
+      // The files are gone: the next reconcile finds that, and drops the rows.
+      if (!isDiskFull(err)) throw err;
+    }
     this.seen.delete(`${projectId}\0${agentId}`);
   }
 
