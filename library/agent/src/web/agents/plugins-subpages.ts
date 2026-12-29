@@ -10,6 +10,7 @@
  * on the file that says what the part is.
  */
 import type { IconRef } from "@prismshadow/penguin-library-plugin/types";
+import type { PluginIconSource } from "@prismshadow/penguin-web/internal";
 
 /** The Plugins tab's sub-pages, each by the `?tab=` value that opens it; the first is the default. */
 export const PLUGINS_SUBPAGES = ["plugins", "skills", "hooks", "workbenches"] as const;
@@ -36,6 +37,8 @@ export interface PartSource {
   name: string;
   title: string;
   icon?: IconRef;
+  /** What its icon is drawn from (`PluginIcon`): the library's plugin, else its name alone. */
+  plugin: PluginIconSource;
   /** The plugin's full-colour icon, which a workbench row's tile draws before `icon`. */
   colorIcon?: IconRef;
 }

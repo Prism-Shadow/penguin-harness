@@ -303,6 +303,7 @@ export function PluginsTab({
       const source: PartSource = {
         name: group.name,
         title: agentPluginTitle(group, locale),
+        plugin: group.plugin ?? { package: group.name },
         ...(group.plugin?.icon !== undefined ? { icon: group.plugin.icon } : {}),
         ...(group.plugin?.colorIcon !== undefined ? { colorIcon: group.plugin.colorIcon } : {}),
       };
