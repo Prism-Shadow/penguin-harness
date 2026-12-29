@@ -2,7 +2,7 @@ import "./app.css"
 
 import * as React from "react"
 import { createRoot } from "react-dom/client"
-import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useParams } from "react-router"
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from "react-router"
 import { TooltipProvider } from "@prismshadow/penguin-kit"
 
 import { AgentAppView } from "./pages/agent-app"
@@ -15,65 +15,11 @@ import { GalleryIndex, GallerySurface } from "./pages/gallery"
 import { HomePage } from "./pages/home"
 import { PatternsIndex } from "./pages/patterns-index"
 import { ExampleView, isBlockExample, SiteToaster } from "./site/component-preview"
-import { DesignSidebar } from "./site/design-sidebar"
-import { DocsSidebar } from "./site/docs-sidebar"
 import { DocumentTitle } from "./site/document-title"
-import { GalleryNav } from "./site/gallery-nav"
 import { NotFound } from "./site/not-found"
-import { PatternsNav } from "./site/patterns-nav"
 import { PrefsKitProvider, PrefsProvider } from "./site/prefs"
-import { SiteFooter } from "./site/site-footer"
-import { SiteHeader } from "./site/site-header"
+import { SiteShell } from "./site/site-shell"
 import { StressIndex, StressRoute } from "./site/stress"
-
-function SiteLayout() {
-  return (
-    <div className="flex min-h-svh flex-col">
-      <SiteHeader />
-      <main className="flex flex-1 flex-col">
-        <Outlet />
-      </main>
-      <SiteFooter />
-    </div>
-  )
-}
-
-/**
- * ui.shadcn.com's docs layout, shared by Docs, Design, Patterns and the Gallery's surface pages: full
- * width with an 8px edge (.site-shell, which also sets the page gutter: app.css), a 288px sidebar
- * column flush left from lg, then the page.
- */
-function SidebarLayout({ sidebar }: { sidebar: React.ReactNode }) {
-  return (
-    <div className="site-shell flex flex-1 flex-col">
-      <div className="flex w-full flex-1 items-start lg:grid lg:grid-cols-[18rem_minmax(0,1fr)]">
-        {sidebar}
-        <Outlet />
-      </div>
-    </div>
-  )
-}
-
-const DocsLayout = () => <SidebarLayout sidebar={<DocsSidebar />} />
-const DesignLayout = () => <SidebarLayout sidebar={<DesignSidebar />} />
-const PatternsLayout = () => (
-  <SidebarLayout
-    sidebar={
-      <DocsSidebar>
-        <PatternsNav />
-      </DocsSidebar>
-    }
-  />
-)
-const GalleryLayout = () => (
-  <SidebarLayout
-    sidebar={
-      <DocsSidebar>
-        <GalleryNav />
-      </DocsSidebar>
-    }
-  />
-)
 
 /** An old top-level page that moved into Design: keeps the query (?mode, ?lang) and the #hash. */
 function Moved({ to }: { to: string }) {
@@ -117,7 +63,7 @@ function App() {
             <Route path="/view/apps/:name" element={<AgentAppView />} />
             <Route path="/stress" element={<StressIndex />} />
             <Route path="/stress/:name" element={<StressRoute />} />
-            <Route element={<SiteLayout />}>
+            <Route element={<SiteShell />}>
               <Route index element={<HomePage />} />
               <Route path="/tokens" element={<Moved to="/design/tokens" />} />
               <Route path="/motion" element={<Moved to="/design/motion" />} />
@@ -127,23 +73,15 @@ function App() {
               <Route path="/charts" element={<ChartsPage />} />
               <Route path="/charts/:type" element={<ChartsPage />} />
               <Route path="/gallery" element={<GalleryIndex />} />
-              <Route element={<GalleryLayout />}>
-                <Route path="/gallery/:id" element={<GallerySurface />} />
-              </Route>
-              <Route element={<DesignLayout />}>
-                <Route path="/design" element={<DesignPage />} />
-                <Route path="/design/:slug" element={<DesignPage />} />
-              </Route>
-              <Route element={<PatternsLayout />}>
-                <Route path="/patterns" element={<PatternsIndex />} />
-                <Route path="/patterns/:slug" element={<DocsPage kind="pattern" />} />
-              </Route>
-              <Route element={<DocsLayout />}>
-                <Route path="/docs" element={<DocsPage kind="doc" />} />
-                <Route path="/docs/components" element={<ComponentsIndex />} />
-                <Route path="/docs/components/:name" element={<DocsPage kind="component" />} />
-                <Route path="/docs/:slug" element={<DocsPage kind="doc" />} />
-              </Route>
+              <Route path="/gallery/:id" element={<GallerySurface />} />
+              <Route path="/design" element={<DesignPage />} />
+              <Route path="/design/:slug" element={<DesignPage />} />
+              <Route path="/patterns" element={<PatternsIndex />} />
+              <Route path="/patterns/:slug" element={<DocsPage kind="pattern" />} />
+              <Route path="/docs" element={<DocsPage kind="doc" />} />
+              <Route path="/docs/components" element={<ComponentsIndex />} />
+              <Route path="/docs/components/:name" element={<DocsPage kind="component" />} />
+              <Route path="/docs/:slug" element={<DocsPage kind="doc" />} />
               <Route path="*" element={<NotFound />} />
             </Route>
           </Routes>

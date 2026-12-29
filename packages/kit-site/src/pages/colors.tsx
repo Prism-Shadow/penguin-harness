@@ -161,7 +161,7 @@ export function Palette() {
         </Select>
       </div>
       {order.map((id) => families.find((f) => f.id === id)!).map((f) => (
-        <section key={f.id} id={f.id} aria-labelledby={`${f.id}-title`} className="flex min-w-0 scroll-mt-20 flex-col gap-4">
+        <section key={f.id} id={f.id} aria-labelledby={`${f.id}-title`} className="flex min-w-0 scroll-mt-6 flex-col gap-4">
           <div className="min-w-0">
             <h3 id={`${f.id}-title`} className="font-heading text-base font-semibold">
               {f.title[lang]}

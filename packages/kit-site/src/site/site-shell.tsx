@@ -1,0 +1,417 @@
+import * as React from "react"
+import { createPortal } from "react-dom"
+import { Link, Outlet, useLocation } from "react-router"
+import { FolderIcon, FolderOpenIcon, LanguagesIcon, MoonIcon, PaletteIcon, PanelRightIcon, SearchIcon, SunIcon } from "kubai-icons-react/line"
+import {
+  AppShell,
+  AppShellBody,
+  AppShellSkipLink,
+  AppShellSurface,
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+  Button,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+  Kbd,
+  KbdGroup,
+  Sidebar,
+  SidebarColumn,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarOpenOnly,
+  SidebarProvider,
+  SidebarRailOnly,
+  SidebarSplitRow,
+  SidebarTrigger,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  cn,
+  useSidebar,
+} from "@prismshadow/penguin-kit"
+
+import { brandMark } from "./brand-mark"
+import { pageTitle } from "./document-title"
+import { GITHUB_URL, Logo } from "./logo"
+import { NavIcon } from "./nav-icon"
+import { PAGE_ID, usePageScroll } from "./page-scroller"
+import { type Look, usePrefs } from "./prefs"
+import { SiteFooter } from "./site-footer"
+import { isCurrent, mainNav, sectionOf, sectionTree, type NavFolder, type NavPage } from "./site-nav"
+import { SiteSearch } from "./site-search"
+import { strings } from "./strings"
+
+/**
+ * The site stands in PenguinHarness's own window: the sidebar on the window's grey, the page beside it
+ * under one thin row. Every place and every page of the site is in that one sidebar, as the app has its
+ * places and then its folders of chats.
+ */
+export function SiteShell() {
+  const [searching, setSearching] = React.useState(false)
+  const [open, setOpen] = useKeptOpen()
+  const search = () => setSearching(true)
+  return (
+    <SidebarProvider
+      open={open}
+      onOpenChange={setOpen}
+      style={{ "--sidebar-width": "18rem", "--sidebar-width-icon": "calc(var(--spacing) * 10.5)" } as React.CSSProperties}
+    >
+      <AppShell variant="panes" className="[--shell-row:--spacing(12)] md:pointer-fine:[--shell-row:--spacing(9)]">
+        <AppShellSkipLink target={PAGE_ID} />
+        <AppShellBody>
+          <AppShellSurface />
+          <Sidebar collapsible="icon" layout="expanded">
+            <SidebarColumn>
+              <SiteSidebar onSearch={search} />
+            </SidebarColumn>
+          </Sidebar>
+          <AppShellSurface whole />
+          <FoldButton />
+          <SidebarInset render={<div />}>
+            <Page onSearch={search} />
+          </SidebarInset>
+        </AppShellBody>
+      </AppShell>
+      <SiteSearch open={searching} onOpenChange={setSearching} />
+    </SidebarProvider>
+  )
+}
+
+/** Whether the sidebar is open, kept for the next visit. */
+function useKeptOpen() {
+  const [open, setOpen] = React.useState(() => {
+    try {
+      return localStorage.getItem("kit-sidebar") !== "folded"
+    } catch {
+      return true
+    }
+  })
+  const keep = React.useCallback((next: boolean) => {
+    setOpen(next)
+    try {
+      localStorage.setItem("kit-sidebar", next ? "open" : "folded")
+    } catch {
+      /* storage can be unavailable; the choice then lasts for this visit only */
+    }
+  }, [])
+  return [open, keep] as const
+}
+
+/** Stays in its place while the sidebar folds. A phone has it in the page's bar. */
+function FoldButton() {
+  const { lang } = usePrefs()
+  const label = strings[lang].fold[useSidebar().state === "expanded" ? 0 : 1]
+  return (
+    <div className="absolute start-0 top-0 z-raised hidden h-(--shell-row) items-center ps-2.5 md:flex">
+      <Tooltip>
+        <TooltipTrigger render={<SidebarTrigger aria-label={label} className="not-hover:aria-expanded:bg-transparent" />}>
+          <NavIcon icon={PanelRightIcon} style={{ scale: "-1 1" }} />
+        </TooltipTrigger>
+        <TooltipContent side="bottom">{label}</TooltipContent>
+      </Tooltip>
+    </div>
+  )
+}
+
+/* MARK: The sidebar */
+
+function SiteSidebar({ onSearch }: { onSearch: () => void }) {
+  const { lang } = usePrefs()
+  const t = strings[lang]
+  const { pathname } = useLocation()
+  const { state, isMobile } = useSidebar()
+  const folded = state === "collapsed" && !isMobile
+  const section = sectionOf(pathname)
+  const shown = section ?? "components"
+  const home = pathname === "/"
+  return (
+    <>
+      <SidebarHeader className="pb-0 md:pt-0">
+        <nav aria-label={t.mainNav}>
+          <SidebarMenu compact>
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                size="compact"
+                icon={<Logo className="size-4.5" />}
+                tooltip={t.nav.home}
+                isActive={home}
+                render={<Link to="/" aria-current={home ? "page" : undefined} />}
+              >
+                <span className="font-medium">{t.siteName}</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+            <SidebarMenuItem>
+              <SidebarMenuButton size="compact" icon={<NavIcon icon={SearchIcon} />} tooltip={t.search} aria-keyshortcuts="Meta+K Control+K" onClick={onSearch}>
+                <span className="min-w-0 flex-1 truncate">{t.searchRow}</span>
+                <KbdGroup aria-hidden className="max-md:hidden">
+                  <Kbd>⌘</Kbd>
+                  <Kbd>K</Kbd>
+                </KbdGroup>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+            {mainNav(lang).map((n) => {
+              // The page's own row in the list below is the one that is lit, unless that list is away.
+              const here = pathname === n.to && !lists(n.key)
+              const active = here || (folded && section === n.key)
+              return (
+                <SidebarMenuItem key={n.to}>
+                  <SidebarMenuButton
+                    size="compact"
+                    icon={<NavIcon icon={n.icon} color={n.color} />}
+                    tooltip={n.label}
+                    isActive={active}
+                    render={<Link to={n.to} aria-current={pathname === n.to ? "page" : undefined} />}
+                  >
+                    <span className="min-w-0 flex-1 truncate">{n.label}</span>
+                    {n.count ? <span className="text-xs text-muted-foreground">{n.count}</span> : null}
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              )
+            })}
+          </SidebarMenu>
+        </nav>
+      </SidebarHeader>
+      <SidebarContent className="gap-0">
+        <SidebarOpenOnly list>
+          <nav aria-label={t.nav[shown]}>
+            <PageTree key={shown} section={shown} />
+          </nav>
+        </SidebarOpenOnly>
+      </SidebarContent>
+      <SiteFoot />
+    </>
+  )
+}
+
+/** The places whose own page is a row of the list under them. */
+const lists = (key: string) => key !== "components"
+
+function PageTree({ section }: { section: Parameters<typeof sectionTree>[0] }) {
+  const { lang } = usePrefs()
+  const { pathname } = useLocation()
+  const { pages, folders } = sectionTree(section, lang)
+  const root = React.useRef<HTMLDivElement>(null)
+  // A page opened from elsewhere (the search, a link) has its row in view.
+  React.useEffect(() => {
+    const row = root.current?.querySelector('[aria-current="page"]')
+    const list = root.current?.parentElement?.closest('[data-slot="sidebar-content"]')
+    if (!row || !list) return
+    const [at, box] = [row.getBoundingClientRect(), list.getBoundingClientRect()]
+    if (at.top < box.top + at.height || at.bottom > box.bottom - at.height) row.scrollIntoView({ block: "center" })
+  }, [pathname])
+  return (
+    <SidebarGroup ref={root} className="scroll-py-4 pt-1.5 pb-4">
+      <SidebarGroupLabel render={<h2 />}>{strings[lang].nav[section]}</SidebarGroupLabel>
+      {pages.length ? (
+        <SidebarGroupContent>
+          <PageRows pages={pages} />
+        </SidebarGroupContent>
+      ) : null}
+      {folders.map((f) => (
+        <Folder key={f.id} folder={f} few={folders.length < 6} />
+      ))}
+    </SidebarGroup>
+  )
+}
+
+function PageRows({ pages }: { pages: NavPage[] }) {
+  const { pathname } = useLocation()
+  return (
+    <SidebarMenu compact indicator>
+      {pages.map((p) => {
+        const here = isCurrent(p, pathname)
+        return (
+          <SidebarMenuItem key={p.to}>
+            <SidebarMenuButton size="compact" icon={null} isActive={here} render={<Link to={p.to} aria-current={here ? "page" : undefined} />}>
+              <span className={cn("min-w-0 flex-1 truncate", !here && "text-sidebar-foreground/80")}>{p.title}</span>
+              {p.count ? <span className="text-xs text-muted-foreground">{p.count}</span> : null}
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        )
+      })}
+    </SidebarMenu>
+  )
+}
+
+/** A few folders stand open; of many, the one the page is in, and what the reader opens. */
+function Folder({ folder, few }: { folder: NavFolder; few: boolean }) {
+  const { pathname } = useLocation()
+  const holds = folder.pages.some((p) => isCurrent(p, pathname))
+  const [open, setOpen] = React.useState(few || holds)
+  React.useEffect(() => {
+    if (holds) setOpen(true)
+  }, [holds])
+  return (
+    <Collapsible open={open} onOpenChange={setOpen}>
+      <SidebarMenu>
+        <SidebarMenuItem>
+          <CollapsibleTrigger render={<SidebarMenuButton size="compact" icon={<NavIcon icon={open ? FolderOpenIcon : FolderIcon} />} />}>
+            <span className="min-w-0 flex-1 truncate">{folder.title}</span>
+            <span className="text-xs text-muted-foreground">{folder.pages.length}</span>
+          </CollapsibleTrigger>
+        </SidebarMenuItem>
+      </SidebarMenu>
+      <CollapsibleContent>
+        <SidebarGroupContent className="py-0.5">
+          <PageRows pages={folder.pages} />
+        </SidebarGroupContent>
+      </CollapsibleContent>
+    </Collapsible>
+  )
+}
+
+/** GitHub, and how the site itself is shown: its language, its theme, light or dark. */
+function SiteFoot() {
+  const { lang } = usePrefs()
+  const t = strings[lang]
+  return (
+    <SidebarFooter className="relative">
+      <SidebarRailOnly className="absolute start-2 bottom-full w-[calc(var(--sidebar-width-icon)-(--spacing(4)))]">
+        <div className="flex flex-col items-center gap-1 pb-1">
+          <Preferences side="right" />
+        </div>
+      </SidebarRailOnly>
+      <SidebarSplitRow className="text-muted-foreground [--sidebar-row-actions:--spacing(24)]" actions={<Preferences side="top" />}>
+        <SidebarMenuButton
+          size="compact"
+          className="text-sidebar-foreground"
+          icon={brandMark("GitHub")}
+          tooltip={t.github}
+          render={<a href={GITHUB_URL} target="_blank" rel="noreferrer" />}
+        >
+          <span>{t.github}</span>
+        </SidebarMenuButton>
+      </SidebarSplitRow>
+    </SidebarFooter>
+  )
+}
+
+function Preferences({ side }: { side: "top" | "right" }) {
+  const { lang, setLang, mode, setMode, look, setLook } = usePrefs()
+  const t = strings[lang]
+  const isDark = document.documentElement.classList.contains("dark")
+  return (
+    <>
+      <Tooltip>
+        <TooltipTrigger render={<Button variant="ghost" size="icon-sm" aria-label={t.language} onClick={() => setLang(lang === "zh" ? "en" : "zh")} />}>
+          <NavIcon icon={LanguagesIcon} />
+        </TooltipTrigger>
+        <TooltipContent side={side}>{t.language}</TooltipContent>
+      </Tooltip>
+      <DropdownMenu>
+        <Tooltip>
+          <TooltipTrigger render={<DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={t.look} data-look={look} />} />}>
+            <NavIcon icon={PaletteIcon} />
+          </TooltipTrigger>
+          <TooltipContent side={side}>{t.look}</TooltipContent>
+        </Tooltip>
+        <DropdownMenuContent side={side} align="end">
+          <DropdownMenuRadioGroup value={look} onValueChange={(v) => setLook(v as Look)}>
+            <DropdownMenuRadioItem value="product">{t.lookProduct}</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="kit">{t.lookKit}</DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <Tooltip>
+        <TooltipTrigger
+          render={<Button variant="ghost" size="icon-sm" aria-label={t.toggleMode} data-mode={mode} onClick={() => setMode(isDark ? "light" : "dark")} />}
+        >
+          <NavIcon icon={isDark ? SunIcon : MoonIcon} />
+        </TooltipTrigger>
+        <TooltipContent side={side}>{t.toggleMode}</TooltipContent>
+      </Tooltip>
+    </>
+  )
+}
+
+/* MARK: The page */
+
+const BarContext = React.createContext<HTMLElement | null>(null)
+
+/** What a page puts at the end of the thin row over it: its own actions. */
+export function PageBarActions({ children }: { children: React.ReactNode }) {
+  const bar = React.useContext(BarContext)
+  return bar ? createPortal(children, bar) : null
+}
+
+function Page({ onSearch }: { onSearch: () => void }) {
+  const { lang } = usePrefs()
+  const t = strings[lang]
+  const { state } = useSidebar()
+  const [bar, setBar] = React.useState<HTMLElement | null>(null)
+  usePageScroll()
+  return (
+    <>
+      <header
+        className={cn(
+          "flex h-(--shell-row) shrink-0 items-center gap-1 px-3 max-md:border-b md:px-4",
+          // Folded, the row's words start after the fold button, which reaches past the column of icons.
+          state === "collapsed" && "md:ps-3"
+        )}
+      >
+        <SidebarTrigger aria-label={t.menu} className="md:hidden">
+          <NavIcon icon={PanelRightIcon} style={{ scale: "-1 1" }} />
+        </SidebarTrigger>
+        <Where />
+        <div className="ms-auto flex shrink-0 items-center gap-1">
+          <div ref={setBar} className="contents" />
+          <Button variant="ghost" size="icon-sm" aria-label={t.search} className="md:hidden" onClick={onSearch}>
+            <NavIcon icon={SearchIcon} />
+          </Button>
+        </div>
+      </header>
+      <BarContext.Provider value={bar}>
+        <main id={PAGE_ID} tabIndex={-1} data-pane-scroller className="min-h-0 flex-1 overflow-y-auto outline-none">
+          <div className="flex min-h-full flex-col">
+            <Outlet />
+            <SiteFooter />
+          </div>
+        </main>
+      </BarContext.Provider>
+    </>
+  )
+}
+
+/** Where the open page is: its place, then its name. */
+function Where() {
+  const { lang } = usePrefs()
+  const { pathname } = useLocation()
+  const section = mainNav(lang).find((n) => n.key === sectionOf(pathname))
+  if (!section) return <span className="truncate text-sm font-medium">{strings[lang].siteName}</span>
+  const title = pageTitle(pathname, lang)?.replace(` – ${section.label}`, "")
+  return (
+    <Breadcrumb className="min-w-0">
+      <BreadcrumbList className="flex-nowrap">
+        <BreadcrumbItem>
+          {pathname === section.to ? <BreadcrumbPage>{section.label}</BreadcrumbPage> : <BreadcrumbLink render={<Link to={section.to} />}>{section.label}</BreadcrumbLink>}
+        </BreadcrumbItem>
+        {pathname === section.to ? null : (
+          <>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem className="min-w-0">
+              <BreadcrumbPage className="truncate">{title}</BreadcrumbPage>
+            </BreadcrumbItem>
+          </>
+        )}
+      </BreadcrumbList>
+    </Breadcrumb>
+  )
+}

@@ -101,7 +101,7 @@ export function BlocksPage() {
           </>
         }
       />
-      <div id="blocks" className="mx-auto w-full max-w-[1400px] scroll-mt-20 px-(--site-page-px) pb-20">
+      <div id="blocks" className="mx-auto w-full max-w-[1400px] scroll-mt-6 px-(--site-page-px) pb-20">
         <nav aria-label={t.categories} className="scroll-fade-x -mx-1 mb-8 flex gap-1 overflow-x-auto px-1 pb-1">
           {blockCategories
             .filter((c) => c === "featured" || blocks.some((b) => b.meta.category === c))
@@ -170,7 +170,7 @@ export function BlockViewer({ name, meta }: { name: string; meta: BlockMeta }) {
   )
 
   return (
-    <section id={name} className="scroll-mt-20" aria-label={meta.description[lang]} data-block={name}>
+    <section id={name} className="scroll-mt-6" aria-label={meta.description[lang]} data-block={name}>
       <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
         <Tabs value={view} onValueChange={(v) => setView(v as "preview" | "code")} className="max-md:hidden">
           <TabsList>

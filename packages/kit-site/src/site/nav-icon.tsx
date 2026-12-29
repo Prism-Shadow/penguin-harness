@@ -2,6 +2,7 @@ import type { KubaiIconComponent, KubaiIconProps } from "kubai-icons-react"
 import {
   ActivityIcon,
   BellIcon,
+  BlocksIcon,
   BookOpenIcon,
   BotIcon,
   BrainIcon,
@@ -13,6 +14,7 @@ import {
   FolderIcon,
   GlobeIcon,
   GridIcon,
+  ImageIcon,
   LaptopIcon,
   MessageCircleIcon,
   PaletteIcon,
@@ -24,6 +26,7 @@ import {
   KeyboardIcon,
   LayoutDashboardIcon,
   UserIcon,
+  WorkflowIcon,
 } from "kubai-icons-react"
 
 /**
@@ -67,6 +70,10 @@ export const navAccent = new Map<KubaiIconComponent, string>([
   [TriangleAlertIcon, "#EF4444"],
   [ShieldCheckIcon, "#F97316"],
   [CreditCardIcon, "#10B981"],
+  // This site’s own places (site-nav.tsx).
+  [BlocksIcon, "#3B82F6"],
+  [WorkflowIcon, "#F59E0B"],
+  [ImageIcon, "#0EA5E9"],
 ])
 
 /*

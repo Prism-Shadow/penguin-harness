@@ -1,23 +1,14 @@
 import { Link } from "react-router"
 
-import { componentGroups } from "../site/component-groups"
+import { groupedComponents } from "../site/component-list"
 import { usePrefs } from "../site/prefs"
-import { components, type PageEntry } from "../site/registry"
+import { components } from "../site/registry"
 import { strings } from "../site/strings"
 
 export function ComponentsIndex() {
   const { lang } = usePrefs()
   const t = strings[lang]
-  const bySlug = new Map(components.map((c) => [c.slug, c]))
-  const grouped = new Set(componentGroups.flatMap((g) => g.slugs))
-  const groups = [
-    ...componentGroups.map((g) => ({
-      id: g.id,
-      title: g.title[lang],
-      items: g.slugs.map((s) => bySlug.get(s)).filter((c): c is PageEntry => c !== undefined),
-    })),
-    { id: "other", title: lang === "zh" ? "其他" : "Other", items: components.filter((c) => !grouped.has(c.slug)) },
-  ].filter((g) => g.items.length)
+  const groups = groupedComponents(lang)
 
   return (
     // A wide page: the shared gutter and title line (app.css), left-aligned, up to 72rem.
@@ -35,7 +26,7 @@ export function ComponentsIndex() {
             {g.title}
           </h2>
           <ul className="mt-3 grid grid-cols-1 gap-x-8 gap-y-1 sm:grid-cols-2">
-            {g.items.map((c) => (
+            {g.pages.map((c) => (
               <li key={c.slug}>
                 <Link
                   to={`/docs/components/${c.slug}`}

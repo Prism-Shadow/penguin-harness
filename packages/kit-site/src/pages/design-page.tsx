@@ -12,6 +12,7 @@ import { NotFound } from "../site/not-found"
 import { PageActions } from "../site/page-actions"
 import { usePrefs } from "../site/prefs"
 import { hasZhDesignPage, loadDesignPage, type PageModule } from "../site/registry"
+import { PageBarActions } from "../site/site-shell"
 import { strings } from "../site/strings"
 import { TokensPage } from "./tokens"
 
@@ -62,10 +63,6 @@ export function DesignPage() {
   // In Chinese a page with no Chinese version says so, and its text is marked English.
   const english = lang === "zh" && !Custom && !hasZhDesignPage(slug)
 
-  React.useEffect(() => {
-    window.scrollTo(0, 0)
-  }, [slug])
-
   if (!entry) return <NotFound />
   if (!Custom && page === undefined) return <div className="min-h-[60vh]" />
   if (!Custom && !page) return <NotFound />
@@ -91,8 +88,8 @@ export function DesignPage() {
           data-page={`design-${slug}`}
         >
           <header className="mb-6">
-            <div className="flex items-start justify-between gap-4">
-              <h1 className="font-heading min-w-0 scroll-m-24 text-3xl font-semibold tracking-tight">{entry.title[lang]}</h1>
+            <h1 className="font-heading min-w-0 scroll-m-6 text-3xl font-semibold tracking-tight">{entry.title[lang]}</h1>
+            <PageBarActions>
               <PageActions
                 route={route}
                 zh={!Custom && hasZhDesignPage(slug)}
@@ -101,7 +98,7 @@ export function DesignPage() {
                 prev={prev}
                 next={next}
               />
-            </div>
+            </PageBarActions>
             {/* The overview's lead says what the section is; its description is for the agents' index. */}
             {slug !== "index" ? (
               <p className="text-muted-foreground mt-2 text-base text-pretty md:max-w-[80%]">{entry.description[lang]}</p>
@@ -136,7 +133,7 @@ export function DesignPage() {
         </article>
       </div>
       {Custom ? null : (
-        <aside aria-label={t.onThisPage} className="sticky top-16 hidden h-[calc(100svh-(--spacing(16)))] w-[18rem] shrink-0 overflow-y-auto px-8 pt-8 pb-8 xl:block">
+        <aside aria-label={t.onThisPage} className="sticky top-0 hidden h-[calc(100svh-var(--shell-row))] w-[18rem] shrink-0 overflow-y-auto px-8 pt-8 pb-8 xl:block">
           <DocsToc deps={page} english={english} />
         </aside>
       )}

@@ -172,7 +172,7 @@ export function GalleryIndex() {
           </>
         }
       />
-      <div id="surfaces" className="mx-auto flex w-full max-w-[1400px] scroll-mt-20 flex-col gap-12 px-(--site-page-px) pb-20">
+      <div id="surfaces" className="mx-auto flex w-full max-w-[1400px] scroll-mt-6 flex-col gap-12 px-(--site-page-px) pb-20">
         {SURFACE_GROUPS.map((g) => (
           <section key={g.id} aria-labelledby={`group-${g.id}`}>
             <h2 id={`group-${g.id}`} className="font-heading mb-4 text-xl font-semibold tracking-tight">
@@ -249,7 +249,7 @@ export function GallerySurface() {
             group's name sits over it in the padding (below lg the sidebar sheet names the group). */}
         <header className="relative mb-6">
           <p className="text-muted-foreground absolute bottom-full mb-2 text-sm max-lg:hidden">{groupTitles[surface.group][lang]}</p>
-          <h1 className="font-heading scroll-m-24 text-3xl font-semibold tracking-tight">{c.title[lang]}</h1>
+          <h1 className="font-heading scroll-m-6 text-3xl font-semibold tracking-tight">{c.title[lang]}</h1>
           <p className="text-muted-foreground mt-2 max-w-[40rem] text-base text-pretty">{c.description[lang]}</p>
         </header>
 

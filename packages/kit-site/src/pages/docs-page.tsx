@@ -8,8 +8,9 @@ import { mdxComponents } from "../site/mdx-components"
 import { NotFound } from "../site/not-found"
 import { usePrefs } from "../site/prefs"
 import { PageActions } from "../site/page-actions"
-import { groupedPatterns, patternTitle } from "../site/patterns-nav"
+import { groupedPatterns, patternTitle } from "../site/pattern-list"
 import { components, docs, hasZhPage, loadComponentPage, loadDocPage, loadPatternPage, type PageModule } from "../site/registry"
+import { PageBarActions } from "../site/site-shell"
 import { SizesNote } from "../site/sizes"
 import { strings } from "../site/strings"
 
@@ -42,10 +43,6 @@ export function DocsPage({ kind }: { kind: Kind }) {
   // In Chinese mode a page with no Chinese version says so, and its English text is marked as such.
   const english = lang === "zh" && !hasZhPage(kind, slug)
   const t = strings[lang]
-
-  React.useEffect(() => {
-    window.scrollTo(0, 0)
-  }, [slug])
 
   if (page === undefined) return <div className="min-h-[60vh]" />
   if (page === null) return <NotFound />
@@ -93,13 +90,13 @@ export function DocsPage({ kind }: { kind: Kind }) {
         data-kind={kind}
       >
         <header className="mb-6">
-          <div className="flex items-start justify-between gap-4">
-            <h1 className="font-heading min-w-0 scroll-m-24 text-3xl font-semibold tracking-tight">
+          <PageBarActions>
+            <PageActions route={route} zh={hasZhPage(kind, slug)} prev={prev} next={next} />
+          </PageBarActions>
+          <h1 className="font-heading min-w-0 scroll-m-6 text-3xl font-semibold tracking-tight">
               {/* A component's name is API: its page title stays English in Chinese too. */}
               {lang === "zh" && kind !== "component" && fm.titleZh ? fm.titleZh : fm.title}
             </h1>
-            <PageActions route={route} zh={hasZhPage(kind, slug)} prev={prev} next={next} />
-          </div>
           {fm.description ? (
             <p
               lang={english && !fm.descriptionZh ? "en" : undefined}
@@ -139,7 +136,7 @@ export function DocsPage({ kind }: { kind: Kind }) {
         <span className="sr-only">{t.siteName}</span>
       </article>
       </div>
-      <aside aria-label={t.onThisPage} className="sticky top-16 hidden h-[calc(100svh-(--spacing(16)))] w-[18rem] shrink-0 overflow-y-auto px-8 pt-8 pb-8 xl:block">
+      <aside aria-label={t.onThisPage} className="sticky top-0 hidden h-[calc(100svh-var(--shell-row))] w-[18rem] shrink-0 overflow-y-auto px-8 pt-8 pb-8 xl:block">
         <DocsToc deps={page} english={english} />
       </aside>
     </div>
