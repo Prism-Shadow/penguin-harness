@@ -13,12 +13,16 @@
   }
 
   .pk-alert-dialog-content,
-  .pk-dialog-content {
+  .pk-dialog-content,
+  .pk-dropdown-menu-content,
+  .pk-dropdown-menu-sub-content {
     @apply scroll-hint-host;
   }
 
   .pk-alert-dialog-content::after,
-  .pk-dialog-content::after {
+  .pk-dialog-content::after,
+  .pk-dropdown-menu-content::after,
+  .pk-dropdown-menu-sub-content::after {
     @apply scroll-hint-shade;
   }
 
@@ -49,6 +53,8 @@
 
   /* How what opens comes and goes, and how a marker slides to the chosen one: base.css and tokens.css say it,
      each kind once. */
+  .pk-dropdown-menu-content,
+  .pk-dropdown-menu-sub-content,
   .pk-popover-content,
   .pk-info-popover-content,
   .pk-select-content,
@@ -599,6 +605,7 @@
     @apply flex flex-1 gap-2;
   }
 
+  .pk-dropdown-menu-separator,
   .pk-select-separator {
     @apply bg-border -mx-1 my-1 h-px;
   }
@@ -644,6 +651,31 @@
   :is(a, [data-slot="image-lightbox-trigger"])[data-menu-about] {
     @apply box-decoration-clone;
     box-shadow: 0 0 0 3px var(--accent);
+  }
+
+  /* The surface every menu shares: context, dropdown and menubar menus and their submenus. */
+  .pk-dropdown-menu-content,
+  .pk-dropdown-menu-sub-content {
+    @apply ring-1 ring-foreground/10 shadow-16 bg-popover text-popover-foreground rounded-lg p-1 [--scroll-hint-pad:--spacing(1)];
+  }
+
+  .pk-dropdown-menu-checkbox-item,
+  .pk-dropdown-menu-radio-item {
+    @apply wrap-anywhere gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm data-inset:pl-7;
+  }
+
+  .pk-dropdown-menu-checkbox-item:focus,
+  .pk-dropdown-menu-radio-item:focus {
+    @apply bg-accent text-accent-foreground;
+  }
+
+  .pk-dropdown-menu-checkbox-item svg:not([class*="size-"]),
+  .pk-dropdown-menu-radio-item svg:not([class*="size-"]) {
+    @apply size-4;
+  }
+
+  .pk-dropdown-menu-label {
+    @apply text-muted-foreground px-1.5 py-1 text-xs font-medium data-inset:pl-7;
   }
 
   /* MARK: Dialog */
@@ -850,6 +882,56 @@
 
   .pk-dialog-description {
     @apply wrap-break-word text-muted-foreground [&>a]:hover:text-foreground text-sm [&>a]:underline [&>a]:underline-offset-3;
+  }
+
+  /* MARK: Dropdown Menu */
+  .pk-dropdown-menu-content {
+    /* At least 11rem, and never narrower than its trigger. */
+    min-width: max(var(--anchor-width, 0px), calc(var(--spacing) * 44));
+  }
+
+  /* Menu items wrap a label that does not fit the menu instead of clipping it; shortcuts and
+     indicators keep their space. */
+  .pk-dropdown-menu-item {
+    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/15 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:text-destructive-ink data-[variant=destructive]:[&>svg]:text-current not-data-[variant=destructive]:focus:[&_*]:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  /* Two selectors, not one variant on the pair: an `:is()` list before `*` is tried in full on
+     every element in the page. */
+  .pk-dropdown-menu-checkbox-item:focus *,
+  .pk-dropdown-menu-radio-item:focus * {
+    @apply text-accent-foreground;
+  }
+
+  .pk-dropdown-menu-item-indicator {
+    @apply absolute right-2 flex items-center justify-center;
+  }
+
+  /* A shortcut keeps a 24px gutter from the longest label (the menu is at least 11rem wide), so
+     label and keys never read as one string. Context Menu and Menubar do the same. */
+  .pk-dropdown-menu-shortcut {
+    @apply shrink-0 text-muted-foreground group-focus/dropdown-menu-item:text-accent-foreground ml-auto ps-6 text-xs tracking-widest;
+  }
+
+  .pk-dropdown-menu-sub-trigger {
+    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-open:bg-accent data-open:text-accent-foreground not-data-[variant=destructive]:focus:[&_*]:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  /* A finger needs more room than a pointer, and there are no keys to press. */
+  @media (pointer: coarse) {
+    .pk-dropdown-menu-item,
+  .pk-dropdown-menu-checkbox-item,
+  .pk-dropdown-menu-radio-item,
+  .pk-dropdown-menu-sub-trigger {
+      @apply py-2.5;
+    }
+    [data-slot="menu-hotkey"] {
+      display: none;
+    }
+  }
+
+  .pk-dropdown-menu-sub-content {
+    @apply min-w-24;
   }
 
   /* MARK: Empty */
@@ -1394,6 +1476,8 @@
   .pk-dialog-content,
   .pk-alert-dialog-content,
   .pk-popover-content,
+  .pk-dropdown-menu-content,
+  .pk-dropdown-menu-sub-content,
   .pk-select-content,
   .pk-tooltip-content {
     @apply border border-transparent;
@@ -1404,6 +1488,7 @@
      restyle its content. A combobox is left out, its list reads the available height. */
   .pk-popover-content > *,
   .pk-info-popover-content > *,
+  .pk-dropdown-menu-content > *,
   .pk-select-content > * {
     --available-width: initial;
     --available-height: initial;
@@ -1416,9 +1501,14 @@
      submenu one more; dialogs and sheets keep `popover`. Its fill, sticky parts and scroll hint
      all read `--popover`. */
   .pk-popover-content:is(.dark *),
+  .pk-dropdown-menu-content:is(.dark *),
   .pk-select-content:is(.dark *),
   .pk-info-popover-content:is(.dark *) {
     --popover: var(--flyout);
+  }
+
+  .pk-dropdown-menu-sub-content:is(.dark *) {
+    --popover: color-mix(in oklab, var(--flyout), var(--foreground) 5%);
   }
 
   .pk-popover-header {

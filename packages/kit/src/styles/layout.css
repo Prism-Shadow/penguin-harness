@@ -111,6 +111,7 @@
 @source inline("data-[size=sm]:after:-inset-x-1");
 @source inline("data-[size=sm]:min-h-7");
 @source inline("data-behind:opacity-0");
+@source inline("data-closed:overflow-hidden");
 @source inline("data-disabled:cursor-not-allowed");
 @source inline("data-disabled:opacity-50");
 @source inline("data-disabled:pointer-events-none");
@@ -121,6 +122,8 @@
 @source inline("data-expanded:opacity-100");
 @source inline("data-horizontal:h-px");
 @source inline("data-horizontal:w-full");
+@source inline("data-popup-open:bg-accent");
+@source inline("data-popup-open:text-accent-foreground");
 @source inline("data-starting-style:opacity-0");
 @source inline("data-vertical:self-stretch");
 @source inline("data-vertical:w-px");
@@ -197,6 +200,7 @@
 @source inline("hidden");
 @source inline("hover:text-foreground");
 @source inline("inline");
+@source inline("inline-block");
 @source inline("inline-flex");
 @source inline("inset-0");
 @source inline("inset-x-0");
@@ -232,8 +236,11 @@
 @source inline("min-h-7");
 @source inline("min-h-8");
 @source inline("min-w-0");
+@source inline("min-w-24");
+@source inline("min-w-4");
 @source inline("min-w-[max(var(--anchor-width),--spacing(36))]");
 @source inline("ml-4");
+@source inline("ml-auto");
 @source inline("ms-auto");
 @source inline("mt-1.5");
 @source inline("mx-auto");
@@ -310,6 +317,7 @@
 @source inline("text-xs");
 @source inline("top-0");
 @source inline("top-1/2");
+@source inline("tracking-normal");
 @source inline("transition-[translate]");
 @source inline("transition-opacity");
 @source inline("truncate");
