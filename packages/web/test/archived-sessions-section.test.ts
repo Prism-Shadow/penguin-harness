@@ -13,19 +13,32 @@
  *   them, and stepping back shows the first page again.
  * - Given a row shown running, its own Delete says that the run is stopped and sends the time of
  *   its list; a chat that stayed is said in a toast, and its row stands.
+ * - Given four ticked, one used and one unarchived elsewhere while the question is open, then Delete
+ *   takes two and a toast says what became of the others.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Fragment, createElement as h, type ReactElement } from "react";
-import type { SessionInfo, SessionSource } from "@prismshadow/penguin-server/api";
+import type { ServerEvent, SessionInfo, SessionSource } from "@prismshadow/penguin-server/api";
 import { Toaster } from "@prismshadow/penguin-kit";
 import { ArchivedSessionsSection } from "@prismshadow/penguin-library-setting/web/archived-sessions-section";
 import { AuthProvider } from "../src/state/auth";
 import { LocaleProvider } from "../src/state/locale";
 import { ProjectProvider } from "../src/state/project";
 import { SessionsProvider } from "../src/state/sessions";
+import { publishUserEvent } from "../src/lib/amsp/user-events";
 import { S } from "../src/lib/strings";
 import { ADMIN_ME } from "./helpers/admin-settings";
-import { button, click, mount, settle, unmountAll, waitFor, watchText } from "./helpers/dom";
+import {
+  button,
+  click,
+  mount,
+  run,
+  settle,
+  unmountAll,
+  waitFor,
+  waitForMotion,
+  watchText,
+} from "./helpers/dom";
 import { apiError, json, stubFetch } from "./helpers/fetch";
 
 const PROJECT = "proj";
@@ -329,4 +342,35 @@ describe("a row's own Delete", () => {
     });
     expect(listed(page)).toHaveLength(1);
   });
+});
+
+it("says what became of ticked chats that changed while the question was open", async () => {
+  const rows = ["1", "2", "3", "4"].map((n) => row(`l-${n}`, `Chat ${n}`, "user"));
+  let sent: { sessionIds?: string[] } = {};
+  const page = await open(() => {
+    const serveList = serveOneGroup(rows);
+    const list = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (!String(input).endsWith("/api/me/archived-sessions/delete")) return list(input, init);
+      sent = JSON.parse(String(init?.body));
+      return json({ done: 2, missing: [] });
+    });
+    return serveList;
+  }, h(Toaster));
+  await waitFor(() => listed(page).length === 4);
+  for (const box of page.querySelectorAll<HTMLElement>('[role="checkbox"]')) await click(box);
+  await click(button(S.common.delete));
+  expect(document.body.textContent).toContain(S.archivedSessions.deleteTitle(4));
+
+  // Chat 3 is used and Chat 4 unarchived; the list hears of it and unticks both.
+  rows.splice(2, 2, { ...rows[2]!, lastActiveAt: "2026-10-15T11:00:00.000Z" });
+  await run(() =>
+    publishUserEvent({ type: "session_archived", projectId: PROJECT } as unknown as ServerEvent),
+  );
+  await waitForMotion(() => listed(page).length === 3, 20_000);
+  // The question's own Delete: the bar behind it has one too.
+  const question = [...document.querySelectorAll<HTMLElement>('[role="alertdialog"] button')];
+  await click(question.find((b) => b.textContent === S.common.delete)!);
+  await waitFor(() => document.body.textContent!.includes(S.archivedSessions.stayed(1, 0, 1)));
+  expect(sent.sessionIds).toEqual(["l-1", "l-2"]);
 });

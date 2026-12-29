@@ -194,7 +194,7 @@ export function ArchivedSessionsSection() {
     const count = targetCount(state, target);
     const running = target.kind === "selection" ? runningPicks(state).size : 0;
     setPendingDelete({
-      target,
+      target: target.kind === "selection" ? { ...target, asked: state.selection } : target,
       count,
       ...(row !== undefined ? { title: row.title ?? S.chat.defaultSessionTitle } : {}),
       stops:

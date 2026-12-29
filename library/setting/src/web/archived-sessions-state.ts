@@ -49,6 +49,7 @@ import {
   runningPicks,
   runsSomething,
   targetCount,
+  usedSinceAsked,
   wholeGroupChosen,
   type ArchiveFilters,
   type ArchiveState,
@@ -496,7 +497,7 @@ export function createArchiveStore(
       const stopping = () => get().run?.stopping === true;
       let done = 0;
       // A group's requests name the same kept chat again.
-      const kept = new Set<string>();
+      const kept = new Set(usedSinceAsked(get(), target));
       let failed = 0;
       try {
         for (const batch of batchesOf(target, action)) {

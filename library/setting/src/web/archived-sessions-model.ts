@@ -49,11 +49,13 @@ export const NO_ROWS: GroupRows = {
 /**
  * What an action acts on: some rows by id (a row's own buttons, with the machine of the group
  * they are in and, for a delete, the row's time and whether it is shown running, or with something
- * running in the background, which the delete then stops), or the selection (the bar's).
+ * running in the background, which the delete then stops), or the selection (the bar's), with what
+ * it held when a question about it was `asked`: a read unticks what changed while the question is
+ * open. That is left alone, and what is said afterwards accounts for it.
  */
 export type ArchiveTarget =
   | ({ kind: "ids"; ids: string[]; machineId?: string; until?: string } & Stops)
-  | { kind: "selection" };
+  | { kind: "selection"; asked?: ArchiveSelection };
 
 /** What a delete stops instead of keeping the Session (ArchivedSessionsBatch). */
 export interface Stops {
@@ -216,7 +218,19 @@ export function wholeGroupChosen(state: ArchiveState, group: ArchivedSessionGrou
 
 /** How many Sessions an action on `target` acts on, as the confirm before a delete counts them. */
 export function targetCount(state: ArchiveState, target: ArchiveTarget): number {
-  return target.kind === "ids" ? target.ids.length : selectedCount(state);
+  if (target.kind === "ids") return target.ids.length;
+  return selectedCount(target.asked ? { ...state, selection: target.asked } : state);
+}
+
+/** The rows a question named that were used while it was open: unticked, and still on the page. */
+export function usedSinceAsked(state: ArchiveState, target: ArchiveTarget): string[] {
+  const asked = target.kind === "selection" ? target.asked?.picked : undefined;
+  if (asked === undefined) return [];
+  return [...state.rows.values()].flatMap(({ sessions }) =>
+    sessions
+      .map((s) => s.sessionId)
+      .filter((id) => asked.has(id) && !state.selection.picked.has(id)),
+  );
 }
 
 /** `machineId` as a request names it: none for this server. */
