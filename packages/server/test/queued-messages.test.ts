@@ -23,6 +23,9 @@
  * - Given a disk with no room left while messages are delivered or taken back, none of them comes
  *   back; their rows go as soon as there is room. A Task's input does not come back either when the
  *   server ends before there is room.
+ * - Given steering that was delivered on a full disk, and a server that ended there, it is known by
+ *   its record in the Trace; the same words sent again, or a part of them, come back. So does a
+ *   follow-up that waits with the same words, however the server ended.
  * - Given a Trace the disk refuses, a message its run was given stays in the database until it is
  *   saved: it comes back when the server dies before that, and does not afterwards.
  * - Given a Trace that cannot be read, no message is offered and none is dropped: the open page has
@@ -32,6 +35,8 @@
  *   opens the conversation; and with a long conversation since, in few steps.
  * - Given a message that starts a run which does not get to its first request (an MCP server is
  *   slow to connect), and a server that dies, it comes back, and so does the one queued behind it.
+ * - Given a message that starts a run at once, its row is written once and says so: a big picture
+ *   in it is not copied a second time while the sender waits.
  * - Given several runs stopped before their first request, one after the other, and a server that
  *   dies while the next one waits, only that one comes back: the others are in the transcript.
  * - Given a run that throws before it has recorded its message (a file stands where the message's
@@ -446,6 +451,65 @@ describe("messages no run has recorded, across the end of the server", () => {
     expect((await snapshot()).returnedSteering).toBeUndefined();
   });
 
+  it("steering delivered on a full disk doesn't come back after the server ended there", async () => {
+    await steer({ text: "go on" });
+    noRoom();
+    for (const go of answer) go();
+    await waitFor(() => mock.requests.length === 2, 15_000);
+    await waitFor(() => t.deps.manager.statusOf(sid) === "idle", 15_000);
+    expect(texts()).toEqual(["go on"]);
+    // Kept too, and never delivered: the same words again, and a part of them.
+    const add = t.deps.db.prepare(
+      "INSERT INTO queued_messages (id, session_id, recall, sent_at, taken_at) VALUES (?, ?, ?, ?, ?)",
+    );
+    const { sent_at } = t.deps.db.prepare("SELECT sent_at FROM queued_messages").get()!;
+    for (const [id, text] of [
+      ["again", "go on"],
+      ["part", "go"],
+    ])
+      add.run(id!, sid, JSON.stringify({ text, images: [], files: [] }), sent_at!, "steering");
+    await restart();
+    expect((await snapshot()).returnedSteering).toMatchObject([
+      { id: "again", text: "go on" },
+      { id: "part", text: "go" },
+    ]);
+  });
+
+  it("a recording without words, delivered on a full disk, doesn't come back either", async () => {
+    await steer({ audio: ["data:audio/wav;base64,UklGRi1XQVZF"] });
+    noRoom();
+    for (const go of answer) go();
+    await waitFor(() => mock.requests.length === 2, 15_000);
+    await waitFor(() => t.deps.manager.statusOf(sid) === "idle", 15_000);
+    expect(texts()).toHaveLength(1);
+    await restart();
+    expect((await snapshot()).returnedSteering).toBeUndefined();
+  });
+
+  it("a waiting follow-up comes back though steering with the same words was delivered", async () => {
+    await send("go on", { queueIfBusy: true });
+    await send("go on", { queueIfBusy: true });
+    await steer({ text: "go on" });
+    answer[0]!();
+    await waitFor(() => mock.requests.length === 2, 15_000);
+
+    const next = await afterCrash();
+
+    expect((await snapshot(next.api)).returnedSteering).toMatchObject([
+      { text: "go on" },
+      { text: "go on" },
+    ]);
+  });
+
+  it("steering a stopped run left comes back though the same words were delivered", async () => {
+    await steer({ text: "go on" });
+    answer[0]!();
+    await waitFor(() => mock.requests.length === 2, 15_000);
+    await steer({ text: "go on" });
+    await restart();
+    expect((await snapshot()).returnedSteering).toMatchObject([{ text: "go on" }]);
+  });
+
   it("a server that ends with changes it could not write makes them once there is room", async () => {
     await send("taken back by hand", { queueIfBusy: true });
     const roomAgain = noRoom();
@@ -615,6 +679,15 @@ describe("messages no run has recorded, across the end of the server", () => {
     expect((await takeBack(back[0]!.id, next.api)).body).toMatchObject({ text: "the first words" });
     expect((await snapshot(next.api)).returnedSteering).toEqual([back[1]]);
     expect(mock.requests).toHaveLength(1);
+  });
+
+  it("a message that starts a run is written once, as given to it", async () => {
+    await besideSlowTools();
+    const roomAgain = noRoom();
+    await send("the first words");
+    const row = t.deps.db.prepare("SELECT taken_at FROM queued_messages WHERE session_id = ?");
+    expect(row.get(sid)).toEqual({ taken_at: expect.any(String) });
+    roomAgain();
   });
 
   it("messages whose runs were stopped before a request stay sent, however many there are", async () => {

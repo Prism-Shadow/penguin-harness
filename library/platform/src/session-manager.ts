@@ -701,15 +701,27 @@ function isInPlaceHandoff(msg: AmspRecord, sessionId: string): boolean {
 }
 
 /**
+ * `takenAt` of steering its run has not delivered yet: that run may record it at any moment. No
+ * time compares with it, so a server that does not know it offers the message again.
+ */
+const WAITS_AS_STEERING = "steering";
+
+/**
  * Whether these main-session records hold a message a run was given (see QueuedMessage). A Task's
  * input keeps the record it was sent as, timestamp included. Steering is recorded as a new text
  * around the same words when it is delivered, and so is a message of attachments alone, as the
- * paths they were stored under: those two are known by the time the run was given them. `until`: a
- * time by which that run was over. What was recorded later is of another message.
+ * paths they were stored under: those two are known by the time the run was given them.
+ *
+ * Steering can be delivered on a full disk, and its row then still says WAITS_AS_STEERING. Such a
+ * one is known by its exact words, before the lines of its attachments. Each record of steering
+ * stands for one message (`claimed`): the same words sent twice and recorded once leave one waiting.
+ * A follow-up that waits is never looked up by its words: somebody else may have said the same.
+ * `until`: a time by which that run was over. What was recorded later is of another message.
  */
 function recordsMessage(
   records: readonly AmspRecord[],
   message: QueuedMessage,
+  claimed: Set<AmspRecord>,
   until?: string,
 ): boolean {
   const { sentAt, takenAt, recall } = message;
@@ -717,13 +729,21 @@ function recordsMessage(
     const p = m.payload as { type?: string; role?: string; text?: string };
     if (m.type !== "model_msg" || p.role !== "user") return false;
     if (m.timestamp === sentAt) return true;
-    return (
-      p.type === "text" &&
-      takenAt !== null &&
-      m.timestamp >= takenAt &&
-      (until === undefined || m.timestamp <= until) &&
-      (recall.text === "" || parseUserSteeringText(p.text ?? "")?.includes(recall.text) === true)
-    );
+    if (p.type !== "text" || takenAt === null) return false;
+    if (until !== undefined && m.timestamp > until) return false;
+    const waits = takenAt === WAITS_AS_STEERING;
+    if (m.timestamp < (waits ? sentAt : takenAt)) return false;
+    const words = parseUserSteeringText(p.text ?? "");
+    if (!waits && recall.text === "") {
+      if (words !== null) claimed.add(m);
+      return true;
+    }
+    if (words === null || claimed.has(m)) return false;
+    const same = waits
+      ? words.split(/\n*^\[attached (?:file|image): /m)[0]!.trim() === recall.text.trim()
+      : words.includes(recall.text);
+    if (same) claimed.add(m);
+    return same;
   });
 }
 
@@ -1208,13 +1228,14 @@ export class SessionManager {
     known?: ReadonlySet<string>,
   ): Promise<void> {
     this.writeOwed();
+    const claimed = new Set<AmspRecord>();
     // One left waiting by an earlier process is looked up as well: that one may have ended before
     // it could write that a run had been given the message.
     const kept = this.queuedRows(sessionId).filter(
       (m) =>
         (m.takenAt !== null || !this.settled.has(m.id)) &&
         !known?.has(m.id) &&
-        !recordsMessage(held, m),
+        !recordsMessage(held, m, claimed),
     );
     const row = kept.length > 0 ? this.deps.sessions.findById(sessionId) : null;
     if (row === null) return;
@@ -1236,7 +1257,7 @@ export class SessionManager {
         );
         limit *= 4;
         const records: AmspRecord[] = (page?.messages ?? []).filter((m) => !m.origin?.length);
-        open = open.filter((m) => !recordsMessage(records, m, this.undecided.get(m.id)));
+        open = open.filter((m) => !recordsMessage(records, m, claimed, this.undecided.get(m.id)));
         // What the run wrote itself has the time it was written; an input has the time it was sent,
         // which says nothing about its place.
         const older = records.some((m) => m.timestamp < since && !isUserMessage(m));
@@ -1277,9 +1298,14 @@ export class SessionManager {
     try {
       // Before the files are read: a record written in between is then in both, not in neither.
       const held = entry.session.unsavedRecords?.() ?? [];
-      const given = this.queuedRows(entry.sessionId).filter((m) => m.takenAt !== null);
-      await this.settleTaken(entry.sessionId, held);
-      entry.takenMessages = given.filter((m) => recordsMessage(held, m)).map((m) => m.id);
+      // Steering the run did not deliver is still in this process's hands (see drive).
+      const waiting = new Set(entry.pendingSteering.map((p) => p.info.id));
+      const given = this.queuedRows(entry.sessionId).filter(
+        (m) => m.takenAt !== null && !waiting.has(m.id),
+      );
+      await this.settleTaken(entry.sessionId, held, waiting);
+      const claimed = new Set<AmspRecord>();
+      entry.takenMessages = given.filter((m) => recordsMessage(held, m, claimed)).map((m) => m.id);
       const sentAt = new Map(given.map((m) => [m.id, m.sentAt]));
       const back = this.takeInLeftBehind(entry);
       if (back.some((p) => input.some((m) => m.timestamp === sentAt.get(p.info.id))))
@@ -1313,23 +1339,30 @@ export class SessionManager {
    * taken only about a message that outlives this process. A person's alone; what the harness
    * sends for itself (a schedule, an organization's trigger, a workbench) is not somebody's to
    * take back into a composer. `sender` is the person, where one is signed in: it is theirs only.
+   *
+   * `taken` is for a message that starts a run at once: the row says so from the beginning. A
+   * second write would copy the whole row again, and with it every picture the message carries.
    */
   private keepQueued(
     entry: RuntimeEntry,
     message: { id: string; input: readonly AmspRecord[]; recall: RecallStore },
     sender: string | undefined,
+    taken: "now" | typeof WAITS_AS_STEERING | null = null,
   ): void {
     const { id, input, recall } = message;
     if (this.deps.queuedMessages === undefined || !isHumanInput(input)) return;
     const own = input.find(isPlainText("user")) ?? input[0];
     this.writeOwed();
+    const now = this.now().toISOString();
     this.deps.queuedMessages.add({
       id,
       sessionId: entry.sessionId,
       sender: sender ?? null,
       recall,
-      sentAt: own?.timestamp ?? new Date().toISOString(),
+      sentAt: own?.timestamp ?? now,
+      takenAt: taken === "now" ? now : taken,
     });
+    if (taken === "now") entry.takenMessages.push(id);
     this.settled.add(id);
     // The row is new: what was still to be done to one of the same message is not for it.
     this.owedRows.delete(id);
@@ -2320,8 +2353,7 @@ export class SessionManager {
       );
       // A run can take its time until its first request (an MCP server that is slow to connect).
       // Until it has recorded the message, the row is all that a server that dies leaves of it.
-      this.keepQueued(entry, message, sender);
-      this.giveToRun(entry, message.id, new Date().toISOString());
+      this.keepQueued(entry, message, sender, "now");
       this.launchTask(entry, withHooks, opts?.driver ?? null);
       return { sessionId: entry.sessionId, queued: false };
     });
@@ -2438,8 +2470,7 @@ export class SessionManager {
         input: args.messages,
         recall: { ...recallStoreOf(args.messages), text: args.objective },
       };
-      this.keepQueued(entry, message, args.sender);
-      this.giveToRun(entry, message.id, new Date().toISOString());
+      this.keepQueued(entry, message, args.sender, "now");
       const ac = new AbortController();
       // A goal drives itself round after round: it runs for nobody (RuntimeEntry.runDriver).
       entry.runDriver = null;
@@ -2656,7 +2687,7 @@ export class SessionManager {
         }
         const next = entry.followUps.shift();
         if (next) {
-          this.giveToRun(entry, next.id, new Date().toISOString());
+          this.giveToRun(entry, next.id, this.now().toISOString());
           this.launchTask(entry, next.input, next.driver ?? null);
         } else void this.state.current?.startBackgroundNoticeTask(sessionId);
       });
@@ -3036,7 +3067,7 @@ export class SessionManager {
     if (entry.status !== "running") return false;
     const { id, input, recall } = message;
     // Written down before core holds it: a write that fails refuses a message nobody has yet.
-    this.keepQueued(entry, message, sender);
+    this.keepQueued(entry, message, sender, WAITS_AS_STEERING);
     if (!entry.session.steer(input)) {
       this.updateQueued(id, "gone");
       return false;
@@ -3207,6 +3238,7 @@ export class SessionManager {
       );
     }
     entry.pendingSteering.splice(i, 1);
+    this.updateQueued(pending.info.id, { takenAt: null });
     this.enqueueInterrupt(entry, {
       id: pending.info.id,
       input: pending.input,
@@ -4322,6 +4354,7 @@ export class SessionManager {
       // ordinary way to get here, and the typed message must survive it. A server that is closing
       // hands nothing back: it would be some of what waits, to a page that is losing its line. The
       // next one finds all of it on the disk, in the order it was sent.
+      for (const { info } of entry.pendingSteering) this.updateQueued(info.id, { takenAt: null });
       if (entry.pendingSteering.length > 0 && !this.closed) {
         entry.returnedSteering = [...entry.returnedSteering, ...entry.pendingSteering];
         entry.pendingSteering = [];
