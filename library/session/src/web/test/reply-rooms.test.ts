@@ -34,7 +34,7 @@ describe("topsOf", () => {
   it("gives a block without a box no place", () => {
     const tops = topsOf(reply([0, 40], [40, 50], "none"), [1, 1, 1], [])!;
     expect(tops).toEqual([0, 40, undefined]);
-    expect(roomsFrom(tops, 30_500)).toEqual({ rooms: [40, undefined], refused: 0 });
+    expect(roomsFrom(tops, 30_500)).toEqual([40, undefined]);
   });
 
   it("counts a gap as one element, and a block by its own", () => {
@@ -55,19 +55,13 @@ describe("topsOf", () => {
 
 describe("roomsFrom", () => {
   it("measures each block to the next one", () => {
-    expect(roomsFrom([0, 40, undefined, 200, 260], 300)).toEqual({
-      rooms: [40, undefined, undefined, 60],
-      refused: 0,
-    });
+    expect(roomsFrom([0, 40, undefined, 200, 260], 300)).toEqual([40, undefined, undefined, 60]);
   });
 
   it("refuses a block that has no place, and keeps the others", () => {
-    expect(roomsFrom([0, 40, -29_000, 120, 160], 200)).toEqual({
-      rooms: [40, undefined, undefined, 40],
-      refused: 1,
-    });
-    expect(roomsFrom([100, 0, 140], 200)).toEqual({ rooms: [undefined, 140], refused: 1 });
-    expect(roomsFrom([0, Number.NaN, 33_554_432, 90], 100).rooms).toEqual([
+    expect(roomsFrom([0, 40, -29_000, 120, 160], 200)).toEqual([40, undefined, undefined, 40]);
+    expect(roomsFrom([100, 0, 140], 200)).toEqual([undefined, 140]);
+    expect(roomsFrom([0, Number.NaN, 33_554_432, 90], 100)).toEqual([
       undefined,
       undefined,
       undefined,

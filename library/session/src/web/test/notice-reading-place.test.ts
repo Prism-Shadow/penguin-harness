@@ -53,7 +53,7 @@ const scrolled = () => act(async () => void scroller.current!.dispatchEvent(new 
 const resized = () =>
   act(async () => {
     const el = scroller.current!;
-    const entry = { target: el, contentRect: { height: box.bottom - box.top } };
+    const entry = { target: el, borderBoxSize: [{ blockSize: box.bottom - box.top }] };
     for (const { hear, els } of observers)
       if (els.has(el)) hear([entry] as never, {} as ResizeObserver);
   });

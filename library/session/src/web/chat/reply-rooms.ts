@@ -13,10 +13,7 @@ export interface Gap {
 /** What stands in a gap's place. */
 export const SPACER = "[data-reply-spacer]";
 
-/**
- * About how tall a block is (px), by what it is written as and `width` characters to a line. Only
- * their proportions count once some rooms are known: the others are measured by those.
- */
+/** About how tall a block is (px); only their proportions count once some rooms are known. */
 export function guessRoom(text: string, width = 95): number {
   const lines = text.trimEnd().split("\n");
   if (/^\s*(```|~~~)/.test(text)) return 84 + 22 * Math.max(1, lines.length - 2);
@@ -38,9 +35,7 @@ export type Rooms = readonly (number | undefined)[];
 
 /**
  * Where each drawn block starts, down from the reply's top; `roots` says how many elements each has.
- * Null when the elements can't be told apart. A block without a box has no place: the newest one
- * can join while its page is left and already hidden, and would be said to stand at the top of the
- * window, whatever the reader has scrolled to.
+ * Null when the elements can't be told apart. A block without a box, on a hidden page, has no place.
  */
 export function topsOf(
   reply: Element,
@@ -64,32 +59,15 @@ export function topsOf(
 }
 
 /**
- * The room of each block, from the top of each to the next one's. A top that is out of order or
- * outside the reply (`height` px tall) belongs to something without a place of its own: neither
- * room beside it is taken, and `refused` counts them.
+ * The room of each block, from its top to the next one's. A top that is out of order, or outside the
+ * reply (`height` px tall), is of something without a place of its own: no room beside it is taken.
  */
-export function roomsFrom(
-  tops: Rooms,
-  height: number,
-): { rooms: (number | undefined)[]; refused: number } {
-  let refused = 0;
-  const placed = tops.map((top) => {
-    if (top === undefined) return undefined;
-    if (Number.isFinite(top) && top >= -1 && top <= height + 1) return top;
-    refused += 1;
-    return undefined;
+export function roomsFrom(tops: Rooms, height: number): (number | undefined)[] {
+  const isIn = (top: number | undefined) => top !== undefined && top >= -1 && top <= height + 1;
+  return tops.slice(1).map((next, i) => {
+    const top = tops[i];
+    return isIn(top) && isIn(next) && next! >= top! ? next! - top! : undefined;
   });
-  const rooms: (number | undefined)[] = [];
-  for (let i = 0; i + 1 < placed.length; i += 1) {
-    const [top, next] = [placed[i], placed[i + 1]];
-    if (top === undefined || next === undefined) rooms.push(undefined);
-    else if (next >= top) rooms.push(next - top);
-    else {
-      refused += 1;
-      rooms.push(undefined);
-    }
-  }
-  return { rooms, refused };
 }
 
 /**
