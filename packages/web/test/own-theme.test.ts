@@ -114,6 +114,17 @@ describe("a theme's file", () => {
     });
   });
 
+  it("keeps an installed font's bold face, and takes no file's id from somebody else", () => {
+    const cjk = { name: "Kai", bold: "Kai Bold", scale: 100 };
+    const text = exportOwnTheme(theme({ fonts: { cjk } }));
+    expect(importOwnTheme(text)?.theme.fonts).toEqual({ cjk });
+    const strange = JSON.parse(text) as { fonts: Record<string, object> };
+    strange.fonts.latin = { name: "Plum", file: "a".repeat(22), scale: 96 };
+    const read = importOwnTheme(JSON.stringify(strange));
+    expect(read?.theme.fonts?.latin).toEqual({ name: "Plum", scale: 96 });
+    expect(read?.ignored).toEqual(["fonts.latin.file"]);
+  });
+
   it("is refused when it is something else", () => {
     for (const text of ["", "{", "[]", "null", "{}", JSON.stringify(theme())]) {
       expect(importOwnTheme(text)).toBeNull();
