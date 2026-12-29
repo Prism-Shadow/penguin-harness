@@ -14,6 +14,7 @@
   },
   "files": [
     "dist",
+    "ifaces.json",
     "LICENSE"
   ],
   "type": "module",
@@ -47,6 +48,18 @@
     "./types": {
       "types": "./dist/types.d.ts",
       "import": "./dist/types.js"
+    },
+    "./authenticator": {
+      "types": "./dist/authenticator.d.ts",
+      "import": "./dist/authenticator.js"
+    },
+    "./authorizer": {
+      "types": "./dist/authorizer.d.ts",
+      "import": "./dist/authorizer.js"
+    },
+    "./factors/password": {
+      "types": "./dist/factors/password.d.ts",
+      "import": "./dist/factors/password.js"
     },
     "./cli": {
       "types": "./dist/cli/index.d.ts",
@@ -114,7 +127,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "tsup"
+    "build": "pek build --sources src --exclude \"src/web/**\" && tsup"
   },
   "dependencies": {
     "@prismshadow/penguin-core": "workspace:*",
