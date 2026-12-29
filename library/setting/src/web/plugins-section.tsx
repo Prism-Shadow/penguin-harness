@@ -54,7 +54,7 @@ import {
   installInOrder,
 } from "./lib/sandbox-backend-prompt";
 import { SETTINGS_SCOPE } from "./lib/unsaved/scopes";
-import { MachinePicker } from "@prismshadow/penguin-web/internal-hub";
+import { MachinePicker, invalidatePluginIndex } from "@prismshadow/penguin-web/internal-hub";
 import { PluginCard } from "./plugin-config-card";
 import { cardsOn, type GroupPage } from "./plugin-config-groups";
 import { withLiveParts } from "./plugin-config-live";
@@ -214,8 +214,10 @@ export function PluginsSection({
   const adopt = (list: PluginConfigEntry[]) => setEntries(list);
 
   /** One entry's stored state changed; every other entry stays as it is. */
-  const adoptOne = (stored: PluginConfigEntry) =>
+  const adoptOne = (stored: PluginConfigEntry) => {
+    if (stored.name === "plugin-index") invalidatePluginIndex(machine);
     setEntries((prev) => (prev ?? []).map((e) => (e.name === stored.name ? stored : e)));
+  };
 
   useEffect(() => {
     let cancelled = false;

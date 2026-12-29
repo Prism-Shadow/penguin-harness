@@ -80,6 +80,7 @@ export interface IndexDocumentEntry {
   updatedAt?: number;
   /** `sha512-<base64>` of the tarball the row's channel serves. */
   integrity?: string;
+  downloadBytes?: number;
   channels?: IndexDocumentChannel[];
 }
 

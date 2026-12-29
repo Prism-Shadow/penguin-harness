@@ -27,6 +27,7 @@ export {
   pluginLibrary,
   pluginMarket,
   useLocalPluginIndex,
+  invalidatePluginIndex,
 } from "./plugin-reads";
 
 export { artOf, isSelected } from "./plugin-market";
@@ -81,3 +82,5 @@ export type {
 export { usePluginSourceAssist } from "./plugin-source-assist";
 
 export { PluginsModule } from "./module";
+
+export { usePreviewPlugin } from "./file-preview";

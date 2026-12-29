@@ -945,6 +945,19 @@ describe("npm first, the channel only on its failure (the route's install)", () 
     throw err;
   };
 
+  it("installs the explicit registry release, never a same-named npm package or a changed pin", async () => {
+    const install = vi.fn();
+    const installChannel = vi.fn(async () => ({ name: channel.name, version: channel.version }));
+    const io = { install, installChannel, channelOf: async () => ({ channel, fault: null }) };
+    const selected = { ...spec, version: channel.version, channelIntegrity: channel.integrity };
+    await installNamedOrChanneled("/root", selected, io);
+    await expect(
+      installNamedOrChanneled("/root", { ...selected, channelIntegrity: "stale" }, io),
+    ).rejects.toThrow("changed");
+    expect(installChannel).toHaveBeenCalledTimes(1);
+    expect(install).not.toHaveBeenCalled();
+  });
+
   it("a name npm installs never consults the index", async () => {
     const channelOf = vi.fn();
     const installChannel = vi.fn();

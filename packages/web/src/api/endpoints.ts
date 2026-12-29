@@ -3340,10 +3340,11 @@ export const installPlugin = (
   specifier: string,
   machineId: string | null = null,
   server: string | null = null,
+  channelIntegrity?: string,
 ) =>
   apiFetch<InstalledPluginsResponse>(pluginsPath(projectId), {
     method: "POST",
-    body: machineId === null ? { specifier } : { specifier, machineId },
+    body: { specifier, ...(machineId === null ? {} : { machineId }), channelIntegrity },
     ...(server !== null ? { server } : {}),
   });
 

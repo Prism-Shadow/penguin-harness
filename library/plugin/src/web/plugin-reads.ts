@@ -49,16 +49,25 @@ export function installedPluginsKey(projectId: string, machineId: string | null)
 
 export const INDEX_RECHECK_MS = 3_000;
 
+const indexKey = (machineId: string | null) =>
+  machineId === null ? INDEX_KEY : readKey(INDEX_KEY, machineId);
+
+/** A saved source changes existing consumers too, including a file already on screen. */
+export function invalidatePluginIndex(machineId: string | null) {
+  pluginIndex.invalidate(indexKey(machineId));
+}
+
 /** The index may initially answer from its embedded source while the published releases load. */
-export function useLocalPluginIndex(enabled: boolean) {
-  const registry = useRead(pluginIndex, enabled ? INDEX_KEY : null, () => getPluginIndex(), {
+export function useLocalPluginIndex(enabled: boolean, machineId: string | null = null) {
+  const key = indexKey(machineId);
+  const registry = useRead(pluginIndex, enabled ? key : null, () => getPluginIndex(machineId), {
     minAgeMs: 0,
   });
   const pending = registry.error === null ? (registry.value?.pending?.length ?? 0) : 0;
   useEffect(() => {
     if (!enabled || registry.reading || pending === 0) return;
-    const timer = setTimeout(() => pluginIndex.invalidate(INDEX_KEY), INDEX_RECHECK_MS);
+    const timer = setTimeout(() => pluginIndex.invalidate(key), INDEX_RECHECK_MS);
     return () => clearTimeout(timer);
-  }, [enabled, registry.reading, pending]);
+  }, [enabled, key, registry.reading, pending]);
   return registry;
 }

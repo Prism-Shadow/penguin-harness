@@ -22,7 +22,8 @@ const GITHUB_SHORTHAND = /^github:[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+(?:#[A-Za-z0-9
 const MAX_LINK_LENGTH = 2048;
 
 export type PluginSource =
-  { kind: "name"; spec: string; name: string; version?: string } | { kind: "link"; spec: string };
+  | { kind: "name"; spec: string; name: string; version?: string; channelIntegrity?: string }
+  | { kind: "link"; spec: string };
 
 /** Why `value` cannot be installed, as one sentence; null when it can. */
 function linkFault(value: string): string | null {

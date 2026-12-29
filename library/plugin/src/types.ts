@@ -253,6 +253,8 @@ export interface PluginIndexEntry {
    * installable from a channel — there is nothing to verify the fetched bytes against.
    */
   integrity?: string;
+  /** Size of the published archive, when supplied by the registry. */
+  downloadBytes?: number;
   /** Where this version's release asset can be fetched from. */
   channels?: PluginIndexChannel[];
   /**

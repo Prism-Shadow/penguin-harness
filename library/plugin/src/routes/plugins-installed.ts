@@ -210,6 +210,23 @@ export async function installNamedOrChanneled(
     check?: (root: string, spec: string) => Promise<string | void>;
   },
 ): Promise<InstalledPackage> {
+  // A specific release chosen in the registry is not an npm name search. Resolve
+  // the URL server-side, and never substitute a different version or source.
+  if (source.kind === "name" && source.channelIntegrity !== undefined) {
+    const picked = await io.channelOf?.(source.name, source.version);
+    const channel = picked?.channel;
+    if (
+      !channel ||
+      channel.version !== source.version ||
+      channel.integrity !== source.channelIntegrity
+    ) {
+      throw new PluginInstallError(
+        picked?.fault ?? "The selected release changed. Refresh the plugin index.",
+      );
+    }
+    io.onStage?.({ stage: "installing", source: "channel" });
+    return io.installChannel(root, channel, { onProgress: io.onProgress });
+  }
   try {
     let registry: string | undefined;
     if (source.kind === "name" && io.check !== undefined) {
@@ -1040,6 +1057,12 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
     // only is downloaded THERE, by that machine, when the list reaches it.
     const shipped = await shippedNames();
     const shouldInstall = runsHere && !shipped.includes(source.name);
+    if (!shouldInstall && source.channelIntegrity !== undefined)
+      throw new HttpError(
+        409,
+        "wrong_target",
+        "Install the selected release on the server that holds it.",
+      );
     // Nothing to download (a shipped module, a machine that fetches it itself): the listing is
     // the whole install, and it is past the commit point from the start.
     report.onRun?.(shouldInstall);
@@ -1054,7 +1077,14 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
         async () => {
           const activeBefore = await readActiveModulePackageNames();
           const got = await installSpecifier(source, report.onProgress, onStage);
-          return { installed: got, kinds: await vetInstalled(got, activeBefore) };
+          const kinds = await vetInstalled(got, activeBefore);
+          if (source.channelIntegrity && kinds.modules)
+            throw new HttpError(
+              409,
+              "unexpected_module",
+              "Choose a library-only release, without server modules.",
+            );
+          return { installed: got, kinds };
         },
         committed,
       ));
@@ -1080,6 +1110,11 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
     const projectId = scope(c);
     const body = await readJson(c);
     const source = sourceOf(body.specifier);
+    if (body.channelIntegrity !== undefined) {
+      if (source.kind !== "name" || !source.version || typeof body.channelIntegrity !== "string")
+        throw new HttpError(400, "bad_request", "Choose a versioned plugin from the registry.");
+      source.channelIntegrity = body.channelIntegrity;
+    }
     const machineId = machineOf(body.machineId);
     const runId = runIdOf(body.run);
     if (!(c.req.header("accept") ?? "").includes("text/event-stream")) {
