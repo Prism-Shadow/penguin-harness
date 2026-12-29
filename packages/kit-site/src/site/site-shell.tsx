@@ -46,6 +46,7 @@ import {
   TooltipContent,
   TooltipTrigger,
   cn,
+  formatHotkey,
   useSidebar,
 } from "@prismshadow/penguin-kit"
 
@@ -169,8 +170,9 @@ function SiteSidebar({ onSearch }: { onSearch: () => void }) {
               <SidebarMenuButton size="compact" icon={<NavIcon icon={SearchIcon} />} tooltip={t.search} aria-keyshortcuts="Meta+K Control+K" onClick={onSearch}>
                 <span className="min-w-0 flex-1 truncate">{t.searchRow}</span>
                 <KbdGroup aria-hidden className="max-md:hidden">
-                  <Kbd>⌘</Kbd>
-                  <Kbd>K</Kbd>
+                  {formatHotkey("mod+k").map((key) => (
+                    <Kbd key={key}>{key}</Kbd>
+                  ))}
                 </KbdGroup>
               </SidebarMenuButton>
             </SidebarMenuItem>
