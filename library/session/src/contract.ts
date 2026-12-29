@@ -131,13 +131,19 @@ export interface SessionsResponse {
    */
   workspaceLatest?: Record<string, string>;
   /**
-   * Present with `counts`: each Workspace path's newest `active` Session, as its `createdAt`
-   * (a path holding none is absent). With `workspaceCounts` this is what lets the sidebar list
-   * every Workspace that holds conversations and place the groups by recency before — or
-   * without — loading any of their rows; an archived Session does not move a group it is not
-   * shown in.
+   * Present with `counts`: when an `active` Session of each Workspace path was last worked in
+   * (the newest `lastActiveAt`; a path holding none is absent). With `workspaceCounts` this is
+   * what lets the sidebar list every Workspace that holds conversations and place the groups by
+   * recency before — or without — loading any of their rows; an archived Session does not move a
+   * group it is not shown in.
    */
   workspaceLatestActive?: Record<string, string>;
+  /**
+   * Present with `counts`: the user's own `archived` conversations (`source` `user`) with a run
+   * going on, whatever the category, the group or the page asked for. Archiving stops no work,
+   * and no list of active Sessions holds them, so what one of them asks would reach nobody.
+   */
+  archivedAtWork?: SessionInfo[];
 }
 
 export interface SessionCreateRequest {
@@ -432,6 +438,11 @@ export interface SessionBatchPageRequest {
   withCounts?: boolean;
   /** The user's own rows only: leave an organization's own sessions out of page and totals. */
   excludeOrg?: boolean;
+  /**
+   * Title search, as the Agent-level list's `search`: rows whose title, id, Workspace or Agent
+   * holds it (case-insensitive). The search palette asks every Agent of a Project in one request.
+   */
+  search?: string;
 }
 
 /**
@@ -1127,6 +1138,11 @@ export type SessionCreatedEvent = {
   agentId: string;
   sessionId: string;
   source: SessionSource;
+  /**
+   * The new Session as a list serves it, for a person's conversation (source `user`): the row
+   * joins the list without a request. Absent for any other source, and from an older server.
+   */
+  session?: SessionInfo;
 };
 
 /**

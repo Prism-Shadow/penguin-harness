@@ -546,12 +546,13 @@ export class SessionService {
    * row's category (a possible Trace-head read per row, cached in the sources registry);
    * without `withCounts` the walk stops as soon as the requested page is complete.
    * `withCounts` classifies every row, a cursor or not, and returns per-category totals over
-   * the whole list — plus the same totals broken down by Workspace path, and each path's
-   * newest Session's `createdAt`, once over every category (`workspaceLatest`, the Workspace
-   * picker's "recently used") and once over the active ones (`workspaceLatestActive`) — so the
-   * sidebar can list every Workspace that holds active Sessions (not only the ones its loaded
-   * pages happen to touch) and place the groups by the recency of what they show, all without
-   * loading them.
+   * the whole list — plus the same totals broken down by Workspace path, the `createdAt` of each
+   * path's newest Session of any category (`workspaceLatest`, the Workspace picker's "recently
+   * used") and the last activity of its active ones (`workspaceLatestActive`) — so the sidebar
+   * can list every Workspace that holds active Sessions (not only the ones its loaded pages
+   * happen to touch) and place the groups by when they were last worked in, all without loading
+   * them. It also returns the user's own archived conversations with a run going on
+   * (`archivedAtWork`): archiving stops no work, and what they ask has to reach the person.
    *
    * `workspaceGroup` filters the same way, to one Workspace group (see workspace-group.ts),
    * so a sidebar grouped by Workspace pages each group down its OWN stream instead of
@@ -598,6 +599,7 @@ export class SessionService {
     workspaceCounts?: Record<string, SessionCategoryCounts>;
     workspaceLatest?: Record<string, string>;
     workspaceLatestActive?: Record<string, string>;
+    archivedAtWork?: SessionInfo[];
   }> {
     const {
       paging,
@@ -646,6 +648,7 @@ export class SessionService {
     const workspaceCounts: Record<string, SessionCategoryCounts> = {};
     const workspaceLatest: Record<string, string> = {};
     const workspaceLatestActive: Record<string, string> = {};
+    const atWork: SessionRow[] = [];
     const matched: SessionRow[] = [];
     for (const [i, row] of sorted.entries()) {
       // Rows above a cursor are the client's already: never served, and classified only for
@@ -661,18 +664,19 @@ export class SessionService {
       if (withCounts) {
         const ws = (workspaceCounts[row.workspace] ??= { active: 0, archived: 0 });
         ws[cat] += 1;
-        // A path's newest Session by creation, whichever order the walk is in — and apart, its
-        // newest active one: an archived Session must not move a sidebar group it is not in.
+        if (cat === "archived" && this.deps.manager.statusOf(row.sessionId) !== "idle") {
+          atWork.push(row);
+        }
+        // A path's newest Session by creation, whichever order the walk is in — and apart, when
+        // an active one was last worked in: an archived Session must not move a sidebar group it
+        // is not in, and an old conversation taken up again must.
         const latest = workspaceLatest[row.workspace];
         if (latest === undefined || row.createdAt.localeCompare(latest) > 0) {
           workspaceLatest[row.workspace] = row.createdAt;
         }
         const latestActive = workspaceLatestActive[row.workspace];
-        if (
-          cat === "active" &&
-          (latestActive === undefined || row.createdAt.localeCompare(latestActive) > 0)
-        ) {
-          workspaceLatestActive[row.workspace] = row.createdAt;
+        if (cat === "active" && (latestActive === undefined || row.lastActiveAt > latestActive)) {
+          workspaceLatestActive[row.workspace] = row.lastActiveAt;
         }
       }
       const wanted =
@@ -682,9 +686,17 @@ export class SessionService {
       if (wanted && matched.length < want) matched.push(row);
     }
     const sessions = await toPage(paging ? matched.slice(skip, want) : matched);
-    return withCounts
-      ? { sessions, counts, workspaceCounts, workspaceLatest, workspaceLatestActive }
-      : { sessions };
+    if (!withCounts) return { sessions };
+    // What a program runs in a Session of its own is not the person's to answer.
+    const archivedAtWork = (await toPage(atWork)).filter((s) => s.source === "user");
+    return {
+      sessions,
+      counts,
+      workspaceCounts,
+      workspaceLatest,
+      workspaceLatestActive,
+      archivedAtWork,
+    };
   }
 
   /**
@@ -970,6 +982,7 @@ export class SessionService {
     };
     this.deps.sessions.insert(row);
     this.deps.manager.adopt(row, session);
+    const info = await this.toInfo(row, false);
     // After the insert: a reader who reacts by fetching the list must find the row there.
     this.deps.notifyProjectUsers?.(args.projectId, {
       type: "session_created",
@@ -977,8 +990,10 @@ export class SessionService {
       agentId: args.agentId,
       sessionId: row.sessionId,
       source,
+      // Only a person's conversation joins a list on this word.
+      ...(source === "user" ? { session: info } : {}),
     });
-    return this.toInfo(row, false);
+    return info;
   }
 
   /** A new Session's snapshot: the settings, with the creator's picks (checked) on top. */

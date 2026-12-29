@@ -667,6 +667,7 @@ interface BatchPage {
   workspaceGroup?: string;
   withCounts?: true;
   excludeOrg?: true;
+  search?: string;
 }
 
 /**
@@ -733,9 +734,15 @@ function batchPage(entry: unknown, i: number): BatchPage {
       throw badRequest(`${at}.${flag} must be a boolean.`);
     }
   }
+  if (item.search !== undefined && typeof item.search !== "string") {
+    throw badRequest(`${at}.search must be a string.`);
+  }
   return {
     agentId: item.agentId,
     paging,
+    ...(typeof item.search === "string" && item.search.trim() !== ""
+      ? { search: item.search }
+      : {}),
     order,
     ...(item.category !== undefined ? { category: item.category as SessionCategory } : {}),
     ...(item.workspaceGroup !== undefined ? { workspaceGroup: item.workspaceGroup as string } : {}),
@@ -902,24 +909,17 @@ export function agentSessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     if (rawExcludeOrg !== undefined && rawExcludeOrg !== "1") {
       throw badRequest("excludeOrg only accepts 1.");
     }
-    const { sessions, counts, workspaceCounts, workspaceLatest, workspaceLatestActive } =
-      await deps.sessionService.listSessions(projectId, agentId, {
-        ...(paging ? { paging } : {}),
-        order,
-        ...(c.req.query("search") ? { search: c.req.query("search")! } : {}),
-        ...(rawCategory !== undefined ? { category: rawCategory as SessionCategory } : {}),
-        ...(rawWorkspaceGroup !== undefined ? { workspaceGroup: rawWorkspaceGroup } : {}),
-        ...(rawCounts !== undefined ? { withCounts: true } : {}),
-        ...(rawExcludeOrg !== undefined ? { excludeOrg: true } : {}),
-        view: listingViewOfRequest(c),
-      });
-    return c.json({
-      sessions,
-      ...(counts ? { counts } : {}),
-      ...(workspaceCounts ? { workspaceCounts } : {}),
-      ...(workspaceLatest ? { workspaceLatest } : {}),
-      ...(workspaceLatestActive ? { workspaceLatestActive } : {}),
-    } satisfies SessionsResponse);
+    const { sessions, ...totals } = await deps.sessionService.listSessions(projectId, agentId, {
+      ...(paging ? { paging } : {}),
+      order,
+      ...(c.req.query("search") ? { search: c.req.query("search")! } : {}),
+      ...(rawCategory !== undefined ? { category: rawCategory as SessionCategory } : {}),
+      ...(rawWorkspaceGroup !== undefined ? { workspaceGroup: rawWorkspaceGroup } : {}),
+      ...(rawCounts !== undefined ? { withCounts: true } : {}),
+      ...(rawExcludeOrg !== undefined ? { excludeOrg: true } : {}),
+      view: listingViewOfRequest(c),
+    });
+    return c.json({ sessions, ...totals } satisfies SessionsResponse);
   });
 
   app.post("/", async (c) => {
