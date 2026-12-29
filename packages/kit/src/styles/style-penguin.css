@@ -2147,6 +2147,39 @@
       position: relative;
     }
   }
+
+  /* MARK: Section */
+  .pk-section {
+    @apply gap-3;
+  }
+
+  /* By its own width, not the viewport's: the title and an action share one line until the title
+     alone needs it. The description always takes its own line. */
+  .pk-section-header {
+    @apply gap-x-3 gap-y-1.5 border-b pb-2;
+  }
+
+  /* Hierarchy from size and ink, not weight alone (a pack may ship no 600 face): 16px, one step
+     above a 14px field label. Packs with a 600 face still draw it semibold. */
+  .pk-section-title {
+    @apply text-pretty wrap-anywhere gap-x-2 gap-y-1 text-base leading-snug font-semibold;
+    flex: 1 1 auto;
+    min-width: min(100%, max-content);
+  }
+
+  .pk-section-description {
+    @apply wrap-break-word text-muted-foreground text-sm order-last -mt-1 min-w-0 basis-full;
+  }
+
+  .pk-section-action {
+    @apply gap-1.5;
+  }
+
+  /* Options that wrapped take the header's whole width: they are measured again as it changes, and
+     go back to one row, beside the title, once there is the room. */
+  .pk-section-action:has(> .pk-segmented[data-wrap]) {
+    flex-basis: 100%;
+  }
 }
 
 /* data display build-out */
@@ -2319,7 +2352,8 @@
   .pk-empty-description,
   .pk-field-description,
   .pk-item-description,
-  .pk-popover-description {
+  .pk-popover-description,
+  .pk-section-description {
     @apply text-pretty;
   }
 }

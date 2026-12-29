@@ -14,6 +14,7 @@
 @source inline("@md/field-group:[&>[data-slot=field-label]]:flex-auto");
 @source inline("@md/field-group:flex-row");
 @source inline("[&+[data-slot=item-content]]:flex-none");
+@source inline("[&>*]:[grid-area:1/1]");
 @source inline("[&>*]:first:flex-1");
 @source inline("[&>*]:first:min-w-40");
 @source inline("[&>*]:min-w-0");
@@ -66,6 +67,7 @@
 @source inline("aspect-square");
 @source inline("auto-rows-min");
 @source inline("basis-full");
+@source inline("before:content-[attr(data-room)]");
 @source inline("bg-[light-dark(var(--sidebar),color-mix(in_oklab,var(--sidebar),var(--popover)))]");
 @source inline("bg-accent");
 @source inline("bg-blend-color");
