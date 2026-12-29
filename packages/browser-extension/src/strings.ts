@@ -71,7 +71,7 @@ const en = {
   statusWaiting: "Not reachable; retrying",
   statusReplaced: "Another Chrome took over this pairing",
   statusRevoked: "Revoked in the Web App",
-  statusProtocolMismatch: "Update this extension: its version doesn’t match the server’s",
+  statusProtocolMismatch: "Update this extension to match the server",
   statusDisabled: "Turned off by the server’s administrator; retrying hourly",
   statusStopped: "Not connected",
   reconnect: "Reconnect",
