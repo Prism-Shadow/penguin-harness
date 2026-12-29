@@ -3,14 +3,13 @@
  * the signed-in admin, one Project the admin owns, and the Project's settings the dialog reads
  * — its name, its members, its chat defaults and models, and its command policy, which a PUT
  * replaces and echoes the way the real route does. A test can start the policy from rules of
- * its own, say what a file of its own could not be read for (`stored`), refuse the next policy PUT (with an answer of its own), or keep writes in flight with
- * {@link ProjectSettingsServer.hold}.
+ * its own, say what in the file could not be read (`stored`), refuse the next policy PUT, or keep
+ * writes in flight with {@link ProjectSettingsServer.hold}.
  */
 import type {
   ChatDefaultsDto,
   CommandPolicyDto,
   CommandPolicyRuleDto,
-  ModelsResponse,
   ProjectSummary,
 } from "@prismshadow/penguin-server/api";
 import { ADMIN_ME } from "./admin-settings";
@@ -51,15 +50,12 @@ export function projectSettingsServer(
     unreadPolicy?: CommandPolicyDto["unread"];
     unknownPolicyKeys?: string[];
     chatDefaults?: ChatDefaultsDto;
-    models?: ModelsResponse;
     /** The factory rules the server names; the one factory rule here by default. */
     defaultRules?: CommandPolicyRuleDto[];
-    /** The master switch as stored; on by default. */
-    enabled?: boolean;
   } = {},
 ): ProjectSettingsServer {
   let policy: CommandPolicyDto = {
-    enabled: stored.enabled ?? true,
+    enabled: true,
     rules,
     defaultRules: stored.defaultRules ?? [FACTORY_RULE],
     ...(stored.unreadPolicy !== undefined ? { unread: stored.unreadPolicy } : {}),
@@ -94,7 +90,7 @@ export function projectSettingsServer(
       return json(chatDefaults);
     }
     if (req.path === "/api/projects/p1/models") {
-      return json(stored.models ?? { providers: {}, models: [] });
+      return json({ providers: {}, models: [] });
     }
     if (req.path === "/api/projects/p1/models/default" && req.method === "PUT") {
       return json({ defaultModel: req.body });
