@@ -2285,6 +2285,48 @@ importers:
         specifier: ^2.5.0
         version: 2.9.0
 
+  packages/outer-pages:
+    devDependencies:
+      '@tailwindcss/node':
+        specifier: ^4.1.0
+        version: 4.3.2
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.13.3
+      '@types/react':
+        specifier: ^19.1.0
+        version: 19.2.17
+      '@types/react-dom':
+        specifier: ^19.1.0
+        version: 19.2.3(@types/react@19.2.17)
+      esbuild:
+        specifier: ^0.28.1
+        version: 0.28.1
+      jsdom:
+        specifier: ^30.1.2
+        version: 30.1.2(@noble/hashes@1.8.0)
+      lucide-react:
+        specifier: ^1.0.0
+        version: 1.96.0(@types/react@19.2.17)(react@19.2.7)
+      postcss:
+        specifier: ^8.5.23
+        version: 8.5.23
+      postcss-selector-parser:
+        specifier: ^7.2.1
+        version: 7.2.1
+      react:
+        specifier: ^19.1.0
+        version: 19.2.7
+      react-dom:
+        specifier: ^19.1.0
+        version: 19.2.7(react@19.2.7)
+      typescript:
+        specifier: ^5.6.0
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@types/node@24.13.3)(@vitest/coverage-v8@4.1.12)(jsdom@30.1.2(@noble/hashes@1.8.0))(vite@7.3.7(@types/node@24.13.3)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.22.4)(yaml@2.9.0))
+
   packages/server:
     dependencies:
       '@hono/node-server':
@@ -7949,6 +7991,10 @@ packages:
         optional: true
       yaml:
         optional: true
+
+  postcss-selector-parser@7.2.1:
+    resolution: {integrity: sha512-GwxlMgTTXwIom+ebC7an3k6RaJDwklRQQnfiXsLPGicu8FYV/k/+1/9YY2OU2+r938H2t4X0TDxoif+HP2rjzQ==}
+    engines: {node: '>=4'}
 
   postcss@8.5.23:
     resolution: {integrity: sha512-g50586zr4bZmwFiTlflMu8E0bDTb5I5gertgwAKmsdUlTQIhZtunzUlD1WSzwcVWPoAVpsrA6vlfCD7oXvRwgg==}
@@ -16566,6 +16612,10 @@ snapshots:
       postcss: 8.5.23
       tsx: 4.22.4
       yaml: 2.9.0
+
+  postcss-selector-parser@7.2.1:
+    dependencies:
+      util-deprecate: 1.0.2
 
   postcss@8.5.23:
     dependencies:
