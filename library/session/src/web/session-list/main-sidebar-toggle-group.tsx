@@ -1,6 +1,5 @@
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import {
-  GroupPager,
   groupSessionsByTime,
   matchesSessionQuery,
   saveGroupSet,
@@ -106,7 +105,11 @@ export function useMainSidebarToggleGroup(
   /** Pager below the group list — rendered only once the groups overflow a single page. */
   const groupPagerRow = () =>
     !searching && groupPageTotal > 1 ? (
-      <GroupPager page={shownGroupPage} pageCount={groupPageTotal} onChange={setGroupPage} />
+      <olderChat.GroupPager
+        page={shownGroupPage}
+        pageCount={groupPageTotal}
+        onChange={setGroupPage}
+      />
     ) : null;
 
   /** The sort actually applied: a stored "manual" needs a drag-capable pointer to mean anything (see canDrag). */

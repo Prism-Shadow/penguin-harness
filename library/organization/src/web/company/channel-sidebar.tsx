@@ -39,10 +39,10 @@ import {
   toneInk,
   toneSurface,
   useAuth,
-  Icon,
   Truncated,
   orgChannelPath,
   toastApiError,
+  olderChat,
 } from "@prismshadow/penguin-web/internal";
 
 import { useCompany } from "./company-state";
@@ -154,7 +154,7 @@ function ChannelRow({
         }
       >
         <span className="shrink-0 text-gray-400 dark:text-gray-500">
-          <Icon d={channelGlyph(channel.channelId)} size={ICON_SIZE.rowLead} />
+          <olderChat.Icon d={channelGlyph(channel.channelId)} size={ICON_SIZE.rowLead} />
         </span>
         <Truncated text={label} className="min-w-0 flex-1" />
         {channel.mentionsMe > 0 && <Pill tone="attention">{S.company.channels.mentionChip}</Pill>}

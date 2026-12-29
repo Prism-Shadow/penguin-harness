@@ -1,24 +1,18 @@
 import { useContext, useState, type DragEvent as ReactDragEvent } from "react";
 import { withEntries, MainRowExtensions } from "./index";
 import {
-  CONTEXT_MENU_ACTIONS,
-  HOVER_ROW_ACTIONS,
   S,
   Truncated,
   backgroundSourceMark,
   glyphOf,
   machineForSession,
   sessionActivityLabel,
-  sessionRowActions,
   useAgentAvatarSrc,
   usePageWorkspace,
   writeClipboard,
+  olderChat,
 } from "@prismshadow/penguin-web/internal";
-import type {
-  OpenPage,
-  SessionActivity,
-  SessionRowAction,
-} from "@prismshadow/penguin-web/internal";
+import type { OpenPage, SessionActivity } from "@prismshadow/penguin-web/internal";
 
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 
@@ -77,8 +71,8 @@ export function SidebarSessionRow({
   onArchive: (s: SessionInfo) => void;
 }) {
   /** Run one action on this Session (the row has closed its menu first). */
-  const run = (action: SessionRowAction) => {
-    const handler: Record<SessionRowAction, (x: SessionInfo) => void> = {
+  const run = (action: olderChat.SessionRowAction) => {
+    const handler: Record<olderChat.SessionRowAction, (x: SessionInfo) => void> = {
       pin: onTogglePin,
       rename: onRename,
       // The copy affordance's feedback normally rides on the button itself (copy-button.tsx),
@@ -104,9 +98,9 @@ export function SidebarSessionRow({
   const selectedEntry = rows.sessionEntries.find((entry) => entry.id === openEntry);
   const EntryDialog = selectedEntry?.Dialog;
   const menu = withEntries(
-    sessionRowActions(CONTEXT_MENU_ACTIONS, rowState, run).filter(
-      (item) => !rows.sessionEntries.some((entry) => entry.id === item.id),
-    ),
+    olderChat
+      .sessionRowActions(olderChat.CONTEXT_MENU_ACTIONS, rowState, run)
+      .filter((item) => !rows.sessionEntries.some((entry) => entry.id === item.id)),
     rows.sessionEntries.map((entry) => ({
       id: entry.id,
       label: entry.label(),
@@ -177,7 +171,7 @@ export function SidebarSessionRow({
         time={lastActive}
         // Sized for the widest compact time each language produces — 「12月31日」 and 「59 分钟前」 in
         // zh, "Nov 30" in en.
-        hoverActions={sessionRowActions(HOVER_ROW_ACTIONS, rowState, run)}
+        hoverActions={olderChat.sessionRowActions(olderChat.HOVER_ROW_ACTIONS, rowState, run)}
         menuActions={menu}
         moreLabel={S.chat.moreActions}
         onOpen={() => onOpen(s)}

@@ -1,5 +1,10 @@
 import { AgentAvatar, Fold, GroupHeader, ICONS, ICON_SIZE, Waiting } from "@prismshadow/penguin-ui";
-import { GROUP_ACTION_CLASS, Icon, S, agentDisplayName } from "@prismshadow/penguin-web/internal";
+import {
+  GROUP_ACTION_CLASS,
+  S,
+  agentDisplayName,
+  olderChat,
+} from "@prismshadow/penguin-web/internal";
 import { employmentsOf } from "@prismshadow/penguin-web/internal-hub";
 
 import { GroupBlock } from "./main-group-block";
@@ -73,7 +78,7 @@ export function renderMainGroupByAgent(scope: MainSidebarState) {
                     onClick={() => newChat({ agentId: agent.agentId })}
                     className={GROUP_ACTION_CLASS}
                   >
-                    <Icon d={ICONS.plus} size={ICON_SIZE.groupHeaderAction} />
+                    <olderChat.Icon d={ICONS.plus} size={ICON_SIZE.groupHeaderAction} />
                   </button>
                   <button
                     type="button"
@@ -82,7 +87,7 @@ export function renderMainGroupByAgent(scope: MainSidebarState) {
                     onClick={() => go(`/agents/${agent.agentId}`)}
                     className={GROUP_ACTION_CLASS}
                   >
-                    <Icon d={ICONS.gear} size={ICON_SIZE.groupHeaderAction} />
+                    <olderChat.Icon d={ICONS.gear} size={ICON_SIZE.groupHeaderAction} />
                   </button>
                 </>
               }

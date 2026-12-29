@@ -1600,6 +1600,7 @@ export const en: Strings = {
     restore: "Restore",
     workbenches: "Workbenches",
     separate: "Open in a new window",
+    separateTab: "Open in new tab",
     empty: "This Agent has no workbenches to open.",
   },
   sidebarApps: {
@@ -2117,6 +2118,7 @@ export const en: Strings = {
     create: "Create",
     delete: "Delete",
     edit: "Edit",
+    rename: "Rename",
     settings: "Settings",
     confirm: "Confirm",
     /** Sole button of a dialog that only informs: it has nothing to confirm or cancel, so the label acknowledges rather than agrees (and does not repeat the header X's "close"). */
@@ -5892,6 +5894,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Info-dropdown Session id row: the id itself is a click-to-copy button. */
     sessionIdLabel: "Session id",
     copySessionId: "Copy Session ID",
+    copyId: "Copy ID",
     /** Info-dropdown list of background processes the conversation started, and its per-row actions (Stop on running rows, Remove on exited ones). */
     processList: "Processes",
     processStop: "Stop",
@@ -6457,6 +6460,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "This copies the conversation up to this reply into a new chat. The original chat stays unchanged.",
     forkSessionConfirmAction: "Fork",
     forkSessionFailed: "This reply could not be located. Refresh and try again.",
+    forkNoReply: "No reply yet",
     copyMessage: "Copy message",
     deleteSession: "Delete chat",
     renameSession: "Rename chat",

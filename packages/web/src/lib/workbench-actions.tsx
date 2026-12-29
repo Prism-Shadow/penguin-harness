@@ -41,7 +41,7 @@ import {
 } from "@prismshadow/penguin-kit";
 import * as api from "../api/endpoints";
 import { ThingMenuButton, deleteEntry } from "../components/ui/thing-menu";
-import { type RowActionItem as MenuEntry } from "../components/ui/row-menu";
+import { type RowActionItem as MenuEntry } from "../components/ui/session-row-menu";
 import { downloadArchive } from "./archive-download";
 import { formatDateTime } from "./format";
 import { MENU_KEY } from "./menu-keys";

@@ -1731,6 +1731,8 @@ export const zh = {
     restore: "恢复",
     workbenches: "工作台",
     separate: "在新窗口打开",
+    /** The same in a browser, which opens a tab for it. */
+    separateTab: "在新标签页中打开",
     empty: "此 Agent 没有可打开的工作台。",
   },
   sidebarApps: {
@@ -2266,6 +2268,8 @@ export const zh = {
     create: "创建",
     delete: "删除",
     edit: "编辑",
+    /** Gives a thing another name: the same word in every menu. */
+    rename: "重命名",
     settings: "设置",
     confirm: "确认",
     /** Sole button of a dialog that only informs: it has nothing to confirm or cancel, so the label acknowledges rather than agrees (and does not repeat the header X's "close"). */
@@ -6159,6 +6163,8 @@ export const zh = {
     /** Info-dropdown Session id row: the id itself is a click-to-copy button. */
     sessionIdLabel: "Session id",
     copySessionId: "复制 Session ID",
+    /** In a conversation's own menu, which has said what the ID is of. */
+    copyId: "复制 ID",
     /** Info-dropdown list of background processes the conversation started, and its per-row actions (Stop on running rows, Remove on exited ones). */
     processList: "会话进程",
     processStop: "停止",
@@ -6815,6 +6821,8 @@ export const zh = {
     forkSessionConfirmBody: "将把这段对话（截至这条回复）复制为一个新对话，原对话保持不变。",
     forkSessionConfirmAction: "分叉",
     forkSessionFailed: "无法定位这条回复，请刷新后重试。",
+    /** Why Fork is grey on a conversation that has not run: stands where the entry's key would. */
+    forkNoReply: "还没有回复",
     copyMessage: "复制消息",
     deleteSession: "删除对话",
     renameSession: "重命名对话",

@@ -9,12 +9,7 @@ import {
   SidebarControl,
   SidebarListHeader,
 } from "@prismshadow/penguin-ui";
-import {
-  GROUP_MODE_ICONS,
-  NEW_CHAT_ICON,
-  S,
-  SORT_MODE_ICONS,
-} from "@prismshadow/penguin-web/internal";
+import { NEW_CHAT_ICON, S, olderChat } from "@prismshadow/penguin-web/internal";
 import { WorkspaceSelect } from "@prismshadow/penguin-web/internal-hub";
 
 import type { MainSidebarState } from "./main-sidebar-controller";
@@ -93,7 +88,7 @@ export function renderMainListHeader(scope: MainSidebarState) {
         <Menu density="sm">
           <MenuLabel>{S.chat.groupModeSection}</MenuLabel>
           <MenuRadioItem
-            glyph={GROUP_MODE_ICONS.workspace}
+            glyph={olderChat.GROUP_MODE_ICONS.workspace}
             label={S.chat.groupByWorkspace}
             checked={groupMode === "workspace"}
             onSelect={() => {
@@ -102,7 +97,7 @@ export function renderMainListHeader(scope: MainSidebarState) {
             }}
           />
           <MenuRadioItem
-            glyph={GROUP_MODE_ICONS.agent}
+            glyph={olderChat.GROUP_MODE_ICONS.agent}
             label={S.chat.groupByAgent}
             checked={groupMode === "agent"}
             onSelect={() => {
@@ -111,7 +106,7 @@ export function renderMainListHeader(scope: MainSidebarState) {
             }}
           />
           <MenuRadioItem
-            glyph={GROUP_MODE_ICONS.time}
+            glyph={olderChat.GROUP_MODE_ICONS.time}
             label={S.chat.groupByTime}
             checked={groupMode === "time"}
             onSelect={() => {
@@ -124,7 +119,7 @@ export function renderMainListHeader(scope: MainSidebarState) {
           {/* Manual order is offered only where a drag can actually happen (see canDrag). */}
           {canDrag && (
             <MenuRadioItem
-              glyph={SORT_MODE_ICONS.manual}
+              glyph={olderChat.SORT_MODE_ICONS.manual}
               label={S.chat.sortManual}
               checked={sortMode === "manual"}
               onSelect={() => {
@@ -134,7 +129,7 @@ export function renderMainListHeader(scope: MainSidebarState) {
             />
           )}
           <MenuRadioItem
-            glyph={SORT_MODE_ICONS.recent}
+            glyph={olderChat.SORT_MODE_ICONS.recent}
             label={S.chat.sortRecent}
             checked={sortMode === "recent"}
             onSelect={() => {

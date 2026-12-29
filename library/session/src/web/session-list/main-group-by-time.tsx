@@ -1,10 +1,4 @@
-import {
-  GROUP_MODE_ICONS,
-  S,
-  SIDEBAR_PAGE_SIZE,
-  TIME_LIST_KEY,
-  olderChat,
-} from "@prismshadow/penguin-web/internal";
+import { S, SIDEBAR_PAGE_SIZE, TIME_LIST_KEY, olderChat } from "@prismshadow/penguin-web/internal";
 import { Fold, GroupHeader, MoreRow, Waiting } from "@prismshadow/penguin-ui";
 
 import type { MainSidebarState } from "./main-sidebar-controller";
@@ -61,7 +55,7 @@ export function renderMainGroupByTime(scope: MainSidebarState) {
               <GroupHeader
                 open={!collapsed}
                 onToggle={() => toggleGroup(group.key)}
-                glyph={GROUP_MODE_ICONS.time}
+                glyph={olderChat.GROUP_MODE_ICONS.time}
                 label={S.chat.timeGroups[group.bucket]}
                 uppercase
                 count={group.sessions.length}

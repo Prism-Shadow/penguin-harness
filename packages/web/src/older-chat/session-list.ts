@@ -14,6 +14,9 @@ import {
 import { mostRecentFirst } from "../lib/session-merge";
 import { useSessions } from "../state/sessions";
 
+export * from "./group-list";
+export * from "./session-row-menu";
+
 /** The list, and each Agent's loaded rows, most recently active first. */
 export function useOlderSessions() {
   const list = useSessions();

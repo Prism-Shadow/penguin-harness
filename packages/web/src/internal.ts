@@ -158,7 +158,6 @@ export * from "./components/ui/chord-kbd";
 export * from "./components/ui/exact-text";
 export * from "./components/ui/group-list";
 export * from "./components/ui/session-row-menu";
-export * from "./components/ui/row-menu";
 export * from "./components/ui/thing-menu";
 export { onSelection, restoreSelection } from "./components/ui/text-selection";
 export * from "./components/ui/work-mark";

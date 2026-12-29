@@ -59,15 +59,10 @@ import {
   useProject,
   useLiveSessionStatuses,
   writeClipboard,
-  Icon,
-  DESK_ROW_ACTIONS,
-  SessionRowHoverActions,
-  SessionRowMenuRows,
-  type SessionRowAction,
-  type SessionRowState,
   Truncated,
   orgKey,
   toastApiError,
+  olderChat,
 } from "@prismshadow/penguin-web/internal";
 
 import { MessagingBindingModal } from "@prismshadow/penguin-library-messaging/web";
@@ -111,9 +106,9 @@ const rowButton = (active: boolean) =>
 
 /**
  * A desk is neither archivable nor pinnable, so the two toggles the shared menu labels read
- * are constant here — it offers neither action (DESK_ROW_ACTIONS).
+ * are constant here — it offers neither action (olderChat.DESK_ROW_ACTIONS).
  */
-const DESK_ROW_STATE: SessionRowState = { pinned: false };
+const DESK_ROW_STATE: olderChat.SessionRowState = { pinned: false };
 
 /**
  * Opening a desk: the store's row when one exists, and otherwise the desk endpoint, which
@@ -189,7 +184,7 @@ function DeskRow({
       : deskName;
 
   /** Run one action on this desk's Session, closing the menu first if it was open. */
-  const run = (action: SessionRowAction) => {
+  const run = (action: olderChat.SessionRowAction) => {
     ctx.close();
     if (sessionId === null) return;
     if (action === "messaging") {
@@ -207,7 +202,7 @@ function DeskRow({
    * Menu items hand focus back to the row before acting: the panel unmounts under the user,
    * and the menu is the only keyboard route to these actions.
    */
-  const runFromMenu = (action: SessionRowAction) => {
+  const runFromMenu = (action: olderChat.SessionRowAction) => {
     ctx.returnFocus()?.focus();
     run(action);
   };
@@ -257,7 +252,7 @@ function DeskRow({
               data-tooltip={S.messaging.enabledIndicator[messagingChannel]}
               className="shrink-0 text-gray-400 dark:text-gray-500"
             >
-              <Icon d={ICONS.paperPlane} size={ICON_SIZE.rowMark} />
+              <olderChat.Icon d={ICONS.paperPlane} size={ICON_SIZE.rowMark} />
               <span className="sr-only">{S.messaging.enabledIndicator[messagingChannel]}</span>
             </span>
           )}
@@ -278,12 +273,12 @@ function DeskRow({
               data-tooltip={S.company.sessionList.agentMissing}
               className={`shrink-0 ${toneInk.danger}`}
             >
-              <Icon d={INVALID_ICON} size={ICON_SIZE.rowMark} />
+              <olderChat.Icon d={INVALID_ICON} size={ICON_SIZE.rowMark} />
               <span className="sr-only">{S.company.sessionList.agentMissing}</span>
             </span>
           )}
           {sessionId !== null && (
-            <SessionRowHoverActions
+            <olderChat.SessionRowHoverActions
               actions={[]}
               state={DESK_ROW_STATE}
               onRun={run}
@@ -306,8 +301,8 @@ function DeskRow({
               menuClass="w-36"
               button={null}
             >
-              <SessionRowMenuRows
-                actions={DESK_ROW_ACTIONS}
+              <olderChat.SessionRowMenuRows
+                actions={olderChat.DESK_ROW_ACTIONS}
                 state={DESK_ROW_STATE}
                 onRun={runFromMenu}
               />
