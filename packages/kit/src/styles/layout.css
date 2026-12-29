@@ -258,6 +258,7 @@
 @source inline("border-transparent");
 @source inline("border-x");
 @source inline("bottom-0");
+@source inline("bottom-3");
 @source inline("box-border");
 @source inline("col-span-full");
 @source inline("col-start-1");
@@ -394,6 +395,7 @@
 @source inline("ease-(--ease-spring-spatial-default)");
 @source inline("empty:hidden");
 @source inline("end-0");
+@source inline("end-3");
 @source inline("field-sizing-content");
 @source inline("file:bg-transparent");
 @source inline("file:border-0");
@@ -603,6 +605,8 @@
 @source inline("ltr:-translate-x-1/2");
 @source inline("m-auto");
 @source inline("max-h-(--available-height)");
+@source inline("max-h-60");
+@source inline("max-h-72");
 @source inline("max-h-full");
 @source inline("max-md:[--search-input-start:calc(--spacing(4)+1rem-1px)]");
 @source inline("max-md:me-0");
@@ -680,6 +684,7 @@
 @source inline("order-last");
 @source inline("origin-(--transform-origin)");
 @source inline("origin-bottom");
+@source inline("origin-left");
 @source inline("outline-hidden");
 @source inline("outline-none");
 @source inline("outline-ring");
@@ -777,6 +782,7 @@
 @source inline("rtl:-translate-x-1/2");
 @source inline("rtl:[&_.rdp-button\_next>svg]:rotate-180");
 @source inline("rtl:[&_.rdp-button\_previous>svg]:rotate-180");
+@source inline("rtl:origin-right");
 @source inline("rtl:translate-x-(--progress-offset)");
 @source inline("rtl:translate-x-1/2");
 @source inline("rtl:translate-x-full");
@@ -842,6 +848,7 @@
 @source inline("text-center");
 @source inline("text-current");
 @source inline("text-destructive");
+@source inline("text-end");
 @source inline("text-foreground");
 @source inline("text-info");
 @source inline("text-kind-1");

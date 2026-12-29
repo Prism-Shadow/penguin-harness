@@ -32,6 +32,7 @@
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.2",
     "@shadcn/react": "^0.3.1",
+    "@tanstack/react-virtual": "^3.14.32",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
