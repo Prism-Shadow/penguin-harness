@@ -1607,8 +1607,8 @@ export const zh = {
     /** 「用 AI 修复」 could not read the Agents it picks the default one from: the failure's words follow. */
     repairAgentsFailed: (reason: string) => `没能读取接手修复的 Agent：${reason}`,
     history: "历史",
-    /** The full-page route while it is still finding out which page it should show. */
-    loadingPage: "正在打开页面…",
+    /** An app that has been opening for a few seconds: only a first opening, which compiles it, takes so long. */
+    preparingPage: "正在准备这个应用，首次打开会久一点…",
     noHistory: "还没有记录过版本。",
     current: "当前",
     restore: "恢复",
@@ -1620,8 +1620,6 @@ export const zh = {
     /** The full page's way out to the app's window (the one it was opened from, or a new one). */
     exitToWindow: "退出全屏（回到应用窗口）",
     exitFullPageButton: "退出全屏",
-    exitBallTuck: "收起到边缘",
-    exitBallShow: "显示退出按钮",
     retryHistory: "重试",
     exitHint: (palette: string | null): string =>
       palette === null ? "打开命令面板可退出全屏。" : `按 ${palette} 打开命令面板可退出全屏。`,
@@ -1681,8 +1679,6 @@ export const zh = {
     removeWorkbench: "移除工作台",
     /** A full page's command in the palette: the app, then what it does. */
     paletteAction: (app: string, action: string): string => `${app}：${action}`,
-    /** The full page's way out when it was opened from the App Center. */
-    exitToAppCenter: "退出全页模式（回到应用中心）",
   },
   /** The sidebar's app list, under the nav and above the conversations (main-sidebar-apps.tsx). */
   pageWorkspace: {
