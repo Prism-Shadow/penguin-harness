@@ -26,6 +26,9 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.2",
     "@shadcn/react": "^0.3.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -37,6 +40,7 @@
     "motion": "15.0.2",
     "react-day-picker": "^9.7.0",
     "react-markdown": "^10.1.0",
+    "react-resizable-panels": "^4.0.0",
     "recharts": "3.8.0",
     "remark-gfm": "^4.0.1",
     "remark-math": "^6.0.0",
