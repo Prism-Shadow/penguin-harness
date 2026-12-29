@@ -1,13 +1,7 @@
 /**
- * Server-wide plugin imports: an Agent reviews any source, while npm, repository links and package
- * files (a zip, or a `.tgz` as npm packs it) can be installed directly. Each tab keeps its own
- * draft; leaving asks before losing typed input, and an install in flight holds the dialog open.
- * Examples only fill the source; the folded prompt becomes a new chat draft when requested.
- *
- * Every way in installs into the library of the server the Plugins page views: this server, or a
- * machine picked in its header. A machine's install is sent through that machine's tunnel, so it is
- * the machine that fetches the link, unpacks the file and keeps the package; the chat path opens on
- * one of that machine's Agents, which installs into its own server's library.
+ * Importing a plugin for the whole server in view: through an Agent, which reviews any source, or
+ * by npm name, link or file. Each tab keeps its own draft; closing asks, and an install holds the
+ * dialog.
  */
 import { useId, useState, type ReactNode } from "react";
 
@@ -95,11 +89,7 @@ export function tabTakes(tab: DirectTab, input: string): boolean {
   return tab === "npm" ? isNpmPluginName(input) : isPluginLink(input);
 }
 
-/**
- * What the link field says of `input`: nothing (null) while it is empty or a link the tab takes;
- * `subpath` for a folder or a file inside a repository, which an Agent can port instead; and
- * `invalid` for anything else the tab does not take.
- */
+/** `subpath` is a part of a repository, which only an Agent can port. */
 export function linkFieldFault(input: string): "subpath" | "invalid" | null {
   if (input.trim() === "" || isPluginLink(input)) return null;
   return isRepoSubpathLink(input) ? "subpath" : "invalid";
@@ -120,11 +110,7 @@ export type DirectInstallResult =
   | { kind: "installed"; outcome: PluginInstallOutcome | null }
   | { kind: "refused"; failure: Failure };
 
-/**
- * Installs what the npm or the link tab holds through the Project's plugin route, on `server` (null
- * for this server, else the machine in view). A value that tab does not take is never sent: the
- * answer is null.
- */
+/** Null for a value the tab doesn't take, which is never sent. */
 export async function installFromTab(
   projectId: string,
   tab: DirectTab,
@@ -213,11 +199,7 @@ export interface ImportPluginTabsProps {
   onCancel?: () => void;
 }
 
-/**
- * The dialog's body and footer: the server-wide line, then the tabs with the active one's form,
- * and one ruled footer on every tab — Cancel, then the tab's primary at the trailing edge (Open
- * chat on the Agent tab, Install on the others; on the zip tab Install waits for a chosen file).
- */
+/** One footer for every tab, with the tab's own action at the end. */
 export function ImportPluginTabs({
   projectId,
   machine = null,

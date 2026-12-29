@@ -1,10 +1,4 @@
-/**
- * The model picker bound to the Project's model catalog: a trigger (the kit's ModelSelectorTrigger)
- * that shows the chosen model (its maker's mark and its name) and the picker's popup
- * (model-picker-modal.tsx, which the in-session `/model` switch opens as a dialog). The chat
- * composer, the Project settings' new-chat defaults, the schedule form, the default-models
- * dialog and the organization dialogs all pick a model through it.
- */
+/** The model picker on a trigger that shows the chosen model. */
 import { useState, type ReactNode } from "react";
 import type { ModelInfo, ModelRefDto } from "@prismshadow/penguin-server/api";
 import {
@@ -25,26 +19,8 @@ import { ModelPickerPopup } from "./model-picker-modal";
 export { modelLabel };
 
 /**
- * Model selector: the trigger names the chosen model and opens the picker (documented in
- * model-picker-panel.tsx). A pick closes it and reports `{ provider, modelId }` through `onChange`.
- *
- * Three trigger variants, one list:
- * - "pill" (default): the composer's toolbar trigger (the kit's ghost one), opening upward;
- * - "plain": the conversation composer's quiet label in the row under its box (`ModelWords`) — the
- *   model's mark, its name and `suffix` (its thinking level, muted), no chevron — whose
- *   popup may end in `foot` (the level's own control), so one popup holds both;
- * - "form": a form field (the kit's outline trigger, full width), opening downward. A form may be
- *   half filled in, so the picker offers no way out of it but where it has nothing to choose.
- *   Opened from inside a dialog, Escape closes the picker alone.
- *
- * The trigger's name is what it shows, then `title` ("Choose model", a row's name), so a voice
- * user can say the name they see. An optional assignment shows its emptyLabel without a mark. A
- * host can supply onClear to let the user remove the assignment from the same list.
- */
-/**
- * How the reply is made, in the row under the message box (the kit's `PromptInputDetails`): the
- * model's mark, its name and its thinking level, muted. As the row narrows the level goes, then
- * the family before the name, then the name is cut short; at the last the mark stands alone.
+ * As the row narrows the level goes, then the family before the name, then the name is cut short;
+ * at the last the mark stands alone.
  */
 export function ModelWords({
   provider,
@@ -74,6 +50,12 @@ export function ModelWords({
   );
 }
 
+/**
+ * The trigger names the model and opens the picker. "pill" is the composer's toolbar, "plain" the
+ * quiet label under the conversation's box, whose popup may end in `foot`, and "form" a field: a
+ * form may be half filled in, so its picker offers no way out of it but where it has nothing to
+ * choose. The trigger's name starts with what it shows, so that a voice user can say it.
+ */
 export function ModelCatalogSelect({
   models,
   value,

@@ -1,15 +1,6 @@
 /**
- * Where a plugin comes from, as the install guide says it under the plugin's name (06 「插件库页」
- * 安装导引, 2026-12-09): the kind of source in words and the version, the npm package in its
- * tooltip, and one link — to its repository, else its homepage — when the package or its index
- * entry carries one. Only what the row already holds is said; a source with no link is named
- * without one, and no address is made up.
- *
- * - A link (`penguin plugin link`): the directory it points at.
- * - Built in: the build ships the package.
- * - On the server: an admin installed it (by name, link or zip), so the library holds it.
- * - Not on the server yet: the index that listed it (`listedBy`) — the official market for the
- *   index this release ships with, the build's own index, or another index by its host.
+ * Where a plugin comes from: a linked directory, the build, this server, or the index that lists
+ * it, with its version and one link. Only what the row holds is said.
  */
 import { Button, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
 import { ExternalLinkIcon } from "lucide-react";
@@ -67,11 +58,7 @@ export function pluginSource(row: PluginRow): PluginSource {
   };
 }
 
-/**
- * The guide's source line, one compact row under the plugin's name: the source in words and the
- * version, then one link — the repository, else the homepage — as a small icon that opens outside
- * the app. The npm package rides in the source's tooltip rather than on the line.
- */
+/** The npm package is in the tooltip. */
 export function PluginSourceLine({ source }: { source: PluginSource }) {
   const pkg =
     source.pkg === null

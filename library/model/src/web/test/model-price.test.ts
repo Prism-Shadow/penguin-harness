@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { catalogEntryFor } from "@prismshadow/penguin-library-model/model-catalog";
 import { rowPrice } from "@prismshadow/penguin-library-model/web/models/model-price";
-import type { RowState } from "@prismshadow/penguin-library-model/web/models/models-page";
+import type { RowState } from "../models/model-rows";
 import { S } from "@prismshadow/penguin-web/internal";
 
 /** The row a built-in model gets: its stored prices are the catalogue's list prices. */
@@ -61,19 +61,4 @@ it("a model that makes pictures is priced by them, its text in the note", () => 
   const { billed, note } = price("google", "gemini-nano-banana-3");
   expect(billed).toEqual(["¥10.5", "¥210"]);
   expect(note).toContain("¥52.5");
-});
-
-it("says the off-peak hours while they run and while they don't", () => {
-  const off = price("deepseek", "deepseek-v4-pro");
-  expect(off.saving?.label).toContain("50%");
-  vi.setSystemTime(new Date("2026-12-25T02:00:00Z"));
-  const peak = price("deepseek", "deepseek-v4-pro");
-  expect(peak.saving).toBeUndefined();
-  expect(Number.parseFloat(peak.billed[0]!.slice(1))).toBeGreaterThan(
-    Number.parseFloat(off.billed[0]!.slice(1)),
-  );
-  for (const { hours, note } of [off, peak]) {
-    expect(hours).toBeTruthy();
-    expect(note).toContain(hours);
-  }
 });

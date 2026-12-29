@@ -1,41 +1,19 @@
-/**
- * The Agent pages' small compositions on the kit, each one shape the UI package used to give
- * these pages: a confirm-first card, the circled "?" beside a title, a hint on a control, the
- * page column, a wait that shows only once it lasts, a fold for help a reader asks for, a
- * dropdown field over a custom panel, and a switch row. Each is the obvious kit composition,
- * kept here so the tabs draw it one way.
- */
+/** The Agent pages' small compositions on the kit, each one shape that several tabs draw. */
 import {
   useEffect,
-  useId,
   useState,
+  type ComponentProps,
   type ComponentType,
   type ReactElement,
   type ReactNode,
 } from "react";
 import {
-  Fold,
-  FoldContent,
-  FoldTrigger,
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogMedia,
-  AlertDialogTitle,
+  ConfirmDialog as KitConfirmDialog,
   Button,
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldLabel,
   Popover,
   PopoverContent,
   PopoverTrigger,
   Skeleton,
-  Spinner,
-  Switch,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -45,87 +23,41 @@ import { ChevronDownIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
 
 /** A Lucide icon (or any SVG component the kit sizes). */
-export type IconComponent = ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+export type IconComponent = ComponentType<{
+  className?: string;
+  "aria-hidden"?: boolean;
+}>;
 
-/**
- * Confirm first: the title asks, the body says what follows, and the footer answers. While the
- * action runs (`busy`) neither answer is live and the card does not close. `tone="danger"` is the
- * destructive answer, `"primary"` an overwrite that keeps data.
- */
+/** The kit's question before a step, its body a sentence or blocks under the title. */
 export function ConfirmDialog({
-  open,
-  title,
-  onClose,
-  onConfirm,
-  confirmLabel,
-  cancelLabel = S.common.cancel,
-  confirmDisabled = false,
-  secondaryLabel,
-  onSecondary,
   tone = "danger",
   icon: Icon,
-  busy = false,
-  className,
+  secondaryLabel,
+  onSecondary,
   children,
-  onOpenChangeComplete,
-}: {
-  open: boolean;
-  /** Base UI's close-ended callback, for a host that keeps the dialog mounted through its exit. */
-  onOpenChangeComplete?: (open: boolean) => void;
-  title: ReactNode;
-  onClose: () => void;
-  onConfirm: () => void;
-  confirmLabel: ReactNode;
-  cancelLabel?: ReactNode;
-  confirmDisabled?: boolean;
-  /** A third answer between Cancel and the confirm (e.g. "Keep both"). */
+  ...props
+}: Omit<
+  ComponentProps<typeof KitConfirmDialog>,
+  "variant" | "icon" | "secondaryAction" | "description" | "children"
+> & {
+  /** `primary`: an overwrite that keeps data. */
+  tone?: "danger" | "primary";
+  icon?: IconComponent;
+  /** A third answer between Cancel and the confirm ("Keep both"). */
   secondaryLabel?: ReactNode;
   onSecondary?: () => void;
-  tone?: "danger" | "primary";
-  /** A mark before the title, for a question that is not a delete (a command that runs). */
-  icon?: IconComponent;
-  busy?: boolean;
-  className?: string;
   children?: ReactNode;
 }) {
   return (
-    <AlertDialog
-      open={open}
-      onOpenChangeComplete={onOpenChangeComplete}
-      onOpenChange={(next) => {
-        if (!next && !busy) onClose();
-      }}
-    >
-      <AlertDialogContent className={className}>
-        <AlertDialogHeader>
-          {Icon !== undefined && (
-            <AlertDialogMedia>
-              <Icon aria-hidden />
-            </AlertDialogMedia>
-          )}
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          {children !== undefined && children !== null && children !== false && (
-            <AlertDialogDescription render={<div />}>{children}</AlertDialogDescription>
-          )}
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>{cancelLabel}</AlertDialogCancel>
-          {secondaryLabel !== undefined && onSecondary !== undefined && (
-            <Button variant="outline" disabled={busy} onClick={onSecondary}>
-              {secondaryLabel}
-            </Button>
-          )}
-          <Button
-            variant={tone === "danger" ? "destructive" : "default"}
-            disabled={busy || confirmDisabled}
-            onClick={onConfirm}
-          >
-            {busy && <Spinner />}
-            {confirmLabel}
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <KitConfirmDialog
+      {...props}
+      variant={tone === "danger" ? "destructive" : "default"}
+      icon={Icon !== undefined && <Icon aria-hidden />}
+      description={children}
+      {...(secondaryLabel !== undefined && onSecondary !== undefined
+        ? { secondaryAction: { label: secondaryLabel, onClick: onSecondary } }
+        : {})}
+    />
   );
 }
 
@@ -160,171 +92,36 @@ export function Tip({
   );
 }
 
-/**
- * An icon-only button: the icon, its accessible name, and that name again as its tooltip.
- * `reason` replaces the tooltip while the button is off.
- */
-export function IconAction({
-  icon: Icon,
-  label,
-  onClick,
-  disabled = false,
-  reason,
-  variant = "ghost",
-  size = "icon-sm",
-  className,
-  destructive = false,
-}: {
-  icon: IconComponent;
-  label: string;
-  onClick?: () => void;
-  disabled?: boolean;
-  /** Why it is off; shown as its tooltip while disabled. */
-  reason?: string | null;
-  variant?: "ghost" | "outline";
-  size?: "icon" | "icon-sm" | "icon-xs";
-  className?: string;
-  /** Hover turns the icon destructive: a delete. */
-  destructive?: boolean;
-}) {
-  const reasonId = useId();
-  const why = disabled && reason ? reason : null;
-  return (
-    <>
-      <Tip label={why ?? label} wrap={disabled}>
-        <Button
-          variant={variant}
-          size={size}
-          aria-label={label}
-          {...(why !== null ? { "aria-describedby": reasonId } : {})}
-          disabled={disabled}
-          onClick={onClick}
-          className={cn(
-            "text-muted-foreground hover:text-foreground",
-            destructive && "hover:text-destructive",
-            className,
-          )}
-        >
-          <Icon aria-hidden />
-        </Button>
-      </Tip>
-      {/* The reason is the off control's description, read after its name. */}
-      {why !== null && (
-        <span id={reasonId} className="sr-only">
-          {why}
-        </span>
-      )}
-    </>
-  );
-}
-
-/**
- * The page's scroller and its column: it fills the main column, scrolls on its own, and centres
- * the column at `sm` (a settings-shaped page) or `lg` (a list).
- */
-export function PageColumn({
-  width = "lg",
-  className,
-  children,
-}: {
-  width?: "sm" | "lg";
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <div data-pane-scroller className={cn("relative h-full overflow-y-auto p-4 md:p-6", className)}>
-      <div
-        className={cn("mx-auto flex flex-col gap-6", width === "sm" ? "max-w-3xl" : "max-w-5xl")}
-      >
-        {children}
-      </div>
-    </div>
-  );
-}
-
-/** Whether `delay` ms have passed since mount: a short wait shows nothing at all. */
-function useElapsed(delay: number): boolean {
-  const [shown, setShown] = useState(delay <= 0);
-  useEffect(() => {
-    if (delay <= 0) return;
-    const timer = setTimeout(() => setShown(true), delay);
-    return () => clearTimeout(timer);
-  }, [delay]);
-  return shown;
-}
-
-/**
- * A wait: nothing for the first moment, then skeleton rows (or the caller's shapes) under a
- * status announced as loading.
- */
+/** A wait: nothing for a moment, so a quick answer never flashes it, then skeletons fade in. */
 export function Loading({
   rows = 3,
-  label,
   className,
   children,
-  delay = 300,
 }: {
   rows?: number;
-  label?: string;
   className?: string;
   /** The skeleton shapes, in place of the rows. */
   children?: ReactNode;
-  delay?: number;
 }) {
-  const shown = useElapsed(delay);
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setShown(true), 300);
+    return () => clearTimeout(timer);
+  }, []);
   return (
     <div
       role="status"
       data-state={shown ? "shown" : "pending"}
-      // Shown after a beat (a quick answer never flashes it), and then it fades in.
       className={cn(
         "flex flex-col gap-2 transition-opacity duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
         !shown && "opacity-0",
         className,
       )}
     >
-      <span className="sr-only">{shown ? (label ?? S.common.loading) : ""}</span>
+      <span className="sr-only">{shown ? S.common.loading : ""}</span>
       {children ??
         Array.from({ length: rows }, (_, i) => <Skeleton key={i} className="h-8 w-full" />)}
     </div>
-  );
-}
-
-/**
- * Help a reader opens on request: the kit's Fold, "More info" (or the fold's own `title`) on its
- * trigger and the text under it, kept in the page while folded. `label` names what it explains
- * in the trigger's accessible name.
- */
-export function HelpFold({
-  children,
-  label,
-  title,
-  className,
-  defaultOpen = false,
-}: {
-  children: ReactNode;
-  label?: string;
-  title?: string;
-  className?: string;
-  defaultOpen?: boolean;
-}) {
-  const name =
-    title === undefined && label !== undefined ? S.common.moreInfoAbout(label) : undefined;
-  return (
-    <Fold defaultOpen={defaultOpen} className={className}>
-      {/* The trigger fills while it is open, so its box starts on the column line (the kit's
-          own negative margin would hang that fill outside the cards under it). */}
-      <FoldTrigger
-        size="xs"
-        className="ms-0"
-        {...(name !== undefined ? { "aria-label": name } : {})}
-      >
-        {title ?? S.common.moreInfo}
-      </FoldTrigger>
-      <FoldContent keepMounted className="pt-1 text-sm text-pretty text-muted-foreground">
-        {children}
-      </FoldContent>
-    </Fold>
   );
 }
 
@@ -387,38 +184,5 @@ export function PickerField({
         {children}
       </PopoverContent>
     </Popover>
-  );
-}
-
-/**
- * One switch with its label and, under the label, the consequence (R10). The switch writes at
- * once; `busy` keeps it off while its write is in flight.
- */
-export function SwitchRow({
-  label,
-  description,
-  checked,
-  onCheckedChange,
-  disabled = false,
-  className,
-}: {
-  label: ReactNode;
-  description?: ReactNode;
-  checked: boolean;
-  onCheckedChange: (checked: boolean) => void;
-  disabled?: boolean;
-  className?: string;
-}) {
-  const id = useId();
-  return (
-    <Field orientation="horizontal" className={cn("items-start", className)}>
-      <FieldContent>
-        <FieldLabel htmlFor={id}>{label}</FieldLabel>
-        {description !== undefined && description !== null && (
-          <FieldDescription>{description}</FieldDescription>
-        )}
-      </FieldContent>
-      <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={onCheckedChange} />
-    </Field>
   );
 }

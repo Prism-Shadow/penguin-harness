@@ -1,9 +1,6 @@
 /**
- * The body of every "Create with AI" surface: who does the work, the prompt box, clickable
- * examples that fill it, and — when the surface appends a fixed instruction tail — a folded
- * preview of the full prompt with a copy button, so a novice sees exactly what is sent and an
- * expert can take it elsewhere. Controlled and embeddable: AiCreateModal wraps it in a dialog, a
- * page may inline it. It sends nothing itself.
+ * The body of every "Create with AI" surface: who does the work, the prompt, examples that fill it,
+ * and the whole prompt folded where instructions are added to it.
  */
 import { useLayoutEffect, useRef, type ReactElement, type ReactNode } from "react";
 
@@ -43,8 +40,7 @@ export interface AiExample {
   /** One muted line under the label. */
   description?: string;
   /**
-   * What it wears: a drawing of the app icon set by its name, or the icon of the thing it is about
-   * (a plugin, a model service). The set's `idea/<key>` when omitted.
+   * A drawing of the app icon set by its name, or a thing's own icon; `idea/<key>` when omitted.
    */
   icon?: string | ReactElement;
   /** Replaces the draft when the example is clicked. */
@@ -68,10 +64,7 @@ export interface AiCreatePanelProps {
   onAgentChange?: (agentId: string) => void;
   /** Offer a picker beside the "done by" line instead of a fixed agent; needs onAgentChange. */
   allowAgentChoice?: boolean;
-  /**
-   * Replaces the "done by <agent> in a new conversation" lead line — for a surface that sends
-   * somewhere else, such as into the conversation on screen; null renders no lead line at all.
-   */
+  /** In place of who does the work; null for no line. */
   byLine?: string | null;
   disabled?: boolean;
   /** What is wrong with the draft, said under the prompt box (the box marks itself invalid). */
@@ -81,11 +74,7 @@ export interface AiCreatePanelProps {
 /** Minimum height of the prompt box, in rows; it grows with its content beyond that. */
 const MIN_ROWS = 6;
 
-/**
- * The folded preview of what is actually sent, with a copy button. Shown wherever a surface
- * appends a fixed tail to the draft — this panel, and the dialogs that collect the tail's
- * parameters in a form of their own instead.
- */
+/** What is really sent, with a copy button. */
 export function PromptFold({ text }: { text: string }) {
   return (
     <Fold>

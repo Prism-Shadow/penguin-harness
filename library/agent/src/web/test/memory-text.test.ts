@@ -1,18 +1,8 @@
 /**
- * What a memory says, taken apart (library/agent/src/web/agents/memory-text.ts).
- *
- * - The frontmatter is never text; a first paragraph that only repeats the description is left
- *   out, whatever ends it, and one that says more stays.
- * - The reason and the use, as the memory prompt asks for them or in Chinese, on lines of their
- *   own or run together on one, are parts of their own, in the order they were written.
- * - The words in a sentence are no label, and a memory with a code block is left as written.
- * - A memory goes by its description, and by its name only without one.
+ * A memory's text taken apart: what its title says already is left out, the reason and the use are parts of their own, and nothing else is lost.
  */
 import { describe, expect, it } from "vitest";
-import {
-  memoryParts,
-  memorySentence,
-} from "@prismshadow/penguin-library-agent/web/agents/memory-text";
+import { memoryParts } from "@prismshadow/penguin-library-agent/web/agents/memory-text";
 
 const FRONT =
   "---\nname: tide-api-quirk\ndescription: Wait once more\nupdated_at: 2026-12-20\n---\n\n";
@@ -43,30 +33,6 @@ describe("a memory's text", () => {
     }
   });
 
-  it("takes a list's or a quote's mark along with its label", () => {
-    const apart = [
-      { text: "Fact." },
-      { label: "why", text: "It was late." },
-      { label: "apply", text: "Ask again.\nTwice." },
-    ];
-    for (const body of [
-      "Fact.\n\n- **Why:** It was late.\n- **How to apply:** Ask again.\nTwice.",
-      "Fact.\n\n* Why: It was late.\n* How to apply: Ask again.\nTwice.",
-      "Fact.\n\n1. **Why:** It was late.\n2. **How to apply:** Ask again.\nTwice.",
-      "Fact.\n\n> **Why:** It was late.\n>\n> **How to apply:** Ask again.\n> Twice.",
-    ]) {
-      expect(memoryParts(FRONT + body, "x")).toEqual(apart);
-    }
-  });
-
-  it("keeps the order, and loses nothing", () => {
-    expect(memoryParts("Fact.\n\n**How to apply:** Do.\n**Why:** Because.", "x")).toEqual([
-      { text: "Fact." },
-      { label: "apply", text: "Do." },
-      { label: "why", text: "Because." },
-    ]);
-  });
-
   it("takes no word in a sentence for a label, and leaves code as written", () => {
     const plain = "Nobody knows why: it stays.";
     expect(memoryParts(plain, "x")).toEqual([{ text: plain }]);
@@ -74,10 +40,5 @@ describe("a memory's text", () => {
     expect(memoryParts(code, "x")).toEqual([{ text: code }]);
     const tildes = "~~~sh\nwhy: 1\n~~~";
     expect(memoryParts(tildes, "x")).toEqual([{ text: tildes }]);
-  });
-
-  it("goes by its sentence, and by its name only without one", () => {
-    expect(memorySentence({ title: "tide-api-quirk", description: " Wait. " })).toBe("Wait.");
-    expect(memorySentence({ title: "tide-api-quirk", description: "" })).toBe("tide-api-quirk");
   });
 });

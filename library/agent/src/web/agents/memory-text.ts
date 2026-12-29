@@ -1,10 +1,6 @@
 /**
- * What a memory says, taken apart for reading (pure, unit-tested in test/memory-text.test.ts).
- *
- * An Agent writes a memory as a fact with a one-line description in its frontmatter, and for
- * corrections and decisions adds `**Why:**` and `**How to apply:**` lines (core's default memory
- * prompt). Read as plain Markdown the two run together, and the first paragraph often repeats the
- * description that already stands over it.
+ * Takes a memory apart for reading: core's memory prompt adds `**Why:**` and `**How to apply:**`
+ * lines, and the first paragraph often repeats the description that stands over it.
  */
 import type { MemoryFileInfo } from "../../types";
 

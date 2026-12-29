@@ -29,7 +29,7 @@ import { catalogEntryFor, modelHomepageUrl } from "../../model-catalog/index";
 import { ModelMark } from "../brand-mark";
 import { modelMakes, modelReads, previewName } from "./model-kinds";
 import { PriceLine, SAVING, rowPrice } from "./model-price";
-import { modelLabelOf, type RowState } from "./models-page";
+import { modelLabelOf, type RowState } from "./model-rows";
 
 export function ModelHeader({ row, currency }: { row: RowState; currency: Currency }) {
   const label = modelLabelOf(row.displayName, row.modelId);

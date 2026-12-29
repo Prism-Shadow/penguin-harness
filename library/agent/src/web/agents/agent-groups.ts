@@ -1,11 +1,6 @@
 /**
- * How the Agents page groups its list, and what this browser remembers of it.
- *
- * By author, the default: one section per `AgentSummary.author` — people's Agents, the ones an
- * agent made, company mode's — in that order, an empty one left out, each keeping the list's own
- * order. Or not at all, which is the list with the organizations' employees in a section of their
- * own (agent-employment.ts). The choice and which sections are folded are remembered per browser
- * (`penguin.agentsGroupBy`, `penguin.agentsGroupsFolded`).
+ * How the Agents page groups its list: by author, an empty group left out, or not at all. The
+ * choice and the folded sections are remembered per browser.
  */
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import type { AgentAuthor } from "@prismshadow/penguin-library-plugin/types";
@@ -42,10 +37,7 @@ export type AgentGroupBy = (typeof AGENT_GROUP_BYS)[number];
 export const AGENTS_GROUP_BY_KEY = "penguin.agentsGroupBy";
 export const AGENTS_GROUPS_FOLDED_KEY = "penguin.agentsGroupsFolded";
 
-/**
- * The grouping this browser last chose; by author when nothing usable is stored, or storage
- * throws (it does where site data is blocked — `localStorage` is touched inside the try).
- */
+/** Storage throws where site data is blocked. */
 export function initialAgentsGroupBy(): AgentGroupBy {
   try {
     const stored = localStorage.getItem(AGENTS_GROUP_BY_KEY);

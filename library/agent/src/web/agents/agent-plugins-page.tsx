@@ -1,32 +1,8 @@
 /**
- * The Agent settings Plugins tab's Plugins sub-page: the Agent's plugins as `Item` rows, the
- * kit's sub-page-bar block's list (agent-plugin-row.tsx), with the Plugins page's
- * detail dialog (agent-plugin-detail.tsx), status marks, tags (the category named as that page
- * names it, `pluginCategories`), one-line descriptions and search (`rowMatches`).
- *
- * It lists what the Agent carries a part of: whole, behind the library, missing a part, or gone from
- * the library (features/plugins/agent-plugin-groups.ts). Others are added from the plugin market,
- * which the button beside the title opens with this Agent chosen. What the library holds for an
- * Agent and this one lacks is listed here in two cases, each with its Install:
- *
- * - while the search box holds something, which looks through both;
- * - for an Agent on another machine, folded: the market chooses among this server's Agents.
- *
- * A package of server modules alone is the market's.
- *
- * A plugin the Agent carries that also ships server modules reads how its module stands on the
- * Agent's server, from the same answer as the Agent's lists (`modules`), with what the viewer can
- * do about it (features/plugins/plugin-status.ts `agentModuleMark`): on its row while the module
- * does not run there, and always on its detail's line. An available plugin says nothing of it:
- * its install is what brings the module along.
- *
- * Rows are in name order, one per plugin. While the first read is out, placeholder rows stand where
- * the rows will be. The Agent's own parts are not listed here: they are rows on the kind sub-pages.
- *
- * A row's name, or a click anywhere else on the row that is not one of its controls, opens its
- * detail, and the address names it (`&plugin=<name>`), so a detail can be linked to; closing it,
- * or switching sub-page, drops the name. A part's puzzle on another sub-page opens this one with
- * the plugin's row `marked`.
+ * The Plugins sub-page: what the Agent carries a part of, whole, behind the library, missing a part
+ * or gone from it, in name order. Others are added from the market. Two lists hold what the library
+ * has and this Agent lacks: a search looks through both, and an Agent on another machine has them
+ * folded, since the market chooses among this server's Agents.
  */
 import { useState } from "react";
 import type { ReactNode } from "react";

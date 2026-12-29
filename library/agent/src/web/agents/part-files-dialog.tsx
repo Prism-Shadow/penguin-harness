@@ -1,11 +1,6 @@
 /**
- * A part's own files, read-only: the body of a Skill's, a hook package's or a workbench's row on
- * the Plugins tab opens this dialog, titled with the part, over the part's directory in the Agent
- * State (`partDir`). It reads through the Files panel's directory routes on the server the Agent
- * lives on, and lands on the file that says what the part is (`PART_LEAD`).
- *
- * Preview and Download only. A part changes through a chat or an import: a removed SKILL.md or
- * hooks.json breaks the part, and an edit to a workbench reloads it and records a version.
+ * The files of a Skill, a hook package or a workbench, read-only: a removed SKILL.md or hooks.json
+ * would break the part, and an edit reloads a workbench and records a version.
  */
 import type { ReactNode } from "react";
 import type { WorkspaceFileEntry } from "@prismshadow/penguin-library-workspace/types";

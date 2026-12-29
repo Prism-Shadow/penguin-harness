@@ -1,12 +1,6 @@
 /**
- * What a provider's page offers beside its models, decided in one place so the page renders it and
- * the tests pin it without a DOM. provider-pane.tsx and provider-connect.tsx say where each stands:
- * the balance and the connection in the row over the models, the speed test, the sort and the
- * settings in the menu at the end of the header.
- *
- * The connection is a group's whose key comes from an authorization flow: its "Connected" menu holds
- * Sync models, Reconnect and Disconnect. A member sees what they can read (the balance, the
- * connection's state) and the menu with the sort alone; every action that writes is the owner's.
+ * What a provider's page offers beside its models. Members see what they can read and the menu's
+ * sort; what writes is the owner's.
  */
 import {
   MODEL_PROVIDERS,
@@ -14,7 +8,6 @@ import {
   isAddableGroup,
   type ModelProviderInfo,
 } from "../../model-catalog/index";
-
 import type { ProviderConnectionDto } from "@prismshadow/penguin-server/api";
 
 export type GroupHeaderAction =
@@ -25,10 +18,7 @@ export type ConnectedMenuItem = "syncModels" | "reconnect" | "disconnect";
 
 /** A row as far as the environment is concerned (GET /models' preview). */
 export interface EnvKeyedRowLike {
-  /**
-   * The masked environment key the row falls back to: reported only when neither the row nor
-   * its group holds a key and the environment lends one on the row's effective endpoint.
-   */
+  /** The environment's, masked, where it would be used. */
   envKeyMasked?: string | undefined;
 }
 
@@ -37,11 +27,7 @@ export function hasConnectFlow(provider: ModelProviderInfo): boolean {
   return provider.oauth !== undefined || provider.bridgeAuth !== undefined;
 }
 
-/**
- * Whether the group holds its own key (`[providers.<id>]`) — what "connected" means, however the
- * key got there (a connect flow or the group settings). A key typed on one model is
- * that model's alone and does not count: the group's other models cannot use it.
- */
+/** "Connected": a key of the provider's own. One typed on a model is that model's alone. */
 export function groupKeyStored(group: ProviderConnectionDto | undefined): boolean {
   return Boolean(group?.apiKeyMasked);
 }

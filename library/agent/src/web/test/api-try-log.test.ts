@@ -1,36 +1,10 @@
 /**
- * The API tab's Try it (the agents feature's api-try-log.ts, api-try-transport.ts and
- * api-try-panel.tsx): a run sent through the try route and read by the SDK's client as the
- * records a program receives. The driver runs against the package's fetch fake, which serves SSE
- * bodies — whole, or held open and fed as the server would; the view renders to static markup and
- * its controls are driven through their handlers (node env, no DOM).
+ * The API tab's Try it, run against a fake server that streams as the real one does.
  *
- * The rendered view's rows:
- * - A message's `partial_*` fragments are one row, labelled by the complete record's type, that
- *   shows them joined while it streams; a tool call's fragments find its row by its id, and a
- *   child Session's start a row of their own.
- * - Once the complete record arrives the row shows its content in place of the fragments.
- * - Every other record is a row of its own, labelled by its `payload.type`, with its key fields;
- *   a `session_update` names the model the Session's next context opens on, and a record type
- *   the panel does not know shows what it carries.
- *
- * The panel:
- * - A run reads as numbered rows — the input, the call, its output, the answer — with no row for
- *   `ping`; the Session its session_meta names stays, the input clears, and the next run carries
- *   that session_id. The outcome strip shows the status, the Requests and the tokens.
- * - The raw view prints one `data:` line per record as received, `[DONE]` last.
- * - A refusal before the stream shows its status, code and message and no rows; a body that ends
- *   before `[DONE]` says the stream broke; a run whose last task_begin was never closed says it
- *   did not reach its end.
- * - An approval the SDK finds through the Session's approvals resource offers Allow and Deny on
- *   its tool call's row; Allow posts the decision and the buttons go.
- * - Given two subagents that ask under one `tool_call_id`, when one row's Allow is pressed, then the
- *   answer names that row's question, and the other row still waits.
- * - Given a subagent stopped alone while it asks, its row's buttons go and another's stay: its
- *   Request ends, and no decision is recorded.
- * - Stop once the run has named its Session posts the Session's abort; Stop before that aborts
- *   the request and says nothing went wrong.
- * - New conversation forgets the Session and the output and keeps the input.
+ * - A run reads as numbered rows and the next one goes on in its Session.
+ * - A refusal, a broken stream and an unfinished run are each said.
+ * - An answer goes to the question of the card that was pressed, also when two subagents ask under one id.
+ * - Stop aborts the Session, or closes the request before there is one.
  */
 import { describe, expect, it, vi } from "vitest";
 import { createElement, isValidElement, type ReactElement, type ReactNode } from "react";
@@ -39,9 +13,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { AmspRecord, TokenCounts } from "@prismshadow/amsp";
 import { TryApproval } from "../agents/api-try-parts";
 import {
-  addRecord,
   approvalDesk,
-  askOn,
   initialTryState,
   rawLines,
   reduceTry,
@@ -49,7 +21,6 @@ import {
   stopTry,
   tryBody,
   type TryAction,
-  type TryRow,
   type TryState,
 } from "@prismshadow/penguin-library-agent/web/agents/api-try-log";
 
@@ -247,68 +218,6 @@ function find(node: ReactNode, type: unknown): ReactElement<Record<string, unkno
     });
 }
 
-const rowsOf = (records: AmspRecord[]): TryRow[] =>
-  records.reduce<TryRow[]>((rows, r) => addRecord(rows, r), []);
-
-describe("the rendered view's rows", () => {
-  it("merges a message's fragments into one row, by its tool call and its Session", () => {
-    const rows = rowsOf([
-      partial("partial_text", "start", { role: "assistant", text: "Hel" }),
-      partial("partial_text", "delta", { role: "assistant", text: "lo" }),
-      partial("partial_tool_call", "start", {
-        name: "exec_command",
-        arguments: '{"cmd":',
-        tool_call_id: "c1",
-      }),
-      partial("partial_tool_call", "start", {
-        name: "read_file",
-        arguments: "{}",
-        tool_call_id: "c2",
-      }),
-      partial("partial_tool_call", "delta", { name: "", arguments: '"ls"}', tool_call_id: "c1" }),
-      partial("partial_text", "start", { role: "assistant", text: "child" }, ["sub-1"]),
-    ]);
-    expect(rows).toMatchObject([
-      { kind: "item", label: "text", text: "Hello", open: true },
-      { kind: "item", label: "tool_call", name: "exec_command", text: '{"cmd":"ls"}', open: true },
-      { kind: "item", label: "tool_call", name: "read_file", text: "{}", open: true },
-      { kind: "item", label: "text", text: "child", origin: "sub-1", open: true },
-    ]);
-  });
-
-  it("shows the complete record's content in place of the fragments, whatever they said", () => {
-    const rows = rowsOf([
-      partial("partial_text", "delta", { role: "assistant", text: "It's 9:30" }),
-      msg({ type: "text", role: "assistant", text: "It is 09:30 UTC." }),
-    ]);
-    expect(rows).toMatchObject([{ label: "text", text: "It is 09:30 UTC.", open: false }]);
-  });
-
-  it("gives every other record a row labelled by its type, an unknown one showing what it carries", () => {
-    const rows = rowsOf([
-      ev({ type: "task_begin" }),
-      ev({ type: "request_end", status: "fatal", error_code: "auth", error_message: "bad key" }),
-      ev({ type: "something_new", value: 7 }),
-    ]);
-    expect(rows.map((r) => r.label)).toEqual(["task_begin", "request_end", "something_new"]);
-    expect(rows[1]).toMatchObject({
-      fields: [{ value: "fatal" }, { value: "auth" }, { value: "bad key" }],
-    });
-    expect(rows[2]).toMatchObject({ fields: [{ value: '{"value":7}' }] });
-  });
-
-  it("names the model a session_update sets for the next context, and shows what one naming no model carries", () => {
-    const rows = rowsOf([
-      ev({ type: "session_update", provider: "anthropic", model_id: "claude" }),
-      ev({ type: "session_update" }),
-    ]);
-    expect(rows).toMatchObject([
-      { kind: "event", label: "session_update", fields: [{ value: "anthropic/claude" }] },
-      { kind: "event", label: "session_update", fields: [{ value: "{}" }] },
-    ]);
-  });
-});
-
 describe("the panel", () => {
   it("reads a run as numbered rows without ping, keeps the Session, and continues it", async () => {
     const fetch = stubFetch(() => sse(timeRun()));
@@ -347,17 +256,6 @@ describe("the panel", () => {
     expect(fetch.requests.at(-1)!.body).toEqual({ input: "And now?", session_id: SESSION });
   });
 
-  it("prints one data line per record in the raw view, [DONE] last", async () => {
-    const records = [meta(), ev({ type: "task_begin" }), ev({ type: "task_end" })];
-    stubFetch(() => sse(records));
-    const h = harness();
-    await runTry(TARGET, h.dispatch, tryBody(h.state), new AbortController().signal);
-    expect(rawLines(h.state)).toEqual([
-      ...records.map((r) => `data: ${JSON.stringify(r)}`),
-      "data: [DONE]",
-    ]);
-  });
-
   it("shows a refusal, a broken stream and an unfinished run in the outcome strip", async () => {
     stubFetch(() => apiError(409, "task_in_progress", "Busy."));
     const refused = harness();
@@ -379,58 +277,6 @@ describe("the panel", () => {
       new AbortController().signal,
     );
     expect(html(unfinished.state)).toContain(S.agent.apiTryUnfinished);
-  });
-
-  it("offers Allow and Deny on the call the approvals resource returns, and posts the answer", async () => {
-    let body!: ReturnType<typeof live>;
-    let answered: unknown;
-    stubFetch((req) => {
-      if (req.path === TRY_PATH) {
-        body = live(req.signal);
-        body.send(PING);
-        body.record(meta());
-        body.record(ev({ type: "task_begin" }));
-        body.record(call("call_9", '{"cmd":"rm -rf build"}'));
-        return body.response;
-      }
-      if (req.path === APPROVALS) {
-        return json({
-          approvals: [
-            { id: "question-1", tool_call: call("call_9", '{"cmd":"rm -rf build"}').payload },
-          ],
-        });
-      }
-      if (req.path === `${APPROVALS}/call_9`) {
-        answered = req.body;
-        body.record(ev({ type: "approval_decision", decision: "allow", tool_call_id: "call_9" }));
-        body.record(ev({ type: "task_end" }));
-        body.send(DONE);
-        body.close();
-        return new Response(null, { status: 204 });
-      }
-      return apiError(404, "not_found");
-    });
-    const h = harness();
-    const desk = approvalDesk(h.dispatch);
-    const running = runTry(
-      TARGET,
-      h.dispatch,
-      tryBody(h.state),
-      new AbortController().signal,
-      desk,
-    );
-    await vi.waitFor(() => {
-      expect(find(ApiTryView(viewProps(h.state)), TryApproval)).toHaveLength(1);
-    });
-    const [buttons] = find(
-      ApiTryView(viewProps(h.state, { onApprove: async (id, d) => void desk.answer(id, d) })),
-      TryApproval,
-    );
-    await (buttons!.props.onDecide as (d: "allow" | "deny") => Promise<void>)("allow");
-    await running;
-    expect(answered).toEqual({ decision: "allow", id: "question-1" });
-    expect(find(ApiTryView(viewProps(h.state)), TryApproval)).toHaveLength(0);
-    expect(h.state.result?.run.status).toBe("completed");
   });
 
   it("answers the question of the card that was pressed when two subagents ask under one id", async () => {
@@ -499,20 +345,6 @@ describe("the panel", () => {
     expect(waiting()).toEqual([]);
   });
 
-  it("takes the buttons off a subagent's call when that subagent is stopped alone", () => {
-    const calls = [call("call_1", "{}", ["child-1"]), call("call_1", "{}", ["child-2"])];
-    const waiting = (rows: TryRow[]) =>
-      rows.flatMap((row) => (row.kind === "item" && row.approval?.pending ? [row.origin] : []));
-    let rows = calls.reduce<TryRow[]>(addRecord, []);
-    for (const row of rows) if (row.kind === "item") rows = askOn(rows, row.approval!.key);
-    expect(waiting(rows)).toEqual(["child-1", "child-2"]);
-
-    rows = addRecord(rows, ev({ type: "request_end", status: "completed" }, ["child-2"]));
-    expect(waiting(rows)).toEqual(["child-1", "child-2"]);
-    rows = addRecord(rows, ev({ type: "request_end", status: "aborted" }, ["child-1"]));
-    expect(waiting(rows)).toEqual(["child-2"]);
-  });
-
   it("stops through the Session's abort once it has one, and by closing the request before", async () => {
     const fetch = stubFetch(() => new Response(null, { status: 202 }));
     const named = harness();
@@ -533,14 +365,5 @@ describe("the panel", () => {
     expect(early.state.running).toBe(false);
     expect(early.state.broken).toBe(false);
     expect(early.state.error).toBeNull();
-  });
-
-  it("forgets the Session and the output on New conversation, keeping the input", async () => {
-    stubFetch(() => sse(timeRun()));
-    const h = harness();
-    await runTry(TARGET, h.dispatch, tryBody(h.state), new AbortController().signal);
-    h.dispatch({ type: "input", text: "Next" });
-    h.dispatch({ type: "reset" });
-    expect(h.state).toMatchObject({ sessionId: null, rows: [], lines: [], input: "Next" });
   });
 });

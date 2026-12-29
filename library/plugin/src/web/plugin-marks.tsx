@@ -1,18 +1,10 @@
 /**
- * The marks a plugin's card and its detail dialog share: the status glyph with its word, the tag
- * pills (and the card's set of them, which an Agent's plugin row shows too), and the reading of a
- * row — its title, icon, version, descriptions and the package's own details (author, license,
- * links) — library and server-module plugins alike, so the two kinds read as one family.
+ * The marks a plugin's row and its detail share, and the reading of a row: its title, icon,
+ * version, descriptions and its package's details, library plugins and server modules alike.
  *
  * What a package does not carry stays missing rather than invented: no display name reads as the
- * plugin's name, no description as the "no description" placeholder (in muted ink in the dialog),
- * and a homepage or repository a browser cannot safely open is no link at all.
- *
- * Status follows the house rule for status chrome: the glyph carries the tone, the word beside it
- * stays muted ink (never red text), and the hover sentence says what the status means for this
- * plugin — the failure reason, the machines it runs on, how many Agents are behind. A plugin's
- * mark composes the kit's `Status`, `StatusIcon` (with a lucide glyph override), `StatusLabel`,
- * and `Tooltip` for the sentence.
+ * plugin's name, and a homepage a browser cannot safely open is no link at all. A status is a glyph
+ * in its tone with a muted word beside it, and its sentence on hover.
  */
 import type { ComponentType, ReactNode, SVGProps } from "react";
 import {
@@ -74,72 +66,48 @@ const STATUS_TONE: Record<PluginStatus, Tone | undefined> = {
   available: undefined,
 };
 
-/**
- * A glyph, its word and the sentence on hover. `wordless` keeps the word for assistive technology
- * alone, and the hover then names the mark before it means it.
- */
+/** A glyph, its word and the sentence on hover. */
 function GlyphMark({
   glyph,
   tone,
   label,
   hint,
-  wordless = false,
   testId,
 }: {
   glyph: Glyph;
   tone: Tone | undefined;
   label: string;
-  hint: string | undefined;
-  wordless?: boolean;
+  hint: string;
   testId: string;
 }) {
-  const tooltip = wordless ? (hint === undefined ? label : `${label} · ${hint}`) : hint;
   const mark = (
     <Status status={tone ?? "idle"} data-testid={testId} className="shrink-0">
       <StatusIcon glyph={glyph} />
-      <StatusLabel className={wordless ? "sr-only" : undefined}>{label}</StatusLabel>
+      <StatusLabel>{label}</StatusLabel>
     </Status>
   );
-  if (tooltip === undefined) return mark;
   return (
     <Tooltip>
       <TooltipTrigger render={mark} />
-      <TooltipContent>{tooltip}</TooltipContent>
+      <TooltipContent>{hint}</TooltipContent>
     </Tooltip>
   );
 }
 
-/**
- * A plugin's status as a mark: its glyph in its tone, its word, `hint` on hover. `wordless` is
- * the cover card's: the glyph alone, the word leading the hover sentence and staying the
- * accessible text (the card shares its facts line with its controls).
- */
-export function PluginStatusMark({
-  status,
-  hint,
-  wordless = false,
-}: {
-  status: PluginStatus;
-  hint: string;
-  wordless?: boolean;
-}) {
+/** A plugin's status as a mark: its glyph in its tone, its word, `hint` on hover. */
+export function PluginStatusMark({ status, hint }: { status: PluginStatus; hint: string }) {
   return (
     <GlyphMark
       glyph={STATUS_GLYPH[status]}
       tone={STATUS_TONE[status]}
       label={S.plugins.status[status]}
       hint={hint}
-      wordless={wordless}
       testId="plugin-status"
     />
   );
 }
 
-/**
- * The hover sentence of a row's status. A library status counted with Agents on a machine out of
- * reach says how many it counted as last seen: the status stands while the machine is away, and
- * the sentence is where that is admitted.
- */
+/** It says how many of the counted Agents were only last seen, on a machine out of reach. */
 export function statusHint(
   row: PluginRow,
   status: PluginStatus,
@@ -176,14 +144,7 @@ export function statusHint(
   }
 }
 
-/**
- * The glyph and tone of each mark a server module gets on an Agent, by what it means: off and
- * stopped recede (settled, nothing running), an ask waiting for the administrator and a listing
- * waiting for a restart are unfinished, a failed load is a fault. Shape tells the two unfinished
- * ones apart — a raised hand for an ask, the hourglass for a restart — and so do their words. Off
- * is the lifted plug, apart from the server glyph that leads the detail's line and the Enable
- * action.
- */
+/** Off and stopped recede, a request and a restart are unfinished, a failed load is a fault. */
 const MODULE_MARK: Record<AgentModuleMarkKind | "running", { glyph: Glyph; tone?: Tone }> = {
   running: { glyph: CircleCheckIcon, tone: "success" },
   off: { glyph: UnplugIcon },
@@ -212,10 +173,7 @@ function moduleHint(mark: AgentModuleMark | null, onMachine: boolean): string {
 }
 
 /**
- * A server module's state on an Agent's server, as a status mark. `words` picks
- * the wording: `row` names the module in its words (「服务端模块未启用」), for a row where it
- * stands beside the plugin's own status; `fact` gives the state alone, for the detail's line that
- * is already named after the module. `mark` null is a module that runs.
+ * `row` names the module in its words, `fact` gives the state alone; no `mark` is one that runs.
  */
 export function ModuleStatusMark({
   mark,
@@ -244,20 +202,8 @@ export function ModuleStatusMark({
 }
 
 /** One tag on a row's tag line: a category, "built in", where it runs. */
-export function PluginTag({
-  children,
-  title,
-  id,
-}: {
-  children: ReactNode;
-  title?: string;
-  id?: string;
-}) {
-  const tag = (
-    <Badge variant="secondary" {...(id !== undefined ? { id } : {})}>
-      {children}
-    </Badge>
-  );
+function PluginTag({ children, title }: { children: ReactNode; title?: string }) {
+  const tag = <Badge variant="secondary">{children}</Badge>;
   if (title === undefined) return tag;
   return (
     <Tooltip>
@@ -267,21 +213,9 @@ export function PluginTag({
   );
 }
 
-/**
- * A row's tags, the one set the Plugins page's card and an Agent's plugin row both show: its
- * category, "built in", "installed on server", "link" and "shared by all machines", each where it
- * applies and with its hover sentence. The category is left out without `categoryTitle` (a card in
- * its category's own section, whose head names it); `sharedTagId` is the shared tag's id, for a
- * control it describes.
- */
-export function pluginTags(
-  row: PluginRow,
-  { categoryTitle, sharedTagId }: { categoryTitle?: string | undefined; sharedTagId?: string } = {},
-): ReactNode[] {
-  const tags: ReactNode[] = [];
-  if (categoryTitle !== undefined) {
-    tags.push(<PluginTag key="category">{categoryTitle}</PluginTag>);
-  }
+/** A row's tags, each where it applies and with its sentence on hover. */
+export function pluginTags(row: PluginRow, categoryTitle: string): ReactNode[] {
+  const tags = [<PluginTag key="category">{categoryTitle}</PluginTag>];
   // A workbench installation is removable even when its package ships with the host.
   if (rowBuiltin(row) && !row.library?.workbenches?.length) {
     tags.push(
@@ -310,7 +244,7 @@ export function pluginTags(
   }
   if (row.module?.shared === true) {
     tags.push(
-      <PluginTag key="shared" id={sharedTagId} title={S.plugins.sharedHint}>
+      <PluginTag key="shared" title={S.plugins.sharedHint}>
         {S.plugins.sharedTag}
       </PluginTag>,
     );
@@ -350,11 +284,7 @@ export function rowNoteDetail(row: PluginRow): string | undefined {
 /** A module or interface name as people read it: the `Module` / `Iface` suffix the code carries dropped. */
 const bareName = (name: string): string => name.replace(/(Module|Iface|Interface)$/, "") || name;
 
-/**
- * The loader's unsatisfied-requirement text (`<path>: requires.<alias> from '<Module>': no such
- * module`, one per problem, joined by "; ") said in words: which module, interface or slot this
- * build lacks. A problem of another shape reads as a mismatch; the raw text stays one click away.
- */
+/** What this build lacks, in words; another shape reads as a mismatch. */
 export function reasonWords(raw: string): string {
   const words = raw.split("; ").map((problem) => {
     const module = /from '([^']+)': no such module/.exec(problem)?.[1];
@@ -388,11 +318,7 @@ export function rowBuiltin(row: PluginRow): boolean {
   return row.library?.source === "builtin" || row.module?.shipped === true;
 }
 
-/**
- * Whether an admin installed the row's package on this server — by name, link or zip — rather
- * than the build shipping it: an installed library package, or a server module this server
- * holds that the build does not ship.
- */
+/** By name, link or file, rather than shipped with the build. */
 export function rowInstalledOnServer(row: PluginRow): boolean {
   if (row.library?.source === "installed") return true;
   const part = row.module;
@@ -427,11 +353,7 @@ export function rowTitle(row: PluginRow, locale: "zh" | "en"): string {
 const orPlaceholder = (text: string): string =>
   text.trim() === "" ? S.plugins.noDescription : text;
 
-/**
- * A row's one-line description in the UI language: the short one where there is one, the full
- * one otherwise — in Chinese, either Chinese text before either English one — the placeholder
- * without any; a shipped package no index knows says so.
- */
+/** In Chinese, either Chinese text before either English one. */
 export function rowShortDescription(row: PluginRow, locale: "zh" | "en"): string {
   const texts = row.library ?? row.module?.entry;
   if (texts === undefined) return S.plugins.shippedNoEntry;
@@ -468,11 +390,7 @@ export function rowDescription(row: PluginRow, locale: "zh" | "en"): string {
 /** npm's `github:<owner>/<repo>` shorthand for a repository, optionally `#<ref>`. */
 const GITHUB_SHORTHAND = /^github:([A-Za-z0-9._-]+\/[A-Za-z0-9._-]+)(?:#\S*)?$/;
 
-/**
- * A link a browser can open for a URL as a package.json writes it (`homepage`, `repository`):
- * `git+https://…/r.git` loses its `git+` and `.git`, `github:o/r` becomes the repository's page.
- * Anything that is not http(s) after that — `javascript:`, `ssh:`, `file:` — is null: no link.
- */
+/** `git+https://…/r.git` and `github:o/r` become pages; anything not http(s) is null. */
 export function webLink(url: string | undefined): string | null {
   if (url === undefined) return null;
   const value = url.trim();

@@ -1,16 +1,6 @@
 /**
- * A Skill's and a hook package's line glyph (a plugin itself is drawn by web's `PluginIcon`). An
- * installed skill or hook package shows the line icon of the plugin it came from (written into
- * its directory at install time). Where a subject has no icon — a user-authored or zip-imported
- * skill without one, an install older than the icon copy — or its image does not load, the mark
- * falls back to one uniform glyph for its kind: the book for a skill, the hook for a hook package.
- * The caller names the kind through `fallback`; never a letter or a per-name mark.
- *
- * `SkillIcon` is the bare mark (inline beside a name: the composer's chips and pick list);
- * `SkillTile` is the square, in a color of the name's own, the rows and cards lead with. A DTO icon is an image the
- * server serves by URL, drawn by `IconImage` below: a monochrome SVG as a mask in the
- * text colour (so line icons follow the ink, as they always have), anything else as itself.
- * Nothing of the icon ever enters the page as markup.
+ * The mark of a Skill or a hook package: the icon of the plugin it came from, else one glyph for
+ * its kind (`fallback`). `SkillIcon` is the bare mark, `SkillTile` the square.
  */
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { IconTile, cn, kindColorOf } from "@prismshadow/penguin-kit";
@@ -26,9 +16,8 @@ function cssUrl(url: string): string {
 }
 
 /**
- * An icon the server serves by URL, at `size` px: a monochrome SVG (`tint`) as a mask in the text
- * colour, anything else as itself; the kind's mark when there is none or its image fails to load.
- * Nothing of the image ever enters the page as markup.
+ * A one-colour SVG (`tint`) as a mask in the text's colour, anything else as an image. None of it
+ * enters the page as markup.
  */
 export function IconImage({
   icon,
@@ -117,11 +106,7 @@ export function SkillIcon({
   );
 }
 
-/**
- * The square a row or card leads with: the icon at `glyph` px inside a `size` px box in the
- * color of its name, or the kind's mark (`fallback`) when there is none or it does not load. Decorative — the
- * name beside it is the carrier.
- */
+/** In the colour of its name. Decorative: the name stands beside it. */
 export function SkillTile({
   icon,
   name,

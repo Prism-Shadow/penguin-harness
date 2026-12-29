@@ -1,6 +1,6 @@
 /**
  * An Agent's card opens the Agent's settings page, a full page of its own
- * (the agents feature's agents-page.tsx `AgentCard` and `AgentNameLink`, on the rule in
+ * (agent-row.tsx `AgentCard` and `AgentNameLink`, on the rule in
  * lib/card-open.ts).
  *
  * - A click anywhere on the card's body opens the Agent's settings page.
@@ -25,10 +25,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import { Button } from "@prismshadow/penguin-kit";
-import {
-  AgentCard,
-  AgentNameLink,
-} from "@prismshadow/penguin-library-agent/web/agents/agents-page";
+import { AgentCard, AgentNameLink } from "../agents/agent-row";
 import { S } from "@prismshadow/penguin-web/internal";
 import { clickOn, fakeElement } from "@prismshadow/penguin-web/test-helpers/fake-dom";
 

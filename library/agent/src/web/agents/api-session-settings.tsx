@@ -215,10 +215,8 @@ export function ApiSessionSettings({
           emptyLabel={S.company.modelProjectDefault}
         />
       </SettingsRow>
-      {/* The level applies to the model above (the Project default when none is set): that
-          model's levels, and no row at all for a model with nothing to choose. There is no
-          "unset": the server stores a level on every write (the one shown until then is the
-          level a run starts from), and converts it when the model changes. */}
+      {/* The levels of the model above; none for a model without a choice. The server always
+          stores one and converts it when the model changes. */}
       {offersThinkingChoice(pickerLevels(thinkingRow)) && (
         <SettingsRow label={S.chat.thinkingLevel}>
           <ThinkingLevelSelect

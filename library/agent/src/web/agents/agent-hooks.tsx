@@ -1,25 +1,6 @@
 /**
- * The hook packages of one Agent on its settings page's Plugins tab, Hooks sub-page
- * (plugins-tab.tsx): the row each installed package shows, with its uninstall, and the "Import
- * hook" dialog. A package is agent_state/hooks/<name>/ — a manifest plus the scripts the harness
- * runs at the loop's hook points, e.g. after every Task — and the files are the single source of
- * truth, so the tab reads its lists again after every change.
- *
- * A row is the shared list row, read like a Skill's: the icon of the plugin the package came
- * from (the hook glyph when it has none), then the package name with — right beside it — the
- * puzzle mark naming the plugin that installed it, when one did (a press points at that plugin's
- * row on the Plugins sub-page), and the hook points it answers at (one bare chip each — `stop`,
- * `user_prompt` — wrapping under the name), its localized description below, then the version
- * and the "More" menu with Export and Uninstall. The name, and a click anywhere else on the row
- * that is not one of its controls, opens the package's own files read-only (part-files-dialog.tsx). Export downloads the
- * installed directory as a zip; uninstall confirms first, and says which plugin installed the
- * package when one did. Both are member-level, matching the hooks routes.
- *
- * The "Import hook" dialog is the Skills import's (chat-or-zip-import-dialog.tsx) with its two
- * paths: the recommended chat import (a source field taking a URL / repo / local path /
- * description / another tool's hooks config, whose generated review-then-install prompt —
- * hook-import.ts — can be copied or prefilled into a new chat with this Agent) and a zip upload
- * that takes such a package back (409 hook_exists asks before overwriting).
+ * The hook packages of an Agent (agent_state/hooks/<name>/, scripts the harness runs at the loop's
+ * hook points): a row each with its export and uninstall, and the import dialog.
  */
 import { useState } from "react";
 import type { ReactNode } from "react";
@@ -48,12 +29,7 @@ import {
   DialogPresence,
 } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
-/**
- * The rows of an Agent's hook packages and the one uninstall confirmation they share. `agentName`
- * names the Agent in the confirmation and the toast; `onChanged` reads the tab's lists again
- * after an uninstall; `sourceOf` names the plugin a package came from, which `onShowPlugin`
- * points at.
- */
+/** The rows and the one uninstall confirmation they share. */
 export function useHookRows({
   agentId,
   agentName,
@@ -175,12 +151,7 @@ export function useHookRows({
   return { row, modals };
 }
 
-/**
- * The "Import hook" dialog: the shared chat-or-zip import, with a multi-line source (a whole
- * pasted hooks config block fits), a prompt in which a URL / repo / path source gets an import
- * lead sentence and free text is the lead itself (see hook-import.ts), and the zip going to the
- * hooks archive endpoint of the server the Agent lives on.
- */
+/** A chat in which this Agent reviews and installs a hook (hook-import.ts), or a zip. */
 export function HookImportDialog({
   projectId,
   agentId,

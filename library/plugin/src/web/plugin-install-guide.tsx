@@ -1,37 +1,9 @@
 /**
- * The install guide (06 「插件库页」): the market's Install opens it on one page, set out the way a
- * phone's app store sets out an app — then the same dialog runs the install to its end:
- *
- * 1. **The plugin** — its icon, name and publisher, one compact source line (plugin-source.tsx),
- *    its short description, one muted line of what it adds once that is known, and where it goes:
- *    「安装到」 one Agent, the General Agent to start with (install-history.ts), changed by
- *    opening the list of Agents — one choice, an Agent that has it already shown and fixed, and
- *    「新建空白 Agent」 last, which the install creates (blank-agent.ts). The location follows the
- *    default until a choice is made: opened while this server's Agents are still being read, it
- *    says it is loading and Install waits, so the install never runs the server's part alone and
- *    leaves the plugin on no Agent, to be installed a second time (2026-12-16). A plugin that runs a
- *    stdio MCP server says here what it runs where, so pressing Install is the consent. A plugin
- *    known to carry server modules alone has no location; a market package not read yet has
- *    one, since most carry something for Agents. A member facing a plugin an admin must put on
- *    the server first asks an admin here.
- * 2. **Install** — one run, from the one press of Install to Open (2026-12-09, "make the install
- *    one line"): the server's part when the plugin is not there yet, the library reading it, the
- *    chosen Agent (or its creation), then the plugin's apps — a step line with each step's state,
- *    and the run's log folded underneath until asked (install-run.ts, use-install-run.ts). A
- *    failed step says why, and Retry picks the run up there. Done, the same page offers Open (the
- *    caller's: the plugin's app, else a chat) and Finish.
- *
- * Closing the dialog never stops an install: the caller keeps the guide mounted while it runs
- * (`onRunningChange`), so the run goes on to its end, and opening the guide again shows where it
- * stands. Cancel does (2026-12-15): until a commit step — the server re-assembling, enabling a
- * shipped module, handing the plugin to a machine — the footer's Cancel stops the run and undoes
- * what it did (use-install-run.ts); past one, it is the plain words 「正在完成…」.
- *
- * Drawn in the kit's parts: a `Dialog` with the plugin's icon, name, publisher and source in its
- * header; the location as a line with Change, which opens the Agents as a `RadioGroup` of `Item`
- * rows (each a label: avatar, name, machine, why it is not a choice); the run as a vertical
- * `Stepper` with the log folded under a `Collapsible` (run-parts.tsx); the actions in the footer.
- * The dialog's accessible name stays 「安装 <plugin>」 whatever page it is on.
+ * The install guide: what the plugin adds, the one Agent it goes on, and then the run, in the same
+ * dialog. A stdio MCP server's command is shown first, so pressing Install is the consent. While
+ * the Agents are still being read Install waits, or the plugin would land on none.
+ * Closing never stops an install; the caller keeps the guide mounted (`onRunningChange`). Cancel
+ * stops it and undoes it, until a step that can't be taken back.
  */
 import { useEffect, useId, useState, type ReactNode } from "react";
 
@@ -44,24 +16,12 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  IconTile,
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemGroup,
-  ItemMedia,
-  ItemTitle,
-  RadioGroup,
-  RadioGroupItem,
   Spinner,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  Truncate,
-  cn,
 } from "@prismshadow/penguin-kit";
-import { AppWindowIcon, PlusIcon, RotateCcwIcon } from "lucide-react";
+import { AppWindowIcon, RotateCcwIcon } from "lucide-react";
 import type { InstallStage } from "@prismshadow/penguin-web/internal";
 import { S, failureWords } from "@prismshadow/penguin-web/internal";
 import { installAmount, type DownloadProgress } from "./install-progress";
@@ -73,6 +33,7 @@ import {
   type RunLogLine,
   type RunStep,
 } from "./install-run";
+import { GuideLocationList, NewAgentMark, targetLabel, type GuideTarget } from "./guide-location";
 import { InstallIcon, type InstallFailure, type ServerStep } from "./plugin-install-flow";
 import { RunLog, RunSteps } from "./run-parts";
 import {
@@ -90,20 +51,6 @@ export interface GuideAdds {
   tools: number;
   hooks: number;
   module: boolean;
-}
-
-/** One Agent the location offers. */
-export interface GuideTarget {
-  key: string;
-  agentId: string;
-  name: string;
-  /** The machine it lives on, by alias; null for this server. */
-  machine: string | null;
-  avatarSrc?: string | undefined;
-  /** It carries the whole plugin already: shown, and not a choice. */
-  installed: boolean;
-  /** Why it cannot take the plugin right now (out of reach, installs unread); null when it can. */
-  held: string | null;
 }
 
 /** The guide's pages, in order: the plugin with its location, then the run. */
@@ -637,15 +584,6 @@ export function InstallGuide(props: InstallGuideProps) {
   );
 }
 
-/** The new blank Agent's mark, where an Agent's avatar would be: a plus in a dashed tile. */
-function NewAgentMark({ size }: { size: number }) {
-  return (
-    <IconTile variant="dashed" size={size}>
-      <PlusIcon className="size-3.5" />
-    </IconTile>
-  );
-}
-
 /** What the plugin adds, counted, on one muted line; nothing until a market package is downloaded. */
 function GuideAddsLine({ adds }: { adds: GuideAdds | null }) {
   const words = S.plugins.guide;
@@ -665,117 +603,7 @@ function GuideAddsLine({ adds }: { adds: GuideAdds | null }) {
   );
 }
 
-/** An Agent as the location names it: namesakes carry their id, and a machine's its machine. */
-function targetLabel(t: GuideTarget, all: readonly GuideTarget[]): string {
-  const twin = all.some((other) => other.agentId !== t.agentId && other.name === t.name);
-  return [
-    t.name,
-    ...(twin ? [t.agentId] : []),
-    ...(t.machine !== null ? [S.chat.machineTag(t.machine)] : []),
-  ].join(" ");
-}
-
-/**
- * The location's choices, one at a time: every Agent — one that has the plugin shown as
- * installed, one out of reach with why, neither a choice — then 「新建空白 Agent」 last. A kit
- * `RadioGroup` of `Item` rows, each row the label of its radio.
- */
-function GuideLocationList({
-  targets,
-  chosen,
-  newAgentName,
-  onChoose,
-}: {
-  targets: readonly GuideTarget[];
-  chosen: string | null;
-  /** The new Agent's name; null when the location has no such choice. */
-  newAgentName: string | null;
-  onChoose: (key: string) => void;
-}) {
-  const words = S.plugins.guide;
-  // One group per list: a guide kept mounted behind another must not share its radios.
-  const group = useId();
-  const chosenTarget = targets.find((t) => t.key === chosen);
-  const value = chosen === NEW_AGENT || chosenTarget?.installed === false ? chosen : null;
-  return (
-    <RadioGroup
-      name={group}
-      aria-label={words.locationList}
-      value={value}
-      onValueChange={(next) => onChoose(next as string)}
-    >
-      <ItemGroup variant="outline" className="max-h-52">
-        {targets.map((t) => {
-          const label = targetLabel(t, targets);
-          const off = t.installed || t.held !== null;
-          // Namesakes (another Agent of the same name, not this one on another machine) show their id.
-          const twin = targets.some(
-            (other) => other.agentId !== t.agentId && other.name === t.name,
-          );
-          return (
-            <Item
-              key={t.key}
-              size="sm"
-              render={<label />}
-              className={cn("rounded-none", t.held !== null && t.machine !== null && "opacity-60")}
-            >
-              <RadioGroupItem value={t.key} disabled={off} aria-label={label} />
-              <ItemMedia>
-                <AgentAvatar id={t.agentId} size={22} src={t.avatarSrc} />
-              </ItemMedia>
-              <ItemContent className="gap-0">
-                <ItemTitle className="w-full">
-                  <span className="truncate">{t.name}</span>
-                  {twin && (
-                    <span className="text-xs font-normal text-muted-foreground">{t.agentId}</span>
-                  )}
-                </ItemTitle>
-                {t.machine !== null && (
-                  <ItemDescription className="truncate">
-                    {S.chat.machineTag(t.machine)}
-                  </ItemDescription>
-                )}
-              </ItemContent>
-              {t.installed ? (
-                <ItemActions className="text-xs text-muted-foreground">
-                  {words.alreadyInstalled}
-                </ItemActions>
-              ) : (
-                t.held !== null && (
-                  <ItemActions className="max-w-2/5 text-xs text-muted-foreground">
-                    <Truncate>{t.held}</Truncate>
-                  </ItemActions>
-                )
-              )}
-            </Item>
-          );
-        })}
-        {newAgentName !== null && (
-          <Item size="sm" render={<label />} className="rounded-none">
-            <RadioGroupItem value={NEW_AGENT} aria-label={S.plugins.blankAgent} />
-            <ItemMedia>
-              <NewAgentMark size={22} />
-            </ItemMedia>
-            <ItemContent className="gap-0">
-              <ItemTitle className="w-full">
-                <span className="truncate">{S.plugins.blankAgent}</span>
-              </ItemTitle>
-              <ItemDescription className="truncate">
-                {words.newAgentHint(newAgentName)}
-              </ItemDescription>
-            </ItemContent>
-          </Item>
-        )}
-      </ItemGroup>
-    </RadioGroup>
-  );
-}
-
-/**
- * The step line of a server install the guide watches rather than ran (its control was pressed
- * elsewhere): the first step while it runs (the module's once the stream says it is loading),
- * then every step done, or the step it stopped at failed.
- */
+/** For an install started elsewhere. */
 function watchedStates(
   plan: readonly RunStep[],
   props: Pick<InstallGuideProps, "busy" | "stage" | "failure">,

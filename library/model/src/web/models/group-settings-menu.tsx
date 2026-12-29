@@ -1,17 +1,6 @@
 /**
- * A provider's action menu, the "⋯" at the end of its header (a kit `DropdownMenu`):
- *
- * - the owner's actions: **Add model** (providers that take hand-added models) and **Check
- *   balance**, where one can be read;
- * - **Sort**, three radio rows — price low to high (the default), price high to low, name — the
- *   current one checked (model-sort.ts orders the rows). A view preference that writes nothing
- *   to the Project, so it is there for members too, and a page busy writing never blocks it;
- * - a rule, then **Provider settings…**, which opens its dialog
- *   (provider-settings-dialog.tsx), and **Delete provider** for one a person added, last and
- *   destructive. Owner only, and they wait while the page is writing.
- *
- * The header shows no sort label: the checked row is the indication. The menu hands focus back
- * to its trigger when it closes, so a dialog opened from it returns focus there too.
+ * The "…" at the end of a provider's header. The sort is a view of this browser, so members have it
+ * too and a busy page doesn't hold it; the rest is the owner's.
  */
 import { EllipsisIcon } from "lucide-react";
 import type { ModelProviderInfo } from "../../model-catalog/index";
