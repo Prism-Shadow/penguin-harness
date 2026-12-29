@@ -382,7 +382,8 @@ function AppMenuRow({
   onOpen,
   onClose,
 }: AppRowActs & {
-  layoutDependency?: string;
+  /** The rows' order: a new one moves them. */
+  layoutDependency: string;
   row: SidebarAppRow;
   active: boolean;
   /** The row's menu, built as it opens. */
@@ -452,10 +453,7 @@ function AppMenuRow({
   );
   return (
     <RowContextMenu getItems={getMenu}>
-      <MotionItem
-        {...(layoutDependency === undefined ? {} : ({ layoutDependency } as object))}
-        render={<SidebarMenuItem />}
-      >
+      <MotionItem {...({ layoutDependency } as object)} render={<SidebarMenuItem />}>
         {/* Open, no hover hint: the visible name is the title, and the accessible name carries the
             state and the Agent. Folded, the hint is the name. */}
         <ContextMenuTrigger render={button} />
