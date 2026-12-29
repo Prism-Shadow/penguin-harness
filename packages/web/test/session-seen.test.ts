@@ -15,6 +15,8 @@
  * - The first look at a Project seeds it, before any Session is opened: what ran before is read, a
  *   reply after it is unread and stays so when another Session is opened, in the next visit too.
  *   A stored seed is kept. Without storage, or with one that refuses, the same holds for the visit.
+ * - Marking a conversation that is read already keeps the later time. (That nothing is drawn for it:
+ *   sessions-one-render.test.ts.)
  * - Notes are scoped per Project, need a Project, and a deleted Session's marker is pruned.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -124,10 +126,7 @@ describe("storage round-trip", () => {
 
   it("keeps well-formed markers and drops malformed ones", () => {
     const back = parseSessionSeen(
-      JSON.stringify({
-        seededAt: "nope",
-        seen: { a: AT(T1), b: "later", c: null },
-      }),
+      JSON.stringify({ seededAt: "nope", seen: { a: AT(T1), b: "later", c: null } }),
     );
     expect(back.seededAt).toBe(0);
     expect([...back.seen.keys()]).toEqual(["a"]);
@@ -225,6 +224,31 @@ describe("noteSessionSeen", () => {
     const storage = memoryStorage();
     noteSessionSeen(null, "a", T1, storage);
     expect(storage.getItem(sessionSeenKey("proj"))).toBeNull();
+  });
+
+  it("keeps what another window has read meanwhile", () => {
+    const storage = memoryStorage();
+    noteSessionSeen("proj", "a", T1, storage);
+    const theirs = markSessionSeen(
+      parseSessionSeen(storage.getItem(sessionSeenKey("proj"))),
+      "b",
+      T1,
+    );
+    storage.setItem(sessionSeenKey("proj"), serializeSessionSeen(theirs));
+    noteSessionSeen("proj", "c", T1, storage);
+    const stored = parseSessionSeen(storage.getItem(sessionSeenKey("proj")));
+    expect([...stored.seen.keys()].sort()).toEqual(["a", "b", "c"]);
+  });
+
+  it("keeps the later time of a conversation that is read already", () => {
+    vi.useFakeTimers({ now: AT(T1) });
+    const storage = memoryStorage();
+    noteSessionSeen("proj", "a", T0, storage);
+    vi.setSystemTime(AT(T2));
+    noteSessionSeen("proj", "a", T0, storage);
+    vi.useRealTimers();
+    expect(sessionSeenOf("proj", storage).seen.get("a")).toBe(AT(T2));
+    expect(parseSessionSeen(storage.getItem(sessionSeenKey("proj"))).seen.get("a")).toBe(AT(T2));
   });
 
   it("prunes a deleted Session's marker", () => {

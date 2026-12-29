@@ -161,16 +161,43 @@ function read(key: string, storage?: SessionSeenStorage): SessionSeenState {
   return state;
 }
 
-function write(key: string, state: SessionSeenState, storage?: SessionSeenStorage): void {
+/** Applies one change to the stored copy alone, which gets `seededAt` if it has none. */
+function store(
+  key: string,
+  change: (state: SessionSeenState) => SessionSeenState,
+  seededAt: number,
+  storage?: SessionSeenStorage,
+): void {
   const s = storageOf(storage);
-  if (s) {
-    try {
-      s.setItem(key, serializeSessionSeen(state));
-    } catch {
-      // Quota / private mode: the in-memory copy still serves this tab.
-    }
+  if (!s) return;
+  try {
+    const raw = s.getItem(key);
+    const stored = parseSessionSeen(raw);
+    const next = serializeSessionSeen(
+      change({ seededAt: stored.seededAt || seededAt, seen: stored.seen }),
+    );
+    if (next !== raw) s.setItem(key, next);
+  } catch {
+    // Quota / private mode: the in-memory copy still serves this tab.
   }
-  seenStore.setState((prev) => ({ cache: new Map(prev.cache).set(key, state) }));
+}
+
+/**
+ * Applies one change to this window's copy and to the stored one, where other windows write too.
+ * `quiet`: no mark on screen changes with it, so nothing is drawn for it; the next read has it.
+ */
+function write(
+  key: string,
+  change: (state: SessionSeenState) => SessionSeenState,
+  storage?: SessionSeenStorage,
+  quiet = false,
+): void {
+  const current = read(key, storage);
+  const next = change(current);
+  if (next === current) return;
+  store(key, change, current.seededAt, storage);
+  if (quiet) seenStore.getState().cache.set(key, next);
+  else seenStore.setState((prev) => ({ cache: new Map(prev.cache).set(key, next) }));
 }
 
 /** One Project's markers now. */
@@ -189,16 +216,8 @@ export function useSessionSeen(projectId: string | null): SessionSeenState {
  */
 export function noteProjectSeen(projectId: string | null, storage?: SessionSeenStorage): void {
   if (projectId === null) return;
-  const key = sessionSeenKey(projectId);
-  const state = read(key, storage);
-  const s = storageOf(storage);
-  if (!s) return;
-  try {
-    if (parseSessionSeen(s.getItem(key)).seededAt === 0)
-      s.setItem(key, serializeSessionSeen(state));
-  } catch {
-    // Quota / private mode: the in-memory copy still serves this tab.
-  }
+  const { seededAt } = sessionSeenOf(projectId, storage);
+  store(sessionSeenKey(projectId), (state) => state, seededAt, storage);
 }
 
 /** Marks a Session read. */
@@ -209,11 +228,56 @@ export function noteSessionSeen(
   storage?: SessionSeenStorage,
 ): void {
   if (projectId === null) return;
-  const key = sessionSeenKey(projectId);
-  const current = read(key, storage);
-  const next = markSessionSeen(current, sessionId, lastActiveAt);
-  if (next === current) return;
-  write(key, next, storage);
+  // Already read as far as it goes: the later time only counts where the oldest markers are dropped.
+  const quiet = !isSessionUnread(sessionSeenOf(projectId, storage), sessionId, lastActiveAt);
+  mark(projectId, sessionId, lastActiveAt, storage, quiet);
+}
+
+function mark(
+  projectId: string,
+  sessionId: string,
+  lastActiveAt: string,
+  storage: SessionSeenStorage | undefined,
+  quiet: boolean,
+): void {
+  const now = Date.now();
+  write(
+    sessionSeenKey(projectId),
+    (state) => markSessionSeen(state, sessionId, lastActiveAt, now),
+    storage,
+    quiet,
+  );
+}
+
+/** The conversations on screen in this window: session id → its Project, one entry per page. */
+const onScreen = new Map<string, string[]>();
+
+/**
+ * Tells that a conversation is on screen, until the returned function is called. A run of it that
+ * ends meanwhile is read as it ends (`noteRunEnded`).
+ */
+export function watchSession(projectId: string, sessionId: string): () => void {
+  onScreen.set(sessionId, [...(onScreen.get(sessionId) ?? []), projectId]);
+  return () => {
+    const left = [...(onScreen.get(sessionId) ?? [])];
+    left.splice(left.indexOf(projectId), 1);
+    if (left.length > 0) onScreen.set(sessionId, left);
+    else onScreen.delete(sessionId);
+  };
+}
+
+/**
+ * A run ended, and the caller is about to change its row: of a conversation on screen the reply
+ * is read then and there. Nothing is drawn for the marker itself. The draw for the row reads it,
+ * so the row never stands there with its new state and the old marker.
+ */
+export function noteRunEnded(
+  sessionId: string,
+  lastActiveAt: string,
+  storage?: SessionSeenStorage,
+): void {
+  for (const projectId of new Set(onScreen.get(sessionId)))
+    mark(projectId, sessionId, lastActiveAt, storage, true);
 }
 
 /** Drops a deleted Session's marker so the id cannot linger in storage forever. */
@@ -223,11 +287,7 @@ export function forgetSession(
   storage?: SessionSeenStorage,
 ): void {
   if (projectId === null) return;
-  const key = sessionSeenKey(projectId);
-  const current = read(key, storage);
-  const next = forgetSessionSeen(current, sessionId);
-  if (next === current) return;
-  write(key, next, storage);
+  write(sessionSeenKey(projectId), (state) => forgetSessionSeen(state, sessionId), storage);
 }
 
 /** Test seam: drops the in-memory parse cache so a fresh storage stub is re-read. */
