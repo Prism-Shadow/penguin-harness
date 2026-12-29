@@ -123,7 +123,7 @@ describe("the market row and its install guide", () => {
     for (let i = 0; i < 9; i += 1)
       server.failNext(null, new RegExp(`/projects/${PROJECT_ID}/agents$`));
     await openMarket();
-    // It is read again for a while before it counts as failed (lib/read-until-listed.ts).
+    // It is read again for a while before it counts as failed (lib/ask-again.ts).
     await waitForMotion(() => action() !== null, 12_000);
     await click(action()!);
     const location = () => topDialog().querySelector("[data-guide-location]")!.textContent;

@@ -64,7 +64,7 @@ describe("who does the work, in a dialog of the AI path", () => {
     const server = agentServer();
     for (let i = 0; i < 9; i += 1) server.failNext(null, AGENTS);
     await open();
-    // It is read again for a while first (lib/read-until-listed.ts).
+    // It is read again for a while first (lib/ask-again.ts).
     await waitForMotion(() => document.querySelector("[data-list-failed]") !== null, 12_000);
     expect(words()).toContain(en.listFailed.agents);
     expect(words()).not.toContain(en.aiCreate.noAgent);

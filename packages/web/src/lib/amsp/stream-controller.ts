@@ -73,7 +73,7 @@ import { BodyCache, foldedItems, takeHeldBodies } from "../history/folded-bodies
 import { readBody, readHistory } from "../history/history-read";
 import type { HistoryRead, OpenBody, OpenHistory } from "../history/history-read";
 import { ApiError } from "../../api/client";
-import { ASK_AGAIN_MS } from "../use-ask-again";
+import { ASK_AGAIN_MS } from "../ask-again";
 import type { HistoryWindow } from "../history/window-assembler";
 import {
   approvalKey,
