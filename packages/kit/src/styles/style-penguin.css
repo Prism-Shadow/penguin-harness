@@ -3756,9 +3756,23 @@
   }
 
   /* MARK: Meta Line */
+  .pk-meta-line,
   .pk-timeline-time,
   .pk-stepper-description {
     @apply text-muted-foreground text-xs;
+  }
+
+  /* Every item keeps its width except the last, which takes what is left and ends in an ellipsis. */
+  .pk-meta-line-item {
+    @apply inline-flex shrink-0 items-center gap-1 last:block last:min-w-0 last:shrink last:truncate [&_svg:not([class*='size-'])]:size-3.5;
+  }
+
+  .pk-meta-line-item:last-child > svg {
+    @apply inline-block align-[-0.2em] me-1;
+  }
+
+  .pk-meta-line-item:not(:first-child) {
+    @apply ms-2 border-s ps-2;
   }
 
   /* MARK: Status */
@@ -4160,6 +4174,20 @@
 
   .pk-entity-card-footer {
     @apply mt-2 gap-1.5;
+  }
+
+  /* In a card the facts wrap instead of ending in an ellipsis: the card has the height. Every item
+     carries a leading rule and the whole row sits one rule's width to the left, so the rule of the
+     first item on each line falls outside the line's clip and no rule is stranded at a line end. */
+  .pk-entity-card-footer > .pk-meta-line {
+    @apply flex-wrap gap-y-1;
+  }
+
+  /* Items wrap as wholes; one wider than the line ends in an ellipsis (with its full text as a
+     title, MetaLineItem) instead of being clipped mid-glyph. */
+  .pk-entity-card-footer > .pk-meta-line > .pk-meta-line-item {
+    inset-inline-start: calc(var(--spacing) * -4 - 1px);
+    @apply relative ms-2 block max-w-full min-w-0 truncate border-s ps-2 [&>svg]:inline-block [&>svg]:me-1 [&>svg]:align-[-0.2em];
   }
 
   .pk-entity-card-actions {
