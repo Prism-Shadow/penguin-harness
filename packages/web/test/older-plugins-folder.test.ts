@@ -10,13 +10,14 @@ import { expect, it } from "vitest";
 const ROOT = path.resolve(import.meta.dirname, "../../..");
 const FOLDER = "packages/web/src/older-plugins/";
 /** What a static, dynamic or bare import names. */
-const IMPORTED = /(?:\bfrom|\bimport|\bimport\()\s*["']([^"']+)["']/g;
+const IMPORTED = /(?:\bfrom|\bimport|\bimport\(|\burl\()\s*["']([^"']+)["']/g;
 
 const files = globSync(
-  ["packages/web/src/**/*.{ts,tsx}", "{library,plugins}/*/src/**/*.{ts,tsx}"],
-  {
-    cwd: ROOT,
-  },
+  [
+    "packages/{web,desktop,server,cli,core,outer-pages,browser-extension}/{src,pages}/**/*.{ts,tsx,css}",
+    "{library,plugins}/*/src/**/*.{ts,tsx,css}",
+  ],
+  { cwd: ROOT },
 ).filter((file) => !file.startsWith(FOLDER));
 const importing = (name: RegExp) =>
   files

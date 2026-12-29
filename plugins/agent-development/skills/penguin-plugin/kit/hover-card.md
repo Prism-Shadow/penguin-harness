@@ -8,7 +8,7 @@ Import from `@prismshadow/penguin-kit`: `HoverCard`, `HoverCardTrigger`, `HoverC
 
 - **HoverCard** `defaultOpen?: boolean`, `open?: boolean`, `onOpenChange?: (open: boolean) => void`, `onOpenChangeComplete?: (open: boolean) => void`, `triggerId?: string`, `defaultTriggerId?: string`
 - **HoverCardTrigger** `payload?: unknown`, `delay?: number`, `closeDelay?: number`
-- **HoverCardContent** `align?: "center" | "end" | "start"`, `alignOffset?: OffsetFunction | number`, `side?: "bottom" | "inline-end" | "inline-start" | "left" | "right" | "top"`, `sideOffset?: OffsetFunction | number`, `collisionPadding?`
+- **HoverCardContent** `side?: "bottom" | "inline-end" | "inline-start" | "left" | "right" | "top"`, `sideOffset?: OffsetFunction | number`, `align?: "center" | "end" | "start"`, `alignOffset?: OffsetFunction | number`, `collisionPadding?`
 
 ## Usage
 

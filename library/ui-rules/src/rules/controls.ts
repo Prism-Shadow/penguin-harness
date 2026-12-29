@@ -7,77 +7,40 @@ import { worn as wears, type Source } from "../read/source.js";
 import type { Rule, ScanContext, Surface } from "../types.js";
 import { literal, named, reachable, tabbable } from "./elements.js";
 
-type Library = "product" | "app-tsx";
-
 /** The component for a raw element, by its `type` where that decides. Tests hold each name to its package. */
-export const COMPONENTS: Record<Library, Record<string, string>> = {
-  product: {
-    button: "Button",
-    input: "Input",
-    "input:checkbox": "Checkbox",
-    "input:radio": "RadioGroup",
-    "input:range": "Slider",
-    "input:number": "NumberInput",
-    "input:password": "PasswordInput",
-    "input:search": "SearchInput",
-    "input:file": "FileUpload",
-    "input:color": "ColorPicker",
-    select: "Select",
-    textarea: "Textarea",
-    dialog: "Dialog",
-  },
-  "app-tsx": {
-    button: "Button",
-    input: "Input",
-    "input:checkbox": "Checkbox",
-    "input:radio": "Radio",
-    "input:range": "Slider",
-    "input:number": "NumberInput",
-    "input:password": "PasswordInput",
-    "input:search": "SearchInput",
-    "input:file": "HiddenFileInput",
-    select: "Select",
-    textarea: "Textarea",
-    dialog: "Modal",
-  },
+export const COMPONENTS: Record<string, string> = {
+  button: "Button",
+  input: "Input",
+  "input:checkbox": "Checkbox",
+  "input:radio": "RadioGroup",
+  "input:range": "Slider",
+  "input:number": "NumberInput",
+  "input:password": "PasswordInput",
+  "input:search": "SearchInput",
+  "input:file": "FileUpload",
+  "input:color": "ColorPicker",
+  select: "Select",
+  textarea: "Textarea",
+  dialog: "Dialog",
 };
 
 /** The component for a widget built by hand out of a role. */
-export const WIDGETS: Record<Library, Record<string, string>> = {
-  product: {
-    option: "Select",
-    listbox: "Select",
-    combobox: "Combobox",
-    menu: "DropdownMenu",
-    menuitem: "DropdownMenu",
-    menuitemradio: "DropdownMenu",
-    menuitemcheckbox: "DropdownMenu",
-    dialog: "Dialog",
-    alertdialog: "AlertDialog",
-    tab: "Tabs",
-    tablist: "Tabs",
-    switch: "Switch",
-    checkbox: "Checkbox",
-    radio: "RadioGroup",
-    tooltip: "Tooltip",
-  },
-  "app-tsx": {
-    option: "Select",
-    listbox: "Select",
-    combobox: "Select",
-    menu: "Menu",
-    menuitem: "Menu",
-    menuitemradio: "Menu",
-    menuitemcheckbox: "Menu",
-    dialog: "Modal",
-    alertdialog: "ConfirmModal",
-    tab: "Tabs",
-    tablist: "Tabs",
-    switch: "Switch",
-    checkbox: "Checkbox",
-    radio: "Radio",
-    tooltip: "Tooltip",
-  },
+export const WIDGETS: Record<string, string> = {
+  option: "Select",
+  listbox: "Select",
+  combobox: "Combobox",
+  menu: "DropdownMenu",
+  menuitem: "DropdownMenu",
+  menuitemradio: "DropdownMenu",
+  menuitemcheckbox: "DropdownMenu",
+  dialog: "Dialog",
+  alertdialog: "AlertDialog",
+  tab: "Tabs",
+  tablist: "Tabs",
+  switch: "Switch",
+  checkbox: "Checkbox",
+  radio: "RadioGroup",
+  tooltip: "Tooltip",
 };
 
 /** The tag a component is told to be, as `<Item render={<button type="button" />}>`: it wears the component. */
@@ -139,42 +102,39 @@ export const rawControl: Rule = {
   id: "raw-control",
   level: "problem",
   weight: 65,
-  surfaces: ["product", "app-tsx"],
+  surfaces: ["product"],
   says: "control built by hand where a component exists",
   why: "It misses the theme, the focus ring, the sizes and the keyboard handling every other control has.",
   how: "A raw button, input, select, textarea or dialog tag, or an element given a widget's role, in JSX; a tag handed to a component's `render` is the component, unless that is a bare trigger.",
   instead: {
     product: '`import { Button, Input, Select, Textarea, Dialog } from "@prismshadow/penguin-kit"`',
-    "app-tsx": '`import { Button, Input, Select, Textarea, Modal } from "@prismshadow/penguin-ui"`',
   },
   bad: {
-    surface: "app-tsx",
+    surface: "product",
     path: "ui/app.tsx",
     text: 'export const Save = () => (\n  <button\n    type="button"\n    onClick={save}\n  >\n    Save\n  </button>\n);\n',
   },
   good: {
-    surface: "app-tsx",
+    surface: "product",
     path: "ui/app.tsx",
-    text: 'import { Button } from "@prismshadow/penguin-ui";\n// A <button> by hand would miss the theme.\nexport const Save = () => <Button onClick={save}>Save</Button>;\n',
+    text: 'import { Button } from "@prismshadow/penguin-kit";\n// A <button> by hand would miss the theme.\nexport const Save = () => <Button onClick={save}>Save</Button>;\n',
   },
-  *find(source, { surface }) {
-    if (surface !== "product" && surface !== "app-tsx") return;
+  *find(source) {
     for (const element of source.elements) {
       if (element.language !== "jsx") continue;
       const type = literal(attribute(element, "type"));
       if (element.tag === "input" && type === "hidden") continue;
-      if (surface === "product" && type === "file" && unseen(element)) continue;
+      if (type === "file" && unseen(element)) continue;
       if (rendered(source, element)) continue;
       // The kit's InputGroup takes any field that wears its slot.
       if (attribute(element, "data-slot")?.value === "input-group-control") continue;
-      if (surface === "product" && element.tag === "button" && plotted(source, element)) continue;
-      const more = surface === "product" ? pressed(element) : undefined;
+      if (element.tag === "button" && plotted(source, element)) continue;
+      const more = pressed(element);
       if (more !== undefined) {
         yield { at: element.at, found: "<button>", write: more };
         continue;
       }
-      const component =
-        COMPONENTS[surface][`${element.tag}:${type}`] ?? COMPONENTS[surface][element.tag];
+      const component = COMPONENTS[`${element.tag}:${type}`] ?? COMPONENTS[element.tag];
       if (component !== undefined) {
         yield { at: element.at, found: `<${element.tag}>`, write: `<${component}>` };
         continue;
@@ -190,9 +150,9 @@ export const rawControl: Rule = {
             : [String(role.value)];
       // Rows a person marks several of are a list on the page, not a menu that opens.
       if (attribute(element, "aria-multiselectable") !== undefined) continue;
-      const widget = widgets.find((w) => Object.hasOwn(WIDGETS[surface], w));
+      const widget = widgets.find((w) => Object.hasOwn(WIDGETS, w));
       if (widget !== undefined)
-        yield { at: role!.at, found: `role="${widget}"`, write: `<${WIDGETS[surface][widget]}>` };
+        yield { at: role!.at, found: `role="${widget}"`, write: `<${WIDGETS[widget]}>` };
     }
   },
 };
@@ -232,21 +192,20 @@ export const ringLine: Rule = {
   id: "focus-ring-line",
   level: "problem",
   weight: 77,
-  surfaces: ["product", "app-tsx"],
+  surfaces: ["product"],
   says: "`--ui-focus-ring` used as a colour",
   why: "It holds a whole outline, such as `2px solid blue`. With anything beside it the browser drops the line, and the control shows no ring at all.",
   how: "`var(--ui-focus-ring)` beside a width, a style or a colour, or in a property that takes no whole line, such as `outline-color` or `box-shadow`.",
   instead: {
     product: "`outline: var(--ui-focus-ring)`",
-    "app-tsx": "`outline: var(--ui-focus-ring)`",
   },
   bad: {
-    surface: "app-tsx",
+    surface: "product",
     path: "style.css",
     text: ".tab:focus-visible {\n  outline: 2px solid var(--ui-focus-ring);\n}\n",
   },
   good: {
-    surface: "app-tsx",
+    surface: "product",
     path: "style.css",
     text: ".tab:focus-visible {\n  outline: var(--ui-focus-ring);\n  outline-offset: 2px;\n}\n",
   },
@@ -264,14 +223,12 @@ export const imageText: Rule = {
   id: "image-alt",
   level: "problem",
   weight: 55,
-  surfaces: ["product", "app-tsx", "standalone"],
+  surfaces: ["product", "standalone"],
   says: "image without a description",
   why: "A screen reader reads the file name aloud, and a picture that fails to load leaves nothing.",
   how: "An img tag with no alt, or with a placeholder for one; attributes that come in through a spread are trusted.",
   instead: {
     product:
-      '`alt="…"` (what the picture shows), or `alt=""` when the text beside it says the same',
-    "app-tsx":
       '`alt="…"` (what the picture shows), or `alt=""` when the text beside it says the same',
     standalone:
       '`alt="…"` (what the picture shows), or `alt=""` when the text beside it says the same',
@@ -310,23 +267,21 @@ export const browserDialog: Rule = {
   id: "browser-dialog",
   level: "problem",
   weight: 85,
-  surfaces: ["product", "app-tsx"],
+  surfaces: ["product"],
   says: "browser's own alert, confirm or prompt",
   why: "It stops the whole app, ignores the theme and the language, and the desktop app may not show it at all.",
   how: "A call to alert(), confirm() or prompt() that is not a function of the file's own.",
   instead: {
     product:
       "`AlertDialog` to confirm, `toast.error(…)` to report, both from `@prismshadow/penguin-kit`",
-    "app-tsx":
-      '`<ConfirmModal>` or `<Modal>` from "@prismshadow/penguin-ui", or `<Notice>` in the page',
   },
   bad: {
-    surface: "app-tsx",
+    surface: "product",
     path: "ui/app.js",
     text: 'remove.onclick = () => {\n  if (confirm("Delete this ticket?")) removeTicket();\n};\n',
   },
   good: {
-    surface: "app-tsx",
+    surface: "product",
     path: "ui/app.js",
     text: '// confirm() would stop the app.\nremove.onclick = () => $("confirm-remove").showModal();\n',
   },
@@ -444,7 +399,6 @@ function ringing(utility: string, off: string): boolean {
 
 const APPS: Partial<Record<Surface, string>> = {
   product: "`outline-none focus-visible:ring-2 focus-visible:ring-ring`",
-  "app-tsx": "`:focus-visible { outline: var(--ui-focus-ring); outline-offset: 2px; }`",
   standalone: "`:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }`",
 };
 
@@ -459,7 +413,7 @@ export const focusHidden: Rule = {
   id: "focus-hidden",
   level: "problem",
   weight: 78,
-  surfaces: ["product", "app-tsx", "standalone"],
+  surfaces: ["product", "standalone"],
   says: "keyboard focus ring removed with nothing in its place",
   why: "Someone using the keyboard cannot see which control Enter will press.",
   how: "`outline: none` or `outline-none` where no focus style wins over it; an element the Tab key never reaches may drop its ring.",

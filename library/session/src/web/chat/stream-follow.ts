@@ -40,7 +40,10 @@ export interface StreamFollow {
    * first one: there is nothing to compare it with.
    */
   observed(m: ScrollMetrics): void;
-  /** The page moved the view to keep the text in place: the event of that says nothing. */
+  /**
+   * The page has put the view where the text stays in place, or found it there at a new width: the
+   * event of that says nothing, and what the reader does next is judged from here.
+   */
   placed(m: ScrollMetrics): void;
   /** The button back to the latest message: follows from here on. */
   resume(): void;
@@ -93,9 +96,10 @@ export function createStreamFollow(
     }
     // Only the way down, and nearer to the end: content that grew above the text takes the view
     // along by whole pixels, so a fraction doesn't count. Nor does a new width, which can bring the
-    // end up to a reader who has scrolled away from it.
+    // end up to a reader who has scrolled away from it, but not over more than a screen.
     const nearer = !regrown || dist <= 1 || dist < prevDist - 1;
-    if (dist < 80 && m.scrollTop > prev && nearer && !rewrapped) stick = true;
+    const isWrapping = rewrapped && prevDist <= m.clientHeight;
+    if (dist < 80 && m.scrollTop > prev && nearer && !isWrapping) stick = true;
   };
   return {
     get stick() {
@@ -131,6 +135,7 @@ export function createStreamFollow(
       if (lastTop === null) return;
       lastTop = m.scrollTop;
       lastHeight = m.clientHeight;
+      lastWidth = m.clientWidth ?? lastWidth;
       lastDist = m.scrollHeight - m.scrollTop - m.clientHeight;
       lastContentHeight = m.scrollHeight;
     },

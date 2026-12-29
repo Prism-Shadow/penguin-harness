@@ -468,11 +468,16 @@ export class TranscriptScroll {
     const { before } = this;
     this.before = null;
     if (el === null) return;
-    if (before !== null && !this.follow.snaps && !this.isGliding) {
-      el.scrollTop += movedSince(el, before);
-      this.evenOutRef.current?.();
+    if (before !== null && !this.isGliding) {
+      if (this.follow.snaps) {
+        // Not left to `resized`: a wheel before it ends the following, and the view would stay above.
+        followToBottom(el, this.follow);
+      } else {
+        el.scrollTop += movedSince(el, before);
+        this.evenOutRef.current?.();
+        this.follow.placed(metricsOf(el));
+      }
       this.lastTop = el.scrollTop;
-      this.follow.placed(metricsOf(el));
     }
     this.syncSoon();
   }
@@ -490,6 +495,7 @@ export class TranscriptScroll {
     const edges = edgesOf(el);
     const isShown = edges.bottom > edges.top;
     let place: Place | null = null;
+    const isRewrapped = isShown && el.clientWidth !== this.width;
     if (isShown) this.holdAtNewWidth(el);
     const { line, follow, restoreTop } = this;
     const drift = line === null ? null : driftOnScreen(el, line);
@@ -515,6 +521,8 @@ export class TranscriptScroll {
       place = holdPlace(el, follow, edges, this.place, frame);
       this.lastTop = el.scrollTop;
     }
+    // At the very top a new width moves nothing, so no event tells of it.
+    if (isRewrapped && !follow.snaps) follow.placed(metricsOf(el));
     this.place = isShown ? (place ?? placeOf(el, edges)) : null;
     this.syncJump();
   }

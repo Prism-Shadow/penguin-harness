@@ -93,32 +93,6 @@ export function readKitStrings() {
   return dicts
 }
 
-/** The pages whose parts stand in more than one file. */
-const FILES_OF = { avatar: ["avatar", "agent-avatar"], sidebar: ["sidebar", "sidebar-menu-button"] }
-
-/** The names a page's component files export, in source order (values and types). */
-export const kitExportsOf = (slug) => (FILES_OF[slug] ?? [slug]).flatMap(exportsOfFile)
-
-function exportsOfFile(name) {
-  const file = path.join(kitDir, "src/components", `${name}.tsx`)
-  if (!fs.existsSync(file)) return []
-  const sf = ts.createSourceFile(file, fs.readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
-  const names = []
-  for (const st of sf.statements) {
-    const exported = st.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
-    if (ts.isExportDeclaration(st) && st.exportClause && ts.isNamedExports(st.exportClause) && !st.moduleSpecifier) {
-      for (const el of st.exportClause.elements) names.push({ name: el.name.text, type: st.isTypeOnly || el.isTypeOnly })
-    } else if (exported && (ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st)) && st.name) {
-      names.push({ name: st.name.text, type: false })
-    } else if (exported && ts.isVariableStatement(st)) {
-      for (const d of st.declarationList.declarations) if (ts.isIdentifier(d.name)) names.push({ name: d.name.text, type: false })
-    } else if (exported && (ts.isInterfaceDeclaration(st) || ts.isTypeAliasDeclaration(st))) {
-      names.push({ name: st.name.text, type: true })
-    }
-  }
-  return names
-}
-
 const byOrder = (a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || a.title.localeCompare(b.title)
 
 /**

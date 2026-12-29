@@ -10,7 +10,7 @@
  * or shows them nothing.
  *
  * The other test is about a turn too heavy for the first read: that begins in the middle of it, and
- * who scrolls up before its beginning is there keeps their line as it joins.
+ * who scrolls up before its beginning is there, or in the very moment it joins, keeps their line.
  *
  * START_TOPS (env, comma separated) overrides the starting offsets; default "0,150,0,150".
  */
@@ -212,7 +212,8 @@ test("a prepended window leaves the reader where they were (measured)", async ({
   }
 });
 
-test("a turn whose beginning comes later leaves the reader at their line", async ({ page }) => {
+/** A Session whose one turn is too heavy for the first read. */
+async function heavyTurn(page) {
   const sessionId = await setup(page);
   const sent = await page.request.post(`${BASE}/api/sessions/${sessionId}/tasks`, {
     data: { input: [{ type: "text", text: "heavy turn test" }] },
@@ -221,6 +222,11 @@ test("a turn whose beginning comes later leaves the reader at their line", async
   const status = async () =>
     (await (await page.request.get(`${BASE}/api/sessions/${sessionId}`)).json()).session.status;
   await expect.poll(status, { timeout: 30_000 }).toBe("idle");
+  return sessionId;
+}
+
+test("a turn whose beginning comes later leaves the reader at their line", async ({ page }) => {
+  const sessionId = await heavyTurn(page);
 
   // By a wheel in the first frame that shows the end of the turn; the beginning is there soon after.
   await page.addInitScript(() => {
@@ -255,4 +261,32 @@ test("a turn whose beginning comes later leaves the reader at their line", async
   );
   const strayed = Math.max(...trace.map(({ top }) => Math.abs(top - trace[0].top)));
   expect(strayed, "the line moved in between").toBeLessThanOrEqual(2);
+});
+
+test("a wheel in the moment the beginning joins moves the reader by the wheel", async ({
+  page,
+}) => {
+  const sessionId = await heavyTurn(page);
+  // After the commit, and before the frame in which the browser tells of the new height.
+  await page.addInitScript(() => {
+    let height = 0;
+    new MutationObserver(() => {
+      const c = document.querySelector('[data-find-region="conversation"]');
+      if (!c || window.__at) return;
+      if (height > 400 && c.scrollHeight > height * 1.5) {
+        window.__at = { height, grown: c.scrollHeight };
+        c.dispatchEvent(new WheelEvent("wheel", { deltaY: -40, bubbles: true }));
+        c.scrollTop -= 40;
+      }
+      height = c.scrollHeight;
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await page.goto(`${BASE}/chat/${sessionId}`);
+  await expect(page.getByText("heavy turn test", { exact: true }).last()).toBeAttached();
+  await page.waitForFunction(() => window.__at !== undefined);
+  await page.waitForTimeout(1000);
+  const fromEnd = await page
+    .locator('[data-find-region="conversation"]')
+    .evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop);
+  expect(Math.abs(fromEnd - 40), "beside the wheel's 40 px").toBeLessThanOrEqual(2);
 });

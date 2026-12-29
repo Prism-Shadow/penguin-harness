@@ -7,7 +7,7 @@ Import from `@prismshadow/penguin-kit`: `EntityCard`, `EntityCardMedia`, `Entity
 ## Props
 
 - **EntityCard** `orientation?: "horizontal" | "vertical"`
-- **EntityCardMedia** `color?: "blue" | "green" | "olive" | "orange" | "pink" | "teal" | "violet"`, `variant?: "icon" | "image"`
+- **EntityCardMedia** `variant?: "icon" | "image"`, `color?: "blue" | "green" | "olive" | "orange" | "pink" | "teal" | "violet"`
 
 ## Usage
 

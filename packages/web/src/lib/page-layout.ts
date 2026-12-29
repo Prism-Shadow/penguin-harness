@@ -79,8 +79,8 @@ function withPage(layout: PageLayout, visited: OpenPage): OpenPage[] {
 /** An ordinary navigation shows one page. Only an explicit Session dock can present two. */
 export function visitPage(layout: PageLayout, page: OpenPage): PageLayout {
   const pages = withPage(layout, page);
-  if (pages === layout.pages && layout.focus === page.id && layout.visible.length === 1)
-    return layout;
+  const alone = layout.visible.length === 1 && layout.visible[0] === page.id;
+  if (pages === layout.pages && layout.focus === page.id && alone) return layout;
   return { ...layout, ...raised(layout, page.id), pages, visible: [page.id], focus: page.id };
 }
 

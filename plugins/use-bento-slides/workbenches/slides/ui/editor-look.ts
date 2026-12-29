@@ -45,6 +45,7 @@ const LAYOUT = `
   .ed-topbar .ed-phone-tools { justify-content: start; }
   .ed-topbar .ed-phone-tools > .ed-btn { display: inline-flex; }
   .ed-topbar.ed-topbar .ed-phone-tools > .ed-btn > span { display: inline; }
+  /* ui-allow has-around: Bento says only on the column itself that it is open, and no text arrives here */
   .ed-root:has(.ed-sidebar:not(.ed-collapsed)) .ed-phone-tools > .ed-btn { background: var(--chrome-2); }
   .ed-canvas-wrap.ed-canvas-wrap { background: var(--chrome); }
   .ed-main .ed-sidebar, .ed-main .ed-props { background: var(--surface); }
@@ -52,6 +53,7 @@ const LAYOUT = `
   /* A column stands beside the slide, never over it, and one at a time where there is little room. */
   @media (max-width: 700px) {
     .ed-main .ed-sidebar, .ed-main .ed-props { position: static; box-shadow: none; }
+    /* ui-allow has-around: Bento says only on the column itself that it is open, and no text arrives here */
     .ed-root:has(.ed-props:not(.ed-collapsed)) :is(.ed-sidebar, .ed-phone-tools > .ed-btn) { display: none; }
   }
   @media (max-width: 500px) {

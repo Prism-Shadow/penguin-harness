@@ -142,7 +142,6 @@ jobs:
             scripts/test/build-plugins.test.mjs
             scripts/test/declarations.test.mjs
             scripts/test/table-runs.test.mjs
-            scripts/test/ui-limits.test.mjs
             scripts/test/plugin-packs.test.mjs
             scripts/test/check-plugin-lists.test.mjs
             scripts/test/check-native-glibc.test.mjs

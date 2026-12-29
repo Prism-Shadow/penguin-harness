@@ -8,13 +8,11 @@
  *                            differ from shadcn/ui, from docs/ui-rewrite/api-spec.md §5.7),
  *                            `blocks` (the whole screens of src/blocks), `catalogue` and
  *                            `patterns` (every component and pattern page, grouped as in the sidebar)
- *   references/<group>.md    per component: description, exports (read from the kit source),
- *                            the page's Usage and Composition sections and every section that
- *                            says it differs from shadcn/ui
  *   references/<doc>.md      the Get Started pages that matter to an agent
- *   references/patterns/     one file per pattern page (src/content/patterns), examples left out,
- *                            and about.md: how to read them. One flow is a short read this way
- *   references/design.md     packages/kit/DESIGN.md, verbatim
+ *   references/patterns.md   how to read the page of a flow
+ *
+ * The components and the flows have one page each, which this Skill points at: those that Agents
+ * get (gen-agent-kit.mjs). The design language is packages/kit/DESIGN.md itself.
  *
  *   node packages/kit-site/scripts/gen-skill.mjs           write the files
  *   node packages/kit-site/scripts/gen-skill.mjs --check   exit 1 if any file is stale
@@ -24,7 +22,7 @@
 import fs from "node:fs"
 import path from "node:path"
 
-import { agentNotesMarkdown, kitDir, patternsAbout, kitExportsOf, loadBlocks, loadSite, mdxToMarkdown, parseFrontmatter, readKitStrings, sections, siteDir } from "./lib/agent-docs.mjs"
+import { kitDir, patternsAbout, loadBlocks, loadSite, mdxToMarkdown, parseFrontmatter, readKitStrings, siteDir } from "./lib/agent-docs.mjs"
 import { smartQuotesMarkdown } from "./lib/smart-quotes.mjs"
 
 const skillDir = path.join(kitDir, "skills/penguin-kit")
@@ -37,82 +35,23 @@ const DOC_REFS = ["installation", "coming-from-radix", "i18n"]
 
 const site = await loadSite()
 const kitStrings = readKitStrings()
-const groupOf = new Map(site.groups.flatMap((g) => g.pages.map((p) => [p.slug, g.id])))
-
+const slugs = new Set(site.components.map((p) => p.slug))
 const patternSlugs = new Set(site.patterns.map((p) => p.slug))
+/** From the root of the repository: this folder is read through a link too. */
+const PAGES = "plugins/agent-development/skills/penguin-plugin/kit"
 
 /** Site links inside the skill point at the skill's own files where it has the page. */
 function link(href) {
   const pt = href.match(/^\/patterns\/([\w-]+)(#[\w-]*)?$/)
-  if (pt && patternSlugs.has(pt[1])) return `patterns/${pt[1]}.md`
+  if (pt && patternSlugs.has(pt[1])) return `${PAGES}/flows/${pt[1]}.md`
   const m = href.match(/^\/docs\/components\/([\w-]+)(#[\w-]*)?$/)
-  if (m && groupOf.has(m[1])) return `${groupOf.get(m[1])}.md#${m[1]}`
+  if (m && slugs.has(m[1])) return `${PAGES}/${m[1]}.md`
   const d = href.match(/^\/docs\/([\w-]+)(#[\w-]*)?$/)
   if (d && DOC_REFS.includes(d[1])) return `${d[1]}.md${d[2] ?? ""}`
   return undefined
 }
 
-/** The same from a file in references/patterns/, one folder down. */
-function patternLink(href) {
-  const to = link(href)
-  if (to === undefined) return undefined
-  return to.startsWith("patterns/") ? to.slice("patterns/".length) : `../${to}`
-}
-
-const DIFFERS = /differs from shadcn\/ui/
-const KEEP = new Set(["Usage", "Composition"])
-
-function componentEntry(p) {
-  const { body } = parseFrontmatter(p.src)
-  const exports = kitExportsOf(p.slug)
-  const values = exports.filter((e) => !e.type).map((e) => e.name)
-  const types = exports.filter((e) => e.type).map((e) => e.name)
-  const all = sections(body)
-  let shown
-  let kept = all.filter((s) => KEEP.has(s.heading) || DIFFERS.test(s.text))
-  // A page with no Usage section (Chart, Data Table, Typography): its first section with code, and
-  // the source of the examples in it, since no other code on the page says how the parts are used.
-  if (!kept.some((s) => s.heading === "Usage")) {
-    const first = all.find((s) => s.heading && /```(tsx|ts)/.test(s.text) && !kept.includes(s))
-    if (first) kept = [first, ...kept]
-    shown = first
-  }
-  const lines = [`## ${p.title}`, "", p.description, ""]
-  if (values.length) lines.push(`- Exports: ${values.map((v) => `\`${v}\``).join(", ")}`)
-  if (types.length) lines.push(`- Types: ${types.map((v) => `\`${v}\``).join(", ")}`)
-  if (p.links?.doc) lines.push(`- Base UI: ${p.links.doc}`)
-  lines.push(`- Full page, every example's source inline: \`/docs/components/${p.slug}.md\` on the kit site`, "")
-  for (const s of kept) {
-    // A same-page link (`see [Basic](#basic)`) points at a section the skill may have left out, in
-    // a file that holds a whole group: keep its text, drop the link.
-    const text = s.text.replace(/\[([^\]]+)\]\(#[\w-]+\)/g, "$1")
-    const md = mdxToMarkdown(text, { examples: s === shown ? "inline" : "omit", kitStrings, link })
-      .replace(/^(#{2,5}) /gm, "$1# ")
-    if (md) lines.push(`### ${s.heading}`, "", md, "")
-  }
-  return lines.join("\n")
-}
-
 const files = new Map()
-
-for (const g of site.groups) {
-  files.set(
-    path.join(refsDir, `${g.id}.md`),
-    [
-      BANNER,
-      "",
-      `# ${g.title}`,
-      "",
-      `Import every part from \`@prismshadow/penguin-kit\`. Each \`##\` is one component; its anchor is the component's page slug.`,
-      "",
-      ...g.pages.map(componentEntry),
-    ]
-      .join("\n")
-      .replace(/\n{3,}/g, "\n\n")
-      .trimEnd()
-      .concat("\n")
-  )
-}
 
 for (const slug of DOC_REFS) {
   const p = site.docs.find((d) => d.slug === slug)
@@ -124,27 +63,7 @@ for (const slug of DOC_REFS) {
   )
 }
 
-// Every pattern page, whole, in a file of its own: the rules are the point, so nothing is cut but the
-// examples' source (the page's .md on the site has it).
-const patternsDir = path.join(refsDir, "patterns")
-const patternFile = (title, lines) =>
-  [BANNER, "", `# ${title}`, "", ...lines]
-    .join("\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trimEnd()
-    .concat("\n")
-if (site.patterns.length) files.set(path.join(patternsDir, "about.md"), patternFile("About patterns", [patternsAbout({ link: patternLink })]))
-for (const g of site.patternSections) {
-  for (const p of g.pages) {
-    const { body } = parseFrontmatter(p.src)
-    const md = mdxToMarkdown(body.replace(/\[([^\]]+)\]\(#[\w-]+\)/g, "$1"), { examples: "omit", kitStrings, link: patternLink })
-    // The full rules, states, copy and references (src/content/patterns/agent/<slug>.md).
-    const notes = agentNotesMarkdown(p, { kitStrings, link: patternLink })
-    files.set(path.join(patternsDir, `${p.slug}.md`), patternFile(p.title, [`${p.description} With the examples' source: \`/patterns/${p.slug}.md\` on the kit site.`, "", md, "", notes]))
-  }
-}
-
-files.set(path.join(refsDir, "design.md"), `${BANNER}\n\n${fs.readFileSync(path.join(kitDir, "DESIGN.md"), "utf8")}`)
+files.set(path.join(refsDir, "patterns.md"), `${BANNER}\n\n# About patterns\n\n${patternsAbout({ link })}`.trimEnd().concat("\n"))
 
 // SKILL.md: replace only the generated blocks.
 const skillFile = path.join(skillDir, "SKILL.md")
@@ -157,8 +76,6 @@ const defaultsTable = apiSpec
   .slice(1)
   .map((l) => l.trim())
   .filter((l, i, all) => l.startsWith("|") && all.slice(0, i).every((x) => x === "" || x.startsWith("|")))
-  // The "Where it is recorded" column points into DESIGN.md, which the skill ships as design.md.
-  .map((l) => l.replace(/DESIGN\.md §/g, "design.md §"))
   .join("\n")
 
 const catalogue = site.groups
@@ -166,15 +83,13 @@ const catalogue = site.groups
     [
       `### ${g.title}`,
       "",
-      `Reference: [references/${g.id}.md](references/${g.id}.md)`,
-      "",
-      ...g.pages.map((p) => `- **${p.title}** ([${p.slug}](references/${g.id}.md#${p.slug})): ${p.description}`),
+      ...g.pages.map((p) => `- \`${p.slug}\`: ${p.description}`),
     ].join("\n")
   )
   .join("\n\n")
 
 const patternList = site.patternSections
-  .map((g) => [`### ${g.title}`, "", ...g.pages.map((p) => `- **${p.title}** ([${p.slug}](references/patterns/${p.slug}.md)): ${p.description}`)].join("\n"))
+  .map((g) => [`### ${g.title}`, "", ...g.pages.map((p) => `- \`${p.slug}\`: ${p.description}`)].join("\n"))
   .join("\n\n")
 
 const blockList = loadBlocks()

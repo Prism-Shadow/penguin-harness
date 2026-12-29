@@ -69,7 +69,7 @@ toast("Saved", { description, duration, action: { label, onClick } })
 toast.promise(p, { loading, success })
 ```
 
-`Toaster` takes `position`, `closeButton` and `duration`, but not `richColors`. [Toast](feedback.md#toast) lists the other Sonner options and what to use instead.
+`Toaster` takes `position`, `closeButton` and `duration`, but not `richColors`. [Toast](plugins/agent-development/skills/penguin-plugin/kit/toast.md) lists the other Sonner options and what to use instead.
 
 ```tsx fragment
 <Toaster position="top-right" closeButton />

@@ -7,7 +7,7 @@ Import from `@prismshadow/penguin-kit`: `OptionList`, `OptionListItem`, `OptionL
 ## Props
 
 - **OptionList** `value?: readonly string[]`, `defaultValue?: readonly string[]`, `onValueChange?`, `disabled?: boolean`, `orientation?: "horizontal" | "vertical"`, `loopFocus?: boolean`, `multiple?: boolean`
-- **OptionListItem** `pressed?: boolean`, `defaultPressed?: boolean`, `disabled?: boolean`, `onPressedChange?`, `value?: string`, `icon?`
+- **OptionListItem** `icon?`, `pressed?: boolean`, `defaultPressed?: boolean`, `disabled?: boolean`, `onPressedChange?`, `value?: string`
 
 ## Usage
 

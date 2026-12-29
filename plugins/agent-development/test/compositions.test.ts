@@ -67,7 +67,7 @@ describe("the compositions", () => {
     const components = Object.keys(made.runtime.manifest.kit!.parts!);
     expect(components).toContain("Button");
     expect(findHints({ pages: [page], components })).toEqual([]);
-    const { findings } = scan([page], { surface: "app-tsx" });
+    const { findings } = scan([page], { surface: "product" });
     expect(
       findings.filter(({ rule }) => !(DRAWN.includes(name) && rule === "fixed-color")),
     ).toEqual([]);

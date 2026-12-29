@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `ConfirmDialog`.
 
 ## Props
 
-- **ConfirmDialog** `open?: boolean`, `onOpenChangeComplete?: (open: boolean) => void`, `title`, `description?`, `icon?`, `confirmLabel`, `cancelLabel?`, `variant?: "default" | "destructive"`, `busy?: boolean`, `confirmDisabled?: boolean`, `secondaryAction?: { label: ReactNode; onClick: () => void; }`, `onConfirm: () => void`, `onClose: () => void`
+- **ConfirmDialog** `title`, `description?`, `icon?`, `confirmLabel`, `cancelLabel?`, `variant?: "default" | "destructive"`, `busy?: boolean`, `confirmDisabled?: boolean`, `secondaryAction?: { label: ReactNode; onClick: () => void; }`, `onConfirm: () => void`, `onClose: () => void`, `open?: boolean`, `onOpenChangeComplete?: (open: boolean) => void`
 
 ## Usage
 

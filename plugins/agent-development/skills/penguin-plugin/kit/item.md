@@ -8,7 +8,7 @@ Import from `@prismshadow/penguin-kit`: `Item`, `ItemButton`, `ItemMedia`, `Item
 
 - **Item** `variant?: "default" | "muted" | "outline"`, `size?: "default" | "sm" | "xs"`, `interactive?: boolean`, `selected?: boolean`
 - **ItemButton** `variant?: "default" | "muted" | "outline"`, `size?: "default" | "sm" | "xs"`
-- **ItemMedia** `color?: "blue" | "green" | "olive" | "orange" | "pink" | "teal" | "violet"`, `variant?: "default" | "icon" | "image"`, `align?: "center"`
+- **ItemMedia** `variant?: "default" | "icon" | "image"`, `align?: "center"`, `color?: "blue" | "green" | "olive" | "orange" | "pink" | "teal" | "violet"`
 - **ItemActions** `beside?: boolean`
 - **ItemGroup** `variant?: "default" | "muted" | "outline"`, `flush?: boolean`
 - **ItemSeparator** `orientation?: "horizontal" | "vertical"`

@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `Rating`, `ratingVariants`.
 
 ## Props
 
-- **Rating** `form?: string`, `disabled?: boolean`, `name?: string`, `readOnly?: boolean`, `required?: boolean`, `inputRef?`, `size?: "default" | "lg" | "sm"`, `value?: number`, `defaultValue?: number`, `onValueChange?: (value: number) => void`, `max?: number`, `icon?: ReactElement<unknown, string | JSXElementConstructor<any>>`
+- **Rating** `size?: "default" | "lg" | "sm"`, `value?: number`, `defaultValue?: number`, `onValueChange?: (value: number) => void`, `max?: number`, `icon?: ReactElement<unknown, string | JSXElementConstructor<any>>`, `disabled?: boolean`, `readOnly?: boolean`, `required?: boolean`, `name?: string`, `form?: string`, `inputRef?`
 
 ## Usage
 

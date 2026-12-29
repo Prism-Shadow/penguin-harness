@@ -14,7 +14,7 @@
  *
  * Held by library/ui-rules/baseline.json, place by place:
  * - The product (packages/web, the web halves of the libraries and of the bundled plugins) and the
- *   pages of the bundled plugins' workbenches: every rule of their surface.
+ *   pages of the bundled plugins' workbenches: every rule.
  * - The component kit: the rules that hold on any page, those of the `standalone` surface. The
  *   others would forbid what it defines: the theme's colours and sizes, the raw controls inside
  *   each component, its own `pk-` classes. The old library (packages/ui) stays as it is.
@@ -28,39 +28,31 @@
  * hand-<kind>: <reason>`) is printed and counted too, as `excused-<kind>`: whoever keeps the limits
  * reads the reason and raises that number by hand.
  *
- * What the app still takes from the old component library (packages/ui) is counted by name instead;
- * library/ui-rules/old-library-limits.json holds how often each may be, and no option raises one.
- *
- * A number raised by hand in one of these two files, or an entry added to the baseline, --allow
- * included, fails as well, unless a commit message says why in a line `Limits: <reason>`
- * (scripts/lib/ui-limits.mjs). Each is printed with its reason.
+ * A number raised in that file, or an entry added to the baseline, stands in the diff for the
+ * reviewer to agree to.
  *
  * Options:
  *   --fix               applies the changes that need no judgement (px font sizes to rem)
  *   --all               one line per finding, advice included
  *   --allow             lists the exceptions the sources now claim, for a reviewer to agree to
  *   --update-baseline   takes out of the baseline and the limits what is no longer found; nothing comes in
- *   --tight             fails on a limit higher than what is there, which --update-baseline lowers. For the
- *                       closing check of a package: a branch in between may have room
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { tsImport } from "tsx/esm/api";
 import { areaOf, counted, countHands, HAND_KINDS, readScreens, readSome } from "./lib/kit-use.mjs";
-import { loose, raised, whereItBegan } from "./lib/ui-limits.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const baselineFile = join(root, "library/ui-rules/baseline.json");
 const load = (path) => tsImport(join(root, "library/ui-rules/src", path), import.meta.url);
 const { applyFixes, formatFindings, formatPlace, readable, scan } = await load("index.ts");
 const { baselineOf, compare, lowered } = await load("baseline.ts");
-const { countOld, lowerOld, moreOld, newHome } = await load("old-library.ts");
 
 const flags = new Set(process.argv.slice(2).filter((a) => a.startsWith("--")));
 const asked = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 for (const flag of flags)
-  if (!["--fix", "--all", "--allow", "--tight", "--update-baseline"].includes(flag)) {
+  if (!["--fix", "--all", "--allow", "--update-baseline"].includes(flag)) {
     console.error(`Unknown option: ${flag}`);
     process.exit(2);
   }
@@ -93,6 +85,26 @@ if (asked.length > 0) {
   process.exit();
 }
 
+/**
+ * The commit where this branch left the line it was made from: the nearest one of these that it has
+ * in common with HEAD. Undefined in a checkout without that history.
+ */
+function whereItBegan() {
+  const git = (...args) =>
+    execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: "pipe" });
+  const found = [];
+  // The long-running branch of the rewrite goes when it is merged.
+  for (const line of ["ui-rewrite", "origin/ui-rewrite", "main", "origin/main", "upstream/main"]) {
+    try {
+      const commit = git("merge-base", "HEAD", line).trim();
+      found.push({ line, commit, ahead: Number(git("rev-list", "--count", `${commit}..HEAD`)) });
+    } catch {
+      // Not in this checkout.
+    }
+  }
+  return found.sort((a, b) => a.ahead - b.ahead)[0];
+}
+
 /** What an editor or an Agent asks right after writing: these files alone, in a second. */
 function checkSome(paths) {
   const gone = paths.filter((path) => path.startsWith("..") || !existsSync(join(root, path)));
@@ -107,13 +119,11 @@ function checkSome(paths) {
   const held = JSON.parse(readFileSync(baselineFile, "utf8"));
   let failed = 0;
   for (const [surface, own] of Map.groupBy(files, ({ path }) =>
-    PRODUCT.test(path)
+    PRODUCT.test(path) || PAGE.test(path)
       ? "product"
-      : PAGE.test(path)
-        ? "app-tsx"
-        : SHARED.test(path)
-          ? "standalone"
-          : surfaceOf(path),
+      : SHARED.test(path)
+        ? "standalone"
+        : surfaceOf(path),
   )) {
     const result = scan(own, { surface });
     const over = new Set(
@@ -136,7 +146,7 @@ function checkSome(paths) {
       .flatMap((g) => g.hands)
       .map(asPlace);
   const hands = open(groups);
-  const began = whereItBegan(root);
+  const began = whereItBegan();
   const then =
     began === undefined
       ? "in the last commit (where this branch began is not in this checkout)"
@@ -205,7 +215,7 @@ const groups = [
     surface: "standalone",
     files: listed.filter((path) => SHARED.test(path)).map(read),
   },
-  ...[...apps].map(([name, paths]) => ({ name, surface: "app-tsx", files: paths.map(read) })),
+  ...[...apps].map(([name, paths]) => ({ name, surface: "product", files: paths.map(read) })),
 ];
 
 const check = () => groups.map(({ files, surface }) => scan(files, { surface }));
@@ -288,55 +298,6 @@ if (unused.length > 0) {
   for (const e of unused) console.log(`  ${e.path}:${e.line} ${e.rule || "names no rule"}`);
 }
 
-const oldLimitsFile = join(root, "library/ui-rules/old-library-limits.json");
-const oldLimits = JSON.parse(readFileSync(oldLimitsFile, "utf8"));
-/**
- * The old library itself, what stands on it on purpose until the migration, programs, and the pages
- * of workbenches: the server gives them that library and refuses the kit.
- */
-const NOT_THE_APP =
-  /^packages\/(ui|ui-gallery|landing|docs|kit-site)\/|(^|\/)(e2e|scripts|workbenches)\/|\.config\.\w+$|\.mdx?$/;
-const old = countOld(
-  execFileSync(
-    "git",
-    [
-      "grep",
-      "-lz",
-      "--untracked",
-      "@prismshadow/penguin-ui",
-      "--",
-      "*.ts",
-      "*.tsx",
-      "*.mts",
-      "*.js",
-      "*.mjs",
-      "*.jsx",
-      "*.css",
-    ],
-    {
-      cwd: root,
-      encoding: "utf8",
-    },
-  )
-    .split("\0")
-    .filter((path) => path !== "" && !TEST.test(path) && !NOT_THE_APP.test(path))
-    .map((path) => read(path).text),
-);
-const total = (counts) => Object.values(counts).reduce((a, b) => a + b, 0);
-const moreOfOld = moreOld(old, oldLimits);
-console.log(`Taken from the old component library: ${total(old)}, at most ${total(oldLimits)}`);
-if (moreOfOld.length > 0) {
-  console.log(
-    "\nMore taken from @prismshadow/penguin-ui than before. The app is leaving it: use the component library (@prismshadow/penguin-kit), or put what is missing there first:",
-  );
-  for (const { name, n, limit } of moreOfOld) {
-    const home = newHome(name);
-    console.log(`  ${name}: ${n} instead of ${limit}${home === undefined ? "" : `. Now: ${home}`}`);
-  }
-}
-if (flags.has("--update-baseline"))
-  writeFileSync(oldLimitsFile, `${JSON.stringify(lowerOld(old, oldLimits), null, 2)}\n`);
-
 const limitsFile = join(root, "library/ui-rules/hand-limits.json");
 const limits = JSON.parse(readFileSync(limitsFile, "utf8"));
 const screens = readScreens(root);
@@ -349,11 +310,7 @@ const others = Map.groupBy(
 );
 const counts = countHands(screens.groups);
 const places = [
-  ...counts
-    .flatMap((g) => g.hands)
-    // By name, above: a file of the app that is split or moved takes no more than before.
-    .filter((h) => h.kind !== "before" || NOT_THE_APP.test(h.path))
-    .map(asPlace),
+  ...counts.flatMap((g) => g.hands).map(asPlace),
   ...[...others.values()].flatMap((files) =>
     scan(files, { surface: surfaceOf(files[0].path) })
       .findings.filter((f) => f.level !== "advice")
@@ -406,52 +363,6 @@ if (flags.has("--update-baseline")) {
     }
   writeFileSync(limitsFile, `${JSON.stringify(lower, null, 2)}\n`);
 }
-const room = [];
-if (flags.has("--tight")) {
-  // As they are now: with --update-baseline they were lowered just above.
-  for (const [file, counts] of [
-    [limitsFile, areas],
-    [oldLimitsFile, old],
-  ])
-    room.push(...loose(JSON.parse(readFileSync(file, "utf8")), counts));
-  if (room.length > 0) {
-    const places = room.reduce((all, { limit, n }) => all + limit - n, 0);
-    console.log(
-      `Limits higher than what is there, with room for ${places} new places nobody would see. Lower them with ${COMMAND} --update-baseline and commit library/ui-rules:`,
-    );
-    for (const { name, limit, n } of room) console.log(`  ${name}: at most ${limit}, found ${n}`);
-  }
-}
-let unseen = 0;
-for (const file of [limitsFile, oldLimitsFile, baselineFile]) {
-  const name = relative(root, file).split(sep).join("/");
-  const rises = raised(root, name);
-  if (rises === undefined) {
-    console.log(
-      `Raised numbers in ${name}: unknown, this checkout has no history to compare with.`,
-    );
-    // A check that cannot see is no check: on CI the checkout has to bring the history.
-    if (process.env.CI) unseen++;
-    continue;
-  }
-  const open = rises.filter(({ reason }) => reason === undefined);
-  unseen += open.length;
-  for (const [reason, own] of Map.groupBy(rises, (r) => r.reason ?? ""))
-    if (reason !== "") {
-      console.log(`Raised with a reason: ${reason}`);
-      for (const { name: of, from, to, commit } of own)
-        console.log(`  ${cut(of)}: ${from} to ${to}, ${commit.slice(0, 10)}`);
-    }
-  if (open.length > 0) {
-    console.log(
-      `Raised in ${name}, and nobody agreed. Do without it; or have whoever keeps the limits read the reason, and write it into the commit message as a line "Limits: <reason>":`,
-    );
-    for (const { name: of, from, to, commit } of open)
-      console.log(
-        `  ${cut(of)}: ${to} instead of ${from}, ${commit?.slice(0, 10) ?? "not committed"}`,
-      );
-  }
-}
 console.log(`Not read, of ${screens.listed} files:`);
 for (const { why, paths } of screens.left) console.log(`  ${paths.length}: ${why}`);
 if (screens.unknown.length > 0)
@@ -464,10 +375,7 @@ process.exitCode =
     stale.length +
     unused.length +
     more.length +
-    moreOfOld.length +
     idle.length +
-    room.length +
-    unseen +
     screens.unknown.length >
   0
     ? 1

@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `AlignmentPicker`, `ALIGNMENTS`.
 
 ## Props
 
-- **AlignmentPicker** `form?: string`, `disabled?: boolean`, `name?: string`, `readOnly?: boolean`, `required?: boolean`, `inputRef?`, `value`, `onValueChange`, `getLabel`
+- **AlignmentPicker** `value`, `onValueChange`, `getLabel`, `disabled?: boolean`, `readOnly?: boolean`, `required?: boolean`, `name?: string`, `form?: string`, `inputRef?`
 
 ## Usage
 

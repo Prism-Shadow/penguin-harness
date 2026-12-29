@@ -6,9 +6,9 @@ Import from `@prismshadow/penguin-kit`: `PictureChoices`, `PictureChoice`, `Pict
 
 ## Props
 
-- **PictureChoices** `form?: string`, `disabled?: boolean`, `name?: string`, `readOnly?: boolean`, `required?: boolean`, `inputRef?`, `value?: Value`, `defaultValue?: Value`, `onValueChange?: (value: Value) => void`
-- **PictureChoice** `disabled?: boolean`, `value: any`
-- **PictureChoiceAdd** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `shape?: "cell" | "default" | "pill"`, `align?: "center" | "start"`, `touch?: boolean`, `unchanged?: boolean`, `busy?: boolean`
+- **PictureChoices** `value?: Value`, `defaultValue?: Value`, `onValueChange?: (value: Value) => void`, `disabled?: boolean`, `readOnly?: boolean`, `required?: boolean`, `name?: string`, `form?: string`, `inputRef?`
+- **PictureChoice** `value: any`, `disabled?: boolean`
+- **PictureChoiceAdd** `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `shape?: "cell" | "default" | "pill"`, `align?: "center" | "start"`, `touch?: boolean`, `unchanged?: boolean`, `busy?: boolean`, `focusableWhenDisabled?: boolean`
 
 ## Usage
 

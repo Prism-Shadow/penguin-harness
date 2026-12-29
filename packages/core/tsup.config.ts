@@ -4,10 +4,11 @@ import { defineConfig } from "tsup";
 import { buildGitDefine } from "../../scripts/build-git-stamp.mjs";
 import { declarations } from "../../scripts/declarations.mjs";
 import { ESM_CJS_BANNER } from "../../scripts/esm-cjs-banner.mjs";
+import { namedEntries } from "../../scripts/named-entries.mjs";
 
 export default defineConfig([
   {
-    entry: [
+    entry: namedEntries([
       "src/index.ts",
       "src/interfaces/index.ts",
       // The plugin contract: types only, so a plugin package compiles against the SDK
@@ -49,7 +50,7 @@ export default defineConfig([
       // Whether a Session's folder can be used: Node's fs alone, so the Workspace plugin's bundle
       // asks it without carrying the SDK.
       "src/workspace-access.ts",
-    ],
+    ]),
     format: ["esm"],
     target: "node24",
     // The records and markers live in @prismshadow/amsp, and core's root entry re-exports

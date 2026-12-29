@@ -65,6 +65,29 @@ describe("createStreamFollow", () => {
       f.scrolled({ ...before, clientWidth: 1100, scrollHeight: 5270, scrollTop: 4510 });
       expect(f.stick).toBe(false);
     });
+
+    const wide = { ...before, clientWidth: 1100, scrollHeight: 5270 };
+
+    it("follows a reader who jumps from the top to the end, at once or later", () => {
+      for (const isLaidOut of [false, true]) {
+        const f = createStreamFollow();
+        f.scrolled(before);
+        f.scrolled({ ...before, scrollTop: 0 });
+        if (isLaidOut) f.placed({ ...wide, scrollTop: 0 });
+        f.scrolled({ ...wide, scrollTop: 4510 });
+        expect(f.stick, `laid out: ${isLaidOut}`).toBe(true);
+      }
+    });
+
+    it("follows a reader near the end who goes there once the new width stands", () => {
+      const f = createStreamFollow();
+      f.scrolled(before);
+      f.scrolled({ ...before, scrollTop: 4131 });
+      f.placed({ ...wide, scrollTop: 4131 });
+      expect(f.stick).toBe(false);
+      f.scrolled({ ...wide, scrollTop: 4500 });
+      expect(f.stick).toBe(true);
+    });
   });
 });
 

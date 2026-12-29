@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `ScrollArea`, `ScrollBar`.
 
 ## Props
 
-- **ScrollArea** `overflowEdgeThreshold?: Partial<{ xStart: number; xEnd: number; yStart: number; yEnd: number; }> | number`, `fade?: boolean`
+- **ScrollArea** `fade?: boolean`, `overflowEdgeThreshold?: Partial<{ xStart: number; xEnd: number; yStart: number; yEnd: number; }> | number`
 - **ScrollBar** `orientation?: "horizontal" | "vertical"`, `keepMounted?: boolean`
 
 ## Usage

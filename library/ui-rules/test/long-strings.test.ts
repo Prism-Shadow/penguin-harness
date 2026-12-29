@@ -4,7 +4,7 @@ import { scan } from "../src/scan.js";
 import type { Surface } from "../src/types.js";
 
 // The rules read code with its strings blanked: a page kept in a string is one long gap to them.
-it.each<Surface>(["product", "app-tsx", "standalone"])(
+it.each<Surface>(["product", "standalone"])(
   "a string of 40,000 letters costs no more than its length: %s",
   (surface) => {
     const long = "word ".repeat(8000);
@@ -21,7 +21,7 @@ it.each<Surface>(["product", "app-tsx", "standalone"])(
     const files = [{ path: "library/x/src/web/a.tsx", text }];
     const started = process.cpuUsage().user;
     scan(files, { surface });
-    kitUse(files, { from: "kit", components: new Set(["Card"]), slots: new Set() }, surface);
+    kitUse(files, { from: "kit", components: new Set(["Card"]), slots: new Set() });
     expect((process.cpuUsage().user - started) / 1e6).toBeLessThan(3);
   },
   30_000,

@@ -179,6 +179,12 @@
         "css: `:root:root[data-theme] { ${colors} } ${FRAME} { font-family: ${page.fontFamily}; } ${LAYOUT}`,"
       ]
     },
+    "plugins/use-bento-slides/workbenches/slides/ui/editor-look.ts has-around": {
+      "Bento says only on the column itself that it is open, and no text arrives here": [
+        ".ed-root:has(.ed-props:not(.ed-collapsed)) :is(.ed-sidebar, .ed-phone-tools > .ed-btn) { display: none; }",
+        ".ed-root:has(.ed-sidebar:not(.ed-collapsed)) .ed-phone-tools > .ed-btn { background: var(--chrome-2); }"
+      ]
+    },
     "plugins/use-bento-slides/workbenches/slides/ui/slide-picture.tsx fixed-color": {
       "the ink Bento gives a text without one; a deck keeps its own colours": [
         "color: item.color ?? cover.theme?.color ?? \"#222222\","

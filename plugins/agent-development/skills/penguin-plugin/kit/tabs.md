@@ -7,7 +7,7 @@ Import from `@prismshadow/penguin-kit`: `Tabs`, `TabsList`, `TabsTrigger`, `Tabs
 ## Props
 
 - **Tabs** `value?: any`, `defaultValue?: any`, `orientation?: "horizontal" | "vertical"`, `onValueChange?: (value: any) => void`
-- **TabsList** `activateOnFocus?: boolean`, `loopFocus?: boolean`, `variant?: "default" | "line"`, `overflow?: "menu" | "scroll"`, `ruled?: boolean`
+- **TabsList** `variant?: "default" | "line"`, `overflow?: "menu" | "scroll"`, `ruled?: boolean`, `activateOnFocus?: boolean`, `loopFocus?: boolean`
 - **TabsTrigger** `value: any`, `disabled?: boolean`
 - **TabsContent** `value: any`, `keepMounted?: boolean`
 

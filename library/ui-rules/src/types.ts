@@ -4,13 +4,12 @@ import type { Source } from "./read/source.js";
 /**
  * Where the scanned UI lives, which decides what a rule asks for and what a page can use:
  *
- * - `product`: PenguinHarness's own screens and the web halves of the plugins it ships, written
- *   on the component kit (`@prismshadow/penguin-kit`) in the app's own document.
- * - `app-tsx`: a workbench page, a document of its own with the app's `--ui-*` variables.
+ * - `product`: what is written on the component kit (`@prismshadow/penguin-kit`): PenguinHarness's
+ *   own screens, the web halves of the plugins it ships, and workbench pages.
  * - `standalone`: a web page of the user's own, outside the app. Only what is wrong in any page
  *   applies; its look is nobody's business but its author's.
  */
-export type Surface = "product" | "app-tsx" | "standalone";
+export type Surface = "product" | "standalone";
 
 /** A `problem` fails a check; `advice` asks for a look and never fails anything. */
 export type Level = "problem" | "advice";

@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `Segmented`, `SegmentedItem`, `segmented
 
 ## Props
 
-- **Segmented** `form?: string`, `disabled?: boolean`, `name?: string`, `readOnly?: boolean`, `required?: boolean`, `inputRef?`, `size?: "default" | "lg" | "sm"`, `value?: string`, `defaultValue?: string`, `onValueChange?: (value: string) => void`
+- **Segmented** `size?: "default" | "lg" | "sm"`, `value?: string`, `defaultValue?: string`, `onValueChange?: (value: string) => void`, `disabled?: boolean`, `readOnly?: boolean`, `required?: boolean`, `name?: string`, `form?: string`, `inputRef?`
 - **SegmentedItem** `value: string`, `disabled?: boolean`, `required?: boolean`, `readOnly?: boolean`, `inputRef?`
 
 ## Usage

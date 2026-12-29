@@ -1,7 +1,7 @@
 /** Motion: it names what moves, keeps the theme's pace, and stops for people who ask it to. */
 import { splitTop, type CssRule } from "../read/css.js";
 import { closing, stringsIn, type Declaration, type Source } from "../read/source.js";
-import type { Rule, ScanContext, Surface } from "../types.js";
+import type { Rule, ScanContext } from "../types.js";
 import { lengthsIn } from "./values.js";
 
 const TIMING =
@@ -29,13 +29,12 @@ export const transitionAll: Rule = {
   id: "transition-all",
   level: "problem",
   weight: 50,
-  surfaces: ["product", "app-tsx", "standalone"],
+  surfaces: ["product", "standalone"],
   says: "transition on every property",
   why: "Whatever changes next moves too: sizes and positions slide about, and scrolling gets rough.",
   how: "`transition: all`, a transition with no property named, `transition-all`, or a variable that holds one of them.",
   instead: {
     product: "`transition-colors`, `transition-opacity` or `transition-transform`",
-    "app-tsx": "`transition: background-color var(--ui-dur-fast) var(--ui-ease-out)`",
     standalone: "`transition: background-color 150ms ease-out`",
   },
   bad: {
@@ -76,10 +75,7 @@ const reducing = (rule: CssRule) =>
   rule.selectors.every((s) => /\[data-motion=["']?reduced/.test(s));
 
 /** The theme's name for about this long. */
-function pace(ms: number, surface: Surface): string {
-  if (surface === "product") return ms <= 170 ? "var(--duration-state)" : "var(--duration-enter)";
-  return `var(--ui-dur-${ms <= 160 ? "fast" : ms <= 260 ? "base" : "slow"})`;
-}
+const pace = (ms: number) => `--duration-${ms <= 170 ? "state" : "enter"}`;
 
 /** The time a transition or an animation takes, when it is written out: not a variable, nor the delay after one. */
 function literalTime(part: string) {
@@ -99,27 +95,25 @@ export const fixedDuration: Rule = {
   id: "fixed-duration",
   level: "problem",
   weight: 30,
-  surfaces: ["product", "app-tsx"],
+  surfaces: ["product"],
   says: "duration written out instead of taken from the theme",
   why: "The page moves at another pace than the app around it, and a theme that slows or stops motion cannot reach it.",
   how: "A time in a transition or a one-off animation, a duration-… class or a duration number in code; loops and times under a reduced-motion query are left alone.",
   instead: {
     product:
       "`duration-(--duration-state)` for a state, `duration-(--duration-enter)` for an entrance",
-    "app-tsx": "`transition: opacity var(--ui-dur-fast) var(--ui-ease-out)`",
   },
   bad: {
-    surface: "app-tsx",
+    surface: "product",
     path: "ui/style.css",
     text: ".row {\n  transition: background-color 180ms;\n}\n",
   },
   good: {
-    surface: "app-tsx",
+    surface: "product",
     path: "ui/style.css",
-    text: ".row {\n  transition: background-color var(--ui-dur-fast, 180ms);\n}\n.busy {\n  animation: spin 1s linear infinite;\n}\n@media (prefers-reduced-motion: reduce) {\n  .busy {\n    animation: none;\n  }\n}\n",
+    text: ".row {\n  transition: background-color var(--duration-enter, 180ms);\n}\n.busy {\n  animation: spin 1s linear infinite;\n}\n@media (prefers-reduced-motion: reduce) {\n  .busy {\n    animation: none;\n  }\n}\n",
   },
-  *find(source, { surface }) {
-    const product = surface === "product";
+  *find(source) {
     for (const d of source.declarations) {
       if (
         !/^(transition|animation)(-duration)?$/.test(d.property) ||
@@ -140,7 +134,7 @@ export const fixedDuration: Rule = {
         yield {
           at: d.valueAt + part.at + time.at,
           found: `${d.property}: ${time.text}`,
-          write: pace(ms, surface),
+          write: `var(${pace(ms)})`,
         };
         break;
       }
@@ -154,9 +148,7 @@ export const fixedDuration: Rule = {
           yield {
             at: c.at,
             found: c.token,
-            write: product
-              ? `duration-(--duration-${ms <= 170 ? "state" : "enter"})`
-              : pace(ms, surface),
+            write: `duration-(${pace(ms)})`,
           };
       }
     for (const part of source.code)
@@ -167,7 +159,7 @@ export const fixedDuration: Rule = {
           yield {
             at: part.base + m.index + time.index,
             found: `duration: ${time[1] ?? time[2]}`,
-            write: `the time read from ${pace(Number(time[1] ?? time[2]), surface)}`,
+            write: `the time read from var(${pace(Number(time[1] ?? time[2]))})`,
           };
       }
   },
@@ -216,14 +208,13 @@ export const reducedMotion: Rule = {
   id: "reduced-motion",
   level: "problem",
   weight: 58,
-  surfaces: ["product", "app-tsx", "standalone"],
+  surfaces: ["product", "standalone"],
   says: "motion that ignores “reduce motion”",
   why: "People turn motion off because it makes them ill; this keeps moving.",
   how: "A CSS animation no reduced-motion query stops, or element.animate() and smooth scrolling in a page whose scripts never ask. The kit's rules already stop the product's CSS animations.",
   instead: {
     product:
       '`behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"`; time an animation from a token (`var(--duration-enter)`)',
-    "app-tsx": STILL,
     standalone: STILL,
   },
   bad: {

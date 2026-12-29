@@ -7,7 +7,7 @@ Import from `@prismshadow/penguin-kit`: `Empty`, `EmptyHeader`, `EmptyTitle`, `E
 ## Props
 
 - **Empty** `variant?: "default" | "muted" | "outline"`
-- **EmptyMedia** `color?: "blue" | "green" | "olive" | "orange" | "pink" | "teal" | "violet"`, `variant?: "default" | "icon"`
+- **EmptyMedia** `variant?: "default" | "icon"`, `color?: "blue" | "green" | "olive" | "orange" | "pink" | "teal" | "violet"`
 
 ## Usage
 

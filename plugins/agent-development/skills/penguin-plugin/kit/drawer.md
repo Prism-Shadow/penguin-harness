@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `Drawer`, `DrawerPortal`, `DrawerOverlay
 
 ## Props
 
-- **Drawer** `open?: boolean`, `defaultOpen?: boolean`, `modal?: "trap-focus" | boolean`, `onOpenChange?: (open: boolean) => void`, `onOpenChangeComplete?: (open: boolean) => void`, `disablePointerDismissal?: boolean`, `triggerId?: string`, `defaultTriggerId?: string`, `swipeDirection?: "down" | "left" | "right" | "up"`, `snapPoints?: DrawerSnapPoint[]`, `snapToSequentialPoints?: boolean`, `snapPoint?: number | string`, `defaultSnapPoint?: number | string`, `onSnapPointChange?: (snapPoint: DrawerSnapPoint | null) => void`, `showSwipeHandle?: boolean`
+- **Drawer** `showSwipeHandle?: boolean`, `open?: boolean`, `defaultOpen?: boolean`, `modal?: "trap-focus" | boolean`, `onOpenChange?: (open: boolean) => void`, `onOpenChangeComplete?: (open: boolean) => void`, `disablePointerDismissal?: boolean`, `triggerId?: string`, `defaultTriggerId?: string`, `swipeDirection?: "down" | "left" | "right" | "up"`, `snapPoints?: DrawerSnapPoint[]`, `snapToSequentialPoints?: boolean`, `snapPoint?: number | string`, `defaultSnapPoint?: number | string`, `onSnapPointChange?: (snapPoint: DrawerSnapPoint | null) => void`
 - **DrawerPortal** `keepMounted?: boolean`, `container?: HTMLElement | RefObject<HTMLElement | ShadowRoot | null> | ShadowRoot`
 - **DrawerOverlay** `forceRender?: boolean`
 - **DrawerTrigger** `payload?: unknown`, `id?: string`
