@@ -642,7 +642,6 @@ export const en: Strings = {
     moreGroups: (n: number): string => `More groups (${n})`,
     empty: "No archived chats.",
     noMatches: "No archived chats match.",
-    running: "Running",
     loadFailed: (reason: string): string => `Could not read the archived chats: ${reason}`,
     actionFailed: (reason: string): string => `That did not finish: ${reason}`,
     stop: "Stop",
@@ -812,11 +811,9 @@ export const en: Strings = {
   },
   settings: {
     language: "Language",
-    languageInfo: "Interface language; can follow the browser.",
     /** Sidebar user-menu row opening the Settings dialog, and that dialog's title. */
     title: "Settings",
     aboutPage: (page: string): string => `About ${page}`,
-    agentApiTitle: "Agent API",
     agentApiToggle: "Allow the Agent API",
     agentApiHint:
       "Off refuses every agent's API requests; per-agent switches, approval modes and keys are kept.",
@@ -824,9 +821,6 @@ export const en: Strings = {
     agentApiOffConfirm:
       "Every agent's API on this server refuses requests at once, and the programs calling them fail until it is on again. Per-agent switches, approval modes and keys are kept.",
     agentApiOff: "Turn off",
-    groupServer: "Server",
-    /** Rail headings: the viewer's own preferences vs. the whole server's. */
-    groupPersonal: "Personal",
     /** Developer: which Git keeps the versions of every Agent's Workbench. */
     versionEngine: {
       card: "Version history",
@@ -848,15 +842,11 @@ export const en: Strings = {
     groupPlugins: "Plugins",
     /** Personal pages of the settings dialog. */
     profile: "Profile",
-    shortcutsTitle: "Keyboard shortcuts",
-    appearanceTitle: "Appearance",
-    generalTitle: "General",
     archivedTitle: "Archived chats",
     archivedInfo:
       "Chats you archived, and chats a program opened (the API, scheduled tasks, penguin run). Unarchived, a chat returns to the sidebar and stays there.",
     /** The Shortcuts page's "?": what follows the platform, where bindings live, and the browser's own claims. */
     shortcutsInfo: "Saved per account and per platform.",
-    accountTitle: "Account",
     /** Trace import: the two pickers' accessible names, the pick-a-file action, and its outcomes. */
     importTrace: "Import a conversation",
     importTraceInfo:
@@ -871,13 +861,6 @@ export const en: Strings = {
     importTraceRunning: "Importing…",
     importTraceDone: (target: string) => `Imported into ${target}`,
     importTraceTooLarge: "The file exceeds the 14MB limit.",
-    proxyInfo:
-      "Server-wide; applies on save, no restart. Loopback addresses always go direct. The " +
-      "reachability test sends each listed address one GET without credentials, over the saved " +
-      "settings (save edits first). Any HTTP answer, 401 and 403 included, means reachable; " +
-      "unreachable means the connection failed.",
-    /** Admin-only sub-page (server-global); its explanation is disclosed at the pane heading. */
-    proxyTitle: "Proxy options",
     /** The two switches: the server's own outbound traffic / agent command subprocess environments. */
     proxyForApp: "Application uses the proxy",
     proxyForAgent: "Agent environment uses the proxy",
@@ -895,10 +878,6 @@ export const en: Strings = {
     proxyProbeRunning: "Testing…",
     /** A provider answered: the latency IS the result, so this is the only visible text. */
     proxyProbeLatency: (ms: number): string => `${ms} ms`,
-    /** Listed but not yet measured: an absence, not a verdict. */
-    proxyProbeIdle: "Not tested",
-    /** The same verdict in words, read out beside the number — a bare figure does not say "reachable". */
-    proxyProbeReachableState: "Reachable",
     /** A provider did not answer: the transport fault, each naming the state in words. */
     proxyProbeFailure: {
       timeout: "Timed out",
@@ -911,8 +890,6 @@ export const en: Strings = {
     pluginsTitle: "Plugin sources",
     /** The Plugins group's second page (admin, server-global): the sandbox Agents run in. */
     sandboxTitle: "Agent Sandbox",
-    sandboxInfo:
-      "Which sandbox new Sessions start in: the switch and the presets apply to Sessions created afterwards; existing Sessions keep the policy they were created with. Each sandbox backend plugin has a line in the checks; its own options and checks are on its plugin page.",
     /** An enum option this machine cannot honour, listed greyed out. */
     pluginOptionUnavailable: (title: string, reason: string) =>
       `${title} (not supported: ${reason})`,
@@ -926,8 +903,6 @@ export const en: Strings = {
     pluginListAdd: "Add",
     pluginPositionOn: "On",
     pluginPositionOff: "Off",
-    pluginsInfo:
-      "Where plugins install from: the npm registry, the plugin index and the mirrors. Server-global, like the plugins themselves; a save applies at once, nothing to restart.",
     pluginSourcesInfo:
       "The npm registry, the plugin indexes and the mirrors this whole server installs plugins from; a save applies at once.",
     /** A plugin's page in the Plugins group: its parts, the status page's blocks and words. */
@@ -1027,7 +1002,6 @@ export const en: Strings = {
     pluginConfigMachine: "Machine",
     pluginActionTitle: (action: string, machine: string | null): string =>
       `Run “${action}” on ${machine ?? "this server"}?`,
-    pluginActionRun: "Run",
     pluginActionConfirm: "It runs as soon as you confirm.",
     pluginSourcesEmpty: "This machine has no plugin sources to configure.",
     /** Under a number field whose box does not parse; the save is not sent. */
@@ -1070,7 +1044,6 @@ export const en: Strings = {
     pluginTableChosenMarker: (title: string) => `(${title})`,
     /** A table row's "…" button: its accessible name and tooltip. */
     pluginTableRowMenu: (row: string) => `More actions: ${row}`,
-    pluginTableRowMenuHint: "More actions",
     /** The row menu's items: make the row the chosen one, and delete a row an administrator added. */
     pluginTableChoose: "Set as default",
     pluginTableChosen: "Already the default",
@@ -1111,7 +1084,6 @@ export const en: Strings = {
       own: "My picture",
       builtin: { ice: "Ice field", sail: "Night sail", dunes: "Dunes", forest: "Forest" },
       loading: "Loading…",
-      preview: "Background preview",
       transparency: "Picture transparency",
       mode: "Display",
       modes: { cover: "Cover", contain: "Fit", tile: "Tile", original: "No scaling" },
@@ -1133,8 +1105,6 @@ export const en: Strings = {
       storageError:
         "Could not save the background. Check this browser's local storage space or permissions.",
     },
-    themeInfo:
-      "The app's overall style: layout, lines, type and motion change with it; content and every other setting stay as they are.",
     preview: {
       title: "Preview",
       describe: (look) =>
@@ -1222,7 +1192,6 @@ export const en: Strings = {
     themePacks: {
       title: "Theme packs",
       versionLabel: (version: string) => `v${version}`,
-      idHint: (id: string) => `id: ${id}`,
       base: { root: "Base", modern: "On Frost", foundation: "Standalone" },
       baseHint: {
         root: "Every other pack builds on Frost: a token or recipe a pack leaves out shows Frost's.",
@@ -1256,7 +1225,6 @@ export const en: Strings = {
       removed: (name: string) => `Removed ${name}.`,
     },
     colorMode: "Mode",
-    colorModeInfo: "Light or dark look of the app.",
     themeLight: "Light",
     themeDark: "Dark",
     followSystem: "System",
@@ -1266,11 +1234,8 @@ export const en: Strings = {
     langZh: "中文",
     langEn: "English",
     fontSize: "Font size",
-    fontSizeInfo: "Overall interface font size.",
     textSizeNames: { xs: "XS", s: "S", m: "M", l: "L", xl: "XL" },
     fonts: "Fonts",
-    fontsInfo:
-      "The face for Latin text and the face for CJK text, each following the theme by default. Code and other monospaced text always keep the theme's monospaced face.",
     fontLatin: "Latin font",
     fontCjk: "Chinese font",
     fontMono: "Code font",
@@ -1343,39 +1308,21 @@ export const en: Strings = {
       "The round button on the conversation’s right edge with shortcuts to the panels and the terminal.",
     toolAliases: "Tool short names",
     activityDisplayMode: "Reasoning display",
-    activityDisplayModeInfo:
-      "Standard lists each step. Select one to see its details. Expanded shows all thoughts and tool details. Compact shows the current activity, step count and elapsed time. Select it to see all steps.",
     activityDisplayStandard: "Standard",
     activityDisplayExpanded: "Expanded",
     activityDisplayCompact: "Compact",
     toolAliasesInfo:
       "Only built-in tools take a short name (read_file shows as “Read”); MCP tools and the Trace viewer keep the tool’s own name.",
     notifications: "Task completion notifications",
-    notificationsNotAllowedHere:
-      "You turned notifications on elsewhere, but this browser can't show them yet. Turn this on, then choose Allow when your browser asks.",
-    notificationsUnsupported: "This browser does not support system notifications.",
-    notificationsDismissed:
-      "The permission prompt was closed without an answer, so notifications stay off. Turn this on again to ask once more.",
-    notificationsDenied:
-      "The system has denied notifications for this app. Allow them in your system notification settings, then turn this on again.",
-    notificationsInfo:
-      "Shows a system notification when a Task finishes while the window is hidden or unfocused; clicking it opens that Session. Turning this on asks the system for permission on the spot and shows a confirmation notification — the system asks once, never again after a refusal, and the only way back is its own notification settings.",
     trayIcon: "Tray icon",
     trayIconInfo:
       "Turned off, closing the window no longer hides the app: it stays in the Dock on macOS and quits on Windows and Linux.",
-    currencyInfo:
-      "Follow language shows USD in English and CNY in Chinese. Amounts are stored in USD.",
-    currencyFollowLanguageShort: "Auto",
-    currencyFollowLanguage: "Follow language",
     sendShortcut: "Send with",
     sendShortcutInfo: (modified: string) =>
       `With ${modified} selected, Enter starts a new line. Shift+Enter always does.`,
-    changePasswordInfo: "Change this account's sign-in password.",
     /** Personal company-mode switch (general page) and the admin master switch (its own server page). */
     companyModeTitle: "Company mode",
     companyModePersonal: "Company mode",
-    companyModePersonalInfo:
-      "Off only hides your own mode switch; organizations keep running. The admin master switch sits under Server.",
     companyModeServer: "Enable company mode",
     /** Asked before the master switch goes off (turning it on does not ask). */
     companyModeOffTitle: "Turn off company mode",

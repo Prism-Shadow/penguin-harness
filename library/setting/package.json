@@ -236,7 +236,6 @@
   },
   "devDependencies": {
     "@prismshadow/penguin-library-principal": "workspace:*",
-    "@prismshadow/penguin-ui": "workspace:*",
     "@prismshadow/penguin-web-plugin": "workspace:*",
     "@types/node": "^24",
     "@types/react": "^19.1.0",

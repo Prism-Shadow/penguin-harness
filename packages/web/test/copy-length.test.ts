@@ -58,7 +58,6 @@ const PRECISE: ReadonlySet<string> = new Set([
   "project.commandPolicyInfo",
   // Server-wide switches an admin sets: what turning them off stops, and what it leaves alone.
   // A system permission that is asked for only once.
-  "settings.notificationsInfo",
   // The desktop app's tray: what closing the window does on each platform.
 ]);
 

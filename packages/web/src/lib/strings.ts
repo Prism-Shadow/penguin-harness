@@ -601,7 +601,7 @@ export const zh = {
     /** For keys that no command may take: Copy, Cut, Paste, Select all and Quit. */
     kept: (name: string): string => `这组键要留给「${name}」，不能用作快捷键`,
     desktopMenuReserved: "会覆盖桌面应用菜单里使用同一组合的快捷键",
-    saveFailed: "快捷键未能保存到账号",
+    saveFailed: "快捷键未能保存到账户",
 
     conflictSame: (other: string): string => `与「${other}」使用同一个快捷键，只有排在前面的生效`,
   },
@@ -752,8 +752,6 @@ export const zh = {
     moreGroups: (n: number): string => `更多分组（${n}）`,
     empty: "没有已归档的对话。",
     noMatches: "没有匹配的已归档对话。",
-    /** The busy glyph's tooltip on a row whose Session is running. */
-    running: "运行中",
     loadFailed: (reason: string): string => `无法读取已归档对话：${reason}`,
     actionFailed: (reason: string): string => `操作没有完成：${reason}`,
     /** In the confirm while a long delete runs, and once Stop is pressed. */
@@ -940,22 +938,16 @@ export const zh = {
   },
   settings: {
     language: "语言",
-    languageInfo: "界面语言，可跟随浏览器设置。",
     /** Sidebar user-menu row opening the Settings dialog, and that dialog's title. */
     title: "设置",
     /** At phone width a page's explanation is a fold at its top; this names it by the page. */
     aboutPage: (page: string): string => `${page}说明`,
-    /** Settings › Server › Agent API: the admin's switch over every Agent's public API, and the question before it goes off. */
-    agentApiTitle: "Agent API",
     agentApiToggle: "允许 Agent API",
     agentApiHint: "关闭后所有 Agent 的 API 请求均被拒绝；各 Agent 的开关、审批模式与密钥保留。",
     agentApiOffTitle: "关闭 Agent API？",
     agentApiOffConfirm:
       "这个服务端上所有 Agent 的 API 会立即拒绝请求，调用它们的外部程序都会失败，直到重新开启。各 Agent 的开关、审批模式与密钥保留。",
     agentApiOff: "关闭",
-    groupServer: "服务器",
-    /** Rail headings: the viewer's own preferences vs. the whole server's. */
-    groupPersonal: "个人",
     /** Developer: which Git keeps the versions of every Agent's Workbench. */
     versionEngine: {
       card: "历史版本",
@@ -977,16 +969,12 @@ export const zh = {
     groupPlugins: "插件",
     /** Personal pages of the settings dialog. */
     profile: "个人资料",
-    shortcutsTitle: "快捷键",
-    appearanceTitle: "外观",
-    generalTitle: "通用",
     /** Settings › Personal › Archived chats, and the "?" beside its heading. */
     archivedTitle: "已归档对话",
     archivedInfo:
       "你归档的对话，以及由程序开启的对话（API、定时任务、penguin run）。取消归档后，对话回到左侧列表并一直留在那里。",
     /** The Shortcuts page's "?": what follows the platform, where bindings live, and the browser's own claims. */
     shortcutsInfo: "按账户和平台分别保存。",
-    accountTitle: "账户",
     /** Import of a conversation's Trace: its row, the question after a file is picked, the outcomes. */
     importTrace: "导入对话记录",
     importTraceInfo: "别处导出的 .jsonl 文件；选好文件后再问放进哪个 Project 和 Agent。",
@@ -1000,12 +988,6 @@ export const zh = {
     importTraceRunning: "导入中…",
     importTraceDone: (target: string) => `已导入到 ${target}`,
     importTraceTooLarge: "文件超过 14MB 上限。",
-    proxyInfo:
-      "服务器全局设置，保存后立即生效，无需重启。回环地址始终直连。" +
-      "「连通性测速」按已保存的设置向下方每个地址发一次不带凭据的 GET，改过地址要先保存再测。" +
-      "对方回了任何 HTTP 响应（包括 401、403）都算连通；连不通指连接本身失败。",
-    /** Admin-only sub-page (server-global); its explanation is disclosed at the pane heading. */
-    proxyTitle: "代理选项",
     /** The two switches: the server's own outbound traffic / agent command subprocess environments. */
     proxyForApp: "应用程序使用代理",
     proxyForAgent: "Agent 环境使用代理",
@@ -1022,10 +1004,6 @@ export const zh = {
     proxyProbeRunning: "测速中…",
     /** A provider answered: the latency IS the result, so this is the only visible text. */
     proxyProbeLatency: (ms: number): string => `${ms} ms`,
-    /** Listed but not yet measured: an absence, not a verdict. */
-    proxyProbeIdle: "未测试",
-    /** The same verdict in words, read out beside the number — a bare figure does not say "reachable". */
-    proxyProbeReachableState: "已连通",
     /** A provider did not answer: the transport fault, each naming the state in words. */
     proxyProbeFailure: {
       timeout: "连接超时",
@@ -1038,8 +1016,6 @@ export const zh = {
     pluginsTitle: "插件源",
     /** The Plugins group's second page (admin, server-global): the sandbox Agents run in. */
     sandboxTitle: "Agent 运行沙箱",
-    sandboxInfo:
-      "新建的 Session 进入哪种沙箱：开关与预设对之后新建的 Session 生效，已有 Session 保留创建时的策略。检查里每个沙箱后端插件各占一行，它自己的选项与检查在它的插件页。",
     /** An enum option this machine cannot honour, listed greyed out. */
     pluginOptionUnavailable: (title: string, reason: string) => `${title}（不支持：${reason}）`,
     /** A switch one of whose positions this machine cannot honour, under the switch. */
@@ -1047,8 +1023,6 @@ export const zh = {
       `本机不支持${position}：${reason}`,
     pluginPositionOn: "开启",
     pluginPositionOff: "关闭",
-    pluginsInfo:
-      "插件从哪里安装：npm registry、插件索引与镜像。与插件本身一样是服务器全局的；保存后立即送达，无需重启。",
     /** Under the title of the plugin sources page: what it holds, and whom a save reaches. */
     pluginSourcesInfo:
       "安装插件用的 npm registry、读取的插件索引，以及连接不上时尝试的镜像；对整个服务端生效，保存后立即使用。",
@@ -1156,7 +1130,6 @@ export const zh = {
      */
     pluginActionTitle: (action: string, machine: string | null): string =>
       `在${machine === null ? "本机" : ` ${machine} `}上执行「${action}」？`,
-    pluginActionRun: "执行",
     pluginActionConfirm: "确认后立即运行。",
     /** The plugin sources page with no group to draw. */
     pluginSourcesEmpty: "这台机器没有可配置的插件源。",
@@ -1202,7 +1175,6 @@ export const zh = {
     pluginTableChosenMarker: (title: string) => `（${title}）`,
     /** A table row's "…" button: its accessible name and tooltip. */
     pluginTableRowMenu: (row: string) => `更多操作：${row}`,
-    pluginTableRowMenuHint: "更多操作",
     /** The row menu's items: make the row the chosen one, and delete a row an administrator added. */
     pluginTableChoose: "设为默认",
     pluginTableChosen: "已是默认",
@@ -1217,7 +1189,7 @@ export const zh = {
       body: (machine: string, pkgs: readonly string[]) =>
         `${machine} 没有适用于其操作系统的 Agent 运行沙箱后端，新会话暂时无法被封禁。是否把 ${pkgs.join(" 和 ")} 安装到整个服务端、供所有 Project 共用？` +
         (pkgs.length > 1 ? "两者都可用时，使用封禁范围更大的那个。" : ""),
-      cost: "安装会重新装载服务器插件，所有 Project 中正在进行的 Agent 运行都会被中止。无论是否安装，开关都保持打开。",
+      cost: "安装会重新装载服务端插件，所有 Project 中正在进行的 Agent 运行都会被中止。无论是否安装，开关都保持打开。",
       install: "安装",
       installing: "正在安装…",
       later: "暂不",
@@ -1245,7 +1217,6 @@ export const zh = {
       own: "我的图片",
       builtin: { ice: "冰原", sail: "夜航", dunes: "沙丘", forest: "山林" },
       loading: "正在读取…",
-      preview: "背景预览",
       transparency: "图片透明度",
       mode: "显示方式",
       modes: { cover: "铺满", contain: "适应", tile: "平铺", original: "不缩放" },
@@ -1265,7 +1236,6 @@ export const zh = {
       readError: "无法读取这张图片，或处理后仍过大。请换一张较小的图片。",
       storageError: "无法保存背景设置，请检查此浏览器的本地存储空间或权限。",
     },
-    themeInfo: "应用的整体风格：布局、线条、字体与动效随之改变，内容与其他设置不受影响。",
     /** Appearance: the picture of a conversation the page keeps at its top, in the current look. */
     preview: {
       title: "预览",
@@ -1361,7 +1331,6 @@ export const zh = {
     themePacks: {
       title: "主题包",
       versionLabel: (version: string) => `v${version}`,
-      idHint: (id: string) => `id：${id}`,
       /** What a pack builds on: Frost itself, a pack on Frost, a pack on the foundation alone. */
       base: { root: "基准", modern: "基于白领", foundation: "独立" },
       baseHint: {
@@ -1394,7 +1363,6 @@ export const zh = {
       removed: (name: string) => `已移除「${name}」。`,
     },
     colorMode: "明暗",
-    colorModeInfo: "应用的明暗外观。",
     themeLight: "浅色",
     themeDark: "深色",
     followSystem: "跟随系统",
@@ -1404,10 +1372,8 @@ export const zh = {
     langZh: "中文",
     langEn: "English",
     fontSize: "字号",
-    fontSizeInfo: "界面整体字号。",
     textSizeNames: { xs: "特小", s: "小", m: "中", l: "大", xl: "特大" },
     fonts: "字体",
-    fontsInfo: "英文与中文各自的字体，默认随主题；代码与等宽文字始终使用主题的等宽字体。",
     fontLatin: "英文字体",
     fontCjk: "中文字体",
     fontMono: "代码字体",
@@ -1471,39 +1437,22 @@ export const zh = {
     launcherInfo: "对话右缘的圆形按钮，提供各面板和终端的快捷入口。",
     toolAliases: "工具短名",
     activityDisplayMode: "思考显示方式",
-    activityDisplayModeInfo:
-      "标准列出每一步，点开可看详情。展开直接显示思考和工具调用的内容。紧凑显示当前活动、步数和耗时，点开可查看全部步骤。",
     activityDisplayStandard: "标准",
     activityDisplayExpanded: "展开",
     activityDisplayCompact: "紧凑",
     toolAliasesInfo:
       "只有内置工具使用短名（read_file 显示为「读取」）；MCP 工具和 Trace 查看器保留工具原名。",
     notifications: "任务完成通知",
-    /** The account wants notifications, but this browser was never granted permission to show them. */
-    notificationsNotAllowedHere:
-      "你在别处开启了通知，但这个浏览器还不能显示。打开这个开关，在浏览器的提示里点「允许」。",
-    notificationsUnsupported: "当前浏览器不支持系统通知。",
-    notificationsDismissed:
-      "权限提示被关闭、没有给出答复，通知因此保持关闭。再次打开这个开关可以重新申请。",
-    notificationsDenied: "系统已拒绝本应用的通知权限。请先在系统的通知设置中允许，再打开这个开关。",
-    notificationsInfo:
-      "Task 在窗口失焦或隐藏时结束，弹一条系统通知，点击即回到该 Session。打开这个开关会当场向系统申请通知权限并弹出一条确认通知——系统只问这一次，被拒之后不再询问，只能到系统的通知设置里改回来。",
     /** Desktop shell only: the system-tray icon. Absent in a browser. */
     trayIcon: "托盘图标",
     trayIconInfo:
       "关闭后，关窗不再收进托盘：macOS 上应用留在 Dock，Windows 和 Linux 上关窗即退出。",
-    currencyInfo: "跟随语言时，中文界面显示人民币，英文界面显示美元。金额始终以美元存储。",
-    currencyFollowLanguageShort: "跟随语言",
-    currencyFollowLanguage: "跟随语言",
     sendShortcut: "发送消息",
     sendShortcutInfo: (modified: string) =>
       `选用 ${modified} 后，单按 Enter 即可换行。Shift+Enter 始终换行。`,
-    changePasswordInfo: "更改当前账号的登录密码。",
     /** Personal company-mode switch (general page) and the admin master switch (its own server page). */
     companyModeTitle: "公司模式",
     companyModePersonal: "公司模式",
-    companyModePersonalInfo:
-      "关闭只隐藏本人的模式切换，组织照常运转；管理员的总开关在「服务器」分组。",
     companyModeServer: "启用公司模式",
     /** Asked before the master switch goes off (turning it on does not ask). */
     companyModeOffTitle: "关闭公司模式",

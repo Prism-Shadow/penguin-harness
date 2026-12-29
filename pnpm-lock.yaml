@@ -1179,9 +1179,6 @@ importers:
       '@prismshadow/penguin-library-principal':
         specifier: workspace:*
         version: link:../principal
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       '@prismshadow/penguin-web-plugin':
         specifier: workspace:*
         version: link:../../packages/web-plugin
@@ -3085,9 +3082,6 @@ importers:
       '@prismshadow/penguin-library-workbench':
         specifier: workspace:*
         version: link:../../library/workbench
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       '@prismshadow/penguin-web-plugin':
         specifier: workspace:*
         version: link:../../packages/web-plugin
@@ -3395,9 +3389,6 @@ importers:
       '@prismshadow/penguin-library-trace':
         specifier: workspace:*
         version: link:../../library/trace
-      '@prismshadow/penguin-ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       '@prismshadow/penguin-web-plugin':
         specifier: workspace:*
         version: link:../../packages/web-plugin
