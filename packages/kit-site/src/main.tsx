@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client"
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useParams } from "react-router"
 import { TooltipProvider } from "@prismshadow/penguin-kit"
 
+import { AgentAppView } from "./pages/agent-app"
 import { BlocksPage, BlockView } from "./pages/blocks"
 import { ChartsPage } from "./pages/charts"
 import { ComponentsIndex } from "./pages/components-index"
@@ -113,6 +114,7 @@ function App() {
           <Routes>
             <Route path="/view/:name" element={<ViewPage />} />
             <Route path="/view/blocks/:name" element={<BlockView />} />
+            <Route path="/view/apps/:name" element={<AgentAppView />} />
             <Route path="/stress" element={<StressIndex />} />
             <Route path="/stress/:name" element={<StressRoute />} />
             <Route element={<SiteLayout />}>

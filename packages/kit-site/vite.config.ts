@@ -300,6 +300,30 @@ function agentDocs(): Plugin {
 }
 
 /**
+ * `examples/<name>/app.tsx?part` of the plugin skill (plugins/agent-development): the finished app an
+ * Agent learns from, as a component instead of a page. The app draws itself into #root on its last
+ * line, which here exports it, so /view/apps/<name> shows the very file.
+ */
+function agentApps(): Plugin {
+  const app = /\/penguin-plugin\/examples\/[\w-]+\/app\.tsx\?part$/;
+  const site = fileURLToPath(new URL("./src/main.tsx", import.meta.url));
+  const draws = /createRoot\(document\.getElementById\("root"\)!\)\.render\(<App \/>\);\s*$/;
+  return {
+    name: "kit-agent-apps",
+    enforce: "pre",
+    // React, the kit, Lucide and Recharts are the site's own.
+    resolveId(source, importer) {
+      return importer && app.test(importer) && !/^[./]/.test(source) ? this.resolve(source, site) : null;
+    },
+    transform(code, id) {
+      if (!app.test(id)) return null;
+      if (!draws.test(code)) this.error("An example app must end by drawing <App /> into #root.");
+      return { code: code.replace(draws, "export default App;\n"), map: null };
+    },
+  };
+}
+
+/**
  * `examples/<name>.tsx?zh` (and `charts/<name>.tsx?zh`) is the demo with its copy in Chinese, from examples/zh.json (see
  * scripts/lib/demo-i18n.mjs). The English file stays the source shown under View Code.
  */
@@ -414,6 +438,7 @@ export default defineConfig({
       }),
     },
     demoLocale(),
+    agentApps(),
     react({ include: /\.(mdx|tsx?)$/ }),
     minifySurely(tailwindcss({ optimize: false }), import.meta.url),
     agentDocs(),

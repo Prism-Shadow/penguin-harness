@@ -55,6 +55,7 @@ const collections = {
   "/stress/:name": names(path.join(src, "stress"), ".tsx"),
   "/blocks/:category": ["dashboard", "settings", "lists", "files", "chat", "auth", "landing"],
   "/view/blocks/:name": names(path.join(src, "blocks"), ".tsx"),
+  "/view/apps/:name": fs.readdirSync(path.join(site, "../../plugins/agent-development/skills/penguin-plugin/examples"), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name),
   "/charts/:type": [...new Set(names(path.join(src, "charts"), ".tsx").map((n) => n.split("-")[0]))],
   "/view/:name": names(path.join(src, "examples"), ".tsx"),
   // The Gallery's surfaces (packages/ui-gallery/src/app/surfaces.ts).
