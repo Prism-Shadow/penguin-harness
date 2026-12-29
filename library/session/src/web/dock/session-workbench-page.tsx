@@ -40,6 +40,7 @@ import {
   Spinner,
   cn,
   toast,
+  usePresence,
 } from "@prismshadow/penguin-kit";
 import {
   PageIdentity,
@@ -71,7 +72,6 @@ import {
 import type { SessionWorkbenchKind } from "@prismshadow/penguin-web/internal";
 
 import { useSessionWorkbenchPanels } from "./panel-registry";
-import { useFadePresence } from "./dock-motion";
 import { QUIET_MS } from "../quiet-time";
 
 const PAGE_SIZE = 32;
@@ -626,7 +626,7 @@ function SessionPicker({
   const chosen = rows.filter((row) => selected.includes(idOf(row)) && (row.count ?? 0) > 0);
   const closeWanted = resource !== null && chosen.length > 0;
   const closeRef = useRef<HTMLDivElement>(null);
-  const closeShown = useFadePresence(closeRef, closeWanted);
+  const closeShown = usePresence(closeRef, closeWanted);
   const [shownCount, setShownCount] = useState(chosen.length);
   if (closeWanted && shownCount !== chosen.length) setShownCount(chosen.length);
   function open(row: Pick<Row, "session" | "machineId">) {

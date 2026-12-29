@@ -1,11 +1,10 @@
 import { useRef, useState } from "react";
 import { SquarePenIcon } from "kubai-icons-react/line";
-import { MotionList, SidebarMenu } from "@prismshadow/penguin-kit";
+import { MotionList, SidebarMenu, usePresence } from "@prismshadow/penguin-kit";
 import { DRAFTS_GROUP_KEY, LineIcon, S } from "@prismshadow/penguin-web/internal";
 
 import { GroupBlock } from "./main-group-block";
 import { DraftRow } from "./main-draft-row";
-import { useFadePresence } from "./list-motion";
 import type { MainSidebarState } from "./main-sidebar-controller";
 
 export function renderMainListDrafts(scope: MainSidebarState) {
@@ -30,7 +29,7 @@ function DraftsGroup({ scope }: { scope: MainSidebarState }) {
   const ref = useRef<HTMLDivElement>(null);
   const [lastDrafts, setLastDrafts] = useState(shownDrafts);
   if (shownDrafts.length > 0 && shownDrafts !== lastDrafts) setLastDrafts(shownDrafts);
-  const mounted = useFadePresence(ref, shownDrafts.length > 0);
+  const mounted = usePresence(ref, shownDrafts.length > 0);
   const drafts = shownDrafts.length > 0 ? shownDrafts : lastDrafts;
   if (!mounted || drafts.length === 0) return null;
   const draftSet = drafts.map((entry) => entry.id).join("\0");

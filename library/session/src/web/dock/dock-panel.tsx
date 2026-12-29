@@ -81,7 +81,10 @@ import {
   TooltipContent,
   TooltipTrigger,
   cn,
+  fadeIn,
+  fadeOut,
   useDrag,
+  useSwapAnimation,
 } from "@prismshadow/penguin-kit";
 import {
   AppCrashBoundary,
@@ -119,7 +122,6 @@ import { DockStartPage, type DockStartChoice } from "./dock-start-page";
 import { DockTabIcon } from "./dock-tab-icon";
 import { dockTabMenu } from "./dock-tab-menu";
 import { ToolIcon } from "./tool-icon";
-import { fade, useSwapFade } from "./dock-motion";
 
 import {
   DockPanelArea,
@@ -656,12 +658,12 @@ export function DockPanel({
       const tab = stripRef.current
         ?.querySelector(`[data-tab-id="${CSS.escape(key)}"]`)
         ?.closest<HTMLElement>("[data-slot='dock-tab']");
-      if (tab) fade(tab);
+      if (tab) fadeIn(tab);
       if (before.size === 0) continue;
       const body = rootRef.current?.querySelector<HTMLElement>(
         `[data-dock-panel="${CSS.escape(key)}"]:not([hidden])`,
       );
-      if (body) fade(body);
+      if (body) fadeIn(body);
     }
   });
   const closeByKey = (key: string): void => {
@@ -736,9 +738,9 @@ export function DockPanel({
   const leaving = startLeaving !== null;
   useLayoutEffect(() => {
     if (!leaving) return;
-    if (coveredPaneRef.current) fade(coveredPaneRef.current);
+    if (coveredPaneRef.current) fadeIn(coveredPaneRef.current);
     const outs = [startRef.current, startLabelRef.current]
-      .map((el) => (el ? fade(el, true, true) : undefined))
+      .map((el) => (el ? fadeOut(el, "effects-through") : undefined))
       .filter((animation): animation is Animation => animation !== undefined);
     let done = false;
     void Promise.all(outs.map((animation) => animation.finished)).then(
@@ -757,7 +759,7 @@ export function DockPanel({
   // The bar's actions change with fullscreen (the toggle's corners turn round) and with a first tab
   // (the fullscreen button comes): they fade their new set in. A last tab's going is the whole surface's swap, which the frame fades.
   const actionsRef = useRef<HTMLDivElement | null>(null);
-  useSwapFade(actionsRef, `${fullscreen}:${tabEntries}`);
+  useSwapAnimation(actionsRef, `${fullscreen}:${tabEntries}`);
   useEffect(() => {
     if (!swappedIn) return;
     const focused = document.activeElement;
