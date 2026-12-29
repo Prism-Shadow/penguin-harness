@@ -1,13 +1,6 @@
 /**
- * The two pieces an install and an uninstall run both draw (plugin-install-guide.tsx,
- * uninstall-run.tsx), in the kit's parts, as the Machines detail draws a job:
- *
- * - `RunSteps`: the run's steps on a vertical kit `Stepper`, each done, current (a spinner),
- *   failed, stopped by a cancel (a dash) or to come; a step may carry a quiet aside (the
- *   download's amount) and, once it failed, why. `data-step` and `data-state` name each step for whatever reads the markup.
- * - `RunLog`: the run's log folded under a kit `Collapsible` until asked ("Show log"), the kit's
- *   `LogView` inside and a `CopyButton` for the whole of it while open. `data-log-fold` says
- *   whether it is open.
+ * The steps and the folded log that an install and an uninstall both draw. `data-step`,
+ * `data-state` and `data-log-fold` name their states in the markup.
  */
 import { useState, type ReactNode } from "react";
 import {

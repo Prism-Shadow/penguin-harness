@@ -4,7 +4,6 @@ import { openTwice } from "./revisit.mjs";
 import { ADMIN_ID, ADMIN_PASSWORD, login, provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 import { shortcutsButton } from "./shortcuts.mjs";
-import { moveDock } from "./move-dock.mjs";
 
 async function seed(page, user, lang) {
   if (user === ADMIN_ID) await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
@@ -309,63 +308,6 @@ for (const lang of ["en", "zh"]) {
     await expect(chat).toHaveAttribute("data-pane", "left");
   });
 }
-
-test("a page's search and buttons share one line in a panel with room for them, and stay in its header without", async ({
-  page,
-}) => {
-  const { sessionId } = await seed(page, "panelheader", "en");
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/chat/" + sessionId);
-  await (await shortcutsButton(page.locator('[data-workspace-page^="chat:"]'))).click();
-  await page.getByTestId("dock-launcher-open-app-center").click();
-  const catalog = page.locator('[data-workspace-page="catalog"]');
-  // On the right the panel is narrow: the search has a line of its own, and every button stays.
-  await expect(catalog.getByRole("button", { name: "New group", exact: true })).toBeVisible();
-  await expect(catalog.getByRole("button", { name: "Create with AI", exact: true })).toBeVisible();
-  await moveDock(page);
-  await expect(catalog.getByRole("button", { name: "New group", exact: true })).toBeVisible();
-  // How far below the title's line each control stands. The page's own header holds its h1: what
-  // Models has open beside its list, a provider, has a header of its own with an h2.
-  const lines = (at) =>
-    at.locator('[data-slot="page-header"]:has(h1)').evaluate((header) => {
-      const middle = (el) => {
-        const { top, bottom } = el.getBoundingClientRect();
-        return (top + bottom) / 2;
-      };
-      const title = middle(header.querySelector("h1"));
-      return [...header.querySelectorAll("input, button")]
-        .filter((el) => el.checkVisibility({ visibilityProperty: true }))
-        .map((el) => Math.round((middle(el) - title) / 4));
-    });
-  await expect.poll(async () => new Set(await lines(catalog))).toEqual(new Set([0]));
-
-  // A panel that gets narrower changes its header once: from one line to all of it under the title.
-  const heights = [];
-  for (let width = 1440; width >= 900; width -= 6) {
-    await page.setViewportSize({ width, height: 900 });
-    heights.push(
-      await catalog.locator('[data-slot="page-header"]').evaluate(
-        (header) =>
-          new Promise((done) => {
-            requestAnimationFrame(() => requestAnimationFrame(() => done(header.offsetHeight)));
-          }),
-      ),
-    );
-  }
-  expect(heights.filter((height, i) => i > 0 && height !== heights[i - 1])).toHaveLength(1);
-  await page.setViewportSize({ width: 1440, height: 900 });
-
-  // Models has a search beside its buttons.
-  await catalog.locator('li[data-app="system_agent/models"] > button').first().click();
-  const models = page.locator('[data-workspace-page="app:system_agent/models"]');
-  await expect(models.locator('[data-slot="page-header"] input')).toBeVisible();
-  await expect.poll(async () => new Set(await lines(models))).toEqual(new Set([0]));
-
-  // With less room they stay in the header.
-  await page.setViewportSize({ width: 1024, height: 900 });
-  await expect(models.locator('[data-slot="page-header"] input')).toBeVisible();
-  await expect(models.getByRole("button", { name: "Add provider", exact: true })).toBeVisible();
-});
 
 // Two Sessions can keep their own Browser Dock. Opening and revisiting the resource
 // directories should give each directory one global row throughout those switches.

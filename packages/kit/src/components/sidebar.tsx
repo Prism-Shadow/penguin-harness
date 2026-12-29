@@ -7,7 +7,9 @@ import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
 import { hasChildElement, incrementFlag, useAncestorFlag } from "../lib/dom-flag"
-import { useResizeHandle } from "../lib/resize-handle"
+import { sizeWatch } from "../lib/observe-size"
+import { part, slotted, type Of, type Part } from "../lib/part"
+import { sizeByKey, useResizeHandle } from "../lib/resize-handle"
 import { useScrollFade } from "../lib/scroll"
 import { SidebarContext, type SidebarContextProps } from "../lib/sidebar-context"
 import { truncateText, useComposedRefs, useOverflowTitle } from "../lib/text"
@@ -111,8 +113,6 @@ function SidebarProvider({
   const isMobile = useIsMobile()
   const [openMobile, setOpenMobile] = React.useState(false)
 
-  // This is the internal state of the sidebar.
-  // We use openProp and setOpenProp for control from outside the component.
   const [_open, _setOpen] = React.useState(defaultOpen)
   const open = openProp ?? _open
   const setOpen = React.useCallback(
@@ -130,14 +130,12 @@ function SidebarProvider({
     [setOpenProp, open]
   )
 
-  // Helper to toggle the sidebar.
   const toggleSidebar = React.useCallback(() => {
     if (isMobile) return setOpenMobile((open) => !open)
     keepFocusThroughCollapse()
     return setOpen((open) => !open)
   }, [isMobile, setOpen, setOpenMobile])
 
-  // Adds a keyboard shortcut to toggle the sidebar.
   React.useEffect(() => {
     if (keyboardShortcut === false) return
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -156,20 +154,10 @@ function SidebarProvider({
     return () => window.removeEventListener("keydown", handleKeyDown)
   }, [toggleSidebar, keyboardShortcut])
 
-  // We add a state so that we can do data-state="expanded" or "collapsed".
-  // This makes it easier to style the sidebar with Tailwind classes.
   const state = open ? "expanded" : "collapsed"
 
   const contextValue = React.useMemo<SidebarContextProps>(
-    () => ({
-      state,
-      open,
-      setOpen,
-      isMobile,
-      openMobile,
-      setOpenMobile,
-      toggleSidebar,
-    }),
+    () => ({ state, open, setOpen, isMobile, openMobile, setOpenMobile, toggleSidebar }),
     [state, open, setOpen, isMobile, openMobile, setOpenMobile, toggleSidebar]
   )
 
@@ -484,55 +472,15 @@ function SidebarInset({
   })
 }
 
-function SidebarInput({
-  className,
-  ...props
-}: React.ComponentProps<typeof Input>) {
-  return (
-    <Input
-      data-slot="sidebar-input"
-      data-sidebar="input"
-      className={cn("pk-sidebar-input", className)}
-      {...props}
-    />
-  )
-}
-
-function SidebarHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="sidebar-header"
-      data-sidebar="header"
-      className={cn("pk-sidebar-header flex flex-col", className)}
-      {...props}
-    />
-  )
-}
-
-function SidebarFooter({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="sidebar-footer"
-      data-sidebar="footer"
-      className={cn("pk-sidebar-footer flex flex-col", className)}
-      {...props}
-    />
-  )
-}
-
-function SidebarSeparator({
-  className,
-  ...props
-}: React.ComponentProps<typeof Separator>) {
-  return (
-    <Separator
-      data-slot="sidebar-separator"
-      data-sidebar="separator"
-      className={cn("pk-sidebar-separator bg-sidebar-border data-horizontal:w-auto", className)}
-      {...props}
-    />
-  )
-}
+const SidebarInput: Of<React.ComponentProps<typeof Input>> = part(Input, "pk-sidebar-input", "", { "data-sidebar": "input" })
+const SidebarHeader = part("div", "pk-sidebar-header", "flex flex-col", { "data-sidebar": "header" })
+const SidebarFooter = part("div", "pk-sidebar-footer", "flex flex-col", { "data-sidebar": "footer" })
+const SidebarSeparator: Of<React.ComponentProps<typeof Separator>> = part(
+  Separator,
+  "pk-sidebar-separator",
+  "bg-sidebar-border data-horizontal:w-auto",
+  { "data-sidebar": "separator" }
+)
 
 function SidebarContent({
   className,
@@ -636,19 +584,7 @@ function SidebarGroupAction(
   })
 }
 
-function SidebarGroupContent({
-  className,
-  ...props
-}: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="sidebar-group-content"
-      data-sidebar="group-content"
-      className={cn("pk-sidebar-group-content w-full", className)}
-      {...props}
-    />
-  )
-}
+const SidebarGroupContent = part("div", "pk-sidebar-group-content", "w-full", { "data-sidebar": "group-content" })
 
 /**
  * `indicator`: the current item's fill is one pill that slides between rows, as Segmented's chip
@@ -676,16 +612,7 @@ function SidebarIndicatorMenu({ className, ref, children, ...props }: React.Comp
   )
 }
 
-function SidebarMenuList({ className, ...props }: React.ComponentProps<"ul">) {
-  return (
-    <ul
-      data-slot="sidebar-menu"
-      data-sidebar="menu"
-      className={cn("pk-sidebar-menu flex w-full min-w-0 flex-col", className)}
-      {...props}
-    />
-  )
-}
+const SidebarMenuList = part("ul", "pk-sidebar-menu", "flex w-full min-w-0 flex-col", { "data-sidebar": "menu" })
 
 function SidebarMenuItem(allProps: React.ComponentProps<"li">) {
   const { className, children, ...props } = allProps
@@ -740,18 +667,7 @@ function SidebarMenuTooltip(props: React.ComponentProps<typeof TooltipContent>) 
  * folded to its icons leaves, so the icon stands in the same place in both. On its own beside what
  * is no such button, a search field's magnifier.
  */
-function SidebarMenuIcon({ className, ...props }: React.ComponentProps<"span">) {
-  return (
-    <span
-      data-slot="sidebar-menu-icon"
-      className={cn(
-        "relative grid h-full w-6.5 flex-none place-items-center max-md:w-[calc(--spacing(4)+1rem)]",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const SidebarMenuIcon: Part<"span"> = slotted("span", "sidebar-menu-icon", "relative grid h-full w-6.5 flex-none place-items-center max-md:w-[calc(--spacing(4)+1rem)]")
 
 /**
  * A row with buttons of its own at its end, beside it and not in it: the account's row with Help and
@@ -844,7 +760,7 @@ function SidebarMenuButton(
       icon?: React.ReactNode
     } & VariantProps<typeof sidebarMenuButtonVariants>,
 ) {
-  let { render, isActive, variant = "default", size = "default", tooltip, className, icon, ...props } = allProps
+  const { render, isActive, variant = "default", size = "default", tooltip, className, icon, ...props } = allProps
   if (icon !== undefined) {
     const label = props.children
     props.children = (
@@ -857,10 +773,8 @@ function SidebarMenuButton(
       </span>
     )
   }
-  // The label span truncates (shadcn's [&>span:last-child]:truncate); while cut, the button
-  // carries the full label as a title. Collapsed to icons its tooltip carries the label, and a
-  // native title would only show a second one: asked as the pointer arrives, so that collapsing
-  // the sidebar renders no row.
+  // While the label is cut, the button carries it as a title. Collapsed to icons its tooltip does:
+  // asked as the pointer arrives, so that collapsing renders no row.
   const collapsed = React.useContext(SidebarCollapsedRef)
   const titled = React.useCallback(() => !collapsed.current, [collapsed])
   const titleRef = useOverflowTitle<HTMLButtonElement>({
@@ -895,20 +809,11 @@ function SidebarMenuButton(
     },
   })
 
-  if (!tooltip) {
-    return comp
-  }
-
-  if (typeof tooltip === "string") {
-    tooltip = {
-      children: tooltip,
-    }
-  }
-
+  if (!tooltip) return comp
   return (
     <Tooltip>
       {comp}
-      <SidebarMenuTooltip {...tooltip} />
+      <SidebarMenuTooltip {...(typeof tooltip === "string" ? { children: tooltip } : tooltip)} />
     </Tooltip>
   )
 }
@@ -948,29 +853,10 @@ function SidebarMenuAction(
 /* A count is the badge's only fact, so it is never cut: the badge is as wide as its text. It
    writes its width to the menu item (--sidebar-menu-badge-width), and the menu button reserves
    that much end padding, so the title gives up the space and truncates first. */
-const badgeWidthCallbacks = new Map<HTMLElement, (entry?: ResizeObserverEntry) => void>()
-let sharedBadgeRO: ResizeObserver | null = null
-let sharedBadgeROImpl: typeof ResizeObserver | null = null
-
-function getSharedBadgeRO(): ResizeObserver | null {
-  if (typeof ResizeObserver === "undefined") return null
-  if (sharedBadgeROImpl !== ResizeObserver) {
-    sharedBadgeRO?.disconnect()
-    sharedBadgeROImpl = ResizeObserver
-    sharedBadgeRO = new ResizeObserver((entries) => {
-      if (!entries) {
-        for (const fn of badgeWidthCallbacks.values()) fn()
-        return
-      }
-      for (let i = 0; i < entries.length; i++) {
-        const entry = entries[i]
-        const el = entry?.target
-        if (el instanceof HTMLElement) badgeWidthCallbacks.get(el)?.(entry)
-      }
-    })
-  }
-  return sharedBadgeRO
-}
+const badgeSizes = sizeWatch((badges) => {
+  const widths = badges.map((badge) => badge.getBoundingClientRect().width)
+  badges.forEach((badge, i) => badge.parentElement?.style.setProperty("--sidebar-menu-badge-width", `${widths[i]}px`))
+})
 
 function SidebarMenuBadge(allProps: React.ComponentProps<"div">) {
   const { className, children, ref, ...props } = allProps
@@ -979,34 +865,11 @@ function SidebarMenuBadge(allProps: React.ComponentProps<"div">) {
     const badge = own.current
     const item = badge?.parentElement
     if (!badge || !item) return
-    const releaseFlag = incrementFlag(
-      item.closest<HTMLElement>('[data-slot="sidebar-menu-item"]'),
-      "data-has-badge",
-    )
-    const write = (entry?: ResizeObserverEntry) => {
-      const w = entry?.borderBoxSize?.[0]?.inlineSize ?? badge.getBoundingClientRect().width
-      item.style.setProperty("--sidebar-menu-badge-width", `${w}px`)
-    }
-    const hasNativeRO =
-      typeof ResizeObserver !== "undefined" && String(ResizeObserver).includes("[native code]")
-    if (!hasNativeRO) {
-      write()
-      const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver((entries) => write(entries?.[0]))
-      observer?.observe(badge)
-      return () => {
-        releaseFlag()
-        observer?.disconnect()
-        item.style.removeProperty("--sidebar-menu-badge-width")
-      }
-    }
-    const ro = getSharedBadgeRO()
-    if (!ro) return () => releaseFlag()
-    badgeWidthCallbacks.set(badge, write)
-    ro.observe(badge, { box: "border-box" })
+    const release = incrementFlag(item.closest<HTMLElement>('[data-slot="sidebar-menu-item"]'), "data-has-badge")
+    const stop = badgeSizes.watch(badge)
     return () => {
-      releaseFlag()
-      ro.unobserve(badge)
-      badgeWidthCallbacks.delete(badge)
+      release()
+      stop()
       item.style.removeProperty("--sidebar-menu-badge-width")
     }
   }, [])
@@ -1035,9 +898,7 @@ function SidebarMenuSkeleton({
   showIcon?: boolean
 }) {
   // Random width between 50 to 90%.
-  const [width] = React.useState(() => {
-    return `${Math.floor(Math.random() * 40) + 50}%`
-  })
+  const [width] = React.useState(() => `${Math.floor(Math.random() * 40) + 50}%`)
 
   return (
     <div
@@ -1047,34 +908,18 @@ function SidebarMenuSkeleton({
       {...props}
     >
       {showIcon && (
-        <Skeleton
-          className="pk-sidebar-menu-skeleton-icon"
-          data-sidebar="menu-skeleton-icon"
-        />
+        <Skeleton className="pk-sidebar-menu-skeleton-icon" data-sidebar="menu-skeleton-icon" />
       )}
       <Skeleton
         className="pk-sidebar-menu-skeleton-text max-w-(--skeleton-width) flex-1"
         data-sidebar="menu-skeleton-text"
-        style={
-          {
-            "--skeleton-width": width,
-          } as React.CSSProperties
-        }
+        style={{ "--skeleton-width": width } as React.CSSProperties}
       />
     </div>
   )
 }
 
-function SidebarMenuSub({ className, ...props }: React.ComponentProps<"ul">) {
-  return (
-    <ul
-      data-slot="sidebar-menu-sub"
-      data-sidebar="menu-sub"
-      className={cn("pk-sidebar-menu-sub min-w-0 flex-col", className)}
-      {...props}
-    />
-  )
-}
+const SidebarMenuSub = part("ul", "pk-sidebar-menu-sub", "min-w-0 flex-col", { "data-sidebar": "menu-sub" })
 
 function SidebarMenuSubItem({
   className,
@@ -1123,7 +968,6 @@ function SidebarMenuSubButton({
   })
 }
 
-// app shell build-out
 // While it moves, `--sidebar-width` is on the sidebar and on what says `data-beside-sidebar`, so
 // nothing renders; let go, it is on the provider.
 /**
@@ -1218,19 +1062,10 @@ function SidebarResizeHandle({
         onKeyDown?.(event)
         if (event.defaultPrevented) return
         initial.current ??= width
-        const base = width ?? min
-        const grow = sidebar()?.getAttribute("data-side") === "right" ? -1 : 1
-        const next =
-          event.key === "ArrowRight"
-            ? base + step * grow
-            : event.key === "ArrowLeft"
-              ? base - step * grow
-              : event.key === "Home"
-                ? min
-                : event.key === "End"
-                  ? max
-                  : null
-        if (next === null) return
+        const right = sidebar()?.getAttribute("data-side") === "right"
+        const keys = right ? (["ArrowLeft", "ArrowRight"] as const) : (["ArrowRight", "ArrowLeft"] as const)
+        const next = sizeByKey(event.key, keys, width ?? min, { min, max, step })
+        if (next === undefined) return
         event.preventDefault()
         const committed = apply(next)
         onValueCommitted?.(committed)
@@ -1288,6 +1123,5 @@ export {
   SidebarTrigger,
   useSidebar,
   sidebarMenuButtonVariants,
-  // app shell build-out
   SidebarResizeHandle,
 }

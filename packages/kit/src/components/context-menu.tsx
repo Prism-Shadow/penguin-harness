@@ -1,19 +1,18 @@
 "use client"
 
-import { CheckIcon, ChevronRightIcon } from "lucide-react"
 import * as React from "react"
 import { ContextMenu as ContextMenuPrimitive } from "@base-ui/react/context-menu"
+import { part, slotted, type Of } from "../lib/part"
 import { cn } from "../lib/utils"
 import { holdFocus, useMenuFocus } from "../lib/menu-focus"
-import { MenuHotkey, hotkeyProps, runMenuHotkey } from "../lib/menu-hotkey"
-import { selectToClick, type MenuSelectHandler } from "../lib/menu-select"
+import { runMenuHotkey } from "../lib/menu-hotkey"
+import { menuCheckboxItem, menuItem, menuLabel, menuRadioItem, menuSubTrigger } from "../lib/menu-parts"
 import { closesWithPage, portalOfPage } from "../lib/page-overlays"
 import { POPUP_COLLISION_PADDING } from "./popover"
 
 /**
- * A right-click ends within this time of its press (Base UI's own bound between a click and a
- * press that is held to choose). On a Mac the press opens the menu and a release over an entry
- * runs it, so a click whose release slips a few pixels would run whatever stands there.
+ * A right-click ends within this time of its press. On a Mac the press opens the menu and a release
+ * over an entry runs it, so a click whose release slips a few pixels would run whatever stands there.
  */
 const CLICK_MS = 500
 let pressedAt = -CLICK_MS
@@ -24,22 +23,13 @@ let byKey = false
 const MenuRoot = closesWithPage(ContextMenuPrimitive.Root)
 const PagePortal = portalOfPage(ContextMenuPrimitive.Portal)
 
-function ContextMenu({ ...props }: ContextMenuPrimitive.Root.Props) {
-  return <MenuRoot data-slot="context-menu" {...props} />
-}
-
-function ContextMenuPortal({ ...props }: ContextMenuPrimitive.Portal.Props) {
-  return (
-    <PagePortal data-slot="context-menu-portal" {...props} />
-  )
-}
+const ContextMenu: Of<ContextMenuPrimitive.Root.Props> = slotted(MenuRoot, "context-menu")
+const ContextMenuPortal: Of<ContextMenuPrimitive.Portal.Props> = slotted(PagePortal, "context-menu-portal")
 
 /**
- * The area that opens the menu on right-click or long-press. Base UI has no keyboard path, so the
- * kit adds the platform one: Shift+F10 or the ContextMenu key, pressed while focus is on the area
- * or inside it, opens the menu at the focused element. The area itself is not a tab stop; give it
- * `tabIndex={0}` when nothing inside it is focusable, and keep every action reachable another way
- * too (a toolbar or a "More" menu), as most people never find a context menu.
+ * The area that opens the menu on right-click, long-press, Shift+F10 or the ContextMenu key (Base UI
+ * has none for the keyboard). It is not a tab stop; give it `tabIndex={0}` when nothing inside it is
+ * focusable, and keep every action reachable another way too: most people never find a context menu.
  */
 function ContextMenuTrigger({
   className,
@@ -150,219 +140,44 @@ function ContextMenuContent({
   )
 }
 
-function ContextMenuGroup({ ...props }: ContextMenuPrimitive.Group.Props) {
-  return (
-    <ContextMenuPrimitive.Group data-slot="context-menu-group" {...props} />
-  )
-}
+const ContextMenuGroup: Of<ContextMenuPrimitive.Group.Props> = slotted(ContextMenuPrimitive.Group, "context-menu-group")
 
-function ContextMenuLabel({
-  className,
-  inset,
-  ...props
-}: ContextMenuPrimitive.GroupLabel.Props & {
-  inset?: boolean
-}) {
-  return (
-    <ContextMenuPrimitive.GroupLabel
-      data-slot="context-menu-label"
-      data-inset={inset}
-      className={cn("pk-context-menu-label", className)}
-      {...props}
-    />
-  )
-}
+const ContextMenuLabel = menuLabel("pk-context-menu-label")
 
-function ContextMenuItem({
-  onSelect,
-  onClick,
-  className,
-  inset,
-  variant = "default",
-  hotkey,
-  onMouseUp,
-  children,
-  ...props
-}: Omit<ContextMenuPrimitive.Item.Props, "onSelect"> & {
-  onSelect?: MenuSelectHandler
-  inset?: boolean
-  variant?: "default" | "destructive"
-  /**
-   * The key that runs this entry while the menu is open, shown at its end: a letter (`"r"`), or
-   * `"backspace"` for removing. The same letter stands for the same verb in every menu. An app-wide
-   * shortcut (⌘N) is not one of these: show it with `ContextMenuShortcut`.
-   */
-  hotkey?: string
-}) {
+const Entry = menuItem("pk-context-menu-item", "group/context-menu-item", "pk-context-menu-shortcut")
+
+function ContextMenuItem({ onMouseUp, ...props }: React.ComponentProps<typeof Entry>) {
   return (
-    <ContextMenuPrimitive.Item
-      data-slot="context-menu-item"
-      data-inset={inset}
-      data-variant={variant}
-      className={cn(
-        "pk-context-menu-item group/context-menu-item relative flex cursor-default items-center outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
-        className
-      )}
-      onClick={selectToClick(onSelect, onClick)}
+    <Entry
       onMouseUp={(event) => {
         if (event.button === 2 && event.timeStamp - pressedAt < CLICK_MS) event.preventBaseUIHandler()
         onMouseUp?.(event)
       }}
-      {...hotkeyProps(hotkey)}
-      {...props}
-    >
-      {children}
-      {hotkey && <MenuHotkey hotkey={hotkey} className="pk-context-menu-shortcut" />}
-    </ContextMenuPrimitive.Item>
-  )
-}
-
-function ContextMenuSub({ ...props }: ContextMenuPrimitive.SubmenuRoot.Props) {
-  return (
-    <ContextMenuPrimitive.SubmenuRoot data-slot="context-menu-sub" {...props} />
-  )
-}
-
-function ContextMenuSubTrigger({
-  className,
-  inset,
-  children,
-  ...props
-}: ContextMenuPrimitive.SubmenuTrigger.Props & {
-  inset?: boolean
-}) {
-  return (
-    <ContextMenuPrimitive.SubmenuTrigger
-      data-slot="context-menu-sub-trigger"
-      data-inset={inset}
-      className={cn(
-        "pk-context-menu-sub-trigger flex cursor-default items-center outline-hidden select-none [&_svg]:pointer-events-none [&_svg]:shrink-0",
-        className
-      )}
-      {...props}
-    >
-      {children}
-      <ChevronRightIcon className="pk-rtl-flip ml-auto" />
-    </ContextMenuPrimitive.SubmenuTrigger>
-  )
-}
-
-function ContextMenuSubContent({
-  className,
-  ...props
-}: React.ComponentProps<typeof ContextMenuContent>) {
-  return (
-    <ContextMenuContent
-      data-slot="context-menu-sub-content"
-      className={cn("pk-context-menu-sub-content", className)}
-      side="right"
       {...props}
     />
   )
 }
 
-function ContextMenuCheckboxItem({
-  onSelect,
-  onClick,
-  className,
-  children,
-  checked,
-  inset,
-  ...props
-}: Omit<ContextMenuPrimitive.CheckboxItem.Props, "onSelect"> & {
-  onSelect?: MenuSelectHandler
-  inset?: boolean
-}) {
-  return (
-    <ContextMenuPrimitive.CheckboxItem
-      data-slot="context-menu-checkbox-item"
-      data-inset={inset}
-      className={cn(
-        "pk-context-menu-checkbox-item relative flex cursor-default items-center outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
-        className
-      )}
-      checked={checked}
-      onClick={selectToClick(onSelect, onClick)}
-      {...props}
-    >
-      <span className="pk-context-menu-item-indicator pointer-events-none">
-        <ContextMenuPrimitive.CheckboxItemIndicator>
-          <CheckIcon />
-        </ContextMenuPrimitive.CheckboxItemIndicator>
-      </span>
-      {children}
-    </ContextMenuPrimitive.CheckboxItem>
-  )
-}
+const ContextMenuSub: Of<ContextMenuPrimitive.SubmenuRoot.Props> = slotted(ContextMenuPrimitive.SubmenuRoot, "context-menu-sub")
 
-function ContextMenuRadioGroup({
-  ...props
-}: ContextMenuPrimitive.RadioGroup.Props) {
-  return (
-    <ContextMenuPrimitive.RadioGroup
-      data-slot="context-menu-radio-group"
-      {...props}
-    />
-  )
-}
+const ContextMenuSubTrigger = menuSubTrigger("pk-context-menu-sub-trigger")
 
-function ContextMenuRadioItem({
-  onSelect,
-  onClick,
-  className,
-  children,
-  inset,
-  ...props
-}: Omit<ContextMenuPrimitive.RadioItem.Props, "onSelect"> & {
-  onSelect?: MenuSelectHandler
-  inset?: boolean
-}) {
-  return (
-    <ContextMenuPrimitive.RadioItem
-      data-slot="context-menu-radio-item"
-      data-inset={inset}
-      className={cn(
-        "pk-context-menu-radio-item relative flex cursor-default items-center outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
-        className
-      )}
-      onClick={selectToClick(onSelect, onClick)}
-      {...props}
-    >
-      <span className="pk-context-menu-item-indicator pointer-events-none">
-        <ContextMenuPrimitive.RadioItemIndicator>
-          <CheckIcon />
-        </ContextMenuPrimitive.RadioItemIndicator>
-      </span>
-      {children}
-    </ContextMenuPrimitive.RadioItem>
-  )
-}
+const ContextMenuSubContent: Of<React.ComponentProps<typeof ContextMenuContent>> = part(
+  ContextMenuContent,
+  "pk-context-menu-sub-content",
+  "",
+  { side: "right" }
+)
 
-function ContextMenuSeparator({
-  className,
-  ...props
-}: ContextMenuPrimitive.Separator.Props) {
-  return (
-    <ContextMenuPrimitive.Separator
-      data-slot="context-menu-separator"
-      className={cn("pk-context-menu-separator", className)}
-      {...props}
-    />
-  )
-}
+const MARK = { className: "pk-context-menu-item-indicator pointer-events-none" }
+const ContextMenuCheckboxItem = menuCheckboxItem("pk-context-menu-checkbox-item", "data-disabled:opacity-50", MARK)
 
-function ContextMenuShortcut({
-  className,
-  ...props
-}: React.ComponentProps<"span">) {
-  return (
-    <span
-      data-slot="context-menu-shortcut"
-      className={cn("pk-context-menu-shortcut", className)}
-      {...props}
-    />
-  )
-}
+const ContextMenuRadioGroup: Of<ContextMenuPrimitive.RadioGroup.Props> = slotted(ContextMenuPrimitive.RadioGroup, "context-menu-radio-group")
+
+const ContextMenuRadioItem = menuRadioItem("pk-context-menu-radio-item", "data-disabled:opacity-50", MARK)
+
+const ContextMenuSeparator: Of<ContextMenuPrimitive.Separator.Props> = part(ContextMenuPrimitive.Separator, "pk-context-menu-separator")
+const ContextMenuShortcut = part("span", "pk-context-menu-shortcut")
 
 export {
   ContextMenu,

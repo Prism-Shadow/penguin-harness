@@ -26,10 +26,8 @@
 import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PluginItem, UiPrefs } from "@prismshadow/penguin-server/api";
-import {
-  PluginsHeaderActions,
-  PluginsPage,
-} from "@prismshadow/penguin-library-plugin/web/plugins-page";
+import { PluginsPage } from "@prismshadow/penguin-library-plugin/web/plugins-page";
+import { PluginsHeaderActions } from "../market-parts";
 import { setActiveStrings, en } from "@prismshadow/penguin-web/internal";
 import {
   agentServer,

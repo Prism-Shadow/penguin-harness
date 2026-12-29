@@ -1,20 +1,7 @@
 /**
- * Making a folder from a dialog — the way to one that needs no drag, from the page header, the
- * grid's empty space, or a tile's "Move to…". It holds a name and the apps to put in the folder:
- *
- * - The name starts as "New folder", selected, so typing replaces it.
- * - The list is every app of the grid in its order, each with its icon and name: this server's
- *   first, then each machine's under the machine's name, as the grid has them. An app already
- *   in a folder names that folder; picking it takes it out of there.
- * - The title and the buttons stay put; the name and the list scroll between them (DialogBody).
- * - Create is always pressable (the kit's Forms pattern): pressing it checks that the name,
- *   trimmed, is 1 to 40 characters and that two apps are picked, and says what is missing under
- *   the name or the list. The one field means Enter creates. The folder is made at the place of the first picked app
- *   (arrangement.ts `groupApps`).
- * - Closing after a change asks before it is thrown away (the settings commit model).
- *
- * The form is mounted only while the dialog is open, so it always starts afresh, with the app it
- * was opened for already picked when it came from a tile's menu.
+ * Making a folder without a drag: its name, and the apps to put in it, in the grid's order, each
+ * machine's under its name. An app picked out of another folder leaves that one. The folder stands at
+ * the place of the first picked app.
  */
 import { useId, useRef, useState, type ComponentProps } from "react";
 import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
@@ -35,14 +22,13 @@ import {
   FieldLabel,
   FieldLegend,
   FieldSet,
-  Input,
   useFormDraft,
   useGuardedClose,
 } from "@prismshadow/penguin-kit";
 import { MachineTile, S } from "@prismshadow/penguin-web/internal";
 import { TileIcon } from "./app-tile";
 import type { GridApp, GridFolder, GridItem } from "./arrangement";
-import { FOLDER_NAME_MAX } from "./folder-name-dialog";
+import { FolderNameField, isFolderName } from "./folder-name-dialog";
 import {
   DialogPresence,
   type DialogPresenceProps,
@@ -54,16 +40,9 @@ interface Draft {
   apps: string[];
 }
 
-export function NewFolderDialog({
-  picked,
-  grid,
-  titleOf,
-  onCreate,
-  onClose,
-  finalFocus,
-}: {
-  /** The apps picked when it opens; null while the dialog is closed. */
-  picked: readonly string[] | null;
+interface Props {
+  /** The apps picked when it opens. */
+  picked: readonly string[];
   grid: readonly GridItem[];
   titleOf: (shortcut: AppCenterShortcut) => string;
   /** Makes the folder: its trimmed name and the picked apps. */
@@ -71,20 +50,16 @@ export function NewFolderDialog({
   onClose: () => void;
   /** Where the focus goes as the closed dialog leaves the page. */
   finalFocus: ComponentProps<typeof DialogContent>["finalFocus"];
-}) {
+}
+
+/** `picked` null: closed. */
+export function NewFolderDialog({
+  picked,
+  ...props
+}: Omit<Props, "picked"> & { picked: Props["picked"] | null }) {
   return (
     <DialogPresence when={picked}>
-      {(apps, presence) => (
-        <NewFolderForm
-          picked={apps}
-          grid={grid}
-          titleOf={titleOf}
-          onCreate={onCreate}
-          onClose={onClose}
-          finalFocus={finalFocus}
-          {...presence}
-        />
-      )}
+      {(apps, presence) => <NewFolderForm {...props} picked={apps} {...presence} />}
     </DialogPresence>
   );
 }
@@ -98,14 +73,7 @@ function NewFolderForm({
   onCreate,
   onClose,
   finalFocus,
-}: {
-  picked: readonly string[];
-  grid: readonly GridItem[];
-  titleOf: (shortcut: AppCenterShortcut) => string;
-  onCreate: (name: string, apps: string[]) => void;
-  onClose: () => void;
-  finalFocus: ComponentProps<typeof DialogContent>["finalFocus"];
-} & DialogPresenceProps) {
+}: Props & DialogPresenceProps) {
   const form = useFormDraft<Draft>(
     { name: S.appCenter.newFolder, apps: [...picked] },
     { normalize: (draft) => ({ name: draft.name.trim(), apps: [...draft.apps].sort() }) },
@@ -114,16 +82,9 @@ function NewFolderForm({
   /** The starting name is selected once, when the field first takes focus. */
   const unselected = useRef(true);
   const name = form.draft.name.trim();
-  const nameOk = name !== "" && [...name].length <= FOLDER_NAME_MAX;
   const appsOk = form.draft.apps.length >= 2;
   // Checked on Create; after the first press, as the name and the picks change.
   const [submitted, setSubmitted] = useState(false);
-  const nameError =
-    !submitted || nameOk
-      ? undefined
-      : name === ""
-        ? S.appCenter.folderNameRequired
-        : S.appCenter.folderNameTooLong;
   const appsError = submitted && !appsOk ? S.appCenter.newFolderAppsRequired : undefined;
   /** Every app in the grid's order, with the folder it sits in. */
   const rows = grid.flatMap<{ app: GridApp; folder: GridFolder | null }>((item) =>
@@ -150,7 +111,7 @@ function NewFolderForm({
     }));
   const submit = () => {
     setSubmitted(true);
-    if (!nameOk) {
+    if (!isFolderName(name)) {
       document.getElementById(id)?.focus();
       return;
     }
@@ -180,27 +141,20 @@ function NewFolderForm({
           }}
         >
           <DialogBody className="flex flex-col gap-6">
-            <Field data-invalid={nameError !== undefined || undefined}>
-              <FieldLabel htmlFor={id}>{S.appCenter.folderNameLabel}</FieldLabel>
-              <Input
-                id={id}
-                aria-invalid={nameError !== undefined || undefined}
-                value={form.draft.name}
-                maxLength={FOLDER_NAME_MAX * 2}
-                aria-describedby={`${id}-hint`}
-                onFocus={(e) => {
-                  if (!unselected.current) return;
-                  unselected.current = false;
-                  e.currentTarget.select();
-                }}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  form.setDraft((draft) => ({ ...draft, name: value }));
-                }}
-              />
-              <FieldDescription id={`${id}-hint`}>{S.appCenter.folderNameHint}</FieldDescription>
-              {nameError !== undefined && <FieldError>{nameError}</FieldError>}
-            </Field>
+            <FolderNameField
+              id={id}
+              value={form.draft.name}
+              checked={submitted}
+              onFocus={(e) => {
+                if (!unselected.current) return;
+                unselected.current = false;
+                e.currentTarget.select();
+              }}
+              onChange={(e) => {
+                const value = e.target.value;
+                form.setDraft((draft) => ({ ...draft, name: value }));
+              }}
+            />
             <FieldSet className="min-w-0" data-invalid={appsError !== undefined || undefined}>
               <FieldLegend variant="label">{S.appCenter.newFolderApps}</FieldLegend>
               {groups.map((group) => (

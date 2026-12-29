@@ -41,15 +41,7 @@
  * dialog does once it succeeds — adopt the organization as the shell's current one, then open
  * where the creation leads.
  */
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type ComponentProps,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import type { AgentsResponse, ModelRefDto, ModelsResponse } from "@prismshadow/penguin-server/api";
 import type {
@@ -95,13 +87,7 @@ import {
   ItemGroup,
   ItemMedia,
   ItemTitle,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
   Spinner,
-  Textarea,
   toast,
   useFormDraft,
   useGuardedClose,
@@ -145,6 +131,7 @@ import {
 
 import { useCompany } from "./company-state";
 
+import { ConfirmDialog, SelectField, TextField } from "./form-fields";
 import { ErrorLine, InfoFieldLabel, MoneyPerMonthInput, OrgStatusPill } from "./shared";
 
 import { fromStoredUsd, isBudgetText, toStoredUsd } from "./budget-input";
@@ -179,187 +166,6 @@ const DEFAULT_ORG_LANGUAGE: OrgLanguage = "en";
  * default when the field is left empty.
  */
 const DEFAULT_CEO_BUDGET_USD = 100;
-
-/** A typed field with its title, its "?", the line under it (a hint, or the error in its place). */
-function TextField({
-  label,
-  value,
-  onChange,
-  info,
-  required = false,
-  optional = false,
-  description,
-  error,
-  placeholder,
-  disabled = false,
-  autoFocus = false,
-  mono = false,
-  rows,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  info?: ReactNode;
-  /** The control's own `required`, for assistive technology; nothing is drawn for it. */
-  required?: boolean;
-  /** Says "(optional)" after the label (the kit's Forms pattern). */
-  optional?: boolean;
-  description?: ReactNode;
-  error?: string | undefined;
-  placeholder?: string;
-  disabled?: boolean;
-  autoFocus?: boolean;
-  mono?: boolean;
-  /** A textarea of this many rows instead of a one-line box. */
-  rows?: number;
-}) {
-  const id = useId();
-  const under = `${id}-under`;
-  const invalid = error !== undefined;
-  const common = {
-    id,
-    value,
-    required,
-    disabled,
-    autoFocus,
-    autoComplete: "off",
-    "aria-invalid": invalid || undefined,
-    ...(invalid || description !== undefined ? { "aria-describedby": under } : {}),
-    ...(placeholder !== undefined ? { placeholder } : {}),
-    ...(mono ? { className: "font-mono" } : {}),
-  };
-  return (
-    <Field data-invalid={invalid || undefined}>
-      <FieldLabel
-        htmlFor={id}
-        {...(info !== undefined ? { info, infoSubject: label } : {})}
-        optional={optional}
-      >
-        {label}
-      </FieldLabel>
-      {rows !== undefined ? (
-        <Textarea {...common} rows={rows} onChange={(e) => onChange(e.target.value)} />
-      ) : (
-        <Input {...common} onChange={(e) => onChange(e.target.value)} />
-      )}
-      {invalid ? (
-        <FieldError id={under}>{error}</FieldError>
-      ) : (
-        description !== undefined && <FieldDescription id={under}>{description}</FieldDescription>
-      )}
-    </Field>
-  );
-}
-
-/** A pick-one list with its title: the kit's Select, as wide as the form. */
-function SelectField<T extends string>({
-  label,
-  info,
-  required = false,
-  value,
-  items,
-  onChange,
-  disabled = false,
-}: {
-  label: string;
-  info?: ReactNode;
-  required?: boolean;
-  value: T;
-  items: readonly { value: T; label: string }[];
-  onChange: (value: T) => void;
-  disabled?: boolean;
-}) {
-  const id = useId();
-  return (
-    <Field>
-      <FieldLabel htmlFor={id} {...(info !== undefined ? { info, infoSubject: label } : {})}>
-        {label}
-      </FieldLabel>
-      <Select
-        items={items}
-        value={value}
-        required={required}
-        disabled={disabled}
-        onValueChange={(next) => {
-          if (next !== null) onChange(next as T);
-        }}
-      >
-        <SelectTrigger id={id} aria-required={required || undefined} className="w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {items.map((item) => (
-            <SelectItem key={item.value} value={item.value}>
-              {item.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </Field>
-  );
-}
-
-/** An alert dialog's verdict: the kit's AlertDialogAction, run by `onConfirm`. */
-function ConfirmAction({
-  onConfirm,
-  ...props
-}: Omit<ComponentProps<typeof AlertDialogAction>, "onClick"> & { onConfirm: () => void }) {
-  return <AlertDialogAction {...props} onClick={onConfirm} />;
-}
-
-/**
- * A yes-or-no question over the dialog, on the kit's AlertDialog: the verdict's button carries
- * `onConfirm`, Cancel and Esc close it — except while the action runs, which it then sees
- * through. `destructive` reddens the verdict for a deletion.
- */
-function ConfirmDialog({
-  open,
-  title,
-  confirmLabel,
-  busy = false,
-  confirmDisabled = false,
-  destructive = false,
-  onClose,
-  onConfirm,
-  children,
-}: {
-  open: boolean;
-  title: string;
-  confirmLabel: string;
-  busy?: boolean;
-  confirmDisabled?: boolean;
-  destructive?: boolean;
-  onClose: () => void;
-  onConfirm: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <AlertDialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next && !busy) onClose();
-      }}
-    >
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription>{children}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>{S.common.cancel}</AlertDialogCancel>
-          <ConfirmAction
-            variant={destructive ? "destructive" : "default"}
-            disabled={busy || confirmDisabled}
-            onConfirm={onConfirm}
-          >
-            {busy && <Spinner />}
-            {confirmLabel}
-          </ConfirmAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  );
-}
 
 /** The Project's configured models, loaded once per open; null until they arrive, with the failure kept beside them. */
 function useProjectModels(projectId: string, open: boolean) {
@@ -1424,7 +1230,7 @@ function OrganizationSettingsForm({
             </FieldGroup>
             <AlertDialogFooter>
               <AlertDialogCancel disabled={busy}>{S.common.cancel}</AlertDialogCancel>
-              <ConfirmAction
+              <AlertDialogAction
                 variant="destructive"
                 // Nothing is armed until the Agents it names have arrived; after a failed read
                 // the box is off, and the organization alone can go.
@@ -1433,11 +1239,11 @@ function OrganizationSettingsForm({
                   typedId.trim() !== orgId ||
                   (deleteList === null && deleteListFailure === null)
                 }
-                onConfirm={() => void doDelete()}
+                onClick={() => void doDelete()}
               >
                 {busy && <Spinner />}
                 {S.company.deleteOrg}
-              </ConfirmAction>
+              </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>

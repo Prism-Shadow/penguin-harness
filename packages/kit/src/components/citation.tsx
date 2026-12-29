@@ -4,6 +4,7 @@ import * as React from "react"
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
 import { ExternalLinkIcon, GlobeIcon } from "lucide-react"
 import { closesWithPage } from "../lib/page-overlays"
+import { part } from "../lib/part"
 import { useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
@@ -51,12 +52,9 @@ function Citation({
 function CitationTrigger({ className, children, ...props }: PopoverPrimitive.Trigger.Props) {
   const t = useKitStrings()
   const { index } = React.useContext(CitationContext)
-  // The marker must stay on the line of the word it cites, and in Chinese the 。 after it must not
-  // open the next line. Chromium allows a break on either side of an inline-flex button whatever
-  // text sits next to it, so the button goes inside a no-wrap span with a word joiner at each end:
-  // the span forbids the breaks around the button, and the joiners, being text, forbid the breaks
-  // between the span and the words on either side. The joiners must take no room: see
-  // .pk-citation-marker.
+  // The marker stays on the line of the word it cites, and in Chinese the 。 after it doesn't open the
+  // next line. Chromium allows a break on either side of an inline-flex button: a no-wrap span forbids
+  // those, and a word joiner at each end the breaks around the span.
   return (
     <span data-slot="citation-marker" className="pk-citation-marker whitespace-nowrap">
       {"\u2060"}
@@ -136,8 +134,6 @@ function CitationTitle({ className, ref, ...props }: React.ComponentProps<"div">
 }
 
 /** An excerpt from the source. It is cut after four lines. */
-function CitationDescription({ className, ...props }: React.ComponentProps<"p">) {
-  return <p data-slot="citation-description" className={cn("pk-citation-description line-clamp-4 wrap-break-word", className)} {...props} />
-}
+const CitationDescription = part("p", "pk-citation-description", "line-clamp-4 wrap-break-word")
 
 export { Citation, CitationTrigger, CitationContent, CitationSource, CitationTitle, CitationDescription }

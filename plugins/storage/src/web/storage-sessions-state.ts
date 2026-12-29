@@ -1,26 +1,14 @@
 /**
- * The conversation list behind Clean up old chats and Manage chats (Settings › Storage): the
- * Sessions of the Projects the user can open, by size or by last activity, the choice, and the
- * delete — the archive page's batch delete, the one way a Session is deleted.
+ * The conversation list behind the two chats reviews, the choice, and the delete (the archive page's
+ * batch delete, the one way a Session is deleted). A delete here is for good, so:
  *
- * - The list is read for the filters (an Agent, archived or not, last active more than N days
- *   ago, the order); only the newest read lands, and the rows shown stay until it does. The
- *   server lists at most 500 and says when more matched.
- * - Nothing is chosen until the person chooses it: a delete here is for good. A running Session is
- *   listed but cannot be chosen. A tick is about the row as it stood: it carries the time that row
- *   was read, whatever is read later, and a read that finds the row used, archived or unarchived
- *   since, running, or not listed any more, drops it.
- * - What a delete is asked about is fixed when it is asked (`ask`): the ids, each with the time of its
- *   tick, and their size. There is nothing to ask while a list is on its way or could not be read,
- *   or when the server is too old to say when it was.
- * - Deleting sends exactly those ids, a few at a time: each request is answered long before the
- *   page would give up on it, `run` counts what is done, and `stop` ends it at the next request.
- *   What was answered for leaves the list; what was not sent stays, still chosen. A request without
- *   an answer ends the run, and what it named is no longer chosen: the server may be at it yet.
- * - The run is the store's, not the page's: it goes on when the reader leaves, and `remove` ends
- *   with the last answer, before the list is read again, so its message is never late.
- *
- * A vanilla store, so the dialog's behaviour runs in Node against the fetch fake.
+ * - A tick is about the row as it stood: it carries the time that row was read, and a read that finds
+ *   it used, archived or unarchived since, running, or gone, drops it.
+ * - What a delete is asked about is fixed when it is asked (`ask`). There is nothing to ask while a
+ *   list is on its way or could not be read, or when the server is too old to say when it was.
+ * - Exactly those ids are sent, a few at a time. What was answered for leaves the list; what was not
+ *   sent stays chosen; what a request without an answer named does not, as the server may be at it.
+ * - The run is the store's, not the page's: it goes on when the reader leaves.
  */
 import { createStore } from "zustand/vanilla";
 import type {

@@ -38,7 +38,7 @@ import { appTriggerId } from "./app-tile";
 import { AppCenterWindow } from "./app-center-window";
 import { useWarmAppCenter } from "./use-app-center";
 
-/** The window in front names the browser tab: "<app> · App Center" (p4-r1-a11y-015). */
+/** The window in front names the browser tab: "<app> · App Center". */
 function FrontWindowTitle({ title }: { title: string }) {
   useDocumentTitle(`${title} · ${S.appCenter.title}`);
   return null;

@@ -1,13 +1,6 @@
 /**
- * What a plugin's update rewrites, per Agent, for the update's confirmation: the Agent's name,
- * then each part whose installed copy differs from the library's, `old → new` (a Skill, the hook
- * package, a workbench), and each of the plugin's MCP servers the Agent carries, which the
- * reinstall replaces whole. It is what makes clear exactly what the overwrite touches — the
- * Plugins page lists every Agent it updates, an Agent's own settings list that one Agent.
- *
- * The rule of what differs is plugin-status.ts `changedParts`; this module only draws it.
- * `partVersions: false` names the parts without their dated versions, for a confirmation that
- * states the change as the plugin's own version instead (Use library version).
+ * What an update overwrites on each Agent, so that a person sees exactly what is touched
+ * (plugin-status.ts `changedParts`). `partVersions: false` leaves the parts' versions out.
  */
 import { Item, ItemContent, ItemGroup, ItemTitle } from "@prismshadow/penguin-kit";
 import type { PluginItem } from "@prismshadow/penguin-library-plugin/types";

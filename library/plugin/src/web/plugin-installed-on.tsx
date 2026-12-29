@@ -1,16 +1,6 @@
 /**
- * The detail's 「已安装到」 section (06 「插件库页」, 2026-12-08): the Agents that carry a library
- * plugin, one row each — its avatar and name (a machine's Agent named with its machine), the marks
- * of what its copy's MCP servers wait for, and the row's own actions: Update while its copy is
- * behind, Set up for the Project owner while a server waits for vault values, and Remove for
- * the Project owner (the caller confirms first). What the market's list no longer carries lives
- * here. With no Agent carrying it, one line says so and offers Install (the guide).
- *
- * A row whose machine is out of reach keeps its place, greyed, its buttons held with the reason
- * (still focusable, so the reason shows on hover and is the button's description).
- *
- * Drawn as the detail's other sections are: a kit `Section` with its title, the Agents as an
- * outlined `ItemGroup` of `Item` rows (avatar, name, machine, marks, actions).
+ * The Agents that carry the plugin, with Update, Set up and Remove. One out of reach keeps its row,
+ * greyed, its buttons held with the reason.
  */
 import type { ReactNode } from "react";
 import {

@@ -1,14 +1,7 @@
 /**
- * A row's connection as the models page reads it: the values the row stores itself, the ones it
- * inherits from its group's `[providers.<id>]` table, and the key it ends up using.
- *
- * The page keeps a row's OWN base URL, protocol and key in its row state (what the dialog edits
- * and the PUT sends) and the group's stored connection in a map keyed by provider id, both off
- * the same `GET /models`. Everything inherited is derived here with core's effectiveConnection —
- * the function the server resolves a request with — so a draft being typed, a row just saved
- * and the server's own answer cannot disagree about where a value comes from. The file is the
- * only source: a field neither the row nor its group sets is the client's default, and the
- * catalog is never consulted.
+ * A model's connection: what it stores itself and what it follows of its provider's. Worked out
+ * with core's effectiveConnection, as the server does, so that a draft and the server's answer
+ * never disagree. The file is the only source, never the catalog.
  */
 import {
   effectiveConnection,
@@ -16,7 +9,6 @@ import {
   type EffectiveConnection,
   type ProviderConnectionShape,
 } from "@prismshadow/penguin-core/model-connection";
-
 import type {
   CredentialInfo,
   ProviderConnectionDto,
@@ -26,10 +18,7 @@ import type {
 /** Every group's stored connection, keyed by provider id (`ModelsResponse.providers`). */
 export type ProviderConnections = Readonly<Record<string, ProviderConnectionDto>>;
 
-/**
- * A group's stored connection in the resolver's shape. The page never holds the group's key, so
- * its mask stands in for it: the resolver only asks whether one is there.
- */
+/** The key's mask stands in for the key, which the page never holds. */
 export function groupShape(
   group: ProviderConnectionDto | undefined,
 ): ProviderConnectionShape | undefined {
@@ -38,11 +27,8 @@ export function groupShape(
 }
 
 /**
- * What a row of `provider` would be used with if it stored nothing of its own but `ownBaseUrl`:
- * its group's table, field by field, and nothing beyond it. The base URL decides only whether the
- * group's key reaches the row (core's groupKeyReaches: a row on another origin than the group's
- * endpoint gets none). This is what decides whether a blank field is allowed and what the dialogs
- * say a blank field will use.
+ * What a row that stores nothing but `ownBaseUrl` would be used with. The URL decides only whether
+ * the provider's key reaches it: never on another origin.
  */
 export function inheritedConnection(
   provider: string,
@@ -59,12 +45,7 @@ export function inheritedConnection(
   return effectiveConnection({ provider, modelId: modelId.trim() }, lent);
 }
 
-/**
- * Whether the group holds a key that does NOT reach a row with this base URL of its own: the row
- * points at another origin than the group's endpoint (or the group names none), so the group's
- * key, issued for that endpoint, is not sent there. The model dialog says so where the key field
- * would otherwise read as inheriting it.
- */
+/** Whether the provider's key is not sent to this address, another origin than its own. */
 export function groupKeyMissesRow(
   ownBaseUrl: string,
   group: ProviderConnectionDto | undefined,
@@ -72,11 +53,7 @@ export function groupKeyMissesRow(
   return Boolean(group?.apiKeyMasked) && !groupKeyReaches(ownBaseUrl, group?.baseUrl);
 }
 
-/**
- * The group's table after `update` lands, as `PUT …/models` or `PUT …/models/providers/:id`
- * will store it — so rows written in the same request resolve against what the group is about
- * to hold rather than what it held before (an import writes the group and its rows together).
- */
+/** The provider's connection as the server will store it, for rows written in the same request. */
 export function applyProviderUpdate(
   group: ProviderConnectionDto | undefined,
   update: ProviderConnectionUpdate,
@@ -104,10 +81,7 @@ export interface RowKeyLike {
   baseUrl?: string | undefined;
   /** The row's own stored key, masked. */
   credential?: CredentialInfo | undefined;
-  /**
-   * The environment's key, masked, as GET /models reports it: only for a variable that holds a
-   * value, and only when neither the row nor its group holds a key and neither names a base URL.
-   */
+  /** The environment's, masked; the server reports it only where it would be used. */
   envKeyMasked?: string | undefined;
 }
 
@@ -115,15 +89,8 @@ export interface RowKeyLike {
 export type RowKeySource = "typed" | "model" | "provider" | "env" | "none";
 
 /**
- * The key a row is used with, most specific first: a key typed but not saved, the row's own
- * stored key (unless its clear box is ticked), its group's key where it reaches the row (core's
- * groupKeyReaches: no base URL of its own, or one on the group's origin — custom's key never
- * reaches Atria, which carries its own host), the environment's, or none — the server's resolution order, with the dialog's two unsaved
- * notions in front of it. `masked` is what the card prints; a typed key has no mask yet.
- *
- * The environment's mask counts only where the server reported one, which it does only for a
- * row with no own and no group key: a row whose own key is being cleared therefore falls to its
- * group's key, and otherwise reads as keyless until the save lands and the server answers again.
+ * The key it is used with, in the server's own order with a draft's in front: typed, its own, its
+ * provider's where that reaches it, the environment's. A typed one has no mask yet.
  */
 export function rowKey(
   row: RowKeyLike,

@@ -14,6 +14,7 @@ import {
 import { SearchIcon } from "lucide-react"
 import { emojiFacts, type EmojiTable } from "../lib/emoji-table"
 import { useSwapAnimation } from "../lib/presence"
+import { markFocus } from "../lib/focus-mark"
 import { cn } from "../lib/utils"
 import { useKitLocale, useKitStrings } from "./kit-provider"
 
@@ -160,13 +161,7 @@ function EmojiPickerSearch({
         className={cn("pk-emoji-picker-search w-full outline-none", className)}
         onFocus={(e) => {
           onFocus?.(e)
-          try {
-            e.currentTarget
-              .closest<HTMLElement>('[data-slot="emoji-picker"]')
-              ?.toggleAttribute("data-search-focus-visible", e.currentTarget.matches(":focus-visible"))
-          } catch {
-            // jsdom fallback
-          }
+          markFocus(e.currentTarget.closest('[data-slot="emoji-picker"]'), e.currentTarget, "data-search-focus-visible")
         }}
         onBlur={(e) => {
           onBlur?.(e)

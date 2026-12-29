@@ -8,14 +8,11 @@ const REST = 60
 
 const rowOf = (target: EventTarget | null) => (target instanceof Element ? target.closest<HTMLElement>(ROW) : null)
 
-// Keeps `data-pointed` on the row of a MessageScroller that the pointer points at. The styles read
-// it instead of `:hover` (the `pointed` variants, base.css): a row that slides under a pointer at
-// rest matches `:hover` too, but nobody pointed at it. Each such row started its fade in and out,
-// and a list on the move restyled some fifteen rows in every frame.
-//
-// A real move of the pointer, or a press, counts at once. A row that comes under the pointer in any
-// other way counts when it has come to rest there. Nothing runs per frame: the row that slides past
-// is only noted, and looked at a few times a second until it stays.
+// Keeps `data-pointed` on the row of a MessageScroller that the pointer points at, for the `pointed`
+// variants (base.css). `:hover` also matches each row that slides under a pointer at rest: a list on
+// the move restyled some fifteen rows in every frame.
+// A real move of the pointer, or a press, counts at once; any other row counts when it has come to rest
+// there. It is looked at a few times a second, not in every frame.
 export function usePointedRow<T extends HTMLElement>() {
   const ref = React.useRef<T | null>(null)
   React.useEffect(() => {

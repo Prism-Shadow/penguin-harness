@@ -25,7 +25,7 @@ export function WeChatFields({
           sessionId={sessionId}
           enabled={facts.enabled}
           bound={facts.secretConfigured}
-          onBound={(binding) => onBound(binding)}
+          onBound={onBound}
         />
       </FieldSet>
       {facts.secretMasked !== null && (

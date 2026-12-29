@@ -21,22 +21,6 @@ const PopoverRoot = closesWithPage(PopoverPrimitive.Root)
 const PagePortal = portalOfPage(PopoverPrimitive.Portal)
 const PagePopup = closingPopupOfPage(PopoverPrimitive.Popup)
 
-/**
- * A circled "?" right after a title, a column header, a field label or a total, which opens a
- * short explanation of it.
- *
- * - **Hover.** A mouse resting on the "?" opens the panel after the tooltip's delay (500ms). The
- *   panel stays while the pointer is in it, so its text can be selected and a link in it followed;
- *   leaving both closes it after a short grace.
- * - **Pin.** A click pins it open (a click on a hover-opened panel pins rather than closes it); a
- *   second click, an outside click, Esc or a scroll closes it. A press inside the panel pins it.
- * - **Keyboard.** Enter and Space toggle it. Focus alone opens nothing, so tabbing through a form
- *   of "?"s does not spray panels.
- * - **Touch and pen** do not hover: a tap is the click.
- *
- * The panel opens above the "?" so the value it explains, which sits beside or under the "?",
- * stays in view; with no room above it flips below (Base UI's collision handling).
- */
 
 function InfoPopover({
   subject,

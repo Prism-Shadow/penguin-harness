@@ -1,16 +1,9 @@
 /**
- * The restore dialog, over the file picked with Restore from a file…:
- *
- * 1. "Checking the file…" while the whole file is read; a refusal is one sentence in place.
- * 2. The plan: who made the backup and when, a line of counts per part of the file with a tick to
- *    leave it out (where the file holds more than one), the skipped items by name with why, and —
- *    only when something in the file is already here — the choice to keep it (the default) or replace
- *    it, with what replacing does. The confirm button reads Restore, or, where something will really
- *    be replaced, Replace and restore in the danger colour.
- *    Ticking a part moves nothing: the choice and the buttons stay where they are and are off while
- *    there is nothing for them, and the lines change together once the new plan is there.
- * 3. The progress: the part under way and its count, and Stop.
- * The dialog closes on the card's result line (backup-section.tsx).
+ * The restore dialog, over the file picked with Restore from a file…: "Checking the file…", or why it
+ * is refused; then the plan, a line of counts per part with a tick to leave it out, the skipped items
+ * with why, and, only when something in the file is already here, keep it (the default) or replace it;
+ * then the progress, with Stop. Ticking a part moves nothing: what has nothing to say is off or
+ * invisible, and the lines change together once the new plan is there.
  */
 import { useId } from "react";
 import { useStore } from "zustand/react";

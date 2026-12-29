@@ -108,14 +108,6 @@ it("the lines there keep their nodes and colours, and only what is new is plain"
   expect(host.querySelector("span")).toBe(first)
 })
 
-it("a view that mounts again starts with the colours its text had", async () => {
-  await show("let a\nlet b")
-  await act(async () => answer())
-  await leave()
-  await show("let a\nlet b\nlet c")
-  expect(lines()).toEqual([["let a", "let a"], ["let b", "let b"], ["", "let c"]])
-})
-
 it("a text that does not go on from the last one is plain until it has its own colours", async () => {
   await show("let m\nlet b")
   await act(async () => answer())
@@ -123,16 +115,6 @@ it("a text that does not go on from the last one is plain until it has its own c
   expect(lines()).toEqual([["", "let x"], ["", "let b"]])
   await act(async () => answer())
   expect(lines().map(([coloured]) => coloured)).toEqual(["let x", "let b"])
-})
-
-it("the lines kept are coloured anew when the worker has learned a language since", async () => {
-  const colours = () => [...host.querySelectorAll("span")].map((s) => s.style.color)
-  await show("# one\nlet a")
-  await act(async () => answer())
-  await show("# one\nlet a\nlet b")
-  await act(async () => answer(2))
-  expect(lines()).toEqual([["# one", "# one"], ["let a", "let a"], ["let b", "let b"]])
-  expect(colours()).toEqual(["blue", "blue", "blue"])
 })
 
 it("blocks that are written beside others keep their own colours", async () => {

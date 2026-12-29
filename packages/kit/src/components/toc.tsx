@@ -4,6 +4,7 @@ import * as React from "react"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { useControllableState } from "../lib/controlled"
+import { part } from "../lib/part"
 import { useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
@@ -128,9 +129,7 @@ function TocTitle({ className, children, ...props }: React.ComponentProps<"div">
   )
 }
 
-function TocList({ className, ...props }: React.ComponentProps<"ul">) {
-  return <ul data-slot="toc-list" className={cn("pk-toc-list flex flex-col", className)} {...props} />
-}
+const TocList = part("ul", "pk-toc-list", "flex flex-col")
 
 /** One entry. `level` indents it: 2 for a section, 3 for a subsection, 4 below that. */
 function TocItem({

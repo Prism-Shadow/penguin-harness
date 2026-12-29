@@ -4,6 +4,7 @@ import * as React from "react"
 import { useRender } from "@base-ui/react/use-render"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useControllableState } from "../lib/controlled"
+import { onSize } from "../lib/observe-size"
 import { useSwapAnimation } from "../lib/presence"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
@@ -96,19 +97,14 @@ function ClampedTextContent({
     delete el.dataset.measuring
     el.style.setProperty("height", height, priority)
   }, [expanded, setOverflowing])
-  // A new text is measured before it is painted, so the toggle comes with it: the observer's answer
-  // is drawn a frame later, and the row it adds pushes down what stands below. Not on Show more /
-  // less, which changes no answer: measured then, an open text shrinks for a moment, and a scroller
-  // resting at its end loses its place.
+  // A new text is measured before it is painted, so the toggle comes with it. Not on Show more / less:
+  // measured then, an open text shrinks for a moment, and a scroller resting at its end loses its
+  // place.
   const latest = React.useRef(measure)
   latest.current = measure
   React.useLayoutEffect(() => latest.current(), [children])
   React.useLayoutEffect(() => {
-    const el = ref.current
-    if (!el || typeof ResizeObserver === "undefined") return
-    const observer = new ResizeObserver(measure)
-    observer.observe(el)
-    return () => observer.disconnect()
+    return ref.current ? onSize([ref.current], measure) : undefined
   }, [measure])
   // Show more / less: the text eases to its new height instead of jumping.
   useSwapAnimation(ref, expanded, { height: true, fade: false })

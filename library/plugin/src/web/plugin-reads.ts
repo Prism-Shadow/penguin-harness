@@ -1,21 +1,6 @@
 /**
- * The plugin market's own server reads, kept for the page load (lib/read-store.ts), so a return
- * to the page starts from what it last showed and each answer is read again behind it:
- *
- * - `pluginLibrary`: a server's plugin library (`getPluginLibrary`), under {@link libraryKey}:
- *   this server's ({@link LIBRARY_KEY}), and a machine's for a conversation there. A server that
- *   re-assembled itself, or changed a plugin's module, may list others: its library turns stale.
- * - `pluginIndex`: the registry, every module plugin the deployment could ask for, under
- *   {@link INDEX_KEY}.
- * - `pluginMarket`: the market's curation — the selected plugins and the art — under
- *   {@link MARKET_KEY}.
- * - `installedPlugins`: what a server runs of the module plugins and what the Project's tables
- *   list for it — this server's own (machine null) and a machine's when it is in view — under
- *   {@link installedPluginsKey}.
- *
- * None is remembered across a reload: this server answers them in one request each. (Of a library,
- * the message box keeps its modes: the session library's prompt-modes.ts.) The per-Agent installs,
- * which a reload would otherwise lose for every machine, are agent-installs.ts.
+ * The market's reads, kept for the page load: each server's library, the index, the curation, and
+ * what each server runs. None outlives a reload: this server answers them in one request each.
  */
 import type { InstalledPluginsResponse } from "@prismshadow/penguin-library-machine/contract";
 import type {
@@ -56,11 +41,7 @@ subscribeUserEvents((event) => {
   }
 });
 
-/**
- * A server's plugin library, for a reader beside the Plugins page (a composer): asked for when the
- * reader opens, unless answered within the last two seconds, and again when it turns stale.
- * `ask` false asks nothing yet and returns what is known. The reader doesn't render for the asking.
- */
+/** Read when the reader opens, unless answered within two seconds, and again when stale. */
 export function usePluginLibrary(
   machineId: string | null,
   ask: boolean,

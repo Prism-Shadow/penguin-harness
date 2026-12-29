@@ -1,13 +1,7 @@
 /**
- * The backup on Settings › Storage & backup goes through the app's one downloader (the face's
- * `startDownload`), so it is listed in the download panel like every export, and the card follows
- * that same download in place (backup-section.tsx). The card knows the file is there only when the
- * downloader says so: the browser wrote and saved the last byte, or the desktop shell reported the
- * file complete. A click alone proves nothing.
- *
- * Which download was started last is kept for the app's life, outside the page: closing Settings
- * and opening it again finds a backup still packing, and its button still waiting. A reload forgets
- * it, like the restore's result line.
+ * A backup goes through the app's one downloader, so the download panel lists it like every export
+ * and the card follows the same download (backup-section.tsx). Which one was started last is kept
+ * outside the page, for the app's life: opening Settings again finds a backup still packing.
  */
 import { createStore } from "zustand/vanilla";
 import { startDownload } from "@prismshadow/penguin-web-plugin";

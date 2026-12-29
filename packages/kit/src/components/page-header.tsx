@@ -3,7 +3,7 @@ import { createPortal, flushSync } from "react-dom"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { MoreHorizontalIcon } from "lucide-react"
-import { hasNativeRO } from "../lib/env"
+import { sizeWatch } from "../lib/observe-size"
 import { useScrollFocusable } from "../lib/scroll"
 import { mouseInHand } from "../lib/return-focus"
 import { truncateText, useComposedRefs } from "../lib/text"
@@ -29,12 +29,7 @@ function readRoom({ style, offsetWidth, clientWidth }: HTMLElement) {
   if (style.getPropertyValue("--frame-scrollbar") !== scrollbarRoom)
     style.setProperty("--frame-scrollbar", scrollbarRoom)
 }
-const frameSizes =
-  typeof ResizeObserver === "undefined"
-    ? undefined
-    : new ResizeObserver((entries) => {
-        for (const { target } of entries) readRoom(target as HTMLElement)
-      })
+const frameSizes = sizeWatch((frames) => frames.forEach(readRoom))
 
 /**
  * The frame of a top-level page: its scroller and, inside it, one centred column. Every page in it
@@ -58,8 +53,7 @@ function PageFrame({
   React.useLayoutEffect(() => {
     const el = frame.current!
     if (scrollbarRoom === undefined) readRoom(el)
-    frameSizes?.observe(el)
-    return () => frameSizes?.unobserve(el)
+    return frameSizes.watch(el)
   }, [])
   return (
     <div
@@ -320,7 +314,7 @@ let pen: CanvasRenderingContext2D | null | undefined
 function fieldRoom(field: HTMLElement, rem: number) {
   const input = field.matches("input") ? field : field.querySelector("input")
   const words = input?.getAttribute("placeholder")
-  if (!input || !words || !hasNativeRO()) return FIELD_ROOM * rem
+  if (!input || !words) return FIELD_ROOM * rem
   pen ??= document.createElement("canvas").getContext("2d")
   if (!pen) return FIELD_ROOM * rem
   const { font, paddingLeft, paddingRight } = getComputedStyle(input)
@@ -513,7 +507,7 @@ function PageHeaderActions({ className, children, ref, ...props }: React.Compone
   React.useLayoutEffect(() => () => seen.clear(), [seen])
   React.useLayoutEffect(() => {
     const header = headerOf()
-    if (!header || !hasNativeRO()) return
+    if (!header || typeof ResizeObserver === "undefined") return
     // Before the frame is painted, so a window made narrower never draws two controls on one place.
     const show = (next: Fit) => {
       if (!sameFit(next, latest.current.fit)) flushSync(() => shape(next))

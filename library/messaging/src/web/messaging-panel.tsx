@@ -1,12 +1,8 @@
 /**
  * Messaging panel — the current conversation's messaging bindings as a dock tab, sitting
  * in the panel rail beside the subagents and Trace panels. It renders the SAME shared
- * channel-aware binding editor as the session-row dialog (hook + body, not a fork): the
- * channel selector switching between the two channels' forms (each independently
- * savable): the steps of a first connection, or, once credentials are stored, the connection,
- * the delivery switches and the credentials in a fold. Save stands in a fixed row under it while a
- * credential is being changed; a first connection has its own button. There is no unbind action: removing a credential is
- * the secret field's clear checkbox.
+ * channel-aware binding editor as the session-row dialog (hook + body, not a fork). Save stands in a
+ * fixed row under it while a credential is being changed; a first connection has its own button.
  *
  * Status polling is gated on `active` (the dock keeps hidden tabs mounted): a hidden tab
  * neither polls nor loses the form state it accumulated.
@@ -33,8 +29,8 @@ import {
 export function MessagingPanel({ sessionId, active }: { sessionId: string; active: boolean }) {
   const b = useMessagingBinding(sessionId, { poll: active });
   const scope = `messaging-panel:${sessionId}`;
-  useUnsavedChanges(b.unsavedAny, { scope, discard: b.discard });
   const dirty = b.unsavedAny;
+  useUnsavedChanges(dirty, { scope, discard: b.discard });
   useEffect(() => {
     if (!dirty) return;
     const key = tabKey({ kind: "panel", panel: "messaging" });
@@ -42,8 +38,6 @@ export function MessagingPanel({ sessionId, active }: { sessionId: string; activ
     return () => setCloseGuard(key, null);
   }, [dirty, scope]);
 
-  // The settings-dialog block's shape in a dock panel: the form scrolls, and Save sits in a
-  // fixed row under it, so it is in reach however far down the form has been read.
   if (b.form === null) {
     return (
       <div className="h-full overflow-y-auto px-(--dock-gutter) py-4">

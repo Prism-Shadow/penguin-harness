@@ -3,6 +3,7 @@
 import * as React from "react"
 import { encode } from "uqr"
 import { useSwapAnimation } from "../lib/presence"
+import { part } from "../lib/part"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
@@ -83,18 +84,7 @@ function QRCode({
 }
 
 /** A logo in the centre of the code. Keep it under a fifth of the code's width. */
-function QRCodeIcon({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="qr-code-icon"
-      className={cn(
-        "pk-qr-code-icon col-start-1 row-start-1 flex items-center justify-center [&_svg:not([class*='size-'])]:size-5",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const QRCodeIcon = part("div", "pk-qr-code-icon", "col-start-1 row-start-1 flex items-center justify-center [&_svg:not([class*='size-'])]:size-5")
 
 /** Covers the code with a message and an action: expired, scanned, loading. */
 /** Covers the code. With no children it says the code expired (`qrCodeExpired`, en and zh). */

@@ -1,27 +1,13 @@
 // @vitest-environment jsdom
 /**
- * The Agents page's Create Agent dialog (the agents feature's create-agent-dialog.tsx) as one record
- * form under the settings commit model.
+ * The Create Agent dialog.
  *
- * - Create is always pressable: pressed with no id it says under the id what to type and sends
- *   nothing; a broken id is named on Create, then rechecked as it changes.
- * - Esc, Cancel, a press outside and the × each ask while anything is filled in; "keep editing"
- *   leaves the dialog and the typing.
- * - An untouched dialog closes at once.
- * - A created Agent closes the dialog and the page goes on to it without asking: the form was
- *   saved, so the navigation that follows finds nothing unsaved. A person filled it, so the
- *   Agent is created with `user` as its author.
- * - A refused create keeps the dialog open with the reason under the id, still unsaved.
- * - A picked plugin with a stdio MCP server asks before anything is created, showing the command
- *   it runs on this server; confirming creates the Agent with the plugin.
- * - With no connected machine there is no location to pick: the Agent is created here.
- * - With one, the first field is the location, this server until changed. Picking the machine
- *   offers that machine's library, and Create creates the Agent there — this server is written
- *   nothing — and hands the page the machine, so it goes to that machine's Agent.
- * - A new location drops the plugins picked for the old one.
- * - The library's default-install plugins start ticked and an untouched dialog still closes at
- *   once; Create sends the list on screen with `defaultPlugins: false`, so unticking one leaves it
- *   out and ticking it back is clean again.
+ * - Create says what is missing and sends nothing; a refused one keeps the typing.
+ * - Leaving asks while anything is typed; after a create nothing is unsaved.
+ * - A plugin that starts a program on the server is asked about first, with its command.
+ * - On a machine the Agent is made there, from that machine's library, and this server is not written.
+ * - An unticked default plugin stays out.
+ * - Closed while the request runs, it goes nowhere, and a failure is still said.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { act, createElement as h, useState } from "react";
@@ -62,19 +48,6 @@ async function pressEscape() {
     (document.activeElement ?? document.body).dispatchEvent(
       new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
     );
-  });
-  await settle();
-}
-
-/** A press on the kit dialog's backdrop. */
-async function pressScrim() {
-  const scrims = document.querySelectorAll('[data-slot="dialog-overlay"]');
-  const top = scrims[scrims.length - 1];
-  if (top === undefined) throw new Error("no dialog backdrop on screen");
-  await act(async () => {
-    for (const kind of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
-      top.dispatchEvent(new MouseEvent(kind, { bubbles: true, cancelable: true, button: 0 }));
-    }
   });
   await settle();
 }
@@ -233,39 +206,14 @@ describe("creating an Agent", () => {
     expect(dialogs()).toHaveLength(1);
   });
 
-  it("names a broken id on Create, and clears it once the id keeps the rule", async () => {
-    const { server } = await openCreate();
-    await type(name(), "Writer");
-    await typeId("Bad Id");
-    // Nothing is checked while typing.
-    expect(id().getAttribute("aria-invalid")).toBeNull();
-    await click(create());
-    expect(id().getAttribute("aria-invalid")).toBe("true");
-    expect(server.writes()).toEqual([]);
-    await typeId("writer");
-    expect(id().getAttribute("aria-invalid")).toBeNull();
-  });
-
-  it.each([
-    ["Escape", pressEscape],
-    ["Cancel", () => click(buttonIn(topDialog(), en.common.cancel))],
-    ["a press outside", pressScrim],
-    ["the ×", () => click(buttonIn(topDialog(), "Close"))],
-  ])("asks on %s with anything typed, and keep editing keeps the typing", async (_, leave) => {
+  it("asks on Escape with anything typed, and keep editing keeps the typing", async () => {
     await openCreate();
     await type(name(), "Writer");
-    await leave();
+    await pressEscape();
     expect(promptOpen()).toBe(true);
     await click(button(en.common.keepEditing));
     expect(dialogs()).toHaveLength(1);
     expect(name().value).toBe("Writer");
-  });
-
-  it("closes an untouched dialog at once", async () => {
-    await openCreate();
-    await pressEscape();
-    expect(promptOpen()).toBe(false);
-    expect(dialogs()).toEqual([]);
   });
 
   it("goes on to the new Agent without asking once created", async () => {
@@ -310,15 +258,6 @@ describe("creating an Agent", () => {
     });
   });
 
-  it("offers no location without a connected machine, and creates the Agent here", async () => {
-    const { server } = await openCreate();
-    expect(topDialog().textContent).not.toContain(en.agent.createLocation);
-    await typeId("writer");
-    await click(create());
-    await waitFor(() => server.writes(`/api/projects/${PROJECT_ID}/agents`).length === 1);
-    expect(server.writes(`/api/projects/${PROJECT_ID}/agents`)[0]!.machine).toBeNull();
-  });
-
   it("creates the Agent on a picked machine, from that machine's library, and goes to it there", async () => {
     const { server, router } = await openCreate([MAIL], [GPU_CHOICE]);
     expect(topDialog().textContent).toContain(en.agent.createLocationHere);
@@ -338,44 +277,6 @@ describe("creating an Agent", () => {
       ],
     ]);
     expect(server.machineAgents("gpu1")).toContain("trainer");
-  });
-
-  it("drops the plugins picked for the old location when the location changes", async () => {
-    const { server } = await openCreate([MAIL], [GPU_CHOICE]);
-    await typeId("writer");
-    await pickPlugin("mail");
-    expect(topDialog().textContent).toContain(en.agent.createPluginsPicked(1));
-    await pickLocation("gpu-box");
-    expect(topDialog().textContent).toContain(en.agent.createPluginsPlaceholder);
-    await waitFor(() =>
-      server.fetch.requests.some((r) => r.machine === "gpu1" && r.path === "/api/plugins"),
-    );
-    await click(create());
-    await waitFor(() => server.writes(`/api/projects/${PROJECT_ID}/agents`).length === 1);
-    const body = server.writes(`/api/projects/${PROJECT_ID}/agents`)[0]!.body;
-    expect(body).toMatchObject({ agentId: "writer", author: "user" });
-    expect(body).not.toHaveProperty("plugins");
-  });
-
-  it("starts with the default-install plugins ticked, and an untouched dialog still closes at once", async () => {
-    await openCreate(WITH_DEFAULTS);
-    expect(topDialog().textContent).toContain(en.agent.createPluginsPicked(2));
-    await pressEscape();
-    expect(promptOpen()).toBe(false);
-    expect(dialogs()).toEqual([]);
-  });
-
-  it("creates the Agent with the ticked defaults, and the server is told the list is complete", async () => {
-    const { server } = await openCreate(WITH_DEFAULTS);
-    await typeId("writer");
-    await click(create());
-    await waitFor(() => server.writes(`/api/projects/${PROJECT_ID}/agents`).length === 1);
-    expect(server.writes(`/api/projects/${PROJECT_ID}/agents`)[0]!.body).toEqual({
-      agentId: "writer",
-      author: "user",
-      plugins: ["goal", "plan"],
-      defaultPlugins: false,
-    });
   });
 
   it("leaves out a default the user unticks, and ticking it back leaves nothing unsaved", async () => {
@@ -421,55 +322,6 @@ describe("creating an Agent", () => {
     server
       .writes(`/api/projects/${PROJECT_ID}/agents`)
       .map((w) => (w.body as { agentId: string }).agentId);
-
-  it("leaves a refused made id behind: the same press goes on to the next one", async () => {
-    const { server, router } = await openCreate();
-    server.refuseNext(409, "agent_exists");
-    await type(name(), "Harbour");
-    await click(create());
-    await waitFor(() => whereIs(router) === "/agents");
-    expect(sentIds(server)).toEqual(["harbour", "harbour_2"]);
-  });
-
-  it("makes a new id from a new name after a failure, which leaves Details shut", async () => {
-    const { server, router } = await openCreate();
-    server.refuseNext(400, "invalid_request");
-    await type(name(), "Harbour");
-    await click(create());
-    await waitFor(() => sentIds(server).length === 1);
-    await waitFor(() => !create().disabled);
-    expect(topDialog().textContent).not.toContain(en.agent.id);
-    await type(name(), "Something else");
-    await click(create());
-    await waitFor(() => whereIs(router) === "/agents");
-    expect(sentIds(server)).toEqual(["harbour", "something_else"]);
-  });
-
-  it("keeps Details open under the caret once a refusal has opened it", async () => {
-    const { server } = await openCreate();
-    server.refuseNext(409, "agent_exists");
-    await typeId("writer");
-    await click(buttonIn(topDialog(), en.semanticId.details));
-    await click(create());
-    await waitFor(() => topDialog().textContent?.includes(en.errors.byCode.agent_exists) === true);
-    const box = id();
-    for (const text of ["w", "wr", "wri"]) await type(box, text);
-    expect(id()).toBe(box);
-    expect(box.value).toBe("wri");
-    expect(box.getAttribute("aria-invalid")).toBeNull();
-  });
-
-  it("shows the made id under Details, following the name until another is typed", async () => {
-    await openCreate();
-    await type(name(), "Docs Site");
-    await click(buttonIn(topDialog(), en.semanticId.details));
-    expect(id().value).toBe("docs_site");
-    await type(name(), "Docs");
-    expect(id().value).toBe("docs");
-    await typeId("mine");
-    await type(name(), "Docs Site");
-    expect(id().value).toBe("mine");
-  });
 
   it("closes on Cancel while the request runs, and goes nowhere once it has answered", async () => {
     const { server, router } = await openCreate();

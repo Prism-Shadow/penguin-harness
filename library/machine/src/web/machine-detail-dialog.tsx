@@ -1,36 +1,13 @@
 /**
- * The Machine sheet: everything about one machine that its row leaves out, and every verb it
- * takes. Detail to inspect while the page stays in view, so a kit `Sheet` (Surfaces pattern,
- * rule 5), its parts in `Section`s as the kit's Section page writes a page's parts.
- *
- * - `SheetHeader`: the alias as `SheetTitle` (how this server reaches the machine is the
- *   Connection fact below, so no description repeats it), the state as a kit `Status` with the
- *   reason under it, and the installed
- *   version and this server's tag as outline `Badge`s.
- * - The actions under it, one primary at most (Update, or Enable when nothing is installed) in the
- *   default look, Start or Stop, Restart and Sync config in the outline look, and the rarer verbs —
- *   Configure SSH, Reinstall, Uninstall — in a "More actions" `DropdownMenu`. A verb that cannot
- *   run now stays in place, disabled, and one muted sentence under the row says why
- *   (Disabled and read-only pattern, rule 2), tied to each by `aria-describedby`.
- * - The last config sync as a `Status` line; what it could not carry as warning `Alert`s the
- *   person may close.
- * - Reconnection (`Section`), while the server brings a machine back or stopped trying: the retry
- *   status (retry-row.tsx), for how long, the last failure in full, and what the connection check
- *   found as an `ItemGroup` of checks, as the kit's System check block lists them.
- * - Progress (`Section`), while a job is queued or running and after one: its steps on a vertical
- *   `Stepper`; a job that finished well is one `Status` line; a failed job is a destructive `Alert`
- *   with Retry as its action (Degraded service pattern, rule 4), and, when installing again may
- *   mend it, a line pointing at Reinstall in More actions. The log folds under the kit's `LogFold`
- *   ("Show the log"), open while the job runs, with a `CopyButton` for the whole of it.
- * - Details (`Section`): the facts as a `DescriptionList`; the machine's own id with a
- *   `CopyButton` beside it.
- *
- * This server's own entry has the header and Details alone: it runs no jobs and takes no verbs.
+ * The Machine sheet: everything about one machine that its row leaves out, and every verb it takes.
+ * One verb at most is primary; the rarer ones are in "More actions", and one that cannot run now
+ * stays in place, disabled, with one sentence that says why. This server's own entry has the header
+ * and Details alone.
  *
  * `MachineDetailBody` is a pure function of its props. The sheet around it adds the one read the
- * machines list does not carry: the host block (the list is the ssh config's aliases only).
+ * machines list does not carry: the host block.
  */
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import type {
   MachineInfo,
@@ -54,11 +31,6 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  Item,
-  ItemContent,
-  ItemGroup,
-  ItemMedia,
-  ItemTitle,
   LogFold,
   Section,
   SectionContent,
@@ -69,24 +41,17 @@ import {
   SheetContent,
   SheetHeader,
   SheetTitle,
-  Spinner,
   Status,
   StatusIcon,
-  Stepper,
-  StepperContent,
-  StepperIndicator,
-  StepperItem,
-  StepperTitle,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
   cn,
-  type StepStatus,
+  useIsMobile,
 } from "@prismshadow/penguin-kit";
 import {
   CircleAlertIcon,
   EllipsisIcon,
-  MinusIcon,
   RotateCcwIcon,
   TriangleAlertIcon,
   XIcon,
@@ -103,7 +68,6 @@ import {
   MENU_KEY,
   S,
   toldNode,
-  type Tone,
 } from "@prismshadow/penguin-web/internal";
 import {
   machineConfigSyncFailure,
@@ -119,17 +83,15 @@ import {
   machineToolbar,
   reconnectView,
   skippedItems,
-  type CheckLine,
   type ConfigSyncView,
   type Fact,
-  type JobStep,
-  type StepState,
   type ToolbarItem,
   type ToolbarVerb,
 } from "./machine-detail-view";
 
 import { outOfDate, readMachine, socketReading } from "./machines-view";
 import { MachineStatus, machineName, retryStatus } from "./machine-card";
+import { CheckList, JobSteps, TONE_INK } from "./machine-steps";
 import { RetryRow } from "./retry-row";
 import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
@@ -161,16 +123,6 @@ const MENU_VERBS: ReadonlyMap<ToolbarVerb, string> = new Map([
   ["reinstall", MENU_KEY.reload],
   ["uninstall", MENU_KEY.remove],
 ]);
-
-/** A tone's ink on the kit's tokens, for a mark beside words that say the same. */
-export const TONE_INK: Record<Tone, string> = {
-  busy: "text-muted-foreground",
-  attention: "text-warning-mark",
-  success: "text-success",
-  link: "text-info",
-  danger: "text-destructive",
-  muted: "text-muted-foreground",
-};
 
 export interface MachineDetailBodyProps {
   machine: MachineInfo;
@@ -261,71 +213,6 @@ function FactRow({ fact, after }: { fact: Fact; after?: ReactNode }) {
         )}
       </DescriptionListDetails>
     </DescriptionListItem>
-  );
-}
-
-/** How the kit's stepper marks each step of the job. */
-const STEP_STATUS: Record<StepState, StepStatus> = {
-  done: "complete",
-  current: "current",
-  failed: "error",
-  pending: "upcoming",
-};
-
-/**
- * The job's steps on a vertical kit `Stepper`, each marked done, current (a spinner), failed or to
- * come. `data-step` and `data-state` name each for whatever reads the markup.
- */
-export function JobSteps({ steps }: { steps: readonly JobStep[] }) {
-  return (
-    <Stepper orientation="vertical">
-      {steps.map((step) => (
-        <StepperItem
-          key={step.phase}
-          status={STEP_STATUS[step.state]}
-          data-step={step.phase}
-          data-state={step.state}
-        >
-          <StepperIndicator>{step.state === "current" ? <Spinner /> : undefined}</StepperIndicator>
-          <StepperContent>
-            <StepperTitle>{step.name}</StepperTitle>
-          </StepperContent>
-        </StepperItem>
-      ))}
-    </Stepper>
-  );
-}
-
-/**
- * What a connection check found, as the kit's System check block lists its checks: an `Item` per
- * check, its mark in `ItemMedia`, its sentence the title and ssh's own words the description.
- * `data-check` and `data-state` name each row for whatever reads the markup.
- */
-function CheckList({ lines, alias }: { lines: readonly CheckLine[]; alias: string }) {
-  return (
-    <ItemGroup flush data-diagnosis={alias}>
-      {lines.map((line) => {
-        const Icon = line.glyph ?? MinusIcon;
-        return (
-          <Item key={line.id} size="xs" data-check={line.id} data-state={line.state}>
-            <ItemMedia variant="icon" className={TONE_INK[line.tone]}>
-              <Icon aria-hidden="true" />
-            </ItemMedia>
-            <ItemContent>
-              <ItemTitle className={cn(line.state === "skip" && "text-muted-foreground")}>
-                {line.text}
-              </ItemTitle>
-              {/* Not ItemDescription: it puts its words on a native title, a second hint. */}
-              {line.detail !== null && (
-                <span className="text-xs whitespace-pre-line text-muted-foreground">
-                  {line.detail}
-                </span>
-              )}
-            </ItemContent>
-          </Item>
-        );
-      })}
-    </ItemGroup>
   );
 }
 
@@ -448,33 +335,9 @@ function MenuVerb({
   );
 }
 
-/** A failed job's words, with the report that names its step and ssh's reason, its words masked. */
-function JobFailure({
-  job,
-  host,
-  text,
-}: {
-  job: MachineJob;
-  host: SshHostResponse | null;
-  text: string;
-}) {
-  const told = machineJobFailure(job, host);
-  return told === null ? text : toldNode(text, told);
-}
-
-/** The reconnecting streak's last failure, with the same report. */
-function ReconnectFailure({
-  machine,
-  host,
-  text,
-}: {
-  machine: MachineInfo;
-  host: SshHostResponse | null;
-  text: string;
-}) {
-  const told = machineReconnectFailure(machine, host);
-  return told === null ? text : toldNode(text, told);
-}
+/** A failure's words, with its report where there is one. */
+const said = (text: string, told: ToldFailure | null) =>
+  told === null ? text : toldNode(text, told);
 
 /** A warning alert the person may close: the close button as its `AlertAction`. */
 function DismissibleAlert({
@@ -549,9 +412,7 @@ function ConfigSync({
         className="items-start"
       >
         <StatusIcon className="mt-0.5" />
-        <span className="min-w-0 break-words whitespace-pre-line">
-          {failure === null ? view.line : toldNode(view.line, failure)}
-        </span>
+        <span className="min-w-0 break-words whitespace-pre-line">{said(view.line, failure)}</span>
       </Status>
       {view.envOnly && envOnlyDismissed === false && (
         <DismissibleAlert title={c.envOnly} onDismiss={onDismissEnvOnly} data-env-only="" />
@@ -667,7 +528,7 @@ export function MachineDetailBody({
               <DescriptionListItem>
                 <DescriptionListTerm>{d.reconnect.lastError}</DescriptionListTerm>
                 <DescriptionListDetails className="whitespace-pre-line">
-                  <ReconnectFailure machine={machine} host={host} text={reconnect.lastError} />
+                  {said(reconnect.lastError, machineReconnectFailure(machine, host))}
                   {reconnect.detail !== null && (
                     <span data-said="ssh" className="block text-muted-foreground">
                       {reconnect.detail}
@@ -696,9 +557,7 @@ export function MachineDetailBody({
               <CircleAlertIcon />
               <AlertTitle>{m.failedAt(view.stepName)}</AlertTitle>
               <AlertDescription className="text-wrap whitespace-pre-line">
-                <p>
-                  <JobFailure job={job} host={host} text={view.message} />
-                </p>
+                <p>{said(view.message, machineJobFailure(job, host))}</p>
                 {view.detail !== null && <p data-said="ssh">{view.detail}</p>}
                 {/* Reinstall stays More actions' own: where installing again may mend it, one
                     line points there. */}
@@ -776,25 +635,7 @@ export function MachineDetailBody({
   );
 }
 
-/**
- * The sheet itself, titled with the machine's alias. `hostEpoch` moves when the page saves the
- * ssh host's form, so Details reads the block again.
- */
-/** The kit's phone breakpoint (useIsMobile's), read without assuming a window that has matchMedia. */
-const PHONE_QUERY = "(max-width: 767px)";
-function usePhoneWidth(): boolean {
-  return useSyncExternalStore(
-    (onChange) => {
-      if (typeof window.matchMedia !== "function") return () => undefined;
-      const query = window.matchMedia(PHONE_QUERY);
-      query.addEventListener("change", onChange);
-      return () => query.removeEventListener("change", onChange);
-    },
-    () => typeof window.matchMedia === "function" && window.matchMedia(PHONE_QUERY).matches,
-    () => false,
-  );
-}
-
+/** The sheet itself. `hostEpoch` moves when the ssh host's form saves: Details reads the block again. */
 export function MachineDetailDialog({
   projectId,
   hostEpoch,
@@ -840,7 +681,7 @@ export function MachineDetailDialog({
     const timer = setInterval(() => setTick((tick) => tick + 1), 15_000);
     return () => clearInterval(timer);
   }, []);
-  const compact = usePhoneWidth();
+  const compact = useIsMobile();
   const d = S.machines.detail;
   return (
     <Sheet
@@ -901,21 +742,5 @@ export function MachineSocketRow({
         </Tooltip>
       </DescriptionListDetails>
     </DescriptionListItem>
-  );
-}
-
-/** The socket row on its own list, as the page's tests and older callers read it. */
-export function MachineSocketDetails({
-  machine,
-  locale,
-}: {
-  machine: MachineInfo;
-  locale: "zh" | "en";
-}) {
-  if (socketReading(machine) === null) return null;
-  return (
-    <DescriptionList>
-      <MachineSocketRow machine={machine} locale={locale} />
-    </DescriptionList>
   );
 }

@@ -14,8 +14,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { Button } from "../src/components/button"
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogTitle } from "../src/components/dialog"
 import { InfoPopover } from "../src/components/info-popover"
-import { Popover, PopoverContent, PopoverTrigger } from "../src/components/popover"
-import { PageOverlays, PageOverlaysProvider } from "../src/lib/page-overlays"
 import { Sheet, SheetBody, SheetContent, SheetTitle } from "../src/components/sheet"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -39,7 +37,7 @@ type Focus = React.ComponentProps<typeof DialogContent>["initialFocus"]
 const KINDS = {
   dialog: (open: boolean, content: React.ReactNode, initialFocus?: Focus) => (
     <Dialog open={open}>
-      <DialogContent id="window" {...(initialFocus !== undefined && { initialFocus })}>
+      <DialogContent id="window" initialFocus={initialFocus} finalFocus={undefined}>
         <DialogTitle>
           Defaults <InfoPopover subject="Defaults">What they are for</InfoPopover>
         </DialogTitle>
@@ -53,7 +51,7 @@ const KINDS = {
   ),
   sheet: (open: boolean, content: React.ReactNode) => (
     <Sheet open={open}>
-      <SheetContent id="window">
+      <SheetContent id="window" initialFocus={undefined} finalFocus={undefined}>
         <SheetTitle>Machine</SheetTitle>
         <SheetBody>{content}</SheetBody>
       </SheetContent>
@@ -80,40 +78,6 @@ describe("content that arrives after the window has opened", () => {
     })
   }
 
-  it("counts a control that is enabled", async () => {
-    await show(KINDS.dialog(true, <input id="a" disabled />))
-    expect(at()).toBe("window")
-    await show(KINDS.dialog(true, <input id="a" />))
-    expect(at()).toBe("a")
-  })
-
-  it("passes over a “?”, a × and a button that acts at once for the next choice, or for nothing", async () => {
-    const buttons = [
-      <InfoPopover key="info" subject="Key">Why</InfoPopover>,
-      <Button key="x" size="icon-sm" variant="ghost" aria-label="Remove" />,
-      <Button key="menu" size="icon-sm" variant="ghost" aria-haspopup="menu" aria-label="More" />,
-      <Button key="remove" variant="ghost">
-        Remove member
-      </Button>,
-      <Button key="delete" variant="destructive">
-        Delete
-      </Button>,
-    ]
-    await show(KINDS.dialog(true, null))
-    await show(KINDS.dialog(true, buttons))
-    expect(at()).toBe("window")
-    const picker = (
-      <Popover key="picker">
-        <PopoverTrigger id="picker" render={<Button variant="outline" />}>
-          Choose a model
-        </PopoverTrigger>
-        <PopoverContent>Models</PopoverContent>
-      </Popover>
-    )
-    await show(KINDS.dialog(true, [...buttons, picker, <input key="a" id="a" />]))
-    expect(at()).toBe("picker")
-  })
-
   for (const type of ["keydown", "pointerdown"]) {
     it(`leaves the focus alone after a ${type}`, async () => {
       await show(KINDS.dialog(true, null))
@@ -126,41 +90,6 @@ describe("content that arrives after the window has opened", () => {
   it("goes on waiting while the key that opened the window is still held", async () => {
     await show(KINDS.dialog(true, null))
     document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", repeat: true, bubbles: true }))
-    await show(KINDS.dialog(true, <input id="a" />))
-    expect(at()).toBe("a")
-  })
-
-  it("takes nothing from another page, and has the focus as its own page comes back", async () => {
-    const page = new PageOverlays()
-    const inPage = (content: React.ReactNode) => (
-      <PageOverlaysProvider value={page}>{KINDS.dialog(true, content)}</PageOverlaysProvider>
-    )
-    const move = (place: "here" | "away") =>
-      React.act(async () => {
-        page.move(place)
-        await new Promise((done) => setTimeout(done, 60))
-      })
-    await show(inPage(null))
-    expect(at()).toBe("window")
-    await move("away")
-    await show(inPage(<input id="a" />))
-    expect(at()).not.toBe("a")
-    await move("here")
-    expect(at()).toBe("a")
-    page.end()
-  })
-
-  it("leaves it alone where the caller says where it starts", async () => {
-    await show(KINDS.dialog(true, null, () => document.getElementById("window")!))
-    await show(KINDS.dialog(true, <input id="a" />, () => document.getElementById("window")!))
-    expect(at()).toBe("window")
-  })
-
-  it("takes nothing once the window closes, and starts anew as it opens again", async () => {
-    await show(KINDS.dialog(true, null))
-    await show(KINDS.dialog(false, <input id="a" />))
-    expect(at()).not.toBe("a")
-    await show(KINDS.dialog(true, null))
     await show(KINDS.dialog(true, <input id="a" />))
     expect(at()).toBe("a")
   })

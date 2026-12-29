@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeTimelineRangeZoom } from "@prismshadow/penguin-library-trace/web/traces/timeline-chart";
+import { computeTimelineRangeZoom } from "../traces/timeline-ticks";
 
 describe("dragging across the trace time axis", () => {
   // The scrollport begins at 60. Its sticky labels take 100, leaving 400px for time.

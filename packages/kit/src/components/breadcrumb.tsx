@@ -1,9 +1,10 @@
 import { ChevronRightIcon, MoreHorizontalIcon } from "lucide-react"
 import * as React from "react"
 import { flushSync } from "react-dom"
-import { getStyleEpoch, hasNativeRO } from "../lib/env"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
+import { onSize } from "../lib/observe-size"
+import { part } from "../lib/part"
 import { textOf } from "../lib/text"
 import { cn } from "../lib/utils"
 import { buttonVariants } from "./button"
@@ -29,30 +30,8 @@ function Breadcrumb({ className, ...props }: React.ComponentProps<"nav">) {
   )
 }
 
-function BreadcrumbList({ className, ...props }: React.ComponentProps<"ol">) {
-  return (
-    <ol
-      data-slot="breadcrumb-list"
-      className={cn(
-        // One row. Each crumb's column grows to its full width while there is room; when there is
-        // not, the longest crumbs give up width first and end in an ellipsis (with a title).
-        "pk-breadcrumb-list grid min-w-0 auto-cols-[minmax(0,max-content)] grid-flow-col items-center justify-start",
-        className
-      )}
-      {...props}
-    />
-  )
-}
-
-function BreadcrumbItem({ className, ...props }: React.ComponentProps<"li">) {
-  return (
-    <li
-      data-slot="breadcrumb-item"
-      className={cn("pk-breadcrumb-item inline-flex min-w-0 items-center", className)}
-      {...props}
-    />
-  )
-}
+const BreadcrumbList = part("ol", "pk-breadcrumb-list", "grid min-w-0 auto-cols-[minmax(0,max-content)] grid-flow-col items-center justify-start")
+const BreadcrumbItem = part("li", "pk-breadcrumb-item", "inline-flex min-w-0 items-center")
 
 function BreadcrumbLink({
   className,
@@ -175,18 +154,11 @@ function BreadcrumbTrail({
     const root = nav.current
     const list = measure.current
     if (!root || !list) return
-    let cachedGap: number | null = null
-    let cachedEpoch = -1
     const update = () => {
       const available = root.clientWidth
       if (available <= 0) return
       const width = (el: Element | null) => (el ? el.getBoundingClientRect().width : 0)
-      const epoch = getStyleEpoch()
-      if (cachedGap === null || cachedEpoch !== epoch) {
-        cachedGap = parseFloat(getComputedStyle(list).columnGap) || 0
-        cachedEpoch = epoch
-      }
-      const gap = cachedGap
+      const gap = parseFloat(getComputedStyle(list).columnGap) || 0
       const sep = width(list.querySelector("[data-measure=separator]"))
       const ellipsis = width(list.querySelector("[data-measure=ellipsis]"))
       const widths = [...list.querySelectorAll("[data-measure=item]")].map(width)
@@ -207,18 +179,13 @@ function BreadcrumbTrail({
       }
       setFold((prev) => (prev.start === next.start && prev.count === next.count ? prev : next))
     }
-    if (!hasNativeRO()) update()
-    if (typeof ResizeObserver === "undefined") return
     let first = true
     // The first fold lands before the first paint, so a long trail never paints unfolded.
-    const observer = new ResizeObserver(() => {
+    return onSize([root, list], () => {
       if (first) flushSync(update)
       else update()
       first = false
     })
-    observer.observe(root)
-    observer.observe(list)
-    return () => observer.disconnect()
   }, [items])
 
   const crumb = (item: BreadcrumbTrailItem, last: boolean) =>

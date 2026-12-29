@@ -1,8 +1,6 @@
 /**
- * The import dialog's migration path: the coding-agent frameworks an Agent can be moved in from,
- * the prompt the new conversation starts with, and the Skill that prompt needs. The mapping
- * itself is the `agent-porting` Skill's, so a framework that changes its layout needs a Skill
- * edit, not a release of this page.
+ * Moving an Agent in from another framework: the frameworks, and the prompt. How each maps is in
+ * the `agent-porting` Skill, so a change there needs no release of this page.
  */
 import { getAgentPlugins, getPluginLibrary, S } from "@prismshadow/penguin-web/internal";
 import { installOnAgent } from "@prismshadow/penguin-web/internal-hub";
@@ -30,11 +28,7 @@ export function migrationPrompt(id: MigrationSource, typed: string, projectId: s
 /** The library plugin that ships the Skill the prompt names. */
 export const PORTING_PLUGIN = "skill-porting";
 
-/**
- * What giving this server's `agentId` the `agent-porting` Skill takes: nothing, an install, or an
- * update — an Agent set up before the Skill shipped has the plugin's other Skills, and installing
- * the plugin again overwrites those copies, local edits included.
- */
+/** Nothing, an install or an update. An update overwrites the Agent's copies, edits included. */
 export async function portingNeed(
   projectId: string,
   agentId: string,

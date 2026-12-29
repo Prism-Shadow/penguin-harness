@@ -793,8 +793,6 @@ export function AppCenterPage() {
     />
   );
 
-  /** The one primary action as the empty state has it; the header's is a size smaller. */
-  const createWithAi = <AiCreateButtons size="md" onAi={() => setAiOpen(true)} />;
   /** Every app the page can show, by key: the grid's (folders opened) and the machines'. */
   const appsByKey = useMemo(() => {
     const out = new Map<string, GridApp>();
@@ -977,7 +975,9 @@ export function AppCenterPage() {
         <EmptyTitle>{title}</EmptyTitle>
         <EmptyDescription>{S.appCenter.empty}</EmptyDescription>
       </EmptyHeader>
-      <EmptyContent>{createWithAi}</EmptyContent>
+      <EmptyContent>
+        <AiCreateButtons size="md" onAi={() => setAiOpen(true)} />
+      </EmptyContent>
     </Empty>
   );
 

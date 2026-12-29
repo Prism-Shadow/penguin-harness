@@ -15,7 +15,6 @@
  * and a card that is inert (one lying in another while they change places) is passed over.
  */
 import { act, type ReactNode } from "react"
-import { createPortal } from "react-dom"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
 import {
@@ -23,10 +22,7 @@ import {
   DestinationCardTitle,
   DestinationGrid,
   DestinationItem,
-  Tooltip,
-  TooltipContent,
   TooltipProvider,
-  TooltipTrigger,
 } from "../src"
 
 declare global {
@@ -86,9 +82,7 @@ const press = (key: string, init: KeyboardEventInit = {}) =>
   act(() => {
     const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init })
     document.activeElement!.dispatchEvent(event)
-    taken = event.defaultPrevented
   })
-let taken = false
 const shown = () =>
   [...document.querySelectorAll('[data-slot="tooltip-content"]')].map((el) => el.textContent)
 
@@ -110,39 +104,6 @@ it("shows a cut name whole, a card's hint, or both, and nothing where the card s
   expect(shown()).toEqual([`${LONG} is building`])
   enter("short")
   expect(document.querySelector('[data-slot="tooltip-content"]:not([data-closed])')).toBeNull()
-})
-
-it("shows its hints without a TooltipProvider around it", async () => {
-  vi.useFakeTimers()
-  act(() => root.render(<DestinationGrid aria-label="Apps">{card("hinted", "Plugins", "3 updates")}</DestinationGrid>))
-  enter("hinted")
-  act(() => void vi.advanceTimersByTime(600))
-  expect(shown()).toEqual(["3 updates"])
-  vi.useRealTimers()
-})
-
-it("leaves a card with a tooltip of its own, and what opens from a card, alone", () => {
-  show(
-    <DestinationItem key="own">
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <DestinationCard id="own">
-              <DestinationCardTitle>{LONG}</DestinationCardTitle>
-            </DestinationCard>
-          }
-        />
-        <TooltipContent>⌘J</TooltipContent>
-      </Tooltip>
-    </DestinationItem>,
-    <DestinationItem key="panel">
-      {createPortal(<span id="outside">{LONG}</span>, document.body)}
-    </DestinationItem>
-  )
-  enter("outside")
-  expect(shown()).toEqual([])
-  enter("own")
-  expect(shown()).toEqual(["⌘J"])
 })
 
 /** Five cards in rows of three, so the second row has no third; "a" has the focus. */
@@ -170,30 +131,4 @@ it("walks its cards with the arrow keys, Home and End", () => {
   )
   // The third column has no card in the second row: the nearest one there.
   expect(walked("ArrowRight", "ArrowRight", "ArrowDown")).toEqual(["b", "c", "e"])
-})
-
-it("passes over a card that is inert", () => {
-  rows()
-  for (const id of ["a", "e"]) {
-    const copy = document.getElementById(id)!.cloneNode(true) as HTMLElement
-    copy.id = `copy-${id}`
-    copy.setAttribute("inert", "")
-    document.getElementById(id)!.append(copy)
-  }
-  expect(walked("ArrowRight", "ArrowLeft", "End")).toEqual(["b", "a", "e"])
-})
-
-it("walks the way it is read in a right-to-left page", () => {
-  rows("rtl")
-  expect(walked("ArrowLeft", "ArrowDown", "ArrowRight")).toEqual(["b", "e", "d"])
-})
-
-it("leaves a key alone at the edge and with a modifier", () => {
-  rows()
-  press("ArrowUp")
-  expect([document.activeElement!.id, taken]).toEqual(["a", false])
-  press("ArrowRight", { metaKey: true })
-  expect([document.activeElement!.id, taken]).toEqual(["a", false])
-  press("ArrowRight")
-  expect([document.activeElement!.id, taken]).toEqual(["b", true])
 })

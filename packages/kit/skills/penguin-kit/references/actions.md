@@ -171,6 +171,8 @@ The icon turns into a check once the text is on the clipboard. If the browser re
 
 By default it is an icon button named “Copy”. Wrap it in a `Tooltip` that says “Copy”, as the demo does.
 
+For a button with words, give it the words alone: it brings its own icon.
+
 ## Create Menu
 
 One button with a plus that makes a new thing, and a menu of the ways to make it.

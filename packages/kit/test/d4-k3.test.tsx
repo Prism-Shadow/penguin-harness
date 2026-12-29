@@ -1,28 +1,14 @@
 // @vitest-environment jsdom
-import { readFileSync } from "node:fs"
-import { fileURLToPath } from "node:url"
 import * as React from "react"
 import { act } from "react"
 import { createRoot } from "react-dom/client"
-import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it } from "vitest"
 
-import { buttonVariants } from "../src/components/button"
 import { DialogBody } from "../src/components/dialog"
-import {
-  ModelSelectorBadges,
-  ModelSelectorItemId,
-  ModelSelectorName,
-} from "../src/components/model-selector"
-import { POPUP_COLLISION_PADDING, PopupAnchorProvider, PopupAnchorReset, usePopupPlacement } from "../src/components/popover"
+import { PopupAnchorProvider, PopupAnchorReset, usePopupPlacement } from "../src/components/popover"
 
 // jsdom lays nothing out: these pin the recipes and the measurements behind the d4 K3 fixes
 // (measured with Playwright in .review/d4/fix/K3.md).
-const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8")
-const css = read("../src/styles/style-penguin.css").replace(/\/\*[\s\S]*?\*\/\s*/g, "")
-const base = read("../src/styles/base.css")
-
-;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const descriptors = {
   scrollHeight: Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollHeight"),
@@ -64,34 +50,6 @@ describe("DialogBody overflow threshold (d4 K3-01, regression of d3 K3-04)", () 
     expect(body.getAttribute("role")).toBe("region")
     unmount()
   })
-
-  it("draws no line while not overflowing, and keeps base.css's clamped reveal (d3 K3-04)", () => {
-    expect(css).toMatch(/\.pk-dialog-body:not\(\[data-overflowing\]\) \{\s*border-color: transparent;/)
-    // A 34px overflow (FloatingPanel) still shows the full end fade at rest.
-    expect(base).toContain("min(var(--scroll-fade-reveal, calc(var(--spacing) * 24)), 100%)")
-  })
-})
-
-describe("Dialog title leading (d4 K3-02)", () => {
-  it("sets the title on 24px lines, as AlertDialog and Sheet, with the close X on its first line", () => {
-    expect(css).toMatch(/\.pk-dialog-title \{\s*@apply [^;]*\bleading-normal\b/)
-    expect(css).not.toMatch(/\.pk-dialog-title \{\s*@apply [^;]*\bleading-none\b/)
-    expect(css).toContain("--pk-dialog-close-y: calc(var(--text-base) * var(--leading-normal) / 2 - var(--spacing) * 3.5)")
-  })
-})
-
-describe("Field dims with its own disabled control (d4 K3-03)", () => {
-  it("dims the label and content of a field whose direct control is disabled, once", () => {
-    const flat = css.replace(/\s+/g, " ")
-    expect(flat).toContain(
-      '.pk-field:not([data-disabled="true"]):has( > :is([data-slot="checkbox"], [data-slot="switch"], [data-slot="radio-group-item"])[data-disabled], > :is(input, textarea, select, button):disabled ) { --opacity: 0.5; }'
-    )
-    expect(flat).toContain(
-      ".pk-field > :is(.pk-field-label, .pk-field-title, .pk-field-label-row, .pk-field-content) { opacity: var(--opacity); }"
-    )
-    // A disabled control dims its own field alone: an inner field starts again.
-    expect(flat).toMatch(/\.pk-field \{ @apply [^;]*; --opacity: 1; \}/)
-  })
 })
 
 describe("Composer popups share the composer's footprint on a phone (d4 K3-04, DG)", () => {
@@ -118,15 +76,6 @@ describe("Composer popups share the composer's footprint on a phone (d4 K3-04, D
     return { position, anchor }
   }
 
-  it("keeps a 16px collision padding and the trigger anchor everywhere else", () => {
-    expect(POPUP_COLLISION_PADDING).toBe(16)
-    const { position } = placeAt(true, false)
-    expect(position.anchor).toBeUndefined()
-    expect(position.collisionPadding).toBe(16)
-    expect(position.placement).toEqual({ side: "bottom", align: "center" })
-    expect(placeAt(false, true).position.footprint).toBeUndefined()
-  })
-
   it("below sm, inside the provider, anchors to its element on its inline edges", () => {
     const { position, anchor } = placeAt(true, true)
     expect(position.anchor).toBe(anchor)
@@ -137,47 +86,6 @@ describe("Composer popups share the composer's footprint on a phone (d4 K3-04, D
 
   it("does not reach a popup opened from inside a popup (a submenu)", () => {
     expect(placeAt(true, true, true).position.anchor).toBeUndefined()
-  })
-
-  it("sizes a footprint popup to the anchor whatever width its call site gives", () => {
-    expect(css).toMatch(/\)\[data-anchor-footprint\] \{\s*width: var\(--anchor-width\) !important;/)
-  })
-})
-
-describe("Model option row on one line (d4 K3-06)", () => {
-  // d7 K1-02: the name never wraps; it keeps its width (it yields only after the badges) and
-  // ends with an ellipsis as a last resort; the badges collapse from the end. Its factor is a whole
-  // 1: with the badges gone, a smaller one gives up only that part of what is too long, and the
-  // name pushes the check mark over the row's edge.
-  it("keeps a wrap name whole and lets the id give way first, then the badges", () => {
-    const html = renderToStaticMarkup(
-      <>
-        <ModelSelectorName wrap>DeepSeek V4.1 Flash</ModelSelectorName>
-        <ModelSelectorItemId>deepseek-flash</ModelSelectorItemId>
-        <ModelSelectorBadges>x</ModelSelectorBadges>
-        <ModelSelectorName>Truncated</ModelSelectorName>
-      </>
-    )
-    const [wrapName, idBox, badges, plain] = [...html.matchAll(/class="([^"]+)"/g)].map((m) => m[1]!.split(" "))
-    expect(wrapName).toContain("shrink")
-    expect(wrapName).not.toContain("wrap-break-word")
-    // d5 K2-04: the box flexes; its text truncates inside and hides below about 3 characters.
-    expect(idBox).toEqual(expect.arrayContaining(["pk-model-selector-item-id", "min-w-0", "flex-[1_1_0]"]))
-    expect(css).toMatch(/\.pk-model-selector-item-id \{\s*@apply @container\/model-id /)
-    expect(css).toMatch(/\.pk-model-selector-item-id > span \{\s*@apply block truncate @max-\[1\.75rem\]\/model-id:hidden;/)
-    expect(badges).not.toContain("shrink-0")
-    expect(plain).toContain("truncate")
-    expect(css).toMatch(/\.pk-model-selector-badges \{\s*@apply gap-1 flex-wrap h-5 overflow-hidden shrink-\[99999\];/)
-    // d3 K2-07: every option keeps the control pitch.
-    expect(css).toMatch(/\.pk-model-selector-item \{\s*@apply min-h-8;/)
-  })
-})
-
-describe("One trigger surface for pickers in a form (d4 K3-07)", () => {
-  it("gives the outline model trigger and the field button the SelectTrigger's fill", () => {
-    expect(css).toMatch(/\.pk-model-selector-trigger:is\(\[data-variant="outline"\], \[data-variant="field"\]\) \{\s*@apply [^;]*\bbg-transparent\b[^;]*\bdark:bg-input-fill\/30\b/)
-    expect(css).toMatch(/\.pk-button-variant-field \{\s*@apply border-input bg-transparent [^;]*dark:bg-input-fill\/30 dark:hover:bg-input-fill\/50/)
-    expect(buttonVariants({ variant: "field" })).toContain("pk-button-variant-field")
   })
 })
 

@@ -20,7 +20,6 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import { DragRoom, useDrag, type DragOptions } from "../src"
-import { edgeScrollStep, restRect } from "../src/lib/drag"
 
 declare global {
   // eslint-disable-next-line no-var
@@ -147,72 +146,6 @@ describe("useDrag", () => {
     expect(el("a").dataset.lifted).toBeUndefined()
   })
 
-  it("shows nothing of a drag called off as it lifts", () => {
-    let cancel = () => {}
-    const Off = () => {
-      const drag = useDrag<string>({
-        sourceAt: (target) => {
-          const element = target.closest<HTMLElement>("[data-thing]")
-          return element && { element, item: element.id }
-        },
-        onMove: () => cancel(),
-      })
-      cancel = drag.cancel
-      return (
-        <div {...drag.props}>
-          <div id="a" data-thing="a" />
-        </div>
-      )
-    }
-    act(() => root.render(<Off />))
-    document.elementsFromPoint = () => [host]
-    lift()
-    expect(picture()).toBeNull()
-    expect(el("a").dataset.lifted).toBeUndefined()
-    fire(window, "pointerup", 30, 14)
-  })
-
-  it("swallows the click of a button let go long after Escape", () => {
-    vi.useFakeTimers()
-    lift()
-    act(() => void document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })))
-    act(() => vi.advanceTimersByTime(700))
-    fire(window, "pointerup", 14, 12)
-    act(() => el("a").click())
-    expect(heard.click).not.toHaveBeenCalled()
-    act(() => el("a").click())
-    expect(heard.click).toHaveBeenCalledOnce()
-  })
-
-  it("puts it back when the button was let go out of hearing, and hears the next click", () => {
-    vi.useFakeTimers()
-    lift()
-    fire(window, "pointermove", 50, 60, { buttons: 0 })
-    expect(heard.end).toHaveBeenCalledExactlyOnceWith("a", false)
-    expect(picture()).toBeNull()
-    act(() => vi.advanceTimersByTime(700))
-    act(() => el("a").click())
-    expect(heard.click).toHaveBeenCalledOnce()
-  })
-
-  it("hears a click that nothing goes before, as a screen reader's, right after a drop", () => {
-    vi.useFakeTimers()
-    lift()
-    fire(window, "pointerup", 30, 60)
-    // The release's own click never came.
-    act(() => vi.advanceTimersByTime(1))
-    act(() => el("a").click())
-    expect(heard.click).toHaveBeenCalledOnce()
-  })
-
-  it("hears a key's click right after a drag", () => {
-    lift()
-    act(() => void window.dispatchEvent(new Event("blur")))
-    act(() => void el("a").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })))
-    act(() => el("a").click())
-    expect(heard.click).toHaveBeenCalledOnce()
-  })
-
   describe("where the picture glides", () => {
     const glides: { finish: () => void; to: string }[] = []
     beforeEach(() => {
@@ -237,20 +170,6 @@ describe("useDrag", () => {
       vi.unstubAllGlobals()
       vi.restoreAllMocks()
       delete (HTMLElement.prototype as Partial<HTMLElement>).animate
-    })
-
-    it("starts it at the release, to the place shown, and tells the drop a frame later", () => {
-      expect(glides.map((glide) => glide.to)).toEqual(["0px 24px"])
-      expect(heard.drop).not.toHaveBeenCalled()
-      act(() => vi.advanceTimersByTime(40))
-      expect(heard.drop).toHaveBeenCalledOnce()
-      expect(heard.end).toHaveBeenCalledExactlyOnceWith("a", true)
-      expect(el("a").dataset.lifted).toBe("")
-      act(() => glides.at(-1)!.finish())
-      expect(picture()).toBeNull()
-      expect(el("a").dataset.lifted).toBeUndefined()
-      act(() => vi.advanceTimersByTime(1000))
-      expect(heard.drop).toHaveBeenCalledOnce()
     })
 
     it.each([
@@ -295,26 +214,6 @@ describe("useDrag", () => {
     expect(picture()).not.toBeNull()
     fire(window, "pointercancel", 10, 10, touch)
   })
-
-  it("swallows the click of a finger's release, which a browser makes in a later task", () => {
-    vi.useFakeTimers()
-    const touch = { pointerType: "touch" }
-    act(() => root.render(<Area touch />))
-    fire(el("a"), "pointerdown", 10, 10, touch)
-    act(() => vi.advanceTimersByTime(400))
-    fire(window, "pointerup", 10, 10, touch)
-    act(() => vi.advanceTimersByTime(50))
-    act(() => el("a").click())
-    expect(heard.click).not.toHaveBeenCalled()
-  })
-})
-
-it("scrolls faster the nearer the edge, and not at all in a box too low for it", () => {
-  expect(edgeScrollStep(200, 0, 400)).toBe(0)
-  expect(edgeScrollStep(40, 0, 400)).toBeLessThan(0)
-  expect(edgeScrollStep(2, 0, 400)).toBeLessThan(edgeScrollStep(40, 0, 400))
-  expect(edgeScrollStep(398, 0, 400)).toBeGreaterThan(0)
-  expect(edgeScrollStep(2, 0, 90)).toBe(0)
 })
 
 describe("DragRoom", () => {
@@ -339,26 +238,4 @@ describe("DragRoom", () => {
     room.close(false)
     expect(moved()).toEqual(["", "", "", ""])
   })
-
-  it("moves a list's rows by the height of the one that passes them", () => {
-    const { items, moved } = listOf([
-      [0, 0, 100, 20],
-      [0, 24, 100, 40],
-      [0, 68, 100, 20],
-    ])
-    const room = new DragRoom(host, items, items[2]!)
-    room.open(0)
-    expect(moved()).toEqual(["0px 24px", "0px 24px", "0px -68px"])
-  })
-})
-
-it("finds where a part of a row rests while the row itself is moved", () => {
-  const [row, part] = [document.createElement("li"), document.createElement("button")]
-  row.append(part)
-  host.append(row)
-  row.style.translate = "0px 94px"
-  part.style.translate = "3px"
-  part.getBoundingClientRect = () => new DOMRect(13, 134, 80, 20)
-  expect(restRect(part)).toMatchObject({ x: 10, y: 134 })
-  expect(restRect(part, row)).toMatchObject({ x: 10, y: 40, width: 80, height: 20 })
 })

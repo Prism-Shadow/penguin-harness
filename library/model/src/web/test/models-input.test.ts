@@ -40,12 +40,9 @@ import type { ModelInfo } from "@prismshadow/penguin-server/api";
 import {
   clientTypeAfterProviderChange,
   connectionPlaceholders,
-  decimalOnly,
   detectedEnvKeys,
-  digitsOnly,
   fastModeState,
   modelLabelOf,
-  priceToSubmit,
   canUse,
   hasKey,
   keyStatusNote,
@@ -55,7 +52,9 @@ import {
   rowToEntry,
   toRow,
   type RowState,
-} from "@prismshadow/penguin-library-model/web/models/models-page";
+} from "../models/model-rows";
+import { draftErrors } from "../models/model-draft";
+import { decimalOnly, digitsOnly, priceToSubmit } from "../models/price-input";
 
 import {
   DetailsFold,
@@ -375,6 +374,19 @@ describe("toRow (DTO → row edit state)", () => {
     expect(rowToEntry(narrowed).thinkingLevels).toEqual(["none", "max"]);
     const plain = toRow(dto({ provider: "deepseek", modelId: "deepseek-v4-pro" }));
     expect(rowToEntry(plain)).not.toHaveProperty("thinkingLevels");
+  });
+
+  it("sends every price back on save, the ones by modality too, as a save replaces the table", () => {
+    const pricing = { cacheRead: 0.5, cacheWrite: 1, output: 4, image: { output: 30 } };
+    const row = toRow({ provider: "custom", modelId: "atlas", pricing } as never);
+    expect(rowToEntry(row).pricing).toMatchObject({ output: 4, image: { output: 30 } });
+  });
+
+  it("refuses a save with some of the prices emptied, which would delete the others", () => {
+    const pricing = { cacheRead: 0.5, cacheWrite: 1, output: 4 };
+    const row = toRow({ provider: "custom", modelId: "atlas", pricing } as never);
+    expect(draftErrors(row, [], false)).toEqual({});
+    expect(Object.keys(draftErrors({ ...row, output: "" }, [], false))).toEqual(["output"]);
   });
 
   it("shows the connection's audio capability without submitting it as a setting", () => {

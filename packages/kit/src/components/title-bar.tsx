@@ -3,7 +3,8 @@
 import * as React from "react"
 import { cva } from "class-variance-authority"
 import { incrementFlag } from "../lib/dom-flag"
-import { useComposedRefs, useOverflowTitle } from "../lib/text"
+import { onSize } from "../lib/observe-size"
+import { contentWidth, useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
@@ -107,34 +108,19 @@ function useCentredTitleReserve(enabled: boolean) {
         title.style.setProperty("--title-bar-title-reserve", `${clear}px`)
         // The text's own width, whatever box it is in now (a range measures the laid-out text,
         // not the truncated box).
-        const range = document.createRange()
-        range.selectNodeContents(title)
-        // Engines without layout (jsdom) have no Range geometry: measure the box instead.
-        const natural = Math.ceil(
-          typeof range.getBoundingClientRect === "function"
-            ? range.getBoundingClientRect().width
-            : title.scrollWidth,
-        )
+        const natural = Math.ceil(contentWidth(title))
         const room = box.width - 2 * clear
         title.dataset.centred = natural <= room ? "true" : "false"
       })
     }
     measure()
-    const mutation = typeof MutationObserver === "undefined" ? null : new MutationObserver(measure)
-    mutation?.observe(title, { childList: true, characterData: true, subtree: true })
-    if (typeof ResizeObserver === "undefined") {
-      return () => {
-        cancelAnimationFrame(frame)
-        mutation?.disconnect()
-      }
-    }
-    const resize = new ResizeObserver(measure)
-    resize.observe(bar)
-    for (const child of Array.from(bar.children)) if (child !== title) resize.observe(child)
+    const mutation = new MutationObserver(measure)
+    mutation.observe(title, { childList: true, characterData: true, subtree: true })
+    const stop = onSize([bar, ...bar.children].filter((el) => el !== title), measure)
     return () => {
       cancelAnimationFrame(frame)
-      resize.disconnect()
-      mutation?.disconnect()
+      stop()
+      mutation.disconnect()
       delete title.dataset.centred
     }
   }, [enabled])

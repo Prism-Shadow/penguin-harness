@@ -5,8 +5,10 @@ import * as React from "react"
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs"
 import { useAncestorFlag } from "../lib/dom-flag"
 import { useIndicator } from "../lib/indicator"
-import { holdClip, panelFadeThrough, timingOf, useLeavePlace } from "../lib/presence"
-import { useResizeHandle } from "../lib/resize-handle"
+import { onSize } from "../lib/observe-size"
+import { holdClip, panelFadeThrough, timingOf, useLeavePlace, prefersReducedMotion } from "../lib/presence"
+import { part } from "../lib/part"
+import { sizeByKey, useResizeHandle } from "../lib/resize-handle"
 import { useScrollFade } from "../lib/scroll"
 import { textOf, useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -102,18 +104,12 @@ function Dock({
         data-appear={appear || undefined}
         inert={!open}
         aria-hidden={open ? undefined : true}
-        className={cn(
-          "pk-dock",
-          className
-        )}
+        className={cn("pk-dock", className)}
         {...props}
       >
         {/* Laid out at the open size whatever the box's size, anchored to the edge the dock
             opens from, so its content is uncovered rather than reflowed. */}
-        <div
-          data-slot="dock-inner"
-          className="pk-dock-inner"
-        >
+        <div data-slot="dock-inner" className="pk-dock-inner">
           {children}
         </div>
       </TabsPrimitive.Root>
@@ -122,15 +118,7 @@ function Dock({
 }
 
 /** The dock's top row: its tabs, then its actions. */
-function DockHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="dock-header"
-      className={cn("pk-dock-header flex shrink-0 items-center", className)}
-      {...props}
-    />
-  )
-}
+const DockHeader = part("div", "pk-dock-header", "flex shrink-0 items-center")
 
 /** Scrolls `list` sideways, and nothing else, until `tab` is inside it with a little room to spare. */
 function revealTab(list: HTMLElement, tab: HTMLElement, smooth: boolean) {
@@ -142,7 +130,7 @@ function revealTab(list: HTMLElement, tab: HTMLElement, smooth: boolean) {
   if (item.left < box.left + pad) delta = item.left - box.left - pad
   else if (item.right > box.right - pad) delta = item.right - box.right + pad
   if (Math.abs(delta) < 1) return
-  const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  const reduced = prefersReducedMotion(list)
   if (typeof list.scrollBy === "function") list.scrollBy({ left: delta, behavior: smooth && !reduced ? "smooth" : "auto" })
   else list.scrollLeft += delta
 }
@@ -160,7 +148,7 @@ function DockTabList({ className, ref, children, ...props }: TabsPrimitive.List.
   const composedRef = useComposedRefs(ref, local, fadeRef)
   React.useEffect(() => {
     const list = local.current
-    if (!list || typeof MutationObserver === "undefined") return
+    if (!list) return
     let frame = 0
     let first = true
     const reveal = () => {
@@ -175,22 +163,18 @@ function DockTabList({ className, ref, children, ...props }: TabsPrimitive.List.
     reveal()
     const mutations = new MutationObserver(reveal)
     mutations.observe(list, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-selected"] })
-    const resize = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(reveal)
-    resize?.observe(list)
+    const stop = onSize([list], reveal)
     return () => {
       cancelAnimationFrame(frame)
       mutations.disconnect()
-      resize?.disconnect()
+      stop()
     }
   }, [])
   return (
     <TabsPrimitive.List
       ref={composedRef}
       data-slot="dock-tab-list"
-      className={cn(
-        "pk-dock-tab-list",
-        className
-      )}
+      className={cn("pk-dock-tab-list", className)}
       {...props}
     >
       {/* The active tab's fill: one indicator that slides along the row to it. */}
@@ -246,7 +230,7 @@ function DockTab({
     if (!onClose || closing.current) return
     const el = self.current
     if (animate && el && typeof el.animate === "function") {
-      const reduce = el.ownerDocument.defaultView?.matchMedia("(prefers-reduced-motion: reduce)").matches
+      const reduce = prefersReducedMotion(el)
       const fade = timingOf(el, "effects-fast")
       const size = timingOf(el, "spatial-fast")
       const out: Animation[] = []
@@ -362,15 +346,7 @@ function DockTabAction({ className, label, ...props }: React.ComponentProps<"but
  * The cluster at the header's end: add, fullscreen, hide. Ghost `icon-sm` buttons, the size of
  * every bar action in the dock (a sub-bar's included), so neighbouring glyphs read as one set.
  */
-function DockActions({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="dock-actions"
-      className={cn("pk-dock-actions ms-auto flex shrink-0 items-center", className)}
-      {...props}
-    />
-  )
-}
+const DockActions = part("div", "pk-dock-actions", "ms-auto flex shrink-0 items-center")
 
 /**
  * A panel's own bar under the dock's header (a file's breadcrumb, a terminal's tabs, a browser's
@@ -516,10 +492,7 @@ function DockResizeHandle({
       aria-valuemax={max}
       aria-valuenow={size ?? undefined}
       data-slot="dock-resize-handle"
-      className={cn(
-        "pk-dock-resize-handle",
-        className
-      )}
+      className={cn("pk-dock-resize-handle", className)}
       onPointerDown={(event) => {
         onPointerDown?.(event)
         const box = dock()?.getBoundingClientRect()
@@ -530,20 +503,9 @@ function DockResizeHandle({
       onKeyDown={(event) => {
         onKeyDown?.(event)
         if (event.defaultPrevented) return
-        const current = size ?? min
-        const grow = side === "bottom" ? "ArrowUp" : "ArrowLeft"
-        const shrink = side === "bottom" ? "ArrowDown" : "ArrowRight"
-        const next =
-          event.key === grow
-            ? current + step
-            : event.key === shrink
-              ? current - step
-              : event.key === "Home"
-                ? min
-                : event.key === "End"
-                  ? max
-                  : null
-        if (next === null) return
+        const keys = side === "bottom" ? (["ArrowUp", "ArrowDown"] as const) : (["ArrowLeft", "ArrowRight"] as const)
+        const next = sizeByKey(event.key, keys, size ?? min, { min, max, step })
+        if (next === undefined) return
         event.preventDefault()
         const committed = apply(next)
         onValueCommitted?.(committed)

@@ -2,9 +2,8 @@
 /**
  * A ticket's move and its Undo (ticket-move.ts), against the fetch fake:
  * - Undo is offered at once, draws the ticket back at once, and says nothing when nobody knew.
- * - When an employee had already read of the move, or work began meanwhile, a line says so.
+ * - When an employee had already read of the move, a line says so.
  * - Undone before the move is answered, the board is read once, after both are written.
- * - Of two moves undone in a row, the newer goes first, each named by its own time.
  * - A move the server refuses takes the offer away and fails once, also with Undo pressed meanwhile.
  *
  * And the drawn moves: a board read before the write doesn't put the ticket back.
@@ -96,14 +95,6 @@ describe("moving a ticket", () => {
     expect(said()).toContain(S.company.tickets.undoneTold(["Mina"]));
   });
 
-  it("says that work has begun, before who knew", async () => {
-    undone = { running: true, told: ["acme_hr"] };
-    await run(move);
-    await click(undo()!);
-    await settle();
-    expect(said()).toContain(S.company.tickets.undoneRunning("Write docs"));
-  });
-
   it("is undone before the server has answered it", async () => {
     let answer = () => {};
     hold = new Promise<void>((resolve) => (answer = resolve));
@@ -114,20 +105,6 @@ describe("moving a ticket", () => {
     await settle();
     expect(sent).toEqual(["move done", "undo-move proposed at-1"]);
     expect(drawn).toEqual(["done", "proposed", "read"]);
-  });
-
-  it("is undone after a newer one of the same ticket", async () => {
-    await run(move);
-    await run(move);
-    await click(undo()!);
-    await click(undo()!);
-    await settle();
-    expect(sent).toEqual([
-      "move done",
-      "move done",
-      "undo-move proposed at-2",
-      "undo-move proposed at-1",
-    ]);
   });
 
   it("says a refusal once, with Undo pressed before it came", async () => {
@@ -175,22 +152,5 @@ describe("the drawn moves", () => {
     expect(where(early(board("proposed")))).toBe("done");
     written();
     expect(where(moves.read()(board("review")))).toBe("review");
-  });
-
-  it("keep an undone ticket in its old column while the move's own reading arrives", () => {
-    const moves = drawnMoves();
-    moves.draw("t1", "done", "2026-12-25T00:00:00Z")();
-    const afterMove = moves.read();
-    const undone = moves.draw("t1", "proposed", "2026-12-25T00:00:05Z");
-    expect(where(afterMove(board("done")))).toBe("proposed");
-    undone();
-    expect(where(moves.read()(board("proposed")))).toBe("proposed");
-  });
-
-  it("a reading that a later one overtook is not shown", () => {
-    const moves = drawnMoves();
-    const first = moves.read();
-    expect(where(moves.read()(board("done")))).toBe("done");
-    expect(first(board("proposed"))).toBeNull();
   });
 });

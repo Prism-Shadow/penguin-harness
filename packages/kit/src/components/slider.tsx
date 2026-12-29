@@ -1,6 +1,7 @@
 import type * as React from "react"
 import { Slider as SliderPrimitive } from "@base-ui/react/slider"
 import { useFollowed } from "../lib/controlled"
+import { focusMark } from "../lib/focus-mark"
 import { cn } from "../lib/utils"
 
 /**
@@ -79,18 +80,7 @@ function Slider(given: SliderPrimitive.Root.Props & {
     >
       <SliderPrimitive.Control
         {...pressHandlers}
-        onFocusCapture={(e) => {
-          try {
-            e.currentTarget.toggleAttribute("data-focus-visible", (e.target as Element).matches(":focus-visible"))
-          } catch {
-            // jsdom fallback
-          }
-        }}
-        onBlurCapture={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-            e.currentTarget.removeAttribute("data-focus-visible")
-          }
-        }}
+        {...focusMark}
         className={cn(
           "pk-slider relative flex w-full items-center select-none data-disabled:opacity-50 data-vertical:h-full data-vertical:w-auto data-vertical:flex-col",
           scrollsPage ? "touch-pan-y data-vertical:touch-pan-x" : "touch-none"

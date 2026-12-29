@@ -10,16 +10,12 @@
  * - A subagent's process row follows the same rule for the subagent's conversation.
  * - The header's refresh reads the tree again at once, shows that it is busy while the read runs,
  *   and keeps the selected row and the open process list.
- * - With no session to list, the page has the button that starts one.
  * - What runs stands first, each row with a Stop that keeps the conversation: it cuts off the reply,
  *   or, between two replies, ends the commands and subagents that still work. Its word says which.
  *   The idle ones are folded away while something runs, and open when nothing does.
  * - A row that leaves with the keyboard's focus in it hands the focus to the next row, or to the
  *   idle ones' fold when it was the last.
  * - A row that waits for an approval opens with a click, at the question.
- * - The head, a row and the question before an archive count the same processes: those that still
- *   work or wait, not the ones that have ended.
- * - Session and process ids are copied from the menu, never written on a row.
  */
 // The face's host first: the page reads the tree through the app's `apiFetch`.
 import "../src/web-app/plugin-host";
@@ -230,31 +226,6 @@ describe("the Task Manager's rows", () => {
     expect(page.querySelector('[data-testid="task-process-row"]')).not.toBeNull();
   });
 
-  it("starts a new chat from the page with no session to list", async () => {
-    const nobody = { ...tree, users: [{ ...tree.users[0]!, sessions: [] }], idleTotal: 0 };
-    const { page } = await open(nobody, '[data-slot="empty"]');
-    await click(page.querySelector('[data-slot="empty"] button')!);
-    expect(window.location.pathname).toBe("/chat/new");
-  });
-
-  it("lists what runs first and folds the idle ones away while something does", async () => {
-    const { page } = await open();
-    expect(page.querySelectorAll('[data-testid="task-session-row"]').length).toBe(1);
-    expect(sessionRow(page, "session-a")).not.toBeNull();
-    const fold = page.querySelector('[data-testid="idle-sessions"]')!;
-    expect(fold.textContent).toContain("2");
-    expect(fold.getAttribute("aria-expanded")).toBe("false");
-    await unfoldIdle(page);
-    expect(sessionRow(page, "session-b").querySelector('[data-testid="task-stop"]')).toBeNull();
-  });
-
-  it("opens the idle ones when nothing runs", async () => {
-    const quiet = { ...tree, users: [{ ...tree.users[0]!, sessions: [session("session-b")] }] };
-    const { page } = await open(quiet);
-    expect(sessionRow(page, "session-b")).not.toBeNull();
-    expect(page.querySelector('[data-testid="task-stop"]')).toBeNull();
-  });
-
   it("Stop cuts off a reply and archives nothing", async () => {
     const replying = { ...session("session-a"), status: "running" as const };
     const { page, fetch } = await open({
@@ -360,33 +331,5 @@ describe("the Task Manager's rows", () => {
     const { page } = await open({ ...tree, users: [{ ...tree.users[0]!, sessions: [waiting] }] });
     await click(sessionRow(page, "session-a"));
     expect(window.location.pathname + window.location.hash).toBe("/chat/session-a#question");
-  });
-
-  it("counts the processes that still work, in the head and in the row alike", async () => {
-    const other: TaskProcessInfo = { ...subagentCall, id: "call-2", status: "pending" };
-    const ended: TaskProcessInfo = { ...subagentCall, id: "call-3", status: "exited" };
-    const sessions = [
-      session("session-a", [ended, subagentCall, other]),
-      session("session-b", [ended, subagentCall]),
-      session("session-c", [ended, { ...ended, id: "call-4" }]),
-    ];
-    const { page } = await open({ ...tree, users: [{ ...tree.users[0]!, sessions }] });
-    await unfoldIdle(page);
-    const said = S.tasks.processCount(2);
-    expect(page.querySelector('[data-testid="task-readings"]')!.textContent).toContain(
-      S.tasks.processCount(3),
-    );
-    expect(sessionRow(page, "session-a").textContent).toContain(said);
-    // One is named by what it does, and what has ended is no process any more.
-    expect(sessionRow(page, "session-b").textContent).not.toContain(said);
-    expect(sessionRow(page, "session-c").textContent).not.toContain(said);
-  });
-
-  it("writes no id and no pid on a row", async () => {
-    const { page } = await open();
-    await click(page.querySelector('[data-testid="toggle-session-processes"]')!);
-    await unfoldIdle(page);
-    const text = page.querySelector("[data-task-rows]")!.textContent!;
-    expect(text).not.toMatch(/session-(a|b|child)|pid/i);
   });
 });

@@ -1,21 +1,17 @@
 /**
- * How one page gives way to another (DESIGN.md §Motion). What leaves is gone in the frame that the
- * arriving page is there, so no frame is empty and none shows two texts:
+ * How one page gives way to another. What leaves is gone in the frame that the arriving page is
+ * there, so no frame is empty and none shows two texts:
  *
- * - "conversation": one conversation for another, in one frame and at full strength. One that is
- *   in memory draws its messages unseen first, a frame or two for which the one on screen stands,
- *   so that it is there whole, in its final place. One whose messages have to be fetched is there
- *   at once: its title, its panels and its composer, where the messages then come in. Nothing
- *   fades, and a press on the page meanwhile is the arriving one's.
- * - "page": any other change. The arriving page is visible from its first frame and comes up to
- *   full strength on effects.default.
+ * - "conversation": at full strength, in one frame. One in memory draws its messages unseen first,
+ *   for a frame or two in which the one on screen stands; one that has to be fetched is there at
+ *   once, and its messages come in.
+ * - "page": any other change. The arriving page comes up to full strength from its first frame on.
  * - "sent": New chat becomes the conversation its first message created. As "page", and the
- *   composer stays where it is meanwhile (composer-hold.ts).
+ *   composer stays where it is (composer-hold.ts).
  *
- * All of it is written on the elements, not rendered: `data-page-switch` on the page area stands
- * the slots' own fades down (PageSlot), and while `data-page-wait` is there only what was on screen
- * before (`data-stands`) is seen. It describes the change, not the pages, and none of it may render
- * them again.
+ * It is written on the elements, not rendered, as none of it may render the pages again:
+ * `data-page-switch` on the page area stands the slots' own fades down (PageSlot), and under
+ * `data-page-wait` only what was on screen before (`data-stands`) is seen.
  */
 import { useInsertionEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { useNavigationType } from "react-router";
@@ -93,10 +89,8 @@ function settle(page: Element): void {
 
 /**
  * Keeps `standing` on screen until the conversation arriving in `area` has drawn its messages, then
- * calls `done`. The check runs at the start of a frame, so they are painted in that same frame,
- * scrolled to their place (the transcript's observer sees to that after layout). One that has them
- * drawn already, or has to fetch them, is there in its first frame. A press on the page ends the
- * wait: it is for the page arriving. Returns what ends it now.
+ * calls `done`. The check runs at the start of a frame, so they are painted in that same frame. A
+ * press on the page ends the wait: it is for the page arriving. Returns what ends it now.
  */
 function standIn(area: HTMLElement, standing: readonly Element[], done: () => void): () => void {
   for (const page of standing) page.setAttribute("data-stands", "");

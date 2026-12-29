@@ -1,18 +1,7 @@
 /**
- * What an uninstall leaves in place, as its confirmation says it: the plugin's workbench data,
- * which stays unless the person ticks the one unticked box that deletes it too (05 「插件库」,
- * 2026-12-08). Both uninstall confirmations use it — one Agent's (the Agent page's Plugins tab)
- * and the server's, which takes the plugin off every Agent there.
- *
- * - `folders` are the data folders the server measured (PluginDataFolder): each is named with its
- *   path and size, and the box states the total it would delete.
- * - `legacy` is a server older than that rule: its uninstall deletes the data whatever is asked, so
- *   the confirmation says so, as it always did, and offers no box. The server's holders say it by
- *   carrying no data figures.
- * - While the measure is on its way (`folders` null), a line says so; confirming meanwhile keeps
- *   the data, which is the default.
- *
- * The box is the kit's `Checkbox` in a horizontal `Field`, its label beside it.
+ * What an uninstall leaves: the workbenches' data, unless the one box is ticked, which starts
+ * empty. `folders` is null while it is measured, and confirming then keeps the data. `legacy` is a
+ * server that deletes it whatever is asked: that is said, and there is no box.
  */
 import { Fragment, useId, type ReactNode } from "react";
 import type {

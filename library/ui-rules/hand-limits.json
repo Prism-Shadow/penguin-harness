@@ -56,14 +56,11 @@
     "resized": 36,
     "role": 1,
     "shadow": 4,
-    "size": 136,
+    "size": 133,
     "small-text": 20,
     "svg": 3,
     "twin": 7,
     "width": 4
-  },
-  "packages/kit-site/src/blocks": {
-    "page-background": 1
   },
   "packages/kit-site/src/charts": {
     "fixed-color": 1
@@ -88,7 +85,7 @@
   },
   "packages/web": {
     "excused-box": 1,
-    "excused-css": 55,
+    "excused-css": 54,
     "excused-forced": 4,
     "excused-frame": 1,
     "excused-raw-control": 1,
@@ -96,9 +93,9 @@
   },
   "plugins/agent-development": {
     "box": 2,
-    "color": 30,
-    "excused-box": 5,
-    "fixed-color": 32,
+    "color": 29,
+    "excused-box": 4,
+    "fixed-color": 29,
     "svg": 4
   },
   "plugins/browser-automation": {

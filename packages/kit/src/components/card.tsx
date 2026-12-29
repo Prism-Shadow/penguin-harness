@@ -7,15 +7,13 @@ import { cn } from "../lib/utils"
 import { part } from "../lib/part"
 
 /**
- * A card. Flat by default: the 1px ring is its edge. `interactive` is for a card that is one
- * target as a whole (a stretched link or button inside it): under the pointer its ground takes
- * the hover wash. It has no shadow and doesn't lift. An EntityCard with a stretched title and an
- * `interactive` Item take the same recipe. `variant="floating"` is a panel over
- * the page that stays while the work goes on (find, downloads): a flyout's surface, without the
- * card's inner spacing and never past the window. Place it with `fixed` or `absolute` and a layer.
- *
- * `flush` is for a list or a table that reaches the card's edges: the card keeps no room around it
- * and cuts it at its own corner.
+ * A card. Flat by default: the 1px ring is its edge. `interactive` is for a card that is one target as
+ * a whole (a stretched link or button inside it): under the pointer its ground takes the hover wash.
+ * `variant="floating"` is a panel over the page that stays while the work goes on (find, downloads): a
+ * flyout's surface, without the card's inner spacing and never past the window. Place it with `fixed`
+ * or `absolute` and a layer.
+ * `flush` is for a list or a table that reaches the card's edges: the card keeps no room around it and
+ * cuts it at its own corner.
  */
 function Card({
   className,
@@ -49,9 +47,8 @@ const CardTitle = part("div", "pk-card-title", "pk-font-heading")
 const CardDescription = part("div", "pk-card-description")
 
 /**
- * The header's controls, beside the title on its first line while their one row fits half the
- * header. Wider, the header gets `data-stacked` and they move to a row under the title and
- * description, starting at the title's edge; the header grows to hold them.
+ * The header's controls, beside the title on its first line while their one row fits half the header;
+ * wider, the header gets `data-stacked` and they move to a row under the title and description.
  */
 function CardAction({ className, ref, ...props }: React.ComponentProps<"div">) {
   const actionsRef = React.useRef<HTMLDivElement>(null)

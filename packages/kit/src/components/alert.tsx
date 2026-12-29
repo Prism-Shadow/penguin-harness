@@ -35,28 +35,18 @@ function hasDirectIconChild(children: React.ReactNode) {
   )
 }
 
-function useAlertIconSync(ref: React.RefObject<HTMLDivElement | null>, children: React.ReactNode) {
-  React.useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    el.toggleAttribute("data-has-icon", el.querySelector(":scope > svg") !== null)
-  }, [ref, children])
-}
+type AlertProps = React.ComponentProps<"div"> & VariantProps<typeof alertVariants>
 
-function Alert(allProps: React.ComponentProps<"div"> & VariantProps<typeof alertVariants>) {
-  const { className, variant, children, ref, ...props } = allProps
+function AlertBox({ className, variant, children, ref, ...props }: AlertProps) {
   const localRef = React.useRef<HTMLDivElement>(null)
-  const composedRef = useComposedRefs(localRef, ref)
-  const hasIcon = hasDirectIconChild(children)
-  const hasAction = hasChildElement(children, (el) => el.type === AlertAction, true)
-  useAlertIconSync(localRef, children)
+  React.useLayoutEffect(() => {
+    localRef.current?.toggleAttribute("data-has-icon", localRef.current.querySelector(":scope > svg") !== null)
+  }, [children])
   return (
     <div
-      ref={composedRef}
-      data-slot="alert"
-      data-has-icon={hasIcon ? "" : undefined}
-      data-has-action={hasAction ? "" : undefined}
-      role="alert"
+      ref={useComposedRefs(localRef, ref)}
+      data-has-icon={hasDirectIconChild(children) ? "" : undefined}
+      data-has-action={hasChildElement(children, (el) => el.type === AlertAction, true) ? "" : undefined}
       className={cn(alertVariants({ variant }), className)}
       {...props}
     >
@@ -65,38 +55,19 @@ function Alert(allProps: React.ComponentProps<"div"> & VariantProps<typeof alert
   )
 }
 
+function Alert(props: AlertProps) {
+  return <AlertBox data-slot="alert" role="alert" {...props} />
+}
+
 /**
- * A notice that owns a row of the page rather than sitting in its content: edge to edge across
- * an app or a column (an initial-password warning, a lost connection, a read-only mode), square,
- * with a rule under it, on the muted surface; only its icon takes the status hue. Takes Alert's `variant`s and parts
- * (an icon, AlertTitle, AlertDescription, AlertAction). It is `role="status"`, not `"alert"`: a
- * banner present when the page loads is context, not an interruption. `side="bottom"` is for one that
- * comes while somebody works above it: at the foot it moves nothing under their hand, and its rule is
- * over it.
+ * A notice that owns a row of the page rather than sitting in its content (an initial-password warning,
+ * a lost connection, a read-only mode): edge to edge, square, with a rule under it; only its icon takes
+ * the status hue. Takes Alert's `variant`s and parts. It is `role="status"`, not `"alert"`: a banner
+ * present when the page loads is no interruption. `side="bottom"` is for one that comes while somebody
+ * works above it.
  */
-function AlertBanner(
-  allProps: React.ComponentProps<"div"> & VariantProps<typeof alertVariants> & { side?: "top" | "bottom" }
-) {
-  const { className, variant, side = "top", children, ref, ...props } = allProps
-  const localRef = React.useRef<HTMLDivElement>(null)
-  const composedRef = useComposedRefs(localRef, ref)
-  const hasIcon = hasDirectIconChild(children)
-  const hasAction = hasChildElement(children, (el) => el.type === AlertAction, true)
-  useAlertIconSync(localRef, children)
-  return (
-    <div
-      ref={composedRef}
-      data-slot="alert-banner"
-      data-side={side}
-      data-has-icon={hasIcon ? "" : undefined}
-      data-has-action={hasAction ? "" : undefined}
-      role="status"
-      className={cn(alertVariants({ variant }), "pk-alert-banner", className)}
-      {...props}
-    >
-      {children}
-    </div>
-  )
+function AlertBanner({ className, side = "top", ...props }: AlertProps & { side?: "top" | "bottom" }) {
+  return <AlertBox data-slot="alert-banner" data-side={side} role="status" className={cn("pk-alert-banner", className)} {...props} />
 }
 
 const AlertTitle = part("div", "pk-alert-title", "[&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground")
@@ -125,10 +96,9 @@ function useCloseButton(actionsRef: React.RefObject<HTMLDivElement | null>) {
 }
 
 /**
- * The alert's own buttons, one row beside the title while that row fits half the alert and the title
- * still fits on one line beside it. Otherwise the alert gets `data-stacked` and the row moves under
- * the description, starting at the text column. A close button at the end of the row stays in the
- * alert's top corner either way.
+ * The alert's own buttons, beside the title while they fit half the alert and the title still fits on
+ * one line beside them, else under the description (`data-stacked`). A close button at the end of the
+ * row stays in the alert's top corner either way.
  */
 function AlertAction(allProps: React.ComponentProps<"div">) {
   const { className, ref, ...props } = allProps

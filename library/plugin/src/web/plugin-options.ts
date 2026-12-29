@@ -1,7 +1,5 @@
 /**
- * A plugin's own options, reached from its card and its detail: the page Settings has for the
- * plugin (`/settings/plugins/<package>`), when it has one for this viewer. The page is told that
- * the market opened it, so its trail leads back here, to the detail that was open.
+ * The page Settings has for a plugin, told that the market opened it, so that its trail leads back.
  */
 import { useCallback } from "react";
 import { useNavigate } from "react-router";

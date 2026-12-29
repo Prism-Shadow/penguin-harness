@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { CircleStopIcon, CircleXIcon, Loader2Icon } from "lucide-react"
+import { part } from "../lib/part"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
@@ -178,15 +179,7 @@ function SubagentTreeRow({
 }
 
 /** Figures at the row's end, just before the status: tokens, cost, time. Tabular, muted. */
-function SubagentTreeMeta({ className, ...props }: React.ComponentProps<"span">) {
-  return (
-    <span
-      data-slot="subagent-tree-meta"
-      className={cn("pk-subagent-tree-meta shrink-0 tabular-nums", className)}
-      {...props}
-    />
-  )
-}
+const SubagentTreeMeta = part("span", "pk-subagent-tree-meta", "shrink-0 tabular-nums")
 
 export {
   SubagentTree,

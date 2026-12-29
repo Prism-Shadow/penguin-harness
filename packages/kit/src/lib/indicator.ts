@@ -2,17 +2,11 @@
 
 import * as React from "react"
 
-/*
- * One indicator that moves to an item instead of each item filling on its own (DESIGN.md §Motion):
- * the segmented control's chip, the pill tab, the dock's active tab, the glide highlight. `place`
- * measures the item's box in the root's coordinates (undoing a scale an ancestor runs, so a popup
- * growing in around it does not skew it) and writes it to the indicator as `--indicator-x/-y/-w/-h`; the
- * `motion-indicator` utility turns that into `translate`, `width` and `height` on spatial.fast.
- * The root takes `data-indicator` once the indicator stands on something, so an item's own fill
- * can give way to it. A snap (the first placement, a resize, a font arriving) sets `data-snap` for
- * one style pass, so the indicator lands without a transition; only a change of selection glides.
- * The root must be positioned and the indicator one of its children.
- */
+/* One indicator that moves to an item instead of each item filling on its own: the segmented control's
+   chip, the pill tab, the dock's active tab, the glide highlight. `place` writes the item's box to it
+   as `--indicator-x/-y/-w/-h`, which the `motion-indicator` utility glides. The root takes
+   `data-indicator` once it stands on something. A snap (the first placement, a resize, a font arriving)
+   lands without a transition. The root must be positioned and the indicator one of its children. */
 const VARS = ["--indicator-x", "--indicator-y", "--indicator-w", "--indicator-h"]
 
 function place(root: HTMLElement, fill: HTMLElement, item: HTMLElement, snap: boolean) {
@@ -45,9 +39,9 @@ function place(root: HTMLElement, fill: HTMLElement, item: HTMLElement, snap: bo
 }
 
 /**
- * Keeps `fill` on the item of `root` that `selected` matches (the item is the root's child that
- * holds the match; with `exact`, the match itself): it snaps there on mount and whenever the items
- * resize, and glides there when the selection changes, from a click and from the arrow keys alike.
+ * Keeps `fill` on the item of `root` that `selected` matches (the item is the root's child that holds
+ * the match; with `exact`, the match itself): it snaps there as items resize and glides as the
+ * selection changes.
  */
 function useIndicator(
   root: React.RefObject<HTMLElement | null>,

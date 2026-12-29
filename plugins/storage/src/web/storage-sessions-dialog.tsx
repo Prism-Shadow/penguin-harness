@@ -1,28 +1,13 @@
 /**
- * Clean up old chats and Manage chats (Settings › Storage & backup): the conversations of
- * the Projects the user can open, by size or by last activity, to delete the ones chosen. Like the
- * temporary files review, each is a page of its own (settings-page.ts) in the reviews' frame
- * (storage-review-body.tsx).
+ * Clean up old chats and Manage chats (Settings › Storage & backup): the conversations of the
+ * Projects the user can open, to delete the ones chosen. The first opens on what was idle for a month,
+ * the second with no filter; neither chooses anything by itself, since a chat deleted here is gone
+ * for good. The filters, the list and the choice are kept while the reader is on another page.
  *
- * - Filters on top: an Agent (every one, or one "Project › Agent"), archived or not, last active
- *   more than N days ago (blank for any time; applied once typing rests), and the order. Clean up
- *   old chats opens on what was idle for a month, Manage chats with no filter. Neither chooses
- *   anything by itself: a chat deleted here is gone for good. The filters, the list and the choice
- *   are kept while the reader is on another page.
- * - One group of rows (storage-review-list.tsx): the title, an Archived badge, a running mark on a
- *   conversation under way — which cannot be chosen — where it lives, its last activity and its
- *   size (its Trace and its scratchpad). The server lists at most 500; a muted line says so when
- *   more matched. A conversation pinned in the sidebar is marked too.
- * - The head's button chooses every row listed but the pinned ones, which are ticked one by one, and
- *   says how many that is. The foot's button names the count and the size, and waits while the rows
- *   are not yet those of the filters shown. It asks first (the count to type when it is more than
- *   ten), and what it asks is what goes, whatever the list does meanwhile. The archive page's batch
- *   delete (the one way a conversation is deleted) does it. A chat used since it was ticked is kept; a
- *   server too old to tell is said to be, and nothing can be deleted.
- *   While many go, the dialog counts them and can stop; it is there again for a reader who left and
- *   came back. One message says how many went, and how many stayed and why: over the list, until the
- *   next delete, and as a toast for a reader who is elsewhere by then. The list is read again.
- *   Deleting a chat does not move the measurement by itself, so a new one is asked for.
+ * A running chat cannot be chosen, and a pinned one is ticked by itself only. What the dialog asks
+ * about is what goes, whatever the list does meanwhile (storage-sessions-state.ts). While many go it
+ * counts them and can stop, and it is there again for a reader who left and came back. How it ended
+ * is said over the list, or as a toast for a reader who is elsewhere by then.
  */
 import { useEffect, useMemo, useState } from "react";
 import { TriangleAlertIcon } from "lucide-react";
@@ -107,13 +92,6 @@ function parseOlderDays(text: string): number | null | undefined {
   const n = Number(t);
   return n >= CLEANUP_MIN_DAYS && n <= CLEANUP_MAX_DAYS ? n : undefined;
 }
-
-const sameFilters = (a: SessionFilters, b: SessionFilters) =>
-  a.agent?.projectId === b.agent?.projectId &&
-  a.agent?.agentId === b.agent?.agentId &&
-  a.listing === b.listing &&
-  a.olderThanDays === b.olderThanDays &&
-  a.sort === b.sort;
 
 /** The conversations of `rows` pinned in this browser's sidebar. */
 function pinnedOf(rows: readonly StorageSessionRow[]): ReadonlySet<string> {
@@ -219,18 +197,23 @@ function SessionsReview({ preset, kept, foot }: SettingsPageProps & { preset: "o
     return () => usage.getState().dispose();
   }, [usage]);
 
+  const olderThanDays = parseOlderDays(days);
+  /** What the controls ask for; null while the days typed are no number yet. */
+  const filters = useMemo<SessionFilters | null>(
+    () =>
+      olderThanDays === undefined ? null : { agent: agentOf(agent), listing, olderThanDays, sort },
+    [agent, listing, olderThanDays, sort],
+  );
   useEffect(() => {
-    const olderThanDays = parseOlderDays(days);
-    if (olderThanDays === undefined) return;
-    const filters: SessionFilters = { agent: agentOf(agent), listing, olderThanDays, sort };
+    if (filters === null) return;
     const current = store.getState();
-    const typed = current.list !== null && current.filters.olderThanDays !== olderThanDays;
+    const typed = current.list !== null && current.filters.olderThanDays !== filters.olderThanDays;
     const timer = setTimeout(
       () => void store.getState().load(filters),
       typed ? DAYS_DEBOUNCE_MS : 0,
     );
     return () => clearTimeout(timer);
-  }, [store, agent, listing, days, sort]);
+  }, [store, filters]);
 
   const { asked, run, ended } = state;
   const going = asked?.ids.length ?? 0;
@@ -239,14 +222,8 @@ function SessionsReview({ preset, kept, foot }: SettingsPageProps & { preset: "o
   const bytes = chosen.reduce((n, row) => n + sessionBytes(row), 0);
 
   // The rows are those of the filters shown: not while a change of them waits or is being read.
-  const olderThanDays = parseOlderDays(days);
   const oldServer = state.list !== null && state.list.asOf === undefined;
-  const settled =
-    !oldServer &&
-    !state.loading &&
-    state.error === null &&
-    olderThanDays !== undefined &&
-    sameFilters(state.filters, { agent: agentOf(agent), listing, olderThanDays, sort });
+  const settled = !oldServer && !state.loading && state.error === null && state.filters === filters;
   const ask = () => {
     if (store.getState().ask() !== null) setConfirming(true);
   };

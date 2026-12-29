@@ -1,34 +1,9 @@
 /**
- * The order of the models INSIDE each group on the models page (pure decisions, unit tested), and
- * where each group's choice is kept. The order of the groups themselves is model-group-order.ts's
- * business and is never touched here.
- *
- * Each group has one sort, picked from its "…" menu:
- *
- * - **Newest first** (the default). No release dates are stored, so it is read from two things:
- *   the catalog keeps the models of one line together (MODEL_CATALOG), and that gives the
- *   order of the lines; within a line the version in the name
- *   decides, the higher one first, and the catalog's order again where two are the same. A model
- *   the catalog doesn't have joins its line by its version (`claude-opus-4-8` stands with Claude
- *   Opus); a line the catalog doesn't have comes after the others, in the order it was added.
- * - **Price, low to high** and **high to low** compare one blended figure per row,
- *   `cache read × 85% + cache write × 10% + output × 5%` per million Tokens.
- *   The buckets are the ones the card prints, the rate billed right now (billedPrice: the list
- *   price less a running promotion, and less a live off-peak tier), so a promotion or an off-peak
- *   hour moves a row exactly as far as it moves the figure on its card. The page re-sorts on the
- *   hour, when a tier can start or end. Prices are stored in USD whatever the vendor's currency,
- *   so CNY rows compare with the rest as they are. A free row is 0 and leads the low-to-high
- *   order; a row with no price has nothing to compare and ends the list in BOTH directions.
- *   Equal prices fall back to the name.
- * - **Name** orders by what the card shows (the display name, else the model id), with the UI
- *   language's collation: case and accents ignored, digit runs read as numbers, so `GLM-5.2`
- *   comes before `GLM-5.10`.
- *
- * The choice is a view preference of this browser, like the group pins (model-group-pins.ts): one
- * global key, by group id, holding only the groups whose sort differs from the default. A
- * user-defined group is remembered by its name, so the choice follows that name into any
- * Project with such a group. Storage is injectable (vitest runs in Node, no localStorage);
- * nothing stored, unrecognized values and throwing storage all read as the default.
+ * The order of a provider's models, a preference of this browser by provider.
+ * Newest first is the default. No release date is stored: the catalog's order gives the order of
+ * the lines, and the version in the name the order within one. A model the catalog lacks joins its
+ * line by its version; a line it lacks comes last. By price, `cache read × 85% + cache write × 10%
+ * + output × 5%` at the rate billed now; one without a price ends the list both ways.
  */
 import { MODEL_CATALOG } from "../../model-catalog/index";
 import {
@@ -53,10 +28,7 @@ export const MODEL_GROUP_SORTS: readonly ModelGroupSort[] = [
 /** Every group starts here, and choosing it again is how a group goes back. */
 export const DEFAULT_MODEL_GROUP_SORT: ModelGroupSort = "newest";
 
-/**
- * One row's blended price at `now`, in USD per million Tokens, from the buckets its card prints;
- * undefined for a row with no price.
- */
+/** At `now`, in USD per million Tokens; undefined without a price. */
 export function blendedPrice(
   row: ModelRowLike & PricingBucketsLike,
   now: Date = new Date(),
@@ -76,9 +48,8 @@ const rowName = (row: ModelRowLike): string => row.displayName?.trim() || row.mo
 const CATALOG_PLACE = new Map(MODEL_CATALOG.map((m, i) => [`${m.provider}\u0000${m.modelId}`, i]));
 
 /**
- * The line a model belongs to and its version in it, from its name: "Claude Opus 4.8" and
- * `claude-opus-4-8` are both `claude opus`, [4, 8]. A date or a build after the version
- * (`-20250929`, `-0731`) and a size (`35B`) are none of it.
+ * "Claude Opus 4.8" and `claude-opus-4-8` are both `claude opus`, [4, 8]. A date, a build and a
+ * size are none of it.
  */
 export function modelLine(name: string): { line: string; version: number[] } {
   const own = name.slice(name.lastIndexOf("/") + 1).toLowerCase();
@@ -115,10 +86,7 @@ function newestFirst<T extends ModelRowLike>(rows: readonly T[]): T[] {
     .map(({ row }) => row);
 }
 
-/**
- * One group's rows in the order `sort` puts them. A new array: the input is left as it was.
- * `locale` is the UI language (a BCP 47 tag), which only the name comparison reads.
- */
+/** A new array. Only the name's comparison reads `locale`. */
 export function sortGroupRows<T extends ModelRowLike & PricingBucketsLike>(
   rows: readonly T[],
   sort: ModelGroupSort,
@@ -145,18 +113,12 @@ export function sortGroupRows<T extends ModelRowLike & PricingBucketsLike>(
 /** The sorts users chose, by group id: only those that differ from the default. */
 export type ModelGroupSorts = Readonly<Record<string, ModelGroupSort>>;
 
-/**
- * A group's sort. Own keys only: a user-defined group may be called `constructor`, which every
- * plain object answers through its prototype.
- */
+/** Own keys only: a provider may be called `constructor`. */
 export function modelGroupSortOf(sorts: ModelGroupSorts, id: string): ModelGroupSort {
   return Object.hasOwn(sorts, id) ? sorts[id]! : DEFAULT_MODEL_GROUP_SORT;
 }
 
-/**
- * `sorts` with one group's choice. The default is removed rather than stored; a choice that
- * changes nothing returns `sorts` itself, and the page skips the write on that identity.
- */
+/** The same `sorts` when nothing changes; the default is not stored. */
 export function withModelGroupSort(
   sorts: ModelGroupSorts,
   id: string,
@@ -169,10 +131,7 @@ export function withModelGroupSort(
   return next;
 }
 
-/**
- * The page's groups with each one's rows in that group's sort. The groups keep the order they
- * came in, and a search's matches are sorted the same way the whole group would be.
- */
+/** The groups themselves stay in the order they came in. */
 export function sortModelGroups<T extends ModelRowLike & PricingBucketsLike>(
   groups: readonly ProviderGroup<T>[],
   sorts: ModelGroupSorts,
@@ -197,12 +156,7 @@ export const MODEL_GROUP_SORTS_KEY = "penguin.modelsGroupSort";
 const isSort = (value: unknown): value is ModelGroupSort =>
   MODEL_GROUP_SORTS.includes(value as ModelGroupSort);
 
-/**
- * Reads the stored sorts. Only a known sort under a non-empty group id is kept; anything else —
- * absent, unparseable, not an object, throwing storage — reads as no choices, i.e. every group
- * on the default. `localStorage` is resolved inside the try: merely touching it throws where
- * site data is blocked, and this runs from a useState initializer.
- */
+/** `localStorage` is touched inside the try: it throws where site data is blocked. */
 export function initialModelGroupSorts(storage?: ModelGroupSortStorage): ModelGroupSorts {
   try {
     const raw = (storage ?? localStorage).getItem(MODEL_GROUP_SORTS_KEY);

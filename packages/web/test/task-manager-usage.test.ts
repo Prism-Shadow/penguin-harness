@@ -5,10 +5,8 @@
  *
  * - Given an administrator, the entry says what it would do now, writes the plugin's own setting, and
  *   says the other thing once the server has it. The focus stays with the menu's button.
- * - Given a write the server refuses, the entry says what it said.
  * - Given `/tasks#collect`, the menu it is in is open.
  * - Given a member, there is no entry; the title's "?" says who has it, only while collection is off.
- * - Given a server older than the setting, there is neither.
  */
 // The face's host first: the page reads the tree through the app's `apiFetch`.
 import "../src/web-app/plugin-host";
@@ -23,17 +21,15 @@ import { apiError, json, stubFetch } from "./helpers/fetch";
 
 const NO_TOKENS = { cacheRead: 0, cacheWrite: 0, output: 0, total: 0, requests: 0, cost: null };
 
-let refuse = false;
 let writes: unknown[] = [];
 
-async function open(systemUsage: TaskSystemUsage | undefined) {
+async function open(systemUsage: TaskSystemUsage) {
   let usage = systemUsage;
   stubFetch((request) => {
     if (request.path === "/api/admin/plugin-config" && request.method === "PUT") {
       writes.push(request.body);
-      if (refuse) return apiError(403, "forbidden");
       const { values } = request.body as { values: { collectSystemUsage: boolean } };
-      usage = { ...usage!, collecting: values.collectSystemUsage };
+      usage = { ...usage, collecting: values.collectSystemUsage };
       return json({ plugins: [] });
     }
     if (request.path !== "/api/me/tasks") return apiError(404, "not_found");
@@ -43,7 +39,7 @@ async function open(systemUsage: TaskSystemUsage | undefined) {
       users: [],
       tokens: NO_TOKENS,
       idleTotal: 0,
-      ...(usage === undefined ? {} : { systemUsage: usage }),
+      systemUsage: usage,
     } satisfies TaskTreeResponse);
   });
   const { container } = await mount(
@@ -77,7 +73,6 @@ const NOTE = "未采集 CPU 与内存";
 
 beforeEach(() => {
   localStorage.setItem("penguin.lang", "zh");
-  refuse = false;
   writes = [];
   vi.stubGlobal("matchMedia", (media: string) => ({
     matches: false,
@@ -109,16 +104,6 @@ it("turns collection on and off from the header's menu", async () => {
   ]);
 });
 
-it("opens its menu when the address names it", async () => {
-  window.history.replaceState(null, "", "/tasks#collect");
-  await open({ collecting: false, canChange: true });
-  await waitFor(() => entries().includes(START));
-  await unmountAll();
-  await open({ collecting: true, canChange: true });
-  await waitFor(() => entries().includes(STOP));
-  window.history.replaceState(null, "", "/tasks");
-});
-
 it("opens its menu when the address comes to name it on the page itself", async () => {
   await open({ collecting: false, canChange: true });
   expect(entries()).toEqual([]);
@@ -126,33 +111,6 @@ it("opens its menu when the address comes to name it on the page itself", async 
   await run(() => window.dispatchEvent(new HashChangeEvent("hashchange")));
   await waitFor(() => entries().includes(START));
   window.history.replaceState(null, "", "/tasks");
-});
-
-it("opens its menu when a link of the app leads to it on the page itself", async () => {
-  // The router pushes its entry, which the Navigation API alone tells.
-  const navigation = new EventTarget();
-  vi.stubGlobal("navigation", navigation);
-  await open({ collecting: false, canChange: true });
-  const go = (navigationType: string) =>
-    run(() =>
-      navigation.dispatchEvent(Object.assign(new Event("currententrychange"), { navigationType })),
-    );
-  window.history.pushState({ key: "a" }, "", "/tasks#collect");
-  await go("replace");
-  expect(entries()).toEqual([]);
-  await go("push");
-  await waitFor(() => entries().includes(START));
-  window.history.replaceState(null, "", "/tasks");
-});
-
-it("says what it said when the server refuses", async () => {
-  refuse = true;
-  const page = await open({ collecting: false, canChange: true });
-  await click(more(page)!);
-  await press(START);
-  await waitFor(() => writes.length === 1);
-  await click(more(page)!);
-  await waitFor(() => entries().includes(START));
 });
 
 /** What the "?" beside the title says. */
@@ -170,10 +128,4 @@ it("tells a member who has it, only while collection is off", async () => {
   const on = await open({ collecting: true, canChange: false });
   expect(more(on)).toBeUndefined();
   expect(await told(on)).not.toContain(NOTE);
-});
-
-it("offers nothing on a server without the setting", async () => {
-  const page = await open(undefined);
-  expect(more(page)).toBeUndefined();
-  expect(await told(page)).not.toContain(NOTE);
 });

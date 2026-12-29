@@ -1,53 +1,27 @@
 "use client"
 
-import { XIcon } from "lucide-react"
 import * as React from "react"
 import { Dialog as SheetPrimitive } from "@base-ui/react/dialog"
 import { hasChildElement, useAncestorFlag, useModalStack } from "../lib/dom-flag"
 import { initialFocusOutsideFooter } from "../lib/focus"
-import { popupOfPage, portalOfPage, staysWithPage } from "../lib/page-overlays"
+import { popupOfPage, portalOfPage } from "../lib/page-overlays"
+import { part, slotted, type Of } from "../lib/part"
 import { useReturnFocus } from "../lib/return-focus"
 import { useScrollFocusable } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
-import { useKitStrings } from "./kit-provider"
+import { CornerClose, windowRoot } from "../lib/window-parts"
 
-import { Button } from "./button"
-import { useOpenAfterMount } from "../lib/presence"
 
-const SheetRoot = staysWithPage(SheetPrimitive.Root)
 const SheetPopup = popupOfPage(SheetPrimitive.Popup)
 const PagePortal = portalOfPage(SheetPrimitive.Portal)
 
-function Sheet({ ...props }: SheetPrimitive.Root.Props) {
-  const open = useOpenAfterMount(props.open)
-  return <SheetRoot data-slot="sheet" {...props} open={open} />
-}
+const Sheet: Of<SheetPrimitive.Root.Props> = windowRoot(SheetPrimitive.Root, "sheet")
 
-function SheetTrigger({ ...props }: SheetPrimitive.Trigger.Props) {
-  return <SheetPrimitive.Trigger data-slot="sheet-trigger" {...props} />
-}
-
-function SheetClose({ ...props }: SheetPrimitive.Close.Props) {
-  return <SheetPrimitive.Close data-slot="sheet-close" {...props} />
-}
-
-function SheetPortal({ ...props }: SheetPrimitive.Portal.Props) {
-  return <PagePortal data-slot="sheet-portal" {...props} />
-}
-
-function SheetOverlay({ className, ...props }: SheetPrimitive.Backdrop.Props) {
-  return (
-    <SheetPrimitive.Backdrop
-      data-slot="sheet-overlay"
-      className={cn(
-        "pk-sheet-overlay fixed inset-0 z-50",
-        className
-      )}
-      {...props}
-    />
-  )
-}
+const SheetTrigger: Of<SheetPrimitive.Trigger.Props> = slotted(SheetPrimitive.Trigger, "sheet-trigger")
+const SheetClose: Of<SheetPrimitive.Close.Props> = slotted(SheetPrimitive.Close, "sheet-close")
+const SheetPortal: Of<SheetPrimitive.Portal.Props> = slotted(PagePortal, "sheet-portal")
+const SheetOverlay: Of<SheetPrimitive.Backdrop.Props> = part(SheetPrimitive.Backdrop, "pk-sheet-overlay", "fixed inset-0 z-50")
 
 function SheetContent(
   allProps: SheetPrimitive.Popup.Props & {
@@ -56,7 +30,6 @@ function SheetContent(
   },
 ) {
   const { className, children, side = "right", showCloseButton = true, ref, ...props } = allProps
-  const t = useKitStrings()
   const popupRef = React.useRef<HTMLDivElement>(null)
   const overlayRef = React.useRef<HTMLDivElement>(null)
   const hasBody = hasChildElement(children, (el) => el.type === SheetBody)
@@ -73,7 +46,6 @@ function SheetContent(
         data-slot="sheet-content"
         data-has-close={showCloseButton ? "" : undefined}
         data-has-body={hasBody ? "" : undefined}
-        initialFocus={initialFocus}
         render={render}
         data-side={side}
         className={cn(
@@ -81,38 +53,17 @@ function SheetContent(
           className
         )}
         {...props}
+        initialFocus={initialFocus}
         finalFocus={props.finalFocus ?? finalFocus}
       >
         {children}
-        {showCloseButton && (
-          <SheetPrimitive.Close
-            data-slot="sheet-close"
-            render={
-              <Button
-                variant="ghost"
-                className="pk-sheet-close"
-                size="icon-sm"
-              />
-            }
-          >
-            <XIcon />
-            <span className="sr-only">{t.close}</span>
-          </SheetPrimitive.Close>
-        )}
+        {showCloseButton && <CornerClose as={SheetPrimitive.Close} recipe="pk-sheet-close" />}
       </SheetPopup>
     </SheetPortal>
   )
 }
 
-function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="sheet-header"
-      className={cn("pk-sheet-header flex flex-col", className)}
-      {...props}
-    />
-  )
-}
+const SheetHeader = part("div", "pk-sheet-header", "flex flex-col")
 
 /**
  * The part of a sheet that scrolls: put everything between SheetHeader and SheetFooter in it, and
@@ -140,38 +91,9 @@ function SheetBody(allProps: React.ComponentProps<"div">) {
  * width; in a top or bottom sheet, which spans the window, they sit in a row at the trailing edge
  * at their own width.
  */
-function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="sheet-footer"
-      className={cn("pk-sheet-footer mt-auto flex", className)}
-      {...props}
-    />
-  )
-}
-
-function SheetTitle({ className, ...props }: SheetPrimitive.Title.Props) {
-  return (
-    <SheetPrimitive.Title
-      data-slot="sheet-title"
-      className={cn("pk-sheet-title pk-font-heading", className)}
-      {...props}
-    />
-  )
-}
-
-function SheetDescription({
-  className,
-  ...props
-}: SheetPrimitive.Description.Props) {
-  return (
-    <SheetPrimitive.Description
-      data-slot="sheet-description"
-      className={cn("pk-sheet-description", className)}
-      {...props}
-    />
-  )
-}
+const SheetFooter = part("div", "pk-sheet-footer", "mt-auto flex")
+const SheetTitle: Of<SheetPrimitive.Title.Props> = part(SheetPrimitive.Title, "pk-sheet-title", "pk-font-heading")
+const SheetDescription: Of<SheetPrimitive.Description.Props> = part(SheetPrimitive.Description, "pk-sheet-description")
 
 export {
   Sheet,

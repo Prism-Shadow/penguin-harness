@@ -1,12 +1,7 @@
 /**
- * The App Center's one context menu, for every card, folder and empty stretch of the page: which
- * rows it holds is decided by what is under it as it opens (`rowsFor`), so a card sets up nothing
- * of its own and a page of any size has one menu. It opens with a right-click, with Shift+F10 or
- * the ContextMenu key on the focused card, and with a long press on touch; where `rowsFor` has
- * nothing to say it does not open.
- *
- * A long press that opened the menu does not also open the card: the click that press ends in is
- * swallowed.
+ * The App Center's one context menu, for every card, folder and empty stretch: `rowsFor` says what
+ * it holds from what is under it as it opens; with nothing to say it does not open. The click that
+ * ends a long press does not also open the card.
  */
 import { useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@prismshadow/penguin-kit";

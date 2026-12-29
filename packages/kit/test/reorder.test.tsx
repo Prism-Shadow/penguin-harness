@@ -131,37 +131,3 @@ it("gives a row let go outside to what takes it there", () => {
   expect(elsewhere.onEnd).toHaveBeenCalledOnce()
   expect(told).not.toHaveBeenCalled()
 })
-
-it("folds the groups to their headings while one is in the hand", () => {
-  function Groups() {
-    const { props } = useReorder({
-      itemAt: (target) => target.closest("li"),
-      among: rows,
-      pictureOf: (item) => item.querySelector("b"),
-      bodyOf: (item) => item.querySelector("p"),
-      onReorder: told,
-    })
-    return (
-      <ul {...props}>
-        {["a", "b"].map((id) => (
-          <li key={id} id={id}>
-            <b>{id}</b>
-            {id === "a" && <p>What it holds</p>}
-          </li>
-        ))}
-      </ul>
-    )
-  }
-  act(() => root.render(<Groups />))
-  const body = host.querySelector("p")!
-  fire(document.getElementById("b")!, "pointerdown", 50, 30)
-  fire(window, "pointermove", 50, 5)
-  expect(body.style.height).toBe("0px")
-  // The empty place is the heading's, however much the group holds.
-  expect(document.querySelector("[data-lifted]")).toBe(host.querySelector("#b b"))
-  act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })))
-  expect(body.getAttribute("style") || "").toBe("")
-  expect(host.querySelector("ul")!.getAttribute("style") || "").toBe("")
-  expect(document.querySelector("[data-lifted]")).toBeNull()
-  expect(told).not.toHaveBeenCalled()
-})

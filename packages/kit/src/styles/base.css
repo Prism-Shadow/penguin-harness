@@ -26,11 +26,9 @@
 }
 
 /* Custom variants */
-/* A sidebar part laid out for the icon rail: inside a Sidebar collapsed to icons, or inside a box
-   marked data-sidebar-layout="icon" whatever the state. A box marked
-   data-sidebar-layout="expanded" keeps the expanded layout inside a collapsed Sidebar: an app
-   whose sidebar is one column in both states, its labels covered by the page's edge, marks that
-   column so nothing in it is laid out again when the state flips. */
+/* A sidebar part laid out for the icon rail: inside a Sidebar collapsed to icons or a box marked
+   data-sidebar-layout="icon". A box marked "expanded" keeps the expanded layout inside a
+   collapsed Sidebar, for one column that the page's edge covers. */
 @custom-variant sidebar-icon {
   &:where(.group[data-collapsible="icon"] *):not(:where([data-sidebar-layout="expanded"] *)),
   &:where([data-sidebar-layout="icon"] *) {
@@ -137,12 +135,9 @@
   initial-value: 0px;
 }
 
-/* scroll-fade. Each edge ramps in over --scroll-fade-reveal of scroll (24 units by default),
-   clamped to the scroll range (`min(var(--scroll-fade-reveal, calc(var(--spacing) * 24)), 100%)`):
-   a box that overflows by less than that still shows its full end fade at scrollTop 0 and its full
-   start fade at the end, so a cut line always reads as cut. Driven by passive scroll + ResizeObserver
-   unitless factors (`--_sf-t/b/s/e`) instead of always-running scroll-timeline animations so idle
-   pages incur zero compositor/main-thread animation ticks. */
+/* scroll-fade. Each edge ramps in over --scroll-fade-reveal of scroll (24 units by default), at
+   most the scroll range, so a cut line always reads as cut. Driven by factors that lib/scroll.ts
+   writes (`--_sf-t/b/s/e`): a scroll timeline ticks on pages at rest too. */
 @property --scroll-fade-t {
   syntax: "<length-percentage>";
   inherits: false;
@@ -281,10 +276,8 @@
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
 
-  /* A focusable scroller (a table, an attachment row) draws its focus ring as an inset outline,
-     which the fade mask would also fade at the edge it can scroll toward. While focused, the
-     outermost --scroll-fade-ring band (default 2px, the ring's width) is added back to the mask,
-     so the ring is whole. */
+  /* The fade would also take the inset focus ring at the edge it can scroll toward: while
+     focused, a band of the ring's width (--scroll-fade-ring) is added back to the mask. */
   &:focus-visible {
     -webkit-mask-image: var(--scroll-fade-mask, var(--scroll-fade-block)), var(--_scroll-fade-frame), var(--_scroll-fade-frame),
       var(--_scroll-fade-frame), var(--_scroll-fade-frame);
@@ -304,10 +297,7 @@
   --scroll-fade-t: calc(var(--_scroll-fade-size-t) * var(--_sf-t, 0));
   --scroll-fade-b: calc(var(--_scroll-fade-size-b) * var(--_sf-b, 0));
 
-  /* A scroller the kit measures (useScrollFocusable) says which axes overflow
-     in data-overflow. When the content stops overflowing, the scroll timeline goes inactive and a
-     browser may keep the last animated fade, so a measured box that fits has no fade. !important
-     outranks the animation without stopping the other axis's. */
+  /* A box the kit measures says which axes overflow in data-overflow; one that fits has no fade. */
   &[data-overflow]:not([data-overflow~="y"]) {
     --scroll-fade-t: 0px !important;
     --scroll-fade-b: 0px !important;
@@ -346,10 +336,7 @@
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
 
-  /* A focusable scroller (a table, an attachment row) draws its focus ring as an inset outline,
-     which the fade mask would also fade at the edge it can scroll toward. While focused, the
-     outermost --scroll-fade-ring band (default 2px, the ring's width) is added back to the mask,
-     so the ring is whole. */
+  /* The ring's band again, as above. */
   &:focus-visible {
     -webkit-mask-image: var(--scroll-fade-mask, var(--scroll-fade-inline)), var(--_scroll-fade-frame), var(--_scroll-fade-frame),
       var(--_scroll-fade-frame), var(--_scroll-fade-frame);
@@ -547,17 +534,12 @@
   --scroll-fade-mask: none;
 }
 
-/*
- * shimmer: a soft band of light passes over a line of text while its work runs. Only two transforms
- * move, which the graphics process does without a style or a paint per frame: `ShimmerText` puts
- * the text in a band wide enough to hold the pass, the band carries the light as a mask and travels
- * across, and the text inside travels back by as much, so it stands still under it. Without the
- * class both layers are `display: contents`, and the text is laid out as if they were not there.
- *   --shimmer-duration  one pass
- *   --shimmer-spread    half the width of the band
- *   --shimmer-angle     its slant
- *   --shimmer-rest, --shimmer-peak  the strength of the text outside the band and at its middle
- */
+/* shimmer: a soft band of light passes over a line of text while its work runs. Only two
+   transforms move, without a style or a paint per frame: the band carries the light as a mask
+   and travels across, the text inside travels back by as much. Without the class both layers are
+   `display: contents`. --shimmer-duration one pass, --shimmer-spread half the band's width,
+   --shimmer-angle its slant, --shimmer-rest and --shimmer-peak the text's strength outside the
+   band and at its middle. */
 @property --shimmer-angle {
   syntax: "<angle>";
   inherits: true;
@@ -699,33 +681,14 @@
   --shimmer-angle: calc(--value(integer) * 1deg);
 }
 
-/*
- * scroll-hint-b: on a scroll container that also animates or casts a shadow (a menu, a dialog, a
- * sheet), a mask-based scroll-fade would replace its enter/exit animation and clip its shadow.
- * This draws the hint as a sticky pseudo-element instead: the last lines of the scrollport fade
- * into the container's own surface colour, shown only while there is more to scroll (a
- * scroll-driven opacity on the pseudo, so the host's own animation is untouched). Without
- * overflow, or without scroll timelines, it stays invisible.
- *
- * It is a fade and nothing else: no shadow band, no hairline, so where no content is under it,
- * it cannot be seen (DESIGN.md §Long content). A sticky box stops at the scroller's content edge,
- * inside its padding. The hint covers that padding too, below and beside itself, with a solid
- * spread of the surface colour that the scroller's own overflow clips to its edge and corners:
- * nothing shows under the fade, whatever padding the scroller has and whether or not it was
- * declared.
- *   --scroll-hint-surface  the container's background (default: --popover)
- *   --scroll-hint-gap      the container's flex/grid gap, which the pseudo would otherwise add
- *   --scroll-hint-pad      the container's bottom padding: the fade then ends on the bottom edge
- *                          itself instead of at the content edge (optional; the cover above
- *                          hides the padding either way)
- *   --scroll-hint-pad-x    the container's side padding (default: --scroll-hint-pad), so the
- *                          fade, not only the cover, spans the full width (full-bleed
- *                          separators fade with their rows)
- * These describe this container only, so they do not inherit: a hinted scroller inside a
- * hinted dialog would otherwise take the dialog's padding and gap, sit its hint below its own
- * scrollport and shrink its height into a fake overflow. The host copies them into private
- * inherited variables, which its ::after reads.
- */
+/* scroll-hint-b, for a scroll container that also animates or casts a shadow (a menu, a sheet),
+   which a mask would cut: a sticky pseudo-element fades the last lines into the container's own
+   surface while there is more to scroll. A solid spread of the surface colour covers the
+   container's padding below and beside it. --scroll-hint-surface is the container's background
+   (default: --popover), --scroll-hint-gap its flex gap, which the pseudo would add,
+   --scroll-hint-pad its bottom padding, --scroll-hint-pad-x its side padding. They do not
+   inherit: a hinted scroller inside a hinted dialog would take the dialog's. The host copies
+   them into private inherited ones for its ::after. */
 @property --scroll-hint-surface {
   syntax: "*";
   inherits: false;
@@ -795,14 +758,10 @@
   }
 }
 
-/* A disclosure panel opening and closing on its measured height (DESIGN.md §Motion): the height
-   on the spatial spring, the contents fading on the effects spring, both quicker on the way out.
-   A theme pack retimes it with its layout timing (opening) and its exit timing (closing); see the
-   overlay utilities in tokens.css.
-   The element sets its own height from Base UI's panel variable (`h-(--collapsible-panel-height)`
-   or `h-(--accordion-panel-height)`); this adds the transitions and the closed state Base UI
-   marks with `data-starting-style` / `data-ending-style`. A transition, not a keyframe, so a
-   click mid-way reverses from where the panel is. */
+/* A disclosure panel opening and closing on its measured height, its contents fading, both
+   quicker on the way out. The element sets its own height from Base UI's panel variable; this
+   adds the transitions and the closed state. A transition, not a keyframe, so a click mid-way
+   reverses from where the panel is. */
 @utility motion-panel {
   transition-property: height, opacity;
   transition-duration: var(--motion-layout-duration, var(--duration-spring-spatial-default)), var(--motion-layout-duration, var(--duration-spring-effects-default));
@@ -818,11 +777,10 @@
   }
 }
 
-/* The one fill that moves to the chosen item (lib/indicator.ts): the segmented chip, the pill tab,
-   the dock's active tab. It sits under the items (the root is `isolate`) and travels on the fast
-   spatial spring, both ways; `data-snap` (first paint, a resize) lands it at once. Hidden until the
-   root marks it placed, so the first frame shows the item's own fill instead. Width and height are
-   layout, on one absolutely placed span nothing depends on (DESIGN.md §Motion exceptions). */
+/* The one fill that moves to the chosen item (lib/indicator.ts), under the items (the root is
+   `isolate`); `data-snap` lands it at once. Hidden until the root marks it placed, so the first
+   frame shows the item's own fill. Width and height are layout, on one absolutely placed span
+   nothing depends on. */
 @utility motion-indicator {
   position: absolute;
   top: 0;
@@ -851,10 +809,8 @@
   transition-timing-function: var(--motion-layout-ease, var(--ease-spring-spatial-fast));
 }
 
-/* Self-only private (`--_*`), Base UI- and cmdk-owned dynamic custom properties whose every reader is
-   the exact element setting them: registering `inherits: false` prevents mutations (nested dialog
-   stacking, collapsible/accordion height animations, scroll-fade mask sizing/frames) from
-   triggering descendant style invalidations across Blink's style engine. */
+/* Only the element that sets them reads these: with `inherits: false` a change of them restyles
+   no descendant. */
 @property --nested-dialogs {
   syntax: "*";
   inherits: false;

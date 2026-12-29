@@ -1,16 +1,10 @@
 /**
- * What the parts of an Agent that reach its prompt have in common (Skills, keys, schedules; hooks
- * have the switch alone): a card with the switch, which writes at once; a notice when the template
- * lacks the part's placeholder, with the one press that puts it in or moves an old hardcoded section
- * over; and, folded at the end of the page, the text the model is told (`PromptFold`).
+ * What the parts of an Agent that reach its prompt share (Skills, keys, schedules; hooks have the
+ * switch alone): the switch, a notice when the template lacks the placeholder, and the text the
+ * model is told. For the three with a text the switch decides only what the model is told: keys
+ * still reach the shell, tasks still run.
  *
- * For the three with a text the switch decides only what the model is told: keys still reach the
- * shell, tasks still run, Skills can still be asked for. The hooks' switch decides whether a new
- * Session runs any.
- *
- * A hook that hands out its pieces, because the part's own rows stand between them. It holds the
- * config's state; the part gives it the config it reads beside its own rows (`applyConfig`).
- * `canEdit` is the part's permission: false shows everything and changes nothing.
+ * A hook that hands out its pieces, because the part's own rows stand between them.
  */
 import { useCallback, useState, type ReactNode } from "react";
 
@@ -34,10 +28,7 @@ import { CardFormFooter, useCardForm } from "./agent-forms";
 import { PromptArea } from "./prompt-area";
 import { PromptFold } from "./prompt-fold";
 
-/**
- * The amber notice a template without the feature's placeholder carries: what is missing, and
- * (for whoever may write the config) the one-click fix.
- */
+/** Says what the template misses, with the one-click fix for whoever may write the config. */
 export function TemplateNotice({
   children,
   action,

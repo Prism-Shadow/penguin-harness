@@ -125,10 +125,7 @@ export function VaultTab({
       .filter((e) => e.key !== excludeKey)
       .map((e): VaultUpdateRequest["entries"][number] => ({ key: e.key }));
 
-  /**
-   * The add dialog's write. Upsert by key name: the existing entry is not resent beside the new
-   * one, which PUT's duplicate-key validation would refuse.
-   */
+  /** By key name: the PUT refuses the old entry beside the new one. */
   const addEntry = (key: string, value: string) =>
     persist({ entries: [...keepEntries(key), { key, value }] });
 
@@ -227,10 +224,8 @@ export function VaultTab({
         onClose={() => setAdding(false)}
       />
 
-      {/* The AI path. Its lead is an honest warning: a value typed into the prompt is recorded in
-          the conversation's Trace, whereas a value typed into the form never leaves the vault. The
-          dialog's one exit already agrees with that warning — the prompt lands in a composer and is
-          read once more before anything carries it to a provider. */}
+      {/* Its words warn that a value typed into the prompt is recorded in the conversation's
+          Trace. */}
       <AiCreateModal
         open={aiAdding}
         onClose={() => setAiAdding(false)}

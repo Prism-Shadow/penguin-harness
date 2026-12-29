@@ -195,7 +195,7 @@ function letGo(id: string): void {
 /** The shells that ended while their view was parked, as the list had them last. */
 let ended: TerminalInfo[] = [];
 
-/** What subscribeTerminalViewStates reports: the ended shells still to be looked at. */
+/** The ended shells still to be looked at; subscribeTerminalViewStates tells of a change. */
 export function endedTerminals(): TerminalInfo[] {
   return ended;
 }
@@ -208,11 +208,12 @@ export function dismissEndedTerminal(id: string): void {
   notifyViewStates();
 }
 
+/** What is known of a shell, from the list or, once it has left that, from its view. */
+const shellOf = (id: string): TerminalInfo | null =>
+  liveTerminals().find((other) => other.id === id) ?? terminalViewState(id).info;
+
 /** The conversation a shell is filed under. */
-function sessionOf(id: string): string | null {
-  const shell = liveTerminals().find((other) => other.id === id) ?? terminalViewState(id).info;
-  return shell?.sessionId ?? null;
-}
+const sessionOf = (id: string): string | null => shellOf(id)?.sessionId ?? null;
 
 /** A conversation was archived or deleted: nobody comes back to its views. */
 onSessionCacheRelease((session) => {
@@ -221,7 +222,7 @@ onSessionCacheRelease((session) => {
 });
 
 function noteExit(id: string): void {
-  const shell = liveTerminals().find((other) => other.id === id) ?? terminalViewState(id).info;
+  const shell = shellOf(id);
   if (kept.includes(id) && shell !== null && !wasKilledHere(id)) ended = [...ended, shell];
   else letGo(id);
   setViewState(id, { status: "exited" });

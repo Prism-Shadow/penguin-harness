@@ -151,8 +151,7 @@ export function WorkbenchAppPage() {
 
   return (
     <FullPage className="flex flex-col">
-      {/* The page's heading is the workbench page's name; its own headings are inside the frame
-          (p4-r1-a11y-015). */}
+      {/* The page's own headings are inside the frame. */}
       {(tab?.title ?? workbench?.name) && (
         <h1 className="sr-only">{tab?.title ?? workbench?.name}</h1>
       )}

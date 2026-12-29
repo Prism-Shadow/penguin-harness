@@ -3,6 +3,7 @@
 import * as React from "react"
 import { fill } from "../lib/duration"
 import { formatTokenCount } from "../lib/format"
+import { part } from "../lib/part"
 import { cn } from "../lib/utils"
 
 import { Button } from "./button"
@@ -215,29 +216,13 @@ function ContextContentHeader({ className, children, ...props }: React.Component
 }
 
 /** The breakdown: the usage rows, or `ContextItem`s of your own. */
-function ContextContentBody({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="context-content-body"
-      className={cn("pk-context-content-body flex flex-col", className)}
-      {...props}
-    />
-  )
-}
+const ContextContentBody = part("div", "pk-context-content-body", "flex flex-col")
 
 /**
  * A closing row: the session's cost, a link to compact. The kit computes no cost (AI SDK
  * Elements reads it from `modelId` with tokenlens), so pass what to show as children.
  */
-function ContextContentFooter({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="context-content-footer"
-      className={cn("pk-context-content-footer flex items-center justify-between gap-3", className)}
-      {...props}
-    />
-  )
-}
+const ContextContentFooter = part("div", "pk-context-content-footer", "flex items-center justify-between gap-3")
 
 /** One line of the breakdown: what it is (children) and how many tokens (`value`). */
 function ContextItem({
