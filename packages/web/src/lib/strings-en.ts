@@ -8023,8 +8023,22 @@ Example: Optimize the current app's interface so complete beginners with no tech
     agentApi: "Couldn't load the API settings",
     agentPlugins: "Couldn't load this Agent's plugins",
   },
+  /** The banner while the page cannot reach the server it came from. */
+  serverAway: {
+    title: "Can’t reach PenguinHarness",
+    /** While the page itself asked for the restart (an update being installed). */
+    restarting: "PenguinHarness is restarting",
+    /** Behind the title's "?": the notice lies over the page, so it is one line high. */
+    trying: "It was closed, or the connection was lost. This page keeps trying.",
+    /** Once it has lasted: what the person can do. */
+    long: "If it doesn’t come back, start it again on the computer it runs on.",
+    longDesktop: "If it doesn’t come back, quit it and open it again.",
+    tryNow: "Try now",
+    tryingNow: "Trying…",
+  },
   errors: {
-    networkError: "Network error, please check your connection",
+    networkError: "Couldn’t reach PenguinHarness. Please try again",
+    noAnswer: "No answer came. Please try again in a moment",
     invalidHttpUrl: (value: string) =>
       `“${value}” isn’t a valid address. It must start with http:// or https:// and contain no spaces.`,
     notTheServer: {

@@ -6,6 +6,10 @@
  *
  * The two refusals a message can meet for want of a setting carry the press that sets it: a model
  * without a key, and a Project without a default model.
+ *
+ * A request that found no server at all while the shell's banner says so raises no toast: the
+ * banner is the one place that says it, for as long as it lasts (lib/server-reach.ts). What was to
+ * be changed meanwhile is said to have failed when the server is back, once for all that failed alike.
  */
 import { toastError } from "@prismshadow/penguin-ui";
 import type { Failure, ToastAction } from "@prismshadow/penguin-ui";
@@ -13,14 +17,26 @@ import { failureOf } from "./failure";
 import type { FailureContext } from "./failure";
 import { ApiError } from "../api/client";
 import { requestDefaultModels } from "./default-models-request";
+import { unlessServerAway } from "./server-reach";
 import { requestModelSettings } from "./model-settings-request";
 import { S } from "./strings";
 
 export function toastApiError(err: unknown, ctx?: FailureContext): void {
   const help = helpWith(err, ctx);
   if (help !== null) return toastError(help.text, { action: help.action });
-  toastFailure(failureOf(err, ctx));
+  const failure = failureOf(err, ctx);
+  const say = () => toastFailure(failure);
+  if (!(err instanceof ApiError && err.unansweredWrite)) return unlessServerAway(err, say);
+  if (waiting.has(failure.text)) return;
+  waiting.add(failure.text);
+  unlessServerAway(err, () => {
+    waiting.delete(failure.text);
+    say();
+  });
 }
+
+/** The words of failed writes that wait for the server's return. */
+const waiting = new Set<string>();
 
 /** What sets the thing the refusal was for; null for every other failure. */
 function helpWith(

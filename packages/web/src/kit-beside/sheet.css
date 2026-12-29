@@ -84,3 +84,5 @@
 @source "../../../../library/agent/src/web";
 @source "../../../../library/plugin/src/web";
 @source "../lib/{workbench-actions,deletion-leftovers}.tsx";
+@source "../web-app/page-strip.tsx";
+@source "../web-app/server-away-notice.tsx";

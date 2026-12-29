@@ -8363,8 +8363,23 @@ export const zh = {
     agentApi: "无法加载 API 设置",
     agentPlugins: "无法加载这个 Agent 的插件",
   },
+  /** The banner while the page cannot reach the server it came from. */
+  serverAway: {
+    title: "连不上 PenguinHarness",
+    /** While the page itself asked for the restart (an update being installed). */
+    restarting: "PenguinHarness 正在重启",
+    /** Behind the title's "?": the notice lies over the page, so it is one line high. */
+    trying: "它已关闭，或者连接断了。页面会自动重试。",
+    /** Once it has lasted: what the person can do. */
+    long: "如果一直连不上，请在运行它的电脑上重新启动它。",
+    longDesktop: "如果一直连不上，请退出后重新打开。",
+    tryNow: "立即重试",
+    tryingNow: "正在重试…",
+  },
   errors: {
-    networkError: "网络错误，请检查连接",
+    networkError: "没有连上 PenguinHarness，请再试一次",
+    /** The connection stands and the request went unanswered until it was given up on. */
+    noAnswer: "没有等到回应，请稍后再试",
     /** A settings field's address that is none (a plugin index, say), under its box; `value` is the one refused. */
     invalidHttpUrl: (value: string) =>
       `「${value}」不是有效的地址：要以 http:// 或 https:// 开头，中间不能有空格。`,

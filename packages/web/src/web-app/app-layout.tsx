@@ -35,6 +35,7 @@ import { useTrayLocale } from "../state/use-tray-locale";
 import { ChangePasswordDialog } from "../components/account/change-password-dialog";
 import { UpdateNotice } from "../components/account/update-notice";
 import { HostCommandNotice } from "./host-command-notice";
+import { ServerAwayNotice } from "./server-away-notice";
 
 import { FindBar } from "../components/find/find-bar";
 import { useDownloadsPalette } from "../components/downloads/downloads-panel";
@@ -256,6 +257,12 @@ function ShellLayout({ renderRoute }: LayoutProps) {
           {S.account.initialPasswordBanner}
         </Notice>
       )}
+
+      {/* PenguinHarness out of reach. On the kit: its styles hold inside this class
+          (kit-beside/scope.ts). */}
+      <div className="style-penguin contents">
+        <ServerAwayNotice />
+      </div>
 
       {/* The host's suggestion (the desktop shell's penguin install waiting for permission). */}
       <HostCommandNotice />

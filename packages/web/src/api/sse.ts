@@ -69,6 +69,21 @@ export interface StreamHandlers {
    * which is this module's own doing: the caller needs no reconnection of its own.
    */
   onError?: (closed: boolean) => void;
+  /**
+   * The endpoint answered without opening the stream. `onError` follows: true for a fatal status;
+   * false for one that may pass (a 500, a 503), which is asked again as after any interruption.
+   * Whoever reads something with an end decides here how long to go on waiting for it.
+   */
+  onRefused?: (refusal: StreamRefusal) => void;
+}
+
+/** An answer in a stream's place: its status, and the code and words of the server's error body. */
+export interface StreamRefusal {
+  status: number;
+  code: string | null;
+  message: string | null;
+  /** Fatal: it is not asked again. */
+  final: boolean;
 }
 
 export interface StreamConnection {
