@@ -7,7 +7,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { Hono } from "hono";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
-import { ProjectConfigStore } from "@prismshadow/penguin-library-project";
+import type { ProjectConfigStore } from "@prismshadow/penguin-library-project";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Config, Db, Hmr, Log, ReassemblyChange } from "../../hmr/capabilities.js";
@@ -81,7 +81,7 @@ export class AdminPluginRoutes {
         closure: () => readPluginClosure(root, machineId),
         removePackage: (name) => this.packages.remove(root, name),
         invalidate: (projectId, agentId) => manager.invalidateAgentRuntimes(projectId, agentId),
-        log: (line) => log.line(line),
+        log: (line) => log.info(line),
       }),
     );
   }

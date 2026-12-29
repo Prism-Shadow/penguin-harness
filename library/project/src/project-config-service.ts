@@ -72,7 +72,8 @@ import type {
   ModelProviderAuthTokens,
   ModelPromotions,
 } from "@prismshadow/penguin-library-model";
-import { sameOffPeakSchedule } from "@prismshadow/penguin-library-model";
+import { sameOffPeakSchedule } from "@prismshadow/penguin-library-model/off-peak-schedule";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
@@ -892,13 +893,13 @@ export async function collectUtilityCompletion(
 })
 export class ProjectConfigService implements ProjectConfigStore {
   /**
-   * Parsed-table cache, one entry per Project, keyed by the config file's mtime as
-   * recorded at read time (a fresh mtime is stored as a never-matching sentinel, see
-   * mtime-gate). A repeat read while the stat still matches costs one stat and zero
-   * parses; a mismatch (external edit) or a service write (writeRaw deletes the
-   * entry) falls back to a full read.
+   * Parsed-table cache, one entry per Project, keyed by the config file's stat identity
+   * (`mtimeNs:ctimeNs:size:ino`, matching core's `dir-stamp` / `compactionReader` contract; a
+   * fresh mtime is never cached as clean, see mtime-gate). A repeat read while the stat still
+   * matches costs one stat and zero parses; a mismatch (external edit or same-mtime replacement)
+   * or a service write (writeRaw deletes the entry) falls back to a full read.
    */
-  private readonly cache = new Map<string, { mtimeMs: number; table: RawTable }>();
+  private readonly cache = new Map<string, { stamp: string; table: RawTable }>();
   private readonly providerCredentialLocks = new Map<string, Promise<unknown>>();
   private connectBindings?: ConnectToolBindings;
   private modelApiKeyResolver:
@@ -917,6 +918,7 @@ export class ProjectConfigService implements ProjectConfigStore {
    * Optional for narrow service tests, which then run none.
    */
   @Use() private readonly dataMigrations?: ProjectDataMigrations;
+  @Use() private readonly clock?: Clock;
   private get root(): string {
     return this.paths.root;
   }
@@ -1018,8 +1020,8 @@ export class ProjectConfigService implements ProjectConfigStore {
             {
               log: "penguin-go-off-peak",
               what: "off-peak schedules",
-              run: ({ ledger, projectId, table, now }: MaxOutputTokensMigrationDeps) =>
-                migratePenguinGoOffPeakOnce({ ledger, schedules, projectId, table, now }),
+              run: ({ ledger, projectId, table, clock }: MaxOutputTokensMigrationDeps) =>
+                migratePenguinGoOffPeakOnce({ ledger, schedules, projectId, table, clock }),
             },
           ]),
     ];
@@ -1039,7 +1041,7 @@ export class ProjectConfigService implements ProjectConfigStore {
             // Read again: the migration before this one may have rewritten the file.
             table: await this.readTable(id),
             write: (next) => this.writeRaw(id, next),
-            now: () => new Date().toISOString(),
+            clock: this.clock ?? systemClock,
           });
         } catch (err) {
           console.error(
@@ -1058,16 +1060,19 @@ export class ProjectConfigService implements ProjectConfigStore {
    */
   private async readTable(projectId: string): Promise<RawTable | null> {
     const file = this.filePath(projectId);
+    let stamp: string;
     let mtimeMs: number;
     try {
-      mtimeMs = (await fs.stat(file)).mtimeMs;
+      const st = await fs.stat(file, { bigint: true });
+      mtimeMs = Number(st.mtimeMs);
+      stamp = `${st.mtimeNs}:${st.ctimeNs}:${st.size}:${st.ino}`;
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
       this.cache.delete(projectId); // Config deleted (or the whole Project): drop the stale entry.
       return null;
     }
     const cached = this.cache.get(projectId);
-    if (cached && cached.mtimeMs === mtimeMs) return cached.table;
+    if (cached && cached.stamp === stamp) return cached.table;
     let raw: string;
     try {
       raw = await fs.readFile(file, "utf8");
@@ -1093,7 +1098,8 @@ export class ProjectConfigService implements ProjectConfigStore {
       await this.writeRaw(projectId, table);
       return table;
     }
-    this.cache.set(projectId, { mtimeMs: cacheable(mtimeMs), table });
+    if (cacheable(mtimeMs) !== -1) this.cache.set(projectId, { stamp, table });
+    else this.cache.delete(projectId);
     return table;
   }
 

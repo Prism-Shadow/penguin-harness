@@ -14,6 +14,7 @@
   },
   "files": [
     "dist",
+    "ifaces.json",
     "LICENSE"
   ],
   "type": "module",
@@ -156,15 +157,18 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "tsup"
+    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.plugin.json --sources src --exclude \"src/web/**\" --out ifaces.json && tsup"
   },
   "dependencies": {
     "@prismshadow/amsp": "workspace:*",
     "@prismshadow/penguin-core": "workspace:*",
     "@prismshadow/penguin-library-agent": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
+    "@prismshadow/penguin-library-log": "workspace:*",
+    "@prismshadow/penguin-library-scope": "workspace:*",
     "@prismshadow/penguin-library-session": "workspace:*",
     "@prismshadow/penguin-library-setting": "workspace:*",
+    "@prismshadow/penguin-library-sys": "workspace:*",
     "@prismshadow/penguin-library-trace": "workspace:*",
     "@prismshadow/penguin-ui": "workspace:*",
     "fflate": "^0.8.3",

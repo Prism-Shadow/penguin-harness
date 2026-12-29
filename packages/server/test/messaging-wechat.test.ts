@@ -77,6 +77,7 @@ import {
   wechatRetryDelayMs,
 } from "@prismshadow/penguin-library-messaging/wechat-connector";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { MESSAGING_SCHEMA } from "@prismshadow/penguin-library-messaging";
 import { MessagingBindingsRepo } from "@prismshadow/penguin-library-messaging/repos/messaging-bindings";
 import { MessagingConversationsRepo } from "@prismshadow/penguin-library-messaging/repos/messaging-conversations";
 import { forwardingTo } from "./fixtures/forwarding.js";
@@ -941,7 +942,7 @@ describe("the wechat conversation ledger", () => {
     const at = "2026-10-10T08:00:00.000Z";
     const connector = new WeChatConnector(fake, {
       retryDelayMs: () => 0,
-      now: () => Date.parse(at),
+      clock: { now: () => new Date(Date.parse(at)) },
     });
     const held: Array<string | null> = [];
     /** Each inbound message as the bridge saw it, with what had been sent by then. */
@@ -1055,7 +1056,11 @@ describe("the wechat drain's age rule", () => {
       return client;
     }) as FakeWeChatTransport["createClient"];
     const store = createMemoryWeChatConversationStore();
-    const connector = new WeChatConnector(fake, { retryDelayMs: () => 0, store, now: () => now });
+    const connector = new WeChatConnector(fake, {
+      retryDelayMs: () => 0,
+      store,
+      clock: { now: () => new Date(now) },
+    });
     const seen: string[] = [];
     const conn = await connector.connect(SCANNED_CONFIG, {
       onMessage: (msg) => {
@@ -1076,7 +1081,7 @@ describe("the wechat drain's age rule", () => {
 
 describe("stored conversations", () => {
   it("go with the last binding that references their bot", () => {
-    const db = openDatabase(":memory:");
+    const db = openDatabase(":memory:", [MESSAGING_SCHEMA]);
     try {
       const bindings = wire(MessagingBindingsRepo, { db });
       const conversations = wire(MessagingConversationsRepo, { db });

@@ -14,6 +14,7 @@
   },
   "files": [
     "dist",
+    "ifaces.json",
     "LICENSE",
     "src/web",
     "tsconfig.web.json"
@@ -192,24 +193,25 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "tsup"
+    "build": "node ../../scripts/penguin-kit.mjs build --sources src --exclude \"src/web/**\" --out ifaces.json && tsup"
   },
   "dependencies": {
+    "@larksuiteoapi/node-sdk": "^1.73.0",
+    "@prismshadow/a2ui": "workspace:*",
     "@prismshadow/penguin-core": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
-    "@prismshadow/penguin-library-session": "workspace:*",
-    "@prismshadow/penguin-library-setting": "workspace:*",
     "@prismshadow/penguin-library-observability": "workspace:*",
     "@prismshadow/penguin-library-project": "workspace:*",
+    "@prismshadow/penguin-library-session": "workspace:*",
+    "@prismshadow/penguin-library-setting": "workspace:*",
+    "@prismshadow/penguin-library-sys": "workspace:*",
     "@prismshadow/penguin-library-workspace": "workspace:*",
-    "@prismshadow/a2ui": "workspace:*",
-    "hono": "4.13.24",
-    "undici": "^7.29.1",
-    "remark-parse": "^11.0.0",
-    "unified": "^11.0.5",
     "@prismshadow/penguin-ui": "workspace:*",
-    "@larksuiteoapi/node-sdk": "^1.73.0"
+    "hono": "4.13.24",
+    "remark-parse": "^11.0.0",
+    "undici": "^7.29.1",
+    "unified": "^11.0.5"
   },
   "devDependencies": {
     "@types/mdast": "^4.0.4",

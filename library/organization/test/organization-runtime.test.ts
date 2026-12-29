@@ -23,12 +23,16 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { parseOrgTriggerMessage, saveProjectConfig } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { openDatabase } from "@prismshadow/penguin-library-db";
-import { SCOPE_SCHEMA_SQL, ScopeNodesRepo } from "@prismshadow/penguin-library-scope";
+import { AUTH_SCHEMA } from "@prismshadow/penguin-library-auth";
+import { PROJECTS_SCHEMA } from "@prismshadow/penguin-library-project";
+import { SCOPE_SCHEMA, ScopeNodesRepo } from "@prismshadow/penguin-library-scope";
+import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
+import { ORGANIZATION_SCHEMA } from "../src/schema.js";
 import { MembersRepo } from "@prismshadow/penguin-library-project/repos/members";
 import { OrgCacheRepo } from "@prismshadow/penguin-library-organization/organizations";
 import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
-import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
+import { UsersRepo } from "@prismshadow/penguin-library-principal";
 import { OrgStore } from "@prismshadow/penguin-library-organization/store";
 import {
   parseChannelConfig,
@@ -140,8 +144,13 @@ describe("organization runtime", () => {
       default_model: { provider: "custom", model_id: "m-bench" },
       models: [{ provider: "custom", model_id: "m-bench" }],
     });
-    db = openDatabase(":memory:");
-    db.exec(SCOPE_SCHEMA_SQL);
+    db = openDatabase(":memory:", [
+      AUTH_SCHEMA,
+      PROJECTS_SCHEMA,
+      SCOPE_SCHEMA,
+      SESSION_SCHEMA,
+      ORGANIZATION_SCHEMA,
+    ]);
     const scopeNodes = wire(ScopeNodesRepo, { db });
     scopeNodes.setup();
     wire(UsersRepo, { db }).insert({
@@ -274,7 +283,7 @@ describe("organization runtime", () => {
       errors: { record: (e) => void errors.push(e) },
       notifyProject: (_p, event) => void events.push(event),
       companyModeEnabled: () => companyMode,
-      now: () => nowMs,
+      clock: { now: () => new Date(nowMs) },
       log: (line: string) => logs.push(line),
       // The semantic-id vocabulary is the server's own; bound exactly as the boot binds it
       // (src/runtime/organization/module.ts), with the test's completion queue feeding it.

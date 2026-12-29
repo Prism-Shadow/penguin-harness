@@ -42,12 +42,11 @@ import { HEARTBEAT_MS } from "../http/sse.js";
 import { badRequest, readJson } from "../http/validate.js";
 import { RunCollector } from "@prismshadow/amsp";
 import type { AmspRecord } from "@prismshadow/amsp";
-import { DEFAULT_API_CONCURRENT_RUNS } from "@prismshadow/penguin-library-agent-api";
+import { DEFAULT_API_CONCURRENT_RUNS } from "@prismshadow/penguin-library-agent-api/agent-api";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
 import type { Errors } from "@prismshadow/penguin-library-observability";
-import type { SessionIndex } from "@prismshadow/penguin-library-session";
+import type { SessionIndex, ChannelEvent } from "@prismshadow/penguin-library-session";
 import type { Settings } from "@prismshadow/penguin-library-setting";
-import type { ChannelEvent } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { SessionManager } from "@prismshadow/penguin-library-platform/session-manager";
 import { toAttachmentLimits } from "@prismshadow/penguin-library-setting/attachment-limits";
 import type { SessionService } from "@prismshadow/penguin-library-session/session-service";
@@ -291,7 +290,7 @@ export async function runStream(
       // A write the caller's departure broke is the disconnect, already handled by onAbort.
       if (stream.aborted) return;
       const message = err instanceof Error ? err.message : String(err);
-      deps.log.line(`[amsp] run stream of ${session} failed: ${message}`);
+      deps.log.error(`[amsp] run stream of ${session} failed: ${message}`);
       deps.errors.record({
         source: "session",
         err,

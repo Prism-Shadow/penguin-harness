@@ -66,14 +66,12 @@ import type {
   SessionCreateResponse,
 } from "../src/api/types.js";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { ChannelEvent } from "@prismshadow/penguin-library-session/runtime/channel";
-import {
-  SessionManager,
-  createCoreSessionLoader,
-} from "@prismshadow/penguin-library-platform/session-manager";
+import { SessionManager } from "@prismshadow/penguin-library-platform/session-manager";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
 import { apiClient, createTestApp, makeTempRoot, provisionUser, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
@@ -143,7 +141,7 @@ describe("a compaction that hands files to the next context", { timeout: 30_000 
       createdAt: now,
       lastActiveAt: now,
     };
-    db = openDatabase(":memory:");
+    db = openDatabase(":memory:", [SESSION_SCHEMA]);
     const sessions = wire(SessionsRepo, { db: db });
     sessions.insert(row);
     channels = new ChannelHub();
@@ -151,7 +149,7 @@ describe("a compaction that hands files to the next context", { timeout: 30_000 
       sessions,
       channels,
       sources: new SessionSources(),
-      loader: createCoreSessionLoader(root),
+      loader: { load: () => Promise.reject(new Error("unexpected cold load")) },
       recorder: { record: async () => {} },
       log: () => {},
     });

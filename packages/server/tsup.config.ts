@@ -8,7 +8,6 @@ import { JS_ONLY, declarations } from "../../scripts/declarations.mjs";
 import { copyDocsBundle } from "../../scripts/docs-bundle.mjs";
 import {
   APP_PLUGINS_DIR,
-  buildLibraryPlugin,
   libraryPluginPackages,
   stageAppPlugins,
 } from "../../scripts/lib/app-plugins.mjs";
@@ -128,8 +127,11 @@ export default defineConfig({
     // The domain libraries are server code by another address: a hot push ships the
     // server bundle alone, so its migrations and connection module ride in it.
     "@prismshadow/penguin-library-db",
+    "@prismshadow/penguin-library-log",
     "@prismshadow/penguin-library-scope",
+    "@prismshadow/penguin-library-sys",
     "@scure/base",
+    "@prismshadow/penguin-library-principal",
     "@prismshadow/penguin-library-docs",
     "@prismshadow/penguin-library-setting",
     "@prismshadow/penguin-library-auth",
@@ -177,13 +179,9 @@ export default defineConfig({
     // Ship the generated interface table beside the published declarations (`./ifaces.json`)
     // so external plugins resolve `@prismshadow/penguin-server/plugin` contracts without checkout source.
     fs.copyFileSync(path.join(here, "src", "ifaces.json"), path.join(here, "dist", "ifaces.json"));
-    // Build and stage library-owned app plugins under `dist/app-plugins/` (ordinary package.json
+    // Stage prebuilt library-owned app plugins under `dist/app-plugins/` (ordinary package.json
     // + `<pkg>/`, no nested node_modules) so published npm tarballs ship each package intact.
-    const appPlugins = libraryPluginPackages(repo);
-    for (const plugin of appPlugins) {
-      buildLibraryPlugin(plugin.dir, repo);
-    }
-    await stageAppPlugins(path.join(here, "dist", APP_PLUGINS_DIR), appPlugins);
+    await stageAppPlugins(path.join(here, "dist", APP_PLUGINS_DIR), libraryPluginPackages(repo));
     if (!JS_ONLY) copyDocsBundle(repo, path.join(here, "dist"));
   },
 });

@@ -8,6 +8,10 @@
  * - Given the variable is not set, then every package whose `exports` name declarations under
  *   `dist/` builds them: publishing and typecheck need them.
  * - Given a package that builds with something else, then its build line does not call `tsc`.
+ * - Given a package whose build writes an interface table or docs, then its build line runs
+ *   scripts/penguin-kit.mjs or scripts/gen-ifaces.mjs with an `--out`. Core's own `pek` reads the
+ *   declarations of a build, which there may be none of, and keeps no record of what it read.
+ * - Given a library's tsup config, when it is loaded, then the library's `dist/` stays as it was.
  * - Given a package with sources and no declarations on disk, when another package's types are
  *   read, then they are the sources' types, its own imports included.
  * - Given declarations an earlier build left, then they are not what is read, and a declaration
@@ -21,7 +25,7 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { readTypesFromSources, workspacePackages } from "../lib/workspace-types.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -38,14 +42,21 @@ const packages = ["packages", "library", "plugins"].flatMap((parent) =>
 );
 const built = packages.filter((pkg) => pkg.tsup).map((pkg) => pkg.dir);
 
-/** The directories whose tsup config, loaded with `env`, has a build that makes declarations. */
-function buildsDeclarations(env) {
+/**
+ * The directories whose tsup config, loaded with `env`, has a build that makes declarations. Each is
+ * loaded as tsup loads it, from its own directory: a library's reads the package it stands in.
+ */
+function buildsDeclarations(env, dirs = built) {
   const script = `
+    import { createRequire } from "node:module";
+    import path from "node:path";
     const found = [];
-    for (const dir of ${JSON.stringify(built)}) {
-      const { default: config } = await import(
-        ${JSON.stringify(pathToFileURL(ROOT).href)} + "/" + dir + "/tsup.config.ts"
-      );
+    for (const dir of ${JSON.stringify(dirs)}) {
+      process.chdir(path.join(${JSON.stringify(ROOT)}, dir));
+      const tsup = createRequire(path.resolve("package.json")).resolve("tsup");
+      const { bundleRequire } = createRequire(tsup)("bundle-require");
+      const { mod } = await bundleRequire({ filepath: path.resolve("tsup.config.ts") });
+      const config = mod.default;
       const configs = [typeof config === "function" ? await config({}) : config].flat();
       if (configs.some((c) => c.dts || c.experimentalDts)) found.push(dir);
     }
@@ -89,6 +100,36 @@ test("no build line calls tsc", () => {
     calling.map((pkg) => pkg.dir),
     [],
   );
+});
+
+test("every build line makes its tables from the sources", () => {
+  const steps = packages.flatMap(({ dir, manifest }) =>
+    (manifest.scripts?.build ?? "").split("&&").map((step) => [dir, step.trim()]),
+  );
+  const making = steps.filter(([, step]) => /\b(?:pek|penguin-kit|gen-ifaces)\b/.test(step));
+  assert.ok(making.length > 40, `only ${making.length} table and docs steps found`);
+  assert.deepEqual(
+    making.filter(
+      ([, step]) =>
+        !/^node \.\.\/\.\.\/scripts\/(?:penguin-kit|gen-ifaces)\.mjs .* --out \S+/.test(step),
+    ),
+    [],
+  );
+});
+
+test("loading a library's build settings removes nothing it built", () => {
+  const dist = path.join(ROOT, "library", "scope", "dist");
+  const there = fs.existsSync(dist);
+  const probe = path.join(dist, `probe-${process.pid}.txt`);
+  fs.mkdirSync(dist, { recursive: true });
+  try {
+    fs.writeFileSync(probe, "");
+    assert.deepEqual(buildsDeclarations({}, ["library/scope"]), ["library/scope"]);
+    assert.ok(fs.existsSync(probe));
+  } finally {
+    fs.rmSync(probe, { force: true });
+    if (!there) fs.rmSync(dist, { recursive: true, force: true });
+  }
 });
 
 const temps = [];

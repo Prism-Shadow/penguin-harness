@@ -26,12 +26,10 @@ import {
 import type { ApproveFn, AmspRecord } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
-import {
-  SessionManager,
-  createCoreSessionLoader,
-} from "@prismshadow/penguin-library-platform/session-manager";
+import { SessionManager } from "@prismshadow/penguin-library-platform/session-manager";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
 import { adoptSession, fakeSession, uniqueSessionId } from "./fixtures/session.js";
 import { apiClient, createTestApp, makeTempRoot, provisionUser, waitFor } from "./helpers.js";
@@ -187,14 +185,14 @@ it(
   async () => {
     const root = await makeTempRoot();
     const mock = await startMockLLM(() => "What should the preview do offline?");
-    const db = openDatabase(":memory:");
+    const db = openDatabase(":memory:", [SESSION_SCHEMA]);
     const sessions = wire(SessionsRepo, { db });
     const channels = new ChannelHub();
     const manager = new SessionManager({
       sessions,
       channels,
       sources: new SessionSources(),
-      loader: createCoreSessionLoader(root),
+      loader: { load: () => Promise.reject(new Error("unexpected cold load")) },
       recorder: { record: async () => {} },
       log: () => {},
     });

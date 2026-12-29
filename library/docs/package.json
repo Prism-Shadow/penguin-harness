@@ -14,6 +14,7 @@
   },
   "files": [
     "dist",
+    "ifaces.json",
     "LICENSE"
   ],
   "type": "module",
@@ -25,12 +26,13 @@
     }
   },
   "scripts": {
-    "build": "tsup",
+    "build": "node ../../scripts/penguin-kit.mjs build --sources src --exclude \"src/web/**\" --out ifaces.json && tsup",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
     "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/penguin-library-log": "workspace:*",
     "@prismshadow/penguin-library-plugin": "workspace:*"
   },
   "devDependencies": {
@@ -42,5 +44,7 @@
   "engines": {
     "node": ">=24"
   },
-  "private": true
+  "private": true,
+  "main": "./dist/index.js",
+  "sideEffects": false
 }

@@ -15,16 +15,20 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-http";
 import { handleError, HttpError } from "@prismshadow/penguin-library-http/errors";
-import type {
-  Channels,
-  Clock,
-  Config,
-  Log,
-  Paths,
-} from "@prismshadow/penguin-library-http/host-ports";
+import type { Channels, Config, Paths } from "@prismshadow/penguin-library-http/host-ports";
+import { sinkLog, type Log } from "@prismshadow/penguin-library-log";
+import type { Clock } from "@prismshadow/penguin-library-sys";
+import {
+  encodeServerId,
+  generateServerId,
+  SCOPE_SCHEMA,
+  ScopeIdsRepo,
+  type ScopeIds,
+} from "@prismshadow/penguin-library-scope";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { Traces } from "@prismshadow/penguin-library-trace";
 import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
@@ -210,9 +214,12 @@ class StubAccess implements WorkbenchAccess {
 export interface WorkbenchApp {
   app: Hono<AppEnv>;
   root: string;
+  serverId: string;
   projects: StubProjects;
   /** The wired service, for the calls the server's own lifecycle drives (an Agent's release). */
   workbenches: WorkbenchService;
+  /** Number of durable rows currently stored in `scope_id_reservations`. */
+  reservationCount: () => number;
   removeRoot: () => Promise<void>;
 }
 
@@ -222,12 +229,28 @@ export interface WorkbenchApp {
  */
 export async function makeWorkbenchApp(opts: {
   users: UserRow[];
+  root?: string;
+  dbPath?: string;
+  scopeIds?: ScopeIds;
+  serverId?: string;
   engines?: AgentStateEngines;
 }): Promise<WorkbenchApp> {
   const users = new Map(opts.users.map((u) => [u.userId, u]));
   const projects = new StubProjects();
   const access = new StubAccess(projects);
-  const root = await makeTempRoot();
+  const ownsRoot = opts.root === undefined;
+  const root = opts.root ?? (await makeTempRoot());
+  const serverId = opts.serverId ?? encodeServerId(generateServerId());
+  const scopeDb = new DatabaseSync(opts.dbPath ?? ":memory:");
+  for (const stmt of SCOPE_SCHEMA) {
+    if ("sql" in stmt) scopeDb.exec(stmt.sql);
+  }
+  const scopeIds =
+    opts.scopeIds ??
+    wire(ScopeIdsRepo, {
+      db: { prepare: scopeDb.prepare.bind(scopeDb), exec: scopeDb.exec.bind(scopeDb) },
+      identity: { serverId },
+    });
 
   const config: Config = {
     root,
@@ -245,7 +268,7 @@ export async function makeWorkbenchApp(opts: {
   };
   const paths: Paths = { root };
   const clock: Clock = { now: () => new Date() };
-  const log: Log = { line: () => undefined };
+  const log: Log = sinkLog(() => undefined);
   const channels: Channels = {
     get: () => {
       throw new Error("no channel in the standalone app");
@@ -321,6 +344,7 @@ export async function makeWorkbenchApp(opts: {
     traces,
     runner,
     engines,
+    scopeIds,
   } as never);
 
   const app = new Hono<AppEnv>();
@@ -339,5 +363,20 @@ export async function makeWorkbenchApp(opts: {
     workbenchRoutes({ access, workbenches: service, root, agentConfig, engines }),
   );
   app.onError(handleError);
-  return { app, root, projects, workbenches: service, removeRoot: () => removeTempRoot(root) };
+  return {
+    app,
+    root,
+    serverId,
+    projects,
+    workbenches: service,
+    reservationCount: () =>
+      Number(
+        (scopeDb.prepare("SELECT COUNT(*) AS n FROM scope_id_reservations").get() as { n: number })
+          .n,
+      ),
+    removeRoot: async () => {
+      scopeDb.close();
+      if (ownsRoot) await removeTempRoot(root);
+    },
+  };
 }

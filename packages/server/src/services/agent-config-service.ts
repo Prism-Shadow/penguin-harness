@@ -7,11 +7,11 @@
  */
 import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { Paths } from "../hmr/capabilities.js";
-import { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
+import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
 import { AgentConfigService } from "@prismshadow/penguin-library-agent/agent-config-service";
 
 export { AgentConfigService } from "@prismshadow/penguin-library-agent/agent-config-service";
-export type { AgentConfigView } from "@prismshadow/penguin-library-agent/types";
+export type { AgentConfigView } from "@prismshadow/penguin-library-agent/contract";
 
 /** The agent-config assembly: binds the service's paths port. */
 @Module()

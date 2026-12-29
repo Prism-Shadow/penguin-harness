@@ -10,6 +10,13 @@
 import fs from "node:fs/promises";
 import { isMap, isScalar, parseDocument, parse as parseYaml } from "yaml";
 import type { Document } from "yaml";
+import { atomicWriteFile } from "@prismshadow/penguin-core/atomic-write";
+import { THINKING_LEVEL_NAMES } from "@prismshadow/penguin-core/interfaces";
+import type {
+  MCPServerConfig,
+  ThinkingLevelName,
+  ToolDefinitionConfig,
+} from "@prismshadow/penguin-core/interfaces";
 import {
   AGENT_AUTHORS,
   agentAuthorOf,
@@ -26,7 +33,6 @@ import {
   LEGACY_VAULT_SECTION,
   agentsMdPath,
   applyKernelUpdate,
-  atomicWriteFile,
   isKernelOutdated,
   agentStateDir,
   agentStateVersion,
@@ -46,14 +52,8 @@ import {
   resolveMCPServer,
   saveAgentVault,
   systemConfigPath,
-  THINKING_LEVEL_NAMES,
-} from "@prismshadow/penguin-core";
-import type {
-  AgentAuthor,
-  MCPServerConfig,
-  ThinkingLevelName,
-  ToolDefinitionConfig,
-} from "@prismshadow/penguin-core";
+} from "@prismshadow/penguin-core/state";
+import type { AgentAuthor } from "@prismshadow/penguin-core/state";
 import type {
   AgentConfigDto,
   AgentConfigUpdateRequest,
@@ -68,8 +68,8 @@ import type {
   VaultEntryInfo,
   VaultResponse,
   VaultUpdateRequest,
-  AgentConfigView,
 } from "./types.js";
+import type { AgentConfig, AgentConfigView } from "./contract.js";
 export type { AgentConfigView };
 import { HttpError } from "@prismshadow/penguin-library-http";
 import {
@@ -82,7 +82,6 @@ import {
 
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { AgentPaths } from "./ports.js";
-import type { AgentConfig } from "./contract.js";
 import { refuseSystemAgentChange } from "./system-agent.js";
 
 const COMPACTION_MODES = ["summarize", "discard"] as const;

@@ -2,6 +2,8 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { readPackageJson } from "@prismshadow/penguin-core/plugin-host";
+import type { LibraryPlugin } from "@prismshadow/penguin-core/plugin-host";
 import {
   agentsDir,
   listInstalledHooks,
@@ -9,10 +11,9 @@ import {
   listInstalledSkills,
   listInstalledWorkbenches,
   projectsDir,
-  readPackageJson,
   workbenchesDir,
-} from "@prismshadow/penguin-core";
-import type { InstalledMcpServer, LibraryPlugin } from "@prismshadow/penguin-core";
+} from "@prismshadow/penguin-core/state";
+import type { InstalledMcpServer } from "@prismshadow/penguin-core/state";
 import type { Contributed, ModuleDef } from "@prismshadow/penguin-core/kernel";
 import type { LoadedPlugin, PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-module";

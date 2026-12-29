@@ -14,6 +14,7 @@
   },
   "files": [
     "dist",
+    "ifaces.json",
     "LICENSE"
   ],
   "type": "module",
@@ -31,12 +32,16 @@
     "./agent-api": {
       "types": "./dist/agent-api.d.ts",
       "import": "./dist/agent-api.js"
+    },
+    "./types": {
+      "types": "./dist/types.d.ts",
+      "import": "./dist/types.js"
     }
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "tsup"
+    "build": "node ../../scripts/penguin-kit.mjs build --sources src --exclude \"src/web/**\" --out ifaces.json && tsup"
   },
   "dependencies": {
     "@prismshadow/penguin-core": "workspace:*",

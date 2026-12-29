@@ -37,9 +37,8 @@
  * Cached by content, in two steps under `node_modules/.cache/penguin-plugins/`. Each plugin's
  * pack is kept with what it was made from (scripts/lib/plugin-packs.mjs), so only the plugins that
  * something changed for are built, all of them in one pnpm call, and packed side by side. The
- * prefix is named by the hash of what goes into it: the packs' content, the library packages'
- * built plugins (scripts/lib/app-plugins.mjs), the lockfile entries it is pinned to and each
- * external plugin's locked integrity. An unchanged set is not built, packed,
+ * prefix is named by the hash of what goes into it: the packs' content, the lockfile entries it is
+ * pinned to and each external plugin's locked integrity. An unchanged set is not built, packed,
  * fetched or installed again — a push of an unrelated change costs nothing here. Installing needs
  * the registry (for the dependencies and the external plugins) the first time only;
  * `PENGUIN_PLUGIN_TARBALLS` supplies the external plugins' tarballs to a build without one.
@@ -70,17 +69,11 @@ import { run } from "./lib/run-command.mjs";
 import { readVendoredPackages, thirdPartyNotices } from "./lib/third-party-notices.mjs";
 import { offlineCandidates, stageOfflineArchives } from "./lib/offline-archives.mjs";
 import { pluginPacks } from "./lib/plugin-packs.mjs";
-import {
-  APP_PLUGINS_DIR,
-  buildLibraryPlugin,
-  libraryPluginPackages,
-  stageAppPlugins,
-} from "./lib/app-plugins.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const COMPLETE = ".complete";
 /** Folded into the cache key: bump when what this script WRITES changes, not only what it reads. */
-const PACK_FORMAT = 21;
+const PACK_FORMAT = 22;
 /** The prefix's own manifest: npm needs one above `node_modules`, and it is ours, never a package's. */
 const PREFIX_MANIFEST = { name: "penguin-builtin-plugins", private: true, version: "0.0.0" };
 /**
@@ -185,25 +178,6 @@ async function packPlugin({ name, dir }, into, env) {
 }
 
 /**
- * The plugins that library packages export, built, each with a hash of what it ships. They are
- * bundled every time: that takes no time beside their table, which scripts/penguin-kit.mjs keeps.
- */
-async function builtAppPlugins(root, { env, log }) {
-  const out = [];
-  for (const plugin of libraryPluginPackages(root)) {
-    buildLibraryPlugin(plugin.dir, root, env);
-    log(`app plugin ${plugin.name}@${plugin.version}: built`);
-    const h = createHash("sha256");
-    for (const rel of plugin.files) {
-      const bytes = await fsp.readFile(path.join(plugin.dir, rel));
-      h.update(`${rel}\0${bytes.length}\0`).update(bytes);
-    }
-    out.push({ ...plugin, content: h.digest("hex") });
-  }
-  return out;
-}
-
-/**
  * The PRFC-0027 backing tarballs in `dir` (PENGUIN_PLUGIN_TARBALLS), each with a hash of its
  * bytes: the prefix may hold any of them. The external plugins' own tarballs are left out under
  * every filename `lockedTarball` accepts (`tarballName(e)` and a GitHub release asset's basename).
@@ -293,13 +267,12 @@ export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = p
   const pluginTarballsDir = env.PENGUIN_PLUGIN_TARBALLS || "";
   const backing = await backingTarballs(pluginTarballsDir, externals);
   const kept = await packs.kept(packable);
-  /** The prefix that `made`, the pack of each of `packable`, and the built `app` plugins go into. */
-  const prefixOf = (made, app) => {
+  /** The prefix that `made`, the pack of each of `packable`, goes into. */
+  const prefixOf = (made) => {
     const h = createHash("sha256").update(`pack ${PACK_FORMAT}\0${releaseTag}\0`);
     h.update(lockCacheInput(lock, closure)).update("\0");
     h.update(JSON.stringify([plugins.map((p) => p.name), offline.map((p) => p.name)]));
     for (const { name, version, content } of made) h.update(`${name}@${version} ${content}\0`);
-    for (const { name, version, content } of app) h.update(`app ${name}@${version} ${content}\0`);
     // The locked integrity is the external package's whole content.
     for (const { name, version, integrity } of externals) {
       h.update(`external ${name}@${version} ${integrity}\0`);
@@ -308,12 +281,7 @@ export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = p
     return path.join(cache, h.digest("hex").slice(0, 16));
   };
   const complete = (dir) => fs.existsSync(path.join(dir, COMPLETE));
-  let app = null;
-  let out = null;
-  if (!kept.includes(null)) {
-    app = await builtAppPlugins(root, { env, log });
-    out = prefixOf(kept, app);
-  }
+  let out = kept.includes(null) ? null : prefixOf(kept);
   if (out !== null && complete(out)) {
     log(`builtin plugins: cached (${path.basename(out)})`);
     await packs.tidy(kept);
@@ -363,8 +331,7 @@ export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = p
       }
       const packOf = new Map(packable.map(({ dir }, i) => [dir, made[i]]));
       const tarballs = plugins.map(({ dir }) => packOf.get(dir).file);
-      app ??= await builtAppPlugins(root, { env, log });
-      out = prefixOf(made, app);
+      out = prefixOf(made);
       if (complete(out)) {
         // Built again and the same: the prefix holds these very packs already.
         log(`builtin plugins: unchanged (${path.basename(out)})`);
@@ -461,7 +428,6 @@ export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = p
         });
         dependencies[pin.name] = pin.version;
       }
-      if (app.length > 0) await stageAppPlugins(path.join(out, APP_PLUGINS_DIR), app);
       if (staged.length > 0) await writeManifest();
       // Stage every available exact-pinned (`=v`) PRFC-0027 backing tarball from
       // PENGUIN_PLUGIN_TARBALLS into `node_modules/` (without adding internal backing packages to

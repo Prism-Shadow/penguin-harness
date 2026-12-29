@@ -82,6 +82,7 @@ import type {
   PluginLibraryResponse,
   PluginReadmeResponse,
 } from "../types.js";
+import type { Clock } from "@prismshadow/penguin-library-sys";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { ModuleActor, PluginModules } from "../mechanisms.js";
 import type { Access } from "@prismshadow/penguin-library-project";
@@ -111,7 +112,7 @@ import {
   resolvePluginPackage,
   type PluginBase,
 } from "../loader.js";
-import { installedPackageDir, prefixDependencies } from "../install.js";
+import { isBuiltinArchiveSpec, installedPackageDir, prefixDependencies } from "../install.js";
 import { pluginArchiveResponse, unscopedName, zipPluginPackage } from "../plugin-archive.js";
 import {
   migrateWorkbenches,
@@ -505,6 +506,7 @@ export interface PluginRoutesOptions {
   /** Overrides the resolved source list entirely; tests pass registries directly. */
   registries?: readonly PluginRegistry[];
   fetchImpl?: typeof fetch;
+  clock?: Clock;
   /** The published index as the previous App last fetched it (see PluginRegistryRoutes.park). */
   seed?: IndexSnapshot | null;
   /** Receives the published index's cache and the URL it reads, so its document can be parked with its source. */
@@ -528,8 +530,10 @@ async function prefixEntries(
 ): Promise<IndexDocumentEntry[]> {
   if (prefix === null) return [];
   const entries: IndexDocumentEntry[] = [];
-  for (const name of Object.keys(await prefixDependencies(prefix)).sort()) {
-    if (listed.has(name) || !PACKAGE_NAME.test(name)) continue;
+  for (const [name, spec] of Object.entries(await prefixDependencies(prefix)).sort(([a], [b]) =>
+    a.localeCompare(b),
+  )) {
+    if (isBuiltinArchiveSpec(spec) || listed.has(name) || !PACKAGE_NAME.test(name)) continue;
     const dir = installedPackageDir(prefix, name);
     if (!libraryParts(dir).modules) continue;
     const entry = ownEntry(name, dir);
@@ -903,6 +907,7 @@ function resolveRegistries(
       }),
       {
         mirrorsKey,
+        ...(options.clock !== undefined ? { clock: options.clock } : {}),
         // Only a snapshot the same URL and mirror policy fetched seeds this registry: a parked
         // document without its URL (v1 park) or from a changed mirror policy seeds nothing.
         seed: useSeed

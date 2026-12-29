@@ -5,9 +5,17 @@ import { buildGitDefine } from "../../scripts/build-git-stamp.mjs";
 import { declarations } from "../../scripts/declarations.mjs";
 import { ESM_CJS_BANNER } from "../../scripts/esm-cjs-banner.mjs";
 
+/**
+ * `src/a/b.ts` as the entry `a/b`. tsup looks a plain list up again and builds it in whatever order
+ * the disk answers, and that order is in the output: every plugin that bundles core would then be
+ * built again after each build of an unchanged core (scripts/lib/plugin-packs.mjs).
+ */
+const named = (files: string[]) =>
+  Object.fromEntries(files.map((file) => [file.slice("src/".length, -".ts".length), file]));
+
 export default defineConfig([
   {
-    entry: [
+    entry: named([
       "src/index.ts",
       "src/interfaces/index.ts",
       // The plugin contract: types only, so a plugin package compiles against the SDK
@@ -38,11 +46,15 @@ export default defineConfig([
       "src/runtime-env.ts",
       // Narrow Node-only plugin host / library discovery surface (shares singleton state with root).
       "src/plugin/host.ts",
+      // Agent state, config, vault, and directory layout helpers without Agent/Session/MCP runtime.
+      "src/state/index.ts",
+      // Model capability registry helpers over MMSP without full LLM client/MCP runtime.
+      "src/llm/model-registry.ts",
       // Zero-SDK atomic file/stream replacement writer.
       "src/internal/atomic-write.ts",
       // Zero-import SDK version identity and User-Agent helper.
       "src/internal/version.ts",
-    ],
+    ]),
     format: ["esm"],
     target: "node24",
     // The records and markers live in @prismshadow/amsp, and core's root entry re-exports

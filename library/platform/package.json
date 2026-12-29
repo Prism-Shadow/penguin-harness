@@ -14,6 +14,7 @@
   },
   "files": [
     "dist",
+    "ifaces.json",
     "LICENSE"
   ],
   "type": "module",
@@ -39,10 +40,14 @@
     "./agent-env": {
       "types": "./dist/agent-env.d.ts",
       "import": "./dist/agent-env.js"
+    },
+    "./app-initializers": {
+      "types": "./dist/app-initializers.d.ts",
+      "import": "./dist/app-initializers.js"
     }
   },
   "scripts": {
-    "build": "tsup",
+    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.plugin.json --sources src --exclude \"src/web/**\" --out ifaces.json && tsup",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests"
   },
@@ -54,6 +59,7 @@
     "@prismshadow/penguin-library-auth": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
+    "@prismshadow/penguin-library-log": "workspace:*",
     "@prismshadow/penguin-library-machine": "workspace:*",
     "@prismshadow/penguin-library-messaging": "workspace:*",
     "@prismshadow/penguin-library-model": "workspace:*",
@@ -64,6 +70,7 @@
     "@prismshadow/penguin-library-sandbox": "workspace:*",
     "@prismshadow/penguin-library-session": "workspace:*",
     "@prismshadow/penguin-library-setting": "workspace:*",
+    "@prismshadow/penguin-library-sys": "workspace:*",
     "@prismshadow/penguin-library-terminal": "workspace:*",
     "@prismshadow/penguin-library-trace": "workspace:*",
     "@prismshadow/penguin-library-workbench": "workspace:*",
@@ -71,6 +78,7 @@
     "hono": "4.13.24"
   },
   "devDependencies": {
+    "@prismshadow/penguin-library-principal": "workspace:*",
     "@types/node": "^24",
     "tsup": "^8",
     "typescript": "^5.9.3",

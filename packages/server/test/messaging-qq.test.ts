@@ -435,7 +435,7 @@ describe("qq binding routes and the passive reply budget", () => {
     runs = [];
     cases += 1;
     projectId = `birder-case-${cases}`;
-    t.deps.tree.api<Projects>("ProjectsModule", "Projects").insert({
+    t.deps.tree.api<Projects>("ProjectsStoreModule", "Projects").insert({
       projectId,
       ownerUserId: "birder",
       createdAt: new Date().toISOString(),
@@ -1156,7 +1156,7 @@ describe("the passive-reply ledger's lifetime", () => {
 
   it("forgets a chat left quiet past the reply window: it refuses rather than restarting", async () => {
     let clock = Date.now();
-    const { fake, client, gateway } = await connected({ now: () => clock });
+    const { fake, client, gateway } = await connected({ clock: { now: () => new Date(clock) } });
     await gateway.fire(c2cText("go", "msg_old"));
     await client.sendText(CHAT, "answered");
 

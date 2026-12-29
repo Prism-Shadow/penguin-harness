@@ -109,6 +109,9 @@ import type {
 } from "../src/api/types.js";
 import type { DatabaseSync } from "node:sqlite";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { AUTH_SCHEMA } from "@prismshadow/penguin-library-auth";
+import { MACHINE_SCHEMA } from "@prismshadow/penguin-library-machine";
+import { PROJECTS_SCHEMA } from "@prismshadow/penguin-library-project";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import { MachineAnswers } from "@prismshadow/penguin-library-machine/answer-cache";
 import { MachinesService } from "../src/machines/service.js";
@@ -200,7 +203,7 @@ function effects(over: Partial<MachinesEffects> = {}): Partial<MachinesEffects> 
     resolvePlan: () => ({ baseVersion: "9.9.9", harness: null, hmrDir: null, version: "9.9.9" }),
     // The images are laid from the server's own push seam, as the assembly binds it.
     writeBuild: writePushedBuild,
-    now: () => new Date("2026-08-24T12:00:00.000Z"),
+    clock: { now: () => new Date("2026-08-24T12:00:00.000Z") },
     startServer: async () => ({ ok: true }),
     stopServer: async () => ({ ok: true as const }),
     upgrade: async () => ({ kind: "upgraded", detail: "", persisted: true }),
@@ -264,7 +267,7 @@ describe("machines API", () => {
     machinesRoot = await makeTempRoot();
     // The store is the service's own here, not the App's, so it needs the Project row the
     // membership table's foreign key points at — a membership follows its Project out.
-    store = openDatabase(":memory:");
+    store = openDatabase(":memory:", [AUTH_SCHEMA, PROJECTS_SCHEMA, MACHINE_SCHEMA]);
     store
       .prepare(
         "INSERT INTO users (user_id, password_hash, is_admin, created_at) VALUES (?, ?, 1, ?)",
@@ -1356,7 +1359,8 @@ describe("machines API", () => {
 
     it("the App's boot re-holds what the record says was held, without being asked", async () => {
       // What a hot push or a restart finds: a record written by the generation before. Nobody
-      // calls start() here — the Startup component does, as the App comes up.
+      // calls start() here — the boot's startup run does (the "machines.reconnect" hook), as
+      // the App comes up.
       const heldNow: string[] = [];
       await boot({
         hold: async (target) => {
@@ -2451,7 +2455,7 @@ describe("machines API", () => {
 
     it("mints this machine's id once and keeps answering with it", async () => {
       await boot();
-      const db = openDatabase(path.join(machinesRoot, "machine-id.db"));
+      const db = openDatabase(path.join(machinesRoot, "machine-id.db"), [MACHINE_SCHEMA]);
       try {
         const minted = new MachinesRepo(db).ownId();
         expect(minted).toMatch(/^[A-Za-z0-9_-]{16}$/);
@@ -2516,7 +2520,7 @@ describe("machines API", () => {
       let id: string | null = null;
       let now = "2026-08-24T12:00:00.000Z";
       await boot({
-        now: () => new Date(now),
+        clock: { now: () => new Date(now) },
         probe: async () => ({ state: { kind: "running", port: 7364, pid: 1 }, machineId: id }),
       });
       await admin.post("/api/projects/default_project/machines/ssh:nas/install");
@@ -2866,7 +2870,7 @@ describe("machines API", () => {
       let holds = 0;
       let clock = new Date("2026-08-24T12:00:00.000Z");
       await boot({
-        now: () => clock,
+        clock: { now: () => clock },
         hold: async () => {
           holds += 1;
           return { ok: false, detail: "Connection refused" };
@@ -3014,7 +3018,7 @@ describe("machines API", () => {
       let holds = 0;
       let clock = new Date("2026-08-24T12:00:00.000Z");
       await boot({
-        now: () => clock,
+        clock: { now: () => clock },
         watchSessions: watch,
         hold: async (target) => {
           holds += 1;
@@ -3051,7 +3055,7 @@ describe("machines API", () => {
     it("three failures in a row run the connection check, and its answer is the explanation", async () => {
       let clock = new Date("2026-08-24T12:00:00.000Z");
       await boot({
-        now: () => clock,
+        clock: { now: () => clock },
         hold: async () => ({
           ok: false,
           detail: "ssh: connect to host nas port 22: Connection refused",
@@ -3175,7 +3179,7 @@ describe("machines API", () => {
       let signedInWithPassword = false;
       let accepts = false;
       await boot({
-        now: () => clock,
+        clock: { now: () => clock },
         passwordSignIn: async () => ({ ok: true, detached: false }),
         readConfig: () =>
           "# Added by PenguinHarness on 2026-08-01T00:00:00.000Z\nHost nas\n  HostName 10.0.0.2\n",
@@ -3234,7 +3238,7 @@ describe("machines API", () => {
       const far = { said: REFUSED as string | null, probes: 0, hold: null as Promise<void> | null };
       await boot({
         ...over,
-        now,
+        clock: { now },
         probe: async (target) => {
           far.probes += 1;
           const cut = new Promise<void>((resolve) =>

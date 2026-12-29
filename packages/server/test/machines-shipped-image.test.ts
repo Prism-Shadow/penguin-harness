@@ -76,9 +76,9 @@ const forms = [
   { form: "a carried store", ship: store },
 ];
 
-const now = () => new Date("2026-12-25T00:00:00.000Z");
+const clock = { now: () => new Date("2026-12-25T00:00:00.000Z") };
 const imageAt = (dir: string, shipped: string, write?: typeof writePushedBuild) =>
-  new ShippedImage(dir, "9.9.9", shipped, now, write);
+  new ShippedImage(dir, "9.9.9", shipped, clock, write);
 
 describe.each(forms)("an image shipped as $form", ({ ship }) => {
   it("says its version with nothing unpacked, and that is the unpacked one's", async () => {
