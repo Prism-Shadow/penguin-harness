@@ -243,7 +243,9 @@ it("answers a program's question on screen, and not late", async () => {
 
   await show(null);
   // Nor does a copy of back then take the place of what the reader has copied since.
-  await run(() => stream.print("\x1b]52;c;b2xk\x07\x1b[5n\x1b[6n\x1b[>c\x1b]11;?\x07\x1b]52;c;?\x07"));
+  await run(() =>
+    stream.print("\x1b]52;c;b2xk\x07\x1b[5n\x1b[6n\x1b[>c\x1b]11;?\x07\x1b]52;c;?\x07"),
+  );
   await show(session!);
   await run(() => stream.print("\x1b[5n"));
   await waitFor(() => stream.typed.length > 1);

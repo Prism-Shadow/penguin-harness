@@ -59,7 +59,6 @@ describe("followedGrid", () => {
     expect(lines(term)).toEqual(before);
     expect([term.cols, term.buffer.active.cursorX]).toEqual([80, 20]);
   });
-
 });
 
 describe("followScreen", () => {
