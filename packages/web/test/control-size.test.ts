@@ -198,7 +198,7 @@ const DIALOG_BODY_MODULES = new Set([
   "plugins/storage/src/web/storage-review-foot.tsx",
   "plugins/storage/src/web/storage-section.tsx",
   "plugins/storage/src/web/storage-sessions-dialog.tsx",
-  "library/setting/src/web/general-section.tsx",
+  "library/setting/src/web/about-page.tsx",
   "library/setting/src/web/module-requests-page.tsx",
   "library/setting/src/web/plugin-module-requests.tsx",
   "library/setting/src/web/plugin-config-card.tsx",

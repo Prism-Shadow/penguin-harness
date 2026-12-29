@@ -84,4 +84,15 @@ describe("back and forward in Settings", () => {
     await go("/settings/general");
     expect(page().scrollTop).toBe(0);
   });
+
+  it("does not land on the row again on coming back to a page opened on one", async () => {
+    await open("/settings/general#language");
+    await waitFor(() => landed.length > 0);
+    expect(landed).toEqual(["language"]);
+    await scrollTo(300);
+    await go("/settings/chat");
+    await go(-1);
+    expect(page().scrollTop).toBe(300);
+    expect(landed).toEqual(["language"]);
+  });
 });

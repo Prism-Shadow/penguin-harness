@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 
 import { renderToStaticMarkup } from "react-dom/server";
+import { Fold, FoldContent } from "@prismshadow/penguin-kit";
 import { ReleaseNotesList } from "../src/components/account/release-notes-list";
 import type { ReleaseNote } from "../src/lib/release-notes";
 import { S, setActiveStrings, zh } from "../src/lib/strings";
@@ -77,14 +78,20 @@ describe("release notes in the App info dialog", () => {
 
   it("activating the fold opens it, and the open list shows the earlier versions", () => {
     const onToggle = vi.fn();
-    const fold = elements(ReleaseNotesList(props({ onToggle }))).find(
-      (el) => el.type === "button",
-    ) as ReactElement<{ onClick: () => void; "aria-expanded": boolean; "aria-controls": string }>;
+    // The fold is the kit's Fold (aria-expanded, aria-controls on its trigger), its panel the
+    // list that carries the id.
+    const tree = elements(ReleaseNotesList(props({ onToggle })));
+    const fold = tree.find((el) => el.type === Fold) as ReactElement<{
+      open: boolean;
+      onOpenChange: (open: boolean) => void;
+    }>;
+    const content = tree.find((el) => el.type === FoldContent) as ReactElement<{ id: string }>;
 
-    expect(fold.props["aria-expanded"]).toBe(false);
-    expect(fold.props["aria-controls"]).toBe("earlier-versions");
-    fold.props.onClick();
+    expect(fold.props.open).toBe(false);
+    expect(content.props.id).toBe("earlier-versions");
+    fold.props.onOpenChange(true);
     expect(onToggle).toHaveBeenCalledTimes(1);
+    expect(render()).toContain('data-slot="fold-trigger"');
 
     const open = panel(render({ expanded: true }));
     expect(open).toContain("en line of 0.2.11");
@@ -100,6 +107,8 @@ describe("release notes in the App info dialog", () => {
     expect(panel(folded)).toBe("");
 
     const open = panel(render({ currentVersion: "0.2.11", expanded: true })) ?? "";
-    expect(open).toMatch(new RegExp(`v0\\.2\\.11<span[^>]*>${S.appInfo.current}</span>`));
+    expect(open).toMatch(
+      new RegExp(`v0\\.2\\.11<span[^>]*>(<span[^>]*>)?${S.appInfo.current}</span>`),
+    );
   });
 });
