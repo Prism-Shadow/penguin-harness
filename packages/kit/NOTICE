@@ -1,9 +1,9 @@
 PenguinHarness kit
 
-The component sources in src/components, the style sheet src/styles/style-penguin.css and the
-site demos in packages/kit-site/src/examples started as ports of shadcn/ui
-(https://github.com/shadcn-ui/ui, apps/v4/registry/bases/base and apps/v4/examples/base,
-commit c666d3c), ported by a script and changed since. Seven pictures of the site are
+The component sources in src/components, the style sheets src/styles/style-penguin.css and
+src/styles/base.css, and the site demos in packages/kit-site/src/examples started as ports of
+shadcn/ui (https://github.com/shadcn-ui/ui, apps/v4/registry/bases/base, apps/v4/examples/base and,
+for base.css, packages/shadcn/src/tailwind.css, commit c666d3c), ported by a script and changed since. Seven pictures of the site are
 unchanged copies from its apps/v4/public: packages/kit-site/public/avatars/02.png, 03.png and 10.png,
 and images/sidebar-menu.png, sidebar-structure.png and their -dark versions.
 
