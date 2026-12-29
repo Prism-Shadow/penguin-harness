@@ -11,5 +11,6 @@ Send or Enter in New chat did nothing while the Project's Agents or models were 
 
 ## Details
 
-- If the Agents or models can't be read, the words stay in the box, and the page says so with a Retry button. Sending again reads them once more too.
+- If the Agents can't be read, the words stay in the box, and the page says so with a Retry button. Sending again reads them once more too.
+- If the models can't be read, the page keeps asking for them, and the waiting message goes out once they are in. When no message waits, the page says so with a Retry button.
 - If the models arrive and no default model is among them, the page says that one is missing.
