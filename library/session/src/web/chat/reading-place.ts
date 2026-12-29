@@ -19,7 +19,8 @@ export function readingPlace(scroller: HTMLElement): ReadingPlace {
     const { height, bottom } = el.getBoundingClientRect();
     return height > 0 && bottom > scroller.getBoundingClientRect().top + 1 && inFlow(el);
   };
-  const rows = [...(scroller.firstElementChild?.children ?? [])];
+  // Of the messages alone: the line over them, and the room of those not drawn, stay at the top.
+  const rows = [...scroller.querySelectorAll("[data-stream-block]")];
   const first = rows.findIndex(reaches);
   if (first < 0) return rows.reverse().map(mark);
   const inner: Element[] = [];
