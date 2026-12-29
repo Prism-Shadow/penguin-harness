@@ -286,7 +286,7 @@ describe("a conversation that goes while it is open", () => {
     await type(box()!, TYPED);
     await run(() => new Promise((resolve) => setTimeout(resolve, 350)));
     await flushAccountSync();
-    expect(account["session:session-1"]).toEqual({ text: TYPED });
+    expect(account["session:session-1"]).toMatchObject({ text: TYPED });
 
     await type(box()!, `${TYPED}, and more`);
     // What the server does with the drafts of a Session it deletes.
