@@ -37,6 +37,7 @@ import { ChangePasswordDialog } from "../components/account/change-password-dial
 import { UpdateNotice } from "../components/account/update-notice";
 import { HostCommandNotice } from "./host-command-notice";
 import { ServerAwayNotice } from "./server-away-notice";
+import { SafeModeNotice } from "../rescue/safe-mode-notice";
 
 import { FindBar } from "../components/find/find-bar";
 import { useDownloadsPalette } from "../components/downloads/downloads-panel";
@@ -259,6 +260,8 @@ function ShellLayout({ renderRoute }: LayoutProps) {
           {S.account.initialPasswordBanner}
         </Notice>
       )}
+
+      <SafeModeNotice />
 
       {/* PenguinHarness out of reach. On the kit: its styles hold inside this class
           (kit-beside/scope.ts). */}
