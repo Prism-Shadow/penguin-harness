@@ -149,7 +149,7 @@ export type {
   SemanticIdKindSource,
 } from "@prismshadow/penguin-library-project/semantic-id-kinds";
 export type { StartPage, StartPageSlots } from "@prismshadow/penguin-library-setting/start-page";
-export type { MachineDial, ProjectMachines, ProjectModels } from "./views.js";
+export type { MachineDial, MachineImages, ProjectMachines, ProjectModels } from "./views.js";
 export type { ProxyTarget } from "@prismshadow/penguin-library-machine/proxy";
 export type { MachineApi } from "@prismshadow/penguin-library-machine/machine-api";
 export type { WorkspaceFiles } from "../mechanisms/workspace.js";

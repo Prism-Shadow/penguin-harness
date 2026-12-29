@@ -32,8 +32,14 @@
  * the sandbox service) is created before the page, and a sandbox backend reading its own
  * group is created after the provider: one node for both would close that circle.
  */
-import { Interface, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
-import type { ClassCtx, Slot } from "@prismshadow/penguin-core/kernel";
+import {
+  Interface,
+  Module,
+  Provide,
+  Use,
+  type ClassCtx,
+  type Slot,
+} from "@prismshadow/penguin-core/kernel";
 import type {
   PluginConfigEntry,
   PluginConfigField,
@@ -45,8 +51,14 @@ import type {
 } from "./types.js";
 import { Settings } from "@prismshadow/penguin-library-setting";
 import { maskApiKey } from "@prismshadow/penguin-library-messaging/mask";
-import { pluginHostFrom, pluginPackageDisplayOf, pluginPackageOf, pluginTitleOf } from "./host.js";
-import type { PluginPackageDisplay } from "./host.js";
+import {
+  pluginCardTextOf,
+  pluginHostFrom,
+  pluginPackageDisplayOf,
+  pluginPackageOf,
+  type PluginCardText,
+  type PluginPackageDisplay,
+} from "./host.js";
 import { iconRef } from "@prismshadow/penguin-library-http/icon-response";
 
 export type { PluginConfigField, PluginConfigNotice, PluginConfiguration } from "./types.js";
@@ -578,6 +590,14 @@ export function parsePluginConfiguration(
         }
         field.patternErrorMessage = f.patternErrorMessage;
       }
+      if (f.patternErrorCode !== undefined) {
+        if (typeof f.patternErrorCode !== "string") {
+          throw new Error(
+            `${where}: configuration.properties.${name}.patternErrorCode must be a string`,
+          );
+        }
+        field.patternErrorCode = f.patternErrorCode;
+      }
     }
     if (f.required !== undefined) {
       if (typeof f.required !== "boolean") {
@@ -665,25 +685,30 @@ export function valueViolation(
   name: string,
   field: PluginConfigField,
   value: unknown,
-): string | undefined {
+): PluginConfigError | undefined {
   if (typeof value === "number") {
     if (field.minimum !== undefined && value < field.minimum) {
-      return `"${name}" must be at least ${field.minimum}`;
+      return new PluginConfigError(name, `"${name}" must be at least ${field.minimum}`);
     }
     if (field.maximum !== undefined && value > field.maximum) {
-      return `"${name}" must be at most ${field.maximum}`;
+      return new PluginConfigError(name, `"${name}" must be at most ${field.maximum}`);
     }
     return undefined;
   }
   if (field.pattern === undefined) return undefined;
   const pattern = new RegExp(field.pattern, "u");
   const bad = (Array.isArray(value) ? value : [value]).find(
-    (v) => typeof v === "string" && !pattern.test(v),
+    (v): v is string => typeof v === "string" && !pattern.test(v),
   );
   if (bad === undefined) return undefined;
-  return field.patternErrorMessage !== undefined
-    ? `"${name}" ${field.patternErrorMessage}: ${bad}`
-    : `"${name}" does not match ${field.pattern}: ${bad}`;
+  return new PluginConfigError(
+    name,
+    field.patternErrorMessage !== undefined
+      ? `"${name}" ${field.patternErrorMessage}: ${bad}`
+      : `"${name}" does not match ${field.pattern}: ${bad}`,
+    field.patternErrorCode,
+    bad,
+  );
 }
 
 /** The schema's defaults, as the document a plugin with nothing stored reads. */
@@ -709,11 +734,13 @@ export function maskValues(
   return out;
 }
 
-/** What `set` refuses, with the field it refuses. */
+/** What `set` refuses, with the field it refuses and, for a value outside its pattern, that value. */
 export class PluginConfigError extends Error {
   constructor(
     readonly field: string | null,
     message: string,
+    readonly code = "plugin_config_invalid",
+    readonly value?: string,
   ) {
     super(message);
     this.name = "PluginConfigError";
@@ -779,7 +806,7 @@ export function applyUpdate(
         throw new PluginConfigError(name, `"${name}" may hold at most ${field.maxItems} entries`);
       }
       const violation = valueViolation(name, field, items);
-      if (violation !== undefined) throw new PluginConfigError(name, violation);
+      if (violation !== undefined) throw violation;
       if (items.length === 0 && (!Array.isArray(field.default) || field.default.length === 0)) {
         delete next[name];
       } else {
@@ -793,7 +820,7 @@ export function applyUpdate(
       continue;
     }
     const violation = valueViolation(name, field, next[name]);
-    if (violation !== undefined) throw new PluginConfigError(name, violation);
+    if (violation !== undefined) throw violation;
   }
   for (const [target, table] of rowChoiceTargets) {
     const chosen = next[target];
@@ -860,8 +887,8 @@ export interface PluginConfigStoreDeps {
   groups: () => readonly SettingsGroup[];
   /** The npm package of the plugin a module belongs to; undefined for the host's own modules. */
   packageOf?: (module: string) => string | undefined;
-  /** A loaded plugin's display name, from its card; undefined when it carries none. */
-  titleOf?: (pkg: string) => { title: string; titleZh?: string } | undefined;
+  /** A loaded plugin's name and what it is, from its card; undefined when it carries none. */
+  cardOf?: (pkg: string) => PluginCardText | undefined;
   /** A loaded plugin's version and icon, from its package on this machine. */
   displayOf?: (pkg: string) => PluginPackageDisplay;
 }
@@ -938,7 +965,7 @@ export class PluginConfigStore {
   private entry(group: SettingsGroup): PluginConfigEntry {
     const { name, configuration } = group;
     const plugin = group.from === undefined ? undefined : this.deps.packageOf?.(group.from);
-    const title = plugin === undefined ? undefined : this.deps.titleOf?.(plugin);
+    const card = plugin === undefined ? undefined : this.deps.cardOf?.(plugin);
     const display = plugin === undefined ? undefined : this.deps.displayOf?.(plugin);
     return {
       name,
@@ -946,8 +973,10 @@ export class PluginConfigStore {
       values: maskValues(configuration, { ...defaultsOf(configuration), ...this.stored(name) }),
       ...(group.parent !== undefined ? { parent: group.parent } : {}),
       ...(plugin !== undefined ? { plugin } : {}),
-      ...(title !== undefined ? { pluginTitle: title.title } : {}),
-      ...(title?.titleZh !== undefined ? { pluginTitleZh: title.titleZh } : {}),
+      ...(card !== undefined ? { pluginTitle: card.title } : {}),
+      ...(card?.titleZh !== undefined ? { pluginTitleZh: card.titleZh } : {}),
+      ...(card?.description !== undefined ? { pluginDescription: card.description } : {}),
+      ...(card?.descriptionZh !== undefined ? { pluginDescriptionZh: card.descriptionZh } : {}),
       ...(display?.version !== undefined ? { pluginVersion: display.version } : {}),
       ...(display?.icon !== undefined && plugin !== undefined
         ? { pluginIcon: iconRef(pluginIconRoute(plugin), display.icon) }
@@ -993,7 +1022,7 @@ export class PluginConfigProvider {
       groups: () => groups,
       // The host is claimed per read: the plugins of this generation are recorded after this setup.
       packageOf: (module) => pluginPackageOf(pluginHostFrom(resources), module),
-      titleOf: (pkg) => pluginTitleOf(pluginHostFrom(resources), pkg),
+      cardOf: (pkg) => pluginCardTextOf(pluginHostFrom(resources), pkg),
       displayOf: (pkg) => pluginPackageDisplayOf(pluginHostFrom(resources), pkg),
     });
     this.pluginConfig = store;

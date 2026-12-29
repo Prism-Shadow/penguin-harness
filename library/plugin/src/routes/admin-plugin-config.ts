@@ -71,7 +71,10 @@ export function adminPluginConfigRoutes(
     } catch (err) {
       if (err instanceof PluginConfigError) {
         if (err.field === null) throw new HttpError(404, "plugin_config_unknown", err.message);
-        throw new HttpError(400, "plugin_config_invalid", err.message);
+        throw new HttpError(400, err.code, err.message, undefined, {
+          field: err.field,
+          ...(err.value !== undefined ? { value: err.value } : {}),
+        });
       }
       throw err;
     }
