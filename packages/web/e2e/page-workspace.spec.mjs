@@ -209,7 +209,8 @@ test("a workbench shares the session viewport and its iframe survives changing p
   const dockTab = page.getByRole("tab", { name: /Support/ });
   await expect(dockTab).toBeVisible();
   const frame = app.locator("iframe").first();
-  await expect(frame).toBeVisible();
+  // The first opening builds the app.
+  await expect(frame).toBeVisible({ timeout: 60_000 });
   const node = await frame.elementHandle();
   const original = await node.contentFrame();
   await original.evaluate(() => (window.workspaceContinuity = "initial frame"));
