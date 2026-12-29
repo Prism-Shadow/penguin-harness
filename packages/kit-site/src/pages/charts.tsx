@@ -161,15 +161,16 @@ function ChartCell({ chart, type }: { chart: Chart; type: (typeof TYPES)[number]
   const { Comp } = chart
   return (
     <div className="flex min-w-0 flex-col gap-2" data-chart={chart.name}>
-      <div className="flex items-center gap-2">
-        <span className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-sm">
+      {/* A name too long for the row, at the largest text, has a row of its own. */}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <span className="text-muted-foreground me-auto flex items-center gap-1.5 text-sm">
           <Icon className="size-3.5 shrink-0" aria-hidden />
           <span>{variant[lang]}</span>
         </span>
         <Tooltip>
           <TooltipTrigger
             render={
-              <Button variant="ghost" size="icon-sm" className="ml-auto" aria-label={copied ? t.copied : t.copy} onClick={() => copy(loadChartSource(chart.name))} />
+              <Button variant="ghost" size="icon-sm" aria-label={copied ? t.copied : t.copy} onClick={() => copy(loadChartSource(chart.name))} />
             }
           >
             {copied ? <CheckIcon /> : <CopyIcon />}

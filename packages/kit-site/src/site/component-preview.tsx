@@ -236,10 +236,11 @@ function PreviewCode({ name }: { name: string }) {
   const id = React.useId()
   return (
     <div className="border-t">
-      <div className="flex h-11 items-center gap-2 ps-4 pe-2 text-sm">
-        <FileIcon name={`${name}.tsx`} aria-hidden className="size-4 shrink-0" />
-        <span lang="en" className="min-w-0 flex-1 font-mono text-xs leading-tight break-all text-muted-foreground">
-          {name}.tsx
+      {/* The name keeps room for its words: at the largest text on a phone the buttons go under it. */}
+      <div className="flex min-h-11 flex-wrap items-center justify-end gap-x-2 py-1.5 ps-4 pe-2 text-sm">
+        <span lang="en" className="flex min-w-[min(9rem,100%)] flex-1 items-center gap-2 py-1 font-mono text-xs leading-tight text-muted-foreground">
+          <FileIcon name={`${name}.tsx`} aria-hidden className="size-4 shrink-0" />
+          <span className="min-w-0 break-words">{name}.tsx</span>
         </span>
         <Button variant="ghost" size="sm" aria-expanded={open} aria-controls={id} onClick={() => React.startTransition(() => setOpen(!open))}>
           {open ? t.hideCode : t.viewCode}

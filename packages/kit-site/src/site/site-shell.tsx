@@ -58,8 +58,8 @@ import { NavIcon } from "./nav-icon"
 import { PAGE_ID, usePageScroll } from "./page-scroller"
 import { usePageFold } from "./page-fold"
 import { type Lang, type Look, usePrefs } from "./prefs"
-import { preload } from "./routes"
 import { KIT_SOURCE } from "./repository"
+import { preload } from "./routes"
 import { SiteFooter } from "./site-footer"
 import { isCurrent, mainNav, sectionOf, sectionTree, type NavFolder, type NavPage } from "./site-nav"
 import { SiteSearch } from "./site-search"
@@ -380,16 +380,16 @@ function Page({ onSearch }: { onSearch: () => void }) {
   const { lang } = usePrefs()
   const t = strings[lang]
   const [bar, setBar] = React.useState<HTMLElement | null>(null)
+  const { pathname } = useLocation()
   usePageScroll()
   return (
-  const { pathname } = useLocation()
     <>
+      {/* The room beside the sidebar is set on the bar and on the page's box themselves: a variable they
+          inherit would have the whole page styled anew by a press. */}
       <header
         // Folded, the row's words start after the fold button, which reaches past the column of icons.
         className="kit-site-bar @container/bar flex h-(--shell-row) shrink-0 items-center gap-1 max-md:border-b max-md:px-3 md:ps-3 md:pe-4 md:group-data-[beside=sidebar]/page:ps-[calc(var(--sidebar-width)-var(--sidebar-width-icon)+--spacing(4))]"
       >
-      {/* The room beside the sidebar is set on the bar and on the page's box themselves: a variable they
-          inherit would have the whole page styled anew by a press. */}
         <SidebarTrigger aria-label={t.menu} className="md:hidden">
           <NavIcon icon={PanelRightIcon} style={{ scale: "-1 1" }} />
         </SidebarTrigger>
@@ -429,7 +429,7 @@ function OnItsWay() {
   )
 }
 
-/** Where the open page is: its place, then its name. */
+/** Where the open page is: its place, then its name; the name alone where the two have no room. */
 function Where() {
   const { lang } = usePrefs()
   const { pathname } = useLocation()
@@ -441,12 +441,12 @@ function Where() {
   return (
     <Breadcrumb className="min-w-0">
       <BreadcrumbList className="flex-nowrap">
-        <BreadcrumbItem>
+        <BreadcrumbItem className={pathname === section.to ? undefined : "@max-xs/bar:hidden"}>
           {pathname === section.to ? <BreadcrumbPage>{section.label}</BreadcrumbPage> : <BreadcrumbLink render={<Link to={section.to} />}>{section.label}</BreadcrumbLink>}
         </BreadcrumbItem>
         {pathname === section.to ? null : (
           <>
-            <BreadcrumbSeparator />
+            <BreadcrumbSeparator className="@max-xs/bar:hidden" />
             <BreadcrumbItem className="min-w-0">
               <BreadcrumbPage className="truncate">{title}</BreadcrumbPage>
             </BreadcrumbItem>
