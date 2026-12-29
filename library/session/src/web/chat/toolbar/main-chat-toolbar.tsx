@@ -129,7 +129,7 @@ export function renderMainChatToolbar(scope: MainChatView) {
               scrollRef={streamScrollRef}
               running={stream.taskState !== "idle"}
             />
-            <DockToggles agentsPending={subagentQuestions !== null} />
+            <DockToggles agents={subagentQuestions} />
           </ChatHeaderActions>
         </PhoneBarHeader>
       )}

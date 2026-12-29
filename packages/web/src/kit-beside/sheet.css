@@ -95,6 +95,7 @@
 @source "../../../../library/messaging/src/web";
 @source "../../../../library/observability/src/web";
 @source "../../../../library/session/src/web/dock";
+@source "../../../../library/session/src/web/chat/dock-toggles.tsx";
 @source "../../../../library/trace/src/web";
 @source "../../../../library/session/src/web/session-list";
 @source "../../../../library/workspace/src/web";

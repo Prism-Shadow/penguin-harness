@@ -1,6 +1,6 @@
 export { dockScopeOf, docksOnScreen, matchesDockOwner } from "./dock-state";
 
-export { DockOwnerProvider, useDockOwner, useHeld } from "./dock-owner";
+export { DockOwnerProvider, useDockOwner, useHeld, useOwnDocks } from "./dock-owner";
 
 export {
   clearDockPages,
@@ -57,17 +57,19 @@ export { dockViews } from "./dock-state";
 
 export { dockVersion } from "./dock-state";
 
-export { panelDock } from "./dock-state";
+export { panelDock, panelTabKey } from "./dock-state";
 
 export { isPanelOpen } from "./dock-state";
 
 export { subscribeDock } from "./dock-state";
 
-export { isDockVisible } from "./dock-state";
+export { isDockKeptBack, isDockVisible } from "./dock-state";
 
 export { isNarrow } from "./dock-state";
 
 export { toggleDock } from "./dock-state";
+
+export { mergedDockOpen, toggleMergedView } from "./dock-state";
 
 export type { DockPosition } from "./dock-state";
 
