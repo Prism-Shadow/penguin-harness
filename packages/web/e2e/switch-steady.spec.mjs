@@ -2,9 +2,13 @@
  * Opening another conversation from the sidebar draws it where it stays, and what is typed on the
  * way is in that one's box.
  *
- * - With a panel open beside it, every painted frame after the press is read between its layout and its paint: the rows on screen,
- *   the message box and the bar above stand in the first frame where they are in the last, on a first
- *   visit and on a return, at the end and where the reader left it in the middle.
+ * - With a panel open beside it, every painted frame after the press is read between its layout and
+ *   its paint: the rows on screen, the message box and the bar above stand in the first frame where
+ *   they are in the last, on a first visit and on a return, at the end and where the reader left it
+ *   in the middle. The round button stays where the reader put it, also tucked into the edge.
+ * - Back in one whose reply is still being written, all that came meanwhile is there in the first
+ *   frame, by every way back; only what comes after is written out.
+ * - The find bar comes and goes over a long conversation without moving the rows on screen.
  * - What is typed without a pause after New chat, or after a conversation was chosen in the search or
  *   clicked in the list, is in that one's box, every letter in order, and an Enter after it sends it
  *   there, once. A word being composed on the way is committed whole. The conversation that was left
@@ -613,4 +617,180 @@ test("a message typed without a pause after New chat is sent there, whole and on
   await slow.send("Input.insertText", { text: "你好吗" });
   await expect(words).toHaveValue("你好吗");
   await expect(words).toBeFocused();
+});
+
+test("the round button stays where the reader put it, in every conversation", async ({ page }) => {
+  test.setTimeout(600_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const projectId = await setUp(page);
+  const one = await conversation(page, projectId, "One", 1, 5);
+  const two = await conversation(page, projectId, "Two", 8, 150);
+  await page.goto(`${BASE}/chat/${one}`);
+  await expect(row(page, two)).toBeVisible();
+  const ball = page.locator('[data-pane] [data-testid="dock-launcher-ball"]');
+  const from = await ball.boundingBox();
+  await page.mouse.move(from.x + 24, from.y + 24);
+  await page.mouse.down();
+  await page.mouse.move(from.x - 700, from.y - 120, { steps: 8 });
+  await page.mouse.up();
+  await watch(page, one);
+  const { launcher } = (await frames(page)).at(-1);
+  const there = await ball.boundingBox();
+  expect(there.x, "it settled against the left side").toBeLessThan(from.x - 700);
+  for (const id of [two, one]) {
+    const { moved, last } = await open(page, id);
+    expect(last.launcher).toBe(launcher);
+    expect(moved.filter((line) => line.includes("ball"))).toEqual([]);
+  }
+  await ball.hover();
+  await page.locator('[data-pane] [data-slot="floating-ball-tuck"]').click();
+  await open(page, two);
+  await expect(page.locator('[data-pane] [data-slot="floating-ball-handle"]')).toBeVisible();
+  await expect(page.locator('[data-pane] [data-slot="floating-ball-wrapper"]')).toHaveAttribute(
+    "data-tucked",
+  );
+});
+
+for (const way of ["the sidebar", "Back", "Agents"]) {
+  test(`a reply still being written is whole when the reader comes back by ${way}`, async ({
+    page,
+  }) => {
+    test.setTimeout(240_000);
+    const projectId = await setUp(page);
+    const other = await conversation(page, projectId, "Aside", 1, 5);
+    const id = await conversation(page, projectId, "Written", 1, 5);
+    await page.goto(`${BASE}/chat/${id}`);
+    await expect(row(page, other)).toBeVisible();
+    const text = page.locator('[data-pane] [data-slot="composer"] textarea');
+    await text.click();
+    // One chunk each 200 ms.
+    await text.fill("slow text test");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("[data-pane]")).toContainText("chunk-12 ", { timeout: 30_000 });
+    // The last chunk on every painted frame this conversation is on screen.
+    await page.evaluate((sessionId) => {
+      window.__written = [];
+      const read = () => {
+        const pane = document.querySelector(`[data-workspace-page="chat:${sessionId}"][data-pane]`);
+        const last = pane?.innerText.match(/chunk-(\d+)(?![^]*chunk-)/)?.[1];
+        if (last !== undefined) window.__written.push([performance.now(), Number(last)]);
+      };
+      const tick = () => {
+        const painted = new ResizeObserver(() => {
+          painted.disconnect();
+          read();
+        });
+        painted.observe(document.documentElement);
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }, id);
+    if (way === "Agents") {
+      await page.locator('[data-slot=sidebar] a[href="/agents"]').first().click();
+      await expect(page).toHaveURL(/agents/);
+    } else {
+      await row(page, other).click();
+      await expect(page.locator(`[data-workspace-page="chat:${other}"][data-pane]`)).toBeVisible();
+    }
+    // The address changes first: until the conversation has gone, its frames are still the ones left.
+    await expect(page.locator(`[data-workspace-page="chat:${id}"][data-pane]`)).toHaveCount(0);
+    const read = await page.evaluate(() => window.__written.splice(0).at(-1)[1]);
+    await page.waitForTimeout(2500);
+    if (way === "Back") await page.goBack();
+    else await row(page, id).click();
+    await expect(page.locator("[data-pane]")).toContainText("chunk-39", { timeout: 30_000 });
+    const back = await page.evaluate(() => window.__written);
+    const [start, first] = back[0];
+    const soon = back.findLast(([at]) => at - start <= 400)[1];
+    const told = `chunk ${read} was read; back on ${JSON.stringify(back.slice(0, 40))}`;
+    expect(first, told).toBeGreaterThan(read + 6);
+    // Two chunks come in 400 ms, and one or two more that were on their way.
+    expect(soon - first, told).toBeLessThanOrEqual(4);
+    expect(
+      back.filter(([, chunk], i) => chunk < (back[i - 1]?.[1] ?? 0)),
+      told,
+    ).toEqual([]);
+  });
+}
+
+test("the find bar comes and goes without moving what the reader is reading", async ({ page }) => {
+  test.setTimeout(600_000);
+  // Past the 20 rows from which only the ones around the screen are mounted.
+  const id = await conversation(page, await setUp(page), "Find", 36, 300);
+  await page.goto(`${BASE}/chat/${id}`);
+  await expect(page.locator("[data-pane] [data-stream-block]").last()).toBeVisible();
+  const left = page.locator("[data-pane] [data-stream-spacer]");
+  await page.locator("[data-pane] [data-find-region=conversation]").hover();
+  const scroll = async (by) => {
+    await page.mouse.wheel(0, by);
+    await page.waitForTimeout(1500);
+  };
+  await scroll(-1500);
+  await expect(left.first(), "rows are left out").toBeAttached();
+  /**
+   * Presses the key and says which of the rows on screen before it moved in any frame after. One
+   * that the bar's line in the header covers stands where it was, behind it.
+   */
+  const press = async (key) => {
+    await watch(page, id);
+    await page.waitForFunction(() => window.__frames.length > 0);
+    await page.keyboard.press(key);
+    const [before, ...after] = await frames(page);
+    return after.flatMap(({ rows, head }, i) =>
+      Object.entries(before.rows)
+        .filter(([row, was]) => rows[row] !== undefined || was.bottom > head + 2)
+        .filter(([row, was]) => !(Math.abs(rows[row]?.bottom - was.bottom) <= 2))
+        .map(([row, was]) => `frame ${i + 1}: ${row} ${was.bottom}, then ${rows[row]?.bottom}`),
+    );
+  };
+  expect.soft(await press("ControlOrMeta+f"), "the find bar opens").toEqual([]);
+  await page.getByRole("search").locator("input").fill("words");
+  await expect(left, "find reads every row").toHaveCount(0);
+  await page.locator("[data-pane] [data-find-region=conversation]").hover();
+  await scroll(-4000);
+  expect.soft(await press("Escape"), "the find bar closes").toEqual([]);
+  await expect(page.getByRole("search")).toBeHidden();
+  await expect(left.first(), "rows are left out again").toBeAttached();
+
+  // A slow scroll, by a pixel at a time, while the groups fold: it is the reader's.
+  await page.keyboard.press("ControlOrMeta+f");
+  await page.getByRole("search").locator("input").fill("words");
+  await expect(left, "find reads every row").toHaveCount(0);
+  await page.waitForTimeout(1500);
+  await watch(page, id);
+  await page.waitForFunction(() => window.__frames.length > 0);
+  await page.keyboard.press("Escape");
+  await page.locator("[data-pane] [data-find-region=conversation]").hover();
+  for (let step = 0; step < 12; step += 1) {
+    await page.mouse.wheel(0, 1);
+    await page.waitForTimeout(20);
+  }
+  const seen = await frames(page);
+  const [from, to] = [seen[0].rows, seen.at(-1).rows];
+  const went = Object.keys(from)
+    .filter((key) => key in to)
+    .map((key) => from[key].bottom - to[key].bottom);
+  expect(went.length, "rows on screen before and after").toBeGreaterThan(0);
+  for (const by of went) expect(Math.abs(by - 12), `scrolled by 12, went ${by}`).toBeLessThan(3);
+
+  // The same with nothing typed, as a slowly dragged scrollbar does it: a change of the window's
+  // height long after it leaves the text where the reader took it.
+  await page.keyboard.press("ControlOrMeta+f");
+  await page.waitForTimeout(500);
+  await page.evaluate(async () => {
+    const scroller = document.querySelector("[data-pane] [data-find-region=conversation]");
+    for (let step = 0; step < 80; step += 1) {
+      scroller.scrollTop += 1;
+      await new Promise((next) => requestAnimationFrame(next));
+    }
+  });
+  await page.waitForTimeout(1500);
+  await watch(page, id);
+  await page.waitForFunction(() => window.__frames.length > 0);
+  const { width, height } = page.viewportSize();
+  await page.setViewportSize({ width, height: height - 30 });
+  const [was, ...then] = await frames(page);
+  const first = Object.keys(was.rows)[0];
+  for (const { rows } of then)
+    expect(Math.abs(rows[first].bottom - was.rows[first].bottom), first).toBeLessThanOrEqual(2);
 });
