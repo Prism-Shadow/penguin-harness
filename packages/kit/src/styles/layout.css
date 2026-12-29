@@ -564,6 +564,7 @@
 @source inline("h-auto");
 @source inline("h-full");
 @source inline("h-max");
+@source inline("h-svh");
 @source inline("has-[.recharts-surface:focus-visible]:ring-2");
 @source inline("has-[.recharts-surface:focus-visible]:ring-offset-2");
 @source inline("has-[.recharts-surface:focus-visible]:ring-offset-background");
