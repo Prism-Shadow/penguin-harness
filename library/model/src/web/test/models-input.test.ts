@@ -53,6 +53,7 @@ import {
   toRow,
   type RowState,
 } from "../models/model-rows";
+import { draftErrors } from "../models/model-draft";
 import { decimalOnly, digitsOnly, priceToSubmit } from "../models/price-input";
 
 import {
@@ -379,6 +380,13 @@ describe("toRow (DTO → row edit state)", () => {
     const pricing = { cacheRead: 0.5, cacheWrite: 1, output: 4, image: { output: 30 } };
     const row = toRow({ provider: "custom", modelId: "atlas", pricing } as never);
     expect(rowToEntry(row).pricing).toMatchObject({ output: 4, image: { output: 30 } });
+  });
+
+  it("refuses a save with some of the prices emptied, which would delete the others", () => {
+    const pricing = { cacheRead: 0.5, cacheWrite: 1, output: 4 };
+    const row = toRow({ provider: "custom", modelId: "atlas", pricing } as never);
+    expect(draftErrors(row, [], false)).toEqual({});
+    expect(Object.keys(draftErrors({ ...row, output: "" }, [], false))).toEqual(["output"]);
   });
 
   it("shows the connection's audio capability without submitting it as a setting", () => {
