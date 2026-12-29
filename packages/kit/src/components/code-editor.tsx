@@ -254,7 +254,7 @@ function CodeEditor({
       className={cn("pk-code-editor relative flex min-h-0 min-w-0 flex-col overflow-hidden text-start", className)}
       {...props}
     >
-      <div ref={host} className="pk-code-editor-view flex min-h-0 flex-1 flex-col *:min-h-0 *:flex-1" />
+      <div ref={host} className="pk-code-editor-view flex min-h-0 flex-1 flex-col [&>*]:min-h-0 [&>*]:flex-1" />
       {!ready && (
         <pre data-slot="code-editor-fallback" className="pk-code-editor-fallback min-h-0 flex-1 overflow-auto font-mono">
           {value ?? defaultValue}

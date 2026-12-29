@@ -163,7 +163,7 @@ function AvatarGroup({ className, children, ...props }: React.ComponentProps<"di
       data-has-lg={hasLg ? "" : undefined}
       data-has-sm={hasSm ? "" : undefined}
       className={cn(
-        "pk-avatar-group group/avatar-group flex -space-x-1.5 *:data-[slot=avatar]:ring-2 *:data-[slot=avatar]:ring-background [&>[data-slot=avatar]:not([data-size=lg])_[data-slot=avatar-fallback]]:text-xs",
+        "pk-avatar-group group/avatar-group flex -space-x-1.5 [&>[data-slot=avatar]]:ring-2 [&>[data-slot=avatar]]:ring-background [&>[data-slot=avatar]:not([data-size=lg])_[data-slot=avatar-fallback]]:text-xs",
         className
       )}
       {...props}
