@@ -125,6 +125,7 @@ import {
 } from "./hmr/platform.js";
 import { serverPackageDir } from "./plugin/library-host.js";
 import { platformHttpSeam } from "./hmr/http-seam.js";
+import { OWN_503_HEADER } from "./hmr/starting-page.js";
 import {
   createPreviewTokenSigner,
   hostOnly,
@@ -530,6 +531,12 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
     await next();
     const ms = Math.round(performance.now() - start);
     log(`${c.req.method} ${c.req.path} ${c.res.status} ${ms}ms`);
+  });
+
+  // A starting page that asks for its address tells the App's own 503 from a proxy's by this.
+  app.use("*", async (c, next) => {
+    await next();
+    if (c.res.status === 503) c.header(OWN_503_HEADER, "1");
   });
 
   // An event stream's socket that sends nothing for STREAM_IDLE_MS is destroyed (Node lets the
