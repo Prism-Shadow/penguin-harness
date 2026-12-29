@@ -18,13 +18,19 @@
  * - A stored rule this engine cannot compile (matching skips it) is served with the engine's
  *   reason, so the settings page can mark it; the other rules carry none.
  * - A block the file states in a way that cannot be read is served as it is enforced, never looser,
- *   and `unread` quotes what was not understood; the next PUT clears it.
+ *   and `unread` quotes what was not understood; the next PUT clears it, except for rules without
+ *   a pattern.
+ * - A stored rule without a pattern outlives every PUT, word for word, whatever list is written and
+ *   whichever way the switch goes, also beside a valid rule of its name. A rule of that name
+ *   brought in by the PUT takes its place.
+ * - A PUT that hands back the revision it was served is refused once the block has changed, by
+ *   another PUT or in the file, and writes nothing; one without a revision still writes.
  * - The write is read-modify-write: the models table survives.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { parse as parseToml } from "smol-toml";
+import { parse as parseToml, stringify as stringifyToml } from "smol-toml";
 import type { CommandPolicyDto } from "@prismshadow/penguin-library-project";
 import type { ErrorBody } from "@prismshadow/penguin-library-http/errors";
 import type { ModelsResponse } from "@prismshadow/penguin-library-model/model";
@@ -63,13 +69,19 @@ describe("project command policy", () => {
     ).toBe(201);
   });
 
+  const configFile = () => path.join(t.root, "projects", projectId, ".project_config.toml");
+  const configInFile = async () =>
+    parseToml(await fs.readFile(configFile(), "utf8")) as {
+      command_policy?: { enabled?: unknown; rules?: unknown[] };
+    };
   /** The `[command_policy]` block as the Project's file stores it. */
-  const storedBlock = async () =>
-    (
-      parseToml(
-        await fs.readFile(path.join(t.root, "projects", projectId, ".project_config.toml"), "utf8"),
-      ) as { command_policy?: { enabled?: unknown; rules?: unknown[] } }
-    ).command_policy;
+  const storedBlock = async () => (await configInFile()).command_policy;
+  /** Somebody edits the rules in the file. */
+  const setRulesInFile = async (rules: unknown[]) => {
+    const config = await configInFile();
+    const next = { ...config, command_policy: { ...config.command_policy, rules } };
+    await fs.writeFile(configFile(), stringifyToml(next));
+  };
 
   it("a new project is seeded with the factory rules, all asking, and the policy off; any member reads; a non-member gets 404", async () => {
     // Seeded at creation, model-presets style: the file itself carries the rules, and nothing
@@ -119,7 +131,7 @@ describe("project command policy", () => {
     expect((await storedBlock())?.enabled).toBe(false);
   });
 
-  it("serves what it cannot read as it is enforced, quoted as written, until a PUT replaces it", async () => {
+  it("serves what it cannot read as it is enforced, quoted as written, and a PUT keeps the rule without a pattern", async () => {
     const file = path.join(t.root, "projects", projectId, ".project_config.toml");
     const text = await fs.readFile(file, "utf8");
     await fs.writeFile(
@@ -141,9 +153,59 @@ describe("project command policy", () => {
     expect(dto.rules).toEqual([{ name: "rule 1", pattern: "\\bcurl\\b", enabled: true }]);
     expect(dto.unread).toEqual({ enabled: 'enabled = "ture"', noPattern: ["no-push"] });
 
+    // The switch is now written as it was served; the broken rule is still there to be corrected.
+    const broken = { name: "no-push", patern: "git push" };
     const put = await owner.put(url, { enabled: true, rules: dto.rules });
-    expect(((await put.json()) as CommandPolicyDto).unread).toBeUndefined();
-    expect((await storedBlock())?.enabled).toBe(true);
+    expect(((await put.json()) as CommandPolicyDto).unread).toEqual({ noPattern: ["no-push"] });
+    expect(await storedBlock()).toEqual({
+      enabled: true,
+      rules: [{ name: "rule 1", pattern: "\\bcurl\\b" }, broken],
+    });
+    expect((await owner.put(url, { enabled: false, rules: [] })).status).toBe(200);
+    expect(await storedBlock()).toEqual({ enabled: false, rules: [broken] });
+
+    // Beside a valid rule of its name, no save takes it for the replacement: the switch, a rule
+    // added, one edited, and the list as it was served.
+    const twin = { name: "curl", patern: "curl http" };
+    const curl = { name: "curl", pattern: "curl", enabled: true };
+    await setRulesInFile([{ name: "curl", pattern: "curl" }, twin]);
+    for (const [enabled, rules] of [
+      [false, [curl]],
+      [true, [curl]],
+      [true, [{ name: "wget", pattern: "wget" }, curl]],
+      [true, [{ ...curl, pattern: "curl -k" }]],
+    ] as const) {
+      expect((await owner.put(url, { enabled, rules })).status).toBe(200);
+      expect((await storedBlock())?.rules).toContainEqual(twin);
+    }
+    await setRulesInFile([broken]);
+
+    // Written again under its name, with a pattern, it replaces the broken one.
+    const repaired = { name: "no-push", pattern: "git push" };
+    const fixed = await owner.put(url, { enabled: true, rules: [repaired] });
+    expect(((await fixed.json()) as CommandPolicyDto).unread).toBeUndefined();
+    expect((await storedBlock())?.rules).toEqual([repaired]);
+  });
+
+  it("a PUT made from an older policy is refused and writes nothing", async () => {
+    const read = async () => (await (await owner.get(url)).json()) as CommandPolicyDto;
+    // Writing moves a rule's sub-table behind its other keys; the revision doesn't mind.
+    await setRulesInFile([{ name: "no-push", seen: { by: "me" }, note: 1 }]);
+    const { revision, rules } = await read();
+    const on = await owner.put(url, { enabled: true, rules, revision });
+    expect(on.status).toBe(200);
+    const next = (await on.json()) as CommandPolicyDto;
+    expect(next.revision).not.toBe(revision);
+    await fs.utimes(configFile(), new Date(0), new Date(0));
+    expect((await read()).revision).toBe(next.revision);
+
+    const added = [{ name: "no-push", pattern: "git push" }];
+    await setRulesInFile(added);
+    const stale = await owner.put(url, { enabled: false, rules, revision: next.revision });
+    expect(stale.status).toBe(409);
+    expect(((await stale.json()) as ErrorBody).error.code).toBe("command_policy_changed");
+    expect((await storedBlock())?.rules).toEqual(added);
+    expect((await owner.put(url, { enabled: false, rules })).status).toBe(200);
   });
 
   it("rules are editable data: edit, disable, delete and add all round-trip", async () => {

@@ -7,7 +7,10 @@
  *   has it, and Save is open at once: it writes the mode shown, and the notice goes.
  * - Given a member of the Project, the same line stands under the read-only defaults.
  * - Given a command policy whose switch, rule list or rule cannot be read, the Security page names
- *   each, and Save writes the policy shown in its place.
+ *   each, and Save writes the switch and rules shown in their place. A rule without a pattern stays
+ *   named: it stays in the file.
+ * - Given only a rule without a pattern, Save waits for an edit, and with the policy switched off
+ *   the line about it is not dimmed with the list.
  * - Given a file that reads whole, neither page has such a line and Save waits for an edit.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -95,7 +98,7 @@ describe("a permission the Project's config file misspells", () => {
     expect(shows(en.project.chatDefaultsApprovalUnread(UNREAD_MODE.approvalModeUnread))).toBe(true);
   });
 
-  it("is named on the Security page, and Save writes the policy shown in its place", async () => {
+  it("is named on the Security page, and Save writes the switch and rules shown in its place", async () => {
     const server = projectSettingsServer(undefined, {
       unreadPolicy: {
         enabled: 'enabled = "ture"',
@@ -107,15 +110,31 @@ describe("a permission the Project's config file misspells", () => {
     const notices = [
       en.project.commandPolicySwitchUnread('enabled = "ture"'),
       en.project.commandPolicyRulesUnread('rules = "strict"'),
-      en.project.commandPolicyRulesNoPattern(["no-push", "rule 3"]),
     ];
-    for (const notice of notices) expect(shows(notice)).toBe(true);
+    const noPattern = en.project.commandPolicyRulesNoPattern(["no-push", "rule 3"]);
+    for (const notice of [...notices, noPattern]) expect(shows(notice)).toBe(true);
 
     await click(button(en.common.save));
     await waitFor(() => server.policyPuts().length === 1);
     expect(server.policyPuts()[0]).toEqual({ enabled: true, rules: [FACTORY_RULE] });
     await waitFor(() => !notices.some(shows));
+    expect(shows(noPattern)).toBe(true);
     expect(button(en.common.save).disabled).toBe(true);
+  });
+
+  it("a rule without a pattern gives Save nothing to do, and its line is readable with the policy off", async () => {
+    const server = projectSettingsServer(undefined, { unreadPolicy: { noPattern: ["no-push"] } });
+    await openSecurity();
+    const text = en.project.commandPolicyRulesNoPattern(["no-push"]);
+    const line = () => [...document.querySelectorAll("span")].find((el) => el.textContent === text);
+    expect(line()).toBeDefined();
+    expect(button(en.common.save).disabled).toBe(true);
+
+    await click(document.querySelector<HTMLElement>('[role="switch"]')!);
+    await waitFor(() => server.policyPuts().length === 1);
+    await waitFor(() => button(en.project.commandPolicyAddRule).disabled);
+    expect(button(en.project.commandPolicyAddRule).closest(".opacity-50")).not.toBeNull();
+    expect(line()!.closest(".opacity-50")).toBeNull();
   });
 
   it("has no line, and leaves Save waiting, when the file reads whole", async () => {

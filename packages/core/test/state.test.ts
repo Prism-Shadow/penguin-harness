@@ -64,6 +64,7 @@ import {
   skillsDir,
   systemConfigPath,
   toolsDir,
+  withRulesLackingPattern,
   type ProjectConfig,
   type SystemConfig,
 } from "../src/state/index.js";
@@ -1561,6 +1562,31 @@ describe("command_policy (sandbox command policy block)", () => {
     expect(evaluateCommandPolicy(cmd, loaded.command_policy)?.rule).toBe("rm-recursive-force");
   });
 
+  it("a rule list to store keeps the stored rules without a pattern, as written and in place", () => {
+    const typo = { name: "no-push", patern: "git push" };
+    const bare = "git push --force";
+    const stored = {
+      rules: [bare, { name: "curl", pattern: "curl" }, typo, { name: "mkfs", pattern: "mkfs" }],
+    };
+    const [curl, mkfs, own] = ["curl", "mkfs", "no-push"].map((name) => ({ name, pattern: name }));
+    // Saved back untouched, the list is the one the file had.
+    expect(withRulesLackingPattern(stored, [curl!, mkfs!])).toEqual([bare, curl, typo, mkfs]);
+    // With every other rule deleted, those two are what stays.
+    expect(withRulesLackingPattern(stored, [])).toEqual([bare, typo]);
+    // A rule of the same name is the repaired one: it takes the place of the broken one.
+    expect(withRulesLackingPattern(stored, [curl!, mkfs!, own!])).toEqual([bare, curl, mkfs, own]);
+    // One the list held already, by its name or by its place, is not: it repairs nothing.
+    const shared = { rules: [curl, { name: "curl", patern: "wget" }, { pattern: "mkfs" }] };
+    const third = { name: "rule 3", pattern: "mkfs" };
+    expect(withRulesLackingPattern(shared, [curl!, third])).toEqual([curl, shared.rules[1], third]);
+    const byPlace = { rules: [{ pattern: "mkfs" }, { name: "rule 1" }] };
+    const first = { name: "rule 1", pattern: "mkfs" };
+    expect(withRulesLackingPattern(byPlace, [first])).toEqual([first, { name: "rule 1" }]);
+    for (const none of [undefined, "strict", { rules: "strict" }]) {
+      expect(withRulesLackingPattern(none, [curl!])).toEqual([curl]);
+    }
+  });
+
   it("an unreadable `rules` alone leaves the switch off, as an absent one does", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const file = projectConfigPath(tmpRoot, DEFAULT_PROJECT_ID);
@@ -2108,6 +2134,26 @@ describe("default_chat (new-chat defaults block)", () => {
     expect(said.mock.calls.map(([line]) => String(line))).toEqual([
       expect.stringMatching(/\.project_config\.toml: approval_mode = "alway-ask" .*always-ask/),
     ]);
+  });
+
+  it.each([
+    [
+      "a mode there is not",
+      '[default_chat]\napproval_mode = "always_ask"\n',
+      'approval_mode = "always_ask" is none of allow-all, deny-all, read-only, always-ask; always-ask is used instead.',
+    ],
+    [
+      "a mode in the wrong place",
+      'default_chat = "always-ask"\n',
+      'default_chat = "always-ask" is not a [default_chat] table, so nothing is read from it; always-ask is used until approval_mode is set in one.',
+    ],
+  ])("the log says what is wrong and what is used instead: %s", async (_what, text, line) => {
+    const said = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const file = projectConfigPath(tmpRoot, DEFAULT_PROJECT_ID);
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, text, "utf8");
+    await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
+    expect(said.mock.calls).toEqual([[`[project-config] ${file}: ${line}`]]);
   });
 
   it.each([
