@@ -56,18 +56,18 @@ function Rule({ to, title, text, children }: { to: string; title: string; text: 
 
 const rows: { id: string; status: RunStatus; title: Record<Lang, string> }[] = [
   { id: "agent_coder", status: "running", title: { en: "Move settings to Field", zh: "设置表单迁移到 Field" } },
-  { id: "agent_research", status: "running", title: { en: "Compare three speech models", zh: "比较三个语音模型" } },
-  { id: "agent_release", status: "pending", title: { en: "Publish version 0.3", zh: "发布 0.3 版本" } },
+  { id: "agent_research", status: "running", title: { en: "Compare speech models", zh: "比较语音模型" } },
+  { id: "agent_release", status: "pending", title: { en: "Publish 0.3", zh: "发布 0.3 版本" } },
   { id: "agent_docs", status: "running", title: { en: "Translate the install guide", zh: "翻译安装指南" } },
 ]
 
 function Calm({ lang, waiting }: { lang: Lang; waiting: string }) {
   return (
-    <ul className="flex flex-col gap-3.5">
+    <ul className="flex flex-col gap-3">
       {rows.map((r) => (
         <li key={r.id} className="flex items-center gap-3">
           <AgentAvatar id={r.id} size="sm" />
-          <span className="min-w-0 flex-1 truncate">{r.title[lang]}</span>
+          <span className="min-w-0 flex-1 leading-tight text-balance">{r.title[lang]}</span>
           {r.status === "pending" ? <span className="text-sm">{waiting}</span> : null}
           <StatusIcon status={r.status} className="size-4" />
         </li>

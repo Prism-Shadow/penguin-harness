@@ -238,7 +238,7 @@ function PreviewCode({ name }: { name: string }) {
     <div className="border-t">
       <div className="flex h-11 items-center gap-2 ps-4 pe-2 text-sm">
         <FileIcon name={`${name}.tsx`} aria-hidden className="size-4 shrink-0" />
-        <span lang="en" className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
+        <span lang="en" className="min-w-0 flex-1 font-mono text-xs leading-tight break-all text-muted-foreground">
           {name}.tsx
         </span>
         <Button variant="ghost" size="sm" aria-expanded={open} aria-controls={id} onClick={() => React.startTransition(() => setOpen(!open))}>

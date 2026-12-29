@@ -241,16 +241,15 @@ function Swatch({
         ) : null}
       </span>
       <span className="flex min-w-0 flex-col px-0.5">
-        {/* A name never breaks, not even at a hyphen: the columns fit the long names, and the
-            rare longer one ends in an ellipsis, its full name in the swatch's tooltip. */}
-        <span className="truncate font-mono text-xs">{token}</span>
+        {/* The columns fit the long names; the rare longer one goes on under itself, after a hyphen. */}
+        <span className="wrap-break-word font-mono text-xs">{token}</span>
         {aliases.length ? (
           // The aliases wrap between names, never inside one.
           <span className="text-muted-foreground font-mono text-[11px]">
             <span className="font-sans text-xs">{also}</span>
             {aliases.map((a, i) => (
               <React.Fragment key={a}>
-                <span className="inline-block max-w-full truncate align-bottom">
+                <span className="inline-block max-w-full wrap-break-word align-bottom">
                   {a}
                   {i < aliases.length - 1 ? "," : ""}
                 </span>{" "}
@@ -258,7 +257,7 @@ function Swatch({
             ))}
           </span>
         ) : null}
-        <span className="text-muted-foreground group-hover/swatch:text-foreground truncate font-mono text-[11px]">{text}</span>
+        <span className="text-muted-foreground group-hover/swatch:text-foreground wrap-break-word font-mono text-[11px]">{text}</span>
       </span>
     </button>
   )
