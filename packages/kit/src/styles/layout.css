@@ -52,9 +52,11 @@
 @source inline("[&>*]:[grid-area:1/1]");
 @source inline("[&>*]:first:flex-1");
 @source inline("[&>*]:first:min-w-40");
+@source inline("[&>*]:flex-1");
 @source inline("[&>*]:flex-none");
 @source inline("[&>*]:focus-visible:relative");
 @source inline("[&>*]:focus-visible:z-10");
+@source inline("[&>*]:min-h-0");
 @source inline("[&>*]:min-w-0");
 @source inline("[&>*]:shadow-none");
 @source inline("[&>*]:w-full");
