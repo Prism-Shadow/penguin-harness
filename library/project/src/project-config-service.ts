@@ -73,6 +73,7 @@ import type {
   ModelPromotions,
 } from "@prismshadow/penguin-library-model";
 import { sameOffPeakSchedule } from "@prismshadow/penguin-library-model";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
@@ -917,6 +918,7 @@ export class ProjectConfigService implements ProjectConfigStore {
    * Optional for narrow service tests, which then run none.
    */
   @Use() private readonly dataMigrations?: ProjectDataMigrations;
+  @Use() private readonly clock?: Clock;
   private get root(): string {
     return this.paths.root;
   }
@@ -1018,8 +1020,8 @@ export class ProjectConfigService implements ProjectConfigStore {
             {
               log: "penguin-go-off-peak",
               what: "off-peak schedules",
-              run: ({ ledger, projectId, table, now }: MaxOutputTokensMigrationDeps) =>
-                migratePenguinGoOffPeakOnce({ ledger, schedules, projectId, table, now }),
+              run: ({ ledger, projectId, table, clock }: MaxOutputTokensMigrationDeps) =>
+                migratePenguinGoOffPeakOnce({ ledger, schedules, projectId, table, clock }),
             },
           ]),
     ];
@@ -1039,7 +1041,7 @@ export class ProjectConfigService implements ProjectConfigStore {
             // Read again: the migration before this one may have rewritten the file.
             table: await this.readTable(id),
             write: (next) => this.writeRaw(id, next),
-            now: () => new Date().toISOString(),
+            clock: this.clock ?? systemClock,
           });
         } catch (err) {
           console.error(

@@ -2,12 +2,14 @@
  * L1 storage identity and hierarchical scope VFS (`@prismshadow/penguin-library-scope`).
  *
  * Provides `DataRoot` (`DataRootModule`), canonical 48-bit Base58 `ServerIdentity`
- * (`ServerIdentityModule`), inode/dentry scope tree (`ScopeNodes`, `ScopeNodesRepo`), and
- * self-contained `ScopeSchema` (`DbModule.schemas`).
+ * (`ServerIdentityModule`), scoped resource IDs (`ScopeIds`, `ScopeIdsRepo`), inode/dentry
+ * scope tree (`ScopeNodes`, `ScopeNodesRepo`), and self-contained `ScopeSchema`
+ * (`DbModule.schemas`).
  */
 export * from "./data-root.js";
 export * from "./server-id.js";
 export * from "./server-identity.js";
+export * from "./resource-id.js";
 export * from "./scope.js";
 export * from "./nodes.js";
 export * from "./scope-nodes-repo.js";

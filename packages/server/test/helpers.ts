@@ -24,7 +24,7 @@ import {
 import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { DesktopService } from "@prismshadow/penguin-library-setting/desktop-service";
 import type { AuthService } from "../src/auth/service.js";
-import type { AdminService } from "@prismshadow/penguin-library-auth/admin-service";
+import type { AdminService } from "../src/services/admin-service.js";
 import type { ProjectService } from "../src/services/project-service.js";
 import type { ProjectAccess } from "@prismshadow/penguin-library-project/access";
 import type { ProjectConfigService } from "../src/services/project-config-service.js";
@@ -251,6 +251,7 @@ export interface TestDeps {
   prefsRepo: UiPrefsRepo;
   serverSettingsRepo: ServerSettingsRepo;
   authService: AuthService;
+  authenticator: import("@prismshadow/penguin-library-auth").Authenticator;
   adminService: AdminService;
   projectService: ProjectService;
   access: ProjectAccess;
@@ -298,6 +299,7 @@ export function flattenForTests(boot: ServerBoot): TestDeps {
     prefsRepo: api("SettingsModule", "UiPrefsStore"),
     serverSettingsRepo: api("SettingsModule", "Settings"),
     authService: api("IdentityModule", "Auth"),
+    authenticator: api("IdentityModule", "Authenticator"),
     adminService: api("IdentityModule", "Admin"),
     projectService: api("ProjectsModule", "ProjectLifecycle"),
     access: api("ProjectsModule", "Access"),
@@ -711,7 +713,7 @@ function disposeApp(deps: TestDeps, configRoot: string): void {
 export function desktopLoginCookie(t: TestApp, now: Date = new Date()): string {
   const { token } = wire(AuthSessionsRepo, { db: t.deps.db }).issue({
     userId: "admin",
-    via: "desktop",
+    amr: ["desktop"],
     now,
     ttlMs: 30 * DAY_MS,
   });

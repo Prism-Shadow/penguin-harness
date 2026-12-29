@@ -20,12 +20,6 @@ export abstract class MessagingTuning {
   abstract retryDelayMs?: (failures: number) => number;
 }
 
-/** What the connectors read of the clock: wall time for pacing and fire-at math (the server's `Clock` satisfies it). */
-@Interface()
-export abstract class MessagingClock {
-  abstract now(): Date;
-}
-
 /**
  * The session event channels, as the bridge reaches them: one channel per Session key, to
  * observe run-state events (the server's hub satisfies it; `ChannelEvent` names the session

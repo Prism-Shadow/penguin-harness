@@ -3,14 +3,14 @@
  */
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { UserInfo, UserRow } from "@prismshadow/penguin-library-principal";
-import type { AuthSessionRow, SessionViaValue } from "./repos/auth-sessions.js";
+import type { AuthSessionRow } from "./repos/auth-sessions.js";
 
 /** AuthSessions: the mechanism AuthSessionsRepo implements. */
 @Interface()
 export abstract class AuthSessions {
   abstract issue(opts: {
     userId: string;
-    via: SessionViaValue;
+    amr: readonly string[];
     now: Date;
     ttlMs: number;
     maxTtlMs?: number;
@@ -21,7 +21,7 @@ export abstract class AuthSessions {
   abstract delete(tokenHash: string): void;
   abstract deleteExpired(nowIso: string): void;
   abstract deleteByUser(userId: string): void;
-  abstract deleteByUserAndVia(userId: string, via: SessionViaValue): void;
+  abstract deleteByUserAndAmr(userId: string, factor: string): void;
 }
 
 /** From packages/server: SessionVia (was auth/service.ts). The contract names it, so the type lives with the contract. */
@@ -48,13 +48,4 @@ export abstract class Auth {
   ): { user: UserRow; via: SessionVia; renewed: boolean } | null;
   abstract sessionIsLive(token: string): boolean;
   abstract isAdmin(userId: string): boolean;
-}
-
-/** Admin: the mechanism AdminService implements. */
-@Interface()
-export abstract class Admin {
-  abstract listUsers(): UserInfo[];
-  abstract createUser(userId: string, password: string): Promise<UserInfo>;
-  abstract resetPassword(userId: string, password: string): Promise<void>;
-  abstract deleteUser(userId: string): Promise<void>;
 }

@@ -26,10 +26,10 @@ import type {
   RollbackFailure,
 } from "@prismshadow/penguin-core";
 import type { Log } from "@prismshadow/penguin-library-log";
+import type { Clock } from "@prismshadow/penguin-library-sys";
 import type {
   HarnessHistoryBuilds,
   HarnessHistoryChannels,
-  HarnessHistoryClock,
   TracePaths,
   HarnessHistoryRuntime,
   HarnessHistoryTable,
@@ -128,7 +128,7 @@ const BUILD_FILE = "build.gz";
 })
 export class HarnessHistoryStore implements HarnessHistoryIface {
   @Use() private readonly paths!: TracePaths;
-  @Use() private readonly clock!: HarnessHistoryClock;
+  @Use() private readonly clock!: Clock;
   @Use() private readonly log!: Log;
   @Use() private readonly hmrControl!: HarnessHistoryRuntime;
   @Use() private readonly channels!: HarnessHistoryChannels;
