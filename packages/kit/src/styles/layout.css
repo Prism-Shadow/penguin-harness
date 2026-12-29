@@ -123,6 +123,7 @@
 @source inline("duration-(--duration-spring-spatial-default)");
 @source inline("ease-(--ease-spring-effects-default)");
 @source inline("ease-(--ease-spring-spatial-default)");
+@source inline("empty:hidden");
 @source inline("field-sizing-content");
 @source inline("file:bg-transparent");
 @source inline("file:border-0");
