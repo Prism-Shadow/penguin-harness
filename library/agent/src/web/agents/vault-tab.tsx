@@ -32,7 +32,6 @@ import {
   toastFailure,
   useProject,
   useAgentLocation,
-  useAgentsOn,
 } from "@prismshadow/penguin-web/internal";
 import { AiCreateModal, AiCreateButtons } from "@prismshadow/penguin-web/internal-hub";
 import { usePromptInjection } from "./prompt-injection-controls";
@@ -52,7 +51,6 @@ export function VaultTab({
   const isOwner = currentProject?.role === "owner";
   /** The machine the Agent lives on (null: this server), and the Agents that server runs. */
   const machineId = useAgentLocation();
-  const agents = useAgentsOn(machineId);
   // Prompt-injection controls follow the tab's existing gate: owner-only edits.
   const { applyConfig, toggleCard, alertStrip, promptSection } = usePromptInjection({
     agentId,
@@ -196,12 +194,14 @@ export function VaultTab({
       {/* Add entry points (owner): two separate buttons. The manual one opens the form in a modal
           (submitting the same key name overwrites the original value), the AI one the prompt. */}
       {isOwner && entries !== null && (
-        <AiCreateButtons
-          size="sm"
-          disabled={busy}
-          onAi={() => setAiAdding(true)}
-          onManual={() => setAdding(true)}
-        />
+        <div className="style-penguin contents">
+          <AiCreateButtons
+            size="sm"
+            disabled={busy}
+            onAi={() => setAiAdding(true)}
+            onManual={() => setAdding(true)}
+          />
+        </div>
       )}
 
       {promptSection}
@@ -229,7 +229,6 @@ export function VaultTab({
         placeholder={S.vault.aiAddPlaceholder}
         examples={S.vault.aiAddExamples}
         tail={S.vault.aiAddTail(agentId, projectId)}
-        agents={agents}
         machineId={machineId}
       />
 

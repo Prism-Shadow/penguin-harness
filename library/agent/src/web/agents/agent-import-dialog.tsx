@@ -194,7 +194,9 @@ export function AgentImportDialog(props: AgentImportDialogProps) {
                 placeholder={home ?? ""}
                 onChange={(e) => form.patch({ path: e.target.value })}
               />
-              <PromptFold text={prompt ?? S.agent.migratePrompt(null, "…", projectId)} />
+              <div className="style-penguin contents">
+                <PromptFold text={prompt ?? S.agent.migratePrompt(null, "…", projectId)} />
+              </div>
               <Button
                 size="sm"
                 variant="primary"

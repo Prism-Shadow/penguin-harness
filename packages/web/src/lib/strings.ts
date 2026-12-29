@@ -2556,17 +2556,19 @@ export const zh = {
   aiCreate: {
     withAi: "用 AI 创建",
     manual: "手动创建",
-    editInChat: "在新对话中编辑",
+    editInChat: "在新对话中打开",
     copyPrompt: "复制提示词",
     examplesTitle: "试试这些示例",
     fullPrompt: "完整提示词",
     /** Who does the work, and where: the panel's lead line. */
     byAgent: (name: string): string => `将由「${name}」在新对话中完成`,
-    chooseAgent: "执行的智能体",
+    chooseAgent: "执行的 Agent",
     placeholder: "描述你想要什么，越具体越好",
     /** Accessible name of the prompt box (it has no visible label). */
     promptLabel: "提示词",
-    noAgent: "当前 Project 还没有智能体",
+    /** Under the empty prompt box, after Edit in chat. */
+    promptRequired: "请描述你想要什么，或选一个示例。",
+    noAgent: "当前 Project 还没有 Agent",
   },
 
   agent: {
@@ -7983,6 +7985,11 @@ export const zh = {
     copyFailed: "没能复制，请选中路径手动复制",
     close: "知道了",
   },
+  listFailed: {
+    projects: "无法加载 Project 列表",
+    agents: "无法加载 Agent 列表",
+    chats: "无法加载对话列表",
+  },
   /** A part of a page could not be read: the alert's title, in the part's place (ReadFailed). */
   readFailed: {
     /** A later read failed: what the last one brought is still on screen. */
@@ -7998,9 +8005,6 @@ export const zh = {
     channel: "无法加载这个频道的信息",
     machines: "无法加载机器列表",
     dictation: "无法加载语音输入设置",
-  },
-  listFailed: {
-    agents: "无法加载 Agent 列表",
   },
   errors: {
     networkError: "网络错误，请检查连接",

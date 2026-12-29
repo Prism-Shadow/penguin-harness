@@ -21,6 +21,7 @@ import {
   EmptyTitle,
 } from "@prismshadow/penguin-kit";
 import { failureNode, type FailureContext } from "../../lib/failure";
+import { S } from "../../lib/strings";
 import { mayPass, useAskAgain } from "../../lib/use-ask-again";
 import { ListRetry } from "./list-failed";
 
@@ -90,6 +91,48 @@ export function ReadFailed({
       {/* Not balanced: beside a link, two halves of a short sentence leave a phone's card half empty. */}
       <AlertDescription className="text-wrap">{reason}</AlertDescription>
       <AlertAction>{retry}</AlertAction>
+    </Alert>
+  );
+}
+
+type FailedList = "projects" | "agents" | "chats";
+
+const LIST: Record<FailedList, string> = {
+  projects: "the list of Projects could not be loaded",
+  agents: "the list of Agents could not be loaded",
+  chats: "the list of conversations could not be loaded",
+};
+
+/** A list no page can do without, in its place. */
+export function ListFailedAlert({
+  failure: { of, cause, retry },
+}: {
+  failure: { of: FailedList; cause: unknown; retry: () => Promise<void> };
+}) {
+  return (
+    <ListFailedNotice of={of} onRetry={retry}>
+      {failureNode(cause, { text: S.listFailed[of], what: LIST[of] })}
+    </ListFailedNotice>
+  );
+}
+
+/** The same where the reason is in words already: a machine's list, a dialog that needs one. */
+export function ListFailedNotice({
+  of,
+  onRetry,
+  children,
+}: {
+  of: FailedList;
+  onRetry: () => Promise<void>;
+  children: ReactNode;
+}) {
+  return (
+    <Alert variant="destructive" data-list-failed={of}>
+      <CircleAlertIcon />
+      <AlertDescription>{children}</AlertDescription>
+      <AlertAction>
+        <ListRetry size="xs" onRetry={onRetry} />
+      </AlertAction>
     </Alert>
   );
 }

@@ -436,7 +436,6 @@ function ProjectModels() {
         <AiCreateModal
           open={aiAddOpen}
           onClose={() => setAiAddOpen(false)}
-          agents={agents}
           title={S.models.aiAddTitle}
           intro={S.models.aiAddIntro}
           placeholder={S.models.aiAddPlaceholder}

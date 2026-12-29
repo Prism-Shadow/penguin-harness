@@ -2405,7 +2405,7 @@ export const en: Strings = {
   aiCreate: {
     withAi: "Create with AI",
     manual: "Create manually",
-    editInChat: "Edit in a new conversation",
+    editInChat: "Open in a new chat",
     copyPrompt: "Copy prompt",
     examplesTitle: "Try an example",
     fullPrompt: "Full prompt",
@@ -2415,7 +2415,9 @@ export const en: Strings = {
     placeholder: "Describe what you want — the more specific, the better",
     /** Accessible name of the prompt box (it has no visible label). */
     promptLabel: "Prompt",
-    noAgent: "This Project has no agent yet",
+    /** Under the empty prompt box, after Edit in chat. */
+    promptRequired: "Describe what you want, or pick an example.",
+    noAgent: "This Project has no Agent yet",
   },
 
   agent: {
@@ -7651,6 +7653,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
     copyFailed: "Could not copy; select the paths and copy them by hand",
     close: "OK",
   },
+  listFailed: {
+    projects: "Couldn’t load your Projects",
+    agents: "Couldn’t load the Agents",
+    chats: "Couldn’t load the chats",
+  },
   /** A part of a page could not be read: the alert's title, in the part's place (ReadFailed). */
   readFailed: {
     /** A later read failed: what the last one brought is still on screen. */
@@ -7666,9 +7673,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     channel: "Couldn't load this channel's details",
     machines: "Couldn't load the machines",
     dictation: "Couldn't load the dictation settings",
-  },
-  listFailed: {
-    agents: "Couldn’t load the Agents",
   },
   errors: {
     networkError: "Network error, please check your connection",

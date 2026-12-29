@@ -61,7 +61,7 @@ interface ProjectContextValue {
 
   agents: AgentSummary[];
   agentsLoading: boolean;
-  /** The current Project's Agents could not be read: as `projectsFailure`. */
+  /** The current Project's Agents could not be read, and there is no list. Null once it is there. */
   agentsFailure: ListFailure | null;
   currentAgent: AgentSummary | null;
   setCurrentAgentId: (agentId: string) => void;
@@ -215,6 +215,10 @@ function createProjectStore(initialProjectId?: string) {
           agentsFailure: null,
           currentAgentId: agentOf(res.agents, wanted)?.agentId ?? null,
         });
+      } catch (cause) {
+        if (isLatest() && scopedValue(get().agents, projectId) === null)
+          set({ agentsFailure: { cause } });
+        throw cause;
       } finally {
         if (isLatest()) set({ agentsLoading: false });
       }
