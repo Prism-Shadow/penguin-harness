@@ -378,7 +378,7 @@
   .kit-preview-frame {
     @apply overflow-hidden rounded-2xl border;
   }
-  .kit-preview-frame > .kit-preview-stage {
+  .kit-preview-frame .kit-preview-stage {
     @apply rounded-none border-0;
   }
   .kit-preview-code .kit-code {

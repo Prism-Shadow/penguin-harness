@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Button, cn, DirectionProvider, FileIcon } from "@prismshadow/penguin-kit"
+import { Button, cn, DirectionProvider, FileIcon, ScrollArea, ScrollBar } from "@prismshadow/penguin-kit"
 
 import { CodeView, CopyCode } from "./code"
 import { useKept } from "./keep"
@@ -72,7 +72,7 @@ const blockPrefixes = ["app-shell-"]
  * A sidebar lays out against its own viewport, and the docs column (638px at 1024 and 1440) is under
  * the kit's 768px mobile breakpoint, so it would show only its phone sheet. Between a phone and that
  * breakpoint, a sidebar-* frame renders at the breakpoint, at real size, and the stage scrolls
- * sideways (with a fade at the cut edge). The app-shell-* blocks follow the same rule, so the sheet and
+ * sideways, its scrollbar in sight. The app-shell-* blocks follow the same rule, so the sheet and
  * the desktop sidebar (both from md) show. It is not scaled to fit: 638/768 would paint a 14px label
  * at 11.6px, and no UI text in a preview goes under 12px. The sidebar is at the frame's start, so it
  * is whole; the inset's end is what scrolls. On a phone the stage is the phone layout.
@@ -99,21 +99,17 @@ function BlockFrame({ name, className }: { name: string; className?: string }) {
   // The demo inside speaks the site language, like every other demo (see ComponentPreview).
   const q = frameQuery(prefs)
   return (
-    <div
-      ref={ref}
-      className={cn("relative h-[36rem] w-full", wide ? "scroll-fade-e overflow-x-auto overflow-y-hidden" : "overflow-hidden", className)}
-      data-block-stage={wide ? "scroll" : undefined}
-    >
+    <ScrollArea ref={ref} className={cn("h-[36rem] w-full", className)} data-block-stage={wide ? "scroll" : undefined}>
       {size && (
         <SiteFrame
           src={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/view/${name}?${q}`}
           title={`${t.preview}: ${name}`}
-          className={cn("start-0 top-0", wide ? "relative" : "absolute")}
           style={{ width: wide ? BLOCK_DESKTOP_WIDTH : width, height: size.height }}
           data-block-frame={name}
         />
       )}
-    </div>
+      <ScrollBar orientation="horizontal" />
+    </ScrollArea>
   )
 }
 
@@ -142,6 +138,7 @@ export function ComponentPreview({
   compact,
   caption,
   frameClassName,
+  scroll,
 }: {
   name: string
   className?: string
@@ -164,6 +161,8 @@ export function ComponentPreview({
   /** One muted line under the stage saying what the example shows. */
   caption?: React.ReactNode
   description?: string
+  /** For a demo that is wide by nature, such as a board: the stage scrolls sideways, its scrollbar in sight. */
+  scroll?: boolean
 }) {
   const { lang } = usePrefs()
   const block = type === "block" || isBlockExample(name)
@@ -172,7 +171,7 @@ export function ComponentPreview({
   // Loading, sr-only labels) alike, and the stage says so in `lang`, so a screen reader reads a demo
   // in one voice. Component names and the source under View Code stay English.
   const demo = frame ? (
-    <div className={cn("kit-preview-window", frames[frame])} data-preview-window={frame}>
+    <div className={cn("kit-preview-window", frames[frame], scroll && "md:min-w-2xl")} data-preview-window={frame}>
       <ExampleView name={name} />
     </div>
   ) : width ? (
@@ -182,7 +181,7 @@ export function ComponentPreview({
   ) : (
     <ExampleView name={name} />
   )
-  const stage = block ? (
+  const plain = block ? (
     <div lang={htmlLang(lang)} className="kit-preview-stage overflow-hidden">
       <BlockFrame name={name} className={frameClassName} />
     </div>
@@ -192,6 +191,7 @@ export function ComponentPreview({
       dir={direction}
       className={cn(
         "kit-preview-stage flex w-full justify-center",
+        scroll && "min-w-min",
         compact ? "px-4 py-6 sm:p-8" : "min-h-72 px-4 py-6 sm:p-10",
         align === "start" ? "items-start" : align === "end" ? "items-end" : "items-center",
         previewClassName
@@ -203,6 +203,15 @@ export function ComponentPreview({
         demo
       )}
     </div>
+  )
+
+  const stage = scroll ? (
+    <ScrollArea>
+      {plain}
+      <ScrollBar orientation="horizontal" />
+    </ScrollArea>
+  ) : (
+    plain
   )
 
   // hideCode shows the demo alone, without the Preview / Code tabs (as on ui.shadcn.com).
