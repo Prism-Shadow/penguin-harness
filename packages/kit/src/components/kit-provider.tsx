@@ -10,9 +10,11 @@ type KitLocale = "en" | "zh"
  * text. Props that take the same text (`title`, `text`, children) still win.
  */
 const en = {
+  close: "Close",
   loading: "Loading",
   submit: "Submit",
   clear: "Clear",
+  remove: "Remove",
   cancel: "Cancel",
   find: "Find",
 }
@@ -20,9 +22,11 @@ const en = {
 type KitStrings = Record<keyof typeof en, string>
 
 const zh: KitStrings = {
+  close: "关闭",
   loading: "加载中",
   submit: "提交",
   clear: "清除",
+  remove: "移除",
   cancel: "取消",
 
   find: "查找",
