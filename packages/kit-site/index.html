@@ -7,6 +7,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Penguin Kit</title>
+    <meta name="description" content="The React component library of PenguinHarness: chats, tool calls, approvals, diffs and settings, in English and Chinese." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Penguin Kit" />
+    <meta property="og:description" content="The interface kit for agent tools. React components with the shadcn/ui API on Base UI, in English and Chinese." />
+    <meta property="og:url" content="{{origin}}/" />
+    <meta property="og:image" content="{{origin}}/images/preview.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="The home page of Penguin Kit: a chat with an Agent, and the electricity meter app it wrote" />
+    <meta name="twitter:card" content="summary_large_image" />
     <script>
       (function () {
         var q = new URLSearchParams(location.search);
@@ -19,10 +29,20 @@
         }
         var lang = q.get("lang") || localStorage.getItem("kit-lang") || "zh";
         document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+        // The shape below is the site's window. A page in a frame has none, and a folded sidebar is narrow.
+        if (/\/(view|stress)\//.test(location.pathname)) document.documentElement.classList.add("no-shape");
+        if (localStorage.getItem("kit-sidebar") === "folded") document.documentElement.classList.add("folded-shape");
       })();
     </script>
   </head>
   <body class="style-penguin">
+    <!-- What stands here until the scripts are there; src/main.tsx takes it away. -->
+    <div id="shape" aria-hidden="true" class="fixed inset-0 -z-1 bg-sidebar md:ps-72 md:in-[.folded-shape]:ps-10.5 in-[.no-shape]:hidden">
+      <div class="flex h-full flex-col items-center gap-4 bg-background px-7 pt-26">
+        <div class="h-9 w-full max-w-96 bg-muted" style="border-radius: 0.5rem"></div>
+        <div class="h-72 w-full max-w-160 bg-muted" style="border-radius: 0.5rem"></div>
+      </div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

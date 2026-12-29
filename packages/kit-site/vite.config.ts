@@ -297,6 +297,8 @@ function agentDocs(): Plugin {
     configurePreviewServer(server) {
       server.middlewares.use(serve(server.config.base, false));
     },
+    /** The preview tags need the site's own address in full. */
+    transformIndexHtml: (html) => html.replaceAll("{{origin}}", origin),
     async generateBundle() {
       for (const [fileName, source] of await agentFiles({ origin })) this.emitFile({ type: "asset", fileName, source });
     },
