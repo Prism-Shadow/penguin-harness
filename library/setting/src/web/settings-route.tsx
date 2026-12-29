@@ -1,18 +1,9 @@
 /**
- * Settings as a page of the app (`/settings/<category>[/<sub-page>…][#<row>]`), drawn in the
- * window's content area while the sidebar lists the categories (settings-sidebar.tsx). The address
- * is the whole state: back and forward walk it, a link opens it, and a search result or an old
- * page key lands on a row by its hash, which scrolls into view and is lit for a moment.
- *
- * - `/settings` alone opens the last category of this visit, else the first; on a phone, where
- *   the sidebar is a sheet, it is the category list itself.
- * - `?section=<key>` is a page only the contributions can place (a plugin's page): it is resolved
- *   here, where they are known, and replaced by its place.
- * - A category this viewer does not have resolves like an unknown one, to their first.
- * - Esc leaves Settings for the address it was opened from (escape-leaves.ts).
- *
- * Every way off a page with unsaved edits — a category, a search result, back and forward,
- * leaving — is a route change, which the app's NavigationGuard asks about first.
+ * Settings as a page of the app (`/settings/<category>[/<sub-page>…][#<row>]`), beside the sidebar's
+ * list of categories (settings-sidebar.tsx). The address is the whole state. `/settings` alone opens
+ * the last category of this visit, else the first; on a phone it is the list itself.
+ * `?section=<key>` is a page only the contributions can place, replaced by its place once they are
+ * known. A category this viewer does not have resolves to their first.
  */
 import { useEffect, useMemo, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router";
@@ -194,16 +185,12 @@ function SettingsFrame({
   const navigate = useNavigate();
   const { canBack, canForward } = useSettingsHistory();
   const root = useSettingsPlace();
-  /** The bar's room for a sub-page's trail, which the page fills (settings-trail.tsx). */
+  // The rooms of settings-navigation.ts.
   const [trail, setTrail] = useState<HTMLElement | null>(null);
-  /** The bar's other end, for what acts on the whole page. */
   const [actions, setActions] = useState<HTMLElement | null>(null);
-  /** The room under the page's scroller (`SettingsPageProps.foot`). */
   const [foot, setFoot] = useState<HTMLElement | null>(null);
   useEscapeLeaves(useLeaveSettings());
 
-  // A page's link to another Settings page (a sandbox backend's line to its plugin's page) goes
-  // through the router like any other, so it is guarded and has a history entry.
   const navigation = useMemo<SettingsNavigation>(
     () => ({
       open: (key) => void navigate(settingsRequestPath(key)),
@@ -224,6 +211,7 @@ function SettingsFrame({
     [navigate, model, category, trail, actions, foot],
   );
 
+  const fills = fillsPane(category, sub);
   const historyButton = (direction: "back" | "forward") => {
     const back = direction === "back";
     const label = back ? S.settingsPage.back : S.settingsPage.forward;
@@ -272,23 +260,16 @@ function SettingsFrame({
           <div ref={setTrail} data-fold-title="" className="min-w-0 empty:hidden" />
           <div ref={setActions} data-page-actions="" className="ms-auto shrink-0 empty:hidden" />
         </div>
-        {fillsPane(category, sub) ? (
-          <PageFrame
-            ref={root}
-            className="overflow-y-hidden"
-            contentClassName={cn(COLUMN, "h-full gap-4 pt-2 pb-4 md:pt-6")}
-          >
-            <CategoryBody category={category} sub={sub} machine={machine} model={model} />
-          </PageFrame>
-        ) : (
-          <PageFrame
-            ref={root}
-            className={PAGE_EDGES}
-            contentClassName={cn(COLUMN, "gap-6 pt-2 pb-10 md:pt-6")}
-          >
-            <CategoryBody category={category} sub={sub} machine={machine} model={model} />
-          </PageFrame>
-        )}
+        <PageFrame
+          ref={root}
+          className={fills ? "overflow-y-hidden" : PAGE_EDGES}
+          contentClassName={cn(
+            COLUMN,
+            fills ? "h-full gap-4 pt-2 pb-4 md:pt-6" : "gap-6 pt-2 pb-10 md:pt-6",
+          )}
+        >
+          <CategoryBody category={category} sub={sub} machine={machine} model={model} />
+        </PageFrame>
         {/* A frame too, so what is in it keeps the page's column, its scrollbar's room included. */}
         <PageFrame
           data-slot="settings-foot"
