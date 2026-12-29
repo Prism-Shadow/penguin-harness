@@ -204,7 +204,7 @@ function CodeEditor({
                 ".cm-scroller": { fontFamily: "var(--font-mono)", lineHeight: "1.375rem", overflow: "auto", padding: "10px 0" },
                 ".cm-content": { padding: "0", caretColor: "var(--foreground)" },
                 ".cm-line": { padding: "0 12px" },
-                ".cm-gutters": { backgroundColor: "transparent", border: "none", color: "var(--code-number)" },
+                ".cm-gutters": { background: "var(--code-editor-ground)", border: "none", color: "var(--code-number)" },
                 ".cm-lineNumbers .cm-gutterElement": { padding: "0 4px 0 12px", minWidth: "2.5ch" },
                 // Until the editor is in view the gutter rows use a 14px guess: a row is never shorter
                 // than one line, so one that mounts off screen lines up. The hidden width spacer keeps
