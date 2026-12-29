@@ -828,6 +828,8 @@ export const zh = {
     back: "后退",
     forward: "前进",
     scopeServer: "对本服务端的所有用户",
+    /** This device: the `penguin` command. */
+    cli: "命令行工具",
     /** Account: the row beside Sign out. */
     signedInAs: (name: string): string => `已登录：${name}`,
     /** Section headings the pages share. */
@@ -836,6 +838,7 @@ export const zh = {
       profile: "个人资料",
       signIn: "登录",
       agentApi: "Agent API",
+      links: "链接",
       status: "状态",
     },
     /** What a row means, under its name, where no older string says it. */
@@ -843,10 +846,12 @@ export const zh = {
       nickname: "侧栏和对话里显示的名字；留空时显示用户名。",
       password: "修改后，下次登录要用新密码。",
       signOut: "退出后，要用用户名和密码重新登录。",
+      language: "界面文字的语言；跟随系统时用浏览器或系统的语言。",
       resetShortcuts: "你改过的快捷键都回到默认的按键。",
       proxyForApp: "服务端自己的出站请求走代理，例如调用模型和下载插件。",
       proxyForAgent: "Agent 运行的命令会带上 HTTP(S)_PROXY 环境变量。",
       createUser: "你为新成员设置初始密码，对方登录后可以自己修改。",
+      cli: "装好后可以在终端里用 penguin 命令操作这台服务端。",
     },
     /** Keyboard: what a command does, where its name alone does not say. */
     commandHints: {
@@ -869,6 +874,8 @@ export const zh = {
     pluginOptions: "这个插件的选项。",
     /** A row's button to a screen outside Settings. */
     open: "打开",
+    /** This device: what the tray icon's own menu holds, which this page cannot set. */
+    closeToTrayNote: "关窗后是否继续在托盘中运行，在托盘图标的菜单里切换。",
     /** Developer: where each Agent's own API is switched. */
     agentApiPerAgent: "每个 Agent 的 API 在该 Agent 设置的「API」中单独开启。",
     /** Agent sandbox: the card of backend pages. */
@@ -1978,9 +1985,9 @@ export const zh = {
     openReleases: "打开 Releases 页面",
     /** What "download and update" does, per backend. */
     availableBodyRelease:
-      "将下载最新版本并安装到服务器上的安装目录（数据目录不受影响）。下载期间可以关闭本窗口，安装完成后重启服务即可生效。",
+      "将下载最新版本并安装到服务器上的安装目录（数据目录不受影响）。下载期间可以离开本页，安装完成后重启服务即可生效。",
     availableBodyClient:
-      "将下载新版本。下载期间可以关闭本窗口继续使用，下载完成后重启应用即可完成更新。",
+      "将下载新版本。下载期间可以离开本页继续使用，下载完成后重启应用即可完成更新。",
     /** Shown to non-admins in place of the body above (they can read the notes but cannot run the update). */
     adminOnly: "只有管理员可以在这里执行更新。",
     downloadAndInstall: "下载并更新",
@@ -2022,18 +2029,18 @@ export const zh = {
     unsupportedNotViaCli: "当前服务不是通过 penguin web 或 penguin server 启动的，无法从这里更新",
     unsupportedCli: "当前安装方式不支持在线更新",
     // —— toasts: outcomes that land while the dialog is closed ——
-    foundNew: (v: string) => `发现新版本 v${v}，打开应用信息即可下载`,
-    foundNewUnnamed: "发现新版本，打开应用信息即可下载",
+    foundNew: (v: string) => `发现新版本 v${v}，可在 设置 › 通用与更新 中下载`,
+    foundNewUnnamed: "发现新版本，可在 设置 › 通用与更新 中下载",
     readyToast: (v: string | null) =>
       v !== null ? `v${v} 已就绪，可重启更新` : "更新已就绪，可重启更新",
-    failedToast: "更新失败，打开应用信息查看详情",
+    failedToast: "更新失败，详情见 设置 › 通用与更新",
     unsupportedToast: "当前安装方式不支持在线更新",
     /** The shell's own updater failure text — a failed download or signature check, not only a failed lookup. */
     clientUpdateFailed: (detail: string) => `客户端更新失败：${detail}`,
     /** A download / restart request failed before the backend could act; `detail` is apiErrorText output. */
     requestFailed: (detail: string) => `无法执行更新操作：${detail}`,
     restartTimedOut: "服务迟迟没有回来，请查看终端里 penguin web 的输出后手动刷新页面",
-    restartTimedOutClient: "PenguinHarness 没有重启，打开应用信息重试",
+    restartTimedOutClient: "PenguinHarness 没有重启，请在 设置 › 通用与更新 中重试",
   },
 
   /**
@@ -2388,7 +2395,7 @@ export const zh = {
     oldPasswordRequired: "请输入当前密码。",
     newPasswordRequired: "请输入新密码。",
     confirmPasswordRequired: "请再输入一次新密码。",
-    initialPasswordBanner: "当前账号正在使用初始密码，建议尽快修改",
+    initialPasswordBanner: "当前账户正在使用初始密码，建议尽快修改",
     changeNow: "去修改",
   },
 

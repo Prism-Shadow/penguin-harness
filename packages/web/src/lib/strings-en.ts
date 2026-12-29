@@ -707,6 +707,8 @@ export const en: Strings = {
     back: "Back",
     forward: "Forward",
     scopeServer: "Everyone on this server",
+    /** This device: the `penguin` command. */
+    cli: "Command-line tool",
     /** Account: the row beside Sign out. */
     signedInAs: (name: string): string => `Signed in as ${name}`,
     sections: {
@@ -714,17 +716,20 @@ export const en: Strings = {
       profile: "Profile",
       signIn: "Sign-in",
       agentApi: "Agent API",
+      links: "Links",
       status: "Status",
     },
     hints: {
       nickname: "Shown in the sidebar and chats; blank shows your username.",
       password: "After a change, you sign in with the new one.",
       signOut: "To come back, you sign in again with your username and password.",
+      language: "The interface's language; Follow system uses your browser's or system's.",
       resetShortcuts: "Every shortcut you changed goes back to its default keys.",
       proxyForApp:
         "The server's own outbound requests use it, such as model calls and plugin downloads.",
       proxyForAgent: "Commands the Agents run get HTTP(S)_PROXY in their environment.",
       createUser: "You set their initial password; they can change it once signed in.",
+      cli: "Lets you drive this server with the penguin command in a terminal.",
     },
     commandHints: {
       "palette.toggle": "Search and run any command, or jump to a page.",
@@ -744,6 +749,8 @@ export const en: Strings = {
     },
     pluginOptions: "This plugin’s options.",
     open: "Open",
+    closeToTrayNote:
+      "Whether the app keeps running in the tray when the window closes is set from the tray icon’s menu.",
     agentApiPerAgent: "Each Agent’s own API is turned on in that Agent’s settings, under API.",
     sandboxBackends: "Sandbox backends",
     categories: {
@@ -1844,9 +1851,9 @@ export const en: Strings = {
     openReleases: "Open the Releases page",
     /** What "download and update" does, per backend. */
     availableBodyRelease:
-      "Downloads the latest release and installs it into the install directory on the server (the data directory is not touched). You can close this window while it downloads; restart the service afterwards to run it.",
+      "Downloads the latest release and installs it into the install directory on the server (the data directory is not touched). You can leave this page while it downloads; restart the service afterwards to run it.",
     availableBodyClient:
-      "Downloads the new version. You can close this window and keep working while it downloads; restart the app once it is ready to finish updating.",
+      "Downloads the new version. You can leave this page and keep working while it downloads; restart the app once it is ready to finish updating.",
     /** Shown to non-admins in place of the body above (they can read the notes but cannot run the update). */
     adminOnly: "Only an administrator can run the update from here.",
     downloadAndInstall: "Download and update",
@@ -1894,11 +1901,11 @@ export const en: Strings = {
       "This service was not started through penguin web or penguin server, so it cannot be updated from here",
     unsupportedCli: "This install cannot be updated from the web UI",
     // —— toasts: outcomes that land while the dialog is closed ——
-    foundNew: (v: string) => `New version v${v} found — open About to download it`,
-    foundNewUnnamed: "New version found — open About to download it",
+    foundNew: (v: string) => `New version v${v} found: download it in Settings › General & updates`,
+    foundNewUnnamed: "New version found: download it in Settings › General & updates",
     readyToast: (v: string | null) =>
       v !== null ? `v${v} is ready — restart to update` : "The update is ready — restart to update",
-    failedToast: "Update failed — open About for details",
+    failedToast: "Update failed: see Settings › General & updates",
     unsupportedToast: "This install cannot be updated from the web UI",
     /** The shell's own updater failure text — a failed download or signature check, not only a failed lookup. */
     clientUpdateFailed: (detail: string) => `Client update failed: ${detail}`,
@@ -1906,7 +1913,8 @@ export const en: Strings = {
     requestFailed: (detail: string) => `Could not run the update action: ${detail}`,
     restartTimedOut:
       "The service has not come back — check penguin web's output in the terminal, then reload this page",
-    restartTimedOutClient: "PenguinHarness did not restart — open About to try again",
+    restartTimedOutClient:
+      "PenguinHarness did not restart: try again in Settings › General & updates",
   },
 
   /**

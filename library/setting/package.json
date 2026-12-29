@@ -170,6 +170,7 @@
       "import": "./dist/version-routes.js"
     },
     "./web": "./src/web/index.ts",
+    "./web/about-page": "./src/web/about-page.tsx",
     "./web/account-page": "./src/web/account-page.tsx",
     "./web/advanced-fold": "./src/web/advanced-fold.tsx",
     "./web/agent-api-section": "./src/web/agent-api-section.tsx",

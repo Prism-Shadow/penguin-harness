@@ -10,8 +10,8 @@ import * as access from "./access/page";
 import * as account from "./account/page";
 import * as appearance from "./appearance/page";
 import * as chat from "./chat/page";
-import { BeforeGeneral } from "./before";
 import { ContributedRest } from "./contributed";
+import * as general from "./general/page";
 import * as keyboard from "./keyboard/page";
 import type { PageProps } from "./page";
 import * as server from "./server/page";
@@ -50,7 +50,7 @@ const PAGES: Readonly<Record<SettingsPageKey, Entry>> = {
     isSubPage: (sub) => sub.length === 1 && storage.SUB_PAGES.includes(sub[0]!),
   },
   server: { Page: server.ServerPage, file: server },
-  general: { Page: BeforeGeneral, file: {} },
+  general: { Page: general.GeneralPage, file: general },
 };
 
 export function SettingsPageBody({
