@@ -64,18 +64,6 @@
   width: var(--sidebar-width-icon);
   transition: none;
 }
-/* On the two boxes themselves. A variable they inherit would have the whole page styled anew by a press. */
-@media (width >= 48rem) {
-  .kit-site-bar {
-    padding-inline-start: --spacing(3);
-  }
-  .kit-site-page[data-beside="sidebar"] > .kit-site-bar {
-    padding-inline-start: calc(var(--sidebar-width) - var(--sidebar-width-icon) + --spacing(4));
-  }
-  .kit-site-page[data-beside="sidebar"] > .kit-site-scroller {
-    padding-inline-start: calc(var(--sidebar-width) - var(--sidebar-width-icon));
-  }
-}
 
 /* Site-only styles: prose, code and the preview stage. Components never use these. */
 @layer components {

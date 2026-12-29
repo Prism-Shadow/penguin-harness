@@ -191,21 +191,20 @@ export function BlockViewer({ name, meta }: { name: string; meta: BlockMeta }) {
             <BlockCode name={name} />
           </React.Suspense>
         </div>
-      ) : narrow ? (
+      ) : (
         // A phone gets the block at its own phone layout: the frame is the column's width, live and
         // scrollable, as ui.shadcn.com's block viewer is on mobile, not a 1280px desktop shrunk to 0.28.
-        <div className="overflow-hidden rounded-xl border" style={{ height }} lang={htmlLang(lang)}>
-          {frame}
-        </div>
-      ) : (
-        <div className="bg-muted/40 overflow-hidden rounded-xl border" style={{ height }}>
-          <div
-            className="bg-background mx-auto h-full"
-            style={{ width: widths[viewport], maxWidth: "100%", boxShadow: viewport === "desktop" ? undefined : "0 0 0 1px var(--border)" }}
-            lang={htmlLang(lang)}
-          >
-            {frame}
-          </div>
+        <div className={cn("overflow-hidden rounded-xl border", !narrow && "bg-muted/40")} style={{ height }} lang={htmlLang(lang)}>
+          {narrow ? (
+            frame
+          ) : (
+            <div
+              className="bg-background mx-auto h-full"
+              style={{ width: widths[viewport], maxWidth: "100%", boxShadow: viewport === "desktop" ? undefined : "0 0 0 1px var(--border)" }}
+            >
+              {frame}
+            </div>
+          )}
         </div>
       )}
     </section>

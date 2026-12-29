@@ -91,7 +91,7 @@ export function SiteShell() {
           <AppShellSurface whole />
           <FoldButton />
           {/* As wide in both states (app.css); an open sidebar stands over the room that is kept here. */}
-          <SidebarInset ref={page} render={<div />} className="kit-site-page">
+          <SidebarInset ref={page} render={<div />} className="kit-site-page group/page">
             <Page onSearch={search} />
           </SidebarInset>
         </AppShellBody>
@@ -382,8 +382,10 @@ function Page({ onSearch }: { onSearch: () => void }) {
     <>
       <header
         // Folded, the row's words start after the fold button, which reaches past the column of icons.
-        className="kit-site-bar flex h-(--shell-row) shrink-0 items-center gap-1 max-md:border-b max-md:px-3 md:pe-4"
+        className="kit-site-bar @container/bar flex h-(--shell-row) shrink-0 items-center gap-1 max-md:border-b max-md:px-3 md:ps-3 md:pe-4 md:group-data-[beside=sidebar]/page:ps-[calc(var(--sidebar-width)-var(--sidebar-width-icon)+--spacing(4))]"
       >
+      {/* The room beside the sidebar is set on the bar and on the page's box themselves: a variable they
+          inherit would have the whole page styled anew by a press. */}
         <SidebarTrigger aria-label={t.menu} className="md:hidden">
           <NavIcon icon={PanelRightIcon} style={{ scale: "-1 1" }} />
         </SidebarTrigger>
@@ -396,7 +398,7 @@ function Page({ onSearch }: { onSearch: () => void }) {
         </div>
       </header>
       <BarContext.Provider value={bar}>
-        <main id={PAGE_ID} tabIndex={-1} data-pane-scroller className="kit-site-scroller min-h-0 flex-1 overflow-x-hidden overflow-y-auto outline-none">
+        <main id={PAGE_ID} tabIndex={-1} aria-label={pageTitle(pathname, lang) ?? t.siteName} data-pane-scroller className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto outline-none md:group-data-[beside=sidebar]/page:ps-[calc(var(--sidebar-width)-var(--sidebar-width-icon))]">
           {/* The footer comes with the page: alone, it would stand at the top and be pushed down. */}
           <LoadBoundary>
             <React.Suspense fallback={<OnItsWay />}>
