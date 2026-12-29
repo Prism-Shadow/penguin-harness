@@ -12,6 +12,7 @@
  * - `./repos` (and per-file) - the storing components.
  * - `./ports` - the ports the Project service takes: paths, preinstall plugins, app seeds.
  * - `./access` - the Access mechanism component.
+ * - `./config-fault` - the refusal that names a config file which is not TOML.
  * - `./events` - the ProjectEvents component, publishing over a ProjectChannels port.
  * - `./project-service` - the Project service and the ProjectRuns vocabulary.
  * - `./model-requests` - the project model request vocabulary and its component.
