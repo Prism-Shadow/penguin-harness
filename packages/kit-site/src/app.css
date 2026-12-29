@@ -133,20 +133,19 @@
     @apply bg-ring/15 decoration-ring rounded-xs decoration-2 outline-none;
   }
 
-  /* ui.shadcn.com's steps: a hairline down the left, each step heading (an h3, or <Step>) numbered
-     in a 36px muted disc that sits on the line, ringed by the canvas. */
+  /* Steps, numbered as a Design page numbers its rules: each step heading (an h3, or <Step>) starts at
+     a hairline, with its number in the gutter. */
   .kit-steps {
-    @apply border-border my-6 ml-4 border-l pl-6 [--steps-pad:--spacing(6)] md:pl-8 md:[--steps-pad:--spacing(8)];
+    @apply my-6;
     counter-reset: step;
   }
   .kit-steps > :is(h3, .kit-step) {
-    @apply relative mt-8 first:mt-0;
+    @apply border-border relative mt-8 border-t pt-3 pl-8 first:mt-0;
     counter-increment: step;
   }
   .kit-steps > :is(h3, .kit-step)::before {
     content: counter(step);
-    left: calc(-1 * var(--steps-pad) - 18.5px);
-    @apply bg-muted text-foreground border-background absolute -top-1.5 flex size-9 items-center justify-center rounded-full border-4 font-mono text-base font-medium;
+    @apply text-muted-foreground absolute left-0 font-mono text-base font-normal;
   }
   .kit-step {
     @apply font-heading mb-2 text-[1.125em] font-semibold;
