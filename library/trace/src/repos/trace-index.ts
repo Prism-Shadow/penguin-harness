@@ -249,6 +249,7 @@ export class TraceIndexRepo implements TraceIndexStore {
     return r ? ((r.marks as string | null) ?? null) : null;
   }
 
+  /** Refused, the marks on disk stay: the next read checks them again, and makes what is missing. */
   setMarks(
     projectId: string,
     agentId: string,
@@ -256,12 +257,14 @@ export class TraceIndexRepo implements TraceIndexStore {
     fileIndex: number,
     marks: string | null,
   ): void {
-    this.db
-      .prepare(
-        `UPDATE trace_files SET marks = ?
-         WHERE project_id = ? AND agent_id = ? AND session_id = ? AND file_index = ?`,
-      )
-      .run(marks, projectId, agentId, sessionId, fileIndex);
+    this.taken(() =>
+      this.db
+        .prepare(
+          `UPDATE trace_files SET marks = ?
+           WHERE project_id = ? AND agent_id = ? AND session_id = ? AND file_index = ?`,
+        )
+        .run(marks, projectId, agentId, sessionId, fileIndex),
+    );
   }
 
   deleteFile(projectId: string, agentId: string, sessionId: string, fileIndex: number): void {
