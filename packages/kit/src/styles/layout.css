@@ -163,10 +163,12 @@
 @source inline("border");
 @source inline("border-(--color-border)");
 @source inline("border-0");
+@source inline("border-2");
 @source inline("border-[1.5px]");
 @source inline("border-b");
 @source inline("border-collapse");
 @source inline("border-dashed");
+@source inline("border-foreground/20");
 @source inline("border-primary");
 @source inline("border-transparent");
 @source inline("border-x");
@@ -181,6 +183,7 @@
 @source inline("dark:bg-destructive/20");
 @source inline("dark:hover:text-foreground");
 @source inline("data-[align-trigger=true]:[--motion-from-scale:1]");
+@source inline("data-[chips=true]:min-w-(--anchor-width)");
 @source inline("data-[disabled=true]:opacity-50");
 @source inline("data-[disabled=true]:pointer-events-none");
 @source inline("data-[has-field]:flex-col");
@@ -238,6 +241,7 @@
 @source inline("data-ending-style:pointer-events-none");
 @source inline("data-expanded:opacity-100");
 @source inline("data-folded:w-(--sidebar-width-icon)");
+@source inline("data-hidden:hidden");
 @source inline("data-horizontal:flex-col");
 @source inline("data-horizontal:h-px");
 @source inline("data-horizontal:mx-px");
@@ -246,6 +250,7 @@
 @source inline("data-popup-open:bg-accent");
 @source inline("data-popup-open:bg-muted/50");
 @source inline("data-popup-open:text-accent-foreground");
+@source inline("data-pressed:bg-transparent");
 @source inline("data-starting-style:opacity-0");
 @source inline("data-vertical:h-auto");
 @source inline("data-vertical:my-px");
@@ -317,6 +322,7 @@
 @source inline("group-data-[disabled=true]:pointer-events-none");
 @source inline("group-data-[has-action]/menu-item:pe-7");
 @source inline("group-data-[has-badge]/menu-item:pe-[max(--spacing(7),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))]");
+@source inline("group-data-[has-combobox-clear]/input-group:hidden");
 @source inline("group-data-[has-horizontal]/field:text-balance");
 @source inline("group-data-[has-icon]/toast:@max-xs/toast:ml-7");
 @source inline("group-data-[has-shortcut]/command-item:hidden");
@@ -345,6 +351,8 @@
 @source inline("group-data-[variant=destructive]/progress:bg-destructive");
 @source inline("group-data-[variant=success]/progress:bg-success");
 @source inline("group-data-[variant=warning]/progress:bg-warning");
+@source inline("group-data-over/dock-drop:bg-ring/15");
+@source inline("group-data-over/dock-drop:border-ring");
 @source inline("group-hover/menu-item:opacity-100");
 @source inline("grow");
 @source inline("h-(--cell-size)");
@@ -367,6 +375,9 @@
 @source inline("has-aria-expanded:bg-muted/50");
 @source inline("has-data-[slot=card-action]:not-data-stacked:grid-cols-[minmax(0,1fr)_auto]");
 @source inline("has-data-[slot=card-description]:grid-rows-[auto_auto]");
+@source inline("has-disabled:cursor-not-allowed");
+@source inline("has-disabled:opacity-50");
+@source inline("has-disabled:pointer-events-none");
 @source inline("hidden");
 @source inline("hover:group-data-[collapsible=offcanvas]:bg-sidebar");
 @source inline("hover:text-foreground");
@@ -451,6 +462,8 @@
 @source inline("ml-auto");
 @source inline("motion-chevron");
 @source inline("motion-fit");
+@source inline("motion-safe:animate-in");
+@source inline("motion-safe:fade-in-0");
 @source inline("ms-auto");
 @source inline("mt-1.5");
 @source inline("mt-2");
@@ -483,6 +496,7 @@
 @source inline("p-1");
 @source inline("p-2");
 @source inline("p-4");
+@source inline("p-6");
 @source inline("pb-3");
 @source inline("pe-2");
 @source inline("peer-data-active/menu-button:text-sidebar-accent-foreground");
@@ -505,7 +519,9 @@
 @source inline("px-(--cell-size)");
 @source inline("px-1.5");
 @source inline("px-2");
+@source inline("px-3");
 @source inline("py-1");
+@source inline("py-1.5");
 @source inline("relative");
 @source inline("resize-none");
 @source inline("right-0");
@@ -524,6 +540,7 @@
 @source inline("rounded-none");
 @source inline("rounded-r-(--cell-radius)");
 @source inline("rounded-sm");
+@source inline("rounded-xl");
 @source inline("row-start-1");
 @source inline("rtl:-scale-x-100");
 @source inline("rtl:-translate-x-1/2");
@@ -541,6 +558,7 @@
 @source inline("self-center");
 @source inline("self-start");
 @source inline("self-stretch");
+@source inline("shadow-16");
 @source inline("shadow-8");
 @source inline("shadow-none");
 @source inline("shrink");
@@ -597,11 +615,13 @@
 @source inline("transition-[scale,opacity]");
 @source inline("transition-[translate,background-color]");
 @source inline("transition-[translate]");
+@source inline("transition-colors");
 @source inline("transition-none");
 @source inline("transition-opacity");
 @source inline("transition-transform");
 @source inline("translate-y-0");
 @source inline("truncate");
+@source inline("w-(--anchor-width)");
 @source inline("w-(--cell-size)");
 @source inline("w-(--sidebar-width)");
 @source inline("w-(--timeline-label,6rem)");
@@ -630,3 +650,4 @@
 @source inline("z-50");
 @source inline("z-60");
 @source inline("z-[calc(1000-var(--toast-index))]");
+@source inline("z-[calc(var(--layer-drag-preview,140)-1)]");

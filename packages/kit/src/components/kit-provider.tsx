@@ -33,8 +33,11 @@ const en = {
   goToPage: "Go to page",
   ofPages: "of {count}",
   submit: "Submit",
+  showOptions: "Show options",
   clear: "Clear",
   remove: "Remove",
+  removeItem: "Remove {label}",
+  closeItem: "Close {label}",
   // Between items read aloud; `nameSeparator` between names on screen.
   listSeparator: ", ",
   usageBarSummary: "{label}: {parts}",
@@ -76,6 +79,9 @@ const en = {
   keepEditing: "Keep editing",
   optional: "(optional)",
   allTabs: "All tabs",
+  // A DockTab without text.
+  closeTab: "Close tab",
+  resizePanel: "Resize panel",
   // data display build-out
   statusRunning: "Running",
   statusPending: "Waiting",
@@ -119,8 +125,11 @@ const zh: KitStrings = {
   goToPage: "页码",
   ofPages: "共 {count} 页",
   submit: "提交",
+  showOptions: "显示选项",
   clear: "清除",
   remove: "移除",
+  removeItem: "移除「{label}」",
+  closeItem: "关闭「{label}」",
   listSeparator: "，",
   usageBarSummary: "{label}：{parts}",
   // actions & forms build-out
@@ -159,6 +168,8 @@ const zh: KitStrings = {
   keepEditing: "继续编辑",
   optional: "（可选）",
   allTabs: "全部标签页",
+  closeTab: "关闭标签页",
+  resizePanel: "调整面板大小",
   // data display build-out
   statusRunning: "运行中",
   statusPending: "等待中",
