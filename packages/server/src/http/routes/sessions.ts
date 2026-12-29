@@ -862,6 +862,8 @@ export function sessionsArchiveRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   const rows = {
     sessions: deps.sessionsRepo,
     activeRows: deps.sessionService.activeRows.bind(deps.sessionService),
+    // One clock for the count's `asOf` and the marks it is compared with.
+    ...(deps.clock !== undefined ? { clock: deps.clock } : {}),
   };
   const groupOf = (raw: unknown): string => {
     if (typeof raw !== "string" || raw.trim() === "") {
@@ -898,7 +900,6 @@ export function sessionsArchiveRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       {
         ...rows,
         notifyProjectUsers: (p, event) => deps.projectEvents.notifyProjectUsers(p, event),
-        ...(deps.clock !== undefined ? { clock: deps.clock } : {}),
       },
       projectId,
       groupOf(workspaceGroup),
