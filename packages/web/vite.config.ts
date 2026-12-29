@@ -175,6 +175,23 @@ const kitAliases = [
     find: /^kubai-icons-react\/line$/,
     replacement: path.join(packageDir("kubai-icons-react"), "dist/line/index.js"),
   },
+  // Kubai's runtime through the app's stand-in: an icon neither moves by itself nor takes a Tab stop
+  // (src/lib/kubai-runtime.js).
+  {
+    find: /^kubai-icons\/runtime$/,
+    replacement: fileURLToPath(new URL("./src/lib/kubai-runtime.js", import.meta.url)),
+  },
+  {
+    find: /^kubai-icons-runtime-upstream$/,
+    replacement: path.join(
+      path.dirname(
+        createRequire(path.join(packageDir("kubai-icons-react"), "package.json")).resolve(
+          "kubai-icons/package.json",
+        ),
+      ),
+      "dist/runtime.js",
+    ),
+  },
 ];
 
 /** The alias table above, as vite's `resolve.alias` entries (shared with vitest.config.ts). */
