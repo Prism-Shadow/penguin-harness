@@ -40,6 +40,7 @@ import { ServerAwayNotice } from "./server-away-notice";
 import { SafeModeNotice } from "../rescue/safe-mode-notice";
 
 import { FindBar } from "../components/find/find-bar";
+import { ShellPalette } from "./palette/shell-palette";
 import { useDownloadsPalette } from "../components/downloads/downloads-panel";
 import { windowBridge } from "../lib/window-bridge";
 import { useDesktopMenu } from "./desktop-menu";
@@ -280,6 +281,9 @@ function ShellLayout({ renderRoute }: LayoutProps) {
           mounted once here, outside every page, so navigating never remounts or re-parents
           one — a terminal would reconnect, a built-in browser's webview would reload. */}
       {layers.map(({ id, Component, area }) => area === "shell" && <Component key={id} />)}
+      {/* The search palette with every source (⌘K, ⌘⇧P): here, inside the Project and its Session
+          list, it stands in for the root's commands-only host. */}
+      <ShellPalette />
     </AppShell>
   );
 }
