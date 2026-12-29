@@ -8,6 +8,8 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     environment: "node",
+    // A page draws itself with React: more than a moment on a busy machine.
+    testTimeout: 20_000,
     include: ["test/**/*.test.ts"],
   },
 });

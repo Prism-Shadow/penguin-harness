@@ -63,15 +63,24 @@ export async function openPage(
   const system = Object.assign(new window.EventTarget(), { matches: dark });
   const none = Object.assign(new window.EventTarget(), { matches: false });
   const matchMedia = (query: string) => (query.includes("color-scheme: dark") ? system : none);
+  class Observer {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
   const { chrome, fetch } = globalThis;
   Object.assign(window, {
     matchMedia,
+    ResizeObserver: Observer,
+    IntersectionObserver: Observer,
     // Chrome's own language is this browser's (the pages ask chrome.i18n for it).
     chrome: Object.create(chrome, {
       i18n: { value: { getUILanguage: () => browserLanguage } },
     }) as typeof chrome,
     fetch,
   });
+  window.Element.prototype.getAnimations = () => [];
+  window.Element.prototype.scrollIntoView = () => {};
   for (const [key, value] of Object.entries({
     language: browserLanguage,
     languages: [browserLanguage],
@@ -80,6 +89,9 @@ export async function openPage(
   }))
     Object.defineProperty(window.navigator, key, { value });
   window.eval(scripts.get(name)!);
+  // The first draw waits for the person's choices and for what the page shows.
+  const drawn = () => document.getElementById("root")?.childElementCount !== 0;
+  for (let i = 0; i < 200 && !drawn(); i++) await settled();
   await settled();
 
   const named = (element: Element): string => {
@@ -109,9 +121,10 @@ export async function openPage(
       return document.documentElement.lang;
     },
     get dark() {
-      // The page's stylesheet follows the device until a theme is picked.
-      const { theme } = document.documentElement.dataset;
-      return theme === undefined ? system.matches : theme === "dark";
+      const { classList, dataset } = document.documentElement;
+      if (document.getElementById("root") !== null) return classList.contains("dark");
+      // The older pages' stylesheet follows the device until a theme is picked.
+      return dataset.theme === undefined ? system.matches : dataset.theme === "dark";
     },
     text() {
       const body = document.body.cloneNode(true) as HTMLElement;

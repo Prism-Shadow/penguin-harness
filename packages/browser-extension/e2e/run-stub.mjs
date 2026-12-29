@@ -418,7 +418,7 @@ try {
       8_000,
     );
     if (consent === undefined) return { error: "no consent page", ...(await reading) };
-    await consent.waitForSelector("#allow:not([hidden])", { timeout: 8_000 });
+    await consent.waitForSelector("#allow", { timeout: 8_000 });
     // The worker closes the page once it has the answer, maybe before the click returns.
     await consent.click("#allow").catch(() => {});
     const prompted = await Promise.race([reading.then(() => false), sleep(3_000).then(() => true)]);

@@ -2,6 +2,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
+import { KIT } from "../../outer-pages/scripts/kit.mjs";
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -12,10 +13,14 @@ export function bundlePages(options) {
     entryPoints: {
       "pages/pair": "pages/pair.ts",
       "pages/popup": "pages/popup.ts",
-      "pages/consent": "pages/consent.ts",
+      "pages/consent": "pages/consent.tsx",
     },
     bundle: true,
     target: "chrome116",
+    jsx: "automatic",
+    alias: KIT,
+    define: { "process.env.NODE_ENV": '"production"' },
+    loader: { ".css": "empty" },
     legalComments: "none",
     logLevel: "warning",
     write: false,
