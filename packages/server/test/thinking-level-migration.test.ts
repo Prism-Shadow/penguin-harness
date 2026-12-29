@@ -12,6 +12,8 @@
  *   setting somebody misspelled, and a block written over it would drop it. Everything else is
  *   migrated, and the Project is finished.
  * - Given a finished ledger row, nothing runs again: a level removed afterwards stays removed.
+ * - Given a data root whose Project was never migrated, a server that starts on it migrates it
+ *   before it serves.
  */
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -27,6 +29,7 @@ import {
   THINKING_LEVEL_MIGRATION,
   migrateThinkingLevelsOnce,
 } from "../src/services/thinking-level-migration.js";
+import { createTestApp, restartTestApp } from "./helpers.js";
 
 const PROJECT = "levels_project";
 /** A model nothing routes: MMSP cannot say what a level applies as on it. */
@@ -213,5 +216,24 @@ describe("thinking-level migration", () => {
     expect(sessions.map((r) => r.thinkingLevel)).toEqual(["high", "medium"]);
     expect(api[0]!.thinkingLevel).toBe("high");
     expect(s.raw()).toEqual({ default_chat: { thinking_level: "high" } });
+  });
+
+  it("runs while the server starts, for a Project no server migrated yet", async () => {
+    let t = await createTestApp({ durableDatabase: true });
+    try {
+      const file = systemConfigPath(t.root, "default_project", "old_helper");
+      await fs.mkdir(path.dirname(file), { recursive: true });
+      await fs.writeFile(file, "name: Old helper\n");
+      const removed = t.deps.db
+        .prepare("DELETE FROM project_data_migrations WHERE name = ? AND project_id = ?")
+        .run(THINKING_LEVEL_MIGRATION, "default_project");
+      expect(removed.changes).toBe(1);
+
+      t = await restartTestApp(t);
+
+      expect(await fs.readFile(file, "utf8")).toMatch(/thinking_level: medium/);
+    } finally {
+      await t.cleanup();
+    }
   });
 });

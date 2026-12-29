@@ -197,13 +197,12 @@ import {
 } from "@prismshadow/penguin-library-plugin/library-module";
 import { serverPackageDir } from "./plugin/library-host.js";
 import { pushedLibraryDir, unpackedAssetsDir } from "./hmr/asset-archives.js";
-import { listProjectDirs, setRipgrepAssetsSource } from "@prismshadow/penguin-core";
+import { setRipgrepAssetsSource } from "@prismshadow/penguin-core";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { pluginsPrefix } from "@prismshadow/penguin-library-plugin/install";
 import { SystemAppModule } from "@prismshadow/penguin-library-plugin/system-app-modules";
-import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
-import { migrateThinkingLevelsOnce } from "./services/thinking-level-migration.js";
+import { ThinkingLevelMigration } from "./services/thinking-level-migration.js";
 import { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
 import { PluginModulesServiceProvider } from "./services/plugin-modules.js";
 import { PluginModuleRoutes } from "@prismshadow/penguin-library-plugin/routes/plugin-modules";
@@ -262,7 +261,6 @@ import {
   Snapshots,
 } from "@prismshadow/penguin-library-agent/contract";
 import { FileReveal } from "./mechanisms/workspace.js";
-import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 import {
   Auth,
   AuthSessions,
@@ -737,6 +735,7 @@ export class PluginModulesModule {}
   children: [
     RuntimeModule,
     AppInitializersHostModule,
+    ThinkingLevelMigration,
     PluginConfigModule,
     PluginSourceSettingsModule,
     PluginIndexModule,
