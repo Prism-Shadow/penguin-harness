@@ -69,6 +69,13 @@ Agent 运行的每条命令，PATH 的第一位都是本安装自带的 `penguin
 
 值无法解析时，服务器会在启动时直接停止，而不是静默回退。
 
+#### 隔离的工作台页面
+
+文件预览插件和声明 `isolated: true` 的工作台页面需要与主界面**不同的站点**。上面的同源回退只适用于普通 HTML 预览。工作台无法隔离时不会在主站运行，文件浏览仍可切回「原件」。
+
+- 在本机用 `localhost` 打开应用，保持上面的变量为空。浏览器还需能访问同一端口的 `wb-….localhost`。
+- 如果主站是 `https://app.example.com`，可以设置 `PENGUIN_PREVIEW_ORIGIN=https://preview.example.org`。不要用同站点的 `preview.example.com`。为 `*.preview.example.org` 配置 DNS 和 TLS 证书。对其中以 `wb-` 开头的主机，只转发 `/workbench-frame/` 下的请求到同一服务，保留原始 `Host`。不要转发应用页面或 API。`preview.example.org` 本身仍只转发 `/preview/`。
+
 ### 供应商凭证变量
 
 模型的 base URL、协议与 API key 各自只从 Project 配置解析：先取模型自己的值，再取所在分组 `[providers.<id>]` 的值（见[分组连接信息](#分组连接信息)）。PenguinHarness 把这些值原样交给模型路由到的 [MMSP](https://www.npmjs.com/package/@prismshadow/mmsp) 客户端，没有 key 时怎么办由客户端决定：只有不带 base URL，或 base URL 就是该客户端自己的缺省端点（如 DeepSeek 的 `https://api.deepseek.com`）时，它才读取自己的 `*_API_KEY`；不带 base URL 时，端点取它的 `*_BASE_URL`，没有则取缺省端点。没有 key、却带其他 base URL 的模型，在任何请求之前即被拒绝，无论环境里有什么；唯一的例外是走 `mmsp` 客户端的模型，即开放的 MMSP 服务器，它不发送任何 key。要用厂商变量访问厂商的第二个主机、代理或 Bedrock，就让模型与分组的 base URL 都留空，在 key 旁一并设置厂商的 `*_BASE_URL`（如 `ANTHROPIC_BASE_URL=bedrock://us-east-1`）。要使用文件里的其他 base URL，就把 key 也写进文件。见[设置 API key](/models#设置-api-key)。

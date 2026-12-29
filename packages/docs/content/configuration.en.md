@@ -69,6 +69,13 @@ The launcher is rewritten at every start, so the next start picks up a moved ins
 
 An unparseable value stops the server at startup instead of falling back silently.
 
+#### Isolated workbench pages
+
+File preview plugins and workbench pages marked `isolated: true` require a **different site** from the app. The same-origin fallback above applies only to ordinary HTML previews. If isolation is unavailable, the workbench page won't run on the app site. In Files, you can switch to **Original**.
+
+- For a local server, open the app on `localhost` and leave the variable unset. The browser also needs to reach `wb-….localhost` on the same port.
+- For an app on `https://app.example.com`, you can set `PENGUIN_PREVIEW_ORIGIN=https://preview.example.org`. Don't use `preview.example.com`: it belongs to the same site as the app. Configure DNS and a TLS certificate for `*.preview.example.org`. On hosts whose names start with `wb-`, forward only requests under `/workbench-frame/` to the same server, preserving the original `Host`. Don't forward app pages or APIs. Keep forwarding only `/preview/` on `preview.example.org` itself.
+
 ### Provider credential variables
 
 A model's base URL, protocol and API key each resolve from the Project config alone: the model's own value, else its group's `[providers.<id>]` value (see [Group connections](#group-connections)). PenguinHarness passes those values to the [MMSP](https://www.npmjs.com/package/@prismshadow/mmsp) client the model routes to, and the client decides what a missing key means. With no key, it reads its own `*_API_KEY` only when no base URL is set, or when the base URL is the client's own default endpoint (`https://api.deepseek.com` for DeepSeek, for example); with no base URL, the endpoint is its `*_BASE_URL`, else that default. A model with no key and any other base URL is refused before any request, whatever the environment holds; the one exception is a model on the `mmsp` client, an open MMSP server, which is sent no key. To use a vendor variable for a vendor's second host, a proxy or Bedrock, leave the base URL empty on the model and its group and set the vendor's `*_BASE_URL` beside the key (`ANTHROPIC_BASE_URL=bedrock://us-east-1`). To use any other base URL from the file, put the key in the file too. See [Set API keys](/models#set-api-keys).
