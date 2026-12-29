@@ -1,15 +1,7 @@
 /**
- * The SDK's transport for the API tab's Try it: AMSP's paths, answered by the Web App's own routes
- * with the owner's sign-in in place of a key.
- *
- * - `/agents/<projectId>/<agentId>/runs` is the try route, `/api/projects/<p>/agents/<a>/api/try`:
- *   the runs route's handler for a signed-in owner;
- * - every `/sessions/<id>/…` path (the approvals resource and its answers, abort) is the cookie
- *   door's `/api/sessions/<id>/…`, the same handlers the key door serves.
- *
- * Requests go through the Web App's client, so they reach the machine the Agent lives on, and
- * its refusals come back as the SDK's `AmspHttpError`, which the client's approval loop and the
- * panel read. The stream is read with the SDK's own reader.
+ * The SDK's transport for Try it: AMSP's paths, answered by the Web App's own routes with the
+ * owner's sign-in in place of a key, on the machine the Agent lives on. A refusal comes back as the
+ * SDK's `AmspHttpError`, which its approval loop reads.
  */
 import { AmspHttpError, deliver, readAmsp } from "@prismshadow/amsp";
 import type { StreamEnd, StreamRequest, Transport, TransportResponse } from "@prismshadow/amsp";

@@ -462,11 +462,13 @@ export function AgentSettingsPage() {
             <SchedulesTab agentId={agentId} onConfigChanged={refreshConfig} />
           )}
           {tab === "api" && (
-            <ApiTab
-              projectId={projectId}
-              agentId={agentId}
-              isOwner={currentProject?.role === "owner"}
-            />
+            <div className="style-penguin">
+              <ApiTab
+                projectId={projectId}
+                agentId={agentId}
+                isOwner={currentProject?.role === "owner"}
+              />
+            </div>
           )}
         </div>
       </AgentLocationContext.Provider>

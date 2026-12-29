@@ -1,27 +1,11 @@
 /**
- * The API tab's Try it, without React: the state of one panel, the reducer that folds a run into
- * it, and the async driver that feeds it.
+ * The API tab's Try it without React: the reducer that folds a run into the panel's state, and the
+ * driver that feeds it. The run is the Agent API's own, read by the SDK's `AgentClient` over the
+ * Web App's routes (api-try-transport.ts), so the panel sees the records a program would.
  *
- * A run is the Agent API's own run, sent through the owner's try route and read by the SDK's
- * `AgentClient` over a transport of the Web App's routes (api-try-transport.ts), so the panel sees
- * the records a program would. The raw view prints them back, one numbered `data:` line each. The
- * rendered view reads the same records as rows, one per item or event, labelled by the record's
- * `payload.type`:
- *
- * - A message's `partial_*` fragments and its complete record are one row (`text`, `thinking`,
- *   `tool_call`, `tool_call_output`). While fragments arrive the row shows them joined; once the
- *   complete record arrives it shows that record's content instead. The two are the same message,
- *   so nothing compares them: the latest is what shows. Fragments find their row by the message
- *   they belong to — a tool call or its output by its `tool_call_id` — so a row keeps its place
- *   when other rows come between its fragments.
- * - Every other record is a row of its own, with its key fields. The control frame `ping` is not
- *   a row.
- *
- * The outcome strip is the SDK's `RunResult`. The Session the run is on (a new one's is named by
- * its `session_meta`) stays after the run, so the next run continues the conversation, the way a
- * program passes `session_id`; New conversation forgets it. An approval the Agent's API approval
- * mode asks for reaches the panel through the SDK's approval loop: the `tool_call` row it is
- * about offers Allow and Deny, and the answer goes back through the SDK.
+ * A message's `partial_*` fragments and its complete record are one row, which shows whichever came
+ * last; fragments find their row by the message they belong to, so a row keeps its place when
+ * others come in between. Every other record is a row of its own, except the control frame `ping`.
  */
 import { AgentClient, AmspHttpError, updatedModel } from "@prismshadow/amsp";
 import type {
@@ -58,10 +42,7 @@ export interface TryItemRow {
   key: string;
   /** Fragments arrived and the complete record has not yet. */
   open: boolean;
-  /**
-   * The content so far: the fragments joined, or the complete record's own once it came. A text
-   * or a thinking's text; a tool call's arguments; a tool output's output.
-   */
+  /** The fragments joined, or the complete record's own content once it came. */
   text: string;
   /** A tool call's tool. */
   name?: string;
@@ -73,8 +54,8 @@ export interface TryItemRow {
   tags: string[];
   /** The child Session chain it came from, outer→inner; absent for the main Session. */
   origin?: string;
-  /** On a tool call: its id, and whether the run waits on an answer here. */
-  approval?: { toolCallId: string; pending: boolean };
+  /** On a tool call: which one (two subagents can ask under one id), and whether it waits here. */
+  approval?: { key: string; pending: boolean };
 }
 
 /** A row standing for one record that is not part of a message. */
@@ -314,20 +295,24 @@ function closeOpen(rows: TryRow[], close: (row: TryItemRow) => boolean): TryRow[
   );
 }
 
-/** The rows with the approval on `toolCallId` (or, without one, every approval) no longer waiting. */
-function settle(rows: TryRow[], toolCallId?: string): TryRow[] {
+/** The approvalKey of the call a record is about: a `tool_call`, or the decision on one. */
+const callKeyOf = (rec: AmspRecord): string =>
+  api.approvalKey(rec.origin, str((rec.payload as { tool_call_id?: unknown }).tool_call_id));
+
+/** The rows with the approvals that `close` picks (or, without it, every one) no longer waiting. */
+function settle(
+  rows: TryRow[],
+  close: (row: TryItemRow, key: string) => boolean = () => true,
+): TryRow[] {
   return rows.map((r) =>
-    r.kind === "item" &&
-    r.approval?.pending === true &&
-    (toolCallId === undefined || r.approval.toolCallId === toolCallId)
+    r.kind === "item" && r.approval?.pending === true && close(r, r.approval.key)
       ? { ...r, approval: { ...r.approval, pending: false } }
       : r,
   );
 }
 
 /**
- * The rendered view's rows with one more record: a message's record lands on that message's open
- * row (or opens one), anything else is a row of its own. Rows keep their places.
+ * A message's record lands on that message's open row, or opens one; anything else is a new row.
  */
 export function addRecord(rows: readonly TryRow[], rec: AmspRecord): TryRow[] {
   const id = rows.length;
@@ -341,15 +326,21 @@ export function addRecord(rows: readonly TryRow[], rec: AmspRecord): TryRow[] {
     const prev = at >= 0 ? (rows[at] as TryItemRow) : undefined;
     let row = messageRow(prev, id, rec, label, complete);
     if (label === "tool_call" && row.approval === undefined) {
-      const toolCallId = str((rec.payload as { tool_call_id?: unknown }).tool_call_id);
-      row = { ...row, approval: { toolCallId, pending: false } };
+      row = { ...row, approval: { key: callKeyOf(rec), pending: false } };
     }
     return at >= 0 ? rows.map((r, i) => (i === at ? row : r)) : [...rows, row];
   }
   const origin = originOf(rec);
   let kept = [...rows];
   if (type === "approval_decision") {
-    kept = settle(kept, str((rec.payload as { tool_call_id?: unknown }).tool_call_id));
+    const decided = callKeyOf(rec);
+    kept = settle(kept, (_row, key) => key === decided);
+  } else if (
+    type === "request_end" &&
+    (rec.payload as { status?: unknown }).status !== "completed"
+  ) {
+    // Its Session's open calls were closed with it, and no decision follows: a subagent stopped alone.
+    kept = settle(kept, (row) => row.origin === origin);
   }
   return [
     ...kept,
@@ -363,11 +354,11 @@ export function addRecord(rows: readonly TryRow[], rec: AmspRecord): TryRow[] {
   ];
 }
 
-/** The rows with the tool call `toolCallId` waiting on an answer. */
-export function askOn(rows: readonly TryRow[], toolCallId: string): TryRow[] {
+/** The rows with the tool call `key` waiting on an answer. */
+export function askOn(rows: readonly TryRow[], key: string): TryRow[] {
   return rows.map((r) =>
-    r.kind === "item" && r.label === "tool_call" && r.approval?.toolCallId === toolCallId
-      ? { ...r, approval: { toolCallId, pending: true } }
+    r.kind === "item" && r.label === "tool_call" && r.approval?.key === key
+      ? { ...r, approval: { key, pending: true } }
       : r,
   );
 }
@@ -408,10 +399,10 @@ export type TryAction =
   /** The run ended without [DONE]; `stopped` when it was this panel that closed it. */
   | { type: "ended"; stopped?: boolean }
   | { type: "view"; view: TryView }
-  /** The run waits on an answer for this tool call. */
-  | { type: "asking"; toolCallId: string }
+  /** The run waits on an answer for this tool call (its approvalKey). */
+  | { type: "asking"; key: string }
   /** An answer was given here: the buttons go. */
-  | { type: "decided"; toolCallId: string }
+  | { type: "decided"; key: string }
   | { type: "reset" };
 
 /** The panel before its first run: the example in the input, no Session. */
@@ -485,9 +476,9 @@ export function reduceTry(state: TryState, action: TryAction): TryState {
     case "view":
       return { ...state, view: action.view };
     case "asking":
-      return { ...state, rows: askOn(state.rows, action.toolCallId) };
+      return { ...state, rows: askOn(state.rows, action.key) };
     case "decided":
-      return { ...state, rows: settle(state.rows, action.toolCallId) };
+      return { ...state, rows: settle(state.rows, (_row, key) => key === action.key) };
     case "reset":
       return { ...initialTryState(state.input), view: state.view };
   }
@@ -518,22 +509,24 @@ export interface TryTarget {
   machineId?: string | null;
 }
 
-/**
- * The answers the panel owes the SDK's approval loop: each question waits here until a button
- * answers it, or the run ends (`deny`, which the loop no longer posts).
- */
+/** Each question waits here for a button, or for the run's end. */
 export function approvalDesk(dispatch: (action: TryAction) => void) {
   const waiting = new Map<string, (answer: "allow" | "deny") => void>();
   return {
-    ask(toolCall: ToolCallPayload): Promise<"allow" | "deny"> {
-      dispatch({ type: "asking", toolCallId: toolCall.tool_call_id });
-      return new Promise((resolve) => waiting.set(toolCall.tool_call_id, resolve));
+    ask(
+      toolCall: ToolCallPayload,
+      origin: readonly string[] | undefined,
+    ): Promise<"allow" | "deny"> {
+      const key = api.approvalKey(origin, toolCall.tool_call_id);
+      dispatch({ type: "asking", key });
+      return new Promise((resolve) => waiting.set(key, resolve));
     },
-    answer(toolCallId: string, decision: "allow" | "deny"): boolean {
-      const resolve = waiting.get(toolCallId);
+    /** Answers the question on the call `key`, the one its row carries. */
+    answer(key: string, decision: "allow" | "deny"): boolean {
+      const resolve = waiting.get(key);
       if (resolve === undefined) return false;
-      waiting.delete(toolCallId);
-      dispatch({ type: "decided", toolCallId });
+      waiting.delete(key);
+      dispatch({ type: "decided", key });
       resolve(decision);
       return true;
     },
@@ -547,10 +540,8 @@ export function approvalDesk(dispatch: (action: TryAction) => void) {
 export type ApprovalDesk = ReturnType<typeof approvalDesk>;
 
 /**
- * One run: the SDK's client over the try transport, one `record` per record as it arrives, then
- * `done` with the result. A refusal before the stream is `httpError`; a stream that breaks is
- * `ended`; aborting `signal` (Stop before the run named its Session, or leaving the tab) ends it
- * as stopped.
+ * One run: a `record` as each arrives, then `done`. A refusal before the stream is `httpError`, a
+ * stream that breaks `ended`; aborting `signal` ends it as stopped.
  */
 export async function runTry(
   target: TryTarget,
@@ -566,7 +557,7 @@ export async function runTry(
     input: body.input,
     ...(body.session_id !== undefined ? { sessionId: body.session_id } : {}),
     signal,
-    onApproval: (toolCall) => desk.ask(toolCall),
+    onApproval: (toolCall, origin) => desk.ask(toolCall, origin),
   });
   run.session.then(
     (sessionId) => dispatch({ type: "session", sessionId, atMs: Date.now() }),
@@ -586,9 +577,8 @@ export async function runTry(
 }
 
 /**
- * Stop: once the run has named its Session, the Session's abort route — the stream stays open and
- * ends with [DONE], its records saying the run was aborted; before that, the request itself is
- * aborted.
+ * Once the run has named its Session, the Session's abort route: the stream stays open and its
+ * records say so. Before that, the request itself is aborted.
  */
 export async function stopTry(
   state: TryState,

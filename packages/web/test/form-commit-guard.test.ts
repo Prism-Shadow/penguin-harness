@@ -108,6 +108,10 @@ const EXCUSED_FILES: ReadonlyArray<readonly [string, string]> = [
     "the Workspace file editor keeps its own guard and its file-naming discard prompt",
   ],
   [
+    "library/agent/src/web/agents/api-keys.tsx",
+    "a new key's name, which the tab around it registers",
+  ],
+  [
     "library/model/src/web/models/model-dialog-confirms.tsx",
     "the model dialog's question before a save; the dialog registers the form",
   ],
