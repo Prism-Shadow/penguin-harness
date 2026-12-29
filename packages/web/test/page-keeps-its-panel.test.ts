@@ -1,13 +1,8 @@
 /** @vitest-environment jsdom */
 /**
  * Which panel of a conversation a page opens in (lib/page-workspace.tsx, the dock store), with the
- * real panels, App Center and app windows.
- *
- * Given App Center moved to the bottom panel,
- * When the reader clicks into it or chooses its tab,
- * Then it all stays in the bottom panel.
- *
- * Given one page in each panel, both are drawn, whichever was touched last.
+ * real panels, App Center and app windows: App Center moved to the bottom panel stays there, and the
+ * page of each panel is drawn.
  */
 import { createElement as h, useSyncExternalStore } from "react";
 import { Route, Routes } from "react-router";

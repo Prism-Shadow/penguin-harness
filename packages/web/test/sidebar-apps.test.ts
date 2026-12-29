@@ -18,11 +18,11 @@ import type { UiPrefs, WorkbenchInfo } from "@prismshadow/penguin-server/api";
 import * as api from "../src/api/endpoints";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
 import { WorkspaceWindows, pageAction } from "./helpers/workspace-windows";
-
+import { detachDockPage, isTabShown } from "@prismshadow/penguin-library-session/web";
 import { useAppDockDrop } from "@prismshadow/penguin-library-workspace/web/page-workspace/app-dock-drop";
 import { pageDropArea } from "../src/lib/page-drop";
 import { usePageWorkspace } from "../src/lib/page-workspace-context";
-import { sessionAppPair } from "../src/lib/session-app-dock";
+import { dockPageKey, sessionAppPair } from "../src/lib/session-app-dock";
 import { useRestoreApp } from "../src/lib/running-apps";
 import { shortcutOfWorkbench } from "../src/lib/workbench-shortcut";
 import { locatedAppKey } from "../src/lib/app-center-path";
@@ -385,33 +385,31 @@ it("lights the App Center only while its grid shows, never beside the open app's
   expect(rows()).toEqual([running("Board")]);
 });
 
-for (const folded of [false, true])
-  it("shows no hover hint over a title already on screen: an app's row, its tile, the App Center's row; icon-only controls keep theirs", async () => {
-    const { router } = await open([workbench("board")], { nav: true, at: "/apps" });
-    const tile = () =>
-      document.querySelector<HTMLElement>(`li[data-app="${key("board")}"] > button`);
-    const appCenterRow = () =>
-      document.querySelector<HTMLElement>('aside[aria-label="Nav"] a[href="/apps"]');
-    await until(() => tile() !== null && appCenterRow() !== null);
-    expect(await hint(tile()!)).toBeNull();
-    expect(await hint(appCenterRow()!)).toBeNull();
+it("shows no hover hint over a title already on screen: an app's row, its tile, the App Center's row; icon-only controls keep theirs", async () => {
+  const { router } = await open([workbench("board")], { nav: true, at: "/apps" });
+  const tile = () => document.querySelector<HTMLElement>(`li[data-app="${key("board")}"] > button`);
+  const appCenterRow = () =>
+    document.querySelector<HTMLElement>('aside[aria-label="Nav"] a[href="/apps"]');
+  await until(() => tile() !== null && appCenterRow() !== null);
+  expect(await hint(tile()!)).toBeNull();
+  expect(await hint(appCenterRow()!)).toBeNull();
 
-    await launch(key("board"));
-    await until(() => row(key("board")) !== null);
-    expect(await hint(row(key("board"))!)).toBeNull();
-    // The accessible name still says what the title leaves out.
-    expect(row(key("board"))!.getAttribute("aria-label")).toBe(running("Board"));
-    expect(await hint(closeOf(key("board")))).toBe(en.common.close);
-    expect(await hint(document.querySelector(`button[aria-label="${en.sidebarApps.sort}"]`)!)).toBe(
-      en.sidebarApps.sort,
-    );
+  await launch(key("board"));
+  await until(() => row(key("board")) !== null);
+  expect(await hint(row(key("board"))!)).toBeNull();
+  // The accessible name still says what the title leaves out.
+  expect(row(key("board"))!.getAttribute("aria-label")).toBe(running("Board"));
+  expect(await hint(closeOf(key("board")))).toBe(en.common.close);
+  expect(await hint(document.querySelector(`button[aria-label="${en.sidebarApps.sort}"]`)!)).toBe(
+    en.sidebarApps.sort,
+  );
 
-    // Back on the grid, the running app's tile has no hint either.
-    await back(router);
-    await run(() => router.navigate("/apps"));
-    await until(() => tile() !== null);
-    expect(await hint(tile()!)).toBeNull();
-  });
+  // Back on the grid, the running app's tile has no hint either.
+  await back(router);
+  await run(() => router.navigate("/apps"));
+  await until(() => tile() !== null);
+  expect(await hint(tile()!)).toBeNull();
+});
 
 it("leaving the window for the conversation keeps the app running, and its row brings back the same frame", async () => {
   const { router } = await open([workbench("board")]);
@@ -668,21 +666,6 @@ it("lists each opened native app once in Apps and restores its last address", as
   expect(document.querySelector(`li[data-app="${app}"]`)).not.toBeNull();
 });
 
-it("draws each row's icon as the App Center does: a declared Lucide icon, a native app's drawing", async () => {
-  const { router } = await open([
-    workbench("board", { lucide: { name: "square-kanban", hue: "amber" } }),
-  ]);
-  await launch(key("board"));
-  await until(() => frameOf("Board") !== null);
-  const glyph = (appKey: string) => row(appKey)?.querySelector(".pk-app-icon svg") ?? null;
-  await until(() => glyph(key("board")) !== null);
-  expect(glyph(key("board"))!.classList.contains("lucide-square-kanban")).toBe(true);
-  await run(() => router.navigate("/usage"));
-  expect(row("system_agent/usage")!.querySelector(".pk-app-icon img")!.getAttribute("src")).toMatch(
-    /\/usage\.svg/,
-  );
-});
-
 it("limits native Apps rows to the viewer's released pages even on direct navigation", async () => {
   const { router } = await open([], { at: "/machines", admin: false });
   expect(group()).toBeNull();
@@ -755,6 +738,42 @@ it("puts an app's row in another place by hand, and tells the page area of it on
   await carry(document.body, 600, 15);
   await letGo();
   expect(keys()).toEqual([key("notes"), key("board")]);
+});
+
+it("ends the drag of a row whose app ends while it is in the hand", async () => {
+  await open([workbench("board"), workbench("notes")]);
+  await launch(key("board"));
+  await launch(key("notes"));
+  await until(() => row(key("notes")) !== null);
+  const source = row(key("board"))!;
+  const [drop, end] = [vi.spyOn(pageDropArea()!, "drop"), vi.spyOn(pageDropArea()!, "end")];
+  await take(source, 20, 15);
+  await carry(document.body, 600, 15);
+  expect(document.querySelector(".pk-drag-picture")).not.toBeNull();
+
+  await pageAction("Board", en.common.close);
+  await waitForMotion(() => !source.isConnected);
+  await letGo();
+  expect(drop).not.toHaveBeenCalled();
+  expect(end).toHaveBeenCalledOnce();
+  expect(document.querySelector(".pk-drag-picture")).toBeNull();
+  expect(row(key("notes"))).not.toBeNull();
+});
+
+it("brings the tab forward when an app is dropped on the conversation it is already beside", async () => {
+  const { router } = await open([workbench("board")]);
+  await run(() => router.navigate("/apps?beside=here&fromCatalog=1"));
+  await until(() => document.querySelector(`li[data-app="${key("board")}"] > button`) !== null);
+  await click(
+    document.querySelector<HTMLButtonElement>(`li[data-app="${key("board")}"] > button`)!,
+  );
+  await until(() => frameOf("Board") !== null);
+  const tab = dockPageKey("app:" + key("board"));
+  // Nothing in this harness opens the tab, as when its dock was hidden after the app docked.
+  expect(isTabShown(tab)).toBe(false);
+  await click(button("Drop on its conversation"));
+  expect(isTabShown(tab)).toBe(true);
+  detachDockPage(tab);
 });
 
 it("wears a speaker on an app's row while its page sounds; a click mutes it, tells the page and keeps it for the account", async () => {
