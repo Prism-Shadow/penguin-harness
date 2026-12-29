@@ -1517,7 +1517,11 @@ export function WorkspaceBrowser({
         shown.content === undefined
           ? null
           : await fetchTextPreview(files.fileUrl(path), false).catch(() => null);
-      if (still()) servedVersion.current = { nonce: show({ kind: kind as Preview["kind"], ...source }), version };
+      if (still())
+        servedVersion.current = {
+          nonce: show({ kind: kind as Preview["kind"], ...source }),
+          version,
+        };
       return;
     }
     if (version === shown.version) return;
