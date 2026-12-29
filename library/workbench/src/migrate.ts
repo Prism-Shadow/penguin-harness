@@ -99,6 +99,24 @@ async function convertHistory(base: string): Promise<void> {
   }
 }
 
+const lookups = new Map<string, Promise<string>>();
+
+/**
+ * The on-disk path of an Agent's directory, answered in the order it was asked for. Every write
+ * asks for it before it can take its place on the barrier below, and on a slow disk the later of
+ * two reads can be the first one back: a switch thrown twice would then end the wrong way round.
+ */
+export function realpathInTurn(agentDir: string): Promise<string> {
+  const place = path.resolve(agentDir).toLowerCase();
+  const read = fs.realpath(agentDir).catch(() => path.resolve(agentDir));
+  const turn = (lookups.get(place) ?? Promise.resolve()).then(() => read);
+  lookups.set(place, turn);
+  void turn.then(() => {
+    if (lookups.get(place) === turn) lookups.delete(place);
+  });
+  return turn;
+}
+
 const agentMutations = new Map<string, Promise<unknown>>();
 const activeAgentLocks = new AsyncLocalStorage<Set<string>>();
 
@@ -112,7 +130,7 @@ export async function serializeAgentWorkbenches<T>(
 ): Promise<T> {
   // Resolve the on-disk canonical path so case-variant Agent IDs on macOS/Windows share one
   // barrier while distinct IDs on case-sensitive filesystems stay separate.
-  const key = await fs.realpath(agentDir).catch(() => path.resolve(agentDir));
+  const key = await realpathInTurn(agentDir);
   const held = activeAgentLocks.getStore();
   if (held?.has(key)) return run();
   const next = (agentMutations.get(key) ?? Promise.resolve())
@@ -131,15 +149,31 @@ export async function serializeAgentWorkbenches<T>(
   return next;
 }
 
+/** Whether both steps are over for this Agent, or were never needed: nothing is left to write. */
+async function nothingToMigrate(agentDir: string): Promise<boolean> {
+  const there = (...names: string[]) => exists(path.join(agentDir, ...names));
+  if (!(await there(".workbench-migration", "complete"))) {
+    const old = [[".workbench-migration", "ready"], ...pairs.map(([name]) => [name])];
+    if ((await Promise.all(old.map((names) => there(...names)))).some(Boolean)) return false;
+  }
+  const place = await fs.lstat(path.join(agentDir, "workbenches")).catch((e) => {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw e;
+  });
+  return place === null || (place.isSymbolicLink() && (await there("agent_state", "workbenches")));
+}
+
 /**
  * Every one-time step an Agent's workbenches need, in order: the Workflow conversion, then the
  * move into Agent State (./migrate-state.ts). Serialized on the per-Agent barrier so it never
- * races Agent archive overwrites or folder mutations.
+ * races Agent archive overwrites or folder mutations. Every reader comes through here first, so
+ * once there is nothing to do it answers at once: a list never waits behind a write.
  */
-export function migrateWorkbenches(
+export async function migrateWorkbenches(
   agentDir: string,
   engine?: GitEngine | (() => GitEngine),
 ): Promise<string[]> {
+  if (await nothingToMigrate(agentDir)) return [];
   return serializeAgentWorkbenches(agentDir, async () => {
     // What the conversion has just published, the server wrote: no Agent is writing it.
     const converted = await convertWorkflows(agentDir);
