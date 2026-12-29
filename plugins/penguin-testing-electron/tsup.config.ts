@@ -13,6 +13,8 @@ export default defineConfig({
   entry: { driver: "src/driver.ts" },
   format: ["esm"],
   sourcemap: true,
+  // Which files the bundle read, for the packs kept of it (scripts/lib/plugin-packs.mjs).
+  metafile: true,
   ...declarations({ ships: true }),
   external: ["@playwright/test", "node:child_process", "node:fs", "node:path"],
 });
