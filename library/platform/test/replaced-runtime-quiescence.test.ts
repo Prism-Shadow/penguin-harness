@@ -13,6 +13,7 @@ import { taskBegin, taskEnd, userText } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
@@ -31,7 +32,7 @@ let onNotice: () => void;
 let onState: () => void;
 
 beforeEach(async () => {
-  db = openDatabase(":memory:");
+  db = openDatabase(":memory:", [SESSION_SCHEMA]);
   channels = new ChannelHub();
   const sessions = wire(SessionsRepo, { db });
   sessions.insert(row);

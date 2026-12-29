@@ -3,7 +3,7 @@
 - **Date:** 2026-12-29
 - **Type:** fix
 - **Scope:** `library/plugin`
-- **PR:** [#2088](https://github.com/Prism-Shadow/penguin-harness/pull/2088)
+- **PR:** [#2584](https://github.com/Prism-Shadow/penguin-harness/pull/2584)
 
 [中文版](2026-12-29-shipped-plugin-stays-listed.zh.md)
 

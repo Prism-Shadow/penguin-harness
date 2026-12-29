@@ -6,25 +6,20 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { openBareDatabase, openDatabase, openDatabaseReadOnly } from "../src/index.js";
-
-/**
- * A database as the server leaves one, in WAL mode. Formed in memory and written out at once:
- * formed on disk it is 89 commits, each waiting for the disk, which took a busy runner 9 seconds.
- */
-function formDatabase(file: string): void {
-  const formed = openDatabase(":memory:");
-  formed.prepare("VACUUM INTO ?").run(file);
-  formed.close();
-  openBareDatabase(file).close();
-}
+import { CreateTable, openDatabase, openDatabaseReadOnly } from "../src/index.js";
 
 describe("openDatabaseReadOnly", () => {
   it("answers reads and refuses every write", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-ro-"));
     const file = path.join(dir, "web.db");
     try {
-      formDatabase(file);
+      openDatabase(file, [
+        [
+          new CreateTable(
+            "CREATE TABLE IF NOT EXISTS machine (singleton INTEGER PRIMARY KEY CHECK (singleton = 1), machine_id TEXT NOT NULL);",
+          ),
+        ],
+      ]).close();
       const db = openDatabaseReadOnly(file);
       try {
         expect(db.prepare("SELECT COUNT(*) AS n FROM machine").get()).toEqual({ n: 0 });

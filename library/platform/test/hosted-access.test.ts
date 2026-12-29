@@ -30,6 +30,7 @@ import {
 } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
@@ -54,7 +55,7 @@ let load: (id: string) => Promise<RuntimeSession>;
 const busySenders: { resolve: () => void }[] = [];
 
 beforeEach(() => {
-  db = openDatabase(":memory:");
+  db = openDatabase(":memory:", [SESSION_SCHEMA]);
   sessions = wire(SessionsRepo, { db });
   channels = new ChannelHub();
   sources = new SessionSources();
