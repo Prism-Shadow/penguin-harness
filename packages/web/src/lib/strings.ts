@@ -7425,11 +7425,12 @@ export const zh = {
       creating: "创建中…",
       created: "频道已创建",
       idField: "频道 id",
-      idHint: "2–64 个字符：小写字母开头，仅小写字母、数字和下划线",
+      /** Save pressed with the channel's name emptied, or Create with neither a name nor an id. */
+      nameRequired: "请填写频道名称。",
+      idHint: "2–64 位，小写字母开头，可含小写字母、数字和下划线",
       idReserved: "default_channel 留给全员频道",
       idTaken: "这个 id 已经被占用",
       nameField: "显示名",
-      nameHint: "留空则用 id",
       purposeHint: "一句话说明这个频道是做什么的",
       /** The message stream. */
       empty: "还没有消息",

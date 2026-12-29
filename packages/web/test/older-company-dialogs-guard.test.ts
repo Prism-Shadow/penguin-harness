@@ -40,7 +40,6 @@ import {
   EmployeeProfileDialog,
   HireDialog,
 } from "@prismshadow/penguin-library-organization/web/company/employee-dialogs";
-import { ChannelTextDialog } from "@prismshadow/penguin-library-organization/web/company/channel-dialogs";
 import { CalendarEventDialog } from "@prismshadow/penguin-library-organization/web/company/calendar-page";
 import { CreateTicketDialog } from "@prismshadow/penguin-library-organization/web/company/tickets-page";
 import { ThemeProvider } from "../src/state/theme";
@@ -169,46 +168,6 @@ describe("an employee's budget", () => {
     expect(promptOpen()).toBe(true);
     await click(button(en.common.discard));
     expect(onClose).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("a channel's rename", () => {
-  beforeAll(() => setActiveStrings(en));
-  afterAll(() => setActiveStrings(zh));
-  afterEach(async () => {
-    await unmountAll();
-  });
-
-  it("waits for a new name, holds an empty one, and asks before Esc drops it", async () => {
-    const onClose = vi.fn();
-    const onSubmit = vi.fn(async () => {});
-    await mount(
-      h(
-        Fragment,
-        null,
-        h(ChannelTextDialog, {
-          open: true,
-          title: en.company.channels.rename,
-          label: en.company.channels.nameField,
-          initial: "general",
-          required: true,
-          onClose,
-          onSubmit,
-        }),
-        h(UnsavedPrompt),
-      ),
-    );
-    expect(button(en.common.save).disabled).toBe(true);
-    await type(field(en.company.channels.nameField), "");
-    expect(button(en.common.save).disabled).toBe(true);
-    await type(field(en.company.channels.nameField), "announcements");
-    expect(button(en.common.save).disabled).toBe(false);
-    await pressEscape();
-    expect(promptOpen()).toBe(true);
-    await click(button(en.common.keepEditing));
-    await click(button(en.common.save));
-    await waitFor(() => onSubmit.mock.calls.length === 1);
-    expect(onSubmit).toHaveBeenCalledWith("announcements");
   });
 });
 
