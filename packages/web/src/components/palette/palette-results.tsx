@@ -128,7 +128,6 @@ export const PaletteResults = memo(function PaletteResults({
   onLit,
   standing,
   onDrawn,
-  onCommit,
 }: {
   sources: readonly PaletteSource[];
   allTabs: readonly PaletteTab[];
@@ -147,7 +146,6 @@ export const PaletteResults = memo(function PaletteResults({
   standing: (key: string) => readonly PaletteEntry[] | undefined;
   /** These results are in the page. Returns the way to call off what it started. */
   onDrawn: () => (() => void) | undefined;
-  onCommit?: (() => void) | undefined;
 }) {
   const { tab, text } = query;
   const finger = useCoarsePointer();
@@ -350,11 +348,6 @@ export const PaletteResults = memo(function PaletteResults({
   const certain = recent ? leads() : query.ready && !pending;
   link.current = { tabs, run, instead: again ?? searchAll, certain };
   useEffect(onDrawn);
-
-  // Each commit of these results, for a listener that counts them (a test).
-  useEffect(() => {
-    onCommit?.();
-  });
 
   // What a screen reader hears: the tab's name and its count as a tab opens, the count alone
   // once typing pauses. Written straight into the panel's one live region.

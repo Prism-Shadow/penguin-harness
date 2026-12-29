@@ -102,8 +102,6 @@ export interface PaletteDialogProps {
   placePicker?: PalettePlacePicker | undefined;
   /** Whose recent searches to show and keep. */
   userId: string | null;
-  /** Hears each commit of the results themselves (a test counts them). */
-  onResultsCommit?: () => void;
 }
 
 /**
@@ -123,13 +121,7 @@ function leftThePage(): void {
 }
 
 /** The panel, mounted by a host; it draws nothing while the palette is closed. */
-export function PaletteDialog({
-  sources,
-  place,
-  placePicker,
-  userId,
-  onResultsCommit,
-}: PaletteDialogProps) {
+export function PaletteDialog({ sources, place, placePicker, userId }: PaletteDialogProps) {
   const { open, opening, tab, query } = usePaletteState();
   // The same element from one render to the next: closing the panel does not draw it again.
   const panel = useMemo(
@@ -152,11 +144,10 @@ export function PaletteDialog({
           userId={userId}
           initialTab={tab}
           initialQuery={query}
-          onResultsCommit={onResultsCommit}
         />
       </Command>
     ),
-    [opening, tab, query, sources, place, placePicker, userId, onResultsCommit],
+    [opening, tab, query, sources, place, placePicker, userId],
   );
   // While it fades it is the panel it was, wherever the app goes meanwhile.
   const [shown, setShown] = useState(panel);
@@ -219,7 +210,6 @@ function PalettePanel({
   userId,
   initialTab,
   initialQuery,
-  onResultsCommit,
 }: PaletteDialogProps & { initialTab: PaletteTab; initialQuery: string }) {
   /** The tabs that have a source; All only when more than one does. */
   const allTabs = useMemo(() => {
@@ -542,7 +532,6 @@ function PalettePanel({
           onLit={onLit}
           standing={standing}
           onDrawn={openEarly}
-          onCommit={onResultsCommit}
         />
       )}
     </PanelNowContext>
