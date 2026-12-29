@@ -14,13 +14,16 @@
  * - Given a finished ledger row, nothing runs again: a level removed afterwards stays removed.
  * - Given a data root whose Project was never migrated, a server that starts on it migrates it
  *   before it serves.
+ * - Given such a Project without its `default_agent`, which the RSI workbench migration makes
+ *   anew at the same start, the Agent and the conversations it had get the level they ran at,
+ *   not the default model's own: this migration comes first.
  */
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { parse } from "smol-toml";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { systemConfigPath } from "@prismshadow/penguin-core";
+import { agentDir, projectConfigPath, systemConfigPath } from "@prismshadow/penguin-core";
 import type { ModelEntry, ProjectConfig, ThinkingLevelName } from "@prismshadow/penguin-core";
 import type { ProjectDataMigrationRow } from "@prismshadow/penguin-library-setting";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
@@ -232,6 +235,39 @@ describe("thinking-level migration", () => {
       t = await restartTestApp(t);
 
       expect(await fs.readFile(file, "utf8")).toMatch(/thinking_level: medium/);
+    } finally {
+      await t.cleanup();
+    }
+  });
+
+  it("comes before the RSI workbench migration makes a missing default_agent", async () => {
+    let t = await createTestApp({ durableDatabase: true });
+    try {
+      // Its own default level is not medium, and a new Agent takes it where the Project names none.
+      const model = { provider: "custom", model_id: "claude-4-8" };
+      await fs.writeFile(
+        projectConfigPath(t.root, "default_project"),
+        `default_model = { provider = "${model.provider}", model_id = "${model.model_id}" }\n` +
+          `[[models]]\nprovider = "${model.provider}"\nmodel_id = "${model.model_id}"\n`,
+      );
+      const file = systemConfigPath(t.root, "default_project", "default_agent");
+      await fs.rm(agentDir(t.root, "default_project", "default_agent"), { recursive: true });
+      t.deps.sessionsRepo.insert({
+        ...session("old", "default_agent", model),
+        projectId: "default_project",
+        workspace: t.root,
+        approvalMode: "allow-all",
+        title: null,
+        client: "web",
+        createdAt: "2026-12-01T00:00:00.000Z",
+        lastActiveAt: "2026-12-01T00:00:00.000Z",
+      });
+      t.deps.db.prepare("DELETE FROM project_data_migrations").run();
+
+      t = await restartTestApp(t);
+
+      expect(await fs.readFile(file, "utf8")).toMatch(/thinking_level: medium/);
+      expect(t.deps.sessionsRepo.findById("old")?.thinkingLevel).toBe("medium");
     } finally {
       await t.cleanup();
     }
