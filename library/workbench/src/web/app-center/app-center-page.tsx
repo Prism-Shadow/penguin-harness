@@ -44,6 +44,9 @@
  * - A system app with something waiting on its page wears the update dot the App Center's nav
  *   entry carries, with the same sentence, and so does a folder holding one
  *   (lib/system-app-notes.ts); the page clears it.
+ * - Every change of the arrangement, and an app hidden, is said in one line that takes it back
+ *   (lib/offer-undo.tsx). A focused card also answers the keyboard: the arrows, Home and End, F2,
+ *   Delete (`onCardKey`), and the focus stays by what was changed (card-focus.ts).
  * - Every tile, every folder and the grid's empty space have a context menu: right-click,
  *   Shift+F10 or the ContextMenu key, or press and hold on touch. It is also the keyboard's and
  *   touch's way to arrange the grid.
@@ -60,6 +63,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type KeyboardEvent,
   type ReactNode,
 } from "react";
 import { useNavigate, useSearchParams } from "react-router";
@@ -96,6 +100,7 @@ import {
   SectionHeader,
   SectionTitle,
   cn,
+  moveFocusInGrid,
 } from "@prismshadow/penguin-kit";
 import {
   CircleAlertIcon,
@@ -110,11 +115,15 @@ import {
   WINDOW_PARAM,
   agentSettingsPath,
   appWindowPath,
+  chordOf,
+  currentPlatform,
   launchApp,
   localizedText,
+  offerUndo,
   openFullPage,
   pageSessionId,
   returnToHostEntry,
+  serializeChord,
   sessionAppPair,
   takeListedShortcuts,
   toastApiError,
@@ -147,12 +156,14 @@ import {
 } from "./app-tile";
 import { AppCenterMenu, type MenuRows } from "./app-center-menu";
 import { AppWindow, WindowStack } from "../app-window";
+import { besides, CARD, cardsIn, useCardFocus } from "./card-focus";
 import {
   appKeyOf,
   arrange,
   duplicateWorkbenchOwners,
   dissolveFolder,
   findItem,
+  folderOf,
   gridAppOf,
   groupApps,
   isRemoteAppKey,
@@ -186,6 +197,7 @@ import { useTypeToSearch } from "./type-to-search";
 import { RecentRow } from "./recent-row";
 import { REMOTE_FOLDER_ID, RemoteAppsFolder } from "./remote-apps-folder";
 import { useAppCenter } from "./use-app-center";
+import { useHides } from "./use-hides";
 import { DialogPresence } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 /** The Skills a "Create with AI" conversation opens with: the visual language, then the workbench's own. */
@@ -455,12 +467,37 @@ export function AppCenterPage() {
   const titleOf = (shortcut: AppCenterShortcut) =>
     localizedText(locale, shortcut.title, shortcut.titleZh);
 
+  const hides = useHides(layout, saveLayout);
+  /** The card the menu or a key acts on, and where the focus goes when that takes it away. */
+  const acted = useRef<HTMLElement | null>(null);
+  const { follow, finalFocus, back } = useCardFocus();
   const pageRoot = useRef<HTMLDivElement>(null);
-  /** Shows a new arrangement and stores it; one that changes nothing writes nothing. */
-  const commit = (next: GridItem[]) => {
+  /** The cards nearest to that one, and with none left the search box. */
+  const beside = () => [...besides(acted.current, pageRoot.current), searchBox.current];
+
+  const nameOf = (item: GridItem) => (item.type === "app" ? titleOf(item.shortcut) : item.name);
+
+  /** The card an Undo brings back for `item` as the grid is now: its own, or its group's. */
+  const cardsOf = (item: GridItem): string[] => {
+    if (item.type === "folder") return [folderTriggerId(item.id)];
+    const holder = grid === null ? null : folderOf(grid, item.id);
+    return [appTriggerId(item.id), ...(holder === null ? [] : [folderTriggerId(holder.id)])];
+  };
+
+  /**
+   * Shows a new arrangement, `item` moved in it, and stores it, with a line that says what was done
+   * and takes it back; one that changes nothing writes and says nothing.
+   */
+  const commit = (next: GridItem[], said: string, item: GridItem) => {
     if (openFolderId !== null && !next.some(({ id }) => id === openFolderId)) setOpenFolderId(null);
     if (grid === null || sameArrangement(grid, next)) return;
+    const cards = cardsOf(item);
     saveLayout(keepUnseenApps(layoutOf(next), layout, awaitedApp));
+    const undo = () => {
+      back(...cards);
+      saveLayout(layout);
+    };
+    hides.moved(offerUndo(said, undo));
   };
 
   // The running apps of this Project; the window of the one the query names covers the grid.
@@ -557,9 +594,21 @@ export function AppCenterPage() {
       : {
           grid,
           customized: layout !== null,
-          step: (item, delta) => commit(stepItem(grid, item.id, delta)),
-          moveInto: (app, folder) => commit(moveIntoFolder(grid, app.id, folder.id)),
-          takeOut: (app) => commit(takeOutOfFolder(grid, app.id)),
+          step: (item, delta) =>
+            commit(stepItem(grid, item.id, delta), S.appCenter.done.moved(nameOf(item)), item),
+          moveInto: (app, folder) => {
+            follow(acted.current, folderTriggerId(folder.id));
+            commit(
+              moveIntoFolder(grid, app.id, folder.id),
+              S.appCenter.done.movedInto(nameOf(app), folder.name),
+              app,
+            );
+          },
+          takeOut: (app) => {
+            const [next, previous] = besides(acted.current, null);
+            follow(acted.current, next, previous, appTriggerId(app.id));
+            commit(takeOutOfFolder(grid, app.id), S.appCenter.done.moved(nameOf(app)), app);
+          },
           open: launch,
           isRunning: (app) => runningIds.has(app.id),
           openFullScreen: (app) =>
@@ -575,11 +624,47 @@ export function AppCenterPage() {
                 "workbenches",
               ),
             ),
-          removeFromAppCenter: (app) => void hide(app.shortcut).stored.catch(toastApiError),
+          removeFromAppCenter: (app) => {
+            follow(acted.current, ...beside());
+            const cards = cardsOf(app);
+            const { stored, undo } = hide(app.shortcut);
+            const said = S.appCenter.done.hidden(titleOf(app.shortcut));
+            // A machine's app has no place in the arrangement, and is there until its machine has
+            // answered.
+            if (app.shortcut.machineId !== undefined) {
+              const offer = () =>
+                offerUndo(said, () => {
+                  back(...cards);
+                  return undo();
+                });
+              void stored.then(offer, toastApiError);
+              return;
+            }
+            const hiding = hides.hiding(app.id);
+            const withdraw = offerUndo(said, () => {
+              back(...cards);
+              const shown = undo();
+              hiding.undone();
+              return shown;
+            });
+            void stored.then(hiding.answered, (err: unknown) => {
+              withdraw();
+              toastApiError(err);
+              back(...cards);
+              hiding.refused();
+            });
+          },
           openFolder: (folder) => setOpenFolderId(folder.id),
           newFolder: (app) => setNewFolderPicked(app === null ? [] : [app.id]),
           renameFolder: setRenaming,
-          dissolveFolder: (folder) => commit(dissolveFolder(grid, folder.id)),
+          dissolveFolder: (folder) => {
+            follow(acted.current, appTriggerId(folder.apps[0]!.id));
+            commit(
+              dissolveFolder(grid, folder.id),
+              S.appCenter.done.ungrouped(folder.name),
+              folder,
+            );
+          },
           restoreDefault: () => setRestoring(true),
         };
 
@@ -661,7 +746,7 @@ export function AppCenterPage() {
       )
     : [];
 
-  /** The app or the group `target` is in (a group's panel is in it). */
+  /** The app or the group `target` is in (a group's panel is in it), and the card it has there. */
   const itemAt = (target: Element) => {
     const li = target.closest<HTMLElement>("li:is([data-app], [data-app-copy], [data-folder])");
     const { app: key, appCopy, folder: folderId } = li?.dataset ?? {};
@@ -671,13 +756,22 @@ export function AppCenterPage() {
         item.type === "folder" &&
         (item.id === folderId || target.closest(`#${CSS.escape(folderPanelId(item.id))}`) !== null),
     );
-    return { app, folder, li };
+    const card = app === undefined && folder ? folderTriggerId(folder.id) : undefined;
+    return {
+      app,
+      folder,
+      li,
+      card: card
+        ? document.getElementById(card)
+        : (li?.querySelector<HTMLElement>("button") ?? null),
+    };
   };
 
   /** The menu for what was pressed: an app, a folder (its panel's empty space too), the grid's own space. */
   const menuFor = (target: Element): MenuRows | null => {
     if (actions === null) return null;
-    const { app, folder, li } = itemAt(target);
+    const { app, folder, li, card } = itemAt(target);
+    acted.current = card;
     if (app !== undefined)
       return {
         label: titleOf(app.shortcut),
@@ -690,6 +784,32 @@ export function AppCenterPage() {
     return li === null && target.closest(`[${DROP_AREA}]`) !== null
       ? { label: S.appCenter.title, rows: <GridMenu actions={actions} /> }
       : null;
+  };
+
+  /**
+   * The keys of a focused card: the arrows, Home and End walk from one section to the next (inside
+   * a grid it walks itself), F2 renames a group, and Delete or Backspace does what it does to a
+   * file, ungroups a group and hides an app; both can be undone.
+   */
+  const onCardKey = (event: KeyboardEvent<HTMLElement>) => {
+    if (moveFocusInGrid(event, cardsIn(event.currentTarget)) || actions === null) return;
+    const { target: card, key } = event;
+    if (event.defaultPrevented || event.repeat || !(card instanceof HTMLElement)) return;
+    const chord = chordOf(event.nativeEvent, currentPlatform());
+    // With a modifier held it is another command's key.
+    if (chord === null || serializeChord(chord) !== chord.code || !card.matches(CARD)) return;
+    const { app, folder } = itemAt(card);
+    acted.current = card;
+    if (key === "Delete" || key === "Backspace") {
+      if (app !== undefined) {
+        if (app.shortcut.system !== undefined || app.shortcut.unavailable) return;
+        actions.removeFromAppCenter(app);
+      } else if (folder !== undefined) actions.dissolveFolder(folder);
+      else return;
+    } else if (key === "F2" && app === undefined && folder !== undefined) {
+      actions.renameFolder(folder);
+    } else return;
+    event.preventDefault();
   };
 
   // The page opens with the search box unfocused; typing on the grid starts a search
@@ -710,8 +830,8 @@ export function AppCenterPage() {
   /**
    * The header, the same element while nothing in it changes: a new order of the cards draws and
    * measures none of it again. Its actions are the search box, a new folder, a menu for the rarer
-   * ones, and the one primary action. In the box Enter opens the first match;
-   * Esc clears it (SearchInput).
+   * ones, and the one primary action. In the box Enter opens the first match, the down arrow goes to
+   * the cards; Esc clears it (SearchInput).
    */
   const header = useMemo(
     () => (
@@ -730,6 +850,11 @@ export function AppCenterPage() {
               aria-label={S.appCenter.searchLabel}
               onKeyDown={(event) => {
                 if (event.nativeEvent.isComposing) return;
+                const [card] = event.key === "ArrowDown" ? cardsIn(gridRoot.current!) : [];
+                if (card !== undefined) {
+                  event.preventDefault();
+                  card.focus();
+                }
                 if (event.key === "Enter" && latest.current.openFirst()) event.preventDefault();
               }}
             />
@@ -833,7 +958,8 @@ export function AppCenterPage() {
           <AppCenterMenu
             ref={gridRoot}
             rowsFor={menuFor}
-            finalFocus={undefined}
+            finalFocus={finalFocus}
+            onKeyDown={onCardKey}
             className={cn(
               "@container/apps relative flex flex-1 flex-col",
               !iconsSettled && "invisible h-0 overflow-hidden",
@@ -934,7 +1060,8 @@ export function AppCenterPage() {
         name={renaming?.name ?? null}
         onClose={() => setRenaming(null)}
         onSave={(name) => {
-          if (renaming !== null && grid !== null) commit(renameFolder(grid, renaming.id, name));
+          if (renaming !== null && grid !== null)
+            commit(renameFolder(grid, renaming.id, name), S.appCenter.done.renamed(name), renaming);
         }}
       />
       {grid !== null && (
@@ -943,8 +1070,14 @@ export function AppCenterPage() {
           grid={grid}
           titleOf={titleOf}
           onClose={() => setNewFolderPicked(null)}
-          onCreate={(name, apps) => commit(groupApps(grid, apps, { id: newFolderId(grid), name }))}
-          finalFocus={undefined}
+          onCreate={(name, apps) => {
+            const id = newFolderId(grid);
+            follow(acted.current, folderTriggerId(id));
+            const [first] = apps.flatMap((app) => findItem(grid, app) ?? []);
+            if (first !== undefined)
+              commit(groupApps(grid, apps, { id, name }), S.appCenter.done.grouped(name), first);
+          }}
+          finalFocus={finalFocus}
         />
       )}
       <OnceOpened open={errorOf !== null}>
@@ -980,6 +1113,7 @@ export function AppCenterPage() {
                   onClick={() => {
                     setRestoring(false);
                     saveLayout(null);
+                    hides.moved(offerUndo(S.appCenter.done.restored, () => saveLayout(layout)));
                   }}
                 >
                   {S.appCenter.restoreConfirm}
