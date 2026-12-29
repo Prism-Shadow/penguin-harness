@@ -64,14 +64,14 @@ describe("resetAdminPassword", () => {
       userId: ADMIN_USER_ID,
       createdAt,
       expiresAt: later,
-      via: "password",
+      amr: ["password"],
     });
     sessions.insert({
       tokenHash: "alice-session",
       userId: "alice",
       createdAt,
       expiresAt: later,
-      via: "password",
+      amr: ["password"],
     });
     db.close();
     return dbPath;
