@@ -13,7 +13,8 @@
  * (`until`, the groups response's `asOf`) and the rows unticked since (`exclude`), so it acts on
  * the rows the user saw counted and kept chosen, and on none that came after. Ids may carry the
  * same `until` (the time their list was read at): a delete then keeps the Sessions used since,
- * or with `evenInUse` only the ones archived or unarchived since.
+ * or with `evenInUse` only the ones archived or unarchived since; with `stopRunning` what runs in
+ * them is stopped, and the ones used since still stay.
  *
  * An admin's groups include the machines their Projects use; a page or a batch naming a group's
  * `machineId` goes to that machine.
@@ -149,7 +150,7 @@ function parseLimit(raw: unknown): number {
   return raw as number;
 }
 
-/** A batch's body: `{sessionIds, until?, evenInUse?}` (1–500 ids) or `{filter}`, exactly one of them, and an optional `machineId`. */
+/** A batch's body: `{sessionIds, until?, evenInUse?, stopRunning?}` (1–500 ids) or `{filter}`, exactly one of them, and an optional `machineId`. */
 async function parseBatch(c: Context<AppEnv>): Promise<ArchivedSessionsBatch> {
   const body = await readJson(c);
   const machine = body.machineId === undefined ? {} : { machineId: parseMachineId(body.machineId) };
@@ -173,6 +174,7 @@ function parseTarget(body: Record<string, unknown>): ArchivedSessionsBatch {
       sessionIds: ids as string[],
       ...(body.until !== undefined ? { until: parseUntil(body.until) } : {}),
       ...(body.evenInUse === true ? { evenInUse: true } : {}),
+      ...(body.stopRunning === true ? { stopRunning: true } : {}),
     };
   }
   const filter = body.filter;

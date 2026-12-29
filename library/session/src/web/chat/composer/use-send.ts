@@ -329,6 +329,7 @@ export function useSend({
       command.run();
       return;
     }
+    tray.renew();
     if (tray.busy > 0) return void toast.info(S.chat.attachmentsPending);
     if (tray.failed > 0) return void toast.error(S.chat.attachmentsFailed);
     if (props.status === "running") {

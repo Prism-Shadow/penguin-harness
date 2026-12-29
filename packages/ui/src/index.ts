@@ -114,6 +114,7 @@ export * from "./components/overlays/tooltip/tooltip";
 
 // W3-B — dialogs: the Escape-layer stack and focus rules every overlay shares, the modal family,
 // the drawer and the spring sheet with their motion helpers, and the lightbox.
+export * from "./components/overlays/body-portal/body-portal";
 export * from "./components/overlays/esc-layers/esc-layers";
 export * from "./components/overlays/modal/modal";
 export * from "./components/overlays/confirm-modal/confirm-modal";

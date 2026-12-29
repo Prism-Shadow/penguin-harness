@@ -10,11 +10,12 @@
  *   held to it, in either half of the permission; one made stricter since is applied.
  * - Given a pin and a default sandbox preset with another mode, the pin wins; without the pin the
  *   preset's mode stands.
+ * - Given a page that showed a default under the older name (`shownApprovalMode`) and a default changed since, the
+ *   Session starts with the stricter of the two, whether the default is a pin or the preset's; a
+ *   mode the request names still wins, and a value that is no mode is refused.
  * - Given a pin, a scheduled run and an organization's Session still start on `allow-all`: nobody
  *   is there to answer. (A workbench's, the Agent API's and a plugin's task are the same, over
  *   their own real paths: workbenches.test.ts, amsp-routes.test.ts, agent-tasks.test.ts.)
- * - Given a pin the file misspells, a Session naming no mode starts on `always-ask`, never on the
- *   looser `allow-all` of no pin, and the server's log says once which file and value it is.
  * - Given a Project config that cannot be read, a create naming no mode is refused and leaves no
  *   Session, rather than starting one without the pin. The pin comes from the one read of the
  *   config that core makes for the Session, so there is no second read that could fail alone.
@@ -27,10 +28,10 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
+import { projectConfigPath, sessionMeta } from "@prismshadow/penguin-core";
+import type { SessionMetaPayload } from "@prismshadow/penguin-core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProjectCreateResponse, SessionCreateResponse } from "../src/api/types.js";
-import { sessionMeta } from "@prismshadow/penguin-core";
-import type { SessionMetaPayload } from "@prismshadow/penguin-core";
 import { uniqueSessionId } from "./fixtures/session.js";
 import { apiClient, createTestApp, loginAdmin, provisionUser, writeTraceFile } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
@@ -71,6 +72,7 @@ describe("a Project's pinned approval mode", () => {
   });
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   const pin = async (approvalMode: string) =>
@@ -150,6 +152,8 @@ describe("a Project's pinned approval mode", () => {
     expect((await card({ enabled: true, defaultPreset: "read-only", presets })).status).toBe(200);
     try {
       expect(await storedMode({})).toBe("read-only");
+      expect(await storedMode({ shownApprovalMode: "allow-all" })).toBe("read-only");
+      expect(await storedMode({ shownApprovalMode: "always-ask" })).toBe("always-ask");
       await pin("always-ask");
       expect(await storedMode({})).toBe("always-ask");
     } finally {
@@ -157,16 +161,26 @@ describe("a Project's pinned approval mode", () => {
     }
   });
 
-  it("is always-ask when the file's mode is not one there is, and the log says so once", async () => {
-    await pin("always-ask");
-    const file = path.join(t.root, "projects", projectId, ".project_config.toml");
-    const text = await fs.readFile(file, "utf8");
-    await fs.writeFile(file, text.replace('"always-ask"', '"alway-ask"'));
-    const said = vi.spyOn(console, "warn").mockImplementation(() => {});
-    for (const body of Object.values(NO_MODE)) expect(await storedMode(body)).toBe("always-ask");
-    expect(await storedMode({ approvalMode: "read-only" })).toBe("read-only");
-    const lines = said.mock.calls.map(([line]) => String(line)).filter((l) => l.includes(file));
-    expect(lines).toEqual([expect.stringMatching(/approval_mode = "alway-ask".*always-ask/)]);
+  it.each([
+    { shown: "always-ask", pinned: "allow-all", starts: "always-ask" },
+    { shown: "read-only", pinned: undefined, starts: "read-only" },
+    { shown: "allow-all", pinned: "always-ask", starts: "always-ask" },
+    { shown: "read-only", pinned: "deny-all", starts: "deny-all" },
+  ])(
+    "starts on $starts when the page showed $shown and the pin is now $pinned",
+    async ({ shown, pinned, starts }) => {
+      if (pinned !== undefined) await pin(pinned);
+      expect(await storedMode({ shownApprovalMode: shown })).toBe(starts);
+      expect(await storedMode({ shownApprovalMode: shown, approvalMode: "allow-all" })).toBe(
+        "allow-all",
+      );
+    },
+  );
+
+  it("refuses a shown mode that is none", async () => {
+    const res = await owner.post(`${agentUrl()}/sessions`, { shownApprovalMode: "never" });
+    expect(res.status).toBe(400);
+    expect(rows()).toEqual([]);
   });
 
   it("does not reach a scheduled run or an organization's Session", async () => {
@@ -189,13 +203,16 @@ describe("a Project's pinned approval mode", () => {
     expect(desk.approvalMode).toBe("allow-all");
   });
 
-  it("refuses to start a Session naming no mode while the Project's config cannot be read", async () => {
+  it("refuses to start a Session naming no mode while what the Project sets cannot be read", async () => {
     await pin("always-ask");
-    const file = path.join(t.root, "projects", projectId, ".project_config.toml");
-    await fs.writeFile(file, `${await fs.readFile(file, "utf8")}\n[default_chat\n`);
+    const file = projectConfigPath(t.root, projectId);
+    const written = await fs.readFile(file, "utf8");
+    await fs.writeFile(file, "default_chat = [broken\n", "utf8");
     const res = await owner.post(`${agentUrl()}/sessions`, MODEL);
-    expect(res.status).toBeGreaterThanOrEqual(400);
+    expect(res.status).toBe(500);
     expect(rows()).toEqual([]);
+    await fs.writeFile(file, written, "utf8");
+    expect(await storedMode(MODEL)).toBe("always-ask");
   });
 
   it("comes from the config that core reads for the Session, so no read of its own can fail", async () => {

@@ -104,9 +104,9 @@ test("archived chats live on the Settings page, and an archived URL shows its st
   await expect(page).toHaveURL(new RegExp(scratch));
   await archiveRow("Scratch notes");
   await expect(page).toHaveURL(/\/chat\/new$/);
-  await expect(
-    page.getByText("这个对话已归档。取消归档后可以查看内容，它会回到左侧列表。"),
-  ).toHaveCount(0);
+  // The page left stays mounted, hidden, and may hold the stub.
+  const stub = page.getByText("这个对话已归档。取消归档后可以查看内容，它会回到左侧列表。");
+  await expect(stub.filter({ visible: true })).toHaveCount(0);
 
   // Settings › 已归档对话, from the archive button at the sidebar's foot.
   await sidebar.getByRole("button", { name: "已归档对话", exact: true }).click();

@@ -1959,6 +1959,7 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
     enabled: true,
     rules,
     defaultRules: rules.map((r) => ({ ...r, enabled: true })),
+    revision: "1",
   };
 
   const pluginConfig: PluginConfigEntry[] = [

@@ -3,6 +3,7 @@
 - **Date:** 2026-12-29
 - **Type:** fix
 - **Scope:** `library/session`
+- **PR:** [#2584](https://github.com/Prism-Shadow/penguin-harness/pull/2584)
 
 [English](2026-12-29-reading-place.md)
 

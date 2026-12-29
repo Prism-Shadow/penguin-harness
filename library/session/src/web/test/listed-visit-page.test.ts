@@ -50,6 +50,13 @@ it("lists it again once its page was hidden, or come back to while it faded", as
   expect(list).toHaveBeenCalledTimes(3);
 });
 
+it("lists one whose panel's page has the address before it has loaded, as after a reload", async () => {
+  await draw(page("s1", { loaded: false }));
+  window.history.replaceState(null, "", "/apps?app=default_agent%2Fboard&beside=s1");
+  await draw(page("s1"));
+  expect(list).toHaveBeenCalledTimes(1);
+});
+
 it("does not list one that is only shown on the way to another conversation", async () => {
   await draw(page("s1"));
   await draw(page("s1", { shown: false }));

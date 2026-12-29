@@ -396,6 +396,15 @@ describe("the calendar event dialog", () => {
       expect.objectContaining({ period: "1d", days: [] }),
     );
   });
+
+  it("takes nothing more while it is written: a save that lands closes the form", async () => {
+    for (const busy of [false, true]) {
+      await open({ busy });
+      const prompt = field(en.company.calendar.prompt);
+      expect(prompt.closest("[inert]") !== null).toBe(busy);
+      await unmountAll();
+    }
+  });
 });
 
 describe("the new ticket dialog", () => {

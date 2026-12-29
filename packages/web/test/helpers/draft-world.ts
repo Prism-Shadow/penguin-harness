@@ -144,8 +144,8 @@ const giveModels = (models: ModelsResponse | null) => {
  * `chatDefaults` is the Project's `[default_chat]` block the server answers with (none by
  * default), or what each server answers (null for this one: a block, a refusal, or a promise
  * the test settles); `models` its model table ({@link MODELS} by default, null until
- * {@link DraftWorld.giveModels}); `agents` stands in for this server's answer to its Agent list
- * while it returns one; `role` the signed-in
+ * {@link DraftWorld.giveModels}); `agents` and `readModels` stand in for this server's answer to its
+ * Agent list and its model table while they return one; `role` the signed-in
  * user's role in it (owner by default). `plugins` is the plugin library and the hook packages the
  * Agent starts with; without it the plugin routes are not there. `account` is the signed-in
  * user's preferences as GET /api/me/prefs answers them (none by default). `extra` answers what
@@ -157,6 +157,7 @@ export function draftWorld(
       | ChatDefaultsDto
       | ((machine: string | null) => ChatDefaultsDto | Response | Promise<ChatDefaultsDto>);
     models?: ModelsResponse | null;
+    readModels?: () => Response | undefined;
     agents?: () => Response | Promise<Response> | undefined;
     role?: ProjectRole;
     plugins?: { library: PluginItem[]; hooks: string[] };
@@ -252,7 +253,7 @@ export function draftWorld(
       const answered = await defaults(machine);
       return answered instanceof Response ? answered : json(answered);
     }
-    if (path === `${project}/models`) return json(projectModels);
+    if (path === `${project}/models`) return options.readModels?.() ?? json(projectModels);
     if (path === `${project}/agents` && method === "GET") {
       const answered = machine === null ? await options.agents?.() : undefined;
       if (answered !== undefined) return answered;

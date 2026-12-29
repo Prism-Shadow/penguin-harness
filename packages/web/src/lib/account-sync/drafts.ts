@@ -65,6 +65,13 @@ export function accountValueOf(cached: string): unknown {
   }
 }
 
+/** The words of a Project's New chat draft, "" when it has none; null for a draft of another kind. */
+export function newChatText(accountKey: string, value: unknown): string | null {
+  if (!accountKey.startsWith("chat:")) return null;
+  const { text } = (value ?? {}) as { text?: unknown };
+  return typeof text === "string" && text.trim() !== "" ? text : "";
+}
+
 export interface DraftsPlan {
   /** Cache writes: key → JSON text, null removes it. */
   cache: Array<[key: string, value: string | null]>;

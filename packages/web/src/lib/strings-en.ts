@@ -718,6 +718,14 @@ export const en: Strings = {
     stopping: (done: number, of: number): string => `Stopping at ${done} of ${of}`,
     cameTo: (done: number, left: number): string => `Deleted ${done}, ${left} left. `,
     deleteStopsRun: " It is running and will be stopped first.",
+    deleteStopsBackground: (n: number): string =>
+      n === 1
+        ? " Its background task is still running and will be stopped first."
+        : ` Its ${n} background tasks are still running and will be stopped first.`,
+    deleteStopsSome: (n: number, count: number): string =>
+      count === 1
+        ? " Something in it is still running and will be stopped first."
+        : ` Something is still running in ${n} of them and will be stopped first.`,
     deleteUnanswered: (reason: string): string =>
       `No answer: some chats may be gone, or still going. ${reason}`,
     stayed: (kept: number, failed: number, gone = 0): string =>
@@ -2477,9 +2485,12 @@ export const en: Strings = {
     commandPolicySwitchUnread: (setting: string): string =>
       `The Project's config file does not say whether the policy is on (${setting}), so it is on.`,
     commandPolicyRulesUnread: (setting: string): string =>
-      `The rules in the Project's config file are not a list (${setting}), so the default rules apply.`,
+      `The rules in the Project's config file are not a list (${setting}), so the default rules apply. Saving writes the rules shown here in their place.`,
     commandPolicyRulesNoPattern: (names: readonly string[]): string =>
-      `These rules in the Project's config file have no regular expression, so they guard nothing: ${names.join(", ")}.`,
+      `These rules in the Project's config file have no regular expression, so they guard nothing: ${names.join(", ")}. Saving leaves them in the file; correct or delete them there.`,
+    /** A Save refused because the policy is no longer the one this page read. */
+    commandPolicyChanged:
+      "The policy was changed somewhere else in the meantime, so nothing was saved. Your edits are still here: saving them again puts them in its place, closing the settings drops them.",
     /** The rules' cards: the person's own, then the factory ones by subject. */
     commandPolicyOwnRules: "Your rules",
     commandPolicyGroups: {

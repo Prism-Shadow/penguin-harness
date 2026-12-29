@@ -10,7 +10,7 @@
 import type { IncomingMessage, Server as HttpServer } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer } from "ws";
-import { STARTING_PAGE } from "./starting-page.js";
+import { OWN_503_HEADER, STARTING_PAGE } from "./starting-page.js";
 
 /** RFC 6455's "Try Again Later": what a socket hears where a request hears the starting 503. */
 export const TRY_AGAIN_LATER = 1013;
@@ -58,6 +58,7 @@ function unavailable(text: string, retry: boolean, type = "text/plain"): Respons
   return new Response(text, {
     status: 503,
     headers: {
+      [OWN_503_HEADER]: "1",
       ...(retry ? { "retry-after": "1" } : {}),
       "cache-control": "no-store",
       "content-type": `${type}; charset=utf-8`,

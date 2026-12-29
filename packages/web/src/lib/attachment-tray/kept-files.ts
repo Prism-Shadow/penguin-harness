@@ -19,7 +19,7 @@
  */
 import { INSTALL_ID_KEY } from "../install-scope";
 import { idbKeptStore } from "./kept-files-idb";
-import type { AttachmentTray, TrayItem } from "./tray";
+import { UPLOAD_KEPT_MS, type AttachmentTray, type TrayItem } from "./tray";
 import type { UploadKind } from "./stage-upload";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -30,8 +30,6 @@ export const KEPT_MAX_BYTES = 512 * 1024 * 1024;
 export const KEPT_MAX_AGE_MS = 30 * DAY_MS;
 /** How long its name is. */
 const NAME_MAX_AGE_MS = 180 * DAY_MS;
-/** An upload younger than this is named again as it is: half of what the server keeps one for. */
-export const UPLOAD_REUSE_MS = DAY_MS / 2;
 
 /** One kept attachment. */
 export interface KeptFile {
@@ -43,8 +41,8 @@ export interface KeptFile {
   keptAt: number;
   /** Its place among the draft's attachments. */
   order: number;
-  kind: UploadKind;
-  /** A `file` that is a clip the model hears: a version without clips brings it back as a file. */
+  kind: UploadKind | "audio";
+  /** A clip that a preview build kept as a `file`: read, never written. */
   clip?: boolean;
   name: string;
   size: number;
@@ -54,7 +52,7 @@ export interface KeptFile {
   /** What is sent: the bytes, or the URL a recalled message came back with. Both null: only the name is left. */
   blob: Blob | null;
   url: string | null;
-  upload: { server: string | null; uploadId: string; at: number } | null;
+  upload: TrayItem["upload"];
 }
 
 /** Where the rows are (kept-files-idb.ts); a fake in tests. */
@@ -97,10 +95,7 @@ export class KeptFiles {
   readonly #busy = new Set<Promise<void>>();
   #last: Promise<unknown> = Promise.resolve();
 
-  constructor(
-    private readonly store: KeptStore,
-    private readonly now: () => number = Date.now,
-  ) {}
+  constructor(private readonly store: KeptStore) {}
 
   /**
    * One thing at a time, in the order asked for. Filing a draft's rows elsewhere and dropping what is
@@ -154,7 +149,7 @@ export class KeptFiles {
         .filter((row) => !written.has(row.id))
         .map((row) => ({
           ...row,
-          upload: row.upload && this.now() - row.upload.at < UPLOAD_REUSE_MS ? row.upload : null,
+          upload: row.upload && Date.now() - row.upload.at < UPLOAD_KEPT_MS ? row.upload : null,
         }));
       for (const { id, keptAt, blob, url, upload } of kept) {
         written.set(id, { keptAt, blob, url, uploadId: upload?.uploadId ?? null });
@@ -174,14 +169,13 @@ export class KeptFiles {
       if (item.error?.reason === "unreadable" || item.error?.reason === "heic") return;
       gone.delete(item.id);
       const before = written.get(item.id);
-      const { blob, url } = item;
-      const uploadId = item.upload?.uploadId ?? null;
+      const { blob, url, upload } = item;
+      const uploadId = upload?.uploadId ?? null;
       if (before && before.blob === blob && before.url === url && before.uploadId === uploadId) {
         return;
       }
-      const keptAt = before?.keptAt ?? this.now();
+      const keptAt = before?.keptAt ?? Date.now();
       written.set(item.id, { keptAt, blob, url, uploadId });
-      const upload = item.upload && { ...item.upload, at: this.now() };
       if (before && before.blob === blob && before.url === url) {
         void this.#inTurn(() => this.store.change([item.id], { upload })).catch(() => {});
         return;
@@ -193,8 +187,7 @@ export class KeptFiles {
         install: installId(),
         keptAt,
         order,
-        kind: item.kind === "image" ? "image" : "file",
-        ...(item.kind === "audio" ? { clip: true } : {}),
+        kind: item.kind,
         name: item.name,
         size,
         type: item.kind === "image" ? (blob?.type ?? "") : item.type,
@@ -276,7 +269,7 @@ export class KeptFiles {
   /** Keeps within the limits on age and size. */
   sweep(): Promise<void> {
     return this.#inTurn(async () => {
-      const now = this.now();
+      const now = Date.now();
       const install = installId();
       const gone: string[] = [];
       const nameOnly: string[] = [];

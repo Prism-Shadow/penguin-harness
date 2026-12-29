@@ -14,7 +14,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ModelRefDto } from "@prismshadow/penguin-server/api";
 import { forgetSentFiles, randomHex, useAuth } from "@prismshadow/penguin-web/internal";
 import {
+  browserStorage,
   clearDraft,
+  goneDraftKey,
   loadDraft,
   parseDraft,
   saveDraft,
@@ -37,10 +39,14 @@ const SAVE_DEBOUNCE_MS = 300;
 const newDraftId = (): string => randomHex(16);
 
 /** Writes a Session's draft; an empty one leaves no entry behind. */
-function writeDraft(key: string, { id, text = "", ...rest }: DraftCache): void {
+function writeDraft(
+  key: string,
+  { id, text = "", ...rest }: DraftCache,
+  storage?: typeof browserStorage,
+): void {
   const held = Object.entries(rest).filter(([, v]) => (Array.isArray(v) ? v.length > 0 : v));
-  if (text === "" && held.length === 0) clearDraft(key);
-  else saveDraft(key, { ...(id && { id }), text, ...Object.fromEntries(held) });
+  if (text === "" && held.length === 0) clearDraft(key, storage);
+  else saveDraft(key, { ...(id && { id }), text, ...Object.fromEntries(held) }, storage);
 }
 
 /** The mark a stored draft was left with. With nothing to send again beside it, it is over. */
@@ -55,7 +61,11 @@ export function useSessionDraft(sessionId: string | null) {
   const userId = useAuth().user?.userId ?? null;
   const key = userId && sessionId ? sessionDraftKey(userId, sessionId) : null;
   /** What was stored when the conversation came; read by its message box as that opens. */
-  const initial = useMemo<DraftCache>(() => (key ? loadDraft(key) : {}), [key]);
+  const goneKey = userId && sessionId ? goneDraftKey(userId, sessionId) : null;
+  const initial = useMemo<DraftCache>(() => {
+    const draft = key ? loadDraft(key) : {};
+    return goneKey && !draft.text ? { ...draft, ...loadDraft(goneKey, browserStorage) } : draft;
+  }, [key, goneKey]);
   const initialMark = useMemo(() => markOf(initial) ?? null, [initial]);
   const begun = useMemo<DraftCache>(
     () => ({ ...initial, id: initial.id ?? newDraftId(), sending: initialMark ?? undefined }),
@@ -67,6 +77,8 @@ export function useSessionDraft(sessionId: string | null) {
   /** The conversation on screen here: a page can live on without. */
   const openKey = useRef<string | null>(null);
   const timer = useRef<number | null>(null);
+  /** The conversation that has gone, whose draft is this browser's own from then on (`keep`). */
+  const goneFrom = useRef<string | null>(null);
   // What this page has learnt since of the mark it found, for the Session it learnt it in.
   const [learnt, setLearnt] = useState<{ key: string | null; mark: SendingMark | null }>();
   const unanswered = learnt?.key === key ? learnt.mark : initialMark;
@@ -79,8 +91,13 @@ export function useSessionDraft(sessionId: string | null) {
   };
   const persistNow = useCallback(() => {
     cancelPending();
-    if (key) writeDraft(key, live.current.draft);
-  }, [key]);
+    if (!key || !goneKey) return;
+    if (goneFrom.current === key) writeDraft(goneKey, live.current.draft, browserStorage);
+    else {
+      writeDraft(key, live.current.draft);
+      clearDraft(goneKey, browserStorage);
+    }
+  }, [key, goneKey]);
   /** Changes the draft here, unless `live` is another conversation's by now. */
   const change = useCallback(
     (part: Partial<DraftCache>): boolean => {
@@ -99,6 +116,7 @@ export function useSessionDraft(sessionId: string | null) {
     return () => {
       if (timer.current !== null) persistNow();
       openKey.current = null;
+      goneFrom.current = null;
     };
   }, [key, begun, persistNow]);
   useEffect(() => onPageLeave(() => timer.current !== null && persistNow()), [persistNow]);
@@ -283,13 +301,20 @@ export function useSessionDraft(sessionId: string | null) {
     () => (live.current.key === key ? live.current.draft : initial).text ?? "",
     [key, initial],
   );
-  /** Writes `text` as the draft at once: another window may have cleared what was stored. */
+  /**
+   * The conversation has gone: moves its draft, now `text`, out of the account's into this browser's
+   * own, and writes it there from here on.
+   */
   const keep = useCallback(
     (text: string) => {
+      if (!key || !goneKey) return;
+      goneFrom.current = key;
+      // Also takes back an edit still on its way to the account.
+      clearDraft(key);
       if (change({ text })) persistNow();
-      else if (key) writeDraft(key, { ...initial, text });
+      else writeDraft(goneKey, { ...initial, text }, browserStorage);
     },
-    [key, initial, change, persistNow],
+    [key, goneKey, initial, change, persistNow],
   );
 
   return {

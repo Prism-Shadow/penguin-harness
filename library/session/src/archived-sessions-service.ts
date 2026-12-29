@@ -96,6 +96,8 @@ export interface ArchivedSessionsDeps {
    * filter, leaves it alone.
    */
   sessionInUse(sessionId: string): boolean;
+  /** Whether a message to a Session is being taken, or something waits behind its run. */
+  inputWaiting(sessionId: string): boolean;
   /** The subagents deleting this Session takes with it, at every depth. */
   subagentsBelow(row: SessionRow): Promise<string[]>;
   /** Whether a Session is being deleted already: a delete that names it waits for that one. */
@@ -460,7 +462,13 @@ export class ArchivedSessionsService {
     const until = named && target.until !== undefined ? Date.parse(target.until) : null;
     const limit = named ? Infinity : (target.filter.limit ?? Infinity);
     let more: true | undefined;
-    const evenInUse = named && target.evenInUse === true;
+    const stop = !named
+      ? undefined
+      : target.evenInUse
+        ? "evenInUse"
+        : target.stopRunning
+          ? "running"
+          : undefined;
     const counted = named ? undefined : target.filter.until;
     const kept = until !== null || counted !== undefined ? changed : [];
     const failed: string[] = [];
@@ -481,7 +489,7 @@ export class ArchivedSessionsService {
           !this.deps.deletionUnderWay(sessionId) &&
           family.some((id) =>
             named
-              ? until !== null && this.changedSince(id, until, evenInUse)
+              ? until !== null && this.changedSince(id, until, stop)
               : this.changedSince(id, counted === undefined ? Infinity : Date.parse(counted)),
           );
         try {
@@ -520,11 +528,15 @@ export class ArchivedSessionsService {
   }
 
   /**
-   * Whether a Session is in use now, or was active, archived or unarchived after `at` (ms). With
-   * `evenInUse` only the last two count.
+   * Whether a Session is in use now, or was active, archived or unarchived after `at` (ms). To
+   * `stop` what is `running`, in use means only that input waits for it: a run started since has
+   * stamped the row, and what ran before that is what is to be stopped. With `evenInUse` only
+   * archived and unarchived count.
    */
-  private changedSince(sessionId: string, at: number, evenInUse = false): boolean {
-    if (!evenInUse && this.deps.sessionInUse(sessionId)) return true;
+  private changedSince(sessionId: string, at: number, stop?: "running" | "evenInUse"): boolean {
+    const evenInUse = stop === "evenInUse";
+    const { sessionInUse, inputWaiting } = this.deps;
+    if (!evenInUse && (stop ? inputWaiting : sessionInUse)(sessionId)) return true;
     const row = this.deps.sessions.findById(sessionId);
     return [evenInUse ? null : row?.lastActiveAt, row?.archivedAt, row?.keptAt].some(
       (time) => time != null && Date.parse(time) > at,
@@ -552,6 +564,7 @@ export class ArchivedSessionsService {
             sessionIds: target.sessionIds,
             ...(target.until !== undefined ? { until: target.until } : {}),
             ...(target.evenInUse === true ? { evenInUse: true } : {}),
+            ...(target.stopRunning === true ? { stopRunning: true } : {}),
           }
         : { filter: target.filter };
     return machineAnswer<ArchivedSessionsBatchResponse>(

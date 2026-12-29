@@ -9,7 +9,9 @@
  *   system's.
  * - Given the start takes long, then it says how long and what to do; given the server stops
  *   answering, then it says that instead, and still goes on by itself once the App is up.
- * - Given a proxy in front of the server says that it reaches nobody, then the page stays its own.
+ * - Given a proxy in front of the server says that it reaches nobody, then the page stays its own,
+ *   also where it says so with the server's own 503.
+ * - Given the address redirects, wherever to, then the App is up and the page asked for is opened.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runInNewContext } from "node:vm";
@@ -78,7 +80,9 @@ async function openPage(o: {
     "penguin.textSize": o.textSize,
     "penguin.lang": o.lang,
   };
-  const server = { answer: async (): Promise<Response> => startingResponse(asked) };
+  const server = {
+    answer: async (_?: RequestInit): Promise<Response> => startingResponse(asked),
+  };
   const reload = vi.fn();
   runInNewContext(script, {
     Date,
@@ -88,7 +92,7 @@ async function openPage(o: {
     matchMedia: () => ({ matches: o.dark === true, addEventListener: () => undefined }),
     navigator: { language: o.language ?? "en-US" },
     location: { href: "http://127.0.0.1/chat/s1", reload },
-    fetch: () => server.answer(),
+    fetch: (_: string, init?: RequestInit) => server.answer(init),
     document: {
       documentElement: root,
       getElementById: element,
@@ -123,6 +127,42 @@ describe("the page while the server starts", () => {
     expect(page.reload).not.toHaveBeenCalled();
     expect(page.said("heading")).toBe("PenguinHarness isn’t answering");
     page.server.answer = async () => new Response("<!doctype html>");
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(page.reload).toHaveBeenCalledOnce();
+  });
+
+  it.each([{}, { "retry-after": "1" }])(
+    "takes a proxy's own 503 for neither the App's nor the starting one (%o)",
+    async (headers) => {
+      vi.useFakeTimers();
+      const page = await openPage({});
+      page.server.answer = async () => new Response("<h1>No server</h1>", { status: 503, headers });
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(page.reload).not.toHaveBeenCalled();
+      expect(page.said("heading")).toBe("PenguinHarness isn’t answering");
+    },
+  );
+
+  it("goes on when the App has no platform to run, which asks for no retry", async () => {
+    vi.useFakeTimers();
+    const page = await openPage({});
+    page.server.answer = async () => noPlatformResponse("failed to boot");
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(page.reload).toHaveBeenCalledOnce();
+  });
+
+  it("goes on when the address redirects, without following it to another origin", async () => {
+    vi.useFakeTimers();
+    const page = await openPage({});
+    // As a browser answers: unread, or refused for what it can't read across origins.
+    page.server.answer = async (init) => {
+      if (init?.redirect !== "manual") throw new TypeError("Failed to fetch");
+      return Object.create(Response.prototype, {
+        type: { value: "opaqueredirect" },
+        status: { value: 0 },
+        headers: { value: new Headers() },
+      }) as Response;
+    };
     await vi.advanceTimersByTimeAsync(1_000);
     expect(page.reload).toHaveBeenCalledOnce();
   });

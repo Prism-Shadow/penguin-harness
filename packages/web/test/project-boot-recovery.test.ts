@@ -119,10 +119,10 @@ describe("ProjectProvider boot recovery", () => {
     });
     await mountProject();
     await flush(60_000);
-    // At 0, 1, 3, 7, 12, 22 and 52 s, and then once a minute.
-    expect(calls).toBe(7);
-    await flush(120_000);
+    // At 0, 1, 3, 7 and 12 s, and then every 10 s.
     expect(calls).toBe(9);
+    await flush(120_000);
+    expect(calls).toBe(21);
   });
 
   it("says a list that stays missing, through the reads after it, until it is there", async () => {

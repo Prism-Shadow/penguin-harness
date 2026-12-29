@@ -1,8 +1,8 @@
 /**
  * Project settings › the safety policy, end to end.
  *
- * - Off, the page is its switch and one sentence. On, each default rule is a sentence with a
- *   switch, and no pattern shows until a rule is edited.
+ * - Each default rule is a sentence with a switch, and no pattern shows until a rule is edited. Off,
+ *   the rules can be read and no switch of theirs answers.
  * - Switches store themselves: the rules the server handed out, with only the switched one changed.
  *   Save stands there only while an edited rule waits for it.
  */
@@ -35,10 +35,11 @@ test("the safety policy: sentences and switches, the pattern only while editing"
   const master = dialog.getByRole("switch", { name: "先拦下危险命令" });
   await expect(master).toBeVisible();
   const row = (text) => dialog.locator('[data-slot="item"]').filter({ hasText: text });
-  await expect(row("用 dd 直接写入磁盘")).toHaveCount(0);
+  await expect(row("用 dd 直接写入磁盘")).toBeVisible();
+  await expect(row("用 dd 直接写入磁盘").getByRole("switch")).toBeDisabled();
 
   await master.click();
-  await expect(row("用 dd 直接写入磁盘")).toBeVisible();
+  await expect(row("用 dd 直接写入磁盘").getByRole("switch")).toBeEnabled();
   const pattern = before.rules.find((r) => r.name === "dd-to-block-device").pattern;
   await expect(dialog.getByText(pattern, { exact: true })).toHaveCount(0);
   await row("发布 npm 包").getByRole("switch").click();

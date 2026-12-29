@@ -55,6 +55,7 @@ import { useStore } from "zustand/react";
 import {
   failureWords,
   formatDateTime,
+  sessionBackgroundTasks,
   sessionWork,
   sessionWorkLabel,
   subscribeUserEvents,
@@ -79,6 +80,7 @@ import {
   groupKey,
   isChosen,
   rowTime,
+  runningPicks,
   selectedCount,
   shownGroups,
   shownRows,
@@ -108,6 +110,8 @@ interface PendingDelete {
   count: number;
   /** One conversation's title, when the delete names one row: the confirm then reads like the chat's own. */
   title?: string;
+  /** What the confirm says about the ones that still run something; empty when none does. */
+  stops: string;
 }
 
 /** Rows standing in for a list on its way: the rows' own height, so nothing moves when they land. */
@@ -120,10 +124,6 @@ function WaitingRows({ rows }: { rows: number }) {
     </div>
   );
 }
-
-/** Whether a delete stops a run: a row's own, of a row shown running. */
-const stopsRun = (target: ArchiveTarget): boolean =>
-  target.kind === "ids" && target.evenInUse === true;
 
 export function ArchivedSessionsSection() {
   const { projects } = useProject();
@@ -189,11 +189,22 @@ export function ArchivedSessionsSection() {
     state.groups === null ? "waiting" : state.groups.length === 0 ? "empty" : "groups",
   );
 
-  const askDelete = (target: ArchiveTarget, title?: string) => {
+  const askDelete = (target: ArchiveTarget, row?: SessionInfo) => {
+    const words = S.archivedSessions;
+    const count = targetCount(state, target);
+    const running = target.kind === "selection" ? runningPicks(state).size : 0;
     setPendingDelete({
       target,
-      count: targetCount(state, target),
-      ...(title !== undefined ? { title } : {}),
+      count,
+      ...(row !== undefined ? { title: row.title ?? S.chat.defaultSessionTitle } : {}),
+      stops:
+        target.kind === "ids" && target.evenInUse
+          ? words.deleteStopsRun
+          : target.kind === "ids" && target.stopRunning && row
+            ? words.deleteStopsBackground(sessionBackgroundTasks(row))
+            : running > 0
+              ? words.deleteStopsSome(running, count)
+              : "",
     });
     setAsking(true);
   };
@@ -397,10 +408,9 @@ function DeleteQuestion({
   const words = S.archivedSessions;
   const sentence = (
     <AlertDialogDescription>
-      {pending.title === undefined
+      {(pending.title === undefined
         ? words.deleteConfirm(pending.count)
-        : S.chat.deleteSessionConfirm(pending.title) +
-          (stopsRun(pending.target) ? words.deleteStopsRun : "")}
+        : S.chat.deleteSessionConfirm(pending.title)) + pending.stops}
     </AlertDialogDescription>
   );
   return (
@@ -472,7 +482,7 @@ function ArchiveGroup({
   onToggle: (sessionId: string) => void;
   onToggleAll: () => void;
   onUnarchive: (target: ArchiveTarget) => void;
-  onDelete: (target: ArchiveTarget, title?: string) => void;
+  onDelete: (target: ArchiveTarget, row: SessionInfo) => void;
 }) {
   const temp = group.workspace === "temp";
   const workspace = temp ? S.chat.tempWorkspaces : workspaceLabel(group.workspace);
@@ -485,13 +495,20 @@ function ArchiveGroup({
     ids: [sessionId],
     ...(group.machineId !== undefined ? { machineId: group.machineId } : {}),
   });
-  /** A row's own delete, of the row as it stands here; one shown running is stopped and deleted. */
+  /**
+   * A row's own delete, of the row as it stands here; one shown running, or with something
+   * running in the background, is stopped and deleted.
+   */
   const rowDelete = (s: SessionInfo): ArchiveTarget => {
     const until = rows === undefined ? undefined : rowTime(rows, s);
     return {
       ...rowTarget(s.sessionId),
       ...(until !== undefined ? { until } : {}),
-      ...(s.status !== "idle" ? { evenInUse: true } : {}),
+      ...(s.status !== "idle"
+        ? { evenInUse: true }
+        : sessionBackgroundTasks(s) > 0
+          ? { stopRunning: true }
+          : {}),
     };
   };
   const page = rows?.page ?? 0;
@@ -572,7 +589,7 @@ function ArchiveGroup({
                   busy={busy}
                   onToggle={() => onToggle(s.sessionId)}
                   onUnarchive={() => onUnarchive(rowTarget(s.sessionId))}
-                  onDelete={() => onDelete(rowDelete(s), s.title ?? S.chat.defaultSessionTitle)}
+                  onDelete={() => onDelete(rowDelete(s), s)}
                 />
               </Fragment>
             ))}

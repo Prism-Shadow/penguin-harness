@@ -50,7 +50,7 @@ import { advancePanelTaskScope, createPanelTaskScope } from "../panel-task-scope
 import { exitedProcessIds, reportableProcessFailure } from "../process-list";
 import { useAgentSettings } from "./use-agent-settings";
 import { useOutlineRailFit } from "../conversation-outline";
-import { PROCESS_POLL_MS } from "./main-chat-helpers";
+import { PROCESS_POLL_MS, readUntilAnswered } from "./main-chat-helpers";
 import { useNamedFiles } from "../named-files";
 import { useReplyReady } from "../reply-ready";
 import { useListedVisit } from "./listed-visit";
@@ -804,7 +804,8 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     [runProcessAction, exitedIds],
   );
 
-  // This server's model config (context window + credential guide): fetched once per Project.
+  // This server's model config (context window + credential guide): read once per Project, again
+  // after a failure until it comes: a new chat's first message waits for it (use-send-wait.ts).
   //
   // The credential guide **only ever nags once per lifetime** (first entry after registration):
   // gated by the server prefs' credentialGuideSeen — previously it checked "default model has no
@@ -823,8 +824,12 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     setModelsFailed(false);
     void (async () => {
       try {
-        const res = await api.getModels(projectId, null);
-        if (cancelled) return;
+        const res = await readUntilAnswered(
+          () => api.getModels(projectId, null),
+          () => cancelled,
+          () => setModelsFailed(true),
+        );
+        if (res === null) return;
         lastModels.set(userId, projectId, res);
         setModels((held) => keepEqual(held, scoped(projectId, res)));
         const { prefs } = await api.getPrefs();
@@ -837,7 +842,6 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
         void api.putPrefs({ credentialGuideSeen: true }).catch(() => undefined);
       } catch {
         // A failed fetch doesn't affect the rest of the page.
-        if (!cancelled) setModelsFailed(true);
       }
     })();
     return () => {
@@ -873,8 +877,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   // draft mount see the fresh default. models goes null first — DraftView's model
   // fallback holds off while null, so it cannot re-pin the stale default from the old
   // response in the meantime (the mounted draft's own selection comes straight from the
-  // event payload, see DraftView.onDefaultsChanged); a failed refetch leaves models null,
-  // the same degraded state as a failed mount fetch.
+  // event payload, see DraftView.onDefaultsChanged).
   useEffect(() => {
     if (!projectId) return;
     let cancelled = false;
@@ -884,16 +887,15 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
       lastModels.forget(userId, projectId);
       setModels(null);
       setModelsFailed(false);
-      api
-        .getModels(projectId, null)
-        .then((res) => {
-          if (cancelled) return;
-          lastModels.set(userId, projectId, res);
-          setModels((held) => keepEqual(held, scoped(projectId, res)));
-        })
-        .catch(() => {
-          if (!cancelled) setModelsFailed(true);
-        });
+      void readUntilAnswered(
+        () => api.getModels(projectId, null),
+        () => cancelled,
+        () => setModelsFailed(true),
+      ).then((res) => {
+        if (res === null) return;
+        lastModels.set(userId, projectId, res);
+        setModels((held) => keepEqual(held, scoped(projectId, res)));
+      });
     };
     window.addEventListener(CHAT_DEFAULTS_CHANGED_EVENT, onEvent);
     return () => {
