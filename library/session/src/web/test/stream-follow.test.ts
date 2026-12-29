@@ -264,3 +264,27 @@ describe("holdPlace", () => {
     expect(f.stick).toBe(true);
   });
 });
+
+describe("a reader who left the end", () => {
+  it("is not taken back by a picture that arrives above, and is by going down", () => {
+    const f = createStreamFollow();
+    f.scrolled({ scrollTop: 1400, scrollHeight: 2000, clientHeight: 600 });
+    f.wheel(-1);
+    f.scrolled({ scrollTop: 1340, scrollHeight: 2000, clientHeight: 600 });
+    // The browser goes after the text by whole pixels: 361 for 360.75.
+    f.scrolled({ scrollTop: 1701, scrollHeight: 2360.75, clientHeight: 600 });
+    expect(f.stick).toBe(false);
+    // The reader goes down 40 px, while a line comes in below.
+    f.scrolled({ scrollTop: 1741, scrollHeight: 2380.75, clientHeight: 600 });
+    expect(f.stick).toBe(true);
+  });
+
+  it("is not taken back by a transcript that got shorter", () => {
+    const f = createStreamFollow();
+    f.scrolled({ scrollTop: 1400, scrollHeight: 2000, clientHeight: 600 });
+    f.wheel(-1);
+    f.scrolled({ scrollTop: 1000, scrollHeight: 2000, clientHeight: 600 });
+    f.scrolled({ scrollTop: 900, scrollHeight: 1500, clientHeight: 600 });
+    expect(f.stick).toBe(false);
+  });
+});

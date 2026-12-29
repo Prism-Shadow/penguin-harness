@@ -268,6 +268,41 @@ describe("the archive page's pages", () => {
 });
 
 describe("a row's own Delete", () => {
+  it("says that what still runs in the background is stopped, for one row and for ticked ones", async () => {
+    const backgroundTasks = { processes: 1, subagents: 0 };
+    const rows = [
+      { ...row("l-1", "Dev server", "user"), backgroundTasks },
+      row("l-2", "Quarterly report", "user"),
+    ];
+    const sent: unknown[] = [];
+    const page = await open(() => {
+      const serveList = serveOneGroup(rows);
+      const list = globalThis.fetch;
+      vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (!String(input).endsWith("/api/me/archived-sessions/delete")) return list(input, init);
+        sent.push(JSON.parse(String(init?.body)));
+        return json({ done: 1, missing: [] });
+      });
+      return serveList;
+    });
+    await waitFor(() => listed(page).length === 2);
+    const until = "2026-10-15T10:00:00.000Z";
+    const says = (words: string) => document.body.textContent!.includes(words.trim());
+    await click(button(`${S.common.delete} · Quarterly report`));
+    expect(says(S.archivedSessions.deleteStopsBackground(1))).toBe(false);
+    await click(button(S.common.cancel));
+    await click(button(`${S.common.delete} · Dev server`));
+    expect(says(S.archivedSessions.deleteStopsBackground(1))).toBe(true);
+    await click(button(S.common.delete));
+    await waitFor(() => sent.length === 1);
+    expect(sent[0]).toEqual({ sessionIds: ["l-1"], until, stopRunning: true });
+
+    await settle();
+    for (const box of document.querySelectorAll<HTMLElement>('[role="checkbox"]')) await click(box);
+    await click(button(S.common.delete));
+    expect(says(S.archivedSessions.deleteStopsSome(1, 2))).toBe(true);
+  });
+
   it("says that the run is stopped, sends its list's time, and says when the chat stayed", async () => {
     const running = { ...row("l-1", "Quarterly report", "user"), status: "running" } as SessionInfo;
     let sent: unknown;

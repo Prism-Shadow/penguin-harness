@@ -445,6 +445,8 @@ export interface RuntimeSession {
   onBackgroundState?(listener: () => void): void;
   /** Trace records the disk refused, held in memory (core `Session.unsavedTrace`); null when all of it is saved. Pins the entry: they go with the runtime. Optional: test fakes may omit it. */
   unsavedTrace?(): UnsavedTrace | null;
+  /** The Session's own records among those (core `Session.unsavedRecords`). Optional, like unsavedTrace. */
+  unsavedRecords?(): AmspRecord[];
   /** Subscribes the moments `unsavedTrace` begins, changes its reason and ends; `filled`: missing records are in the Trace now (core `Session.onUnsavedTrace`). Optional, like unsavedTrace. */
   onUnsavedTrace?(listener: (filled: boolean) => void): void;
   /** Releases environment resources — kills the remaining background processes — and tries unsaved Trace records one last time (core `Session.dispose`). Optional, idempotent. */
@@ -613,6 +615,7 @@ export interface RuntimeEntry {
    *
    * A Session whose queues a stopped server left behind loads with those messages here, queued
    * follow-ups included: the run they waited for is over, and none of them is sent by itself.
+   * So does any message given to a run that threw before it had recorded it.
    */
   returnedSteering: PendingSteeringEntry[];
   /**

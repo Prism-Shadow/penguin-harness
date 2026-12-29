@@ -1,12 +1,11 @@
 /**
- * What a conversation prints cannot give the terminal orders (src/terminal-text.ts).
+ * What the terminal prints of a conversation is text (src/terminal-text.ts).
  *
  * - Given text with escapes and other controls, then they are gone and the letters stay; colours,
  *   tabs, line feeds and carriage returns stay as well.
  * - Given an order that comes in two writes, then neither half acts.
- * - Given a reply, a thought or a tool's output that would hide what follows it, streamed or from
- *   history, then the call a person is asked to approve is printed on a terminal put back to plain
- *   letters, without colour too.
+ * - Given a reply, a thought or a tool's output with orders in it, streamed or from history, then
+ *   none reaches the terminal, and a call to approve is printed in plain letters.
  */
 import { describe, expect, it } from "vitest";
 import { Writable } from "node:stream";
@@ -23,7 +22,6 @@ import { inertText } from "../src/terminal-text.js";
 
 const t = getMessages("en");
 
-/** What stops lines from wrapping, conceals, draws lines for letters, confines scrolling, moves up. */
 const ORDERS = ["\x1b[?7l", "\x1b(0", "\x0e", "\x1b[1;3r", "\x1b[2A", "\x9b?7l", "\x1bc", "\x1b[8"];
 
 function terminal() {

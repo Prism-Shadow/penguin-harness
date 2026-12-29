@@ -3,6 +3,7 @@
 - **Date:** 2026-12-24
 - **Type:** perf
 - **Scope:** `library/workbench`, `library/http`
+- **PR:** [#2515](https://github.com/Prism-Shadow/penguin-harness/pull/2515), [#2453](https://github.com/Prism-Shadow/penguin-harness/pull/2453)
 
 [English](2026-12-24-workbench-builds-kept.md)
 
@@ -14,4 +15,3 @@
 - 沙箱中的 Agent 无法写入 `workbench-builds/`，因此不能把改过的文件冒充为检查过的文件；除非它的工作区包含 PenguinHarness 的数据文件夹。
 - 加载失败的应用，以及使用了自己文件夹里所装软件包的应用，仍然每次启动都编译。手动重新加载的应用也一样。
 - 编译器读到的，正是确定应用版本时的那份文件，因此编译期间的修改不会混进旧版本。
-- 某个文件只是一时读不出来时，应用的历史不再把它记为已删除。服务器会稍后再读几次；仍然读不出来，就不记录这个版本。

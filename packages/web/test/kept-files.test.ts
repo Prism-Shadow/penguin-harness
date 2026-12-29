@@ -5,30 +5,32 @@
  *
  * - Given a picture and a file attached to a draft, when the page is reloaded, then both are back
  *   in the draft, under the uploads the server still holds, and in no other draft.
- * - Given a message that took one of them, whose answer was lost, then that one stays away.
+ * - Given an audio clip, which is never uploaded, then it is back as well and goes inline.
  * - Given the uploads are too old for the server to hold them, then the files upload again.
+ * - Given a clip as the released app stores it, or as a preview build stored it, then it is back as
+ *   a clip, and is written again only in the first form.
+ * - Given a message that took one of them, whose answer was lost, then that one stays away.
+ * - Given files that are still being written, then whoever waits for them goes on once they are
+ *   down, or once it is known that there is no room.
  * - Given a file removed from the draft, or sent with it, or a draft that is discarded, then it
  *   does not come back; given a composer that only leaves the page, it does, and its upload is
  *   not taken from the server.
  * - Given a new conversation's draft that is parked, or becomes a conversation, then its files go
- *   along, also when no composer had it open, and when another draft takes its place at once.
+ *   along, also when no composer had it open, and none stay for the one opened in its place.
  * - Given a file whose bytes were not kept (no room, too old, crowded out by newer ones, a page
  *   closed before they were read), then the draft says its name, and nothing of it can be sent.
  * - Given a draft of another data root behind the same address, then its files stay away.
- * - Given a recording, then it is back as one; a version without recordings finds a file.
- * - Given files that are still being written, then whoever waits for them goes on once they are
- *   down, or once it is known that there is no room.
  */
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   KEPT_MAX_AGE_MS,
   KEPT_MAX_BYTES,
   KeptFiles,
-  UPLOAD_REUSE_MS,
   type KeptFile,
   type KeptStore,
 } from "../src/lib/attachment-tray/kept-files";
 import { AttachmentTray, type IntakeContext, type TrayPorts } from "../src/lib/attachment-tray";
+import { UPLOAD_KEPT_MS } from "../src/lib/attachment-tray/tray";
 import { INSTALL_ID_KEY } from "../src/lib/install-scope";
 import { settle } from "./helpers/dom";
 import { stubLocalStorage } from "./helpers/storage";
@@ -50,7 +52,6 @@ const DRAFT = "conversation 1";
 
 let rows: Map<string, KeptFile>;
 let room: number;
-let now: number;
 /** What the server holds of the uploads. */
 let staged: Set<string>;
 let uploads: string[];
@@ -76,6 +77,7 @@ const ports: TrayPorts = {
     if (!imagesReadable) await new Promise(() => {});
     return { blob: new Blob([blob]), thumbUrl: "blob:thumb", fullUrl: "blob:full" };
   },
+  objectUrl: () => "blob:clip",
   stage: async (_blob, meta) => {
     uploads.push(meta.name);
     const uploadId = `up-${uploads.length}`;
@@ -83,7 +85,6 @@ const ports: TrayPorts = {
     return { uploadId };
   },
   unstage: (uploadId) => void staged.delete(uploadId),
-  objectUrl: () => "blob:clip",
   revoke: () => {},
   readDataUrl: async () => "data:,",
   waitToRetry: async () => {},
@@ -91,7 +92,7 @@ const ports: TrayPorts = {
 
 /** The page as it stands after a load: one draft open, on what the browser kept. */
 async function open(draft = DRAFT) {
-  const kept = new KeptFiles(store, () => now);
+  const kept = new KeptFiles(store);
   const tray = new AttachmentTray(ports);
   kept.attach(tray, draft);
   await settle();
@@ -113,11 +114,16 @@ beforeEach(() => {
   localStorage.setItem(INSTALL_ID_KEY, "root-a");
   rows = new Map();
   room = Infinity;
-  now = 1_700_000_000_000;
+  vi.useFakeTimers({ toFake: ["Date"], now: 1_700_000_000_000 });
   staged = new Set();
   uploads = [];
   imagesReadable = true;
+  // jsdom has none; an audio clip plays from one.
+  Object.assign(URL, { createObjectURL: () => "blob:clip" });
 });
+
+afterEach(() => vi.useRealTimers());
+const pass = (ms: number) => vi.setSystemTime(Date.now() + ms);
 
 describe("the files of an unsent message", () => {
   it("are back after a reload, under the uploads the server holds, in their own draft only", async () => {
@@ -134,13 +140,59 @@ describe("the files of an unsent message", () => {
     expect(shown((await open("conversation 2")).tray)).toEqual([]);
   });
 
+  it("are back with an audio clip, which goes inline as before, until it is removed", async () => {
+    (await open()).tray.addAudio(new File(["riff"], "note.wav"), "audio/wav");
+    const { tray } = await open();
+    expect(tray.getSnapshot().audio.map((clip) => clip.name)).toEqual(["note.wav"]);
+    expect(await tray.audioParts()).toHaveLength(1);
+    expect(uploads).toEqual([]);
+    tray.remove(tray.getSnapshot().audio[0]!.id);
+    expect((await open()).tray.getSnapshot().audio).toEqual([]);
+  });
+
+  it.each([
+    { stored: "by the released app", form: { kind: "audio" as const } },
+    { stored: "by a preview build", form: { kind: "file" as const, clip: true } },
+  ])("are back with a clip that was stored $stored, as a clip", async ({ form }) => {
+    const row: KeptFile = {
+      id: "att-clip",
+      draft: DRAFT,
+      install: "root-a",
+      keptAt: Date.now(),
+      order: 0,
+      name: "note.wav",
+      size: 4,
+      type: "audio/wav",
+      server: null,
+      blob: new Blob(["riff"], { type: "audio/wav" }),
+      url: null,
+      upload: null,
+      ...form,
+    };
+    rows.set(row.id, row);
+    const { tray } = await open();
+    const { images, audio, files } = tray.getSnapshot();
+    expect(audio.map(({ name, size, src }) => [name, size, src])).toEqual([
+      ["note.wav", 4, "blob:clip"],
+    ]);
+    expect([...images, ...files]).toEqual([]);
+    expect(await tray.audioParts()).toHaveLength(1);
+    expect(uploads).toEqual([]);
+
+    tray.addAudio(new File(["riff"], "next.wav"), "audio/wav");
+    await settle();
+    const next = [...rows.values()].find((kept) => kept.name === "next.wav")!;
+    expect(next.kind).toBe("audio");
+    expect("clip" in next).toBe(false);
+  });
+
   it("stay away once a message took them, also while they are still being read back", async () => {
     const before = await open();
     before.tray.addFiles([file("sent.csv"), file("next.csv")], CTX);
     await settle();
     const [sent] = before.tray.ids;
 
-    const kept = new KeptFiles(store, () => now);
+    const kept = new KeptFiles(store);
     const tray = new AttachmentTray(ports);
     kept.attach(tray, DRAFT);
     tray.clearSent([sent!], null);
@@ -166,9 +218,6 @@ describe("the files of an unsent message", () => {
     ]);
     expect(files).toEqual([]);
     expect(await tray.audioParts()).toHaveLength(2);
-    // A version that knows no recordings finds files.
-    expect([...rows.values()].map((row) => row.kind)).toEqual(["file", "file"]);
-
     tray.clearSent(tray.ids, null);
     await settle();
     expect((await open()).tray.isEmpty).toBe(true);
@@ -183,7 +232,7 @@ describe("the files of an unsent message", () => {
         await store.put(row);
       },
     };
-    const kept = new KeptFiles(slow, () => now);
+    const kept = new KeptFiles(slow);
     const tray = new AttachmentTray(ports);
     kept.attach(tray, DRAFT);
     await kept.settled();
@@ -209,7 +258,7 @@ describe("the files of an unsent message", () => {
   it("upload again once the server no longer holds them", async () => {
     (await open()).tray.addFiles([file("sales.csv")], CTX);
     await settle();
-    now += UPLOAD_REUSE_MS;
+    pass(UPLOAD_KEPT_MS);
     const { tray } = await open();
     expect(shown(tray)).toEqual(["sales.csv: ready"]);
     expect(uploads).toEqual(["sales.csv", "sales.csv"]);
@@ -249,6 +298,19 @@ describe("the files of an unsent message", () => {
     // After a reload nobody has the parked draft open.
     await new KeptFiles(store).move("parked", DRAFT);
     expect(shown((await open()).tray)).toEqual(["sales.csv: ready"]);
+  });
+
+  it("stay with the parked draft when a new conversation is opened in the same moment", async () => {
+    (await open("new")).tray.addFiles([file("waiting.csv")], CTX);
+    await settle();
+    // The page is loaded again, on another conversation; then New chat is pressed.
+    const { kept } = await open();
+    const next = new AttachmentTray(ports);
+    void kept.move("new", "parked");
+    kept.attach(next, "new");
+    await settle();
+    expect(shown(next)).toEqual([]);
+    expect(shown((await open("parked")).tray)).toEqual(["waiting.csv: ready"]);
   });
 
   it("stay with the parked draft when another takes its place in the same moment", async () => {
@@ -291,8 +353,8 @@ describe("a file that can't be brought back", () => {
   it("is named when it is too old", async () => {
     (await open()).tray.addFiles([file("old.csv")], CTX);
     await settle();
-    now += KEPT_MAX_AGE_MS + 1;
-    await new KeptFiles(store, () => now).sweep();
+    pass(KEPT_MAX_AGE_MS + 1);
+    await new KeptFiles(store).sweep();
     await onlyNamed("old.csv");
   });
 
@@ -301,7 +363,7 @@ describe("a file that can't be brought back", () => {
     const { tray } = await open();
     tray.addFiles([file("first.csv", KEPT_MAX_BYTES / 2)], roomy);
     await settle();
-    now += 1000;
+    pass(1000);
     tray.addFiles([file("second.csv", KEPT_MAX_BYTES / 2 + 1)], roomy);
     await settle();
     await onlyNamed("first.csv");
@@ -321,6 +383,6 @@ it("leaves the files of another data root behind the same address alone", async 
   await settle();
   localStorage.setItem(INSTALL_ID_KEY, "root-b");
   expect(shown((await open()).tray)).toEqual([]);
-  await new KeptFiles(store, () => now).sweep();
+  await new KeptFiles(store).sweep();
   expect(rows.size).toBe(0);
 });

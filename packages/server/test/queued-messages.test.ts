@@ -26,8 +26,11 @@
  * - Given steering that was delivered on a full disk, and a server that ended there, it is known by
  *   its record in the Trace; the same words sent again, or a part of them, come back. So does a
  *   follow-up that waits with the same words, however the server ended.
- * - Given a message whose run recorded it while the disk refused the Trace, its row stays until the
- *   Trace has the record.
+ * - Given a Trace the disk refuses, a message its run was given stays in the database until it is
+ *   saved: it comes back when the server dies before that, and does not afterwards.
+ * - Given a Trace that cannot be read, no message is offered and none is dropped: the open page has
+ *   those that come back as soon as it can be, with the Session loaded meanwhile or not, and the
+ *   next server has them when that never was.
  * - Given a message that nobody takes back, the Trace is asked about it once, not each time somebody
  *   opens the conversation; and with a long conversation since, in few steps.
  * - Given a message that starts a run which does not get to its first request (an MCP server is
@@ -39,6 +42,12 @@
  *   in it is not copied a second time while the sender waits.
  * - Given several runs stopped before their first request, one after the other, and a server that
  *   dies while the next one waits, only that one comes back: the others are in the transcript.
+ * - Given a run that throws before it has recorded its message (a file stands where the message's
+ *   picture should go), the message comes back at once and is no longer in the transcript. It
+ *   stays there to be taken while the next message runs, and over a restart. Two that wait come back
+ *   in their order, and one behind them that can run does.
+ * - Given such a run after one that was stopped, only the message that nothing recorded comes back,
+ *   also when the record of the other waits for the disk.
  * - Given a message one member of a Project sent, whether its run was stopped or the server was, it
  *   is there for that member to take back and for no other, and its sender still hears that it
  *   arrived.
@@ -46,11 +55,17 @@
  * - Given a Session that is deleted, its queued messages go with it.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cp, mkdtemp, readdir, rm } from "node:fs/promises";
+import { copyFileSync } from "node:fs";
+import { chmod, cp, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { userText } from "@prismshadow/penguin-core";
-import type { Session } from "@prismshadow/penguin-core";
+import {
+  findLatestTraceFile,
+  sessionScratchpadDir,
+  settleTrace,
+  tracesDir,
+  userText,
+} from "@prismshadow/penguin-core";
 import type {
   MessagesResponse,
   SentMessageResponse,
@@ -110,9 +125,11 @@ describe("messages no run has recorded, across the end of the server", () => {
   const afterCrash = async (): Promise<{ app: TestApp; api: ReturnType<typeof apiClient> }> => {
     const root = await mkdtemp(path.join(os.tmpdir(), "penguin-queued-"));
     // The database first: the copy takes a while, and the Trace may be ahead of the database, as
-    // after a crash, but never behind it.
+    // after a crash, but never behind it. In one step, and with nothing left in the -wal: a
+    // checkpoint between the two files would lose its rows in the copy.
+    t.deps.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
     const database = (await readdir(t.root)).filter((name) => name.startsWith("web.db"));
-    for (const name of database) await cp(path.join(t.root, name), path.join(root, name));
+    for (const name of database) copyFileSync(path.join(t.root, name), path.join(root, name));
     // Without the reference documents, which a server that has just started is still writing.
     const left = [...database, "docs"].map((name) => path.join(t.root, name));
     await cp(t.root, root, { recursive: true, filter: (from) => !left.includes(from) });
@@ -396,7 +413,9 @@ describe("messages no run has recorded, across the end of the server", () => {
       "INSERT INTO queued_messages (id, session_id, recall, sent_at, taken_at) VALUES (?, ?, ?, ?, ?)",
     );
     for (const row of kept) put.run(row.id!, sid, row.recall!, row.sent_at!, given);
-    put.run("lost", sid, '{"text":"never recorded","images":[],"files":[]}', given, given);
+    // Sent at a time that no record bears: `given` can fall into the millisecond of one.
+    const sent = new Date(Date.parse(given) - 60_000).toISOString();
+    put.run("lost", sid, '{"text":"never recorded","images":[],"files":[]}', sent, given);
     await restart();
 
     expect((await snapshot()).returnedSteering).toMatchObject([{ text: "never recorded" }]);
@@ -522,23 +541,101 @@ describe("messages no run has recorded, across the end of the server", () => {
     expect((await snapshot(next.api)).returnedSteering).toMatchObject([{ text: "never begun" }]);
   });
 
-  it("a message keeps its row while the disk refuses the Trace that would hold it", async () => {
-    // The live Session itself: its class is the Session plugin's own copy of core's.
-    const { entries } = t.deps.manager as unknown as { entries: Map<string, { session: Session }> };
-    const refused = vi
-      .spyOn(entries.get(sid)!.session, "unsavedTrace")
-      .mockReturnValue({ reason: "disk_full", since: new Date().toISOString(), records: 2 });
-    await send("the next one", { queueIfBusy: true });
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "a message whose record the disk refuses is kept until it is saved",
+    async () => {
+      vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+      await send("the next one", { queueIfBusy: true });
+      const traces = tracesDir(t.root, PROJECT, "default_agent");
+      const file = (await findLatestTraceFile(traces, sid))!.path;
+      await chmod(file, 0o444);
+      answer[0]!();
+      await waitFor(() => mock.requests.length === 2, 15_000);
+      expect(t.deps.manager.unsavedOf(sid)).toMatchObject({ reason: "no_permission" });
+      expect(texts()).toEqual(["the next one"]);
+
+      const next = await afterCrash();
+      // The next server can write again; what the one before it held in memory is gone.
+      await chmod(path.join(next.app.deps.config.root, path.relative(t.root, file)), 0o644);
+      expect(await transcript(next.api)).toEqual(["the first question"]);
+      expect((await snapshot(next.api)).returnedSteering).toMatchObject([{ text: "the next one" }]);
+
+      await chmod(file, 0o644);
+      expect(await settleTrace(traces, sid)).toBe(true);
+      for (const go of answer) go();
+      await waitFor(() => t.deps.manager.statusOf(sid) === "idle", 15_000);
+      expect((await snapshot()).returnedSteering).toBeUndefined();
+      await send("another message");
+      await waitFor(() => t.deps.manager.statusOf(sid) === "idle", 15_000);
+      expect(texts()).toEqual([]);
+      await restart();
+      expect((await snapshot()).returnedSteering).toBeUndefined();
+      expect(await transcript()).toEqual(["the first question", "the next one", "another message"]);
+    },
+  );
+
+  /** The first state of an open page that names messages which came back. */
+  const comeBack = async (page: { next: () => Promise<Snapshot> }) => {
+    let state = await page.next();
+    while (state.returnedSteering === undefined) state = await page.next();
+    return state.returnedSteering;
+  };
+
+  it("offers a message the Trace holds at no time, and the other once the Trace can be read", async () => {
+    await send("a recorded input", { queueIfBusy: true });
+    await send("never begun", { queueIfBusy: true });
+    noRoom();
     answer[0]!();
     await waitFor(() => mock.requests.length === 2, 15_000);
-    expect(texts()).toEqual(["the next one"]);
+    const next = await afterCrash();
+    const read = vi.spyOn(TraceService.prototype, "readMessagesPage");
+    read.mockRejectedValueOnce(new Error("the file is held"));
 
-    refused.mockReturnValue(null);
-    await send("and the one after", { queueIfBusy: true });
-    answer[1]!();
-    await waitFor(() => mock.requests.length === 3, 15_000);
-    expect(texts()).toEqual([]);
-  });
+    const page = await watch(next.api);
+    expect((await page.next()).returnedSteering).toBeUndefined();
+    expect(await comeBack(page)).toMatchObject([{ text: "never begun" }]);
+    await page.close();
+    expect(await transcript(next.api)).toEqual(["the first question", "a recorded input"]);
+  }, 20_000);
+
+  it("a message stays undecided while the Trace can't be read, through a run and a restart", async () => {
+    answer.forEach((go) => go());
+    await waitFor(() => t.deps.manager.statusOf(sid) === "idle", 15_000);
+    await t.deps.manager.shutdown();
+    // Given to a run that recorded nothing: its picture alone, and words that never began.
+    const put = t.deps.db.prepare(
+      "INSERT INTO queued_messages (id, session_id, recall, sent_at, taken_at) VALUES (?, ?, ?, ?, ?)",
+    );
+    const at = new Date().toISOString();
+    put.run("alone", sid, `{"text":"","images":["${PNG}"],"files":[]}`, `${at}-`, at);
+    put.run("words", sid, '{"text":"waiting","images":[],"files":[]}', `${at}-`, null);
+    const both = [{ id: "alone" }, { id: "words" }];
+    const refuse = () =>
+      vi
+        .spyOn(TraceService.prototype, "readMessagesPage")
+        .mockRejectedValue(new Error("the file is held"));
+
+    refuse();
+    await restart();
+    expect((await snapshot()).returnedSteering).toBeUndefined();
+    const one = `/api/sessions/${sid}/steer/words`;
+    expect((await api.get(one)).status).toBe(503);
+    expect((await api.delete(`${one}?read=1`)).status).toBe(503);
+
+    // The next server cannot read it either, until after a run.
+    await restart();
+    const page = await watch();
+    // Not in the millisecond of that look.
+    await new Promise((go) => setTimeout(go, 5));
+    await send("another message");
+    await waitFor(() => t.deps.manager.statusOf(sid) === "idle", 15_000);
+    expect((await snapshot()).returnedSteering).toBeUndefined();
+    vi.mocked(TraceService.prototype.readMessagesPage).mockRestore();
+    expect(await comeBack(page)).toMatchObject(both);
+    await page.close();
+    expect((await api.delete(`${one}?read=1`)).status).toBe(204);
+    expect((await snapshot()).returnedSteering).toMatchObject([{ id: "alone" }]);
+  }, 30_000);
 
   it("the Trace is asked once about a message that nobody takes back", async () => {
     await send("still waiting", { queueIfBusy: true });
@@ -638,6 +735,95 @@ describe("messages no run has recorded, across the end of the server", () => {
 
     expect(await transcript(next.api)).toEqual(stopped);
     expect((await snapshot(next.api)).returnedSteering).toMatchObject([{ text: "epsilon" }]);
+  });
+
+  /** From now on no picture can be saved in this Session: a run that is given one throws. */
+  const noPictures = async () => {
+    const folder = sessionScratchpadDir(t.root, PROJECT, "default_agent", sid);
+    await rm(folder, { recursive: true, force: true });
+    await mkdir(path.dirname(folder), { recursive: true });
+    await writeFile(folder, "in the way");
+  };
+  const picture = (text: string) => ({
+    input: [
+      { type: "text", text },
+      { type: "image_url", imageUrl: PNG },
+    ],
+  });
+  const idle = () => waitFor(() => t.deps.manager.statusOf(sid) === "idle", 15_000);
+
+  it("a message whose run threw before it was recorded comes back, and stays until it is taken", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const go of answer) go();
+    await idle();
+    await noPictures();
+    await send("", picture("look at this"));
+    await idle();
+
+    const lost = [{ text: "look at this", images: 1 }];
+    expect((await snapshot()).returnedSteering).toMatchObject(lost);
+    expect(await transcript()).toEqual(["the first question"]);
+
+    await send("the next one");
+    await waitFor(() => mock.requests.length === 2, 15_000);
+    await idle();
+    expect((await snapshot()).returnedSteering).toMatchObject(lost);
+    expect(await transcript()).toEqual(["the first question", "the next one"]);
+
+    await restart();
+    const [back] = (await snapshot()).returnedSteering!;
+    expect(await takeBack(back!.id)).toMatchObject({
+      status: 200,
+      body: { text: "look at this", images: [PNG] },
+    });
+    await restart();
+    expect((await snapshot()).returnedSteering).toBeUndefined();
+    expect(await transcript()).toEqual(["the first question", "the next one"]);
+  });
+
+  it("two that waited and could not be recorded come back in order, and the third one runs", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await noPictures();
+    await send("", { ...picture("one"), queueIfBusy: true });
+    await send("", { ...picture("two"), queueIfBusy: true });
+    await send("three", { queueIfBusy: true });
+    for (const go of answer) go();
+    await waitFor(() => mock.requests.length === 2, 15_000);
+    await idle();
+
+    expect((await snapshot()).returnedSteering).toMatchObject([{ text: "one" }, { text: "two" }]);
+    expect(await transcript()).toEqual(["the first question", "three"]);
+    await restart();
+    expect((await snapshot()).returnedSteering).toMatchObject([{ text: "one" }, { text: "two" }]);
+  });
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0).each([
+    ["in the Trace", false],
+    ["waiting for the disk", true],
+  ])("a run that throws gives back no message whose record is %s", async (_, refused) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    await besideSlowTools();
+    const traces = tracesDir(t.root, PROJECT, "default_agent");
+    await send("stopped");
+    await waitFor(() => t.deps.manager.pendingBootstrap(sid).length > 0, 15_000);
+    const file = (await findLatestTraceFile(traces, sid))!.path;
+    if (refused) await chmod(file, 0o444);
+    expect((await api.post(`/api/sessions/${sid}/abort`, {})).status).toBeLessThan(300);
+    await idle();
+    expect(t.deps.manager.unsavedOf(sid) !== undefined).toBe(refused);
+
+    await noPictures();
+    await send("", picture("never recorded"));
+    await idle();
+    expect((await snapshot()).returnedSteering).toMatchObject([{ text: "never recorded" }]);
+    expect(texts()).toEqual(refused ? ["stopped", "never recorded"] : ["never recorded"]);
+
+    await chmod(file, 0o644);
+    expect(await settleTrace(traces, sid)).toBe(true);
+    await restart();
+    expect((await snapshot()).returnedSteering).toMatchObject([{ text: "never recorded" }]);
+    expect(await transcript()).toEqual(["stopped"]);
   });
 
   it("they come back to the person who sent them, and to nobody else of the Project", async () => {

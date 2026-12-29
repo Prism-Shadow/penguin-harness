@@ -7,11 +7,10 @@
  * - Given a command of several lines, then each is there with its number and its blanks.
  * - Given long texts, then all of each is there, however many lines and however long; when that is
  *   more than the window holds, the last line says how long it is.
- * - Given a text that needs a second row, then a gutter stands before it: nothing the model wrote
- *   begins a row, so none of it can pass for a line of the prompt.
+ * - Given a text that needs a second row, then a gutter stands before it: only the prompt's own
+ *   lines begin a row.
  * - Given any tool, then every argument is there under its name.
- * - Given characters nobody would see or that act on the terminal, then their names are printed,
- *   never themselves, and counted.
+ * - Given characters nobody would see, then their names are printed and counted.
  * - Given a description, then it comes after the call, as what the agent says; given a path outside
  *   the workspace, then that is said last, next to the question, however long the call is.
  */

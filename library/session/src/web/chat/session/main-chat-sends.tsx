@@ -501,6 +501,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
   return {
     ...scope,
     folder,
+    refusedForFolder,
     goOnTo,
     onSend,
     onSwitchModel,

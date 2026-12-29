@@ -46,12 +46,15 @@ import {
   groupOrder,
   onMachine,
   rowTime,
+  runningPicks,
+  runsSomething,
   targetCount,
   wholeGroupChosen,
   type ArchiveFilters,
   type ArchiveState,
   type ArchiveTarget,
   type GroupRows,
+  type Stops,
   type WholeGroup,
 } from "./archived-sessions-model";
 
@@ -389,7 +392,7 @@ export function createArchiveStore(
     ): ArchivedSessionsBatch[] => {
       const together = new Map<
         string,
-        { ids: string[]; machineId?: string; until?: string; evenInUse?: true }
+        { ids: string[]; machineId?: string; until?: string } & Stops
       >();
       if (target.kind === "ids") {
         const { ids, machineId } = target;
@@ -397,13 +400,16 @@ export function createArchiveStore(
         together.set("", action === "delete" ? target : { ids, ...onMachine(machineId) });
       } else {
         const held = machinesOfHeld();
+        const running = action === "delete" ? runningPicks(get()) : undefined;
         for (const [id, row] of get().selection.picked) {
           const machineId = held.get(id);
           const until = action === "delete" ? row.until : undefined;
-          const key = `${machineId ?? ""} ${until ?? ""}`;
+          const stopRunning = running?.has(id);
+          const key = `${machineId ?? ""} ${until ?? ""} ${stopRunning ? "stop" : ""}`;
           const batch = together.get(key) ?? {
             ids: [],
             ...(until !== undefined ? { until } : {}),
+            ...(stopRunning ? { stopRunning } : {}),
             ...onMachine(machineId),
           };
           batch.ids.push(id);
@@ -412,12 +418,13 @@ export function createArchiveStore(
       }
       const size = action === "delete" ? DELETE_BATCH : BATCH_MAX;
       const out: ArchivedSessionsBatch[] = [];
-      for (const { ids, until, evenInUse, machineId } of together.values()) {
+      for (const { ids, until, evenInUse, stopRunning, machineId } of together.values()) {
         for (let i = 0; i < ids.length; i += size) {
           out.push({
             sessionIds: ids.slice(i, i + size),
             ...(until !== undefined ? { until } : {}),
             ...(evenInUse === true ? { evenInUse } : {}),
+            ...(stopRunning === true ? { stopRunning } : {}),
             ...onMachine(machineId),
           });
         }
@@ -634,7 +641,11 @@ export function createArchiveStore(
           const row = rows.sessions.find((s) => s.sessionId === sessionId);
           const until = row && rowTime(rows, row);
           if (until === undefined) return;
-          next.set(sessionId, { until, lastActiveAt: row!.lastActiveAt });
+          next.set(sessionId, {
+            until,
+            lastActiveAt: row!.lastActiveAt,
+            runs: runsSomething(row!),
+          });
         }
         set({ selection: { picked: next, wholes } });
       },

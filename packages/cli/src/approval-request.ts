@@ -6,12 +6,12 @@
  * call, also when the label seems to say it already: every argument under its own name, as core
  * reads the call for its tools (`readToolRequest`). A text that needs more than one row stands
  * behind a gutter, with a number where a line of its own begins and none where the window only had
- * no more room: so one line cannot be taken for two, nor any of them for a line of this prompt.
- * Nothing is cut. A character that would not be seen, or that would act on the terminal, stands as
- * a mark (`<ESC>`, `<U+202E>`). What the model says about the call comes after it, named as its
- * word, and next to the question what a person has to know about a call of any length: where a path
- * leads outside the workspace, which names were given twice, how many marks there are, and how long the call is when the window
- * does not hold it.
+ * no more room.
+ * Nothing is cut. A character that would not be seen stands as a mark (`<ESC>`, `<U+202E>`). What
+ * the model says about the call comes after it, named as its word, and next to the question what a
+ * person has to know about a call of any length: where a path leads outside the workspace, which
+ * names were given twice, how many marks there are, and how long the call is when the window does
+ * not hold it.
  */
 import { hiddenCount, readToolRequest, visibleLines, visibleText } from "@prismshadow/penguin-core";
 import type {
@@ -77,8 +77,7 @@ export function approvalRequestLines(call: ToolCallPayload, view: ApprovalReques
   const out: string[] = [];
   /**
    * Prints `line` behind `label`. A row the window has no more room for ends here, not at the
-   * terminal's edge, and the next one opens with a gutter: what the model wrote never stands where
-   * a line of this prompt would begin.
+   * terminal's edge, and the next one opens with a gutter.
    */
   const print = (label: string, line: VisibleLine, colour = c.dim, indent = 2): void => {
     const gutter = `${GOES_ON.padStart(indent)} `;

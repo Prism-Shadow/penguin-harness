@@ -1,9 +1,8 @@
 /**
  * Text that comes from a model, a tool or a file, on its way to a terminal.
  *
- * To a terminal some characters are orders: turn line wrapping off, draw letters as line pieces,
- * scroll only the upper half, move up and write over what is there. Everything this CLI prints of a
- * conversation loses its orders here. Colours stay, tools use them, and so do tabs and carriage
+ * To a terminal some characters are orders and not text. What this CLI prints of a conversation is
+ * text, so it loses its orders here. Colours stay, tools use them, and so do tabs and carriage
  * returns, which reach no other row.
  *
  * Each write is taken by itself: an order that arrives in two pieces loses its beginning, and the
@@ -33,9 +32,8 @@ export function inertOutput(out: NodeJS.WritableStream): TextOutput {
 }
 
 /**
- * Puts a terminal back to plain letters, all of them seen, long lines wrapped: something may have
- * changed that before this program had a say. Nothing on a pipe, or on a terminal that knows no
- * escapes.
+ * Puts a terminal back to plain letters and wrapped lines, whatever ran in it before. Nothing on a
+ * pipe, or on a terminal that knows no escapes.
  */
 export function plainLetters(out: NodeJS.WritableStream, env = process.env): void {
   if ((out as Partial<WriteStream>).isTTY !== true || env.TERM === "dumb") return;

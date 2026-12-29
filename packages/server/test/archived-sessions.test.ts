@@ -564,6 +564,26 @@ describe("the archive page", () => {
     expect(await archivedFlag(w.owner, unticked)).toBe(true);
   });
 
+  it("names the one it could not delete, and deletes the rest", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const w = await world();
+    const ids = [await seed(w.p1), await seed(w.p1), await seed(w.p1)];
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const until = new Date().toISOString();
+    const { sessionsRepo } = t.deps;
+    const deleteById = sessionsRepo.deleteById.bind(sessionsRepo);
+    vi.spyOn(sessionsRepo, "deleteById").mockImplementation((id) => {
+      if (id === ids[1]) throw new Error("the disk refused");
+      deleteById(id);
+    });
+    expect(await batch(w.owner, "delete", { sessionIds: ids, until })).toEqual({
+      done: 2,
+      missing: [],
+      failed: [ids[1]],
+    });
+    expect(ids.map((id) => sessionsRepo.findById(id) !== null)).toEqual([false, true, false]);
+  });
+
   it("deletes a group a few at a time with a limit, and says when none is left", async () => {
     const w = await world();
     const ws = "/tmp/arch-ws-limit";
@@ -659,6 +679,52 @@ describe("the archive page", () => {
     expect(t.deps.sessionsRepo.findById(stopped)).toBeNull();
     expect(t.deps.manager.statusOf(restored)).toBe("running");
     t.deps.manager.abortTask(restored);
+  });
+
+  it("stops and deletes one with a process left running, but not one used since", async () => {
+    const w = await world();
+    const left = new Set<string>();
+    const adopt = async (): Promise<string> => {
+      const id = await seed(w.p1, { source: "cli" });
+      left.add(id);
+      const command = { pid: 1, processId: "p1", command: "npm run dev", running: true };
+      t.deps.manager.adopt(
+        t.deps.sessionsRepo.findById(id)!,
+        fakeSession(id, {
+          listBackgroundCommands: () => [{ ...command, startedAt: 0 } as never],
+          dispose: async () => void left.delete(id),
+        }),
+      );
+      return id;
+    };
+    const [idle, used, taken] = [await adopt(), await adopt(), await adopt()];
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const until = new Date().toISOString();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await t.deps.manager.startTask(used, [userText("one more thing")]);
+    await waitFor(() => t.deps.manager.statusOf(used) === "idle");
+    const named = { sessionIds: [idle, used, taken], until };
+    // Unless the request says to stop it, what runs keeps the Session.
+    expect(await batch(w.owner, "delete", named)).toEqual({
+      done: 0,
+      missing: [],
+      kept: [idle, used, taken],
+    });
+    // A message on its way to the third: accepted, and not yet in its last activity.
+    let finish!: () => void;
+    const message = t.deps.manager.atIdleBoundary(
+      taken,
+      () => new Promise<void>((resolve) => (finish = resolve)),
+    );
+    expect(await batch(w.owner, "delete", { ...named, stopRunning: true })).toEqual({
+      done: 1,
+      missing: [],
+      kept: [used, taken],
+    });
+    finish();
+    await message;
+    expect(t.deps.sessionsRepo.findById(idle)).toBeNull();
+    expect([...left]).toEqual([used, taken]);
   });
 
   it("refuses to archive or unarchive a subagent or company Session, changing nothing", async () => {

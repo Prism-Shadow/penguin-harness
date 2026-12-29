@@ -149,9 +149,13 @@ const MARK: Record<ConnectionStatus, RunStatus> = {
   stopped: "idle",
 };
 
-/** A paired server: its name, how the connection stands, and what the page offers for it. */
+/**
+ * A paired server: its name, how the connection stands, and what the page offers for it. `name` is
+ * the host unless the page has room for more.
+ */
 export function ServerRow(props: {
   server: PairedServer;
+  name?: string;
   state: ServerStatus | undefined;
   facts?: ReactNode;
   actions?: ReactNode;
@@ -164,7 +168,7 @@ export function ServerRow(props: {
         <StatusIcon status={MARK[status]} />
       </ItemMedia>
       <ItemContent>
-        <ItemTitle>{props.server.label}</ItemTitle>
+        <ItemTitle>{props.name ?? props.server.label}</ItemTitle>
         <ItemDescription>{strings[WORD[status]] as string}</ItemDescription>
         {props.facts}
       </ItemContent>

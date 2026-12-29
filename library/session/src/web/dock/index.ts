@@ -3,7 +3,6 @@ export { dockScopeOf, docksOnScreen, matchesDockOwner } from "./dock-state";
 export { DockOwnerProvider, useDockOwner, useHeld, useOwnDocks } from "./dock-owner";
 
 export {
-  clearDockPages,
   closeDockPage,
   detachDockPage,
   dockActiveKey,

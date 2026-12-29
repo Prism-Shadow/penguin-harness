@@ -1,5 +1,5 @@
 /** The models page: the providers beside one's models, and the ways to add either. */
-import { useEffect, useMemo, useRef, useState, useDeferredValue } from "react";
+import { useEffect, useMemo, useState, useDeferredValue } from "react";
 import { useSearchParams } from "react-router";
 import type { ProviderConnectionUpdate } from "@prismshadow/penguin-server/api";
 import { CircleAlertIcon, RotateCcwIcon, SearchIcon } from "lucide-react";
@@ -70,7 +70,13 @@ import { useProviderOrder } from "./use-provider-order";
 import { useProviderView } from "./use-provider-view";
 import { useSpeedTest } from "./use-speed-test";
 
+/** One page a Project: the page stays mounted over a switch, and a dialog or a key typed must not cross it. */
 export function ModelsPage() {
+  const { currentProject } = useProject();
+  return <ProjectModels key={currentProject?.projectId ?? ""} />;
+}
+
+function ProjectModels() {
   useDocumentTitle(S.models.title);
   const { currentProject } = useProject();
   const projectId = currentProject?.projectId ?? null;
@@ -100,15 +106,6 @@ export function ModelsPage() {
   const filter = useDeferredValue(query);
   /** The entry of the list last chosen in this Project (chosen-provider.ts). */
   const [chosen, setChosen] = useState<string | null>(() => loadChosenProvider(projectId));
-  // Back on the page, what was on screen stands: the list too, for who went back to it.
-  const chosenFor = useRef(projectId);
-  useEffect(() => {
-    if (chosenFor.current === projectId) return;
-    chosenFor.current = projectId;
-    const last = loadChosenProvider(projectId);
-    setChosen(last);
-    setDetail(last !== null);
-  }, [projectId]);
   /** One is open: a page with room for one column then shows it in place of the list. */
   const [detail, setDetail] = useState(chosen !== null);
   /** While a search runs, the provider its answer is narrowed to. */

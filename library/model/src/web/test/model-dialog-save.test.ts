@@ -6,6 +6,9 @@
  *   cancels the running promotion asks first.
  * - Nothing that costs money happens unasked: adding probes nothing, Detect asks once a click, the
  *   speed test leaves a video model out. An answer for an old connection is dropped.
+ * - Given a dialog left open, a failed request's link to another model asks about its edits, and then
+ *   opens that model with its own values; a second opening of one model never has the first's edits.
+ * - What was typed or opened in one Project is not there in the next, though the page stays mounted.
  * - "Use model" chooses a tool model for every job it can do, after naming them.
  * - An import writes the ticked models once, with the connection once; the second click of a
  *   double-click imports nothing. A list read with another key, URL or protocol is hidden.
@@ -14,7 +17,7 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useNavigate, type NavigateFunction } from "react-router";
 import type {
   EndpointModelListRequest,
   EndpointModelListResponse,
@@ -40,6 +43,7 @@ import {
   LocaleProvider,
   ProjectProvider,
   ThemeProvider,
+  useProject,
 } from "@prismshadow/penguin-web/internal";
 import { modelEditPath } from "@prismshadow/penguin-library-model/web/connect-link";
 import { ModelsPage } from "@prismshadow/penguin-library-model/web/models/models-page";
@@ -133,7 +137,9 @@ function modelsServer(
   const inputProbes: { path: string; body: unknown }[] = [];
   const inputAnswers: (Response | Promise<Response>)[] = [];
   let detection: ModelProtocolDetectResponse = { probes: [] };
-  stubFetch((req) => {
+  stubFetch((asked) => {
+    // The second Project has the first one's models.
+    const req = { ...asked, path: asked.path.replace("/projects/p2/", "/projects/p1/") };
     if (req.path === "/api/projects/p1/models/detect" && req.method === "POST") {
       return json(detection);
     }
@@ -148,7 +154,8 @@ function modelsServer(
       return listGate === null ? answer : listGate.then(() => answer);
     }
     if (req.path === "/api/me") return json(ADMIN_ME);
-    if (req.path === "/api/projects") return json({ projects: [PROJECT] });
+    if (req.path === "/api/projects")
+      return json({ projects: [PROJECT, { ...PROJECT, projectId: "p2", name: "P2" }] });
     if (req.path === "/api/projects/p1/agents") return json({ agents: [] });
     if (req.path === "/api/projects/p1/usage/model-totals") return json({ totals: [] });
     if (req.path === "/api/projects/p1/models" && req.method === "GET") {
@@ -260,18 +267,37 @@ const card = (name: string) =>
     (b) => b.textContent === name,
   );
 
+/** Goes to an address as a link elsewhere in the app does. */
+let go: NavigateFunction;
+function Links() {
+  go = useNavigate();
+  return null;
+}
+
+/** Changes the Project under the page, which stays mounted. */
+let toProject: (id: string) => void;
+function Projects() {
+  toProject = useProject().setCurrentProjectId;
+  return null;
+}
+
 const mountModelsPage = (at = "/models") =>
   mount(
     h(
       MemoryRouter,
       { initialEntries: [at] },
+      h(Links),
       h(
         LocaleProvider,
         null,
         h(
           ThemeProvider,
           null,
-          h(AuthProvider, null, h(ProjectProvider, null, h(ModelsPage), h(UnsavedPrompt))),
+          h(
+            AuthProvider,
+            null,
+            h(ProjectProvider, null, h(Projects), h(ModelsPage), h(UnsavedPrompt)),
+          ),
         ),
       ),
     ),
@@ -627,6 +653,70 @@ describe("the model config dialog", () => {
     await click(card("Atlas")!);
     await waitFor(() => dialogs().length === 1);
     expect(button(en.models.advanced).getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("asks about the open dialog's edits when a link names another model, and opens that one with its own", async () => {
+    const borealis = model({ ...ATLAS, modelId: "borealis-2", displayName: "Borealis" });
+    const server = await openModelsPage([ATLAS, borealis]);
+    await editAtlas();
+    await type(field(en.models.displayName), "Atlas Prime");
+    await run(() => go(modelEditPath("custom", "borealis-2")));
+    await waitFor(promptOpen);
+    await click(button(en.common.discard));
+    await waitFor(() => field(en.models.displayName).value === "Borealis");
+    await type(field(en.models.displayName), "Borealis Prime");
+    await click(button(en.common.save));
+    await waitFor(() => server.puts.length === 1);
+    expect(server.puts[0]!.models.map((m) => [m.modelId, m.displayName])).toEqual([
+      ["atlas-1", "Atlas"],
+      ["borealis-2", "Borealis Prime"],
+    ]);
+  });
+
+  it("deletes the model that a link opened over another one's dialog", async () => {
+    const borealis = model({ ...ATLAS, modelId: "borealis-2", displayName: "Borealis" });
+    const server = await openModelsPage([ATLAS, borealis]);
+    await editAtlas();
+    await run(() => go(modelEditPath("custom", "borealis-2")));
+    await waitFor(() => field(en.models.displayName).value === "Borealis");
+    await click(button(en.models.remove));
+    const asked = () => dialogs().at(-1)!;
+    await waitFor(() => asked().textContent!.includes(en.models.confirmDeleteTitle));
+    await click(
+      [...asked().querySelectorAll("button")].find((b) => b.textContent === en.models.remove)!,
+    );
+    await waitFor(() => server.puts.length === 1);
+    expect(server.puts[0]!.models.map((m) => m.modelId)).toEqual(["atlas-1"]);
+  });
+
+  it("leaves a key that was typed, and an open dialog, in their Project", async () => {
+    await openModelsPage([ATLAS, deepseek()]);
+    await openProvider("deepseek");
+    const key = () =>
+      document.querySelector<HTMLInputElement>(`input[placeholder="${en.models.pasteKey}"]`);
+    await type(key()!, "sk-made-up");
+    await run(() => toProject("p2"));
+    await waitFor(() => key() !== null && key()!.value === "");
+    await run(() => toProject("p1"));
+    await waitFor(() => key() !== null);
+    expect(key()!.value).toBe("");
+    await type(searchBox(), "a");
+    await waitFor(() => card("Atlas") !== undefined);
+    await editAtlas();
+    await run(() => toProject("p2"));
+    await waitFor(() => dialogs().length === 0);
+  });
+
+  it("keeps the dialog and its edits when the question is answered with going on", async () => {
+    const borealis = model({ ...ATLAS, modelId: "borealis-2", displayName: "Borealis" });
+    await openModelsPage([ATLAS, borealis]);
+    await editAtlas();
+    await type(field(en.models.displayName), "Atlas Prime");
+    await run(() => go(modelEditPath("custom", "borealis-2")));
+    await waitFor(promptOpen);
+    await click(button(en.common.keepEditing));
+    await waitFor(() => !promptOpen());
+    expect(field(en.models.displayName).value).toBe("Atlas Prime");
   });
 
   it("offers Set as default model for a chat model, Use model then Stop using model for a tool model", async () => {

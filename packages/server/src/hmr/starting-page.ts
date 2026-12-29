@@ -17,6 +17,12 @@ const LANG_KEY = "penguin.lang";
 const THEME_ID_KEY = "penguin.themeId";
 const TEXT_SIZE_KEY = "penguin.textSize";
 
+/**
+ * On every 503 that comes from this server, starting (starting.ts) or running (app.ts): a proxy
+ * that reaches nobody may answer with the same status.
+ */
+export const OWN_503_HEADER = "x-penguin-server";
+
 const WORDS = {
   en: {
     heading: "Starting PenguinHarness…",
@@ -41,6 +47,8 @@ const WORDS = {
 /**
  * Runs in the browser. Any answer but the starting one means that the App is up, except a proxy's
  * word that it reached nobody: reloaded for that, the page would be the proxy's, and stay so.
+ * A redirect is such an answer and is not followed (its status reads 0): it may lead to another
+ * origin, which a script can't read.
  */
 const SCRIPT = `
 (() => {
@@ -81,10 +89,11 @@ const SCRIPT = `
   };
   const ask = async () => {
     try {
-      const res = await fetch(location.href, { cache: "no-store" });
-      if (res.status === 502 || res.status === 504 || res.status >= 520) unanswered += 1;
-      else if (res.status !== 503 || !res.headers.has("retry-after")) return location.reload();
-      else unanswered = 0;
+      const res = await fetch(location.href, { cache: "no-store", redirect: "manual" });
+      const own503 = res.status === 503 && res.headers.has("${OWN_503_HEADER}");
+      if (!own503 && ([502, 503, 504].includes(res.status) || res.status >= 520)) unanswered += 1;
+      else if (own503 && res.headers.has("retry-after")) unanswered = 0;
+      else return location.reload();
     } catch {
       unanswered += 1;
     }

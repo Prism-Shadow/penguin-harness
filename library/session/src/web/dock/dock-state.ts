@@ -242,6 +242,8 @@ function savedEntry(key: string, s: ScopeLayout): SavedEntry | null {
 }
 
 interface StoredLayout {
+  /** Whose docks these are; absent in an entry written before anybody was asked. */
+  user: unknown;
   scopes: Record<string, unknown>;
   bottomRatio: unknown;
 }
@@ -272,10 +274,16 @@ let { scopes, bottomRatio: ratio } = loadStored();
  */
 const synced = new Map<string, string>();
 let syncedRatio = ratio;
-for (const [key, s] of Object.entries(scopes)) {
-  const entry = savedEntry(key, s);
-  if (entry) synced.set(key, JSON.stringify(entry));
+function noteLoaded(): void {
+  synced.clear();
+  for (const [key, s] of Object.entries(scopes)) {
+    const entry = savedEntry(key, s);
+    if (entry) synced.set(key, JSON.stringify(entry));
+  }
 }
+noteLoaded();
+/** Whose docks this window holds: the stored ones' account, until somebody else signs in. */
+let user = readJson<Partial<StoredLayout>>(LAYOUT_KEY, {}).user;
 /** Conversations deleted in this window: what their docks showed is not kept. */
 const deleted = new Set<string>();
 let scope = NO_SCOPE;
@@ -394,6 +402,8 @@ function persist(owner = scope, arrangement = layout): void {
  */
 function writeScopes(touched?: string): void {
   const stored = readJson<Partial<StoredLayout>>(LAYOUT_KEY, {});
+  // Somebody else signed in in another window: nothing of this account's goes to them.
+  if (stored.user !== undefined && stored.user !== user) return;
   const saved = { ...(stored.scopes as Record<string, SavedEntry | undefined> | undefined) };
   for (const key of new Set([...synced.keys(), ...Object.keys(scopes)])) {
     const entry = scopes[key] ? savedEntry(key, scopes[key]) : null;
@@ -419,7 +429,33 @@ function writeScopes(touched?: string): void {
   }
   const bottomRatio = ratio === syncedRatio ? (stored.bottomRatio ?? ratio) : ratio;
   syncedRatio = ratio;
-  writeJson(LAYOUT_KEY, { scopes: saved, bottomRatio });
+  writeJson(LAYOUT_KEY, { user, scopes: saved, bottomRatio });
+}
+
+/**
+ * Who is signed in. The same account finds its docks as it left them, also after signing out and
+ * in again; another one finds none of the pages in them, which name what the last one worked on.
+ */
+export function setDockUser(id: string): void {
+  const { user: owner, ...stored } = readJson<Partial<StoredLayout>>(LAYOUT_KEY, {});
+  const isAnother = (account: unknown) => account !== undefined && account !== id;
+  const held = user;
+  if (held === id && owner === id) return;
+  user = id;
+  writeJson(LAYOUT_KEY, { ...stored, user: id });
+  if (!isAnother(held) && !isAnother(owner)) return;
+  // What this window holds may be the last account's, and another window may have made room for
+  // this one already: what is stored counts.
+  windowScopes.clear();
+  scopes = loadStored().scopes;
+  noteLoaded();
+  layout = scopes[scope] ?? emptyScope();
+  if (isAnother(owner)) {
+    clearDockPages();
+    writeScopes();
+  }
+  reconcileFullscreen();
+  notify();
 }
 
 /** The conversation is deleted: what its docks showed goes from storage, and does not come back. */
@@ -497,13 +533,18 @@ export function setDockScope(next: string | null, windowKey?: string): void {
  * it comes on screen; what was changed here and is not written yet stays. Of two windows showing
  * the same conversation, the last to change it decides.
  */
-function catchUp(key: string): void {
+function catchUp(
+  key: string,
+  storedScopes = readJson<Partial<StoredLayout>>(LAYOUT_KEY, {}).scopes,
+): void {
   const saved = (s: ScopeLayout | undefined) => {
     const entry = s && savedEntry(key, s);
     return entry ? JSON.stringify(entry) : undefined;
   };
-  const stored = readJson<Partial<StoredLayout>>(LAYOUT_KEY, {}).scopes?.[key];
+  const stored = storedScopes?.[key];
   if (!stored || saved(scopes[key]) !== synced.get(key)) return;
+  const { window: conversation } = stored as { window?: unknown };
+  if (typeof conversation === "string") windowScopes.set(key, conversation);
   const theirs = sanitizeScope(key, stored);
   const text = saved(theirs);
   if (text === undefined || text === synced.get(key)) return;
@@ -771,6 +812,10 @@ function insertTab(tab: DockTab, position: DockPosition, show = true): void {
  * conversation already had. Any other page `closed` where it was shown leaves its dock open.
  */
 function detachPages(matches: (key: string) => boolean, except?: string, closed = false): void {
+  // What is written back is the whole arrangement: take the page out of the one another window
+  // saved, not out of this window's older copy.
+  const stored = readJson<Partial<StoredLayout>>(LAYOUT_KEY, {}).scopes;
+  for (const key of Object.keys(stored ?? {})) if (key !== scope) catchUp(key, stored);
   let changed = false;
   for (const [owner, entry] of Object.entries({ ...scopes, [scope]: layout })) {
     if (owner === except) continue;

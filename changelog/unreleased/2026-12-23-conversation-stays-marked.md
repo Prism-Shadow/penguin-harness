@@ -1,9 +1,10 @@
-# The sidebar marks a conversation that has a page beside it
+# A conversation with a page beside it stays marked in the sidebar
 
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `web`
+- **PR:** [#2522](https://github.com/Prism-Shadow/penguin-harness/pull/2522), [#2402](https://github.com/Prism-Shadow/penguin-harness/pull/2402), [#2383](https://github.com/Prism-Shadow/penguin-harness/pull/2383)
 
 [中文版](2026-12-23-conversation-stays-marked.zh.md)
 
-The sidebar lost its mark on the open conversation when App Center, an app or a tool stood in one of its panels, for example a conversation opened from the Terminal app's list. The conversation on screen is now marked in all of these cases.
+The sidebar lost its mark on the open conversation when App Center, an app or a tool stood beside it, and archiving that conversation left it open. It now stays marked, and archiving it leaves it, with or without a page beside it.

@@ -1,5 +1,9 @@
-import { useEffect, useId, useState } from "react";
-import type { CommandPolicyActionDto, CommandPolicyRuleDto } from "@prismshadow/penguin-server/api";
+import { useEffect, useId, useRef, useState } from "react";
+import type {
+  CommandPolicyActionDto,
+  CommandPolicyDto,
+  CommandPolicyRuleDto,
+} from "@prismshadow/penguin-server/api";
 import {
   Button,
   Empty,
@@ -43,6 +47,10 @@ function refusedPattern(
   if (!Number.isInteger(index) || sent[index]?.name !== err.details?.rule) return null;
   return { index, reason: err.details?.reason ?? "" };
 }
+
+/** The server kept a policy that is no longer the one this page read. */
+const changedElsewhere = (err: unknown): boolean =>
+  err instanceof ApiError && err.code === "command_policy_changed";
 
 /**
  * The same rule, switched on or off: an empty description is none, and a rule without an action
@@ -243,21 +251,44 @@ export function SecurityPolicySection({
   });
   const rules = form.draft;
   const setRules = form.setDraft;
-  /** The master switch: written alone, with the stored rules, and adopted as the new stored policy. */
+  /** Index being edited inline, "new" for the add form, null when idle. */
+  const [editing, setEditing] = useState<number | "new" | null>(null);
+  /** A list edit is unsaved, or a rule's editor is open on its place in the list. */
+  const touched = form.dirty || editing !== null;
+  /**
+   * The policy is no longer the one this page read, so nothing was written. The edits stay, over the
+   * policy as it is now: the next Save replaces it knowingly. Under an open editor the list keeps
+   * still, and that Save is refused once more.
+   */
+  const refuseStale = async () => {
+    toast.error(S.project.commandPolicyChanged);
+    if (editing === null) await api.getCommandPolicy(projectId).then(setSaved, () => undefined);
+  };
+  /**
+   * The master switch: written alone, with the stored rules, and adopted as the new stored policy.
+   * The click is about the switch only, so with no edit in the way, rules changed since are read
+   * again and written back.
+   */
   const policySwitch = useInstantSetting(saved?.enabled ?? false, async (next) => {
     if (saved === null) return;
+    const put = ({ rules, revision }: CommandPolicyDto) =>
+      api.putCommandPolicy(projectId, { enabled: next, rules, revision });
     try {
-      setSaved(await api.putCommandPolicy(projectId, { enabled: next, rules: saved.rules }));
+      setSaved(await put(saved));
       setRejected(null);
     } catch (e) {
-      if (!markRefused(e, saved.rules)) throw e;
+      if (!changedElsewhere(e)) {
+        if (!markRefused(e, saved.rules)) throw e;
+      } else if (touched) await refuseStale();
+      else {
+        setSaved(await put(await api.getCommandPolicy(projectId)));
+        setRejected(null);
+      }
     }
   });
   const enabled = policySwitch.value;
   /** A rule's switch is being written; the next press waits for it. */
   const [toggling, setToggling] = useState(false);
-  /** Index being edited inline, "new" for the add form, null when idle. */
-  const [editing, setEditing] = useState<number | "new" | null>(null);
   /** "Restore defaults" awaiting confirmation: it replaces every rule in the list. */
   const [confirmRestore, setConfirmRestore] = useState(false);
   /** The rule the last write was refused over, marked on its row until that row changes. */
@@ -270,6 +301,32 @@ export function SecurityPolicySection({
       ?.scrollIntoView({ block: "nearest" });
   }, [rejected, rejectedAt]);
 
+  // The page may point at the config file, which is edited beside it: whoever comes back sees it as
+  // it is now. Never under an edit: a list made from the old rules would be saved as if it held the
+  // new ones.
+  const resting = useRef(false);
+  resting.current =
+    saved !== null && !touched && !confirmRestore && !busy && !policySwitch.busy && !toggling;
+  useEffect(() => {
+    let cancelled = false;
+    const back = () => {
+      if (document.visibilityState !== "visible" || !resting.current) return;
+      api.getCommandPolicy(projectId).then(
+        (res) => {
+          if (!cancelled && resting.current) setSaved(res);
+        },
+        () => undefined,
+      );
+    };
+    document.addEventListener("visibilitychange", back);
+    window.addEventListener("focus", back);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", back);
+      window.removeEventListener("focus", back);
+    };
+  }, [projectId, setSaved]);
+
   const restoreDefaults = () => {
     if (saved === null) return;
     setRules(saved.defaultRules.map((r) => ({ ...r })));
@@ -281,10 +338,18 @@ export function SecurityPolicySection({
     rules.length === saved.defaultRules.length &&
     rules.every((r, i) => sameRule(r, saved.defaultRules[i]!));
 
-  /** What the file states and nobody can read; saving writes the policy shown here in its place. */
+  /**
+   * What the file states and nobody can read. Saving writes the switch and the rules shown here in
+   * place of those it could not read, and drops the keys it does not know; a rule without a pattern
+   * stays in the file as it is, so it gives Save nothing to do.
+   */
   const unread = saved?.unread;
   const unknownKeys = saved?.unknownKeys;
-  const savable = form.dirty || unread !== undefined || unknownKeys !== undefined;
+  const savable =
+    form.dirty ||
+    unread?.enabled !== undefined ||
+    unread?.rules !== undefined ||
+    unknownKeys !== undefined;
   /** What was not understood in the Project's file, a line each. */
   const notes: string[] = [];
   if (unread?.enabled !== undefined)
@@ -311,7 +376,8 @@ export function SecurityPolicySection({
   /**
    * A rule's switch writes itself: the stored rules with this one flipped, so other edits go on
    * waiting for Save. The draft and the stored list move together, and back together when it is
-   * refused. A rule whose own edit is not saved yet is flipped in the draft alone.
+   * refused. A rule whose own edit is not saved yet is flipped in the draft alone. A policy changed
+   * since it was read is read again, and the rule flipped in it, if no other edit is in the way.
    */
   const toggleRule = async (i: number, on: boolean) => {
     if (saved === null || toggling) return;
@@ -321,15 +387,35 @@ export function SecurityPolicySection({
     const at = saved.rules.findIndex((r) => sameRule(r, rule));
     if (at < 0) return;
     const sent = saved.rules.map((r, j) => (j === at ? { ...r, enabled: on } : r));
+    const put = (policy: CommandPolicyDto, list: CommandPolicyRuleDto[]) => {
+      const { enabled: isOn, revision } = policy;
+      return api.putCommandPolicy(projectId, { enabled: isOn, rules: list, revision });
+    };
     setToggling(true);
     setSaved({ ...saved, rules: sent });
     try {
-      setSaved(await api.putCommandPolicy(projectId, { enabled: saved.enabled, rules: sent }));
+      setSaved(await put(saved, sent));
       setRejected(null);
     } catch (e) {
       setSaved(saved);
       setRules((list) => list.map((x) => (x === flipped ? rule : x)));
-      if (!markRefused(e, sent)) toastApiError(e);
+      if (!changedElsewhere(e)) {
+        if (!markRefused(e, sent)) toastApiError(e);
+      } else if (touched) await refuseStale();
+      else {
+        try {
+          const now = await api.getCommandPolicy(projectId);
+          const again = now.rules.findIndex((r) => sameRule(r, rule));
+          setSaved(now);
+          if (again < 0) toast.error(S.project.commandPolicyChanged);
+          else {
+            const list = now.rules.map((r, j) => (j === again ? { ...r, enabled: on } : r));
+            setSaved(await put(now, list));
+          }
+        } catch (err) {
+          toastApiError(err);
+        }
+      }
     } finally {
       setToggling(false);
     }
@@ -339,13 +425,15 @@ export function SecurityPolicySection({
     if (busy || !savable || saved === null) return;
     setBusy(true);
     try {
-      const stored = await api.putCommandPolicy(projectId, { enabled: saved.enabled, rules });
+      const { enabled: isOn, revision } = saved;
+      const stored = await api.putCommandPolicy(projectId, { enabled: isOn, rules, revision });
       setSaved(stored);
       form.adopt(stored.rules);
       setRejected(null);
       toast.success(S.common.saved);
     } catch (e) {
-      if (!markRefused(e, rules)) toastApiError(e);
+      if (changedElsewhere(e)) await refuseStale();
+      else if (!markRefused(e, rules)) toastApiError(e);
     } finally {
       setBusy(false);
     }

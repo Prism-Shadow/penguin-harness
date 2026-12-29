@@ -1015,10 +1015,11 @@ export interface ArchivedSessionsResponse {
  * could not delete is named in `failed`, and the rest go all the same.
  *
  * `evenInUse` beside `until` is for Sessions named as ones that run: a delete stops them, and only
- * one archived or unarchived since is kept.
+ * one archived or unarchived since is kept. `stopRunning` instead stops what runs in the Sessions
+ * named, a Task or background work, and still keeps one used, archived or unarchived since.
  */
 export type ArchivedSessionsBatch = (
-  | { sessionIds: string[]; until?: string; evenInUse?: true }
+  | { sessionIds: string[]; until?: string; evenInUse?: true; stopRunning?: true }
   | { filter: ArchivedSessionsBatchFilter }
 ) & { machineId?: string };
 

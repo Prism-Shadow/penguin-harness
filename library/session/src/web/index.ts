@@ -89,7 +89,6 @@ export {
   LAUNCHER_HIDDEN_KEY,
   TERMINAL_PANEL,
   closeDockPage,
-  clearDockPages,
   createShell,
   currentDockScope,
   detachDockPage,

@@ -271,6 +271,9 @@ function isCoarsePointer(): boolean {
   return typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true;
 }
 
+/** A key that moves the caret in a text field, and the selection in a list. */
+const isCaretKey = (key: string) => /^(Arrow|Home|End|Page)/.test(key);
+
 /** What the pane shows: the folder asked for, its listing when it came back, or why it did not. */
 interface View {
   path: string;
@@ -1112,7 +1115,6 @@ export function WorkspaceFinder({
     if (inAddress && action !== "goto") return;
     const listKey = action === "up" || action === "down" || action === "first" || action === "last";
     if (listKey && !inList && !inFilter) return;
-    if ((action === "open" || action === "parent") && inFilter) return;
     e.preventDefault();
     e.stopPropagation();
     run(action);
@@ -1609,7 +1611,7 @@ export function WorkspaceFinder({
               e.preventDefault();
               e.stopPropagation();
               cancelNewFolder();
-            }
+            } else keepCaretKeys(e, false);
           }}
         />
         {/* A polite live region, there before it has anything to say: a note that comes and
@@ -1885,7 +1887,13 @@ export function WorkspaceFinder({
     }
     onKeyDown(e);
     // Nothing else is the command's own: its arrows, Home/End and Ctrl+N/P are the map's above.
-    if (!e.defaultPrevented && /^(Arrow|Home|End|Page)/.test(e.key)) e.preventDefault();
+    if (!e.defaultPrevented && isCaretKey(e.key)) e.preventDefault();
+  };
+
+  /** Keeps a text field's caret keys from the command around it, which would move its selection. */
+  const keepCaretKeys = (e: ReactKeyboardEvent<HTMLInputElement>, inFilter: boolean) => {
+    if (isCaretKey(e.key) && !(inFilter && finderKeyAction(e, isMac, false) !== null))
+      e.stopPropagation();
   };
 
   const coverSlot = (
@@ -1923,6 +1931,7 @@ export function WorkspaceFinder({
         ref={filterRef}
         value={filter}
         onValueChange={setFilter}
+        onKeyDown={(e) => keepCaretKeys(e, true)}
         placeholder={f.filter}
         aria-label={f.filter}
         {...NO_AUTOFILL}

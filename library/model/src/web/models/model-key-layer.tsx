@@ -62,6 +62,7 @@ export function ModelKeyLayer() {
           const rows = table.models.map(toRow);
           return (
             <ProviderSettingsDialog
+              key={provider}
               projectId={projectId}
               provider={providerInfo(provider) ?? userProviderInfo(provider)}
               group={table.providers[provider]}

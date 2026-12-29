@@ -313,7 +313,9 @@ export type * from "@prismshadow/penguin-library-workspace/drafts";
 export {
   DRAFTS_PATCH_MAX_ENTRIES,
   DRAFT_KINDS,
+  DRAFT_OVER_MAX_MARKS,
   DRAFT_SESSION_ID,
   DRAFT_VALUE_MAX_CHARS,
+  draftMark,
 } from "@prismshadow/penguin-library-workspace/drafts";
 export type * from "@prismshadow/penguin-library-workspace/types";

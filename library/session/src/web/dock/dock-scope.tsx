@@ -6,6 +6,7 @@ import {
   sessionAppPair,
   useEscapeLeaves,
   subscribeUserEvents,
+  useAuth,
   useNarrow,
   usePageWorkspace,
   useProject,
@@ -34,6 +35,7 @@ import {
   leaveStart,
   setDockFullscreen,
   setDockScope,
+  setDockUser,
   subscribeDock,
   tabHome,
 } from "./dock-state";
@@ -67,6 +69,11 @@ export function DockScope() {
   const paired = useRef({ workspace, session: pair ? pair.session : undefined });
   paired.current = { workspace, session: pair ? pair.session : undefined };
   const { currentProject } = useProject();
+  const userId = useAuth().user?.userId;
+  // Before anything below reads the docks.
+  useLayoutEffect(() => {
+    if (userId) setDockUser(userId);
+  }, [userId]);
   // Coming up, the app may send itself on (`replace`) to the conversation it was left at. Once one
   // is on screen, another address of the same one is no going anywhere either.
   const start = useRef({ key: location.key, scope });

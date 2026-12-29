@@ -5,7 +5,8 @@
  *
  * - Deleted in another window: the page stays at its address and says that the conversation was
  *   deleted; what was typed is in a box with the keyboard, where typing goes on. It is there after
- *   a reload too, and nothing is sent.
+ *   a reload too, and nothing is sent. It is this browser's alone: the account is told to drop its
+ *   draft, and never gets the text again.
  * - The deletion is announced, and the list read again without the conversation: whichever the page
  *   hears first, it says that the conversation was deleted. Also where the page was opened by its
  *   address, and has read its conversation itself.
@@ -57,6 +58,7 @@ import type { DraftWorld } from "@prismshadow/penguin-web/test-helpers/draft-wor
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import { apiError, json } from "@prismshadow/penguin-web/test-helpers/fetch";
 import { socketWorld } from "@prismshadow/penguin-web/test-helpers/api-socket-world";
+import { flushAccountSync } from "../../../../../packages/web/src/lib/account-sync/sync";
 import {
   loadDraft,
   saveDraft,
@@ -71,6 +73,7 @@ vi.mock("@prismshadow/penguin-web/test/socket-stand-in", async (importActual) =>
   return { ...actual, apiSocket: socketWorld.apiSocket };
 });
 
+type DraftsPatch = { drafts: Record<string, unknown> };
 const TYPED = "half a sentence about the harbour";
 /** Messages a stopped run left, by what the server answers this person about them. */
 const LEFT = { mine: "gulls first", theirs: "somebody else's plan", unread: "then the tide" };
@@ -257,6 +260,49 @@ describe("a conversation that goes while it is open", () => {
       expect(kept()).toBe(whole);
     }
     expect(address()).toBe("/chat/session-1");
+  });
+
+  it("keeps what was typed in this browser, and none of it with the account", async () => {
+    // The account's drafts as the server keeps them.
+    const account: Record<string, unknown> = {};
+    await unmountAll();
+    world = draftWorld({
+      extra: ({ method, path, body }) => {
+        if (path !== "/api/me/drafts") return undefined;
+        if (method === "GET") return json({ drafts: account });
+        for (const [key, value] of Object.entries((body as DraftsPatch).drafts)) {
+          if (value === null) delete account[key];
+          else account[key] = value;
+        }
+        return new Response(null, { status: 204 });
+      },
+    });
+    await fetch(`/api/projects/${PROJECT_ID}/agents/${AGENT_ID}/sessions`, {
+      method: "POST",
+      body: "{}",
+    });
+    await open("session-1");
+    await waitFor(() => box() !== null);
+    await type(box()!, TYPED);
+    await run(() => new Promise((resolve) => setTimeout(resolve, 350)));
+    await flushAccountSync();
+    expect(account["session:session-1"]).toMatchObject({ text: TYPED });
+
+    await type(box()!, `${TYPED}, and more`);
+    // What the server does with the drafts of a Session it deletes.
+    delete account["session:session-1"];
+    await run(() => inOtherWindow("session-1"));
+    await waitForMotion(() => says(S.chat.sessionDeleted));
+    for (let reload = 0; reload < 2; reload++) {
+      await flushAccountSync();
+      expect(Object.keys(account)).not.toContain("session:session-1");
+      await unmountAll();
+      await open("session-1");
+      await waitForMotion(() => kept() !== undefined);
+      expect(kept()).toBe(`${TYPED}, and more`);
+    }
+    await click(button(S.chat.newChatWithTyped) ?? button(S.nav.newChat)!);
+    expect(JSON.stringify(localStorage)).not.toContain("goneDraft");
   });
 
   it("has a message a stopped run left once, and none of another person", async () => {

@@ -72,7 +72,6 @@ const dockOwner = (page: OpenPage) =>
 
 type DockPosition = NonNullable<PageAskedBy["to"]>;
 interface DockOperations {
-  clearDockPages(): void;
   closeDockPage(key: string): void;
   dockActiveKey(position: DockPosition): string | null;
   /** What a page's tab in a conversation's docks (or its window's, by page id) kept of the page. */
@@ -88,7 +87,7 @@ interface DockOperations {
 }
 
 export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: DockOperations }) {
-  const { clearDockPages, closeDockPage, dockActiveKey, isDockVisible } = dock;
+  const { closeDockPage, dockActiveKey, isDockVisible } = dock;
   const { keptDockPage, revealDockPage, showDockPage, tabHome } = dock;
   const userId = useAuth().user?.userId ?? null;
   const projectId = useProject().currentProject?.projectId ?? null;
@@ -198,15 +197,11 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     }
   }
   const lastScope = useRef(lifetime.scope);
-  // Another account finds none of this one's pages. Another Project leaves each conversation its
-  // tabs: they come back with it, as after a reload.
-  const lastAccount = useRef(lifetime.accountScope);
+  // The tabs in the docks are the dock's own: another Project leaves each conversation its tabs,
+  // and another account finds none of the pages in them (`setDockUser`).
   useLayoutEffect(() => {
     lastScope.current = lifetime.scope;
-    if (lastAccount.current === lifetime.accountScope) return;
-    lastAccount.current = lifetime.accountScope;
-    clearDockPages();
-  }, [lifetime.scope, lifetime.accountScope]);
+  }, [lifetime.scope]);
   const currentId = current?.id;
   const title = current?.title;
   const { nativeFullScreen, endNativeFullScreen } = useNativeFullScreen(current, path, contentPath);

@@ -3,6 +3,7 @@
 - **Date:** 2026-12-24
 - **Type:** perf
 - **Scope:** `library/workbench`, `library/http`
+- **PR:** [#2515](https://github.com/Prism-Shadow/penguin-harness/pull/2515), [#2453](https://github.com/Prism-Shadow/penguin-harness/pull/2453)
 
 [中文版](2026-12-24-workbench-builds-kept.zh.md)
 
@@ -14,4 +15,3 @@ The first time you opened an Agent after starting PenguinHarness, the server com
 - A sandboxed Agent can't write to `workbench-builds/`, so it can't pass off changed files as checked, unless its Workspace contains PenguinHarness's data folder.
 - An app that failed to load, and one that uses packages installed in its own folder, are compiled at every start as before. So is every app you reload by hand.
 - The compiler reads the files exactly as they were when the app's version was determined, so an edit made during a compile never ends up in the older version.
-- An app's history no longer says that a file was deleted when the file just couldn't be read. Such a file is read again for a moment; if it still can't be read, no version is recorded.
