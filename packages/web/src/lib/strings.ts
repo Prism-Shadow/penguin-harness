@@ -7904,6 +7904,7 @@ export const zh = {
     channelMessages: "无法加载这个频道的消息",
     channel: "无法加载这个频道的信息",
     machines: "无法加载机器列表",
+    dictation: "无法加载语音输入设置",
   },
   listFailed: {
     agents: "无法加载 Agent 列表",

@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import type {
   ApprovalMode,
   ChatDefaultsDto,
@@ -34,6 +34,7 @@ import {
   useProject,
   useAuth,
   ModelCatalogSelect,
+  ModelName,
   modelLabel,
   appliedLevel,
   modelDefaultLevel,
@@ -201,7 +202,7 @@ export function ChatDefaultsSection({
     const agent = agents.find((a) => a.agentId === saved.agentId);
     const model = models.models.find((m) => sameModelRef(m, models.defaultModel));
     const level = shownLevel(model, saved.thinkingLevel ?? "");
-    const facts: [string, string][] = [
+    const facts: [string, ReactNode][] = [
       [
         S.project.chatDefaultsAgent,
         agent ? agentDisplayName(agent) : saved.agentId || S.project.chatDefaultsNotSet,
@@ -217,7 +218,14 @@ export function ChatDefaultsSection({
         S.chat.thinkingLevel,
         level ? thinkingLevelName(model, level) : S.project.chatDefaultsThinkingNotSet,
       ],
-      [S.chat.model, model ? modelLabel(model) : S.project.chatDefaultsNotSet],
+      [
+        S.chat.model,
+        model ? (
+          <ModelName provider={model.provider} modelId={model.modelId} name={modelLabel(model)} />
+        ) : (
+          S.project.chatDefaultsNotSet
+        ),
+      ],
     ];
     return (
       <FieldSet>

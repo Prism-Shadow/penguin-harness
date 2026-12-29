@@ -7585,6 +7585,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     channelMessages: "Couldn't load this channel's messages",
     channel: "Couldn't load this channel's details",
     machines: "Couldn't load the machines",
+    dictation: "Couldn't load the dictation settings",
   },
   listFailed: {
     agents: "Couldn’t load the Agents",
