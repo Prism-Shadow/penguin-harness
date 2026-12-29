@@ -24,6 +24,8 @@ const en = {
   // actions & forms build-out
   search: "Search",
   clearSearch: "Clear search",
+  showPassword: "Show password",
+  hidePassword: "Hide password",
   increment: "Increase",
   decrement: "Decrease",
   done: "Done",
@@ -58,6 +60,8 @@ const zh: KitStrings = {
   // actions & forms build-out
   search: "搜索",
   clearSearch: "清除搜索",
+  showPassword: "显示密码",
+  hidePassword: "隐藏密码",
   increment: "增加",
   decrement: "减少",
   done: "完成",
