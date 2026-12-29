@@ -108,6 +108,8 @@ export interface WebHost {
   apiErrorText(err: unknown, ctx?: { modelId?: string }): string;
   failureOf(err: unknown, ctx?: FailureContext): Failure;
   failureNode(err: unknown, ctx?: FailureContext): ReactNode;
+  /** A failure already made, as text on the page: its words, and the report it offers after them. */
+  failureWords(failure: Failure): ReactNode;
   toastApiError(err: unknown, ctx?: FailureContext): void;
   /** Opens the Settings dialog, on `section` when the viewer may open it. */
   requestSettings(request?: { section?: string }): void;
@@ -213,6 +215,10 @@ export function failureOf(err: unknown, ctx?: FailureContext): Failure {
 
 export function failureNode(err: unknown, ctx?: FailureContext): ReactNode {
   return need("failureNode")(err, ctx);
+}
+
+export function failureWords(failure: Failure): ReactNode {
+  return need("failureWords")(failure);
 }
 
 export function toastApiError(err: unknown, ctx?: FailureContext): void {

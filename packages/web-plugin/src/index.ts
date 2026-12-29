@@ -16,6 +16,7 @@ export {
   currentDockScope,
   failureNode,
   failureOf,
+  failureWords,
   formatBytes,
   formatDateTime,
   formatRelativeLong,

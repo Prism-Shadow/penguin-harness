@@ -83,7 +83,7 @@ export const zh = {
     unavailableWindow: "没有可以显示浏览器的应用窗口。",
     /** A Session on a machine: that server has no desktop app, so no browser of its own. */
     /** After the reason, where the server offers Chrome but none is paired: where to pair one. */
-    unavailablePairChrome: "要让 Agent 改用你的 Chrome，先在设置 › 浏览器中配对。",
+    unavailablePairChrome: "连接你的 Chrome 后，Agent 也可以改用它。",
     /** The unavailable built-in panel's way out, where the server offers the user's Chrome. */
     useChrome: "改用系统 Chrome",
     /** A new tab without a homepage: the start page's common sites, and its landmark's name. */
@@ -238,7 +238,7 @@ export const zh = {
      */
     importAppBoundHint: (route: ImportExtensionRoute): string =>
       route === "not_paired"
-        ? "Windows 上 Chrome 的 Cookie 多数只有 Chrome 自己能读取：在「设置 › 浏览器」中连接你的 Chrome 后可经扩展导入，或直接在浏览器面板中登录。"
+        ? "Windows 上 Chrome 的 Cookie 多数只有 Chrome 自己能读取：在「设置 › Agent 权限」中连接你的 Chrome 后可经扩展导入，或直接在浏览器面板中登录。"
         : route === "disconnected"
           ? "Windows 上 Chrome 的 Cookie 多数只有 Chrome 自己能读取：让你的 Chrome 连上 PenguinHarness Browser 扩展后可经扩展导入，或直接在浏览器面板中登录。"
           : route === "connected"
@@ -249,7 +249,7 @@ export const zh = {
       route === "connected"
         ? "选择「经 Chrome 扩展」再导入一次即可取回它们，也可以直接在浏览器面板中登录。"
         : route === "not_paired"
-          ? "在「设置 › 浏览器」中连接你的 Chrome 后，可经扩展导入它们；也可以直接在浏览器面板中登录。"
+          ? "在「设置 › Agent 权限」中连接你的 Chrome 后，可经扩展导入它们；也可以直接在浏览器面板中登录。"
           : route === "disconnected"
             ? "让你的 Chrome 连上 PenguinHarness Browser 扩展后，可经扩展导入它们；也可以直接在浏览器面板中登录。"
             : "可以直接在浏览器面板中登录这些网站。",
@@ -328,12 +328,15 @@ export const zh = {
   browserSettings: {
     /** The backend choice; only on the desktop app, which has both. */
     backend: "Agent 使用的浏览器",
+    /** The heading over the links and input rows. */
+    prefsTitle: "链接与操作",
+    /** The paired card's last row: its button. */
+    connect: "连接",
     backendInfo:
       "内置浏览器在桌面应用里，有自己的登录状态；系统 Chrome 是你自己的 Chrome，Agent 只操作它打开的标签页和你交给它的标签页。Agent 自己不能切换。",
-    /** Where a plain click on a conversation's web link opens; only in the desktop app, with the built-in browser in use. */
+    /** Where a plain click on a conversation’s web link opens; only in the desktop app, with the built-in browser in use. */
     links: "打开链接的方式",
-    linksInfo:
-      "单击对话里的网页链接时在哪里打开。在链接上右键可以选择其他打开方式；按住 Ctrl 或 ⌘ 单击总是在系统浏览器中打开。",
+    linksInfo: "单击对话里的网页链接时在哪里打开。按住 Ctrl 或 ⌘ 单击总是用系统浏览器。",
     linksBuiltin: "应用内浏览器",
     linksSystem: "系统浏览器",
     linksFailed: (reason: string): string => `无法保存打开链接的方式：${reason}`,
@@ -366,6 +369,23 @@ export const zh = {
     offBody:
       "所有用户的扩展会立即断开，整个服务器上的 Agent 都不能再使用 Chrome。配对会保留，重新开启后扩展会自行重连。",
     off: "关闭",
+    /** Before it goes on: what opens, for every user. */
+    onTitle: "允许 Chrome 扩展连接？",
+    onBody: "这台服务器的每个用户都能连接自己的 Chrome，让 Agent 使用其中已登录的网站。",
+    on: "允许",
+    /** Before the user's own Chrome is chosen for their Agents. */
+    ownTitle: "让 Agent 使用你的 Chrome？",
+    ownBody: "Agent 能以你的身份使用你在 Chrome 里已登录的网站。只影响你自己的 Agent。",
+    ownYes: "使用我的 Chrome",
+    /** Settings › Agent access: each browser, and what choosing it means. */
+    choice: {
+      builtin: "内置浏览器",
+      builtinNote: "在这个应用里，有自己的登录状态，碰不到你的 Chrome。",
+      chrome: "你的 Chrome",
+      chromeNote: "用你已经登录的网站，只操作它打开的和你交给它的标签页。",
+      /** The one browser there is, where there is nothing to choose. */
+      alone: (note: string): string => `${note}这里只能用这一个。`,
+    },
   },
 
   /** The two Settings pages' names on the rail, and the server page's explanation. */
@@ -452,7 +472,7 @@ export const en: BrowserStrings = {
     unavailableDesktop: "The built-in browser runs in the PenguinHarness desktop app.",
     unavailableShell: "This desktop app is too old for the built-in browser. Update it to use it.",
     unavailableWindow: "No app window is available to show the browser.",
-    unavailablePairChrome: "To have agents use your Chrome instead, pair it in Settings › Browser.",
+    unavailablePairChrome: "Agents can use your Chrome instead, once you connect it.",
     useChrome: "Use System Chrome",
     startPage: {
       label: "Common sites",
@@ -590,7 +610,7 @@ export const en: BrowserStrings = {
     importWaitingChrome: "Waiting for Chrome…",
     importAppBoundHint: (route) =>
       route === "not_paired"
-        ? "On Windows, only Chrome can read most of its cookies: connect your Chrome in Settings › Browser to import them through the extension, or sign in inside the Browser panel."
+        ? "On Windows, only Chrome can read most of its cookies: connect your Chrome in Settings › Agent access to import them through the extension, or sign in inside the Browser panel."
         : route === "disconnected"
           ? "On Windows, only Chrome can read most of its cookies: once your Chrome's PenguinHarness Browser extension is connected, import them through it, or sign in inside the Browser panel."
           : route === "connected"
@@ -600,7 +620,7 @@ export const en: BrowserStrings = {
       route === "connected"
         ? "Import again through the Chrome extension to bring them over, or sign in inside the Browser panel."
         : route === "not_paired"
-          ? "Connect your Chrome in Settings › Browser to import them through the extension, or sign in inside the Browser panel."
+          ? "Connect your Chrome in Settings › Agent access to import them through the extension, or sign in inside the Browser panel."
           : route === "disconnected"
             ? "Once your Chrome's PenguinHarness Browser extension is connected, import them through it, or sign in inside the Browser panel."
             : "Sign in to those sites inside the Browser panel instead.",
@@ -657,11 +677,13 @@ export const en: BrowserStrings = {
 
   browserSettings: {
     backend: "Browser agents use",
+    prefsTitle: "Links & control",
+    connect: "Connect",
     backendInfo:
       "The built-in browser lives in the desktop app and keeps its own sign-ins. System Chrome is your own Chrome, where agents act only in the tabs they open and the tabs you hand them. Agents cannot switch it themselves.",
     links: "Open links in",
     linksInfo:
-      "Where a web link in a conversation opens when you click it. Right-click a link for the other ways to open it; Ctrl- or ⌘-click always opens it in the system browser.",
+      "Where a click on a conversation’s web link opens it. Ctrl- or ⌘-click always uses the system browser.",
     linksBuiltin: "In-app browser",
     linksSystem: "System browser",
     linksFailed: (reason: string): string => `Could not save where links open: ${reason}`,
@@ -692,6 +714,22 @@ export const en: BrowserStrings = {
     offBody:
       "Every user's extension disconnects at once, and no agent on this server can use a Chrome. Pairings are kept: turn it back on and the extensions reconnect.",
     off: "Turn off",
+    onTitle: "Allow Chrome extension connections?",
+    onBody:
+      "Every user of this server can connect their own Chrome and let agents use the sites they are signed in to there.",
+    on: "Allow",
+    ownTitle: "Let agents use your Chrome?",
+    ownBody:
+      "Agents can act as you on the sites you are signed in to in Chrome. This is only for your own agents.",
+    ownYes: "Use my Chrome",
+    choice: {
+      builtin: "Built-in browser",
+      builtinNote: "Lives in this app, signed in separately, and can't touch your Chrome.",
+      chrome: "Your Chrome",
+      chromeNote:
+        "Uses the sites you are signed in to, only in tabs it opens and tabs you hand it.",
+      alone: (note) => `${note} It is the only one here.`,
+    },
   },
 
   settings: {
@@ -727,3 +765,6 @@ export const en: BrowserStrings = {
 
 /** The browser's copy in the language on screen; `zh` and `en` are the two tables themselves. */
 export const S = defineStrings({ zh, en });
+
+/** A name in both languages at once, for the Settings search. */
+export const bilingual = (pick: (d: typeof zh) => string) => ({ en: pick(en), zh: pick(zh) });

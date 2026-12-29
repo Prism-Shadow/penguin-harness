@@ -58,6 +58,7 @@ function standInHost(calls: unknown[][]): WebHost {
     apiErrorText: () => "",
     failureOf: () => ({ text: "", report: null }),
     failureNode: () => null,
+    failureWords: () => "",
     toastApiError: record("toastApiError"),
     requestSettings: record("requestSettings"),
     navigate: record("navigate"),

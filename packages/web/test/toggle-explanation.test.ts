@@ -40,6 +40,8 @@ const SCAN = scanSourceRoots(
 const TOGGLE_ROW_HOMES = new Set([
   "packages/ui/src/components/forms/toggle-row/toggle-row.tsx",
   "packages/ui/src/components/chat/menu-select/menu-toggle-row.tsx",
+  // The browser plugin's own row (SwitchRow): in Settings a row says under its name what it does.
+  "plugins/browser-automation/src/web/browser-kit.tsx",
 ]);
 
 /**
