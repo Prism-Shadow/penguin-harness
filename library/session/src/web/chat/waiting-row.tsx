@@ -1,20 +1,26 @@
 /**
- * The row under a message the model has not answered yet: something stands where the answer will
- * be from the moment the message does, and after a few seconds it says for how long.
- *
- * It is the run's own head without steps (work-group.tsx), in the same place and of the same
- * height, and it leaves in the very update that brings the first step or the first words. A reply
- * is empty until its first word is drawn and its first line is lower than the row, so the
- * transcript keeps the row's room until the answer fills it (useAnswerRoom): nothing above moves.
+ * The row under a message the model has not answered yet, in the place of the answer's first line.
+ * After a few seconds it says for how long. It goes in the update that brings the answer, and the
+ * transcript keeps its room until the answer fills it (AnswerRoom), so nothing above moves. Its
+ * words fade in a moment later: an answer that comes right away has no flash of them.
  */
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { RefObject } from "react";
-import { ActivityGroup } from "@prismshadow/penguin-ui";
-import { S } from "@prismshadow/penguin-web/internal";
+import { Component, useState } from "react";
+import type { CSSProperties, RefObject } from "react";
+import { TraceLine, TraceMeta, TraceTitle, Typography } from "@prismshadow/penguin-kit";
+import { S, useServerReach } from "@prismshadow/penguin-web/internal";
 import type { ChatItem } from "@prismshadow/penguin-web/internal";
+
+import { DurationText, RunMark, useElapsedPast } from "./body/transcript-parts";
 
 /** How long an answer may take before the row says for how long it has been waiting. */
 const SAY_HOW_LONG_MS = 5_000;
+/** The row's words come in after this, so a quick answer never shows them. */
+const WORDS_AFTER_MS = 250;
+
+const WORDS_LATER = {
+  "--tw-animation-delay": `${WORDS_AFTER_MS}ms`,
+  "--tw-animation-fill-mode": "backwards",
+} as CSSProperties;
 
 /** What happens between a message and its answer, or after a finished one. */
 const HOUSEKEEPING: ReadonlySet<ChatItem["kind"]> = new Set([
@@ -36,13 +42,17 @@ function endOf(item: { beginTsMs?: number; durationMs?: number }): number | unde
 }
 
 /**
- * What the run is waiting on the model for, or null: the transcript ends on something the model
- * has yet to answer (a message, a steer, a notice handed to it, a finished preparation), and no
- * step above it still runs. A run that has begun its answer says so itself.
+ * What the run waits on the model for: the last item is one the model has to answer, and no step
+ * above it still runs. Null when the answer has begun.
  */
 export function awaitedAnswer(items: readonly ChatItem[], running: boolean): Awaited | null {
   const last = items.at(-1);
   if (!running || last === undefined) return null;
+  if ((last.kind === "compaction" || last.kind === "mcp_connect") && last.running) return null;
+  // A Retry sends the ended run's request again and adds nothing to the transcript.
+  const end = items.findLast((item) => item.kind !== "task_stats" && !HOUSEKEEPING.has(item.kind));
+  if (end !== undefined && "sentAgainAtMs" in end)
+    return { id: end.id, sinceMs: end.sentAgainAtMs };
   // A compaction or a change of model right after a reply is housekeeping: nothing is owed.
   const before = items.findLast((item) => !HOUSEKEEPING.has(item.kind));
   if (before?.kind === "task_stats" || before?.kind === "assistant_text") return null;
@@ -56,7 +66,6 @@ export function awaitedAnswer(items: readonly ChatItem[], running: boolean): Awa
       break;
     case "compaction":
     case "mcp_connect":
-      if (last.running) return null;
       sinceMs = endOf(last);
       break;
     case "model_change":
@@ -70,66 +79,91 @@ export function awaitedAnswer(items: readonly ChatItem[], running: boolean): Awa
   return { id: last.id, sinceMs };
 }
 
+interface AnswerRoomProps {
+  /** What scrolls; its only child is the transcript's column. */
+  viewport: RefObject<HTMLElement | null>;
+  waiting: boolean;
+}
+
 /**
- * Keeps the transcript at least as tall as it was with the row, from the update that takes the
- * row away until the content is taller by itself: a view that stands at the end would follow a
- * transcript that gets shorter, and pull everything above down with it. `viewport` scrolls, and
- * its only child is the column. Call it before the effect that follows the end.
+ * Keeps the transcript as tall as it was with the row until the content is taller by itself. A view
+ * at the end would follow one that gets shorter, and pull everything down with it. A class for its
+ * snapshot: React takes it before it changes anything on the page.
  */
-export function useAnswerRoom(viewport: RefObject<HTMLElement | null>, waiting: boolean): void {
-  const height = useRef(0);
-  useLayoutEffect(() => {
-    const column = viewport.current?.firstElementChild;
+export class AnswerRoom extends Component<AnswerRoomProps> {
+  private release: (() => void) | null = null;
+
+  override getSnapshotBeforeUpdate(prev: AnswerRoomProps): null {
+    if (prev.waiting && !this.props.waiting) this.keep();
+    return null;
+  }
+
+  override componentDidUpdate(prev: AnswerRoomProps): void {
+    if (this.props.waiting && !prev.waiting) this.release?.();
+  }
+
+  override componentWillUnmount(): void {
+    this.release?.();
+  }
+
+  override render(): null {
+    return null;
+  }
+
+  private keep(): void {
+    this.release?.();
+    const column = this.props.viewport.current?.firstElementChild;
     if (!(column instanceof HTMLElement) || typeof ResizeObserver === "undefined") return;
-    const sizeOf = (entry: ResizeObserverEntry) => entry.borderBoxSize[0]!;
-    if (waiting) {
-      const seen = new ResizeObserver(([entry]) => {
-        height.current = sizeOf(entry!).blockSize;
-      });
-      seen.observe(column);
-      return () => seen.disconnect();
-    }
-    const room = height.current;
-    height.current = 0;
+    const room = column.getBoundingClientRect().height;
     if (room === 0) return;
-    const release = () => {
+    let width: number | undefined;
+    const grown = new ResizeObserver(([entry]) => {
+      const now = entry!.borderBoxSize[0]!;
+      width ??= now.inlineSize;
+      // In a column of another width the row would have had another height.
+      if (now.blockSize > room || now.inlineSize !== width) this.release?.();
+    });
+    this.release = () => {
+      this.release = null;
       grown.disconnect();
       column.style.minHeight = "";
     };
-    let width: number | undefined;
-    const grown = new ResizeObserver(([entry]) => {
-      const now = sizeOf(entry!);
-      width ??= now.inlineSize;
-      // In a column of another width the row would have had another height.
-      if (now.blockSize > room || now.inlineSize !== width) release();
-    });
     column.style.minHeight = `${room}px`;
     grown.observe(column);
-    return release;
-  }, [viewport, waiting]);
+  }
 }
 
 export function WaitingRow({ awaited }: { awaited: Awaited }) {
   // An item with no time of its own is waited on from when the row stood.
   const [stoodAt] = useState(() => Date.now());
   const sinceMs = awaited.sinceMs ?? stoodAt;
-  const left = sinceMs + SAY_HOW_LONG_MS - Date.now();
-  const [late, setLate] = useState(left <= 0);
-  useEffect(() => {
-    if (late) return;
-    const id = setTimeout(() => setLate(true), left);
-    return () => clearTimeout(id);
-    // The wait runs once, from the row's first render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [late]);
+  const late = useElapsedPast(sinceMs, SAY_HOW_LONG_MS);
+  // With the server out of reach nobody knows whether an answer comes: the shell's banner says
+  // what is wrong, and the row keeps its room without a word.
+  const reached = useServerReach() === "here";
   return (
-    <div data-slot="waiting-row">
-      <ActivityGroup
-        kind="thinking"
-        state="running"
-        title={S.chat.awaitingAnswer}
-        {...(late ? { startMs: sinceMs } : {})}
-      />
+    // Room for the notice of a failure, or a transcript at its end would move up by what that is
+    // taller. In a narrow column its buttons have a line of their own and its sentence may take
+    // two.
+    <div
+      data-slot="waiting-row"
+      role="status"
+      className={`@container mt-2${reached ? "" : " invisible"}`}
+    >
+      <Typography className="mb-24 flex min-h-lh items-start @xl:mb-10">
+        <div className="flex min-w-0 flex-1 animate-in text-sm fade-in-0" style={WORDS_LATER}>
+          <TraceLine status="running">
+            <RunMark state="running" />
+            <TraceTitle>{S.chat.awaitingAnswer}</TraceTitle>
+            {late && (
+              // Read out once with the row, not every second.
+              <TraceMeta aria-live="off" className="animate-in fade-in-0">
+                <DurationText duration={{ live: true, sinceMs }} />
+              </TraceMeta>
+            )}
+          </TraceLine>
+        </div>
+      </Typography>
     </div>
   );
 }

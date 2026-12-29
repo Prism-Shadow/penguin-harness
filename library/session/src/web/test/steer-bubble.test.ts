@@ -78,7 +78,7 @@ async function drawn(items: ChatItem[]): Promise<string> {
   const column = container.querySelector(".max-w-3xl")!;
   const anchor = column.querySelector("[data-outline-anchor]");
   const rows = (anchor ?? column).cloneNode(true) as HTMLElement;
-  rows.querySelector("[data-slot=waiting-row]")?.remove();
+  rows.querySelector("[data-slot=waiting-row]")?.parentElement?.remove();
   return rows.innerHTML;
 }
 

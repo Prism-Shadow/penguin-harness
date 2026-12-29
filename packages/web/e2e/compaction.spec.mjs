@@ -122,7 +122,7 @@ test("compaction mid-turn: the reply's stats line is still reachable by hovering
 
   await banner.click();
   await expect(banner).toHaveAttribute("aria-expanded", "true");
-  const resultSection = card.getByRole("button", { name: /^压缩结果/ });
+  const resultSection = card.getByRole("button", { name: /压缩结果/ });
   await expect(resultSection).toHaveAttribute("aria-expanded", "false");
   await expect(card.getByText(summaryLine)).toHaveCount(0);
   await resultSection.click();
@@ -269,7 +269,7 @@ test("manual /compact between turns: reloading must not fold the compaction into
   // Collapsed by default here too: a manual compaction reports itself in one line and keeps
   // its summary behind the disclosure.
   await expect(banner).toHaveAttribute("aria-expanded", "false");
-  await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "停止", exact: true })).toHaveCount(0);
   expect(await statsText(), "compaction must not touch the already-closed prior turn").toBe(live);
 
   await page.reload();
