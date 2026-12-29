@@ -9,6 +9,8 @@
  *   in, or the draft that one was parked as, and what was written after it stays there.
  * - Given the box emptied meanwhile and written in anew, or another text pasted over the message in
  *   one step, that text stays whole, also when it begins with the words that were sent.
+ * - Given New chat opened again while its message is on its way, other words written there can be
+ *   sent at once, and stay when that message has gone.
  * - Given models still on their way, or a read of them that failed, a message is taken, asks for
  *   them again and goes out with the default model; a Project without a default model says so.
  * - Given models that arrive, Send stays on until the default one is chosen: an Enter in that
@@ -172,6 +174,28 @@ describe("what is written while a message is on its way", () => {
     await run(() => world.release());
     await waitFor(() => loadDraft(DRAFT_KEY).text === left, 40);
     expect(whereIs(router)).toBe("/chat/another");
+  });
+
+  it("holds up no other words in New chat opened again", async () => {
+    const world = draftWorld();
+    const router = await typed();
+    world.hold("task");
+    await click(button(S.chat.send));
+    await waitFor(() => world.tasks().length === 1, 40);
+    await act(() => router.navigate("/chat/another"));
+    await act(() => router.navigate("/chat/new"));
+    await waitFor(() => hasButton(S.chat.sendWaiting), 40);
+    expect(composer().value).toBe(MESSAGE);
+    await type(composer(), "Something else");
+    expect(button(S.chat.send).disabled).toBe(false);
+
+    await run(() => world.release());
+    await settle();
+    expect(whereIs(router)).toBe("/chat/new");
+    expect(composer().value).toBe("Something else");
+    await click(button(S.chat.send));
+    await waitFor(() => world.tasks().length === 2, 40);
+    expect(sentTexts(world)).toEqual([MESSAGE, "Something else"]);
   });
 
   it("takes the message out of the draft New chat parked it as", async () => {

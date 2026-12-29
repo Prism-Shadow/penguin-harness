@@ -277,7 +277,7 @@ export function DraftView({
   const noDefaultText = isOwner ? S.defaultModels.composerNone : S.defaultModels.composerNoneMember;
   const ownComposerRef = useRef<ComposerControl | null>(null);
   const composerRef = pageComposerRef ?? ownComposerRef;
-  const { onSend, sendWaiting, sendChecking, permissionHeld, closeNotice } = useFirstSend({
+  const first = useFirstSend({
     userId,
     projectId,
     draftId,
@@ -306,7 +306,7 @@ export function DraftView({
     },
   });
   const retryDefaults = () => {
-    closeNotice();
+    first.closeNotice();
     reloadHere();
   };
 
@@ -318,8 +318,9 @@ export function DraftView({
       const isExample = text === askedExample.current;
       setExampleText((last) => (isExample || text === last ? text : null));
       kept.onTextChange(text, editedAt);
+      first.noteText();
     },
-    [kept.onTextChange],
+    [kept.onTextChange, first.noteText],
   );
   const fillComposer = useCallback(
     (prompt: string, skills: readonly string[]) => {
@@ -340,7 +341,10 @@ export function DraftView({
       : isConnected && place.remoteAgentsFailure !== null
         ? place.remoteAgentsFailure
         : remoteAgentsEmpty(remoteLink, null);
-  /** The folder and the machine are picked in one finder: a folder is one on a machine. */
+  /**
+   * The folder and the machine are picked in one finder: a folder is one on a machine. Opening it, as
+   * opening the Agents, takes back a message that still waits to go.
+   */
   const folderPicker = (trigger: (open: boolean, toggle: () => void) => ReactNode) => (
     <WorkspaceSelect
       projectId={projectId}
@@ -349,7 +353,12 @@ export function DraftView({
       onChange={place.changeWorkspace}
       chooseMachine
       {...(agentId ? { agentId } : {})}
-      trigger={trigger}
+      trigger={(open, toggle) =>
+        trigger(open, () => {
+          first.takeBack();
+          toggle();
+        })
+      }
     />
   );
   const details = (
@@ -357,6 +366,7 @@ export function DraftView({
       <AgentSelect
         agents={agents}
         selected={place.shownAgent}
+        onOpen={first.takeBack}
         onSelect={place.selectAgent}
         empty={emptyAgents}
         // A machine out of reach has none to load: its name beside this one says so.
@@ -442,9 +452,9 @@ export function DraftView({
         resizableDraft
         status="idle"
         controlRef={composerRef}
-        onSend={onSend}
-        sendWaiting={sendWaiting}
-        sendChecking={sendChecking}
+        onSend={first.onSend}
+        sendWaiting={first.sendWaiting}
+        sendChecking={first.sendChecking}
         // Until the default one is picked, too: an Enter in that moment waits.
         modelsPending={models === null || (model === undefined && !noModel)}
         onStop={async () => undefined}
@@ -469,7 +479,7 @@ export function DraftView({
           setApprovalPick(pick.approvalMode);
           setSandboxPick((last) => draftSandboxAfter(last, pick));
         }}
-        modeSaving={permissionHeld}
+        modeSaving={first.permissionHeld}
         autoFocus
         agents={agents}
         agentsMachineId={machineId}

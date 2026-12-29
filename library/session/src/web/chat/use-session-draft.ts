@@ -26,6 +26,7 @@ import {
 } from "./draft-cache";
 import { onPageLeave } from "./on-page-leave";
 import {
+  isRewritten,
   isUnderWay,
   markAfterEdit,
   messageKey,
@@ -82,6 +83,8 @@ export function useSessionDraft(sessionId: string | null) {
   // What this page has learnt since of the mark it found, for the Session it learnt it in.
   const [learnt, setLearnt] = useState<{ key: string | null; mark: SendingMark | null }>();
   const unanswered = learnt?.key === key ? learnt.mark : initialMark;
+  /** The message on its way whose words were changed here since, by its mark's time. */
+  const [rewrote, setRewrote] = useState<string | null>(null);
   /** The message another window sent out of this draft, by its mark's time. */
   const sentElsewhere = useRef<string | null>(null);
 
@@ -133,6 +136,7 @@ export function useSessionDraft(sessionId: string | null) {
       if (live.current.key !== key) return;
       const mark = live.current.draft.sending ?? null;
       change({ text, sending: markAfterEdit(mark, text, editedAt) ?? undefined });
+      if (isRewritten(mark)) setRewrote(mark!.sentAt);
       if (openKey.current !== key) return;
       // What is written from here on is another draft than the one other windows may show.
       if (text === "") change({ id: newDraftId() });
@@ -327,6 +331,8 @@ export function useSessionDraft(sessionId: string | null) {
     loseAnswer,
     keyFor,
     unanswered,
+    /** What stands in the box is another message than the one on its way. */
+    isAnother: unanswered !== null && rewrote === unanswered.sentAt,
     isOpen,
     whereIs,
     holds,

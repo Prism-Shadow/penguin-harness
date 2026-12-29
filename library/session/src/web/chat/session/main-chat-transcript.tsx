@@ -86,6 +86,7 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     loseAnswer: loseDraftAnswer,
     keyFor: messageKeyFor,
     unanswered: lostMessage,
+    isAnother,
     isOpen: isDraftOpen,
     typed,
     keep,
@@ -216,10 +217,12 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
   useEffect(() => {
     if (lookingBack && !older.loading) loadOlder();
   }, [lookingBack, older.loading, loadOlder, stream.version]);
-  // Until somebody can say, it is not sent again.
+  // Until somebody can say, it is not sent again. Other words written over a message that is still
+  // going from here are another one, and wait for nothing.
   const asking =
     unanswered !== null &&
     fate === null &&
+    !(isAnother && unanswered.body !== undefined && isUnderWay(unanswered)) &&
     (unanswered.to !== undefined || unanswered.body !== undefined || isUnderWay(unanswered));
   const sendWaiting = asking || lookingBack;
   /** What Send waits for then: whether the last message arrived, not for that one to go. */
