@@ -6,9 +6,8 @@
  * whitespace collapsed, cut at {@link PROMPT_LABEL_MAX} characters. The view truncates it again
  * to its row; the cap only bounds what the analysis response carries per round.
  *
- * A subagent's prompt opens with the caller's id (`Caller agent: <id>`, as the default
- * configuration asks a delegating agent to write it); that line names who asked, not what, so it is
- * skipped and the delegated task labels the round.
+ * The default prompts have an Agent open a subagent's prompt with `Caller agent: <id>`. That says
+ * who asked, not what, so the label starts behind it.
  *
  * Not the Session title fallback (`fallbackTitle`): that one cuts to a title's length and strips
  * punctuation a title should not lead with, while a navigator row wants the line as typed.
@@ -22,39 +21,11 @@ import {
 /** Characters kept, counted by code point so a surrogate pair is never split. */
 const PROMPT_LABEL_MAX = 120;
 
-/**
- * The caller line a subagent's prompt opens with (`Caller agent: default_agent`), and whatever
- * follows the id on the same line.
- */
-const CALLER_LINE = /^caller agent:\s*\S+?[.,;:]?(?:\s+(.*))?$/i;
-
-/**
- * A line with its inline Markdown read as text: code spans keep their content and lose their
- * backticks, emphasis and strike markers go, a link or image keeps its text, and a heading or
- * quote marker at the start goes. Inside a code span nothing else is touched (`**kwargs` stays).
- */
-export function stripInlineMarkdown(line: string): string {
-  const prose = (part: string): string =>
-    part
-      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-      .replace(/(\*\*|__)(?=\S)(.+?)(?<=\S)\1/g, "$2")
-      .replace(/(^|[^\w*])\*(?=\S)([^*]+?)(?<=\S)\*(?![\w*])/g, "$1$2")
-      .replace(/(^|[^\w])_(?=\S)([^_]+?)(?<=\S)_(?!\w)/g, "$1$2")
-      .replace(/~~(?=\S)(.+?)(?<=\S)~~/g, "$1");
-  let out = "";
-  let rest = line.replace(/^(?:#{1,6}|>)\s+/, "");
-  for (;;) {
-    const code = /(`+)(.+?)\1/.exec(rest);
-    if (code === null) return out + prose(rest);
-    out += prose(rest.slice(0, code.index)) + code[2]!.trim();
-    rest = rest.slice(code.index + code[0].length);
-  }
-}
+const CALLER = /^caller agent:\s*[`<]?[\w-]+[`>]?[\s.,;:。，；：]*/i;
 
 /**
  * The lines a round's label is read from, in order: marker blocks stripped, attachment lines and
- * a subagent's caller line (or its id, when the task follows it) skipped, inline Markdown read
- * as text, whitespace collapsed, empty lines dropped.
+ * the caller of a subagent's prompt skipped, whitespace collapsed, empty lines dropped.
  */
 function promptLines(text: string): string[] {
   const lines: string[] = [];
@@ -63,13 +34,9 @@ function promptLines(text: string): string[] {
     const line = raw.trim();
     if (line.length === 0) continue;
     if (matchAttachedImageLine(line) !== null || matchAttachedFileLine(line) !== null) continue;
-    const caller = first ? CALLER_LINE.exec(line) : null;
-    const rest = caller === null ? line : (caller[1] ?? "").trim();
-    if (rest.length === 0) continue;
-    const plain = stripInlineMarkdown(rest).replace(/\s+/g, " ").trim();
-    if (plain.length === 0) continue;
-    lines.push(plain);
+    const own = first ? line.replace(CALLER, "") : line;
     first = false;
+    if (own.length > 0) lines.push(own.replace(/\s+/g, " "));
   }
   return lines;
 }
