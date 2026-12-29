@@ -413,7 +413,6 @@ export * from "./lib/session-app-dock";
 export * from "./lib/session-grouping";
 export { useSidebarFolded } from "./web-app/sidebar/fold-row";
 export { KUBAI_STROKE, kubaiSize } from "./lib/kubai-size";
-export * as olderChat from "./older-chat/session-list";
 export * from "./lib/session-machines";
 export {
   applyManualReorder,
