@@ -25,7 +25,8 @@ import {
   subscribeCompanyEvents,
   subscribeCompanyResync,
 } from "@prismshadow/penguin-library-organization/web/company/company-state";
-import { applyUserEvent, createSessionsStore } from "../src/state/sessions";
+import { applyUserEvent } from "../src/state/session-events";
+import { createSessionsStore } from "../src/state/sessions-store";
 
 const message = (over: Partial<OrgChannelMessage> = {}): OrgChannelMessage => ({
   id: "m-1",

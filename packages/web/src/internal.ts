@@ -423,6 +423,7 @@ export { useVersionInfo } from "./lib/use-version-info";
 export * from "./lib/workspace-machines";
 export * from "./lib/workspace-tree";
 export * from "./state/sessions";
+export { createSessionsStore } from "./state/sessions-store";
 export { saysTheSame } from "./lib/keep-rows";
 export { asItWasLast, isAtWork, stillRows, type LaidOutSession } from "./lib/still-rows";
 export * from "./rescue/safe-mode";

@@ -42,7 +42,8 @@ import type {
 import { AuthProvider } from "../src/state/auth";
 import { ThemeProvider } from "../src/state/theme";
 import { ProjectProvider, useProject } from "../src/state/project";
-import { SessionsProvider, createSessionsStore, useSessions } from "../src/state/sessions";
+import { SessionsProvider, useSessions } from "../src/state/sessions";
+import { createSessionsStore } from "../src/state/sessions-store";
 import { createCompanyStore } from "@prismshadow/penguin-library-organization/web/company/company-state";
 import { useMemoryListing } from "@prismshadow/penguin-library-session/web/chat/use-memory-listing";
 import { useMachineAgents } from "../src/lib/machine-agent-lists";

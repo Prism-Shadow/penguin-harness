@@ -60,7 +60,7 @@ vi.mock("../test/socket-stand-in", async (importActual) => {
 });
 
 import { ApiError, apiFetch, apiRequest } from "../src/api/client";
-import { createSessionsStore } from "../src/state/sessions";
+import { createSessionsStore } from "../src/state/sessions-store";
 
 /** Fetches issued, by URL; a fetch to a silent machine never settles (a held browser connection). */
 let fetches: { url: string; at: number }[] = [];

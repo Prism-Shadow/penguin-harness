@@ -44,7 +44,8 @@ vi.mock("../src/api/endpoints", () => ({
   }),
 }));
 
-import { applyUserEvent, createSessionsStore } from "../src/state/sessions";
+import { applyUserEvent } from "../src/state/session-events";
+import { createSessionsStore } from "../src/state/sessions-store";
 import { machineForSession } from "../src/lib/session-machines";
 import { cachedMachineSessions, rememberMachineSessions } from "../src/lib/machine-cache";
 

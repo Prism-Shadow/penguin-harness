@@ -18,11 +18,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ServerEvent } from "@prismshadow/penguin-server/api";
 import type { KeptFile } from "../src/lib/attachment-tray/kept-files";
 import { clearDraftUploads, sessionUploads } from "../src/lib/draft-uploads";
-import {
-  applyUserEvent,
-  createSessionsStore,
-  LISTING_CHANGE_DELAY_MS,
-} from "../src/state/sessions";
+import { applyUserEvent } from "../src/state/session-events";
+import { createSessionsStore, LISTING_CHANGE_DELAY_MS } from "../src/state/sessions-store";
 
 const rows = vi.hoisted(() => new Map<string, KeptFile>());
 // The browser's own storage, which Node has none of.

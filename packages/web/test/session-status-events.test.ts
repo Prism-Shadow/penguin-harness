@@ -32,7 +32,8 @@
  */
 import { describe, expect, it } from "vitest";
 import type { ServerEvent, SessionInfo, SessionStatus } from "@prismshadow/penguin-server/api";
-import { applyUserEvent, createSessionsStore } from "../src/state/sessions";
+import { applyUserEvent } from "../src/state/session-events";
+import { createSessionsStore } from "../src/state/sessions-store";
 import { subscribeMachinesChanged } from "../src/state/machines";
 import { isSessionUnread, markSessionSeen, type SessionSeenState } from "../src/lib/session-seen";
 
