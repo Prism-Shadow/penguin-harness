@@ -525,7 +525,21 @@ async function main() {
     // Written beside and renamed in, so a reader never takes half a version for a whole one.
     const tmp = `${outFile}.${process.pid}.tmp`;
     await fsp.writeFile(tmp, gz);
+    // Beside it what it holds, by name: a server says the version it ships without unpacking it
+    // (library/machine's shippedVersion). An older one goes first, so that names never stand
+    // beside a body they don't belong to.
+    const names = `${outFile.replace(/\.gz$/, "")}.json`;
+    await fsp.rm(names, { force: true });
     await fsp.rename(tmp, outFile);
+    const pointers = buildPointers({ platform, cli, web: files, assets: assets.files });
+    await fsp.writeFile(
+      names,
+      JSON.stringify({
+        platform: { bundle: pointers.platform },
+        cli: { bundle: pointers.cli },
+        web: { manifest: pointers.web },
+      }),
+    );
     if (source !== null) log(`provenance: ${source.revision}`);
     log(
       `wrote ${Object.keys(files).length} web files + ${Object.keys(assets.files).length} assets + 2 bundles (${(gz.length / 1048576).toFixed(1)} MB) to ${outFile}`,

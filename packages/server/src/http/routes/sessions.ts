@@ -2325,7 +2325,10 @@ export class SessionApiRoutes {
           (await machines.projectApis(projectId)).map(({ machineId, alias, api }) => ({
             machineId,
             alias,
-            request: api === null ? null : (method, path, body) => api.request(method, path, body),
+            request:
+              api === null
+                ? null
+                : (method, path, body, timeoutMs) => api.request(method, path, body, timeoutMs),
           })),
       }),
     });
