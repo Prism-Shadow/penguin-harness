@@ -16,6 +16,7 @@ import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
 import type { PeakWindows } from "./peak-windows";
 import type { ProtocolClientType } from "./protocol-client-types";
 import type { CommandId } from "./shortcuts/types";
+import type { ModelKind } from "@prismshadow/penguin-library-model/web/models/model-kinds";
 import type { ModelGroupSort } from "@prismshadow/penguin-library-model/web/models/model-sort";
 import type { AgentAuthor, SemanticIdSuggestReason } from "@prismshadow/penguin-server/api";
 import { setWebLocale } from "@prismshadow/penguin-web-plugin/host";
@@ -3096,6 +3097,24 @@ export const zh = {
 
   models: {
     title: "模型配置",
+    columns: {
+      model: "模型",
+      reads: "还能读",
+      context: "上下文",
+      speed: "测速",
+      price: "输入 / 输出，每百万 Token",
+    },
+    /** The parts of a provider's table: what its models are for. */
+    kinds: {
+      chat: "对话",
+      image: "图像生成",
+      speech: "语音合成",
+      video: "视频生成",
+      transcription: "语音识别",
+      embedding: "嵌入",
+      web: "网页搜索与读取",
+      other: "其他",
+    } satisfies Record<ModelKind, string>,
     /** After a model's name, in place of its "(Preview)". */
     preview: "预览",
     priceUnknown: "价格未知",
@@ -3121,6 +3140,8 @@ export const zh = {
     useAsDefault: "设为默认",
     useAsVision: "使用",
     advanced: "密钥、地址与高级设置",
+    /** A row whose key is its own, not its provider's. */
+    ownKey: "单独密钥",
     addProvider: "添加 Provider",
     addProviderForm: "填写地址和密钥",
     addProviderFormHint: "从接口读出模型列表，选好后导入",
@@ -3436,6 +3457,7 @@ export const zh = {
     visionModelBadge: "视觉模型",
     /** Card's right-edge figure: what this model has spent over its whole life. The unit stays English and is abbreviated the way the rest of the page abbreviates it — `tok/s`, `/M tok`. */
     usedTokens: (v: string) => `${v} toks`,
+    cardContextUnknown: "上下文未知",
     cardPriceTitle: (hit: string, miss: string, output: string) =>
       `每百万 Token：缓存命中 ${hit}，缓存未命中 ${miss}，输出 ${output}`,
     usedTokensTitle: "该模型累计消耗的 Token（不限时间范围）",

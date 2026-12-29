@@ -2913,6 +2913,23 @@ export const en: Strings = {
 
   models: {
     title: "Models",
+    columns: {
+      model: "Model",
+      reads: "Also reads",
+      context: "Context",
+      speed: "Speed",
+      price: "Input / output per 1M Tokens",
+    },
+    kinds: {
+      chat: "Chat",
+      image: "Image generation",
+      speech: "Text to speech",
+      video: "Video generation",
+      transcription: "Speech recognition",
+      embedding: "Embedding",
+      web: "Web search and reading",
+      other: "Other",
+    },
     preview: "Preview",
     priceUnknown: "Price unknown",
     facts: {
@@ -2932,6 +2949,8 @@ export const en: Strings = {
     useAsDefault: "Set as default",
     useAsVision: "Use",
     advanced: "Key, address and advanced settings",
+    /** A row whose key is its own, not its provider's. */
+    ownKey: "Own key",
     addProvider: "Add provider",
     addProviderForm: "Enter address and key",
     addProviderFormHint: "Reads the model list from the endpoint; import the ones you pick",
@@ -3207,6 +3226,7 @@ export const en: Strings = {
     },
     visionModelBadge: "Vision model",
     usedTokens: (v: string) => `${v} toks`,
+    cardContextUnknown: "Context unknown",
     cardPriceTitle: (hit: string, miss: string, output: string) =>
       `Per 1M tokens: cache hit ${hit}, cache miss ${miss}, output ${output}`,
     usedTokensTitle: "Tokens this model has used, all time",
