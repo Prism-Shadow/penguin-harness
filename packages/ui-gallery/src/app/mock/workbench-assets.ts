@@ -22,7 +22,6 @@ const apps = [
   ["default_agent", "benchmark", rsiWorkbenchUi],
   ["penguin_support", "support", shipped("penguin-support", "support")],
 ] as const;
-const modelControl = join(root, "plugins/use-bento-slides/workbenches/slides/ui/model-control.tsx");
 /** Whether a page is made of the component kit: the gallery's build compiles it (../kit-page.ts). */
 const usesKit = (dir: string) => existsSync(join(dir, "app.tsx"));
 const kitPage = join(root, "packages/ui-gallery/src/app/kit-page.ts");
@@ -87,7 +86,7 @@ function addPages(
   }
 }
 
-async function assets(base: string, modelUrl: string, kitPageUrl: string) {
+async function assets(base: string, kitPageUrl: string) {
   const files = new Map<string, string | Uint8Array>();
   const prefix = "demo-workbenches";
   files.set(prefix + "/amsp.js", (await pageSdkFile("amsp.js")).body);
@@ -125,8 +124,6 @@ async function assets(base: string, modelUrl: string, kitPageUrl: string) {
           prefix,
         );
       }
-      if (id === "slides")
-        files.set(dest + "/ui/model-control.js", "export * from " + JSON.stringify(modelUrl));
     }
   }
   return files;
@@ -143,7 +140,6 @@ const mime: Record<string, string> = {
 };
 export function workbenchAssets(): Plugin {
   let base = "/";
-  let control = "";
   let kit = "";
   return {
     name: "penguin:gallery-workbench-assets",
@@ -154,7 +150,6 @@ export function workbenchAssets(): Plugin {
     },
     buildStart() {
       if (this.meta.watchMode) return;
-      control = this.emitFile({ type: "chunk", id: modelControl });
       kit = this.emitFile({ type: "chunk", id: kitPage });
     },
     async resolveId(source, importer) {
@@ -173,12 +168,11 @@ export function workbenchAssets(): Plugin {
       };
     },
     async generateBundle() {
-      const [model, page] = [control, kit].map((chunk) => base + this.getFileName(chunk));
-      for (const [fileName, source] of await assets(base, model!, page!))
+      for (const [fileName, source] of await assets(base, base + this.getFileName(kit)))
         this.emitFile({ type: "asset", fileName, source });
     },
     async configureServer(server) {
-      const files = await assets(base, base + "@fs/" + modelControl, base + "@fs/" + kitPage);
+      const files = await assets(base, base + "@fs/" + kitPage);
       server.middlewares.use((req, res, next) => {
         const name = new URL(req.url ?? "/", "http://gallery.invalid").pathname.slice(base.length);
         const content = files.get(name);

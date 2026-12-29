@@ -8,11 +8,8 @@ import benchmark from "@penguinharness/rsi-workbench/workbenches/benchmark/packa
 // the default drawing for its id, as the App Center does for any image path.
 import benchmarkIcon from "@penguinharness/rsi-workbench/workbenches/benchmark/ui/icon.svg?url";
 import images from "../../../../../plugins/multimodal-tools/workbenches/images/package.json";
-import imagesIcon from "../../../../../plugins/multimodal-tools/workbenches/images/ui/icon.svg?url";
 import slides from "../../../../../plugins/use-bento-slides/workbenches/slides/package.json";
-import slidesIcon from "../../../../../plugins/use-bento-slides/workbenches/slides/ui/icon.svg?url";
 import support from "../../../../../plugins/penguin-support/workbenches/support/package.json";
-import supportIcon from "../../../../../plugins/penguin-support/workbenches/support/ui/icon.svg?url";
 import type { DemoFixtures } from "./fixtures";
 import example from "./example-benchmark.json";
 import { IDS } from "./ids";
@@ -101,15 +98,15 @@ export function seedPresetWorkbenches(f: DemoFixtures, fresh: boolean): void {
       modules: (typeof benchmark)["penguin"]["modules"];
     };
   };
-  const apps: Array<{ agent: typeof general; id: string; pkg: Pkg; icon: string }> = [
+  const apps: Array<{ agent: typeof general; id: string; pkg: Pkg; icon?: string }> = [
     { agent: general, id: "benchmark", pkg: benchmark, icon: benchmarkIcon },
     ...(fresh
       ? [
-          { agent: general, id: "slides", pkg: slides, icon: slidesIcon },
-          { agent: general, id: "images", pkg: images, icon: imagesIcon },
+          { agent: general, id: "slides", pkg: slides },
+          { agent: general, id: "images", pkg: images },
         ]
       : []),
-    { agent: supportAgent, id: "support", pkg: support, icon: supportIcon },
+    { agent: supportAgent, id: "support", pkg: support },
   ];
   for (const { agent, id, pkg, icon } of apps) {
     const tab = pkg.penguin.modules[0]!.contributes["WebModule.sessionTabs"][0]!;
@@ -121,7 +118,8 @@ export function seedPresetWorkbenches(f: DemoFixtures, fresh: boolean): void {
       named !== undefined && !/[/.]/.test(named)
         ? { name: named, ...(appCenter.iconHue !== undefined ? { hue: appCenter.iconHue } : {}) }
         : undefined;
-    const art = lucide !== undefined ? { lucide } : { icon: { url: icon, tint: false } };
+    const art = icon !== undefined ? { icon: { url: icon, tint: false } } : {};
+    const glyph = lucide !== undefined ? { lucide } : {};
     const workbench: WorkbenchInfo = {
       id,
       name: pkg.name,
@@ -132,6 +130,7 @@ export function seedPresetWorkbenches(f: DemoFixtures, fresh: boolean): void {
       error: null,
       hints: [],
       ...art,
+      ...glyph,
       appCenter,
       tabs: [{ ...tab, renderer: { iframe: { src: `${base}/${tab.renderer.iframe.src}` } } }],
     };
@@ -144,6 +143,7 @@ export function seedPresetWorkbenches(f: DemoFixtures, fresh: boolean): void {
       title: appCenter.title ?? tab.title,
       titleZh: appCenter.titleZh ?? tab.titleZh,
       ...art,
+      ...glyph,
       tab: tab.key,
       build: "ready",
       path: `/app/${IDS.project}/${agent.agentId}/${id}`,
