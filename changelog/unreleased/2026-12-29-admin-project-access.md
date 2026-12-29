@@ -3,6 +3,7 @@
 - **Date:** 2026-12-29
 - **Type:** fix
 - **Scope:** `library/project`
+- **PR:** [#2585](https://github.com/Prism-Shadow/penguin-harness/pull/2585)
 
 [中文版](2026-12-29-admin-project-access.zh.md)
 
