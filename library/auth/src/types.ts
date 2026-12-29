@@ -3,6 +3,7 @@
  */
 
 import type { UserInfo } from "@prismshadow/penguin-library-principal/types";
+import type { FontFormat } from "./font-facts.js";
 
 /** The cap enforced for a background image, in characters of the data URL. */
 export const BACKGROUND_IMAGE_MAX_CHARS = 1024 * 1024;
@@ -13,6 +14,55 @@ export interface BackgroundSettingsDto {
   transparency: number;
   mode: string;
   position: string;
+  /** Which picture shows: "own" (also when absent), "none", or one of the app's by name. */
+  picture?: string;
+}
+
+/** A font of the user's own for one kind of text: a file the account keeps, or an installed one. */
+export interface OwnFontDto {
+  /** What the font is called; an installed one is found by it. */
+  name: string;
+  /** The file's id; absent for an installed font. */
+  file?: string;
+  /** The bold cut: another file's id, or the installed cut's full name. */
+  bold?: string;
+  /** One file with every weight. */
+  variable?: boolean;
+  /** 88–114: per cent of its drawn size, so its letters stand as high as the theme's. */
+  scale: number;
+}
+
+/** The user's own fonts, by the kind of text each is chosen for. */
+export type OwnFontsDto = Partial<Record<"latin" | "cjk" | "mono", OwnFontDto>>;
+
+/** A theme of the user's own: a base theme and the few values that differ from it. No style sheet. */
+export interface OwnThemeDto {
+  id: string;
+  name: string;
+  /** The theme everything not said here comes from. */
+  base: string;
+  light: OwnThemeColorsDto;
+  dark: OwnThemeColorsDto;
+  /** 0-20 px: a card's corner, by which the others go. */
+  radius?: number;
+  spacing?: "compact" | "roomy";
+  fonts?: OwnFontsDto;
+}
+
+export type OwnThemeColorsDto = Partial<Record<"accent" | "main" | "sidebar" | "text", string>>;
+
+/** A font file a user brought, without its bytes. */
+export interface StoredFont {
+  /** A digest of the file. */
+  id: string;
+  name: string;
+  format: FontFormat;
+  weight: number;
+  italic: boolean;
+  /** One file with every weight. */
+  variable: boolean;
+  /** The file's bytes. */
+  size: number;
 }
 
 /** POST /api/auth/login's body. */
@@ -61,6 +111,16 @@ export interface BackgroundImageRequest {
 /** PUT /api/me/background-image's answer: the id the image is now known by (null once removed). */
 export interface BackgroundImagePutResponse {
   imageId: string | null;
+}
+
+/** GET /api/me/fonts: the font files the account keeps, the oldest first. */
+export interface UserFontsResponse {
+  fonts: StoredFont[];
+}
+
+/** POST /api/me/fonts?name=…, the file as the body: the font as it is kept. */
+export interface UserFontResponse {
+  font: StoredFont;
 }
 
 /**

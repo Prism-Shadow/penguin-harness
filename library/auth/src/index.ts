@@ -7,5 +7,5 @@ export type { SessionVia } from "./auth.js";
 export { Authenticator } from "./authenticator.js";
 export type { AuthContext } from "./authenticator.js";
 export { Authorizer } from "./authorizer.js";
-export { UserDraftsStore, BackgroundImageStore } from "./account-data.js";
+export { UserDraftsStore, BackgroundImageStore, UserFontsStore } from "./account-data.js";
 export type { DraftWrite } from "./account-data.js";
