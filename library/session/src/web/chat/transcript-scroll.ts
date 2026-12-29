@@ -490,6 +490,7 @@ export class TranscriptScroll {
     const edges = edgesOf(el);
     const isShown = edges.bottom > edges.top;
     let place: Place | null = null;
+    const isRewrapped = isShown && el.clientWidth !== this.width;
     if (isShown) this.holdAtNewWidth(el);
     const { line, follow, restoreTop } = this;
     const drift = line === null ? null : driftOnScreen(el, line);
@@ -515,6 +516,8 @@ export class TranscriptScroll {
       place = holdPlace(el, follow, edges, this.place, frame);
       this.lastTop = el.scrollTop;
     }
+    // At the very top a new width moves nothing, so no event tells of it.
+    if (isRewrapped && !follow.snaps) follow.placed(metricsOf(el));
     this.place = isShown ? (place ?? placeOf(el, edges)) : null;
     this.syncJump();
   }
