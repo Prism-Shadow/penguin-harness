@@ -7,7 +7,7 @@ const palette = String.raw`(?:bg|text|border|ring|fill|stroke|shadow|from|via|to
 // A browser files a rule under what its last part names: `.a:hover, .b:hover` under two classes. A last
 // part that is only a list, `:is(.a, .b):hover`, names nothing, and the rule is tried on every element at
 // every change. Nesting and @apply write such lists by themselves when the rule around them has several
-// selectors, and Tailwind's `*:` and `**:` always do. The themes' `:is(:root, [data-theme-scope])` stays.
+// selectors, and Tailwind's `*:` and `**:` always do.
 const split = (text, at) => {
   const parts = [""];
   let depth = 0;
@@ -24,7 +24,7 @@ const simple = new RegExp(String.raw`^[\w*&-]+|[.#](?:\\.|[\w-])+|\[[^\]]*\]|::?
 const listsNothing = (selector) => {
   const last = split(selector.trim(), /[\s>+~]/).at(-1)?.match(simple) ?? [];
   const list = last.find((part) => /^:(?:is|where)\(/.test(part) && split(part.slice(part.indexOf("(") + 1, -1), /,/).length > 1);
-  return !!list && !list.includes(":root") && last.every((part) => part.startsWith(":"));
+  return !!list && last.every((part) => part.startsWith(":"));
 };
 const inList = ({ parent }) =>
   parent?.type === "atrule" ? inList(parent) : parent?.type === "rule" && parent.selectors.length > 1;
