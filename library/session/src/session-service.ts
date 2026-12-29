@@ -67,12 +67,14 @@ import { aboveSandboxCeiling } from "./sandbox-ceiling.js";
 import { refuseSystemAgentSessions } from "./system-agent.js";
 import { isAgentNotFoundError, type SessionCreator } from "./agent.js";
 
-/** Actionable host error for a damaged Agent `system_config.yaml`, without internal paths. */
-function invalidAgentConfigError(projectId: string, agentId: string): HttpError {
+/** Actionable host error for a damaged Agent `agent_state/system_config.yaml`, without internal paths. */
+export function invalidAgentConfigError(projectId: string, agentId: string): HttpError {
   return new HttpError(
     409,
     "invalid_agent_config",
-    `Agent config is invalid or corrupted for ${projectId}/${agentId}. Repair or reset system_config.yaml and try again.`,
+    `Agent config is invalid or corrupted for ${projectId}/${agentId}. Repair agent_state/system_config.yaml and try again.`,
+    undefined,
+    { projectId, agentId },
   );
 }
 

@@ -13,7 +13,8 @@ import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { Access, Projects } from "@prismshadow/penguin-library-project";
 import type { ServerEvent } from "../api/types.js";
-import type { Auth, Users } from "@prismshadow/penguin-library-auth";
+import type { Auth } from "@prismshadow/penguin-library-auth";
+import type { Users } from "@prismshadow/penguin-library-principal";
 import type { Traces } from "@prismshadow/penguin-library-trace";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import type { Hono } from "hono";
@@ -39,10 +40,10 @@ import { deployPacker, findCheckout } from "@prismshadow/penguin-library-machine
 import { shippedImage } from "@prismshadow/penguin-library-machine/install-server";
 import { readPushedBuild, writePushedBuild } from "../hmr/pushed-build.js";
 import type { Channels, Db, Hmr, Paths, ResourceGroups } from "../hmr/capabilities.js";
+import type { LiveStreams } from "@prismshadow/penguin-library-trace/history-stream";
 import type { AppInitializerFn } from "../runtime/app-initializers.js";
 import type { PluginMachineId } from "@prismshadow/penguin-library-plugin/ports";
 import type { Errors } from "@prismshadow/penguin-library-observability";
-import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
 import { streamRevocation } from "../http/sse.js";
 import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 

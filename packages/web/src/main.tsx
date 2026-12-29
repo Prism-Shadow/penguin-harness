@@ -25,7 +25,6 @@ import { StrictMode, type ComponentType } from "react";
 import { bootFailedRoot } from "./rescue/rescue-panel";
 import { adoptSafeModeParam } from "./rescue/safe-mode";
 import { createRoot } from "react-dom/client";
-import { hasEscLayers } from "@prismshadow/penguin-ui";
 import { App } from "./app";
 import { bootInstallScope, watchInstallScope } from "./lib/install-scope";
 import { installSelectionCopy } from "./lib/selection-copy";
@@ -33,16 +32,14 @@ import { bootWeb } from "./web-root";
 import type { AppRouterProps } from "./web-app/router";
 // The global shortcut dispatcher installs itself at module evaluation (a React effect would
 // leave a post-paint window where a chord is dead); the import is what evaluates it.
-import { setShortcutBlocker } from "./lib/shortcuts/dispatcher";
+import { holdCommandsBehindLayers } from "./lib/shortcuts/open-layers";
 // KaTeX's stylesheet comes with the shared UI package's Markdown (content/prose/prose.tsx imports
 // it), resolved out of node_modules so Vite emits it and its woff2 faces as local assets: the
 // desktop app has to render math with no network.
 import "./styles.css";
 
-// No global command runs behind an open dialog or menu: they all join the UI package's Escape
-// layer stack, which is what the blocker reads. Installed here, before the mount, since the
-// package cannot reach the app's dispatcher.
-setShortcutBlocker(hasEscLayers);
+// No global command runs behind an open dialog or menu.
+holdCommandsBehindLayers();
 
 // Copying selected text writes plain text alone, from every surface at once — never the
 // browser's HTML with the theme's colours inlined (lib/selection-copy.ts).

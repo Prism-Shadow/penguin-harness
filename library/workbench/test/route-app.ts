@@ -19,6 +19,9 @@ import { DatabaseSync } from "node:sqlite";
 import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-http";
 import { handleError, HttpError } from "@prismshadow/penguin-library-http/errors";
+import type { Channels, Config, Paths } from "@prismshadow/penguin-library-http/host-ports";
+import { sinkLog, type Log } from "@prismshadow/penguin-library-log";
+import type { Clock } from "@prismshadow/penguin-library-sys";
 import {
   encodeServerId,
   generateServerId,
@@ -26,13 +29,6 @@ import {
   ScopeIdsRepo,
   type ScopeIds,
 } from "@prismshadow/penguin-library-scope";
-import type {
-  Channels,
-  Clock,
-  Config,
-  Log,
-  Paths,
-} from "@prismshadow/penguin-library-http/host-ports";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { Traces } from "@prismshadow/penguin-library-trace";
 import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
@@ -270,7 +266,7 @@ export async function makeWorkbenchApp(opts: {
   };
   const paths: Paths = { root };
   const clock: Clock = { now: () => new Date() };
-  const log: Log = { line: () => undefined };
+  const log: Log = sinkLog(() => undefined);
   const channels: Channels = {
     get: () => {
       throw new Error("no channel in the standalone app");

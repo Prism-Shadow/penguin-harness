@@ -81,7 +81,7 @@ export async function writeAgentState(
       } catch (err) {
         const reason = isHttpError(err) && err.status === 413 ? "too_large" : "unreadable";
         if (reason === "unreadable") {
-          deps.log(`[backup] ${projectId}/${agentId} could not be read: ${String(err)}`);
+          deps.log(`${projectId}/${agentId} could not be read: ${String(err)}`);
         }
         summary.leftOut.push({ part: "agent-state", projectId, agentId, reason });
         continue;
