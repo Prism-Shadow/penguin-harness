@@ -7,6 +7,9 @@
 @source inline("@md/field-group:[&>*]:w-auto");
 @source inline("@md/field-group:[&>[data-slot=field-label]]:flex-auto");
 @source inline("@md/field-group:flex-row");
+@source inline("[&+[data-slot=item-content]]:flex-none");
+@source inline("[&>*]:first:flex-1");
+@source inline("[&>*]:first:min-w-40");
 @source inline("[&>*]:min-w-0");
 @source inline("[&>*]:w-full");
 @source inline("[&>.sr-only]:w-auto");
@@ -33,6 +36,7 @@
 @source inline("after:absolute");
 @source inline("after:border");
 @source inline("after:border-foreground/10");
+@source inline("after:content-['']");
 @source inline("after:inset-0");
 @source inline("animate-pulse");
 @source inline("animate-spin");
@@ -40,16 +44,21 @@
 @source inline("aria-invalid:border-destructive");
 @source inline("aspect-square");
 @source inline("auto-rows-min");
+@source inline("basis-full");
 @source inline("bg-[light-dark(var(--sidebar),color-mix(in_oklab,var(--sidebar),var(--popover)))]");
+@source inline("bg-accent");
 @source inline("bg-blend-color");
 @source inline("bg-border");
 @source inline("bg-foreground");
 @source inline("bg-muted/30");
+@source inline("bg-muted/50");
 @source inline("bg-success");
 @source inline("bg-surface");
 @source inline("block");
 @source inline("border");
 @source inline("bottom-0");
+@source inline("col-span-full");
+@source inline("content-start");
 @source inline("cursor-text");
 @source inline("data-[has-field]:flex-col");
 @source inline("data-[has-field]:w-full");
@@ -72,6 +81,7 @@
 @source inline("data-horizontal:h-px");
 @source inline("data-horizontal:w-full");
 @source inline("data-starting-style:opacity-0");
+@source inline("data-vertical:self-stretch");
 @source inline("data-vertical:w-px");
 @source inline("disabled:cursor-not-allowed");
 @source inline("disabled:opacity-50");
@@ -103,7 +113,9 @@
 @source inline("gap-2");
 @source inline("gap-3");
 @source inline("grid");
+@source inline("grid-cols-[fit-content(40%)_minmax(0,1fr)]");
 @source inline("grid-cols-[minmax(0,1fr)]");
+@source inline("grid-cols-subgrid");
 @source inline("group-data-[disabled=true]:pointer-events-none");
 @source inline("group-data-[has-horizontal]/field:text-balance");
 @source inline("group-data-[orientation=horizontal]/field:flex-auto");
@@ -132,11 +144,13 @@
 @source inline("isolate");
 @source inline("items-center");
 @source inline("items-start");
+@source inline("justify-between");
 @source inline("justify-center");
 @source inline("justify-start");
 @source inline("last:mt-0");
 @source inline("leading-normal");
 @source inline("leading-snug");
+@source inline("line-clamp-2");
 @source inline("list-disc");
 @source inline("ltr:-translate-x-(--progress-offset)");
 @source inline("max-w-(--available-width)");
@@ -149,6 +163,7 @@
 @source inline("min-h-7");
 @source inline("min-w-0");
 @source inline("ml-4");
+@source inline("ms-auto");
 @source inline("nth-last-2:-mt-1");
 @source inline("object-cover");
 @source inline("order-first");
@@ -159,6 +174,7 @@
 @source inline("overflow-hidden");
 @source inline("overflow-x-hidden");
 @source inline("p-0");
+@source inline("p-1");
 @source inline("peer-disabled:cursor-not-allowed");
 @source inline("placeholder:text-muted-foreground");
 @source inline("pointer-coarse:min-h-touch");
@@ -175,7 +191,9 @@
 @source inline("ring-2");
 @source inline("ring-background");
 @source inline("rounded-full");
+@source inline("rounded-lg");
 @source inline("rounded-none");
+@source inline("rtl:-scale-x-100");
 @source inline("rtl:translate-x-(--progress-offset)");
 @source inline("select-none");
 @source inline("self-center");
@@ -204,6 +222,7 @@
 @source inline("whitespace-pre-line");
 @source inline("whitespace-pre-wrap");
 @source inline("wrap-anywhere");
+@source inline("wrap-break-word");
 @source inline("z-10");
 @source inline("z-50");
 @source inline("z-60");

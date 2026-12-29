@@ -11,12 +11,18 @@
   }
 
   .pk-hinted:focus-visible,
-  .pk-card[data-interactive]:has(:focus-visible) {
+  .pk-card[data-interactive]:has(:focus-visible),
+  .pk-item[data-interactive]:has(:focus-visible) {
     @apply ring-2 ring-ring;
   }
 
-  .pk-segmented-item:focus-visible {
+  .pk-segmented-item:focus-visible,
+  .pk-item:has(.pk-item-link):has(.pk-item-link:focus-visible) {
     @apply ring-2 ring-ring ring-inset;
+  }
+
+  .pk-item-group-variant-outline:focus-visible {
+    @apply outline-2 outline-solid -outline-offset-2 outline-ring;
   }
 
   /* How what opens comes and goes, and how a marker slides to the chosen one: base.css and tokens.css say it,
@@ -458,7 +464,8 @@
 
   /* A card that is one target answers with its ground: the hover wash, the pressed wash, faded
      on effects.fast (MOTION below). It keeps the ring alone and never lifts. */
-  .pk-card[data-interactive] {
+  .pk-card[data-interactive],
+  .pk-item[data-interactive] {
     @apply relative shadow-none;
   }
 
@@ -504,6 +511,31 @@
 
   .pk-card-footer {
     @apply bg-muted/50 rounded-b-xl border-t p-(--card-spacing);
+  }
+
+  /* MARK: Collapsible */
+  /* Opens and closes on its measured height like the accordion (the documented height exception).
+     It clips with a 4px margin so a focus ring at the panel's edge is not cut off. */
+  .pk-collapsible-content {
+    @apply h-(--collapsible-panel-height) overflow-clip [overflow-clip-margin:4px] motion-panel;
+  }
+
+  /* MARK: Fold */
+  /* A ghost button lined up with the text above it; quiet until hovered or open. Its box
+     overhangs the text column by its padding, so it never takes a fill (hovered or open, the fill
+     would stick out past the column): the ink is what answers. */
+  .pk-fold-trigger {
+    @apply -ms-2 text-muted-foreground hover:bg-transparent hover:text-foreground aria-expanded:bg-transparent data-panel-open:text-foreground dark:hover:bg-transparent;
+  }
+
+  .pk-fold-chevron {
+    @apply motion-chevron group-data-panel-open/fold-trigger:rotate-90 rtl:-scale-x-100;
+  }
+
+  /* MARK: Combobox */
+
+  .pk-item-media-variant-icon svg:not([class*="size-"]) {
+    @apply size-4;
   }
 
   /* MARK: Context Menu */
@@ -691,6 +723,342 @@
      mono (an id, a URL, a path), so a sentence never takes the mono face's wide CJK gaps. */
   .pk-input::placeholder {
     @apply font-sans tracking-normal;
+  }
+
+  /* MARK: Item */
+  /* A link row changes fill, not elevation (Fluent): the hover wash, the pressed wash under it. */
+  .pk-item {
+    @apply [a,button:not([data-interactive])]:hover:bg-accent [a,button:not([data-interactive])]:active:bg-accent-pressed [button]:text-start rounded-lg border text-sm;
+  }
+
+  /* A row whose title is its link or button (ItemTitle `render`): one target, with the same washes.
+     The row's own controls lie above the stretched title and keep their own hover. */
+  .pk-item:has(.pk-item-link) {
+    @apply relative isolate hover:bg-accent;
+
+    --z: 10;
+  }
+
+  /* A row that is the label of the box or the dot in it, unless that one is off. */
+  label.pk-item:not(:has([data-disabled])) {
+    @apply cursor-pointer hover:bg-accent active:bg-accent-pressed has-focus-visible:bg-accent;
+  }
+
+  label.pk-item [data-disabled]:not(label.pk-item [data-disabled] *) {
+    @apply opacity-50;
+  }
+
+  .pk-item:has(.pk-item-link:active) {
+    @apply bg-accent-pressed;
+  }
+
+  /* MARK: Glide Highlight */
+
+  /* A link or a search result led here: the focus ring's colour for a moment, inset, where the
+     card's clip can't cut it. */
+  :is(.pk-item, .pk-select-trigger, .pk-inset-group-content, .pk-inset-group-content > *)[data-highlight] {
+    @apply ring-2 ring-ring ring-inset;
+  }
+
+  .pk-item[data-disabled] > .pk-item-content {
+    opacity: 0.5;
+  }
+
+  .pk-item-variant-default {
+    @apply border-transparent;
+  }
+
+  .pk-item-variant-default[data-interactive] {
+    @apply border-border;
+  }
+
+  .pk-item-variant-outline {
+    @apply border-border;
+  }
+
+  .pk-item-variant-muted {
+    @apply bg-muted/50 border-transparent;
+  }
+
+  .pk-item-size-default {
+    @apply gap-2.5 px-3 py-2.5;
+  }
+
+  .pk-item-size-sm {
+    @apply gap-2.5 px-3 py-2.5;
+  }
+
+  .pk-item-size-xs {
+    @apply gap-2 px-2.5 py-2 in-data-[slot=dropdown-menu-content]:p-0;
+  }
+
+  .pk-item-media {
+    @apply gap-2 group-data-[has-description]/item:not-data-[align=center]:translate-y-0.5 group-data-[has-description]/item:not-data-[align=center]:self-start;
+  }
+
+  .pk-item-media-variant-default {
+    @apply bg-transparent;
+  }
+
+  .pk-item-media-variant-image {
+    @apply size-10 overflow-hidden rounded-sm group-data-[size=sm]/item:size-8 group-data-[size=xs]/item:size-6 [&_img]:size-full [&_img]:object-cover;
+  }
+
+  .pk-item-next {
+    @apply ms-auto flex max-w-1/2 items-center gap-1 text-end text-sm text-muted-foreground tabular-nums [&>svg]:size-4 [&>svg]:shrink-0;
+  }
+
+  .pk-item-content {
+    @apply gap-1 group-data-[size=xs]/item:gap-0;
+  }
+
+  .pk-item-title {
+    @apply gap-2 text-sm leading-snug font-medium underline-offset-4;
+  }
+
+  .pk-item-description {
+    @apply text-muted-foreground text-left text-sm leading-normal group-data-[size=xs]/item:text-xs;
+  }
+
+  /* A pack's hover wash may carry its accent (GitHub's): the quiet words keep 4.5:1 on it. */
+  .pk-item:is(a, button):is(:hover, :active) .pk-item-description {
+    color: color-mix(in oklab, var(--muted-foreground) 80%, var(--foreground));
+  }
+
+  /* Actions that no longer fit beside the text wrap to their own line and keep the trailing edge
+     there, as a footer's and an EntityCard's do: at the start they would sit under the media
+     column, left of the title they belong to. Beside the text the margin is empty space. */
+  .pk-item-actions {
+    @apply ms-auto gap-2;
+    z-index: var(--z);
+  }
+
+  .pk-item-header {
+    @apply gap-2;
+  }
+
+  .pk-item-footer {
+    @apply gap-2;
+  }
+
+  /* Separators make the group a ruled list: the rows' own padding is the spacing, not gap + margin. */
+  .pk-item-group:not(.pk-item-group-variant-outline) {
+    @apply gap-4 has-data-[size=sm]:gap-2.5 has-data-[size=xs]:gap-2 has-[>[data-slot=item-separator]]:gap-0;
+  }
+
+  /* A list without a frame whose rows' words stand on the edge of what is above them: only the
+     ground under the pointer reaches past the words, by an Item's own room at the sides. In a
+     card it stops before the card's edge (--item-reach), on a page before the gutter's. */
+  .pk-item-group[data-flush] {
+    --item-room: min(calc(--spacing(3) + 1px), var(--item-reach, 100vw));
+    --item-room-end: min(var(--item-room), var(--item-reach, var(--gutter-end, 100vw)));
+    width: calc(100% + var(--item-room) + var(--item-room-end));
+    margin-inline: calc(-1 * var(--item-room)) calc(-1 * var(--item-room-end));
+  }
+
+  .pk-item-group[data-flush]:has(> [data-size="xs"], > [data-slot="item-listitem"] > [data-size="xs"]) {
+    --item-room: min(calc(--spacing(2.5) + 1px), var(--item-reach, 100vw));
+  }
+
+  .pk-item-group[data-flush] .pk-item {
+    padding-inline: calc(var(--item-room) - 1px) calc(var(--item-room-end) - 1px);
+  }
+
+  .pk-card-content > .pk-item-group:not(.pk-item-group-variant-outline, [data-flush], .border) .pk-item-variant-default:not([data-interactive]) {
+    --item-room: min(calc(--spacing(3) + 1px), var(--item-reach));
+    margin-inline: calc(var(--item-room) * -1);
+    min-width: calc(100% + 2 * var(--item-room));
+    padding-inline: calc(var(--item-room) - 1px);
+    @apply focus-visible:ring-inset;
+  }
+
+  .pk-card-content .pk-item-group[data-flush] .pk-item {
+    @apply focus-visible:ring-inset;
+  }
+
+  .pk-item-separator {
+    @apply my-2 in-data-[slot=item-group]:my-0;
+  }
+
+  /* One frame round the whole list, ruled between its rows. */
+  .pk-item-group-variant-outline {
+    @apply overflow-y-auto rounded-xl border bg-card outline-none;
+
+    > * {
+      border-radius: 0;
+    }
+
+    > :first-child {
+      @apply rounded-t-[inherit];
+    }
+
+    > :last-child {
+      @apply rounded-b-[inherit];
+    }
+
+    > :not(:last-child) {
+      @apply border-b border-b-border;
+    }
+
+    [data-slot="item"]:focus-visible {
+      @apply ring-inset ring-offset-0;
+    }
+  }
+
+  .pk-item-group[data-flush] .pk-item-separator {
+    max-width: calc(100% - var(--item-room) - var(--item-room-end));
+    margin-inline: var(--item-room) var(--item-room-end);
+  }
+
+  /* MARK: Inset Group */
+  /* A settings section: a heading and its line, one flat card of rows (an icon tile, the name and
+     what it means under it, the control at the end), a footnote for the card as a whole. The card
+     is a flat card (DESIGN.md §Elevation): the card fill and its ring, no shadow. */
+  .pk-inset-group {
+    @apply flex min-w-0 flex-col gap-2;
+  }
+
+  /* As tall as a small button also without one, so a control that goes moves nothing under it. */
+  .pk-inset-group-header {
+    @apply min-h-7;
+  }
+
+  .pk-inset-group-label,
+  .pk-inset-group-description,
+  .pk-inset-group-footnote {
+    padding-inline: calc(var(--spacing) * 4);
+    font-size: var(--text-xs);
+    line-height: 1.5;
+    color: var(--muted-foreground);
+    text-wrap: balance;
+  }
+
+  .pk-inset-group-label {
+    font-size: var(--text-base);
+    font-weight: var(--font-weight-semibold);
+    color: var(--foreground);
+  }
+
+  .pk-inset-group-content {
+    container-type: inline-size;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: var(--radius-xl);
+    background: var(--card);
+    color: var(--card-foreground);
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent);
+  }
+
+  /* The hairline between rows, inset from both edges of the card so it never meets its ring. Not
+     `* + *`: for that the browser restyles all that is left beside ANY element taken off the page. */
+  .pk-inset-group-content > * {
+    position: relative;
+  }
+
+  .pk-inset-group-content > :not(:first-child)::before {
+    content: "";
+    position: absolute;
+    inset-inline: calc(var(--spacing) * 4);
+    top: 0;
+    height: 1px;
+    background: var(--border);
+  }
+
+  /* Reset and Save at the card's end edge, drawn only while the form has unsaved edits (closed,
+     the footer is `hidden`). */
+  .pk-inset-group-footer {
+    @apply flex flex-wrap items-center justify-end gap-2 px-4 py-2.5;
+  }
+
+  /* Closed, it stays hidden without a reset stylesheet's [hidden] rule too. */
+  .pk-inset-group-footer[hidden] {
+    display: none;
+  }
+
+  /* Rows are Items, flush with the card: no edge or radius of their own, a 44px floor. A link
+     row keeps the hover wash; its focus ring is drawn inset, where the card's clip cannot cut it.
+     The icon sits in a soft tile centred on the name and its line, and the line is never cut. */
+  .pk-inset-group-content > * > .pk-item, .pk-inset-group-content > .pk-item {
+    @apply min-h-11 gap-3 rounded-none border-0 px-4 py-3 focus-visible:ring-inset focus-visible:ring-offset-0;
+  }
+
+  /* The hairline over a row lies on its ring's upper edge: it is away while the ring is there. */
+  .pk-inset-group-content > :focus-visible::before,
+  .pk-inset-group-content > :has(> .pk-item:focus-visible, .pk-item-link:focus-visible)::before {
+    content: none;
+  }
+
+  /* The first and the last row shown take the card's corners, so a focus ring runs round them
+     instead of being cut there. */
+  .pk-inset-group-content > .pk-item:first-child, .pk-inset-group-content > :first-child > .pk-item {
+    border-start-start-radius: var(--radius-xl);
+    border-start-end-radius: var(--radius-xl);
+  }
+
+  .pk-inset-group-content > .pk-item:nth-last-child(1 of :not([hidden])), .pk-inset-group-content > :nth-last-child(1 of :not([hidden])) > .pk-item {
+    border-end-start-radius: var(--radius-xl);
+    border-end-end-radius: var(--radius-xl);
+  }
+
+  .pk-inset-group-content .pk-item-media {
+    align-self: center;
+    translate: none;
+  }
+
+  .pk-inset-group-content .pk-item-media-variant-icon {
+    @apply size-8 rounded-md bg-muted text-muted-foreground;
+  }
+
+  .pk-inset-group-content .pk-item-description {
+    -webkit-line-clamp: unset !important;
+    font-size: var(--text-xs);
+    text-wrap: balance;
+    overflow-wrap: break-word;
+  }
+
+  .pk-inset-group-content .pk-item-next {
+    margin-inline-end: calc(var(--spacing) * -0.5);
+  }
+
+  .pk-inset-group-content .pk-item-actions {
+    @apply max-w-full flex-wrap justify-end;
+  }
+
+  /* A ghost button at a row's end stands on the card's end line by its glyph or label; its box
+     hangs over, so it may be wider than the actions by that much. An open menu puts its focus
+     guards beside its button, and a copy button its spoken answer: the button still is the last. */
+  .pk-inset-group-content .pk-item-actions > .pk-button-variant-ghost:nth-last-child(1 of :not([data-base-ui-focus-guard], span[aria-owns], .sr-only)) {
+    max-width: calc(100% + var(--spacing) * 5) !important;
+    margin-inline-end: calc(var(--spacing) * -2);
+  }
+
+  /* A narrow card puts a row's control on its own line under the text, so a wide control never
+     squeezes the name. A switch stays while the text has 7rem beside it, `beside` actions down
+     to 20rem in a row with an icon; icon buttons always do. */
+  @container (width < 28rem) {
+    .pk-item-content:has(+ .pk-item-actions > .pk-switch), .pk-inset-group-content .pk-item-content:has(+ [data-beside]) {
+      flex-basis: 7rem !important;
+    }
+
+    .pk-inset-group-content .pk-item-actions:not([data-beside]):has(> :not(.pk-switch, .pk-segmented, [class*=size-icon], input[aria-hidden], .sr-only)) {
+      flex-basis: 100%;
+      justify-content: flex-start;
+    }
+
+    .pk-inset-group-content .pk-item-media ~ .pk-item-actions:not([data-beside]):has(> :not(.pk-switch, .pk-segmented, [class*=size-icon], input[aria-hidden], .sr-only)) {
+      margin-inline-start: calc(var(--spacing) * 11);
+      max-width: calc(100% - var(--spacing) * 11);
+    }
+  }
+
+  @container (width < 20rem) {
+    .pk-inset-group-content .pk-item-media ~ .pk-item-actions[data-beside] {
+      flex-basis: 100%;
+      justify-content: flex-start;
+      margin-inline-start: calc(var(--spacing) * 11);
+      max-width: calc(100% - var(--spacing) * 11);
+    }
   }
 
   /* MARK: Label */
@@ -1038,12 +1406,16 @@
     flex-wrap: wrap;
   }
 
-  .pk-field-orientation-horizontal > :has(+ .pk-segmented) {
+  .pk-item-content:has(+ .pk-item-actions > .pk-segmented), .pk-field-orientation-horizontal > :has(+ .pk-segmented) {
     flex: 9999 1 min(12rem, 100% - var(--spacing) * 11) !important;
   }
 
-  :is(.pk-item-actions, .pk-field-orientation-horizontal) > .pk-segmented {
+  .pk-item-actions:has(> .pk-segmented), :is(.pk-item-actions, .pk-field-orientation-horizontal) > .pk-segmented {
     flex-grow: 1;
+  }
+
+  .pk-inset-group-content .pk-item-media ~ * > .pk-segmented {
+    margin-inline-start: clamp(0px, (100% - 100cqi + 14rem) * 999, var(--spacing) * 11);
   }
 
   .pk-segmented-size-sm {
@@ -1172,6 +1544,67 @@
 
 /* data display build-out */
 .style-penguin {
+  /* MARK: Description List */
+  .pk-description-list {
+    @apply text-sm;
+  }
+
+  .pk-description-list-orientation-horizontal {
+    @apply gap-x-6 gap-y-2;
+  }
+
+  .pk-description-list-orientation-vertical {
+    @apply gap-y-3;
+  }
+
+  .pk-description-list-orientation-vertical .pk-description-list-item {
+    @apply gap-y-0.5;
+  }
+
+  .pk-description-list-size-sm {
+    @apply gap-x-4 gap-y-1.5 text-xs;
+  }
+
+  /* A term and its value share their first baseline, so a value that wraps keeps the term on its
+     first line and a value with a control does not centre itself below the term. */
+  .pk-description-list-item {
+    @apply items-baseline;
+  }
+
+  .pk-description-list-term {
+    @apply text-muted-foreground;
+  }
+
+  .pk-description-list-details {
+    @apply text-foreground;
+  }
+
+  /* A control in a value reaches past the line's box into the row gap, so an icon button fits a
+     line of text without making its row taller. */
+  .pk-description-list-details button,
+  .pk-description-list-details a,
+  .pk-description-list-details [data-slot=button] {
+    @apply -my-1.5;
+  }
+
+  .pk-description-list-size-sm .pk-description-list-details button,
+  .pk-description-list-size-sm .pk-description-list-details a,
+  .pk-description-list-size-sm .pk-description-list-details [data-slot=button] {
+    @apply -my-2;
+  }
+
+  /* Bordered: a ruled list inside a hairline box, the rows' padding spaces them. */
+  .pk-description-list-variant-outline {
+    @apply gap-y-0 rounded-xl border;
+  }
+
+  .pk-description-list-variant-outline .pk-description-list-item {
+    @apply px-4 py-2.5 not-last:border-b;
+  }
+
+  .pk-description-list-variant-outline.pk-description-list-size-sm .pk-description-list-item {
+    @apply px-3 py-2;
+  }
 
   /* MARK: Color */
   /* `color` on a part names one of the colours for kinds. One recipe for all of them: a pale ground
@@ -1202,6 +1635,10 @@
 
   [data-color="green"] {
     --hue: var(--kind-7);
+  }
+
+  .pk-item-media[data-color] {
+    @apply size-8 rounded-md;
   }
 
   :is(.pk-badge, .pk-avatar-fallback, .pk-icon-tile, .pk-entity-card-media, .pk-item-media, .pk-empty-media, .pk-modality)[data-color] {
@@ -1273,6 +1710,7 @@
   .pk-card-description,
   .pk-empty-description,
   .pk-field-description,
+  .pk-item-description,
   .pk-popover-description {
     @apply text-pretty;
   }
@@ -1316,6 +1754,7 @@
   .pk-input:not(.pk-button),
   .pk-input-group:not(.pk-button),
   .pk-input-group-addon:not(.pk-button),
+  .pk-item:not(.pk-button),
   .pk-empty-description > a:not(.pk-button),
   .pk-field-description > a:not(.pk-button) {
     transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, box-shadow, opacity;
@@ -1342,16 +1781,19 @@
 
   /* An interactive card's hover and press: the wash over its fill, drawn as an inset shadow, which
      fades (a background-image wash cannot). The muted shapes in it take the same wash (MARK: Entity Card). */
-  .pk-card[data-interactive] {
+  .pk-card[data-interactive],
+  .pk-item[data-interactive] {
     --tw-inset-shadow: inset 0 0 0 100vmax var(--pk-wash, transparent);
     transition: box-shadow var(--duration-spring-effects-fast) var(--ease-spring-effects-fast);
   }
 
-  .pk-card[data-interactive]:hover {
+  .pk-card[data-interactive]:hover,
+  .pk-item[data-interactive]:hover {
     --pk-wash: var(--accent);
   }
 
-  .pk-card[data-interactive]:active {
+  .pk-card[data-interactive]:active,
+  .pk-item[data-interactive]:active {
     --pk-wash: var(--accent-pressed);
   }
 }
