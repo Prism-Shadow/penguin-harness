@@ -6,7 +6,7 @@ Signing an Agent in to an MCP server that requires OAuth: the {@link McpCredenti
 
 ## Boundary
 
-The MCP connection itself (transports, tools, calls) belongs to `@prismshadow/penguin-core`; it asks {@link McpCredentials} for a token before a request and reports a refusal. The OAuth protocol belongs to the official SDK, whose single functions are used; what the MCP specification asks of a client beyond them (PKCE must be advertised, the metadata must describe this server, which addresses may be contacted) is checked here. The tables' DDL lives in `src/schema.ts`; reading an Agent's entries and vault is the server's assembly.
+The MCP connection itself (transports, tools, calls) belongs to `@prismshadow/penguin-core`; it asks {@link McpCredentials} for a token before a request and reports a refusal. The OAuth protocol belongs to the official SDK, whose single functions are used; what the MCP specification asks of a client beyond them (PKCE must be advertised, the metadata must describe this server, which addresses may be contacted) is checked here. The server loads this package as a plugin (`src/plugin.ts`), which brings the tables and nothing else; their DDL lives in `src/schema.ts`. The services, reading an Agent's entries and vault, and the routes are the server's assembly, which takes them from the package's subpaths. The package's index is copied whole into that plugin, so it imports neither the SDK nor `undici`.
 
 **Non-goals:** No sign-in for stdio servers, no credentials per user, no copy of a credential on another machine, no encryption at rest, and no lock across processes: one server owns a data root.
 

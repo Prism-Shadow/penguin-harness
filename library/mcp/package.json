@@ -14,6 +14,7 @@
   },
   "files": [
     "dist",
+    "ifaces.json",
     "LICENSE"
   ],
   "type": "module",
@@ -24,9 +25,25 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./mcp": {
+      "types": "./dist/mcp.d.ts",
+      "import": "./dist/mcp.js"
+    },
+    "./entry": {
+      "types": "./dist/entry.d.ts",
+      "import": "./dist/entry.js"
+    },
     "./types": {
       "types": "./dist/types.d.ts",
       "import": "./dist/types.js"
+    },
+    "./guarded-fetch": {
+      "types": "./dist/guarded-fetch.d.ts",
+      "import": "./dist/guarded-fetch.js"
+    },
+    "./session-auth": {
+      "types": "./dist/session-auth.d.ts",
+      "import": "./dist/session-auth.js"
     },
     "./credentials-service": {
       "types": "./dist/credentials-service.d.ts",
@@ -48,7 +65,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "tsup"
+    "build": "pek build --sources src --exclude \"src/web/**\" && tsup"
   },
   "dependencies": {
     "@modelcontextprotocol/client": "^2.3.1",

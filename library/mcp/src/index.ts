@@ -3,9 +3,13 @@
  * routes go by, the credentials behind it, the flow that obtains them, and the routes.
  *
  * Subpaths:
- * - `.` - the contract, the reading of an Agent's entries, and the tables.
+ * - `.` - the contract, the reading of an Agent's entries, the tables, and the plugin that brings
+ *   them. All of it is copied into the staged plugin, so nothing here imports undici or the SDK.
+ * - `./mcp`, `./entry` - the contract and that reading, without the tables.
  * - `./types` - the wire shapes.
  * - `./credentials-service`, `./sign-in-service` - what implements the contract.
+ * - `./guarded-fetch` - the connection their requests go through.
+ * - `./session-auth` - the answers of a host to a Session's MCP requests.
  * - `./repos/mcp-credentials` - the store.
  * - `./routes` - the HTTP surface.
  */
@@ -22,8 +26,6 @@ export type {
 } from "./mcp.js";
 export { canonicalUrl, readMcpEntries, readMcpEntry } from "./entry.js";
 export type { McpEntry } from "./entry.js";
-export { GuardedFetch } from "./guarded-fetch.js";
-export type { ConnectLookup, GuardedFetchOptions, OpenDispatcher } from "./guarded-fetch.js";
 export { MCP_SCHEMA, McpSchema } from "./schema.js";
-export { mcpServerAuth } from "./session-auth.js";
 export type * from "./types.js";
+export { default } from "./plugin.js";

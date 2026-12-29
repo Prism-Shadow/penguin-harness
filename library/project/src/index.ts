@@ -21,3 +21,4 @@
  */
 export * from "./project.js";
 export { PROJECTS_SCHEMA, ProjectsSchema } from "./schema.js";
+export { default } from "./plugin.js";

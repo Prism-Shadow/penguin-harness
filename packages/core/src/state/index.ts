@@ -38,3 +38,4 @@ export { PLACE_STAGING_DIR, placeFolder } from "./place-folder.js";
 export type { PlaceFolderOptions } from "./place-folder.js";
 
 export * from "./plugin-workbenches.js";
+export { resolveMCPServer } from "../environment/mcp/config.js";

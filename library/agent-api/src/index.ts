@@ -21,3 +21,4 @@ export type { AgentApiKeyInfo, ModelRefDto } from "./agent-api.js";
 export { AgentApiRepo } from "./agent-api-repo.js";
 export { DEFAULT_API_CONCURRENT_RUNS, AMSP_PREFIX } from "./agent-api.js";
 export { AGENT_API_SCHEMA, AgentApiSchema } from "./schema.js";
+export { default } from "./plugin.js";

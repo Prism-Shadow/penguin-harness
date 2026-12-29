@@ -6,12 +6,9 @@
 import { Module, Provide, Use, type ClassCtx } from "@prismshadow/penguin-core/kernel";
 import { loadAgentVault, watchMcpServers } from "@prismshadow/penguin-core";
 import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
-import {
-  GuardedFetch,
-  McpCredentials,
-  McpSignIn,
-  readMcpEntries,
-} from "@prismshadow/penguin-library-mcp";
+import { McpCredentials, McpSignIn } from "@prismshadow/penguin-library-mcp/mcp";
+import { readMcpEntries } from "@prismshadow/penguin-library-mcp/entry";
+import { GuardedFetch } from "@prismshadow/penguin-library-mcp/guarded-fetch";
 import { McpCredentialsService } from "@prismshadow/penguin-library-mcp/credentials-service";
 import { McpCredentialsRepo } from "@prismshadow/penguin-library-mcp/repos/mcp-credentials";
 import { McpSignInService } from "@prismshadow/penguin-library-mcp/sign-in-service";

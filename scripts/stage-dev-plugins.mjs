@@ -23,7 +23,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   APP_PLUGINS_DIR,
-  buildLibraryPlugin,
+  assertAppPluginsBuilt,
   libraryPluginPackages,
   stageAppPlugins,
 } from "./lib/app-plugins.mjs";
@@ -74,10 +74,7 @@ function checkoutCodePlugins() {
 
 const plugins = checkoutCodePlugins();
 const appPlugins = libraryPluginPackages(ROOT);
-for (const plugin of appPlugins) {
-  const missing = plugin.files.some((rel) => !fs.existsSync(path.join(plugin.dir, rel)));
-  if (missing) buildLibraryPlugin(plugin.dir, ROOT);
-}
+assertAppPluginsBuilt(appPlugins);
 fs.rmSync(PREFIX, { recursive: true, force: true });
 fs.mkdirSync(PREFIX, { recursive: true });
 for (const plugin of plugins) {
