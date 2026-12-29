@@ -146,6 +146,8 @@ function pageFocus(pane: HTMLElement | null): HTMLElement | true {
   };
   pane.addEventListener("blur", stop);
   loading.observe(pane, { childList: true, subtree: true, attributes: true });
+  // It has the focus for the arrow keys; a frame around the whole page would say nothing.
+  pane.focus({ focusVisible: false } as FocusOptions);
   return pane;
 }
 
