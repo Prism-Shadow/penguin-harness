@@ -12,9 +12,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, createElement as h } from "react";
 import type { ComponentProps } from "react";
-import { ChatInput } from "@prismshadow/penguin-library-session/web/chat/older-chat-input";
-import { STEER_MODE_KEY } from "@prismshadow/penguin-library-session/web/chat/steer-mode";
-import { AuthProvider, LocaleProvider, S } from "@prismshadow/penguin-web/internal";
+import { ChatInput } from "@prismshadow/penguin-library-session/web/chat/chat-input";
+import { AuthProvider, LocaleProvider, S, setSteerMode } from "@prismshadow/penguin-web/internal";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import {
@@ -39,7 +38,7 @@ async function besideARun(mode: "steer" | "followup") {
   let answer!: (went: boolean | "too late") => void;
   const onItsWay = new Promise<boolean | "too late">((resolve) => (answer = resolve));
   const queued = vi.fn(async (_input: unknown) => (await onItsWay) !== false);
-  localStorage.setItem(STEER_MODE_KEY, mode);
+  setSteerMode(mode);
   const onTextChange = vi.fn();
   const props = {
     status: "running",

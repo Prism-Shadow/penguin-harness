@@ -155,7 +155,6 @@ import {
   isSendShortcut,
   localizedShortText,
   longPasteFileName,
-  newlineShortcutLabel,
   readPaste,
   rememberRecentModel,
   sendShortcutLabel,
@@ -3077,10 +3076,7 @@ export function ChatInput({
                     : S.chat.steerPlaceholder
                   : narrow
                     ? S.chat.inputPlaceholderShort
-                    : S.chat.inputPlaceholder(
-                        sendShortcutLabel(sendShortcut),
-                        newlineShortcutLabel(sendShortcut),
-                      ),
+                    : S.chat.inputPlaceholder,
         }}
         tools={
           // The three icon buttons — +, permission, skills — sit as one tight cluster: the row's

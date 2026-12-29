@@ -4,7 +4,10 @@
  * that hears audio:
  * - Given a recording that was finished, it stands in the box as a clip that plays, and the message
  *   carries it after its text, with a WAV that was picked.
- * - Given a recording under way, when the page is hidden, then what was said so far is in the box.
+ * - Given a recording under way, when the conversation is left or the page is hidden, then what was
+ *   said so far is in that conversation's box.
+ * - Given a model without audio, the menu says why it does not record, and a WAV is a file, with a
+ *   line that says so.
  * - Given two clips, starting one stops the other.
  */
 import { act, createElement as h, type ComponentProps } from "react";
@@ -12,12 +15,18 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
 import { Toaster } from "@prismshadow/penguin-kit";
 import { AuthProvider, LocaleProvider, S } from "@prismshadow/penguin-web/internal";
-import { ChatInput } from "@prismshadow/penguin-library-session/web/chat/older-chat-input";
+import { ChatInput } from "@prismshadow/penguin-library-session/web/chat/chat-input";
+import {
+  SessionUiStateProvider,
+  resetAllSessionUiSnapshots,
+} from "@prismshadow/penguin-library-session/web/chat/session-ui-state";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import {
   button,
   click,
+  menuItem,
   mount,
+  pressEscape,
   run,
   settle,
   unmountAll,
@@ -87,6 +96,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await unmountAll();
+  resetAllSessionUiSnapshots();
   vi.restoreAllMocks();
 });
 
@@ -107,7 +117,11 @@ async function composer(extra: Partial<ComponentProps<typeof ChatInput>> = {}) {
     onStop: async () => {},
     ...extra,
   } as ComponentProps<typeof ChatInput>;
-  const box = h(ChatInput, props);
+  const box = h(
+    SessionUiStateProvider,
+    { scopeKey: "u", sessionId: "s-audio" },
+    h(ChatInput, props),
+  );
   const page = h(SignedIn, null, h(LocaleProvider, null, box, h(Toaster)));
   const view = await mount(h(MemoryRouter, null, h(AuthProvider, null, page)));
   await waitFor(() => document.querySelector("textarea") !== null);
@@ -115,12 +129,10 @@ async function composer(extra: Partial<ComponentProps<typeof ChatInput>> = {}) {
 }
 const page = () => document.body.textContent ?? "";
 const clips = () => [...document.querySelectorAll("audio")];
-const startsWith = (words: string) =>
-  [...document.querySelectorAll("button")].find((b) => b.textContent?.startsWith(words))!;
 const plus = () => click(button(S.chat.plusMenu));
 async function record() {
   await plus();
-  await click(startsWith(S.chat.uploadRecording));
+  await click(menuItem(S.chat.recordAudio));
 }
 async function drop(...files: File[]) {
   const event = new Event("paste", { bubbles: true, cancelable: true });
@@ -163,6 +175,16 @@ it("records a clip that plays, and sends it with one that was picked", async () 
   await waitFor(() => clips().length === 0);
 });
 
+it("keeps what was said when the conversation is left, for when it is opened again", async () => {
+  const view = await composer();
+  await record();
+  await view.unmount();
+  await run(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  await composer();
+  expect(clips()).toHaveLength(1);
+  expect(page()).toMatch(/recording-\d{6}\.wav/);
+});
+
 it("keeps what was said when the page is hidden", async () => {
   await composer();
   await record();
@@ -170,4 +192,16 @@ it("keeps what was said when the page is hidden", async () => {
   await run(() => document.dispatchEvent(new Event("visibilitychange")));
   await run(() => new Promise((resolve) => setTimeout(resolve, 20)));
   expect(clips()).toHaveLength(1);
+});
+
+it("sends sound as a file to a model without audio, and says so", async () => {
+  await composer({ audio: false });
+  await plus();
+  expect(menuItem(S.chat.recordAudio).getAttribute("aria-disabled")).toBe("true");
+  expect(page()).toContain(S.chat.recordAudioUnsupported);
+  await pressEscape();
+  await drop(wav("brief.wav"));
+  expect(clips()).toHaveLength(0);
+  expect(page()).toContain("brief.wav");
+  expect(page()).toContain(S.chat.audioAsFileHint);
 });

@@ -5768,23 +5768,24 @@ export const zh = {
     outlineNoText: "（图片或附件）",
     /** Answer-preview placeholder while the latest turn is still running with no reply text yet. */
     outlineAnswering: "回答生成中…",
-    inputPlaceholder: (send: string, newline: string) =>
-      `输入消息，${send} 发送，${newline} 换行，可粘贴图片`,
+    inputPlaceholder: "输入消息，/ 使用命令",
     resizeDraft: "按 Alt+Shift+上方向键调低输入框，按 Alt+Shift+下方向键调高。",
-    inputPlaceholderShort: "输入消息…",
+    inputPlaceholderShort: "输入消息",
+    /** The last hint, for a box too narrow for the one above (a small phone with the largest text). */
+    inputPlaceholderShortest: "消息",
     /** Placeholder while a Task is running (mid-run steering): the message is delivered between turns with the next request. */
     steerPlaceholder: "给运行中的 Agent 留言，随下一轮对话送达",
     steerPlaceholderShort: "给运行中的 Agent 留言…",
     steerSend: "发送给运行中的 Agent",
     /** The subagent panel's queued hint after a steer, until the steering message appears in the child's stream. */
-    steerQueuedIndicator: "插话已排队，将随下一轮送达",
+    steerQueuedIndicator: "引导已排队，将随下一轮送达",
     /** The status word of a steering message not delivered yet, on its row in the queued tray above the composer. */
     steerQueued: "排队中",
     /** Accessible name of the queued tray: the steering messages waiting for the agent's next turn. */
     steerQueuedList: "排队中的引导",
     /** Mid-run send-mode setting: steer (delivered mid-run), follow-up (queued until the run ends) or interrupt (stop, then send). */
     steerModeLabel: "运行中发送方式",
-    steerModeSteer: "插话",
+    steerModeSteer: "引导",
     steerModeSteerHint: "立即插话：随下一轮对话送达运行中的 Agent",
     steerModeFollowUp: "排队",
     steerModeFollowUpHint: "排队跟进：本轮结束后自动作为新消息发送",
@@ -6061,7 +6062,7 @@ export const zh = {
     recordAudio: "录音",
     uploadFileAudioDesc: "可附加文件和 WAV、MP3 音频",
     recordAudioDesc: "录制一段语音，发送前可以试听",
-    recordAudioUnsupported: "当前模型不支持音频输入",
+    recordAudioUnsupported: "当前模型不支持",
     /** At the end of "Upload file" there, on a model that hears audio. */
     uploadFileAudioNote: "能听 WAV、MP3",
     recordingFull: "录音满十分钟，已停止并附加到消息。",
@@ -6768,6 +6769,13 @@ export const zh = {
     /** Toast: a picked batch went past the per-message file count; the rest were not added. */
     tooManyFiles: (max: number, dropped: number): string =>
       `一条消息最多附 ${max} 个文件，另外 ${dropped} 个未添加。`,
+    /** Send's name while a message waits for what a new conversation needs, also said aloud. */
+    sendWaiting: "等待发送",
+    /** Send, and a toast: the connection ended before the server's answer. */
+    sendChecking: "正在确认消息是否送达",
+    answerLost: "连接中断，正在确认消息是否送达。",
+    /** Toast: what that check found, when the message did not arrive. */
+    notArrived: "消息没有送达，还在输入框里。",
     /** Composer's top band after Send, while the Project's new-chat defaults are still being read. */
     newChatDefaultsWaiting: "正在读取 Project 的新对话默认值，读到后自动发送。",
     /** The same band, while the Project's models, then the Agents, are still being read. */
@@ -6794,7 +6802,7 @@ export const zh = {
     attachmentRefused: (reason: string): string => `上传被拒绝：${reason}`,
     retryUpload: "重试上传",
     goalMode: "目标模式",
-    goalModeDesc: "循环运行直至目标完成",
+    goalModeDesc: "一直运行，直到目标达成或预算用完",
     goalBudgetLabel: "Token 预算",
     goalBudgetUnlimited: "预算不限",
     goalBudgetValue: (value: string): string => `预算 ${value}`,

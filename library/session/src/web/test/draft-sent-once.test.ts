@@ -18,26 +18,35 @@
  *   sends it once they are, also when the Project's defaults (draft-chat-defaults.test.ts) come
  *   before them. Editing it takes that back, and so does leaving, which a toast says.
  */
-import { Activity, createElement as h, useState } from "react";
+import { Activity, createElement as h, useEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toastStore } from "@prismshadow/penguin-ui";
 import type { ChatDefaultsDto } from "@prismshadow/penguin-server/api";
-import { S } from "@prismshadow/penguin-web/internal";
-import { ChatInput } from "@prismshadow/penguin-library-session/web/chat/older-chat-input";
+import { S, setSteerMode } from "@prismshadow/penguin-web/internal";
+import { ChatInput } from "@prismshadow/penguin-library-session/web/chat/chat-input";
 import { DraftView } from "@prismshadow/penguin-library-session/web/chat/body/draft-view";
 import {
   draftKey,
   loadDraft,
   saveDraft,
   sessionDraftKey,
+  type SendingMark,
 } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
 import {
   draftSessionsKey,
   removeDraftSession,
 } from "@prismshadow/penguin-library-session/web/chat/draft-sessions";
+import {
+  followSend,
+  landedAt,
+  sendUnderWay,
+  sendingMark,
+  whereArrived,
+  type SentDraft,
+} from "@prismshadow/penguin-library-session/web/chat/sent-draft";
 import { prepareNewChatDraft } from "@prismshadow/penguin-library-session/web/chat/new-chat";
-import { STEER_MODE_KEY } from "@prismshadow/penguin-library-session/web/chat/steer-mode";
-import { useSessionDraft } from "@prismshadow/penguin-library-session/web/chat/older-session-draft";
+import { useSessionDraft } from "@prismshadow/penguin-library-session/web/chat/use-session-draft";
+import { json } from "@prismshadow/penguin-web/test-helpers/fetch";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import {
   button,
@@ -383,21 +392,46 @@ describe("a message in a conversation", () => {
     id?: string;
   }) {
     const draft = useSessionDraft(id);
+    const { unanswered } = draft;
+    // As the page does it (main-chat-sends.tsx, main-chat-transcript.tsx).
+    const [found, setFound] = useState<{ mark: SendingMark; went: boolean } | null>(null);
+    useEffect(() => {
+      if (unanswered === null) return undefined;
+      let current = true;
+      const release = followSend(unanswered);
+      void whereArrived(unanswered, id, () => current).then((fate) => {
+        if (current) setFound({ mark: unanswered, went: landedAt(fate) !== null });
+      });
+      return () => {
+        current = false;
+        release();
+      };
+    }, [unanswered, id]);
+    const known = found?.mark === unanswered ? found : null;
+    const sending = async <T>(
+      sent: SentDraft,
+      request: () => Promise<T>,
+      went: (r: T) => boolean,
+    ) => {
+      draft.markSending(sendingMark(sent, { to: id, key: "k", body: sent.text }));
+      const underWay = sendUnderWay(sent);
+      const answer = await request();
+      if (went(answer)) draft.discard(sent);
+      else draft.refuse(sent);
+      underWay.end(went(answer) ? { sessionId: id, attachments: [] } : null);
+      return answer;
+    };
     return h(ChatInput, {
       key: id,
       status: steer ? "running" : "idle",
-      onSend: async () => {
-        const went = await post();
-        if (went) draft.discard();
-        return went;
-      },
+      onSend: (_input: unknown, _goal: unknown, sent: SentDraft) => sending(sent, post, Boolean),
       ...(steer && {
-        onSteer: async () => {
-          const answer = await steer();
-          draft.discard();
-          return answer;
-        },
+        onSteer: (_text: string, _images: unknown, _files: unknown, sent: SentDraft) =>
+          sending(sent, steer, () => true),
       }),
+      sendWaiting: unanswered !== null && known === null && !draft.isAnother,
+      alreadySent: known?.went ? unanswered : null,
+      onAlreadySent: (sent: SentDraft) => draft.discard(sent),
       onStop: async () => undefined,
       modelRef: null,
       contextNow: 0,
@@ -410,7 +444,6 @@ describe("a message in a conversation", () => {
       agents: [],
       machineId: null,
       skills: ["one", "two"].map((name) => ({ name, description: name, version: "1.0.0" })),
-      box: draft.box,
       initialText: draft.initial.text ?? "",
       onTextChange: draft.onTextChange,
       initialSkills: draft.initial.skills,
@@ -430,7 +463,11 @@ describe("a message in a conversation", () => {
 
   /** `text` sent and on its way, then the page taken down and opened again. */
   async function openedAgain(text: string) {
-    draftWorld();
+    let taken: { sessionId: string } | null = null;
+    draftWorld({
+      extra: ({ path }) =>
+        path === "/api/sessions/a/sent/k" ? json({ keptMs: 3_600_000, taken }) : undefined,
+    });
     saveDraft(KEY, { text });
     const gone = Promise.withResolvers<boolean>();
     const first = vi.fn(() => gone.promise);
@@ -441,8 +478,14 @@ describe("a message in a conversation", () => {
     await unmountAll();
     const again = vi.fn(async () => true);
     await mountInWorld(h(Page, { post: again }));
-    await waitFor(() => composer() !== null && hasButton(S.chat.send), 40);
-    return { again, answer: (went: boolean) => run(() => gone.resolve(went)) };
+    await waitFor(() => composer()?.value === text, 40);
+    return {
+      again,
+      answer: (went: boolean) => {
+        taken = went ? { sessionId: "a" } : null;
+        return run(() => gone.resolve(went));
+      },
+    };
   }
 
   it("is waited for, and leaves the box with what was typed after it kept", async () => {
@@ -465,7 +508,8 @@ describe("a message in a conversation", () => {
     await answer(true);
     expect(stored()).toBe("");
     await run(() => show(true));
-    expect(composer().value).toBe("");
+    await enter();
+    await waitFor(() => composer().value === "", 40);
     await enter();
     expect(again).not.toHaveBeenCalled();
   });
@@ -497,7 +541,7 @@ describe("a message in a conversation", () => {
 
   it("takes nothing from it either when it steered with a skill", async () => {
     draftWorld();
-    localStorage.setItem(STEER_MODE_KEY, "steer");
+    setSteerMode("steer");
     const B = sessionDraftKey(USER, "b");
     saveDraft(KEY, { text: SENT, skills: ["one"] });
     saveDraft(B, { text: "", skills: ["two"] });

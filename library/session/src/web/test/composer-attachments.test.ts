@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
 /**
  * What a conversation's composer has attached waits with its unsent text (chat-input.tsx over
- * draft-uploads.ts). The page is what the app builds: the composer inside an `<Activity>`, which
- * hides it while another conversation is on screen or its history is read again.
+ * session-ui-state.ts). The page is what the app builds: the composer inside an `<Activity>`, which
+ * hides it while its history is read again; another conversation takes it off the page.
  *
  * - Given attached files, when the page is hidden and shown again, then all of them are there and
- *   none was taken back from the server. The composer alone keeps them too, given no tray to use:
- *   hiding it is not closing it.
+ *   none was taken back from the server.
  * - Given an upload still running, when the page is hidden, then it carries on and the message can
  *   be sent once the page is back; one that failed is back as failed, with its retry.
  * - Given a page that was closed, when the conversation is opened again, then its files are there;
@@ -16,12 +15,20 @@
  * - Given an upload that is still running in one conversation, then another one's does not wait.
  * - Given a message that waited for longer than the server keeps an upload, when its page is shown
  *   again, then the file is uploaded again, and the message names that copy.
+ * - Given files attached while a message goes to a run that has just ended, then its second try takes
+ *   only its own file, and theirs stay in the box, uploaded or not.
+ * - Given an upload that is still running, Enter sends nothing and says why; the words stay.
+ * - Given a message whose file the server has lost, it can have the box upload it again.
  */
-import { Activity, createElement as h } from "react";
+import { Activity, createElement as h, type ComponentProps } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TaskInputPart } from "@prismshadow/penguin-server/api";
-import { ChatInput } from "@prismshadow/penguin-library-session/web/chat/older-chat-input";
+import { ChatInput } from "@prismshadow/penguin-library-session/web/chat/chat-input";
+import {
+  SessionUiStateProvider,
+  resetAllSessionUiSnapshots,
+} from "@prismshadow/penguin-library-session/web/chat/session-ui-state";
 import {
   AuthProvider,
   LocaleProvider,
@@ -36,9 +43,12 @@ import {
   hasButton,
   mount,
   pickFile,
+  run,
   settle,
+  type,
   unmountAll,
   waitFor,
+  waitForMotion,
 } from "@prismshadow/penguin-web/test-helpers/dom";
 import {
   apiError,
@@ -48,6 +58,7 @@ import {
   type FakeFetch,
 } from "@prismshadow/penguin-web/test-helpers/fetch";
 import { SignedIn } from "@prismshadow/penguin-web/test-helpers/signed-in";
+import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 
 let server: FakeFetch;
 /** How the server's staging answers the next uploads. */
@@ -78,6 +89,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await unmountAll();
+  resetAllSessionUiSnapshots();
   opened.forEach(forgetSessionUploads);
   opened.clear();
   vi.restoreAllMocks();
@@ -87,9 +99,14 @@ afterEach(async () => {
 /** A conversation's page: shown, or hidden behind another one. */
 function page(
   sessionId: string,
-  options: { hidden?: boolean; user?: string; own?: string; noTray?: boolean } = {},
+  options: {
+    hidden?: boolean;
+    user?: string;
+    own?: string;
+    box?: Partial<ComponentProps<typeof ChatInput>>;
+  } = {},
 ) {
-  const { hidden = false, user = "admin", own, noTray = false } = options;
+  const { hidden = false, user = "admin", own, box = {} } = options;
   opened.add(sessionId);
   return h(
     MemoryRouter,
@@ -103,28 +120,34 @@ function page(
         h(
           SignedIn,
           null,
-          h(Activity, {
-            mode: hidden ? "hidden" : "visible",
-            children: h(ChatInput, {
-              status: "idle",
-              sessionId,
-              ...(noTray ? {} : { draftUploads: sessionUploads(user, sessionId, own) }),
-              onSend: async (input: TaskInputPart[]) => {
-                sent.push(input);
-                return true;
-              },
-              onStop: async () => {},
-              modelRef: { provider: "custom", modelId: "m-1" },
-              contextNow: 0,
-              vision: true,
-              approvalMode: "allow-all",
-              approvalModes: ["allow-all"],
-              sandbox: { mode: "danger-full-access", network: "open" },
-              onChangePermission: () => {},
-              modeSaving: false,
-              agents: [],
-              skills: [],
-              machineId: null,
+          h(SessionUiStateProvider, {
+            scopeKey: own ? null : user,
+            sessionId,
+            children: h(Activity, {
+              mode: hidden ? "hidden" : "visible",
+              children: h(ChatInput, {
+                status: "idle",
+                sessionId,
+                // A page beside a tool has a text of its own, and files of its own.
+                ...(own ? { draftUploads: sessionUploads(user, sessionId, own) } : {}),
+                onSend: async (input: TaskInputPart[]) => {
+                  sent.push(input);
+                  return true;
+                },
+                onStop: async () => {},
+                modelRef: { provider: "custom", modelId: "m-1" },
+                contextNow: 0,
+                vision: true,
+                approvalMode: "allow-all",
+                approvalModes: ["allow-all"],
+                sandbox: { mode: "danger-full-access", network: "open" },
+                onChangePermission: () => {},
+                modeSaving: false,
+                agents: [],
+                skills: [],
+                machineId: null,
+                ...box,
+              }),
             }),
           }),
         ),
@@ -144,6 +167,12 @@ const attach = (name: string) =>
     document.querySelector<HTMLInputElement>('input[type="file"]:not([accept])')!,
     new File(["notes"], name, { type: "text/plain" }),
   );
+const enter = (box: HTMLElement) =>
+  run(() =>
+    box.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    ),
+  );
 /** The attached files, by the button that removes each. */
 const attached = () =>
   [...document.querySelectorAll("button")]
@@ -159,16 +188,13 @@ const files = (input: TaskInputPart[] | undefined) =>
   (input ?? []).filter((part) => part.type === "file");
 
 describe("the attachments of an unsent message", () => {
-  it.each([
-    ["the page was hidden", false],
-    ["a composer with a tray of its own was hidden", true],
-  ])("are all there when %s and is shown again, still on the server", async (_case, noTray) => {
-    const view = await open("a", { noTray });
+  it("are all there when the page was hidden and is shown again, still on the server", async () => {
+    const view = await open("a");
     await attach("one.txt");
     await attach("two.txt");
     await waitFor(() => staged === 2);
-    await view.rerender(page("a", { noTray, hidden: true }));
-    await view.rerender(page("a", { noTray }));
+    await view.rerender(page("a", { hidden: true }));
+    await view.rerender(page("a"));
     expect(attached()).toEqual(["one.txt", "two.txt"]);
     expect(dropped()).toEqual([]);
   });
@@ -189,10 +215,11 @@ describe("the attachments of an unsent message", () => {
   it("are back as failed, to be tried again, when the server refused them", async () => {
     const accepts = stage;
     stage = () => apiError(400, "upload_refused");
-    const retry = S.chat.attachmentRefused("upload_refused");
+    const retry = S.chat.retryUpload;
     const view = await open("a");
     await attach("refused.txt");
     await waitFor(() => hasButton(retry));
+    expect(document.body.textContent).toContain(S.chat.attachmentRefused("upload_refused"));
     await view.rerender(page("a", { hidden: true }));
     await view.rerender(page("a"));
     expect(attached()).toEqual(["refused.txt"]);
@@ -266,6 +293,66 @@ describe("the attachments of an unsent message", () => {
     await click(button(S.chat.send));
     expect(files(sent[0])).toEqual([{ type: "file", fileName: "old.txt", uploadId: "up-2" }]);
     expect(dropped()).toEqual(["up-1"]);
+  });
+
+  it("hold the message while one is still uploading", async () => {
+    const toasts = hearToasts();
+    stage = () => new Promise(() => {});
+    await open("a");
+    await attach("slow.txt");
+    const words = document.querySelector("textarea")!;
+    await type(words, "Read it");
+    await enter(words);
+    expect(sent).toEqual([]);
+    expect(words.value).toBe("Read it");
+    expect(attached()).toEqual(["slow.txt"]);
+    expect(toasts).toEqual([["info", S.chat.attachmentsPending]]);
+  });
+
+  it("are uploaded again for the message on its way when the server has lost them", async () => {
+    let renewed: unknown;
+    await open("a", {
+      box: {
+        onSend: async (_input, _goal, { uploadAgain }) => {
+          renewed = await uploadAgain!(["up-1"]);
+          return true;
+        },
+      },
+    });
+    await attach("lost.txt");
+    await waitFor(() => staged === 1);
+    await click(button(S.chat.send));
+    await waitFor(() => renewed !== undefined);
+    expect(renewed).toEqual(new Map([["up-1", "up-2"]]));
+  });
+
+  it("stay behind when the message before them goes a second time, its run just over", async () => {
+    let answer!: (answer: "not_running") => void;
+    await open("a", {
+      box: {
+        status: "running",
+        onSteer: () => new Promise((resolve) => (answer = resolve)),
+        onQueueFollowUp: async (input) => {
+          sent.push(input);
+          return true;
+        },
+      },
+    });
+    await attach("mine.txt");
+    await waitFor(() => staged === 1);
+    const words = document.querySelector("textarea")!;
+    await type(words, "Read it");
+    await enter(words);
+    await attach("uploaded.txt");
+    await waitFor(() => staged === 2);
+    stage = () => new Promise(() => {});
+    await attach("uploading.txt");
+    await run(() => answer("not_running"));
+    await waitFor(() => sent.length === 1);
+    expect(files(sent[0])).toEqual([{ type: "file", fileName: "mine.txt", uploadId: "up-1" }]);
+    await waitForMotion(() => !attached().includes("mine.txt"));
+    expect(attached()).toEqual(["uploaded.txt", "uploading.txt"]);
+    expect(dropped()).toEqual([]);
   });
 
   it("go with a deleted conversation, off the server too", async () => {

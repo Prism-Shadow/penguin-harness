@@ -5538,10 +5538,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
     outlineNoText: "(image or attachment)",
     /** Answer-preview placeholder while the latest turn is still running with no reply text yet. */
     outlineAnswering: "Answering…",
-    inputPlaceholder: (send: string, newline: string) =>
-      `Type a message or paste an image. ${send} to send, ${newline} for a new line`,
+    inputPlaceholder: "Type a message, / for commands",
     resizeDraft: "Alt+Shift+Up shortens the input. Alt+Shift+Down makes it taller.",
-    inputPlaceholderShort: "Type a message…",
+    inputPlaceholderShort: "Type a message",
+    /** The last hint, for a box too narrow for the one above (a small phone with the largest text). */
+    inputPlaceholderShortest: "Message",
     /** Placeholder while a Task is running (mid-run steering): the message is delivered between turns with the next request. */
     steerPlaceholder: "Message the running agent — delivered with the next turn",
     steerPlaceholderShort: "Message the running agent…",
@@ -5791,7 +5792,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     recordAudio: "Record audio",
     uploadFileAudioDesc: "Includes WAV and MP3",
     recordAudioDesc: "Record and preview",
-    recordAudioUnsupported: "Audio not supported",
+    recordAudioUnsupported: "Not with this model",
     /** At the end of "Upload file" there, on a model that hears audio. */
     uploadFileAudioNote: "Hears WAV, MP3",
     recordingFull: "The recording stopped at ten minutes and is attached.",
@@ -6406,6 +6407,13 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Toast: a picked batch went past the per-message file count; the rest were not added. */
     tooManyFiles: (max: number, dropped: number): string =>
       `A message can carry at most ${max} files; ${dropped} more were not attached.`,
+    /** Send's name while a message waits for what a new conversation needs, also said aloud. */
+    sendWaiting: "Waiting to send",
+    /** Send, and a toast: the connection ended before the server's answer. */
+    sendChecking: "Checking whether your message arrived",
+    answerLost: "Connection lost. Checking whether your message arrived.",
+    /** Toast: what that check found, when the message did not arrive. */
+    notArrived: "Your message did not arrive. It is still in the message box.",
     newChatDefaultsWaiting:
       "Reading the Project's new chat defaults. The message goes out right after.",
     newChatModelsWaiting: "Reading the Project's models. The message goes out right after.",
@@ -6431,7 +6439,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     attachmentRefused: (reason: string): string => `Upload refused: ${reason}`,
     retryUpload: "Retry upload",
     goalMode: "Goal mode",
-    goalModeDesc: "Loop until the goal completes",
+    goalModeDesc: "Runs until the goal is met or the budget runs out",
     goalBudgetLabel: "Token budget",
     goalBudgetUnlimited: "Budget unlimited",
     goalBudgetValue: (value: string): string => `Budget ${value}`,

@@ -23,7 +23,7 @@ import {
 
 import type { LinkRow } from "@prismshadow/penguin-web-plugin";
 import { browserLinkRow } from "../../../plugins/browser-automation/src/web/link-row";
-import type { ComposerControl } from "@prismshadow/penguin-library-session/web/chat/older-chat-input";
+import type { ComposerControl } from "@prismshadow/penguin-library-session/web/chat/chat-input";
 import { ReferenceChip } from "@prismshadow/penguin-library-session/web/chat/reference-chip";
 import { excerptLabel } from "../src/lib/selection-menu";
 import type { ComposerReference } from "../src/lib/workspace-tree";
@@ -144,15 +144,11 @@ describe("Add to conversation", () => {
   it("stages the excerpt as a chip through the composer's control, and nothing else", () => {
     const staged: ComposerReference[] = [];
     const fillPrompt = vi.fn();
-    const control: ComposerControl = {
+    const control: Pick<ComposerControl, "fillPrompt" | "addReference"> = {
       fillPrompt,
-      focus: () => {},
-      send: () => {},
       addReference: (reference) => {
         staged.push(reference);
       },
-      restoreMessage: () => false,
-      handOver: () => ({ text: "", references: [], skills: [], tray: null }),
     };
     const onDone = vi.fn();
     const add = rows({ selection: SELECTION, onAddExcerpt: control.addReference, onDone }).find(

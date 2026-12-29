@@ -212,6 +212,7 @@
     "./web/chat/body/draft-view": "./src/web/chat/body/draft-view.tsx",
     "./web/chat/body/folder-gone-line": "./src/web/chat/body/folder-gone-line.tsx",
     "./web/chat/chat-defaults-event": "./src/web/chat/chat-defaults-event.ts",
+    "./web/chat/chat-input": "./src/web/chat/chat-input.tsx",
     "./web/chat/older-chat-input": "./src/web/chat/older-chat-input.tsx",
     "./web/chat/chat-page": "./src/web/chat/chat-page.tsx",
     "./web/chat/child-session-history": "./src/web/chat/child-session-history.ts",

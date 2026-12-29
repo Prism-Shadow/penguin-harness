@@ -10,10 +10,7 @@ import { act, createElement as h, useState, type ComponentProps } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider, LocaleProvider, S } from "@prismshadow/penguin-web/internal";
-import {
-  ChatInput,
-  type ListRead,
-} from "@prismshadow/penguin-library-session/web/chat/older-chat-input";
+import { ChatInput, type ListRead } from "@prismshadow/penguin-library-session/web/chat/chat-input";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import { mount, type, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
@@ -58,12 +55,13 @@ const press = (key: string) =>
   act(async () => {
     text().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
   });
-/** The rows of the "/" menu: the command and the words beside it. */
+/** The rows of the "/" menu, and those of them that say they are waiting. */
 const rows = () =>
-  [...document.querySelectorAll("button")]
-    .map((row) => row.textContent ?? "")
-    .filter((row) => row.startsWith("/"));
-const waiting = () => rows().filter((row) => row.endsWith(S.common.loading));
+  [...document.querySelectorAll('[data-slot="command-item"]')].map((row) => row.textContent);
+const waiting = () =>
+  [...document.querySelectorAll('[data-slot="command-item"][aria-busy="true"]')].map(
+    (row) => row.textContent,
+  );
 const agentList = () =>
   document.querySelector(`input[placeholder="${S.chat.agentSearchPlaceholder}"]`);
 
