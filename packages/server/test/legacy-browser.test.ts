@@ -28,7 +28,8 @@ import type { ServerBoot } from "../src/app.js";
 import { legacyExtensionUpgrade } from "../src/hmr/legacy-browser.js";
 import type { LegacyExtensionGate, LegacyExtensionSocket } from "../src/hmr/legacy-browser.js";
 import type { ServerHmrHost } from "../src/hmr/platform.js";
-import { attachUpgradeSeam } from "../src/hmr/upgrade-seam.js";
+import { attachUpgradeSeam, lookupHttpSurface } from "../src/hmr/upgrade-seam.js";
+import type { UpgradeSurface } from "../src/hmr/upgrade-seam.js";
 import { createTestApp, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -46,7 +47,7 @@ describe("the pairing route's origin on an older platform", () => {
     // Its HTTP surface predates `Http.ownOrigin`; whatever the runtime lets through is echoed.
     const older = {
       api: <T>(module: string, alias: string): T =>
-        module === "ApiModule" && alias === "Http" ? ({} as T) : tree.api<T>(module, alias),
+        module === "HttpCoreModule" && alias === "Http" ? ({} as T) : tree.api<T>(module, alias),
     } as unknown as ModuleTree;
     const control = {
       current: async () => ({
@@ -172,5 +173,64 @@ describe("the extension's socket on an older platform", () => {
       status: 404,
     });
     expect(connected).toEqual([]);
+  });
+});
+
+describe("the HTTP surface's name across the rename", () => {
+  let t: TestApp;
+  beforeAll(async () => {
+    t = await createTestApp();
+  });
+  afterAll(async () => {
+    await t.cleanup();
+  });
+
+  it("aliases ApiModule/Http to HttpCoreModule/Http and falls back across throws or nullish lookups", () => {
+    const surface = t.boot.tree.api<UpgradeSurface>("HttpCoreModule", "Http");
+    expect(t.boot.tree.api<UpgradeSurface>("ApiModule", "Http").upgrade).toBe(surface.upgrade);
+
+    const legacyTree = {
+      api: <T>(m: string, a: string): T => {
+        if (m === "HttpCoreModule") throw new Error("absent");
+        return t.boot.tree.api<T>(m, a);
+      },
+    };
+    const nullishTree = {
+      api: <T>(m: string, a: string): T =>
+        m === "HttpCoreModule" ? (undefined as T) : t.boot.tree.api<T>(m, a),
+    };
+    expect(lookupHttpSurface<UpgradeSurface>(legacyTree)?.upgrade).toBe(surface.upgrade);
+    expect(lookupHttpSurface<UpgradeSurface>(nullishTree)?.upgrade).toBe(surface.upgrade);
+    expect(lookupHttpSurface<UpgradeSurface>({ api: () => undefined as never })).toBeNull();
+  });
+
+  it("createApp ownOrigin falls back to ApiModule/Http and retains the last surface mid-swap", async () => {
+    const CUSTOM = "/api/custom-plugin/webhook";
+    let swapping = false;
+    const tree = {
+      api: <T>(m: string, a: string): T => {
+        if (m === "HttpCoreModule") throw new Error("pre-split");
+        if (m === "ApiModule") {
+          if (swapping) throw new Error("mid-swap");
+          return { ownOrigin: (p: string) => p.replace(/\/+$/, "") === CUSTOM } as T;
+        }
+        return t.boot.tree.api<T>(m, a);
+      },
+    } as unknown as ModuleTree;
+    const control = {
+      current: async () => ({ api: { http: async () => Response.json({ ok: true }) } }),
+    } as unknown as ServerBoot["control"];
+    const runtime = createApp({ ...t.boot, tree, control });
+    const post = (p: string) =>
+      runtime.request(p, {
+        method: "POST",
+        headers: { origin: FOREIGN, "content-type": "application/json" },
+        body: "{}",
+      });
+
+    expect((await post(CUSTOM)).status).toBe(200);
+    expect((await post("/api/custom-plugin/other")).status).toBe(403);
+    swapping = true;
+    expect((await post(CUSTOM)).status).toBe(200);
   });
 });

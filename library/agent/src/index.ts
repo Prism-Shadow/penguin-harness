@@ -119,3 +119,4 @@ export type {
   MemoryImportResponse,
   AgentArchiveQuery,
 } from "./types.js";
+export { default } from "./plugin.js";

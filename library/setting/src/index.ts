@@ -108,3 +108,5 @@ export {
   writeResourceLimit,
   type ResourceLimit,
 } from "./resource-limits.js";
+export { SETTINGS_SCHEMA, SettingsSchema } from "./schema.js";
+export { default } from "./plugin.js";

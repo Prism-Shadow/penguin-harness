@@ -43,6 +43,7 @@ import type { RemoteTarget } from "../commands.js";
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { Resources } from "@prismshadow/penguin-core/kernel";
 import { sshFailureText } from "../ssh-failure.js";
+import { stopProcessTree, stopTreeOnExit } from "../process-tree.js";
 import { noteSignIn, signInFor } from "./login.js";
 import type { SignIn } from "./login.js";
 
@@ -323,7 +324,9 @@ class MachineShell implements MachineSession {
   #reset(): void {
     if (this.#idle !== null) clearTimeout(this.#idle);
     this.#idle = null;
-    this.#child?.kill();
+    if (this.#child !== null) {
+      stopProcessTree(this.#child, { group: this.#signIn?.detached === true });
+    }
     this.#drop();
   }
 
@@ -393,11 +396,14 @@ class MachineShell implements MachineSession {
     const port = await freeLocalPort();
     if (port === null) throw new Error("no free local port for the session's SOCKS listener");
     this.#mark = `--penguin-${randomBytes(9).toString("hex")}--`;
+    const detached = login.signIn.detached;
     const child = spawn("ssh", sessionArgs(target, port), {
       stdio: ["pipe", "pipe", "pipe"],
+      windowsHide: true,
       ...(login.signIn.env === undefined ? {} : { env: login.signIn.env }),
-      ...(login.signIn.detached ? { detached: true } : {}),
+      ...(detached ? { detached: true } : {}),
     });
+    const disarmExit = stopTreeOnExit(child, { group: detached });
     this.#signIn = login.signIn;
     this.#cameUp = false;
     // setEncoding, not String(chunk): a multibyte character whose bytes land in two `data`
@@ -424,9 +430,11 @@ class MachineShell implements MachineSession {
     // the kill's own close lands afterwards. Unguarded, that stale event would drop the
     // replacement and answer ITS command as a connection that ended.
     child.on("close", () => {
+      disarmExit();
       if (this.#child === child) this.#drop();
     });
     child.on("error", () => {
+      disarmExit();
       if (this.#child === child) this.#drop();
     });
     this.#child = child;
