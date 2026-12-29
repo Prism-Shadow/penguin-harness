@@ -16,6 +16,9 @@ const en = {
   clear: "Clear",
   remove: "Remove",
   cancel: "Cancel",
+  // InfoPopover, without and with a subject.
+  moreInfo: "More info",
+  moreInfoAbout: "More info: {subject}",
   find: "Find",
 }
 
@@ -28,6 +31,8 @@ const zh: KitStrings = {
   clear: "清除",
   remove: "移除",
   cancel: "取消",
+  moreInfo: "说明",
+  moreInfoAbout: "说明：{subject}",
 
   find: "查找",
 }

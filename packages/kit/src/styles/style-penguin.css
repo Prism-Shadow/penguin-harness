@@ -5,8 +5,21 @@
   /* The focus ring of a control: outside it, over a gap in the page's colour; inside one that is cut or
      that has a neighbour; and inside the edge of a region that scrolls. Written once for all of them, first,
      so that a part's own rule still wins. */
-  .pk-button:focus-visible {
+  .pk-button:focus-visible,
+  .pk-info-popover-trigger:focus-visible {
     @apply ring-2 ring-ring ring-offset-2 ring-offset-background;
+  }
+
+  .pk-hinted:focus-visible {
+    @apply ring-2 ring-ring;
+  }
+
+  /* How what opens comes and goes, and how a marker slides to the chosen one: base.css and tokens.css say it,
+     each kind once. */
+  .pk-popover-content,
+  .pk-info-popover-content,
+  .pk-tooltip-content {
+    @apply motion-popup;
   }
 
   /* MARK: Drag (lib/drag.ts). The layer covers the page, so nothing under it answers the pointer. */
@@ -249,6 +262,72 @@
     padding-block: var(--bar-inset, calc(var(--spacing) * 0.5));
   }
 
+  /* MARK: Popover */
+  .pk-popover-content {
+    @apply w-72 ring-1 ring-foreground/10 bg-popover text-popover-foreground flex flex-col gap-2.5 rounded-lg p-2.5 text-sm shadow-16;
+  }
+
+  /* A popup in a PopupAnchorProvider's footprint (a composer toolbar's popups on a phone) is as
+     wide as the anchor, whatever width its call site gives it, so every such popup shares one
+     footprint: the anchor's inline edges. */
+  :is(.pk-popover-content, .pk-dropdown-menu-content, .pk-select-content, .pk-combobox-content)[data-anchor-footprint] {
+    width: var(--anchor-width) !important;
+    min-width: 0 !important;
+    max-width: var(--anchor-width) !important;
+  }
+
+  /* Every floating surface carries a transparent 1px border (Fluent's colorTransparentStroke): in
+     forced colours the ring, a box-shadow, is not painted, and the border becomes the edge. */
+  .pk-popover-content,
+  .pk-tooltip-content {
+    @apply border border-transparent;
+  }
+
+  /* Base UI writes its measurements on the positioner, where every descendant inherits them, again
+     while the popup opens. Only the popup reads them: stopped at its children, a write does not
+     restyle its content. A combobox is left out, its list reads the available height. */
+  .pk-popover-content > *,
+  .pk-info-popover-content > * {
+    --available-width: initial;
+    --available-height: initial;
+    --anchor-width: initial;
+    --anchor-height: initial;
+    --transform-origin: initial;
+  }
+
+  /* In dark a flyout sits one step above the card and the dialog it opens over (ΔL ≈ 0.035), a
+     submenu one more; dialogs and sheets keep `popover`. Its fill, sticky parts and scroll hint
+     all read `--popover`. */
+  .pk-popover-content:is(.dark *),
+  .pk-info-popover-content:is(.dark *) {
+    --popover: var(--flyout);
+  }
+
+  .pk-popover-header {
+    @apply flex flex-col gap-0.5 text-sm;
+  }
+
+  .pk-popover-title {
+    @apply font-medium;
+  }
+
+  .pk-popover-description {
+    @apply text-muted-foreground;
+  }
+
+  /* MARK: InfoPopover */
+  /* A circled "?" in the line of the title it explains: quiet until hovered or open. The mark is
+     smaller than a click needs, so a 24px square around its middle takes the click: past the
+     mark by 3 or 4px, inside the gap a label keeps to it. */
+  .pk-info-popover-trigger {
+    @apply relative after:absolute after:inset-[calc(50%-var(--spacing-click)/2)] size-4 rounded-full align-middle text-muted-foreground transition-colors hover:text-foreground data-popup-open:text-foreground [&_svg]:size-3.5 [&_svg]:pointer-events-none;
+  }
+
+  /* As wide as its text up to 18rem; a short breakdown stays narrow. */
+  .pk-info-popover-content {
+    @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground w-max max-w-[min(18rem,calc(100vw-(--spacing(8))))] max-h-[70vh] overflow-y-auto rounded-lg px-3 py-2 text-sm leading-relaxed text-pretty wrap-break-word shadow-md [&_a]:underline [&_a]:underline-offset-4 [&_a:hover]:text-primary [&_p:not(:first-child)]:mt-2;
+  }
+
   /* MARK: Loading Dots */
   .pk-loading-dots {
     @apply h-[1em] gap-[0.2em];
@@ -343,6 +422,33 @@
 
   .pk-textarea::placeholder {
     @apply font-sans tracking-normal;
+  }
+
+  /* MARK: Tooltip */
+  /* Once a tooltip is open its neighbours open at once and without motion (Base UI marks them
+     data-instant), so sweeping a toolbar swaps the label instead of replaying the fade. */
+  .pk-tooltip-content {
+    @apply inline-flex items-center gap-1.5 rounded-md shadow-8 px-3 py-1.5 text-xs has-data-[slot=kbd]:pr-1.5 [&_[data-slot=kbd]]:relative [&_[data-slot=kbd]]:isolate [&_[data-slot=kbd]]:z-50 [&_[data-slot=kbd]]:rounded-sm;
+  }
+
+  .pk-hinted {
+    @apply rounded-sm outline-none;
+  }
+
+  .pk-hinted-mark {
+    @apply inline-flex shrink-0 align-[-0.125em];
+  }
+
+  .pk-hinted-dotted {
+    @apply text-muted-foreground underline decoration-dotted underline-offset-2;
+  }
+
+  .pk-tooltip-arrow {
+    @apply size-2.5 translate-y-[calc(-50%-2px)] rotate-45 rounded-[calc(var(--radius-xs)/2)];
+  }
+
+  .pk-tooltip-arrow-logical {
+    @apply data-[side=inline-end]:top-1/2! data-[side=inline-end]:-left-1 data-[side=inline-end]:-translate-y-1/2 data-[side=inline-start]:top-1/2! data-[side=inline-start]:-right-1 data-[side=inline-start]:-translate-y-1/2;
   }
 
   /* MARK: Input Group */
@@ -607,6 +713,13 @@
   &::highlight(pk-find-current) {
     background-color: var(--find-current);
     color: inherit;
+  }
+
+  /* MARK: Descriptions */
+  /* Descriptions and agent prose wrap with text-wrap: pretty, as titles already do, so no
+     paragraph ends on one character ("…状/态。") or one short word. */
+  .pk-popover-description {
+    @apply text-pretty;
   }
 }
 
