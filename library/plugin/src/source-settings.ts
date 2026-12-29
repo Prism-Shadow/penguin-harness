@@ -48,6 +48,8 @@ export function npmRegistryOf(value: unknown): string | undefined {
         properties: {
           npmRegistry: {
             type: "enum",
+            // npm's own registry is what an unset value already means (npmRegistryOf): say so.
+            default: "official",
             title: "npm registry",
             titleZh: "npm registry",
             description:
