@@ -222,6 +222,8 @@ it("walks from the search box to the cards, and on from one section into the nex
   await click(card("gamma"));
   await click(button(en.appCenter.windowClose));
   await waitFor(() => document.querySelector("li[data-app-copy]") !== null);
+  // The card gets the focus back a frame after its window has closed.
+  await act(async () => new Promise<void>((frame) => requestAnimationFrame(() => frame())));
   const box = document.querySelector<HTMLElement>(`[aria-label="${en.appCenter.searchLabel}"]`)!;
   await pressOn(box, "ArrowDown");
   expect(focused()).toBe("recent gamma");
