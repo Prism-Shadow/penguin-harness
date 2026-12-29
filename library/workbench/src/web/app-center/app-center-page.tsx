@@ -20,7 +20,8 @@
  * - The "Remote machine apps" folder opens in a kit Popover beside its tile, as an arranged folder
  *   does, with one section per machine headed by its alias.
  *
- * - The arrangement is the viewer's own: they move tiles and make folders in their menus, or make one from the "New folder" dialog (the header's button, the grid's
+ * - The arrangement is the viewer's own: they drag tiles to reorder them and onto one another to
+ *   make folders, or make one from the "New folder" dialog (the header's button, the grid's
  *   menu, a tile's "Move to…"), and it is kept with their account, per Project (arrangement.ts).
  *   A new app is appended and a folder’s last member takes its original place. Restoring the default order asks first.
  * - A click (or Enter) opens the app windowed, over the grid (`?app=<agentId>/<workbenchId>`,
@@ -101,6 +102,8 @@ import {
   SectionTitle,
   cn,
   moveFocusInGrid,
+  prefersReducedMotion,
+  timingOf,
 } from "@prismshadow/penguin-kit";
 import {
   CircleAlertIcon,
@@ -170,7 +173,10 @@ import {
   layoutOf,
   keepUnseenApps,
   pruneFolderMembers,
+  makeFolder,
+  moveBeside,
   moveIntoFolder,
+  moveToEnd,
   newFolderId,
   renameFolder,
   sameArrangement,
@@ -190,6 +196,8 @@ import { systemShortcutsOf } from "./system-tiles";
 import { HiddenWorkbenchesDialog } from "./hidden-workbenches-dialog";
 import { LegacyBenchmarkOffer } from "./legacy-benchmark-redirect";
 import { AppMenu, FolderMenu, GridMenu, type GridActions } from "./tile-menus";
+import { DROP_AREA, useTileDrag, type Drop, type Dragged } from "./tile-drag";
+import { useGridGlide } from "./grid-glide";
 import { useArriving } from "./use-arriving";
 import { searchApps } from "./app-search";
 import { useRecentApps } from "./recent-apps";
@@ -202,9 +210,6 @@ import { DialogPresence } from "@prismshadow/penguin-library-workspace/web/dialo
 
 /** The Skills a "Create with AI" conversation opens with: the visual language, then the workbench's own. */
 const APP_SKILLS = ["web-design", "penguin-plugin"];
-
-/** The grid's own space, which its menu is for. */
-const DROP_AREA = "data-drop-area";
 
 /** The query that names the open folder. */
 const FOLDER_PARAM = "folder";
@@ -430,6 +435,15 @@ export function AppCenterPage() {
    * wait; only a plugin's or a third party's picture can.
    */
   const iconsSettled = useImagesSettled(gridRoot, grid !== null, 300);
+  // The tiles glide to their new cells when the order changes (grid-glide.ts).
+  useGridGlide(
+    gridRoot,
+    (grid ?? [])
+      .map((item) =>
+        item.type === "app" ? item.id : `${item.id}[${item.apps.map((app) => app.id).join()}]`,
+      )
+      .join(),
+  );
   const lastPrune = useRef<{ attempt: string; removed: string[] } | null>(null);
   useEffect(() => {
     if (!layout || !shortcuts || error || !projectId) return;
@@ -472,6 +486,13 @@ export function AppCenterPage() {
   const acted = useRef<HTMLElement | null>(null);
   const { follow, finalFocus, back } = useCardFocus();
   const pageRoot = useRef<HTMLDivElement>(null);
+  const gone = useRef(false);
+  useLayoutEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+    };
+  }, []);
   /** The cards nearest to that one, and with none left the search box. */
   const beside = () => [...besides(acted.current, pageRoot.current), searchBox.current];
 
@@ -488,8 +509,14 @@ export function AppCenterPage() {
    * Shows a new arrangement, `item` moved in it, and stores it, with a line that says what was done
    * and takes it back; one that changes nothing writes and says nothing.
    */
-  const commit = (next: GridItem[], said: string, item: GridItem) => {
-    if (openFolderId !== null && !next.some(({ id }) => id === openFolderId)) setOpenFolderId(null);
+  const commit = (next: GridItem[], said: string, item: GridItem, leaveFolder = false) => {
+    // A drop still told as the page goes stores its order; the address is the next page's already.
+    if (
+      !gone.current &&
+      openFolderId !== null &&
+      (leaveFolder || !next.some(({ id }) => id === openFolderId))
+    )
+      setOpenFolderId(null);
     if (grid === null || sameArrangement(grid, next)) return;
     const cards = cardsOf(item);
     saveLayout(keepUnseenApps(layoutOf(next), layout, awaitedApp));
@@ -497,8 +524,48 @@ export function AppCenterPage() {
       back(...cards);
       saveLayout(layout);
     };
-    hides.moved(offerUndo(said, undo));
+    // Its line comes once the cards have glided to their places: that line's first frame is a long one.
+    const root = gridRoot.current;
+    const moving = root !== null && !prefersReducedMotion(root);
+    const after = moving ? Number(timingOf(root, "spatial-default").duration) : 0;
+    hides.moved(offerUndo(said, undo, { after }));
   };
+
+  /** Carries out a drop, and names the folder the dragged item went into, if it went into one. */
+  const onDrop = (dragged: Dragged, drop: Drop): string | null => {
+    const item = grid === null ? null : findItem(grid, dragged.id);
+    if (grid === null || item === null) return null;
+    const moved = S.appCenter.done.moved(nameOf(item));
+    switch (drop.kind) {
+      case "beside":
+        commit(moveBeside(grid, item.id, drop.targetId, drop.side), moved, item);
+        return null;
+      case "into": {
+        const target = findItem(grid, drop.targetId);
+        const name = S.appCenter.newFolder;
+        if (target?.type === "folder") {
+          const done = S.appCenter.done.movedInto(nameOf(item), target.name);
+          commit(moveIntoFolder(grid, item.id, target.id), done, item);
+          return target.id;
+        }
+        if (target?.type !== "app") return null;
+        const id = newFolderId(grid);
+        commit(
+          makeFolder(grid, item.id, target.id, { id, name }),
+          S.appCenter.done.grouped(name),
+          item,
+        );
+        return id;
+      }
+      case "end":
+        commit(moveToEnd(grid, item.id), moved, item);
+        return null;
+      case "outOfFolder":
+        commit(takeOutOfFolder(grid, item.id), moved, item, true);
+        return null;
+    }
+  };
+  const dragProps = useTileDrag(onDrop);
 
   // The running apps of this Project; the window of the one the query names covers the grid.
   const running = useRunningApps();
@@ -960,6 +1027,7 @@ export function AppCenterPage() {
             rowsFor={menuFor}
             finalFocus={finalFocus}
             onKeyDown={onCardKey}
+            {...dragProps}
             className={cn(
               "@container/apps relative flex flex-1 flex-col",
               !iconsSettled && "invisible h-0 overflow-hidden",
