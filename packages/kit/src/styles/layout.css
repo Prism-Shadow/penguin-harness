@@ -53,6 +53,7 @@
 @source inline("[&>button:last-child]:rounded-full");
 @source inline("[&>button:last-child]:size-5");
 @source inline("[&>button]:hidden");
+@source inline("[&>img]:object-cover");
 @source inline("[&>input]:flex-1");
 @source inline("[&>span:last-child]:truncate");
 @source inline("[&>span]:opacity-70");
@@ -88,7 +89,9 @@
 @source inline("[&_svg:not([class*='size-'])]:size-5");
 @source inline("[&_svg]:pointer-events-none");
 @source inline("[&_svg]:shrink-0");
+@source inline("[&_svg]:size-3");
 @source inline("[&_svg]:size-4");
+@source inline("[&_svg]:size-full");
 @source inline("[--accent:var(--sidebar-accent)]");
 @source inline("[--bar-field:--spacing(6.5)]");
 @source inline("[--muted-foreground:var(--sidebar-muted-foreground)]");
@@ -145,6 +148,7 @@
 @source inline("bg-current");
 @source inline("bg-destructive/10");
 @source inline("bg-foreground");
+@source inline("bg-foreground/6");
 @source inline("bg-muted");
 @source inline("bg-muted/30");
 @source inline("bg-muted/50");
@@ -177,6 +181,8 @@
 @source inline("dark:bg-destructive/20");
 @source inline("dark:hover:text-foreground");
 @source inline("data-[align-trigger=true]:[--motion-from-scale:1]");
+@source inline("data-[disabled=true]:opacity-50");
+@source inline("data-[disabled=true]:pointer-events-none");
 @source inline("data-[has-field]:flex-col");
 @source inline("data-[has-field]:w-full");
 @source inline("data-[has-inset]:bg-sidebar");
@@ -266,6 +272,8 @@
 @source inline("flex");
 @source inline("flex-1");
 @source inline("flex-[1_0_max(100%,var(--sidebar-row-width,0px))]");
+@source inline("flex-[1_1_0]");
+@source inline("flex-auto");
 @source inline("flex-col");
 @source inline("flex-col-reverse");
 @source inline("flex-none");
@@ -299,6 +307,7 @@
 @source inline("grid-cols-[minmax(0,1fr)]");
 @source inline("grid-cols-subgrid");
 @source inline("group-aria-expanded/accordion-trigger:rotate-180");
+@source inline("group-data-[checked=true]/command-item:opacity-100");
 @source inline("group-data-[collapsible=icon]:w-(--sidebar-width-icon)");
 @source inline("group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4)))]");
 @source inline("group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]");
@@ -310,6 +319,7 @@
 @source inline("group-data-[has-badge]/menu-item:pe-[max(--spacing(7),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))]");
 @source inline("group-data-[has-horizontal]/field:text-balance");
 @source inline("group-data-[has-icon]/toast:@max-xs/toast:ml-7");
+@source inline("group-data-[has-shortcut]/command-item:hidden");
 @source inline("group-data-[orientation=horizontal]/field:flex-auto");
 @source inline("group-data-[position^=top]/toast-viewport:after:bottom-full");
 @source inline("group-data-[position^=top]/toast-viewport:after:top-auto");
@@ -449,6 +459,7 @@
 @source inline("my-0.5");
 @source inline("no-scrollbar");
 @source inline("nth-last-2:-mt-1");
+@source inline("object-contain");
 @source inline("object-cover");
 @source inline("opacity-0");
 @source inline("opacity-100");
@@ -504,6 +515,7 @@
 @source inline("ring-background");
 @source inline("ring-foreground/10");
 @source inline("rounded-(--cell-radius)");
+@source inline("rounded-[22%]");
 @source inline("rounded-[calc(var(--radius-xs)/2)]");
 @source inline("rounded-full");
 @source inline("rounded-l-(--cell-radius)");
@@ -536,9 +548,12 @@
 @source inline("sidebar-icon:hidden");
 @source inline("sidebar-icon:overflow-hidden");
 @source inline("size-(--cell-size)");
+@source inline("size-3.5");
 @source inline("size-4");
+@source inline("size-4.5");
 @source inline("size-40");
 @source inline("size-6");
+@source inline("size-[1.15em]");
 @source inline("size-auto");
 @source inline("size-full");
 @source inline("sm:block");
@@ -575,6 +590,7 @@
 @source inline("top-(--sidebar-top,0px)");
 @source inline("top-0");
 @source inline("top-1/2");
+@source inline("top-1/3");
 @source inline("touch-none");
 @source inline("tracking-normal");
 @source inline("transition-[color,background-color,border-color,box-shadow]");
@@ -584,6 +600,7 @@
 @source inline("transition-none");
 @source inline("transition-opacity");
 @source inline("transition-transform");
+@source inline("translate-y-0");
 @source inline("truncate");
 @source inline("w-(--cell-size)");
 @source inline("w-(--sidebar-width)");

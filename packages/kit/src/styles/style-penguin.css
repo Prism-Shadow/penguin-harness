@@ -27,22 +27,26 @@
   }
 
   .pk-alert-dialog-content,
+  .pk-command-list,
   .pk-context-menu-content,
   .pk-context-menu-sub-content,
   .pk-dialog-content,
   .pk-dropdown-menu-content,
   .pk-dropdown-menu-sub-content,
-  .pk-sheet-content {
+  .pk-sheet-content,
+  .pk-model-selector-list {
     @apply scroll-hint-host;
   }
 
   .pk-alert-dialog-content::after,
+  .pk-command-list::after,
   .pk-context-menu-content::after,
   .pk-context-menu-sub-content::after,
   .pk-dialog-content::after,
   .pk-dropdown-menu-content::after,
   .pk-dropdown-menu-sub-content::after,
-  .pk-sheet-content::after {
+  .pk-sheet-content::after,
+  .pk-model-selector-list::after {
     @apply scroll-hint-shade;
   }
 
@@ -787,6 +791,14 @@
   }
 
   /* MARK: Command */
+  .pk-command {
+    @apply bg-popover text-popover-foreground rounded-xl p-1;
+  }
+
+  /* Inside a panel that has its own surface: no ground, corner or padding, as tall as what it holds. */
+  .pk-command-variant-plain {
+    @apply h-auto rounded-none bg-transparent p-0;
+  }
 
   /* The command palette (and the model selector dialog) is opened many times a day: it and its
      scrim only fade, on effects.fast both ways, with no scale or travel. The list highlight under
@@ -802,10 +814,64 @@
     transition-timing-function: var(--ease-spring-effects-fast) !important;
   }
 
+  .pk-command-input-wrapper {
+    @apply p-1 pb-0;
+  }
+
   /* A search overlay (CommandDialog variant="search", an app's search palette): its field is a
      plain row over a hairline, as a search panel's. Its scrim is every dialog's plain dim. */
   .pk-dialog-content[data-variant=search] {
     @apply max-w-[min(var(--container-4xl),calc(100%-var(--spacing)*8))] gap-0 [--scroll-hint-gap:0px] [--scroll-hint-pad:0px];
+  }
+
+  .pk-dialog-content[data-variant=search] .pk-command {
+    @apply p-0;
+  }
+
+  .pk-dialog-content[data-variant=search] .pk-command-input-wrapper {
+    @apply border-border border-b p-0;
+  }
+
+  /* The palette's search field is a quiet well, not a bordered control: the control-edge token
+     would make it read as a disabled field. */
+  .pk-command-input-group {
+    @apply bg-input-fill/30 border border-input-fill/30 ring-inset has-[[data-slot=command-input]:focus-visible]:ring-2 has-[[data-slot=command-input]:focus-visible]:ring-ring rounded-lg;
+  }
+
+  .pk-dialog-content[data-variant=search] .pk-command-input-group {
+    @apply h-12 rounded-none border-0 bg-transparent ring-0 has-[[data-slot=command-input]:focus-visible]:ring-0 [&>[data-slot=input-group-addon]]:pl-4;
+  }
+
+  .pk-command-input-icon {
+    @apply size-4 shrink-0 opacity-50;
+  }
+
+  .pk-command-input {
+    @apply w-full pr-2 text-sm;
+  }
+
+  .pk-command-list {
+    @apply no-scrollbar max-h-72 scroll-py-1 outline-none;
+  }
+
+  .pk-command-empty {
+    @apply py-6 text-center text-sm;
+  }
+
+  .pk-command-group {
+    @apply text-foreground [&_[cmdk-group-heading]]:text-muted-foreground overflow-hidden p-1 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium;
+  }
+
+  .pk-command-separator {
+    @apply bg-border -mx-1 h-px;
+  }
+
+  .pk-command-item {
+    @apply wrap-anywhere data-selected:bg-accent data-selected:text-foreground data-selected:[&>svg]:text-foreground relative flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none in-data-[slot=dialog-content]:rounded-lg [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  .pk-command-shortcut {
+    @apply text-muted-foreground group-data-selected/command-item:text-foreground ml-auto text-xs tracking-widest;
   }
 
   /* MARK: Context Menu */
@@ -2888,6 +2954,79 @@
   }
 
   /* chat & agent build-out */
+
+  /* MARK: Model Selector */
+  .pk-model-selector-trigger {
+    @apply gap-1.5 text-muted-foreground hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground;
+  }
+
+  .pk-model-selector-caret {
+    @apply shrink-0 opacity-70;
+  }
+
+  /* variant="outline" (or "field") is the form field: the SelectTrigger's recipe. The ghost pill
+     (the composer's model button) keeps the muted name and the small caret. */
+  .pk-model-selector-trigger:is([data-variant="outline"], [data-variant="field"]) {
+    @apply pr-2 pl-2.5 font-normal text-foreground bg-transparent hover:bg-transparent aria-expanded:bg-transparent dark:bg-input-fill/30 dark:hover:bg-input-fill/50 dark:aria-expanded:bg-input-fill/30;
+
+    &:not([data-size="sm"], [data-size="xs"]) {
+      @apply text-base/5 md:text-sm;
+    }
+
+    & > .pk-model-selector-caret {
+      @apply ms-auto text-muted-foreground opacity-100;
+    }
+  }
+
+  .pk-model-selector-content {
+    @apply w-72 max-w-[calc(100vw-(--spacing(8)))] overflow-hidden;
+  }
+
+  .pk-model-selector-list {
+    @apply max-h-72;
+  }
+
+  .pk-model-selector-logo {
+    @apply size-4 shrink-0 rounded-sm bg-muted text-foreground [&_svg]:size-full [&_svg[data-slot=model-selector-logo-glyph]]:size-3;
+  }
+
+  .pk-model-selector-logo-group {
+    @apply [&>[data-slot=model-selector-logo]]:ring-2 [&>[data-slot=model-selector-logo]]:ring-background;
+
+    :where(& > :not(:last-child)) {
+      margin-inline-end: calc(var(--spacing) * -1);
+    }
+  }
+
+  .pk-model-selector-name {
+    @apply min-w-0;
+  }
+
+  /* Every option has the control pitch (8 units), with or without a capability Badge: a Badge is 5
+     units, taller than the 20px line at a spacing unit above 0.25rem, and would grow only the rows
+     that carry one. */
+  .pk-model-selector-item {
+    @apply min-h-8;
+  }
+
+  .pk-model-selector-item > [data-slot=model-selector-shortcut] {
+    @apply tracking-normal;
+  }
+
+  /* An option row reads logo, name, id, badges, key or check on one line. The id gives way first
+     (hidden below 1.75rem); then the badges, from the end, onto a hidden second line, the first
+     one stays; last, the name. */
+  .pk-model-selector-item-id {
+    @apply @container/model-id font-mono text-xs text-muted-foreground;
+  }
+
+  .pk-model-selector-item-id > span {
+    @apply block truncate @max-[1.75rem]/model-id:hidden;
+  }
+
+  .pk-model-selector-badges {
+    @apply gap-1 flex-wrap h-5 overflow-hidden shrink-[99999];
+  }
 
   /* MARK: Chat Header */
   /* The height of every pane's top bar, 48px at the stock unit: panes side by side read this one
