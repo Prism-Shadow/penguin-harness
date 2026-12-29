@@ -43,6 +43,7 @@
 @source inline("[&>*]:[grid-area:1/1]");
 @source inline("[&>*]:first:flex-1");
 @source inline("[&>*]:first:min-w-40");
+@source inline("[&>*]:flex-none");
 @source inline("[&>*]:focus-visible:relative");
 @source inline("[&>*]:focus-visible:z-10");
 @source inline("[&>*]:min-w-0");
@@ -79,8 +80,10 @@
 @source inline("[&>span:last-child]:truncate");
 @source inline("[&>span]:opacity-70");
 @source inline("[&>span]:text-xs");
+@source inline("[&>svg]:flex-none");
 @source inline("[&>svg]:h-2.5");
 @source inline("[&>svg]:h-3");
+@source inline("[&>svg]:h-4");
 @source inline("[&>svg]:h-auto");
 @source inline("[&>svg]:max-w-full");
 @source inline("[&>svg]:mx-auto");
@@ -88,8 +91,10 @@
 @source inline("[&>svg]:shrink-0");
 @source inline("[&>svg]:size-3.5");
 @source inline("[&>svg]:text-muted-foreground");
+@source inline("[&>svg]:text-warning-mark");
 @source inline("[&>svg]:w-2.5");
 @source inline("[&>svg]:w-3");
+@source inline("[&>svg]:w-3.5");
 @source inline("[&[hidden]]:opacity-0");
 @source inline("[&_.pk-button-variant-ghost:not([aria-selected=true],[aria-current])]:hover:bg-sidebar-accent/50");
 @source inline("[&_.recharts-cartesian-grid_line[stroke='#ccc']]:stroke-border/50");
@@ -185,6 +190,7 @@
 @source inline("bg-background");
 @source inline("bg-blend-color");
 @source inline("bg-border");
+@source inline("bg-card");
 @source inline("bg-current");
 @source inline("bg-destructive/10");
 @source inline("bg-foreground");
@@ -220,6 +226,7 @@
 @source inline("contents");
 @source inline("cursor-default");
 @source inline("cursor-ew-resize");
+@source inline("cursor-pointer");
 @source inline("cursor-text");
 @source inline("dark:bg-destructive/20");
 @source inline("dark:hover:text-foreground");
@@ -291,6 +298,7 @@
 @source inline("data-horizontal:mx-px");
 @source inline("data-horizontal:w-auto");
 @source inline("data-horizontal:w-full");
+@source inline("data-lifted:opacity-40");
 @source inline("data-popup-open:bg-accent");
 @source inline("data-popup-open:bg-muted/50");
 @source inline("data-popup-open:text-accent-foreground");
@@ -337,6 +345,7 @@
 @source inline("focus-visible:outline-ring");
 @source inline("focus-visible:outline-solid");
 @source inline("focus-visible:ring-2");
+@source inline("focus-visible:ring-inset");
 @source inline("focus-visible:ring-offset-2");
 @source inline("focus-visible:ring-offset-background");
 @source inline("focus-visible:ring-ring");
@@ -417,6 +426,7 @@
 @source inline("h-40");
 @source inline("h-6");
 @source inline("h-6.5");
+@source inline("h-9");
 @source inline("h-auto");
 @source inline("h-full");
 @source inline("has-[.recharts-surface:focus-visible]:ring-2");
@@ -435,6 +445,7 @@
 @source inline("has-disabled:pointer-events-none");
 @source inline("hidden");
 @source inline("hover:group-data-[collapsible=offcanvas]:bg-sidebar");
+@source inline("hover:shadow-lift");
 @source inline("hover:text-foreground");
 @source inline("in-[a]:cursor-pointer");
 @source inline("in-data-[side=left]:cursor-w-resize");
@@ -494,12 +505,14 @@
 @source inline("ltr:-translate-x-1/2");
 @source inline("m-auto");
 @source inline("max-h-(--available-height)");
+@source inline("max-h-full");
 @source inline("max-md:[--search-input-start:calc(--spacing(4)+1rem-1px)]");
 @source inline("max-md:me-0");
 @source inline("max-md:w-[calc(--spacing(4)+1rem)]");
 @source inline("max-w-(--available-width)");
 @source inline("max-w-(--skeleton-width)");
 @source inline("max-w-1/2");
+@source inline("max-w-88");
 @source inline("max-w-[calc(100vw-(--spacing(8)))]");
 @source inline("max-w-[min(var(--container-xs),90vw)]");
 @source inline("max-w-full");
@@ -528,6 +541,7 @@
 @source inline("min-w-24");
 @source inline("min-w-32");
 @source inline("min-w-4");
+@source inline("min-w-44");
 @source inline("min-w-[max(var(--anchor-width),--spacing(36))]");
 @source inline("min-w-full");
 @source inline("min-w-max");
@@ -573,6 +587,7 @@
 @source inline("p-2");
 @source inline("p-4");
 @source inline("p-6");
+@source inline("pb-1.5");
 @source inline("pb-3");
 @source inline("pe-2");
 @source inline("peer-data-active/menu-button:text-sidebar-accent-foreground");
@@ -598,8 +613,10 @@
 @source inline("px-1.5");
 @source inline("px-2");
 @source inline("px-3");
+@source inline("px-3.5");
 @source inline("py-1");
 @source inline("py-1.5");
+@source inline("py-2.5");
 @source inline("relative");
 @source inline("resize-none");
 @source inline("right-0");
@@ -611,6 +628,7 @@
 @source inline("rounded-(--cell-radius)");
 @source inline("rounded-[22%]");
 @source inline("rounded-[calc(var(--radius-xs)/2)]");
+@source inline("rounded-b-xl");
 @source inline("rounded-full");
 @source inline("rounded-l-(--cell-radius)");
 @source inline("rounded-lg");
@@ -667,6 +685,7 @@
 @source inline("sm:mx-0");
 @source inline("sm:w-full");
 @source inline("snap-center");
+@source inline("snap-start");
 @source inline("sr-only");
 @source inline("start-0");
 @source inline("sticky");
@@ -675,10 +694,12 @@
 @source inline("text-accent-foreground");
 @source inline("text-background");
 @source inline("text-balance");
+@source inline("text-card-foreground");
 @source inline("text-center");
 @source inline("text-current");
 @source inline("text-destructive");
 @source inline("text-foreground");
+@source inline("text-info");
 @source inline("text-kind-1");
 @source inline("text-kind-2");
 @source inline("text-kind-3");
@@ -708,6 +729,7 @@
 @source inline("transition-colors");
 @source inline("transition-none");
 @source inline("transition-opacity");
+@source inline("transition-shadow");
 @source inline("transition-transform");
 @source inline("translate-y-0");
 @source inline("truncate");
