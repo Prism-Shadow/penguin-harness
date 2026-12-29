@@ -66,6 +66,14 @@
       "types": "./dist/plugin/host.d.ts",
       "import": "./dist/plugin/host.js"
     },
+    "./state": {
+      "types": "./dist/state/index.d.ts",
+      "import": "./dist/state/index.js"
+    },
+    "./model-registry": {
+      "types": "./dist/llm/model-registry.d.ts",
+      "import": "./dist/llm/model-registry.js"
+    },
     "./atomic-write": {
       "types": "./dist/internal/atomic-write.d.ts",
       "import": "./dist/internal/atomic-write.js"
@@ -127,5 +135,8 @@
   ],
   "publishConfig": {
     "access": "public"
-  }
+  },
+  "sideEffects": [
+    "./dist/penguin-kit/cli.js"
+  ]
 }

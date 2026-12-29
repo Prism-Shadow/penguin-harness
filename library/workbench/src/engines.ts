@@ -29,7 +29,9 @@ import type { GitEngine, GitEngineSource } from "@prismshadow/penguin-core/plugi
 import type { Paths } from "@prismshadow/penguin-library-http/host-ports";
 import type { Log } from "@prismshadow/penguin-library-log";
 
-export const DEFAULT_PREFERRED_ENGINE = "agent-state-gix";
+import { DEFAULT_PREFERRED_ENGINE } from "./ports.js";
+
+export { DEFAULT_PREFERRED_ENGINE };
 
 export interface AgentStateEnginesSlots {
   /** One engine: its name here, its source bound by the contributor. */

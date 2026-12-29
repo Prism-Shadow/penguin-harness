@@ -18,13 +18,9 @@
  */
 import { Interface, Opaque } from "@prismshadow/penguin-core/kernel";
 import type { HmrHost } from "@prismshadow/penguin-hmr";
-import { Db } from "@prismshadow/penguin-library-db";
-
-export {
-  /** Re-exported: the repos' `@Use() db!: Db` fields name this class, and the port
-   * file is where every capability consumer imports it from. */
-  Db,
-};
+/** Re-exported as type: the repos' `@Use() db!: Db` fields name this interface, without
+ * pulling `@prismshadow/penguin-library-db` into `library/http` at runtime. */
+export type { Db } from "@prismshadow/penguin-library-db";
 
 /**
  * A numbered channel event; `id` is `<epoch>-<seq>`, `data` is serialized single-line JSON.
