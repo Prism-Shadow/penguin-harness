@@ -10,7 +10,8 @@
     @apply ring-2 ring-ring ring-offset-2 ring-offset-background;
   }
 
-  .pk-hinted:focus-visible {
+  .pk-hinted:focus-visible,
+  .pk-card[data-interactive]:has(:focus-visible) {
     @apply ring-2 ring-ring;
   }
 
@@ -28,6 +29,192 @@
 
   .pk-segmented-indicator {
     @apply motion-indicator;
+  }
+
+  /* MARK: Alert */
+  /* AlertAction takes its own trailing column beside the title (at most half the alert), so a long
+     title wraps beside it instead of running under it; the description spans the full width below. */
+  .pk-alert {
+    --alert-inset: calc(var(--spacing) * 2.5);
+    @apply @container/alert grid grid-cols-[minmax(0,1fr)] [&>*]:min-w-0 gap-0.5 rounded-lg border bg-card text-card-foreground px-(--alert-inset) py-2 text-left text-sm data-[has-action]:grid-cols-[minmax(0,1fr)_auto] data-[has-action]:gap-x-2 data-[has-icon]:grid-cols-[auto_minmax(0,1fr)] data-[has-icon]:data-[has-action]:grid-cols-[auto_minmax(0,1fr)_auto] data-[has-icon]:gap-x-2 [&>svg]:row-span-2 [&>svg]:translate-y-0.5 [&>svg]:text-current [&>svg:not([class*='size-'])]:size-4;
+  }
+
+  /* Every alert keeps the card surface and ink text (.pk-alert); only the icon carries the status
+     hue. */
+  .pk-alert-variant-destructive {
+    @apply [&>svg]:text-destructive;
+  }
+
+  .pk-alert-variant-success {
+    @apply [&>svg]:text-success;
+  }
+
+  .pk-alert-variant-warning {
+    @apply [&>svg]:text-warning-mark;
+  }
+
+  .pk-alert-variant-info {
+    @apply [&>svg]:text-info;
+  }
+
+  /* A banner owns its row: square, a rule under it, the muted surface for every variant, its text
+     in ink. Only the icon takes the status hue (DESIGN.md §Color: never a large tinted panel). */
+  .pk-alert-banner {
+    --alert-inset: calc(var(--spacing) * 4);
+    @apply bg-muted rounded-none border-x-0 border-t-0 px-(--alert-inset) py-2;
+  }
+
+  .pk-alert-banner[data-side="bottom"] {
+    @apply border-t border-b-0;
+  }
+
+  .pk-alert-banner .pk-alert-description {
+    @apply text-foreground;
+  }
+
+  /* A banner, and an alert without a title, is one line where it can be: icon, text and action side
+     by side on the first row. */
+  .pk-alert-banner > svg {
+    grid-row: 1;
+  }
+
+  @container alert (width >= 28rem) {
+    .pk-alert[data-has-action] > .pk-alert-description:first-of-type {
+      grid-column: -3 / -2;
+      grid-row: 1;
+      align-self: center;
+    }
+
+    .pk-alert-banner > svg,
+    .pk-alert-banner > .pk-alert-action {
+      align-self: center;
+    }
+
+    .pk-alert-banner > svg {
+      translate: 0;
+    }
+  }
+
+  .pk-alert-title {
+    @apply wrap-break-word font-medium group-data-[has-icon]/alert:col-start-2;
+  }
+
+  /* Balanced, not pretty: Chromium's pretty still left a Chinese description's last word
+     (「模型。」) alone on its line. Past six lines Chromium stops balancing and wraps as usual. */
+  .pk-alert-description {
+    @apply wrap-break-word col-span-full group-data-[has-icon]/alert:col-start-2 text-muted-foreground text-sm text-balance [&_p:not(:last-child)]:mb-4;
+  }
+
+  /* One row of whole buttons (AlertAction is a wrapping flex row); a label never wraps inside its
+     button. */
+  .pk-alert-action {
+    @apply col-start-[-2] row-start-1 -my-0.5 max-w-[50cqw] self-start gap-2 [&>*]:shrink-0 [&>*]:whitespace-nowrap;
+  }
+
+  /* Actions wider than half the alert (data-stacked) have a row of their own under the
+     description, from the text column. */
+  .pk-alert[data-stacked] > .pk-alert-title {
+    grid-column: 1 / -1;
+  }
+
+  .pk-alert[data-stacked][data-has-icon] > .pk-alert-title,
+  .pk-alert[data-stacked][data-has-icon] > .pk-alert-action {
+    grid-column: 2 / -1;
+  }
+
+  .pk-alert[data-stacked] > .pk-alert-action {
+    grid-column: 1 / -1;
+    grid-row: auto;
+    justify-self: start;
+    max-width: 100%;
+    margin-block: calc(var(--spacing) * 1.5) 0;
+  }
+
+  /* In a narrow alert, half the width is too little for the title: the action moves to its own
+     row under the description, and the title takes the full width. */
+  @container alert (width < 28rem) {
+    .pk-alert-title {
+      grid-column: 1 / -1;
+    }
+
+    .pk-alert[data-has-icon] > .pk-alert-title {
+      grid-column: 2 / -1;
+    }
+
+    .pk-alert-action {
+      grid-column: 1 / -1;
+      grid-row: auto;
+      justify-self: start;
+      max-width: 100%;
+      margin-block: calc(var(--spacing) * 1.5) 0;
+    }
+
+    .pk-alert[data-has-icon] > .pk-alert-action {
+      grid-column: 2 / -1;
+    }
+
+    .pk-alert[data-close="last"] {
+      & > .pk-alert-action:not([data-one-row]) > :last-child {
+        @apply absolute top-[calc(var(--spacing)*2.5+0.5lh)] right-(--alert-inset) -translate-y-1/2;
+      }
+
+      & > .pk-alert-title,
+      & > .pk-alert-description:first-of-type {
+        padding-inline-end: calc(var(--spacing) * 9);
+      }
+    }
+  }
+
+  /* A close button closes the whole alert, so it stays in the corner, level with the first line,
+     at every width. The half unit over the padding is what the icon lowers the first line by. */
+  .pk-alert[data-close="alone"] {
+    & > .pk-alert-action {
+      grid-area: 1 / -2 / auto / -1;
+      margin-block: calc(var(--spacing) * -0.5);
+    }
+
+    & > .pk-alert-title {
+      grid-column-end: -2;
+    }
+
+    & > .pk-alert-description:first-of-type {
+      grid-area: 1 / -3 / auto / -2;
+    }
+  }
+
+  .pk-alert[data-close="last"][data-stacked] {
+    & > .pk-alert-action:not([data-one-row]) > :last-child {
+      @apply absolute top-[calc(var(--spacing)*2.5+0.5lh)] right-(--alert-inset) -translate-y-1/2;
+    }
+
+    & > .pk-alert-title,
+    & > .pk-alert-description:first-of-type {
+      padding-inline-end: calc(var(--spacing) * 9);
+    }
+  }
+
+  /* The title, the action's label and the icon share a baseline, whatever the action's height.
+     An svg has none of its own, so the icon drops 0.2em to centre on the letters. */
+  .pk-alert[data-has-action] {
+    & > .pk-alert-title,
+    & > .pk-alert-description:first-of-type:not(.pk-alert-title ~ *),
+    & > .pk-alert-action,
+    & > svg {
+      align-self: first baseline;
+    }
+
+    & > svg {
+      translate: 0 0.2em;
+    }
+
+    /* An action that is one icon button has the same stand-in baseline as the icon. */
+    & > .pk-alert-action > [class*="pk-button-size-icon"]:only-child {
+      translate: 0 0.2em;
+    }
+
+    & > .pk-alert-action > .pk-button-size-icon-xs:only-child {
+      translate: 0 0.075em;
+    }
   }
 
   /* MARK: Avatar */
@@ -255,6 +442,69 @@
   .pk-button-variant-link.pk-button {
     @apply relative border-x-0 px-0 after:absolute after:inset-y-0 after:inset-x-[min(0px,calc((100%-var(--spacing-click))/2))];
   }
+  /* The card surface, shared with EntityCard (MARK: Entity Card). */
+  .pk-card {
+    @apply ring-1 ring-foreground/10 bg-card text-card-foreground;
+  }
+
+  .pk-card {
+    @apply gap-(--card-spacing) overflow-hidden rounded-xl py-(--card-spacing) text-sm [--card-spacing:--spacing(4)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 [&>img:first-child]:rounded-t-xl [&>img:last-child]:rounded-b-xl;
+  }
+
+  /* A flyout's level: DESIGN.md §Elevation. */
+  .pk-card-variant-floating {
+    @apply max-h-[min(calc(var(--spacing)*120),calc(100dvh-var(--spacing)*24))] max-w-[calc(100vw-var(--spacing)*6)] gap-0 bg-popover py-0 text-popover-foreground shadow-16;
+  }
+
+  /* A card that is one target answers with its ground: the hover wash, the pressed wash, faded
+     on effects.fast (MOTION below). It keeps the ring alone and never lifts. */
+  .pk-card[data-interactive] {
+    @apply relative shadow-none;
+  }
+
+  /* What reaches the edges is cut at the card's corner (overflow-hidden above), so it needs none
+     of its own. A header keeps its room, and a line parts it from what follows. */
+  .pk-card[data-flush] {
+    @apply gap-0 py-0;
+
+    > .pk-card-header {
+      @apply py-(--card-spacing) not-last:border-b;
+    }
+  }
+
+  .pk-card-header {
+    @apply gap-1 rounded-t-xl px-(--card-spacing) [.border-b]:pb-(--card-spacing);
+  }
+
+  .pk-card-title {
+    @apply text-pretty wrap-break-word font-heading text-base leading-snug font-medium group-data-[size=sm]/card:text-sm;
+  }
+
+  .pk-card-description {
+    @apply text-pretty wrap-break-word text-muted-foreground text-sm;
+  }
+
+  /* Whatever it holds (a badge, a link, a button) is centred on the title's first line: the action
+     is a box of that line's height, and a taller control overflows it evenly above and below. */
+  .pk-card-action {
+    @apply col-start-2 row-span-2 row-start-1 flex h-[calc(var(--text-base)*var(--leading-snug))] max-w-[50cqw] flex-wrap content-center items-center gap-2 self-start justify-self-end [&>*]:shrink-0 [&>*]:whitespace-nowrap group-data-[size=sm]/card:h-[calc(var(--text-sm)*var(--leading-snug))];
+  }
+
+  /* Actions wider than half the header (data-stacked) have a row of their own under the title
+     and description, from the title's edge. */
+  .pk-card-header[data-stacked] > .pk-card-action {
+    @apply col-span-full row-auto mt-2 h-auto max-w-full justify-self-start;
+  }
+
+  .pk-card-content {
+    /* How far a list in it may move out: to the rim inside the card's edge. */
+    --item-reach: calc(var(--card-spacing) - var(--spacing-rim));
+    @apply wrap-break-word px-(--card-spacing);
+  }
+
+  .pk-card-footer {
+    @apply bg-muted/50 rounded-b-xl border-t p-(--card-spacing);
+  }
 
   /* MARK: Context Menu */
   /* What an open menu is about, inside an area whose menu is for many things (a word, a picture, a
@@ -267,6 +517,45 @@
   :is(a, [data-slot="image-lightbox-trigger"])[data-menu-about] {
     @apply box-decoration-clone;
     box-shadow: 0 0 0 3px var(--accent);
+  }
+
+  /* MARK: Empty */
+  .pk-empty {
+    @apply gap-4 rounded-xl border-dashed p-6;
+  }
+
+  .pk-empty-header {
+    @apply gap-2;
+  }
+
+  .pk-empty-media {
+    @apply mb-2;
+  }
+
+  .pk-empty-media-default {
+    @apply bg-transparent;
+  }
+
+  .pk-empty-media-icon {
+    @apply bg-muted text-foreground flex size-8 shrink-0 items-center justify-center rounded-lg [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  .pk-empty-title {
+    @apply wrap-break-word font-heading text-sm font-medium tracking-tight;
+  }
+
+  .pk-empty-description {
+    @apply wrap-break-word text-sm/relaxed;
+  }
+
+  .pk-empty-content {
+    @apply gap-2.5 text-sm;
+  }
+
+  /* A row of actions that wraps stacks them at one shared width instead of a ragged column; on
+     one line the row is exactly as wide as its buttons, so growing changes nothing. */
+  .pk-empty-content > * > [data-slot="button"] {
+    flex-grow: 1;
   }
 
   /* MARK: Field */
@@ -981,6 +1270,8 @@
   /* MARK: Descriptions */
   /* Descriptions and agent prose wrap with text-wrap: pretty, as titles already do, so no
      paragraph ends on one character ("…状/态。") or one short word. */
+  .pk-card-description,
+  .pk-empty-description,
   .pk-field-description,
   .pk-popover-description {
     @apply text-pretty;
@@ -1025,6 +1316,7 @@
   .pk-input:not(.pk-button),
   .pk-input-group:not(.pk-button),
   .pk-input-group-addon:not(.pk-button),
+  .pk-empty-description > a:not(.pk-button),
   .pk-field-description > a:not(.pk-button) {
     transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, box-shadow, opacity;
     transition-duration: var(--duration-spring-effects-fast);
@@ -1046,6 +1338,21 @@
   .pk-segmented-item:focus-visible,
   .pk-segmented-item:has(:focus-visible) {
     transition-property: color, background-color, opacity;
+  }
+
+  /* An interactive card's hover and press: the wash over its fill, drawn as an inset shadow, which
+     fades (a background-image wash cannot). The muted shapes in it take the same wash (MARK: Entity Card). */
+  .pk-card[data-interactive] {
+    --tw-inset-shadow: inset 0 0 0 100vmax var(--pk-wash, transparent);
+    transition: box-shadow var(--duration-spring-effects-fast) var(--ease-spring-effects-fast);
+  }
+
+  .pk-card[data-interactive]:hover {
+    --pk-wash: var(--accent);
+  }
+
+  .pk-card[data-interactive]:active {
+    --pk-wash: var(--accent-pressed);
   }
 }
 /* ==== END MOTION ============================================================================ */
