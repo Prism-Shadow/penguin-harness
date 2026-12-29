@@ -5566,7 +5566,7 @@ export const zh = {
     renameWorkspaceHint: "留空则使用目录名",
     deleteWorkspace: "删除工作区",
     /** A Workspace group's "more" menu: the dock's Files panel on that directory. */
-    browseWorkspaceFiles: "打开文件浏览",
+    browseWorkspaceFiles: "浏览文件",
     /** A Workspace group's menu: its directory's full path. */
     copyWorkspacePath: "复制路径",
     deleteWorkspaceConfirm: (name: string, count: number) =>
