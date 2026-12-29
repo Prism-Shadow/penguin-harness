@@ -16,6 +16,7 @@
  *
  * - The bar stands in the conversation's header, off its title and buttons: beside them, or on a
  *   line under them in a narrow window. Neither the buttons nor the text being read move for it.
+ *   The notice about the initial password, which every account here has, lies over none of it.
  * - A run that waits for approval says so beside the open bar at every width, the empty field shows
  *   its whole hint, and under a finger the bar's buttons are 40px.
  * - The query stays readable at every width, also beside an open panel, and its field keeps its place
@@ -357,6 +358,7 @@ test("the bar stands in the header at every width, and nothing moves for it", as
   await ta.waitFor();
   const send = sender(page, ta);
   for (let n = 1; n <= 6; n++) await send(`place question ${n}`);
+  await expect(page.locator("[data-shell-notices] [data-banner]")).toBeVisible();
   const bar = page.getByRole("search");
   const DOCK = '[data-testid="dock"][data-position="bottom"][data-open="true"]';
   /**
@@ -377,9 +379,14 @@ test("the bar stands in the header at every width, and nothing moves for it", as
         const [a, b] = [box(find), box(el)];
         return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
       };
+      const middle = (el) => [
+        (box(el).left + box(el).right) / 2,
+        (box(el).top + box(el).bottom) / 2,
+      ];
       return {
         buttons: buttons.map((el) => Math.round(box(el).top)),
         rows: rows.map((el) => box(el).bottom).filter((y) => y > edge.top + 100 && y < edge.bottom),
+        seen: !find || find.contains(document.elementFromPoint(...middle(find))),
         covered: find ? [header.querySelector("h1"), ...buttons].filter(over).length : 0,
         line: Math.round(box(header).height),
         end: Math.round(edge.bottom),
@@ -420,6 +427,7 @@ test("the bar stands in the header at every width, and nothing moves for it", as
       await expect(bar).toBeVisible();
       const open = await read();
       expect.soft(open.covered, `${at} ${place}: covered`).toBe(0);
+      expect.soft(open.seen, `${at} ${place}: nothing lies over the bar`).toBe(true);
       expect.soft(open.buttons, `${at} ${place}: buttons`).toEqual(before.buttons);
       expect.soft(moved(before, open), `${at} ${place}: opened`).toBeLessThanOrEqual(1);
       expect.soft(open.end, `${at} ${place}: the transcript's end`).toBe(before.end);

@@ -1,8 +1,6 @@
 /**
- * A parked draft in the sidebar: a conversation's row (the kit's `SidebarMenuButton`) with its
- * one action, discard, as the row's `SidebarMenuAction` on hover and focus and in its right-click
- * menu, where every other row of the list has it. It is a `MotionItem`
- * of the drafts' list, so it fades in and out instead of popping.
+ * A parked draft in the sidebar: a conversation's row whose one action, discard, stands where the
+ * others have their menu and in its right-click menu.
  */
 import type { Ref } from "react";
 import { TrashIcon } from "kubai-icons-react/line";

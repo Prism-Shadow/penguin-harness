@@ -1,6 +1,6 @@
 import type { LaidOutSession } from "@prismshadow/penguin-web/internal";
 import { ListNote, ListWaiting } from "./list-parts";
-import { CrossFade, rowSet } from "./list-motion";
+import { CrossFade } from "./list-motion";
 import {
   S,
   SIDEBAR_PAGE_SIZE,
@@ -100,9 +100,9 @@ export function useMainSidebarRenderGroupBody(scope: ReturnType<typeof useMainSi
     // the counts alone while its own first page is on its way (or, after a failed fetch,
     // waiting on the reveal row below to be asked for again). Not "no conversations".
     const awaitingRows = !searching && visibleActive.length === 0 && hiddenActive > 0;
-    // The rows still to come for a folder's first page: their room is held exactly, so no folder
-    // below moves when they come, and the reveal row counts only what will stay hidden. An opened
-    // list holds nothing: what it waits for may be hundreds of rows, and its own row says so.
+    // The rows still to come for a folder's first page: their room is held, so no folder below
+    // moves when they come. An opened list holds nothing: that may be hundreds of rows, and its own
+    // row says so.
     const held =
       searching || !activePending || openLists.has(groupKey)
         ? 0
@@ -175,13 +175,7 @@ export function GroupBody({
           </>
         )}
       </CrossFade>
-      {reveal !== null && (
-        <RevealRows
-          shown={reveal}
-          acts={acts}
-          layoutDependency={`${kind}\n${rowSet(list.rows.map((s) => s.sessionId))}`}
-        />
-      )}
+      {reveal !== null && <RevealRows shown={reveal} acts={acts} />}
     </>
   );
 }

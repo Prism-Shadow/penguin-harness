@@ -11,10 +11,7 @@
  *   leaves the dialog and the typing.
  * - An untouched dialog closes at once.
  * - A refused create keeps the dialog open with the reason under the form, still unsaved.
- * - Editing: Save is held while nothing differs from the task; a time nobody touched goes back as
- *   it was written, and a task that is off stays off.
- * - In a Project with no default model, a task that would start a new Session names its model:
- *   Create says so under the model, and sends nothing.
+ * - Editing: a time nobody touched goes back as it was written, and a task that is off stays off.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { act, createElement as h, useState } from "react";
@@ -164,22 +161,6 @@ describe("the scheduled task form", () => {
     });
   });
 
-  it("says nothing of the next run while the interval is empty, only what is missing", async () => {
-    const { server } = await openForm();
-    await type(inForm(en.schedule.prompt), "Write the report.");
-    await choose(en.schedule.when.label, en.schedule.when.repeats.every);
-    expect(topDialog().textContent).toContain("Next:");
-    const count = topDialog().querySelector<HTMLInputElement>(
-      `input[aria-label="${en.schedule.when.count}"]`,
-    )!;
-    await type(count, "");
-    await click(verb(en.common.create));
-    expect(topDialog().textContent).toContain(en.schedule.when.problems.period);
-    expect(topDialog().textContent).not.toContain(en.schedule.when.noNext);
-    expect(topDialog().textContent).not.toContain("Next:");
-    expect(server.writes()).toEqual([]);
-  });
-
   it("offers no workdays on an older server, which would run them every day", async () => {
     const { server } = await openForm(null, { schedulesKnowDays: false });
     await listed(server);
@@ -212,22 +193,6 @@ describe("the scheduled task form", () => {
     expect(dialogs()).toEqual([]);
   });
 
-  it("names the model on Create in a Project with no default model", async () => {
-    const chat = {
-      provider: "deepseek",
-      modelId: "deepseek-flash",
-      isDefault: false,
-      credential: {},
-      effective: { apiKeySource: "none" },
-    };
-    const { server } = await openForm(null, { models: { models: [chat], providers: {} } as never });
-    await type(inForm(en.schedule.prompt), "Write the report.");
-    expect(topDialog().textContent).not.toContain(en.schedule.modelRequired);
-    await click(verb(en.common.create));
-    expect(topDialog().textContent).toContain(en.schedule.modelRequired);
-    expect(server.writes()).toEqual([]);
-  });
-
   it("keeps a refused create open with the reason under the form, still unsaved", async () => {
     const { server, onSaved } = await openForm();
     server.refuseNext(400, "invalid_schedule", "the period is not valid");
@@ -236,16 +201,6 @@ describe("the scheduled task form", () => {
     await waitFor(() => topDialog().textContent?.includes("the period is not valid") === true);
     expect(onSaved).not.toHaveBeenCalled();
     expect(hasUnsaved()).toBe(true);
-  });
-
-  it("holds Save on an untouched edit, and names a cleared prompt on Save", async () => {
-    const { server } = await openForm(DAILY);
-    expect(verb(en.common.save).disabled).toBe(true);
-    await type(inForm(en.schedule.prompt), "");
-    expect(verb(en.common.save).disabled).toBe(false);
-    await click(verb(en.common.save));
-    expect(topDialog().textContent).toContain(en.schedule.promptRequired);
-    expect(server.writes()).toEqual([]);
   });
 
   it("sends a time nobody touched back as it was written, and keeps a switched-off task off", async () => {

@@ -1,16 +1,9 @@
 /**
- * The sidebar's "delete workspace" on one Workspace group (a directory on a machine): its active
- * conversations are archived on the server that holds them, in one request, and the group's
- * registry entry goes with its name. The files on disk are never touched; unarchiving any of the
- * conversations brings the group back, under its directory name.
- *
- * A group with no active conversations asks no server: only its registry entry is dropped, so a
- * registered Workspace on a machine that is not connected can still be removed. A failed request
- * changes nothing here, the entry included.
- *
- * The question before it says what the server counts at that moment (`countForQuestion`), and only
- * that is archived: a conversation that came in while the question was open stays, and the
- * Workspace with it.
+ * The sidebar's "delete workspace" on one group (a directory on a machine): its active
+ * conversations are archived on the server that holds them, in one request, and its registry entry
+ * goes. The files stay. A group with no active conversations asks no server, so it can go while its
+ * machine is not connected. A failed request changes nothing here. Only the conversations the
+ * question counted are archived: with one that came in since, the Workspace stays.
  */
 import type {
   SessionsArchiveCount,
@@ -44,9 +37,9 @@ export interface DeleteWorkspaceTarget {
 }
 
 /**
- * What the question says: `listed` (what the list knows) with the numbers of its server. A machine
- * too old to count keeps the list's, and so does a group the list has no conversations of when
- * nobody answers: it can go without its machine. Any other failure is the caller's to say.
+ * What the question says: `listed` (what the list knows) with its server's numbers. A machine too
+ * old to count keeps the list's, as does an empty group when nobody answers. Any other failure is
+ * the caller's to say.
  */
 export async function countForQuestion(
   listed: DeleteWorkspaceTarget,
@@ -60,10 +53,7 @@ export async function countForQuestion(
   }
 }
 
-/**
- * The held rows an archived group takes along: its sidebar rows but the `kept` ones. An archived
- * conversation or a program's Session of the same directory was none of them, so its page stays.
- */
+/** The held rows an archived group takes along: its sidebar rows but the `kept` ones. */
 export const rowsGoing = (
   held: readonly LaidOutSession[],
   key: string,
@@ -124,9 +114,8 @@ export async function deleteWorkspaceGroup(
 }
 
 /**
- * Whether a failed delete was refused by a machine whose build predates the route: its 404 is
- * an unknown route, told apart from the Project it cannot open (`project_not_found`), and this
- * server's own groups are never one.
+ * Whether a machine refused because its build predates the route: its 404 is an unknown route, not
+ * a Project it cannot open (`project_not_found`).
  */
 export function isOutdatedMachine(error: unknown, machineId: string | null): boolean {
   return (

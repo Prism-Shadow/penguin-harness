@@ -67,16 +67,7 @@ export interface RevealActs {
   showLess: (listKey: string, agents: string[]) => void;
 }
 
-export function RevealRows({
-  shown,
-  layoutDependency,
-  acts,
-}: {
-  shown: RevealShown;
-  /** What the rows above show (their ids, the group's state): the reveal rows move only when it changes. */
-  layoutDependency: string;
-  acts: RevealActs;
-}) {
+export function RevealRows({ shown, acts }: { shown: RevealShown; acts: RevealActs }) {
   const { listKey, hidden, agents } = shown;
   const list = useRef<HTMLUListElement>(null);
   /** The conversation above the reveal row while the focus is on it, as last drawn. */
@@ -100,11 +91,9 @@ export function RevealRows({
     to?.focus({ preventScroll: true });
   });
   return (
-    // Always there, so "Show less" fading in under the revealed rows (and the reveal row
-    // fading out) animates in a list that stays, and keeps its place on screen (hold-place.ts).
-    // Not positioned: `motion` places a leaving row by the scale of its positioned parent, box by
-    // rounded size. This list is two pixels high once its only row leaves, and the row would slide
-    // down over the next folder as it fades.
+    // Always there, so "Show less" animates in a list that stays. Not positioned: `motion` places a
+    // leaving row by its positioned parent's scale, and this list is two pixels high once its only
+    // row leaves: the row would slide down over the next folder.
     <SidebarMenu
       ref={list}
       compact
@@ -121,7 +110,6 @@ export function RevealRows({
               shown.unread ? S.chat.expandRestFailed(hidden) : S.chat.expandRestSessions(hidden)
             }
             pending={shown.pending}
-            layoutDependency={layoutDependency}
             onClick={() => acts.showRest(listKey, agents, shown.canFetch)}
           />
         )}
@@ -129,7 +117,6 @@ export function RevealRows({
           <ListMoreRow
             key="less"
             label={S.chat.showLess}
-            layoutDependency={layoutDependency}
             onClick={() => acts.showLess(listKey, agents)}
           />
         )}

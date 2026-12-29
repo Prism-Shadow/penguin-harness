@@ -456,9 +456,11 @@ body {
       margin-inline-end: var(--title-room);
     }
   }
-  /* That line has as much room above it as below, in both states: a fold leaves the row's height. */
+  /* That line has as much room above it as below, in both states: a fold leaves the row's height.
+     The notices stay right under the title, so it stands below them, in the room that the bar keeps
+     for them under itself: the page's text starts where it would without that. */
   .ui-shell[data-page-beside] [data-session-toolbar] {
-    --find-room: calc(var(--spacing) * 2 + 1px);
+    --find-room: calc(var(--shell-notices, 0px) + var(--spacing) * 2 + 1px);
   }
   /* There an open find bar has it (`--find-line: 1`) up to the same window as beside the open
      sidebar, where this bar ends it at 48rem. Here the bar is wider by the title's room, of
@@ -473,6 +475,7 @@ body {
       max-width: calc(34rem + 100vw * var(--find-line, 0));
       margin-inline: calc(var(--trigger-room) * -1 * var(--find-line, 0))
         calc(var(--spacing) * 2 * var(--find-line, 0));
+      margin-block-end: calc(var(--shell-notices, 0px) * -1 * var(--find-line, 0));
       padding-block: calc(var(--find-room) * var(--find-line, 0))
         calc(var(--spacing) * 2 * var(--find-line, 0));
     }
@@ -561,6 +564,12 @@ body {
     .ui-shell [data-top-row][data-find-open]::before {
       --row-rule: 1;
     }
+    .ui-shell [data-top-row][data-find-open] > [data-find-slot] {
+      margin-block-end: calc(var(--shell-notices, 0px) * -1);
+    }
+  }
+  .ui-shell [data-top-row][data-find-open]::before {
+    inset-block-end: calc(var(--shell-notices, 0px) * -1);
   }
   /* A block that held the page's header and the notices under it, once it holds nothing. */
   /* ui-allow hand-css: the block is the app's own; the kit's bar can't know that nothing in it is left */

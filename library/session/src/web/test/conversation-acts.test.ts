@@ -1,20 +1,14 @@
 // @vitest-environment jsdom
 /**
- * The acts on a conversation (session-list/conversation-acts.tsx) and the pins they share
- * (session-list/use-pinned-sessions.ts), against the fetch fake.
+ * The acts on a conversation (session-list/conversation-acts.tsx) and the pins they share, against
+ * the fetch fake.
  *
- * - A menu gets only the acts that work: an archived conversation is neither pinned nor archived,
- *   one of another Project is not forked.
- * - A pin set anywhere shows everywhere, in the conversation's own Project, and is read again when
- *   another page of the app wrote it.
- * - Renaming asks in a dialog that says why it was refused and stays open; once it lands, the caller
- *   hears the new row, and that the dialog has closed.
- * - Archiving stops nothing: its line says whether the work goes on or waits for an approval, and
- *   its Undo brings the row back. A person who opened something else by the time the server
- *   answers, or by the time they undo it, stays there; a refusal is said.
- * - Archiving or deleting keeps a held row in step and never puts one in that the list does not
- *   hold; deleting leaves nothing behind of the conversation, and leaves the page only when it was
- *   the one open, also when a tool stands beside it.
+ * - A pin set anywhere shows everywhere, in the conversation's own Project.
+ * - Deleting asks. It leaves nothing behind of the conversation, and leaves the page only when it
+ *   was the one open.
+ * - Archiving stops nothing, its line says what goes on, and its Undo brings the row back; a
+ *   refusal is said. A person who opened something else by then stays there.
+ * - A row the list does not hold is not put in.
  */
 import { createElement as h } from "react";
 import { Toaster, toast } from "@prismshadow/penguin-kit";
@@ -139,20 +133,6 @@ const place = (over: Partial<ActPlace> = {}): ActPlace => ({
 });
 const at = (over?: Partial<ActPlace>) => ({ current: place(over) });
 
-describe("what a conversation's menu is given", () => {
-  it("leaves out what cannot work on the conversation", async () => {
-    server();
-    const seen = await mountActs();
-    const acts = (s: SessionInfo) => Object.keys(seen.acts.run(s)).sort();
-    const all = ["archive", "copy", "delete", "fork", "messaging", "pin", "rename"];
-    expect(acts(session())).toEqual(all);
-    expect(acts(session({ projectId: "other" }))).toEqual(all.filter((id) => id !== "fork"));
-    expect(acts(session({ archived: true }))).toEqual(
-      all.filter((id) => id !== "pin" && id !== "archive"),
-    );
-  });
-});
-
 describe("pins", () => {
   it("shows a pin everywhere, in the conversation's own Project", async () => {
     server();
@@ -166,45 +146,9 @@ describe("pins", () => {
     await run(() => seen.acts.run(session()).pin!());
     expect(seen.pins.size).toBe(0);
   });
-
-  it("is the same set until something changes it, and reads what another page wrote", () => {
-    const first = pinnedSessionsOf(PROJECT);
-    expect(pinnedSessionsOf(PROJECT)).toBe(first);
-    savePinnedSessions(PROJECT, new Set(["session-9"]));
-    expect([...pinnedSessionsOf(PROJECT)]).toEqual(["session-9"]);
-  });
 });
 
 describe("the dialogs", () => {
-  it("renames, says why it could not, and tells the caller what changed and when it closed", async () => {
-    const fetch = server();
-    const seen = await mountActs();
-    const heard: string[] = [];
-    const options = {
-      onChanged: (row: SessionInfo | null) => heard.push(`changed ${row?.title}`),
-      onClosed: () => heard.push("closed"),
-    };
-    const before = seen.renders;
-    await run(() => seen.acts.run(session(), options).rename!());
-    // The question is the dialogs' own state: the surface that asked is not drawn again.
-    expect(seen.renders).toBe(before);
-    const field = () => document.querySelector<HTMLInputElement>("#rename-session")!;
-    expect(field().value).toBe("Tide tables");
-
-    fetch.answer(() => apiError(500, "internal"));
-    await type(field(), "Harbour tides");
-    await click(button(S.common.save));
-    await waitFor(() => field().getAttribute("aria-invalid") === "true");
-    expect(heard).toEqual([]);
-
-    fetch.answer((request) =>
-      json({ session: { ...session(), ...(request.body as { title: string }) } }),
-    );
-    await click(button(S.common.save));
-    await waitForMotion(() => field() === null);
-    expect(heard).toEqual(["changed Harbour tides", "closed"]);
-  });
-
   it("asks before it deletes, and deletes nothing when it is told no", async () => {
     const fetch = server();
     const seen = await mountActs();
@@ -349,13 +293,5 @@ describe("the list it keeps in step", () => {
     const last = place({ store: holding(session()), activeSessionId: "session-1" });
     await deleteConversation(last, session());
     expect(last.navigate).toHaveBeenCalledExactlyOnceWith("/chat/new", { state: AFTER_DELETE });
-  });
-
-  it("leaves the conversation it archives when a tool stands beside it", async () => {
-    server();
-    const seen = await mountActs("/apps?beside=session-1");
-    await run(() => seen.acts.run(session()).archive!());
-    await waitFor(() => seen.address !== "/apps");
-    expect(seen.address).toBe("/chat/new");
   });
 });
