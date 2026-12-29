@@ -67,6 +67,7 @@
   .pk-color-picker-trigger:focus-visible,
   .pk-color-swatch:focus-visible,
   .pk-link-variant-standalone:focus-visible,
+  .pk-floating-ball-trigger:focus-visible,
   .pk-image-lightbox-trigger:focus-visible,
   .pk-calendar-dropdown-root:has(:focus),
   .pk-slider-thumb:has(:focus-visible),
@@ -80,6 +81,8 @@
 
   .pk-breadcrumb-link:focus-visible,
   .pk-hinted:focus-visible,
+  .pk-floating-ball-tuck:focus-visible,
+  .pk-floating-ball-handle:focus-visible,
   .pk-citation-trigger:focus-visible,
   .pk-citation-source:focus-visible,
   .pk-clamped-text-trigger:focus-visible,
@@ -527,6 +530,143 @@
 
     & > * {
       opacity: 0;
+    }
+  }
+
+  /* MARK: Destination Grid (destination-grid.tsx): two columns at least, more from 10rem each. */
+  .pk-destination-grid {
+    display: grid;
+    gap: --spacing(3);
+    grid-template-columns: repeat(auto-fill, minmax(min(10rem, 50% - --spacing(1.5)), 1fr));
+    grid-auto-rows: 1fr;
+  }
+
+  /* A grid of one cell, so its card stretches to the row's height (the tallest card's). The cell
+     is as wide as the item: left to itself it takes the width the card's ratio makes of that height. */
+  .pk-destination-item {
+    position: relative;
+    display: grid;
+    grid-template-columns: 100%;
+    min-width: 0;
+    --drag-place-radius: var(--radius-3xl);
+  }
+
+  /* The card lies on the page, as high as the highest one of its grid, so the icons of a row sit
+     on one line. The name and the badge share the first row, so a name never runs under a badge.
+     The clear outline is its edge in forced colours. */
+  .pk-destination-card {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    grid-template: auto 1fr / minmax(0, 1fr) auto;
+    row-gap: --spacing(4);
+    width: 100%;
+    align-self: stretch;
+    padding: --spacing(4);
+    overflow: clip;
+    border-radius: var(--radius-3xl);
+    background: var(--tile);
+    box-shadow: 0 0 0 1px var(--edge-soft), 0 14px 36px -14px var(--shadow-key-soft);
+    text-align: start;
+    outline: 1px solid transparent;
+    transition: scale var(--duration-press) var(--ease-out);
+  }
+
+  .pk-destination-card:active:not(:focus-visible) {
+    background: oklch(from var(--tile) calc(l - 0.04) c h);
+    scale: 0.98;
+  }
+
+  .pk-destination-card:focus-visible,
+  [data-drop=into] > .pk-destination-card {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  /* `anywhere`: a word wider than the card breaks, and only such a word. */
+  .pk-destination-card-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    font-size: var(--text-base);
+    line-height: var(--leading-snug);
+    font-weight: var(--font-weight-medium);
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+
+  .pk-destination-card-icon {
+    z-index: -1;
+    display: flex;
+    gap: --spacing(1);
+    grid-area: 2 / 1;
+    align-self: end;
+    transform-origin: 0 100%;
+    transition: scale var(--duration-spring-effects-default) var(--ease-spring-effects-default), opacity var(--duration-spring-effects-fast) var(--ease-spring-effects-fast);
+  }
+
+  /* Under the pointer, for the keyboard, pressed, and while its folder is open, a soft light in
+     the icon's own colour comes up behind it and the icon comes a little nearer. Only the
+     light's opacity and the icon's scale move: each transition more per card cost frames across
+     a whole grid. */
+  .pk-destination-card .pk-app-icon::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    width: 520%;
+    height: 520%;
+    opacity: 0;
+    background: radial-gradient(closest-side, oklch(from var(--icon-light) 0.82 c h / calc(alpha * 0.26)), transparent);
+    transition: opacity var(--duration-spring-effects-default) var(--ease-spring-effects-default);
+  }
+
+  .pk-destination-card:is([data-popup-open], :focus-visible, :hover, :active) {
+    & .pk-app-icon::before {
+      opacity: 1;
+    }
+
+    & > .pk-destination-card-icon {
+      scale: 1.1;
+    }
+  }
+
+  /* On the name's first line. */
+  .pk-destination-card-skeleton {
+    border-radius: var(--radius-lg);
+    background: color-mix(in oklab, var(--foreground) 7%, transparent);
+
+    .pk-destination-card-title > & {
+      width: 66%;
+      height: --spacing(4);
+      margin-block: calc((1lh - --spacing(4)) / 2);
+    }
+  }
+
+  /* Over the icon's row, from its other end; it is cut before it reaches the icon. */
+  .pk-destination-card-note {
+    grid-area: 2 / 1 / auto / -1;
+    align-self: end;
+    justify-self: end;
+    max-width: calc(100% - --spacing(9));
+    overflow: hidden;
+    font-size: var(--text-xs);
+    line-height: var(--leading-snug);
+    color: var(--muted-foreground);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .pk-destination-card-badge {
+    display: flex;
+    grid-area: 1 / 2;
+    align-items: center;
+    height: calc(var(--text-base) * var(--leading-snug));
+    margin-inline-start: --spacing(1);
+
+    & svg {
+      width: --spacing(4);
+      height: --spacing(4);
     }
   }
 
@@ -5409,6 +5549,48 @@
   .pk-section-action:has(> .pk-segmented[data-wrap]) {
     flex-basis: 100%;
   }
+
+  /* MARK: FloatingBall */
+  .pk-floating-ball {
+    --floating-ball-size: --spacing(12);
+    /* The area as a container is what it has beside the ball, whatever the text size makes of it. */
+    padding-bottom: var(--floating-ball-size);
+  }
+
+  /* At rest the ball springs to its edge on --ease-out; while a pointer drags it, it follows with no
+     transition. */
+  /* A released ball settles on the overlay's enter timing; tucking slides it past its edge and fades
+     it on the exit timing, and restoring slides it back in. A drag follows the pointer at once. */
+  .pk-floating-ball-wrapper {
+    /* Sent to another place by the reader (`data-moving`) the ball travels there on the spatial
+       spring; its fades keep the tap curve. With its area (a sidebar folding, a dock opening) it
+       moves in the area's own frames, without a motion of its own. */
+    @apply data-moving:[transition:transform_var(--duration-spring-spatial-default)_var(--ease-spring-spatial-default),opacity_var(--duration-enter)_var(--ease-out)] data-tuck-zone:opacity-60 data-tucked:pointer-events-none data-tucked:opacity-0 data-moving:data-tucked:[transition:transform_var(--duration-exit)_var(--ease-out),opacity_var(--duration-exit)_var(--ease-out)];
+  }
+
+  .pk-floating-ball-trigger {
+    /* Raised and neutral, never a filled primary: the ball stays over every page, and the page's
+       own primary (Send, a create button) is the one filled action in view (DESIGN.md). */
+    @apply bg-popover text-popover-foreground ring-1 ring-foreground/10 size-(--floating-ball-size) rounded-full shadow-lg outline-none [transition:background-color_var(--duration-state)_var(--ease-out),color_var(--duration-state)_var(--ease-out),scale_var(--duration-press)_var(--ease-out)] hover:bg-accent hover:text-accent-foreground active:not-focus-visible:scale-98 in-data-dragging:cursor-grabbing [&_svg:not([class*='size-'])]:size-5;
+  }
+
+  .pk-floating-ball-tuck {
+    @apply bg-popover text-muted-foreground hover:text-foreground size-5 min-h-click min-w-click rounded-full border opacity-0 shadow-sm outline-none group-hover/floating-ball:opacity-100 group-focus-within/floating-ball:opacity-100 in-data-dragging:opacity-0 [&_svg]:size-3;
+  }
+
+  /* The handle fades in once the tucked ball has left: a tab of the ball's own surface with a
+     chevron that points back into the page. Tucked for want of room, it stands there at once. */
+  .pk-floating-ball-handle {
+    @apply bg-popover text-muted-foreground ring-1 ring-foreground/10 hover:bg-accent hover:text-accent-foreground w-5 min-w-click shadow-lg outline-none [transition:background-color_var(--duration-state)_var(--ease-out),color_var(--duration-state)_var(--ease-out),opacity_var(--duration-state)_var(--ease-out)_var(--duration-exit)] data-moving:starting:opacity-0 data-[side=left]:rounded-r-lg data-[side=right]:rounded-l-lg [&_svg]:size-3.5;
+  }
+
+  /* An area with less than 8px above and below the ball shows none of it: no slice, and no ball that
+     touches the line over it. */
+  @container (height < 16px) {
+    .pk-floating-ball > * {
+      visibility: hidden;
+    }
+  }
 }
 
 /* data display build-out */
@@ -6980,6 +7162,7 @@
   .pk-entity-card-media-variant-icon:not(.pk-button),
   .pk-item:not(.pk-button),
   .pk-find-bar-count:not(.pk-button),
+  .pk-floating-ball-tuck:not(.pk-button),
   [data-slot=motion-item]:not(.pk-button),
   .pk-empty-description > a:not(.pk-button),
   .pk-field-description > a:not(.pk-button),
