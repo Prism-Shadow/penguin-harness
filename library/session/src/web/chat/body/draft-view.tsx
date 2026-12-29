@@ -97,9 +97,9 @@ import { ChatInput } from "../chat-input";
 import type { ComposerControl, ListRead } from "../chat-input";
 import { goalPluginGate } from "../goal-plugin-gate";
 import {
-  offered,
   promptHooksField,
   saveSessionPromptModes,
+  useModesOn,
   usePromptModes,
   type ComposerSwitches,
 } from "../prompt-modes";
@@ -603,15 +603,16 @@ export function DraftView({
   const resolvedAgentId = selectedAgent?.agentId ?? null;
   // The composer's switches the draft's Agent offers, and the ones on (prompt-modes.ts).
   const promptModes = usePromptModes(projectId, resolvedAgentId, workspaceMachine);
+  const modesOn = useModesOn(promptHooks, promptModes);
   const switches = useMemo<ComposerSwitches>(
     () => ({
       modes: promptModes.modes,
-      on: offered(promptHooks, promptModes.modes),
+      on: modesOn,
       onChange: setPromptHooks,
       offers: promptModes.offers,
       install: promptModes.install,
     }),
-    [promptModes, promptHooks],
+    [promptModes, modesOn],
   );
   useEffect(() => {
     setAgentThinkingLevel(null);
