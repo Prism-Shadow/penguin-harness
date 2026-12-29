@@ -34,7 +34,6 @@ import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { UnsavedPrompt } from "../src/lib/unsaved/unsaved-prompt";
 import { CalendarEventDialog } from "@prismshadow/penguin-library-organization/web/company/calendar-page";
-import { CreateTicketDialog } from "@prismshadow/penguin-library-organization/web/company/tickets-page";
 import { ThemeProvider } from "../src/state/theme";
 import { AuthProvider } from "../src/state/auth";
 import { CompanyProvider } from "@prismshadow/penguin-library-organization/web/company/company-state";
@@ -150,46 +149,6 @@ describe("the calendar event dialog", () => {
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({ name: "daily_sweep", prompt: "Sweep the inbox." }),
     );
-  });
-});
-
-describe("the new ticket dialog", () => {
-  beforeAll(() => setActiveStrings(en));
-  afterAll(() => setActiveStrings(zh));
-  afterEach(async () => {
-    await unmountAll();
-  });
-
-  it("waits for a title and a slug that keeps its rule, and asks before Cancel drops the typing", async () => {
-    stubFetch(() => apiError(404, "not_found"));
-    const onClose = vi.fn();
-    await mount(
-      h(
-        Fragment,
-        null,
-        h(CreateTicketDialog, {
-          open: true,
-          projectId: "p1",
-          orgId: "acme",
-          employees: [],
-          tickets: [],
-          onClose,
-          onCreated: () => {},
-        }),
-        h(UnsavedPrompt),
-      ),
-    );
-    expect(button(en.common.create).disabled).toBe(true);
-    await type(field(en.company.tickets.ticketTitle), "Write the FAQ");
-    expect(button(en.common.create).disabled).toBe(false);
-    await type(field(en.company.tickets.slug), "Bad Slug");
-    expect(document.body.textContent).toContain(en.company.tickets.slugInvalid);
-    expect(button(en.common.create).disabled).toBe(true);
-
-    await click(button(en.common.cancel));
-    expect(promptOpen()).toBe(true);
-    await click(button(en.common.discard));
-    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
 

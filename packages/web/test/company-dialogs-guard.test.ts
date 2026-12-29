@@ -47,6 +47,7 @@ import {
   HireDialog,
 } from "@prismshadow/penguin-library-organization/web/company/employee-dialogs";
 import { ChannelTextDialog } from "@prismshadow/penguin-library-organization/web/company/channel-dialogs";
+import { CreateTicketDialog } from "@prismshadow/penguin-library-organization/web/company/create-ticket-dialog";
 import { ThemeProvider, useTheme, type CurrencyPref } from "../src/state/theme";
 import { AuthProvider } from "../src/state/auth";
 import { CompanyProvider } from "@prismshadow/penguin-library-organization/web/company/company-state";
@@ -272,6 +273,49 @@ async function choose(select: string, option: string): Promise<void> {
   await run(() => named()!.dispatchEvent(new Event("pointerdown", { bubbles: true })));
   await click(named()!);
 }
+
+describe("the new ticket dialog", () => {
+  beforeAll(() => setActiveStrings(en));
+  afterAll(() => setActiveStrings(zh));
+  afterEach(async () => {
+    await unmountAll();
+  });
+
+  it("checks the title and the slug's rule on Create, and asks before Cancel drops the typing", async () => {
+    stubFetch(() => apiError(404, "not_found"));
+    const onClose = vi.fn();
+    await mount(
+      h(
+        Fragment,
+        null,
+        h(CreateTicketDialog, {
+          open: true,
+          projectId: "p1",
+          orgId: "acme",
+          employees: [],
+          tickets: [],
+          onClose,
+          onCreated: () => {},
+        }),
+        h(UnsavedPrompt),
+      ),
+    );
+    expect(button(en.common.create).disabled).toBe(false);
+    await click(button(en.common.create));
+    expect(document.body.textContent).toContain(en.company.tickets.errTitle);
+    await type(field(en.company.tickets.ticketTitle), "Write the FAQ");
+    expect(document.body.textContent).not.toContain(en.company.tickets.errTitle);
+    expect(document.body.textContent).not.toContain(en.company.tickets.slug);
+    await click(button(en.semanticId.details));
+    await type(field(en.company.tickets.slug), "Bad Slug");
+    expect(document.body.textContent).toContain(en.company.tickets.slugInvalid);
+
+    await click(button(en.common.cancel));
+    expect(promptOpen()).toBe(true);
+    await click(button(en.common.discard));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("a desk renewal", () => {
   beforeAll(() => setActiveStrings(en));
