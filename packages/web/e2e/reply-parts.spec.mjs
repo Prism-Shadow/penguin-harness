@@ -250,7 +250,8 @@ test("find and the button in the gap reach the whole reply", async ({ page }) =>
   await page.keyboard.press("ControlOrMeta+f");
   await page.keyboard.type("one of part 2");
   // 2, 22 and 26, and every fourth of 200 to 299.
-  await expect(page.locator("[data-pane]")).toContainText(/\/\s*28\b/);
+  // The bar floats beside the page where a notice lies over the header.
+  await expect(page.locator("[data-find-panel]")).toContainText(/\/\s*28\b/);
   await expect(page.locator(SPACER)).toHaveCount(0);
   await page.keyboard.press("Escape");
 
