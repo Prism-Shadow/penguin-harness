@@ -371,19 +371,19 @@ describe("MessageStream error banner", () => {
       "a ladder waiting for its next attempt",
       ladder({ plannedDelayMs: 30_000, arrivedAtMs: Date.now() }),
       true,
-      [S.chat.workRunning, t.retryNow, t.stop, S.chat.failureReport.open],
+      [t.retryNow, t.stop, S.chat.failureReport.open],
     ],
     [
       "a ladder sending its next attempt",
       ladder({}),
       true,
-      [S.chat.workRunning, t.retryNow, t.stop, S.chat.failureReport.open],
+      [t.retryNow, t.stop, S.chat.failureReport.open],
     ],
     [
       "a ladder whose attempt went out",
       ladder({ retrying: true }),
       true,
-      [S.chat.workRunning, t.retryNow, t.stop, S.chat.failureReport.open],
+      [t.retryNow, t.stop, S.chat.failureReport.open],
     ],
     ["a ladder that gave up", gaveUp, false, [S.chat.retryRun, S.chat.failureReport.open]],
     [
@@ -437,8 +437,9 @@ describe("MessageStream error banner", () => {
     // A ladder that gave up stays outside the settled group as the turn's last line.
     const endedHtml = failures([step1, gaveUp], false);
     expect(groupHeaders(endedHtml)).toBe(1);
+    // A group of thinking alone is named for what it did, not as the run's state.
     expect(pressNames(endedHtml)).toEqual([
-      S.chat.workDone,
+      S.chat.workThought,
       S.chat.retryRun,
       S.chat.failureReport.open,
     ]);

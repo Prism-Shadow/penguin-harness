@@ -60,11 +60,9 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   await ta.fill("Help me set up @theme");
   await page.getByRole("button", { name: "发送" }).click();
 
-  // The group's line names the tool by the short display name that the Appearance switch turns on
-  // by default (`exec_command` itself stays in the row's tooltip, which is not text).
-  await expect(page.getByText("执行命令").first()).toBeVisible();
-  // Thinking + tool calls are wrapped in a work group; header shows running/done status.
-  await expect(page.getByText("运行中").first()).toBeVisible();
+  // The card asks in words, and the group's line says that it waits.
+  await expect(page.locator('[data-slot="confirmation-title"]')).toHaveText("允许运行这条命令？");
+  await expect(page.locator("[data-group-header]").last()).toContainText("等你审批");
 
   // Live header statistics: the elapsed chip ticks once per second while the task runs (the
   // pending approval below keeps it running), so its text must advance with no further server
@@ -103,31 +101,35 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   expect(overlap, "running status and session details do not overlap @877").toBeLessThanOrEqual(0);
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.waitForTimeout(200);
-  // The waiting call can be opened to watch its arguments.
-  const group = page.locator("[data-group-header]").last();
+  // Keep both the activity group and the command card open through the reply.
+  const runningGroup = page
+    .locator("[data-group-header]")
+    .filter({ has: page.locator("[data-step-count]") });
+  // The question stands under the group, which stays folded for it.
+  await expect(runningGroup).toHaveAttribute("aria-expanded", "false");
+  await runningGroup.click();
+  await expect(runningGroup).toHaveAttribute("aria-expanded", "true");
+
   const toolCard = page
-    .locator("button[aria-expanded]:not([data-group-header])")
+    .locator('[data-slot="tool-call"] button[aria-expanded]')
     .filter({ hasText: "执行命令" });
-  await group.click();
   await toolCard.click();
   await expect(toolCard).toHaveAttribute("aria-expanded", "true");
 
-  // The question shows the command whole.
-  await expect(
-    page.getByRole("group", { name: "允许运行这条命令？" }).getByText("ls -la"),
-  ).toBeVisible();
-
+  // The question shows the command whole, in the Kit's wrapping code block (at 390 in layout.spec).
+  const command = page
+    .getByRole("group", { name: "允许运行这条命令？" })
+    .getByRole("region", { name: "命令", exact: true });
+  await expect(command).toHaveText("ls -la");
+  await expect(command).toHaveCSS("white-space", "break-spaces");
   await answer(page.getByRole("button", { name: "仅本次允许", exact: true }));
 
   // Final assistant answer (turn 2 from mock).
   await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible();
 
-  // The call is still open as the turn ends. How it was decided is
-  // the name of its status mark, and no visible word (the theme draws no mark on a finished call).
-  if ((await group.getAttribute("aria-expanded")) !== "true") await group.click();
-  await expect(toolCard).toHaveAttribute("aria-expanded", "true");
-  await expect(page.locator('[aria-label="已批准 · 手动"]')).toBeAttached();
-  await expect(page.getByText(/已批准/).filter({ visible: true })).toHaveCount(0);
+  // The manual decision is part of the tool header, with no separate visible pill.
+  await expect(toolCard).toContainText("你已批准");
+  await expect(toolCard.getByText("你已批准", { exact: true })).toHaveClass(/sr-only/);
 
   // External chat links open in a new tab and never navigate the SPA away — including bare URLs
   // the chat Markdown autolinks (the mock reply carries one inside a CJK sentence). A reply's link

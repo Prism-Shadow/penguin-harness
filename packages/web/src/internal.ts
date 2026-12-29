@@ -193,6 +193,7 @@ export {
   FIRST_PAINT_BYTES,
   TAIL_UNITS,
   createStreamController,
+  windowOfItem,
 } from "./lib/amsp/stream-controller";
 export type {
   HistoryTransfer,

@@ -678,7 +678,7 @@ export function MessageItem({
       // Standalone child session (no run_subagent card to bind to): same full-width shortcut
       // bar as the bound site — the conversation itself lives in the subagents panel.
       return (
-        <div className="anim-msg my-2">
+        <div className="style-penguin anim-msg my-2">
           <SessionSubagentChip
             sessionId={item.sessionId}
             model={item.model}
@@ -733,7 +733,11 @@ export function MessageItem({
     case "reconnect":
       return <ReconnectLine item={item} ctx={ctx} last={last} switchedTo={switchedTo} />;
     case "compaction":
-      return <CompactionBanner item={item} ctx={ctx} />;
+      return (
+        <OnKit>
+          <CompactionBanner item={item} ctx={ctx} />
+        </OnKit>
+      );
     case "model_change": {
       // A slim divider between two contexts on different models (an in-session model switch),
       // named by model id: it renders from the Trace alone, so a model removed from the

@@ -225,7 +225,7 @@ test("transcript find searches folded compact details and restores the closed gr
   await input.fill("activity pages test");
   await input.press("Enter");
   await expect(page.getByText("Both tools finished.", { exact: true })).toBeVisible();
-  const group = page.locator(".ui-frame[data-step-view]"),
+  const group = page.locator('[data-slot="activity-card"][data-step-view]'),
     count = group.locator("[data-step-count]");
   await expect(count).toHaveText("2 步");
   await input.focus();
@@ -237,7 +237,7 @@ test("transcript find searches folded compact details and restores the closed gr
   await expect(bar.getByText("1/1", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(count).toHaveText("2 步");
-  await expect(group.locator(".ui-tree > [data-depth]")).toHaveCount(0);
+  await expect(group.locator('[data-slot="rows"] > [data-depth]')).toHaveCount(0);
 });
 
 test("load and keep searching backfills earlier turns and lands on the nearest hit above", async ({

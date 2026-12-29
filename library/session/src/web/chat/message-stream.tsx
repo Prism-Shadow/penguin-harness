@@ -257,12 +257,9 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
 
   const renderSeg = (seg: Seg, i: number): ReactNode =>
     seg.type === "group" ? (
-      <SessionWorkGroup
-        key={`wg-${seg.items[0]!.id}`}
-        items={seg.items}
-        ctx={ctx}
-        isLast={i === segs.length - 1}
-      />
+      <div key={`wg-${seg.items[0]!.id}`} className="style-penguin contents">
+        <SessionWorkGroup items={seg.items} ctx={ctx} isLast={i === segs.length - 1} />
+      </div>
     ) : seg.item.kind === "assistant_text" && live !== undefined && still !== undefined ? (
       // Every reply gets a provider and only its value moves between the two: when the user
       // answers, the question's reply changes a context value rather than its place in the

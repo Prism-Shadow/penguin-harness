@@ -5744,14 +5744,18 @@ export const zh = {
     backgroundTasks: (n: number) => `${n} 个后台任务`,
     /** The session row's alarm clock: at least one enabled scheduled task is bound to this conversation (a paused one draws no mark). */
     sessionScheduled: "有待触发的定时任务",
-    /** The tool row's marker for the ONE call whose work went to the background — launched with `run_in_background`, or moved there by the user — rather than for a count. Bracketed, like the row's other outcome markers. */
-    backgroundCall: "[后台任务]",
+    /** The tool row's marker for the ONE call whose work went to the background — launched with `run_in_background`, or moved there by the user — rather than for a count. Plain words in the row's muted face: no brackets. */
+    backgroundCall: "后台任务",
+    /** On a command's row, when it did not end with 0. */
+    exitCode: (code: string) => `退出码 ${code}`,
     /** The tool row's inline text action, shown while the call is executing (also its accessible name). */
     sendToBackground: "转入后台执行",
     /** Its tooltip: what the click does to the call and to the conversation. */
     sendToBackgroundHint: "把这次调用转入后台执行，对话继续进行；它结束时会以后台任务通知送回。",
     pendingApprovals: (n: number) => `${n} 个待审批`,
     jumpToLatest: "回到最新消息",
+    /** The toolbar's run state while a tool call waits for the person's approval. */
+    runWaiting: "等你审批",
     /** Top-of-stream affordance while the previous history window is being fetched (scroll-up backfill). */
     loadingEarlier: "正在加载更早的对话…",
     /** Top-of-stream notice after a backfill failure, the error in parentheses; its Retry fetches the previous window again. */
@@ -5905,7 +5909,9 @@ export const zh = {
     showWhole: "全部显示",
     /** What was decided about a tool call, and by whom where that is known. */
     approved: "已批准",
+    approvedByYou: "你已批准",
     denied: "已拒绝",
+    deniedByYou: "你已拒绝",
     deniedByRule: "被规则拒绝",
     decisionAllow: "已批准",
     decisionDeny: "已拒绝",
@@ -6642,20 +6648,36 @@ export const zh = {
       run_subagent: "子智能体",
       input_subagent: "交流",
     } as Record<string, string>,
+    /** Names of a tool call's parameter rows, where the argument's own key is not a reader's word. */
+    toolParamCommand: "命令",
+    toolParamContent: "内容",
     toolParamChange: "修改",
     workRunning: "运行中",
     /** The row under a message the model has not answered yet; its time follows after a few seconds. */
     awaitingAnswer: "等待回答",
+    /** A group of thinking alone names what it is doing, then what it did; the run's state is the title bar's. */
+    workThinking: "思考中",
+    workThought: "思考",
     workDone: "运行完毕",
     workFailed: "运行失败",
     workStopped: "已停止",
     workRetryStep: (n: number) => `第 ${n} 次重试`,
     workElapsed: "活动用时",
-    /** `denied`: how many of the steps were refused. */
-    workGroupSteps: (n: number, denied = 0) =>
-      `${n} 步${denied > 0 ? `，其中 ${denied} 步被拒绝` : ""}`,
+    workGroupSteps: (n: number) => `${n} 步`,
     /** A run whose every step failed, one that was refused aside. */
     workStepsFailed: "失败",
+    /**
+     * Beside the step count: how many of the steps failed and were refused, and how the one command
+     * that did not end well did (`exits`, the words of its row), or how many; nothing for none.
+     */
+    workGroupUndone: (failed: number, denied: number, exits: readonly string[] = []) =>
+      [
+        failed && `${failed} 步失败`,
+        denied && `${denied} 步被拒绝`,
+        exits.length > 1 ? `${exits.length} 个命令的退出码不为 0` : exits[0],
+      ]
+        .filter(Boolean)
+        .join("，"),
     approvalWaiting: "待审批",
     copyCode: "复制代码",
     copyReply: "复制回复",

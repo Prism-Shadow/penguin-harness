@@ -86,7 +86,7 @@
 @source "../web-app/page-strip.tsx";
 @source "../web-app/server-away-notice.tsx";
 @source "../lib/report";
-@source "../../../../library/session/src/web/chat/{audio-tile,chat-input,context-gauge,context-threshold,drop-zone,permission-select,queued-steering,prompt-action-row,reference-chip,refused-handoff-notice,saved-prompts,shortcut-dialog,start-brand,start-dashboard,approval-request,background-done-banner,conversation-outline,goal-banner,harness-banner,history-load-failed,history-loading,history-unread,linked-text,machine-cover,mcp-connect-banner,reply-markdown,reply-table-box,tool-approval}.tsx";
+@source "../../../../library/session/src/web/chat/{audio-tile,chat-input,context-gauge,context-threshold,drop-zone,permission-select,queued-steering,prompt-action-row,reference-chip,refused-handoff-notice,saved-prompts,shortcut-dialog,start-brand,start-dashboard,approval-request,background-done-banner,conversation-outline,elided-body,goal-banner,harness-banner,history-load-failed,history-loading,history-unread,linked-text,live-number,machine-cover,mcp-connect-banner,reply-markdown,reply-table-box,step-group,subagent-chip,thinking-block,tool-approval,tool-call-card,work-group}.tsx";
 @source "../../../../library/session/src/web/chat/context-parts.ts";
 @source "../../../../library/session/src/web/chat/voice";
 @source "../../../../library/session/src/web/chat/composer";

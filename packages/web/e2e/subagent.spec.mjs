@@ -396,7 +396,7 @@ test("an approval inside the subagent stays discoverable via the chip badge and 
   await expect(
     page.getByRole("tab", { name: "智能体面板", exact: true, selected: true }),
   ).toBeVisible();
-  await expect(page.getByText("执行命令").first()).toBeVisible();
+  await expect(page.locator('[data-slot="confirmation-title"]')).toHaveText("允许运行这条命令？");
   await answer(page.getByRole("button", { name: "仅本次允许", exact: true }));
 
   // The child completes inside the panel, and the parent's turn then runs to completion.
@@ -475,8 +475,10 @@ test("previous and next turns retain the original child through another send and
   const dock = page.locator('[data-testid="dock"][data-position="right"]');
   const identity = dock.locator("span[data-tooltip]").filter({ hasText: /[a-z0-9]{8}$/ });
   async function send(value, count) {
-    await parent.locator('[data-slot="composer"] textarea').first().fill(value);
-    await parent.getByRole("button", { name: "发送", exact: true }).first().click();
+    // The panel's box stands in the same page: the words and the press belong to the conversation's.
+    const composer = parent.locator('[data-slot="composer"]').first();
+    await composer.locator("textarea").fill(value);
+    await composer.getByRole("button", { name: "发送", exact: true }).click();
     await expect(
       parent.getByText("Command finished; the result looks as expected.", { exact: true }),
     ).toHaveCount(count);

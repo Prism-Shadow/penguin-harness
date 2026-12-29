@@ -5513,8 +5513,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
     backgroundTasks: (n: number) => (n === 1 ? "1 background task" : `${n} background tasks`),
     /** The session row's alarm clock: at least one enabled scheduled task is bound to this conversation (a paused one draws no mark). */
     sessionScheduled: "Has a scheduled task still to fire",
-    /** The tool row's marker for the ONE call whose work went to the background — launched with `run_in_background`, or moved there by the user — rather than for a count. Bracketed, like the row's other outcome markers. */
-    backgroundCall: "[Background]",
+    /** The tool row's marker for the ONE call whose work went to the background — launched with `run_in_background`, or moved there by the user — rather than for a count. Plain words in the row's muted face: no brackets. */
+    backgroundCall: "Background",
+    /** On a command's row, when it did not end with 0. */
+    exitCode: (code: string) => `Exit code ${code}`,
     /** The tool row's inline text action, shown while the call is executing (also its accessible name). */
     sendToBackground: "Send to background",
     /** Its tooltip: what the click does to the call and to the conversation. */
@@ -5522,6 +5524,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "Send this call to the background; the conversation carries on, and its completion arrives as a background notice.",
     pendingApprovals: (n: number) => `${n} pending approval${n > 1 ? "s" : ""}`,
     jumpToLatest: "Jump to latest",
+    /** The toolbar's run state while a tool call waits for the person's approval. */
+    runWaiting: "Waiting for you",
     /** Top-of-stream affordance while the previous history window is being fetched (scroll-up backfill). */
     loadingEarlier: "Loading earlier messages…",
     /** Top-of-stream notice after a backfill failure, the error in parentheses; its Retry fetches the previous window again. */
@@ -5681,7 +5685,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     showWhole: "Show all",
     /** What was decided about a tool call, and by whom where that is known. */
     approved: "Approved",
+    approvedByYou: "Approved by you",
     denied: "Denied",
+    deniedByYou: "Denied by you",
     deniedByRule: "Denied by a rule",
     decisionAllow: "Approved",
     decisionDeny: "Denied",
@@ -6322,19 +6328,33 @@ Example: Optimize the current app's interface so complete beginners with no tech
       run_subagent: "subagent",
       input_subagent: "communicate",
     } as Record<string, string>,
+    toolParamCommand: "Command",
+    toolParamContent: "Content",
     toolParamChange: "Change",
     workRunning: "Running",
     awaitingAnswer: "Waiting for the answer",
+    workThinking: "Thinking",
+    workThought: "Thought",
     workDone: "Done",
     workFailed: "Run failed",
     workStopped: "Stopped",
     workRetryStep: (n: number) => `Retry #${n}`,
     workElapsed: "Activity time",
-    /** `denied`: how many of the steps were refused. */
-    workGroupSteps: (n: number, denied = 0) =>
-      `${n} ${n === 1 ? "step" : "steps"}${denied > 0 ? `, ${denied} denied` : ""}`,
+    workGroupSteps: (n: number) => `${n} ${n === 1 ? "step" : "steps"}`,
     /** A run whose every step failed, one that was refused aside. */
     workStepsFailed: "Failed",
+    /**
+     * Beside the step count: how many of the steps failed and were refused, and how the one command
+     * that did not end well did (`exits`, the words of its row), or how many; nothing for none.
+     */
+    workGroupUndone: (failed: number, denied: number, exits: readonly string[] = []) =>
+      [
+        failed && `${failed} failed`,
+        denied && `${denied} denied`,
+        exits.length > 1 ? `${exits.length} nonzero exit codes` : exits[0]?.replace("Exit", "exit"),
+      ]
+        .filter(Boolean)
+        .join(", "),
     approvalWaiting: "awaiting approval",
     copyCode: "Copy code",
     copyReply: "Copy reply",

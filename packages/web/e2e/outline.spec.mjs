@@ -236,7 +236,7 @@ test("minimap ticks + hover preview + jump, five-turn gate, sticky group header,
       };
     });
     expect(stuck.delta).toBeLessThan(2);
-    expect(Math.abs(stuck.rowDelta - stuck.headerHeight)).toBeLessThan(8); // stacked right below
+    expect(Math.abs(stuck.rowDelta - stuck.headerHeight)).toBeLessThan(2); // stacked right below
     expect(stuck.cardAboveFold).toBeTruthy();
   }).toPass({ timeout: 15_000 });
 

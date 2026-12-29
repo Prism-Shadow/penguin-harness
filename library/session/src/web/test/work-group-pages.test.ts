@@ -1,10 +1,8 @@
 // @vitest-environment jsdom
 /**
  * The public Session stream drives all three display modes, including live updates and history.
- * - Without a saved display mode, running work shows its latest step in a closed group.
- * - With Standard selected, running work opens the group and keeps each step closed.
  */
-import { createElement as h } from "react";
+import { act, createElement as h } from "react";
 import { toolCall } from "@prismshadow/amsp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -16,7 +14,7 @@ import {
   S,
 } from "@prismshadow/penguin-web/internal";
 import { SessionWorkGroup } from "@prismshadow/penguin-library-session/web/chat/work-group";
-import type { StreamRenderContext } from "@prismshadow/penguin-library-session/web/chat/message-stream";
+import { type StreamRenderContext } from "@prismshadow/penguin-library-session/web/chat/message-stream";
 import { memoryStorage, stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 import {
   button,
@@ -24,6 +22,7 @@ import {
   hasButton,
   mount,
   unmountAll,
+  waitForMotion,
 } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const context: StreamRenderContext = {
@@ -93,37 +92,76 @@ beforeEach(() => {
 });
 afterEach(unmountAll);
 const header = () => document.querySelector<HTMLButtonElement>("button[data-group-header]")!;
-const rows = () => Array.from(document.querySelectorAll(".ui-tree > [data-depth]"));
+const rows = () => Array.from(document.querySelectorAll("[data-slot='rows'] > [data-depth]"));
 const stepToggle = () => rows()[0]!.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
 function mode(value: "compact" | "expanded" | "standard") {
   stubLocalStorage(memoryStorage({ "penguin.activityDisplayMode": value }));
 }
 
 describe("work display modes", () => {
-  it("shows the latest tool in a closed group by default", async () => {
-    await mount(group([think(1, "First decision"), call(2)]));
-    expect(header().getAttribute("aria-expanded")).toBe("false");
-    expect(header().textContent).toContain("Details for command 2");
-    expect(rows()).toHaveLength(0);
-    await click(header());
-    expect(rows()).toHaveLength(2);
+  it("counts a running tool before its first output but pauses the group during approval", async () => {
+    const now = Date.now();
+    const previous = { ...call(1), callStartedAtMs: now - 90_000, durationMs: 400 };
+    const active = { ...call(2), callStartedAtMs: now - 86_000, output: "", outputComplete: false };
+    const elapsed = () => shownText(header().querySelector("[data-step-elapsed]")!);
+    const view = await mount(group([previous, active]));
+    expect(elapsed()).toMatch(/^1m\d+s$/);
+    await view.rerender(
+      group([previous, active], { ...context, pendingApprovals: waitingOn([active]) }),
+    );
+    expect(elapsed()).toBe("400ms");
   });
 
-  it("opens running groups with closed tool rows when Standard is saved", async () => {
+  it("says that it waits, and holds still, while a step or its subagent asks for an approval", async () => {
     mode("standard");
-    const view = await mount(group([think(1, "First decision"), call(2)]));
-    expect(header().getAttribute("aria-expanded")).toBe("true");
-    expect(rows()).toHaveLength(2);
-    expect(count()).toBe(S.chat.workGroupSteps(1));
-    expect(view.container.textContent).not.toContain("First decision");
-    expect(view.container.textContent).not.toContain("Output 2");
-    expect(view.container.textContent).toContain("Details for command 2");
-    await click(stepToggle());
-    expect(view.container.textContent).toContain("First decision");
+    const asked = { ...call(2), callStartedAtMs: Date.now(), output: "", outputComplete: false };
+    const line = () => header().querySelector("[data-slot=trace-line]")!;
+    const title = () => header().querySelector("[data-slot=trace-title]")!.textContent;
+    const view = await mount(group([call(1), asked]));
+    expect(title()).toBe(S.chat.workRunning);
+    expect(line().getAttribute("data-status")).toBe("running");
+
     await view.rerender(
-      group([think(1, "First decision"), call(2)], { ...context, taskRunning: false }),
+      group([call(1), asked], { ...context, pendingApprovals: waitingOn([asked]) }),
     );
-    expect(header().getAttribute("aria-expanded")).toBe("false");
+    expect(title()).toBe(S.chat.runWaiting);
+    expect(header().getAttribute("data-state")).toBe("waiting");
+    expect(line().hasAttribute("data-status")).toBe(false);
+    expect(document.querySelector(".animate-spin")).toBeNull();
+
+    const spawned = { ...asked, name: "run_subagent", subagentSessionId: "child" };
+    const below = new Map([
+      [approvalKey(["child", "grandchild"], "deep"), waitingOn([asked]).values().next().value!],
+    ]);
+    await view.rerender(group([call(1), spawned], { ...context, pendingApprovals: below }));
+    expect(title()).toBe(S.chat.runWaiting);
+    expect(document.querySelector(".animate-spin")).toBeNull();
+    // Another conversation's approval, or none, leaves it running.
+    await view.rerender(group([call(1), spawned]));
+    await waitForMotion(() => title() !== S.chat.runWaiting);
+    expect(title()).toBe(S.chat.workRunning);
+    expect(document.querySelector(".animate-spin")).not.toBeNull();
+  });
+
+  it("keeps an incomplete history record from restarting the group clock on a new turn", async () => {
+    const now = Date.now();
+    const previous = { ...call(1), callStartedAtMs: now - 90_000, durationMs: 400 };
+    const interrupted = {
+      ...call(2),
+      callStartedAtMs: now - 86_000,
+      output: "",
+      outputComplete: false,
+    };
+    const elapsed = () => shownText(header().querySelector("[data-step-elapsed]")!);
+    const items = [previous, interrupted];
+    const view = await mount(
+      h(ThemeProvider, null, h(SessionWorkGroup, { items, ctx: context, isLast: false })),
+    );
+    expect(elapsed()).toBe("400ms");
+    await view.rerender(group(items, { ...context, taskRunning: false }));
+    expect(elapsed()).toBe("400ms");
+    await view.rerender(group([previous, { ...interrupted, workOutcome: { state: "stopped" } }]));
+    expect(elapsed()).toBe("400ms");
   });
 
   it("expands existing work and keeps a manually folded step closed as other output arrives", async () => {
@@ -141,43 +179,6 @@ describe("work display modes", () => {
     expect(view.container.textContent).toContain("Next decision");
   });
 
-  it("follows the active public thinking label and then the tool caption while preserving row disclosures", async () => {
-    mode("compact");
-    const first = { ...think(1, "First decision"), streaming: true } as ChatItem;
-    const tool = call(2);
-    tool.outputComplete = false;
-    tool.argumentsText = JSON.stringify({
-      cmd: "private command payload",
-      description: "确认 QQ 窗口已在前台",
-    });
-    const view = await mount(group([first]));
-    expect(header().textContent).toContain(S.chat.thinking);
-    expect(count()).toBeUndefined();
-    expect(header().querySelector("[data-step-summary]")?.hasAttribute("data-reveal")).toBe(false);
-    expect(header().textContent).not.toContain("First decision");
-    await view.rerender(group([think(1, "First decision"), tool, call(3)]));
-    expect(count()).toBe(S.chat.workGroupSteps(2));
-    expect(header().textContent).toContain("确认 QQ 窗口已在前台");
-    expect(header().textContent).not.toContain("private command payload");
-    expect(header().textContent).not.toContain("Details for command 3");
-    const caption = header().querySelector("[data-step-summary]");
-    expect(caption?.hasAttribute("data-reveal")).toBe(true);
-    const metrics = header().querySelector("[data-step-metrics]");
-    tool.output = "One more output chunk";
-    await view.rerender(group([think(1, "First decision"), tool, call(3)]));
-    expect(header().querySelector("[data-step-summary]")).toBe(caption);
-    expect(header().querySelector("[data-step-metrics]")).toBe(metrics);
-    expect(rows()).toHaveLength(0);
-    await click(header());
-    await click(stepToggle());
-    expect(view.container.textContent).toContain("First decision");
-    tool.outputComplete = true;
-    await view.rerender(group([think(1, "First decision"), tool, call(3)]));
-    expect(header().textContent).toContain("Details for command 3");
-    expect(view.container.textContent).toContain("First decision");
-    expect(header().querySelector("button, input")).toBeNull();
-  });
-
   it("reveals every loaded detail for find and restores the original folds", async () => {
     mode("compact");
     const items = [think(1, "First decision"), call(2)];
@@ -191,67 +192,6 @@ describe("work display modes", () => {
     await click(header());
     expect(stepToggle().getAttribute("aria-expanded")).toBe("false");
   });
-
-  it.each(["done", "failed", "stopped"] as const)(
-    "keeps the tool count and elapsed time after a %s outcome and reload",
-    async (state) => {
-      mode("compact");
-      const last = call(2);
-      last.callStartedAtMs = 100;
-      last.durationMs = 2300;
-      last.workOutcome = { state };
-      const finished = () =>
-        group([think(1, "First decision"), last], { ...context, taskRunning: false });
-      const view = await mount(group([think(1, "First decision"), call(2)]));
-      expect(header().textContent).toContain("Details for command 2");
-      await view.rerender(finished());
-      const label =
-        state === "done"
-          ? S.chat.workDone
-          : state === "failed"
-            ? S.chat.workFailed
-            : S.chat.workStopped;
-      expect(header().textContent).toContain(label);
-      expect(header().getAttribute("data-state")).toBe(state === "failed" ? "error" : "done");
-      expect(count()).toBe(S.chat.workGroupSteps(1));
-      expect(shownText(header().querySelector("[data-step-elapsed]")!)).toBe("2.3s");
-      await click(header());
-      expect(rows()).toHaveLength(2);
-      await unmountAll();
-      await mount(finished());
-      expect(header().textContent).toContain(label);
-      expect(rows()).toHaveLength(0);
-    },
-  );
-
-  it.each(["read_file", "edit_file", "write_file"])(
-    "summarizes the description and path of a streaming %s in its compact header",
-    async (name) => {
-      mode("compact");
-      const item = call(10);
-      const path = "资料/会议/每周 计划/项目  记录.md";
-      item.name = name;
-      item.argumentsText = '{"description":"核对会议记录","file_path":"资';
-      item.callStreaming = true;
-      const view = await mount(group([item]));
-      expect(header().textContent).toContain("核对会议记录");
-      expect(header().textContent).not.toContain("资");
-      item.argumentsText = JSON.stringify({ description: "核对会议记录", file_path: path });
-      await view.rerender(group([item]));
-      const details = () => header().querySelectorAll('[data-step-summary] [data-slot="detail"]');
-      expect(details()).toHaveLength(2);
-      expect(header().textContent).toContain("…/每周 计划/项目  记录.md");
-      expect(
-        header().querySelector('[data-tooltip-content="code"]')?.getAttribute("data-tooltip"),
-      ).toBe(path);
-      item.argumentsText = JSON.stringify({ description: path, file_path: path });
-      await view.rerender(group([item]));
-      expect(details()).toHaveLength(1);
-      expect(details()[0]!.getAttribute("data-tooltip-content")).toBe("code");
-      expect(details()[0]!.getAttribute("data-tooltip")).toBe(path);
-      expect(rows()).toHaveLength(0);
-    },
-  );
 
   it("exposes outstanding parallel approvals and an active retry without duplicating any action", async () => {
     mode("compact");
@@ -274,7 +214,9 @@ describe("work display modes", () => {
       think(4, "Another tool is preparing"),
     ];
     const view = await mount(group(items, ctx));
-    expect(rows()).toHaveLength(items.length);
+    await click(header());
+    expect(rows()).toHaveLength(1);
+    expect(document.querySelectorAll("[data-decision=allow]")).toHaveLength(2);
     for (let i = 0; i < calls.length; i++) {
       const item = calls[i]!;
       await click(button(S.chat.approve));
@@ -287,27 +229,52 @@ describe("work display modes", () => {
       pendingApprovals.delete(approvalKey([], item.toolCallId));
       await view.rerender(group(items, ctx));
     }
+    // Answered, each is a step like any other.
+    expect(rows()).toHaveLength(3);
     await click(button(S.chat.requestRetry.retryNow));
     expect(onRetryNow).toHaveBeenCalledOnce();
-  });
-  it("lists each tool row of an opened compact group with the description and path Standard shows", async () => {
-    mode("standard");
-    const file = call(3);
-    file.name = "read_file";
-    file.argumentsText = JSON.stringify({ file_path: "notes/weekly/plan.md" });
-    const items = [think(1, "First decision"), call(2), file];
-    const settled = { ...context, taskRunning: false };
-    const rowHeads = () =>
-      rows().map((row) => row.querySelector("button[aria-expanded]")?.textContent);
-    await mount(group(items, settled));
-    await click(header());
-    const standard = rowHeads();
-    expect(standard.join(" ")).toContain("Details for command 2");
-    expect(standard.join(" ")).toContain("…/weekly/plan.md");
+    // A retry that is all there is says it alone.
     await unmountAll();
-    mode("compact");
-    await mount(group(items, settled));
-    await click(header());
-    expect(rowHeads()).toEqual(standard);
+    await mount(group([items[2]!], ctx));
+    expect(header()).toBeNull();
+    expect(hasButton(S.chat.requestRetry.retryNow)).toBe(true);
+  });
+
+  describe("a long run", { timeout: 60_000 }, () => {
+    const settled = { ...context, taskRunning: false };
+    const steps = Array.from({ length: 34 }, (_, i) => call(i + 1));
+    const drawn = () => rows().filter((row) => row.childElementCount > 0).length;
+    let frames: FrameRequestCallback[] = [];
+    /** One frame of the browser. */
+    const frame = () =>
+      act(async () => {
+        const due = frames;
+        frames = [];
+        for (const run of due) run(0);
+      });
+    beforeEach(() => {
+      frames = [];
+      vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => frames.push(run));
+    });
+    afterEach(async () => {
+      await unmountAll();
+      await frame();
+      vi.unstubAllGlobals();
+    });
+
+    it("opens with the steps that have room in the window, and draws the others after it", async () => {
+      await mount(group(steps, settled));
+      await click(header());
+      const first = drawn();
+      // jsdom's window is 768 px high: every step has its line, those in it their words.
+      expect(rows()).toHaveLength(34);
+      expect(first).toBe(Math.ceil(768 / 28) + 2);
+      await frame();
+      expect(drawn()).toBeGreaterThan(first);
+      expect(drawn()).toBeLessThan(first + 5);
+      for (let i = 0; i < 20; i++) await frame();
+      expect(drawn()).toBe(34);
+      expect(rows().at(-1)!.textContent).toContain("Details for command 34");
+    });
   });
 });

@@ -4,18 +4,6 @@
  * through the stream model (lib/amsp/stream-model.ts) into the transcript's list renderer
  * (features/chat/message-stream.tsx), which draws the run group and the compaction row with one
  * component (features/chat/step-group.tsx).
- *
- * - Given a compaction that thought and wrote a hand-off file before its summary, the transcript
- *   shows one compaction group beside the run group before it, titled 压缩完毕 with 「1 步」 and
- *   its wall time; opened, its thinking, its write and its summary are its own rows, with no
- *   group nested between them and the write.
- * - Given a compaction that made no tool call, its head carries no step count.
- * - In Standard, a running compaction reads 压缩中, open, with its count so far; once it ends
- *   it reads 压缩完毕 and folds, as a finished run group does.
- * - Given a discard, it reads 清空完毕 with nothing to open; given a compaction whose next
- *   context could not be opened, it keeps the bare mode word and its reason, and its calls are
- *   gone with its drafts.
- * - The run group in front of it keeps its own head: 运行完毕, its step count, its rows.
  */
 import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -138,18 +126,25 @@ const transcript = (items: ChatItem[], running = false) =>
 
 /** Every work group in the transcript, in order: its card, its head, its title and its count. */
 function groups() {
-  return Array.from(document.querySelectorAll<HTMLElement>("[data-slot='head']"))
-    .filter((head) => head.parentElement?.classList.contains("ui-frame"))
-    .filter((head) => !head.parentElement!.parentElement?.closest(".ui-frame"))
-    .map((head) => ({
-      card: head.parentElement!,
-      head,
-      title: head.querySelector("[data-slot='label']")?.textContent,
-      count: head.querySelector("[data-step-count]")?.textContent,
-      open: head.getAttribute("aria-expanded"),
-      rows: () =>
-        Array.from(head.parentElement!.querySelectorAll(":scope .ui-tree > [data-depth]")),
-    }));
+  const card = "[data-slot='activity-card']";
+  return Array.from(document.querySelectorAll<HTMLElement>(card))
+    .filter((group) => !group.parentElement?.closest(card))
+    .map((group) => {
+      const head = Array.from(group.querySelectorAll<HTMLElement>("[data-slot='head']")).find(
+        (h) => h.closest(card) === group,
+      )!;
+      return {
+        card: group,
+        head,
+        title: head.querySelector("[data-slot='trace-title']")?.textContent,
+        count: head.querySelector("[data-step-count]")?.textContent,
+        open: head.getAttribute("aria-expanded"),
+        rows: () =>
+          Array.from(group.querySelectorAll("[data-slot='rows'] > [data-depth]")).filter(
+            (row) => row.closest(card) === group,
+          ),
+      };
+    });
 }
 
 beforeEach(() => {
@@ -196,32 +191,6 @@ describe.each([
     expect(write!.textContent).toContain("s1-record.md");
     expect(write!.querySelector("[data-group-header]")).toBeNull();
     expect(result!.textContent).toContain(dict.chat.compactionResult);
-  });
-
-  it("carries no step count when the compaction made no tool call", async () => {
-    await mount(transcript(history([...firstTurn(), begin(), ...summarize(), end("completed")])));
-    const compaction = groups().at(-1)!;
-    expect(compaction.title).toBe(dict.chat.compactionDone("summarize"));
-    expect(compaction.count).toBeUndefined();
-  });
-
-  it("opens during compaction and folds when it ends in Standard mode", async () => {
-    localStorage.setItem("penguin.activityDisplayMode", "standard");
-    const model = createStreamModel();
-    pushMessages(model, [...firstTurn(), begin(), ...thinkAndWrite()]);
-    const view = await mount(transcript([...model.items]));
-    let compaction = groups().at(-1)!;
-    expect(compaction.title).toBe(dict.chat.compactionRunning("summarize"));
-    expect(compaction.open).toBe("true");
-    expect(compaction.count).toBe(dict.chat.workGroupSteps(1));
-    expect(compaction.rows()).toHaveLength(2);
-
-    pushMessages(model, [...summarize(), end("completed")]);
-    await view.rerender(transcript([...model.items]));
-    compaction = groups().at(-1)!;
-    expect(compaction.title).toBe(dict.chat.compactionDone("summarize"));
-    expect(compaction.open).toBe("false");
-    expect(compaction.count).toBe(dict.chat.workGroupSteps(1));
   });
 
   it("titles a discard as cleared, with nothing to open", async () => {

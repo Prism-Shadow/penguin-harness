@@ -171,7 +171,7 @@ describe("unfolding a folded tool output", () => {
     const { stream, container } = await openWindow("group");
     await click(container.querySelector("button[data-group-header]")!);
     expect(stream.bodies).toHaveLength(0);
-    await click(container.querySelector('.ui-tree button[aria-expanded="false"]')!);
+    await click(container.querySelector('[data-slot="rows"] button[aria-expanded="false"]')!);
     expect(stream.bodies.map((b) => b.ref)).toEqual(["r-1"]);
   });
 });

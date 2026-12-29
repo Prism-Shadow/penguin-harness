@@ -1,26 +1,44 @@
 /**
- * A tool call of the session's stream, drawn by the shared UI package's `ToolCallCard`: this
- * binds the stream item, the pending-approval map and the session's callbacks to the card, and
- * holds the tool-specific reading of the call's arguments (the previews below), which is the
- * app's knowledge of its tools, not the card's.
- *
- * Duration accounting = **argument-generation segment + execution segment** (excludes time
- * spent waiting on human approval): the model streaming out arguments token by token is often
- * slower than the tool call itself, so reporting only the execution segment would badly
- * understate this step's cost. While waiting on approval, the already-settled generation
- * segment is shown; the wait itself is marked by the hourglass icon alone, since the approval
- * block below the row is always on screen and names the tool and its arguments.
- *
- * A call from a history window may carry its output, a long argument or a child's inline image
- * folded: the card shows the preview (head, an ellipsis line, tail — inside the argument's own
- * string when an argument was folded) and fetches the whole when it is opened (elided-body.tsx),
- * then shows that instead. An approval never shows a folded value: its block reads the call the
- * pending approval carries, which the server always sends whole.
+ * A tool call as the kit's Tool: a line with its state, its name, what it acts on and how long it
+ * took, that opens to its parameters and its output. What the arguments say for the line is read
+ * here. Its time is that of writing the arguments and of running it, without the wait for a person.
+ * A value that a history window carried folded is fetched as the call is opened (elided-body.tsx).
  */
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, type ReactElement, type ReactNode } from "react";
 import { Link } from "react-router";
-import { DETACHED_TOOL_NOTE_PREFIX } from "@prismshadow/penguin-core/interfaces";
-import { ToolCallCard, useElapsedPast } from "@prismshadow/penguin-ui";
+import {
+  Button,
+  CodeBlock,
+  CodeBlockContent,
+  cn,
+  Diff,
+  DiffContent,
+  Image,
+  ImageLightbox,
+  ImageLightboxContent,
+  ImageLightboxTrigger,
+  Tool,
+  ToolAction,
+  ToolContent,
+  ToolHeader,
+  ToolInput,
+  ToolMeta,
+  ToolOutput,
+  ToolParameter,
+  ToolTarget,
+  ToolTitle,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  type ToolState,
+} from "@prismshadow/penguin-kit";
+import { ArrowUpRightIcon, SendToBackIcon } from "lucide-react";
+import { LinkedText, findPlainWebUrls } from "./linked-text";
+import {
+  DETACHED_TOOL_NOTE_PREFIX,
+  textLabel,
+  visibleText,
+} from "@prismshadow/penguin-core/interfaces";
 
 import {
   S,
@@ -37,7 +55,15 @@ import type { ToolCallItem } from "@prismshadow/penguin-web/internal";
 
 import { agentIdFromRunSubagentArgs, childRunning } from "./agent-topology";
 import { ElidedBodyNote, hasElidedNote } from "./elided-body";
-import { toolActivity } from "./tool-activity";
+import { usePresence } from "./presence";
+import { decisionText, exitText, toolActivity, toolAwaitsReader } from "./tool-activity";
+import {
+  DurationText,
+  RequestedScope,
+  useElapsedPast,
+  useRowOpen,
+  type RunState,
+} from "./body/transcript-parts";
 import { SessionSubagentChip } from "./subagent-chip";
 import type { StreamRenderContext } from "./message-stream";
 
@@ -53,11 +79,8 @@ const DESCRIBED_TOOLS = new Set([
 const FILE_TOOLS = new Set(["read_file", "edit_file", "write_file"]);
 
 /**
- * The tools whose running call can be handed back as a background task: the two that own a
- * registry the work can move into (a process_id, a subagent_id), and the two that wait on work
- * already there — moving a wait leaves the work running and its completion reports back on its
- * own. The file tools have nothing to hand back, and an MCP tool has no such concept — asking
- * would be refused.
+ * The tools whose work can go on in the background: those that start it, and those that wait for
+ * it.
  */
 const DETACHABLE_TOOLS = new Set([
   "exec_command",
@@ -66,26 +89,17 @@ const DETACHABLE_TOOLS = new Set([
   "input_subagent",
 ]);
 
-/**
- * Tool names Traces carried before `read_file` absorbed image reading (2026-09-02): their
- * image argument was `source`, previewed here like a file path so an old Trace's card still
- * reads sensibly. Display-only — nothing assembles these tools any more. Removable once
- * Traces written before that date no longer need rendering.
- */
+/** Tools of Traces from before 2026-09-02; `read_file` reads images since. */
 const LEGACY_IMAGE_TOOLS = new Set(["read_image", "describe_image"]);
 
-/** The path-like argument a tool is previewed by: `file_path` for the file tools, `source` for the historical image tools. */
+/** The argument that names a tool's file. */
 function pathArgument(name: string): string | null {
   if (FILE_TOOLS.has(name)) return "file_path";
   if (LEGACY_IMAGE_TOOLS.has(name)) return "source";
   return null;
 }
 
-/**
- * Shortens a path for one-line display: at most one parent directory plus the filename
- * (`…/parent/file.ts`); paths already within that shape are shown as-is (same rule as the
- * CLI's tool-render). The full path stays in the expanded arguments block.
- */
+/** A path on one line: its last folder and its name. */
 export function shortenPath(p: string): string {
   const separator = p.includes("/") ? "/" : "\\";
   const segments = p.split(separator).filter(Boolean);
@@ -93,14 +107,9 @@ export function shortenPath(p: string): string {
 }
 
 /**
- * Read a call's header from the arguments as they stream: the model-written `description`
- * argument and, for the file tools, the file path. Wait for each field's closing quote before
- * showing it (#137), unless the call ended before closing the string. The compact header shows
- * both; a regular row has one subtitle and prefers the description.
- *
- * Only the built-in tools that declare `description` (and the file tools, whose schema may enable
- * it) are read for one: any other tool's `description` is payload — an issue's body, an event's
- * notes — not a line about the call.
+ * A call's description and its path, from the arguments as they stream: each once its closing quote
+ * is there, or the call is over. Only the tools that declare `description` are read for one:
+ * another's may be an issue's body.
  */
 export function toolHeaderDetails(name: string, argsJson: string, settled = true) {
   const desc =
@@ -116,12 +125,7 @@ export function toolHeaderDetails(name: string, argsJson: string, settled = true
     rawDescription && rawDescription !== full && rawDescription !== path?.short
       ? rawDescription.replace(/\s+/g, " ")
       : undefined;
-  return {
-    description,
-    path,
-    subtitle: description ?? path?.short ?? null,
-    subtitleFull: !description && path && path.short !== full ? full : null,
-  };
+  return { description, path };
 }
 
 /** The arguments that say what a call acts on, the most telling first, and whether it is code. */
@@ -190,13 +194,8 @@ export function toolRowDetails(name: string, argsJson: string, settled = true) {
 }
 
 /**
- * Whether this call was launched with `run_in_background: true` — the argument `exec_command`
- * and `run_subagent` share, and the one that leaves work running after the tool has returned.
- * The row marks those calls the way the session list marks their conversation.
- *
- * Read from the parsed arguments rather than the streamed prefix: the flag is last in both
- * schemas, so it only exists once the call has closed, and an incomplete or malformed argument
- * string simply reads as "not background" — the mark appears with the closing brace.
+ * Launched with `run_in_background`. It is the last argument in both schemas: until the call has
+ * closed it isn't there.
  */
 export function isBackgroundCall(argsJson: string): boolean {
   let parsed: unknown;
@@ -212,35 +211,18 @@ export function isBackgroundCall(argsJson: string): boolean {
   );
 }
 
-/**
- * Whether a call was moved to the background by the user while it was executing: its output
- * carries the note the tool wrote on handing its work back. Read from the output rather than
- * remembered from the click, so the mark survives a reload — the click is nowhere in the
- * Trace, and the note is.
- */
+/** Moved to the background while it ran. Its output says so, which is there after a reload too. */
 export function isDetachedCall(output: string): boolean {
   return output.includes(DETACHED_TOOL_NOTE_PREFIX);
 }
 
-/**
- * How long a call has to have been executing before the header offers "move to background".
- * A call that finishes in a few seconds would otherwise flash the action and drop it again,
- * and the row's right end would jump with every short command; ten seconds is where waiting
- * starts to feel like waiting.
- */
+/** How long a call has run before it can be moved: a quick one would flash the button. */
 export const BACKGROUND_ACTION_DELAY_MS = 10_000;
 
 /**
- * Whether the header offers "move to background": only while the call is genuinely executing
- * (that is the whole window in which there is something to move) and has been for
- * `BACKGROUND_ACTION_DELAY_MS` (`executedPastDelay`, the card's elapsed-time gate on the
- * execution segment), only for a tool that has a background form, and only on a main-session
- * card — a subagent's call lives in the child Session's environment, which the route does not
- * target.
- *
- * A call launched with `run_in_background` is excluded: its work is already back in the
- * registry, so there is nothing left to hand over, and the row would briefly carry the
- * background glyph twice — once as the action, once as the mark that call already wears.
+ * Whether it offers to go on in the background: while it runs, after a while, with a tool that can,
+ * and in the main conversation, as the route knows no subagent. One that was launched there has
+ * nothing left to hand over.
  */
 export function showsBackgroundAction(
   name: string,
@@ -258,17 +240,28 @@ export function showsBackgroundAction(
   );
 }
 
-/** A string field read from possibly-incomplete JSON: the value seen so far, and whether its closing quote has arrived (mirrors the CLI's PartialField). */
+/** A string in JSON that may still arrive: what is there of it, and whether its closing quote is. */
 interface PartialField {
   value: string;
   complete: boolean;
 }
 
-/** Extracts the current value of a string field from a possibly-incomplete JSON object string (a simplified version, good enough for preview purposes). */
+/**
+ * The value of a string field in JSON that may not be whole yet. Of a name sent twice the tool gets
+ * the last.
+ */
 function extractStringField(argsJson: string, field: string): PartialField | null {
   const key = `"${field}"`;
   const keyIndex = argsJson.indexOf(key);
   if (keyIndex === -1) return null;
+  if (argsJson.lastIndexOf(key) !== keyIndex) {
+    try {
+      const value = (JSON.parse(argsJson) as Record<string, unknown>)[field];
+      return typeof value === "string" ? { value, complete: true } : null;
+    } catch {
+      // Still arriving: read as far as it is there.
+    }
+  }
   let i = keyIndex + key.length;
   while (/\s/.test(argsJson[i] ?? "")) i += 1;
   if (argsJson[i] !== ":") return null;
@@ -309,11 +302,9 @@ function extractOutputSessionIds(output: string): string[] {
 }
 
 /**
- * The session ids this card's footer shows as jump badges: none for a bound subagent's card
- * (its chip already leads there), none while the output is folded — the preview's cut can split
- * a line and make half of one read as a line of its own — none while the output is still
- * streaming (its buffer's end is not a line's end), and otherwise the first five distinct ids
- * that stand on a line of their own in the whole output.
+ * The Sessions its footer links to: the first five ids that stand on a line of their own. None
+ * while the output is folded or streams, as half of one may stand there; none for a subagent, whose
+ * row leads to it.
  */
 export function sessionBadgeIds(item: ToolCallItem): string[] {
   if (item.subagent || item.subagentPointer !== undefined) return [];
@@ -325,25 +316,150 @@ export function sessionBadgeIds(item: ToolCallItem): string[] {
   return extractOutputSessionIds(stripAnsi(item.output));
 }
 
+/** A denial and a call cut short are no failures: they have marks of their own. */
+function toolState(item: ToolCallItem, state: RunState): ToolState {
+  if (state === "waiting") return "approval-requested";
+  if (state === "running") return item.callStreaming ? "input-streaming" : "input-available";
+  if (state === "denied") return "output-denied";
+  if (state === "failed") {
+    if (item.outputStatus === "aborted") return "output-cancelled";
+    return "output-error";
+  }
+  return state === "exited" ? "output-exited" : "output-available";
+}
+
+/** Text that may be cut, with its whole form one hover away when it differs. */
+function Hinted({
+  text,
+  full,
+  children,
+}: {
+  text: string;
+  full?: string | null | undefined;
+  children: ReactElement;
+}) {
+  if (!full || full === text) return children;
+  return (
+    <Tooltip>
+      <TooltipTrigger render={children} />
+      <TooltipContent className="max-w-md font-mono wrap-anywhere">{full}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** The output in the kit's code well, kept at its end while it streams. */
+function OutputBlock({
+  text,
+  streaming,
+  failed,
+}: {
+  text: string;
+  streaming: boolean;
+  failed: boolean;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!streaming) return;
+    const well = ref.current?.querySelector('[data-slot="code-block-content"]');
+    if (well) well.scrollTop = well.scrollHeight;
+  }, [text, streaming]);
+  // Web addresses in it are links.
+  const linked = useMemo(
+    () => !streaming && !failed && text !== "" && findPlainWebUrls(text).length > 0,
+    [text, streaming, failed],
+  );
+  if (failed && text !== "") return <ToolOutput ref={ref} errorText={text} />;
+  return (
+    <ToolOutput
+      ref={ref}
+      output={text}
+      {...(linked ? { display: <LinkedText text={text} /> } : {})}
+    />
+  );
+}
+
+/** One value of a call's arguments as a parameter row shows it: a line, or a well for many. */
+function ParameterValue({ value }: { value: unknown }) {
+  const text = typeof value === "string" ? value : JSON.stringify(value, null, 2);
+  if (!text.includes("\n")) return text;
+  return (
+    <CodeBlock size="sm">
+      <CodeBlockContent wrap>{text}</CodeBlockContent>
+    </CodeBlock>
+  );
+}
+
+/**
+ * One row for each argument that the line above doesn't say. Those that don't parse show as they
+ * are.
+ */
+function ToolArguments({
+  name,
+  text,
+  said,
+}: {
+  name: string;
+  text: string;
+  said: ReadonlySet<string>;
+}) {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    parsed = null;
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return <ToolInput input={text} />;
+  }
+  const args = parsed as Record<string, unknown>;
+  const edit =
+    name === "edit_file" &&
+    typeof args["old_string"] === "string" &&
+    typeof args["new_string"] === "string"
+      ? { before: args["old_string"], after: args["new_string"] }
+      : null;
+  const rows = Object.entries(args).filter(
+    ([key]) => !said.has(key) && !(edit !== null && (key === "old_string" || key === "new_string")),
+  );
+  if (rows.length === 0 && edit === null) return null;
+  const label = (key: string) =>
+    key === "cmd" || key === "command"
+      ? S.chat.toolParamCommand
+      : key === "content" && name === "write_file"
+        ? S.chat.toolParamContent
+        : key;
+  return (
+    <ToolInput>
+      {edit !== null && (
+        <ToolParameter label={S.chat.toolParamChange} code={false}>
+          <Diff before={edit.before} after={edit.after}>
+            {/* Unwrapped: a narrow pane scrolls the diff sideways (or the kit drops to unified
+                rows) rather than wrapping each line word by word. */}
+            <DiffContent />
+          </Diff>
+        </ToolParameter>
+      )}
+      {rows.map(([key, value]) => (
+        <ToolParameter key={key} label={label(key)} code>
+          <ParameterValue value={value} />
+        </ToolParameter>
+      ))}
+    </ToolInput>
+  );
+}
+
 export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: StreamRenderContext }) {
   const { toolAliases } = useTheme();
-  // Matched by the current origin chain + toolCallId: prevents parent/child session tool_call_id collisions from lighting each other up.
+  // By the origin too: a subagent's call can have the same id as one of its parent's.
   const pending = ctx.pendingApprovals.get(approvalKey(ctx.origin, item.toolCallId));
 
-  // Display-only, and confined to the name props below: every name-keyed decision on this card
-  // (DESCRIBED_TOOLS, FILE_TOOLS, the argument previews, the subagent chip) and everywhere else in
-  // the app (the tools config table, permission rules, the Trace viewer) keeps reading
-  // `item.name`, so an alias can never change what a call means.
+  // For the eye only: everything that is decided by a tool's name reads `item.name`.
   const displayName = toolDisplayName(item.name, toolAliases);
-  const { subtitle, subtitleFull } = toolHeaderDetails(
-    item.name,
-    item.argumentsText,
-    !item.callStreaming,
-  );
-  // Escape sequences are stripped at render time only (the stored stream/trace data keeps its
-  // raw bytes): hardened child envs should no longer produce any, but historical traces and
-  // force-color programs still can (#102). Memoized — the aggregated output can be large and
-  // grows on every streamed delta.
+  const { shown, description } = toolRowDetails(item.name, item.argumentsText, !item.callStreaming);
+  // The subagent's own row, under this one, is named by its task: this one does not say it as well.
+  const child = item.subagent ? (item.subagentSessionId ?? "") : item.subagentPointer;
+  const line: Partial<typeof shown> = child === undefined ? shown : {};
+  // Without escape sequences, which old Traces have. It can be large, and grows with every delta.
   const output = useMemo(
     () => stripAnsi(elidedPreview(item.output, item.elidedOutput, "payload.output", "\n…\n")),
     [item.output, item.elidedOutput],
@@ -355,108 +471,166 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
   );
   // A child's inline image that came folded has no picture to draw until it is fetched.
   const images = item.images?.filter((src) => src !== "") ?? [];
-  // Executing = the call has finished streaming, output hasn't arrived yet, and it's not waiting on approval (approval wait time doesn't count toward execution).
   const executing = item.callComplete && !item.outputComplete && !pending;
-  // Whether the execution segment has run long enough for the "move to background" action (one
-  // re-render at that moment, none before or after). Local-first on the start time: this end's
-  // own answer time is there the instant the pending approval clears, while the server's
-  // approvalAtMs is still a broadcast away, so falling straight back to callStartedAtMs in that
-  // window would count the human wait as execution and then restart the gate once the event
-  // lands. Local-first also keeps the value from ever moving again, and it is the clock the
-  // gate compares against.
+  // This page's own time of the answer first: the server's comes a moment later, and until then the
+  // wait for the person would count as running.
   const executedPastDelay = useElapsedPast(
     executing
       ? (item.localApprovalAtMs ?? localWorkTime(item, item.approvalAtMs ?? item.callStartedAtMs))
       : undefined,
     BACKGROUND_ACTION_DELAY_MS,
   );
-  const { state, stateLabel, duration } = toolActivity(item, !!pending);
+  const { state, stateLabel, duration } = toolActivity(
+    item,
+    !!pending,
+    toolAwaitsReader(item, ctx),
+  );
   const sendToBackground = ctx.onSendToBackground;
 
+  const row = useRowOpen(false);
+  const kitState = toolState(item, state);
+  const shownName = displayName || S.chat.unknownTool;
+  const background = isBackgroundCall(item.argumentsText) || isDetachedCall(item.output);
+  const action =
+    sendToBackground !== undefined &&
+    showsBackgroundAction(item.name, item.argumentsText, executing, ctx.origin, executedPastDelay);
+  const argumentsShown = elidedArgumentsPreview(item.argumentsText, item.elidedCall, "\n…\n");
+  // The arguments the row already says are not repeated under it; a command stays, since the
+  // row may cut it and its description is the model's summary, not the command.
+  const said = new Set<string>();
+  if (shown.description !== undefined) said.add("description");
+  if (shown.target !== undefined && shown.target.key !== "cmd" && shown.target.key !== "command")
+    said.add(shown.target.key);
+  // The row's figures arrive once the call has run (its duration): they fade in where they sit,
+  // and a row that loads already settled shows them at once.
+  const metaRef = useRef<HTMLSpanElement>(null);
+  const denied = state === "denied" ? stateLabel : undefined;
+  // The mark names the state to a screen reader; who approved the call it can't say.
+  const approved = state === "done" || state === "exited" ? decisionText(item) : undefined;
+  const note = denied ?? exitText(item) ?? (background ? S.chat.backgroundCall : undefined);
+  const metaMounted = usePresence(metaRef, duration !== undefined || note !== undefined, false);
+
   return (
-    <ToolCallCard
-      state={state}
-      stateLabel={stateLabel}
-      name={displayName || S.chat.unknownTool}
-      // The tool's own name stays one hover away, for matching a Trace or writing a permission
-      // rule; when nothing was aliased the tooltip would only repeat the visible text.
-      nameTooltip={displayName === item.name ? undefined : item.name}
-      // Settled once argument streaming stopped (or the complete call arrived): the subtitle's
-      // completeness gate is lifted — whatever is there is final.
-      subtitle={subtitle}
-      // A file path the subtitle shortened keeps its whole form one hover away.
-      subtitleFull={subtitleFull}
-      duration={duration}
-      // A call made with run_in_background, or moved there: the row says where its work went.
-      marker={
-        isBackgroundCall(item.argumentsText) || isDetachedCall(item.output)
-          ? S.chat.backgroundCall
-          : undefined
-      }
-      // "Send to background" once the call has been executing for a while: the tool hands its
-      // work back as a background task and the turn carries on. No click guard: a second detach
-      // is a no-op on an already-fired controller, and once the call closes the action unmounts
-      // on its own — which is also the feedback.
-      action={
-        sendToBackground !== undefined &&
-        showsBackgroundAction(
-          item.name,
-          item.argumentsText,
-          executing,
-          ctx.origin,
-          executedPastDelay,
-        )
-          ? {
-              label: S.chat.sendToBackground,
-              hint: S.chat.sendToBackgroundHint,
-              onClick: () => void sendToBackground(item.toolCallId),
-            }
-          : undefined
-      }
-      argumentsText={elidedArgumentsPreview(item.argumentsText, item.elidedCall, "\n…\n")}
-      output={output}
-      outputStreaming={item.outputStreaming}
-      images={
-        // The live stream's links, a windowed history page's Trace references, or inline bytes
-        // (a subagent's history): the browser fetches a link or a reference from the machine the
-        // Session lives on.
-        images.length > 0 ? { srcs: images.map(routedUrl), alt: S.chat.toolImageAlt } : undefined
-      }
-      bodyNote={hasElidedNote(item) ? <ElidedBodyNote item={item} /> : undefined}
-      // A bound subagent: a shortcut row into the subagents panel, shown whatever the card's
-      // collapsed state (the nested conversation itself no longer renders inline). A child the
-      // history page named only by its pointer gets the same row; the panel reads its history.
-      footer={
-        item.subagent || item.subagentPointer !== undefined ? (
-          <SessionSubagentChip
-            sessionId={item.subagent ? (item.subagentSessionId ?? "") : item.subagentPointer!}
-            model={item.subagent ?? null}
-            // Spinning while the child's own last Task is open (agent-topology.ts childRunning).
-            running={childRunning(
-              item.subagent ? (item.subagentSessionId ?? "") : item.subagentPointer!,
-              item.subagent,
-              ctx.listedSubagents,
+    <div data-slot="tool-call" className="flex min-w-0 flex-col gap-2">
+      <Tool state={kitState} open={row.open} onOpenChange={(open) => row.setOpen(open)}>
+        <ToolHeader>
+          {/* The tool's own name is a hover away when another is shown, for a permission rule. */}
+          <Hinted text={shownName} full={displayName === item.name ? undefined : item.name}>
+            <ToolTitle>{shownName}</ToolTitle>
+          </Hinted>
+          {approved !== undefined && <span className="sr-only">{approved}</span>}
+          {/* What the call acts on, the part of the row that gives way: the model's line about
+              it, then the path (cut in the middle, so the file name stays), whole on hover. */}
+          {line.description !== undefined && (
+            <ToolTarget
+              data-detail="description"
+              // Beside a path the description takes its own width at most, and the path the rest.
+              className={line.target !== undefined ? "max-w-1/2 flex-initial" : undefined}
+            >
+              {textLabel(line.description)}
+            </ToolTarget>
+          )}
+          {line.target !== undefined && (
+            <ToolTarget data-detail={line.target.key} code={line.target.code}>
+              {/* No mark in the text turns the row around, or hides in a path. */}
+              {(PATH_KEYS.has(line.target.key) ? visibleText : textLabel)(line.target.text)}
+            </ToolTarget>
+          )}
+          {metaMounted && (
+            // A refused call says who refused it in place of a time: it never ran.
+            <ToolMeta ref={metaRef}>
+              {note}
+              {note !== undefined && duration !== undefined && " · "}
+              {duration !== undefined && <DurationText duration={duration} />}
+            </ToolMeta>
+          )}
+          {action && (
+            <ToolAction>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      onClick={() => void sendToBackground?.(item.toolCallId)}
+                    />
+                  }
+                >
+                  <SendToBackIcon data-icon="inline-start" />
+                  {S.chat.sendToBackground}
+                </TooltipTrigger>
+                <TooltipContent className="max-w-xs">{S.chat.sendToBackgroundHint}</TooltipContent>
+              </Tooltip>
+            </ToolAction>
+          )}
+        </ToolHeader>
+        <ToolContent>
+          <RequestedScope requested={row.requested}>
+            {/* While the call waits on the reader its question shows what is asked, whole: the
+                parameters are not said twice. */}
+            {argumentsShown && !pending && (
+              <ToolArguments name={item.name} text={argumentsShown} said={said} />
             )}
-            agentId={agentIdFromRunSubagentArgs(item.argumentsText)}
-            ctx={ctx}
-          />
-        ) : outputSessionIds.length > 0 ? (
-          <div className="flex flex-wrap gap-1.5">
-            {outputSessionIds.map((sid) => (
-              // The Router's own link: an internal navigation with the history entry and the
-              // unsaved-form guard; a modified or middle click keeps the browser's default.
-              <Link
-                key={sid}
-                to={`/chat/${sid}`}
-                className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface-raised px-2.5 py-1 font-mono text-xs text-fg transition-colors hover:bg-surface-hover"
-              >
-                <span>↗</span>
-                <span>{sid}</span>
-              </Link>
-            ))}
-          </div>
-        ) : undefined
-      }
-    />
+            {(output || item.outputStreaming) && (
+              <OutputBlock
+                text={output}
+                streaming={item.outputStreaming}
+                failed={kitState === "output-error"}
+              />
+            )}
+            {images.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {images.map(routedUrl).map((src, i) => (
+                  <ImageLightbox key={i}>
+                    <ImageLightboxTrigger render={<button type="button" />}>
+                      <Image
+                        src={src}
+                        alt={S.chat.toolImageAlt}
+                        loading="lazy"
+                        variant="outline"
+                        fit="contain"
+                        className="h-40 w-auto max-w-full data-[state=error]:w-64"
+                      />
+                    </ImageLightboxTrigger>
+                    <ImageLightboxContent src={src} alt={S.chat.toolImageAlt} />
+                  </ImageLightbox>
+                ))}
+              </div>
+            )}
+            {hasElidedNote(item) && <ElidedBodyNote item={item} />}
+          </RequestedScope>
+        </ToolContent>
+      </Tool>
+      {child !== undefined ? (
+        <SessionSubagentChip
+          sessionId={child}
+          model={item.subagent ?? null}
+          running={childRunning(child, item.subagent, ctx.listedSubagents)}
+          agentId={agentIdFromRunSubagentArgs(item.argumentsText)}
+          task={
+            description ??
+            extractStringField(item.argumentsText, "prompt")?.value.trim().split("\n")[0]
+          }
+          ctx={ctx}
+        />
+      ) : outputSessionIds.length > 0 ? (
+        <div className="flex flex-wrap gap-1.5 ps-6">
+          {outputSessionIds.map((sid) => (
+            <Button
+              key={sid}
+              size="xs"
+              variant="outline"
+              nativeButton={false}
+              className="font-mono"
+              render={<Link to={`/chat/${sid}`} />}
+            >
+              <ArrowUpRightIcon data-icon="inline-start" />
+              {sid}
+            </Button>
+          ))}
+        </div>
+      ) : null}
+    </div>
   );
 }
