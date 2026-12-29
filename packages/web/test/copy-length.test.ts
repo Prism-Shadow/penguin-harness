@@ -60,7 +60,6 @@ const PRECISE: ReadonlySet<string> = new Set([
   // A system permission that is asked for only once.
   "settings.notificationsInfo",
   // The desktop app's tray: what closing the window does on each platform.
-  "settings.trayIconInfo",
 ]);
 
 interface Entry {

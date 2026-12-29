@@ -8,8 +8,9 @@ import { isSandboxBackend } from "../lib/plugin-pages";
 import { CategoryHero } from "../settings-heroes";
 import * as access from "./access/page";
 import * as account from "./account/page";
+import * as appearance from "./appearance/page";
 import * as chat from "./chat/page";
-import { BeforeAppearance, BeforeGeneral } from "./before";
+import { BeforeGeneral } from "./before";
 import { ContributedRest } from "./contributed";
 import * as keyboard from "./keyboard/page";
 import type { PageProps } from "./page";
@@ -26,7 +27,12 @@ interface Entry {
 }
 
 const PAGES: Readonly<Record<SettingsPageKey, Entry>> = {
-  appearance: { Page: BeforeAppearance, file: {} },
+  appearance: {
+    Page: appearance.AppearancePage,
+    file: appearance,
+    SubPage: appearance.AppearanceSubPage,
+    isSubPage: (sub) => sub.length === 1 && appearance.SUB_PAGES.includes(sub[0]!),
+  },
   chat: { Page: chat.ChatPage, file: chat },
   keyboard: { Page: keyboard.KeyboardPage, file: keyboard },
   account: { Page: account.AccountPage, file: account },
