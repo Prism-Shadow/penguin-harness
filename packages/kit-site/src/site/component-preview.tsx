@@ -247,14 +247,16 @@ function PreviewCode({ name }: { name: string }) {
     <div className="border-t">
       {/* The name keeps room for its words: at the largest text on a phone the buttons go under it. */}
       <div className="flex min-h-11 flex-wrap items-center justify-end gap-x-2 py-1.5 ps-4 pe-2 text-sm">
-        <span lang="en" className="flex min-w-[min(9rem,100%)] flex-1 items-center gap-2 py-1 font-mono text-xs leading-tight text-muted-foreground">
+        <span lang="en" className="flex min-w-[min(7rem,100%)] flex-1 items-center gap-2 py-1 font-mono text-xs leading-tight text-muted-foreground">
           <FileIcon name={`${name}.tsx`} aria-hidden className="size-4 shrink-0" />
           <span className="min-w-0 break-words">{name}.tsx</span>
         </span>
-        <Button variant="ghost" size="sm" aria-expanded={open} aria-controls={id} onClick={() => React.startTransition(() => setOpen(!open))}>
-          {open ? t.hideCode : t.viewCode}
-        </Button>
-        <CopyCode code={() => loadExampleSource(name)} />
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" size="sm" aria-expanded={open} aria-controls={id} onClick={() => React.startTransition(() => setOpen(!open))}>
+            {open ? t.hideCode : t.viewCode}
+          </Button>
+          <CopyCode code={() => loadExampleSource(name)} />
+        </div>
       </div>
       <div id={id} lang="en" className="kit-preview-code">
         {open ? <PreviewSource name={name} /> : null}
