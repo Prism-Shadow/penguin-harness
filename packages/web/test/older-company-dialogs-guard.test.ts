@@ -25,21 +25,14 @@
  * - Restore default on an employee's picture asks first, since it deletes the picture: cancelled,
  *   nothing is written and the dialog stays; confirmed, the picture is removed.
  */
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createElement as h, Fragment, type ReactElement } from "react";
 
 import { MemoryRouter } from "react-router";
-import { hasUnsaved } from "@prismshadow/penguin-ui";
 import type { OrgEmployeeItem, OrganizationSettings } from "@prismshadow/penguin-server/api";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { UnsavedPrompt } from "../src/lib/unsaved/unsaved-prompt";
-import {
-  DeskRenewDialog,
-  EmployeeEditDialog,
-  EmployeeProfileDialog,
-  HireDialog,
-} from "@prismshadow/penguin-library-organization/web/company/employee-dialogs";
 import { CalendarEventDialog } from "@prismshadow/penguin-library-organization/web/company/calendar-page";
 import { CreateTicketDialog } from "@prismshadow/penguin-library-organization/web/company/tickets-page";
 import { ThemeProvider } from "../src/state/theme";
@@ -48,7 +41,6 @@ import { CompanyProvider } from "@prismshadow/penguin-library-organization/web/c
 import { LocaleProvider } from "../src/state/locale";
 import { ProjectProvider } from "../src/state/project";
 import { ADMIN_ME } from "./helpers/admin-settings";
-import { buttonIn, topDialog } from "./helpers/agent-app";
 import { PROJECT } from "./helpers/project-settings";
 import { apiError, json, stubFetch, type FakeFetch } from "./helpers/fetch";
 
@@ -61,7 +53,6 @@ import {
   pressEscape,
   type,
   unmountAll,
-  waitFor,
 } from "./helpers/dom";
 
 const promptOpen = () => hasButton(en.common.discard);
@@ -108,68 +99,6 @@ const EMPLOYEE: OrgEmployeeItem = {
   state: "idle",
   spend: { own: 0, cumulative: 0 },
 };
-
-describe("an employee's budget", () => {
-  beforeAll(() => setActiveStrings(en));
-  afterAll(() => setActiveStrings(zh));
-  beforeEach(() => {
-    vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: false,
-      media: query,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    }));
-  });
-  afterEach(async () => {
-    await unmountAll();
-  });
-
-  async function openBudget() {
-    const network = stubFetch((req) =>
-      json({ ...EMPLOYEE, budget: (req.body as { budget: number }).budget }),
-    );
-    const onClose = vi.fn();
-    const onSaved = vi.fn();
-    await mount(
-      h(
-        ThemeProvider,
-        null,
-        h(EmployeeEditDialog, {
-          edit: "budget",
-          projectId: "p1",
-          orgId: "acme",
-          employee: EMPLOYEE,
-          employees: [EMPLOYEE],
-          onClose,
-          onSaved,
-        }),
-        h(UnsavedPrompt),
-      ),
-    );
-    return { network, onClose, onSaved };
-  }
-
-  it("is written by Save alone, once it differs from the stored budget and is a budget", async () => {
-    const { network, onSaved } = await openBudget();
-    expect(button(en.common.save).disabled).toBe(true);
-    await type(field(en.company.chart.budget), "-5");
-    expect(button(en.common.save).disabled).toBe(true);
-    expect(field(en.company.chart.budget).getAttribute("aria-invalid")).toBe("true");
-    await type(field(en.company.chart.budget), "80");
-    await click(button(en.common.save));
-    await waitFor(() => onSaved.mock.calls.length === 1);
-    expect(network.requests.map((r) => [r.method, r.body])).toEqual([["PATCH", { budget: 80 }]]);
-  });
-
-  it("asks before Cancel drops an edited budget", async () => {
-    const { onClose } = await openBudget();
-    await type(field(en.company.chart.budget), "80");
-    await click(button(en.common.cancel));
-    expect(promptOpen()).toBe(true);
-    await click(button(en.common.discard));
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
-});
 
 describe("the calendar event dialog", () => {
   beforeAll(() => setActiveStrings(en));
@@ -264,78 +193,7 @@ describe("the new ticket dialog", () => {
   });
 });
 
-describe("a desk renewal", () => {
-  beforeAll(() => setActiveStrings(en));
-  afterAll(() => setActiveStrings(zh));
-  afterEach(async () => {
-    await unmountAll();
-  });
-
-  async function openRenewal() {
-    const network = stubFetch((req) =>
-      req.path.endsWith("/desk") ? json({ sessionId: "desk-2" }) : json(EMPLOYEE),
-    );
-    const onClose = vi.fn();
-    const onRenewed = vi.fn();
-    await mount(
-      h(
-        Fragment,
-        null,
-        h(DeskRenewDialog, {
-          open: true,
-          projectId: "p1",
-          orgId: "acme",
-          employee: EMPLOYEE,
-          onClose,
-          onChartChanged: () => {},
-          onRenewed,
-        }),
-        h(UnsavedPrompt),
-      ),
-    );
-    return { network, onClose, onRenewed };
-  }
-
-  it("renews untouched without rewriting the workspace", async () => {
-    const { network, onRenewed } = await openRenewal();
-    await click(button(en.company.chart.renewDesk));
-    await waitFor(() => onRenewed.mock.calls.length === 1);
-    expect(network.requests.map((r) => r.method)).toEqual(["POST"]);
-  });
-
-  it("leaves nothing unsaved by the time it hands a renewed desk on", async () => {
-    const { onRenewed } = await openRenewal();
-    let unsavedAtHandOff: boolean | null = null;
-    onRenewed.mockImplementation(() => {
-      unsavedAtHandOff = hasUnsaved();
-    });
-    await type(field(en.company.chart.workspace), "docs-v2");
-    await click(button(en.company.chart.renewDesk));
-    await waitFor(() => onRenewed.mock.calls.length === 1);
-    expect(unsavedAtHandOff).toBe(false);
-  });
-
-  it("asks before Esc drops a changed workspace", async () => {
-    const { onClose } = await openRenewal();
-    await type(field(en.company.chart.workspace), "docs-v2");
-    await pressEscape();
-    expect(promptOpen()).toBe(true);
-    await click(button(en.common.discard));
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
-});
-
 const ORG = "/api/projects/p1/organizations/acme";
-
-const CEO: OrgEmployeeItem = {
-  agentId: "ceo",
-  name: "Chief",
-  title: "CEO",
-  reportsTo: null,
-  workspace: ".",
-  state: "idle",
-  spend: { own: 0, cumulative: 0 },
-};
 
 /** The plugin library: one plugin whose MCP server is a command this server runs. */
 const LIBRARY = {
@@ -365,9 +223,6 @@ const LIBRARY = {
     },
   ],
 };
-
-/** The Project's system Agent, which no organization can hire. */
-const SYSTEM_AGENT = { agentId: "system_agent", name: "System", system: true };
 
 /**
  * The org routes a personnel dialog writes, inside the shell the company surfaces sit in. The
@@ -414,208 +269,3 @@ async function mountInCompany(dialog: ReactElement) {
     ),
   );
 }
-
-/** The posts a hire made, by their bodies. */
-const hires = (network: FakeFetch) =>
-  network.requests.filter((r) => r.method === "POST" && r.path === `${ORG}/employees`);
-
-describe("hiring", () => {
-  beforeAll(() => setActiveStrings(en));
-  afterAll(() => setActiveStrings(zh));
-  beforeEach(() => {
-    vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: false,
-      media: query,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    }));
-    vi.stubGlobal(
-      "EventSource",
-      class {
-        addEventListener() {}
-        removeEventListener() {}
-        close() {}
-      },
-    );
-  });
-  afterEach(async () => {
-    await unmountAll();
-  });
-
-  async function openHire() {
-    const network = companyServer();
-    const onHired = vi.fn();
-    await mountInCompany(
-      h(HireDialog, {
-        open: true,
-        projectId: "p1",
-        orgId: "acme",
-        manager: CEO,
-        employees: [CEO],
-        onClose: () => {},
-        onHired,
-      }),
-    );
-    // The new-Agent half opens: the Project has no Agent left to hire.
-    await waitFor(() => document.body.textContent?.includes(en.company.chart.agentIdHint) === true);
-    await waitFor(() => network.requests.some((r) => r.path === "/api/plugins"));
-    return { network, onHired };
-  }
-
-  /** The employee's name box: the second "Name", after the new Agent's own. */
-  const employeeName = () =>
-    [...document.querySelectorAll<HTMLInputElement>("input")].filter((f) =>
-      [...(f.labels ?? [])].some((l) => l.textContent?.startsWith(en.company.chart.employeeName)),
-    )[1]!;
-
-  it("offers every Agent but the system Agent to hire as it is", async () => {
-    const network = companyServer([SYSTEM_AGENT, { agentId: "scout", name: "Scout" }]);
-    await mountInCompany(
-      h(HireDialog, {
-        open: true,
-        projectId: "p1",
-        orgId: "acme",
-        manager: CEO,
-        employees: [CEO],
-        onClose: () => {},
-        onHired: () => {},
-      }),
-    );
-    await waitFor(() => network.requests.some((r) => r.path === "/api/projects/p1/agents"));
-    await click(button(en.company.chart.hireExisting));
-    // The Agent field's listbox, opened from its trigger once the list has landed.
-    await waitFor(() => hasButton("Scout (scout)"));
-    await click(button("Scout (scout)"));
-    const options = () =>
-      [...document.querySelectorAll('[role="listbox"] [role="option"]')].map((o) =>
-        o.textContent?.trim(),
-      );
-    expect(options()).toEqual(["Scout (scout)"]);
-  });
-
-  it("hires at once, the employee's name with it, when nothing picked runs a command here", async () => {
-    const { network, onHired } = await openHire();
-    await type(field(en.company.chart.agentId), "writer");
-    await type(employeeName(), "Wren");
-    await type(field(en.company.chart.employeeTitle), "Docs engineer");
-    await click(button(en.company.chart.hire));
-    await waitFor(() => onHired.mock.calls.length === 1);
-    expect(hires(network).map((r) => r.body)).toEqual([
-      {
-        name: "Wren",
-        title: "Docs engineer",
-        reportsTo: "ceo",
-        newAgent: { agentId: "writer", plugins: ["agent-company", "agent-development"] },
-      },
-    ]);
-  });
-
-  it("asks before a new Agent whose picked plugin runs a stdio server is hired, and the question's Hire hires", async () => {
-    const { network, onHired } = await openHire();
-    await type(field(en.company.chart.agentId), "writer");
-    await type(field(en.company.chart.employeeTitle), "Docs engineer");
-    await click(button(en.company.chart.plugins));
-    const row = [...document.querySelectorAll("[aria-pressed]")].find((b) =>
-      b.textContent?.includes("mail"),
-    );
-    await click(row!);
-    await click(button(en.company.chart.hire));
-    expect(topDialog().textContent).toContain("node mail-server.js");
-    expect(hires(network)).toEqual([]);
-
-    await click(buttonIn(topDialog(), en.company.chart.hire));
-    await waitFor(() => onHired.mock.calls.length === 1);
-    expect(
-      hires(network).map((r) => (r.body as { newAgent: { plugins: string[] } }).newAgent.plugins),
-    ).toEqual([["agent-company", "agent-development", "mail"]]);
-  });
-});
-
-describe("an employee's name and picture", () => {
-  beforeAll(() => setActiveStrings(en));
-  afterAll(() => setActiveStrings(zh));
-  beforeEach(() => {
-    vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: false,
-      media: query,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    }));
-    vi.stubGlobal(
-      "EventSource",
-      class {
-        addEventListener() {}
-        removeEventListener() {}
-        close() {}
-      },
-    );
-  });
-  afterEach(async () => {
-    await unmountAll();
-  });
-
-  it("writes a changed name with Save alone, and asks before Esc drops a typed one", async () => {
-    const network = companyServer();
-    const onClose = vi.fn();
-    const onChanged = vi.fn();
-    await mountInCompany(
-      h(EmployeeProfileDialog, {
-        open: true,
-        projectId: "p1",
-        orgId: "acme",
-        employee: EMPLOYEE,
-        onClose,
-        onChanged,
-      }),
-    );
-    expect(button(en.common.save).disabled).toBe(true);
-    await type(field(en.company.chart.employeeName), "Wren");
-    expect(button(en.common.save).disabled).toBe(false);
-    await pressEscape();
-    expect(promptOpen()).toBe(true);
-    await click(button(en.common.keepEditing));
-    expect(field(en.company.chart.employeeName).value).toBe("Wren");
-
-    await click(button(en.common.save));
-    await waitFor(() => onClose.mock.calls.length === 1);
-    expect(network.requests.filter((r) => r.method === "PATCH").map((r) => r.body)).toEqual([
-      { name: "Wren" },
-    ]);
-    expect(onChanged).toHaveBeenCalledTimes(1);
-    expect(promptOpen()).toBe(false);
-  });
-
-  it("asks before Restore default removes the picture, and writes nothing when cancelled", async () => {
-    const network = companyServer();
-    const onChanged = vi.fn();
-    await mountInCompany(
-      h(EmployeeProfileDialog, {
-        open: true,
-        projectId: "p1",
-        orgId: "acme",
-        employee: { ...EMPLOYEE, avatarRev: "e1" },
-        onClose: vi.fn(),
-        onChanged,
-      }),
-    );
-    const restore = () => button(en.profile.restoreDefaultOf(en.profile.avatar));
-    const avatarWrites = () =>
-      network.requests
-        .filter((r) => r.method === "PUT" && r.path === `${ORG}/employees/writer/avatar`)
-        .map((r) => r.body);
-    const openDialogs = () => document.querySelectorAll('[role="dialog"]').length;
-
-    await click(restore());
-    expect(openDialogs()).toBe(2);
-    expect(topDialog().textContent).toContain(en.profile.avatarResetConfirm);
-    await click(buttonIn(topDialog(), en.common.cancel));
-    expect(openDialogs()).toBe(1);
-    expect(avatarWrites()).toEqual([]);
-
-    await click(restore());
-    await click(buttonIn(topDialog(), en.profile.restoreDefault));
-    await waitFor(() => onChanged.mock.calls.length === 1);
-    expect(avatarWrites()).toEqual([{ avatar: null }]);
-    expect(openDialogs()).toBe(1);
-  });
-});

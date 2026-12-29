@@ -54,7 +54,17 @@ import {
   topDialog,
 } from "./helpers/agent-app";
 import type { FakeOrganization } from "./helpers/agent-app";
-import { click, field, pressEscape, type, unmountAll, waitFor } from "./helpers/dom";
+import {
+  button,
+  click,
+  entryWords,
+  field,
+  menuItem,
+  pressEscape,
+  type,
+  unmountAll,
+  waitFor,
+} from "./helpers/dom";
 
 const ACME: FakeOrganization = {
   orgId: "acme",
@@ -85,6 +95,10 @@ function cardOf(name: string): HTMLElement | undefined {
     (card) => card.querySelector("a")?.textContent === name,
   );
 }
+
+/** Whether the org chart shows `agentId`'s personnel menu. */
+const personOf = (agentId: string) =>
+  document.querySelector<HTMLElement>(`[data-org-person="${agentId}"]`);
 
 /** Whether that card's delete button is off. */
 function deleteOffOf(name: string): boolean {
@@ -410,6 +424,50 @@ describe("hiring, leaving and creating beside the Agents page", () => {
   afterEach(async () => {
     await unmountAll();
     localStorage.clear();
+  });
+
+  it("lists a newly hired Agent at once, as an employee whose delete is off", async () => {
+    const server = agentServer(undefined, {
+      organizations: [
+        { orgId: "acme", name: "Acme", employees: [{ agentId: "acme_ceo", title: "CEO" }] },
+      ],
+    });
+    await mountAgentApp(h(HireBeside), { route: "/list", at: "/list" });
+    await waitFor(() => cardOf("acme_ceo") !== undefined);
+    await type(field(en.company.chart.employeeName), "Writer");
+    await click(buttonIn(topDialog(), en.company.chart.hire));
+
+    await waitFor(() => cardOf("writer") !== undefined);
+    expect(server.writes(`/api/projects/${PROJECT_ID}/organizations/acme/employees`)).toHaveLength(
+      1,
+    );
+    expect(deleteOffOf("writer")).toBe(true);
+  });
+
+  it("leaves Leave out of the CEO's menu, who never can", async () => {
+    agentServer(undefined, { organizations: [ACME] });
+    await mountAgentApp(h(ChartBeside), { route: "/list", at: "/list" });
+    await waitFor(() => personOf("acme_ceo") !== null);
+    await click(personOf("acme_ceo")!);
+    await click(button(en.company.chart.nodeMenu));
+    const words = [...document.querySelectorAll('[role="menuitem"]')].map(entryWords);
+    expect(words).toContain(en.company.chart.renewDesk);
+    expect(words).not.toContain(en.company.chart.leave);
+  });
+
+  it("turns a former employee's delete button on at once after it leaves", async () => {
+    agentServer(undefined, { organizations: [ACME] });
+    await mountAgentApp(h(ChartBeside), { route: "/list", at: "/list" });
+    await waitFor(() => cardOf("acme_dev") !== undefined);
+    expect(deleteOffOf("acme_dev")).toBe(true);
+    await waitFor(() => personOf("acme_dev") !== null);
+    await click(personOf("acme_dev")!);
+    await click(button(en.company.chart.nodeMenu));
+    await click(menuItem(en.company.chart.leave));
+    await click(buttonIn(topDialog(), en.company.chart.leave));
+
+    await waitFor(() => !deleteOffOf("acme_dev"));
+    expect(deleteOffOf("shared_writer")).toBe(true);
   });
 
   it("lists the new CEO's Agent at once after a creation, as an employee", async () => {
