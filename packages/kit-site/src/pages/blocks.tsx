@@ -125,7 +125,7 @@ export function BlockViewer({ name, meta }: { name: string; meta: BlockMeta }) {
   const src = `${base}/view/blocks/${name}?${frameQuery(prefs)}`
 
   const frame = (
-    <SiteFrame key={reload} src={src} title={`${t.preview}: ${name}`} loading="lazy" data-block-frame={name} />
+    <SiteFrame key={reload} src={src} title={`${t.preview}: ${name}`} inTurn data-block-frame={name} />
   )
 
   return (
