@@ -47,16 +47,17 @@ function ChangedFiles({ actions = true }: { actions?: boolean }) {
   const t = useT()
   return (
     <Changes>
-      <ChangesHeader>
+      {/* On a phone with a larger font the actions take a line of their own. */}
+      <ChangesHeader className="flex-wrap">
         <FileDiffIcon />
         {/* In a frame under 24rem the header shortens to the count, so the noun isn't cut next to
             the actions. By the frame's width (`art` container), not the window's. */}
-        <ChangesTitle>
+        <ChangesTitle className="min-w-14">
           <span className="@sm/art:hidden">{t("3 files", "3 个文件")}</span>
           <span className="@max-sm/art:hidden">{t("3 files changed", "改动了 3 个文件")}</span>
         </ChangesTitle>
         {actions ? (
-          <ChangesAction className="gap-1">
+          <ChangesAction className="ms-auto gap-1">
             <Button size="xs" variant="ghost" tabIndex={-1}>
               {t("Undo all", "全部撤销")}
             </Button>
@@ -85,8 +86,8 @@ function FileDiff() {
   const t = useT()
   return (
     <Diff patch={patch} language="ts" className="w-full text-xs">
-      <DiffHeader>
-        <DiffTitle>src/auth/refresh.ts</DiffTitle>
+      <DiffHeader className="flex-wrap">
+        <DiffTitle className="@max-2xs/art:w-full">src/auth/refresh.ts</DiffTitle>
         <DiffStat />
         <DiffActions className="gap-1">
           <Button size="xs" variant="ghost" tabIndex={-1}>
@@ -139,7 +140,7 @@ function Checkpoint() {
         <HistoryIcon />
       </Button>
       <Bubble variant="muted" align="end">
-        <BubbleContent className="whitespace-nowrap">
+        <BubbleContent className="@2xs/art:whitespace-nowrap">
           {t("Also retry a 401 once.", "遇到 401 也重试一次。")}
         </BubbleContent>
       </Bubble>
