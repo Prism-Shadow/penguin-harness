@@ -1,13 +1,9 @@
 /**
- * The small pictures the Appearance page offers its choices by: a window of the app in a theme's
- * own colours, corners and type, and a terminal in the colours it takes.
- *
- * A window is drawn from values alone. An element that carries `data-theme-scope` resolves a
- * built-in theme's tokens (packages/kit/src/themes), whatever the page wears, so nothing here
- * repeats a theme's colours. An imported pack's stylesheet is loaded only while the pack is worn;
- * its picture is drawn in Frost's shape from the three colours its manifest gives for each mode.
- * No component is drawn in a scope: what a theme does to one is the page root's alone. Each is
- * drawn again only when something it shows has changed, not with every choice on the page.
+ * The small pictures the Appearance page offers its choices by. A window is drawn from values alone:
+ * an element with `data-theme-scope` resolves a built-in theme's tokens whatever the page wears. An
+ * imported pack's stylesheet is loaded only while the pack is worn, so its picture has Frost's shape
+ * in the three colours its manifest gives for each mode. No component is drawn in a scope: what a
+ * theme does to one is the page root's alone.
  */
 import { memo, type CSSProperties } from "react";
 import { cn } from "@prismshadow/penguin-kit";

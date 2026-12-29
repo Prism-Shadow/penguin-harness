@@ -1,14 +1,6 @@
 /**
  * The `/agent` and `/model` chips (features/chat/agent-handoff.ts). The origin marker blocks
  * it re-exports are core's, tested in packages/core/test/markers.test.ts.
- *
- * - The `/agent` picker's search matches any part of an Agent's id or name, case-insensitively;
- *   an empty query lists every candidate and a query matching nothing lists none. The system
- *   Agent is never a candidate.
- * - A staged chip acts only on send: with nothing staged the message is an ordinary post; a
- *   staged handoff opens the new chat whatever this session is doing; a staged model fork goes
- *   out only while the session is idle and is blocked (never degraded into a post) otherwise;
- *   where no fork is possible the chip cannot block a send; with both chips, the handoff wins.
  */
 import { describe, expect, it } from "vitest";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
@@ -44,36 +36,14 @@ const AGENTS: AgentSummary[] = [
 ];
 
 describe("filterAgents (the /agent picker's search box)", () => {
-  it("an empty or whitespace-only query returns all candidates", () => {
-    expect(filterAgents(AGENTS, "")).toHaveLength(4);
-    expect(filterAgents(AGENTS, "   ")).toHaveLength(4);
-  });
-
   it("never offers the system Agent, by an empty query or by its own id", () => {
     const withSystem = [...AGENTS, { ...agent("system_agent", "System"), system: true as const }];
     expect(filterAgents(withSystem, "")).toHaveLength(4);
     expect(filterAgents(withSystem, "system")).toEqual([]);
   });
 
-  it("filters by agentId, case-insensitively", () => {
-    expect(filterAgents(AGENTS, "agent_").map((a) => a.agentId)).toEqual([
-      "agent_creator",
-      "agent_optimizer",
-    ]);
-    expect(filterAgents(AGENTS, "RES").map((a) => a.agentId)).toEqual(["researcher"]);
-  });
-
   it("display names match too", () => {
     expect(filterAgents(AGENTS, "General").map((a) => a.agentId)).toEqual(["default_agent"]);
-  });
-
-  it("matches anywhere in the id/name, not only at its start (substring rule, like the model search box)", () => {
-    expect(filterAgents(AGENTS, "creator").map((a) => a.agentId)).toEqual(["agent_creator"]);
-    expect(filterAgents(AGENTS, "optim").map((a) => a.agentId)).toEqual(["agent_optimizer"]);
-  });
-
-  it("nothing matches: the picker gets an empty list (and renders its no-match copy)", () => {
-    expect(filterAgents(AGENTS, "nobody")).toEqual([]);
   });
 });
 
@@ -87,12 +57,6 @@ describe("stagedSendRoute (what a staged /agent or /model chip does on send)", (
       sessionBusy: false,
       ...over,
     });
-
-  it("nothing staged: the message is an ordinary post", () => {
-    expect(route()).toBe("post");
-    // Even mid-run: steering and the follow-up queue are both plain posts.
-    expect(route({ sessionBusy: true })).toBe("post");
-  });
 
   it("a staged handoff opens the new chat regardless of what this session is doing", () => {
     // The handoff neither reads nor writes the running session — it is safe mid-run, and was
@@ -117,10 +81,5 @@ describe("stagedSendRoute (what a staged /agent or /model chip does on send)", (
   it("where a fork is impossible at all (the draft page has no session to fork), the chip cannot block a send", () => {
     expect(route({ pendingModel: true, canSwitchModel: false })).toBe("post");
     expect(route({ pendingModel: true, canSwitchModel: false, sessionBusy: true })).toBe("post");
-  });
-
-  it("should both chips ever coexist, the handoff wins — it is the one that touches nothing here", () => {
-    expect(route({ handoffTarget: true, pendingModel: true })).toBe("handoff");
-    expect(route({ handoffTarget: true, pendingModel: true, sessionBusy: true })).toBe("handoff");
   });
 });

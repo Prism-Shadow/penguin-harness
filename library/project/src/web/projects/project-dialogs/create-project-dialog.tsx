@@ -34,21 +34,8 @@ import {
   useCreateRun,
   useSemanticId,
 } from "@prismshadow/penguin-web/internal-hub";
-export function CreateProjectDialog({
-  open,
-  onClose,
-  onCreated,
-}: {
-  open: boolean;
-  onClose: () => void;
-  /** `away`: the person closed the dialog before the answer came, so nobody goes to the Project. */
-  onCreated: (projectId: string, away: boolean) => void;
-}) {
-  // No draft is kept: the form is mounted only while the dialog is open, so it starts empty.
-  return open ? <CreateProjectForm onClose={onClose} onCreated={onCreated} /> : null;
-}
 
-export function CreateProjectForm({
+export function CreateProjectDialog({
   onClose,
   onCreated,
 }: {
@@ -58,7 +45,7 @@ export function CreateProjectForm({
 }) {
   const { user } = useAuth();
   const { projects, currentProject } = useProject();
-  // Non-admin Project ids are forced to have a "<username>-" prefix: the input locks the prefix segment, only the rest is editable.
+  // A non-admin's Project ids start with "<username>-", which the box locks.
   const prefix = user && !user.isAdmin ? `${user.userId}-` : "";
   const form = useFormDraft({ name: "", idInput: "" });
   const { name, idInput } = form.draft;
@@ -83,9 +70,8 @@ export function CreateProjectForm({
       .filter((p) => p.projectId.startsWith(prefix))
       .map((p) => p.projectId.slice(prefix.length)),
   });
-  // The id is made from the name. A typed one is checked: a non-admin's
-  // suffix segment (the hyphen is a reserved separator, appearing only once at the prefix join),
-  // an admin's whole string. On Create (the kit's Forms pattern), then again as it changes.
+  // The id is made from the name. A typed one is checked on Create, and from then on as it changes:
+  // for a non-admin the part after the prefix, which has no hyphen of its own.
   const idBroken =
     suffix !== "" &&
     !(prefix
@@ -101,7 +87,6 @@ export function CreateProjectForm({
     if (busy) return;
     setSubmitted(true);
     if (nameMissing || idBroken) {
-      // The field marks itself invalid on this render; put the caret in it.
       focusFirstInvalid();
       return;
     }
@@ -117,8 +102,7 @@ export function CreateProjectForm({
           }),
         current,
       );
-      // Saved: forget the form now, not at unmount. The sidebar switches to the new Project next,
-      // and the leave guard would hold that over a form with nothing left unsaved.
+      // Now, not at unmount: the switch to the new Project comes first, and would be held.
       if (!current.left) discardUnsaved(form.scope);
       else toast.success(S.semanticId.createdAnyway(name.trim() || res.project.projectId));
       onCreated(res.project.projectId, current.left);
@@ -139,7 +123,7 @@ export function CreateProjectForm({
     <Dialog
       open
       onOpenChange={(next) => {
-        if (!next) run.leave(askClose, onClose);
+        if (!next) requestClose();
       }}
     >
       <DialogContent className="sm:max-w-md">
@@ -154,7 +138,6 @@ export function CreateProjectForm({
           }}
         >
           <FieldGroup className="gap-4">
-            {/* The name is all it takes: the id is made from it, and stands folded away under it. */}
             <Field data-invalid={nameError !== undefined || undefined}>
               <FieldLabel htmlFor={nameId}>{S.project.displayName}</FieldLabel>
               <Input
@@ -168,8 +151,7 @@ export function CreateProjectForm({
               />
               <FieldError id={`${nameId}-error`}>{nameError}</FieldError>
             </Field>
-            {/* A Project is not inside a Project: the one this dialog was opened from lends its
-                default model to the proposal. A non-admin types only what follows "<username>-". */}
+            {/* The Project open now lends its default model to the proposal. */}
             <SemanticIdDetails
               projectId={currentProject?.projectId ?? null}
               kind="project"

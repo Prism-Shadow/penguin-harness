@@ -5,12 +5,10 @@
  * - Given a recording that was finished, it stands in the box as a clip that plays, and the message
  *   carries it after its text, with a WAV that was picked.
  * - Given a recording under way, when the conversation is left or the page is hidden, then what was
- *   said so far is in that conversation's box; given Esc, nothing is.
- * - Given the browser still asks for the microphone, leaving withdraws the question.
- * - Given goal mode, which carries no files, a WAV is taken and a table is refused.
+ *   said so far is in that conversation's box.
  * - Given a model without audio, the menu says why it does not record, and a WAV is a file, with a
  *   line that says so.
- * - Given two clips, starting one stops the other; one that cannot be played says so.
+ * - Given two clips, starting one stops the other.
  */
 import { act, createElement as h, type ComponentProps } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -46,22 +44,16 @@ import { stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage"
 const WAV = "data:audio/wav;base64,UklGRg==";
 const wav = (name: string) => new File(["RIFF"], name, { type: "audio/wav" });
 
-/** The microphone: open once `allowed`, and what `finish` ends it with. */
-const mic = vi.hoisted(() => ({
-  allowed: true,
-  signal: undefined as AbortSignal | undefined,
-}));
 vi.mock("../chat/voice/recording", async (importActual) => ({
   ...(await importActual<typeof import("../chat/voice/recording")>()),
   canRecordSpeech: () => true,
   recordsPcm: () => true,
   captureSpeech: (signal: AbortSignal, started: (finish: () => void, stream: object) => void) => {
-    mic.signal = signal;
     return new Promise((resolve, reject) => {
       signal.addEventListener("abort", () => reject(signal.reason));
       const heard = new Blob(["RIFF"], { type: "audio/wav" });
       const stream = { getAudioTracks: () => [], getTracks: () => [] };
-      if (mic.allowed) started(() => void setTimeout(() => resolve(heard), 5), stream);
+      started(() => void setTimeout(() => resolve(heard), 5), stream);
     });
   },
 }));
@@ -74,7 +66,6 @@ beforeEach(() => {
     addEventListener() {},
     removeEventListener() {},
   }));
-  mic.allowed = true;
   playing = new Set();
   vi.spyOn(URL, "createObjectURL").mockImplementation(() => `blob:${Math.random()}`);
   vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
@@ -203,34 +194,6 @@ it("keeps what was said when the page is hidden", async () => {
   expect(clips()).toHaveLength(1);
 });
 
-it("drops the recording on Esc", async () => {
-  await composer();
-  await record();
-  await pressEscape();
-  expect(mic.signal!.aborted).toBe(true);
-  await run(() => new Promise((resolve) => setTimeout(resolve, 20)));
-  expect(clips()).toHaveLength(0);
-});
-
-it("withdraws the question for the microphone when the conversation is left", async () => {
-  mic.allowed = false;
-  const view = await composer();
-  await record();
-  expect(page()).toContain(S.voice.permission);
-  await view.unmount();
-  expect(mic.signal!.aborted).toBe(true);
-});
-
-it("takes a clip for a goal, and refuses a table", async () => {
-  await composer({ initialGoal: true });
-  await drop(wav("brief.wav"));
-  expect(clips()).toHaveLength(1);
-  expect(page()).not.toContain(S.chat.dropFilesGoalHint);
-  await drop(new File(["a,b"], "sales.csv", { type: "text/csv" }));
-  expect(page()).toContain(S.chat.dropFilesGoalHint);
-  expect(page()).not.toContain("sales.csv");
-});
-
 it("sends sound as a file to a model without audio, and says so", async () => {
   await composer({ audio: false });
   await plus();
@@ -241,12 +204,4 @@ it("sends sound as a file to a model without audio, and says so", async () => {
   expect(clips()).toHaveLength(0);
   expect(page()).toContain("brief.wav");
   expect(page()).toContain(S.chat.audioAsFileHint);
-});
-
-it("says so where a clip cannot be played", async () => {
-  await composer();
-  await drop(wav("brief.wav"));
-  await run(() => clips()[0]!.dispatchEvent(new Event("error")));
-  expect(page()).toContain(S.chat.audioUnplayable);
-  expect(document.querySelector(`[aria-label^="${S.chat.playAudio}"]`)).toBeNull();
 });

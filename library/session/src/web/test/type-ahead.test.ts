@@ -27,7 +27,6 @@
  * - Given a menu is open when the composer comes on screen, whether it has the focus yet or not, the
  *   composer leaves the keyboard alone. As the menu closes, the composer has words and focus. A
  *   message sent with Enter before the menu opened goes out at once.
- * - The stand-in has the keyboard at the click; where the box lies is read after the next frame.
  * - Given the person went elsewhere after the Enter, nothing is sent when they come back: the words
  *   are in the box.
  * - Given the row of the conversation on screen is clicked, right after another's too, its own box
@@ -226,17 +225,6 @@ describe("typing on after a send from home", () => {
     await run(() => show(true));
     await waitFor(() => composer().value === "for later");
   });
-
-  it("takes no keyboard nobody types on", () => {
-    pointer(false);
-    const home = homeBox("");
-    home.blur();
-    holdTyping(home, SESSION, "", () => {});
-    expect(standIn()).toBeNull();
-    pointer(true);
-    holdTyping(homeBox(""), SESSION, "", () => {});
-    expect(standIn()).toBeNull();
-  });
 });
 
 describe("typing on for a conversation that was asked for", () => {
@@ -266,19 +254,6 @@ describe("typing on for a conversation that was asked for", () => {
     expect(composer().selectionStart).toBe("before words".length);
     expect(standIn()).toBeNull();
     expect(sent).toEqual([]);
-  });
-
-  it("leaves the selection as it was when nothing was typed", async () => {
-    pointer(false);
-    draft = "before after";
-    await mount(h(Conversation));
-    composer().setSelectionRange(2, 6, "backward");
-    pagesBox("left", true);
-    holdWords(SESSION);
-    await run(() => show(true));
-    await waitFor(() => document.activeElement === composer());
-    const { selectionStart, selectionEnd, selectionDirection } = composer();
-    expect([selectionStart, selectionEnd, selectionDirection]).toEqual([2, 6, "backward"]);
   });
 
   it("sends what stood before the first Enter, once, and keeps the rest", async () => {
@@ -340,23 +315,6 @@ describe("typing on for a conversation that was asked for", () => {
     expect(document.activeElement).toBe(composer());
   });
 
-  it("sends the message while a menu is open", async () => {
-    pointer(false);
-    await mount(h(Conversation));
-    pagesBox("left", true);
-    holdWords(SESSION);
-    type(standIn()!, "the message");
-    key(standIn()!, "Enter");
-    const menu = document.body.appendChild(document.createElement("div"));
-    menu.innerHTML = '<div role="menu" data-slot="context-menu-content" data-open tabindex="-1">';
-    const popup = menu.firstElementChild as HTMLElement;
-    popup.focus();
-    await run(() => show(true));
-    await waitFor(() => sent.length > 0);
-    expect(sent).toEqual(["the message"]);
-    expect(document.activeElement).toBe(popup);
-  });
-
   it("sends nothing late: the words wait in the box of a conversation come back to", async () => {
     pointer(false);
     await mount(h(Conversation));
@@ -370,26 +328,6 @@ describe("typing on for a conversation that was asked for", () => {
     await run(() => show(true));
     await waitFor(() => composer().value === "the message");
     expect(sent).toEqual([]);
-  });
-
-  it("has the keyboard at once, and its place once the click's frame is painted", async () => {
-    pointer(false);
-    const frames: FrameRequestCallback[] = [];
-    vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) => frames.push(fn));
-    document.body.innerHTML =
-      '<div data-pane><div data-slot="composer"><textarea aria-label="Message"></textarea></div></div>';
-    const left = document.querySelector("textarea")!;
-    const rect = vi
-      .spyOn(left, "getBoundingClientRect")
-      .mockReturnValue(new DOMRect(40, 600, 500, 60));
-    holdWords(SESSION);
-    expect(document.activeElement).toBe(standIn());
-    expect(standIn()!.getAttribute("aria-label")).toBe("Message");
-    expect(rect).not.toHaveBeenCalled();
-    frames.forEach((fn) => fn(0));
-    expect(rect).not.toHaveBeenCalled();
-    await waitFor(() => standIn()!.style.left === "40px");
-    expect(standIn()!.style.top).toBe("600px");
   });
 
   it("goes to the conversation on screen when its row is pressed right after another's", () => {

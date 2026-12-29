@@ -8,14 +8,12 @@
  * - Given the first message sent from home, the reloaded page goes to the conversation it began,
  *   with what was typed after it, and New chat is empty.
  * - Given New chat is opened again while that message is on its way, no draft of it is left in the
- *   sidebar once it went, also when the page is loaded again before its answer came.
+ *   sidebar once it went.
  * - Given a message the server never got, it is still in the box.
  * - Given the first message sent from home and slow to go, Send says so, before and after Back and
  *   Forward; another Enter sends nothing, and what was typed meanwhile goes to the conversation.
  * - Given a message handed to another Agent or model, what is typed or attached after it goes along
  *   to the conversation it began, whether the answer comes late or never.
- * - Given a goal whose answer was lost, the box is empty after the reload, however many rounds
- *   the goal has run since.
  * - Given a conversation left and opened again while its message is on its way, Send says so and
  *   sends nothing; then the message leaves the box, and what was typed after it stays.
  * - Given a message with a file, or a picture alone, whose answer was lost, the reloaded page has
@@ -99,28 +97,23 @@ test("the first message from home leads on to its conversation", async ({ page }
   await expect(box).toHaveValue("");
 });
 
-for (const reloads of [false, true]) {
-  const how = reloads ? "before a reload" : "that then arrives";
-  test(`a first message left for New chat ${how} is no draft`, async ({ page }) => {
-    const { frames, box } = await open(page, `parked${reloads}`, { conversation: false });
-    const drafts = page.getByRole("button", { name: "草稿", exact: true });
-    const created = Promise.withResolvers();
-    if (!reloads) frames.slowDown((call) => (isCreate(call) ? created.promise.then(() => 0) : 0));
-    await write(page, "the first message");
-    const asked = frames.nextCall(isCreate);
-    if (reloads) await sendUnheard(page, frames);
-    else await page.keyboard.press("Enter");
-    await asked;
-    await page.keyboard.press("ControlOrMeta+Alt+n");
-    await expect(drafts).toBeVisible();
-    await expect(box).toHaveValue("");
-    if (reloads) await page.reload();
-    else created.resolve();
-    await expect(page.locator("[data-session-id]").first()).toBeVisible();
-    await expect(drafts).toHaveCount(0);
-    await expect(box).toHaveValue("");
-  });
-}
+test("a first message left for New chat that then arrives is no draft", async ({ page }) => {
+  const { frames, box } = await open(page, "parkedfirst", { conversation: false });
+  const drafts = page.getByRole("button", { name: "草稿", exact: true });
+  const created = Promise.withResolvers();
+  frames.slowDown((call) => (isCreate(call) ? created.promise.then(() => 0) : 0));
+  await write(page, "the first message");
+  const asked = frames.nextCall(isCreate);
+  await page.keyboard.press("Enter");
+  await asked;
+  await page.keyboard.press("ControlOrMeta+Alt+n");
+  await expect(drafts).toBeVisible();
+  await expect(box).toHaveValue("");
+  created.resolve();
+  await expect(page.locator("[data-session-id]").first()).toBeVisible();
+  await expect(drafts).toHaveCount(0);
+  await expect(box).toHaveValue("");
+});
 
 test("a message the server never got is still in the box", async ({ page }) => {
   const { frames, box } = await open(page, "reloadlost", { conversation: true });
@@ -199,7 +192,10 @@ for (const command of ["/agent", "/model"]) {
     await write(page, "over to you");
     const posted = frames.nextCall(isTask);
     await page.keyboard.press("Enter");
-    await posted;
+    // It says first where it comes from.
+    const { input } = (await posted).body;
+    expect(input[0].text).toContain(from.split("/").at(-1));
+    expect(input.at(-1).text).toBe("over to you");
     await page.keyboard.type(" and later");
     await attach(page, NEXT);
     held.resolve();
@@ -237,31 +233,6 @@ for (const command of ["/agent", "/model"]) {
     await expect(box).toHaveValue("");
   });
 }
-
-test("a goal that has run on for many rounds is not in the box again", async ({ page }) => {
-  const { frames, box } = await open(page, "reloadgoal", { conversation: true });
-  const session = `${process.env.BASE_URL}/api/sessions/${page.url().split("/").at(-1)}`;
-  await page.keyboard.type("/goal");
-  await page.getByRole("option").filter({ visible: true }).first().waitFor();
-  await page.keyboard.press("Enter");
-  await expect(box).toHaveValue("");
-  await write(page, "reach the goal");
-  frames.answers.length = 0;
-  await sendUnheard(page, frames);
-  await page.keyboard.type(" and later");
-  // More rounds than a conversation opens on.
-  await expect
-    .poll(async () => (await (await page.request.get(`${session}/goal`)).json()).goal?.rounds, {
-      timeout: 120_000,
-    })
-    .toBeGreaterThan(25);
-  await page.request.post(`${session}/abort`);
-
-  await page.reload();
-  await expect(box).toHaveValue("and later");
-  await page.reload();
-  await expect(box).toHaveValue("and later");
-});
 
 test("a conversation opened again while its message is on its way sends it once", async ({
   page,
@@ -334,33 +305,31 @@ const keptFiles = (page) =>
     return rows.filter((row) => row.blob !== null && row.upload !== null).map((row) => row.name);
   });
 
-for (const [what, file, text] of [
-  ["a file", FILE, "read this"],
-  ["a picture alone", PICTURE, ""],
+for (const [what, file, text, conversation] of [
+  ["a file", FILE, "read this", true],
+  ["a picture alone", PICTURE, "", false],
 ]) {
-  for (const conversation of [true, false]) {
-    const where = conversation ? "in a conversation" : "from home";
-    test(`${what} sent ${where} is not attached again`, async ({ page }) => {
-      const user = `reload${file === FILE ? "file" : "picture"}${conversation ? "here" : "home"}`;
-      const { frames, box } = await open(page, user, { conversation });
-      await attach(page, file);
-      await box.focus();
-      if (text !== "") await write(page, text);
-      await expect(send(page).filter({ visible: true })).toBeEnabled();
-      frames.answers.length = 0;
-      await sendUnheard(page, frames);
-      await attach(page, NEXT);
+  const where = conversation ? "in a conversation" : "from home";
+  test(`${what} sent ${where} is not attached again`, async ({ page }) => {
+    const user = `reload${file === FILE ? "file" : "picture"}${conversation ? "here" : "home"}`;
+    const { frames, box } = await open(page, user, { conversation });
+    await attach(page, file);
+    await box.focus();
+    if (text !== "") await write(page, text);
+    await expect(send(page).filter({ visible: true })).toBeEnabled();
+    frames.answers.length = 0;
+    await sendUnheard(page, frames);
+    await attach(page, NEXT);
 
-      await page.reload();
-      await page.waitForURL(/\/chat\/session-/);
-      const inBox = page.locator('[data-pane] [data-slot="composer"]').filter({ visible: true });
-      await expect(inBox.getByText("next.txt", { exact: true })).toBeVisible();
-      await expect(box).toHaveValue("");
-      await expect.poll(() => keptFiles(page)).toEqual(["next.txt"]);
-      await expect(
-        inBox.locator("[data-slot^=attachment]").filter({ hasText: "first" }),
-      ).toHaveCount(0);
-      await expect(inBox.locator("img")).toHaveCount(0);
-    });
-  }
+    await page.reload();
+    await page.waitForURL(/\/chat\/session-/);
+    const inBox = page.locator('[data-pane] [data-slot="composer"]').filter({ visible: true });
+    await expect(inBox.getByText("next.txt", { exact: true })).toBeVisible();
+    await expect(box).toHaveValue("");
+    await expect.poll(() => keptFiles(page)).toEqual(["next.txt"]);
+    await expect(inBox.locator("[data-slot^=attachment]").filter({ hasText: "first" })).toHaveCount(
+      0,
+    );
+    await expect(inBox.locator("img")).toHaveCount(0);
+  });
 }

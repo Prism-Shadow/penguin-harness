@@ -1,9 +1,8 @@
 /**
  * Bringing a font of one's own for the Latin, the Chinese or the code text: a file added to the
- * account, or a font installed on this device, from the browser's list or by its name. One is
- * chosen in the list, seen in the line under it with what it would do to the text
- * (lib/font-check.ts), and then used. Nothing outside the dialog changes before that, but the
- * files: one added is kept, one deleted is gone.
+ * account, or a font installed on this device, from the browser's list or by its name. The line under
+ * the list shows the chosen one and what it would do to the text (lib/font-check.ts). Until it is
+ * used nothing outside the dialog changes but the files: one added is kept, one deleted is gone.
  */
 import {
   memo,
@@ -75,6 +74,8 @@ interface Row {
   font: FontSource;
   /** What it is drawn in. */
   family: string;
+  /** What the row says instead of the font's label. */
+  name?: string;
 }
 
 export function FontDialog({
@@ -160,7 +161,12 @@ export function FontDialog({
     );
     const typed: Row | null =
       byName && !exact && isFontName(wanted)
-        ? { key: `name:${wanted}`, font: { label: wanted, name: wanted }, family: wanted }
+        ? {
+            key: `name:${wanted}`,
+            font: { label: wanted, name: wanted },
+            family: wanted,
+            name: S.settings.ownFont.byName(wanted),
+          }
         : null;
     return { mine, device, typed };
   }, [families, installed, ownFonts, wanted, byName]);
@@ -302,24 +308,28 @@ export function FontDialog({
       ?.scrollIntoView({ block: "nearest" });
   }, [pickedKey, kept, error]);
 
-  const placeOf = (key: string) => rows.findIndex((row) => row.key === key);
+  const lines = (of: readonly Row[]) =>
+    of.map((row) => {
+      const place = rows.indexOf(row);
+      return (
+        <FontRow
+          key={row.key}
+          id={`${id}-${place}`}
+          place={place + 1}
+          of={rows.length}
+          row={row}
+          sample={FONT_SAMPLES[kind]}
+          wanted={wanted}
+          selected={row.key === pickedKey}
+          onPick={setPicked}
+        />
+      );
+    });
   const group = (label: string, of: readonly Row[], headingId: string) =>
     of.length > 0 && (
       <div role="group" aria-labelledby={headingId}>
         <GroupLabel id={headingId}>{label}</GroupLabel>
-        {of.map((row) => (
-          <FontRow
-            key={row.key}
-            id={`${id}-${placeOf(row.key)}`}
-            place={placeOf(row.key) + 1}
-            of={rows.length}
-            row={row}
-            sample={FONT_SAMPLES[kind]}
-            wanted={wanted}
-            selected={row.key === pickedKey}
-            onPick={setPicked}
-          />
-        ))}
+        {lines(of)}
       </div>
     );
 
@@ -389,25 +399,13 @@ export function FontDialog({
               aria-label={words.title[kind]}
               tabIndex={rows.length > 0 ? 0 : -1}
               hidden={rows.length === 0}
-              {...(at >= 0 ? { "aria-activedescendant": `${id}-${at}` } : {})}
+              aria-activedescendant={at >= 0 ? `${id}-${at}` : undefined}
               onKeyDown={move}
               className="group/list"
             >
               {group(words.kept, groups.mine, `${id}-kept`)}
               {group(words.installed, groups.device, `${id}-device`)}
-              {groups.typed !== null && (
-                <FontRow
-                  id={`${id}-${rows.length - 1}`}
-                  place={rows.length}
-                  of={rows.length}
-                  row={groups.typed}
-                  name={words.byName(groups.typed.font.label)}
-                  sample={FONT_SAMPLES[kind]}
-                  wanted=""
-                  selected={groups.typed.key === pickedKey}
-                  onPick={setPicked}
-                />
-              )}
+              {groups.typed !== null && lines([groups.typed])}
             </Listbox>
             <p role="status" className="px-2.5 text-sm text-muted-foreground empty:hidden">
               {wanted !== "" && rows.length === 0 ? words.noMatch : ""}
@@ -472,10 +470,7 @@ export function FontDialog({
 
 function GroupLabel({ id, children }: { id?: string; children: string }) {
   return (
-    <div
-      {...(id !== undefined ? { id } : {})}
-      className="px-2.5 pt-2 pb-1 text-xs font-medium text-muted-foreground"
-    >
+    <div id={id} className="px-2.5 pt-2 pb-1 text-xs font-medium text-muted-foreground">
       {children}
     </div>
   );
@@ -486,7 +481,6 @@ const FontRow = memo(function FontRow({
   place,
   of,
   row,
-  name,
   sample,
   wanted,
   selected,
@@ -496,7 +490,6 @@ const FontRow = memo(function FontRow({
   place: number;
   of: number;
   row: Row;
-  name?: string;
   sample: string;
   /** The searched text, marked in the name. */
   wanted: string;
@@ -519,7 +512,7 @@ const FontRow = memo(function FontRow({
       )}
     >
       <span className="min-w-0 truncate">
-        {name ?? <MatchText match={wanted}>{row.font.label}</MatchText>}
+        {row.name ?? <MatchText match={wanted}>{row.font.label}</MatchText>}
       </span>
       <span
         aria-hidden

@@ -43,8 +43,8 @@ function refusalMessage(err: ApiKeyRequiredError, model: string | undefined): st
  * Builds the AutoLLMClient for `options`. MMSP's ApiKeyRequiredError is rethrown as a
  * ModelCredentialError for `model` (absent: an endpoint listing, whose user types the key);
  * anything else the constructor throws, a provider SDK's own missing credential included,
- * passes through unchanged. A request whose output limit field the endpoint refuses is sent once
- * more under the older name (output-limit-field.ts).
+ * passes through unchanged. An endpoint that refuses the output limit's field gets the older one
+ * (output-limit-field.ts).
  */
 export function newAutoLLMClient(options: AutoLLMClientOptions, model?: string): AutoLLMClient {
   try {

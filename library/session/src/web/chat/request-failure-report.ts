@@ -1,26 +1,13 @@
 /**
- * The problem report for a failed model request — what the conversation's 「[详情]」 opens: the
- * app's problem report (`ErrorReport`), filled with what the transcript knows of the request.
- *
- * Its facts are what a maintainer needs to tell a provider's outage from a defect here: what
- * happened (the attempts so far), the error code and the request's status, the HTTP
- * status and the request id where the provider's message names them (`provider-error.ts`), the
- * provider and the model, and when it happened. The report ends with the provider's message, kept
- * as it came but redacted like every report, the request id spared. The Session's Workspace is
- * kept out of it, and a Session on another machine names that machine's OS. The host's
- * environment (version, how it is installed, OS) and the link to the bug form are the kit's.
- *
- * A provider's failure is not usually PenguinHarness's defect, so its dialog keeps a title, a
- * lead and a main button of its own in place of the kit's (request-failure-dialog.tsx).
+ * The report of a failed model request, with what a maintainer needs to tell a provider's outage
+ * from a fault of ours. It ends with the provider's message, redacted but for the request's id. The
+ * Workspace is left out, and a Session on another machine names that one's system.
  */
 import type { ErrorReport, ReportFact } from "@prismshadow/penguin-web/internal";
 import type { LockedSettings } from "./failure-help";
 import { httpStatusOf, requestIdOf } from "./provider-error";
 
-/**
- * Where the failed request stands: the retry line's phases, a failure that ended the run, and a
- * refusal the conversation answered with a hand-off (the composer's notice).
- */
+/** Where the failed request stands: a retry's phases, the end of the run, a hand-off after it. */
 export type RequestFailurePhase = "waiting" | "trying" | "retried" | "gaveUp" | "fatal" | "handoff";
 
 export interface RequestFailure {

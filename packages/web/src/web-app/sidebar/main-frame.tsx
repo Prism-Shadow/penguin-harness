@@ -15,7 +15,7 @@
  *
  * The header, the nav and the account's row are in both states, and their icons never move: what
  * only the open sidebar shows comes after them. That fixed block never scrolls and no entry in it
- * can be starred, dragged or folded away (PRFC-0033). Company mode has no New chat or Search — a
+ * can be starred, dragged or folded away. Company mode has no New chat or Search — a
  * channel is made rarely, from the channel list's own header. The scroll area is one find-in-page
  * region (components/find/). The column paints no fill of its own: the window's chrome (or, on a
  * phone, the kit's sheet) does.

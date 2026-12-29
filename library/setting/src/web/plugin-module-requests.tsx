@@ -1,31 +1,12 @@
 /**
- * The list on the Plugins group's module requests page (module-requests-page.tsx), the
- * administrator's: every ask to run a library plugin's server module on the server on screen, and
- * what was decided — one row each, newest waiting first. Members leave a request when they install a plugin whose module this server does
- * not run and the build does not ship; a built-in module, or one the administrator installed,
- * is recorded here as enabled the moment it is.
+ * The list on the module requests page, the administrator's: every ask to run a library plugin's
+ * server module on the server on screen, and what was decided, one row each. Members leave a request
+ * when they install a plugin whose module this server does not run; a built-in module, or one the
+ * administrator installed, is recorded here as enabled the moment it is.
  *
- * A row is one line: the plugin's icon, the market's own, and its name — the plugin library's, else the plugin index's
- * (a package of server modules alone, which the library does not list: a sandbox backend, the
- * backup plugin), else its package's name; the list waits for both reads, so a name is drawn
- * once and never changes — then how it stands — waiting, or enabled and
- * how (built in, by the administrator, approved), or declined — and after it the Project the ask
- * came from, who asked and when, then the actions:
- *
- * - waiting: Enable (lists it for that Project on this server and loads it) and Decline;
- * - enabled: Stop, which asks first — it takes the module off this server's own table of every
- *   Project and keeps installs from bringing it back, while what the Agents carry stays;
- * - declined: Enable.
- *
- * A module behind a system app reads "System app, built in" and has no action: it always runs,
- * and the server refuses to stop it. A preinstalled module's row belongs to every Project, so it
- * names none. A waiting row whose Project is gone can only be declined. The server answers each
- * decision with the whole list, which every reader of it takes at once (lib/plugin-modules.ts);
- * a stop that leaves the module running — a Project's shared table still lists it — says which
- * Projects. The list follows the page's machine picker: requests are kept by each server. A
- * server whose list cannot be read (a machine out of reach, or too old to keep requests) says so
- * in one line instead of an empty list. The page's heading names the list, so it draws no title
- * of its own.
+ * Stop asks first: it takes the module off this server's own table and keeps installs from bringing
+ * it back, while what the Agents carry stays. A module behind a system app always runs. A stop that
+ * leaves the module running, since a Project's shared table still lists it, says which Projects.
  */
 import { useEffect, useState } from "react";
 import type {
@@ -50,6 +31,7 @@ import {
   InsetGroupContent,
   ItemTitle,
   Spinner,
+  Status,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -68,7 +50,6 @@ import {
   toastApiError,
 } from "@prismshadow/penguin-web/internal";
 import { webLocale } from "@prismshadow/penguin-web-plugin";
-import { StateMark } from "./plugin-config-parts";
 import { ConfirmDialog, RowMedia, SettingsRowSkeleton } from "./settings-kit";
 
 /** Waiting rows first, newest first; then decided ones, the latest decision first. */
@@ -87,7 +68,6 @@ function stateOf(row: PluginModuleRequest): { status: RunStatus; label: string; 
     return { status: "success", label: words.systemApp, hint: words.systemAppHint };
   }
   if (row.decision === null) {
-    // Waiting for the administrator: the kit's "waits for someone".
     return { status: "pending", label: words.waiting, hint: words.waitingHint };
   }
   if (row.decision === "declined") {
@@ -103,21 +83,16 @@ export function PluginModuleRequests({
 }: {
   machine: string | null;
   /** The picked machine's name, for the line that says its list could not be read. */
-  machineName?: string;
+  machineName?: string | undefined;
 }) {
-  // The language on screen, as the dictionary switch tells it: the Settings dialog also renders
-  // outside the app's providers (a test, the gallery).
   const locale = webLocale();
   const ledger = usePluginModuleRequests(machine, true);
   /**
-   * The library of the server on screen, by plugin name: each row's tile and display name. Null
-   * until read (empty when it could not be): the rows wait for it, so a name never changes.
+   * What the server's plugin library lists, by plugin name, and its plugin index, by package (a
+   * package of server modules alone is only there). Null until read, empty when that failed: the
+   * rows wait for both, so a name is drawn once.
    */
   const [library, setLibrary] = useState<ReadonlyMap<string, PluginItem> | null>(null);
-  /**
-   * The plugin index of the server on screen, by package: the tile and display name of a module
-   * the library does not list (a package of server modules alone). Null until read, as above.
-   */
   const [index, setIndex] = useState<ReadonlyMap<string, PluginIndexEntry> | null>(null);
   /** The package a decision is running for. */
   const [busy, setBusy] = useState<string | null>(null);
@@ -125,43 +100,25 @@ export function PluginModuleRequests({
   const [stopping, setStopping] = useState<PluginModuleRequest | null>(null);
 
   useEffect(() => {
-    let cancelled = false;
+    let gone = false;
     setLibrary(null);
-    void api.getPluginLibrary(machine).then(
-      (res) => {
-        if (cancelled) return;
-        setLibrary(new Map(res.groups.flatMap((g) => g.plugins).map((p) => [p.name, p])));
-      },
-      // Without the library a row names its plugin by its name; its icon is ours, or the default.
-      () => {
-        if (!cancelled) setLibrary(new Map());
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [machine]);
-
-  useEffect(() => {
-    let cancelled = false;
     setIndex(null);
-    void api.getPluginIndex(machine).then(
-      (res) => {
-        if (cancelled) return;
-        setIndex(new Map(res.plugins.map((entry) => [entry.name, entry])));
-      },
-      // Without the index such a row names its plugin by its name; its icon is ours, or the default.
-      () => {
-        if (!cancelled) setIndex(new Map());
-      },
-    );
+    void api
+      .getPluginLibrary(machine)
+      .then((res) => new Map(res.groups.flatMap((g) => g.plugins).map((p) => [p.name, p])))
+      .catch(() => new Map<string, PluginItem>())
+      .then((read) => !gone && setLibrary(read));
+    void api
+      .getPluginIndex(machine)
+      .then((res) => new Map(res.plugins.map((entry) => [entry.name, entry])))
+      .catch(() => new Map<string, PluginIndexEntry>())
+      .then((read) => !gone && setIndex(read));
     return () => {
-      cancelled = true;
+      gone = true;
     };
   }, [machine]);
 
-  // A server that cannot answer (a machine out of reach, or too old to keep requests) says so
-  // rather than showing an empty list.
+  // A machine out of reach, or too old to keep requests.
   if (ledger.value === null && ledger.error !== null) {
     return (
       <Alert variant="warning">
@@ -173,7 +130,6 @@ export function PluginModuleRequests({
     );
   }
 
-  /** What names a row's plugin: the library's plugin, else the index's entry for its package. */
   const displayOf = (row: PluginModuleRequest): PluginItem | PluginIndexEntry | undefined =>
     library?.get(row.plugin) ?? index?.get(row.package);
   const titleOf = (row: PluginModuleRequest) => {
@@ -223,8 +179,7 @@ export function PluginModuleRequests({
     );
     if (row.systemApp === true) return null;
     if (row.decision === "enabled") return button(words.stop, () => setStopping(row));
-    // A package asked for before it was on this server (a member's 「安装到 Agent」): it is
-    // installed on the server from the Plugins page first; until then Enable waits, saying so.
+    // A package asked for before it was on this server is installed there first.
     const enable =
       row.projectId === null ? null : row.onServer === false ? (
         // A disabled button takes no pointer: the tooltip saying why hangs on its wrapper.
@@ -258,7 +213,6 @@ export function PluginModuleRequests({
     ].join(" · ");
 
   const rows = ordered(ledger.value?.requests ?? []);
-  // The rows wait for the library and the index too, so a row's name is drawn once.
   const loading = ledger.value === null || library === null || index === null;
   return (
     <>
@@ -293,7 +247,14 @@ export function PluginModuleRequests({
                     <ItemContent className="min-w-0">
                       <ItemTitle className="flex-wrap font-normal">
                         {titleOf(row)}
-                        <StateMark status={state.status} label={state.label} hint={state.hint} />
+                        <Tooltip>
+                          <TooltipTrigger render={<span className="inline-flex min-w-0" />}>
+                            <Status status={state.status} className="text-xs">
+                              {state.label}
+                            </Status>
+                          </TooltipTrigger>
+                          <TooltipContent>{state.hint}</TooltipContent>
+                        </Tooltip>
                       </ItemTitle>
                       <ItemDescription>{metaOf(row)}</ItemDescription>
                     </ItemContent>
@@ -308,7 +269,6 @@ export function PluginModuleRequests({
       <ConfirmDialog
         open={stopping !== null}
         title={stopping === null ? "" : words.stopTitle(titleOf(stopping))}
-        tone="danger"
         confirmLabel={words.stop}
         cancelLabel={S.common.cancel}
         busy={busy !== null}

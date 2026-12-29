@@ -1,8 +1,3 @@
-/**
- * What a settings entry says about itself while it is in use, on its plugin's page: work in
- * progress, what needs attention, quiet text for the rest. A notice's details fold under it,
- * collapsed (the sandbox's headline discloses why an installed backend is not in use).
- */
 import type { PluginConfigEntry } from "@prismshadow/penguin-library-plugin/types";
 import {
   Alert,
@@ -15,11 +10,12 @@ import {
   useKitStrings,
 } from "@prismshadow/penguin-kit";
 import { TriangleAlertIcon } from "lucide-react";
-import { localizedText, type Locale } from "@prismshadow/penguin-web/internal";
+import type { Locale } from "@prismshadow/penguin-web/internal";
+import { pluginWords } from "./plugin-config-parts";
 
 /**
- * An entry's live notices: a spinner for work in progress, a strip for what needs attention,
- * quiet text for the rest, each one's details folded under it.
+ * What a settings entry says about itself while it is in use: a spinner for work in progress, a
+ * strip for what needs attention, quiet text for the rest, each one's details folded under it.
  */
 export function ConfigNotices({
   entry,
@@ -31,29 +27,27 @@ export function ConfigNotices({
   title: string;
   locale: Locale;
 }) {
-  const localized = (en: string | undefined, zh: string | undefined) =>
-    en === undefined ? undefined : localizedText(locale, en, zh);
+  const say = pluginWords(locale);
   const kit = useKitStrings();
   return (
     <>
       {(entry.notices ?? []).map((notice, i) => {
-        const details = localized(notice.details, notice.detailsZh);
+        const details = say(notice.details, notice.detailsZh);
+        const text = say(notice.text, notice.textZh);
         const line =
           notice.tone === "progress" ? (
             <Status key={i} status="running" className="items-start gap-2 text-xs">
               <StatusIcon className="mt-px" />
-              <span className="min-w-0 break-words text-muted-foreground">
-                {localized(notice.text, notice.textZh)}
-              </span>
+              <span className="min-w-0 break-words text-muted-foreground">{text}</span>
             </Status>
           ) : notice.tone === "attention" ? (
             <Alert key={i} variant="warning">
               <TriangleAlertIcon />
-              <AlertDescription>{localized(notice.text, notice.textZh)}</AlertDescription>
+              <AlertDescription>{text}</AlertDescription>
             </Alert>
           ) : (
             <p key={i} className="text-xs text-muted-foreground">
-              {localized(notice.text, notice.textZh)}
+              {text}
             </p>
           );
         if (details === undefined) return line;

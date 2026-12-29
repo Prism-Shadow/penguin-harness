@@ -1,10 +1,6 @@
 /**
- * A table row's "…" menu: the operations a row needs less often than its pin and handle —
- * making it the table's chosen row (the sandbox's default preset) and deleting a row an
- * administrator added. Declared rows have no Delete, and the chosen row cannot be deleted
- * (its item stays, disabled, saying why). The panel is the kit's portaled `DropdownMenu`, like
- * every other menu in the app: opening focuses the first item, the arrow keys move, Enter picks,
- * Esc closes this menu only.
+ * A table row's "…" menu: making it the table's chosen row (the sandbox's default preset), and
+ * deleting a row an administrator added. The chosen row's Delete stays, disabled, saying why.
  */
 import { type ComponentType } from "react";
 import { StarIcon, Trash2Icon } from "lucide-react";

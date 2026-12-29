@@ -1,10 +1,7 @@
 import type { ReactElement } from "react";
 import { PromptInputDetailsHint, Tooltip, TooltipTrigger, cn } from "@prismshadow/penguin-kit";
 
-/**
- * The hint of one item in the row under the message box: its whole name, which the row may have
- * shortened or left to its mark, and after it what a press does.
- */
+/** The hint of an item under the message box: its whole name, and what a press does. */
 export function DetailTip({
   name,
   mono = false,

@@ -48,7 +48,6 @@ import {
   declarationClosure,
   reactFromImportMap,
 } from "../../../scripts/page-runtime.mjs";
-import { minifySurely } from "../../../scripts/tailwind-optimize.mjs";
 import { build as esbuild } from "esbuild";
 import { rollup } from "rollup";
 import { dts } from "rollup-plugin-dts";
@@ -266,7 +265,7 @@ async function buildStyles() {
     imports: [join(PKG, "scripts/styles.entry.css"), join(PKG, ENTRIES.index)],
     assetsDir: "assets",
     plugins: [
-      minifySurely(tailwindcss({ optimize: false }), import.meta.url),
+      tailwindcss(),
       {
         name: "katex-woff2-only",
         enforce: "pre",

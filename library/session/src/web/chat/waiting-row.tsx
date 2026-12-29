@@ -1,14 +1,8 @@
 /**
- * The row under a message the model has not answered yet: something stands where the answer will
- * be from the moment the message does, and after a few seconds it says for how long.
- *
- * It is a line of the transcript like the run's own head (body/activity-card.tsx), in the same
- * place, and it leaves in the very update that brings the first step or the first words. Its box
- * is as tall as one line of a reply that is being written, and the transcript keeps that room, and
- * the space under it, until the answer fills it (AnswerRoom): a reply is empty until its first
- * word is drawn, and nothing above moves. The space is what a notice of two lines needs besides, for
- * a request that fails, and the footer of a short answer. The room is there at once; the words fade in a moment later, so an answer
- * that comes right away is not preceded by a flash of them.
+ * The row under a message the model has not answered yet, in the place of the answer's first line.
+ * After a few seconds it says for how long. It goes in the update that brings the answer, and the
+ * transcript keeps its room until the answer fills it (AnswerRoom), so nothing above moves. Its
+ * words fade in a moment later: an answer that comes right away has no flash of them.
  */
 import { Component, useState } from "react";
 import type { CSSProperties, RefObject } from "react";
@@ -48,9 +42,8 @@ function endOf(item: { beginTsMs?: number; durationMs?: number }): number | unde
 }
 
 /**
- * What the run is waiting on the model for, or null: the transcript ends on something the model
- * has yet to answer (a message, a steer, a notice handed to it, a finished preparation, a request
- * sent again), and no step above it still runs. A run that has begun its answer says so itself.
+ * What the run waits on the model for: the last item is one the model has to answer, and no step
+ * above it still runs. Null when the answer has begun.
  */
 export function awaitedAnswer(items: readonly ChatItem[], running: boolean): Awaited | null {
   const last = items.at(-1);
@@ -93,14 +86,9 @@ interface AnswerRoomProps {
 }
 
 /**
- * Keeps the transcript at least as tall as it was with the row, from the update that takes the
- * row away until the content is taller by itself: a view that stands at the end would follow a
- * transcript that gets shorter, and pull everything above down with it.
- *
- * A class for its snapshot: React takes it before it changes anything on the page. The row still
- * stands then, so its height is the real one also where the browser has not drawn it yet, and no
- * effect or clean-up of the same update can find the transcript shorter. The browser would pull a
- * view at the end up, and the reader would seem to have scrolled.
+ * Keeps the transcript as tall as it was with the row until the content is taller by itself. A view
+ * at the end would follow one that gets shorter, and pull everything down with it. A class for its
+ * snapshot: React takes it before it changes anything on the page.
  */
 export class AnswerRoom extends Component<AnswerRoomProps> {
   private release: (() => void) | null = null;
@@ -154,9 +142,9 @@ export function WaitingRow({ awaited }: { awaited: Awaited }) {
   // what is wrong, and the row keeps its room without a word.
   const reached = useServerReach() === "here";
   return (
-    // Under it, room for the notice of a failure (NoticeLine): a transcript whose end is in view
-    // would move up by whatever the notice is taller. In a narrow column its buttons have a line
-    // of their own and its sentence may take two.
+    // Room for the notice of a failure, or a transcript at its end would move up by what that is
+    // taller. In a narrow column its buttons have a line of their own and its sentence may take
+    // two.
     <div
       data-slot="waiting-row"
       role="status"

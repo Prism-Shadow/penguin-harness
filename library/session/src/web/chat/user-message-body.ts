@@ -1,10 +1,6 @@
 /**
- * Shared "what did the user actually write" extraction for a user_text item, mirroring
- * MessageItem's parse chain (handoff / model-switch → org trigger → scheduled → skills →
- * attachment lines) without any rendering. Harness-injected inputs never reach this parse: both
- * callers skip them on the item's `sender` stamp. Input history and the conversation outline both
- * need this reduction, and each re-implementing the chain would drift from the renderer the
- * moment a new protocol block is added — this module is the single non-rendering copy.
+ * What a person wrote in a message, without the blocks and lines around it: the same steps as
+ * message-item.tsx takes, for the recall list and the outline.
  */
 import {
   parseBackgroundTaskDoneMessage,
@@ -16,25 +12,20 @@ import { parseSkillsMessage, splitAttachments } from "@prismshadow/penguin-web/i
 import { parseOrgTriggerMessage } from "./org-trigger";
 
 export interface UserMessageBody {
-  /** What remains once protocol blocks and attachment lines are stripped: the text the user wrote (trimmed; may be empty for e.g. an image-only message). */
+  /** The text the person wrote, trimmed; empty for a message of images alone. */
   body: string;
   /** True when the message was injected by a scheduled-task trigger rather than typed into the composer. */
   scheduled: boolean;
   /** True when the organization scheduler injected the message (an `[org_trigger]` block): a work run's input, never typed. */
   orgTrigger?: boolean;
   /**
-   * True when the message is a background completion notice ([background_task_done] block);
-   * `body` is then the harness-written report text after the block — a readable outline
-   * title for the notice's turn, but never something the user typed (input history skips it).
+   * `body` is then the report of a background task: a title for its turn, but nothing the person
+   * typed.
    */
   backgroundDone?: boolean;
 }
 
-/**
- * Parses a user_text item's raw text down to the user-authored body. Returns null for
- * machine-only source blocks ([handoff_from] / [model_switch_from]) — those render as
- * banners and carry no user prose at all.
- */
+/** Null for a block that only says where the conversation came from. */
 export function parseUserMessageBody(raw: string): UserMessageBody | null {
   if (parseHandoffMessage(raw) || parseModelSwitchMessage(raw)) return null;
   // Same position as MessageItem's chain: a completion notice renders as a banner and

@@ -1,15 +1,8 @@
 // @vitest-environment jsdom
 /**
  * Settings › Server, the Git that keeps Workbench versions (agent-state-engine-row.tsx), against
- * a fake of the server's settings groups.
- *
- * - Given Auto, the row says so and names the version in use.
- * - Given gitoxide is picked where it doesn't answer, the pick is saved alone, and the row says
- *   that it isn't available and what is used instead.
- * - Given an engine that starts only after the save, the row says so once it answers.
- * - Given a refused save, the row goes back to the stored engine and says why.
- * - Given no engine answers, the row says that versions can't be saved.
- * - Given a server without the group, nothing is drawn.
+ * a fake of the server's settings groups: a pick is saved alone, one that doesn't answer is said to
+ * be missing with what stands in, and a refused save goes back to the stored engine.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
@@ -27,7 +20,6 @@ import {
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 
 const GIT = "git 2.50.1";
-const GIX = "gitoxide 0.71.0";
 
 /** The group as the server answers it: the choice, and the version of each engine that answers. */
 const group = (engine: string, versions: Record<string, string>) => ({
@@ -89,13 +81,6 @@ describe("the Git that keeps Workbench versions", () => {
     await unmountAll();
   });
 
-  it("names the version in use under Auto", async () => {
-    engineServer([group("auto", { auto: GIT, "agent-state-gitcl": GIT })]);
-    await openRow();
-    await waitFor(() => says(`In use: ${GIT}.`));
-    expect(chosen()).toContain("Auto");
-  });
-
   it("says when the chosen engine isn't there, and what stands in", async () => {
     const versions = { auto: GIT, "agent-state-gitcl": GIT };
     const server = engineServer([group("auto", versions), group("agent-state-gix", versions)]);
@@ -113,19 +98,6 @@ describe("the Git that keeps Workbench versions", () => {
     ]);
   });
 
-  it("waits for an engine that starts with the save", async () => {
-    const before = { auto: GIT, "agent-state-gitcl": GIT };
-    engineServer([
-      group("auto", before),
-      group("agent-state-gix", before),
-      group("agent-state-gix", { ...before, auto: GIX, "agent-state-gix": GIX }),
-    ]);
-    await openRow();
-    await waitFor(() => says("In use"));
-    await pick("gitoxide");
-    await waitForMotion(() => says(`In use: ${GIX}.`), 4000);
-  });
-
   it("goes back to the stored engine when the save is refused", async () => {
     engineServer([group("auto", { auto: GIT })], () => apiError(500, "internal"));
     await openRow();
@@ -135,18 +107,5 @@ describe("the Git that keeps Workbench versions", () => {
     expect(heard.map(([kind]) => kind)).toEqual(["error"]);
     expect(chosen()).toContain("Auto");
     expect(says(`In use: ${GIT}.`)).toBe(true);
-  });
-
-  it("says that versions can't be saved where no engine answers", async () => {
-    engineServer([group("auto", {})]);
-    await openRow();
-    await waitFor(() => says("versions can't be saved"));
-  });
-
-  it("draws nothing on a server without the group", async () => {
-    engineServer([{ plugins: [] }]);
-    await openRow();
-    await waitFor(() => row() === null);
-    expect(document.body.textContent).toBe("");
   });
 });

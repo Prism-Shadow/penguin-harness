@@ -3,21 +3,30 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
+import type { IfaceAsk } from "../src/build.js";
 import type { BuildsHost } from "../src/builds.js";
 
-const HOST = "@prismshadow/penguin-server#WorkbenchHost";
-const MAIN = "@prismshadow/penguin-server#WorkbenchMain";
+export const HOST = "penguin#WorkbenchHost";
+export const MAIN = "penguin#WorkbenchMain";
 const any = { data: "unknown" } as const;
-const TABLE = {
+export const TABLE = {
   ifaces: {
-    [HOST]: { name: "WorkbenchHost", methods: { log: { params: [any], returns: { void: true } } } },
+    [HOST]: {
+      name: "WorkbenchHost",
+      methods: { log: { params: [any], returns: { void: true } } },
+      slots: {},
+    },
     [MAIN]: {
       name: "WorkbenchMain",
       methods: { handle: { params: [any], returns: { promise: any } } },
+      slots: {},
     },
   },
   types: {},
 } as unknown as IfaceTable;
+
+/** What a Workbench asks that names no interface. */
+export const NOTHING: IfaceAsk = { questions: [], extraKeys: [], platform: TABLE };
 
 export const index = (text: string) => `/// <reference no-default-lib="true" />
 /// <reference lib="es2022" />

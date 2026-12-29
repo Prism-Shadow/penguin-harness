@@ -1,33 +1,18 @@
 /**
- * The Settings dialog's plugin pages: one page per plugin that has options for this viewer, in
- * the rail's last group. A page gathers what one plugin brings, wherever it comes from:
+ * One page per plugin that has options for this viewer, gathered from wherever they come: the
+ * Settings pages its web half contributes in the `plugin` group, for everyone or for admins, and,
+ * for admins, the settings groups its server module declares. The host names no plugin, and a plugin
+ * with nothing this viewer may see has no page. One that only a machine of the Project has gets its
+ * page once that machine has answered.
  *
- * - its **personal part** — Settings pages its web half contributes in the `plugin` group with
- *   `visibility: "everyone"` (the browser's backend and paired Chromes), which any signed-in
- *   viewer sees;
- * - its **server part**, admins only — the settings groups its server module declares (a
- *   plugin-config entry names its package in `plugin`; one drawn inside another group's card
- *   stays with that card) and its contributed pages with `visibility: "admin"`.
- *
- * A page exists only because the plugin contributes something to it — the host names no plugin.
- * A plugin with nothing this viewer may see has no page. A plugin that only a machine of the
- * Project has (its groups are in that machine's answer, and nothing of it is here) gets a page as
- * well once that machine has answered, whose machine picker opens on the first machine, in the
- * Project's order, that names it. The page's name, version and explanation are the plugin
- * library's (`GET /api/plugins`), by package; a plugin the library does not list (a server module
- * with no Skill: a sandbox backend) is named by its own card's title as the server sends it with
- * its settings group, else that group's title, else its first contributed page's name, else its
- * package, and drawn with the icon and version the server sends with that group (its icon
- * re-rooted onto the machine that sent it). Pages sort by name in the interface's language, after
- * the host's own pages.
- *
- * Pure, so the rail and its tests read the same rule: the dialog hands in what it has read and
- * the contributions it was booted with.
+ * The name, version and explanation are the plugin library's; a plugin it does not list (a sandbox
+ * backend) is drawn from what the server sends with its settings group.
  */
 import type { PluginConfigEntry, PluginItem } from "@prismshadow/penguin-library-plugin/types";
 import type { SettingsSectionData } from "@prismshadow/penguin-web-plugin";
 import type { IconRef } from "@prismshadow/penguin-server/api";
-import { apiUrl, localizedText, type PluginIconSource } from "@prismshadow/penguin-web/internal";
+import { apiUrl, type PluginIconSource } from "@prismshadow/penguin-web/internal";
+import { pluginWords } from "../plugin-config-parts";
 
 /** What a plugin page needs of a contributed Settings page: its data, and its name. */
 export interface PluginSectionRef<C extends { label: () => string }> {
@@ -36,8 +21,8 @@ export interface PluginSectionRef<C extends { label: () => string }> {
 }
 
 export interface PluginPage<C extends { label: () => string }> {
-  /** `plugin:<package>`: the page's key on the rail and in a request. */
-  key: ContributedSettingsKey;
+  /** `plugin:<package>`, as a sandbox check or an old link names the page. */
+  key: string;
   /** The plugin's npm package. */
   package: string;
   /** The page's name, in the interface's language. */
@@ -74,18 +59,10 @@ function lineOf(
   return (locale === "zh" && inChinese) || inEnglish || undefined;
 }
 
-/** A plugin page's key: `plugin:<package>`, what an old request for the page names. */
-type ContributedSettingsKey = string;
-
-export const PLUGIN_PAGE_PREFIX = "plugin:";
-
 /** A sandbox backend's package: one of the sandbox-* plugins, whose page is under the sandbox. */
 export function isSandboxBackend(pkg: string): boolean {
   return /(^|\/)sandbox-[a-z0-9-]+$/.test(pkg);
 }
-
-export const pluginPageKey = (pkg: string): ContributedSettingsKey =>
-  `${PLUGIN_PAGE_PREFIX}${pkg}` as ContributedSettingsKey;
 
 /**
  * The plugin page an entry is drawn on: its package, unless it is drawn inside another listed
@@ -122,7 +99,7 @@ export function pluginPages<C extends { label: () => string }>(
     let page = pages.get(pkg);
     if (page === undefined) {
       page = {
-        key: pluginPageKey(pkg),
+        key: `plugin:${pkg}`,
         package: pkg,
         title: pkg,
         personal: [],
@@ -181,14 +158,11 @@ export function pluginPages<C extends { label: () => string }>(
     const line = lineOf(locale, item, first);
     if (line !== undefined) page.line = line;
     const group = first?.configuration;
+    const words = pluginWords(locale);
     page.title =
-      (item?.title !== undefined ? localizedText(locale, item.title, item.titleZh) : undefined) ??
-      (first?.pluginTitle !== undefined
-        ? localizedText(locale, first.pluginTitle, first.pluginTitleZh)
-        : undefined) ??
-      (group?.title !== undefined
-        ? localizedText(locale, group.title, group.titleZh)
-        : undefined) ??
+      words(item?.title, item?.titleZh) ??
+      words(first?.pluginTitle, first?.pluginTitleZh) ??
+      words(group?.title, group?.titleZh) ??
       [...page.personal, ...page.server][0]?.code.label() ??
       page.package;
   }
@@ -199,49 +173,3 @@ export function pluginPages<C extends { label: () => string }>(
 /** What a page's plugin is drawn from: the library's entry, else what its settings group carries. */
 export const pluginOf = (page: PluginPage<{ label: () => string }>): PluginIconSource =>
   page.library ?? { package: page.package, icon: page.icon };
-
-/** Where a request for a Settings page lands among the plugin pages: the page, and a part of it to scroll to. */
-export interface PluginPageTarget {
-  key: ContributedSettingsKey;
-  /** A contributed page's key, or a settings group's name, inside the page. */
-  anchor?: string;
-}
-
-/**
- * A request that names a plugin page: its key (`plugin:<package>`), a contributed page that joined
- * one (the key it had as a page of its own, so an old link still opens it), or the plugin
- * management page focused on a settings group a plugin page now draws. Null when it names none.
- */
-export function pluginPageTarget<C extends { label: () => string }>(
-  raw: string | null | undefined,
-  pages: ReadonlyArray<PluginPage<C>>,
-  focus?: string,
-): PluginPageTarget | null {
-  if (raw === null || raw === undefined) return null;
-  for (const page of pages) {
-    if (page.key === raw) return { key: page.key };
-    if ([...page.personal, ...page.server].some((s) => s.data.key === raw)) {
-      return { key: page.key, anchor: raw };
-    }
-    if (raw === "plugins" && focus !== undefined && page.groups.includes(focus)) {
-      return { key: page.key, anchor: focus };
-    }
-  }
-  return null;
-}
-
-/**
- * Whether a request may name a plugin page before the pages are known — a plugin page's key, or a
- * contributed page in the plugin group — so the dialog waits for them rather than falling back to
- * the first page.
- */
-export function mayNamePluginPage(
-  raw: string | null | undefined,
-  sections: ReadonlyArray<{ data: SettingsSectionData }>,
-): boolean {
-  if (raw === null || raw === undefined) return false;
-  return (
-    raw.startsWith(PLUGIN_PAGE_PREFIX) ||
-    sections.some((s) => s.data.group === "plugin" && s.data.key === raw)
-  );
-}

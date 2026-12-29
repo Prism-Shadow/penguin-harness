@@ -1,25 +1,11 @@
 /**
- * Rows appended to an open work group (a "Thinking", then a "Read src/rag.ts" under "Running")
- * arrive as the kit's list rows do (MotionList's enter, DESIGN.md §Motion): the new row fades in
- * on effects.default, laid out at its place from the first frame.
- *
- * The list takes its new height at once while its run is live, or while the transcript is at its
- * bottom: the row lands at the edge the view follows, so there is no jump to smooth. A height
- * glide is a layout of the group and all that follows it on every frame, and a run adds rows
- * faster than a glide ends: back to back they would lay the transcript out for the whole run and
- * leave the bottom it follows trailing. Only a row added to a settled group, read further up,
- * glides: the list opens to its new height on spatial.default, its overflow clipped meanwhile, and
- * what follows moves down with it.
- *
- * It runs on the kit's Web Animations primitives rather than a `MotionList` of `MotionItem`s: a
- * running group re-renders its rows on every streamed chunk, and a motion layout item measures
- * itself on every one of those renders.
- *
- * Only a row added while the list is open and was already drawn arrives: a group that mounts (a
- * conversation loaded, a switch back), opens, or changes rows while folded shows them settled.
- * Under reduced motion the row keeps a plain fade (effects.fast, the kit's `fadeIn`) and nothing
- * glides. Content growing inside a row (a streaming thought) is not an arrival and does not
- * animate.
+ * A step that joins an open group fades in at its place. While the run goes, or the transcript
+ * stands at its end, the list takes its new height at once: the step lands at the edge the view
+ * follows, and a glide would lay out all of the transcript in every frame. Only in a settled group
+ * that is read further up what follows glides down.
+ * Not the kit's MotionList: its items measure themselves in every render, and a running group
+ * renders with every chunk. A group that mounts, opens or changes while folded shows its steps
+ * settled.
  */
 import { useEffect, useLayoutEffect, useRef, type Key, type RefObject } from "react";
 import { fadeIn, holdClip, prefersReducedMotion, timingOf } from "@prismshadow/penguin-kit";

@@ -1,20 +1,11 @@
 /**
- * The app's sidebar while Settings is open (lib/route-sidebar.tsx swaps it in). On top, "Back to
- * app" (to where Settings was opened from) and the search field; then this viewer's categories in
- * groups under small muted headings (Account, App, Administration, Extensions & developer; About's
- * one row has none), each a compact row of a line icon and its name. The page on screen takes the
- * soft fill, one pill that slides between rows; its label and icon keep the row's ink.
- *
- * It is one column open and folded, as the app's own is (fold-row.tsx): folded, every row is its icon
- * in the same place with its name as the hint, a group's heading keeps its room, and the search
- * field is its icon, which opens the sidebar with the field focused. On a phone the column is the
- * sheet's, closing as a row is followed.
+ * The app's sidebar while Settings is open (lib/route-sidebar.tsx swaps it in): "Back to app", the
+ * search field, then this viewer's categories in groups. Folded, every row is its icon in the same
+ * place with its name as the hint, and the search field's icon opens the sidebar. On a phone the
+ * column is the sheet's, which closes as a row is followed.
  */
 import { Link, useLocation, useNavigate } from "react-router";
 import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
   SidebarContent,
   SidebarGroupLabel,
   SidebarHeader,
@@ -30,7 +21,6 @@ import {
   S,
   parseSettingsPath,
   settingsPath,
-  useAuth,
   type SettingsCategoryKey,
   type SidebarColumnProps,
 } from "@prismshadow/penguin-web/internal";
@@ -41,26 +31,9 @@ import { leaveSettings } from "./settings-runtime";
 import { useSettingsSearchField } from "./settings-search-field";
 
 /** The category on screen, or null (`/settings` alone, or not Settings). */
-export function useCurrentCategory(): string | null {
+function useCurrentCategory(): string | null {
   const { pathname } = useLocation();
   return parseSettingsPath(pathname)?.category ?? null;
-}
-
-/** The signed-in account's picture, else the person glyph on its disc. */
-export function AccountPicture({
-  size,
-  className,
-}: {
-  size: "sm" | "default" | "lg";
-  className?: string;
-}) {
-  const { user } = useAuth();
-  return (
-    <Avatar size={size} aria-hidden {...(className !== undefined ? { className } : {})}>
-      {user?.avatar !== undefined && <AvatarImage src={user.avatar} alt="" />}
-      <AvatarFallback />
-    </Avatar>
-  );
 }
 
 /** Leaves Settings for the address it was opened from (Esc does the same). */
@@ -76,7 +49,7 @@ export function SettingsNavList({
   touch = false,
 }: {
   current: string | null;
-  onNavigate?: () => void;
+  onNavigate?: (() => void) | undefined;
   /** The list is a page of its own on a phone: rows a finger can hit. */
   touch?: boolean;
 }) {
@@ -84,7 +57,6 @@ export function SettingsNavList({
   const headings: Partial<Record<string, string>> = S.settingsPage.groups;
   const titleOf = (category: SettingsCategoryKey) => pageTitle(S, category, viewer.isAdmin);
   // One list, so the current row's fill is one pill that slides between rows, groups included.
-  // Rows are the app column's own, so the density is the reference's: about 30px from row to row.
   return (
     <nav aria-label={S.settingsPage.nav}>
       <SidebarMenu indicator>
@@ -118,9 +90,7 @@ export function SettingsNavList({
                 tooltip={titleOf(category)}
                 isActive={current === category}
                 aria-current={current === category ? "page" : undefined}
-                {...(headings[group.key] === undefined
-                  ? {}
-                  : { "aria-describedby": `settings-group-${group.key}` })}
+                aria-describedby={headings[group.key] && `settings-group-${group.key}`}
                 render={<Link to={settingsPath({ category })} onClick={onNavigate} />}
               >
                 <span>{titleOf(category)}</span>
@@ -162,12 +132,7 @@ export function SettingsSidebarColumn({ onNavigate }: SidebarColumnProps) {
         <SidebarSearch {...search.field} icon={<ControlIcon icon={SearchIcon} />} />
       </SidebarHeader>
       <SidebarContent className="px-2 pb-3">
-        {search.results ?? (
-          <SettingsNavList
-            current={current}
-            {...(onNavigate !== undefined ? { onNavigate } : {})}
-          />
-        )}
+        {search.results ?? <SettingsNavList current={current} onNavigate={onNavigate} />}
       </SidebarContent>
     </div>
   );

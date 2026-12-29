@@ -1,14 +1,8 @@
 /**
- * The control on a Shortcuts settings row: a button showing the current chord (or "not set"),
- * which on activation records the next key combination pressed. While recording it owns the
- * keyboard through a window capture listener that stops propagation — the portal-panel trick —
- * so Escape cancels the recording without also closing the settings dialog. The state machine
- * is lib/shortcuts/recorder.ts; this component only draws it and wires the DOM.
- *
- * The button keeps one width in every state, and what recording has to say (how to cancel or
- * clear, or why a key was not taken) shows in the button's own tooltip, held open while it
- * records: nothing is added under the row, so the list never moves. The same words are a polite
- * status for a screen reader, which hears the button by its command and its keys.
+ * The button on a Keyboard row: the current keys, or "not set"; pressed, it records the next
+ * combination (lib/shortcuts/recorder.ts is the state machine). While recording it owns the keyboard
+ * through a window capture listener, so Escape cancels without leaving Settings. How to cancel or
+ * clear, or why a key was not taken, shows in its tooltip, so the list never moves.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Button, Tooltip, TooltipContent, TooltipTrigger, cn } from "@prismshadow/penguin-kit";

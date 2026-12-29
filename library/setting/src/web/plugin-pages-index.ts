@@ -1,16 +1,8 @@
 /**
- * What the Settings dialog reads, once per opening, to know its plugin pages: this server's plugin
- * library (any signed-in viewer: the pages' names and icons) and, for an admin, this server's
- * plugin settings (which plugin declares which group). Both are this server's own answers, read
- * side by side; a read that fails counts as empty, so a page still opens from what did answer.
- * Why the settings could not be read is said beside them (`failed`), with a way to ask again.
- * Null until both have answered — the rail draws its plugin group only then, so a page's name
- * never changes under the reader.
- *
- * For an admin, each connected machine's plugin settings are read after that, one request per
- * machine, and join as each answers (`machines`, in the Project's order): a plugin only a machine
- * has gets its page then. A machine never holds back this server's pages; one that fails or does
- * not answer adds nothing, and one that leaves the Project takes its pages with it.
+ * What the plugin pages are made from: this server's plugin library and, for an admin, its plugin
+ * settings. Null until both have answered, so a page's name never changes under the reader; a read
+ * that fails counts as empty. Each connected machine's settings join as it answers and hold nothing
+ * back.
  *
  * The plugin market follows this server's library anyway and hands it over (`market`): it is not
  * read a second time, and the settings are asked for again as what the servers hold changes.

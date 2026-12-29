@@ -1,10 +1,7 @@
 /**
- * What an item of the transcript holds right now, as one value a memo can compare.
- *
- * The stream model changes its items in place, so a row that is given the same item cannot tell
- * whether it still draws what the item says: by the time a memo looks, both of its sides are the
- * new item. A row therefore also takes the state, a copy of the item's fields that stays the same
- * object for as long as no field has changed.
+ * What an item says right now, as a value a memo can compare. The stream changes its items in
+ * place, so by the time a memo looks both of its sides are the new item: a row takes this copy too,
+ * which stays the same object while no field has changed.
  */
 import type { ChatItem } from "@prismshadow/penguin-web/internal";
 

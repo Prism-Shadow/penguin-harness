@@ -1,15 +1,13 @@
 /**
- * Settings › Appearance: how much of the desktop shows through the sidebar, on a Mac whose window
- * has the material behind it; elsewhere there is no such row. While the slider is held the sidebar
- * itself follows it, and letting go, or an arrow key, sets it. Esc lets go with nothing changed.
+ * Settings › Appearance: how much of the desktop shows through the sidebar, on a Mac whose window has
+ * the material behind it. While the slider is held the sidebar itself follows it.
  *
- * The default is the theme's own tint. Where that is nearly opaque, as in most themes, the slider
- * begins at it and its whole way is the clear side. Where it is weaker, as in a theme with a
- * sidebar colour of its own, the default is in the middle and the way before it leads to an opaque
- * sidebar. What is kept means the same in both, so another theme changes nothing of it.
+ * The default is the theme's own tint. Where that is nearly opaque, the slider begins at it and its
+ * whole way is the clear side; where it is weaker, the default is in the middle and the way before it
+ * leads to an opaque sidebar. What is kept means the same in both.
  *
- * What setting it takes (storing, this page, the other windows) comes a moment after the last
- * change, in a frame of its own: a held arrow key changes it thirty times a second.
+ * Setting it comes a moment after the last change, in a frame of its own: a held arrow key changes it
+ * thirty times a second.
  */
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { Slider } from "@prismshadow/penguin-kit";
@@ -22,6 +20,7 @@ import {
   useSidebarMaterial,
 } from "@prismshadow/penguin-web/internal";
 import { SidebarIcon } from "kubai-icons-react/line";
+import { useLetGo } from "./lib/let-go";
 import { SettingsRow } from "./settings-kit";
 
 /** The default takes hold of a dragged knob this near it, so it is found again by hand. */
@@ -68,9 +67,6 @@ function ClaritySlider({
   describedBy,
 }: Props & { describedBy: string | undefined }) {
   const [held, setHeld] = useState<number | null>(null);
-  /** The press now on the slider was given up: what it still says is not taken. */
-  const dropped = useRef(false);
-  const release = useRef<(() => void) | null>(null);
   /** Chosen, and not yet set. */
   const waiting = useRef<{ timer: ReturnType<typeof setTimeout>; clarity: number } | null>(null);
   const change = useRef(onChange);
@@ -100,8 +96,6 @@ function ClaritySlider({
     return () => {
       window.removeEventListener("pagehide", settle);
       settle();
-      // Gone while it was held: the sidebar goes back to what is set.
-      release.current?.();
       showSidebarClarity(null);
     };
   }, [settle]);
@@ -111,35 +105,10 @@ function ClaritySlider({
   const place = placeOf(held ?? value);
   const inWords = (at: number) =>
     clarityAt(at) === DEFAULT_SIDEBAR_CLARITY ? words.default : at === 0 ? words.opaque : `${at}%`;
-  const drop = () => {
-    dropped.current = true;
+  const { dropped, holding } = useLetGo(() => {
     setHeld(null);
     showSidebarClarity(null);
-  };
-  const press = () => {
-    settle();
-    release.current?.();
-    dropped.current = false;
-    const key = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopPropagation();
-      drop();
-    };
-    const end = (event: PointerEvent) => {
-      if (event.type === "pointercancel") drop();
-      release.current?.();
-    };
-    release.current = () => {
-      window.removeEventListener("keydown", key, true);
-      window.removeEventListener("pointerup", end, true);
-      window.removeEventListener("pointercancel", end, true);
-      release.current = null;
-    };
-    window.addEventListener("keydown", key, true);
-    window.addEventListener("pointerup", end, true);
-    window.addEventListener("pointercancel", end, true);
-  };
+  });
   const at = (next: number | readonly number[], reason: string) => {
     const raw = clarityAt(typeof next === "number" ? next : (next[0] ?? place));
     const near = reason !== "keyboard" && Math.abs(raw - DEFAULT_SIDEBAR_CLARITY) <= CATCH;
@@ -148,10 +117,11 @@ function ClaritySlider({
   return (
     <div
       className="flex w-64 max-w-full min-w-0 items-center gap-3 @max-md:w-full"
-      onPointerDownCapture={press}
-      onKeyDownCapture={() => {
-        dropped.current = false;
+      onPointerDownCapture={() => {
+        settle();
+        holding.onPointerDownCapture();
       }}
+      onKeyDownCapture={holding.onKeyDownCapture}
       onBlur={settle}
     >
       <Slider
@@ -161,7 +131,7 @@ function ClaritySlider({
         step={step}
         value={[place]}
         aria-label={words.title}
-        {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
+        aria-describedby={describedBy}
         getAriaValueText={(_text, now) => inWords(now)}
         onValueChange={(next, { reason }) => {
           if (dropped.current) return;

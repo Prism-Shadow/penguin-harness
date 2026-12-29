@@ -24,7 +24,6 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuShortcut,
   DropdownMenuTrigger,
   SidebarFooter,
   SidebarMenu,
@@ -37,26 +36,18 @@ import {
   TooltipTrigger,
   useSidebar,
 } from "@prismshadow/penguin-kit";
-import {
-  ArchiveIcon,
-  BookOpenIcon,
-  CircleHelpIcon,
-  InfoIcon,
-  KeyboardIcon,
-  NewspaperIcon,
-  SettingsIcon,
-} from "kubai-icons-react/line";
+import { ArchiveIcon, BookOpenIcon, CircleHelpIcon, SettingsIcon } from "kubai-icons-react/line";
 import type { KubaiIconComponent } from "kubai-icons-react";
 
 import { requestSettings } from "../../lib/settings-request";
 import { marksFor, type BadgeEntry } from "../../lib/sidebar-modes";
 import { S } from "../../lib/strings";
-import { openAppInfo, useUpdateFlow } from "../../lib/use-update-flow";
 import { useAuth } from "../../state/auth";
 import { useArchivedWaiting } from "../../state/sessions";
 import { archivedLabel } from "./deps";
 import { AccountAvatar } from "./account-avatar";
 import { useSidebarFolded } from "./fold-row";
+import { HelpEntries } from "./help-entries";
 import { ControlIcon } from "./nav-icon";
 import { SidebarUpdate } from "./update-button";
 import { DOCS_URL, UserMenu, useAccountAlone } from "./user-menu";
@@ -121,7 +112,6 @@ function FootButton({
 /** Help: where to read more, the shortcuts, what changed, and what is running. */
 function HelpMenu({ rail }: { rail: boolean }) {
   const { isMobile } = useSidebar();
-  const { currentVersion } = useUpdateFlow();
   return (
     <DropdownMenu>
       <FootButton rail={rail} label={S.nav.help} icon={CircleHelpIcon} menu />
@@ -131,22 +121,7 @@ function HelpMenu({ rail }: { rail: boolean }) {
             <ControlIcon icon={BookOpenIcon} />
             {S.nav.docs}
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => requestSettings({ section: "shortcuts" })}>
-            <ControlIcon icon={KeyboardIcon} />
-            {S.nav.shortcuts}
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => openAppInfo("notes")}>
-            <ControlIcon icon={NewspaperIcon} />
-            {S.nav.releaseNotes}
-          </DropdownMenuItem>
-          {/* About: the version, the update flow and the credits (Settings › General). */}
-          <DropdownMenuItem onClick={() => openAppInfo()}>
-            <ControlIcon icon={InfoIcon} />
-            <span className="min-w-0 flex-1">{S.appInfo.menuEntry}</span>
-            {currentVersion !== null && (
-              <DropdownMenuShortcut>{`v${currentVersion}`}</DropdownMenuShortcut>
-            )}
-          </DropdownMenuItem>
+          <HelpEntries />
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>

@@ -1,15 +1,7 @@
 /**
- * What a right-click in the conversation offers, as data (stream-selection-menu.tsx finds the
- * thing under the pointer and draws the entries). The nearest thing is the one it acts on:
- *
- * - a web link: open it, copy its address; with text selected, the text's entries too;
- * - a file (a link to one, a row of the files card): open it, show it in its folder (the desktop
- *   window), copy its path, download it;
- * - a picture: open it, copy it, download it;
- * - else the text: copy it, quote it in the message box, and on a reply fork the conversation
- *   there. The text is what the reader selected, else the code block's, else the whole message's,
- *   so the same letters do the same on all three. A reply is copied as its footer copies it, in
- *   Markdown; one with marks in it can also be copied as the words the page shows.
+ * What a right-click in the conversation offers, by the nearest thing under it: a web link, a file,
+ * a picture, or else text: what is selected, the code block or the message. A reply is copied as
+ * its footer does it, in Markdown, and also as plain words where it has marks.
  */
 import {
   CopyIcon,
@@ -272,10 +264,9 @@ export function streamMenu(target: StreamTarget, acts: StreamActs): RowActionIte
 }
 
 /**
- * The reply a turn's block of the stream holds (`data-stream-block`, message-stream.tsx): the
- * whole turn's text, as its footer copies it, and where the conversation forks there. A turn
- * still being written has no footer: its words so far are its text, and it says why it can't be
- * forked yet. Null for a block that is no turn, and for a turn with no words.
+ * The whole turn that a block of the stream belongs to, and where the conversation forks there. A
+ * turn still being written says why it can't be forked yet. Null for no turn, and for one with no
+ * words.
  */
 export function replyOfBlock(
   items: readonly ChatItem[],

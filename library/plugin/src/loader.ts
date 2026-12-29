@@ -693,21 +693,15 @@ export async function loadPluginSpecifiers(
   return { loaded, failed };
 }
 
-/**
- * Plugins that earlier builds shipped and listed in every Project, and this one does not have.
- * `agent-state-git` gave way to `agent-state-gix` and `agent-state-gitcl`.
- */
-const FORMER_BUILTINS: ReadonlySet<string> = new Set(["@penguinharness/agent-state-git"]);
+/** Shipped and listed in every new Project by earlier builds; agent-state-gix took its place. */
+const FORMER_BUILTIN = "@penguinharness/agent-state-git";
 
 /**
- * Whether nothing here answers to a listed name because the builds stopped shipping it. That is no
- * fault anyone could mend, so nothing reports it; the entry stays for an older build that opens the
- * same data. The registry listing leaves it out too: an index that still has it would offer an
- * install that does nothing here. One that resolves runs like any other: a person
- * installed it, or an older installation that a pushed build runs from brought it.
+ * Whether a Project lists a plugin only because an earlier build shipped it. Nobody can mend that
+ * by installing it, so it is no error. The entry stays, for an earlier build that opens the data.
  */
 export function isFormerBuiltin(specifier: string, bases: readonly PluginBase[]): boolean {
-  return FORMER_BUILTINS.has(specifier) && resolvePlugin(specifier, bases) === null;
+  return specifier === FORMER_BUILTIN && resolvePlugin(specifier, bases) === null;
 }
 
 export async function loadPlugins(

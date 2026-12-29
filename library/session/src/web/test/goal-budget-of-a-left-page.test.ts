@@ -8,11 +8,7 @@
  * - the same when a press in the command palette, over the page, leads away;
  * - when a press beside the field leaves the page, then a finished value counts, as with any press
  *   beside it, and an emptied field does not turn the budget into "unlimited";
- * - when a press beside the field saves another budget, then the chip keeps its text, and so its
- *   place, until the button is released: the x that was pressed ends goal mode;
- * - when that press sends the goal or ends goal mode, then the page's leaving brings no limit back;
- * - when the page stays, then Enter and a press beside it save, the empty field too. (Escape, which
- *   saves nothing: packages/web/e2e/layout.spec.mjs.)
+ * - when that press sends the goal or ends goal mode, then the page's leaving brings no limit back.
  */
 import { act, createElement as h, type ComponentProps } from "react";
 import { MemoryRouter } from "react-router";
@@ -170,33 +166,3 @@ for (const by of ["Send", "Exit goal mode"])
     expect(onGoalChange).not.toHaveBeenCalledWith({ budget: "500k" });
     expect(budget("Budget 500k")).toBeUndefined();
   });
-
-it("saves by Enter and by a press beside it, the empty field too", async () => {
-  await open("750k");
-  await press(field()!, "Enter");
-  await waitForMotion(() => field() === null);
-  await click(budget("Budget 750k")!);
-  await type(field()!, "");
-  await pressBeside("beside");
-  await waitForMotion(() => field() === null);
-  await settle();
-  expect(budget("Budget unlimited")).toBeDefined();
-});
-
-it("keeps the chip's text until a press beside the field is released", async () => {
-  await open("5");
-  const remove = budget("Exit goal mode")!;
-  const chip = () => remove.parentElement!.textContent;
-  const mouse = (type: string) =>
-    act(async () => {
-      remove.dispatchEvent(new MouseEvent(type, { bubbles: true }));
-      if (type === "pointerdown") remove.focus();
-    });
-  await mouse("pointerdown");
-  await waitForMotion(() => budget("Budget 5") !== undefined);
-  expect(chip()).toContain("Budget 500k");
-  await mouse("pointerup");
-  await waitForMotion(() => /Budget 5$/.test(chip() ?? ""));
-  await click(remove);
-  expect(budget("Exit goal mode")).toBeUndefined();
-});

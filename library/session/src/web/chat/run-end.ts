@@ -1,15 +1,10 @@
-/**
- * Where the conversation's last run ended, and whether it has gone on to another model since: what
- * the line a failed or stopped run ended on offers (message-stream.tsx), and when a message goes
- * to the model chosen for it (session/use-resend-on-switch.ts).
- */
+/** Where the last run ended, and whether the conversation has gone on to another model since. */
 import type { ModelRefDto } from "@prismshadow/penguin-server/api";
 import type { ChatItem } from "@prismshadow/penguin-web/internal";
 
 /**
- * The last item that is not housekeeping. The ended run's own stats row can settle after it, and,
- * while nothing runs, so can a compaction or another model: they leave an unfinished turn's
- * input held. Anything else that follows (a message, a new run's reply) has already sent it again.
+ * The last item that is not housekeeping: a run's stats, a compaction and a change of model leave
+ * the unfinished turn's input held. Anything else that follows has sent it again.
  */
 export function runEnd(
   items: readonly ChatItem[],

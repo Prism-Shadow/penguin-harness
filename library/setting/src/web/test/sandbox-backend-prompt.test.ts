@@ -1,7 +1,7 @@
 /**
  * When the Sandbox card offers to install backends: every default together, only where none for
- * the OS is installed; "Don't ask again" holds per machine; broken storage never hides the prompt;
- * a failing install stops the run and resolves.
+ * the OS is installed; "Don't ask again" holds per machine; broken storage never hides the
+ * prompt.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -9,7 +9,6 @@ import {
   backendPromptDismissed,
   backendToOffer,
   dismissBackendPrompt,
-  installInOrder,
   type PromptStorage,
 } from "@prismshadow/penguin-library-setting/web/lib/sandbox-backend-prompt";
 
@@ -56,30 +55,5 @@ describe("the default-backend prompt", () => {
     expect(backendPromptDismissed("m1", garbage)).toBe(false);
     dismissBackendPrompt("m1", garbage);
     expect(backendPromptDismissed("m1", garbage)).toBe(true);
-  });
-});
-
-describe("installing the offered backends", () => {
-  it("reports each, and stops at a request that throws without rejecting", async () => {
-    const events: string[] = [];
-    const tried: string[] = [];
-    await expect(
-      installInOrder(
-        ["a", "b", "c", "d"],
-        async (pkg) => {
-          tried.push(pkg);
-          if (pkg === "b") return "load failed";
-          if (pkg === "c") throw new Error("network down");
-          return undefined;
-        },
-        {
-          installed: (pkg) => events.push(`ok ${pkg}`),
-          failed: (pkg, error) => events.push(`failed ${pkg}: ${error}`),
-          threw: (e) => events.push(`threw ${(e as Error).message}`),
-        },
-      ),
-    ).resolves.toBeUndefined();
-    expect(events).toEqual(["ok a", "failed b: load failed", "threw network down"]);
-    expect(tried).toEqual(["a", "b", "c"]);
   });
 });

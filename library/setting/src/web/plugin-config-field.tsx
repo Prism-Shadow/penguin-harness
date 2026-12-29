@@ -1,20 +1,15 @@
 /**
- * One field of a settings group, drawn from its declared type as a row of the group's card: an
- * icon tile (the host's own fields by what they are, a plugin's by kind), its name, what it means and the shape its value takes under the name (the
- * owner's ruling of 2026-12-22 for the Settings route: a row's explanation is on screen, a
- * switch's too), and its control at the end — a text box, a password box with the stored value's
- * mask and a clear box under the name, a switch (held where one position is not supported here),
- * a number box, a select (its options this machine cannot honour greyed out with the reason). A
- * list of lines or a table (plugin-config-table.tsx) is a row naming it with the editor across
- * the card under it. It shows the draft it is handed and reports each edit; the page owns the
- * drafts, the errors and what a change sets in motion.
+ * One field of a settings group as a row of the group's card, drawn from its declared type: an icon
+ * tile, its name, what it means and the shape its value takes, and its control at the end. A list's
+ * or a table's editor is across the card under its row. It shows the draft it is handed and reports
+ * each edit (plugin-config-card.tsx keeps them).
  */
 import type {
   PluginConfigEntry,
   PluginConfigField,
 } from "@prismshadow/penguin-library-plugin/types";
 import { useId, type ReactNode } from "react";
-import { Checkbox, Input, PasswordInput, useKitStrings } from "@prismshadow/penguin-kit";
+import { Checkbox, Input, PasswordInput, cn, useKitStrings } from "@prismshadow/penguin-kit";
 import {
   CloudDownloadIcon,
   HashIcon,
@@ -27,10 +22,10 @@ import {
   TextCursorInputIcon,
   ToggleLeftIcon,
 } from "kubai-icons-react/line";
-import { S, localizedText, type Locale } from "@prismshadow/penguin-web/internal";
+import { S, type Locale } from "@prismshadow/penguin-web/internal";
 import { ConfigTable } from "./plugin-config-table";
 import { ConfigListEditor } from "./plugin-config-list-editor";
-import { OptionSelect } from "./plugin-config-parts";
+import { OptionSelect, pluginWords } from "./plugin-config-parts";
 import { fieldAnchor, type TableDraft } from "./plugin-config-draft";
 import {
   type RowIcon,
@@ -76,6 +71,12 @@ function Named({ label, optional }: { label: string; optional: boolean }) {
   );
 }
 
+interface BlockLook {
+  markOptional?: boolean;
+  className?: string;
+  error?: string | undefined;
+}
+
 export function ConfigField({
   entry,
   name,
@@ -99,12 +100,12 @@ export function ConfigField({
   value: unknown;
   error: string | undefined;
   /** A list's line the error is about: it stands there, not under the field's name. */
-  errorLine?: number;
+  errorLine?: number | undefined;
   /** A table's refused cells, each named `<field>.<row>.<column>` by the server. */
   tableErrors: string[];
   /** A table's single-choice column: the chosen row as drafted, and its setter. */
   choice?: unknown;
-  onChoice?: (row: string) => void;
+  onChoice?: ((row: string) => void) | undefined;
   /** A secret field: whether the next save drops the stored value. */
   clearing: boolean;
   onChange: (value: unknown) => void;
@@ -112,37 +113,40 @@ export function ConfigField({
   disabled: boolean;
   locale: Locale;
 }) {
-  const localized = (en: string | undefined, zh: string | undefined) =>
-    en === undefined ? undefined : localizedText(locale, en, zh);
-  const label = localized(field.title, field.titleZh) ?? name;
+  const say = pluginWords(locale);
+  const label = say(field.title, field.titleZh) ?? name;
   // What the field means, then the shape a value must take, both under its name.
-  const info = localized(field.description, field.descriptionZh);
-  const hint = localized(field.hint, field.hintZh);
+  const info = say(field.description, field.descriptionZh);
+  const hint = say(field.hint, field.hintZh);
   const [first, rest] =
     info !== undefined && FIRST_SENTENCE.has(`${entry.name}.${name}`)
       ? firstSentence(info, locale)
       : [info, undefined];
-  const explained = sentences(first, hint);
-  const description = explained === "" ? undefined : explained;
+  const description = sentences(first, hint) || undefined;
   const id = useId();
   const clearId = useId();
   const invalid = error !== undefined;
-  // The row's lines describe its control; the error is its error message too.
   const rowId = `${id}-row`;
-  const described = rowDescribedBy(rowId, { description, error });
-  const errorId = invalid ? `${rowId}-error` : undefined;
   /** What every typed control carries: its row's lines, and its error while there is one. */
-  const a11y = {
-    ...(described !== undefined ? { "aria-describedby": described } : {}),
-    ...(errorId !== undefined ? { "aria-errormessage": errorId } : {}),
-  };
+  const a11y = (status = false) => ({
+    id,
+    disabled,
+    "aria-invalid": invalid,
+    "aria-describedby": rowDescribedBy(rowId, { description, status, error }),
+    "aria-errormessage": invalid ? `${rowId}-error` : undefined,
+  });
+  const typed = typeof value === "string" ? value : "";
   // The server falls back to a default before enforcing required. Toggles, closed choices
   // and table rows always hold a value, so only mark the controls that can be left blank.
   const optional = field.required !== true || field.default !== undefined;
   const anchor = fieldAnchor(entry.name, name);
   const own = FIELD_ICONS[`${entry.name}.${name}`];
   /** A typed field's row: its name, its line, the control at the end, an error under the name. */
-  const row = (kind: RowIcon, control: ReactNode, markOptional = false, field = true) => (
+  const row = (
+    kind: RowIcon,
+    control: ReactNode,
+    { markOptional = optional, status }: { markOptional?: boolean; status?: ReactNode } = {},
+  ) => (
     <SettingsRow
       key={name}
       rowId={rowId}
@@ -151,88 +155,72 @@ export function ConfigField({
       label={<Named label={label} optional={markOptional} />}
       labelFor={id}
       description={description}
+      status={status}
       error={error}
     >
-      {field ? <div className="w-64 max-w-full @max-md:w-full">{control}</div> : control}
+      {control}
     </SettingsRow>
   );
-  /** Over an editor as wide as the card, a list's or a table's text runs as wide too. */
-  const OVER_EDITOR = "text-pretty";
-  /** A list's or a table's name. The card puts the focus on it when the line edited is gone. */
-  const blockName = (markOptional: boolean) => (
-    <span data-plugin-field-name tabIndex={-1}>
-      <Named label={label} optional={markOptional} />
-    </span>
+  const box = (control: ReactNode) => (
+    <div className="w-64 max-w-full @max-md:w-full">{control}</div>
   );
   /** A list's or a table's row naming it, with its editor across the card under it. */
-  const block = (kind: RowIcon, editor: ReactNode, markOptional = false) => (
+  const block = (
+    kind: RowIcon,
+    editor: ReactNode,
+    { markOptional = false, className = "", error: said }: BlockLook = {},
+  ) => (
     <div key={name} data-plugin-field={name}>
       <SettingsRow
         anchor={anchor}
         icon={own ?? kind}
-        label={blockName(markOptional)}
+        // The card puts the focus on the name when the line edited is gone.
+        label={
+          <span data-plugin-field-name tabIndex={-1}>
+            <Named label={label} optional={markOptional} />
+          </span>
+        }
         info={rest}
         subject={label}
         description={description}
-        error={errorLine === undefined ? error : undefined}
-        descriptionClassName={OVER_EDITOR}
+        error={said}
+        descriptionClassName="text-pretty"
       />
-      <SettingsBlock className="pt-0">{editor}</SettingsBlock>
+      <SettingsBlock className={cn("pt-0", className)}>{editor}</SettingsBlock>
     </div>
   );
   switch (field.type) {
-    case "table": {
-      const table = (value as TableDraft | undefined) ?? {
-        rows: {},
-        added: {},
-        order: [],
-      };
-      return (
-        <div key={name} data-plugin-field={name}>
-          <SettingsRow
-            anchor={anchor}
-            icon={own ?? TableIcon}
-            label={blockName(false)}
-            info={rest}
-            subject={label}
-            description={description}
-            descriptionClassName={OVER_EDITOR}
-          />
-          <SettingsBlock className="overflow-x-auto pt-0">
-            <ConfigTable
-              bare
-              entry={entry}
-              name={name}
-              field={field}
-              table={table}
-              onChange={onChange}
-              errors={tableErrors}
-              choice={choice}
-              {...(onChoice !== undefined ? { onChoice } : {})}
-              disabled={disabled}
-              locale={locale}
-            />
-          </SettingsBlock>
-        </div>
+    case "table":
+      return block(
+        TableIcon,
+        <ConfigTable
+          entry={entry}
+          name={name}
+          field={field}
+          table={(value as TableDraft | undefined) ?? { rows: {}, added: {}, order: [] }}
+          onChange={onChange}
+          errors={tableErrors}
+          choice={choice}
+          onChoice={onChoice}
+          disabled={disabled}
+          locale={locale}
+        />,
+        { className: "overflow-x-auto" },
       );
-    }
     case "enum":
       return row(
         ListChecksIcon,
         <OptionSelect
-          id={id}
           variant="plain"
-          aria-invalid={invalid}
-          {...a11y}
-          value={typeof value === "string" ? (value as string) : ""}
-          disabled={disabled}
-          onChange={(next) => onChange(next)}
+          {...a11y()}
+          value={typed}
+          onChange={onChange}
           options={(field.options ?? []).map((option) => {
             // An option this machine cannot honour stays listed, greyed out, with the reason.
             const off = entry.unavailable?.find(
               (u) => u.field === name && u.value === option.value,
             );
-            const title = localized(option.title, option.titleZh);
+            const title = say(option.title, option.titleZh);
             return {
               value: option.value,
               label:
@@ -240,36 +228,32 @@ export function ConfigField({
                   ? (title ?? option.value)
                   : S.settings.pluginOptionUnavailable(
                       title ?? option.value,
-                      localized(off.reason, off.reasonZh) ?? off.reason,
+                      say(off.reason, off.reasonZh) ?? off.reason,
                     ),
-              ...(off !== undefined ? { disabled: true } : {}),
+              disabled: off !== undefined,
             };
           })}
         />,
-        false,
-        false,
+        { markOptional: false },
       );
     case "list":
       return block(
         ListIcon,
         <ConfigListEditor
-          bare
           field={field}
           value={value}
           error={error}
-          {...(errorLine !== undefined ? { errorLine, errorId: `${rowId}-error` } : {})}
+          errorLine={errorLine}
+          errorId={`${rowId}-error`}
           disabled={disabled}
           locale={locale}
-          optional={optional}
           onChange={onChange}
         />,
-        optional,
+        { markOptional: optional, error: errorLine === undefined ? error : undefined },
       );
     case "boolean": {
-      // A position this machine cannot honour ("true" / "false") is named under the switch as its
-      // status, and the switch is held at the other one — unless it already stands there (a
-      // backend went away since), where it stays movable so the setting can be put right. A
-      // switch has no value to type, so a manifest's hint on it is explanation too.
+      // The switch is held at the position this machine can honour, unless it already stands at the
+      // other one (a backend went away since): there it stays movable, to be put right.
       const off = entry.unavailable?.find(
         (u) => u.field === name && (u.value === "true" || u.value === "false"),
       );
@@ -279,7 +263,7 @@ export function ConfigField({
           ? undefined
           : S.settings.pluginPositionUnavailable(
               position ? S.settings.pluginPositionOn : S.settings.pluginPositionOff,
-              localized(off.reason, off.reasonZh) ?? off.reason,
+              say(off.reason, off.reasonZh) ?? off.reason,
             );
       return (
         <SettingsSwitchRow
@@ -296,94 +280,68 @@ export function ConfigField({
       );
     }
     case "secret": {
-      const masked = typeof entry.values[name] === "string" ? (entry.values[name] as string) : "";
-      const typed = typeof value === "string" ? (value as string) : "";
-      // The stored mask is the row's status, which describes the input too.
-      const secretDescribed = rowDescribedBy(rowId, {
-        description,
-        status: masked !== "" && typed === "",
-        error,
-      });
-      const secretA11y = {
-        ...(secretDescribed !== undefined ? { "aria-describedby": secretDescribed } : {}),
-        ...(errorId !== undefined ? { "aria-errormessage": errorId } : {}),
-      };
-      return (
-        <SettingsRow
-          key={name}
-          rowId={rowId}
-          anchor={anchor}
-          icon={own ?? KeyRoundIcon}
-          label={<Named label={label} optional={optional} />}
-          labelFor={id}
-          description={description}
+      const stored = entry.values[name];
+      const masked = typeof stored === "string" ? stored : "";
+      const shown = masked !== "" && typed === "";
+      return row(
+        KeyRoundIcon,
+        box(
+          <PasswordInput
+            {...a11y(shown)}
+            value={typed}
+            placeholder={
+              masked !== "" ? S.settings.pluginSecretKeepHint : (field.placeholder ?? "")
+            }
+            autoComplete="off"
+            onChange={(e) => onChange(e.target.value)}
+          />,
+        ),
+        {
           // What is stored, as its mask, and the instruction to drop it on the next Save.
-          status={
-            masked !== "" && typed === "" ? (
-              <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span className="font-mono">{masked}</span>
-                <span className="inline-flex items-center gap-2">
-                  <Checkbox
-                    id={clearId}
-                    checked={clearing}
-                    disabled={disabled}
-                    onCheckedChange={(on) => onClearingChange(on)}
-                  />
-                  <label htmlFor={clearId} className="text-foreground">
-                    {S.settings.pluginSecretClear}
-                  </label>
-                </span>
+          status: shown && (
+            <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="font-mono">{masked}</span>
+              <span className="inline-flex items-center gap-2">
+                <Checkbox
+                  id={clearId}
+                  checked={clearing}
+                  disabled={disabled}
+                  onCheckedChange={(on) => onClearingChange(on)}
+                />
+                <label htmlFor={clearId} className="text-foreground">
+                  {S.settings.pluginSecretClear}
+                </label>
               </span>
-            ) : undefined
-          }
-          error={error}
-        >
-          <div className="w-64 max-w-full @max-md:w-full">
-            <PasswordInput
-              id={id}
-              aria-invalid={invalid}
-              {...secretA11y}
-              value={typed}
-              placeholder={
-                masked !== "" ? S.settings.pluginSecretKeepHint : (field.placeholder ?? "")
-              }
-              disabled={disabled}
-              autoComplete="off"
-              onChange={(e) => onChange(e.target.value)}
-            />
-          </div>
-        </SettingsRow>
+            </span>
+          ),
+        },
       );
     }
     case "number":
       return row(
         HashIcon,
-        <Input
-          id={id}
-          aria-invalid={invalid}
-          {...a11y}
-          type="number"
-          value={typeof value === "string" ? (value as string) : ""}
-          placeholder={field.placeholder ?? ""}
-          disabled={disabled}
-          onChange={(e) => onChange(e.target.value)}
-        />,
-        optional,
+        box(
+          <Input
+            {...a11y()}
+            type="number"
+            value={typed}
+            placeholder={field.placeholder ?? ""}
+            onChange={(e) => onChange(e.target.value)}
+          />,
+        ),
       );
     default:
       return row(
         TextCursorInputIcon,
-        <Input
-          id={id}
-          aria-invalid={invalid}
-          {...a11y}
-          value={typeof value === "string" ? (value as string) : ""}
-          placeholder={field.placeholder ?? ""}
-          disabled={disabled}
-          autoComplete="off"
-          onChange={(e) => onChange(e.target.value)}
-        />,
-        optional,
+        box(
+          <Input
+            {...a11y()}
+            value={typed}
+            placeholder={field.placeholder ?? ""}
+            autoComplete="off"
+            onChange={(e) => onChange(e.target.value)}
+          />,
+        ),
       );
   }
 }

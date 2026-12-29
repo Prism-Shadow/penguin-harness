@@ -1,7 +1,6 @@
 /**
  * The eight pages of Settings (settings-map.ts), one folder each: `page.tsx` draws it, `strings.ts`
- * has its texts and `search.ts` what the search finds on it. This file only says which component is
- * which page; what a page shows, and in what order, is its own folder's.
+ * has its texts. This file only says which component is which page.
  */
 import type { ComponentType, ReactNode } from "react";
 import type { SettingsPageKey } from "@prismshadow/penguin-web/internal";

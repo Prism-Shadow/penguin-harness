@@ -1,18 +1,10 @@
 /**
- * Settings → Appearance → More → Theme packs: every theme pack this server offers, the
- * built-in ones first, one kit Item each (its colours in the current mode, its name, its version
- * and what it builds on), with Export on every row and Remove on an imported pack's. An admin has
- * Import in a card of its own under them, and both cards take a dropped pack.
+ * Settings → Appearance → More → Theme packs: every pack this server offers, the built-in ones
+ * first. Everyone sees and exports them; importing and removing are an admin's. A built-in pack is
+ * how a new one starts (export it, change it, import it) and is never removed. Remove asks first, and
+ * so does importing an id that is installed already.
  *
- * An admin imports per server, and every account picks from what is installed. So importing and
- * removing are an admin's: a member sees the rows, exports any of them, and reads a line saying
- * who imports. A built-in pack exports like any other, which is how a new pack starts (export
- * Frost, rename it, change a few values, import it), but it is never removed. Remove asks first;
- * importing an id that is already installed asks whether to replace it. Every press commits at
- * once, so there is nothing to save.
- *
- * The rows come from this browser's copy of the server's list while the page reads it again
- * (lib/account-sync/theme-packs.ts), so they never blank out, reorder or flicker while it loads.
+ * The rows come from this browser's copy of the list while it is read again, so they never flicker.
  */
 import { useId, useLayoutEffect, useState, type ReactNode } from "react";
 import type { ThemeInvalidDetails, ThemePackDto } from "@prismshadow/penguin-library-setting/types";

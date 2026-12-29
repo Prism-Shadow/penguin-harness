@@ -1,12 +1,10 @@
 /**
- * The pages of plugins' options. The App Center opens a plugin's (`/settings/plugins/<package>`);
- * a sandbox backend's (bwrap, seatbelt, wsl, dsh: the sandbox-* plugins) is a sub-page of Agent
- * permissions (`/settings/access/<package>`), and one asked for under the plugins (an old
- * `plugin:<package>` key, the sandbox's own check rows) is sent there. A page a module contributed
- * with no category and no plugin opens the same way by its key, from a row on General & updates.
+ * The pages of plugins' options: `/settings/plugins/<package>`, and for a sandbox backend (the
+ * sandbox-* plugins) `/settings/access/<package>`, where one asked for under the plugins is sent. A
+ * page a module contributed with no category and no plugin opens under the plugins by its key.
  *
- * The plugin pages are known once this server's plugin library (and, for an admin, its plugin
- * settings) have answered; until then a page that may be one waits rather than falling back.
+ * They are known once this server's plugin library (and, for an admin, its plugin settings) have
+ * answered; until then a page that may be one waits rather than falling back.
  */
 import { useCallback, useEffect, useMemo, useState, type ComponentProps } from "react";
 import { Navigate, useNavigate } from "react-router";
@@ -176,7 +174,7 @@ function PluginSubPage({
   return (
     <>
       <PluginHero page={page} />
-      <PluginPageBody key={page.key} page={at} isAdmin={model.viewer.isAdmin} />
+      <PluginPageBody key={page.package} page={at} isAdmin={model.viewer.isAdmin} />
     </>
   );
 }
@@ -283,8 +281,8 @@ export function SandboxGroup({
     <PluginsSection
       host="sandbox"
       machine={machine}
-      {...(retry !== undefined ? { onRetry: retry } : {})}
-      {...(layout !== undefined ? { layout } : {})}
+      onRetry={retry}
+      layout={layout}
       waiting={waiting}
       onOpenSources={(targetMachine) =>
         void navigate(settingsRequestPath("plugins", { machine: targetMachine }))
@@ -309,7 +307,7 @@ export function SandboxBackends({ pages }: { pages: readonly Page[] }) {
     <SettingsCard title={S.settingsPage.sandboxBackends}>
       {pages.map((page) => (
         <SettingsLinkRow
-          key={page.key}
+          key={page.package}
           label={page.title}
           description={pluginLine(page)}
           media={<PluginPageIcon page={page} size="fill" />}
