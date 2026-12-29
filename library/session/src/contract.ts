@@ -181,6 +181,11 @@ export interface SessionCreateRequest {
    */
   noLooserThan?: ShownPermission;
   /**
+   * The key of the message this Session is made for (TaskCreateRequest.messageKey). The same
+   * request again, when the first got no answer, is answered with the Session made then.
+   */
+  messageKey?: string;
+  /**
    * Creating-client hint stored on the Session row: "cli" when the CLI creates the
    * Session through the API, "org" when the organization runtime opened it (a desk or a
    * ticket session — company mode's own, kept out of development mode's lists whether or
@@ -315,6 +320,17 @@ export interface TaskCreateResponse {
 }
 
 /**
+ * GET /api/sessions/:id/sent/:messageKey: whether a message whose answer never came was taken
+ * (TaskCreateRequest.messageKey). One that is still being taken in is waited for.
+ */
+export interface SentMessageResponse {
+  /** What it was answered with; absent when no message was taken under this key. */
+  taken?: TaskCreateResponse;
+  /** For how long (ms) this server has kept every key: it cannot speak for an older message. */
+  keptMs: number;
+}
+
+/**
  * POST /api/sessions/:id/interrupt: send one waiting message now — the queued follow-up
  * `followUpId` names, or the undelivered steering message `steerId` names (exactly one; 400
  * otherwise). It goes to the head of the follow-up queue and the run is aborted (see
@@ -350,6 +366,8 @@ export interface SteerRequest {
   files?: ({ fileName: string; dataUrl: string } | { fileName: string; uploadId: string })[];
   /** What the sender's page showed of the Session's permission, as TaskCreateRequest.noLooserThan. */
   noLooserThan?: ShownPermission;
+  /** Names the message, as TaskCreateRequest.messageKey. */
+  messageKey?: string;
   /** Audio clips riding the steering message — WAV / MP3 data URLs, the rule of a task input's `{type:"audio"}` parts (PRFC-0041). */
   audio?: string[];
 }

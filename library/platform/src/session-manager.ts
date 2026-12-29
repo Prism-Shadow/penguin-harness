@@ -1166,6 +1166,16 @@ export class SessionManager {
     if (now) this.takeInLeftBehind(now);
   }
 
+  /**
+   * Whether this server holds the message `id` stands for (`messageId` of startTask and steer),
+   * and no run has recorded it yet: how a sender whose answer got lost with the server before
+   * this one hears that the message arrived.
+   */
+  async holdsMessage(sessionId: string, id: string): Promise<boolean> {
+    await this.settleQueued(sessionId);
+    return this.queuedRows(sessionId).some((m) => m.id === id);
+  }
+
   /** Hands back what a loaded Session does not have yet of the messages its rows hold; answers which. */
   private takeInLeftBehind(entry: RuntimeEntry): PendingSteeringEntry[] {
     const known = idsWith(entry);
@@ -1340,6 +1350,8 @@ export class SessionManager {
    * sends for itself (a schedule, an organization's trigger, a workbench) is not somebody's to
    * take back into a composer. `sender` is the person, where one is signed in: it is theirs only.
    *
+   * One sent again after a server that stopped replaces what that server left of it.
+   *
    * `taken` is for a message that starts a run at once: the row says so from the beginning. A
    * second write would copy the whole row again, and with it every picture the message carries.
    */
@@ -1352,6 +1364,7 @@ export class SessionManager {
     const { id, input, recall } = message;
     if (this.deps.queuedMessages === undefined || !isHumanInput(input)) return;
     const own = input.find(isPlainText("user")) ?? input[0];
+    entry.returnedSteering = entry.returnedSteering.filter((p) => p.info.id !== id);
     this.writeOwed();
     const now = this.now().toISOString();
     this.deps.queuedMessages.add({
@@ -1365,6 +1378,7 @@ export class SessionManager {
     if (taken === "now") entry.takenMessages.push(id);
     this.settled.add(id);
     // The row is new: what was still to be done to one of the same message is not for it.
+    this.undecided.delete(id);
     this.owedRows.delete(id);
   }
 
@@ -2246,6 +2260,8 @@ export class SessionManager {
        * API token, schedules without a creator, the Agent API, company mode, the bridge.
        */
       driver?: string;
+      /** The message's own name, the same when it is sent again: its recall handle (see holdsMessage). */
+      messageId?: string;
     },
     /**
      * Throws once the sender has given the message up (http/given-up.ts). Asked under the lock,
@@ -2290,7 +2306,11 @@ export class SessionManager {
       // The original content goes with the message, so a recall can hand it back, and so the
       // queued line shows what is waiting (see recallFollowUp). Callers that know more than the
       // input carries pass their own; the rest get it read off the input.
-      const message = { id: randomUUID(), input, recall: opts?.recall ?? recallStoreOf(input) };
+      const message = {
+        id: opts?.messageId ?? randomUUID(),
+        input,
+        recall: opts?.recall ?? recallStoreOf(input),
+      };
       const sender = opts?.sender ?? opts?.driver;
       if (
         opts?.steerIfBusy &&
@@ -2414,6 +2434,8 @@ export class SessionManager {
       budget: number;
       /** The signed-in person who set it. The goal itself runs for nobody. */
       sender?: string;
+      /** See startTask. */
+      messageId?: string;
     },
     /** As startTask's; asked before the start hook runs and after it. */
     assertWanted?: () => void,
@@ -2466,7 +2488,7 @@ export class SessionManager {
       const input = [...args.messages, userText(started.context, "harness")];
       // As in startTask. It comes back as the words it was written in, not as a goal.
       const message = {
-        id: randomUUID(),
+        id: args.messageId ?? randomUUID(),
         input: args.messages,
         recall: { ...recallStoreOf(args.messages), text: args.objective },
       };
@@ -3032,9 +3054,16 @@ export class SessionManager {
    * keeps the composer's "steering queued" hint, content included, alive across reloads —
    * and the content itself is what a recall (recallSteering) hands back to the composer.
    */
-  steer(sessionId: string, input: AmspRecord[], recall: RecallStore, driver?: string): void {
+  steer(
+    sessionId: string,
+    input: AmspRecord[],
+    recall: RecallStore,
+    driver?: string,
+    messageId?: string,
+  ): void {
     const entry = this.entries.get(sessionId);
-    if (entry && this.steerRunning(entry, { id: randomUUID(), input, recall }, driver)) {
+    const message = { id: messageId ?? randomUUID(), input, recall };
+    if (entry && this.steerRunning(entry, message, driver)) {
       return;
     }
     const hostedOwner = this.runningChildOwner(sessionId);
@@ -5035,6 +5064,8 @@ export abstract class Sessions {
        * API token, schedules without a creator, the Agent API, company mode, the bridge.
        */
       driver?: string;
+      /** The message's own name, the same when it is sent again: its recall handle (see holdsMessage). */
+      messageId?: string;
     },
     /**
      * Throws once the sender has given the message up (http/given-up.ts). Asked under the lock,
@@ -5081,6 +5112,8 @@ export abstract class Sessions {
       budget: number;
       /** The signed-in person who set it. The goal itself runs for nobody. */
       sender?: string;
+      /** See startTask. */
+      messageId?: string;
     },
     /** As startTask's; asked before the start hook runs and after it. */
     assertWanted?: () => void,
@@ -5168,6 +5201,7 @@ export abstract class Sessions {
     input: AmspRecord[],
     recall: RecallStore,
     driver?: string,
+    messageId?: string,
   ): void;
   /**
    * Recall an undelivered steering message (#287): withdraw it from core's queue and the

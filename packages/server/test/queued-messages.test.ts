@@ -34,7 +34,10 @@
  * - Given a message that nobody takes back, the Trace is asked about it once, not each time somebody
  *   opens the conversation; and with a long conversation since, in few steps.
  * - Given a message that starts a run which does not get to its first request (an MCP server is
- *   slow to connect), and a server that dies, it comes back, and so does the one queued behind it.
+ *   slow to connect), and a server that dies, it comes back, with what was queued behind it. Given
+ *   it was sent under a key, the next server says under that key that the message arrived, until
+ *   the composer has taken it; sent again under the same key instead, it is not handed back as
+ *   well.
  * - Given a message that starts a run at once, its row is written once and says so: a big picture
  *   in it is not copied a second time while the sender waits.
  * - Given several runs stopped before their first request, one after the other, and a server that
@@ -46,7 +49,8 @@
  * - Given such a run after one that was stopped, only the message that nothing recorded comes back,
  *   also when the record of the other waits for the disk.
  * - Given a message one member of a Project sent, whether its run was stopped or the server was, it
- *   is there for that member to take back and for no other.
+ *   is there for that member to take back and for no other, and its sender still hears that it
+ *   arrived.
  * - Given a message the harness queued for itself, it is nobody's to take back.
  * - Given a Session that is deleted, its queued messages go with it.
  */
@@ -62,7 +66,11 @@ import {
   tracesDir,
   userText,
 } from "@prismshadow/penguin-core";
-import type { MessagesResponse, SessionCreateResponse } from "../src/api/types.js";
+import type {
+  MessagesResponse,
+  SentMessageResponse,
+  SessionCreateResponse,
+} from "../src/api/types.js";
 import { encodeCursor, initialScanState } from "@prismshadow/penguin-library-trace/message-window";
 import { TraceService } from "../src/services/trace-service.js";
 import {
@@ -666,18 +674,34 @@ describe("messages no run has recorded, across the end of the server", () => {
     const made = await api.post(`/api/projects/${PROJECT}/agents/default_agent/sessions`, {});
     sid = ((await made.json()) as SessionCreateResponse).session.sessionId;
   };
+  const sent = async (key: string, client: typeof api) => {
+    const res = await client.get(`/api/sessions/${sid}/sent/${key}`);
+    return (await res.json()) as SentMessageResponse;
+  };
+
   it("a message whose run had not begun when the server died comes back", async () => {
     await besideSlowTools();
-    await send("the first words");
-    await send("and more", { queueIfBusy: true });
+    await send("the first words", { messageKey: "draft-1" });
+    await send("and more", { queueIfBusy: true, messageKey: "draft-2" });
 
     const next = await afterCrash();
 
     expect(await transcript(next.api)).toEqual([]);
     const back = (await snapshot(next.api)).returnedSteering!;
     expect(back).toMatchObject([{ text: "the first words" }, { text: "and more" }]);
+    for (const key of ["draft-1", "draft-2"]) {
+      expect(await sent(key, next.api)).toMatchObject({ taken: { sessionId: sid } });
+    }
     expect((await takeBack(back[0]!.id, next.api)).body).toMatchObject({ text: "the first words" });
-    expect((await snapshot(next.api)).returnedSteering).toEqual([back[1]]);
+    expect((await sent("draft-1", next.api)).taken).toBeUndefined();
+
+    // A sender that heard nothing sends the other one again: it is one message all the same.
+    const again = await next.api.post(`/api/sessions/${sid}/tasks`, {
+      input: [{ type: "text", text: "and more" }],
+      messageKey: "draft-2",
+    });
+    expect(again.status).toBe(202);
+    expect((await snapshot(next.api)).returnedSteering).toBeUndefined();
     expect(mock.requests).toHaveLength(1);
   });
 
@@ -838,6 +862,7 @@ describe("messages no run has recorded, across the end of the server", () => {
     const queued = await anna.post(`/api/sessions/${sid}/tasks`, {
       input: [{ type: "text", text: "anna asks" }],
       queueIfBusy: true,
+      messageKey: "hers",
     });
     expect(queued.status).toBe(202);
     await send("the admin asks", { queueIfBusy: true });
@@ -851,6 +876,7 @@ describe("messages no run has recorded, across the end of the server", () => {
     expect((await api.get(one(hers!.id))).status).toBe(409);
     expect((await api.delete(one(hers!.id))).status).toBe(409);
     expect((await anna.get(one(his!.id))).status).toBe(409);
+    expect(await sent("hers", anna)).toMatchObject({ taken: { sessionId: sid } });
     expect(await words(anna, hers!.id)).toBe("anna asks");
     expect(await takeBack(his!.id)).toMatchObject({
       status: 200,

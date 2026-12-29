@@ -228,7 +228,7 @@ export interface QueuedMessage {
  */
 @Interface()
 export abstract class QueuedMessages {
-  /** Written before the sender is told the message was taken. */
+  /** Written before the sender is told the message was taken; an id that is there already is written anew. */
   abstract add(message: {
     id: string;
     sessionId: string;

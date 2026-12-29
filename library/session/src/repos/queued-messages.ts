@@ -20,7 +20,7 @@ export class QueuedMessagesRepo implements QueuedMessages {
     const { id, sessionId, sender, recall, sentAt, takenAt } = message;
     this.db
       .prepare(
-        "INSERT INTO queued_messages (id, session_id, sender, recall, sent_at, taken_at) VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT OR REPLACE INTO queued_messages (id, session_id, sender, recall, sent_at, taken_at) VALUES (?, ?, ?, ?, ?, ?)",
       )
       .run(id, sessionId, sender, JSON.stringify(recall), sentAt, takenAt);
   }

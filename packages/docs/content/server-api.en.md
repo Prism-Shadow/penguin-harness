@@ -906,7 +906,7 @@ The paths below omit the `/api/projects/:projectId` prefix.
 | Method | Path | Description |
 | --- | --- | --- |
 | GET | `/agents/:agentId/sessions` | Lists the agent's Sessions with their run state, whichever client created them, unless `excludeOrg=1` asks for the user's own rows only |
-| POST | `/agents/:agentId/sessions` | Creates a Session: `{modelId?, provider?, workspace?, approvalMode?, sandbox?, noLooserThan?, client?, source?}` → 201 `{session}` |
+| POST | `/agents/:agentId/sessions` | Creates a Session: `{modelId?, provider?, workspace?, approvalMode?, sandbox?, noLooserThan?, messageKey?, client?, source?}` → 201 `{session}` |
 | GET / POST | `/sessions/archive` | Counts / archives the `active` Sessions of one Workspace (see below) |
 | GET | `/dirs?path=` | Server-side directory browser behind the Workspace picker |
 | POST | `/dirs/access` | Desktop app: has the shell read a folder macOS refused, in the app's own name, so that macOS asks the user: `{path}` → `{granted, packaged}` |
@@ -1059,16 +1059,17 @@ A fork clones the retained Trace files and snapshots the source scratchpad under
 
 | Method | Path | Description |
 | --- | --- | --- |
-| POST | `/tasks` | Starts a Task: `{input: TaskInputPart[], queueIfBusy?, interrupt?, steerIfBusy?, goal?, promptHooks?, noLooserThan?}` → 202 |
-| POST | `/steer` | Queues a steering message for the running Task: `{text, images?, audio?, noLooserThan?}` → 202 |
+| POST | `/tasks` | Starts a Task: `{input: TaskInputPart[], queueIfBusy?, interrupt?, steerIfBusy?, goal?, promptHooks?, noLooserThan?, messageKey?}` → 202 |
+| POST | `/steer` | Queues a steering message for the running Task: `{text, images?, audio?, noLooserThan?, messageKey?}` → 202 |
 | DELETE | `/steer/:steerId` | Recalls a steering message that has not been delivered yet |
 | GET | `/steer/:steerId` | Reads a message that no run delivered |
 | DELETE | `/follow-ups/:followUpId` | Recalls a queued follow-up Task |
 | POST | `/interrupt` | Sends one waiting message now: `{followUpId}` or `{steerId}` → 202 |
 | POST | `/approvals/:toolCallId` | Approval decision: `{decision, id?}`, `allow` or `deny`, and the `id` of the question → 204 |
 | POST | `/tool-calls/:toolCallId/background` | Moves one executing tool call to the background → 204 |
-| POST | `/subagents/:childSessionId/message` | Sends a message to one subagent child: `{text, noLooserThan?}` → `{outcome}` |
+| POST | `/subagents/:childSessionId/message` | Sends a message to one subagent child: `{text, noLooserThan?, messageKey?}` → `{outcome}` |
 | POST | `/subagents/:childSessionId/abort` | Stops one subagent child's current run |
+| GET | `/sent/:messageKey` | Whether the message sent under a key was taken → `{taken?, keptMs}` |
 | POST | `/abort` | Interrupts the current Task: 202 when triggered, 204 when idle |
 | POST | `/retry-now` | Skips the reconnect countdown: → 200 `{skipped}` |
 | POST | `/retry` | Retries a failed run by resending the failed turn's input: 202 |
@@ -1081,6 +1082,8 @@ A fork clones the retained Trace files and snapshots the source scratchpad under
 - `POST /tasks` with `goal: {budget?}` starts a goal loop instead. It returns 409 `goal_plugin_not_installed` unless the `goal` plugin is installed on the agent. If the plugin's start hook fails (its script errors or times out, or the sandbox refuses to run it), it returns 409 `goal_start_failed` with the reason, and no task is started. The objective is the input's text, with any leading marker blocks removed, so the input must carry non-empty text (400 otherwise): an image alone states no objective. Images and `audio` parts are sent in round 1 as ordinary input, and later rounds re-inject only the objective text. `file` parts are refused with 400, because nothing carries them into the objective that every round re-injects. See [Goal mode](/goal-mode).
 - `POST /tasks` with `promptHooks: [name, …]` carries the composer's switches. For each named hook package, in order, the Server runs its `"trigger": "host"` `user_prompt` command on the user's words and sends the context right behind the message, stamped `sender: "harness"`. The commands run when the request is accepted, so a queued or interrupting input waits with its contexts, while its queue line and recall stay the user's own; an input that becomes steering runs none. A package the agent does not have, or that declares no such command, returns 409 `prompt_hook_not_installed`; a command that fails returns 409 `prompt_hook_failed` with the reason. Neither starts or queues anything. Combining it with `goal` returns 400.
 - `noLooserThan` (`{approvalMode?, sandbox?: {mode?, network?}}`) on `POST /tasks`, `POST /steer` and a subagent's message says what the sender was shown of the Session's permission. The Session is made as strict as that before the message reaches a run, and stays so; it is never loosened. For a subagent's message, that is the Session in the path, which the child runs under. A level this server cannot enforce returns 400 `sandbox_unsupported`, and the message goes nowhere.
+- `messageKey` on the same three requests names the message, with 1 to 128 letters, digits, `.`, `_` or `-` that the sender chooses. The server takes a message once: when the same user sends it again under its key, to this Session or another, nothing starts and the first answer comes back. A refused message frees its key. On `POST /agents/:agentId/sessions` it names the first message the Session is made for: the same request again returns that Session, as long as it exists.
+- `GET /sent/:messageKey` is for a sender whose request got no answer. `taken` is what the message was answered with, and one that is still being taken in is waited for. Without `taken`, no message came under that key in the last `keptMs` milliseconds. Keys are kept in memory, so they end with the server process, except that a message no run has recorded yet is still found after a restart. It does not cover messages to subagents.
 - `POST /steer` delivers the message between turns as a standalone `[user_steering]` user message, with its images and audio clips right after it. `audio` is a list of data URLs under the same rules as an `audio` input part (see [Request bodies](#request-bodies)). Any field can carry the message on its own, but a request with none returns 400. It returns 409 `not_running` when no Task is in progress.
 - `DELETE /steer/:steerId` takes an id from `pendingSteering` in `task_state` and withdraws that message from the queue. It answers 200 with the original content, `{text, images, audio?, files}`, so the composer can restore it for editing: audio clips come back as their data URLs, files are read back from the scratchpad as data URLs, and their copies on disk are deleted. Once the message was delivered to the model, it returns 409 `not_pending`. An id from `returnedSteering` works the same way.
 - `GET /steer/:steerId` takes an id from `returnedSteering`, which names to each reader the messages they sent themselves, answers with the same content and leaves the message where it is. The message box reads a message this way first, and has it deleted once it holds it, so a page that closes in between loses nothing. `DELETE /steer/:steerId?read=1` answers 204 without the content. A page gives a name with `?page=<name>`, one for all windows of a browser. For three minutes after it read the message, a request under any other name gets 409 `being_taken`, so a conversation that is open on two devices has the message in one box only.
