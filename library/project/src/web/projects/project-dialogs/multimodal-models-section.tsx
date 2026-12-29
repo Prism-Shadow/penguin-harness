@@ -17,12 +17,14 @@ import {
   Skeleton,
   useSaving,
 } from "@prismshadow/penguin-kit";
-import type { DefaultModelRow, DefaultModelSection } from "@prismshadow/penguin-ui";
 import {
   MULTIMODAL_TOOLS_PACKAGE,
   sameModelRef,
   S,
   modelLabel,
+  MissingModels,
+  VISION_ROW,
+  type DefaultModelSection,
   useDefaultModelRows,
 } from "@prismshadow/penguin-web/internal";
 import {
@@ -87,6 +89,7 @@ export function MultimodalModelsSection({
   return (
     <div className="flex flex-col gap-10">
       {loadError}
+      <MissingModels sections={shown} onOpenModels={openModels} />
       {shown.map((section) => (
         <ModelRows key={section.key} section={section} />
       ))}
@@ -109,7 +112,7 @@ export function MultimodalModelsSection({
 const ROW_ICONS: Readonly<Record<string, RowIcon>> = {
   t2t: TypeIcon,
   t2i: ImageIcon,
-  ":vision": EyeIcon,
+  [VISION_ROW]: EyeIcon,
   t2v: VideoIcon,
   s2t: MicIcon,
   t2s: Volume2Icon,
@@ -117,21 +120,7 @@ const ROW_ICONS: Readonly<Record<string, RowIcon>> = {
   fetch: GlobeIcon,
 };
 
-function NothingServes({ empty }: { empty: DefaultModelRow["empty"] }) {
-  if (empty === undefined) return null;
-  return (
-    <p className="text-sm text-muted-foreground">
-      {empty.text}{" "}
-      {empty.action && (
-        <Button variant="link" className="h-auto p-0" onClick={empty.action.onClick}>
-          {empty.action.label}
-        </Button>
-      )}
-    </p>
-  );
-}
-
-/** One section as a card of rows: what the model is for, then its picker, or why there is none. */
+/** One section as a card of rows: what the model is for, then its picker, or that there is none. */
 function ModelRows({ section }: { section: DefaultModelSection }) {
   return (
     <div data-default-section={section.key}>
@@ -145,7 +134,9 @@ function ModelRows({ section }: { section: DefaultModelSection }) {
               label={row.title}
               description={row.hint}
             >
-              {row.control ?? <NothingServes empty={row.empty} />}
+              {row.control ?? (
+                <span className="text-sm text-muted-foreground">{S.defaultModels.none}</span>
+              )}
             </SettingsRow>
           );
         })}
