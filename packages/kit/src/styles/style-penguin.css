@@ -61,6 +61,7 @@
   .pk-button:focus-visible,
   .pk-checkbox:focus-visible,
   .pk-info-popover-trigger:focus-visible,
+  .pk-radio-group-item:focus-visible,
   .pk-select-trigger:focus-visible,
   .pk-link-variant-standalone:focus-visible,
   .pk-image-lightbox-trigger:focus-visible,
@@ -1460,6 +1461,7 @@
   /* A checkbox, radio or switch inside a choice card (a FieldLabel holding a Field) draws no ring
      of its own: the card carries the one focus ring. A plain rule, because Tailwind's group-has
      variant has less weight than the control's own focus-visible ring and loses to it. */
+  .pk-field-label[data-has-field] .pk-radio-group-item:focus-visible,
   .pk-field-label[data-has-field] .pk-checkbox:focus-visible,
   .pk-field-label[data-has-field] .pk-switch:focus-visible {
     box-shadow: none;
@@ -2102,6 +2104,25 @@
 
   .pk-usage-bar-legend-value {
     @apply text-muted-foreground tabular-nums;
+  }
+
+  /* MARK: Radio Group */
+  .pk-radio-group {
+    @apply grid gap-2;
+  }
+
+  .pk-radio-group-item {
+    @apply border-control-edge dark:bg-input-fill/30 data-checked:bg-control-on data-checked:text-control-on-foreground dark:data-checked:bg-control-on data-checked:border-control-on aria-invalid:aria-checked:border-control-on aria-invalid:border-destructive focus-visible:aria-invalid:ring-destructive flex size-4 rounded-full group-data-[focus-visible]/field-label:not-data-checked:border-control-edge group-data-[focus-visible]/field-label:data-checked:border-control-on;
+  }
+
+  /* The chosen circle fills on effects.fast (MOTION) as its dot grows from half size (fast spatial
+     spring); the one it replaces empties on the same spring as its dot fades. */
+  .pk-radio-group-indicator {
+    @apply flex size-4 items-center justify-center [transition:scale_var(--duration-spring-spatial-fast)_var(--ease-spring-spatial-fast),opacity_var(--duration-spring-effects-fast)_var(--ease-spring-effects-fast)] data-starting-style:scale-50 data-starting-style:opacity-0 data-ending-style:opacity-0;
+  }
+
+  .pk-radio-group-indicator-icon {
+    @apply bg-control-on-foreground absolute top-1/2 left-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full;
   }
 
   /* MARK: Select */
@@ -5207,6 +5228,7 @@
   .pk-field-title:not(.pk-button),
   .pk-field-label-row:not(.pk-button),
   .pk-label:not(.pk-button),
+  .pk-radio-group-item:not(.pk-button),
   .pk-checkbox:not(.pk-button),
   .pk-switch:not(.pk-button),
   .pk-markdown-task-box:not(.pk-button),
