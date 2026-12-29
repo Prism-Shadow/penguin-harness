@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guidance for coding agents that use or change `@prismshadow/penguin-kit`.
+Guidance for coding agents that use or change `@prismshadow/penguin-kit`, the component library. The tool `penguin-kit` (`scripts/penguin-kit.mjs`, and core's bin) builds plugins and has nothing to do with it.
 
 ## Using the kit
 

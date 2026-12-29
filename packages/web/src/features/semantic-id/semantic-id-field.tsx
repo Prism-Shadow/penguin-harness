@@ -9,7 +9,7 @@
  * derive from and while a request is in flight, and it always comes back with an id — a name
  * nothing could translate gets a placeholder, and the note under the field says so and asks
  * for a real name, rather than a toast that would be gone by the time the user looks down.
- * Nothing is proposed on its own: typing a name never rewrites the id.
+ * No model is asked on its own: until an id is typed, the caller lets it follow the name.
  *
  * The button says what it does in words — a model is asked for the id, which is not something
  * a sparkles glyph on its own tells anyone — so it sits BESIDE the box rather than inside it,
@@ -71,7 +71,7 @@ export function SemanticIdField({
   /** What the id is for; the server's proposal is shaped by it. */
   kind: SemanticIdKind;
   label: string;
-  /** The id rule, which stays on screen while the user types; that it may stay empty is appended here. */
+  /** The id rule, which stays on screen while the user types. */
   hint: string;
   value: string;
   /** The text a proposal is derived from — the display name, or the mission while the name is empty. */
@@ -87,8 +87,7 @@ export function SemanticIdField({
   lockedPrefix?: string;
   /**
    * What the id means beyond its format (it names a directory, it is fixed once created), behind
-   * a "?" beside the label. With it the hint below keeps the format alone: that it may stay
-   * empty is said behind the "?" too.
+   * a "?" beside the label.
    */
   info?: ReactNode;
   disabled?: boolean;
@@ -189,9 +188,7 @@ export function SemanticIdField({
         </FieldDescription>
       ) : (
         <>
-          {/* The clause for an empty box carries its own leading separator: what joins two clauses
-              is punctuation, and punctuation is part of the language. The id rule stays on
-              screen beside a quiet note — it is what the user reads while typing. */}
+          {/* The id rule stays on screen beside a quiet note: it is what the user reads while typing. */}
           <FieldDescription>{hint}</FieldDescription>
           {notice !== null && (
             <FieldDescription id={messageId} role="status">

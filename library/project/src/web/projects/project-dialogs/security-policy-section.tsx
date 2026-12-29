@@ -399,7 +399,6 @@ export function SecurityPolicySection({
             disabled={!isOwner || busy || toggling || policySwitch.busy}
           />
         </SettingsCard>
-        {/* Off, the rules hold nothing back: they are dimmed, and can be read. */}
         {/* A new rule goes to the head of the list; the order decides nothing. */}
         {editing === "new" && (
           <SettingsCard title={S.project.commandPolicyAddRule}>
@@ -420,6 +419,7 @@ export function SecurityPolicySection({
             </EmptyHeader>
           </Empty>
         ) : (
+          // Off, the rules hold nothing back: they are dimmed, and can be read.
           <RuleCards
             rules={rules}
             factory={saved.defaultRules}
