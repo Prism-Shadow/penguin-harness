@@ -6718,6 +6718,10 @@ export const zh = {
   // Server error code → localized copy (the server's message is hardcoded Chinese; this is only a fallback for unknown codes).
   /** Company mode: the organization switcher and dialogs, and the six organization pages. */
   company: {
+    /** Under an empty required field, after Create or Save: what to put there. */
+    nameRequired: "请填写组织名称。",
+    missionRequired: "请写下组织的使命：它要做成什么。",
+    timezoneRequired: "请填写 IANA 时区名，例如 Asia/Shanghai。",
     modeCompany: "公司",
     modeDev: "开发",
     workMode: "工作模式",
@@ -6755,9 +6759,8 @@ export const zh = {
     orgId: "组织 id",
     orgIdHint: "2~64 位：小写字母开头，仅小写字母、数字与下划线",
     /** Behind the org id's "?": what the id is beyond its format. */
-    orgIdInfo: "组织 id 也是组织的目录名，创建后不可修改；可以点「用 AI 生成」从显示名或使命生成。",
+    orgIdInfo: "组织 id 也是组织的目录名，创建后不可修改；默认从显示名生成。",
     displayName: "显示名",
-    displayNameHint: "留空则使用组织 id",
     mission: "使命",
     missionHint: "一句话说明这个组织存在的目的；CEO 的初始化会话从它开始",
     missionPlaceholder: "例如：为 PenguinHarness 维护文档站，并每周发布一期更新摘要",
@@ -6833,7 +6836,7 @@ export const zh = {
       "工位会话与工单会话的工具审批口径。无人值守的运行不会停下来等人拍板，所以这里没有「总是询问」。",
     approvalModes: {
       "allow-all": "全部放行",
-      "read-only": "只读",
+      "read-only": "放行只读",
       "deny-all": "全部拒绝",
     } as Record<string, string>,
     status: "状态",
@@ -6849,11 +6852,6 @@ export const zh = {
     /** The confirmation's checkbox; the count is null until the organization's Agents are read. */
     deleteOrgAgents: (count: number | null) =>
       count === null ? "同时删除该公司的 Agent" : `同时删除该公司的 Agent（${count} 个）`,
-    deleteOrgWillDelete: (names: string) => `将永久删除：${names}`,
-    deleteOrgWillKeep: (names: string) => `保留：${names}`,
-    deleteOrgKeptBuiltin: (name: string) => `${name}（内置）`,
-    deleteOrgKeptElsewhere: (name: string, orgNames: string) => `${name}（另受雇于 ${orgNames}）`,
-    deleteOrgKeptUnknown: (name: string) => `${name}（无法确认任职）`,
     /** Under the checkbox while another organization's chart cannot be read: nobody is deleted then. */
     deleteOrgChartUnreadable: (orgNames: string) =>
       `${orgNames} 的员工树无法读取，无法确认谁只受雇于此；修好之前不会删除任何 Agent。`,
@@ -6866,6 +6864,19 @@ export const zh = {
     /** The delete's answer was lost, but the organization is gone: it was deleted. */
     deletedAnswerLost: (orgId: string) => `组织 ${orgId} 已删除，但没有收到应答；列表已重新读取`,
     deleteOrgTypeId: (orgId: string) => `输入 ${orgId} 以确认`,
+    deleteOrgTitle: (name: string) => `删除「${name}」？`,
+    deleteOrgImpact: "这次删除波及的 Agent",
+    deleteOrgGone: "永久删除",
+    deleteOrgKeptReason: {
+      builtin: "保留：内置",
+      elsewhere: (orgNames: string) => `保留：另受雇于 ${orgNames}`,
+      unknown: "保留：无法确认任职",
+    },
+    settingsSections: {
+      profile: "组织",
+      runs: "运行方式",
+      lifecycle: "暂停或删除",
+    },
     deleted: (orgId: string) => `组织 ${orgId} 已删除`,
     deletedWithAgents: (orgId: string, count: number) =>
       `组织 ${orgId} 已删除，连同 ${count} 个 Agent`,
