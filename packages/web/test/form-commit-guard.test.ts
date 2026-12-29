@@ -78,6 +78,14 @@ const EXCUSED_DIALOGS: ReadonlyArray<readonly [string, string, string]> = [
   ],
 ];
 
+/** [module, why its Save in a shell scope is never in flight]. */
+const SAVED_AT_ONCE: ReadonlyArray<readonly [string, string]> = [
+  [
+    "library/setting/src/web/own-theme-page.tsx",
+    "the Save writes to the browser's storage and is done, or refused, before the press returns; the account follows by itself",
+  ],
+];
+
 /** Modules outside the model, each with the reason. */
 const EXCUSED_FILES: ReadonlyArray<readonly [string, string]> = [
   [
@@ -391,6 +399,7 @@ describe("the settings commit model in the source", () => {
   it("holds the Settings and Project settings dialogs' close while a page's Save is in flight", () => {
     const saves = SCAN.files
       .filter(inReach)
+      .filter((file) => !listed(SAVED_AT_ONCE, appKey(file)))
       .flatMap((file) => shellScopeSaves(file))
       .concat(FORM_HOOK_FILES.flatMap((file) => shellScopeSaves(file, true)));
     // The pages exist and are found: a renamed scope must not turn this check into a no-op.
