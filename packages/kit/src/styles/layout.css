@@ -479,6 +479,7 @@
 @source inline("grid-flow-col");
 @source inline("group-[:is([data-state=processing],[data-state=uploading])]/attachment:shimmer");
 @source inline("group-aria-expanded/accordion-trigger:rotate-180");
+@source inline("group-aria-expanded/changes-toggle:rotate-180");
 @source inline("group-aria-expanded/trace-collapsible-trigger:rotate-90");
 @source inline("group-data-[align=end]/message:justify-end");
 @source inline("group-data-[checked=true]/command-item:opacity-100");

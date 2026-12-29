@@ -98,6 +98,7 @@
   .pk-segmented-item:focus-visible,
   .pk-floating-panel-resize-grip:focus-visible,
   .pk-item:has(.pk-item-link):has(.pk-item-link:focus-visible),
+  .pk-changes-item:is(button, a):focus-visible,
   .pk-dock-tab:has([data-slot="dock-tab-trigger"]:focus-visible) {
     @apply ring-2 ring-ring ring-inset;
   }
@@ -5103,6 +5104,81 @@
     inset-inline: auto calc(100% - --spacing(3) - 1.5px);
   }
 
+  /* MARK: Subagent Tree */
+
+  /* MARK: Compaction */
+
+  /* MARK: Changes */
+  /* An inline card (DESIGN.md §Elevation, level 1): the ring is its edge, no border, no shadow. */
+  .pk-changes {
+    @apply @container/changes rounded-xl bg-card text-card-foreground text-sm ring-1 ring-foreground/10;
+  }
+
+  .pk-changes-header {
+    @apply gap-2 border-b bg-muted/50 px-3 py-2 [&>svg:not([class*='size-'])]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground;
+  }
+
+  .pk-changes-title {
+    @apply font-medium;
+  }
+
+  /* Pulled out by its own padding, so its label ends where the rows' figures end. */
+  .pk-changes-action {
+    @apply -my-1 -me-2 gap-1;
+  }
+
+  /* One 1px rule above every row and above the toggle: the first one lands on the header's. */
+  .pk-changes-list {
+    @apply -mt-px [&_[role=listitem]]:border-t;
+  }
+
+  .pk-changes-item {
+    --changes-row-fill: var(--card);
+    @apply relative gap-2 px-3 py-2 [button,a]:hover:bg-(--changes-row-fill);
+  }
+
+  .pk-changes-item:is(button, a):hover {
+    --changes-row-fill: color-mix(in oklab, var(--muted) 60%, var(--card));
+  }
+
+  .pk-changes-item-icon {
+    @apply text-muted-foreground [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  /* Paths in the code face at the code-target size (13px, as a tool row's path): the directory
+     (and the ellipsis that stands for it) muted, the file name in ink. */
+  .pk-changes-path {
+    @apply font-mono text-13 text-foreground;
+  }
+
+  .pk-changes-path :is([data-truncate-part=head], [data-truncate-ellipsis], [data-truncate-name-part=sep]) {
+    @apply text-muted-foreground;
+  }
+
+  .pk-changes-stat {
+    @apply gap-1.5 text-xs;
+  }
+
+  .pk-changes-stat-added {
+    @apply text-success-ink;
+  }
+
+  .pk-changes-stat-removed {
+    @apply text-destructive-ink;
+  }
+
+  /* The row's verb ("Preview") takes no column: it lies over the row's end, on the row's own
+     fill, only on the row under the pointer or with keyboard focus, so at rest the figures sit
+     flush with the row's edge. On touch and in a narrow card it is not drawn: the row is a button. */
+  .pk-changes-item-hint {
+    @apply absolute inset-y-0 end-0 flex items-center ps-8 pe-3 text-xs text-foreground opacity-0 transition-opacity group-hover/changes-item:opacity-100 group-focus-visible/changes-item:opacity-100 pointer-coarse:hidden @max-sm/changes:hidden;
+    background: linear-gradient(to right, transparent, var(--changes-row-fill) --spacing(6));
+  }
+
+  .pk-changes-toggle {
+    @apply border-t gap-1.5 px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground [&>svg]:size-3.5;
+  }
+
   /* MARK: Chat Header */
   /* The height of every pane's top bar, 48px at the stock unit: panes side by side read this one
      token, so their rules meet on one line. */
@@ -6050,6 +6126,27 @@
 
   .pk-status .pk-status-icon {
     @apply size-3.5;
+  }
+
+  /* MARK: Icon */
+  /* 16px in controls, 14px in dense rows (DESIGN.md §Iconography). A caller's size-* wins, and so
+     does a parent's `[&_svg]:size-*` (a button's), which is more specific. */
+  .pk-icon:where(:not([class*=' size-']):not([class^='size-'])) {
+    @apply size-4 data-[size=xs]:size-3 data-[size=sm]:size-3.5 data-[size=lg]:size-5;
+  }
+
+  .pk-icon-variant-default {
+    stroke-width: 1.75;
+  }
+
+  .pk-icon-variant-mask {
+    mask-size: contain;
+    mask-repeat: no-repeat;
+    mask-position: center;
+  }
+
+  .pk-icon > svg {
+    @apply size-full;
   }
 
   /* MARK: Stat */
