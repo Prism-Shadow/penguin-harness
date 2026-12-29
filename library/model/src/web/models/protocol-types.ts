@@ -142,15 +142,3 @@ function draftEntry(
     baseUrl: baseUrl.trim() || undefined,
   };
 }
-
-/**
- * Monospace display width in `ch` units, counting wide (CJK) glyphs as two. The base URL
- * input reserves right padding for whatever the suffix renders; `.length` is exact for the
- * ASCII protocol paths but halves the reservation for a localized placeholder, which would
- * let the typed URL slide under it.
- */
-export function displayWidthCh(text: string): number {
-  let width = 0;
-  for (const ch of text) width += ch.codePointAt(0)! > 0x2e7f ? 2 : 1;
-  return width;
-}

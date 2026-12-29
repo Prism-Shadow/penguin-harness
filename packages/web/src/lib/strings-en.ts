@@ -2932,6 +2932,13 @@ export const en: Strings = {
     useAsDefault: "Set as default",
     useAsVision: "Use",
     advanced: "Key, address and advanced settings",
+    addProvider: "Add provider",
+    addProviderForm: "Enter address and key",
+    addProviderFormHint: "Reads the model list from the endpoint; import the ones you pick",
+    addProviderNames: "Add models one by one",
+    addProviderNamesHint: "Name it, then fill in each model",
+    addProviderAi: "Let AI add it",
+    addProviderAiHint: "Give it a web page, or say it in a sentence",
     addCustom: "Add custom model",
     addToGroup: "Add model",
     editTitle: "Model settings",
@@ -2952,9 +2959,8 @@ export const en: Strings = {
     testNotRoutable:
       "Failed: this model ID cannot be routed. A vendor provider only routes IDs that begin with a known vendor prefix — move it to a custom provider and pick or detect its protocol.",
     addGroup: "Add group",
-    addGroupTitle: "Add group",
-    addGroupDesc:
-      '"Import models" detects or picks the endpoint\'s protocol and imports the models you tick; if it cannot list them, type their IDs instead. All follow the group\'s base URL, API key and protocol. "Create only" makes the group to add models one by one. A group appears once its first model is saved.',
+    addGroupTitle: "Add provider",
+    addGroupDesc: "It appears in the list once its first model is saved.",
     groupModeCreate: "Create only",
     groupModeImport: "Import models",
     groupImportFetch: "Fetch model list",
@@ -2966,23 +2972,25 @@ export const en: Strings = {
     groupImportSelectNone: "Select none",
     groupImportFilter: "Filter by model id",
     groupImportNeedUrl: "Fill in a valid base URL first (http/https)",
-    groupImportKeyHint: "The endpoint's API key (required unless the URL is the vendor's own)",
+    groupImportProtocolRequired: "Press Detect, or pick the protocol at the end of the field.",
+    groupNext: "Next",
+    groupImportKeyHint: "Can be blank for the vendor’s own URL",
     groupImportListing: "Fetching model list…",
     groupImportSaving: (n: number): string =>
       n === 1 ? "Importing 1 model…" : `Importing ${n} models…`,
-    groupImportUnsupported: "This protocol cannot list models — type the model IDs below",
+    groupImportUnsupported: "This protocol cannot list models — type the model IDs above",
     groupImportFailed: (reason: string | null): string =>
       reason
-        ? `Fetching the model list failed (${reason}) — type the model IDs below`
-        : "Fetching the model list failed — type the model IDs below",
-    groupImportEmpty: "No models to import from this endpoint — type the model IDs below",
+        ? `Fetching the model list failed (${reason}) — type the model IDs above`
+        : "Fetching the model list failed — type the model IDs above",
+    groupImportEmpty: "No models to import from this endpoint — type the model IDs above",
     groupImported: (added: number, skipped: number): string => {
       const models = added === 1 ? "1 model" : `${added} models`;
       if (skipped === 0) return `Imported ${models}`;
       return `Imported ${models}, skipped ${skipped === 1 ? "1 entry" : `${skipped} entries`}`;
     },
     groupManualIds: "Model IDs",
-    groupManualHint: "One per line; each uses this group's base URL, API key and protocol",
+    groupManualHint: "One per line; each uses this provider's base URL, API key and protocol",
     groupManualAdd: (n: number): string => (n === 1 ? "Add 1 model" : `Add ${n} models`),
     groupManualSaving: (n: number): string => (n === 1 ? "Adding 1 model…" : `Adding ${n} models…`),
     groupManualAdded: (added: number, skipped: number): string => {
@@ -2992,11 +3000,17 @@ export const en: Strings = {
     },
     groupManualTestOk: (modelId: string, ms: number): string => `${modelId}: Connected (${ms} ms)`,
     groupManualTestFailed: (modelId: string, msg: string): string => `${modelId}: Failed: ${msg}`,
-    groupNameLabel: "Group name",
+    groupNameLabel: "Provider name",
+    groupNameShown: (id: string): string =>
+      id === "" ? "Shown as an ID, such as my-gateway" : `Shown as ${id}`,
     groupNameHint: "Starts with a lowercase letter / digit; may contain - and _",
     groupNameInvalid:
       "Group names may only use lowercase letters, digits, - and _ (starting with a letter or digit), up to 32 characters",
-    groupNameExists: "This name is taken by a built-in group or an existing entry",
+    groupNameExists: "This name is taken by a built-in provider or an existing entry",
+    /** Under an empty group name, after Confirm or Fetch: what to put there. */
+    groupNameRequired: "Enter a name for the provider, such as my-gateway.",
+    /** Import pressed with no model ticked. */
+    groupImportPickNone: "Tick at least one model to import.",
     groupEmptyHint: "No models in this group yet; use “Add model” to create one",
     deleteGroup: "Delete group",
     deleteGroupTitle: "Delete group",

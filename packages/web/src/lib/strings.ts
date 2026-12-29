@@ -3121,6 +3121,13 @@ export const zh = {
     useAsDefault: "设为默认",
     useAsVision: "使用",
     advanced: "密钥、地址与高级设置",
+    addProvider: "添加 Provider",
+    addProviderForm: "填写地址和密钥",
+    addProviderFormHint: "从接口读出模型列表，选好后导入",
+    addProviderNames: "逐个添加模型",
+    addProviderNamesHint: "先起名称，再填写每个模型",
+    addProviderAi: "让 AI 添加",
+    addProviderAiHint: "给一个网页链接，或用一句话说明",
     addCustom: "添加自定义模型",
     addToGroup: "添加模型",
     editTitle: "模型配置",
@@ -3143,9 +3150,8 @@ export const zh = {
     testNotRoutable:
       "连通失败：该模型 ID 无法路由。模型厂商的 Provider 只能路由以已知厂商前缀开头的模型 ID；把它移到「自定义」，并选择或检测其接口协议。",
     addGroup: "新增分组",
-    addGroupTitle: "新增分组",
-    addGroupDesc:
-      "「导入模型」检测或手选端点协议，导入你勾选的模型；端点列不出模型时可直接填写模型 ID。这些模型都跟随分组的 base URL、API key 与协议。「仅新增分组」只建组，模型逐个添加。分组在保存首个模型后出现。",
+    addGroupTitle: "添加 Provider",
+    addGroupDesc: "保存第一个模型后，它就会出现在列表里。",
     groupModeCreate: "仅新增分组",
     groupModeImport: "导入模型",
     /** The import's first action: list the endpoint's models into the pick list. */
@@ -3162,21 +3168,26 @@ export const zh = {
     /** The filter box over a long pick list: its placeholder and its accessible name. */
     groupImportFilter: "按模型 id 筛选",
     groupImportNeedUrl: "请先填写有效的 base URL（http/https）",
-    groupImportKeyHint: "该端点的 API key（URL 不是厂商官方地址时必填）",
+    /** Under the import's base URL until Fetch is pressed: what goes there and what follows. */
+    /** Fetch pressed with a base URL but no protocol detected or picked yet. */
+    groupImportProtocolRequired: "请点「检测协议」，或在字段末尾选择接口协议。",
+    /** From the name to the first model. */
+    groupNext: "下一步",
+    groupImportKeyHint: "使用厂商官方地址时可以留空",
     groupImportListing: "正在获取模型列表…",
     groupImportSaving: (n: number): string => `正在导入 ${n} 个模型…`,
-    /** The three ways a listing comes to nothing; each points at the model-ID box it opens below. */
-    groupImportUnsupported: "该协议不支持列出模型，请在下方填写模型 ID",
+    /** The three ways a listing comes to nothing; each points at the model-ID box it opens above. */
+    groupImportUnsupported: "该协议不支持列出模型，请在上方填写模型 ID",
     groupImportFailed: (reason: string | null): string =>
       reason
-        ? `获取模型列表失败（${reason}），请在下方填写模型 ID`
-        : "获取模型列表失败，请在下方填写模型 ID",
-    groupImportEmpty: "该端点没有可导入的模型，请在下方填写模型 ID",
+        ? `获取模型列表失败（${reason}），请在上方填写模型 ID`
+        : "获取模型列表失败，请在上方填写模型 ID",
+    groupImportEmpty: "该端点没有可导入的模型，请在上方填写模型 ID",
     groupImported: (added: number, skipped: number): string =>
       skipped > 0 ? `已导入 ${added} 个模型，跳过 ${skipped} 个条目` : `已导入 ${added} 个模型`,
     /** The model-ID box a failed listing opens: its label, and the rule under it. */
     groupManualIds: "模型 ID",
-    groupManualHint: "每行一个；都使用该分组的 base URL、API key 与协议",
+    groupManualHint: "每行一个；都使用这个 Provider 的 base URL、API key 与协议",
     /** The box's save action: add the typed models. */
     groupManualAdd: (n: number): string => `添加 ${n} 个模型`,
     groupManualSaving: (n: number): string => `正在添加 ${n} 个模型…`,
@@ -3185,10 +3196,17 @@ export const zh = {
     /** The box's connection test runs on its first ID and names it. */
     groupManualTestOk: (modelId: string, ms: number): string => `${modelId}：连通正常（${ms} ms）`,
     groupManualTestFailed: (modelId: string, msg: string): string => `${modelId}：连通失败：${msg}`,
-    groupNameLabel: "分组名",
+    groupNameLabel: "名称",
+    /** Under the name: what the provider will be called in the lists, as its id is its name. */
+    groupNameShown: (id: string): string =>
+      id === "" ? "显示为 id，例如 my-gateway" : `显示为 ${id}`,
     groupNameHint: "小写字母 / 数字开头，可含 - 与 _",
     groupNameInvalid: "分组名只能用小写字母、数字、- 与 _（首字符为字母或数字），长度不超过 32",
-    groupNameExists: "该分组名已被内置分组或既有条目占用",
+    groupNameExists: "这个名称已被占用",
+    /** Under an empty group name, after Confirm or Fetch: what to put there. */
+    groupNameRequired: "请填写名称，例如 my-gateway。",
+    /** Import pressed with no model ticked. */
+    groupImportPickNone: "请至少勾选一个要导入的模型。",
     groupEmptyHint: "该分组暂无模型，点「添加模型」创建",
     deleteGroup: "删除分组",
     deleteGroupTitle: "删除分组",
