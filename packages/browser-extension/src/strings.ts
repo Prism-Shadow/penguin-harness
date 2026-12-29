@@ -104,7 +104,7 @@ const en = {
   popupHandBack: "Hand back to Agent",
   popupRestricted: "Chrome doesn’t let agents use this page.",
   popupPause: "Pause all agents",
-  popupPaused: "No agent can do anything in your tabs.",
+  popupPaused: (tabs: string) => `All paused. ${tabs}.`,
   popupSettings: "Settings",
   popupNotPaired: "Not connected yet",
   popupNotPairedWhy:
@@ -196,7 +196,7 @@ const zh: Strings = {
   popupHandBack: "交还给 Agent",
   popupRestricted: "Chrome 不允许 Agent 使用此页面。",
   popupPause: "暂停所有 Agent",
-  popupPaused: "Agent 无法在你的标签页里做任何事。",
+  popupPaused: (tabs) => `已全部暂停。${tabs}。`,
   popupSettings: "设置",
   popupNotPaired: "还没有连接",
   popupNotPairedWhy: "连接你的 PenguinHarness 后，它的 Agent 就能使用你交出的标签页。",
