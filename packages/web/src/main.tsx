@@ -28,7 +28,10 @@ import { createRoot } from "react-dom/client";
 import { App } from "./app";
 import { bootInstallScope, watchInstallScope } from "./lib/install-scope";
 import { installSelectionCopy } from "./lib/selection-copy";
+import { fetchDrawingsEarly } from "./lib/drawings-early";
 import { bootWeb } from "./web-root";
+// Our own apps' icons, inlined before the first render (lib/app-icons-inline.ts).
+import "./lib/app-icons-inline";
 import type { AppRouterProps } from "./web-app/router";
 // The global shortcut dispatcher installs itself at module evaluation (a React effect would
 // leave a post-paint window where a chord is dead); the import is what evaluates it.
@@ -47,6 +50,8 @@ holdCommandsBehindLayers();
 // Copying selected text writes plain text alone, from every surface at once — never the
 // browser's HTML with the theme's colours inlined (lib/selection-copy.ts).
 installSelectionCopy(document);
+
+fetchDrawingsEarly();
 
 const container = document.getElementById("root");
 if (!container) throw new Error("#root mount point not found");
