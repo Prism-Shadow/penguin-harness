@@ -455,19 +455,6 @@ export function PriorityBadge({ priority }: { priority: OrgTicketPriority }) {
   return <Badge tone={PRIORITY_TONE[priority]}>{priority}</Badge>;
 }
 
-/** The blocked mark: an attention pill whose tooltip carries the reason and who it waits on. */
-export function BlockedBadge({ reason, by }: { reason: string; by?: string }) {
-  return (
-    <span
-      data-tooltip={S.company.tickets.blockedTooltip(reason, by ?? "—")}
-      data-tooltip-extra
-      className="inline-flex"
-    >
-      <Badge tone="attention">{S.company.tickets.blocked}</Badge>
-    </span>
-  );
-}
-
 /** A principal's display name: an employee's name (or its id), a member's user id, "System", "Everyone". */
 export function principalLabel(principal: string, names: ReadonlyMap<string, string>): string {
   const p = parsePrincipal(principal);

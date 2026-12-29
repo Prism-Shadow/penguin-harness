@@ -6893,7 +6893,7 @@ export const zh = {
     employeeStates: {
       running: "运行中",
       idle: "在岗",
-      paused: "预算暂停",
+      paused: "预算已暂停",
     } as Record<string, string>,
     ceo: "CEO",
     reportsTo: (name: string): string => `汇报给 ${name}`,
@@ -6950,12 +6950,7 @@ export const zh = {
       agentMissing: "Agent 已删除，无法打开工位",
     },
     overview: {
-      title: "概览",
-      employees: "员工",
       today: "今日日程",
-      reviewTickets: "审核中的工单",
-      /** A fresh organization: point the user at the CEO. */
-      firstStep: "组织刚建立：先打开 CEO 的工位会话，确认使命、招募员工并安排日程。",
       /** The figures under the mission, each of which opens its page. */
       employeesCount: (n: number, running = 0): string =>
         running === 0 ? `${n} 位员工` : `${n} 位员工，${running} 位运行中`,
@@ -6983,7 +6978,7 @@ export const zh = {
       inboxInfo: "提到你或所有人的消息，以及被阻塞的工单。",
       inboxEmpty: "没有等你处理的事",
       /** The chip that leads a row, naming what the row is. */
-      inboxCategories: { mention: "@我", blocked: "被阻塞", done: "已完成" },
+      inboxCategories: { mention: "@我", blocked: "被阻塞" },
       /** Today's timeline. */
       timelineMore: (n: number): string => `还有 ${n} 项，打开日历查看`,
       /** The hint of a figure that leads to the page it counts. */
@@ -6998,7 +6993,6 @@ export const zh = {
     } as Record<string, string>,
     chart: {
       title: "组织图",
-      info: "员工树即汇报线：CEO 为根，每个节点是一位员工 Agent。节点右上角的菜单里是「打开工位会话」和人事操作，每一项人事操作都会改写组织图文件。点右上角的百分比回到适应窗口。",
       empty: "组织图为空",
       nodeMenu: "员工操作",
       hire: "招募下属",
@@ -7013,25 +7007,15 @@ export const zh = {
       /** On a person's box, from the warning ratio on: how much of the budget is spent. */
       budgetUsed: (percent: string): string => `预算 ${percent}`,
       editTitle: (name: string): string => `编辑 ${name}`,
-      setBudget: "设预算",
-      changeReportsTo: "调整汇报线",
-      nameAndAvatar: "名字与头像",
-      profileTitle: (name: string) => `名字与头像——${name}`,
       employeeName: "名字",
       employeeNameHint: (agentId: string) =>
         `大家在这个组织里怎么称呼这位员工，可以是中文；和 id（${agentId}）一样可以用在 @ 后面。两位员工同名时，会各自带上 id 作备注。留空则用 Agent 自己的名字。`,
-      employeeNameHireHint:
-        "大家在这个组织里怎么称呼这位员工，可以是中文；和 id 一样可以用在 @ 后面。留空则用 Agent 自己的名字。",
       renewDesk: "换工位",
       leave: "离任",
-      ceoCannotLeave: "CEO 不能离任",
-      setThinkingLevel: "设思考等级",
       /** An entry whose Agent no longer exists: the card's flag, and the chart's notice when it is the CEO. */
       agentMissing: "Agent 已删除",
       ceoMissing: (ceoId: string): string =>
         `CEO 的 Agent 已删除，组织无法运行：重新创建 id 为 ${ceoId} 的 Agent 即可恢复。`,
-      invalidEntry: "该条目无效",
-      workspaceTail: "工作区",
       /** Hire dialog. */
       hireTitle: (manager: string): string => `为 ${manager} 招募下属`,
       hireSource: "来源",
@@ -7040,15 +7024,11 @@ export const zh = {
       /** Under the empty name, after Hire. */
       hireNameRequired: "请给新员工起个名字。",
       agent: "Agent",
-      pickAgent: "选择 Agent…",
       noAgentsLeft: "本 Project 没有可招募的 Agent",
       agentSearch: "搜索 Agent",
       agentNoMatch: "没有匹配的 Agent",
       agentId: "Agent id",
       agentIdHint: "2~64 位：小写字母开头，仅小写字母、数字与下划线",
-      agentName: "名称",
-      agentNameHint: "留空则使用 Agent id",
-      agentDescription: "描述",
       plugins: "插件",
       pluginsHint: "缺省安装 agent-company（组织流程）与 agent-development（开发技能）",
       pluginsPlaceholder: "未选择插件",
@@ -7057,7 +7037,6 @@ export const zh = {
       employeeTitle: "头衔",
       /** The title of somebody hired without one. */
       defaultTitle: "员工",
-      employeeTitlePlaceholder: "例如：文档工程师",
       duties: "职责",
       dutiesHint: "写进组织图，员工每次工作轮都会读到",
       /** In the empty box of a hire: what applies then. */
@@ -7072,9 +7051,6 @@ export const zh = {
       /** Hired, but the thinking level picked in the same form was not written. */
       hiredWithoutLevel: (name: string, reason: string): string =>
         `已招募 ${name}，但思考等级没有保存：${reason}`,
-      /** Budget / reporting line / desk renewal / leave dialogs. */
-      budgetTitle: (name: string): string => `设置 ${name} 的预算`,
-      reportsToTitle: (name: string): string => `调整 ${name} 的汇报线`,
       reportsToCycle: "不能汇报给自己或自己的下属",
       renewDeskTitle: (name: string): string => `为 ${name} 换工位`,
       renewDeskExplain: "换工位会开一个新的工位会话并重置上下文；改了工作区就写入员工树。",
@@ -7087,30 +7063,15 @@ export const zh = {
         `让 ${name} 离任？它会移出组织图，其下属改为汇报给它的上级；Agent 本身与所有会话保留。`,
       left: (name: string): string => `${name} 已离任`,
       saved: "组织图已更新",
-      /** The page: the canvas and its zoom control, the legend, counts, a failed refresh, the detached row. */
-      canvas: "组织图画布",
-      zoom: "缩放",
-      zoomIn: "放大",
-      zoomOut: "缩小",
-      zoomFit: "适应窗口",
-      legend: "运行态图例",
-      employeeCount: (n: number): string => `${n} 位员工`,
       spend: "本周期支出",
-      refreshFailed: (error: string): string => `刷新失败：${error}`,
       detached: "上级不在组织图中",
       detachedNotice: (n: number): string =>
         `${n} 位员工的汇报线接不到 CEO：上级已离开组织，或汇报线成环。编辑这些员工，重新选择上级。`,
-      /** Hire and edit dialogs: the two sections, the current value, and the field hints. */
-      hireAgentSection: "Agent",
-      hirePositionSection: "职位",
       agentHint: "只列出本 Project 中尚未加入组织的 Agent",
       clearBudget: "设为不限",
-      currentValue: (value: string): string => `当前：${value}`,
       manager: "上级",
       chooseManager: "选择上级",
       reportsToHint: "只列出不在其下属范围内的员工；其下属随之一起移动",
-      /** The thinking-level edit: it writes the employee's Agent config, the place a desk reads it from. */
-      thinkingLevelTitle: (name: string): string => `设置 ${name} 的思考等级`,
       thinkingLevelInfo:
         "写入该员工 Agent 的配置，与开发模式里这个 Agent 的设置是同一处。工位会话自下一个模型上下文起使用它，新开的工单会话直接使用；在工位会话里选的思考等级只固定那一个会话。",
       /** No level of the Agent's own: the Project default applies, and this is what it resolves to. */
@@ -7122,7 +7083,6 @@ export const zh = {
     },
     calendar: {
       title: "日历",
-      info: "全员日程项的月 / 周 / 日视图。每条日程属于一位员工，到点即向它的工位会话发送提示词；颜色按员工区分，已过去的实例标出触发结果。点右上角「新建日程」为某位员工安排一条。",
       month: "月",
       week: "周",
       day: "日",
@@ -7137,17 +7097,12 @@ export const zh = {
       employee: "员工",
       name: "文件",
       titlePlaceholder: "例如：早潮核对",
-      nameHint: "即文件名（不含 .toml），创建后不可改",
       prompt: "要做什么",
       enabled: "启用",
       /** The editor's checks on Save, each with its fix (the kit's Forms pattern). */
       errEmployee: "请选择日程所属的员工。",
       errTitle: "请填写日程名称。",
       errPrompt: "请填写员工到点要做的事。",
-      startAt: "开始时间",
-      endAt: "结束时间",
-      period: "周期",
-      periodHint: "30m / 12h / 7d，留空为一次性；最短 5m",
       delete: "删除日程",
       deleteConfirm: (name: string): string => `确认删除日程「${name}」？`,
       outcome: "结果",
@@ -7167,29 +7122,11 @@ export const zh = {
         n === 0 ? `${day}，没有日程，查看当天` : `${day}，${n} 项日程，查看当天`,
       openDay: "查看当天",
       weekdays: ["周一", "周二", "周三", "周四", "周五", "周六", "周日"] as readonly string[],
-      allDay: "全天",
       promptHint: "例如：检查看板，推进自己的工单，在频道里汇报",
       monthTitle: (year: number, month: number): string => `${year} 年 ${month} 月`,
-      /** How an event recurs, for the legend: the period read as a cadence with the time of day. */
-      cadence: {
-        once: "一次性",
-        minutes: (n: number): string => `每 ${n} 分钟`,
-        hours: (n: number): string => `每 ${n} 小时`,
-        daily: (time: string): string => `每天 ${time}`,
-        days: (n: number, time: string): string => `每 ${n} 天 ${time}`,
-        weekly: (time: string): string => `每周 ${time}`,
-        weeks: (n: number, time: string): string => `每 ${n} 周 ${time}`,
-        invalid: "周期无效",
-      },
-      legendEmpty: "还没有日程",
-      legendFilter: (name: string): string => `只看 ${name} 的日程`,
       createAt: (label: string): string => `在 ${label} 新建日程`,
-      loadFailed: (error: string): string => `日历加载失败：${error}`,
       /** The "×" that puts the empty-calendar note away for good (the same sentence stays in the page's "?"). */
       dismissHint: "知道了",
-      /** Behind the start time's "?": why two employees should not share one minute. */
-      staggerHint:
-        "错峰安排：给每位员工各自的时刻，不要让多位员工在同一分钟触发，避免争抢预算与工单。",
       /** Heads the advisory lines a calendar write answers with (the lines themselves come from the server, in English). */
       warningsPrefix: "排班提醒",
     },
@@ -7248,7 +7185,6 @@ export const zh = {
       blocked: "被阻塞",
       blockedReason: "阻塞原因",
       blockedBy: "等谁",
-      blockedTooltip: (reason: string, by: string): string => `被阻塞：${reason}（等 ${by}）`,
       unblock: "解除阻塞",
       unblockConfirm: (title: string): string => `解除「${title}」的阻塞？`,
       block: "标记阻塞",
@@ -7329,12 +7265,13 @@ export const zh = {
     },
     finance: {
       title: "财务",
-      info: "预算按员工设置，口径是本人加全部下属的累计支出；周期为自然月（组织时区）。达到组织的预警比例（未改动时为 80%）告警，达到暂停比例（未改动时为 100%）暂停该员工的自动触发。",
+      /** The page title's "?": the one fact the page does not show. */
+      info: "每份预算涵盖该员工及其全部下属，按自然月计算。",
       period: "周期",
       thisPeriod: "本周期",
       prevPeriod: "上周期",
       total: "合计",
-      unpriced: "* 部分用量使用了未配置价格的模型，成本为下限",
+      unpriced: "部分模型没有配置价格，实际支出更高。",
       budget: "预算",
       editBudget: "编辑预算",
       budgetPlaceholder: "不限",
@@ -7342,36 +7279,25 @@ export const zh = {
       budgetSaved: "预算已更新",
       own: "本人支出",
       cumulative: "累计支出",
-      /** The spend tree reads cumulative against budget in one column; own spend rides in the row tooltip. */
-      cumulativeBudget: "累计成本 / 预算",
       ratio: "占比",
       warned: "已告警",
-      paused: "已暂停",
-      spendTree: "支出树",
-      spendTreeInfo: "沿汇报线展开：累计支出包含全部下属，预算与占比按同一口径。",
+      paused: "预算已暂停",
+      spendTree: "按员工",
       ticketsTable: "工单支出",
       ticketsInfo: "每张工单的贡献会话成本；总成本沿父工单累加。挂到多张工单的会话按份数分摊。",
-      ticketsEmpty: "本周期没有工单支出",
       rolledUp: "总成本",
       /** The ledger's fold: child tickets are hidden until the parent's chevron opens them. */
       expandChildren: "展开子工单",
       collapseChildren: "收起子工单",
       childCount: (n: number): string => `${n} 张子工单`,
       trend: "趋势",
-      alerts: "告警与暂停",
-      alertsEmpty: "本周期没有告警",
-      alertWarned: (name: string, at: string): string => `${name} 于 ${at} 达到预算预警比例`,
-      alertPaused: (name: string, at: string): string =>
-        `${name} 于 ${at} 达到预算上限，已暂停自动触发`,
       alertsHint: "解除方式：调高该员工的预算，或清空预算；下一次巡检自动恢复。",
       /** The KPI row under the title. */
       kpiTotal: "合计支出",
-      orgBudget: "组织预算（CEO）",
-      kpiEmployees: "员工",
-      budgetsSet: (n: number): string => `${n} 人设了预算`,
-      thresholds: (warn: string, pause: string): string => `达到 ${warn} 告警，达到 ${pause} 暂停`,
-      kpiAlerts: "告警",
-      alertsSummary: (warned: number, paused: number): string => `${warned} 告警 · ${paused} 暂停`,
+      ofBudget: (budget: string, used?: string): string =>
+        used === undefined ? `预算 ${budget}` : `预算 ${budget} · 已用 ${used}`,
+      thresholds: (warn: string, pause: string): string =>
+        cjk`员工及其下属的支出达到预算的 ${warn} 时告警，达到 ${pause} 时暂停他们的自动触发。`,
       /** Column header explanations, and the tree's root mark. */
       cumulativeInfo: "本人加全部下属的支出之和；预算与占比按这个口径。",
       rolledUpInfo: "本工单与子工单的成本之和。",
@@ -7384,18 +7310,9 @@ export const zh = {
       /** The trend section. */
       trendInfo: "组织全部会话每天的成本合计，按组织时区分日；只画有支出的日子。",
       listOf: (names: readonly string[]): string => names.join("、"),
+      withReports: "含全部下属",
       warnedAlert: (who: string, _n: number): string => `${who}的支出快到预算了`,
       pausedAlert: (who: string, _n: number): string => `${who}的预算已用完，自动触发已暂停`,
-      trendEmpty: "本周期还没有支出记录",
-      /** The alert list. */
-      alertsInfo:
-        "每次巡检核对累计支出与预算：达到组织的预警比例记一次告警，达到暂停比例暂停该员工及其下属的自动触发；解除后自动恢复。",
-      pausedGroup: "已暂停自动触发",
-      warnedGroup: "已告警",
-      warnedAt: (at: string): string => `${at} 达到预警比例`,
-      pausedAt: (at: string): string => `${at} 达到暂停比例`,
-      /** A refetch failed while the last good data is still on screen. */
-      refreshFailed: "刷新失败，显示的是上次加载的数据",
     },
     /**
      * Channels — company mode's home surface. The sidebar lists them where development mode
@@ -7599,6 +7516,7 @@ export const zh = {
     /** A later read failed: what the last one brought is still on screen. */
     stale: "刷新失败，显示的是上次读取的数据",
     usage: "无法加载成本数据",
+    orgFinance: "无法加载财务数据",
     orgChart: "无法加载组织图",
     orgBoard: "无法加载工单看板",
     orgCalendar: "无法加载日历",

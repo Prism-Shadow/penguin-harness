@@ -140,7 +140,6 @@
     "./web/company/channel-mentions": "./src/web/company/channel-mentions.ts",
     "./web/company/channel-notices": "./src/web/company/channel-notices.ts",
     "./web/company/channel-stream": "./src/web/company/channel-stream.ts",
-    "./web/company/chart-view": "./src/web/company/chart-view.ts",
     "./web/company/cited-file-dock": "./src/web/company/cited-file-dock.tsx",
     "./web/company/cited-file-preview": "./src/web/company/cited-file-preview.tsx",
     "./web/company/company-beta": "./src/web/company/company-beta.tsx",
