@@ -6,14 +6,20 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { openDatabase, openDatabaseReadOnly } from "../src/index.js";
+import { CreateTable, openDatabase, openDatabaseReadOnly } from "../src/index.js";
 
 describe("openDatabaseReadOnly", () => {
   it("answers reads and refuses every write", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-ro-"));
     const file = path.join(dir, "web.db");
     try {
-      openDatabase(file).close();
+      openDatabase(file, [
+        [
+          new CreateTable(
+            "CREATE TABLE IF NOT EXISTS machine (singleton INTEGER PRIMARY KEY CHECK (singleton = 1), machine_id TEXT NOT NULL);",
+          ),
+        ],
+      ]).close();
       const db = openDatabaseReadOnly(file);
       try {
         expect(db.prepare("SELECT COUNT(*) AS n FROM machine").get()).toEqual({ n: 0 });

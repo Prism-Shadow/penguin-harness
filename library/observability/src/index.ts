@@ -25,7 +25,6 @@ export type {
   ErrorRecordArgs,
   ErrorSink,
 } from "./observability.js";
-export type { UsageClock } from "./observability.js";
 export type {
   UsageGroupBy,
   UsageQuery,
@@ -69,3 +68,4 @@ export {
   enumerateBuckets,
 } from "./dates.js";
 export type { BucketGranularity } from "./dates.js";
+export { OBSERVABILITY_SCHEMA, ObservabilitySchema } from "./schema.js";

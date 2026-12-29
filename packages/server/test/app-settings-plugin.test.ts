@@ -150,7 +150,10 @@ describe("app-root settings plugin", () => {
     };
 
     const badDir = path.join(workDir, "bad-app-plugins");
-    await fsp.mkdir(badDir, { recursive: true });
+    await stageAppPlugins(
+      badDir,
+      REQUIRED_PLUGINS.filter((pkg) => pkg.name !== SETTING_PKG.name),
+    );
     await expect(
       createTestApp({ appPluginsDir: badDir, beforeSeed: plantUserCopy }),
     ).rejects.toThrow(/@prismshadow\/penguin-library-setting/);
@@ -164,6 +167,11 @@ describe("app-root settings plugin", () => {
       createTestApp({ appPluginsDir: badDir, beforeSeed: plantUserCopy }),
     ).rejects.toThrow(/@prismshadow\/penguin-library-setting/);
 
+    await stageAppPlugins(badDir, REQUIRED_PLUGINS);
+    await expect(
+      createTestApp({ appPluginsDir: badDir, beforeSeed: plantUserCopy }),
+    ).rejects.toThrow(/conflicts with an operator installation/);
+
     await fsp.rm(badPkgDir, { recursive: true, force: true });
     for (const [rel, body] of Object.entries(
       hybridPackageFiles({
@@ -176,9 +184,9 @@ describe("app-root settings plugin", () => {
       await fsp.mkdir(path.dirname(path.join(badPkgDir, rel)), { recursive: true });
       await fsp.writeFile(path.join(badPkgDir, rel), body, "utf8");
     }
-    await expect(
-      createTestApp({ appPluginsDir: badDir, beforeSeed: plantUserCopy }),
-    ).rejects.toThrow(/must provide modules directly, not replacements/);
+    await expect(createTestApp({ appPluginsDir: badDir })).rejects.toThrow(
+      /must provide modules directly, not replacements/,
+    );
 
     const overrideHost = new PluginHost();
     overrideHost.use({

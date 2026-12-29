@@ -583,21 +583,15 @@ export class OrgCacheRepo implements OrgCache {
    * transaction, so a sweep never carries a notice a second sweep also carries.
    */
   takeDeskNotices(projectId: string, orgId: string, agentId: string): OrgDeskNoticeRow[] {
-    this.db.exec("BEGIN IMMEDIATE");
-    try {
-      const rows = this.db
-        .prepare(
-          `SELECT * FROM org_desk_notices
-           WHERE project_id = ? AND org_id = ? AND agent_id = ? ORDER BY seq`,
-        )
-        .all(projectId, orgId, agentId) as Record<string, unknown>[];
-      this.db
-        .prepare(
-          "DELETE FROM org_desk_notices WHERE project_id = ? AND org_id = ? AND agent_id = ?",
-        )
-        .run(projectId, orgId, agentId);
-      this.db.exec("COMMIT");
-      return rows.map((r) => ({
+    const rows = this.db
+      .prepare(
+        `DELETE FROM org_desk_notices
+         WHERE project_id = ? AND org_id = ? AND agent_id = ?
+         RETURNING *`,
+      )
+      .all(projectId, orgId, agentId) as Record<string, unknown>[];
+    return rows
+      .map((r) => ({
         seq: Number(r.seq),
         projectId: r.project_id as string,
         orgId: r.org_id as string,
@@ -605,11 +599,8 @@ export class OrgCacheRepo implements OrgCache {
         ticketId: r.ticket_id as string,
         change: r.change as OrgTicketChange,
         at: r.at as string,
-      }));
-    } catch (err) {
-      this.db.exec("ROLLBACK");
-      throw err;
-    }
+      }))
+      .sort((a, b) => a.seq - b.seq);
   }
 
   /** An employee that left takes its undelivered notices with it: no sweep will ever carry them. */

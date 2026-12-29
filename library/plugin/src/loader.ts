@@ -21,7 +21,9 @@
  * default export, whose manifests the package's generated `ifaces.json` carries.
  */
 import fs from "node:fs/promises";
-import { parse as parseToml } from "smol-toml";
+import { unscopedPackageName } from "@prismshadow/penguin-core";
+import { atomicWriteFile } from "@prismshadow/penguin-core/atomic-write";
+import { parse as parseToml, stringify as stringifyToml } from "smol-toml";
 import {
   effectivePluginTable,
   IFACES_FILE,
@@ -44,7 +46,7 @@ import type {
   Resources,
 } from "@prismshadow/penguin-core/kernel";
 import { moduleDefOf } from "@prismshadow/penguin-core/kernel";
-import { pluginsPrefix } from "./install.js";
+import { installedPluginEntries, isBuiltinStagedInPrefix, pluginsPrefix } from "./install.js";
 import { workspacePrefixManifest } from "./workspace-prefix.js";
 import { readManifest } from "@prismshadow/penguin-hmr/manifest";
 import { pluginPlatformPorts } from "./ports.js";
@@ -53,6 +55,10 @@ import type { LoadedPlugin } from "./host.js";
 import { PluginHost, pluginHostFrom } from "./host.js";
 import { checkIfaces, ifaceQuestions, packageOf } from "./iface-check.js";
 import { loadTypeScript, TypeScriptUnavailable, type TypeScript } from "./typescript.js";
+
+export function rootPluginBase(root: string): PluginBase {
+  return { file: path.join(pluginsPrefix(root), "package.json"), builtin: false };
+}
 
 /**
  * Where a Project's list lives, for a surface that has to name the file. The data root's
@@ -113,6 +119,44 @@ export async function readProjectPluginList(
   }
   const tables = parsePluginTables((parsed as { plugins?: unknown }).plugins);
   return tables === undefined ? [] : Object.keys(effectivePluginTable(tables, machineId));
+}
+
+/** Cold boot cannot ask the machine repository until its own plugins have started. */
+export async function readBootPlugins(root: string): Promise<string[]> {
+  try {
+    const { version, plugins } = parseToml(
+      await fs.readFile(path.join(root, "plugins.lock"), "utf8"),
+    );
+    if (version === 1 && Array.isArray(plugins)) {
+      const names = new Set<string>();
+      for (const row of plugins) {
+        if (
+          !row ||
+          typeof row !== "object" ||
+          !("name" in row) ||
+          typeof row.name !== "string" ||
+          !row.name ||
+          names.has(row.name)
+        )
+          return readPluginClosure(root, null);
+        names.add(row.name);
+      }
+      return [...names];
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT")
+      console.warn("[plugins] Cannot read plugins.lock", error);
+  }
+  return readPluginClosure(root, null);
+}
+
+/** Only names select plugins. Version and integrity describe the installation when known. */
+export async function rememberBootPlugins(root: string, names: readonly string[]): Promise<void> {
+  const file = path.join(root, "plugins.lock");
+  const plugins = await installedPluginEntries(root, names);
+  const next = stringifyToml({ version: 1, plugins });
+  if ((await fs.readFile(file, "utf8").catch(() => null)) !== next)
+    await atomicWriteFile(file, next);
 }
 
 /**
@@ -179,7 +223,7 @@ export function specifierFault(specifier: string): string | null {
 export function pluginBases(root: string | undefined, assetsDir: string | null): PluginBase[] {
   const bases: PluginBase[] = [];
   if (root !== undefined && root !== "") {
-    bases.push({ file: path.join(pluginsPrefix(root), "package.json"), builtin: false });
+    bases.push(rootPluginBase(root));
   }
   if (assetsDir !== null) {
     // A push carries the prefix as archives; they are unpacked before anything resolves.
@@ -356,7 +400,7 @@ export async function discoverBuiltinPlugins(bases: readonly PluginBase[]): Prom
  * package updated in place keeps its path, and Node's module cache would keep serving the
  * code it loaded first. Null when the file cannot be stat'ed (the import then says why).
  */
-function entryStamp(file: string): number | null {
+export function entryStamp(file: string): number | null {
   try {
     return statSync(file).mtimeMs;
   } catch {
@@ -435,7 +479,9 @@ export async function readPluginDeclaration(
   return {
     modules: [...read.plugin.modules],
     replaces: [...read.plugin.replaces],
-    builtin: resolved.base.builtin,
+    builtin:
+      resolved.base.builtin ||
+      (await isBuiltinStagedInPrefix(path.dirname(resolved.base.file), specifier)),
   };
 }
 
@@ -473,6 +519,17 @@ async function readPackageTable(file: string | null): Promise<{
   }
 }
 
+/** Walks root definitions and all nested child definitions to collect every manifest for interface checks. */
+function collectManifests(defs: readonly ModuleDef[]): ModuleDef["manifest"][] {
+  const out: ModuleDef["manifest"][] = [];
+  const visit = (def: ModuleDef) => {
+    out.push(def.manifest);
+    for (const child of def.children ?? []) visit(child);
+  };
+  for (const def of defs) visit(def);
+  return out;
+}
+
 /**
  * Whether the host interfaces this package compiled against — its own table copies them —
  * still fit this platform's, both for what its modules require and for what they provide.
@@ -497,7 +554,7 @@ async function interfaceMisfits(
   /** The package's own name: an interface it declares itself is no host interface to compare. */
   ownPackage: string | null,
 ): Promise<string[]> {
-  const questions = ifaceQuestions(defs.map((d) => d.manifest)).filter(
+  const questions = ifaceQuestions(collectManifests(defs)).filter(
     (q) => ownPackage === null || packageOf(q.key) !== ownPackage,
   );
   if (questions.length === 0) return [];
@@ -519,11 +576,11 @@ async function interfaceMisfits(
   return fit.problems;
 }
 
-/** The `name` in a package.json, or null when it has none or cannot be read. */
+/** The non-empty `name` in a package.json, or null when it has none or cannot be read. */
 function packageNameOf(manifest: string): string | null {
   try {
     const name = (JSON.parse(readFileSync(manifest, "utf8")) as { name?: unknown }).name;
-    return typeof name === "string" ? name : null;
+    return typeof name === "string" && name.trim() !== "" ? name.trim() : null;
   } catch {
     return null;
   }
@@ -593,7 +650,29 @@ export async function loadPluginSpecifiers(
       heldFile === resolvePlugin(specifier, bases)?.file &&
       held.stamp === entryStamp(heldFile)
     ) {
-      loaded.push(held);
+      try {
+        const defs = [...held.modules, ...held.replaces];
+        if (held.ifaces !== undefined) {
+          const misfits = await interfaceMisfits(
+            specifier,
+            held.ifaces,
+            defs,
+            pushedAssets,
+            held.packageName ?? null,
+          );
+          if (misfits.length > 0) throw new Error(misfits.join("\n"));
+        }
+        if (defs.some((d) => d.plugin === undefined)) {
+          const pluginName = unscopedPackageName(held.packageName ?? specifier);
+          const tag = (list: readonly ModuleDef[]): ModuleDef[] =>
+            list.map((d) => (d.plugin !== undefined ? d : { ...d, plugin: pluginName }));
+          loaded.push({ ...held, modules: tag(held.modules), replaces: tag(held.replaces) });
+        } else {
+          loaded.push(held);
+        }
+      } catch (err) {
+        failed.set(specifier, err instanceof Error ? err.message : String(err));
+      }
       continue;
     }
     try {
@@ -621,9 +700,11 @@ export async function loadPluginSpecifiers(
       // Each class is checked against its generated manifest here (a stale table is a
       // named error); the manifest is checked against the tree at boot.
       const seen = new Set<string>();
+      const pkgName = packageNameOf(read.where);
+      const pluginName = unscopedPackageName(pkgName ?? specifier);
       const pair = (classes: readonly ModuleClass[] | undefined): ModuleDef[] =>
         (classes ?? []).map((cls) => {
-          const def = moduleDefOf(cls, { manifests: read.manifests });
+          const def = moduleDefOf(cls, { manifests: read.manifests, plugin: pluginName });
           if (seen.has(def.manifest.name)) {
             throw new Error(`the default export lists '${def.manifest.name}' twice`);
           }
@@ -637,10 +718,18 @@ export async function loadPluginSpecifiers(
         read.ifaces,
         [...modules, ...replaces],
         pushedAssets,
-        packageNameOf(read.where),
+        pkgName,
       );
       if (misfits.length > 0) throw new Error(misfits.join("\n"));
-      loaded.push({ specifier, file, stamp, modules, replaces, ifaces: read.ifaces });
+      loaded.push({
+        specifier,
+        file,
+        stamp,
+        modules,
+        replaces,
+        ifaces: read.ifaces,
+        packageName: pkgName,
+      });
     } catch (err) {
       failed.set(specifier, err instanceof Error ? err.message : String(err));
     }
@@ -708,6 +797,32 @@ export async function loadPluginHost(
   const reuse =
     typeof inherited.entries === "function" ? inherited.entries() : new Map<string, LoadedPlugin>();
   const result = await loadPlugins(root, assetsDir, reuse, machineId);
+  return buildPluginHost(result);
+}
+
+/**
+ * Loads an explicit list of plugin specifiers strictly from `<root>/plugins/node_modules/`
+ * (reusing unchanged entries from `resources` across hot swaps).
+ */
+export async function loadRootPluginHost(
+  resources: Resources,
+  root: string,
+  specifiers: readonly string[],
+  assetsDir?: string | null,
+): Promise<PluginHost> {
+  const inherited = pluginHostFrom(resources);
+  const reuse =
+    typeof inherited.entries === "function" ? inherited.entries() : new Map<string, LoadedPlugin>();
+  const pushedAssets = assetsDir === undefined ? await committedAssetsDir(root) : assetsDir;
+  const result = await loadPluginSpecifiers(specifiers, [rootPluginBase(root)], {
+    assetsDir: pushedAssets,
+    reuse,
+    strict: true,
+  });
+  return buildPluginHost(result);
+}
+
+function buildPluginHost(result: PluginLoadResult): PluginHost {
   const host = new PluginHost();
   for (const entry of result.loaded) {
     // A module name clash is a LOAD failure, isolated per entry like an import failure.

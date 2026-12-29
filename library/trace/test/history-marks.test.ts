@@ -17,7 +17,7 @@
  * - Given a file rewritten, cut short, put back from a copy, or edited by hand so that its size
  *   and its modification time stay the same, before a read or in the middle of one, no page shows
  *   what was there before; a file written a moment ago is never taken for unchanged.
- * - Given the database of a 0.2.23 server that a hot update has migrated, a long conversation opens,
+ * - Given the database of a 0.2.23 server that a hot update boots on, a long conversation opens,
  *   and its marks are kept.
  */
 import { renameSync } from "node:fs";
@@ -44,10 +44,10 @@ import {
 import { buildModelSwitchMessage } from "@prismshadow/amsp/markers";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
-import { migrate } from "@prismshadow/penguin-library-db/migrations";
-import { open0223 } from "../../db/test/db-migrations-fixtures.js";
+import { applySchemas, openBareDatabase } from "@prismshadow/penguin-library-db";
 import { addToolRun, decodeCursor, mergedIntervalMs } from "../src/message-window.js";
 import type { ToolRun } from "../src/message-window.js";
+import { TRACE_SCHEMA } from "../src/schema.js";
 import { TraceIndexService } from "../src/trace-index.js";
 import { fileStamp } from "../src/trace-marks.js";
 import { TraceService } from "../src/trace-service.js";
@@ -396,8 +396,20 @@ describe("marks and files that change", () => {
   });
 
   it("opens after a hot update of a 0.2.23 server, and keeps its marks", async () => {
-    const db = open0223();
-    migrate(db, { swapPath: true });
+    // The table as 0.2.23 made it. A hot update boots on the open database, so the schema's own
+    // statements are all that reaches it (DbModule).
+    const db = openBareDatabase(":memory:");
+    db.exec(`CREATE TABLE trace_files (
+      project_id TEXT NOT NULL,
+      agent_id   TEXT NOT NULL,
+      session_id TEXT NOT NULL,
+      file_index INTEGER NOT NULL,
+      date       TEXT NOT NULL,
+      size_bytes INTEGER NOT NULL,
+      page_stats TEXT,
+      PRIMARY KEY (project_id, agent_id, session_id, file_index)
+    )`);
+    applySchemas(db, [TRACE_SCHEMA]);
     h.close();
     h = makeTraceHarness(root, { db });
     marked = service(2000);

@@ -60,7 +60,7 @@ export {
   publishDesktopLink,
 } from "./desktop-link.js";
 export type { LinkSocket } from "./desktop-link.js";
-export type { WebFiles } from "./types.js";
+export type { WebFiles } from "./theme-store.js";
 export type {
   ThemePackMode,
   ThemePackBase,
@@ -108,3 +108,4 @@ export {
   writeResourceLimit,
   type ResourceLimit,
 } from "./resource-limits.js";
+export { SETTINGS_SCHEMA, SettingsSchema } from "./schema.js";
