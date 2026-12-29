@@ -9,6 +9,7 @@
  *   alone.
  * - A member, and an owner with the policy off, read every rule: what it matches, and whether it
  *   asks or refuses.
+ * - Given the name a request for approval gives, the factory rule that has it is found.
  * - Given a rule the server can't compile, or a policy nobody can read, the page says so.
  * - A factory rule reads as our sentence only while it is unchanged, and the sentence's example is a
  *   command that very rule catches.
@@ -229,6 +230,15 @@ it("lets Save take out keys it does not know, with nothing else to save", async 
   await save();
   await waitFor(() => !shows(T.configUnknownKeys(["strictness"])));
   expect(server.policyPuts()).toEqual([{ enabled: true, rules: [FACTORY_RULE] }]);
+});
+
+it('gives a factory rule\'s own name behind its "?", as a request for approval does', async () => {
+  await open(FACTORY, { defaultRules: FACTORY, role: "member" });
+  const { name, pattern } = FACTORY.find((r) => r.name === "git-push-force")!;
+  expect(document.body.textContent).not.toContain(name);
+  await click(button(en.common.moreInfoAbout(SENTENCE[name]!)));
+  await waitFor(() => document.body.textContent!.includes(pattern));
+  expect(document.body.textContent).toContain(name);
 });
 
 it("names what it could not read in the file, and Save writes the policy shown instead", async () => {

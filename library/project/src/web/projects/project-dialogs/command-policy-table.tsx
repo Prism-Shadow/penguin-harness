@@ -2,7 +2,8 @@
  * The security page's rules, as cards of rows: the person's own first, then the factory ones by what
  * they are about. A factory rule reads as our sentence, with commands it catches; one whose name,
  * pattern or description was changed is the person's own, and reads by its description or its name.
- * A rule's regular expression is behind the "?" after its name.
+ * Behind the "?" are the rule's stored name, by which a request for approval calls it, and its
+ * regular expression.
  *
  * The cards only arrange: each row acts on its rule's place in the draft, which stays as stored.
  */
@@ -155,6 +156,8 @@ export function RuleCards({
               subject={said}
               info={
                 <>
+                  <span className="block">{S.project.commandPolicyRuleName}</span>
+                  <code className="mb-2 block font-mono wrap-anywhere">{rule.name}</code>
                   <span className="block">{S.project.commandPolicyRulePattern}</span>
                   <code className="font-mono wrap-anywhere">{rule.pattern}</code>
                 </>
