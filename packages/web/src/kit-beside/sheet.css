@@ -87,5 +87,5 @@
 @source "../web-app/page-strip.tsx";
 @source "../web-app/server-away-notice.tsx";
 @source "../lib/report";
-@source "../../../../library/session/src/web/chat/{context-gauge,context-threshold,permission-select}.tsx";
+@source "../../../../library/session/src/web/chat/{context-gauge,context-threshold,permission-select,queued-steering}.tsx";
 @source "../../../../library/session/src/web/chat/context-parts.ts";

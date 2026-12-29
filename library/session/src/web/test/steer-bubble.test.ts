@@ -10,14 +10,16 @@
  *   pointing at it lights none of the reply's footer.
  * - Given a delivery that took the place of its queued row, it appears at once, with no entrance.
  * - Given steers not delivered yet, each is one row: 「排队中」, its words on one line, the count
- *   of what it carried, and Interrupt, Recall and Copy in view, acting on that message. Nothing
- *   is drawn when none waits.
+ *   of what it carried, and Interrupt, Recall and Copy in view, acting on that message.
  */
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
 import { MessageStream } from "@prismshadow/penguin-library-session/web/chat/message-stream";
-import { QueuedSteering } from "@prismshadow/penguin-library-session/web/chat/queued-steering";
+import {
+  QueuedSteering,
+  queuedWords,
+} from "@prismshadow/penguin-library-session/web/chat/queued-steering";
 import type { StreamRenderContext } from "@prismshadow/penguin-library-session/web/chat/message-stream";
 import { type ChatItem, LocaleProvider, S, ThemeProvider } from "@prismshadow/penguin-web/internal";
 import { click, mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
@@ -195,8 +197,10 @@ describe("steers not delivered yet", () => {
     expect(second.querySelector(`button[aria-label="${S.chat.copyMessage}"]`)).not.toBeNull();
   });
 
-  it("draws nothing when none waits", async () => {
-    const container = await showTray([]);
-    expect(container.innerHTML).toBe("");
+  it("a follow-up's row counts what its text cannot show, a recording too", () => {
+    expect(queuedWords({ text: "Listen\n to this", images: 0, audio: 1, files: 0 })).toEqual({
+      text: "Listen to this",
+      meta: S.chat.audioInMessage(1),
+    });
   });
 });

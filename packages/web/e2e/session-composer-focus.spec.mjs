@@ -87,7 +87,7 @@ test("entering a Session from the home composer, from the sidebar and back hands
   await expect(composer).toHaveValue("steer note");
   await page.keyboard.press("Enter");
   await expect(
-    page.getByRole("list", { name: "排队中的插话" }).getByText("steer note"),
+    page.getByRole("list", { name: "排队中的引导" }).getByText("steer note"),
   ).toBeVisible();
   await expect(composer).toBeFocused();
   await expect(page.getByText(/chunk-40/)).toBeVisible({ timeout: 20_000 });

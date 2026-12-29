@@ -66,7 +66,7 @@ test("a steered message survives reload as a queued row — not a draft — and 
   // The message waits in the queued tray, and the composer is cleared.
   await expect(ta).toHaveValue("");
   await expect(
-    page.getByRole("list", { name: "排队中的插话" }).getByText(STEER_TEXT),
+    page.getByRole("list", { name: "排队中的引导" }).getByText(STEER_TEXT),
   ).toBeVisible();
   await expect(page.getByText("排队中", { exact: true })).toBeVisible();
 
@@ -75,10 +75,12 @@ test("a steered message survives reload as a queued row — not a draft — and 
   await page.reload();
   const ta2 = page.locator("textarea").first();
   await ta2.waitFor();
-  await expect(page.getByRole("list", { name: "排队中的插话" }).getByText(STEER_TEXT)).toBeVisible({
+  await expect(page.getByRole("list", { name: "排队中的引导" }).getByText(STEER_TEXT)).toBeVisible({
     timeout: 5000,
   });
-  await expect(page.locator("p", { hasText: STEER_TEXT })).toHaveCount(0);
+  // A queued row is a paragraph too, of the kit's: the conversation's have no slot.
+  const said = page.locator("p:not([data-slot])", { hasText: STEER_TEXT });
+  await expect(said).toHaveCount(0);
   await expect(ta2).toHaveValue("");
 
   // Delivered with the next turn: the row left as the bubble came, so the text shows exactly
@@ -86,8 +88,8 @@ test("a steered message survives reload as a queued row — not a draft — and 
   await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible({
     timeout: 30_000,
   });
-  await expect(page.locator("p", { hasText: STEER_TEXT })).toHaveCount(1);
-  await expect(page.getByRole("list", { name: "排队中的插话" })).toHaveCount(0);
+  await expect(said).toHaveCount(1);
+  await expect(page.getByRole("list", { name: "排队中的引导" })).toHaveCount(0);
 });
 
 test("a skill selected in the running slash menu steers this Task once and keeps the original draft", async ({
@@ -140,12 +142,12 @@ test("a skill selected in the running slash menu steers this Task once and keeps
   await expect(composer).toHaveValue("");
   // Queued, its Skills block read as the slash command that picked it.
   await expect(
-    page.getByRole("list", { name: "排队中的插话" }).getByText(cmd + " " + note),
+    page.getByRole("list", { name: "排队中的引导" }).getByText(cmd + " " + note),
   ).toBeVisible();
   await approval.click();
   await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible({
     timeout: 30000,
   });
-  await expect(page.getByRole("list", { name: "排队中的插话" })).toHaveCount(0);
-  await expect(page.locator("p", { hasText: note })).toHaveCount(1);
+  await expect(page.getByRole("list", { name: "排队中的引导" })).toHaveCount(0);
+  await expect(page.locator("p:not([data-slot])", { hasText: note })).toHaveCount(1);
 });

@@ -88,6 +88,9 @@ async function watchFrames(page, text) {
   };
 }
 
+/** The person's message in the conversation; on its way there its row in the queue is still leaving. */
+const inConversation = (page, text) => page.locator("p:not([data-slot])", { hasText: text });
+
 test("the Interrupt on a queued steering message sends it right after the turn it cut", async ({
   page,
 }) => {
@@ -99,16 +102,16 @@ test("the Interrupt on a queued steering message sends it right after the turn i
   await ta.fill(text);
   await ta.press("Enter");
   // Queued in the tray on the composer's top edge.
-  await expect(page.getByRole("list", { name: "排队中的插话" }).getByText(text)).toBeVisible();
+  await expect(page.getByRole("list", { name: "排队中的引导" }).getByText(text)).toBeVisible();
 
   const framesWithout = await watchFrames(page, text);
   await page.getByRole("button", { name: "打断", exact: true }).click();
 
   // Delivered as the next message, and the conversation goes on from the cut turn.
-  await expect(page.getByText(text, { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(inConversation(page, text)).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(REPLY)).toBeVisible({ timeout: 15_000 });
   expect(await framesWithout()).toBe(0);
-  await expect(page.getByRole("list", { name: "排队中的插话" })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "排队中的引导" })).toHaveCount(0);
   // Not handed back the way a plain Stop hands back undelivered steering.
   await expect(ta).toHaveValue("");
 });
@@ -127,8 +130,8 @@ test("in Interrupt mode a message sent mid-run stops the run and goes out next",
   await ta.press("Enter");
   await expect(ta).toHaveValue("");
 
-  await expect(page.getByText(text, { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(inConversation(page, text)).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(REPLY)).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByRole("list", { name: "排队中的插话" })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "排队中的引导" })).toHaveCount(0);
   await expect(page.getByText(/正在打断/)).toHaveCount(0);
 });

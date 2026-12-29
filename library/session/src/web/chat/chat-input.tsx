@@ -104,6 +104,7 @@ import type {
   SteerRequest,
 } from "@prismshadow/penguin-server/api";
 import type { SkillMetadataItem, TaskInputPart } from "@prismshadow/penguin-library-plugin/types";
+import { MotionItem } from "@prismshadow/penguin-kit";
 import {
   AgentAvatar,
   AttachmentAudio,
@@ -232,7 +233,13 @@ import { ReferenceChip } from "./reference-chip";
 import { readSteerMode, writeSteerMode } from "./steer-mode";
 import type { SteerMode } from "./steer-mode";
 import { imageQualityOf, useUploadOriginal } from "./upload-original";
-import { attachmentCounts, QueuedSteering } from "./queued-steering";
+import {
+  QueuedList,
+  QueuedMessageLine,
+  QueuedMessages,
+  QueuedSteering,
+  queuedWords,
+} from "./queued-steering";
 
 /**
  * Agent candidate panel for the `/agent` switch picker, on the shared PickerList (search, scroll
@@ -599,71 +606,6 @@ function trayStatus(
   }
 }
 
-/** A queued follow-up can consist entirely of attachments. */
-function queuedSummary(p: PendingFollowUpInfo): string {
-  const line = p.text.replace(/\s+/g, " ").trim();
-  return [line, attachmentCounts(p)].filter(Boolean).join(" · ");
-}
-
-/**
- * One queued follow-up's hint line (or an interrupt waiting to go out) with its recall
- * button (#287): the button withdraws the message server-side and puts its content back into
- * the input box for editing and resending. No button when the channel offers no recall
- * (old server: entries without ids, or no handler supplied).
- *
- * Icon-only, so the two localized strings become its accessible name instead of its body:
- * `recallQueued` is the short one the button is *called* (aria-label), `recallQueuedTitle` the
- * tooltip that says what happens. Sized like the other icon controls on a text-xs row, and
- * `shrink-0` next to the truncating label so it survives narrow widths. It carries the icon
- * set's gray (a step darker than the hint text it sits beside), not the label's: gray-400 on
- * white is under the 3:1 an interactive control owes, and this one is interactive.
- *
- * Before the recall button, when the line can be sent now, an "Interrupt" text link: it stops
- * the run and sends the message right after the turn it cut. Text rather than an icon, because
- * what it does is a sentence of its own and the line already carries one icon control; the
- * link wears the hint text's size and the recall icon's gray, so it reads as part of the line.
- */
-function QueuedMessageLine({
-  label,
-  onRecall,
-  onInterrupt,
-  disabled,
-}: {
-  label: string;
-  onRecall?: () => void;
-  onInterrupt?: () => void;
-  disabled: boolean;
-}) {
-  return (
-    <div className="flex min-w-0 items-center gap-1">
-      <p className="min-w-0 truncate text-xs text-gray-400 dark:text-gray-500">{label}</p>
-      {onInterrupt && (
-        <button
-          type="button"
-          data-tooltip={S.chat.interruptQueuedTitle}
-          disabled={disabled}
-          onClick={onInterrupt}
-          className="shrink-0 whitespace-nowrap px-0.5 text-xs text-gray-500 underline-offset-2 transition-colors duration-150 hover:text-gray-800 hover:underline disabled:cursor-not-allowed disabled:opacity-40 dark:text-gray-400 dark:hover:text-gray-200"
-        >
-          {S.chat.interruptQueued}
-        </button>
-      )}
-      {onRecall && (
-        <button
-          type="button"
-          aria-label={S.chat.recallQueued}
-          data-tooltip={S.chat.recallQueuedTitle}
-          disabled={disabled}
-          onClick={onRecall}
-          className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-gray-500 transition-colors duration-150 hover:bg-gray-100 hover:text-gray-800 disabled:cursor-not-allowed disabled:opacity-40 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
-        >
-          <GlyphIcon d={ICONS.undo} size={13} />
-        </button>
-      )}
-    </div>
-  );
-}
-
 /**
  * Appends the draft's attachments to a task input — images first (in pick order), then audio and files —
  * as a message to `target` names them: by upload id where they are staged there, inline
@@ -749,15 +691,6 @@ export interface HandedOver {
  * side deserves a fresh answer.
  */
 const dismissedNotices = new Set<string>();
-
-/**
- * The queued follow-ups' lines. They fade in, but not when the first of them takes the place of a
- * waiting steer that interrupts the run (`takesPlace`): its words were there, and would blink.
- */
-function FollowUpLines({ takesPlace, children }: { takesPlace: boolean; children: ReactNode }) {
-  const [fades] = useState(!takesPlace);
-  return <div className={fades ? "anim-fade mb-1" : "mb-1"}>{children}</div>;
-}
 
 export function ChatInput({
   status,
@@ -2887,37 +2820,11 @@ export function ChatInput({
         </p>
       )}
 
-      {/* Queued follow-ups (server-side, auto-sent once this run finishes): one line per
-          queued message with its content, an Interrupt link and a recall button (#287) —
-          task_state-fed, so it survives reloads; the bare count stays as the fallback for a
-          server that predates the per-entry list. An interrupt waiting for the run it stopped
-          to settle says so and has no link: it is already going out first. */}
-      {pendingFollowUps.length > 0 ? (
-        <FollowUpLines takesPlace={pendingFollowUps.some((p) => p.interrupt)}>
-          {pendingFollowUps.map((p) => (
-            <QueuedMessageLine
-              key={p.id}
-              label={
-                p.interrupt
-                  ? S.chat.interruptQueuedItem(queuedSummary(p))
-                  : S.chat.followUpQueuedItem(queuedSummary(p))
-              }
-              disabled={recallingId !== null || busy || p.starting === true}
-              {...(onRecallFollowUp
-                ? { onRecall: () => void recallQueued(p.id, onRecallFollowUp) }
-                : {})}
-              {...(onInterruptFollowUp && !p.interrupt
-                ? { onInterrupt: () => void interruptQueued(p.id, onInterruptFollowUp) }
-                : {})}
-            />
-          ))}
-        </FollowUpLines>
-      ) : (
-        queuedFollowUps > 0 && (
-          <p className="anim-fade mb-1 text-xs text-gray-400 dark:text-gray-500">
-            {S.chat.followUpQueuedChip(queuedFollowUps)}
-          </p>
-        )
+      {/* A server that lists no entries says how many follow-ups wait. */}
+      {pendingFollowUps.length === 0 && queuedFollowUps > 0 && (
+        <p className="anim-fade mb-1 text-xs text-gray-400 dark:text-gray-500">
+          {S.chat.followUpQueuedChip(queuedFollowUps)}
+        </p>
       )}
 
       {/* The hidden inputs behind the "+" menu's upload entries: kept mounted here (outside the
@@ -2945,21 +2852,45 @@ export function ChatInput({
           collapses its toolbar by its own width (help text and button text hide under its
           container breakpoints) — the card's width changes with the viewport and with the Files
           panel squeezing it, so viewport breakpoints wouldn't judge it accurately. */}
-      {/* Steering not delivered yet: a quiet tray on the card's top edge, one row per message
-          with its actions in view (queued-steering.tsx). Its rows come from the stream
-          controller, which removes a row in the same update that adds its delivered bubble to
-          the transcript. */}
-      {pendingSteering.length > 0 && (
-        <QueuedSteering
-          items={pendingSteering}
-          disabled={recallingId !== null || busy}
-          {...(onInterruptSteering
-            ? { onInterrupt: (id: string) => void interruptQueued(id, onInterruptSteering) }
-            : {})}
-          {...(onRecallSteering
-            ? { onRecall: (id: string) => void recallQueued(id, onRecallSteering) }
-            : {})}
-        />
+      {/* The messages that wait, one row each, both kinds under one limit (queued-steering.tsx). */}
+      {pendingSteering.length + pendingFollowUps.length > 0 && (
+        <div className="style-penguin">
+          <QueuedMessages ids={[...pendingSteering, ...pendingFollowUps].map((p) => p.id)}>
+            <QueuedSteering
+              items={pendingSteering}
+              disabled={recallingId !== null || busy}
+              {...(onInterruptSteering
+                ? { onInterrupt: (id: string) => void interruptQueued(id, onInterruptSteering) }
+                : {})}
+              {...(onRecallSteering
+                ? { onRecall: (id: string) => void recallQueued(id, onRecallSteering) }
+                : {})}
+            />
+            <QueuedList
+              {...(pendingSteering.length > 0 && pendingFollowUps.length > 0
+                ? { className: "mt-1" }
+                : {})}
+            >
+              {pendingFollowUps.map((p) => (
+                <MotionItem key={p.id} render={<li />}>
+                  <QueuedMessageLine
+                    status={
+                      p.interrupt ? S.chat.interruptQueuedStatus : S.chat.followUpQueuedStatus
+                    }
+                    {...queuedWords(p)}
+                    disabled={recallingId !== null || busy || p.starting === true}
+                    {...(onRecallFollowUp
+                      ? { onRecall: () => void recallQueued(p.id, onRecallFollowUp) }
+                      : {})}
+                    {...(onInterruptFollowUp && !p.interrupt
+                      ? { onInterrupt: () => void interruptQueued(p.id, onInterruptFollowUp) }
+                      : {})}
+                  />
+                </MotionItem>
+              ))}
+            </QueuedList>
+          </QueuedMessages>
+        </div>
       )}
       <ComposerCard
         cover={
