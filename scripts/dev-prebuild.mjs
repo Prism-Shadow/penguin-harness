@@ -7,7 +7,7 @@
  * restart; but the CLI imports modules of packages/server at runtime (the lock, the token
  * minting, the version report…) from the server's dist, which the dev server itself, running
  * its source under tsx, never builds — so the prestep builds the server too, JavaScript only
- * (PENGUIN_BUILD_JS_ONLY, see packages/server/tsup.config.ts). Before it come packages/hmr and
+ * (PENGUIN_BUILD_JS_ONLY, see scripts/declarations.mjs). Before it come packages/hmr and
  * packages/theme-pack, which that build inlines and the dev server imports (theme-pack as source,
  * through an injected copy its build refreshes); the server's build script also
  * regenerates the interface table (src/ifaces.json) the dev server reads. packages/cli is
@@ -264,10 +264,8 @@ if (
         const res = spawnSync(process.execPath, [ciBuild, DEV_PREBUILD_SELECTORS.join(",")], {
           cwd: ROOT,
           stdio: "inherit",
-          // The server's declarations take most of its build and nothing at runtime reads
-          // them; the other packages' configs ignore this. Core keeps its declarations even
-          // in a runtime build: the packages built after it here (hmr, the CLI, the library)
-          // bundle against them from its dist.
+          // Declarations take most of a build and nothing at runtime reads them; those an
+          // earlier full build left stay (scripts/declarations.mjs).
           env: { ...process.env, PENGUIN_BUILD_JS_ONLY: "1" },
         });
         // The preinstalled plugins' server modules (the agent browser's among them) load from the

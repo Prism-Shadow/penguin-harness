@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { defineConfig } from "tsup";
 import { buildGitDefine } from "./scripts/build-git-stamp.mjs";
+import { JS_ONLY, declarations } from "./scripts/declarations.mjs";
 import { ESM_CJS_BANNER } from "./scripts/esm-cjs-banner.mjs";
 
 /** Private source-only workspace packages with no built JS in node_modules. */
@@ -46,7 +47,16 @@ export function libraryPluginTsupConfig() {
   );
 
   // Clean dist once up front so the package and slim app-plugin configs never race on cleanup.
-  fs.rmSync(path.join(pkgDir, "dist"), { recursive: true, force: true });
+  // A JavaScript-only build leaves the declarations an earlier build made (declarations.mjs).
+  const dist = path.join(pkgDir, "dist");
+  if (!JS_ONLY) fs.rmSync(dist, { recursive: true, force: true });
+  else if (fs.existsSync(dist)) {
+    for (const file of fs.readdirSync(dist, { recursive: true, withFileTypes: true })) {
+      if (file.isFile() && !file.name.endsWith(".d.ts")) {
+        fs.rmSync(path.join(file.parentPath, file.name));
+      }
+    }
+  }
 
   return defineConfig([
     {
@@ -56,7 +66,7 @@ export function libraryPluginTsupConfig() {
       target: "node24",
       splitting: true,
       noExternal: [PRIVATE_SOURCE_PKG],
-      dts: { entry: entries },
+      dts: declarations().dts && { entry: entries },
       clean: false,
       sourcemap: true,
       banner: { js: ESM_CJS_BANNER },

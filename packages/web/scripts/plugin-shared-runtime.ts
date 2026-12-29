@@ -19,6 +19,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { HtmlTagDescriptor, Plugin } from "vite";
 import ts from "typescript";
+import { JS_ONLY } from "../../../scripts/declarations.mjs";
 
 export interface SharedRuntimeEntry {
   readonly specifier: string;
@@ -155,23 +156,72 @@ export function addJsExtensionToDeclarations(): ts.TransformerFactory<ts.Bundle 
   };
 }
 
+/** The declarations of `files` and what they import below `srcDir`, emitted in memory, by path under it. */
+function emitDeclarations(srcDir: string, files: string[]): Map<string, string> {
+  const outDir = path.join(path.dirname(srcDir), "dist");
+  const program = ts.createProgram(files, {
+    declaration: true,
+    emitDeclarationOnly: true,
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    skipLibCheck: true,
+    strict: true,
+    rootDir: srcDir,
+    outDir,
+  });
+  const emitted = new Map<string, string>();
+  program.emit(
+    undefined,
+    (fileName, text) => {
+      if (!fileName.endsWith(".d.ts")) return;
+      emitted.set(path.relative(outDir, fileName).split(path.sep).join("/"), text);
+    },
+    undefined,
+    true,
+    { afterDeclarations: [addJsExtensionToDeclarations()] },
+  );
+  return emitted;
+}
+
+/**
+ * Core's kernel declarations, by path under its `dist/`: those its build wrote, or, when that was
+ * a JavaScript-only build, the same types emitted from its sources, one file per module. Such a
+ * build may leave an earlier build's declarations, which are not taken for this one's.
+ */
+function coreKernelDeclarations(corePkgDir: string): Map<string, string | Uint8Array> {
+  const coreDist = path.join(corePkgDir, "dist");
+  if (JS_ONLY || !fs.existsSync(path.join(coreDist, "kernel", "index.d.ts"))) {
+    const srcDir = path.join(corePkgDir, "src");
+    const emitted = emitDeclarations(srcDir, [path.join(srcDir, "kernel", "index.ts")]);
+    if (!emitted.has("kernel/index.d.ts")) {
+      throw new Error(
+        "penguinSharedRuntime: failed to emit declarations for @prismshadow/penguin-core/kernel",
+      );
+    }
+    return new Map([...emitted].sort(([a], [b]) => (a < b ? -1 : 1)));
+  }
+  const built = new Map<string, Uint8Array>();
+  for (const dir of [coreDist, path.join(coreDist, "kernel")]) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isFile() || !entry.name.endsWith(".d.ts")) continue;
+      const abs = path.join(dir, entry.name);
+      built.set(path.relative(coreDist, abs).split(path.sep).join("/"), fs.readFileSync(abs));
+    }
+  }
+  return built;
+}
+
 /** Collects standard `node_modules/` `.d.ts` declarations for `@prismshadow/penguin-core/kernel` and `@prismshadow/penguin-web-plugin`. */
 export function buildHostTypeAssets(): { fileName: string; source: string | Uint8Array }[] {
   const assets: { fileName: string; source: string | Uint8Array }[] = [];
 
-  // 1. @prismshadow/penguin-core/kernel declarations (already emitted by tsup in packages/core/dist/)
+  // 1. @prismshadow/penguin-core/kernel declarations
   const corePkgDir = path.join(repoRoot, "packages", "core");
   const corePkg = JSON.parse(fs.readFileSync(path.join(corePkgDir, "package.json"), "utf8")) as {
     name: string;
     version: string;
   };
-  const coreDist = path.join(corePkgDir, "dist");
-  const coreKernelDts = path.join(coreDist, "kernel", "index.d.ts");
-  if (!fs.existsSync(coreKernelDts)) {
-    throw new Error(
-      `penguinSharedRuntime: missing ${coreKernelDts}. Build @prismshadow/penguin-core first.`,
-    );
-  }
   assets.push({
     fileName: `${HOST_TYPES_DIR}/node_modules/@prismshadow/penguin-core/package.json`,
     source: `${JSON.stringify(
@@ -189,16 +239,11 @@ export function buildHostTypeAssets(): { fileName: string; source: string | Uint
       2,
     )}\n`,
   });
-  for (const dir of [coreDist, path.join(coreDist, "kernel")]) {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (!entry.isFile() || !entry.name.endsWith(".d.ts")) continue;
-      const abs = path.join(dir, entry.name);
-      const rel = path.relative(coreDist, abs).split(path.sep).join("/");
-      assets.push({
-        fileName: `${HOST_TYPES_DIR}/node_modules/@prismshadow/penguin-core/dist/${rel}`,
-        source: fs.readFileSync(abs),
-      });
-    }
+  for (const [rel, source] of coreKernelDeclarations(corePkgDir)) {
+    assets.push({
+      fileName: `${HOST_TYPES_DIR}/node_modules/@prismshadow/penguin-core/dist/${rel}`,
+      source,
+    });
   }
 
   // 2. @prismshadow/penguin-web-plugin declarations (emitted in memory from packages/web-plugin/src/)
@@ -212,33 +257,7 @@ export function buildHostTypeAssets(): { fileName: string; source: string | Uint
     .filter((e) => e.isFile() && e.name.endsWith(".ts") && !e.name.endsWith(".test.ts"))
     .map((e) => path.join(srcDir, e.name))
     .sort();
-  const options: ts.CompilerOptions = {
-    declaration: true,
-    emitDeclarationOnly: true,
-    target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.ESNext,
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
-    skipLibCheck: true,
-    strict: true,
-    rootDir: srcDir,
-    outDir: path.join(webPluginDir, "dist"),
-  };
-  const program = ts.createProgram(srcFiles, options);
-  const emittedWebPlugin = new Map<string, string>();
-  program.emit(
-    undefined,
-    (fileName, text) => {
-      if (!fileName.endsWith(".d.ts")) return;
-      const rel = path
-        .relative(path.join(webPluginDir, "dist"), fileName)
-        .split(path.sep)
-        .join("/");
-      emittedWebPlugin.set(rel, text);
-    },
-    undefined,
-    true,
-    { afterDeclarations: [addJsExtensionToDeclarations()] },
-  );
+  const emittedWebPlugin = emitDeclarations(srcDir, srcFiles);
   if (!emittedWebPlugin.has("index.d.ts")) {
     throw new Error(
       "penguinSharedRuntime: failed to emit declarations for @prismshadow/penguin-web-plugin",
