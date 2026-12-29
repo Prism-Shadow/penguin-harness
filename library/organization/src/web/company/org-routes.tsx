@@ -35,7 +35,7 @@ export function OrgRoutes() {
       <Route index element={<OrgIndexRedirect />} />
       <Route path=":projectId/:orgId" element={<OrgLayout />}>
         <Route index element={<Navigate to="overview" replace />} />
-        <Route path="overview" element={<OverviewPage />} />
+        <Route path="overview" element={kit(<OverviewPage />)} />
         <Route path="chart" element={kit(<OrgChartPage />)} />
         <Route path="calendar" element={<CalendarPage />} />
         <Route path="tickets" element={<TicketsPage />} />
