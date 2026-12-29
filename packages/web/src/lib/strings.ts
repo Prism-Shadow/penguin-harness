@@ -170,12 +170,12 @@ export const zh = {
       /**
        * Each field's placeholder: what applies when it is left empty — what ssh does with the
        * option the server then leaves out of the host block — or, for a field that must be
-       * filled, what goes in it.
+       * filled, an example value (what goes in it is the hint under the field).
        */
-      namePlaceholder: "这台机器的名称",
+      namePlaceholder: "build-box",
       hostName: "主机地址",
       hostNameHint: "IP 或域名。",
-      hostNamePlaceholder: "要连接的机器的地址",
+      hostNamePlaceholder: "build.local",
       user: "用户名",
       userPlaceholder: "默认：本服务端账户的用户名",
       port: "端口",
@@ -188,12 +188,16 @@ export const zh = {
       signInKey: "密钥",
       signInPassword: "密码",
       password: "密码",
-      passwordPlaceholder: "这个用户在那台机器上的密码",
+      passwordHint: "这个用户在那台机器上的密码，由本服务端保存。",
       /** A password is stored: the field starts empty, and empty keeps it. */
       passwordSavedPlaceholder: "已保存，留空保持不变",
       /** Key sign-in chosen for a host that has a stored password: what Save does to it. */
       passwordDropped: "保存后会删除已保存的密码。",
       passwordOneLine: "密码只能是一行，最多 1024 个字符。",
+      /** Under an empty required field, after Add or Save: what to put there. */
+      nameRequired: "请填写这台机器的名称，例如 build-box。",
+      hostNameRequired: "请填写要连接的地址，例如 build.local 或 10.0.0.5。",
+      passwordRequired: "请填写这个用户在那台机器上的密码。",
       /** `ssh` is what this server's `ssh -V` said. */
       passwordUnsupported: (ssh: string) =>
         `本服务端的 ssh 用不了保存的密码：需要 OpenSSH 8.4 或更新版本，这里的是 ${ssh === "" ? "未知版本" : ssh}。`,
@@ -218,6 +222,8 @@ export const zh = {
       /** A host another Project of this server already installed: adding it costs no transfer. */
       elsewhere: (version: string) => `其他 Project 已安装 v${version}`,
       installNow: "添加后立即安装并连接",
+      /** Add pressed with no host ticked on the ssh config tab. */
+      pickNone: "请至少勾选一台要添加的主机。",
       submit: "添加",
       submitCount: (count: number) => `添加 ${count} 台`,
       added: (count: number) => (count === 1 ? "已添加 1 台机器。" : `已添加 ${count} 台机器。`),

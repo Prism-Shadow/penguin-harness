@@ -35,6 +35,7 @@ export * from "./api/sse";
 export { useMachines } from "./state/machines";
 export * from "./components/ui/avatar-picker";
 export * from "./components/ui/plugin-icon";
+export * from "./components/ui/machine-tile";
 export * from "./components/ui/stat-hint";
 export * from "./lib/agent-avatar";
 export * from "./lib/agent-deletion-progress";
@@ -493,9 +494,15 @@ export * from "@prismshadow/penguin-library-trace/web";
 export * from "./lib/install-scope";
 export { ReportEnvironmentSync } from "./lib/report-environment";
 export {
+  ReportIssueAction,
+  UNKNOWN_ENVIRONMENT,
   useCodeHighlighter,
+  buildReport,
   languageForFileName,
+  toldReport,
   type CodeHighlighter,
+  type ReportMask,
+  type ToldFailure,
 } from "@prismshadow/penguin-ui";
 export * from "./lib/strings-en";
 export * from "./lib/unsaved/unsaved-prompt";
