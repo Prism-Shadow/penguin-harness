@@ -6,6 +6,13 @@
  * mechanism implements the reads and writes these name.
  */
 
+/** A workbench with a live Page in this server process (see {@link WorkbenchInfo.pageId}). */
+export interface KnownWorkbench {
+  id: string;
+  name: string;
+  pageId: string;
+}
+
 /**
  * Descriptor and runtime status of one workbench as the server holds it.
  *
