@@ -304,12 +304,11 @@ it.each([
   "writes nothing over such a rule beside an edit, by %s, until Save again",
   async (_, control) => {
     const page = await open();
-    const heard = hearToasts();
     await addRule();
     addInFile(page);
     const before = page.server.policy();
     await click(control());
-    await waitFor(() => heard.some(([, text]) => text === T.commandPolicyChanged));
+    await waitFor(() => shows(T.commandPolicyChanged));
     expect(page.server.policy()).toBe(before);
     expect(shows("no-curl")).toBe(true);
 
@@ -320,8 +319,18 @@ it.each([
       enabled: true,
       rules: [{ name: "no-curl" }, FACTORY_RULE],
     });
+    await waitFor(() => !shows(T.commandPolicyChanged));
   },
 );
+
+it("says no more of edits when a rule whose switch was flipped is gone", async () => {
+  const page = await open();
+  const heard = hearToasts();
+  page.server.changePolicy({ rules: [ADDED] });
+  await click(ruleSwitch(FACTORY_RULE.name));
+  await waitFor(() => heard.some(([, text]) => text === T.commandPolicyReread));
+  expect(shows(T.commandPolicyChanged)).toBe(false);
+});
 
 it("shows the policy as it is now when the window comes back, but never under an edit", async () => {
   const page = await open();

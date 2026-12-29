@@ -1,10 +1,13 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { TriangleAlertIcon } from "lucide-react";
 import type {
   CommandPolicyActionDto,
   CommandPolicyDto,
   CommandPolicyRuleDto,
 } from "@prismshadow/penguin-server/api";
 import {
+  Alert,
+  AlertDescription,
   Button,
   Empty,
   EscapeStep,
@@ -257,11 +260,17 @@ export function SecurityPolicySection({
   const touched = form.dirty || editing !== null;
   /**
    * The policy is no longer the one this page read, so nothing was written. The edits stay, over the
-   * policy as it is now: the next Save replaces it knowingly. Under an open editor the list keeps
-   * still, and that Save is refused once more.
+   * policy as it is now: the next Save replaces it knowingly, and a note beside it says so until the
+   * edits are saved or dropped. Under an open editor the list keeps still, and that Save is refused
+   * once more.
    */
+  const [stale, setStale] = useState(false);
+  useEffect(() => {
+    if (!touched) setStale(false);
+  }, [touched]);
   const refuseStale = async () => {
-    toast.error(S.project.commandPolicyChanged);
+    if (touched) setStale(true);
+    else toast.error(S.project.commandPolicyReread);
     if (editing === null) await api.getCommandPolicy(projectId).then(setSaved, () => undefined);
   };
   /**
@@ -407,7 +416,7 @@ export function SecurityPolicySection({
           const now = await api.getCommandPolicy(projectId);
           const again = now.rules.findIndex((r) => sameRule(r, rule));
           setSaved(now);
-          if (again < 0) toast.error(S.project.commandPolicyChanged);
+          if (again < 0) toast.error(S.project.commandPolicyReread);
           else {
             const list = now.rules.map((r, j) => (j === again ? { ...r, enabled: on } : r));
             setSaved(await put(now, list));
@@ -452,17 +461,27 @@ export function SecurityPolicySection({
   return (
     <SettingsSection
       actions={
-        isOwner && (savable || busy) ? (
-          // Closed while a rule is open: the editor is keyed by its place, and a save that replaced
-          // the list under it would let Apply write over another rule.
-          <Button
-            size="sm"
-            disabled={busy || editing !== null || policySwitch.busy || toggling}
-            onClick={() => void save()}
-          >
-            {busy && <Spinner />}
-            {S.common.save}
-          </Button>
+        isOwner && (savable || busy || stale) ? (
+          <>
+            {stale && (
+              <Alert variant="warning" className="w-full">
+                <TriangleAlertIcon />
+                <AlertDescription>{S.project.commandPolicyChanged}</AlertDescription>
+              </Alert>
+            )}
+            {/* Closed while a rule is open: the editor is keyed by its place, and a save that
+                replaced the list under it would let Apply write over another rule. */}
+            {(savable || busy) && (
+              <Button
+                size="sm"
+                disabled={busy || editing !== null || policySwitch.busy || toggling}
+                onClick={() => void save()}
+              >
+                {busy && <Spinner />}
+                {S.common.save}
+              </Button>
+            )}
+          </>
         ) : undefined
       }
     >

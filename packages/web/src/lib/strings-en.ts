@@ -2369,6 +2369,9 @@ export const en: Strings = {
     /** A Save refused because the policy is no longer the one this page read. */
     commandPolicyChanged:
       "The policy was changed somewhere else in the meantime, so nothing was saved. Your edits are still here: saving them again puts them in its place, closing the settings drops them.",
+    /** The same where no edit waits. */
+    commandPolicyReread:
+      "The policy was changed elsewhere, so nothing was saved. This is how it is now.",
     /** The rules' cards: the person's own, then the factory ones by subject. */
     commandPolicyOwnRules: "Your rules",
     commandPolicyGroups: {

@@ -2519,6 +2519,8 @@ export const zh = {
     /** A Save refused because the policy is no longer the one this page read. */
     commandPolicyChanged:
       "策略已在别处修改，因此没有保存。你的修改还在这里：再次保存会用它们替换现有策略，关闭设置则放弃这些修改。",
+    /** The same where no edit waits. */
+    commandPolicyReread: "策略已在别处修改，因此没有保存。现在显示的是最新的策略。",
     /** The rules' cards: the person's own, then the factory ones by subject. */
     commandPolicyOwnRules: "自己的规则",
     commandPolicyGroups: { files: "文件和磁盘", publish: "推送和发布", windows: "Windows" },
