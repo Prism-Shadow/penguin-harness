@@ -60,7 +60,6 @@
 @source "../../../../library/auth/src/web";
 @source "../components/ui/{row-menu,thing-menu,list-failed,read-failed,stat-hint,when-field,avatar-picker,plugin-icon,work-mark,chord-kbd,machine-tile}.tsx";
 @source "../../../../library/messaging/src/web";
-@source "../../../../library/model/src/web/brand-mark.tsx";
 @source "../../../../library/observability/src/web";
 @source "../../../../library/trace/src/web";
 @source "../../../../library/workspace/src/web";
@@ -77,3 +76,4 @@
 @source "../../../../library/machine/src/web";
 @source "../../../../library/terminal/src/web";
 @source "../../../../library/workbench/src/web";
+@source "../../../../library/model/src/web";
