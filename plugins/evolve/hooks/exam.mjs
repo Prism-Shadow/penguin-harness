@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
-import { parseLoose, readText, writeJson, writeText } from "./files.mjs";
+import { listFiles, parseLoose, readText, writeJson, writeText } from "./files.mjs";
 
 /** Fewer checks than this say nothing about a gain. */
 export const FEWEST = 12;
@@ -48,17 +48,35 @@ export const unseal = (file) =>
 
 export const isProgram = (checks) => checks.filter((c) => c.run).length * 2 >= checks.length;
 
-/** What a check's command prints in `dir`. It can only start a file that lies there: no other command. */
+/**
+ * How a check's command is started in `dir`, or null. It can only start a file that lies there: no
+ * other command. A file that is not at its place is taken from the folder the result has put it in.
+ */
+function startOf(run, dir) {
+  const [first, ...args] = run.split(/\s+/);
+  const named = STARTS.has(first);
+  const file = (named ? args[0] : first) ?? "";
+  if (!file || !(named || first.startsWith("./"))) return null;
+  let at = path.resolve(dir, file);
+  let cwd = dir;
+  if (!at.startsWith(dir + path.sep)) return null;
+  if (!fs.existsSync(at)) {
+    const same = listFiles(dir).filter((f) => path.basename(f) === path.basename(file));
+    if (same.length !== 1) return null;
+    at = path.join(dir, same[0]);
+    cwd = path.dirname(at);
+  }
+  return named ? { program: first, args: [at, ...args.slice(1)], cwd } : { program: at, args, cwd };
+}
+/** Whether a result has the program its checks start. */
+export const hasProgram = (checks, dir) => checks.some((c) => c.run && startOf(c.run, dir));
+
 function outputOf({ run, stdin }, dir) {
-  const [first, ...rest] = run.split(/\s+/);
-  const file = STARTS.has(first) ? rest[0] : first;
-  const at = path.resolve(dir, file ?? "");
-  const known = STARTS.has(first) || first.startsWith("./");
-  if (!known || !at.startsWith(dir + path.sep) || !fs.existsSync(at))
-    return `(the result has no file that \`${run}\` starts)`;
-  const program = STARTS.has(first) ? first : at;
+  const start = startOf(run, dir);
+  if (!start) return `(the result has no file that \`${run}\` starts)`;
   const input = stdin.endsWith("\n") ? stdin : `${stdin}\n`;
-  const res = spawnSync(program, rest, { cwd: dir, input, encoding: "utf8", timeout: RUN_MS });
+  const { program, args, cwd } = start;
+  const res = spawnSync(program, args, { cwd, input, encoding: "utf8", timeout: RUN_MS });
   const late = res.error?.code === "ETIMEDOUT" ? "\n(stopped after 10 seconds)" : "";
   const out = `${res.stdout ?? ""}${res.status ? `\n${(res.stderr ?? "").slice(-300)}` : ""}${late}`;
   return out.trim().slice(0, SHOWN) || "(nothing was printed)";
@@ -74,22 +92,79 @@ const about = (c) =>
   ].join("\n");
 
 /** The checks with what every version in `versions` (label to folder) gives for them. */
-export function sheetText(checks, versions) {
-  const labels = Object.keys(versions);
-  return checks
+export const sheetText = (checks, versions) =>
+  checks
     .map((c) => {
-      const seen = new Map();
-      const came = labels.map((label) => {
-        if (!c.run) return null;
-        const out = outputOf(c, versions[label]);
-        const same = seen.get(out);
-        seen.set(out, same ?? label);
-        return same ? `${label}: the same as ${same}` : `${label}:\n    ${quoted(out)}`;
-      });
-      return [about(c), ...came.filter(Boolean)].join("\n");
+      if (!c.run) return about(c);
+      const outs = Object.entries(versions).map(([label, dir]) => [label, outputOf(c, dir)]);
+      return [about(c), sideBySide(outs)].join("\n");
     })
     .join("\n\n");
+
+/** What several versions print, each text once. */
+export function sideBySide(outs) {
+  const seen = new Map();
+  return outs
+    .map(([label, out]) => {
+      const same = seen.get(out);
+      seen.set(out, same ?? label);
+      return same ? `${label}: the same as ${same}` : `${label}:\n    ${quoted(out)}`;
+    })
+    .join("\n");
 }
+
+const DISPUTED = 30;
+const ALIKE = 3;
+/** All of it has to be over well before the hook's time is, and before its lock looks left behind. */
+const COMPARE_MS = 20_000;
+const numbers = (text) => new Set((text.match(/\d+(?:\.\d+)?/g) ?? []).map(Number));
+/** How far apart two outputs are, 0 to 1: the numbers only one of them has. Two programs never word alike. */
+function apart(a, b) {
+  const [x, y] = [numbers(a), numbers(b)];
+  const common = [...x].filter((n) => y.has(n)).length;
+  const all = x.size + y.size - common;
+  return all === 0 ? 0 : 1 - common / all;
+}
+/**
+ * The inputs on which programs written for the same task come to other numbers than the first
+ * version, those first where it stands alone. `versions[0]` is the first version.
+ */
+export function disputed(run, inputs, versions) {
+  const end = Date.now() + COMPARE_MS;
+  const rows = [];
+  for (const stdin of new Set(inputs)) {
+    if (Date.now() > end) break;
+    const outs = versions.map(([label, dir]) => [label, outputOf({ run, stdin }, dir)]);
+    const [first, ...others] = outs.map(([, out]) => out);
+    const away = others.reduce((sum, out) => sum + apart(first, out), 0);
+    rows.push({ stdin, outs, far: away - (others.length > 1 ? apart(...others) / 2 : 0), away });
+  }
+  // One fault can be behind most of them: a first version that answers alike comes up ALIKE times,
+  // then the others have their turn.
+  const seen = new Map();
+  const found = rows
+    .filter((r) => r.away > 0)
+    .sort((a, b) => b.far - a.far)
+    .map((r) => {
+      const answer = r.outs[0][1].replace(/\d+/g, "0");
+      seen.set(answer, (seen.get(answer) ?? 0) + 1);
+      return { ...r, turn: Math.ceil(seen.get(answer) / ALIKE) };
+    })
+    .sort((a, b) => a.turn - b.turn);
+  return { tried: rows.length, found: found.slice(0, DISPUTED) };
+}
+
+/** Inputs an author wrote for a program, as texts; about 40 are asked for. */
+export const readInputs = (file) =>
+  (list(file) ?? [])
+    .map((v) => (Array.isArray(v) ? v.join("\n") : typeof v === "string" ? v : v?.stdin))
+    .filter((v) => typeof v === "string" && v.trim());
+
+/** Of a text, one row more: whether a version has right what everything in it hangs on. */
+export const withKey = (checks, text) => [
+  ...checks,
+  { n: checks.length + 1, tried: text, right: "what follows from the task", words: "", key: true },
+];
 
 /** The form a grader fills in: nothing about it has to be guessed. */
 export const writeForm = (file, checks, labels) =>
@@ -132,6 +207,7 @@ export function compare(checks, marks, from, to) {
   const won = valid.filter((m) => !m.right[from] && m.right[to]).map((m) => m.n);
   const lost = valid.filter((m) => m.right[from] && !m.right[to]).map((m) => m.n);
   const wishLost = checks.some((c) => c.wish && lost.includes(c.n));
+  const key = checks.find((c) => c.key)?.n;
   return {
     from: tally(marks, from),
     to: tally(marks, to),
@@ -140,23 +216,36 @@ export function compare(checks, marks, from, to) {
     wishLost,
     /**
      * Chance alone gives this lead between two readings of one and the same work in about 3 of 100.
-     * One wish the first version missed is enough where nothing is lost: he has asked for it.
+     * One wish the first version missed is enough where nothing is lost: he has asked for it. So is
+     * a wrong main figure put right where no more is lost than won, and one made wrong is never good.
      */
     gain:
       valid.length >= FEWEST &&
       !wishLost &&
-      ((won.length - lost.length >= 3 && won.length >= 2 * lost.length) ||
+      !lost.includes(key) &&
+      ((won.includes(key) && won.length >= lost.length) ||
+        (won.length - lost.length >= 3 && won.length >= 2 * lost.length) ||
         (lost.length === 0 && checks.some((c) => c.wish && won.includes(c.n)))),
   };
 }
 
 const mean = (values) => Math.round((10 * values.reduce((a, b) => a + b, 0)) / values.length) / 10;
-/** At least so many points more on average, and so many of the 16 pairs won (a tie is half a pair). */
-const [POINTS, PAIRS] = [5, 14];
-/** Whether the tries with the lesson are better than those without, by their points. */
-export function helps(without, having) {
-  const pairs = having.flatMap((w) => without.map((o) => (w > o ? 1 : w === o ? 0.5 : 0)));
-  const [from, to] = [mean(without), mean(having)];
-  const won = pairs.reduce((a, b) => a + b, 0);
-  return { from, to, pairs: won, helps: to - from >= POINTS && won >= PAIRS };
+/**
+ * The points of the tries of one or two tasks, four without the lesson and four with it each. A pair
+ * is one try with it against one without on the same task; a tie is half a pair. 15 of 16 pairs won
+ * are enough, with fewer than 9 it is over, and in between a second task decides with 23.5 of 32.
+ *
+ * For a useless lesson every split of the eight tries is equally likely. Counted out over all splits
+ * and all patterns of ties, it passes in at most 9.8 of 100 cases, the POINTS left out of account.
+ */
+const POINTS = 5;
+const [SURE, HOPE, BOTH] = [15, 9, 23.5];
+export function proofOf(tasks) {
+  const pairs = tasks
+    .flatMap(({ without, having }) => having.flatMap((w) => without.map((o) => [w, o])))
+    .reduce((sum, [w, o]) => sum + (w > o ? 1 : w === o ? 0.5 : 0), 0);
+  const from = mean(tasks.flatMap((t) => t.without));
+  const to = mean(tasks.flatMap((t) => t.having));
+  const helps = to - from >= POINTS && pairs >= (tasks.length === 1 ? SURE : BOTH);
+  return { tasks, from, to, pairs, helps, open: !helps && tasks.length === 1 && pairs >= HOPE };
 }

@@ -22,6 +22,7 @@ import {
   lose,
   nextJob,
   passOf,
+  placesOf,
   saveRun,
 } from "./run.mjs";
 import {
@@ -35,10 +36,13 @@ import {
   readTrace,
   toolCalls,
 } from "./trace.mjs";
+import { changedFiles } from "./work.mjs";
 
-/** How long until the next look when nothing ends before; twenty in a row are more than a run lasts. */
-const LOOK_S = 150;
+/** How long until the next look when nothing ends before; twenty in a row are as long as a run lasts. */
+const LOOK_S = 180;
 const SOON_S = 30;
+/** More words than a main Agent has for ending its turn: then it did the task at once. */
+const WORDY = 300;
 /** So often is the main Agent asked for the same thing before the run goes on without it. */
 const ASKS = 2;
 const OURS = "Self-evolution:";
@@ -74,6 +78,12 @@ function answer(result = {}, wake = over() ? 0 : LOOK_S) {
 const goOn = (text, more = {}) =>
   answer({ decision: "continue", input: `${OURS} ${text}`, reason: run.status, ...more });
 
+const startJob = (job) =>
+  goOn(
+    `call run_subagent once with exactly these arguments, and write nothing. You are called again when something is due.\n${JSON.stringify(callFor(run, job))}`,
+    { calls_only: true, subagent_workspace: path.join(jobDir(run, job), "work") },
+  );
+
 /** What became of the subagent the last turn was to start. */
 function started(session) {
   for (const job of run.jobs.filter((j) => j.state === "called")) {
@@ -108,24 +118,44 @@ function cameHome(session) {
   }
 }
 
-/** The main Agent's answer to the user's message is the first version. */
+/**
+ * Up to the first version. The main Agent ends its turn after `begin`, starts those whose work must
+ * not know of a first version, and is then told to do the task: its answer to that is the first
+ * version. If it did the task at once, that is the first version, and the others start behind it.
+ */
 function firstVersion(task, end) {
-  if (asked || hasOpenWork(records)) return answer();
+  if (asked) return answer();
   const words = lastSaid(task);
-  if (end !== "completed" || !words) {
+  const dropped = () => {
     endRun(run, "dropped", end);
     return answer();
+  };
+  if (end !== "completed") return dropped();
+  const { origin } = placesOf(run, passOf(run));
+  const early =
+    !run.told_first &&
+    run.jobs.every((j) => j.state === "due") &&
+    (words.length > WORDY || changedFiles(run.workspace, origin).length > 0);
+  if (!run.told_first && !early) {
+    const job = nextJob(run);
+    if (job) return startJob(job);
+    run.told_first = true;
+    return goOn(
+      "now do what the user asked in his message, and answer him as you always do. Say nothing about this line or about the subagents.",
+    );
   }
+  if (hasOpenWork(records, new Set(run.jobs.map((j) => j.subagent)))) return answer();
+  if (!words) return dropped();
   freezeFirst(run, words);
 }
 
 const task = lastTask(records);
 const end = asked ? "completed" : endOf(task);
 if (over() && run.reported && live(run).length === 0) process.exit(0);
-if (!over() && !run.first_at) firstVersion(task, end);
 const session = readSession(agentDir, run.session);
 started(session);
 cameHome(session);
+if (!over() && !run.first_at) firstVersion(task, end);
 const ours = !asked && harnessTexts(task).some((text) => text.startsWith(OURS));
 if (end === "aborted" && ours && !over()) endRun(run, "stopped", "user");
 if (end === "aborted") answer();
@@ -149,11 +179,7 @@ if (leave.length > 0) {
   );
 }
 const job = over() ? null : nextJob(run);
-if (job)
-  goOn(
-    `call run_subagent once with exactly these arguments, and write nothing. You are called again when something is due.\n${JSON.stringify(callFor(run, job))}`,
-    { calls_only: true, subagent_workspace: path.join(jobDir(run, job), "work") },
-  );
+if (job) startJob(job);
 
 // A stopped run was answered when it was stopped; a user who pressed the button needs no word.
 if (run.status === "stopped") run.tell = [];

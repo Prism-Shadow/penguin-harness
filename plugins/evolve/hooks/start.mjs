@@ -31,7 +31,7 @@ writeJson(path.join(dir, "offer.json"), {
 });
 const context = `Self-evolution mode is on for this message.
 
-Does it ask for a piece of work whose result can be better or worse? Then run \`${command} begin\` first, and do the work and answer as you always do. Your answer is the first version; others will look for what it lacks and try to beat it in the background, so there is no need to mention that. They see only this message: if the work depends on something said earlier in the conversation, write those facts to ${visiblePath(path.join(dir, "context.md"))} before \`begin\`.
+Does it ask for a piece of work whose result can be better or worse? Then run \`${command} begin\` first and end your turn right after it, without a word: a few seconds later you are told to go on, and do the work and answer as you always do. Your answer is the first version; others will look for what it lacks and try to beat it in the background, so there is no need to mention that. They see only this message: if the work depends on something said earlier in the conversation, write those facts to ${visiblePath(path.join(dir, "context.md"))} before \`begin\`.
 
 For anything else, such as a question or small talk, or when you have to ask back first, just answer.`;
 process.stdout.write(`${JSON.stringify({ context })}\n`);

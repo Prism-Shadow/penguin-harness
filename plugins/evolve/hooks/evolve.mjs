@@ -7,8 +7,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { undo, upgradeInUse } from "./agent-state.mjs";
 import { statusFor } from "./briefs.mjs";
-import { readChecks, readMarks, sheetText, writeForm } from "./exam.mjs";
-import { parseLoose, readJson, readText, writeJson, writeText } from "./files.mjs";
+import { isProgram, readChecks, readInputs, readMarks, sheetText } from "./exam.mjs";
+import { parseLoose, readJson, readText } from "./files.mjs";
 import { enter } from "./lock.mjs";
 import { takeNews, undoneText } from "./report.mjs";
 import {
@@ -19,11 +19,11 @@ import {
   loadRun,
   passOf,
   placesOf,
+  readCases,
   RunError,
   saveRun,
   used,
 } from "./run.mjs";
-import { layOut } from "./work.mjs";
 
 const OK = { text: "OK", code: 0 };
 const again = (why) => ({ text: `Not yet: ${why}.`, code: 1 });
@@ -32,7 +32,7 @@ function forMain(scratchpad, command, id) {
   enter(scratchpad);
   if (command === "begin") {
     begin(scratchpad);
-    return "Begun. Now do the task and answer the user as you always do.";
+    return "Begun. End your turn now, without a word. In a few seconds you are told to do the task.";
   }
   if (command === "undo") {
     const agentDir = path.dirname(path.dirname(scratchpad));
@@ -60,7 +60,9 @@ function forMain(scratchpad, command, id) {
   return text || "There is nothing to tell.";
 }
 
-/** Tries, freezes or looks over what a subagent has, whichever his job is. */
+/** Fewer inputs than this are a slip, not a list. */
+const FEW_INPUTS = 20;
+/** Tries or looks over what a subagent has, whichever his job is. */
 function exam(run, job) {
   const dir = jobDir(run, job);
   const work = path.join(dir, "work");
@@ -68,16 +70,19 @@ function exam(run, job) {
   const at = placesOf(run, passOf(run));
   const kind = job.step.replace(/-\d+$/, "");
   if (kind === "work") {
-    const { checks } = readJson(at.open);
+    const { checks, cases } = readJson(at.open);
+    const { run: start } = checks.find((c) => c.run) ?? {};
+    const more = cases
+      .filter((c) => c.stdin)
+      .map((c, i) => ({ ...c, n: `case ${i + 1}`, run: start, words: "" }));
     // On a copy: what a program writes while it is tried is no part of the version.
     const tried = path.join(dir, `tried-${Date.now()}`);
     fs.cpSync(file("result"), tried, { recursive: true });
-    const text = sheetText(
-      checks.filter((c) => c.run),
-      { yours: tried },
-    );
+    const text = sheetText([...checks.filter((c) => c.run), ...more], { yours: tried });
     fs.rmSync(tried, { recursive: true, force: true });
-    const read = checks.filter((c) => !c.run).map((c) => `${c.n}. ${c.tried}\nRight: ${c.right}`);
+    const read = [...checks, ...cases]
+      .filter((c) => !c.run && !c.stdin)
+      .map((c) => `- ${c.tried}\nRight: ${c.right}`);
     return {
       text: [
         text,
@@ -97,23 +102,28 @@ function exam(run, job) {
     const { error } = readMarks(file("marks.json"), checks, labels);
     return error ? again(error) : OK;
   }
+  if (kind === "other") {
+    if (readText(file("figures.md"))?.trim()) return OK;
+    const inputs = readInputs(file("inputs.json")).length;
+    return inputs >= FEW_INPUTS ? OK : again(`${inputs} texts in inputs.json, and no figures.md`);
+  }
+  if (kind === "settle") {
+    const { checks } = readJson(at.open);
+    const { error } = readMarks(file("marks.json"), checks, ["first"]);
+    if (error) return again(error);
+    const { rows } = readJson(path.join(dir, "disputed.json"));
+    if (isProgram(checks) ? rows.length === 0 : !fs.existsSync(file("figures-1.md"))) return OK;
+    return readCases(work, rows).length > 0
+      ? OK
+      : again("cases.json has no row yet with `right` as a text and `first` as true or false");
+  }
   const { checks, error } = readChecks(file("checks.json"));
   if (error) return again(error);
-  if (kind !== "open") return OK;
-  const frozen = path.join(dir, "frozen.json");
-  if (!readText(frozen)) {
-    writeJson(frozen, { checks });
-    const seen = path.join(dir, "seen");
-    layOut(seen, at.first, at.origin);
-    writeForm(file("marks.json"), checks, ["result"]);
-    writeText(file("sheet.md"), sheetText(checks, { result: seen }));
-    return {
-      text: `The checks are frozen. The result is in ${seen}, its message to the user in ${path.join(at.first, "answer.md")}, and what it gives for each check in sheet.md. Now fill in marks.json.`,
-      code: 0,
-    };
+  if (kind === "open" && isProgram(checks)) {
+    const inputs = readInputs(file("inputs.json")).length;
+    if (inputs < FEW_INPUTS) return again(`${inputs} texts in inputs.json; about 40 are needed`);
   }
-  const { error: missing } = readMarks(file("marks.json"), readJson(frozen).checks, ["result"]);
-  return missing ? again(missing) : OK;
+  return OK;
 }
 
 function main([mode, scratchpad, ...rest]) {

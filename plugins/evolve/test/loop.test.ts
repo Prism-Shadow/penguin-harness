@@ -17,6 +17,7 @@ describe("a program that gets better", () => {
     const better = stage.said[1]!;
     expect(better).toContain("from 50 to 90 of 100");
     expect(better).toContain("Asks for 11 in secret. Came out: a question mark. Now right: 22");
+    expect(better).toContain("a similar task that tests the same weak points");
     expect(better).toContain('"values":[50,90]');
     expect(stage.file("double.sh")).toBe(doubles(18));
   });
@@ -29,8 +30,43 @@ describe("a program that gets better", () => {
     expect(stage.event).toMatchObject({ outcome: "improved", from: 4, to: 5 });
     const skill = path.join(stage.state, "skills/small-doublers");
     expect(fs.readFileSync(path.join(skill, "example/double.sh"), "utf8")).toBe(doubles(18));
+    const page = fs.readFileSync(path.join(skill, "SKILL.md"), "utf8");
     // What a script knows as private does not stay in the Agent.
-    expect(fs.readFileSync(path.join(skill, "SKILL.md"), "utf8")).not.toContain("jo@firm.com");
+    expect(page).not.toContain("jo@firm.com");
+    // Whoever builds on the program has to know what it cannot do.
+    expect(page.split("## Not solved")[1]).toContain("Asks for 19 in secret");
+    expect(page.split("## Not solved")[1]).not.toContain("Asks for 18");
+  });
+
+  it("lets a second task decide where the first one does not", () => {
+    const unclear = { without: [6, 6, 9, 15], having: [8, 10, 12, 14] };
+    on(PROGRAM, { ...GAIN, ...unclear, without2: [8, 8, 9, 9], having2: [16, 16, 17, 17] });
+    stage.evolve();
+    expect(stage.version()).toBe(5);
+    expect(stage.said.at(-1)).toContain("“Triple trouble” and “Fourfold fun”, eight tries");
+    stage.dispose();
+    on(PROGRAM, { ...GAIN, ...unclear }).evolve();
+    expect(stage.started).toContain("judge-2");
+    expect(stage.version()).toBe(4);
+  });
+
+  it("asks no second task when the lesson has clearly not helped", () => {
+    on(PROGRAM, { ...GAIN, without: [15, 15, 16, 16], having: [8, 8, 9, 15] }).evolve();
+    expect(stage.started).not.toContain("try-9");
+    expect(stage.said.at(-1)).toContain("did not clearly help");
+  });
+
+  it("finds a try's program in whatever folder it was put", () => {
+    on(PROGRAM, { ...GAIN, inFolder: [5, 7] }).evolve();
+    expect(stage.version()).toBe(5);
+    expect(stage.run().passes[0].proof.tasks[0].having).not.toContain(0);
+  });
+
+  it("does a try without a program once more instead of marking it wrong", () => {
+    on(PROGRAM, { ...GAIN, forgets: [6] }).evolve();
+    expect(stage.started.filter((s) => s === "try-6")).toHaveLength(2);
+    expect(stage.run().jobs.find((j: { why?: string }) => j.why)?.why).toContain("not found");
+    expect(stage.version()).toBe(5);
   });
 
   it("keeps the version when the lesson only looks better on average", () => {
@@ -91,12 +127,38 @@ describe("no clear gain", () => {
     expect(stage.started.filter((s) => s.startsWith("try"))).toEqual([]);
   });
 
+  it("gives the worker a second go, and only checks he has not seen decide on it", () => {
+    on(PROGRAM, { first: 10, final: 6, final2: 18 });
+    let given = "";
+    stage.before = (step, { dir }) => {
+      if (step === "work-2")
+        given = fs
+          .readdirSync(path.join(dir, "work"), { recursive: true, withFileTypes: true })
+          .filter((e) => e.isFile())
+          .map((e) => fs.readFileSync(path.join(e.parentPath, e.name), "utf8"))
+          .join("\n");
+    };
+    stage.evolve();
+    expect(given).toContain("Asks for 7 in secret");
+    expect(given).not.toContain("in another secret");
+    expect(stage.said[1]).toContain("An earlier attempt was refused");
+    expect(stage.said[1]).toContain("Asks for 11 in another secret");
+    expect(stage.file("double.sh")).toBe(doubles(18));
+    expect(stage.version()).toBe(5);
+  });
+
+  it("ends after the second go", () => {
+    on(PROGRAM, { first: 10, final: 6, final2: 11 }).evolve();
+    expect(stage.started.filter((s) => s.startsWith("work"))).toEqual(["work", "work-2"]);
+    expect(stage.said.at(-1)).toContain("Two attempts at a better one were refused");
+  });
+
   it("a version that loses a wish of the user is refused, whatever else it wins", () => {
     on(LETTER, { first: 10, final: 18 });
     // Check 1 is his wish about the form.
     stage.before = (step, { dir }) => {
-      if (step !== "grade") return;
-      const { labels } = stage.run().jobs.find((j: { step: string }) => j.step === "grade");
+      if (!step.startsWith("grade")) return;
+      const { labels } = stage.run().jobs.find((j: { step: string }) => j.step === step);
       const words = path.join(dir, "work", `${labels.final}.md`);
       fs.writeFileSync(words, "answered: 0.");
     };
@@ -148,6 +210,47 @@ describe("a first version that is good already", () => {
   });
 });
 
+describe("the main figure of a text", () => {
+  it("put right is a gain where no more is lost than won, and is told first", () => {
+    on(LETTER, { first: 17, final: 18, wrongFigure: true }).evolve();
+    expect(stage.said[1]).toContain("Your result went from");
+    expect(stage.said[1]).toMatch(/lost points:\n- The main figure or conclusion/);
+  });
+
+  it("wrong is never called good, however many checks pass", () => {
+    on(LETTER, { first: 20, final: 21, wrongFigure: true }).evolve();
+    expect(stage.said.join("\n")).not.toContain("already good");
+  });
+});
+
+describe("what is written before the first version", () => {
+  it("is begun when there is none, by people who are told nothing of it", () => {
+    on(PROGRAM, GAIN);
+    let begun: string[] = [];
+    let known = "";
+    stage.beforeFirst = () => {
+      begun = [...stage.started];
+      expect(stage.run().first_at).toBeUndefined();
+      for (const { dir } of stage.atWork())
+        known += fs.readFileSync(path.join(dir, "BRIEF.md"), "utf8");
+    };
+    stage.firstVersion();
+    expect(begun).toEqual(["open", "sealed", "other-1", "other-2"]);
+    expect(known).not.toContain(stage.workspace);
+    expect(known).not.toContain("pass-1");
+  });
+
+  it("comes afterwards when the main Agent did the task at once", () => {
+    on(PROGRAM, GAIN);
+    stage.send(PROGRAM);
+    stage.tool("begin");
+    stage.endTurn(stage.doTask());
+    stage.play();
+    expect(stage.said.filter((s) => s === "Here is double.sh.")).toHaveLength(1);
+    expect(stage.version()).toBe(5);
+  });
+});
+
 describe("the hidden checks", () => {
   it("lie nowhere in words while the worker is at work", () => {
     on(PROGRAM, GAIN);
@@ -187,7 +290,7 @@ describe("the run", () => {
     stage.send(PROGRAM);
     stage.tool("begin");
     expect(stage.run().status).toBe("running");
-    stage.endTurn("Here is double.sh.");
+    stage.endTurn("");
     expect(stage.run().status).toBe("running");
     stage.play();
     expect(stage.run().status).toBe("done");

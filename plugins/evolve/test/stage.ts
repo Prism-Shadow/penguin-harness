@@ -35,6 +35,15 @@ export interface Script {
   final: number;
   without?: number[];
   having?: number[];
+  /** The worker's version in his second go, and the tries on a second task. */
+  final2?: number;
+  without2?: number[];
+  having2?: number[];
+  /** Whether the first version, a letter, has its main figure wrong; the better one has it right. */
+  wrongFigure?: boolean;
+  /** Tries that put their program into a folder of their own, or forget it once. */
+  inFolder?: number[];
+  forgets?: number[];
   /** The same for the first version of a harder task. */
   harder?: number;
   /** Whether the first version fails the wish about the form. */
@@ -83,6 +92,8 @@ export class Stage {
   readonly aborted: string[] = [];
   /** Whether the user forbids the command that carries something out. */
   forbids = false;
+  /** Runs just before the main Agent does the user's task. */
+  beforeFirst: () => void = () => {};
   /** Runs before a subagent does its job. */
   before: (step: string, job: Job) => void = () => {};
 
@@ -213,8 +224,12 @@ export class Stage {
   firstVersion() {
     this.send(this.request);
     this.tool("begin");
+    this.endTurn("");
+  }
+  doTask() {
+    this.beforeFirst();
     if (this.program) write(path.join(this.workspace, "double.sh"), doubles(this.script.first));
-    this.endTurn(this.program ? "Here is double.sh." : letter(this.script.first));
+    return this.program ? "Here is double.sh." : letter(this.script.first);
   }
 
   private goOn(from: Answer | null) {
@@ -234,6 +249,7 @@ export class Stage {
   private obey({ input = "", subagent_workspace }: Answer) {
     const start = /^\{"description".*\}$/m.exec(input);
     if (start) return this.start(JSON.parse(start[0]).prompt, subagent_workspace!);
+    if (input.includes("now do what the user asked")) return this.say(this.doTask());
     const abort = /write nothing: ([\w, -]+)\./.exec(input);
     if (abort)
       for (const id of abort[1]!.split(", ")) {
@@ -332,14 +348,17 @@ export class Stage {
   }
   /** How good a version is: read from its program or its words. */
   private quality(folder: string, words: string) {
-    const text = read(path.join(folder, "double.sh")) ?? read(words) ?? "";
+    const program = ["double.sh", "out/double.sh"].map((f) => read(path.join(folder, f)));
+    const text = program.find((f) => f !== null) ?? read(words) ?? "";
     return Number(/-le (\d+)/.exec(text)?.[1] ?? /answered: (\d+)/.exec(text)?.[1] ?? 0);
   }
   private mark(file: string, quality: (label: string) => number) {
     const rows = JSON.parse(read(file)!);
     for (const row of rows)
       for (const label of Object.keys(row.right)) {
-        row.right[label] = row.n <= quality(label);
+        // The row behind the checks is that of the main figure.
+        const figure = !this.script.wrongFigure || quality(label) !== this.script.first;
+        row.right[label] = row.n > N ? figure : row.n <= quality(label);
         if (!row.right[label]) row.came[label] = "a question mark";
       }
     write(file, JSON.stringify(rows));
@@ -347,7 +366,7 @@ export class Stage {
   private missWish(file: string) {
     const rows = JSON.parse(read(file)!);
     const { labels } = this.run().jobs.find((j: Job) => j.step === "grade") ?? {};
-    const label = labels?.first ?? "result";
+    const label = labels?.first ?? "first";
     rows[0].right[label] = false;
     rows[0].came[label] = "Far too long.";
     write(file, JSON.stringify(rows));
@@ -363,24 +382,43 @@ export class Stage {
     const file = (name: string) => path.join(work, name);
     if ((script.empty?.[step] ?? 0) > 0) return void (script.empty![step]! -= 1);
     const kind = step.replace(/-\d+$/, "");
+    const nth = Number(/-(\d+)$/.exec(step)?.[1] ?? 1);
+    const inputs = JSON.stringify(Array.from({ length: 30 }, (_, i) => `${i + 1}`));
     if (kind === "open") {
       write(file("checks.json"), JSON.stringify(this.checks("")));
-      this.exam(dir);
-      const seen = path.join(dir, "seen");
-      const answer = path.join(dir, "../../pass-1/first/answer.md");
-      this.mark(file("marks.json"), () => this.quality(seen, answer));
+      if (this.program) write(file("inputs.json"), inputs);
+    } else if (kind === "other") {
+      if (this.program) write(file("double.sh"), doubles(N));
+      write(file(this.program ? "inputs.json" : "figures.md"), this.program ? inputs : "Monday");
+    } else if (kind === "settle") {
+      const first = this.quality(file("first"), file("first.md"));
+      this.mark(file("marks.json"), () => first);
       if (script.missesWish) this.missWish(file("marks.json"));
+      const rows = JSON.parse(read(file("cases.json"))!) as { input: string }[];
+      const settled = rows.map(({ input }) => ({ right: `${2 * +input}`, first: +input <= first }));
+      const figure = { tried: "The day.", right: "Monday", first: !script.wrongFigure, came: "?" };
+      write(
+        file("cases.json"),
+        JSON.stringify(
+          this.program ? rows.map((row, i) => ({ ...row, ...settled[i], came: "?" })) : [figure],
+        ),
+      );
     } else if (kind === "sealed" || kind === "sibling") {
-      write(file("checks.json"), JSON.stringify(this.checks(" in secret")));
+      const secret = nth > 1 ? " in another secret" : " in secret";
+      write(file("checks.json"), JSON.stringify(this.checks(secret)));
       if (kind === "sibling")
-        write(file("task.md"), "Triple trouble\nWrite double.sh for triples.");
+        write(
+          file("task.md"),
+          `${nth > 1 ? "Fourfold fun" : "Triple trouble"}\nWrite double.sh for others.`,
+        );
     } else if (kind === "harder") {
       write(file("task.md"), "Harder doubles\nWrite double.sh for large numbers.");
     } else if (kind === "first") {
       this.makes(work, script.harder ?? 0, session);
     } else if (kind === "work") {
-      if (this.program) write(file("result/double.sh"), doubles(script.final));
-      else write(file("answer.md"), letter(script.final));
+      const final = nth > 1 ? (script.final2 ?? script.final) : script.final;
+      if (this.program) write(file("result/double.sh"), doubles(final));
+      else write(file("answer.md"), letter(final));
       if (!script.noLesson)
         write(
           file("lesson/SKILL.md"),
@@ -390,11 +428,22 @@ export class Stage {
       this.mark(file("marks.json"), (l) => this.quality(file(l), file(`${l}.md`)));
       if (script.missesWish && kind === "grade") this.missWish(file("marks.json"));
     } else if (kind === "try") {
-      const n = Number(step.slice(4));
-      const all = [...(script.without ?? [8, 8, 9, 9]), ...(script.having ?? [16, 16, 17, 17])];
-      this.makes(work, all[n - 1]!, session);
+      const without = script.without ?? [8, 8, 9, 9];
+      const having = script.having ?? [16, 16, 17, 17];
+      const all = [
+        ...without,
+        ...having,
+        ...(script.without2 ?? without),
+        ...(script.having2 ?? having),
+      ];
+      const forgot = script.forgets?.indexOf(nth) ?? -1;
+      if (forgot >= 0) {
+        script.forgets!.splice(forgot, 1);
+        return this.text(this.childFile(session), "assistant", "Done.");
+      }
+      this.makes(script.inFolder?.includes(nth) ? file("out") : work, all[nth - 1]!, session);
     }
-    if (kind === "sealed" || kind === "sibling" || kind === "harder" || kind === "grade")
+    if (!["first", "work", "try"].includes(kind))
       if (!this.exam(dir).startsWith("OK")) throw new Error(`${step}: ${this.exam(dir)}`);
   }
 }

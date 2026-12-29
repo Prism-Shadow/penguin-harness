@@ -104,12 +104,12 @@ export function doneNotices(records) {
   return over;
 }
 
-/** Whether something the Session started in the background is still to report. */
-export function hasOpenWork(records) {
+/** Whether something the Session started in the background is still to report, `ours` left out. */
+export function hasOpenWork(records, ours) {
   const over = doneNotices(records);
   return toolCalls(records).some(({ output }) => {
     const id = /in background with (?:process_id|subagent_id) ([\w-]+)/.exec(output)?.[1];
-    return id !== undefined && !over.has(id);
+    return id !== undefined && !over.has(id) && !ours.has(id);
   });
 }
 
