@@ -1930,8 +1930,7 @@ export const en: Strings = {
     idPrefixHint:
       "The id is prefixed with your username and a hyphen; append lowercase letters, digits or underscores; cannot be changed later",
     displayName: "Display name",
-    /** Create dialog only: leaving the name empty falls back to the id. In Project settings the saved name cannot be blanked. */
-    displayNameHint: "Leave empty to use the Project id as the name",
+    nameRequired: "Enter a name for the Project.",
     settings: "Project settings",
     settingsTitle: "Project settings",
     members: "Members",

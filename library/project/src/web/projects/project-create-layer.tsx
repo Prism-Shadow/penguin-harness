@@ -27,7 +27,11 @@ export function ProjectCreateLayer() {
   return (
     <CreateProjectDialog
       onClose={close}
-      onCreated={(projectId) => {
+      onCreated={(projectId, away) => {
+        if (away) {
+          void reloadProjects();
+          return;
+        }
         close();
         void reloadProjects().then(() => setCurrentProjectId(projectId));
       }}

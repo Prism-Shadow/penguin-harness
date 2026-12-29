@@ -2051,8 +2051,8 @@ export const zh = {
     idHint: "2~64 位：小写字母开头，仅小写字母、数字与下划线；创建后不可修改",
     idPrefixHint: "id 固定以「用户名-」为前缀，后接小写字母、数字或下划线；创建后不可修改",
     displayName: "显示名",
-    /** Create dialog only: leaving the name empty falls back to the id. In Project settings the saved name cannot be blanked. */
-    displayNameHint: "留空则使用 Project id 作为名称",
+    /** Under an empty name, after Create, while no id is typed either. */
+    nameRequired: "请填写 Project 名称。",
     settings: "Project 设置",
     settingsTitle: "Project 设置",
     members: "成员",

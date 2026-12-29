@@ -83,7 +83,11 @@ export function ProjectSwitcher() {
       {createProjectOpen && (
         <CreateProjectDialog
           onClose={() => setCreateProjectOpen(false)}
-          onCreated={(projectId) => {
+          onCreated={(projectId, away) => {
+            if (away) {
+              void reloadProjects();
+              return;
+            }
             setCreateProjectOpen(false);
             void reloadProjects().then(() => setCurrentProjectId(projectId));
           }}

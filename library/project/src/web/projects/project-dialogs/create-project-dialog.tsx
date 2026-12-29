@@ -7,11 +7,12 @@ import {
   DialogHeader,
   DialogTitle,
   Field,
-  FieldDescription,
+  FieldError,
   FieldGroup,
   FieldLabel,
   Input,
   Spinner,
+  toast,
   discardUnsaved,
   useFormDraft,
   useGuardedClose,
@@ -25,60 +26,105 @@ import {
   useProject,
   useAuth,
   failureNode,
+  focusFirstInvalid,
 } from "@prismshadow/penguin-web/internal";
-import { SemanticIdField } from "@prismshadow/penguin-web/internal-hub";
+import {
+  SemanticIdDetails,
+  sayNotCreated,
+  useCreateRun,
+  useSemanticId,
+} from "@prismshadow/penguin-web/internal-hub";
 
 export function CreateProjectDialog({
   onClose,
   onCreated,
 }: {
   onClose: () => void;
-  onCreated: (projectId: string) => void;
+  /** `away`: the person closed the dialog before the answer came, so nobody goes to the Project. */
+  onCreated: (projectId: string, away: boolean) => void;
 }) {
   const { user } = useAuth();
-  const { currentProject } = useProject();
+  const { projects, currentProject } = useProject();
   // A non-admin's Project ids start with "<username>-", which the box locks.
   const prefix = user && !user.isAdmin ? `${user.userId}-` : "";
   const form = useFormDraft({ name: "", idInput: "" });
   const { name, idInput } = form.draft;
   /** What the server refused about the id (a duplicate, say); cleared by the next edit of it. */
   const [refused, setRefused] = useState<ReactNode>(undefined);
-  const [busy, setBusy] = useState(false);
-  const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
+  /** Any other failure of the create. */
+  const [failed, setFailed] = useState<ReactNode>(undefined);
+  const run = useCreateRun(() => discardUnsaved(form.scope));
+  const { busy } = run;
+  const askClose = useGuardedClose(onClose, form.scope);
   const nameId = useId();
 
   const suffix = idInput.trim();
   const id = prefix + suffix;
-  // For a non-admin the part after the prefix is checked, which has no hyphen of its own.
+  const ids = useSemanticId({
+    typed: idInput,
+    name,
+    kind: "project",
+    // As the box shows them: a member's own, without the prefix.
+    taken: projects
+      .filter((p) => p.projectId.startsWith(prefix))
+      .map((p) => p.projectId.slice(prefix.length)),
+  });
+  // The id is made from the name. A typed one is checked on Create, and from then on as it changes:
+  // for a non-admin the part after the prefix, which has no hyphen of its own.
   const idBroken =
     suffix !== "" &&
     !(prefix
       ? PROJECT_SUFFIX_PATTERN.test(suffix) && id.length <= PROJECT_ID_MAX_LENGTH
       : SEMANTIC_ID_PATTERN.test(id));
-  const idHint = prefix ? S.project.idPrefixHint : S.project.idHint;
-  const valid = suffix !== "" && !idBroken;
+  const nameMissing = name.trim() === "" && suffix === "";
+  const [submitted, setSubmitted] = useState(false);
+  const idCheck =
+    submitted && idBroken ? (prefix ? S.project.idPrefixHint : S.project.idHint) : undefined;
+  const nameError = submitted && nameMissing ? S.project.nameRequired : undefined;
 
   const submit = async () => {
-    if (!valid || busy) return;
-    setBusy(true);
+    if (busy) return;
+    setSubmitted(true);
+    if (nameMissing || idBroken) {
+      focusFirstInvalid();
+      return;
+    }
+    const current = run.start();
     setRefused(undefined);
+    setFailed(undefined);
     try {
-      const res = await api.createProject({
-        projectId: id,
-        ...(name.trim() ? { name: name.trim() } : {}),
-      });
+      const res = await ids.create(
+        (made) =>
+          api.createProject({
+            projectId: prefix + made,
+            ...(name.trim() ? { name: name.trim() } : {}),
+          }),
+        current,
+      );
       // Now, not at unmount: the switch to the new Project comes first, and would be held.
-      discardUnsaved(form.scope);
-      onCreated(res.project.projectId);
+      if (!current.left) discardUnsaved(form.scope);
+      else toast.success(S.semanticId.createdAnyway(name.trim() || res.project.projectId));
+      onCreated(res.project.projectId, current.left);
     } catch (e) {
-      setRefused(failureNode(e, { what: "a Project could not be created" }));
+      if (current.left) {
+        sayNotCreated(name.trim() || ids.value, e, "a Project could not be created");
+        return;
+      }
+      (ids.refusesTyped(e) ? setRefused : setFailed)(
+        failureNode(e, { what: "a Project could not be created" }),
+      );
     } finally {
-      setBusy(false);
+      run.end(current);
     }
   };
 
   return (
-    <Dialog open onOpenChange={(next) => !next && requestClose()}>
+    <Dialog
+      open
+      onOpenChange={(next) => {
+        if (!next) run.leave(askClose, onClose);
+      }}
+    >
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{S.project.createTitle}</DialogTitle>
@@ -91,26 +137,29 @@ export function CreateProjectDialog({
           }}
         >
           <FieldGroup className="gap-4">
-            <Field>
+            <Field data-invalid={nameError !== undefined || undefined}>
               <FieldLabel htmlFor={nameId}>{S.project.displayName}</FieldLabel>
               <Input
                 id={nameId}
+                aria-invalid={nameError !== undefined || undefined}
+                {...(nameError !== undefined ? { "aria-describedby": `${nameId}-error` } : {})}
                 value={name}
                 autoFocus
                 disabled={busy}
                 onChange={(e) => form.patch({ name: e.target.value })}
               />
-              <FieldDescription>{S.project.displayNameHint}</FieldDescription>
+              <FieldError id={`${nameId}-error`}>{nameError}</FieldError>
             </Field>
             {/* The Project open now lends its default model to the proposal. */}
-            <SemanticIdField
+            <SemanticIdDetails
               projectId={currentProject?.projectId ?? null}
               kind="project"
               label={S.project.id}
-              hint={idHint}
+              hint={prefix ? S.project.idPrefixHint : S.project.idHint}
               value={idInput}
+              made={ids.value}
               source={name}
-              error={refused ?? (idBroken ? idHint : undefined)}
+              error={refused ?? idCheck}
               disabled={busy}
               {...(prefix ? { lockedPrefix: prefix } : {})}
               onChange={(next) => {
@@ -118,12 +167,13 @@ export function CreateProjectDialog({
                 setRefused(undefined);
               }}
             />
+            <FieldError>{failed}</FieldError>
           </FieldGroup>
           <DialogFooter className="mt-2">
-            <Button type="button" variant="outline" disabled={busy} onClick={requestClose}>
+            <Button type="button" variant="outline" onClick={() => run.leave(askClose, onClose)}>
               {S.common.cancel}
             </Button>
-            <Button type="submit" disabled={!valid || busy}>
+            <Button type="submit" disabled={busy}>
               {busy && <Spinner />}
               {S.common.create}
             </Button>

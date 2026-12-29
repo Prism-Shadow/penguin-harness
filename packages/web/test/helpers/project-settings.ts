@@ -57,6 +57,8 @@ export function projectSettingsServer(
     enabled?: boolean;
     unreadPolicy?: CommandPolicyDto["unread"];
     chatDefaults?: ChatDefaultsDto;
+    /** A Project id the server refuses as taken, though nobody here is told of it. */
+    takenId?: string;
     defaultRules?: CommandPolicyRuleDto[];
   } = {},
 ): ProjectSettingsServer {
@@ -96,6 +98,12 @@ export function projectSettingsServer(
     if (req.path === "/api/projects/p1" && req.method === "DELETE") {
       projects = projects.slice(1);
       return json({});
+    }
+    if (req.path === "/api/projects" && req.method === "POST") {
+      const made = { ...PROJECT, ...(req.body as { projectId: string }) };
+      if (made.projectId === stored.takenId) return apiError(409, "project_exists");
+      projects = [...projects, made];
+      return json({ project: made });
     }
     if (req.path === "/api/projects/p1/agents") return json({ agents: [] });
     if (req.path === "/api/projects/p1/members") {

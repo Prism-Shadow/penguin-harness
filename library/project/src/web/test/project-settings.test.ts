@@ -7,9 +7,8 @@
  *   meanwhile stays, unsaved.
  * - Given a misspelled approval mode, the Defaults page names it to owner and member, and Save writes
  *   the stricter mode shown.
- * - A new Project needs a good id, and its form asks before it is dropped.
- * - Deleting the Project and removing a member ask first.
- * - Save on Defaults keeps every field that wasn't touched.
+ * - Deleting the Project and removing a member ask first; Save on Defaults keeps every field.
+ * - A new Project needs a name or a good id, and its form asks before it is dropped.
  */
 import { createElement as h } from "react";
 import { hasUnsaved } from "@prismshadow/penguin-kit";
@@ -127,24 +126,6 @@ it("names a misspelled approval mode, and Save writes the one that stands in for
   expect(button(en.common.save).disabled).toBe(true);
 });
 
-it("creates no Project without an id or with a broken one, and asks before Cancel", async () => {
-  const server = projectSettingsServer();
-  const onClose = vi.fn();
-  await mountInApp(h(CreateProjectDialog, { onClose, onCreated: () => {} }));
-  await waitFor(() => dialogs().length === 1);
-  await type(nameField(), "Lab");
-  expect(button(en.common.create).disabled).toBe(true);
-  await type(field(en.project.id), "Bad Id");
-  expect(field(en.project.id).getAttribute("aria-invalid")).toBe("true");
-  expect(button(en.common.create).disabled).toBe(true);
-  expect(server.fetch.requests.filter((r) => r.method !== "GET")).toEqual([]);
-
-  await click(button(en.common.cancel));
-  expect(asked()).toBe(true);
-  await click(button(en.common.discard));
-  expect(onClose).toHaveBeenCalledTimes(1);
-});
-
 it("writes dictation's switch at once, and its instructions with Save", async () => {
   const server = projectSettingsServer();
   const labelOf = (model: { modelId: string }) => model.modelId;
@@ -223,4 +204,59 @@ it("keeps every stored default that wasn't touched", async () => {
   await save();
   await waitFor(() => server.defaultsPuts().length === 1);
   expect(server.defaultsPuts()[0]).toEqual({ ...kept, approvalMode: "always-ask" });
+});
+
+it("creates no Project from an empty name or a broken id, and asks before Cancel", async () => {
+  const server = projectSettingsServer();
+  const onClose = vi.fn();
+  await mountInApp(h(CreateProjectDialog, { onClose, onCreated: () => {} }));
+  await waitFor(() => dialogs().length === 1);
+  await click(button(en.common.create));
+  expect(shows(en.project.nameRequired)).toBe(true);
+  await click(button(en.semanticId.details));
+  const label = [...document.querySelectorAll("label")].find((l) =>
+    l.textContent?.startsWith(en.project.id),
+  );
+  const id = document.getElementById(label!.htmlFor) as HTMLInputElement;
+  await type(id, "Bad Id");
+  await click(button(en.common.create));
+  expect(id.getAttribute("aria-invalid")).toBe("true");
+  expect(server.fetch.requests.filter((r) => r.method !== "GET")).toEqual([]);
+
+  await click(button(en.common.cancel));
+  expect(asked()).toBe(true);
+  await click(button(en.common.discard));
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+it("creates a Project from its name, under the next id where the first is taken", async () => {
+  const server = projectSettingsServer(undefined, { takenId: "research_lab" });
+  const onCreated = vi.fn();
+  await mountInApp(h(CreateProjectDialog, { onClose: () => {}, onCreated }));
+  await waitFor(() => dialogs().length === 1);
+  await type(nameField(), "Research lab");
+  await click(button(en.common.create));
+  await waitFor(() => onCreated.mock.calls.length === 1);
+  expect(onCreated).toHaveBeenCalledWith("research_lab_2", false);
+  const sent = server.fetch.requests.filter((r) => r.method === "POST").map(({ body }) => body);
+  expect(sent).toEqual([
+    { projectId: "research_lab", name: "Research lab" },
+    { projectId: "research_lab_2", name: "Research lab" },
+  ]);
+});
+
+it("lets go of a Project on its way, and takes nobody there when it comes", async () => {
+  const server = projectSettingsServer();
+  const [onClose, onCreated] = [vi.fn(), vi.fn()];
+  await mountInApp(h(CreateProjectDialog, { onClose, onCreated }));
+  await waitFor(() => dialogs().length === 1);
+  await type(nameField(), "Research lab");
+  server.hold();
+  await click(button(en.common.create));
+  await pressEscape();
+  expect(asked()).toBe(false);
+  expect(onClose).toHaveBeenCalledTimes(1);
+  await run(server.release);
+  await waitFor(() => onCreated.mock.calls.length === 1);
+  expect(onCreated).toHaveBeenCalledWith("research_lab", true);
 });
