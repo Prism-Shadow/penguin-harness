@@ -61,3 +61,4 @@
 @source "../components/ui/{row-menu,thing-menu}.tsx";
 @source "../../../../library/sandbox/src/web";
 @source "../../../../library/auth/src/web";
+@source "../../../../library/messaging/src/web";
