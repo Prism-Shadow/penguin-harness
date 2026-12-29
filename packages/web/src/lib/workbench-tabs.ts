@@ -24,6 +24,7 @@ export type WorkbenchTab = {
   title: string;
   titleZh?: string;
   pointerLock?: true;
+  isolated?: true;
   editText?: true;
   /** The machine whose server holds the workbench (the Agent's Session runs there); null = this server. */
   machineId: string | null;
@@ -106,6 +107,7 @@ export function workbenchTabsOf(
       const shared = {
         tabId: w.id + "/" + tab.key,
         workbenchId: w.id,
+        ...(tab.isolated === true || reads.length > 0 ? { isolated: true as const } : {}),
         ...(extension && tab.editText === true ? { editText: true as const } : {}),
         key: tab.key,
         title: tab.title,

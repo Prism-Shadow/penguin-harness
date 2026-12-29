@@ -26,6 +26,7 @@ async function frame(
   pointerLock?: true,
   machineId: string | null = null,
   shown = true,
+  file?: Parameters<typeof WorkbenchFrame>[0]["file"],
 ): Promise<void> {
   vi.stubGlobal("matchMedia", () => ({
     matches: false,
@@ -48,6 +49,7 @@ async function frame(
             children: h(WorkbenchFrame, {
               agentId: "default_agent",
               projectId: "project",
+              file,
               tab: {
                 tabId: "support/main",
                 workbenchId: "support",
@@ -69,6 +71,42 @@ async function frame(
     ),
   );
 }
+
+it("keeps a text excerpt when a file page never starts and only retries a new version", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "performance"] });
+  const open = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(() => new Promise<Response>(() => {}));
+  const file = {
+    name: "budget.csv",
+    path: "budget.csv",
+    scope: "test",
+    version: "one",
+    checkVersion: vi.fn().mockResolvedValue("one"),
+    read: vi.fn(),
+    pin: vi.fn(),
+    excerpt: async () => "B02,Print,1650",
+  };
+  try {
+    await frame(undefined, null, true, file);
+    await run(() => vi.advanceTimersByTimeAsync(13_000));
+    expect(document.querySelector("iframe")).toBeNull();
+    expect(document.querySelector("pre")?.textContent).toBe("B02,Print,1650");
+    await unmountAll();
+    await frame(undefined, null, true, file);
+    expect(document.querySelector("pre")?.textContent).toBe("B02,Print,1650");
+    expect(open).toHaveBeenCalledTimes(1);
+    await unmountAll();
+    file.checkVersion.mockResolvedValue("two");
+    await frame(undefined, null, true, file);
+    expect(open).toHaveBeenCalledTimes(2);
+    expect(file.read).not.toHaveBeenCalled();
+  } finally {
+    await unmountAll();
+    open.mockRestore();
+    vi.useRealTimers();
+  }
+});
 
 it("permits pointer lock only for a workbench tab that requests it", async () => {
   await frame();

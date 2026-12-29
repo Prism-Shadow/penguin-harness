@@ -23,8 +23,10 @@ export const SNIFF_BYTES = 8 * 1024;
 export async function fetchTextPreview(
   url: string,
   sniff: boolean,
+  limit = TEXT_PREVIEW_LIMIT,
+  signal?: AbortSignal,
 ): Promise<{ content: string; truncated: boolean; version: string } | null> {
-  const res = await fetch(url, { credentials: "same-origin" });
+  const res = await fetch(url, { credentials: "same-origin", signal });
   // A refusal reads as the API's own: its code says whether the file was refused or the machine
   // it is on never got the request.
   if (!res.ok) throw await responseFailure(res, url);
@@ -43,7 +45,7 @@ export async function fetchTextPreview(
     }
     chunks.push(value);
     total += value.length;
-    if (total > TEXT_PREVIEW_LIMIT) {
+    if (total > limit) {
       await reader.cancel();
       break;
     }
@@ -54,7 +56,7 @@ export async function fetchTextPreview(
     bytes.set(chunk, offset);
     offset += chunk.length;
   }
-  const truncated = total > TEXT_PREVIEW_LIMIT;
-  const shown = truncated ? utf8Complete(bytes.subarray(0, TEXT_PREVIEW_LIMIT)) : bytes;
+  const truncated = total > limit;
+  const shown = truncated ? utf8Complete(bytes.subarray(0, limit)) : bytes;
   return { content: new TextDecoder().decode(shown), truncated, version };
 }

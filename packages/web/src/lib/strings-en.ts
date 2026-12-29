@@ -1101,6 +1101,15 @@ export const en: Strings = {
     hint: (mod: string): string => `←→ groups / models · ${mod}1–9 jump to a group`,
   },
   workbenches: {
+    frameUnavailable:
+      "This preview could not open in isolation. Check the preview site and plugin version.",
+    framePaused: "Preview stopped responding. This version is paused.",
+    frameExcerpt: "Read-only excerpt · up to 32 KiB or 200 lines",
+    frameBusy: "Wait for the previous operation to finish.",
+    frameSave: (name: string) => `Save the changes to ${name}?`,
+    cancelledWrite: "Save cancelled. The original is unchanged.",
+    frameRejected: "This preview action is unavailable.",
+    frameTooLarge: "The file exceeds the 24 MiB preview limit. Switch to Original.",
     configureOnMachine: "Configure models on the machine running this workbench.",
     openBeforeConfiguring: "Open the workbench before configuring models.",
     title: "Workbenches",

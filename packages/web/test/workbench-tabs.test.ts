@@ -38,8 +38,19 @@ describe("workbench pages", () => {
     expect(workbenchTabsOf(list, "peer", "tsv")[0]?.machineId).toBe("peer");
     expect(workbenchTabsOf(list, null, "png")).toEqual([]);
     expect(workbenchTabsOf(list, null, "csv")[0]?.editText).toBeUndefined();
+    // An older reader never silently falls back to a trusted frame.
+    expect(workbenchTabsOf(list, null, "csv")[0]?.isolated).toBe(true);
+    expect(workbenchTabsOf(list)[0]?.isolated).toBeUndefined();
     const editor = info({ tabs: [{ ...reader, editText: true }] });
     expect(workbenchTabsOf([editor], null, "csv")[0]?.editText).toBe(true);
+  });
+
+  it("can isolate an ordinary page without giving it an editable file", () => {
+    const page = { ...tab("map", "map.html"), isolated: true as const, editText: true as const };
+    const list = [info({ tabs: [page] })];
+    expect(workbenchTabsOf(list)[0]?.isolated).toBe(true);
+    expect(workbenchTabsOf(list)[0]?.editText).toBeUndefined();
+    expect(workbenchTabsOf(list, null, "map")).toEqual([]);
   });
 
   it("shows one page per contribution, keeping the workbench's load error", () => {

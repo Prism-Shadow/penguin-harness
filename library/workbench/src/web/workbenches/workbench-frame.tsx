@@ -39,6 +39,7 @@ import {
   locatedAppKey,
   useFrameAudio,
 } from "@prismshadow/penguin-web/internal";
+import { IsolatedFrame, type SelectedFile } from "./isolated-frame";
 import { WorkbenchModelPicker } from "./workbench-model-picker";
 
 /** How long a page that never finishes loading stays hidden before it is shown as it is. */
@@ -50,24 +51,31 @@ interface FrameProps extends FrameLocation {
   tab: WorkbenchTab;
   /** The page asked to fill the app; absent where it already does (the full page). */
   onFillApp?: () => void;
-  file?: {
-    path: string;
-    name: string;
-    fileUrl: string;
-    version?: string;
-    addReference?: (anchor: string, excerpt: string, version?: string) => void;
-    saveText?: (text: string, ifVersion: string) => Promise<string | null>;
-  };
+  file?: SelectedFile;
 }
 
-export function WorkbenchFrame({
-  projectId,
-  agentId,
-  tab,
-  onFillApp,
-  file,
-  ...location
-}: FrameProps) {
+export function WorkbenchFrame(props: FrameProps) {
+  const { file, tab, projectId, agentId } = props;
+  if (file || tab.isolated)
+    return (
+      <IsolatedFrame
+        key={JSON.stringify([
+          projectId,
+          agentId,
+          tab.machineId,
+          tab.tabId,
+          tab.uiRev,
+          tab.editText,
+          file?.scope,
+          file?.path,
+        ])}
+        {...props}
+      />
+    );
+  return <TrustedFrame {...props} />;
+}
+
+function TrustedFrame({ projectId, agentId, tab, onFillApp, ...location }: FrameProps) {
   const { dark, appliedTheme, accent, textSize, fontLatin, fontCjk } = useTheme();
   const lang = documentLangFor(useLocale().locale);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
@@ -109,55 +117,13 @@ export function WorkbenchFrame({
   const [shownKey, setShownKey] = useState<string | null>(null);
   const detachKeys = useRef<() => void>(() => undefined);
   useEffect(() => () => detachKeys.current(), []);
-  // Forward a metadata change, not another delivery of the file. Keep the selected
-  // document (including unsaved edits) alive until the user asks to review it.
-  const delivered = useRef<{ version?: string; changes: EventTarget } | null>(null);
-  useEffect(() => {
-    const page = delivered.current;
-    if (!page || !file?.version || page.version === file.version) return;
-    page.version = file.version;
-    page.changes.dispatchEvent(new Event("change"));
-  }, [file?.version]);
   const onFrameLoad = useCallback(() => {
     applyTheme();
     // The page's keys reach the app too, so the palette still answers after focus moves into it.
     detachKeys.current();
     detachKeys.current = forwardFrameKeys(frameRef.current);
-    const frame = frameRef.current;
-    const doc = frame?.contentDocument;
-    if (file && doc && doc.URL === frame?.src) {
-      const active = () => {
-        if (
-          frameRef.current?.contentDocument !== doc ||
-          !frame?.isConnected ||
-          !doc.defaultView?.navigator.userActivation.isActive
-        )
-          throw Error("Inactive file preview");
-      };
-      const write = tab.editText === true ? file.saveText : undefined;
-      const page = {
-        ...file,
-        readOnly: !write,
-        changes: new EventTarget(),
-        addReference:
-          file.addReference &&
-          ((anchor: string, excerpt: string, version?: string) => {
-            active();
-            file.addReference!(anchor, excerpt, version);
-          }),
-        saveText:
-          write &&
-          ((text: string, version: string) => {
-            active();
-            return write(text, version);
-          }),
-      };
-      delivered.current = page;
-      Object.assign(doc, { penguinFile: page });
-      doc.dispatchEvent(new Event("penguin:file"));
-    }
     setShownKey(frameKey);
-  }, [applyTheme, frameKey, file, tab.editText]);
+  }, [applyTheme, frameKey]);
   useEffect(() => {
     const id = setTimeout(() => setShownKey(frameKey), FRAME_REVEAL_TIMEOUT_MS);
     return () => clearTimeout(id);

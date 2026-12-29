@@ -272,10 +272,44 @@ const draftKey = (scopeKey: string, path: string): string => `${scopeKey}\n${pat
  * request failed; the caller says nothing in that case, because the save's own precondition
  * is what actually protects the file.
  */
-async function fetchFileVersion(url: string): Promise<string | null> {
-  const res = await fetch(url, { credentials: "same-origin" });
+async function fetchFileVersion(url: string, signal?: AbortSignal): Promise<string | null> {
+  const res = await fetch(url, { credentials: "same-origin", signal, cache: "no-store" });
   await res.body?.cancel();
   return res.ok ? res.headers.get("etag") : null;
+}
+
+// Keep the authenticated URL and the read budget in Files, not in the reader.
+// Never trust a missing or compressed Content-Length as a bound on decoded data.
+async function readSnapshot(url: string, signal: AbortSignal) {
+  const limit = 24 * MB_BYTES;
+  const res = await fetch(url, {
+    mode: "same-origin",
+    redirect: "error",
+    cache: "no-store",
+    signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+  });
+  if (!res.ok || !res.body || res.status === 206) throw Error(S.files.loadFailed);
+  if (Number(res.headers.get("content-length")) > limit) {
+    await res.body.cancel();
+    throw Error(S.workbenches.frameTooLarge);
+  }
+  const body = res.body.getReader();
+  const chunks: BlobPart[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await body.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) {
+      await body.cancel();
+      throw Error(S.workbenches.frameTooLarge);
+    }
+    chunks.push(value);
+  }
+  return {
+    file: new Blob(chunks, { type: res.headers.get("content-type") ?? "" }),
+    revision: res.headers.get("etag"),
+  };
 }
 
 /** The content endpoint's payload: the base64 body of a data URL. A string Blob encodes as UTF-8, which is what a saved text file must be. */
@@ -2468,6 +2502,19 @@ export function WorkspaceBrowser({
     if (filePage && owner) {
       const dir = parentDir(p.path);
       const version = listings.get(dir)?.find((e) => e.name === p.name)?.version;
+      const pin = "penguin:comparison:" + JSON.stringify([scopeKey, filePage.tabId]);
+      // The two documents cannot see one another's browser storage. Only
+      // an explicit choice in the first one gives the second a read grant.
+      const pinned = () => {
+        try {
+          const item = JSON.parse(sessionStorage.getItem(pin) ?? "null");
+          if (typeof item?.path === "string")
+            return {
+              path: item.path as string,
+              tag: typeof item.tag === "string" ? item.tag : null,
+            };
+        } catch {}
+      };
       const current = () =>
         scopeKeyRef.current === scopeKey &&
         previewRef.current?.nonce === p.nonce &&
@@ -2483,8 +2530,32 @@ export function WorkspaceBrowser({
             file={{
               path: p.path,
               name: p.name,
-              fileUrl: files.fileUrl(p.path),
+              scope: scopeKey,
               version,
+              checkVersion: (signal) => fetchFileVersion(files.fileUrl(p.path), signal),
+              async read(signal, previous) {
+                const before = pinned();
+                if (!current() || (previous !== undefined && previous !== before?.path))
+                  throw Error(S.files.loadFailed);
+                const snapshot = await readSnapshot(files.fileUrl(previous ?? p.path), signal);
+                if (previous === undefined && before?.tag)
+                  return { ...snapshot, pinned: { path: before.path, tag: before.tag } };
+                // Consume the one-shot pairing but keep this same path available
+                // for an explicit resume. Never grant an arbitrary path.
+                if (previous !== undefined && before?.tag && current() && !signal.aborted)
+                  sessionStorage.setItem(pin, JSON.stringify({ path: previous }));
+                return snapshot;
+              },
+              pin(tag) {
+                if (!current()) throw Error(S.files.loadFailed);
+                if (tag) sessionStorage.setItem(pin, JSON.stringify({ path: p.path, tag }));
+                else sessionStorage.removeItem(pin);
+              },
+              async excerpt(signal) {
+                if (!current()) return "";
+                const page = await fetchTextPreview(files.fileUrl(p.path), true, 32768, signal);
+                return page?.content.split("\n", 200).join("\n") ?? "";
+              },
               addReference:
                 onAddReference &&
                 ((anchor, excerpt, revision) => {
