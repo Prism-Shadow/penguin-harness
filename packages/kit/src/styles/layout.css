@@ -107,6 +107,7 @@
 @source inline("border-transparent");
 @source inline("bottom-0");
 @source inline("col-span-full");
+@source inline("col-start-1");
 @source inline("content-start");
 @source inline("contents");
 @source inline("cursor-default");
@@ -167,6 +168,8 @@
 @source inline("disabled:pointer-events-none");
 @source inline("duration-(--duration-spring-effects-default)");
 @source inline("duration-(--duration-spring-spatial-default)");
+@source inline("duration-(--duration-state)");
+@source inline("ease-(--ease-out)");
 @source inline("ease-(--ease-spring-effects-default)");
 @source inline("ease-(--ease-spring-spatial-default)");
 @source inline("empty:hidden");
@@ -371,9 +374,11 @@
 @source inline("rounded-full");
 @source inline("rounded-lg");
 @source inline("rounded-none");
+@source inline("row-start-1");
 @source inline("rtl:-scale-x-100");
 @source inline("rtl:-translate-x-1/2");
 @source inline("rtl:translate-x-(--progress-offset)");
+@source inline("scale-50");
 @source inline("scroll-fade");
 @source inline("select-none");
 @source inline("self-center");
@@ -416,6 +421,7 @@
 @source inline("top-1/2");
 @source inline("touch-none");
 @source inline("tracking-normal");
+@source inline("transition-[scale,opacity]");
 @source inline("transition-[translate,background-color]");
 @source inline("transition-[translate]");
 @source inline("transition-opacity");
