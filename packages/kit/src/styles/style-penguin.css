@@ -2,11 +2,16 @@
 .style-penguin {
   /* MARK: Scroll edges */
 
+  :is(.pk-sidebar-content) {
+    @apply scroll-fade-y;
+  }
+
   /* The body of a dialog, sheet, drawer or panel is cut at a hairline while something is hidden
      past that edge: a fade would lie over words. The two lines are always laid out, so nothing
      moves; lib/scroll.ts says how far, for a fade of 96px; the line takes it many times over, so
      it is whole at once. */
-  .pk-dialog-body {
+  .pk-dialog-body,
+  .pk-sheet-body {
     border-block: 1px solid transparent;
     border-top-color: color-mix(in oklab, var(--border) calc(min(1, var(--_sf-t, 0) * 50) * 100%), transparent);
     border-bottom-color: color-mix(in oklab, var(--border) calc(min(1, var(--_sf-b, 0) * 50) * 100%), transparent);
@@ -15,14 +20,16 @@
   .pk-alert-dialog-content,
   .pk-dialog-content,
   .pk-dropdown-menu-content,
-  .pk-dropdown-menu-sub-content {
+  .pk-dropdown-menu-sub-content,
+  .pk-sheet-content {
     @apply scroll-hint-host;
   }
 
   .pk-alert-dialog-content::after,
   .pk-dialog-content::after,
   .pk-dropdown-menu-content::after,
-  .pk-dropdown-menu-sub-content::after {
+  .pk-dropdown-menu-sub-content::after,
+  .pk-sheet-content::after {
     @apply scroll-hint-shade;
   }
 
@@ -47,7 +54,8 @@
   }
 
   .pk-dialog-body:focus-visible,
-  .pk-item-group-variant-outline:focus-visible {
+  .pk-item-group-variant-outline:focus-visible,
+  .pk-sheet-body:focus-visible {
     @apply outline-2 outline-solid -outline-offset-2 outline-ring;
   }
 
@@ -67,10 +75,12 @@
     @apply motion-modal;
   }
 
-  .pk-alert-dialog-overlay {
+  .pk-alert-dialog-overlay,
+  .pk-sheet-overlay {
     @apply motion-scrim;
   }
 
+  .pk-sidebar-menu-indicator,
   .pk-segmented-indicator {
     @apply motion-indicator;
   }
@@ -703,12 +713,14 @@
   }
 
   .pk-dialog-content[data-nested-dialog-open],
-  .pk-alert-dialog-content[data-nested-dialog-open] {
+  .pk-alert-dialog-content[data-nested-dialog-open],
+  .pk-sheet-content[data-nested-dialog-open] {
     filter: brightness(var(--dialog-nested-dim, 0.7));
   }
 
   .pk-dialog-content[data-nested-dialog-open]:is(.dark *),
-  .pk-alert-dialog-content[data-nested-dialog-open]:is(.dark *) {
+  .pk-alert-dialog-content[data-nested-dialog-open]:is(.dark *),
+  .pk-sheet-content[data-nested-dialog-open]:is(.dark *) {
     --dialog-nested-dim: 0.55;
   }
 
@@ -882,6 +894,12 @@
 
   .pk-dialog-description {
     @apply wrap-break-word text-muted-foreground [&>a]:hover:text-foreground text-sm [&>a]:underline [&>a]:underline-offset-3;
+  }
+
+  /* MARK: Drawer */
+
+  .pk-sheet-description {
+    @apply text-muted-foreground text-sm;
   }
 
   /* MARK: Dropdown Menu */
@@ -1675,11 +1693,174 @@
     }
   }
 
+  /* MARK: Sheet */
+  .pk-sheet-overlay {
+    @apply bg-overlay;
+  }
+
+  /* Content taller than the sheet scrolls, so the footer stays reachable. */
+  /* A sheet is docked: flush with its edge, square, a hairline on the side that meets the page.
+     Its shadow has no negative spread, so it shows along the open edge of a full-height panel. */
+  .pk-sheet-content {
+    @apply bg-popover text-popover-foreground shadow-28 dark:shadow-64 fixed z-50 flex flex-col gap-4 overflow-y-auto overscroll-contain data-[side=bottom]:max-h-dvh data-[side=top]:max-h-dvh bg-clip-padding text-sm motion-sheet data-[side=right]:[--motion-sheet-from:100%_0] data-[side=left]:[--motion-sheet-from:-100%_0] data-[side=top]:[--motion-sheet-from:0_-100%] data-[side=bottom]:[--motion-sheet-from:0_100%] data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:h-auto data-[side=bottom]:border-t data-[side=left]:inset-y-0 data-[side=left]:left-0 data-[side=left]:h-full data-[side=left]:w-3/4 data-[side=left]:border-r data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:w-3/4 data-[side=right]:border-l data-[side=top]:inset-x-0 data-[side=top]:top-0 data-[side=top]:h-auto data-[side=top]:border-b data-[side=left]:sm:max-w-sm data-[side=right]:sm:max-w-sm [--scroll-hint-gap:--spacing(4)];
+  }
+
+  /* Under a dialog opened from it the sheet steps back, as a dialog does (MARK: Dialog). */
+  .pk-sheet-content {
+    transition-property: translate, filter;
+  }
+
+  .pk-sheet-close {
+    @apply absolute top-3 right-3;
+  }
+
+  /* The header keeps clear of the close button in the corner. */
+  .pk-sheet-header {
+    @apply gap-0.5 p-4 in-[[data-slot=sheet-content][data-has-close]]:pr-11;
+  }
+
+  /* A left or right sheet stacks its actions at the sheet's width; a top or bottom sheet spans the
+     window, so its actions sit in a row at the trailing edge at their own width. */
+  .pk-sheet-footer {
+    @apply shrink-0 flex-col gap-2 p-4 in-data-[side=top]:flex-row in-data-[side=top]:flex-wrap in-data-[side=top]:justify-end in-data-[side=bottom]:flex-row in-data-[side=bottom]:flex-wrap in-data-[side=bottom]:justify-end;
+  }
+
+  /* SheetBody: the one scroller of a long sheet. With it the sheet stops scrolling as a block (no
+     hint over the footer): the header and the footer keep their place. A line cut at an edge fades
+     out over 32px; the tab-stop ring is drawn inside. */
+  .pk-sheet-content[data-has-body] {
+    @apply overflow-hidden after:hidden;
+  }
+
+  .pk-sheet-content[data-has-body] > [data-slot="sheet-header"] {
+    @apply shrink-0;
+  }
+
+  .pk-sheet-body {
+    @apply min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 outline-none;
+  }
+
+  .pk-sheet-title {
+    @apply text-pretty wrap-break-word text-foreground font-heading text-base leading-normal font-medium;
+  }
+
   /* MARK: Sidebar */
+  /* A panel's drawing has its column at the start, whichever set it comes from. */
+  .pk-sidebar-trigger > svg {
+    @apply rtl:-scale-x-100;
+  }
+
+  /* Collapsing to icons animates the gap's and the container's width (the page has to move);
+     offcanvas slides the container. The inner clips and its sections keep their expanded width,
+     so text is revealed, not laid out again. */
+  .pk-sidebar-gap {
+    @apply transition-[width] duration-(--duration-spring-spatial-default) ease-(--ease-spring-spatial-default);
+  }
+
+  .pk-sidebar-container {
+    @apply fixed z-10 h-svh transition-[translate,width] duration-(--duration-spring-spatial-default) ease-(--ease-spring-spatial-default);
+  }
+
+  .pk-sidebar-inner {
+    background-color: var(--sidebar-fill, var(--sidebar));
+    @apply overflow-hidden group-data-[variant=floating]:ring-sidebar-border group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1;
+  }
+
+  /* The parts keep the expanded width while the container grows. They are named: a rule for any
+     child under the state would restyle everything in the sidebar each time it folds. */
+  .group[data-state="expanded"] .pk-sidebar-inner > .pk-sidebar-header,
+  .group[data-state="expanded"] .pk-sidebar-inner > .pk-sidebar-content,
+  .group[data-state="expanded"] .pk-sidebar-inner > .pk-sidebar-group,
+  .group[data-state="expanded"] .pk-sidebar-inner > .pk-sidebar-footer {
+    min-width: calc(var(--sidebar-width) - 1px);
+  }
+
+  .group[data-state="expanded"]:is([data-variant="floating"], [data-variant="inset"]) .pk-sidebar-inner > .pk-sidebar-header,
+  .group[data-state="expanded"]:is([data-variant="floating"], [data-variant="inset"]) .pk-sidebar-inner > .pk-sidebar-content,
+  .group[data-state="expanded"]:is([data-variant="floating"], [data-variant="inset"]) .pk-sidebar-inner > .pk-sidebar-group,
+  .group[data-state="expanded"]:is([data-variant="floating"], [data-variant="inset"]) .pk-sidebar-inner > .pk-sidebar-footer {
+    min-width: calc(var(--sidebar-width) - var(--spacing) * 4);
+  }
 
   /* Secondary text on the sidebar's ground, which is darker than the page's. */
+  [data-slot="sidebar"],
   .bg-sidebar:not([data-slot="sidebar"] *) {
     --muted-foreground: var(--sidebar-muted-foreground);
+  }
+
+  .pk-sidebar-rail {
+    @apply hover:after:bg-ring/60;
+  }
+
+  /* Beside variant="inset" the main column is the sheet on the chrome, as AppShell's
+     variant="sheet": shadow-sheet and the soft edge (DESIGN.md §Elevation). */
+  .pk-sidebar-inset {
+    @apply bg-background md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:shadow-sheet md:peer-data-[variant=inset]:ring-1 md:peer-data-[variant=inset]:ring-edge-soft md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2;
+  }
+
+  .pk-sidebar-input {
+    @apply bg-background h-8 w-full shadow-none;
+  }
+
+  /* At least the pane-header height, so the lower edges of the headers across the window are one
+     line; with a large menu button 16 units, expanded and collapsed alike. */
+  .pk-sidebar-header {
+    min-height: var(--pane-header-height, calc(var(--spacing) * 12));
+    @apply shrink-0 justify-center gap-2 p-2;
+  }
+
+  .pk-sidebar-header:has([data-sidebar="menu-button"][data-size="lg"]) {
+    min-height: calc(var(--spacing) * 16);
+  }
+
+  /* The list has no scrollbar, so both edges fade while the list can scroll that way; a list with
+     sticky heads keeps its top solid, so a stuck head is never dimmed. */
+  .pk-sidebar-content {
+    @apply no-scrollbar gap-0;
+  }
+
+  .pk-sidebar-content:has(.sticky) {
+    --scroll-fade-t-size: 0px;
+  }
+
+  .pk-sidebar-footer {
+    @apply gap-2 p-2;
+  }
+
+  .pk-sidebar-separator {
+    @apply mx-2;
+  }
+
+  .pk-sidebar-group {
+    @apply p-2;
+  }
+
+  /* Under a finger every row and every button on one is at least 10 units, side by side and never
+     over each other. `--sidebar-row` is a compact row's height, for what keeps a row's place. */
+  .pk-sidebar-content,
+  .pk-sidebar-menu {
+    --sidebar-row: --spacing(6.5);
+
+    @media (pointer: coarse) {
+      --sidebar-row: --spacing(10);
+    }
+  }
+
+  /* `compact`: the rows of a dense list (size="compact") stand 0.5 units apart, 7 units a row. */
+  .pk-sidebar-menu {
+    @apply gap-1 data-compact:gap-0.5;
+  }
+
+  .pk-sidebar-group-content {
+    @apply text-sm;
+  }
+
+  .pk-sidebar-group-label {
+    @apply in-[[data-sidebar=group][data-has-action]]:pr-8 text-sidebar-foreground/70 ring-sidebar-ring [button]:hover:bg-sidebar-accent/50 [button]:hover:text-sidebar-accent-foreground h-8 rounded-md px-2 text-xs font-medium sidebar-icon:-mt-8 sidebar-icon:opacity-0 focus-visible:ring-2 [&>svg]:size-4;
+  }
+
+  .pk-sidebar-group-action {
+    @apply text-sidebar-foreground ring-sidebar-ring hover:bg-accent hover:text-sidebar-accent-foreground absolute top-3.5 right-3 w-5 rounded-md p-0 focus-visible:ring-2 [&>svg]:size-4;
   }
 
   .pk-sidebar-menu-button {
@@ -1691,6 +1872,11 @@
 
   .pk-sidebar-menu-button-variant-outline {
     @apply bg-background hover:bg-accent active:bg-accent-pressed shadow-[0_0_0_1px_var(--sidebar-border)];
+  }
+
+  /* With `indicator` the current row's fill is one pill that slides to it (lib/indicator.ts). */
+  .pk-sidebar-menu-indicator {
+    @apply bg-sidebar-accent rounded-md;
   }
 
   /* Under an indicator the current row draws no fill of its own. */
@@ -1726,8 +1912,58 @@
   }
 
   /* What a list keeps pinned over its top: a row that the keyboard goes up to scrolls clear of it. */
-  .pk-sidebar-menu-button {
+  .pk-sidebar-menu-button,
+  .pk-sidebar-menu-action {
     scroll-margin-top: var(--sidebar-head-room, 0px);
+  }
+
+  .pk-sidebar-menu-action {
+    @apply text-sidebar-foreground ring-sidebar-ring hover:bg-accent hover:text-sidebar-accent-foreground peer-hover/menu-button:text-sidebar-accent-foreground absolute top-1.5 right-1 aspect-square w-5 rounded-md p-0 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 peer-data-[size=compact]/menu-button:top-0.75 pointer-coarse:top-0 pointer-coarse:right-0 pointer-coarse:w-10 focus-visible:ring-2 [&>svg]:size-4;
+  }
+
+  /* As wide as its count, never cut. SidebarMenuBadge writes its width to the menu item as
+     --sidebar-menu-badge-width, and the menu button reserves that plus the badge's end inset and a
+     unit of air (never less than the 8 units a two-digit badge needs), so the title truncates first. */
+  .pk-sidebar-menu-badge {
+    @apply whitespace-nowrap tabular-nums text-sidebar-foreground peer-hover/menu-button:text-sidebar-accent-foreground peer-data-active/menu-button:text-sidebar-accent-foreground pointer-events-none absolute right-1 flex h-5 min-w-5 rounded-md px-1 text-xs font-medium peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 peer-data-[size=compact]/menu-button:top-0.75 pointer-coarse:top-2.5;
+  }
+
+  /* Under a finger every row is 40px, a large one 48px, and what stands at its end goes by that. */
+  @media (pointer: coarse) {
+    .pk-sidebar-menu-button ~ .pk-sidebar-menu-action {
+      @apply top-0;
+    }
+
+    .pk-sidebar-menu-button[data-size=lg] ~ .pk-sidebar-menu-action {
+      @apply top-1;
+    }
+
+    .pk-sidebar-menu-button ~ .pk-sidebar-menu-badge {
+      @apply top-2.5;
+    }
+  }
+
+  .pk-sidebar-menu-skeleton {
+    @apply h-8 gap-2 rounded-md px-2;
+  }
+
+  .pk-sidebar-menu-skeleton-icon {
+    @apply size-4 rounded-md;
+  }
+
+  .pk-sidebar-menu-skeleton-text {
+    @apply h-4;
+  }
+
+  /* `flex` is set here, not as a utility on the part: a utility would outrank the recipe's
+     icon-mode `hidden`, and the empty list would keep its guide line and height in the rail. */
+  .pk-sidebar-menu-sub {
+    @apply flex border-sidebar-border mx-3.5 translate-x-px gap-1 border-l px-2.5 py-0.5 sidebar-icon:hidden;
+  }
+
+  .pk-sidebar-menu-sub-button {
+    /* The states of .pk-sidebar-menu-button. */
+    @apply relative text-sidebar-foreground ring-sidebar-ring not-data-active:hover:bg-sidebar-accent/50 hover:text-sidebar-accent-foreground active:bg-sidebar-accent/75 active:text-sidebar-accent-foreground [&>svg]:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground h-7 pointer-coarse:h-10 gap-2 rounded-md px-2 focus-visible:ring-2 data-[size=md]:text-sm data-[size=sm]:text-xs [&>svg]:size-4;
   }
 
   /* MARK: Skeleton */
@@ -2126,10 +2362,86 @@
     }
   }
 
+  /* MARK: SidebarResizeHandle */
+  /* The handle holds the pointer while it is dragged, so it alone carries the cursor and keeps the
+     text from being selected: both are inherited, and on the wrapper they restyled the page. */
+  .pk-sidebar-resize-handle {
+    @apply cursor-col-resize select-none outline-none after:absolute after:inset-y-0 after:start-1/2 after:w-0.5 after:-translate-x-1/2 after:transition-colors hover:after:bg-ring/60 focus-visible:after:bg-ring focus-visible:after:w-0.5;
+  }
+
+  [data-slot="sidebar-wrapper"][data-resizing] {
+    & .pk-sidebar-gap,
+    & .pk-sidebar-container {
+      @apply transition-none;
+    }
+
+    & .pk-sidebar-resize-handle::after {
+      @apply bg-ring;
+    }
+  }
+
   /* MARK: SidebarColumn */
+  /* What only the open sidebar shows is laid out at its open width, so nothing in it wraps anew; the
+     sidebar's edge passes over it. What only the folded one shows lies over that place. */
+  [data-slot="sidebar-column"] {
+    /* As long as a row is in the open sidebar: what it holds is laid out at that length. */
+    --sidebar-row-width: calc(var(--sidebar-width) - var(--spacing) * 4);
+
+    & [data-only="open"],
+    & [data-keep-rows] {
+      width: var(--sidebar-width);
+    }
+
+    & [data-keep-rows] [data-only="open"] {
+      width: auto;
+    }
+
+    /* A row's own rows end inside the row: its width less the list's margins. */
+    & [data-only="open"].pk-sidebar-menu-sub {
+      width: calc(max(100%, var(--sidebar-row-width)) - var(--spacing) * 7);
+    }
+
+    /* A long list has no such rows, and there can be thousands of elements: the length stops here,
+       or the start and the end of a drag of the edge would restyle them all. */
+    & [data-list] {
+      --sidebar-row-width: 0px;
+    }
+
+    &[data-fold="open"] [data-only="rail"],
+    &[data-fold="folded"] [data-only="open"] {
+      opacity: 0;
+    }
+
+    /* It lies over the lists until the fold is over: the rows seen there take the press. */
+    &[data-fold="open"] [data-only="rail"] {
+      pointer-events: none;
+    }
+
+    &[data-fold="open"]:not([data-folding]) [data-only="rail"],
+    &[data-fold="folded"]:not([data-folding]) [data-only="open"]:not([data-list]) {
+      visibility: hidden;
+    }
+
+    /* `visibility` is inherited: turning it restyles every element of the list. Skipping them hides
+       them as well, from the keyboard and from a screen reader too, and touches the one box. It
+       keeps their scroll. */
+    &[data-fold="folded"]:not([data-folding]) [data-list] {
+      content-visibility: hidden;
+    }
+  }
+
+  [data-slot="sidebar-wrapper"][data-resizing] [data-slot="sidebar-column"] {
+    --sidebar-row-width: 0px;
+  }
 
   /* What stands at a row's end beside it, an action or a count, in a `SidebarOpenOnly`: on the row's
      line. Under a finger the row is taller, and what they say for that themselves is right. */
+  @media not (pointer: coarse) {
+    [data-icon-cell] ~ [data-only="open"] > .pk-sidebar-menu-action,
+    [data-icon-cell] ~ [data-only="open"] > .pk-sidebar-menu-badge {
+      top: calc(var(--spacing) * 0.75);
+    }
+  }
 
   /* A row without an icon there starts its text where the others' labels do. */
   [data-sidebar-layout="expanded"] .pk-sidebar-menu-button-size-compact:not([data-icon-cell]) {
@@ -2354,6 +2666,7 @@
      paragraph ends on one character ("…状/态。") or one short word. */
   .pk-card-description,
   .pk-dialog-description,
+  .pk-sheet-description,
   .pk-empty-description,
   .pk-field-description,
   .pk-item-description,
@@ -2393,6 +2706,9 @@
      The keyboard-highlighted row of a menu, select, combobox or command list is left out on
      purpose: it follows the arrow keys at once. */
   .pk-sidebar-menu-button:not(.pk-button),
+  .pk-sidebar-menu-sub-button:not(.pk-button),
+  .pk-sidebar-group-label:not(.pk-button),
+  .pk-sidebar-menu-badge:not(.pk-button),
   .pk-badge:not(.pk-button),
   .pk-field-label:not(.pk-button),
   .pk-field-title:not(.pk-button),
@@ -2417,7 +2733,8 @@
 
   /* A row of the sidebar opens a page, and its press is the first answer: there in the next frame,
      not faded in. Only its end fades. */
-  .pk-sidebar-menu-button:active {
+  .pk-sidebar-menu-button:active,
+  .pk-sidebar-menu-sub-button:active {
     transition-property: none;
   }
 
@@ -2432,6 +2749,14 @@
   .pk-segmented-item:focus-visible,
   .pk-segmented-item:has(:focus-visible) {
     transition-property: color, background-color, opacity;
+  }
+
+  /* These carry a transition utility of their own, which would outrank the list above. */
+  .pk-sidebar-menu-action,
+  .pk-sidebar-group-action {
+    transition-property: color, background-color, border-color, box-shadow, opacity, transform !important;
+    transition-duration: var(--duration-spring-effects-fast) !important;
+    transition-timing-function: var(--ease-spring-effects-fast) !important;
   }
 
   /* An interactive card's hover and press: the wash over its fill, drawn as an inset shadow, which

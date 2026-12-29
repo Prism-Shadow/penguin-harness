@@ -124,8 +124,6 @@ it("reads no variable that nobody sets, with every class of the screens", async 
   // A utility of the kit's sets its own once a screen has the class.
   const base = postcss.parse(readFileSync("../kit/src/styles/base.css", "utf8"));
   base.walkAtRules("utility", (own) => own.walkDecls(/^--/, (line) => void set.add(line.prop)));
-  // SidebarMenuButton reads it inside a folded Sidebar only, which comes with its first screen.
-  set.add("--sidebar-width-icon");
   const unset = new Map<string, string>();
   kit.walkDecls((line) => {
     for (const [, name] of line.value.matchAll(/var\(\s*(--[\w-]+)\s*\)/g))
@@ -158,7 +156,7 @@ it("opens dialogs and menus on penguin-ui's layers, and leaves a page's own orde
   document.body.append(box);
   const [modal, popover] = ["var(--layer-modal)", "var(--layer-popover)"];
   expect(layers("portal")).toEqual([modal, popover, modal]);
-  expect(layers("style-penguin").slice(0, 2)).toEqual(["50", "60"]);
+  expect(layers("style-penguin")).toEqual(["50", "60", "50"]);
   box.remove();
 });
 
