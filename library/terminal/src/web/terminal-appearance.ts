@@ -1,89 +1,22 @@
 /**
- * The terminal's chrome palette, resolved in JS rather than through Tailwind's `dark:`.
+ * How a terminal looks. Its appearance is a setting of its own (see TerminalThemeMode), so a dark
+ * terminal can sit in a light app and a light one in a dark app. The chrome around the screen is
+ * drawn with the kit's tokens, which are pointed at the terminal's mode here: a dark terminal takes
+ * the kit's `dark` class; no class undoes `.dark`, so a light one gets the light values inline.
  *
- * That variant is anchored on the root class (`&:where(.dark, .dark *)` in @prismshadow/penguin-ui's theme.css), so
- * a subtree can opt IN to dark but never out of it — and the terminal's appearance is its
- * own setting (see TerminalThemeMode), which means a light terminal inside a dark app has
- * to be expressible. Hence whole class strings picked by a resolved boolean.
- *
- * The values are the same gray pairs the rest of the app uses; only the way they are
- * selected differs. What the terminal SCREEN uses is a separate concern — the sixteen ANSI
- * colours live in terminal-view.tsx.
+ * The screen takes its surface and ink from the pane it sits in, under any theme pack, and its
+ * sixteen ANSI colours and its faces from here.
  */
 import type { CSSProperties } from "react";
+// Types only: the xterm runtime is loaded lazily (terminal-view.tsx).
+import type { ITheme, Terminal as XTerminal } from "@xterm/xterm";
+import { OWN_FONT_FACES } from "@prismshadow/penguin-kit/boot";
 import { useTheme } from "@prismshadow/penguin-web/internal";
 
 export interface TerminalChrome {
-  /** True when the terminal is painting dark, whatever the app is doing. */
-  dark: boolean;
-  /** Pane/page background and default text. */
-  surface: string;
-  /** Border colour for the pane edge and the header rule (pair with border-b/border-t/…). */
-  border: string;
-  /** Header icon buttons (detach, new terminal, close). */
-  iconButton: string;
-  /** The header's drag grip. */
-  grip: string;
-  tabActive: string;
-  tabIdle: string;
-  /** The tab's hover-revealed kill button: an opaque backdrop matching the tab under it. */
-  tabKill: string;
-  /** Secondary text (a path, an error detail). */
-  muted: string;
-  /** A live/healthy status mark (the header's connection dot). */
-  success: string;
-  /** An in-progress status mark waiting on something. */
-  attention: string;
-  /** Failure headline, and a failed status mark. */
-  danger: string;
-  /** Bordered text button (retry, detach on the standalone page). */
-  outlineButton: string;
-  /** A resting cap in the touch key bar. */
-  keyCap: string;
-  /** A sticky modifier cap waiting for the character that will consume it. */
-  keyCapArmed: string;
+  /** Spread on the chrome's root element: scopes the kit's tokens to the terminal's mode. */
+  root: { className: string; style: CSSProperties | undefined };
 }
-
-const DARK: TerminalChrome = {
-  dark: true,
-  surface: "bg-gray-950 text-gray-100",
-  border: "border-gray-800",
-  iconButton: "text-gray-400 hover:bg-gray-800 hover:text-gray-200",
-  grip: "text-gray-600",
-  tabActive: "bg-gray-800 text-gray-100",
-  tabIdle: "text-gray-400 hover:bg-gray-800 hover:text-gray-200",
-  tabKill: "bg-gray-800 hover:bg-gray-700",
-  muted: "text-gray-400",
-  // The dark halves of the shared status tones (lib/tone.ts); they cannot be written as
-  // `dark:` pairs here for the reason in the file header.
-  success: "text-emerald-400",
-  attention: "text-amber-400",
-  danger: "text-red-400",
-  outlineButton: "border-gray-700 text-gray-300 hover:bg-gray-800",
-  keyCap: "border-gray-700 bg-gray-900 text-gray-200 active:bg-gray-800",
-  // Armed is `attention` (waiting on the user's next key); aria-pressed carries the state
-  // for anyone the colour does not reach.
-  keyCapArmed: "border-amber-500 bg-amber-500/15 text-amber-300",
-};
-
-const LIGHT: TerminalChrome = {
-  dark: false,
-  surface: "bg-white text-gray-900",
-  border: "border-gray-200",
-  iconButton: "text-gray-500 hover:bg-gray-100 hover:text-gray-800",
-  grip: "text-gray-400",
-  tabActive: "bg-gray-100 text-gray-900",
-  tabIdle: "text-gray-500 hover:bg-gray-100 hover:text-gray-800",
-  tabKill: "bg-gray-100 hover:bg-gray-200",
-  muted: "text-gray-500",
-  /** The light halves of the shared status tones (lib/tone.ts). */
-  success: "text-emerald-600",
-  attention: "text-amber-600",
-  danger: "text-red-600",
-  outlineButton: "border-gray-300 text-gray-600 hover:bg-gray-100",
-  keyCap: "border-gray-300 bg-gray-50 text-gray-700 active:bg-gray-200",
-  keyCapArmed: "border-amber-600 bg-amber-100 text-amber-700",
-};
 
 /** The kit's light values (its tokens.css `:root`) for the tokens the chrome reads. */
 // ui-allow fixed-color: the light values themselves, for a light terminal inside a dark app
@@ -111,14 +44,212 @@ const LIGHT_TOKENS = {
 } as CSSProperties;
 
 /** The chrome of a terminal that paints `terminalDark`, in an app that paints `dark`. */
-export function terminalChrome(
-  dark: boolean,
-  terminalDark: boolean,
-): { root: { className: string; style: CSSProperties | undefined } } {
+export function terminalChrome(dark: boolean, terminalDark: boolean): TerminalChrome {
   if (terminalDark) return { root: { className: dark ? "" : "dark", style: undefined } };
   return { root: { className: "", style: dark ? LIGHT_TOKENS : undefined } };
 }
 
 export function useTerminalChrome(): TerminalChrome {
-  return useTheme().terminalDark ? DARK : LIGHT;
+  const { dark, terminalDark } = useTheme();
+  return terminalChrome(dark, terminalDark);
+}
+
+/** The screen's face: the code faces, then whatever the system has. */
+const BASE_FONT_FAMILY =
+  '"JetBrains Mono Variable", "JetBrains Mono", "Fira Code", Menlo, Monaco, "DejaVu Sans Mono", Consolas';
+
+/** The wide face's name: the system's CJK face, enlarged to span two cells. */
+const WIDE_FACE = "Penguin Terminal Wide";
+
+/**
+ * The system faces a wide glyph is taken from, in order. A CJK glyph is one em wide and the
+ * code faces advance 0.6em a cell, so the glyph is scaled by 1.2 to fill its two cells; left at
+ * one em, the renderer spreads the gap between the glyphs and the text reads as letter-spaced.
+ */
+const WIDE_SOURCES = [
+  "PingFang SC",
+  "Hiragino Sans GB",
+  "Microsoft YaHei",
+  "Noto Sans CJK SC",
+  "Noto Sans SC",
+  "Source Han Sans SC",
+  "WenQuanYi Micro Hei",
+]
+  .map((name) => `local("${name}")`)
+  .join(", ");
+
+/** The ranges a terminal lays out two cells wide: CJK, kana, Hangul and the fullwidth forms. */
+const WIDE_RANGE =
+  "U+1100-115F, U+2E80-303E, U+3041-33FF, U+3400-4DBF, U+4E00-9FFF, U+A000-A4CF, " +
+  "U+AC00-D7A3, U+F900-FAFF, U+FE30-FE6F, U+FF00-FF60, U+FFE0-FFE6, U+20000-3FFFD";
+
+/** `own`: the reader's own code font stands first (`ownTerminalFace`). */
+export function terminalFontFamily(wide: boolean, own = false): string {
+  const family = own ? `"${OWN_FACE}", ${BASE_FONT_FAMILY}` : BASE_FONT_FAMILY;
+  return wide ? `${family}, "${WIDE_FACE}", monospace` : `${family}, monospace`;
+}
+
+const OWN_FACE = OWN_FONT_FACES.mono.family;
+
+/**
+ * Whether the screen can be written in the reader's own code font: it is chosen, the device has
+ * it, and all of its letters are one width. In any other the columns of a screen would not line
+ * up, so the terminal keeps its own face.
+ */
+export async function ownTerminalFace(): Promise<boolean> {
+  if (typeof document === "undefined" || document.documentElement.dataset.fontMono !== "own") {
+    return false;
+  }
+  const loaded = await document.fonts.load(`13px "${OWN_FACE}"`, "iW0").catch(() => []);
+  const pen = document.createElement("canvas").getContext("2d");
+  if (loaded.length === 0 || pen === null) return false;
+  pen.font = `100px "${OWN_FACE}"`;
+  const widths = [..."iWm0."].map((letter) => pen.measureText(letter).width);
+  return Math.max(...widths) - Math.min(...widths) < 1;
+}
+
+/**
+ * Sets the screen's text spacing on the element xterm opens into, before it first measures. Chrome
+ * halves a fullwidth mark next to another one, and xterm measures a glyph in a run of that one glyph:
+ * 。：、 measured one cell and were drawn with a gap behind each.
+ */
+export function applyTerminalTextSpacing(element: HTMLElement): void {
+  element.style.setProperty("text-spacing-trim", "space-all");
+}
+
+let wideFace: Promise<boolean> | null = null;
+
+/**
+ * Registers the wide face once for the document; resolves to whether a system face answered.
+ * Where none does (or the browser has no FontFace) the screen keeps the system's own fallback.
+ */
+export function loadTerminalWideFace(): Promise<boolean> {
+  if (wideFace !== null) return wideFace;
+  if (typeof FontFace === "undefined" || typeof document === "undefined" || !document.fonts) {
+    wideFace = Promise.resolve(false);
+    return wideFace;
+  }
+  try {
+    const face = new FontFace(WIDE_FACE, WIDE_SOURCES, {
+      sizeAdjust: "120%",
+      unicodeRange: WIDE_RANGE,
+    } as FontFaceDescriptors);
+    wideFace = face.load().then(
+      (loaded) => {
+        document.fonts.add(loaded);
+        return true;
+      },
+      () => false,
+    );
+  } catch {
+    wideFace = Promise.resolve(false);
+  }
+  return wideFace;
+}
+
+/** An opaque colour of any syntax as hex, by way of a canvas pixel; null for any other. */
+function toHex(color: string): string | null {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 1;
+  const pen = canvas.getContext("2d", { willReadFrequently: true });
+  if (pen === null) return null;
+  pen.fillStyle = color;
+  pen.fillRect(0, 0, 1, 1);
+  const [r = 0, g = 0, b = 0, alpha] = pen.getImageData(0, 0, 1, 1).data;
+  if (alpha !== 255) return null;
+  return `#${[r, g, b].map((n) => n.toString(16).padStart(2, "0")).join("")}`;
+}
+
+/**
+ * The surface and ink of the pane the screen sits in, as the colours xterm takes. Null while the
+ * element is off the page (a pooled view between two docks) or its fill is not opaque.
+ */
+function screenSurface(element: HTMLElement): { background: string; foreground: string } | null {
+  if (!element.isConnected) return null;
+  const style = getComputedStyle(element);
+  const background = toHex(style.backgroundColor);
+  const foreground = toHex(style.color);
+  return background !== null && foreground !== null ? { background, foreground } : null;
+}
+
+/**
+ * The screen's own palette, one per appearance. Two things matter here.
+ *
+ * The surface colours are the app's, not a terminal's: `#0a0a0a`/`#ffffff` are the kit's
+ * canvas (`--background` in packages/kit/src/styles/tokens.css, oklch 0.145 and 1) and the inks
+ * are its `--foreground`. A panel docked inside the app that brought its own charcoal along read
+ * as a foreign window sitting on top of it.
+ *
+ * The sixteen ANSI slots are NOT the app's palette and must not be: programs pick them by
+ * meaning ("red = error"), so they have to stay recognisable, and legible against the
+ * background they land on — which is why light mode has its own set rather than a dimmed
+ * copy. These are the values editor terminals converged on; xterm's built-in defaults are
+ * VGA-bright and unreadable on white.
+ */
+const DARK_THEME = {
+  background: "#0a0a0a",
+  foreground: "#fafafa",
+  cursor: "#fafafa",
+  cursorAccent: "#0a0a0a",
+  selectionBackground: "rgba(255, 255, 255, 0.18)",
+  black: "#000000",
+  red: "#cd3131",
+  green: "#0dbc79",
+  yellow: "#e5e510",
+  blue: "#2472c8",
+  magenta: "#bc3fbc",
+  cyan: "#11a8cd",
+  white: "#e5e5e5",
+  brightBlack: "#666666",
+  brightRed: "#f14c4c",
+  brightGreen: "#23d18b",
+  brightYellow: "#f5f543",
+  brightBlue: "#3b8eea",
+  brightMagenta: "#d670d6",
+  brightCyan: "#29b8db",
+  brightWhite: "#ffffff",
+};
+
+const LIGHT_THEME = {
+  background: "#ffffff",
+  foreground: "#0a0a0a",
+  cursor: "#0a0a0a",
+  cursorAccent: "#ffffff",
+  selectionBackground: "rgba(0, 0, 0, 0.12)",
+  black: "#000000",
+  red: "#cd3131",
+  green: "#00bc00",
+  yellow: "#949800",
+  blue: "#0451a5",
+  magenta: "#bc05bc",
+  cyan: "#0598bc",
+  white: "#555555",
+  brightBlack: "#666666",
+  brightRed: "#cd3131",
+  brightGreen: "#14ce14",
+  brightYellow: "#b5ba00",
+  brightBlue: "#0451a5",
+  brightMagenta: "#bc05bc",
+  brightCyan: "#0598bc",
+  brightWhite: "#a5a5a5",
+};
+
+/** The palette for an appearance, on the pane's own fill and ink where they can be read. */
+export function terminalTheme(dark: boolean, host?: HTMLElement | null): ITheme {
+  const theme = dark ? DARK_THEME : LIGHT_THEME;
+  const surface = host ? screenSurface(host) : null;
+  if (surface === null) return theme;
+  return {
+    ...theme,
+    background: surface.background,
+    foreground: surface.foreground,
+    cursor: surface.foreground,
+    cursorAccent: surface.background,
+  };
+}
+
+/** Paints the palette of terminalTheme, unless `term` wears it already: setting one redraws it all. */
+export function applyTheme(term: XTerminal, dark: boolean, host: HTMLElement | null): void {
+  const theme = terminalTheme(dark, host);
+  if (JSON.stringify(theme) !== JSON.stringify(term.options.theme)) term.options.theme = theme;
 }

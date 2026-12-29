@@ -146,3 +146,7 @@ export function RowContextMenu({
 
 /** A row menu's width, from either way in: room for the keys, and the same box for both. */
 export const ROW_MENU_WIDTH = "min-w-48";
+
+/** A tab of the kit's `DockTabList` whose menu is open is filled while it is. */
+export const TAB_MENU_MARK =
+  "has-data-popup-open:text-foreground has-data-popup-open:not-has-data-active:bg-muted";

@@ -6,7 +6,7 @@ import {
 import { ICONS } from "@prismshadow/penguin-ui";
 
 import { terminalApiSupported, watchTerminals } from "./terminal-list";
-import { TerminalPanel } from "./terminal-panel";
+import { TerminalPanelBox } from "./terminal-kit-box";
 
 // The terminal is one panel whose body lists the conversation's shells as tabs. Unlike the
 // browser it needs a Session — a shell belongs to the conversation that opened it — so a draft
@@ -27,5 +27,5 @@ export const mainPanelDefinition = {
   subscribeAppCenterAvailability: watchTerminals,
   offered: terminalPanelOffered,
   subscribeOffered: subscribeTerminalPanelOffered,
-  Body: TerminalPanel,
+  Body: TerminalPanelBox,
 };
