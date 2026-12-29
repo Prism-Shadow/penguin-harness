@@ -380,10 +380,12 @@ export class AttachmentTray {
     };
   }
 
-  /** The clips as a message carries them: whole, whatever server it goes to. */
-  async audioParts(): Promise<string[]> {
+  /** The clips `ids` names as a message carries them: whole, whatever server it goes to. */
+  async audioParts(ids: readonly string[] = this.ids): Promise<string[]> {
     return Promise.all(
-      this.#audio.map((clip) => (clip.blob ? this.ports.readDataUrl(clip.blob) : clip.src)),
+      this.#audio
+        .filter((clip) => ids.includes(clip.id))
+        .map((clip) => (clip.blob ? this.ports.readDataUrl(clip.blob) : clip.src)),
     );
   }
 
@@ -550,12 +552,34 @@ export class AttachmentTray {
 
   /** Uploads again what waited so long that the server drops it, or has: it is `busy` until then. */
   renew(): void {
-    for (const { id, blob, upload } of this.#all()) {
-      if (!blob || !upload || Date.now() - upload.at < UPLOAD_KEPT_MS) continue;
-      this.ports.unstage(upload.uploadId, upload.server);
-      this.#patch(id, { state: "uploading", progress: 0, upload: null });
-      void this.#upload(id);
+    for (const item of this.#all()) {
+      if (item.blob && item.upload && Date.now() - item.upload.at >= UPLOAD_KEPT_MS)
+        void this.#uploadAgain(item);
     }
+  }
+
+  /**
+   * Uploads again those of `uploadIds` whose bytes are here, after the server said that it has lost
+   * one. Answers each with its new id; null when none could be, or one of them failed.
+   */
+  async uploadAgain(uploadIds: readonly string[]): Promise<ReadonlyMap<string, string> | null> {
+    const lost = this.#all().filter(
+      ({ blob, upload }) => blob !== null && upload !== null && uploadIds.includes(upload.uploadId),
+    );
+    await Promise.all(lost.map((item) => this.#uploadAgain(item)));
+    const renewed = new Map<string, string>();
+    for (const { id, upload } of lost) {
+      const now = this.#find(id)?.upload;
+      if (!now) return null;
+      renewed.set(upload!.uploadId, now.uploadId);
+    }
+    return renewed.size > 0 ? renewed : null;
+  }
+
+  #uploadAgain({ id, upload }: TrayItem): Promise<void> {
+    if (upload) this.ports.unstage(upload.uploadId, upload.server);
+    this.#patch(id, { state: "uploading", progress: 0, upload: null });
+    return this.#upload(id);
   }
 
   #release(item: TrayItem, unstageIt: boolean): void {
@@ -691,13 +715,13 @@ export class AttachmentTray {
   }
 
   /**
-   * The images as a message to `target` names them: by upload id where they are staged on that
-   * server, inline otherwise. Only ready items; call when `busy` and `failed` are both zero.
+   * The images `ids` names (by default all) as a message to `target` carries them: by upload id
+   * where they are staged on that server, inline otherwise. Only ready items: what it names has to be.
    */
-  async imageParts(target: string | null): Promise<ImagePart[]> {
+  async imageParts(target: string | null, ids: readonly string[] = this.ids): Promise<ImagePart[]> {
     const parts: ImagePart[] = [];
     for (const item of this.#images) {
-      if (item.state !== "ready") continue;
+      if (item.state !== "ready" || !ids.includes(item.id)) continue;
       if (item.upload && item.upload.server === target)
         parts.push({ uploadId: item.upload.uploadId });
       else if (item.blob) parts.push({ imageUrl: await this.ports.readDataUrl(item.blob) });
@@ -707,10 +731,10 @@ export class AttachmentTray {
   }
 
   /** The files as a message to `target` names them (see imageParts). */
-  async fileParts(target: string | null): Promise<FilePart[]> {
+  async fileParts(target: string | null, ids: readonly string[] = this.ids): Promise<FilePart[]> {
     const parts: FilePart[] = [];
     for (const item of this.#files) {
-      if (item.state !== "ready") continue;
+      if (item.state !== "ready" || !ids.includes(item.id)) continue;
       if (item.upload && item.upload.server === target) {
         parts.push({ fileName: item.name, uploadId: item.upload.uploadId });
       } else if (item.blob) {

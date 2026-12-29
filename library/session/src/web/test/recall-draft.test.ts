@@ -8,9 +8,12 @@
  * are already deleted server-side — keeping the chip would park their only remaining copy
  * behind a Send that can never enable.
  *
+ * A message that came later than older ones goes below their words, as long as the draft begins with
+ * them; after they were changed or sent, it goes on top like any other.
+ *
  * nextReturned: given several messages that came back at once, they end up in the draft in the
  * order they were sent, in front of what was typed since; one already asked for is not asked for
- * again. While one is still awaited, none older than it is taken: it would stand below the late one.
+ * again. While another page is taking one, none older than it is taken.
  *
  * notInTray: a page that went before the server heard that it has a message finds the message offered
  * again. Of what was attached, what the box has already stays as it is and the rest is put to it.
@@ -26,7 +29,7 @@ import {
   mergeRestoredSkills,
   nextReturned,
   notInTray,
-} from "@prismshadow/penguin-library-session/web/chat/older-recall-draft";
+} from "@prismshadow/penguin-library-session/web/chat/recall-draft";
 
 const merge = (over: Partial<Parameters<typeof mergeRecalledDraft>[0]> = {}) =>
   mergeRecalledDraft({
@@ -52,6 +55,21 @@ describe("mergeRecalledDraft — text placement", () => {
     expect(merge({ currentText: "  \n " }).text).toBe("recalled");
     expect(merge({ recalledText: "", currentText: "  " }).text).toBe("");
   });
+
+  it.each([
+    ["alone", "one\ntwo", "one\ntwo\nrecalled"],
+    ["over more", "one\ntwo\ntyped", "one\ntwo\nrecalled\ntyped"],
+    ["continued on their line", "one\ntwo and more\ntyped", "one\ntwo and more\nrecalled\ntyped"],
+    ["changed since", "one\n2\ntyped", "recalled\none\n2\ntyped"],
+    ["sent since", "", "recalled"],
+  ])("goes below the words that were sent before it: %s", (_, currentText, text) => {
+    expect(merge({ currentText, above: "one\ntwo" }).text).toBe(text);
+  });
+
+  it("without words leaves the draft as it is below older words", () => {
+    const currentText = "one\ntwo\ntyped";
+    expect(merge({ recalledText: "", currentText, above: "one\ntwo" }).text).toBe(currentText);
+  });
 });
 
 describe("mergeRecalledDraft — staged goal chip", () => {
@@ -63,28 +81,31 @@ describe("mergeRecalledDraft — staged goal chip", () => {
 });
 
 describe("nextReturned — several messages at once", () => {
+  const known = (asked: string, awaited = "") =>
+    new Map([...asked].map((id) => [id, { asked: true, awaited: awaited.includes(id) }]));
+
   it("puts them into the draft in the order they were sent, each once", () => {
     const returned = [
       { id: "a", text: "first" },
       { id: "b", text: "second" },
       { id: "c", text: "third" },
     ];
-    const asked = new Set<string>();
+    let asked = "";
     let draft = "typed since";
-    const next = () => nextReturned(returned, asked, new Set());
+    const next = () => nextReturned(returned, known(asked));
     for (let taken = next(); taken; taken = next()) {
-      asked.add(taken.id);
+      asked += taken.id;
       draft = merge({ recalledText: taken.text, currentText: draft }).text;
     }
     expect(draft).toBe("first\nsecond\nthird\ntyped since");
   });
 
-  it("takes none that is older than one it still waits for", () => {
+  it("takes none that is older than one another page is taking", () => {
     const returned = [{ id: "a" }, { id: "b" }, { id: "c" }];
-    expect(nextReturned(returned, new Set(["c"]), new Set(["c"]))).toBeUndefined();
-    expect(nextReturned(returned, new Set(["b", "c"]), new Set(["b"]))).toBeUndefined();
-    expect(nextReturned(returned, new Set(["b"]), new Set(["b"]))).toEqual({ id: "c" });
-    expect(nextReturned(returned, new Set(["c"]), new Set())).toEqual({ id: "b" });
+    expect(nextReturned(returned, known("c", "c"))).toBeUndefined();
+    expect(nextReturned(returned, known("bc", "b"))).toBeUndefined();
+    expect(nextReturned(returned, known("b", "b"))).toEqual({ id: "c" });
+    expect(nextReturned(returned, known("c"))).toEqual({ id: "b" });
   });
 });
 
@@ -93,25 +114,26 @@ describe("notInTray — what the box does not have yet", () => {
   const message = {
     text: "two files",
     images: ["data:one", "data:two"],
+    audio: ["data:audio/wav;base64,1", "data:audio/wav;base64,2"],
     files: [file(1), file(2)],
   };
-  const tray = (images: string[], files: (typeof message)["files"] = []) =>
+  const tray = (images: string[], files: (typeof message)["files"] = [], audio: string[] = []) =>
     ({
       images: images.map((url) => ({ url })),
+      audio: audio.map((url) => ({ url })),
       files: files.map(({ fileName, dataUrl }) => ({ name: fileName, url: dataUrl })),
-      audio: [],
     }) as unknown as TraySnapshot;
 
   it("is all of it for an empty tray", () => {
-    expect(notInTray(message, tray([]))).toMatchObject({
-      images: message.images,
-      files: message.files,
-    });
+    const { images, audio, files } = message;
+    expect(notInTray(message, tray([]))).toEqual({ images, audio, files });
   });
 
   it("is the rest when another message's file is there, or a part of this one's", () => {
-    expect(notInTray(message, tray(["data:other", "data:two"], [file(1)]))).toMatchObject({
+    const there = tray(["data:other", "data:two"], [file(1)], ["data:audio/wav;base64,2"]);
+    expect(notInTray(message, there)).toEqual({
       images: ["data:one"],
+      audio: ["data:audio/wav;base64,1"],
       files: [file(2)],
     });
   });
@@ -119,7 +141,10 @@ describe("notInTray — what the box does not have yet", () => {
   it("has a file that only says the same as one that is there", () => {
     const copy = { ...file(1), fileName: "copy of 1.txt" };
     expect(
-      notInTray({ ...message, files: [file(1), copy] }, tray(message.images, [file(1)])),
+      notInTray(
+        { ...message, audio: undefined, files: [file(1), copy] },
+        tray(message.images, [file(1)]),
+      ),
     ).toEqual({ images: [], audio: [], files: [copy] });
   });
 });

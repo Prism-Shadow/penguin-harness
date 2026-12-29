@@ -11,6 +11,7 @@
  * longer knows, the transcript of the conversation it was written in or began.
  */
 import type { TaskInputPart } from "@prismshadow/penguin-library-plugin/types";
+import type { SteerRequest, TaskCreateRequest } from "@prismshadow/penguin-server/api";
 import type {
   AttachmentTray,
   ChatItem,
@@ -64,6 +65,8 @@ export interface SentDraft {
    * the draft keeps that itself; this one then has nothing left.
    */
   handOver: () => DraftRest & { tray?: AttachmentTray };
+  /** The box's files among these uploads go to the server again (AttachmentTray.uploadAgain). */
+  uploadAgain?: AttachmentTray["uploadAgain"];
 }
 
 export interface DraftRest {
@@ -89,6 +92,10 @@ export function noteEdit(
 ): void {
   if (editedAt < sent.text.length || !text.startsWith(sent.text)) rewritten.add(sent.sentAt);
 }
+
+/** Whether other words stand in the box of a message by now. */
+export const isRewritten = (mark: SendingMark | null | undefined): boolean =>
+  mark != null && rewritten.has(mark.sentAt);
 
 /** The message `first` goes out once more, as `again`: words changed since then stay changed. */
 export function noteResent(
@@ -312,6 +319,43 @@ export function takeSentFromDraft(
   else if (draft.modelRef) saveDraft(key, { modelRef: draft.modelRef }, storage);
   else clearDraft(key, storage);
   return true;
+}
+
+/** The parts of a message that can name an upload. */
+type WithFiles = Partial<Pick<TaskCreateRequest, "input"> & Pick<SteerRequest, "images" | "files">>;
+
+const uploadOf = (part: object | string): string | undefined =>
+  typeof part === "object" && "uploadId" in part ? (part.uploadId as string) : undefined;
+
+/**
+ * Posts a message. Another window with the same draft can have sent its files, and an upload can
+ * expire: when the server has lost one, the box's own copies are uploaded again and it goes once more.
+ */
+export async function postWithFiles<Body extends WithFiles, Answer>(
+  { uploadAgain }: Pick<SentDraft, "uploadAgain">,
+  body: Body,
+  post: (body: Body) => Promise<Answer>,
+): Promise<Answer> {
+  try {
+    return await post(body);
+  } catch (e) {
+    if (!(e instanceof ApiError && e.code === "upload_missing")) throw e;
+    const { input = [], images = [], files = [] } = body;
+    const named = [...input, ...images, ...files].flatMap((part) => uploadOf(part) ?? []);
+    const renewed = await uploadAgain?.(named);
+    if (!renewed) throw e;
+    const again = <Part extends object | string>(parts: Part[]): Part[] =>
+      parts.map((part) => {
+        const uploadId = renewed.get(uploadOf(part) ?? "");
+        return uploadId === undefined ? part : { ...(part as Part & object), uploadId };
+      });
+    return post({
+      ...body,
+      ...(body.input && { input: again(input) }),
+      ...(body.images && { images: again(images) }),
+      ...(body.files && { files: again(files) }),
+    });
+  }
 }
 
 /** The words of a Task's input. */

@@ -148,19 +148,20 @@ export function StagedTile({
 }
 
 /**
- * Adds the staged files to a message for the server `target`: by their upload where that server has
- * it, else whole.
+ * Adds the staged files `ids` to a message for the server `target`: by their upload where that
+ * server has it, else whole.
  */
 export async function appendAttachmentParts(
   input: TaskInputPart[],
   tray: AttachmentTray,
   target: string | null,
+  ids: readonly string[],
 ): Promise<void> {
   // Both read the tray now: what is staged while an inline picture is encoded is the next message's.
   const [images, clips, files] = await Promise.all([
-    tray.imageParts(target),
-    tray.audioParts(),
-    tray.fileParts(target),
+    tray.imageParts(target, ids),
+    tray.audioParts(ids),
+    tray.fileParts(target, ids),
   ]);
   for (const part of images) input.push({ type: "image_url", ...part });
   for (const dataUrl of clips) input.push({ type: "audio", dataUrl });

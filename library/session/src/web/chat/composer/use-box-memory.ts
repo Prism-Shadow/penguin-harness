@@ -102,6 +102,8 @@ export function useBoxTray(
     };
   }, [tray, draftUploads, isRecording]);
   useKeptFiles(tray, draftUploads ? undefined : keepFor);
+  // Back at a message that waited for a day: its files are uploaded again before anyone presses Send.
+  useEffect(() => tray.renew(), [tray]);
   return {
     tray,
     give: () => {

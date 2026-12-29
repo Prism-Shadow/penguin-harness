@@ -54,9 +54,17 @@ export function sessionUploads(user: string, sessionId: string, ownPage?: string
   return value;
 }
 
+const forgetting = new Set<(sessionId: string) => void>();
+
+/** `listener` hears of each conversation that is gone, to drop what it holds of it. */
+export function onSessionForgotten(listener: (sessionId: string) => void): void {
+  forgetting.add(listener);
+}
+
 /** The conversation is gone, whoever deleted it: so is everything that waited in it. */
 export function forgetSessionUploads(sessionId: string): void {
   void forgetSessionFiles(sessionId);
+  for (const listener of forgetting) listener(sessionId);
   for (const [key, value] of uploads) {
     if (value.sessionId !== sessionId) continue;
     discard(value);

@@ -263,6 +263,7 @@ export {
   draftUploadsWait,
   forgetSessionUploads,
   hasDraftUploads,
+  onSessionForgotten,
   parkDraftUploads,
   passOnDraftUploads,
   sessionUploads,
@@ -281,6 +282,7 @@ export {
 } from "./lib/attachment-tray";
 export type {
   ImageQuality,
+  IntakeContext,
   IntakeRefusal,
   TrayFile,
   TrayImage,
@@ -333,7 +335,7 @@ export {
 } from "./lib/module-gate";
 export * from "./lib/page-agent";
 export { PageIdentity, usePageArrival, usePaneFocus } from "./lib/page-focus";
-export { isSessionLeft } from "./lib/page-asked";
+export { goAhead, isSessionLeft, useIsPageLeft, usePageSession } from "./lib/page-asked";
 export { PAGE_DRAG_TYPE, pageSessionId } from "./lib/page-layout";
 export type { OpenPage } from "./lib/page-layout";
 export * from "./lib/canvas-view";
