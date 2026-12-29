@@ -41,6 +41,8 @@ export interface StorageText {
     changedCol: string;
     kinds: Record<StorageCleanupKind | "scratchpadIdle", string>;
     /** An orphan scratchpad has no chat any more: its row's name. */
+    /** The program unpacked for other machines, whose folder is named by a hash. */
+    installImage: string;
     deletedChat: string;
     /** An idle scratchpad in a Project the caller cannot open: its title is not theirs to read. */
     hiddenChat: string;
@@ -83,7 +85,7 @@ export const storageEn: StorageText = {
       scratchpads: "Scratchpads",
       caches: "Caches",
       logs: "Logs",
-      plugins: "Plugins",
+      plugins: "App and plugins",
       other: "Other",
     },
     projects: "By Project",
@@ -107,6 +109,7 @@ export const storageEn: StorageText = {
       agentCache: "Agent cache",
       serverCache: "server cache",
     },
+    installImage: "Copy of the app for your other machines",
     deletedChat: "Deleted chat",
     hiddenChat: "Another user's chat",
     untitledChat: "New chat",
@@ -124,7 +127,7 @@ export const storageEn: StorageText = {
         .filter((part) => part !== "")
         .join(" "),
     humanRequired: () =>
-      "Removing files takes a person's sign-in: run `penguin auth login` first, or clean up in Settings › Storage.",
+      "Removing files takes a person's sign-in: run `penguin auth login` first, or clean up in Settings › Storage & backup.",
     daysInvalid: (raw) =>
       `--older-than must be a whole number of days between 1 and 3650, got "${raw}".`,
     unavailable: () =>
@@ -154,7 +157,7 @@ export const storageZh: StorageText = {
       scratchpads: "草稿区",
       caches: "缓存",
       logs: "日志",
-      plugins: "插件",
+      plugins: "程序与插件",
       other: "其他",
     },
     projects: "按 Project",
@@ -178,6 +181,7 @@ export const storageZh: StorageText = {
       agentCache: "Agent 缓存",
       serverCache: "服务端缓存",
     },
+    installImage: "给其他机器安装用的程序副本",
     deletedChat: "已删除的对话",
     hiddenChat: "其他用户的对话",
     untitledChat: "新对话",
@@ -192,7 +196,7 @@ export const storageZh: StorageText = {
         failed > 0 ? `${failed} 项没能删除。` : "",
       ].join(""),
     humanRequired: () =>
-      "删除文件需要本人登录：先运行 `penguin auth login`，或者在 设置 › 存储空间 中清理。",
+      "删除文件需要本人登录：先运行 `penguin auth login`，或者在 设置 › 存储与备份 中清理。",
     daysInvalid: (raw) => `--older-than 应为 1 到 3650 之间的整数天数，收到的是「${raw}」。`,
     unavailable: () =>
       "本服务器未启用存储空间：没有 Project 列出 storage 插件，或管理员已将其停用。",

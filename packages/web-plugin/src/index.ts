@@ -25,6 +25,7 @@ export {
   isTabShown,
   navigate,
   openPanel,
+  pinnedSessions,
   requestSettings,
   retryDownload,
   revealDownload,

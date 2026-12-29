@@ -11,10 +11,12 @@
  * - `agentState`: `agent_state/`, `agent_state.git/` and `snapshots/`.
  * - `workspaces`: an Agent's `workspaces/` (temporary and Test Workspaces).
  * - `scratchpads`: an Agent's `scratchpad/`.
- * - `caches`: an Agent's `shared_env/` and `app/cache/`, and the data root's `.cache/`.
+ * - `caches`: an Agent's `shared_env/` and `app/cache/`, the data root's `.cache/`, and the program
+ *   unpacked for other machines (`machines/release-image/`, `machines/checkout-image/`).
  * - `logs`: the data root's `logs/`.
- * - `plugins`: the data root's `plugins/`.
- * - `other`: everything else (Benchmarks, organizations, `web.db`, `hmr/`, `machines/`, …).
+ * - `plugins`: the data root's `plugins/`, and PenguinHarness's own files: `hmr/`,
+ *   `harness-history/` and `docs/`.
+ * - `other`: everything else (Benchmarks, organizations, `web.db`, the rest of `machines/`, …).
  */
 export type StorageCategory =
   "traces" | "agentState" | "workspaces" | "scratchpads" | "caches" | "logs" | "plugins" | "other";
@@ -85,7 +87,7 @@ export interface StorageUsage {
  * - `scratchpad`: `<agent>/scratchpad/<sessionId>/`;
  * - `workspace`: `<agent>/workspaces/<name>/`;
  * - `agentCache`: `<agent>/shared_env/<name>/` or `<agent>/app/cache/<workbenchId>/`;
- * - `serverCache`: `<root>/.cache/<name>/` (admins only).
+ * - `serverCache`: `<root>/.cache/<name>/`, or the program unpacked for other machines (admins only).
  */
 export type StorageCleanupKind = "scratchpad" | "workspace" | "agentCache" | "serverCache";
 
@@ -112,6 +114,11 @@ export interface StorageCleanupItem {
   title?: string | null;
   /** The folder's own name: the Session id, the Workspace directory, the environment, the cache. */
   name: string;
+  /**
+   * What the folder is, where its name says nothing to a person: `installImage`, the copy of the
+   * program that is installed on other machines.
+   */
+  is?: "installImage";
   bytes: number;
   /** The newest change anywhere under it (ISO); null for an empty folder the walk saw no time of. */
   lastModifiedAt: string | null;
@@ -128,6 +135,18 @@ export interface StorageCleanupReview {
   /** The idle age the review applied, in days. */
   olderThanDays: number;
   items: StorageCleanupItem[];
+}
+
+/**
+ * GET /api/me/storage/freeable: how much room each way of making some can give back, by the last
+ * measurement (nothing is measured for it). Both are the most it can be: everything its review
+ * lists, chosen or not.
+ */
+export interface StorageFreeable {
+  /** What the cleanup's review lists at the idle age it opens with. */
+  temporary: { count: number; bytes: number };
+  /** The chats idle for this many days. */
+  oldChats: { olderThanDays: number; count: number; bytes: number };
 }
 
 /** POST /api/me/storage/cleanup's body. */
@@ -200,6 +219,11 @@ export interface StorageSessionsResponse {
   totalBytes: number;
   /** More matched than were listed. */
   truncated: boolean;
+  /**
+   * The server's time when the list was read (ISO). The page's delete passes it as `until`, so a
+   * Session used since the reader saw it is kept.
+   */
+  asOf: string;
 }
 
 /** POST /api/me/storage/reveal's body: a Project's folder, or the data root (admins). */

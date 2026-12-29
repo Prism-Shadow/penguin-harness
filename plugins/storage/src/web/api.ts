@@ -16,6 +16,7 @@ import type {
   StorageCleanupRequest,
   StorageCleanupResult,
   StorageCleanupReview,
+  StorageFreeable,
   StorageRevealRequest,
   StorageSessionsQuery,
   StorageSessionsResponse,
@@ -32,6 +33,9 @@ export const getStorageUsage = (wait = false) =>
 /** Measures the caller's units again (one already under way is reused); answers like getStorageUsage. */
 export const refreshStorageUsage = () =>
   apiFetch<StorageUsage>("/api/me/storage/refresh", { method: "POST", body: {} });
+
+/** How much room the cleanup and the old chats can give back, by the last measurement. */
+export const getStorageFreeable = () => apiFetch<StorageFreeable>("/api/me/storage/freeable");
 
 /** What can be removed safely now, an idle scratchpad being one last active `olderThanDays` ago. */
 export const getStorageCleanup = (olderThanDays: number) =>
@@ -68,9 +72,16 @@ export const getSessionKind = () =>
 export const revealStorageFolder = (body: StorageRevealRequest) =>
   apiFetch<void>("/api/me/storage/reveal", { method: "POST", body });
 
+/**
+ * How long a batch delete may take to answer. It goes through as many as 500 Sessions one by one,
+ * so the usual limit would report a failure while the server goes on deleting.
+ */
+const DELETE_ANSWER_MS = 30 * 60_000;
+
 /** Deletes the named Sessions with their subagent children: the archive page's batch. */
 export const deleteSessions = (target: ArchivedSessionsBatch) =>
   apiFetch<ArchivedSessionsBatchResponse>("/api/me/archived-sessions/delete", {
     method: "POST",
     body: target,
+    answerTimeoutMs: DELETE_ANSWER_MS,
   });

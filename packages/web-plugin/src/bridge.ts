@@ -150,6 +150,8 @@ export interface WebHost {
   retryDownload(id: string): Promise<void>;
   /** The download panel's Show in folder for that download (the desktop app's only). */
   revealDownload(id: string): void;
+  /** The conversations of a Project pinned in the sidebar, as this browser has them. */
+  pinnedSessions(projectId: string): ReadonlySet<string>;
   toneInk: Readonly<Record<Tone, string>>;
   toneSurface: Readonly<Record<Tone, string>>;
   toneDot: Readonly<Record<Tone, string>>;
@@ -289,4 +291,8 @@ export function retryDownload(id: string): Promise<void> {
 
 export function revealDownload(id: string): void {
   need("revealDownload")(id);
+}
+
+export function pinnedSessions(projectId: string): ReadonlySet<string> {
+  return need("pinnedSessions")(projectId);
 }
