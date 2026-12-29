@@ -1994,6 +1994,9 @@ importers:
       tw-animate-css:
         specifier: ^1.3.0
         version: 1.5.0
+      uqr:
+        specifier: ^0.1.3
+        version: 0.1.3
     devDependencies:
       '@tailwindcss/node':
         specifier: 4.3.2

@@ -47,6 +47,7 @@
 @source inline("[&_a]:underline-offset-3");
 @source inline("[&_p:not(:last-child)]:mb-4");
 @source inline("[&_svg:not([class*='size-'])]:size-4");
+@source inline("[&_svg:not([class*='size-'])]:size-5");
 @source inline("[&_svg]:pointer-events-none");
 @source inline("[&_svg]:shrink-0");
 @source inline("[&_svg]:size-4");
@@ -278,6 +279,7 @@
 @source inline("inline");
 @source inline("inline-block");
 @source inline("inline-flex");
+@source inline("inline-grid");
 @source inline("inset-0");
 @source inline("inset-x-0");
 @source inline("inset-x-4");
@@ -403,6 +405,7 @@
 @source inline("sidebar-icon:hidden");
 @source inline("sidebar-icon:overflow-hidden");
 @source inline("size-4");
+@source inline("size-40");
 @source inline("size-6");
 @source inline("size-full");
 @source inline("sm:data-stacked:[&>*]:mx-0");

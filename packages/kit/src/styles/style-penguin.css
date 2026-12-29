@@ -3255,6 +3255,19 @@
     color: inherit;
   }
 
+  /* MARK: QR Code */
+  .pk-qr-code {
+    @apply rounded-xl border bg-qr-surface p-3 text-qr-ink;
+  }
+
+  .pk-qr-code-icon {
+    @apply size-[22%] rounded-md bg-qr-surface p-1 text-qr-ink ring-4 ring-qr-surface;
+  }
+
+  .pk-qr-code-overlay {
+    @apply gap-2 bg-card/95 p-3 text-sm text-card-foreground;
+  }
+
   /* MARK: Descriptions */
   /* Descriptions and agent prose wrap with text-wrap: pretty, as titles already do, so no
      paragraph ends on one character ("…状/态。") or one short word. */

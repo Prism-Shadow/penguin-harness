@@ -54,6 +54,8 @@ const en = {
   stepCompleted: "Completed",
   stepFailed: "Failed",
   find: "Find",
+  qrCode: "QR code",
+  qrCodeExpired: "QR code expired",
 }
 
 type KitStrings = Record<keyof typeof en, string>
@@ -103,6 +105,8 @@ const zh: KitStrings = {
   stepFailed: "失败",
 
   find: "查找",
+  qrCode: "二维码",
+  qrCodeExpired: "二维码已过期",
 }
 
 /** The built-in dictionaries. Spread one to start a custom set: `{ ...kitStrings.en, close: "Dismiss" }`. */
