@@ -26,7 +26,8 @@
      that has a neighbour; and inside the edge of a region that scrolls. Written once for all of them, first,
      so that a part's own rule still wins. */
   .pk-button:focus-visible,
-  .pk-info-popover-trigger:focus-visible {
+  .pk-info-popover-trigger:focus-visible,
+  .pk-select-trigger:focus-visible {
     @apply ring-2 ring-ring ring-offset-2 ring-offset-background;
   }
 
@@ -50,6 +51,7 @@
      each kind once. */
   .pk-popover-content,
   .pk-info-popover-content,
+  .pk-select-content,
   .pk-tooltip-content {
     @apply motion-popup;
   }
@@ -589,8 +591,24 @@
 
   /* MARK: Combobox */
 
+  .pk-select-item-indicator {
+    @apply pointer-events-none absolute right-2 flex size-4 items-center justify-center;
+  }
+
+  .pk-select-item-text {
+    @apply flex flex-1 gap-2;
+  }
+
+  .pk-select-separator {
+    @apply bg-border -mx-1 my-1 h-px;
+  }
+
   .pk-item-media-variant-icon svg:not([class*="size-"]) {
     @apply size-4;
+  }
+
+  .pk-select-trigger-icon {
+    @apply text-muted-foreground size-4;
   }
 
   /* MARK: Command */
@@ -1376,6 +1394,7 @@
   .pk-dialog-content,
   .pk-alert-dialog-content,
   .pk-popover-content,
+  .pk-select-content,
   .pk-tooltip-content {
     @apply border border-transparent;
   }
@@ -1384,7 +1403,8 @@
      while the popup opens. Only the popup reads them: stopped at its children, a write does not
      restyle its content. A combobox is left out, its list reads the available height. */
   .pk-popover-content > *,
-  .pk-info-popover-content > * {
+  .pk-info-popover-content > *,
+  .pk-select-content > * {
     --available-width: initial;
     --available-height: initial;
     --anchor-width: initial;
@@ -1396,6 +1416,7 @@
      submenu one more; dialogs and sheets keep `popover`. Its fill, sticky parts and scroll hint
      all read `--popover`. */
   .pk-popover-content:is(.dark *),
+  .pk-select-content:is(.dark *),
   .pk-info-popover-content:is(.dark *) {
     --popover: var(--flyout);
   }
@@ -1468,6 +1489,85 @@
 
   .pk-loading-dots-dot:nth-child(3) {
     animation-delay: calc(var(--duration-loading-dots) * 4 / 15);
+  }
+
+  /* MARK: Select */
+  /* sm is the toolbar size: 13px at weight 500, the same text as the sm Button beside it. The
+     default size is a form field and reads as an Input does: 14px regular, 16px under md (the
+     Input's size there, which keeps iOS from zooming on focus), so a form row has one type size. */
+   .pk-select-trigger {
+    @apply w-fit justify-between border-input data-placeholder:text-muted-foreground dark:bg-input-fill/30 dark:hover:bg-input-fill/50 focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive gap-1.5 rounded-lg border bg-transparent pr-2 pl-2.5 text-sm select-none data-[size=default]:text-base data-[size=default]:md:text-sm data-[size=sm]:rounded-[min(var(--radius-md),10px)] data-[size=sm]:text-13 data-[size=sm]:font-medium [&_svg:not([class*='size-'])]:size-4;
+    padding-block: var(--bar-inset, calc(var(--spacing) * 2));
+
+    &[data-size="default"] {
+      height: var(--bar-field, calc(var(--spacing) * 8));
+    }
+
+    &[data-size="sm"] {
+      height: var(--bar-field, calc(var(--spacing) * 7));
+    }
+  }
+
+  /* One line ending in an ellipsis (with a title while cut); an icon in the value sits inline. */
+  .pk-select-value {
+    @apply flex-1 text-left [&>svg]:me-1.5 [&>svg]:inline-block [&>svg]:align-[-0.125em];
+  }
+
+  /* The plain trigger of a settings row: no edge and no fill at rest, the value at the end edge
+     in the row's ink, the hover wash under it as on a ghost button. The wash hangs over the row's
+     edges by its padding, so what is seen at rest, the words and the arrows, stands on them. */
+  .pk-select-trigger[data-variant=plain] {
+    @apply -ms-2.5 -me-3.25 max-w-[calc(100%+--spacing(5.75))] gap-1 font-normal text-sm;
+    border-color: transparent;
+    background: transparent;
+  }
+
+  .pk-select-trigger[data-variant=plain]:is(:hover, [aria-expanded=true]) {
+    background: var(--accent);
+  }
+
+  .pk-select-content {
+    @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground min-w-36 rounded-lg shadow-16;
+
+    /* A list laid over its trigger only fades, on effects.fast both ways: mid-fade the trigger's
+       value shows through it. */
+    &[data-align-trigger="true"]:not([data-ending-style], [data-exiting]) {
+      transition-duration: var(--motion-enter-duration, var(--duration-spring-effects-fast));
+      transition-timing-function: var(--motion-enter-ease, var(--ease-spring-effects-fast));
+    }
+  }
+
+  /* The list is the scroller (Base UI gives it overflow-y: auto) and the scroll arrows lie over its
+     first and last --spacing(6); scroll-py-6 reserves that band, so an option reached by the arrow
+     keys stops clear of both arrows. */
+  .pk-select-list {
+    @apply scroll-py-6;
+  }
+
+  .pk-select-label {
+    @apply text-muted-foreground px-1.5 py-1 text-xs;
+  }
+
+  /* Options read at the field's size: 16px under md, 14px from md. */
+  .pk-select-item {
+    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:[&_*]:text-accent-foreground gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-base md:text-sm [&_svg:not([class*='size-'])]:size-4 [&>span]:last:flex [&>span]:last:items-center [&>span]:last:gap-2;
+  }
+
+  .pk-select-group {
+    @apply scroll-my-1 p-1;
+  }
+
+  /* The arrows span the popup's inner width (inset-x-0, inside the 1px transparent border) and are
+     exactly --spacing(6) tall: the popup's scroll-py-6 reserves that band, so a highlighted option
+     never stops under an arrow. */
+  .pk-select-scroll-up-button,
+  .pk-select-scroll-down-button {
+    @apply bg-popover z-10 flex h-6 cursor-default items-center justify-center;
+  }
+
+  .pk-select-scroll-up-button svg:not([class*="size-"]),
+  .pk-select-scroll-down-button svg:not([class*="size-"]) {
+    @apply size-4;
   }
 
   /* MARK: Separator */
@@ -2037,6 +2137,7 @@
   .pk-field-label-row:not(.pk-button),
   .pk-label:not(.pk-button),
   .pk-switch:not(.pk-button),
+  .pk-select-trigger:not(.pk-button),
   .pk-input:not(.pk-button),
   .pk-input-group:not(.pk-button),
   .pk-input-group-addon:not(.pk-button),
