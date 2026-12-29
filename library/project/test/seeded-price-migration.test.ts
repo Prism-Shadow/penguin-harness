@@ -10,8 +10,8 @@
  *   starts again, then nothing is rewritten.
  * - Given a write that fails, then the Project is not finished, and the next start migrates it.
  * - Given no ledger (a narrow service), the App start migrates nothing.
- * - Given a Project the image-input, output-limit and Penguin Go off-peak migrations also
- *   change, when the App starts, then the four run in that order, each handed what the one before
+ * - Given a Project the image-input, output-limit, gateway-key and Penguin Go off-peak migrations
+ *   also change, when the App starts, then the five run in that order, each handed what the one before
  *   it wrote, and every change is kept.
  */
 import fs from "node:fs/promises";
@@ -26,6 +26,7 @@ import type {
 import { ProjectConfigService } from "../src/project-config-service.js";
 import { SEEDED_PRICES_MIGRATION, migrateSeededPricesOnce } from "../src/seeded-price-migration.js";
 import { MAX_OUTPUT_TOKENS_MIGRATION } from "../src/max-output-tokens-migration.js";
+import { GATEWAY_KEY_MIGRATION } from "../src/gateway-key-migration.js";
 import { IMAGE_INPUT_MIGRATION } from "../src/image-input-migration.js";
 import { PENGUIN_GO_OFF_PEAK_MIGRATION } from "../src/penguin-go-off-peak-migration.js";
 import type { ModelOffPeak, ModelOffPeakSchedules } from "@prismshadow/penguin-library-model";
@@ -122,7 +123,7 @@ describe("the seeded-price migration", () => {
     return models.find((m) => m.provider === provider && m.model_id === modelId)?.pricing;
   };
 
-  it("runs after it the image-input, output-limit and off-peak migrations, keeping every change", async () => {
+  it("runs after it the image-input, output-limit, gateway-key and off-peak migrations, keeping every change", async () => {
     await writeToml(
       [
         '[providers.penguin-go]\napi_key = "pg-test-key"\n',
@@ -158,6 +159,7 @@ describe("the seeded-price migration", () => {
       [SEEDED_PRICES_MIGRATION, true],
       [IMAGE_INPUT_MIGRATION, true],
       [MAX_OUTPUT_TOKENS_MIGRATION, true],
+      [GATEWAY_KEY_MIGRATION, true],
       [PENGUIN_GO_OFF_PEAK_MIGRATION, true],
     ]);
   });
