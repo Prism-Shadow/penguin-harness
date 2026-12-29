@@ -5073,6 +5073,10 @@ export const zh = {
     approvalPolicyReason: (rule: string) => `由命令策略规则「${rule}」要求确认`,
     approvalPolicyReasonHint:
       "Project 命令策略中这条规则要求每次都由人确认，不受当前审批模式影响。可在 Project 设置的安全策略页修改。",
+    /** What was decided about a tool call, and by whom where that is known. */
+    approved: "已批准",
+    denied: "已拒绝",
+    deniedByRule: "被规则拒绝",
     decisionAllow: "已批准",
     decisionDeny: "已拒绝",
     decisionManual: "手动",
@@ -5660,6 +5664,8 @@ export const zh = {
     workRetryStep: (n: number) => `第 ${n} 次重试`,
     workElapsed: "活动用时",
     workGroupSteps: (n: number) => `${n} 步`,
+    /** A run whose every step failed, one that was refused aside. */
+    workStepsFailed: "失败",
     approvalWaiting: "待审批",
     copyCode: "复制代码",
     copyReply: "复制回复",
@@ -6591,11 +6597,10 @@ export const zh = {
     /** Spoken by an open round's placeholder while its messages are being read. */
     roundLoading: "正在读取本轮消息",
     zoom: "缩放",
-    zoomReset: "双击复位缩放",
+    zoomReset: "显示整轮",
     zoomOut: "缩小",
     zoomIn: "放大",
-    linkHint:
-      "鼠标移到时间线段或消息行即可联动高亮，点击时间线段跳转到对应消息；图例可高亮同类；拖动下方滑块平移/缩放",
+    linkHint: "在时间轴上拖选可放大，点击时间线段跳到对应步骤。",
     /** The Trace file picker's panel: its title, and how many files it lists. */
     filesTitle: "Trace 文件",
     fileCount: (n: number) => `${n} 个文件`,

@@ -58,9 +58,10 @@
 @source "../../../../library/setting/src/web/settings-kit.tsx";
 @source "../../../../library/setting/src/web/paged-dialog.tsx";
 @source "../features/semantic-id";
-@source "../components/ui/{row-menu,thing-menu,list-failed,read-failed}.tsx";
+@source "../components/ui/{row-menu,thing-menu,list-failed,read-failed,stat-hint}.tsx";
 @source "../../../../library/sandbox/src/web";
 @source "../../../../library/auth/src/web";
 @source "../../../../library/messaging/src/web";
 @source "../../../../library/model/src/web/brand-mark.tsx";
 @source "../../../../library/observability/src/web";
+@source "../../../../library/trace/src/web";
