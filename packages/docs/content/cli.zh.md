@@ -72,7 +72,7 @@ penguin run -m <message> [options]
 
 在审批提示处按 Ctrl-C 会拒绝这一次工具调用。`run` 等待后台回报期间没有 Task 在运行：此时按 Ctrl-C 立即结束等待，以已有的答案（最后一个 Task 的）返回，并按该 Task 的结局退出；后台工作继续运行，其回报稍后作为新的 Task 回到 Session。其他任何时候按 Ctrl-C 都会在服务器上中止 Task。
 
-审批在终端里询问。输入不是终端（脚本、CI 任务）、没有给出 `--approve`、而 Session 又会询问（`always-ask` 或 `read-only`，例如由 Project 设置）时，`run` 会在第一次需要审批的调用处停止 Task，打印一条提到 `--approve` 的错误并退出 1。`--json` 下，最终对象为 `status: "aborted"`，并带 `error: {code: "approval_no_terminal", message}`。给出 `--approve` 时，回答从输入中读取。带 `--background` 或 `--timeout 0` 时，如果 Project 的模式会询问，`run` 不会启动新 Session，除非用 `--approve` 指定模式：没有人会看到它的询问。它会打印一条提到 `--approve` 的错误并退出 1；`--json` 下，这个错误以 `{status: "aborted", text, error: {code: "approval_no_terminal", message}}` 打印。用 `--session` 指定的既有 Session 不论什么模式都会接受 Task，`run` 会说明如何回答它的询问。
+审批在终端里询问。输入不是终端（脚本、CI 任务）、没有给出 `--approve`、而 Session 又会询问（`always-ask` 或 `read-only`，例如由 Project 设置）时，`run` 会在第一次需要审批的调用处停止 Task，打印一条提到 `--approve` 的错误并退出 1。`--json` 下，最终对象为 `status: "aborted"`，并带 `error: {code: "approval_no_terminal", message}`。给出 `--approve` 时，回答从输入中读取：只有 `y` 或 `yes` 表示批准，其他任何一行，以及已经结束的输入，都会拒绝该次调用。带 `--background` 或 `--timeout 0` 时，如果 Project 的模式会询问，`run` 不会启动新 Session，除非用 `--approve` 指定模式：没有人会看到它的询问。它会打印一条提到 `--approve` 的错误并退出 1；`--json` 下，这个错误以 `{status: "aborted", text, error: {code: "approval_no_terminal", message}}` 打印。用 `--session` 指定的既有 Session 不论什么模式都会接受 Task，`run` 会说明如何回答它的询问。
 
 `run` 在自己的输入上询问（例如带 `--approve always-ask`）而那里没有人回答时，命令仍会结束：`--timeout` 到时，退出码为 3，这次调用保持未决定；或者有人在别处回答之后，随运行一起结束。`--json` 下，询问打印到 stderr。
 
@@ -819,7 +819,7 @@ penguin backup restore <部分>|all <文件> [--replace] [--yes]                
 
 出现审批提示之前，终端会完整打印这次调用：每个参数都标出名称，多行文本带行号，看不见的字符用 `<ESC>`、`<U+202E>` 这样的标记代替。提示旁边会注明指向 Workspace 之外的路径，以及重复给出的参数（只有最后一个值生效）。调用超出窗口时，提示前的最后一行会写明共有多少行。
 
-在审批提示处，`n` 或 `no` 拒绝这次调用。`y`、`yes` 或任何其他回答，包括直接回车，都会批准。
+在审批提示处，`y` 或 `yes` 批准这次调用，`n` 或 `no` 拒绝；`是`、`批准`、`否`、`不`、`拒绝`、`不批准` 同样有效，与界面语言无关。直接回车表示批准。提示出现后的 0.7 秒内，你还来不及看清它，此时批准不起作用，终端会再问一次；拒绝则立即有效。其他任何回答（包括粘贴的多行文本）都不会执行调用：终端会说明没有看懂，然后再问一次，此后直接回车不算回答。提示出现之前输入的内容不算回答。在 `penguin chat` 中，正在输入的消息会在你作答后回到输入行；在那之前，直接回车不算回答，没有停顿、接着输入的内容归入这条消息。输入是管道或文件时，每一行回答一次提示，只有明确的肯定才会批准；输入结束时，这次调用会被拒绝。
 
 ## penguin config
 

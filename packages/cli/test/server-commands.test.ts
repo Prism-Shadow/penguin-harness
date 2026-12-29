@@ -11,7 +11,7 @@
  *   and --disable, the command is refused before any request, naming the flags that collide.
  * - Given a Project that asks before every tool call and no terminal to ask on, when a call of
  *   `penguin run` without --approve needs an approval, the run is stopped on the server and exits
- *   1 naming --approve, under --json too; with --approve given, the input is read for the answer, as
+ *   1 naming --approve, under --json too; with --approve given, the input is read for a yes, as
  *   it is when the mode does not ask but a rule of the command policy does.
  * - Given the same Project, `penguin run` with --background or --timeout 0 and without --approve
  *   starts nothing, leaves no Session and exits 1 naming --approve, under --json too.
@@ -1099,7 +1099,7 @@ describe("penguin schedule ls", () => {
 describe("an approval nobody here can give", () => {
   /** Runs `argv` over an input that is no terminal: a pipe holding `piped`, left open. */
   async function runPiped(argv: string[], piped = "", isTTY = false): Promise<number> {
-    const stdin = Object.assign(new PassThrough(), { isTTY });
+    const stdin = Object.assign(new PassThrough(), { isTTY, setRawMode: () => {} });
     stdin.write(piped);
     const realStdin = process.stdin;
     Object.defineProperty(process, "stdin", { value: stdin, configurable: true });
@@ -1181,7 +1181,7 @@ describe("an approval nobody here can give", () => {
 
   it("asks on stderr under --json, so that stdout holds the object alone", async () => {
     expect(await runPiped([...run, "--approve", "always-ask", "--json"], "y\n")).toBe(0);
-    expect(err()).toContain(t.approvePrompt());
+    expect(err()).toContain(t.approvePrompt("deny"));
     expect(JSON.parse(out())).toMatchObject({ status: "completed" });
   });
 
@@ -1196,7 +1196,7 @@ describe("an approval nobody here can give", () => {
     const session = [...server.sessions.values()][0]!;
     expect(decisions).toEqual([]);
     expect(session.aborts).toBe(0);
-    expect(err()).toMatch(/\] \n.*waits for an approval/);
+    expect(err()).toMatch(/\[y\/N\] \n.*waits for an approval/);
     expect(JSON.parse(out())).toMatchObject({
       status: "running",
       pendingApprovals: 1,
@@ -1219,7 +1219,7 @@ describe("an approval nobody here can give", () => {
     setTimeout(deliver, 1500);
     expect(await runPiped([...run, "--approve", "always-ask", "--timeout", "1"], "y\n")).toBe(0);
     expect(decisions).toEqual(["allow"]);
-    expect(out().split(t.approvePrompt())).toHaveLength(2);
+    expect(out().split(t.approvePrompt("deny"))).toHaveLength(2);
   });
 
   it("ends with the run when somebody else answers its question", async () => {
@@ -1257,6 +1257,11 @@ describe("an approval nobody here can give", () => {
     },
     20_000,
   );
+
+  it("takes nothing but a yes from an input that is no terminal", async () => {
+    expect(await runPiped([...run, "--approve", "always-ask"], "\n")).toBe(0);
+    expect(decisions).toEqual(["deny"]);
+  });
 
   describe("in a Session that is there already", () => {
     const ID = "session-2026-08-25-10-00-00-a99a0002";

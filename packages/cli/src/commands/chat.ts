@@ -38,6 +38,10 @@
  * running then (the terminal that started its Task closed, or another surface started one)
  * needs nothing of its own: the view joins the run under way and the chat follows it before
  * its first prompt, as it follows any run.
+ * At an approval question only a clear yes allows and a clear no denies (approval-answer.ts in
+ * the session library); anything else asks again. A message being typed when the question comes
+ * is set aside and comes back after it, with what is pasted at the question; the end of the input
+ * denies.
  * Ctrl-C behavior (state-dependent): buffer has content -> clear it; awaiting approval
  * -> deny; running -> abort the current turn; empty buffer -> y/N exit confirmation.
  *
@@ -46,6 +50,7 @@
  * Docs: /docs/cli § "penguin chat".
  */
 import { clearLine, createInterface, cursorTo, type Interface, type Key } from "node:readline";
+import { setTimeout as delay } from "node:timers/promises";
 import type { Command } from "commander";
 import type {
   ApprovalDecision,
@@ -55,9 +60,14 @@ import type {
 } from "@prismshadow/penguin-core";
 import { buildInfo } from "@prismshadow/penguin-core";
 
-import type { SessionInfo, Messages } from "@prismshadow/penguin-server/cli";
+import type { BareEnter, SessionInfo, Messages } from "@prismshadow/penguin-server/cli";
 import {
-  parseApprovalAnswer,
+  answerFrom,
+  BARE_ENTER,
+  bareEnterOn,
+  confirmed,
+  SETTLE_MS,
+  TYPE_AHEAD_MS,
   resolveApprovalMode,
   ApiError,
   connectionLabel,
@@ -139,8 +149,16 @@ export function decideSigint(state: ChatState, hasBufferedInput: boolean): Sigin
 interface RlInternals {
   line: string;
   cursor: number;
+  /** The rows of the prompt above the cursor's, which the next refresh goes up. */
+  prevRows?: number;
   _refreshLine?: () => void;
 }
+
+/**
+ * How long nothing is typed before somebody writing a message is taken to have looked up. Longer
+ * than the gap between two keys, shorter than reading a question takes.
+ */
+const TYPING_PAUSE_MS = 400;
 
 const MAIN_PROMPT = "> ";
 const CONT_PROMPT = "… ";
@@ -418,6 +436,20 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         );
       };
       let state: ChatState = "idle";
+      /** When a key last came, or the open approval question. */
+      let lastKeyAt = 0;
+      /** At a question over a message being typed: the keys since are still that message's. */
+      let typesOn = false;
+      /** That message, out of the input line until the question is answered. */
+      let aside = { line: "", cursor: 0 };
+      /** Puts what was typed at the question into that message, where its cursor stood. */
+      const typedOn = (text: string): void => {
+        const { line, cursor } = aside;
+        aside = {
+          line: line.slice(0, cursor) + text + line.slice(cursor),
+          cursor: cursor + text.length,
+        };
+      };
       let steeringVisible = false;
       const showSteeringPrompt = (): void => {
         if (
@@ -451,6 +483,16 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         // Readline echoes a printable key immediately, including keys followed by Enter
         // in the same stdin chunk. Establish the prompt before its keypress listener.
         inputStream.prependListener("keypress", (text: string | undefined, key: Key) => {
+          const now = Date.now();
+          if (typesOn && now - lastKeyAt >= TYPING_PAUSE_MS) {
+            // From here on the keys are an answer; what stands in the line is still the message.
+            typesOn = false;
+            typedOn(rli.line);
+            rli.line = "";
+            rli.cursor = 0;
+            rl.prompt();
+          }
+          lastKeyAt = now;
           if (
             (text && !key.ctrl && !key.meta && text >= " ") ||
             key.name === "up" ||
@@ -478,6 +520,59 @@ export function registerChatCommand(chat: Command, t: Messages): void {
       let abortTurn: (() => void) | null = null;
       let pendingLine: ((line: string | null | typeof BUSY) => void) | null = null;
       let pendingApproval: ((decision: ApprovalDecision) => void) | null = null;
+      /** What Enter alone does at the open approval question. */
+      let bareEnter: BareEnter = BARE_ENTER;
+      /** When that question went on the screen, the last time it was asked. */
+      let askedAt = 0;
+      /** A yes and the lines right behind it, until it is known whether it stood alone. */
+      let behindYes: string[] | null = null;
+      const askAgain = (why: string): void => {
+        out.write(`${why}\n`);
+        askedAt = Date.now();
+        bareEnter = "ask";
+        rl.setPrompt(t.approvePrompt(bareEnter));
+        rl.prompt();
+      };
+      /** A paste at the question is no answer, whatever it says: its text goes to the message. */
+      const pastedAtQuestion = (text: string): void => {
+        typedOn(text.replace(/[\r\n]+$/, ""));
+        // The input line holds one row of plain text; anything else waits in the composer.
+        if (/\p{Cc}/u.test(aside.line)) {
+          composer.pushPaste(aside.line);
+          aside = { line: "", cursor: 0 };
+        }
+        askAgain(t.approveUnclear());
+      };
+      /**
+       * Approves unless more comes right behind the yes: a terminal without bracketed paste hands
+       * over a paste line by line, and its first line answers nothing.
+       */
+      const approveIfAlone = async (line: string): Promise<void> => {
+        const lines = [line];
+        behindYes = lines;
+        const seen = (): string => `${lines.length}:${rli.line}`;
+        let last: string;
+        do {
+          last = seen();
+          await delay(TYPE_AHEAD_MS);
+          // Denied, taken back, or part of a paste by now.
+          if (behindYes !== lines) return;
+        } while (last !== seen());
+        behindYes = null;
+        const resolve = pendingApproval;
+        if (last === "1:") {
+          pendingApproval = null;
+          resolve?.("allow");
+          return;
+        }
+        const rest = rli.line;
+        rli.line = "";
+        rli.cursor = 0;
+        if (rest !== "") out.write("\n");
+        const more = [...lines.slice(1), rest];
+        if (more.every((part) => part.trim() === "")) askAgain(t.approveUnclear());
+        else pastedAtQuestion([line, ...more].join("\n"));
+      };
       /** Settles when readline closes: `/exit` typed while a run is followed leaves it running. */
       let markClosed: () => void = () => {};
       const closing = new Promise<void>((resolve) => {
@@ -530,8 +625,22 @@ export function registerChatCommand(chat: Command, t: Messages): void {
       if (pasteFilter) {
         // A paste is message text whether or not a Task runs: it waits in the composer for
         // Enter, which sends it as the next prompt or, mid-run, as steering, the same as a
-        // typed line. Only the y/N answers (approval, exit confirmation) take no paste.
+        // typed line. It answers no y/N question: at an approval it waits until that is answered.
         pasteFilter.on("paste", (text: string) => {
+          if (state === "approving" && pendingApproval) {
+            const { line, cursor } = rli;
+            const before = behindYes ?? [];
+            behindYes = null;
+            out.write(`${text.replace(/\r\n?/g, "\n")}\n`);
+            rli.line = "";
+            rli.cursor = 0;
+            rli.prevRows = 0;
+            lastKeyAt = Date.now();
+            // What was typed around it was no answer either.
+            const typed = line.slice(0, cursor) + text + line.slice(cursor);
+            pastedAtQuestion([...before, typed].join("\n"));
+            return;
+          }
           if (state !== "idle" && state !== "running") return;
           const { lineCount, normalized } = composer.pushPaste(text);
           if (lineCount === 0) return;
@@ -631,7 +740,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
 
       rl.on("line", (line) => {
         if (state === "confirming-exit") {
-          if (parseApprovalAnswer(line) === "allow") {
+          if (confirmed(line)) {
             rl.close();
           } else {
             state = "idle";
@@ -656,10 +765,28 @@ export function registerChatCommand(chat: Command, t: Messages): void {
           return;
         }
         if (state === "approving" && pendingApproval) {
+          if (behindYes !== null) {
+            behindYes.push(line);
+            return;
+          }
+          // Somebody writing "why" when the question comes has typed `y` and Enter after it.
+          if (typesOn) typedOn(line);
+          const decision = typesOn ? null : answerFrom(stdin, line, bareEnter);
+          // A yes that comes before anybody can have read the question was not for it.
+          const unread = isTTY && decision === "allow" && Date.now() - askedAt < SETTLE_MS;
+          if (decision === null || unread) {
+            // The call goes on waiting, and the question comes again. Its Enter alone answers
+            // nothing: the line may be the first of several.
+            askAgain(unread ? t.approveTooSoon() : t.approveUnclear());
+            return;
+          }
+          if (isTTY && decision === "allow") {
+            void approveIfAlone(line);
+            return;
+          }
           const resolve = pendingApproval;
           pendingApproval = null;
-          // Tool approval defaults to allow: pressing Enter (empty input) is treated as allow.
-          resolve(parseApprovalAnswer(line, "allow"));
+          resolve(decision);
           return;
         }
         // running: a non-empty message becomes a steering message for the running Task, a
@@ -723,6 +850,12 @@ export function registerChatCommand(chat: Command, t: Messages): void {
       rl.on("close", () => {
         closed = true;
         markClosed();
+        // The end of the input is no yes.
+        if (pendingApproval) {
+          const resolve = pendingApproval;
+          pendingApproval = null;
+          resolve("deny");
+        }
         if (pendingLine) {
           const resolve = pendingLine;
           pendingLine = null;
@@ -796,25 +929,45 @@ export function registerChatCommand(chat: Command, t: Messages): void {
       };
 
       // Interactive approval prompt: reuses the persistent readline; the tool call is
-      // already rendered above via streaming, so it is not re-rendered here.
-      const interactivePrompt = (tc: AmspRecord<ToolCallPayload>): Promise<ApprovalDecision> => {
+      // already rendered above via streaming, so it is not re-rendered here. What was typed before
+      // the question is no answer to it: keys still on their way go to the line they were typed
+      // for, and that line steps aside whole and comes back once the question is answered. Its
+      // writer may not have looked up yet: until they pause, what they type goes on with it. The
+      // Enter meant to send it may be the next key, so over a waiting message Enter alone answers
+      // nothing.
+      const interactivePrompt = async (
+        tc: AmspRecord<ToolCallPayload>,
+      ): Promise<ApprovalDecision> => {
         if (cannotAsk()) return stopUnasked(tc.payload.name);
+        if (isTTY) await delay(TYPE_AHEAD_MS);
+        if (closed) return "deny";
         return new Promise((resolve) => {
-          const { line, cursor } = rli;
+          aside = { line: rli.line, cursor: rli.cursor };
           rli.line = "";
           rli.cursor = 0;
           state = "approving";
+          const waits = aside.line.length > 0 || composer.hasPending();
+          typesOn = isTTY && waits;
+          askedAt = lastKeyAt = Date.now();
+          bareEnter = typesOn ? "ask" : bareEnterOn(stdin);
           pendingApproval = (decision) => {
             state = "running";
-            rli.line = line;
-            rli.cursor = cursor;
+            // Ctrl-C answers in the middle of the message: what was typed on is part of it.
+            if (typesOn) typedOn(rli.line);
+            typesOn = false;
+            behindYes = null;
+            rli.line = aside.line;
+            rli.cursor = aside.cursor;
+            // The rows of the question are done with, also where no Enter told readline so.
+            rli.prevRows = 0;
             // A paste still waiting for Enter holds output again before the screen unlocks
             // and drains what queued during the question.
             syncInputHold();
             resolve(decision);
-            if (line.length > 0 || composer.hasPending()) queueMicrotask(showSteeringPrompt);
+            if (closed || (aside.line.length === 0 && !composer.hasPending())) return;
+            queueMicrotask(showSteeringPrompt);
           };
-          rl.setPrompt(t.approvePrompt());
+          rl.setPrompt(t.approvePrompt(bareEnter));
           rl.prompt();
         });
       };
