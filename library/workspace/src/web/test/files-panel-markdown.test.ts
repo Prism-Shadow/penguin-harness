@@ -61,7 +61,7 @@ const panel = () =>
     ),
   );
 
-const image = () => document.querySelector(".md-body img");
+const image = () => document.querySelector("[data-slot=document-reader-content] img");
 const editButtons = () =>
   [...document.querySelectorAll("button")].filter(
     (b) => b.getAttribute("aria-label") === S.common.edit,
@@ -75,7 +75,7 @@ async function openMarkdown(): Promise<void> {
   await click(document.querySelector(`[data-tree-path="${FILE}"]`)!);
   await waitFor(() => image() !== null);
 }
-const link = () => document.querySelector(".md-body a");
+const link = () => document.querySelector("[data-slot=document-reader-content] a");
 
 afterEach(async () => {
   await unmountAll();
@@ -98,13 +98,22 @@ describe("a rendered Markdown file in the Files panel", () => {
   });
 });
 
+/** The view switch's choice named `label` (the kit's segmented control: a radio). */
+function viewChoice(label: string): HTMLElement {
+  const found = [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find(
+    (r) => r.textContent?.trim() === label,
+  );
+  if (found === undefined) throw new Error(`no view choice named ${JSON.stringify(label)}`);
+  return found;
+}
+
 describe("Edit on a Markdown file", () => {
   it("is one button that keeps its place whether the file reads rendered or as source", async () => {
     await openMarkdown();
     const rendered = editButtons();
     expect(rendered).toHaveLength(1);
 
-    await click(button(S.files.htmlSource));
+    await click(viewChoice(S.files.htmlSource));
     await waitFor(() => image() === null);
 
     expect(editButtons()).toHaveLength(1);
@@ -119,7 +128,7 @@ describe("Edit on a Markdown file", () => {
 
     await click(button(S.files.discardChanges));
     await waitFor(() => editor() === null);
-    await click(button(S.files.htmlSource));
+    await click(viewChoice(S.files.htmlSource));
     await click(button(S.common.edit));
     await waitFor(() => editor() !== null);
     expect(editor()!.value).toBe(TEXT);
