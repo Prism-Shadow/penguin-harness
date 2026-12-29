@@ -54,6 +54,11 @@ describe("the all-hands channel", () => {
 });
 
 describe("channelIdProblem", () => {
+  it("asks for none: an empty one is made from the name", () => {
+    expect(channelIdProblem("")).toBeNull();
+    expect(channelIdProblem("   ")).toBeNull();
+  });
+
   it("accepts the semantic-id grammar the server enforces", () => {
     expect(CHANNEL_ID_PATTERN.test("site")).toBe(true);
     for (const id of ["site", "site_2", "a1", "marketing_q4"]) {
@@ -62,8 +67,6 @@ describe("channelIdProblem", () => {
   });
 
   it("names why an id is refused, before the request goes out", () => {
-    expect(channelIdProblem("")).toBe("required");
-    expect(channelIdProblem("   ")).toBe("required");
     // A single character, a leading digit, an uppercase letter, a hyphen, and 65 characters.
     expect(channelIdProblem("a")).toBe("invalid");
     expect(channelIdProblem("1site")).toBe("invalid");

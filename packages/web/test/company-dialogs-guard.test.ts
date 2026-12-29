@@ -32,7 +32,7 @@
  *   nothing is written and the dialog stays; confirmed, the picture is removed.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, createElement as h, type ReactElement } from "react";
+import { act, createElement as h, Fragment, type ReactElement } from "react";
 
 import { MemoryRouter } from "react-router";
 import type { OrgEmployeeItem, OrganizationSettings } from "@prismshadow/penguin-server/api";
@@ -40,6 +40,7 @@ import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { UnsavedPrompt } from "../src/lib/unsaved/unsaved-prompt";
 import { OrganizationSettingsDialog } from "@prismshadow/penguin-library-organization/web/company/org-dialogs";
+import { ChannelTextDialog } from "@prismshadow/penguin-library-organization/web/company/channel-dialogs";
 import { ThemeProvider } from "../src/state/theme";
 import { AuthProvider } from "../src/state/auth";
 import { CompanyProvider } from "@prismshadow/penguin-library-organization/web/company/company-state";
@@ -48,6 +49,7 @@ import { LocaleProvider } from "../src/state/locale";
 import { SessionsProvider } from "../src/state/sessions";
 import "./helpers/kit-beside";
 import { ADMIN_ME } from "./helpers/admin-settings";
+import { topDialog } from "./helpers/agent-app";
 import { PROJECT } from "./helpers/project-settings";
 import { apiError, json, stubFetch, type FakeFetch } from "./helpers/fetch";
 
@@ -202,6 +204,51 @@ const EMPLOYEE: OrgEmployeeItem = {
   state: "idle",
   spend: { own: 0, cumulative: 0 },
 };
+
+describe("a channel's rename", () => {
+  beforeAll(() => setActiveStrings(en));
+  afterAll(() => setActiveStrings(zh));
+  afterEach(async () => {
+    await unmountAll();
+  });
+
+  it("waits for a new name, names an empty one on Save, and asks before Esc drops it", async () => {
+    const onClose = vi.fn();
+    const onSubmit = vi.fn(async () => {});
+    await mount(
+      h(
+        Fragment,
+        null,
+        h(ChannelTextDialog, {
+          open: true,
+          title: en.company.channels.rename,
+          label: en.company.channels.nameField,
+          initial: "general",
+          required: true,
+          onClose,
+          onSubmit,
+        }),
+        h(UnsavedPrompt),
+      ),
+    );
+    expect(button(en.common.save).disabled).toBe(true);
+    await type(field(en.company.channels.nameField), "");
+    await click(button(en.common.save));
+    expect(document.body.textContent).toContain(en.company.channels.nameRequired);
+    expect(onSubmit).not.toHaveBeenCalled();
+    await type(field(en.company.channels.nameField), "announcements");
+    expect(document.body.textContent).not.toContain(en.company.channels.nameRequired);
+    expect(button(en.common.save).disabled).toBe(false);
+    // The kit's dialog hears Esc where a key pressed inside it lands.
+    topDialog().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await waitFor(promptOpen);
+    expect(promptOpen()).toBe(true);
+    await click(button(en.common.keepEditing));
+    await click(button(en.common.save));
+    await waitFor(() => onSubmit.mock.calls.length === 1);
+    expect(onSubmit).toHaveBeenCalledWith("announcements");
+  });
+});
 
 /** Picks an option of the kit Select with this name, as a mouse does: a press, then its click. */
 async function choose(select: string, option: string): Promise<void> {

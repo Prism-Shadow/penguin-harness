@@ -7154,11 +7154,12 @@ Example: Optimize the current app's interface so complete beginners with no tech
       creating: "Creating…",
       created: "Channel created",
       idField: "Channel id",
-      idHint: "2–64 characters: a lowercase letter, then lowercase letters, digits or underscores",
+      /** Save pressed with the channel's name emptied. */
+      nameRequired: "Enter a name for the channel.",
+      idHint: "2–64 characters: a lowercase letter first, then a–z, 0–9 or _",
       idReserved: "default_channel belongs to the all-hands channel",
       idTaken: "That id is already taken",
       nameField: "Display name",
-      nameHint: "Defaults to the id",
       purposeHint: "One line on what this channel is for",
       empty: "No messages yet",
       emptyHint:
