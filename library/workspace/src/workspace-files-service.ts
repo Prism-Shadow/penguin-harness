@@ -29,9 +29,9 @@ export type {
   WorkspaceFileStat,
   WorkspaceFileStream,
 };
-import { HttpError } from "@prismshadow/penguin-library-http";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { badRequest } from "@prismshadow/penguin-library-http/validate";
-import { Component } from "@prismshadow/penguin-core/kernel";
+import { Component } from "@prismshadow/penguin-core/plugin";
 import { workspaceTrouble } from "@prismshadow/penguin-core/workspace-access";
 import { contentTypeForPath, MAX_UPLOAD_BYTES } from "./workspace-file-policy.js";
 

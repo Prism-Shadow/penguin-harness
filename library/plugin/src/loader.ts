@@ -22,6 +22,8 @@
  */
 import fs from "node:fs/promises";
 import { unscopedPackageName } from "@prismshadow/penguin-core";
+import { atomicWriteFile } from "@prismshadow/penguin-core/atomic-write";
+import { parse as parseToml, stringify as stringifyToml } from "smol-toml";
 import {
   effectivePluginTable,
   IFACES_FILE,
@@ -45,7 +47,7 @@ import type {
   Resources,
 } from "@prismshadow/penguin-core/kernel";
 import { moduleDefOf } from "@prismshadow/penguin-core/kernel";
-import { pluginsPrefix } from "./install.js";
+import { installedPluginEntries, isBuiltinStagedInPrefix, pluginsPrefix } from "./install.js";
 import { workspacePrefixManifest } from "./workspace-prefix.js";
 import { readManifest } from "@prismshadow/penguin-hmr/manifest";
 import { pluginPlatformPorts } from "./ports.js";
@@ -54,6 +56,10 @@ import type { LoadedPlugin } from "./host.js";
 import { PluginHost, pluginHostFrom } from "./host.js";
 import { checkIfaces, ifaceQuestions, packageOf } from "./iface-check.js";
 import { loadTypeScript, TypeScriptUnavailable, type TypeScript } from "./typescript.js";
+
+export function rootPluginBase(root: string): PluginBase {
+  return { file: path.join(pluginsPrefix(root), "package.json"), builtin: false };
+}
 
 /**
  * Where a Project's list lives, for a surface that has to name the file. The data root's
@@ -117,6 +123,44 @@ export async function readProjectPluginList(
   return tables === undefined ? [] : Object.keys(effectivePluginTable(tables, machineId));
 }
 
+/** Cold boot cannot ask the machine repository until its own plugins have started. */
+export async function readBootPlugins(root: string): Promise<string[]> {
+  try {
+    const { version, plugins } = parseToml(
+      await fs.readFile(path.join(root, "plugins.lock"), "utf8"),
+    );
+    if (version === 1 && Array.isArray(plugins)) {
+      const names = new Set<string>();
+      for (const row of plugins) {
+        if (
+          !row ||
+          typeof row !== "object" ||
+          !("name" in row) ||
+          typeof row.name !== "string" ||
+          !row.name ||
+          names.has(row.name)
+        )
+          return readPluginClosure(root, null);
+        names.add(row.name);
+      }
+      return [...names];
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT")
+      console.warn("[plugins] Cannot read plugins.lock", error);
+  }
+  return readPluginClosure(root, null);
+}
+
+/** Only names select plugins. Version and integrity describe the installation when known. */
+export async function rememberBootPlugins(root: string, names: readonly string[]): Promise<void> {
+  const file = path.join(root, "plugins.lock");
+  const plugins = await installedPluginEntries(root, names);
+  const next = stringifyToml({ version: 1, plugins });
+  if ((await fs.readFile(file, "utf8").catch(() => null)) !== next)
+    await atomicWriteFile(file, next);
+}
+
 /**
  * The closure a machine runs: the union over this root's Projects of what each asks THAT
  * machine for, first-asked order. One process, one module tree — so with this server's own
@@ -128,9 +172,10 @@ export async function readPluginClosure(
   machineId: string | null = null,
 ): Promise<string[]> {
   const out: string[] = [];
+  const bases = pluginBases(root, null);
   for (const projectId of await listProjectIds(root)) {
     for (const specifier of await readProjectPluginList(root, projectId, machineId)) {
-      if (!out.includes(specifier)) out.push(specifier);
+      if (!out.includes(specifier) && !isFormerBuiltin(specifier, bases)) out.push(specifier);
     }
   }
   return out;
@@ -181,7 +226,7 @@ export function specifierFault(specifier: string): string | null {
 export function pluginBases(root: string | undefined, assetsDir: string | null): PluginBase[] {
   const bases: PluginBase[] = [];
   if (root !== undefined && root !== "") {
-    bases.push({ file: path.join(pluginsPrefix(root), "package.json"), builtin: false });
+    bases.push(rootPluginBase(root));
   }
   if (assetsDir !== null) {
     // A push carries the prefix as archives; they are unpacked before anything resolves.
@@ -358,7 +403,7 @@ export async function discoverBuiltinPlugins(bases: readonly PluginBase[]): Prom
  * package updated in place keeps its path, and Node's module cache would keep serving the
  * code it loaded first. Null when the file cannot be stat'ed (the import then says why).
  */
-function entryStamp(file: string): number | null {
+export function entryStamp(file: string): number | null {
   try {
     return statSync(file).mtimeMs;
   } catch {
@@ -437,7 +482,9 @@ export async function readPluginDeclaration(
   return {
     modules: [...read.plugin.modules],
     replaces: [...read.plugin.replaces],
-    builtin: resolved.base.builtin,
+    builtin:
+      resolved.base.builtin ||
+      (await isBuiltinStagedInPrefix(path.dirname(resolved.base.file), specifier)),
   };
 }
 
@@ -733,9 +780,7 @@ export async function loadPlugins(
   // The closure over this root's Projects, and nothing else. A plugin the BUILD ships is
   // available without a download — that is what `builtin` means — but availability is not
   // consent: it loads when a Project asks for it, like every other plugin.
-  const specifiers = (await readPluginClosure(root, machineId)).filter(
-    (specifier) => !isFormerBuiltin(specifier, bases),
-  );
+  const specifiers = await readPluginClosure(root, machineId);
   return loadPluginSpecifiers(specifiers, bases, { assetsDir: pushedAssets, reuse });
 }
 
@@ -766,6 +811,32 @@ export async function loadPluginHost(
   const reuse =
     typeof inherited.entries === "function" ? inherited.entries() : new Map<string, LoadedPlugin>();
   const result = await loadPlugins(root, assetsDir, reuse, machineId);
+  return buildPluginHost(result);
+}
+
+/**
+ * Loads an explicit list of plugin specifiers strictly from `<root>/plugins/node_modules/`
+ * (reusing unchanged entries from `resources` across hot swaps).
+ */
+export async function loadRootPluginHost(
+  resources: Resources,
+  root: string,
+  specifiers: readonly string[],
+  assetsDir?: string | null,
+): Promise<PluginHost> {
+  const inherited = pluginHostFrom(resources);
+  const reuse =
+    typeof inherited.entries === "function" ? inherited.entries() : new Map<string, LoadedPlugin>();
+  const pushedAssets = assetsDir === undefined ? await committedAssetsDir(root) : assetsDir;
+  const result = await loadPluginSpecifiers(specifiers, [rootPluginBase(root)], {
+    assetsDir: pushedAssets,
+    reuse,
+    strict: true,
+  });
+  return buildPluginHost(result);
+}
+
+function buildPluginHost(result: PluginLoadResult): PluginHost {
   const host = new PluginHost();
   for (const entry of result.loaded) {
     // A module name clash is a LOAD failure, isolated per entry like an import failure.

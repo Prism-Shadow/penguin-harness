@@ -106,7 +106,10 @@ export function buildLibraryPlugin(pluginDir, root, env = process.env) {
   const esbuild = createRequire(path.join(root, "package.json"))("esbuild");
   const result = esbuild.buildSync({
     entryPoints: [path.join(dir, "src", "plugin.ts")],
-    outfile: path.join(dir, entry),
+    outdir: path.dirname(path.join(dir, entry)),
+    entryNames: path.basename(entry, ".js"),
+    splitting: true,
+    chunkNames: "plugin-chunks/[name]-[hash]",
     bundle: true,
     format: "esm",
     platform: "node",
@@ -143,6 +146,14 @@ export async function stageAppPlugins(destDir, plugins) {
         );
       }
       await fsp.copyFile(from, path.join(target, dstRel));
+    }
+    // Preserve the relative imports of lazy chunks when the entry becomes dist/index.js.
+    const chunks = path.join(plugin.dir, path.dirname(entry), "plugin-chunks");
+    if (fs.existsSync(chunks)) {
+      await fsp.cp(chunks, path.join(target, "dist", "plugin-chunks"), {
+        recursive: true,
+        filter: (file) => !file.endsWith(".map"),
+      });
     }
     const manifest = {
       name: plugin.name,

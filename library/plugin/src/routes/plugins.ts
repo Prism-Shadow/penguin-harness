@@ -113,7 +113,7 @@ import {
   resolvePluginPackage,
   type PluginBase,
 } from "../loader.js";
-import { installedPackageDir, prefixDependencies } from "../install.js";
+import { isBuiltinArchiveSpec, installedPackageDir, prefixDependencies } from "../install.js";
 import { pluginArchiveResponse, unscopedName, zipPluginPackage } from "../plugin-archive.js";
 import {
   migrateWorkbenches,
@@ -538,8 +538,10 @@ async function prefixEntries(
 ): Promise<IndexDocumentEntry[]> {
   if (prefix === null) return [];
   const entries: IndexDocumentEntry[] = [];
-  for (const name of Object.keys(await prefixDependencies(prefix)).sort()) {
-    if (listed.has(name) || !PACKAGE_NAME.test(name)) continue;
+  for (const [name, spec] of Object.entries(await prefixDependencies(prefix)).sort(([a], [b]) =>
+    a.localeCompare(b),
+  )) {
+    if (isBuiltinArchiveSpec(spec) || listed.has(name) || !PACKAGE_NAME.test(name)) continue;
     const dir = installedPackageDir(prefix, name);
     if (!libraryParts(dir).modules) continue;
     const entry = ownEntry(name, dir);
