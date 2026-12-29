@@ -13,6 +13,7 @@ import { layer } from "@prismshadow/penguin-ui";
 import { useDockBounds, sessionAppPair, slotDomId, contextualDockPage } from "./session-app-dock";
 import { PaneFocus, PageIdentity } from "./page-focus";
 import { usePageWorkspace } from "./page-workspace-context";
+import { windowBridge } from "./window-bridge";
 
 const narrowQuery = "(max-width: 767px)";
 function listen(resize: () => void) {
@@ -27,6 +28,12 @@ export function useNarrow() {
     () => false,
   );
 }
+
+/**
+ * What a box on the window's top row takes to drag the window, every control on it left out (the
+ * kit's `data-window-drag`). Nothing in a browser.
+ */
+export const windowDrag = () => (windowBridge() === null ? {} : { "data-window-drag": "" });
 
 /** Positioned siblings keep their React and iframe instances when they change sides. */
 export function PageSlot({
@@ -113,6 +120,3 @@ function OverlaysPlace({ overlays, shown }: { overlays: PageOverlays; shown: boo
   }, [overlays, shown]);
   return null;
 }
-
-/** What a box on the window's top row takes to drag the window: nothing before the shell has that one row. */
-export const windowDrag = () => ({});

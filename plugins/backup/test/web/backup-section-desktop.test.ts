@@ -67,7 +67,7 @@ const backUpButton = (scope: string) =>
 
 describe("Back up on the Backup & move page, in the desktop app", () => {
   it("follows the shell's download to the landed file, and shows it in its folder", async () => {
-    await mount(h(LocaleProvider, null, h(BackupSection, { openPage: () => undefined })));
+    await mount(h(LocaleProvider, null, h(BackupSection, { openPage: () => undefined, openSubPage: () => undefined, kept: new Map(), foot: () => null })));
 
     await click(backUpButton("agent-state"));
     await waitFor(() => shell.starts.length === 1);

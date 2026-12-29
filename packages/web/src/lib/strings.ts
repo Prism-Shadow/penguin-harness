@@ -11,14 +11,18 @@
  * 「智能体」 — the nav entry, the grouping option, the panel — and keeps "Agent" as-is
  * inside running prose, where it is the term of art rather than the thing being pointed at.
  */
-import type { AccentChoice } from "@prismshadow/penguin-ui/boot";
+import type { AccentChoice } from "@prismshadow/penguin-kit/boot";
 import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
 import type { PeakWindows } from "./peak-windows";
 import type { ProtocolClientType } from "./protocol-client-types";
+import type { CommandId } from "./shortcuts/types";
 import type { ModelGroupSort } from "@prismshadow/penguin-library-model/web/models/model-sort";
 import type { AgentAuthor, SemanticIdSuggestReason } from "@prismshadow/penguin-server/api";
 import { setWebLocale } from "@prismshadow/penguin-web-plugin/host";
 import { cjk } from "./zh-spacing";
+
+/** What the text of a theme stands on. */
+const groundNames = { main: "主区", sidebar: "侧栏", card: "卡片" };
 
 export const zh = {
   appName: "PenguinHarness",
@@ -114,6 +118,8 @@ export const zh = {
     userSettings: "用户设置",
     collapseSidebar: "收起侧栏",
     expandSidebar: "展开侧栏",
+    /** The column's Search row: opens the search palette. */
+    search: "搜索",
     /** The handle on the pinned sidebar's edge: its accessible name and tooltip. */
     resizeSidebar: "调整侧栏宽度",
     /** The desktop window's title band: back and forward through the pages visited. */
@@ -532,7 +538,6 @@ export const zh = {
       sshSaid: (words: string) => `ssh：${words}`,
     },
   },
-
   /** Keyboard shortcuts: the registry's command and group labels (lib/shortcuts/registry.ts). */
   shortcuts: {
     commands: {
@@ -549,6 +554,7 @@ export const zh = {
       "terminal.close": "关闭当前终端",
       "editor.save": "保存",
       "settings.open": "打开设置",
+      "appearance.reset": "恢复默认外观",
     },
     groups: {
       general: "通用",
@@ -570,13 +576,14 @@ export const zh = {
     resetRow: "恢复默认",
     resetAll: "全部恢复默认",
     resetAllBody: (n: number): string => `将 ${n} 条快捷键恢复为默认值？`,
-    conflictSame: (other: string): string => `与「${other}」使用同一个快捷键，只有排在前面的生效`,
     conflictShadowed: (other: string, surface: string): string =>
       `在${surface}里会被「${other}」抢先`,
     browserReserved: "浏览器保留了这个组合，只在桌面应用里生效",
     browserCommon: "浏览器本身也用这个组合，在浏览器里会取代它的那个功能",
     desktopMenuReserved: "会覆盖桌面应用菜单里使用同一组合的快捷键",
     saveFailed: "快捷键未能保存到账号",
+
+    conflictSame: (other: string): string => `与「${other}」使用同一个快捷键，只有排在前面的生效`,
   },
 
   /** Server-side terminal (the in-app dock and the standalone /terminal page). */
@@ -702,7 +709,6 @@ export const zh = {
     /** The tab of a docked page whose record is not at hand: its key is an address, never a name. */
     appTab: "应用",
   },
-
   /** Settings › Personal › Archived chats (features/settings/archived-sessions-section.tsx). */
   archivedSessions: {
     search: "搜索已归档对话",
@@ -745,14 +751,89 @@ export const zh = {
     emptyHint: "该会话还没有产生 Trace 文件",
     loadFailed: "Trace 加载失败",
   },
-
   /** Settings as a route (`/settings/<category>`): its sidebar, its pages' heroes, its search. */
   settingsPage: {
+    /** The sidebar's name, and the page title while no category is chosen (a phone). */
+    title: "设置",
+    nav: "设置分类",
+    /** Leaves Settings for the page it was opened from. */
+    exit: "返回应用",
+    exitHint: "返回应用（Esc）",
+    /** The sidebar's group headings; About's one row has none. */
+    groups: {
+      // The eight pages' (settings-map.ts); General & updates stands alone under none.
+      personal: "个人",
+      agent: "Agent 与数据",
+      server: "管理",
+    },
+    /** The eight pages, by purpose; a member's page is named by what it holds for them. */
+    pages: {
+      appearance: "外观",
+      chat: "对话与通知",
+      keyboard: "快捷键",
+      account: "账户与用户",
+      access: "Agent 权限",
+      storage: "存储与备份",
+      server: "服务端",
+      general: "通用与更新",
+    },
+    memberPages: { account: "账户", storage: "存储" },
+    /** A row's button to its sub-page. */
+    configure: "设置",
+    back: "后退",
+    forward: "前进",
+    /** What a row means, under its name, where no older string says it. */
     hints: {
       createUser: "你为新成员设置初始密码，对方登录后可以自己修改。",
     },
+    categories: {
+      account: {
+        title: "账户",
+      },
+      usage: {
+        title: "用量与费用",
+      },
+      conversations: {
+        title: "对话与存储",
+      },
+      general: {
+        title: "通用",
+      },
+      appearance: {
+        title: "外观",
+      },
+      notifications: {
+        title: "通知",
+      },
+      keyboard: {
+        title: "快捷键",
+      },
+      device: {
+        title: "本机",
+      },
+      users: {
+        title: "用户与组织",
+      },
+      sandbox: {
+        title: "Agent 运行沙箱",
+      },
+      network: {
+        title: "网络与限制",
+      },
+      backup: {
+        title: "备份与迁移",
+      },
+      plugins: {
+        title: "插件",
+      },
+      developer: {
+        title: "开发者",
+      },
+      about: {
+        title: "关于",
+      },
+    },
   },
-
   settings: {
     language: "语言",
     languageInfo: "界面语言，可跟随浏览器设置。",
@@ -760,48 +841,35 @@ export const zh = {
     title: "设置",
     /** At phone width a page's explanation is a fold at its top; this names it by the page. */
     aboutPage: (page: string): string => `${page}说明`,
-    /** Settings › Server › Agent API: the admin's switch over every Agent's public API, and the question before it goes off. */
-    agentApiTitle: "Agent API",
     agentApiToggle: "允许 Agent API",
     agentApiHint: "关闭后所有 Agent 的 API 请求均被拒绝；各 Agent 的开关、审批模式与密钥保留。",
     agentApiOffTitle: "关闭 Agent API？",
     agentApiOffConfirm:
       "这台服务器上所有 Agent 的 API 会立即拒绝请求，调用它们的外部程序都会失败，直到重新开启。各 Agent 的开关、审批模式与密钥保留。",
     agentApiOff: "关闭",
+    groupServer: "服务器",
     /** Rail headings: the viewer's own preferences vs. the whole server's. */
     groupPersonal: "个人",
-    groupServer: "服务器",
     /** The rail's last group: a page per plugin that has options. */
     groupPlugins: "插件",
     /** Personal pages of the settings dialog. */
     profile: "个人资料",
-    generalTitle: "通用",
-    appearanceTitle: "外观",
-    shortcutsTitle: "快捷键",
     /** Settings › Personal › Archived chats, and the "?" beside its heading. */
     archivedTitle: "已归档对话",
     archivedInfo:
-      "这里是不在左侧列表里的对话：你归档的，以及由程序开启、你还没有取消归档的（API、定时任务和 penguin run 开启的对话）。归档的对话只显示标题和时间；取消归档后它回到左侧列表，之后的运行也不会再把它移走。",
-    /** The Shortcuts page's "?": where bindings live, when a change reaches other browsers, and the browser's own claims. */
-    shortcutsInfo:
-      "按账号、按平台分别保存。改动在这里即刻生效，其他浏览器与桌面应用在下次加载时取得。浏览器保留的组合（如 Ctrl+W / ⌘W）只在桌面应用里生效；浏览器本身也用的组合（如 Ctrl+P / ⌘P）在浏览器标签页里会取代该功能。两者都在列表中标出。",
-    accountTitle: "账户",
-    /** Trace import: the two pickers' accessible names, the pick-a-file action, and its outcomes. */
+      "你归档的对话，以及由程序开启的对话（API、定时任务、penguin run）。取消归档后，对话回到左侧列表并一直留在那里。",
+    /** The Shortcuts page's "?": what follows the platform, where bindings live, and the browser's own claims. */
+    shortcutsInfo: "按账户和平台分别保存。",
+    /** Import of a conversation's Trace: its row, the question after a file is picked, the outcomes. */
     importTrace: "导入 Trace",
     importTraceInfo:
       "上传从其他部署导出的 .jsonl 轨迹文件，它会成为这里所选 Project 与 Agent 的一个会话，不必是当前打开的 Project。导出在对话的 Trace 面板中进行。",
+    importTracePick: "选择文件",
     importTraceProject: "导入到 Project",
     importTraceAgent: "导入到 Agent",
-    importTracePick: "选择文件",
     importTraceRunning: "导入中…",
     importTraceDone: (target: string) => `轨迹已导入到 ${target}`,
     importTraceTooLarge: "文件超过 14MB 上限。",
-    /** Admin-only sub-page (server-global); its explanation is disclosed at the pane heading. */
-    proxyTitle: "代理选项",
-    proxyInfo:
-      "服务器全局设置，保存后立即生效，无需重启。回环地址始终直连。" +
-      "「连通性测速」按已保存的设置向下方每个地址发一次不带凭据的 GET，改过地址要先保存再测。" +
-      "对方回了任何 HTTP 响应（包括 401、403）都算连通；连不通指连接本身失败。",
     /** The two switches: the server's own outbound traffic / agent command subprocess environments. */
     proxyForApp: "应用程序使用代理",
     proxyForAgent: "Agent 环境使用代理",
@@ -816,10 +884,10 @@ export const zh = {
     proxyProbeRunning: "测速中…",
     /** A provider answered: the latency IS the result, so this is the only visible text. */
     proxyProbeLatency: (ms: number): string => `${ms} ms`,
-    /** The same verdict in words, read out beside the number — a bare figure does not say "reachable". */
-    proxyProbeReachableState: "已连通",
     /** Listed but not yet measured: an absence, not a verdict. */
     proxyProbeIdle: "未测试",
+    /** The same verdict in words, read out beside the number — a bare figure does not say "reachable". */
+    proxyProbeReachableState: "已连通",
     /** A provider did not answer: the transport fault, each naming the state in words. */
     proxyProbeFailure: {
       timeout: "连接超时",
@@ -832,8 +900,6 @@ export const zh = {
     pluginsTitle: "插件源",
     /** The Plugins group's second page (admin, server-global): the sandbox Agents run in. */
     sandboxTitle: "Agent 运行沙箱",
-    sandboxInfo:
-      "新建的 Session 进入哪种沙箱：开关与预设对之后新建的 Session 生效，已有 Session 保留创建时的策略。检查里每个沙箱后端插件各占一行，它自己的选项与检查在它的插件页。",
     /** An enum option this machine cannot honour, listed greyed out. */
     pluginOptionUnavailable: (title: string, reason: string) => `${title}（不支持：${reason}）`,
     /** A switch one of whose positions this machine cannot honour, under the switch. */
@@ -841,8 +907,6 @@ export const zh = {
       `本机不支持${position}：${reason}`,
     pluginPositionOn: "开启",
     pluginPositionOff: "关闭",
-    pluginsInfo:
-      "插件从哪里安装：npm registry、插件索引与镜像。与插件本身一样是服务器全局的；保存后立即送达，无需重启。",
     /** A plugin's page in the Plugins group: its parts, the status page's blocks and words. */
     pluginPage: {
       /** The heading over the preconditions; its other end holds the one "check again". */
@@ -940,10 +1004,13 @@ export const zh = {
     pluginSecretClear: "清除已存值",
     /** The Plugins settings page's machine picker: each server keeps its own plugin settings. */
     pluginConfigMachine: "机器",
-    /** A plugin group's action: it runs once on the picked machine, and only the plugin knows what it does. */
+    /**
+     * A plugin group's action, asked before it runs once on the picked machine: the title names
+     * the action and the machine (`machine` is its name, null for this server), the body says
+     * what it does in the plugin's own words when it gave any.
+     */
     pluginActionTitle: "执行插件操作",
     pluginActionRun: "执行",
-    /** `machine` is the picked machine's name, null for this server. */
     pluginActionConfirm: (action: string, machine: string | null): string =>
       `在${machine === null ? "本机" : ` ${machine} `}上执行「${action}」？它会立即在那台机器上运行，具体做什么由插件决定。`,
     /** Under a number field whose box does not parse; the save is not sent. */
@@ -966,10 +1033,9 @@ export const zh = {
     attachmentMaxMbHint: (min: number, max: number): string => `取值 ${min}–${max} MB`,
     attachmentTotalMbHint: (min: number, max: number): string =>
       `取值 ${min}–${max} MB，且不得低于单个附件上限`,
-    /** What these two numbers do NOT govern — disclosed at the pane heading. */
+    /** What these two numbers do NOT govern: one line under the form. */
     uploadLimitsInfo: (count: number, imageMb: number): string =>
-      `一条消息最多 ${count} 个附件；对话内嵌图片另有 ${imageMb}MB 上限，不随此设置变化——` +
-      `图片会进入对话与轨迹，每次翻阅历史与恢复会话都要重新付出它的体积。`,
+      `一条消息最多 ${count} 个附件；对话内嵌图片固定为 ${imageMb} MB，不随此设置变化。`,
     /** The fold holding the fields a settings group marks advanced. */
     pluginAdvanced: "高级选项",
     /** A table cell its row does not let change, beside the lock mark. */
@@ -1011,9 +1077,14 @@ export const zh = {
     background: {
       title: "背景图片",
       info: "图片会保存在你的账号里，换一个浏览器或在桌面应用登录也能看到。支持 PNG、JPEG、WebP 图片，不超过 20 MB。透明度越高，图片越淡。",
+      /** What a picture may be: read while choosing, so it stays under the label. */
+      formats: "PNG、JPEG 或 WebP，不超过 20 MB。",
       choose: "选择图片",
       replace: "更换图片",
       remove: "移除",
+      none: "无",
+      own: "我的图片",
+      builtin: { ice: "冰原", sail: "夜航", dunes: "沙丘", forest: "山林" },
       loading: "正在读取…",
       preview: "背景预览",
       transparency: "图片透明度",
@@ -1041,7 +1112,6 @@ export const zh = {
     /** The theme row's line while the chosen imported pack's stylesheet has not loaded. */
     themePackFailed: (name: string, shown: string) =>
       `「${name}」的样式没能加载，当前显示「${shown}」。`,
-    /** Settings → Appearance, the theme-pack group: every pack this server offers. */
     themePacks: {
       title: "主题包",
       versionLabel: (version: string) => `v${version}`,
@@ -1112,22 +1182,22 @@ export const zh = {
     toolAliasesInfo:
       "对话里的工具卡片用短名称呼内置工具，read_file 显示为「读取」。其余工具（含 MCP 工具）与轨迹观测始终是工具原本的名字；悬停短名也能看到它。",
     notifications: "任务完成通知",
-    notificationsInfo:
-      "Task 在窗口失焦或隐藏时结束，弹一条系统通知，点击即回到该 Session。打开这个开关会当场向系统申请通知权限并弹出一条确认通知——系统只问这一次，被拒之后不再询问，只能到系统的通知设置里改回来。",
-    notificationsDenied: "系统已拒绝本应用的通知权限。请先在系统的通知设置中允许，再打开这个开关。",
-    notificationsDismissed:
-      "权限提示被关闭、没有给出答复，通知因此保持关闭。再次打开这个开关可以重新申请。",
-    notificationsUnsupported: "当前浏览器不支持系统通知。",
     /** The account wants notifications, but this browser was never granted permission to show them. */
     notificationsNotAllowedHere:
       "你在别处开启了通知，但这个浏览器还不能显示。打开这个开关，在浏览器的提示里点「允许」。",
+    notificationsUnsupported: "当前浏览器不支持系统通知。",
+    notificationsDismissed:
+      "权限提示被关闭、没有给出答复，通知因此保持关闭。再次打开这个开关可以重新申请。",
+    notificationsDenied: "系统已拒绝本应用的通知权限。请先在系统的通知设置中允许，再打开这个开关。",
+    notificationsInfo:
+      "Task 在窗口失焦或隐藏时结束，弹一条系统通知，点击即回到该 Session。打开这个开关会当场向系统申请通知权限并弹出一条确认通知——系统只问这一次，被拒之后不再询问，只能到系统的通知设置里改回来。",
     /** Desktop shell only: the system-tray icon. Absent in a browser. */
     trayIcon: "托盘图标",
     trayIconInfo:
       "桌面应用运行期间在系统托盘（Windows 通知区、macOS 菜单栏、Linux 托盘）常驻一个图标，点击即可回到窗口，右键可开新会话或退出。默认开启；关掉后图标立即消失，无需重启，此时关闭窗口不再收进托盘：macOS 应用留在 Dock，Windows 与 Linux 关窗即退出。",
-    currencyFollowLanguage: "跟随语言",
-    currencyFollowLanguageShort: "跟随语言",
     currencyInfo: "跟随语言时，中文界面显示人民币，英文界面显示美元。金额始终以美元存储。",
+    currencyFollowLanguageShort: "跟随语言",
+    currencyFollowLanguage: "跟随语言",
     sendShortcut: "发送消息",
     sendShortcutInfo: (modified: string) =>
       `选用 ${modified} 后，单按 Enter 即可换行。Shift+Enter 始终换行。`,
@@ -1144,7 +1214,7 @@ export const zh = {
     companyModeOffBody:
       "关闭公司模式？整个服务器的组织调度器会停止，所有人都打不开组织页面，期间错过的触发在重新打开后也不会补发。磁盘上的组织不受影响。",
     companyModeServerInfo:
-      "服务器总开关，缺省关闭，需由管理员在此打开。关闭即停用组织调度器与全部组织路由，并隐藏所有人的模式切换；磁盘上的组织不受影响，重新打开后不会补发错过的触发。内测功能：可能有不稳定的现象，遇到问题请反馈。",
+      "关闭会停止所有组织的调度并对所有人隐藏公司模式。磁盘上的组织会保留，错过的触发不会补发。",
     accentNames: {
       neutral: "随主题",
       forest: "森林绿",
@@ -1991,7 +2061,6 @@ export const zh = {
     claimFailedServer:
       "首次登录链接在服务端设置密码后即失效，重启服务端也会换发新的链接。请在下方用账号密码登录，或向管理员索取新的登录链接。",
   },
-
   /**
    * The Profile page of Settings, and the avatar/nickname it writes. Visible in every
    * session, the desktop shell's own window included: a profile needs no password to change.
@@ -2026,7 +2095,6 @@ export const zh = {
     displayNameInfo: "1–32 个字符，留空即清除",
     displayNamePlaceholder: "留空则显示用户名",
   },
-
   account: {
     changePassword: "修改密码",
     oldPassword: "当前密码",
@@ -7562,6 +7630,7 @@ export const zh = {
       machine_answered: "机器给出的应答无法使用，请重试。",
       trace_changed: "读取期间这个对话的 Trace 一再变化，请重试。",
       internal: "服务器内部错误，请稍后重试。",
+      disk_full: "运行 PenguinHarness 的电脑磁盘已满，请腾出空间后重试。",
       agent_not_found: "该 Agent 已不存在。",
       invalid_agent_config:
         "该 Agent 的配置（agent_state/system_config.yaml）无效或已损坏，请修复该文件后重试。",

@@ -55,6 +55,8 @@ export * from "./lib/default-models-request";
 export * from "./lib/desktop-renderer";
 export * from "./lib/dock-panel-empty";
 export * from "./lib/failure";
+export type { Failure } from "@prismshadow/penguin-ui";
+export { inKitShell } from "./kit-beside/shell";
 export * from "./lib/format";
 export * from "./lib/history/history-read";
 export * from "./lib/instant-setting";
@@ -78,6 +80,7 @@ export { NoProjectState } from "./components/ui/no-project-state";
 export * from "./lib/protocol-client-types";
 export * from "./lib/read-store";
 export { redactSecrets } from "@prismshadow/penguin-ui";
+export * from "./lib/pinyin";
 export * from "./lib/running-apps";
 export * from "./lib/defer-after-paint";
 export { documentGrammar, renderDocumentFence } from "./lib/document-grammar";
@@ -326,6 +329,7 @@ export type {
   PermissionLevel,
   PermissionMenuRow,
   PermissionPick,
+  LevelBlock,
   PresetBlock,
   ReadOnlyApprovalGuidance,
 } from "./lib/permission-level";
@@ -377,6 +381,7 @@ export {
   menusClosed,
 } from "./lib/kit-layers";
 export * from "./lib/shortcuts/platform";
+export { useEscapeLeaves } from "./lib/escape-leaves";
 export * from "./lib/shortcuts/use-keymap";
 export * from "./lib/shortcuts/types";
 export { currentModeIndex, sectionsIn } from "./lib/sidebar-modes";
@@ -432,7 +437,9 @@ export * from "./lib/notification-pref";
 export * from "./lib/send-shortcut-pref";
 export * from "./lib/reader-find";
 export * from "./lib/settings-request";
-export * from "./lib/settings-sections";
+export * from "./lib/settings-categories";
+export * from "./lib/settings-map";
+export * from "./lib/route-sidebar";
 export * from "./lib/shortcuts/format";
 export * from "./lib/shortcuts/registry";
 export * from "./lib/shortcuts/reserved";
@@ -440,6 +447,7 @@ export * from "./lib/shortcuts/store";
 export * from "./lib/usage-controls";
 export * from "./state/background";
 export * from "./state/theme-entries";
+export { anchorSave } from "./lib/downloads/download-sinks";
 export * from "./state/theme-prefs";
 // Additional leaf bindings consumed by library/{machine,sandbox,terminal,workspace}:
 export * from "./api/workspace-files";

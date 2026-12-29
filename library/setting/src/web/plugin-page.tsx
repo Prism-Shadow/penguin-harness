@@ -23,7 +23,7 @@ import { S, glyphOf, useSessionsIfAny } from "@prismshadow/penguin-web/internal"
 import { SkillIcon } from "@prismshadow/penguin-web/internal-hub";
 import type { PluginPage, PluginSectionRef } from "./lib/plugin-pages";
 import { PluginsSection } from "./plugins-section";
-import { useSettingsNavigation } from "./settings-navigation";
+import { useSectionProps } from "./section-props";
 
 type Page = PluginPage<SettingsSectionCode>;
 
@@ -93,17 +93,15 @@ function ContributedPart({
   titled: boolean;
 }) {
   const { Body } = section.code;
-  // Its links to other pages go the dialog's way, through the leave guard.
-  const navigation = useSettingsNavigation();
-  const openPage = (key: string) => navigation?.open(key);
+  const props = useSectionProps(section.data.key);
   return (
     <div data-settings-anchor={section.data.key}>
       {titled ? (
         <RuledSection title={section.code.label()} info={section.code.info?.()} level={3}>
-          <Body openPage={openPage} />
+          <Body {...props} />
         </RuledSection>
       ) : (
-        <Body openPage={openPage} />
+        <Body {...props} />
       )}
     </div>
   );

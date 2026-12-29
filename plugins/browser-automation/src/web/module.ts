@@ -46,6 +46,7 @@ import { invalidateSlotClips } from "./slot-registry";
       {
         id: "builtin-browser.settings",
         key: "browser",
+        category: "access",
         group: "plugin",
         plugin: "@penguinharness/browser-automation",
         visibility: "everyone",

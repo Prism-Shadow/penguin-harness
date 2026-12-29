@@ -162,7 +162,6 @@ const HOSTS: Readonly<Record<(typeof HOOKS)[number], readonly string[]>> = {
   "ui-icon-decor": [
     "GlyphIcon",
     "NavRow",
-    "SettingsDialog",
     "MenuItem",
     "GroupHeader",
     "Tabs",

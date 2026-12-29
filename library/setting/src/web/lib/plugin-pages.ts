@@ -31,7 +31,6 @@ import type {
 } from "@prismshadow/penguin-library-plugin/types";
 import type { SettingsSectionData } from "@prismshadow/penguin-web-plugin";
 import { apiUrl, localizedText } from "@prismshadow/penguin-web/internal";
-import type { ContributedSettingsKey } from "@prismshadow/penguin-web/internal";
 
 /** What a plugin page needs of a contributed Settings page: its data, and its name. */
 export interface PluginSectionRef<C extends { label: () => string }> {
@@ -41,7 +40,7 @@ export interface PluginSectionRef<C extends { label: () => string }> {
 
 export interface PluginPage<C extends { label: () => string }> {
   /** `plugin:<package>`: the page's key on the rail and in a request. */
-  key: ContributedSettingsKey;
+  key: string;
   /** The plugin's npm package. */
   package: string;
   /** The page's name, in the interface's language. */
@@ -65,8 +64,8 @@ export interface PluginPage<C extends { label: () => string }> {
 
 export const PLUGIN_PAGE_PREFIX = "plugin:";
 
-export const pluginPageKey = (pkg: string): ContributedSettingsKey =>
-  `${PLUGIN_PAGE_PREFIX}${pkg}` as ContributedSettingsKey;
+export const pluginPageKey = (pkg: string): string =>
+  `${PLUGIN_PAGE_PREFIX}${pkg}`;
 
 /**
  * The plugin page an entry is drawn on: its package, unless it is drawn inside another listed
@@ -178,7 +177,7 @@ export function pluginPages<C extends { label: () => string }>(
 
 /** Where a request for a Settings page lands among the plugin pages: the page, and a part of it to scroll to. */
 export interface PluginPageTarget {
-  key: ContributedSettingsKey;
+  key: string;
   /** A contributed page's key, or a settings group's name, inside the page. */
   anchor?: string;
 }
