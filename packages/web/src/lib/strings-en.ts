@@ -2498,7 +2498,7 @@ export const en: Strings = {
     agentCount: (n: number): string => (n === 1 ? "1 Agent" : `${n} Agents`),
     authorLabel: "Author",
     authors: { user: "User", agent: "Agent", company: "Company mode" },
-    create: "Create agent",
+    create: "Create Agent",
     createTitle: "Create Agent",
     id: "Agent ID",
     idHint:
@@ -5305,9 +5305,9 @@ export const en: Strings = {
       loadFailed: "Can't open this folder",
     },
     /** Sidebar conversation-list grouping toggle (workspace is the default) + workspace groups. */
-    groupByWorkspace: "Group by workspace",
-    groupByAgent: "Group by agent",
-    groupByTime: "Group by time",
+    groupByWorkspace: "Workspace",
+    groupByAgent: "Agent",
+    groupByTime: "Time",
     /** Time-mode bucket names (last day / last month / older), by last activity. */
     timeGroups: {
       day: "Past day",
@@ -5319,7 +5319,11 @@ export const en: Strings = {
     searchSessionsPlaceholder: "Search chats…",
     searchClear: "Clear search",
     /** Zero hits: the filter only sees already-loaded conversations, so the copy says so rather than claiming none exist. */
-    searchNoMatches: "No matches among loaded chats",
+    searchNoMatches: "No matching chats",
+    searchAsking: "Searching all chats…",
+    searchFailed: "Couldn’t search all chats. Retry",
+    searchMachinesAway: (names: string) =>
+      `No answer from ${names}, so only its loaded chats were searched`,
     listSettings: "List options",
     groupModeSection: "Group by",
     sortModeSection: "Sort by",
@@ -5422,7 +5426,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       },
     },
     sessionList: "Sessions",
-    sessionListByMode: { workspace: "Workspaces", agent: "Agents", time: "Recent" },
+    sessionListByMode: { workspace: "Workspaces", agent: "Chats", time: "Recent" },
     defaultSessionTitle: "New chat",
     agent: "Agent",
     model: "Model",

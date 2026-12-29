@@ -2,6 +2,12 @@ export { MainSidebarFragments, MainRowExtensions } from "./main-sidebar-fragment
 
 export { sessionListDeps } from "./deps";
 
+export { agentMenu, conversationMenu, folderMenu } from "./menus";
+
+export { useConversationActs } from "./conversation-acts";
+export type { ConversationActOptions, ConversationActs } from "./conversation-acts";
+export { usePinnedSessions } from "./use-pinned-sessions";
+
 export {
   loadPinnedSessions,
   removePinnedSession,
@@ -17,8 +23,8 @@ export {
   saveGroupOrder,
 } from "./group-order";
 
-export { useMainSidebarController } from "./older/main-sidebar-controller";
-export type { MainSidebarState } from "./older/main-sidebar-controller";
-export { renderMainSessionList } from "./older/main-session-list";
-export { renderMainSessionDialogs } from "./older/main-session-dialogs";
+export { useMainSidebarController } from "./main-sidebar-controller";
+export type { MainSidebarState } from "./main-sidebar-controller";
+export { renderMainSessionList } from "./main-session-list";
+export { renderMainSessionDialogs } from "./main-session-dialogs";
 export { useSidebarApps } from "./use-sidebar-apps";

@@ -5538,9 +5538,9 @@ export const zh = {
       loadFailed: "无法打开此文件夹",
     },
     /** Grouping toggle of the sidebar conversation list (workspace grouping is the default) and the workspace groups. */
-    groupByWorkspace: "按工作区分组",
-    groupByAgent: "按智能体分组",
-    groupByTime: "按时间分组",
+    groupByWorkspace: "工作区",
+    groupByAgent: "Agent",
+    groupByTime: "时间",
     /** Time-mode bucket names (last day / last month / older), by last activity. */
     timeGroups: {
       day: "近一天",
@@ -5548,11 +5548,17 @@ export const zh = {
       earlier: "更早",
     },
     /** Session-list section header controls: search / list settings / mode-dependent create (具体新建的对象按分组方式决定). */
-    searchSessions: "搜索会话",
-    searchSessionsPlaceholder: "搜索会话…",
+    searchSessions: "搜索对话",
+    searchSessionsPlaceholder: "搜索对话…",
     searchClear: "清除搜索",
-    /** Zero hits: the filter only sees already-loaded conversations, so the copy says so rather than claiming none exist. */
-    searchNoMatches: "已加载的会话中无匹配",
+    /** Zero hits, said only once every server has answered. */
+    searchNoMatches: "没有匹配的对话",
+    /** Under the matches found so far, while the servers are asked for the conversations no page has loaded. */
+    searchAsking: "正在搜索全部对话…",
+    /** A button: this server did not answer the search. */
+    searchFailed: "没能搜索全部对话，重试",
+    /** names = the machines that gave the search no answer. */
+    searchMachinesAway: (names: string) => `${names} 没有回应，只搜索了那里已加载的对话`,
     listSettings: "列表选项",
     groupModeSection: "分组方式",
     sortModeSection: "排序方式",
@@ -5664,7 +5670,7 @@ export const zh = {
     },
     sessionList: "Session",
     /** The Session list's heading, named for how the list is grouped. */
-    sessionListByMode: { workspace: "工作区", agent: "智能体", time: "最近" },
+    sessionListByMode: { workspace: "工作区", agent: "对话", time: "最近" },
     defaultSessionTitle: "新对话",
     agent: "Agent",
     model: "模型",
@@ -6882,7 +6888,7 @@ export const zh = {
     moreActions: "更多操作",
     /** The bare "More" of a row that counts nothing (the UI package's MoreRow default). */
     loadMore: "更多",
-    /** A list's one reveal row (a sidebar group, time mode's whole list, an archive group): n = conversations that list still hides; a click shows ten more, fetching when the loaded ones run out. */
+    /** A list's one reveal row (a sidebar group, time mode's whole list): n = conversations that list still hides; a click shows all of them. */
     expandRestSessions: (n: number) => `展开其余 ${n} 个对话`,
     /** The same row when a server did not answer for the rest; a click asks again. */
     expandRestFailed: (n: number) => `其余 ${n} 个对话没能加载，重试`,

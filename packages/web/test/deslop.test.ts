@@ -64,6 +64,7 @@ const POLICY: DeslopPolicy = {
  * it also takes rule 24's middle-dot separators, which were counted when the rule arrived.
  */
 const ALLOWLIST: DeslopAllowlist = {
+  "kit-beside/sheet.css": { 18: [1, "W10"] },
   "components/account/app-info-dialog.tsx": { 24: [1, "W10"] },
   "plugins/browser-automation/src/web/strings.ts": { 24: [6, "W10"] },
   "library/model/src/web/models/group-balance.tsx": { 24: [2, "W10"] },

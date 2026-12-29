@@ -58,6 +58,27 @@
   }
 }
 
+/* The list's pinned headings are filled as the old sidebar is round them: the muted surface, as in a
+   phone's drawer, or in the themes that say so its own colour over the window's. Over the user's
+   picture it has none, and the headings scroll with their rows. */
+[data-slot="sidebar-content"] .style-penguin .sticky {
+  background: var(--ui-surface-muted);
+}
+:is(
+    :root:is([data-theme-base="modern"], [data-theme="geek"]) .ui-shell,
+    .ui-shell[data-window-band]
+  )
+  [data-slot="sidebar-content"]
+  .style-penguin
+  .sticky {
+  background: linear-gradient(var(--ui-shell-nav-bg) 0 0) var(--ui-shell-field);
+}
+:root .ui-shell[data-wallpaper] [data-slot="sidebar-content"] .style-penguin .sticky {
+  position: relative;
+  top: 0;
+  background: none;
+}
+
 /* The screens on the kit, one line each. */
 @source "../../../../library/project/src/web";
 @source "../features/semantic-id";
@@ -67,6 +88,7 @@
 @source "../../../../library/messaging/src/web";
 @source "../../../../library/observability/src/web";
 @source "../../../../library/trace/src/web";
+@source "../../../../library/session/src/web/session-list";
 @source "../../../../library/workspace/src/web";
 @source "../../../../library/organization/src/web";
 @source "../../../../library/setting/src/web";

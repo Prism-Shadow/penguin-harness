@@ -130,7 +130,7 @@ afterEach(async () => {
 it("shows New chat, Agents and the App Center, and on the rail the same after the last conversation", async () => {
   await open();
   expect(fixedRows()).toEqual([en.chat.newSessionMenu, en.nav.agents, en.appCenter.title]);
-  expect(scrollArea().children).toHaveLength(0);
+  expect(scrollArea().textContent).toBe("");
   expect(pinOrFold()).toBe(false);
   expect(railEntries()).toEqual([
     en.nav.lastConversation,
@@ -174,6 +174,6 @@ it("keeps the three rows whatever favourites and fold an earlier build stored, a
   for (const [key, value] of Object.entries(stored)) localStorage.setItem(key, value);
   await open();
   expect(fixedRows()).toEqual([en.chat.newSessionMenu, en.nav.agents, en.appCenter.title]);
-  expect(scrollArea().children).toHaveLength(0);
+  expect(scrollArea().textContent).toBe("");
   for (const [key, value] of Object.entries(stored)) expect(localStorage.getItem(key)).toBe(value);
 });

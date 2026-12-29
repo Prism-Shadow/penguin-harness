@@ -1,17 +1,4 @@
-import type { DragEvent as ReactDragEvent } from "react";
-import { ICONS } from "@prismshadow/penguin-ui";
-
-export const SESSION_DRAG_MIME = "application/x-penguin-session-id";
-
-export const GROUP_DRAG_MIME = "application/x-penguin-group-key";
-
-export const isGroupDrag = (e: ReactDragEvent): boolean =>
-  e.dataTransfer.types.includes(GROUP_DRAG_MIME);
-
 export const DRAG_POINTER_QUERY = "(hover: hover) and (pointer: fine)";
-
-export const GROUP_ACTION_CLASS =
-  "flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-fg-subtle transition-colors duration-150 hover:bg-fg/7 hover:text-fg";
 
 export const collapsedGroupsKey = (projectId: string) =>
   `penguin.sidebarCollapsedGroups.${projectId}`;
@@ -61,5 +48,3 @@ export function saveGroupSet(
 }
 
 export const DRAFTS_GROUP_KEY = "\0drafts";
-
-export const NEW_CHAT_ICON = ICONS.penLine;

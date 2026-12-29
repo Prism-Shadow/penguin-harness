@@ -331,12 +331,7 @@ export type {
 export {
   DRAFTS_GROUP_KEY,
   DRAG_POINTER_QUERY,
-  GROUP_ACTION_CLASS,
-  GROUP_DRAG_MIME,
-  NEW_CHAT_ICON,
-  SESSION_DRAG_MIME,
   collapsedGroupsKey,
-  isGroupDrag,
   loadGroupSet,
   pinnedGroupsKey,
   saveGroupSet,

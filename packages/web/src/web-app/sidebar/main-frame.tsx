@@ -5,21 +5,23 @@ import {
   renderMainSessionDialogs,
   renderMainSessionList,
 } from "@prismshadow/penguin-library-session/web";
+import { SidebarListBeside } from "../../kit-beside/sidebar-list";
 import { sectionsIn } from "../../lib/sidebar-modes";
 import { NavRow, Segmented, SidebarFrame, SidebarNavArea } from "@prismshadow/penguin-ui";
 import { S } from "../../lib/strings";
 
-import { NEW_CHAT_ICON } from "../../lib/main-sidebar-persistence";
+import { NEW_CHAT_ICON } from "../../lib/nav-icons";
 import type { MainSidebarView } from "./main-navigation";
 
-export function renderMainSidebarFrame(scope: MainSidebarView) {
+export function renderMainSidebarFrame(
+  scope: MainSidebarView & { onCollapse: (() => void) | undefined; initialSearchOpen: boolean },
+) {
   const {
     locale,
     activeSessionId,
     sections,
     modeKey,
     offeredModes,
-    renderSections,
     inCompany,
     rootRef,
     newChatTitle,
@@ -36,6 +38,10 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
   } = scope;
   const dialogs = renderMainSessionDialogs(scope);
   const mainSessionList = renderMainSessionList(scope);
+  const renderSections = (place: "header" | "body") =>
+    sectionsIn(sections, modeKey, place).map(({ id, section: { Full } }) => (
+      <Full key={id} {...(onNavigate ? { onNavigate } : {})} />
+    ));
 
   /**
    * The fixed block under the switcher, which never scrolls: New chat, then the nav's entries
@@ -106,7 +112,11 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
         : {})}
       switcher={
         // The Project switcher; the organization switcher in company mode.
-        renderSections("header")
+        inCompany ? (
+          <SidebarListBeside>{renderSections("header")}</SidebarListBeside>
+        ) : (
+          renderSections("header")
+        )
       }
       {...(fixedNav === undefined ? {} : { pinned: fixedNav })}
       account={accountRow}
@@ -128,12 +138,10 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
       )}
 
       {inCompany ? (
-        renderSections("body")
+        <SidebarListBeside>{renderSections("body")}</SidebarListBeside>
       ) : (
         <MainSidebarFragments.Provider value={{ sessionList: mainSessionList }}>
-          {sectionsIn(sections, "dev", "body").map(({ id, section: { Full } }) => (
-            <Full key={id} {...(onNavigate ? { onNavigate } : {})} />
-          ))}
+          <SidebarListBeside>{renderSections("body")}</SidebarListBeside>
         </MainSidebarFragments.Provider>
       )}
     </SidebarFrame>

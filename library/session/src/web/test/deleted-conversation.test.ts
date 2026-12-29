@@ -23,7 +23,7 @@ import type { ServerEvent } from "@prismshadow/penguin-server/api";
 import { ChatPage } from "@prismshadow/penguin-library-session/web/chat/chat-page";
 import { GoneConversation } from "@prismshadow/penguin-library-session/web/chat/gone-conversation";
 import { isLeaving } from "@prismshadow/penguin-library-session/web/lib/leaving-session";
-import { useMainSidebarArchiveSession } from "../session-list/older/main-sidebar-archive-session";
+import { deleteConversation } from "@prismshadow/penguin-library-session/web/session-list/conversation-acts";
 import {
   AttachmentTray,
   CompanyContext,
@@ -31,6 +31,7 @@ import {
   S,
   ThemeProvider,
   useSessions,
+  useSessionsStore,
 } from "@prismshadow/penguin-web/internal";
 import type { CompanyContextValue } from "@prismshadow/penguin-web/internal";
 import {
@@ -88,22 +89,24 @@ function Here() {
   const navigate = useNavigate();
   const path = useLocation().pathname;
   const activeSessionId = path.split("/")[2] ?? null;
-  const none = () => {};
-  const sidebar = useMainSidebarArchiveSession({
-    navigate,
-    user: ADMIN_ME.user,
-    remove: list.remove,
-    activeSessionId,
-    byAgent: new Map([[AGENT_ID, list.sessions]]),
-    currentProjectId: PROJECT_ID,
-    groupMode: "agent",
-    pinnedSessions: new Set(),
-    sessionOrder: [],
-    deletingSession: list.sessions.find((s) => s.sessionId === (doomed ?? activeSessionId)) ?? null,
-    setDeletingSession: none,
-    setDeletingBusy: none,
-  } as unknown as Parameters<typeof useMainSidebarArchiveSession>[0]);
-  place = { navigate, list, deleteOpen: sidebar.confirmDeleteSession };
+  const store = useSessionsStore();
+  const deleteOpen = async () => {
+    const gone = store!
+      .getState()
+      .sessions.find((s) => s.sessionId === (doomed ?? activeSessionId));
+    await deleteConversation(
+      {
+        navigate,
+        user: ADMIN_ME.user,
+        projectId: PROJECT_ID,
+        setCurrentAgentId: () => {},
+        store,
+        activeSessionId,
+      },
+      gone!,
+    ).catch(() => undefined);
+  };
+  place = { navigate, list, deleteOpen };
   return h("output", null, path);
 }
 
