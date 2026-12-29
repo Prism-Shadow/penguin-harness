@@ -4,13 +4,18 @@
  * buttons. The arrow keys, Home and End walk them as they are laid out.
  */
 import {
+  useEffect,
+  useLayoutEffect,
   useRef,
+  useState,
   type ComponentType,
   type CSSProperties,
   type ReactElement,
   type ReactNode,
   type Ref,
+  type RefObject,
 } from "react";
+import { flushSync } from "react-dom";
 import {
   Button,
   DestinationCard,
@@ -22,6 +27,8 @@ import {
   TooltipContent,
   TooltipTrigger,
   cn,
+  fadeIn,
+  fadeOut,
   moveFocusInGrid,
 } from "@prismshadow/penguin-kit";
 import { useImagesSettled } from "@prismshadow/penguin-web/internal";
@@ -146,4 +153,78 @@ function withHint(choice: DockStartChoice, control: ReactElement) {
       <TooltipContent>{choice.hint}</TooltipContent>
     </Tooltip>
   );
+}
+
+/**
+ * The start page that takes the last tab's place fades in, and takes the focus the closed tab's ×
+ * had, never one that is elsewhere. A pick on it fades it out over the tabs that fade in from the
+ * same frame, lifted out of the flow and out of reach.
+ */
+export function useStartPageSwap(
+  root: RefObject<HTMLElement | null>,
+  hasTabs: boolean,
+  open: boolean,
+) {
+  const startRef = useRef<HTMLDivElement | null>(null);
+  const startLabelRef = useRef<HTMLSpanElement | null>(null);
+  const [hadTabs, setHadTabs] = useState(hasTabs);
+  const [swappedIn, setSwappedIn] = useState(false);
+  const [startEntries, setStartEntries] = useState(0);
+  const [tabEntries, setTabEntries] = useState(0);
+  const [startLeaving, setStartLeaving] = useState<CSSProperties | null>(null);
+  if (hadTabs !== hasTabs) {
+    setHadTabs(hasTabs);
+    setSwappedIn(!hasTabs && open);
+    if (!hasTabs) {
+      setStartLeaving(null);
+      if (open) setStartEntries((n) => n + 1);
+    } else {
+      if (open) setTabEntries((n) => n + 1);
+      // Read while the page still sits in the flow: this render comes before the commit that
+      // shows the tabs.
+      const page = startRef.current;
+      setStartLeaving(
+        open && page !== null
+          ? { top: page.offsetTop, height: page.offsetHeight, width: page.offsetWidth }
+          : null,
+      );
+    }
+  }
+  const coveredPaneRef = useRef<HTMLDivElement | null>(null);
+  const leaving = startLeaving !== null;
+  useLayoutEffect(() => {
+    if (!leaving) return;
+    if (coveredPaneRef.current) fadeIn(coveredPaneRef.current);
+    const outs = [startRef.current, startLabelRef.current]
+      .map((el) => (el ? fadeOut(el, "effects-through") : undefined))
+      .filter((animation): animation is Animation => animation !== undefined);
+    let done = false;
+    void Promise.all(outs.map((animation) => animation.finished)).then(
+      () => {
+        // Gone in the frame its fade ends, not a render later.
+        if (!done) flushSync(() => setStartLeaving(null));
+      },
+      () => {},
+    );
+    return () => {
+      done = true;
+      for (const animation of outs) animation.cancel();
+    };
+  }, [leaving]);
+
+  useEffect(() => {
+    if (!swappedIn) return;
+    const focused = document.activeElement;
+    if (focused !== null && focused !== document.body && !root.current?.contains(focused)) return;
+    startRef.current?.querySelector<HTMLElement>("[data-launch-key]")?.focus();
+  }, [root, swappedIn]);
+  return {
+    pageRef: startRef,
+    labelRef: startLabelRef,
+    paneRef: coveredPaneRef,
+    /** The place of a start page on its way out; null when none is. */
+    leaving: startLeaving,
+    startEntries,
+    tabEntries,
+  };
 }

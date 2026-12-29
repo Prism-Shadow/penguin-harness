@@ -35,7 +35,10 @@ const laidOutAt = () =>
 
 const wide = window.innerWidth;
 const MOTION = "--duration-spring-spatial-default";
-beforeEach(() => document.documentElement.style.setProperty(MOTION, "315ms"));
+beforeEach(() => {
+  window.matchMedia ??= (() => ({ matches: false })) as unknown as typeof window.matchMedia;
+  document.documentElement.style.setProperty(MOTION, "315ms");
+});
 afterEach(async () => {
   window.innerWidth = wide;
   document.documentElement.style.removeProperty(MOTION);

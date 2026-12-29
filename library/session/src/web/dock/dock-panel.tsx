@@ -10,14 +10,11 @@
  */
 import {
   useCallback,
-  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
-  useState,
   useSyncExternalStore,
   type ComponentProps,
-  type CSSProperties,
 } from "react";
 import {
   Maximize2Icon,
@@ -53,8 +50,6 @@ import {
   TooltipTrigger,
   cn,
   fadeIn,
-  fadeOut,
-  useDrag,
   useSwapAnimation,
 } from "@prismshadow/penguin-kit";
 import {
@@ -84,12 +79,12 @@ import {
   type RowActionItem,
 } from "@prismshadow/penguin-web/internal";
 import { announceDockLayout } from "./dock-listeners";
-import { dockLanding, overLanding, type DockLanding } from "./dock-drag";
+import { useDockDrag } from "./dock-drag";
 import { DockPanelProvider, type DockPanelHandle } from "./panel-context";
 import { useDockCover } from "./dock-cover";
 import { useOwnDocks } from "./dock-owner";
 import { DockFrame } from "./dock-frame";
-import { DockStartPage, type DockStartChoice } from "./dock-start-page";
+import { DockStartPage, useStartPageSwap, type DockStartChoice } from "./dock-start-page";
 import { DockTabIcon } from "./dock-tab-icon";
 import { dockTabMenu } from "./dock-tab-menu";
 import { ToolIcon } from "./tool-icon";
@@ -102,13 +97,7 @@ import {
   useDockAreaWidth,
   type PanelBodyProps,
 } from "./dock-panel-bodies";
-import { createPortal, flushSync } from "react-dom";
-import {
-  bottomDockHeight,
-  bottomDockHeightCss,
-  bottomDockMaxHeight,
-  bottomDockMinHeight,
-} from "./bottom-dock-size";
+import { createPortal } from "react-dom";
 import {
   dockPanelDefinition,
   panelIcon,
@@ -116,12 +105,11 @@ import {
   useDockPanels,
   type PanelId,
 } from "./panel-registry";
-import { composerChangedByRoom, useComposerHeight } from "./composer-height";
+import { useDockSize } from "./use-dock-size";
 
 import {
   activateTab,
   borrowedDockPanel,
-  bottomRatio,
   currentDockScope,
   dockVersion,
   fullscreenDock,
@@ -132,7 +120,6 @@ import {
   moveTab,
   openNativePanel,
   removeTab,
-  reorderDock,
   resetBottomRatio,
   setBottomRatio,
   setDockFullscreen,
@@ -272,7 +259,6 @@ export function DockPanel({
   const { position, merged, tabs, activeKey } = view;
   const shortcuts = useSessionShortcuts(offered, merged ? undefined : "right");
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const dockHost = () => rootRef.current?.closest<HTMLElement>("[data-dock-host]") ?? null;
   const hasSlot = useNativePanelSlots();
   const cover = useDockCover();
   const horizontal = position === "bottom";
@@ -316,85 +302,16 @@ export function DockPanel({
   // so there is nothing to ask about, however much unsaved work a tab is holding.
   const hide = useCallback(() => hideView(view), [view]);
 
-  // The strip's node: the drag below hit-tests its tabs (the strip itself keeps the shown
-  // tab in view and scrolls sideways under the wheel).
   const stripRef = useRef<HTMLDivElement | null>(null);
-
-  // ------------------------------------------------------------- drag: a tab, or the whole dock
-  /** Out of the strip a drag has one place to go to, the other edge: where, and if it is over it. */
-  const [landing, setLanding] = useState<{ box: DockLanding; over: boolean } | null>(null);
-  const landingRef = useRef(landing);
-  const changeLanding = (next: typeof landing) => {
-    landingRef.current = next;
-    setLanding(next);
-  };
-  const dockDrag = useDrag<string | null>({
-    // The merged view spans both docks: it has no other edge, and a reorder there would move tabs
-    // between docks unseen. A press in the add menu comes through React's tree, not the page's.
-    sourceAt: (target) => {
-      const header = target.closest<HTMLElement>("[data-testid='dock-header']");
-      if (merged || !header || !rootRef.current?.contains(header)) return null;
-      const tab = target.closest<HTMLElement>("[data-slot='dock-tab']");
-      const key = tab?.querySelector<HTMLElement>("[data-tab-id]")?.dataset.tabId;
-      if (tab && key)
-        return target.closest("[data-slot='dock-tab-close'], [data-audio]")
-          ? null
-          : { element: tab, item: key };
-      // By its header the whole dock goes; a fullscreen one has grown past its edge.
-      const strip = stripRef.current;
-      if (fullscreen || tabs.length === 0 || !strip || target.closest("button")) return null;
-      return { element: strip, item: null };
-    },
-    onMove: ({ x, y, item: key }) => {
-      const strip = stripRef.current;
-      const host = dockHost();
-      if (!strip || !host) return;
-      const { top, bottom } = strip.getBoundingClientRect();
-      // Out of the strip, with a little slack: the place at the right lies over a bottom dock's own
-      // header, and a press that slips there moves nothing. Not while fullscreen: a reorder only.
-      if (!fullscreen && (y < top - 20 || y > bottom + 20)) {
-        const now = landingRef.current;
-        // Measured once: nothing moves until it is let go.
-        const box = now?.box ?? dockLanding(host, other, key === null || tabs.length === 1);
-        const over = overLanding(box, x, y);
-        if (over !== now?.over) changeLanding({ box, over });
-        return;
-      }
-      if (landingRef.current) changeLanding(null);
-      if (key === null) return;
-
-      // Within the strip: live reorder against the other tabs' midpoints.
-      const tabEls = [...strip.querySelectorAll<HTMLElement>("[data-tab-id]")];
-      const currentIds = tabEls.map((el) => el.dataset.tabId as string);
-      const others = tabEls.filter((el) => el.dataset.tabId !== key);
-      let insertAt = others.length;
-      for (let i = 0; i < others.length; i += 1) {
-        const rect = others[i]!.getBoundingClientRect();
-        if (x < rect.left + rect.width / 2) {
-          insertAt = i;
-          break;
-        }
-      }
-      const nextIds = others.map((el) => el.dataset.tabId as string);
-      nextIds.splice(insertAt, 0, key);
-      if (nextIds.some((nextId, index) => nextId !== currentIds[index]))
-        reorderDock(position, nextIds);
-    },
-    onDrop: ({ item: key }) => {
-      if (!landingRef.current?.over) return;
-      const host = dockHost();
-      const shownKey = key ?? activeKey;
-      if (key === null) moveDock(position, other);
-      else moveTab(key, other);
-      // The picture goes to the tab where it now stands.
-      return () =>
-        shownKey === null
-          ? null
-          : host
-              ?.querySelector(`[data-position='${other}'] [data-tab-id="${CSS.escape(shownKey)}"]`)
-              ?.closest<HTMLElement>("[data-slot='dock-tab']");
-    },
-    onEnd: () => changeLanding(null),
+  const { landing, props: dragProps } = useDockDrag({
+    root: rootRef,
+    strip: stripRef,
+    position,
+    other,
+    merged,
+    fullscreen,
+    tabs: tabs.length,
+    activeKey,
   });
 
   // ------------------------------------------------------------------------ boundary resize
@@ -405,34 +322,8 @@ export function DockPanel({
       horizontal ? "[data-dock-bottom-area]" : "[data-dock-row]",
     ) ?? null;
 
-  const [column, setColumn] = useState({ host: 0, area: 0, find: 0 });
-  /** The toolbar's height without a find bar. */
-  const toolbarRest = useRef<number | null>(null);
-  useLayoutEffect(() => {
-    if (!horizontal) return;
-    const host = rootRef.current?.closest<HTMLElement>("[data-dock-host]");
-    const area = rootRef.current?.closest<HTMLElement>("[data-dock-bottom-area]");
-    if (!host || !area) return;
-    const measure = () => {
-      // In parts of a pixel: rounded, a find bar's line would move the dock's edge by one.
-      const whole = host.getBoundingClientRect().height;
-      const below = area.getBoundingClientRect().height;
-      const toolbar = whole - below;
-      if (host.querySelector("[data-session-toolbar][data-find-open]") === null)
-        toolbarRest.current = toolbar;
-      const find = Math.max(0, toolbar - (toolbarRest.current ?? toolbar));
-      const next = { host: whole, area: below, find };
-      setColumn((last) =>
-        next.host === last.host && next.area === last.area && next.find === last.find ? last : next,
-      );
-    };
-    measure();
-    // In the frame that measured: a plain update would lay the inside out one frame after the box.
-    const observer = new ResizeObserver(() => flushSync(measure));
-    observer.observe(host);
-    observer.observe(area);
-    return () => observer.disconnect();
-  }, [horizontal]);
+  const bottom = useDockSize({ root: rootRef, horizontal, open, animateEntrance });
+  const coarsePointer = useCoarsePointer();
 
   // The kit's handle draws the dock itself while its edge is dragged (DockEdge). The store takes
   // the size once, at the end.
@@ -440,15 +331,8 @@ export function DockPanel({
     if (!horizontal) {
       setPanelWidth(size);
       persistPanelWidth();
-    } else if (column.host > 0) setBottomRatio(size / column.host);
+    } else if (bottom.host > 0) setBottomRatio(size / bottom.host);
   };
-
-  const composer = useComposerHeight();
-  const coarsePointer = useCoarsePointer();
-  const bottomSpace = { ...column, composer, touch: coarsePointer };
-  const bottomMax = bottomDockMaxHeight(bottomSpace);
-  const bottomHeight = bottomDockHeight(bottomRatio(), bottomSpace);
-  const bottomBox = bottomDockHeightCss(bottomRatio(), bottomSpace);
 
   const onResizerDoubleClick = useCallback(() => {
     if (horizontal) resetBottomRatio();
@@ -517,52 +401,6 @@ export function DockPanel({
   );
 
   // ------------------------------------------------------------------------------- render
-
-  // It opens by CSS `@starting-style`, without a layout forced or a second render.
-
-  // Suppress motion for an instant scope change or cross-dock move, including the first
-  // host measurement when the destination mounts. Restore motion after the new size paints.
-  const [snap, setSnap] = useState(!animateEntrance);
-  const lastOpen = useRef(open);
-  if (lastOpen.current !== open) {
-    lastOpen.current = open;
-    if (!animateEntrance) setSnap(true);
-  }
-  // Where the composer grew a line, the dock gives up that room at once: moving, its edge would
-  // stand over the composer meanwhile. So it does where a window changes the composer. A dock
-  // growing back, or resized on purpose, still moves; a find bar changes the text here and not the
-  // height.
-  const toolbar = column.host === 0 ? null : column.host - column.area;
-  const [lastBottom, setLastBottom] = useState({
-    toolbar,
-    max: bottomMax,
-    height: bottomHeight,
-    box: bottomBox,
-    composer,
-  });
-  if (
-    horizontal &&
-    (lastBottom.max !== bottomMax ||
-      lastBottom.height !== bottomHeight ||
-      lastBottom.box !== bottomBox)
-  ) {
-    setLastBottom({ toolbar, max: bottomMax, height: bottomHeight, box: bottomBox, composer });
-    const toolbarMoved = lastBottom.toolbar !== null && toolbar !== lastBottom.toolbar;
-    const composerGave = composer !== lastBottom.composer && composerChangedByRoom();
-    const gaveWay = bottomMax < lastBottom.max && bottomHeight < lastBottom.height;
-    if (bottomBox !== lastBottom.box && (toolbarMoved || composerGave || gaveWay)) setSnap(true);
-  }
-  useEffect(() => {
-    if (!snap) return;
-    let inner = 0;
-    const outer = requestAnimationFrame(() => {
-      inner = requestAnimationFrame(() => setSnap(false));
-    });
-    return () => {
-      cancelAnimationFrame(outer);
-      cancelAnimationFrame(inner);
-    };
-  }, [snap]);
 
   // The strip's items. A docked app's tab wears its speaker while it sounds or is muted.
   const stripTabs = tabs.map((tab) => {
@@ -646,67 +484,12 @@ export function DockPanel({
     onLaunch: action.choose,
   }));
 
-  // The start page that takes the last tab's place fades in, and takes the focus the closed tab's ×
-  // had, never one that is elsewhere. A pick on it fades it out over the tabs that fade in from the
-  // same frame, lifted out of the flow and out of reach.
-  const startRef = useRef<HTMLDivElement | null>(null);
-  const startLabelRef = useRef<HTMLSpanElement | null>(null);
-  const [hadTabs, setHadTabs] = useState(tabs.length > 0);
-  const [swappedIn, setSwappedIn] = useState(false);
-  const [startEntries, setStartEntries] = useState(0);
-  const [tabEntries, setTabEntries] = useState(0);
-  const [startLeaving, setStartLeaving] = useState<CSSProperties | null>(null);
-  if (hadTabs !== tabs.length > 0) {
-    setHadTabs(tabs.length > 0);
-    setSwappedIn(tabs.length === 0 && open);
-    if (tabs.length === 0) {
-      setStartLeaving(null);
-      if (open) setStartEntries((n) => n + 1);
-    } else {
-      if (open) setTabEntries((n) => n + 1);
-      // Read while the page still sits in the flow: this render comes before the commit that
-      // shows the tabs.
-      const page = startRef.current;
-      setStartLeaving(
-        open && page !== null
-          ? { top: page.offsetTop, height: page.offsetHeight, width: page.offsetWidth }
-          : null,
-      );
-    }
-  }
-  const coveredPaneRef = useRef<HTMLDivElement | null>(null);
-  const leaving = startLeaving !== null;
-  useLayoutEffect(() => {
-    if (!leaving) return;
-    if (coveredPaneRef.current) fadeIn(coveredPaneRef.current);
-    const outs = [startRef.current, startLabelRef.current]
-      .map((el) => (el ? fadeOut(el, "effects-through") : undefined))
-      .filter((animation): animation is Animation => animation !== undefined);
-    let done = false;
-    void Promise.all(outs.map((animation) => animation.finished)).then(
-      () => {
-        // Gone in the frame its fade ends, not a render later.
-        if (!done) flushSync(() => setStartLeaving(null));
-      },
-      () => {},
-    );
-    return () => {
-      done = true;
-      for (const animation of outs) animation.cancel();
-    };
-  }, [leaving]);
-
+  const start = useStartPageSwap(rootRef, tabs.length > 0, open);
+  const leaving = start.leaving !== null;
   // The bar's actions change with fullscreen (the toggle's corners turn round) and with a first tab
-  // (the fullscreen button comes): they fade their new set in. A last tab's going is the whole surface's swap, which the frame fades.
+  // (the fullscreen button comes): they fade their new set in.
   const actionsRef = useRef<HTMLDivElement | null>(null);
-  useSwapAnimation(actionsRef, `${fullscreen}:${tabEntries}`);
-  useEffect(() => {
-    if (!swappedIn) return;
-    const focused = document.activeElement;
-    if (focused !== null && focused !== document.body && !rootRef.current?.contains(focused))
-      return;
-    startRef.current?.querySelector<HTMLElement>("[data-launch-key]")?.focus();
-  }, [swappedIn]);
+  useSwapAnimation(actionsRef, `${fullscreen}:${start.tabEntries}`);
 
   // A tab brought back by a reload holds its page once it has been in front, and from then on.
   const seen = useRef(new Set<string>()).current;
@@ -717,18 +500,18 @@ export function DockPanel({
       {(tabs.length === 0 || leaving) && (
         <DockStartPage
           key="start"
-          ref={startRef}
+          ref={start.pageRef}
           choices={startChoices}
           horizontal={horizontal}
           label={S.dock.startPage}
           leaving={leaving}
-          style={startLeaving ?? undefined}
+          style={start.leaving ?? undefined}
         />
       )}
       {tabs.length > 0 && (
         <CoveredPane
           key="tabs"
-          ref={coveredPaneRef}
+          ref={start.paneRef}
           cover={cover}
           coverClassName="px-(--dock-gutter)"
           className="min-h-0 flex-1"
@@ -769,14 +552,14 @@ export function DockPanel({
 
   const handle = (
     <DockEdge
-      bottom={horizontal ? [bottomDockMinHeight(bottomSpace), bottomMax] : null}
+      bottom={horizontal ? bottom.bounds : null}
       onValueCommitted={resizeEnd}
       onDoubleClick={onResizerDoubleClick}
     />
   );
 
-  const settledSize = horizontal ? bottomHeight : sideWidth;
-  const boxSize = horizontal ? bottomBox : dockWidthCss(preferredWidth);
+  const settledSize = horizontal ? bottom.height : sideWidth;
+  const boxSize = horizontal ? bottom.box : dockWidthCss(preferredWidth);
 
   const strip = (
     <DockTabList
@@ -853,7 +636,7 @@ export function DockPanel({
       size={boxSize}
       contentSize={settledSize}
       keptBack={!horizontal && isDockKeptBack()}
-      animate={!snap}
+      animate={!bottom.snap}
       animateEntrance={animateEntrance}
       value={tabs.length > 0 ? activeKey : null}
       onHide={hide}
@@ -865,16 +648,16 @@ export function DockPanel({
       fullscreen={fullscreen}
       fullscreenHost={coveredElement}
       onFullscreenPhase={onFullscreenPhase}
-      swapKey={startEntries}
+      swapKey={start.startEntries}
       header={
         <DockHeader
           data-testid="dock-header"
-          {...dockDrag.props}
+          {...dragProps}
           className={cn("relative", !merged && !fullscreen && "cursor-grab active:cursor-grabbing")}
         >
           {(tabs.length === 0 || leaving) && (
             <span
-              ref={startLabelRef}
+              ref={start.labelRef}
               aria-hidden={leaving || undefined}
               className={cn(
                 "min-w-0 flex-1 truncate px-1.5 text-xs font-medium text-muted-foreground",
