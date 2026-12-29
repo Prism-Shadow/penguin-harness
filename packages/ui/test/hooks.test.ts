@@ -250,7 +250,7 @@ const HOSTS: Readonly<Record<(typeof HOOKS)[number], readonly string[]>> = {
   // indicator.
   "ui-start": ["StartDashboard"],
   "ui-library": ["ModelsPage"],
-  "ui-ledger": ["SummaryCard", "StatTile"],
+  "ui-ledger": ["StatTile"],
   "ui-empty": ["EmptyState"],
   "ui-run": ["RunStatus"],
   // An Agent's default avatar in every theme's style (2026-11-04): the one avatar component.

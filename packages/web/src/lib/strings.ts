@@ -6439,7 +6439,10 @@ export const zh = {
   },
 
   usage: {
-    title: "成本与统计",
+    title: "成本中心",
+    /** The currency's choices: what the choice reaches, and the one that follows the interface language, with its sign now. */
+    currencyInfo: "所有价格都用它显示，存储仍用美元",
+    currencyByLanguage: (sign: string) => `跟随语言 ${sign}`,
     today: "今日",
     last7d: "近 7 天",
     total: "累计",
@@ -6466,8 +6469,8 @@ export const zh = {
     } as Record<string, string | undefined>,
     /** The range picker's name: it has no visible title in the header's row of filters. */
     rangeDates: "起止日期",
-    colCacheRead: "缓存命中",
-    colCacheWrite: "缓存未命中",
+    colCacheRead: "缓存读取",
+    colCacheWrite: "缓存写入",
     colOutput: "输出",
     uncostedNote: "* 只计入配置了价格的模型成本",
     filterAllAgents: "全部 Agent",
@@ -6479,16 +6482,52 @@ export const zh = {
     range30d: "近 30 天",
     range90d: "近 90 天",
     rangeCustom: "自定义",
-    chartRequestsByAgent: "各 Agent 请求与成功率",
-    chartRequestsByModel: "各模型请求与成功率",
-    legendRequestCount: "请求数（左轴）",
+    /** Over the page's one answer: how long the range is, in few words, as the chart's switches stand on the
+     * same line. The picker above has the range's name and its dates. */
+    spanHour: "最近一小时",
+    spanDay: "最近一天",
+    spanDays: (n: number): string => `近 ${n} 天`,
+    spanChosen: (n: number): string => `共 ${n} 天`,
+    /** The page's one answer, under the range's name: its other figures. */
+    successRate: "成功率",
+    todayCost: "今日",
+    /** How the range compares with the span of the same length before it, named by `daysBefore` or `hourBefore`. */
+    hourBefore: "前一小时",
+    daysBefore: (n: number): string => (n === 1 ? "前一天" : `前 ${n} 天`),
+    asBefore: (before: string): string => `和${before}差不多`,
+    moreThanBefore: (share: string, before: string): string => `比${before}多 ${share}`,
+    lessThanBefore: (share: string, before: string): string => `比${before}少 ${share}`,
+    timesBefore: (times: string, before: string): string => `是${before}的 ${times} 倍`,
+    /** Models whose use counts toward no cost: a single one is named, and the link goes to the models. */
+    unpriced: (n: number, name: string): string =>
+      n === 1 ? `${name} 没有价格` : `${n} 个模型没有价格`,
+    unpricedLeftOut: (n: number, name: string): string =>
+      n === 1 ? `未计入 ${name}，它没有价格` : `未计入 ${n} 个没有价格的模型`,
+    setPrice: "去填写",
+    noPrice: "没有价格",
+    /** The chart's two switches: what its bars count, and what they are split by. */
+    measureLabel: "图表显示",
+    splitLabel: "拆分方式",
+    byAgent: "Agent",
+    byModel: "模型",
+    byKind: "种类",
+    chartName: (measure: string, split: string): string =>
+      `每段时间的${measure}，按${/^\w/.test(split) ? ` ${split}` : split}`,
+    /** The list under the chart, most first. A Latin word stands spaced from the Chinese around it. */
+    rankTitle: (split: string): string => `按${/^\w/.test(split) ? ` ${split} ` : split}排行`,
+    share: "占比",
     legendSuccessRate: "成功率（右轴）",
-    chartTokenTrend: "Token 变化",
-    chartCostTrend: "成本变化",
     legendOther: (n: number): string => `其他 ${n} 项`,
     bucketTotal: "合计",
     legendHitRate: "缓存命中率",
     empty: "暂无用量记录",
+    emptyRangeTitle: "这段时间没有用量",
+    emptyRangeBody: "换一个更长的时间范围看看。",
+    emptyFilteredTitle: "筛选后没有用量",
+    clearFilters: "清除筛选",
+    noUse: "没有用量",
+    emptyEverTitle: "还没有用量",
+    emptyEverBody: "和 Agent 对话后，这里会显示花了多少钱、花在哪里。",
     errors: "异常",
     errorsTotal: "总数",
     errorsUnexpected: "未预期",
@@ -6496,6 +6535,8 @@ export const zh = {
     errorsTopCode: "最常见",
     /** The errors panel ignores the model filter (errors carry no model): said under its title while one is set. */
     errorsAllModels: "不按模型筛选",
+    /** The unread-errors banner while a filter is set: it counts the whole Project, not the filtered view. */
+    unexpectedErrorsProject: (n: number) => `整个 Project 有 ${n} 条未预期错误`,
     errorsColCode: "来源 · 错误码",
     errorsColKind: "类型",
     errorsColMessage: "消息",
@@ -7403,6 +7444,10 @@ export const zh = {
     copied: "已复制路径",
     copyFailed: "没能复制，请选中路径手动复制",
     close: "知道了",
+  },
+  /** A part of a page could not be read: the alert's title, in the part's place (ReadFailed). */
+  readFailed: {
+    usage: "无法加载成本数据",
   },
   errors: {
     networkError: "网络错误，请检查连接",

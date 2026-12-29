@@ -11,9 +11,9 @@
  * "last 24 hours" serves hours, and every calendar range is drawn per day,
  * week or month by its length.
  */
+import { KIND_COLORS, kindColorsOf, type KindColor } from "@prismshadow/penguin-kit";
 import type { UsageGranularity, UsageSeriesPoint } from "@prismshadow/penguin-server/api";
-import { cacheHitRate } from "./format";
-import { SERIES_COLORS } from "./category-colors";
+import { cacheHitRate, formatMonthDay } from "./format";
 
 /** Quick range choices; `1h`/`1d` are trailing timestamp windows, the rest calendar ranges (`custom` reveals the range picker its pair is picked in). */
 export type RangePreset = "1h" | "1d" | "7d" | "30d" | "90d" | "custom";
@@ -92,24 +92,66 @@ export function presetDefaultGranularity(preset: RangePreset, days: number): Usa
   return "day";
 }
 
-/** Short x-axis form of a bucket key: minute/hour `hh:mm`, day/week `mm-dd`, month `yyyy-mm`. */
-export function bucketAxisLabel(g: UsageGranularity, key: string): string {
-  if (g === "minute" || g === "hour") return key.slice(11);
-  if (g === "month") return key;
-  return key.slice(5);
+/** A month bucket key (`yyyy-mm`) in the UI language: en `Dec 2026`, zh `2026年12月`. */
+function monthLabel(key: string, locale: "zh" | "en"): string {
+  const m = /^(\d{4})-(\d{2})$/.exec(key);
+  if (!m) return key;
+  const month = Number(m[2]);
+  if (month < 1 || month > 12) return key;
+  return locale === "en" ? `${EN_MONTH_ABBR[month - 1]} ${m[1]}` : `${m[1]}年${month}月`;
 }
 
-/** Full bubble form of a bucket key: the key itself, with a minute/hour key's `T` opened up to a space. */
-export function bucketFullLabel(g: UsageGranularity, key: string): string {
-  return g === "minute" || g === "hour" ? key.replace("T", " ") : key;
+const EN_MONTH_ABBR = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+/**
+ * Short x-axis form of a bucket key, in the UI language: minute/hour `HH:mm`, day/week the
+ * app's month-day form (en `Dec 9`, zh `12月9日`), month `Dec 2026` / `2026年12月`.
+ */
+export function bucketAxisLabel(g: UsageGranularity, key: string, locale: "zh" | "en"): string {
+  // A key without its time (not one the server sends at these precisions) reads as its day.
+  if ((g === "minute" || g === "hour") && key.includes("T")) return key.slice(11);
+  if (g === "month") return monthLabel(key, locale);
+  return formatMonthDay(key, locale);
+}
+
+/**
+ * Full tooltip-head form of a bucket key, in the UI language: a day or week en `Dec 10` /
+ * zh `12月10日`, a minute or hour en `Dec 10, 14:00` / zh `12月10日 14:00`, a month as on the axis.
+ */
+export function bucketFullLabel(g: UsageGranularity, key: string, locale: "zh" | "en"): string {
+  if ((g === "minute" || g === "hour") && key.includes("T")) {
+    const day = formatMonthDay(key.slice(0, 10), locale);
+    return `${day}${locale === "en" ? "," : ""} ${key.slice(11)}`;
+  }
+  if (g === "month") return monthLabel(key, locale);
+  return formatMonthDay(key, locale);
 }
 
 /** One entity's per-bucket request and success counts, index-aligned with the chart's buckets. */
 export interface EntityCounts {
   label: string;
+  /**
+   * The entity's chart colour slot (0-based, `--kind-<slot + 1>`), from its id (entitySlots).
+   */
+  slot?: number;
   requests: number[];
   completed: number[];
   denominator: number[];
+  /** What its bars show where that isn't the requests: Tokens or cost, null where it has none. */
+  values?: (number | null)[];
 }
 
 /** A drawable series of a requests chart: one entity's counts, or the folded tail. */
@@ -118,12 +160,35 @@ export interface EntitySeries extends EntityCounts {
   other?: boolean;
 }
 
+/** How many entities a requests chart names; the rest fold into one tail, so its lines stay readable. */
+export const MAX_NAMED_SERIES = 4;
+
 /**
- * How many entities keep a hue of their own. The palette holds exactly this
- * many distinct, CVD-checked line colors, and past it the stack and the lines
- * would repeat a color — so this is the cap, not a taste setting.
+ * The slots entitySlots hands out: the first six of the kit's colours for kinds (`--kind-1` …
+ * `--kind-6`), of which any two can be told apart side by side. A chart draws whichever few of its
+ * entities lead, so any two may meet in its stack; the seventh colour does not promise that.
  */
-export const MAX_NAMED_SERIES = SERIES_COLORS.length;
+export const CHART_SLOTS = 6;
+
+/**
+ * Colour slots for the entities a chart draws by name: each one's own colour, the one it has in a list
+ * or on a tag (`colorOf`), and where two drawn entities share it, another for the one later in `order`.
+ * `order` is the Project-wide list (the response's `agentIds` / `models`: distinct over the Project,
+ * sorted, never filtered); keys missing from it come after it. Returns one slot per key, in the keys'
+ * order.
+ */
+export function entitySlots(
+  keys: readonly string[],
+  order: readonly string[],
+  colorOf?: (key: string) => KindColor,
+): number[] {
+  const rank = (key: string) => (order.includes(key) ? order.indexOf(key) : order.length);
+  const colors = kindColorsOf(
+    [...keys].sort((a, b) => rank(a) - rank(b)),
+    colorOf,
+  );
+  return keys.map((key) => KIND_COLORS.indexOf(colors.get(key)!));
+}
 
 /**
  * Shape entity series for stacking: the top `max` entities keep their own
@@ -138,6 +203,9 @@ export function foldEntitySeries(
   max = MAX_NAMED_SERIES,
 ): EntitySeries[] {
   const named: EntitySeries[] = entities.slice(0, max).map((s) => ({ ...s }));
+  // The top-N pick stays by requests, but the named series are drawn (stack, legend, tooltip) in
+  // slot order: colour and position are both keyed to the entity.
+  if (named.every((s) => s.slot !== undefined)) named.sort((a, b) => a.slot! - b.slot!);
   const rest = entities.slice(max);
   if (rest.length === 0) return named;
   // A tail of one is not "other": name it (the color is still the neutral one — a label beats a mystery bucket).
@@ -150,10 +218,18 @@ export function sumCounts(series: readonly EntityCounts[]): Omit<EntityCounts, "
   const buckets = series[0]?.requests.length ?? 0;
   const column = (pick: (e: EntityCounts) => number[]) =>
     Array.from({ length: buckets }, (_, i) => series.reduce((s, e) => s + (pick(e)[i] ?? 0), 0));
+  // A bucket has no sum only where none of them has a value.
+  const values = Array.from({ length: buckets }, (_, i) =>
+    series.reduce<number | null>((sum, e) => {
+      const v = e.values?.[i] ?? null;
+      return v === null ? sum : (sum ?? 0) + v;
+    }, null),
+  );
   return {
     requests: column((e) => e.requests),
     completed: column((e) => e.completed),
     denominator: column((e) => e.denominator),
+    ...(series.some((e) => e.values !== undefined) ? { values } : {}),
   };
 }
 

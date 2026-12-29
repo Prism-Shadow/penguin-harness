@@ -9,7 +9,7 @@
  * - Given overlapping dismissals, a slow first write cannot erase the second; repeated
  *   clicks write once, and both markers survive a fresh client.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement as h, useState } from "react";
 import type {
   ProjectSummary,
@@ -116,6 +116,7 @@ async function client() {
   const { MemoryRouter } = await import("react-router");
   const { ThemeProvider } = await import("../src/state/theme");
   const { ProjectProvider } = await import("../src/state/project");
+  const { LocaleProvider } = await import("../src/state/locale");
   const { UsagePage } =
     await import("@prismshadow/penguin-library-observability/web/usage/usage-page");
   const { useUpdateBadges } = await import("../src/lib/use-update-badges");
@@ -139,7 +140,12 @@ async function client() {
     );
   }
   const mounted = await mount(
-    h(MemoryRouter, null, h(ThemeProvider, null, h(ProjectProvider, null, h(Shell)))),
+    // The Cost Center writes its dates in the UI language (LocaleProvider).
+    h(
+      LocaleProvider,
+      null,
+      h(MemoryRouter, null, h(ThemeProvider, null, h(ProjectProvider, null, h(Shell)))),
+    ),
   );
   await waitFor(
     () => document.querySelector('[aria-label="Saved markers"]')?.textContent !== "null",
@@ -150,6 +156,12 @@ async function client() {
 const badge = () => document.querySelector('[aria-label="Cost badge"]')?.textContent;
 const markers = () =>
   JSON.parse(document.querySelector('[aria-label="Saved markers"]')!.textContent!);
+
+// The page draws its charts with Recharts: the first read of its module graph is slow, so it is
+// read once here, outside any one case's time limit.
+beforeAll(async () => {
+  await import("@prismshadow/penguin-library-observability/web/usage/usage-page");
+}, 120_000);
 
 beforeEach(() => {
   vi.stubGlobal("matchMedia", (media: string) => ({

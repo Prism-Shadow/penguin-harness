@@ -536,13 +536,15 @@ export function FinancePage() {
                 {S.company.finance.trendEmpty}
               </p>
             ) : (
-              <TrendChart
-                label={S.company.finance.trend}
-                series={series}
-                granularity="day"
-                currency={currency}
-                breaks={dailyBreaks(data.daily)}
-              />
+              <div className="style-penguin">
+                <TrendChart
+                  label={S.company.finance.trend}
+                  series={series}
+                  granularity="day"
+                  currency={currency}
+                  breaks={dailyBreaks(data.daily)}
+                />
+              </div>
             )}
           </FinanceCard>
         </div>
