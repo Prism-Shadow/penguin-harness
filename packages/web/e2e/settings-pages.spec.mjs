@@ -21,9 +21,9 @@ const PAGES = [
   `access/${encodeURIComponent(BACKEND)}`,
   "storage",
   "storage/archived",
-  "storage/storage/temporary-files",
-  "storage/storage/old-chats",
-  "storage/storage/all-chats",
+  "storage/temporary-files",
+  "storage/old-chats",
+  "storage/all-chats",
   "server",
   "general",
 ];
@@ -65,7 +65,7 @@ test("a storage cleanup is a page: linked to, left and come back to as it was", 
   const frame = frameOf(page);
   const before = await frame.evaluate((e) => e.scrollTop);
   await row.click();
-  await expect(page).toHaveURL(/\/settings\/storage\/storage\/all-chats$/);
+  await expect(page).toHaveURL(/\/settings\/storage\/all-chats$/);
   const days = page.locator(
     '[data-slot="storage-review"]:not(:is([inert], [data-leaving]) *) input[type="number"]',
   );

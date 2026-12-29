@@ -1,27 +1,26 @@
 /**
- * The agent browser's two pages of the Settings dialog (`SettingsModule.sections`): Personal ›
- * Browser, the user's own backend choice and paired Chromes (browser-section.tsx), and Server ›
- * Chrome extension, the admin's switch over every user's Chrome (chrome-extension-section.tsx).
+ * What the agent browser adds to Settings (`SettingsModule.sections`): on Agent access the user's own
+ * choices and paired Chromes (browser-access-section.tsx) and, for an administrator, the switch over
+ * every user's Chrome (chrome-extension-section.tsx); on Chat & notifications, where a link opens.
  */
 import type { SettingsSectionCode } from "@prismshadow/penguin-web-plugin";
 import { BrowserAccessSection } from "./browser-access-section";
 import { BrowserLinksSection } from "./browser-links-section";
-import { BrowserSection } from "./browser-section";
 import { ChromeExtensionSection } from "./chrome-extension-section";
 import { browserState } from "./browser-store";
 import { S, bilingual } from "./strings";
-import { BrowserBackendSection } from "./browser-backend-section";
 
-export const browserSettingsPage: SettingsSectionCode = {
+/** Settings › Agent access: what a person has for themselves. */
+export const browserAccessSettingsPage: SettingsSectionCode = {
   label: () => S.settings.browserTitle,
-  Body: BrowserSection,
+  Body: BrowserAccessSection,
   search: [
     {
-      label: bilingual((d) => d.browserSettings.links),
-      anchor: "browser-links",
-      also: ["link", "open", "链接", "打开"],
-      // On the page only where this window shows the built-in browser and the user drives it.
-      shown: () => browserState().supported && browserState().backend === "builtin",
+      label: bilingual((d) => d.browserSettings.backend),
+      anchor: "agent-browser",
+      also: ["chrome", "browser", "agent", "浏览器"],
+      // A choice only where there is a built-in browser to choose.
+      shown: () => browserState().supported,
     },
     {
       label: bilingual((d) => d.browserSettings.allowWhileDriving),
@@ -53,29 +52,13 @@ export const chromeExtensionSettingsPage: SettingsSectionCode = {
 export const browserLinksSettingsPage: SettingsSectionCode = {
   label: () => S.browserSettings.links,
   Body: BrowserLinksSection,
-  // The search has its row from `browserSettingsPage`, whose address leads here.
-};
-
-/** Settings › Agent access: which browser the Agents drive (the desktop app only). */
-export const browserBackendSettingsPage: SettingsSectionCode = {
-  label: () => S.browserSettings.backend,
-  Body: BrowserBackendSection,
   search: [
     {
-      label: bilingual((d) => d.browserSettings.backend),
-      anchor: "agent-browser",
-      also: ["chrome", "browser", "agent", "浏览器"],
-      // A choice only where there is a built-in browser to choose.
-      shown: () => browserState().supported,
+      label: bilingual((d) => d.browserSettings.links),
+      anchor: "browser-links",
+      also: ["link", "open", "链接", "打开"],
+      // On the page only where this window shows the built-in browser and the user drives it.
+      shown: () => browserState().supported && browserState().backend === "builtin",
     },
   ],
-};
-
-/**
- * Settings › Agent access: the parts above a person has for themselves, together. The search
- * finds them by their own entries, which lead to this page once it is the one drawn.
- */
-export const browserAccessSettingsPage: SettingsSectionCode = {
-  label: () => S.settings.browserTitle,
-  Body: BrowserAccessSection,
 };
