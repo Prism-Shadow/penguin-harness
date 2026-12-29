@@ -40,7 +40,7 @@ export function OrgRoutes() {
         <Route path="calendar" element={kit(<CalendarPage />)} />
         <Route path="tickets" element={kit(<TicketsPage />)} />
         <Route path="finance" element={kit(<FinancePage />)} />
-        <Route path="handbook" element={<HandbookPage />} />
+        <Route path="handbook" element={kit(<HandbookPage />)} />
         <Route path="channels/:channelId" element={kit(<ChannelView />)} />
         {contributed.map((page) => (
           <Route key={page.id} path={page.path} element={<page.Component />} />

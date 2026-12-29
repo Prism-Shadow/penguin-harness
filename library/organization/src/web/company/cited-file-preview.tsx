@@ -11,26 +11,26 @@
  * instead of drawing as a broken picture.
  */
 import { useEffect, useState } from "react";
-import {
-  CloseButton,
-  CopyButton,
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  PreviewPane,
-  ReaderFindBar,
-  ReaderTools,
-  languageForFileName,
-  useMarkdownReader,
-} from "@prismshadow/penguin-ui";
-import type { PreviewView } from "@prismshadow/penguin-ui";
+import { CopyButton, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
+import { DownloadIcon, FileIcon, XIcon } from "lucide-react";
 import {
   S,
   api,
   apiErrorText,
   previewKindOf,
   useReaderFind,
+  languageForFileName,
+  useMarkdownReader,
 } from "@prismshadow/penguin-web/internal";
+import { FilesAction } from "@prismshadow/penguin-library-workspace/web/files/frame";
+import {
+  PreviewPane,
+  type PreviewView,
+} from "@prismshadow/penguin-library-workspace/web/files/preview-pane";
+import {
+  ReaderFindBar,
+  ReaderTools,
+} from "@prismshadow/penguin-library-workspace/web/files/reader-tools";
 import { pathLabel } from "./path-capsules";
 
 /** One cited file: the path as written, and the label the writer gave it. */
@@ -125,39 +125,50 @@ export function CitedFilePreview({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-2">
-        <GlyphIcon
-          d={ICONS.file}
-          size={ICON_SIZE.inlineGlyph}
-          className="shrink-0 text-fg-subtle"
-        />
+      {/* The Files panel's title row: the file's name, then what acts on it. */}
+      <div className="flex min-h-10 shrink-0 items-center gap-1 border-b px-3 py-1">
+        <FileIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
         {reader.findShown ? (
           <ReaderFindBar reader={reader} className="flex-1" />
         ) : (
-          <p
-            className="min-w-0 flex-1 truncate text-sm font-medium text-fg"
-            data-tooltip={file.path}
-            data-tooltip-extra
-          >
-            {file.label ?? name}
-          </p>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <p className="ms-1 min-w-0 flex-1 truncate text-sm font-medium text-foreground" />
+              }
+            >
+              {file.label ?? name}
+            </TooltipTrigger>
+            <TooltipContent className="font-mono">{file.path}</TooltipContent>
+          </Tooltip>
         )}
         <ReaderTools reader={reader} />
-        <CopyButton text={file.path} label={S.company.citedFile.copyPath} className="shrink-0" />
-        <a
-          href={api.orgCitedFileUrl(projectId, orgId, file.path, true)}
-          download
-          aria-label={S.company.citedFile.download}
-          data-tooltip={S.company.citedFile.download}
-          className="shrink-0 rounded-sm p-1 text-fg-subtle transition-colors duration-150 hover:bg-surface-muted hover:text-fg-muted"
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <CopyButton
+                value={file.path}
+                aria-label={S.company.citedFile.copyPath}
+                className="shrink-0"
+              />
+            }
+          />
+          <TooltipContent>{S.company.citedFile.copyPath}</TooltipContent>
+        </Tooltip>
+        <FilesAction
+          label={S.company.citedFile.download}
+          nativeButton={false}
+          render={<a href={api.orgCitedFileUrl(projectId, orgId, file.path, true)} download />}
         >
-          <GlyphIcon d={ICONS.download} size={ICON_SIZE.inlineGlyph} />
-        </a>
+          <DownloadIcon />
+        </FilesAction>
         {onClose !== undefined && (
-          <CloseButton onClose={onClose} label={S.company.citedFile.close} className="shrink-0" />
+          <FilesAction label={S.company.citedFile.close} onClick={onClose}>
+            <XIcon />
+          </FilesAction>
         )}
       </div>
-      <PreviewPane view={view} reader={reader} className="min-h-0 flex-1" />
+      <PreviewPane view={view} reader={reader} />
     </div>
   );
 }
