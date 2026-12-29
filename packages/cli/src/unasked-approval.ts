@@ -116,14 +116,14 @@ export class UnaskedApproval {
     private readonly t: Messages,
   ) {}
 
-  /** Stops the run, and denies the call that needed the approval. For a run this command started. */
-  async stop(message: string): Promise<"deny"> {
+  /** Stops the run, whose call is then denied. For a run this command started. */
+  async stop(message: string): Promise<"stopped"> {
     this.say("approval_no_terminal", message);
     // Stopped before the call is denied, or the run would go on without it.
     await this.client
       .request("POST", `/api/sessions/${this.sessionId}/abort`)
       .catch(() => undefined);
-    return "deny";
+    return "stopped";
   }
 
   /** Leaves the call to whoever follows the run, undecided. For a run somebody else started. */

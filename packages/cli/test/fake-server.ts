@@ -333,6 +333,8 @@ export class FakeServer {
   reportsOwedByTask = 0;
   /** False answers as a server from before the `quiescent` marker: no idle `task_state` carries it. */
   quiescenceMarker = true;
+  /** Runs when a run is stopped. */
+  onAbort: ((session: FakeSessionState) => void) | null = null;
   /**
    * Runs when an approval decision is POSTed, after it is recorded: a test ends a hung turn here.
    * An answer it returns is the server's refusal.
@@ -2632,6 +2634,7 @@ export class FakeServer {
       }
       if (rest === "/abort" && method === "POST") {
         session.aborts += 1;
+        this.onAbort?.(session);
         return new Response(null, { status: 202 });
       }
       if (rest === "/approvals" && method === "GET") {

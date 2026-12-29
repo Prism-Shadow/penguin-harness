@@ -257,10 +257,14 @@ export interface AskedApproval {
   show: () => void;
 }
 
+/**
+ * What came of the question. `stopped`: nobody could be asked, and this command stopped the run,
+ * whose call is then denied. Null leaves the call to others.
+ */
 export type ApprovalPrompt = (
   tc: AmspRecord<ToolCallPayload>,
   asked: AskedApproval,
-) => Promise<ApprovalDecision | null>;
+) => Promise<ApprovalDecision | "stopped" | null>;
 
 /**
  * Why a question is open no longer: decided elsewhere (`answered`: how, is not known here), gone
@@ -452,7 +456,8 @@ export async function watchTask(
     const question = new Question(id);
     questions.set(key, question);
     /** Sends the answer; null once the server took it, else what to say instead of the decision. */
-    const refusal = async (decision: ApprovalDecision): Promise<string | null> => {
+    const refusal = async (answer: ApprovalDecision | "stopped"): Promise<string | null> => {
+      const decision = answer === "stopped" ? "deny" : answer;
       try {
         await opts.client.request(
           "POST",
@@ -464,7 +469,9 @@ export async function watchTask(
         const reason = err instanceof Error ? err.message : String(err);
         // As for a message (sendMessage): only a refusal below 500 says that nothing was decided.
         if (!(err instanceof ApiError) || err.status >= 500) return t.approveUnconfirmed(reason);
-        return err.status === 404 ? t.approveLate() : t.approveNotTaken(reason);
+        if (err.status !== 404) return t.approveNotTaken(reason);
+        // The stopped run took its question along: that is no late answer.
+        return answer === "stopped" ? null : t.approveLate();
       }
     };
     const run = async (): Promise<void> => {
@@ -482,7 +489,8 @@ export async function watchTask(
           swapped,
           show,
         });
-        if (question.closed !== null) {
+        const stopped = decision === "stopped";
+        if (question.closed !== null && !(stopped && question.closed === "stopped")) {
           swapped = true;
           if (!shown) return;
           asker?.leaveQuestion();
@@ -502,7 +510,7 @@ export async function watchTask(
         }
         // The decision shows once it is one, before the screen unlocks: call → prompt → result.
         const refused = await refusal(decision);
-        if (refused === null) asker?.noteApprovalDecision(tc, decision);
+        if (refused === null) asker?.noteApprovalDecision(tc, stopped ? "deny" : decision);
         else say(refused);
       } finally {
         if (shown) asker?.endUserPrompt();

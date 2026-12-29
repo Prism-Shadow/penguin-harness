@@ -1163,6 +1163,33 @@ describe("an approval nobody here can give", () => {
     });
   });
 
+  const input = ["session", "input", "a99a0004", "-m", "clean up"];
+  it.each([
+    ["run", run, false],
+    ["run, told of it first", run, true],
+    ["session input", input, false],
+  ])(
+    "does not call it a late answer that the run took its question along: %s",
+    async (_name, argv, told) => {
+      server.addSession({
+        sessionId: "session-2026-08-25-10-00-00-a99a0004",
+        approvalMode: "always-ask",
+      });
+      server.onAbort = ({ sessionId }) => {
+        if (told) server.emitServerEvent(sessionId, { type: "approval_closed", toolCallId: "c1" });
+      };
+      server.onApproval = (session) => {
+        server.finishRun(session.sessionId);
+        return { status: 404, code: "not_found", message: "No such question." };
+      };
+      expect(await runPiped(argv)).toBe(1);
+      const said = err() + out();
+      expect(said).not.toContain(t.approveLate());
+      expect(said).not.toContain(t.approveStopped());
+      expect(said.split(t.approvalDecision("deny"))).toHaveLength(2);
+    },
+  );
+
   it("reads the answer from the input when --approve was given", async () => {
     expect(await runPiped([...run, "--approve", "always-ask"], "y\n")).toBe(0);
     expect(decisions).toEqual(["allow"]);
