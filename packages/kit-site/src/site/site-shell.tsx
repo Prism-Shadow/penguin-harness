@@ -380,6 +380,7 @@ function Page({ onSearch }: { onSearch: () => void }) {
   const [bar, setBar] = React.useState<HTMLElement | null>(null)
   usePageScroll()
   return (
+  const { pathname } = useLocation()
     <>
       <header
         // Folded, the row's words start after the fold button, which reaches past the column of icons.

@@ -18,8 +18,30 @@ export function goToHeading(id: string) {
   return true
 }
 
-/** How far down each visit of a page was, by its entry in the browser's history. */
-const visits = new Map<string, number>()
+/** The keys that scroll a window (Space, Page Down, End, the arrows) scroll the page's box when it has them. */
+export const focusPage = () => pageScroller()?.focus({ preventScroll: true })
+
+/** How far down each visit of a page was, by its entry in the browser's history. Kept through a reload. */
+const VISITS = "kit-visits"
+const visits = new Map<string, number>(before())
+addEventListener("pagehide", () => {
+  try {
+    sessionStorage.setItem(VISITS, JSON.stringify([...visits].slice(-50)))
+  } catch {
+    /* storage can be unavailable; the page then starts at its top */
+  }
+})
+
+function before(): [string, number][] {
+  const [how] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[]
+  if (how?.type !== "reload") return []
+  try {
+    return JSON.parse(sessionStorage.getItem(VISITS) ?? "[]")
+  } catch {
+    return []
+  }
+}
+
 /** Pages load their text after they mount: how long a place further down is waited for. */
 const PATIENCE = 2000
 
@@ -58,8 +80,8 @@ export function usePageScroll() {
       }
       return goToHeading(decodeURIComponent(hash.slice(1)))
     }
-    // The keys that scroll a window (Space, Page Down, the arrows) scroll the page from the start.
-    if (document.activeElement === document.body || document.activeElement === null) page.focus({ preventScroll: true })
+    // As with a page the browser opens: the keys are the page's, and a screen reader says its name (site-shell.tsx).
+    focusPage()
     if (arrive()) return
     // The rest of the page is on its way. The reader's own scrolling ends the wait.
     const grown = new ResizeObserver(() => arrive() && stop())

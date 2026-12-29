@@ -8,6 +8,7 @@ import { TooltipProvider } from "@prismshadow/penguin-kit"
 
 import { DocumentTitle } from "./site/document-title"
 import { NotFound } from "./site/not-found"
+import { focusPage } from "./site/page-scroller"
 import { PrefsKitProvider, PrefsProvider, startLang } from "./site/prefs"
 import { Page, preload } from "./site/routes"
 import { SiteShell } from "./site/site-shell"
@@ -99,7 +100,10 @@ async function start() {
     if (document.fonts) await within(PATIENCE.letters, document.fonts.ready)
   } finally {
     root.style.visibility = ""
+    document.getElementById("shape")?.remove()
   }
+  // What is hidden takes no focus: the page had none so far.
+  if (document.activeElement === document.body) focusPage()
   if (!document.fonts) return
   // The Latin letters in the weights and the faces a page uses, so the next one comes in them at once.
   const css = getComputedStyle(document.documentElement)

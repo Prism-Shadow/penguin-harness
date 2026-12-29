@@ -55,12 +55,12 @@ export function pageTitle(pathname: string, lang: "en" | "zh"): string | null {
   return null
 }
 
-/** Sets document.title per route: "<Page> – Penguin Kit", or the site name alone on the home page. */
+/** Sets document.title per route, before the page takes the focus: "<Page> – Penguin Kit", or the site name alone on the home page. */
 export function DocumentTitle() {
   const { pathname } = useLocation()
   const { lang } = usePrefs()
   const site = strings[lang].siteName
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     const page = pageTitle(pathname, lang)
     document.title = page ? `${page} – ${site}` : site
   }, [pathname, lang, site])
