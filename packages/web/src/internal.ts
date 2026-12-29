@@ -56,6 +56,7 @@ export * from "./lib/desktop-renderer";
 export * from "./lib/dock-panel-empty";
 export * from "./lib/failure";
 export type { Failure } from "@prismshadow/penguin-ui";
+export * from "./lib/frame-unsaved";
 export { inKitShell } from "./kit-beside/shell";
 export * from "./lib/format";
 export * from "./lib/history/history-read";

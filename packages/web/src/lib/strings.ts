@@ -785,8 +785,18 @@ export const zh = {
     configure: "设置",
     back: "后退",
     forward: "前进",
+    /** Account: the row beside Sign out. */
+    signedInAs: (name: string): string => `已登录：${name}`,
+    /** Section headings the pages share. */
+    sections: {
+      profile: "个人资料",
+      signIn: "登录",
+    },
     /** What a row means, under its name, where no older string says it. */
     hints: {
+      nickname: "侧栏和对话里显示的名字；留空时显示用户名。",
+      password: "修改后，下次登录要用新密码。",
+      signOut: "退出后，要用用户名和密码重新登录。",
       createUser: "你为新成员设置初始密码，对方登录后可以自己修改。",
     },
     categories: {
@@ -844,6 +854,8 @@ export const zh = {
     title: "设置",
     /** At phone width a page's explanation is a fold at its top; this names it by the page. */
     aboutPage: (page: string): string => `${page}说明`,
+    /** Settings › Server › Agent API: the admin's switch over every Agent's public API, and the question before it goes off. */
+    agentApiTitle: "Agent API",
     agentApiToggle: "允许 Agent API",
     agentApiHint: "关闭后所有 Agent 的 API 请求均被拒绝；各 Agent 的开关、审批模式与密钥保留。",
     agentApiOffTitle: "关闭 Agent API？",
@@ -853,32 +865,65 @@ export const zh = {
     groupServer: "服务器",
     /** Rail headings: the viewer's own preferences vs. the whole server's. */
     groupPersonal: "个人",
+    /** Developer: which Git keeps the versions of every Agent's Workbench. */
+    versionEngine: {
+      card: "历史版本",
+      label: "保存工作台版本的 Git",
+      hint: "Agent 的工作台每保存一个版本，都由它写入。两种 Git 写出的文件相同，可以随时切换。",
+      auto: "自动",
+      gitoxide: "gitoxide",
+      systemGit: "系统 Git",
+      inUse: (version: string): string => `正在使用 ${version}。`,
+      standsIn: (chosen: string, version: string): string =>
+        `${chosen} 在此服务端上不可用，暂由 ${version} 代替。`,
+      none: "此服务端上没有可用的 Git，现在无法保存版本。",
+      switching: "正在切换…",
+    },
+    /** A plugin page's two parts, named by whom they apply to (not the rail's group names). */
+    pluginPartPersonal: "只对你",
+    pluginPartServer: "对本服务端的所有用户",
     /** The rail's last group: a page per plugin that has options. */
     groupPlugins: "插件",
     /** Personal pages of the settings dialog. */
     profile: "个人资料",
+    shortcutsTitle: "快捷键",
+    appearanceTitle: "外观",
+    generalTitle: "通用",
     /** Settings › Personal › Archived chats, and the "?" beside its heading. */
     archivedTitle: "已归档对话",
     archivedInfo:
       "你归档的对话，以及由程序开启的对话（API、定时任务、penguin run）。取消归档后，对话回到左侧列表并一直留在那里。",
     /** The Shortcuts page's "?": what follows the platform, where bindings live, and the browser's own claims. */
     shortcutsInfo: "按账户和平台分别保存。",
+    accountTitle: "账户",
     /** Import of a conversation's Trace: its row, the question after a file is picked, the outcomes. */
     importTrace: "导入 Trace",
     importTraceInfo:
       "上传从其他部署导出的 .jsonl 轨迹文件，它会成为这里所选 Project 与 Agent 的一个会话，不必是当前打开的 Project。导出在对话的 Trace 面板中进行。",
     importTracePick: "选择文件",
+    importTraceTo: "放进哪里？",
     importTraceProject: "导入到 Project",
+    importTraceProjectHint: "只列出你拥有的 Project。",
     importTraceAgent: "导入到 Agent",
+    importTraceNoAgent: "这个 Project 里没有可以放进去的 Agent。",
+    importTraceRun: "导入",
     importTraceRunning: "导入中…",
     importTraceDone: (target: string) => `轨迹已导入到 ${target}`,
     importTraceTooLarge: "文件超过 14MB 上限。",
+    proxyInfo:
+      "服务器全局设置，保存后立即生效，无需重启。回环地址始终直连。" +
+      "「连通性测速」按已保存的设置向下方每个地址发一次不带凭据的 GET，改过地址要先保存再测。" +
+      "对方回了任何 HTTP 响应（包括 401、403）都算连通；连不通指连接本身失败。",
+    /** Admin-only sub-page (server-global); its explanation is disclosed at the pane heading. */
+    proxyTitle: "代理选项",
     /** The two switches: the server's own outbound traffic / agent command subprocess environments. */
     proxyForApp: "应用程序使用代理",
     proxyForAgent: "Agent 环境使用代理",
     /** The shared explicit proxy address (empty = follow the proxy environment variables). */
     proxyAddress: "代理地址",
     proxyAddressPlaceholder: "留空 = 跟随系统代理",
+    /** Under the address box: Save has sent nothing, as the password would become another part of it. */
+    proxyLoginMisplaced: "密码要写在「:」和「@」之间；用户名和密码里不能直接有 / ? # \\。",
     /** Under the two switches while the address has unsaved edits: they act on the saved address. */
     saveProxyAddressFirst: "先保存代理地址",
     /** Reachability test: the block's heading, and its button at rest and while probing. */
@@ -903,6 +948,8 @@ export const zh = {
     pluginsTitle: "插件源",
     /** The Plugins group's second page (admin, server-global): the sandbox Agents run in. */
     sandboxTitle: "Agent 运行沙箱",
+    sandboxInfo:
+      "新建的 Session 进入哪种沙箱：开关与预设对之后新建的 Session 生效，已有 Session 保留创建时的策略。检查里每个沙箱后端插件各占一行，它自己的选项与检查在它的插件页。",
     /** An enum option this machine cannot honour, listed greyed out. */
     pluginOptionUnavailable: (title: string, reason: string) => `${title}（不支持：${reason}）`,
     /** A switch one of whose positions this machine cannot honour, under the switch. */
@@ -910,6 +957,11 @@ export const zh = {
       `本机不支持${position}：${reason}`,
     pluginPositionOn: "开启",
     pluginPositionOff: "关闭",
+    pluginsInfo:
+      "插件从哪里安装：npm registry、插件索引与镜像。与插件本身一样是服务器全局的；保存后立即送达，无需重启。",
+    /** Under the title of the plugin sources page: what it holds, and whom a save reaches. */
+    pluginSourcesInfo:
+      "安装插件用的 npm registry、读取的插件索引，以及连接不上时尝试的镜像；对整个服务端生效，保存后立即使用。",
     /** A plugin's page in the Plugins group: its parts, the status page's blocks and words. */
     pluginPage: {
       /** The heading over the preconditions; its other end holds the one "check again". */
@@ -1016,6 +1068,8 @@ export const zh = {
     pluginActionRun: "执行",
     pluginActionConfirm: (action: string, machine: string | null): string =>
       `在${machine === null ? "本机" : ` ${machine} `}上执行「${action}」？它会立即在那台机器上运行，具体做什么由插件决定。`,
+    /** The plugin sources page with no group to draw. */
+    pluginSourcesEmpty: "这台机器没有可配置的插件源。",
     /** Under a number field whose box does not parse; the save is not sent. */
     pluginFieldNotNumber: "必须是数字",
     resourceLimits: {
@@ -1036,6 +1090,10 @@ export const zh = {
     attachmentMaxMbHint: (min: number, max: number): string => `取值 ${min}–${max} MB`,
     attachmentTotalMbHint: (min: number, max: number): string =>
       `取值 ${min}–${max} MB，且不得低于单个附件上限`,
+    /** Under a box after Save: what to type. */
+    attachmentLimitError: (min: number, max: number): string =>
+      `请填写 ${min}–${max} 之间的整数（MB）。`,
+    attachmentTotalError: "合计上限不能低于单个附件上限。",
     /** What these two numbers do NOT govern: one line under the form. */
     uploadLimitsInfo: (count: number, imageMb: number): string =>
       `一条消息最多 ${count} 个附件；对话内嵌图片固定为 ${imageMb} MB，不随此设置变化。`,
@@ -1077,6 +1135,14 @@ export const zh = {
       noProject: "请先打开一个项目：后端会安装到当前项目。",
     },
     theme: "主题",
+    /** Appearance, on a Mac: the desktop seen through the sidebar. Not the background picture's. */
+    sidebarClarity: {
+      title: "侧边栏透明度",
+      info: "桌面透出多少。只对这台 Mac 生效。",
+      opaque: "不透明",
+      default: "默认",
+      saveFailed: "无法保存侧边栏透明度，请检查这台 Mac 的剩余空间。",
+    },
     background: {
       title: "背景图片",
       info: "图片会保存在你的账号里，换一个浏览器或在桌面应用登录也能看到。支持 PNG、JPEG、WebP 图片，不超过 20 MB。透明度越高，图片越淡。",
@@ -1110,11 +1176,98 @@ export const zh = {
       storageError: "无法保存背景设置，请检查此浏览器的本地存储空间或权限。",
     },
     themeInfo: "应用的整体风格：布局、线条、字体与动效随之改变，内容与其他设置不受影响。",
+    /** Appearance: the picture of a conversation the page keeps at its top, in the current look. */
+    preview: {
+      title: "预览",
+      /** What the picture shows, for a reader who does not see it. */
+      describe: (look: { theme: string; dark: boolean; accent: string; size: string }): string =>
+        `对话预览：主题「${look.theme}」，${look.dark ? "深色" : "浅色"}，强调色「${look.accent}」，字号${look.size}`,
+      chats: ["安装说明", "版本说明 0.3", "整理依赖"],
+      message: "安装步骤改用 Homebrew",
+      reply: "改好了，旧的 `npm` 步骤已删除。",
+      comment: "安装",
+    },
+    /** Appearance: puts back everything changed since the page was opened. */
+    undoChanges: "撤销改动",
+    undoFailed: "无法撤销改动，请检查此浏览器的本地存储空间或权限。",
     /** Display names of the built-in themes, keyed by their ids. */
     themeNames: { github: "朴素", modern: "白领", geek: "极客", doodle: "卡通" },
     /** The theme row's line while the chosen imported pack's stylesheet has not loaded. */
     themePackFailed: (name: string, shown: string) =>
       `「${name}」的样式没能加载，当前显示「${shown}」。`,
+    /** Settings → Appearance, the theme-pack group: every pack this server offers. */
+    customize: {
+      title: "自定义主题",
+      info: "只存你改过的，其余跟随原主题。",
+      tile: "自定义或导入",
+      start: "自定义这个主题",
+      mine: (base: string) => `我的，基于${base}`,
+      row: (count: number, base: string) => `改了 ${count} 项，其余跟随“${base}”。`,
+      edit: "编辑",
+      copy: "另存一份",
+      copyName: (name: string, n: number) => (n === 1 ? `${name} 副本` : `${name} 副本 ${n}`),
+      remove: "删除",
+      removeTitle: (name: string) => `删除“${name}”？`,
+      removeInfo: (base: string) => `删除后换回“${base}”。离开“外观”前可以撤销。`,
+      exportTheme: "导出",
+      importTheme: "导入主题文件…",
+      imported: (name: string) => `已导入“${name}”`,
+      importedPartly: (name: string, count: number, parts: string) =>
+        `已导入“${name}”，有 ${count} 处没有用上：${parts}`,
+      importFailed: "这不是主题文件。",
+      full: (max: number) => `最多保存 ${max} 个主题，请先删除一个。`,
+      preview: (base: string) => `正在编辑的主题，基于${base}`,
+      basedOn: (base: string) => `基于“${base}”，没改的跟随它。`,
+      colors: "颜色",
+      editing: "正在改",
+      color: { accent: "强调色", main: "主区", sidebar: "侧栏", text: "文字" },
+      colorInfo: {
+        accent: "按钮、开关和选中的内容",
+        main: "对话和页面的底色",
+        sidebar: "侧栏和窗口边缘",
+        text: "次要文字和分隔线跟着它变",
+      },
+      matched: "强调色已按另一种明暗自动配好。",
+      textFaint: (ratio: number, on: keyof typeof groundNames) =>
+        ratio < 3
+          ? `文字和${groundNames[on]}的对比度只有 ${ratio.toFixed(1)}:1，看不清，所以只在预览里显示。`
+          : `文字和${groundNames[on]}的对比度是 ${ratio.toFixed(1)}:1，建议至少 4.5:1。`,
+      notReadable: (mode: "light" | "dark", ratio: number, on: keyof typeof groundNames) =>
+        `没有保存：${mode === "light" ? "浅色" : "深色"}下，文字和${groundNames[on]}的对比度只有 ${ratio.toFixed(1)}:1，看不清。`,
+      notShown: (
+        mode: "light" | "dark",
+        ratio: number,
+        on: keyof typeof groundNames,
+        base: string,
+      ) =>
+        `${mode === "light" ? "浅色" : "深色"}下，文字和${groundNames[on]}的对比度只有 ${ratio.toFixed(1)}:1，看不清，所以显示的是“${base}”的颜色。`,
+      accentFaint: (ratio: number) =>
+        `强调色和主区的对比度是 ${ratio.toFixed(1)}:1，建议至少 4.5:1。`,
+      adjust: "自动调整",
+      themeFont: (name: string) => `随主题：${name}`,
+      covered: "“外观”里选的字体盖过了这里。",
+      uncover: "改回随主题",
+      accentCovered: "“外观”里选的强调色盖过了这里。",
+      change: "更换",
+      changeFont: (kind: string) => `更换${kind}`,
+      shape: "形状与间距",
+      radius: "圆角",
+      asTheme: "随主题",
+      spacing: "间距",
+      spacingInfo: "按钮、列表行和卡片一起变。",
+      compact: "紧凑",
+      standard: "标准",
+      roomy: "宽松",
+      reset: (name: string) => `${name}恢复主题原值`,
+      resetAll: "全部重置",
+      bringBack: "恢复改动",
+      name: "名称",
+      nameTitle: "给主题取个名字",
+      nameNeeded: "请输入 1 到 40 个字的名称。",
+      nameTaken: "已经有这个名称的主题。",
+      saveFailed: "没有保存：浏览器的存储空间不够。",
+      saved: (name: string) => `已保存“${name}”`,
+    },
     themePacks: {
       title: "主题包",
       versionLabel: (version: string) => `v${version}`,
@@ -1167,6 +1320,59 @@ export const zh = {
     fontsInfo: "英文与中文各自的字体，默认随主题；代码与等宽文字始终使用主题的等宽字体。",
     fontLatin: "英文",
     fontCjk: "中文",
+    fontMono: "代码字体",
+    fontMonoInfo: "等宽时，终端也用它。",
+    /** A font of the reader's own: the last picture of each font row, and the dialog it opens. */
+    ownFont: {
+      choose: "其他字体",
+      missing: "此设备上没有",
+      lacking: (names: string) => `此设备上没有${names}。`,
+      title: { latin: "选择英文字体", cjk: "选择中文字体", mono: "选择代码字体" },
+      search: "搜索字体",
+      searchOrName: "搜索，或输入字体名",
+      add: "添加文件",
+      adding: "正在添加…",
+      rights: "支持 TTF、OTF 和 WOFF2，不超过 32 MB。请确认你有权使用这个字体文件。",
+      kept: "你添加的",
+      installed: "此设备上的字体",
+      list: "读取字体列表",
+      listInfo: "读取后可以直接从列表里选。",
+      listDenied: "没有读到字体列表。可以在浏览器的网站设置里允许读取，或直接输入字体名。",
+      listNone: "这个浏览器不提供字体列表。可以在上面输入字体名，或添加文件。",
+      useNone: "这个浏览器用不了已安装的字体，请添加文件。",
+      byName: (name: string) => `使用“${name}”`,
+      noMatch: "没有匹配的字体",
+      remove: (name: string) => `删除 ${name}`,
+      removeTitle: (name: string) => `删除“${name}”？`,
+      removeInfo: "用它的文字会改回主题的字体。要再用，需要重新添加文件。",
+      removeDo: "删除",
+      use: "使用",
+      checking: "正在检查字体…",
+      sample: {
+        latin: "Agent runs 12 checks, 0 failed",
+        cjk: "改好了，旧的步骤已删除。",
+        mono: 'if (i !== 10) return "ok"',
+      },
+      pick: "选一款字体，在这里看效果。",
+      notes: {
+        size: (size: string) => `${size}，跟随账户，在别的设备登录也能用。`,
+        nameOnly: "只保存字体名。没装它的设备显示主题的字体。",
+        hanNone: "没有中文字，中文仍用主题的字体。",
+        hanSome: (all: number, missing: number) =>
+          `检查了 ${all} 个常用字，缺 ${missing} 个。缺的字用主题的字体。`,
+        latinMissing: "缺少英文字母或数字，缺的用主题的字体。",
+        wider: (percent: number) => `比主题的字体宽 ${percent}%，长标题会更早省略。`,
+        scale: (percent: number) => `按 ${percent}% 显示，和主题的字体一样高。`,
+        notMono: "不是等宽字体，代码的列会对不齐。终端仍用原来的字体。",
+        oneWeight: "只有一种字重，粗体由浏览器加粗。",
+      },
+      notInstalled: (name: string) => `此设备上没有“${name}”。请检查名称，或添加字体文件。`,
+      tooLarge: (name: string) => `“${name}”超过 32 MB。`,
+      noRoom: "你添加的字体已接近 100 MB 的上限。请先删除一款。",
+      notAFont: (name: string) => `“${name}”不是可用的 TTF、OTF 或 WOFF2 字体。`,
+      restricted: (name: string) => `“${name}”标明不允许嵌入，不能添加。`,
+      restrictedInstead: "可以把它安装到电脑上，再从已安装的字体里选。",
+    },
     fontFollowTheme: "随主题",
     fontSystem: "系统字体",
     accent: "强调色",
@@ -1214,7 +1420,7 @@ export const zh = {
     companyModeOffTitle: "关闭公司模式",
     companyModeOff: "关闭",
     companyModeOffBody:
-      "关闭公司模式？整个服务器的组织调度器会停止，所有人都打不开组织页面，期间错过的触发在重新打开后也不会补发。磁盘上的组织不受影响。",
+      "关闭公司模式？整个服务端的组织调度器会停止，所有人都打不开组织页面，期间错过的触发在重新打开后也不会补发。磁盘上的组织不受影响。",
     companyModeServerInfo:
       "关闭会停止所有组织的调度并对所有人隐藏公司模式。磁盘上的组织会保留，错过的触发不会补发。",
     accentNames: {
@@ -2037,7 +2243,8 @@ export const zh = {
     logout: "登出",
     /** The sign-out confirmation: dialog name and body. */
     logoutConfirmTitle: "登出？",
-    logoutConfirmBody: "将退出当前账号并回到登录页；进行中的对话会在服务端继续运行。",
+    logoutConfirmBody: (unsaved: boolean): string =>
+      `将退出当前账户并回到登录页；进行中的对话会在服务端继续运行。${unsaved ? "有内容还没保存，登出后将丢失。" : ""}`,
     admin: "管理员",
     /**
      * Login footer: where the first-login link is. Split around the emphasized words so the page
@@ -2071,8 +2278,8 @@ export const zh = {
     /** Avatar row: its label, and the two actions beside the preview. */
     avatar: "头像",
     /** Disclosed by the "?" beside that label: when a picked image takes effect. */
-    avatarInfo:
-      "选择图片后立即生效，无需另行保存；旁边的昵称是输入的文本，因此保留了自己的保存按钮。",
+    /** Under the avatar's buttons: what a picture may be, and when it applies. */
+    avatarHint: "PNG、JPEG 或 WebP；选好后立即生效。",
     cropAvatar: "裁剪头像",
     cropAvatarHint: "拖动调整位置，滚轮或滑块缩放",
     cropZoom: "缩放",
@@ -2095,15 +2302,20 @@ export const zh = {
     /** Nickname row: the field, and its length and blank-clears rule, disclosed by the "?" (user decision, 2026-10-03). */
     displayName: "昵称",
     displayNameInfo: "1–32 个字符，留空即清除",
-    displayNamePlaceholder: "留空则显示用户名",
   },
   account: {
     changePassword: "修改密码",
+    /** The Account page's row: what the button beside it changes. */
+    password: "密码",
     oldPassword: "当前密码",
-    oldPasswordHint: "当前账号登录所用的密码——先校验它，新密码才会生效",
+    oldPasswordHint: "当前账户登录所用的密码——先校验它，新密码才会生效",
     newPassword: "新密码",
     confirmPassword: "确认新密码",
-    passwordMismatch: "两次输入的新密码不一致",
+    passwordMismatch: "两次输入的新密码不一致，请重新输入确认密码。",
+    /** Under an empty password field, after Save. */
+    oldPasswordRequired: "请输入当前密码。",
+    newPasswordRequired: "请输入新密码。",
+    confirmPasswordRequired: "请再输入一次新密码。",
     initialPasswordBanner: "当前账号正在使用初始密码，建议尽快修改",
     changeNow: "去修改",
   },

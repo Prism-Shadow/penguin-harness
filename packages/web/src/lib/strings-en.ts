@@ -668,7 +668,16 @@ export const en: Strings = {
     configure: "Configure",
     back: "Back",
     forward: "Forward",
+    /** Account: the row beside Sign out. */
+    signedInAs: (name: string): string => `Signed in as ${name}`,
+    sections: {
+      profile: "Profile",
+      signIn: "Sign-in",
+    },
     hints: {
+      nickname: "Shown in the sidebar and chats; blank shows your username.",
+      password: "After a change, you sign in with the new one.",
+      signOut: "To come back, you sign in again with your username and password.",
       createUser: "You set their initial password; they can change it once signed in.",
     },
     categories: {
@@ -725,6 +734,7 @@ export const en: Strings = {
     /** Sidebar user-menu row opening the Settings dialog, and that dialog's title. */
     title: "Settings",
     aboutPage: (page: string): string => `About ${page}`,
+    agentApiTitle: "Agent API",
     agentApiToggle: "Allow the Agent API",
     agentApiHint:
       "Off refuses every agent's API requests; per-agent switches, approval modes and keys are kept.",
@@ -735,31 +745,66 @@ export const en: Strings = {
     groupServer: "Server",
     /** Rail headings: the viewer's own preferences vs. the whole server's. */
     groupPersonal: "Personal",
+    /** Developer: which Git keeps the versions of every Agent's Workbench. */
+    versionEngine: {
+      card: "Version history",
+      label: "Git for Workbench versions",
+      hint: "Keeps each saved version of an Agent's Workbench. Both write the same files, so you can switch at any time.",
+      auto: "Auto",
+      gitoxide: "gitoxide",
+      systemGit: "System Git",
+      inUse: (version: string): string => `In use: ${version}.`,
+      standsIn: (chosen: string, version: string): string =>
+        `${chosen} isn't available on this server, so ${version} is used instead.`,
+      none: "No Git is available on this server, so versions can't be saved.",
+      switching: "Switching…",
+    },
+    /** A plugin page's two parts, named by whom they apply to (not the rail's group names). */
+    pluginPartPersonal: "Just for you",
+    pluginPartServer: "For everyone on this server",
     /** The rail's last group: a page per plugin that has options. */
     groupPlugins: "Plugins",
     /** Personal pages of the settings dialog. */
     profile: "Profile",
+    shortcutsTitle: "Keyboard shortcuts",
+    appearanceTitle: "Appearance",
+    generalTitle: "General",
     archivedTitle: "Archived chats",
     archivedInfo:
       "Chats you archived, and chats a program opened (the API, scheduled tasks, penguin run). Unarchived, a chat returns to the sidebar and stays there.",
     /** The Shortcuts page's "?": what follows the platform, where bindings live, and the browser's own claims. */
     shortcutsInfo: "Saved per account and per platform.",
+    accountTitle: "Account",
     /** Trace import: the two pickers' accessible names, the pick-a-file action, and its outcomes. */
     importTrace: "Import Trace",
     importTraceInfo:
       "Upload a .jsonl Trace exported from another install; it becomes a conversation of the Project and Agent picked here, which need not be the open Project. To export one, open a conversation's Trace panel.",
     importTracePick: "Choose file",
+    importTraceTo: "Where does it go?",
     importTraceProject: "Import into project",
+    importTraceProjectHint: "Lists only the Projects you own.",
     importTraceAgent: "Import into agent",
+    importTraceNoAgent: "This Project has no Agent it can go to.",
+    importTraceRun: "Import",
     importTraceRunning: "Importing…",
     importTraceDone: (target: string) => `Trace imported into ${target}`,
     importTraceTooLarge: "The file exceeds the 14MB limit.",
+    proxyInfo:
+      "Server-wide; applies on save, no restart. Loopback addresses always go direct. The " +
+      "reachability test sends each listed address one GET without credentials, over the saved " +
+      "settings (save edits first). Any HTTP answer, 401 and 403 included, means reachable; " +
+      "unreachable means the connection failed.",
+    /** Admin-only sub-page (server-global); its explanation is disclosed at the pane heading. */
+    proxyTitle: "Proxy options",
     /** The two switches: the server's own outbound traffic / agent command subprocess environments. */
     proxyForApp: "Application uses the proxy",
     proxyForAgent: "Agent environment uses the proxy",
     /** The shared explicit proxy address (empty = follow the proxy environment variables). */
     proxyAddress: "Proxy address",
     proxyAddressPlaceholder: "Empty = follow system proxy",
+    /** Under the address box: Save has sent nothing, as the password would become another part of it. */
+    proxyLoginMisplaced:
+      "The password goes between “:” and “@”. Neither it nor the user name can contain / ? # or \\.",
     /** Under the two switches while the address has unsaved edits: they act on the saved address. */
     saveProxyAddressFirst: "Save the proxy address first",
     /** Reachability test: the block's heading, and its button at rest and while probing. */
@@ -784,6 +829,8 @@ export const en: Strings = {
     pluginsTitle: "Plugin sources",
     /** The Plugins group's second page (admin, server-global): the sandbox Agents run in. */
     sandboxTitle: "Agent Sandbox",
+    sandboxInfo:
+      "Which sandbox new Sessions start in: the switch and the presets apply to Sessions created afterwards; existing Sessions keep the policy they were created with. Each sandbox backend plugin has a line in the checks; its own options and checks are on its plugin page.",
     /** An enum option this machine cannot honour, listed greyed out. */
     pluginOptionUnavailable: (title: string, reason: string) =>
       `${title} (not supported: ${reason})`,
@@ -797,6 +844,10 @@ export const en: Strings = {
     pluginListAdd: "Add",
     pluginPositionOn: "On",
     pluginPositionOff: "Off",
+    pluginsInfo:
+      "Where plugins install from: the npm registry, the plugin index and the mirrors. Server-global, like the plugins themselves; a save applies at once, nothing to restart.",
+    pluginSourcesInfo:
+      "The npm registry, the plugin indexes and the mirrors this whole server installs plugins from; a save applies at once.",
     /** A plugin's page in the Plugins group: its parts, the status page's blocks and words. */
     pluginPage: {
       /** The heading over the preconditions; its other end holds the one "check again". */
@@ -896,6 +947,7 @@ export const en: Strings = {
     pluginActionRun: "Run",
     pluginActionConfirm: (action: string, machine: string | null): string =>
       `Run "${action}" on ${machine ?? "this server"}? It runs on that machine right away; what it does is up to the plugin.`,
+    pluginSourcesEmpty: "This machine has no plugin sources to configure.",
     /** Under a number field whose box does not parse; the save is not sent. */
     pluginFieldNotNumber: "Must be a number",
     resourceLimits: {
@@ -915,6 +967,9 @@ export const en: Strings = {
     attachmentMaxMbHint: (min: number, max: number): string => `${min}–${max} MB`,
     attachmentTotalMbHint: (min: number, max: number): string =>
       `${min}–${max} MB, and not below the per-file limit`,
+    attachmentLimitError: (min: number, max: number): string =>
+      `Enter a whole number of MB from ${min} to ${max}.`,
+    attachmentTotalError: "The total cannot be below the per-file limit.",
     /** What these two numbers do NOT govern: one line under the form. */
     uploadLimitsInfo: (count: number, imageMb: number): string =>
       `A message carries at most ${count} attachments. Images placed inline in the chat are fixed at ${imageMb} MB, whatever is set here.`,
@@ -956,6 +1011,13 @@ export const en: Strings = {
       noProject: "Open a Project first: the backend is installed into the current Project.",
     },
     theme: "Theme",
+    sidebarClarity: {
+      title: "Sidebar transparency",
+      info: "How much of the desktop shows through. This Mac only.",
+      opaque: "Opaque",
+      default: "Default",
+      saveFailed: "Could not save the sidebar’s transparency. Check the free space on this Mac.",
+    },
     background: {
       title: "Background",
       info: "Saved to your account, so you also see it when you sign in on another browser or in the desktop app. PNG, JPEG or WebP images up to 20 MB. The higher the transparency, the fainter the image.",
@@ -991,9 +1053,90 @@ export const en: Strings = {
     },
     themeInfo:
       "The app's overall style: layout, lines, type and motion change with it; content and every other setting stay as they are.",
+    preview: {
+      title: "Preview",
+      describe: (look) =>
+        `Preview of a conversation: ${look.theme} theme, ${look.dark ? "dark" : "light"}, accent ${look.accent}, font size ${look.size}`,
+      chats: ["Installation notes", "Release 0.3", "Tidy dependencies"],
+      message: "Use Homebrew for the install steps",
+      reply: "Done, the `npm` step is gone.",
+      comment: "Install",
+    },
+    undoChanges: "Undo changes",
+    undoFailed:
+      "Could not undo the changes. Check this browser's local storage space or permissions.",
     themeNames: { github: "Primer", modern: "Frost", geek: "Console", doodle: "Doodle" },
     themePackFailed: (name: string, shown: string) =>
       `${name}'s stylesheet did not load; showing ${shown}.`,
+    customize: {
+      title: "Custom theme",
+      info: "Only what you change is saved. The rest follows the theme.",
+      tile: "Make or import",
+      start: "Customize this theme",
+      mine: (base: string) => `Yours, based on ${base}`,
+      row: (count: number, base: string) =>
+        `${count} ${count === 1 ? "change" : "changes"}. The rest follows ${base}.`,
+      edit: "Edit",
+      copy: "Duplicate",
+      copyName: (name: string, n: number) => (n === 1 ? `${name} copy` : `${name} copy ${n}`),
+      remove: "Delete",
+      removeTitle: (name: string) => `Delete “${name}”?`,
+      removeInfo: (base: string) =>
+        `The app goes back to ${base}. You can undo this until you leave Appearance.`,
+      exportTheme: "Export",
+      importTheme: "Import a theme file…",
+      imported: (name: string) => `Imported “${name}”`,
+      importedPartly: (name: string, count: number, parts: string) =>
+        `Imported “${name}”. ${count === 1 ? "1 part was" : `${count} parts were`} left out: ${parts}`,
+      importFailed: "This is not a theme file.",
+      full: (max: number) => `You can keep up to ${max} themes. Delete one first.`,
+      preview: (base: string) => `The theme you are editing, based on ${base}`,
+      basedOn: (base: string) => `Based on ${base}. What you don't change follows it.`,
+      colors: "Colors",
+      editing: "Editing",
+      color: { accent: "Accent", main: "Main area", sidebar: "Sidebar", text: "Text" },
+      colorInfo: {
+        accent: "Buttons, switches and what is selected",
+        main: "Behind conversations and pages",
+        sidebar: "The sidebar and the window's edge",
+        text: "Quieter text and lines follow it",
+      },
+      matched: "The accent is matched to the one you chose for the other mode.",
+      textFaint: (ratio, on) =>
+        ratio < 3
+          ? `Text on ${groundNames[on]} has a contrast of only ${ratio.toFixed(1)}:1. It can't be read, so only the preview shows it.`
+          : `Text on ${groundNames[on]} has a contrast of ${ratio.toFixed(1)}:1. Aim for 4.5:1 or more.`,
+      notReadable: (mode, ratio, on) =>
+        `Not saved: in ${mode} mode, text on ${groundNames[on]} has a contrast of only ${ratio.toFixed(1)}:1 and can't be read.`,
+      notShown: (mode, ratio, on, base) =>
+        `In ${mode} mode, text on ${groundNames[on]} has a contrast of only ${ratio.toFixed(1)}:1 and can't be read, so ${base}'s colors show.`,
+      accentFaint: (ratio: number) =>
+        `The accent on the main area has a contrast of ${ratio.toFixed(1)}:1. Aim for 4.5:1 or more.`,
+      adjust: "Adjust",
+      themeFont: (name: string) => `Theme's own: ${name}`,
+      covered: "The font chosen under Appearance shows instead.",
+      uncover: "Use the theme's",
+      accentCovered: "The accent chosen under Appearance shows instead.",
+      change: "Change",
+      changeFont: (kind: string) => `Change ${inSentence(kind)}`,
+      shape: "Shape and spacing",
+      radius: "Corners",
+      asTheme: "Theme",
+      spacing: "Spacing",
+      spacingInfo: "Changes buttons, list rows and cards together.",
+      compact: "Compact",
+      standard: "Standard",
+      roomy: "Roomy",
+      reset: (name: string) => `Reset ${inSentence(name)} to the theme's`,
+      resetAll: "Reset all",
+      bringBack: "Bring back",
+      name: "Name",
+      nameTitle: "Name your theme",
+      nameNeeded: "Enter a name of 1 to 40 characters.",
+      nameTaken: "You already have a theme with this name.",
+      saveFailed: "Not saved: the browser has no storage left.",
+      saved: (name: string) => `Saved “${name}”`,
+    },
     themePacks: {
       title: "Theme packs",
       versionLabel: (version: string) => `v${version}`,
@@ -1048,6 +1191,67 @@ export const en: Strings = {
       "The face for Latin text and the face for CJK text, each following the theme by default. Code and other monospaced text always keep the theme's monospaced face.",
     fontLatin: "Latin",
     fontCjk: "CJK",
+    fontMono: "Code font",
+    fontMonoInfo: "If it is monospaced, the terminal uses it too.",
+    ownFont: {
+      choose: "Other font",
+      missing: "Not on this device",
+      lacking: (names: string) => `Not on this device: ${names}`,
+      title: {
+        latin: "Choose a Latin font",
+        cjk: "Choose a Chinese font",
+        mono: "Choose a code font",
+      },
+      search: "Search fonts",
+      searchOrName: "Find or type a name",
+      add: "Add file",
+      adding: "Adding…",
+      rights: "TTF, OTF or WOFF2, up to 32 MB. Make sure you have the right to use the font file.",
+      kept: "Added by you",
+      installed: "On this device",
+      list: "Read font list",
+      listInfo: "Read the list to choose from it.",
+      listDenied:
+        "The font list couldn't be read. Allow it in the browser's site settings, or type a font's name.",
+      listNone: "This browser doesn't list fonts. Type a font's name above, or add a file.",
+      useNone: "This browser can't use installed fonts. Add a file instead.",
+      byName: (name: string) => `Use “${name}”`,
+      noMatch: "No matching fonts",
+      remove: (name: string) => `Delete ${name}`,
+      removeTitle: (name: string) => `Delete “${name}”?`,
+      removeInfo:
+        "Text in this font goes back to the theme's. To use it again, add the file again.",
+      removeDo: "Delete",
+      use: "Use",
+      checking: "Checking the font…",
+      sample: {
+        latin: "Agent runs 12 checks, 0 failed",
+        cjk: "改好了，旧的步骤已删除。",
+        mono: 'if (i !== 10) return "ok"',
+      },
+      pick: "Choose a font to see it here.",
+      notes: {
+        size: (size: string) =>
+          `${size}, saved to your account, so your other devices show it too.`,
+        nameOnly: "Only the name is saved. A device without the font shows the theme's.",
+        hanNone: "It has no Chinese characters. Chinese stays in the theme's font.",
+        hanSome: (all: number, missing: number) =>
+          `${missing} of ${all} common characters are missing. Those use the theme's font.`,
+        latinMissing: "Letters or digits are missing. Those use the theme's font.",
+        wider: (percent: number) =>
+          `${percent}% wider than the theme's font, so long titles are cut sooner.`,
+        scale: (percent: number) => `Shown at ${percent}% to match the height of the theme's font.`,
+        notMono: "Not monospaced: code columns won't line up. The terminal keeps its font.",
+        oneWeight: "It has one weight. The browser thickens it for bold text.",
+      },
+      notInstalled: (name: string) =>
+        `“${name}” isn't on this device. Check the name, or add the font file.`,
+      tooLarge: (name: string) => `“${name}” is larger than 32 MB.`,
+      noRoom: "Your added fonts are near the 100 MB limit. Delete one first.",
+      notAFont: (name: string) => `“${name}” isn't a usable TTF, OTF or WOFF2 font.`,
+      restricted: (name: string) => `“${name}” is marked as not embeddable, so it can't be added.`,
+      restrictedInstead: "Install it on your computer, then choose it from the installed fonts.",
+    },
     fontFollowTheme: "Theme's own",
     fontSystem: "System font",
     accent: "Accent",
@@ -1894,8 +2098,8 @@ export const en: Strings = {
     logout: "Sign out",
     /** The sign-out confirmation: dialog name and body. */
     logoutConfirmTitle: "Sign out?",
-    logoutConfirmBody:
-      "This ends your session here and returns to the login page. Running conversations keep going on the server.",
+    logoutConfirmBody: (unsaved: boolean): string =>
+      `This ends your session here and returns to the login page. Running conversations keep going on the server.${unsaved ? " Some changes aren't saved and will be lost." : ""}`,
     admin: "Admin",
     /**
      * Login footer: where the first-login link is. Split around the emphasized words so the page
@@ -1933,8 +2137,7 @@ export const en: Strings = {
     /** Avatar row: its label, and the two actions beside the preview. */
     avatar: "Avatar",
     /** Disclosed by the "?" beside that label: when a picked image takes effect. */
-    avatarInfo:
-      "A picture takes effect as soon as you choose it — there is no separate Save for it. The nickname beside it is typed text, so it keeps a Save of its own.",
+    avatarHint: "PNG, JPEG or WebP. A picture applies as soon as you choose it.",
     cropAvatar: "Crop avatar",
     cropAvatarHint: "Drag to position, scroll or use the slider to zoom",
     cropZoom: "Zoom",
@@ -1958,16 +2161,20 @@ export const en: Strings = {
     /** Nickname row: the field, and its length and blank-clears rule, disclosed by the "?" (user decision, 2026-10-03). */
     displayName: "Nickname",
     displayNameInfo: "1–32 characters; leave blank to clear",
-    displayNamePlaceholder: "Blank shows the username",
   },
   account: {
     changePassword: "Change password",
+    password: "Password",
     oldPassword: "Current password",
     oldPasswordHint:
       "The password this account currently signs in with — checked before the new one takes effect",
     newPassword: "New password",
     confirmPassword: "Confirm new password",
-    passwordMismatch: "New passwords do not match",
+    passwordMismatch: "The new passwords do not match. Type the new password again.",
+    /** Under an empty password field, after Save. */
+    oldPasswordRequired: "Enter your current password.",
+    newPasswordRequired: "Enter a new password.",
+    confirmPasswordRequired: "Type the new password again.",
     initialPasswordBanner: "This account is using its initial password. Please change it soon.",
     changeNow: "Change now",
   },

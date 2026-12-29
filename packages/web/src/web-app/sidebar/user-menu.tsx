@@ -34,6 +34,7 @@ import { useAuth } from "../../state/auth";
 import { isDesktopShellWindow } from "../../lib/account-menu";
 import { AppInfoRow } from "../../components/account/app-info-row";
 import { openAppInfo } from "../../lib/use-update-flow";
+import { holdsUnsaved } from "../../lib/frame-unsaved";
 import { requestSettings } from "../../lib/settings-request";
 import { showDownloads, useDownloadsListed } from "../../components/downloads/downloads-panel";
 
@@ -159,7 +160,9 @@ export function UserMenu({
           void logout().then(() => navigate("/login"));
         }}
       >
-        <p className="text-sm text-gray-600 dark:text-gray-300">{S.auth.logoutConfirmBody}</p>
+        <p className="text-sm text-gray-600 dark:text-gray-300">
+          {S.auth.logoutConfirmBody(holdsUnsaved())}
+        </p>
       </ConfirmModal>
     </>
   );
