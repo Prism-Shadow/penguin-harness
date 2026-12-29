@@ -74,7 +74,7 @@ export function TokensPage() {
   return (
     // A page of the Design section (src/pages/design-page.tsx gives it its title and actions).
     <div data-page="tokens">
-      <p className="max-w-2xl text-[15px] text-pretty">
+      <p className="max-w-2xl text-[0.9375rem] text-pretty">
         {zh ? "颜色 Token 见" : "Color tokens are in "}
         <Link to="/design/color#palette" className="text-foreground font-medium underline underline-offset-4">
           {zh ? "颜色页的色板" : "the Color palette"}
@@ -84,7 +84,7 @@ export function TokensPage() {
 
       <section className="mt-10">
         <h2 className="font-heading text-lg font-semibold">{zh ? "字体层级" : "Type scale"}</h2>
-        <p className="mt-1 mb-4 max-w-2xl text-[15px] text-pretty">
+        <p className="mt-1 mb-4 max-w-2xl text-[0.9375rem] text-pretty">
           {zh ? facesText.zh : facesText.en}
         </p>
         <div className="divide-y rounded-xl border">
@@ -107,7 +107,7 @@ export function TokensPage() {
 
       <section className="mt-12">
         <h2 className="font-heading text-lg font-semibold">{zh ? "圆角" : "Radius"}</h2>
-        <p className="mt-1 mb-4 max-w-2xl text-[15px] text-pretty">
+        <p className="mt-1 mb-4 max-w-2xl text-[0.9375rem] text-pretty">
           {zh ? "表面越深，圆角越大，见" : "Radius grows with depth: see "}
           <Link to="/design/shape" className="text-foreground font-medium underline underline-offset-4">
             {zh ? "形状与层级" : "Shape and elevation"}
@@ -125,7 +125,7 @@ export function TokensPage() {
 
       <section className="mt-12">
         <h2 className="font-heading text-lg font-semibold">{zh ? "阴影" : "Shadow"}</h2>
-        <p className="mt-1 mb-4 max-w-2xl text-[15px] text-pretty">
+        <p className="mt-1 mb-4 max-w-2xl text-[0.9375rem] text-pretty">
           {zh
             ? "阴影阶梯沿用 Fluent 2：一道锐利的主阴影叠在一圈柔和的环境阴影上，深色模式下透明度加倍。按钮、输入框和代码块没有阴影。"
             : "Fluent 2’s ramp: a sharp key shadow over a soft ambient halo, doubled in dark. Buttons, fields and code blocks cast none."}
