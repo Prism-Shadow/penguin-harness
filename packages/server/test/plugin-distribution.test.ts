@@ -61,18 +61,20 @@ describe("published @prismshadow/penguin-server plugin distribution", () => {
     }
   });
 
-  it("carries the model SDKs in the Session plugin alone", () => {
-    // Each plugin is a bundle of its own. One import of core's root, instead of the subpath that
-    // has the function, brings every model SDK along: 8 MB, read and held at every start.
-    const carrying = libraryPluginPackages(REPO_ROOT)
-      .filter(({ dir }) => {
-        const meta = JSON.parse(
-          fs.readFileSync(path.join(dir, "dist", "metafile-plugin.json"), "utf8"),
-        ) as { inputs: Record<string, unknown> };
-        return Object.keys(meta.inputs).some((file) => file.includes("/@prismshadow/mmsp/"));
-      })
-      .map(({ name }) => name);
-    expect(carrying).toEqual(["@prismshadow/penguin-library-session"]);
+  it("carries neither core nor a model SDK in a plugin", () => {
+    // Each plugin is a bundle of its own, and core comes from the platform (host-shared.ts). An
+    // import of core that is not listed there is copied in, and with core's root every model SDK:
+    // 8 MB, read and held at every start.
+    const carried = libraryPluginPackages(REPO_ROOT).flatMap(({ dir }) => {
+      const { sources } = JSON.parse(
+        fs.readFileSync(path.join(dir, "dist", "app-plugin.js.map"), "utf8"),
+      ) as { sources: string[] };
+      return sources.filter(
+        (file) => !file.startsWith("app:") && /@prismshadow\/(?:penguin-core|mmsp)\//.test(file),
+      );
+    });
+    // It reads folders, and holds no class and no state of core's.
+    expect(carried.map((file) => path.parse(file).name)).toEqual(["workspace-access"]);
   });
 
   // The npm packaging smoke test builds the declarations that JS-only shards omit.
