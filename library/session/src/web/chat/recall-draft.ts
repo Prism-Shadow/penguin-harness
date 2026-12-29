@@ -1,29 +1,11 @@
 /**
- * How a recalled queued message (#287) merges back into the composer's draft.
+ * How a message that comes back joins the composer's draft: a recalled one (#287), what a stopped
+ * run or server left, or a stopped run's message under 「[修改]」.
  *
- * Pulled out of ChatInput for the same reason as `midRunAction`: the restore makes two small
- * decisions whose reasons are invisible at the call site, and inline they are easy to break
- * one at a time.
- *
- * - The recalled text goes in FRONT of whatever is currently typed — it was composed first —
- *   and a newline joins the two only when both sides actually carry text (a whitespace-only
- *   draft counts as empty, so the restore never leaves a stray blank line behind it).
- * - A staged goal chip is released when the recall brings file attachments back. A goal
- *   draft cannot carry files: engaging the chip clears them and the server refuses them
- *   (see ChatInput's toggleGoal), so keeping the chip would park the restored files behind
- *   a Send that can never enable — and by the time the composer sees them, their scratchpad
- *   copies are already deleted server-side, making the chips the only copy left. Images
- *   never release the chip: a goal carries them on its round-1 message.
- *
- * Messages no run delivered come back on their own, and there can be several: a stopped run's
- * steering, or everything a stopped server had queued. Each goes in front of what is there, so
- * they are fetched newest first and end up in the order they were sent (nextReturned). One that cannot
- * be read at first keeps none of the others waiting, and goes below the older ones when it comes.
- * One that another page is taking holds up the older ones: they are for that page as well. After a
- * reload the draft brings back what it has of them, and the rest is put to it (notInTray).
- *
- * A stopped run's message put back by 「[修改]」 merges the same way, and brings the Skills it
- * was sent with into the selection (mergeRestoredSkills).
+ * - Its text goes in front of what is typed, which was written later. Several are fetched newest
+ *   first, so that they end up in the order they were sent (nextReturned).
+ * - Files that come back release a goal: a goal can't carry them, and the server no longer has
+ *   them, so they would be stuck behind a Send that can't be pressed. Pictures don't.
  */
 import type { RecalledMessageResponse } from "@prismshadow/penguin-server/api";
 import type { TraySnapshot } from "@prismshadow/penguin-web/internal";
