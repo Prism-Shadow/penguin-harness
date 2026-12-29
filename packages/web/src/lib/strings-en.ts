@@ -616,15 +616,33 @@ export const en: Strings = {
   dock: {
     closedResources: (count: number) => `Closed resources: ${count}`,
     toolUnavailable: "This Session workbench is unavailable.",
-    chooseSession: "Choose a Session",
+    toolUnavailableHint: "This address does not lead to a conversation you can open.",
+    toolUnavailableTitle: "This tool can't open right now",
+    openConversation: "Open a conversation",
+    chooseSession: "Choose a conversation",
     searchSessions: "Search all Sessions",
     searchActiveSessions: "Search Sessions with open terminals",
     searchBrowserSessions: "Search Sessions with open browser pages",
-    noOpenBrowserPages: "No open browser pages",
-    startSessionBrowser: "To open a page, choose Browser from a conversation’s shortcuts.",
-    noOpenTerminals: "No open terminals",
-    startSessionTerminal:
-      "To start a terminal, open a conversation and choose Terminal from its shortcuts.",
+    /** The Terminal and Browser apps with nothing open: what one starts beside, and its button. */
+    nothingOpen: {
+      terminal: {
+        title: "No open terminals",
+        beside: (folder: string | null) =>
+          folder === null
+            ? "A new one starts beside your last conversation."
+            : `A new one starts in ${folder}, beside your last conversation.`,
+        noConversation: "A terminal opens beside a conversation. Start one first.",
+        open: "New terminal",
+        gone: (title: string) => `The terminals of “${title}” were closed in the meantime`,
+      },
+      "builtin-browser": {
+        title: "No open browser pages",
+        beside: () => "A new one opens beside your last conversation.",
+        noConversation: "A browser page opens beside a conversation. Start one first.",
+        open: "Open the browser",
+        gone: (title: string) => `The browser pages of “${title}” were closed in the meantime`,
+      },
+    },
     emptySessions: "No matching Sessions.",
     openTerminals: (count: number) => `${count} open ${count === 1 ? "terminal" : "terminals"}`,
     openBrowserPages: (count: number) => `${count} open ${count === 1 ? "page" : "pages"}`,
@@ -636,7 +654,7 @@ export const en: Strings = {
     terminalImpact: "Running commands in the selected Sessions will stop.",
     browserImpact: "The selected Sessions’ browser tabs will close.",
     unavailableMachine: "Unavailable",
-    here: "This server",
+    here: "This machine",
 
     addTab: "Add panel",
     startPage: "Start page",

@@ -708,26 +708,44 @@ export const zh = {
   dock: {
     closedResources: (count: number) => `已关闭 ${count} 个资源`,
     toolUnavailable: "此会话工作台暂不可用。",
-    chooseSession: "选择会话",
+    toolUnavailableHint: "这个地址没有指向可用的对话。",
+    toolUnavailableTitle: "这个工具现在打不开",
+    openConversation: "打开对话",
+    chooseSession: "选择对话",
     searchSessions: "搜索全部会话",
     searchActiveSessions: "搜索有运行中终端的会话",
     searchBrowserSessions: "搜索打开了浏览器页面的会话",
-    noOpenBrowserPages: "没有打开的浏览器页面",
-    startSessionBrowser: "要打开页面，请从会话的快捷方式中选择「浏览器」。",
-    noOpenTerminals: "没有运行中的终端",
-    startSessionTerminal: "要新建终端，请打开一个会话，从快捷方式中选择「终端」。",
+    nothingOpen: {
+      terminal: {
+        title: "没有运行中的终端",
+        beside: (folder: string | null) =>
+          folder === null
+            ? "新终端会在上次的对话旁打开。"
+            : `新终端会在上次的对话旁打开，位于 ${folder}。`,
+        noConversation: "终端在对话旁打开，请先开始一个对话。",
+        open: "新建终端",
+        gone: (title: string) => `“${title}”的终端在此期间已经关闭`,
+      },
+      "builtin-browser": {
+        title: "没有打开的浏览器页面",
+        beside: () => "浏览器会在上次的对话旁打开。",
+        noConversation: "浏览器在对话旁打开，请先开始一个对话。",
+        open: "打开浏览器",
+        gone: (title: string) => `“${title}”的浏览器页面在此期间已经关闭`,
+      },
+    },
     emptySessions: "未找到匹配的会话。",
     openTerminals: (count: number) => `${count} 个已打开的终端`,
     openBrowserPages: (count: number) => `${count} 个已打开的页面`,
     archivedSession: "已归档",
-    childSession: "子智能体",
+    childSession: "子 Agent",
     moreSessions: "显示更多会话",
     selectSession: (title: string, host: string) => `选择会话 ${title}（${host}）`,
     closeSelected: "关闭所选资源",
     terminalImpact: "所选会话中正在运行的终端命令会停止。",
     browserImpact: "所选会话中的浏览器标签页将被关闭。",
     unavailableMachine: "不可用",
-    here: "本机服务端",
+    here: "本机",
 
     /** The dock header's "+" menu: panels and shells this dock can take a tab for. */
     addTab: "添加面板",
@@ -763,7 +781,7 @@ export const zh = {
      */
     launcher: "快捷方式",
     /** Appended to that name while a subagent waits for the person. */
-    launcherPending: "子智能体有待审批",
+    launcherPending: "子 Agent 有待审批",
     /** Its menu's accessible name. */
     launcherPanels: "快捷方式",
     openAppCenter: "打开应用中心",
