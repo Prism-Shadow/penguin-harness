@@ -197,7 +197,7 @@ function App() {
                   {t.less(9)}
                 </p>
               </div>
-              <dl className="flex gap-8 text-end tabular-nums">
+              <dl className="flex gap-8 tabular-nums">
                 <div>
                   <dt className="text-sm text-muted-foreground">{t.cost}</dt>
                   <dd className="text-lg font-medium">{t.price(month)}</dd>

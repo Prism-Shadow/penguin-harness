@@ -32,7 +32,7 @@ export function ComponentsIndex() {
                   to={`/docs/components/${c.slug}`}
                   className="hover:bg-muted/60 -mx-2 flex flex-col gap-0.5 rounded-md px-2 py-2 transition-colors"
                 >
-                  <span className="text-foreground text-[15px] font-medium">{c.title}</span>
+                  <span className="text-foreground text-[0.9375rem] font-medium">{c.title}</span>
                   {c.description ? (
                     <span
                       lang={lang === "zh" && !c.descriptionZh ? "en" : undefined}

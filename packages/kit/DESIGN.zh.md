@@ -1,17 +1,17 @@
 # Penguin Kit 设计语言
 
-<!-- en: "(intro)" sha256:b653f5ae001d -->
+<!-- en: "(intro)" sha256:7816408c3def -->
 
-这是 PenguinHarness 的设计语言。审稿人对照它检查截图（docs/ui-rewrite/review-loop.md）。Token 位于 `src/styles/tokens.css`；组件外观位于 `src/styles/style-penguin.css`。
+这是 PenguinHarness 的设计语言。Token 位于 `src/styles/tokens.css`；组件外观位于 `src/styles/style-penguin.css`。
 
 ## 概要
-<!-- en: "Brief" sha256:d20777e1a7ee -->
+<!-- en: "Brief" sha256:f155d0b19bff -->
 
 PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连流式输出几分钟的会话、等待审批的工具调用、机器、模型和预算。人们整天把它开在编辑器旁边，用中文，也用英文。
 
 界面只有一项任务：**让人一眼看清自己的 Agent 在做什么，并在需要时迅速介入。** 其他一切都保持安静。
 
-**shadcn/ui 的工艺，我们的品牌**（docs/ui-rewrite/README.md）。视觉质量的标杆是 ui.shadcn.com，并排对比来衡量：它的中性色板、字号阶梯、圆角、细线，以及对颜色的克制。深度与分层则改为遵循 Microsoft Fluent 2（见「层级」）：衡量阴影和平面时对照 Fluent，不对照 shadcn/ui。属于我们自己的是品牌：PenguinHarness 标志，以及每个视图至多一处克制使用的品牌色点缀。
+**shadcn/ui 的工艺，我们的品牌**。视觉质量的标杆是 ui.shadcn.com，并排对比来衡量：它的中性色板、字号阶梯、圆角、细线，以及对颜色的克制。深度与分层则改为遵循 Microsoft Fluent 2（见「层级」）：衡量阴影和平面时对照 Fluent，不对照 shadcn/ui。属于我们自己的是品牌：PenguinHarness 标志，以及每个视图至多一处克制使用的品牌色点缀。
 
 ## 原则
 <!-- en: "Principles" sha256:93ad2264ef95 -->

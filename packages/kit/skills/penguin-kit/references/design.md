@@ -2,7 +2,7 @@
 
 # Penguin Kit design language
 
-This is the design language of PenguinHarness. Reviewers check screenshots against it (docs/ui-rewrite/review-loop.md). Tokens live in `src/styles/tokens.css`; the component look lives in `src/styles/style-penguin.css`.
+This is the design language of PenguinHarness. Tokens live in `src/styles/tokens.css`; the component look lives in `src/styles/style-penguin.css`.
 
 ## Brief
 
@@ -10,7 +10,7 @@ PenguinHarness is where developers run, watch and steer AI agents: sessions that
 
 The interface has one job: **let a person see at a glance what their agents are doing and step in quickly when needed.** Everything else is quiet.
 
-**shadcn/ui craft, our brand** (docs/ui-rewrite/README.md). The visual quality bar is ui.shadcn.com, measured side by side: its neutral palette, type scale, radius, hairlines and restraint with color. Depth and layering follow Microsoft Fluent 2 instead (see Elevation): reviews measure shadows and planes against Fluent, not shadcn/ui. What stays ours is the brand: the PenguinHarness logo and, at most, one sparing brand accent per view.
+**shadcn/ui craft, our brand**. The visual quality bar is ui.shadcn.com, measured side by side: its neutral palette, type scale, radius, hairlines and restraint with color. Depth and layering follow Microsoft Fluent 2 instead (see Elevation): reviews measure shadows and planes against Fluent, not shadcn/ui. What stays ours is the brand: the PenguinHarness logo and, at most, one sparing brand accent per view.
 
 ## Principles
 

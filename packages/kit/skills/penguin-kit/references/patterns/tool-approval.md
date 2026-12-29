@@ -140,6 +140,5 @@ After the decision:
 - Claude Code, [Permissions](https://code.claude.com/docs/en/permissions): deny, then ask, then allow, first match wins; rule syntax like `Bash(pnpm test *)`; where rules are saved.
 - Claude Code, [Permission modes](https://code.claude.com/docs/en/permission-modes): modes that change which calls ask.
 - Visual Studio Code, [Use tools with agents](https://code.visualstudio.com/docs/agents/run/tools): approve once, for the session, the workspace or always, and resetting approvals.
-- Cursor, [Agent modes](https://docs.cursor.com/agent/modes): run modes and an allow list. The address now redirects to Cursor’s new documentation.
 - AG-UI, [Events](https://docs.ag-ui.com/concepts/events): tool call events and the interrupt outcome of `RUN_FINISHED`.
 - Shape of AI, [AI UX patterns](https://www.shapeof.ai/): a catalogue of agent interface patterns. Linked and cited only: its content is CC BY-NC-SA.

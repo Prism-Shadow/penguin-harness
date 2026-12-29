@@ -67,9 +67,9 @@
 
 /* Site-only styles: prose, code and the preview stage. Components never use these. */
 @layer components {
-  /* ui.shadcn.com's docs type: 15px on a 1.75 line. */
+  /* ui.shadcn.com's docs type: 15px on a 1.75 line, in rem, so it grows with the browser's font. */
   .kit-prose {
-    @apply text-[15px] leading-[1.75];
+    @apply text-[0.9375rem] leading-[1.75];
   }
   /* No one-character last line (a lone "。" or "辑。" at 390): prose and the page's description
      wrap with text-wrap-style: pretty. The longhand, never the text-wrap shorthand: the shorthand
@@ -171,7 +171,7 @@
     @apply my-5 w-full overflow-x-auto scroll-fade-x [--scroll-fade-reveal:--spacing(4)];
   }
   .kit-table-wrap table {
-    @apply w-full text-[15px] leading-normal;
+    @apply w-full text-[0.9375rem] leading-normal;
   }
   .kit-table-wrap th {
     @apply border-b py-2.5 pr-4 text-left font-medium whitespace-nowrap last:pr-0;

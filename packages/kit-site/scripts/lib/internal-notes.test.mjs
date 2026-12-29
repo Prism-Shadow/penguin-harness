@@ -15,6 +15,7 @@ test("a note on who asked, their words or a review is found, in both languages",
     "对话框内边距为 24px（用户 2026-12-24）；",
     "以 `spatial.fast` 滑到新选项（负责人的决定，2026-12：",
     "尚未决定（d1 评审的 D9，等负责人裁定）",
+    "Reviewers check screenshots against it (docs/ui-rewrite/review-loop.md).",
     "（自 2026-12-24 起：「顶栏和正文是一个材质的」）",
   ])
     assert.equal(internalNotes(text).length > 0, true, text)
