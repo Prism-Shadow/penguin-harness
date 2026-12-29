@@ -31,14 +31,14 @@
 
   /* Colour — surfaces. The canvas is a near-white, not a white slab; grouped rows and the
      navigation column sit on the muted grey; cards and dialogs are white. */
-  --ui-canvas: #fafafa;
+  --ui-canvas: #ffffff;
   --ui-surface: #ffffff;
   --ui-surface-muted: #f3f4f5;
   --ui-fill-neutral: var(--color-gray-100);
-  --ui-inset: #f5f6f7;
+  --ui-inset: #f1f2f4;
   --ui-overlay: #ffffff;
   /* The modal scrim is Fluent's Smoke: black at 30%, the same in both modes (DESIGN.md). */
-  --ui-overlay-backdrop: rgb(24 25 27 / 0.4);
+  --ui-overlay-backdrop: rgb(0 0 0 / 0.3);
   --ui-icon-plate: #ffffff;
 
   /* Colour — text */
@@ -132,7 +132,7 @@
   --ui-chart-bar-opacity: 0.7;
 
   /* Colour — code */
-  --ui-code-bg: #f5f6f7;
+  --ui-code-bg: #f1f2f4;
   --ui-code-line: #e9eaec;
   --ui-code-gutter: #979b9f;
   --ui-code-selection: rgb(47 102 196 / 0.16);
@@ -159,22 +159,22 @@
      `none` in Tailwind's comma list would invalidate the whole declaration. Of the glass only
      its line is read. */
   --ui-shadow-flat: 0 0 #0000;
-  --ui-shadow-raised: 0 1px 2px rgb(0 0 0 / 0.04);
-  --ui-shadow-overlay: 0 4px 16px -4px rgb(0 0 0 / 0.1);
-  --ui-shadow-modal: 0 12px 40px -12px rgb(0 0 0 / 0.18);
-  --ui-shadow-drawer: var(--ui-shadow-modal);
+  --ui-shadow-raised: 0 0 2px var(--ui-shadow-ambient), 0 2px 4px var(--ui-shadow-key);
+  --ui-shadow-overlay: 0 0 2px var(--ui-shadow-ambient), 0 8px 16px var(--ui-shadow-key);
+  --ui-shadow-modal: 0 0 8px var(--ui-shadow-ambient), 0 32px 64px var(--ui-shadow-key);
+  --ui-shadow-drawer: 0 0 8px var(--ui-shadow-ambient), 0 14px 28px var(--ui-shadow-key);
   --ui-shadow-ambient: rgb(0 0 0 / 0.12);
   --ui-shadow-key: rgb(0 0 0 / 0.14);
-  --ui-glass-bg: rgb(255 255 255 / 0.85);
-  --ui-glass-blur: 16px;
-  --ui-glass-saturate: 1.2;
+  --ui-glass-bg: var(--ui-overlay);
+  --ui-glass-blur: 0px;
+  --ui-glass-saturate: 1;
   --ui-glass-line: rgb(0 0 0 / 0.06);
 
   /* Shell: two surfaces side by side (owner, 2026-12-24). The navigation column is one flat neutral
      grey from the window's top to its bottom; the main column, with the top bar's part over it, is
      white. No wash or gradient on the field (owner, 2026-10-11). */
-  --ui-shell-field: var(--color-gray-200);
-  --ui-shell-nav-bg: rgb(255 255 255 / 0.55);
+  --ui-shell-field: #efefef;
+  --ui-shell-nav-bg: transparent;
   /* Over the macOS sidebar material the column stays its grey whatever the desktop is, with a
      trace of it: 238 over black, 239 over white. The tint is Frost's alone: a pack built on it
      and a reader's own sidebar colour lay `--ui-shell-field` over the material (the end of this
@@ -182,7 +182,7 @@
      a black desktop when more of it is let through. */
   --ui-shell-nav-vibrant: color-mix(in srgb, #f0f0f0 94%, transparent);
   --ui-shell-fg-muted-vibrant: color-mix(in srgb, var(--ui-fg-muted) 74%, var(--ui-fg));
-  --ui-shell-main-bg: var(--ui-canvas);
+  --ui-shell-main-bg: #ffffff;
   --ui-shell-line: rgb(28 40 72 / 0.08);
   --ui-shell-gap: 0px;
   --ui-shell-radius: 0px;
@@ -218,7 +218,7 @@
      reading text share the one face. */
   --ui-font-cjk: "MiSans", "PingFang SC", "Microsoft YaHei";
   /* Its Latin alone, so another Chinese face the reader chooses is the one Han is written in. */
-  --ui-font-sans: "MiSans", var(--ui-font-cjk), ui-sans-serif, system-ui, sans-serif;
+  --ui-font-sans: "MiSans Latin", var(--ui-font-cjk), ui-sans-serif, system-ui, sans-serif;
   --ui-font-ui: var(--ui-font-sans);
   --ui-font-mono:
     "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono",
@@ -319,7 +319,7 @@
   --ui-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ui-ease-overlay-in: cubic-bezier(0.16, 1, 0.3, 1);
   --ui-ease-overlay-out: cubic-bezier(0.4, 0, 1, 1);
-  --ui-live-timing: linear;
+  --ui-live-timing: steps(20);
   --ui-dur-enter: 280ms;
   --ui-dur-exit: 160ms;
   --ui-ease-enter: cubic-bezier(0.22, 1.15, 0.36, 1);
@@ -327,10 +327,10 @@
   --ui-enter-shift: 8px;
   --ui-enter-scale: 0.96;
   --ui-enter-blur: 6px;
-  --ui-page-duration: 0ms;
-  --ui-page-enter: none;
-  --ui-page-exit: none;
-  --ui-dur-reveal: 360ms;
+  --ui-page-duration: var(--duration-spring-effects-default);
+  --ui-page-enter: ui-page-fade-in;
+  --ui-page-exit: ui-page-fade-out;
+  --ui-dur-reveal: var(--duration-spring-effects-slow);
   --ui-reveal-blur: 4px;
   --ui-dur-layout: 280ms;
   --ui-ease-layout: cubic-bezier(0.4, 0, 0.2, 1);
@@ -348,15 +348,15 @@
   --ui-icon-cap: round;
   --ui-icon-join: round;
   --ui-icon-duo-opacity: 0.18;
-  --ui-icon-tint-blue: oklch(58.5% 0.115 255);
-  --ui-icon-tint-violet: oklch(59.5% 0.12 295);
-  --ui-icon-tint-pink: oklch(60% 0.12 350);
-  --ui-icon-tint-red: oklch(60% 0.13 22);
-  --ui-icon-tint-orange: oklch(59.5% 0.125 48);
-  --ui-icon-tint-amber: oklch(59% 0.115 78);
-  --ui-icon-tint-green: oklch(57.5% 0.105 150);
-  --ui-icon-tint-teal: oklch(57.5% 0.085 190);
-  --ui-icon-tint-slate: oklch(58.5% 0.03 250);
+  --ui-icon-tint-blue: oklch(56.5% 0.115 255);
+  --ui-icon-tint-violet: oklch(57.5% 0.12 295);
+  --ui-icon-tint-pink: oklch(58% 0.12 350);
+  --ui-icon-tint-red: oklch(58% 0.13 22);
+  --ui-icon-tint-orange: oklch(58% 0.125 48);
+  --ui-icon-tint-amber: oklch(57% 0.115 78);
+  --ui-icon-tint-green: oklch(55.5% 0.105 150);
+  --ui-icon-tint-teal: oklch(55.5% 0.085 190);
+  --ui-icon-tint-slate: oklch(56.5% 0.03 250);
 
   /* App tiles: the shadow an app icon casts (its colours are its own): a soft drop. */
   --ui-app-tile-shadow:
@@ -392,27 +392,27 @@
      the ink ramp — 500 subtle, 400 muted, 100 body, 50 the near-white for headings. white
      stays literal: `dark:*-white/N` hairlines read it as ink. */
   --color-white: #ffffff;
-  --color-gray-50: #f5f5f6;
-  --color-gray-100: #e4e4e5;
-  --color-gray-200: #cfd0d2;
-  --color-gray-300: #bcbdbf;
-  --color-gray-400: #adaeb0;
-  --color-gray-500: #95979a;
+  --color-gray-50: #fcfcfd;
+  --color-gray-100: #f7f7f8;
+  --color-gray-200: #dfe0e2;
+  --color-gray-300: #c9cacc;
+  --color-gray-400: #b8b9bb;
+  --color-gray-500: #9ea1a4;
   --color-gray-600: #6a6c70;
   --color-gray-700: #3a3c3f;
   --color-gray-800: #2f3033;
-  --color-gray-900: #232426;
-  --color-gray-950: #1b1c1e;
+  --color-gray-900: #28292b;
+  --color-gray-950: #1e1f21;
 
   /* Colour — surfaces, on Fluent's dark ladder with Frost's cool cast: the chrome (shell field)
      darkest at L 0.165, the inset 0.187 (ΔL 0.05 under the canvas), the canvas 0.239, cards and overlays 0.281, grouped
      rows a step above. Each plane up is lighter, so shadows still read on what floats. */
-  --ui-canvas: #1b1c1e;
-  --ui-surface: #232426;
-  --ui-surface-muted: #2a2b2e;
+  --ui-canvas: #1e1f21;
+  --ui-surface: #28292b;
+  --ui-surface-muted: #36373a;
   --ui-fill-neutral: var(--color-gray-800);
-  --ui-inset: #161718;
-  --ui-overlay: #262729;
+  --ui-inset: #121315;
+  --ui-overlay: #28292b;
 
   /* Colour — text: body about 15:1 on the canvas, muted 8.4:1 and subtle 6.4:1 there. The
      muted fill (L 0.337) steps 0.056 above the card, and the inks are lifted to clear the dark
@@ -437,8 +437,8 @@
   --ui-accent-hover: color-mix(in srgb, var(--ui-accent) 86%, #ffffff);
   --ui-accent-active: color-mix(in srgb, var(--ui-accent) 90%, #000000);
   --ui-accent-fg: #111214;
-  --ui-accent-muted: color-mix(in srgb, var(--ui-accent) 10%, transparent);
-  --ui-accent-tint: color-mix(in srgb, var(--ui-accent) 10%, var(--ui-canvas));
+  --ui-accent-muted: color-mix(in srgb, var(--ui-accent) 9%, transparent);
+  --ui-accent-tint: color-mix(in srgb, var(--ui-accent) 9%, var(--ui-canvas));
   --ui-accent-line: color-mix(in srgb, var(--ui-accent) 45%, transparent);
 
   /* Colour — semantic tones: the tints lifted; a tone's line stays its tint */
@@ -448,8 +448,8 @@
   --ui-tone-attention-fg: #ebc247;
   --ui-tone-attention-bg: rgb(235 194 71 / 0.14);
   --ui-tone-attention-emphasis-fg: #1b1c1e;
-  --ui-tone-danger-fg: #f0765a;
-  --ui-tone-danger-bg: rgb(233 78 42 / 0.16);
+  --ui-tone-danger-fg: #f38469;
+  --ui-tone-danger-bg: rgb(233 78 42 / 0.13);
   --ui-tone-danger-emphasis: #c23a1c;
   --ui-tone-done-fg: #c9a8f0;
   --ui-tone-done-bg: rgb(166 115 222 / 0.16);
@@ -494,11 +494,12 @@
   --ui-glass-line: rgb(255 255 255 / 0.08);
 
   /* Shell: in dark too the navigation column is the darker of the two, a step under the main one. */
-  --ui-shell-field: var(--ui-surface-muted);
+  --ui-shell-field: #171717;
   /* As dark as that over the window's material, which is lighter than its fill: 21 over a black
      desktop and 24 over a white one. */
   --ui-shell-nav-vibrant: color-mix(in srgb, #141414 94%, transparent);
   --ui-shell-fg-muted-vibrant: color-mix(in srgb, var(--ui-fg-muted) 87%, var(--ui-fg));
+  --ui-shell-main-bg: var(--ui-canvas);
   --ui-shell-line: rgb(0 0 0 / 0.4);
 
   /* Controls: the dark off track, and the body ink as the knob on it */
@@ -530,12 +531,6 @@
   --ui-selection-bg: rgb(139 191 245 / 0.28);
   --ui-scrollbar-thumb: rgb(255 255 255 / 0.16);
   --ui-scrollbar-thumb-hover: rgb(255 255 255 / 0.3);
-  --ui-shell-nav-bg: rgb(28 29 32 / 0.5);
-  --ui-glass-bg: rgb(35 36 38 / 0.85);
-  --ui-shadow-modal: 0 12px 40px -12px rgb(0 0 0 / 0.6);
-  --ui-shadow-overlay: 0 4px 16px -4px rgb(0 0 0 / 0.5);
-  --ui-shadow-raised: inset 0 1px 0 rgb(255 255 255 / 0.04);
-  --ui-overlay-backdrop: rgb(0 0 0 / 0.55);
 }
 
 /* A pack built on Frost brings its own chrome colour, so that colour is what lies over the macOS

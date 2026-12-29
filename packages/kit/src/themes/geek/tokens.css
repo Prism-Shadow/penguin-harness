@@ -36,7 +36,7 @@
   --ui-fill-neutral: var(--color-gray-100);
   --ui-inset: #f0eeee;
   --ui-overlay: var(--ui-canvas);
-  --ui-overlay-backdrop: rgb(19 16 16 / 0.28);
+  --ui-overlay-backdrop: rgb(0 0 0 / 0.3);
   --ui-icon-plate: #ffffff;
 
   /* Colour — text. A link is the ink, underlined by the markup; it takes the accent on hover
@@ -172,8 +172,8 @@
   /* Shell: full bleed, one hairline between the columns, no inset, no corner, no shadow. With no
      shadows, the planes are told apart by tone alone: the chrome (title bar and sidebar) a step
      under the page. Dark sets its own field. */
-  --ui-shell-field: var(--ui-canvas);
-  --ui-shell-nav-bg: var(--ui-canvas);
+  --ui-shell-field: #e0dddd;
+  --ui-shell-nav-bg: transparent;
   --ui-shell-nav-vibrant: none;
   --ui-shell-fg-muted-vibrant: var(--ui-fg-muted);
   --ui-shell-main-bg: var(--ui-canvas);
@@ -320,9 +320,9 @@
   --ui-enter-shift: 0px;
   --ui-enter-scale: 1;
   --ui-enter-blur: 0px;
-  --ui-page-duration: 0ms;
-  --ui-page-enter: none;
-  --ui-page-exit: none;
+  --ui-page-duration: var(--duration-spring-effects-default);
+  --ui-page-enter: ui-page-fade-in;
+  --ui-page-exit: ui-page-fade-out;
   --ui-dur-reveal: 0ms;
   --ui-reveal-blur: 0px;
   --ui-dur-layout: 160ms;
@@ -346,7 +346,7 @@
   --ui-icon-tint-pink: #b0177e;
   --ui-icon-tint-red: #c8123f;
   --ui-icon-tint-orange: #d24b1f;
-  --ui-icon-tint-amber: #a87d00;
+  --ui-icon-tint-amber: #9d7500;
   --ui-icon-tint-green: #1f7a1f;
   --ui-icon-tint-teal: #0e7490;
   --ui-icon-tint-slate: #5c6470;
@@ -398,7 +398,7 @@
   --ui-canvas: #131010;
   --ui-surface-muted: #221f1f;
   --ui-fill-neutral: var(--color-gray-800);
-  --ui-inset: #0d0b0b;
+  --ui-inset: #090707;
   /* The chrome a tone under the page (L 0.119 under 0.177), the inset between */
   --ui-shell-field: #070505;
 
@@ -495,5 +495,4 @@
   --ui-scrollbar-thumb: #2f2b2b;
   --ui-scrollbar-thumb-hover: #5a5453;
   --ui-scrollbar-track: #0d0b0b;
-  --ui-overlay-backdrop: rgb(0 0 0 / 0.6);
 }
