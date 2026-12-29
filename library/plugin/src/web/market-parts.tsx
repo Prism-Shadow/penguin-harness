@@ -272,3 +272,35 @@ export function MarketFilterBar({ children }: { children: ReactNode }) {
     </>
   );
 }
+
+/**
+ * The body of a server module's confirm — an install, a removal, or a shipped module's enable or
+ * disable for this Project: what it does to the server, naming the plugin (the compact confirm
+ * card renders no title), then — in small, quiet type, not a warning box — what it costs the runs
+ * in progress.
+ */
+export function ModuleApplyBody({
+  mode,
+  name,
+}: {
+  mode: "install" | "remove" | "enable" | "disable";
+  name: string;
+}) {
+  const words = S.plugins.installModel;
+  return (
+    <div className="space-y-2 text-sm">
+      <p>
+        {mode === "install"
+          ? S.plugins.applyConfirmInstallBody(name)
+          : mode === "remove"
+            ? S.plugins.applyConfirmRemoveBody(name)
+            : mode === "enable"
+              ? words.enableBody(name)
+              : words.disableBody(name)}
+      </p>
+      <p className="text-xs text-muted-foreground">
+        {S.plugins.applyConfirmWarning(mode === "install" || mode === "enable")}
+      </p>
+    </div>
+  );
+}

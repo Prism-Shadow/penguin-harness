@@ -182,7 +182,6 @@ export function useServerInstall({
     apply,
     cancel,
     failures,
-    setFailure,
     runOf: (specifier: string | undefined) =>
       specifier !== undefined && run?.specifier === specifier ? run : null,
   };

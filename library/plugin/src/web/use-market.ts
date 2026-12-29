@@ -29,7 +29,7 @@ import type { MachineChoice } from "@prismshadow/penguin-web/internal-hub";
 import { agentInstalls, useAgentInstalls, type InstallsTarget } from "./agent-installs";
 import { useMachineMarkets } from "./machine-markets";
 import { marketRows } from "./market-rows";
-import type { InstallTarget } from "./plugin-card";
+import type { InstallTarget } from "./install-target";
 import { pluginCategories, type PluginRow } from "./plugin-groups";
 import {
   INDEX_KEY,

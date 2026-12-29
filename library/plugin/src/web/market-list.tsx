@@ -13,7 +13,7 @@ import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import { S, dismissTodo } from "@prismshadow/penguin-web/internal";
 import { MarketRow } from "./market-card-row";
 import { MARKET_GROUPS, offersLast, type MarketGroupId } from "./market-groups";
-import type { PluginCardProps } from "./plugin-card";
+import type { PluginCardProps } from "./plugin-card-props";
 import { machineSections, type PluginRow } from "./plugin-groups";
 import { pluginUpdatePlan, type useUpdateAll } from "./update-all";
 

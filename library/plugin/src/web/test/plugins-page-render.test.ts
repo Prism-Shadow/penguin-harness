@@ -52,7 +52,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { PluginIndexEntry, PluginItem } from "@prismshadow/penguin-server/api";
 import {
-  ModuleApplyBody,
   PluginCard,
   pluginArchiveUrl,
   type PluginCardProps,
@@ -65,8 +64,8 @@ import {
 import {
   PluginDetailSections,
   type PluginDetailHead,
-  type ReadmeState,
 } from "@prismshadow/penguin-library-plugin/web/plugin-detail";
+import type { ReadmeState } from "../plugin-readme";
 import { rowMatches, type PluginRow } from "@prismshadow/penguin-library-plugin/web/plugin-groups";
 import {
   PluginStatusMark,
@@ -75,7 +74,7 @@ import {
   pluginTags,
 } from "@prismshadow/penguin-library-plugin/web/plugin-marks";
 
-import { PluginsHeaderActions } from "../market-parts";
+import { ModuleApplyBody, PluginsHeaderActions } from "../market-parts";
 import { InstalledOnSection } from "@prismshadow/penguin-library-plugin/web/plugin-installed-on";
 import { setActiveStrings, en, LocaleProvider } from "@prismshadow/penguin-web/internal";
 import { stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
@@ -412,7 +411,7 @@ const sections = (row: PluginRow, readme: ReadmeState) =>
       row,
       head: HEAD,
       readme,
-      files: row.library !== undefined ? createElement("p", null, "FILE-BROWSER") : null,
+      files: row.library !== undefined ? () => createElement("p", null, "FILE-BROWSER") : null,
       locale: "en",
     }),
   );

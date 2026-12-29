@@ -16,7 +16,8 @@ import {
   uninstallFromAgent,
   writeErrorText,
 } from "./agent-plugin-writes";
-import type { InstallTarget, QuietWrite } from "./plugin-card";
+import type { InstallTarget } from "./install-target";
+import type { QuietWrite } from "./plugin-card-props";
 import type { AgentInstalls, InstalledMap } from "./plugin-status";
 
 const NO_INSTALLS: AgentInstalls = { skills: new Map(), hooks: new Map(), mcp: new Map() };

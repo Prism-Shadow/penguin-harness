@@ -1,16 +1,8 @@
-/**
- * The pieces every server install shows, whatever surface runs it: what the server step is for a
- * plugin and its reader (`ServerStep`), a failed install with where it stopped (`InstallFailure`),
- * the plugin's icon as the App Center draws an app being installed (`InstallIcon`), and the note a
- * row shows under it when the install failed (`InstallFailureNote`). The install guide
- * (plugin-install-guide.tsx) is built from them.
- */
+/** What a server install is for a plugin and its reader, how it fails, and the icon it wears. */
 import { useRef, type ReactNode } from "react";
 
-import { Button, CornerMark, StatusIcon, cn } from "@prismshadow/penguin-kit";
-import { TriangleAlertIcon } from "lucide-react";
+import { CornerMark, StatusIcon, cn } from "@prismshadow/penguin-kit";
 import type { Failure, InstallStage } from "@prismshadow/penguin-web/internal";
-import { S, failureWords } from "@prismshadow/penguin-web/internal";
 import { usePresence, useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
 import type { DownloadProgress } from "./install-progress";
 
@@ -81,60 +73,5 @@ function InstallMark({ mark }: { mark: "running" | "failed" | "done" | null }) {
         status={shown === "running" ? "running" : shown === "failed" ? "warning" : "success"}
       />
     </CornerMark>
-  );
-}
-
-/**
- * Why a server install failed, as a note under the plugin's row card, with what to do next
- * instead of a dead end: another registry or mirror in Plugin Sources, or a zip import (an
- * admin's). Quiet words, the warning hue on their mark only, never red text; it stays until dismissed or the next
- * attempt.
- */
-export function InstallFailureNote({
-  failure,
-  onOpenSources,
-  onConfigureWithAi,
-  onImportFile,
-  onDismiss,
-}: {
-  failure: Failure;
-  onOpenSources?: (() => void) | undefined;
-  onConfigureWithAi?: (() => void) | undefined;
-  onImportFile?: (() => void) | undefined;
-  onDismiss?: (() => void) | undefined;
-}) {
-  const words = S.plugins.installModel;
-  return (
-    <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1" data-testid="install-failure">
-      <span className="inline-flex min-w-0 items-baseline gap-1 text-muted-foreground">
-        <TriangleAlertIcon
-          aria-hidden
-          className="size-3.5 shrink-0 self-center text-warning-mark"
-        />
-        <span className="min-w-0 break-words">
-          {failureWords({ ...failure, text: words.failedNote(failure.text) })}
-        </span>
-      </span>
-      {onOpenSources !== undefined && (
-        <Button variant="link" size="sm" onClick={onOpenSources}>
-          {words.sourcesSettings}
-        </Button>
-      )}
-      {onConfigureWithAi !== undefined && (
-        <Button variant="link" size="sm" onClick={onConfigureWithAi}>
-          {words.configureWithAi}
-        </Button>
-      )}
-      {onImportFile !== undefined && (
-        <Button variant="link" size="sm" onClick={onImportFile}>
-          {words.importFromFile}
-        </Button>
-      )}
-      {onDismiss !== undefined && (
-        <Button variant="link" size="sm" onClick={onDismiss}>
-          {words.dismiss}
-        </Button>
-      )}
-    </span>
   );
 }

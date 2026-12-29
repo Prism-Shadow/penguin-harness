@@ -53,13 +53,14 @@ import {
   MarketFilterBar,
   MarketRowSkeleton,
   MarketSearch,
+  ModuleApplyBody,
   NoResults,
   PageNotice,
   PluginsHeaderActions,
 } from "./market-parts";
 import { marketRows, moduleTarget, offersPackageUpdate, rowTargets } from "./market-rows";
 import { MarketViewPage, useMarketView, useOpenMarketView } from "./market-view";
-import { ModuleApplyBody, PluginCard } from "./plugin-card";
+import { PluginCard } from "./plugin-card";
 import { groupRows, rowMatches, type PluginRow } from "./plugin-groups";
 import { ImportPluginModal } from "./plugin-import-modal";
 import { ALL_TAB, isSelected, sortRows, tabRows } from "./plugin-market";

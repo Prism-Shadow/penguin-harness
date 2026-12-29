@@ -26,7 +26,7 @@
  */
 import type { InstalledPluginsResponse } from "@prismshadow/penguin-library-machine/contract";
 import type { PluginGroupItem, PluginIndexEntry } from "@prismshadow/penguin-library-plugin/types";
-import type { InstallTarget } from "./plugin-card";
+import type { InstallTarget } from "./install-target";
 import { isRowCompatible, moduleParts, pluginRows, type PluginRow } from "./plugin-groups";
 
 /** What one machine answered the market, as last read. */

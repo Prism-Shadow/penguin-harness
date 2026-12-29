@@ -19,9 +19,14 @@ import {
   prepareNewChatDraft,
   saveDraft,
 } from "@prismshadow/penguin-web/internal-hub";
-import { libraryQuickStart, type InstallTarget } from "./plugin-card";
+import type { InstallTarget } from "./install-target";
 import { StdioInstallBody } from "./plugin-mcp";
-import { installNeedsConfirm, pluginComplete, type InstalledMap } from "./plugin-status";
+import {
+  installNeedsConfirm,
+  libraryQuickStart,
+  pluginComplete,
+  type InstalledMap,
+} from "./plugin-status";
 
 export function useQuickStart({
   projectId,

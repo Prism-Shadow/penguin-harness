@@ -11,7 +11,7 @@ import {
   rowCurrentTarget,
   rowTargets,
 } from "./market-rows";
-import { libraryQuickStart, type PluginCardProps } from "./plugin-card";
+import type { PluginCardProps } from "./plugin-card-props";
 import type { PluginRow } from "./plugin-groups";
 import { rowBuiltin, rowLinked } from "./plugin-marks";
 import { artOf, rowPackage } from "./plugin-market";
@@ -20,7 +20,12 @@ import { packageUpdate, type PackageUpdate } from "./plugin-package-update";
 import { LIBRARY_KEY, pluginLibrary } from "./plugin-reads";
 import type { usePluginRepair } from "./plugin-repair";
 import type { usePluginSourceAssist } from "./plugin-source-assist";
-import { pluginComplete, type LibraryUsage, type PluginStatus } from "./plugin-status";
+import {
+  libraryQuickStart,
+  pluginComplete,
+  type LibraryUsage,
+  type PluginStatus,
+} from "./plugin-status";
 import type { useQuickStart } from "./quick-start";
 import type { useServerUninstall } from "./server-uninstall";
 import type { useAgentWrites } from "./use-agent-writes";
@@ -129,7 +134,6 @@ export function marketCardProps(row: PluginRow, page: MarketPage): PluginCardPro
     ...(mod !== undefined
       ? {
           onCancelServer: () => server.cancel(mod.specifier),
-          onDismissFailure: () => server.setFailure(mod.specifier, null),
         }
       : {}),
     // A cancelled install's undo of its server step: the package out of this server's library.

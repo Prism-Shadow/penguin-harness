@@ -1,6 +1,7 @@
 /** A row of the market that draws again only when what it shows has changed. */
 import { memo, type RefObject } from "react";
-import { PluginCard, type PluginCardProps } from "./plugin-card";
+import { PluginCard } from "./plugin-card";
+import type { PluginCardProps } from "./plugin-card-props";
 
 type Fields = Record<string, unknown>;
 

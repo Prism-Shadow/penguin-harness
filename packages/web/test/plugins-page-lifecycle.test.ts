@@ -76,8 +76,6 @@ vi.mock("@prismshadow/penguin-library-machine/web/machine-picker", () => ({
     ),
 }));
 vi.mock("@prismshadow/penguin-library-plugin/web/plugin-card", () => ({
-  libraryQuickStart: () => null,
-  ModuleApplyBody: () => null,
   PluginCard: (
     props: import("@prismshadow/penguin-library-plugin/web/plugin-card").PluginCardProps,
   ) =>

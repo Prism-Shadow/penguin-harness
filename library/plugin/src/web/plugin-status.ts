@@ -31,7 +31,9 @@ import type {
   PluginItem,
   PluginMcpServerItem,
   PluginModuleStatus,
+  QuickStartItem,
 } from "@prismshadow/penguin-library-plugin/types";
+import { S } from "@prismshadow/penguin-web/internal";
 
 /**
  * What one Agent has installed, the three lists a plugin is spread over: its skills and its
@@ -367,4 +369,32 @@ export function agentModuleMark(
   if (viewer.onMachine) return { kind, action: mod.builtin ? "enable" : null };
   if (kind !== "off") return { kind, action: viewer.isAdmin ? "enable" : null };
   return { kind, action: mod.builtin || viewer.isAdmin ? "enable" : "request" };
+}
+
+/**
+ * A library plugin's quick start: what its package.json's `penguin.quick_start` declares, else its
+ * first skill invoked by name (the prompt read at click time, in the UI language); null for a
+ * plugin with neither.
+ */
+export function libraryQuickStart(
+  plugin: Pick<PluginItem, "skills" | "quickStart">,
+): QuickStartItem | null {
+  if (plugin.quickStart !== undefined) return plugin.quickStart;
+  const skill = plugin.skills[0];
+  return skill === undefined
+    ? null
+    : { prompt: S.skills.quickInvokeText(skill.name), skills: [skill.name] };
+}
+
+/**
+ * A library plugin's onboarding workbench: only the one explicitly declared by its card's
+ * `onboarding` field (and present in its shipped workbenches); null when undeclared.
+ */
+export function onboardingWorkbench(
+  plugin: Pick<PluginItem, "workbenches" | "onboarding">,
+): string | null {
+  if (plugin.onboarding === undefined) return null;
+  return (plugin.workbenches ?? []).some((w) => w.name === plugin.onboarding)
+    ? plugin.onboarding
+    : null;
 }
