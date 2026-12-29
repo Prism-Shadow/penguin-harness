@@ -66,7 +66,8 @@ import {
 } from "@prismshadow/penguin-web/internal";
 
 import { useCompany } from "./company-state";
-import { OrgPage, useOrg } from "./org-layout";
+import { OrgPage } from "./older-org-page";
+import { useOrg } from "./org-layout";
 import {
   cadenceOf,
   chipLanes,

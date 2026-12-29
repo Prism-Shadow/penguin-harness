@@ -85,7 +85,8 @@ import {
 
 import { useCompany } from "./company-state";
 
-import { OrgPage, OrgPageSkeleton, useOrg } from "./org-layout";
+import { OrgPage, OrgPageSkeleton } from "./older-org-page";
+import { useOrg } from "./org-layout";
 
 import { liveEmployeeStates } from "./org-sessions";
 import { DESK_ICON } from "./channel-header";
