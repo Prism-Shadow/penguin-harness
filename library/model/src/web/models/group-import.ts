@@ -10,7 +10,7 @@
  * nothing, the ids the user types take its place (typedModelIds) and become the same bare rows.
  */
 import type { ProviderConnectionUpdate } from "@prismshadow/penguin-server/api";
-import type { RowState } from "./models-page";
+import type { RowState } from "./model-rows";
 import { CUSTOM_CONTEXT_DEFAULT } from "./custom-context";
 
 /** The endpoint the group is imported from (the add-group dialog's fields). */

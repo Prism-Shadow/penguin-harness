@@ -40,12 +40,9 @@ import type { ModelInfo } from "@prismshadow/penguin-server/api";
 import {
   clientTypeAfterProviderChange,
   connectionPlaceholders,
-  decimalOnly,
   detectedEnvKeys,
-  digitsOnly,
   fastModeState,
   modelLabelOf,
-  priceToSubmit,
   hasKey,
   keyStatusNote,
   keyStatusText,
@@ -54,7 +51,12 @@ import {
   rowToEntry,
   toRow,
   type RowState,
-} from "@prismshadow/penguin-library-model/web/models/models-page";
+} from "@prismshadow/penguin-library-model/web/models/model-rows";
+import {
+  decimalOnly,
+  digitsOnly,
+  priceToSubmit,
+} from "@prismshadow/penguin-library-model/web/models/price-input";
 
 import {
   DetailsFold,
@@ -660,7 +662,7 @@ describe("connectionPlaceholders (what a blank API key or base URL field says)",
       connectionPlaceholders(draft({ provider: "my-group" }), undefined, {
         baseUrlRequired: true,
       }),
-    ).toEqual({ apiKey: S.models.apiKeyEnterHint, baseUrl: S.models.baseUrlEnterHint });
+    ).toEqual({ apiKey: S.models.apiKeyEnterHint, baseUrl: S.models.baseUrlExample });
     // A model its client calls without a key (an open MMSP or vLLM server) says a blank sends
     // none; a variable the server reports set still names itself first.
     const vllm = draft({ provider: "vllm", modelId: "Qwen/Qwen3.8-27B" });

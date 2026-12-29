@@ -72,7 +72,7 @@ import {
   type ProtocolClientType,
 } from "./protocol-types";
 
-import type { RowState } from "./models-page";
+import type { RowState } from "./model-rows";
 import { toastDetectFailed, type DetectMiss } from "./detect-failure";
 
 /** A group's row as this dialog reads it: what it stores of its own. */

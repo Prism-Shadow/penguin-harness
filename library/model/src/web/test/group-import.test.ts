@@ -15,7 +15,7 @@ import {
   groupImportConnection,
   pickableModelIds,
 } from "@prismshadow/penguin-library-model/web/models/group-import";
-import { rowToEntry, toRow } from "@prismshadow/penguin-library-model/web/models/models-page";
+import { rowToEntry, toRow } from "@prismshadow/penguin-library-model/web/models/model-rows";
 
 const config = { baseUrl: "https://gw.example/v1", clientType: "openai-chat", apiKey: "sk-g1" };
 

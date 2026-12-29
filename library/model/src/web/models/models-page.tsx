@@ -70,7 +70,6 @@ import {
 import { useSearchParams } from "react-router";
 
 import type {
-  CredentialInfo,
   DefaultModelOffer,
   ModelProtocolDetectRequest,
   ModelRefDto,
@@ -78,8 +77,6 @@ import type {
   ModelOAuthErrorCode,
   ModelsUpdateRequest,
   ModelTestRequest,
-  ModelUpdateEntry,
-  ModelThinkingDto,
   ModelVisionDetectRequest,
   ProviderConnectionDto,
   ProviderConnectionUpdate,
@@ -137,7 +134,6 @@ import {
   useProject,
   useAuth,
   useLocale,
-  USD_TO_CNY,
   useTheme,
   Currency,
   formatDateTime,
@@ -147,7 +143,6 @@ import {
   fractionOff,
   groupModelRows,
   isFreeModel,
-  pickModalityPrices,
   sameModelRef,
   userProviderInfo,
   commitModelGroupOrder,
@@ -179,16 +174,12 @@ import {
   MODEL_PROVIDERS,
   PENGUIN_GO_PROVIDER_ID,
   catalogEntryFor,
-  fastModeProtocol,
   isAddableGroup,
   isVendorGroup,
   modelHomepageUrl,
   providerInfo,
-  unroutableVendorModel,
-  type FastModeProtocol,
   type ModelProviderBridgeAuth,
   type ModelProviderInfo,
-  type OffPeakDiscount,
 } from "../../model-catalog/index";
 
 import { canonicalClientType, groupKeyReaches } from "@prismshadow/penguin-core/model-connection";
@@ -206,7 +197,6 @@ import {
   needsProtocolDetectOnSave,
   protocolForPersist,
   protocolSelectorValue,
-  type InheritedProtocol,
   type ProtocolClientType,
 } from "./protocol-types";
 
@@ -239,10 +229,8 @@ import { CUSTOM_CONTEXT_DEFAULT } from "./custom-context";
 import { ImportPickList } from "./group-import-picker";
 import {
   applyProviderUpdate,
-  groupKeyMissesRow,
   groupShape,
   inheritedConnection,
-  rowKey,
   type ProviderConnections,
 } from "./connection";
 
@@ -253,8 +241,6 @@ import {
   modalityInputsOf,
   modalityPricesOf,
   ModalityPricesEditor,
-  type ModalityPriceInputs,
-  type ModalityPrices,
 } from "./model-modality-prices";
 import { cardPriceLine, cardPriceNote } from "./card-price";
 import { CONNECT_PARAM } from "../connect-link";
@@ -297,6 +283,30 @@ import { isPinned, usePinnedBalance } from "./balance";
 import { TOKENDANCE_PROVIDER_ID, TokenDanceBanner } from "./tokendance-banner";
 import { ConnectDefaultOfferConfirm } from "./connect-default-offer";
 import { toastDetectFailed, type DetectMiss } from "./detect-failure";
+import {
+  clientTypeAfterProviderChange,
+  connectionPlaceholders,
+  detectedEnvKeys,
+  fastModeState,
+  isPreset,
+  keyStatusNote,
+  keyStatusText,
+  modelLabelOf,
+  nextPointers,
+  OPENAI_COMPATIBLE_CLIENT_TYPES,
+  refMapKey,
+  rowRef,
+  rowToEntry,
+  toRow,
+  trimmedRow,
+  unroutableFix,
+  type DialogAction,
+  type FieldErrors,
+  type RowState,
+} from "./model-rows";
+import { CURRENCY_SYMBOL, decimalOnly, digitsOnly, priceToSubmit, usdToInput } from "./price-input";
+import { useHourTick } from "./use-hour-tick";
+
 /**
  * The authorization flows a group's Connect dialog can run, keyed by the flow named in that
  * group's catalog descriptor. Everything the two differ in lives here — the four
@@ -331,88 +341,12 @@ function keyAuth(): Record<
   };
 }
 
-/** Display currency follows the user setting (pricing is always stored in USD/million tokens; conversion happens only for display and input). */
-const CURRENCY_SYMBOL: Record<Currency, string> = { USD: "$", CNY: "¥" };
-
-/** Trailing-zero-trimmed price storage value (keeps up to 6 decimal places, for USD persistence). */
-function trimNum(v: number): string {
-  if (!Number.isFinite(v)) return "0";
-  return String(Math.round(v * 1e6) / 1e6);
-}
-
-/** Trailing-zero-trimmed input value (keeps up to 4 decimal places): absorbs floating-point noise from USD<->CNY(x7) round trips. The card prints prices through card-price.ts. */
-function trim4(v: number): string {
-  if (!Number.isFinite(v)) return "0";
-  return String(Math.round(v * 1e4) / 1e4);
-}
-
-/** USD storage string -> input string in the selected currency (for edit-form initialization; empty value passes through). */
-function usdToInput(usdStr: string, currency: Currency): string {
-  const t = usdStr.trim();
-  if (!t) return "";
-  const n = Number(t);
-  if (!Number.isFinite(n)) return t;
-  return currency === "CNY" ? trim4(n * USD_TO_CNY) : trim4(n);
-}
-
-/** Input string in the selected currency -> USD storage string (converted before submit; empty/invalid passes through). */
-function inputToUsd(inputStr: string, currency: Currency): string {
-  const t = inputStr.trim();
-  if (!t) return "";
-  const n = Number(t);
-  if (!Number.isFinite(n)) return t;
-  return currency === "CNY" ? trimNum(n / USD_TO_CNY) : trimNum(n);
-}
-
 /** Metric tone -> text color classes for the card speed badges. */
 const TONE_CLASS: Record<SpeedTone, string> = {
   green: toneInk.success,
   yellow: toneInk.attention,
   red: toneInk.danger,
 };
-
-/**
- * In-page Map key for a paired reference — the same NUL-separated shape the server uses, and
- * never persisted. Keys every per-model side table the page holds: speed results, spend totals.
- */
-const refMapKey = (provider: string, modelId: string) => `${provider}\u0000${modelId}`;
-
-/** Numeric input filter: context window keeps digits only. */
-export function digitsOnly(v: string): string {
-  return v.replace(/[^\d]/g, "");
-}
-
-/** Numeric input filter: pricing keeps digits and **at most one** decimal point. */
-export function decimalOnly(v: string): string {
-  const cleaned = v.replace(/[^\d.]/g, "");
-  const i = cleaned.indexOf(".");
-  return i === -1 ? cleaned : cleaned.slice(0, i + 1) + cleaned.slice(i + 1).replace(/\./g, "");
-}
-
-/**
- * The client type an entry carries of its own after it is moved into `provider`, where
- * `inherited` is the protocol a row there follows when it sets none (the group's table; none by
- * default).
- *
- * A group that decides a protocol is followed: the entry drops whatever it carried and stores
- * nothing, so it speaks what the rest of the group speaks and keeps following a later change of
- * the group's protocol. A custom-like group is the exception for a generic protocol the entry
- * already chose — protocol detection and the in-field picker manage those, and the choice stays.
- * Moving to Custom with nothing to follow keeps a generic protocol and otherwise switches to
- * the generic OpenAI Chat Completions client — an unroutable or vendor-pinned type must not
- * leak into a custom group. Every other group keeps the current value: a first-party group
- * auto-routes by id.
- */
-export function clientTypeAfterProviderChange(
-  provider: string,
-  current: string,
-  inherited: InheritedProtocol = {},
-): string {
-  const generic = current.trim() !== "" && isGenericProtocolClientType(current);
-  if (inherited.clientType?.trim()) return isCustomLikeGroup(provider) && generic ? current : "";
-  if (provider !== "custom") return current;
-  return generic ? current : "openai-chat";
-}
 
 /**
  * An input check first resolves an unset protocol without updating the draft mid-check.
@@ -429,513 +363,6 @@ type DetectMode = "manual" | "save" | "input";
 interface DetectOutcome {
   clientType: string;
   baseUrl?: string;
-}
-
-/** Local edit state for one model row (string-typed for form use; parsed uniformly on save). */
-export interface RowState {
-  /** False for a tool model (GET /models): an image, speech or web model, never a chat candidate. */
-  chatEligible?: boolean;
-  /**
-   * Vendor id (entry field, i.e. group membership): a value not in the catalog list is a
-   * user-defined group, kept **verbatim** — an operation that only edits the key,
-   * for instance, must not silently rewrite it to custom; each forms its own group when
-   * displayed (see model-grouping).
-   */
-  provider: string;
-  /** Upstream model id (i.e. the stored model_id, sent to MMSP verbatim). */
-  modelId: string;
-  /**
-   * The identity as loaded (paired reference): differing from the current (provider,
-   * modelId) in either field means a rename — submitted as a paired renamedFrom, which the
-   * server uses to migrate the credential and pointers. null for a new entry.
-   */
-  original: ModelRefDto | null;
-  /**
-   * What the model is called: the user's own name, or the built-in catalog's. Absent means the
-   * model has no name (a custom one, or a catalog row loaded before the name was filled in) and
-   * asks the server to inherit the catalog's; the empty string means a name the user cleared,
-   * which is a different request — see rowToEntry.
-   */
-  displayName?: string;
-  /** Vision defaults to supported on saved rows. Only the add dialog edits input capabilities. */
-  vision: boolean;
-  /** Saved rows show the DTO's audio flag. On a new row, absent means off and untouched. */
-  audioInput?: boolean;
-  /** Environment variable name used as fallback when api_key is empty (given by the server based on catalog/protocol). */
-  envKey?: string;
-  /** Masked preview of the env-fallback value (only for a keyless row with no base URL anywhere; the plaintext never leaves the server). */
-  envKeyMasked?: string;
-  contextWindow: string;
-  /** Per-model max output tokens ("" = inherit the Agent setting): caps output per request; user-only, never preset by the catalog. */
-  maxTokens: string;
-  /**
-   * Per-model fast mode (premium faster serving tier, MMSP `fast_mode`): off by default;
-   * user-only, never preset by the catalog, editable on every model (preset ones included).
-   * Models without a fast tier reject requests carrying it, hence the standing hint while ON.
-   */
-  fastMode: boolean;
-  /**
-   * The row's own thinking-level override: the levels the thinking pickers list, a subset of
-   * `thinking.derived` (at least two). Null = no override, the pickers list the derived levels.
-   */
-  thinkingLevels: ModelThinkingDto["derived"] | null;
-  /** What the server derived for the row as saved (read-only); absent from an older server. */
-  thinking?: ModelThinkingDto;
-  /**
-   * The row's OWN MMSP client type — an override of its group's. Empty means the row follows its
-   * group (connection.ts): a gateway preset follows its group's protocol, a vendor preset is
-   * routed by the vendor family its id begins with, and a NEW custom model starts with nothing
-   * selected until the user picks from the base URL field's suffix or a detection run fills it
-   * in. Never persisted empty for a custom-like entry that would otherwise resolve to no
-   * protocol — see protocolForPersist.
-   */
-  clientType: string;
-  /** Price buckets in USD per million tokens: the list price, any promotion kept in `discount`. */
-  cacheRead: string;
-  cacheWrite: string;
-  output: string;
-  /**
-   * The row's per-modality and per-call prices beside the three text prices above (USD), carried
-   * through every save so a whole-table write never drops them. Absent: text prices throughout.
-   */
-  modalityPrices?: ModalityPrices;
-  /** The dialog's fields for them, in the display currency (set only while the dialog edits a row). */
-  modalityInputs?: ModalityPriceInputs;
-  /**
-   * The running promotion the server reports for this row: a fraction off the list price above
-   * (0.5 = half price), stored outside the config file and applied when usage is priced. Absent
-   * when the row has none.
-   */
-  discount?: number;
-  /**
-   * The platform's peak/off-peak schedule the server reports for this row (Penguin Go's sync
-   * stores it): the card's off-peak badge follows it. A save that changes the price or identity
-   * drops it, as it drops the promotion. Absent when the platform sent none.
-   */
-  offPeak?: OffPeakDiscount;
-  /**
-   * The row's OWN base URL input (empty = follow the group, else the client's default endpoint);
-   * compared against originalBaseUrl to decide omit/override/clear (null).
-   */
-  baseUrl: string;
-  originalBaseUrl: string;
-  /** Newly entered API key of the row's own; empty means keep the existing value. */
-  apiKeyInput: string;
-  clearApiKey: boolean;
-  /** The row's OWN stored key (masked) and base URL; a group key is in the page's providers map. */
-  credential?: CredentialInfo;
-}
-
-/** The row's current paired reference (the config's unique key). */
-export function rowRef(row: Pick<RowState, "provider" | "modelId">): ModelRefDto {
-  return { provider: row.provider, modelId: row.modelId };
-}
-
-/**
- * After saving a model config, which entries the defaultModel / visionModel pointers should
- * point to (always paired references).
- *
- * The key case is a **rename** (either provider or model_id changes): if a pointer still
- * points at the old reference, what gets submitted is a reference no longer present in
- * models, and the server responds with a flat 400 (it validates that defaultModel/
- * visionModel must be in models).
- */
-export function nextPointers(args: {
-  /** The paired reference being edited; null for a new model. */
-  editing: ModelRefDto | null;
-  /** The paired reference after saving (differing from editing in either field means a rename). */
-  ref: ModelRefDto;
-  action: DialogAction;
-  defaultModel: ModelRefDto | undefined;
-  visionModel: ModelRefDto | undefined;
-}): { defaultModel: ModelRefDto | undefined; visionModel: ModelRefDto | undefined } {
-  const { editing, ref, action, defaultModel, visionModel } = args;
-  const isNew = editing === null;
-  const renamedFrom = !isNew && !sameModelRef(editing, ref) ? editing : null;
-  const follow = (p: ModelRefDto | undefined) => (sameModelRef(p, renamedFrom) ? ref : p);
-  return {
-    defaultModel:
-      action === "setDefault"
-        ? ref
-        : // The first model added (when there was no previous default) is auto-set as default.
-          isNew && !defaultModel
-          ? ref
-          : follow(defaultModel),
-    visionModel: action === "setVisionModel" ? ref : follow(visionModel),
-  };
-}
-
-/** Fields in the config dialog that can be highlighted red on error (keys match RowState field names, so they can be cleared per edit action). */
-type FieldErrors = Partial<
-  Record<
-    "modelId" | "baseUrl" | "contextWindow" | "maxTokens" | "cacheRead" | "cacheWrite" | "output",
-    string
-  >
->;
-
-/** Match the catalog by the loaded identity. A custom model can belong to a vendor group. */
-function isPreset(row: RowState): boolean {
-  return (
-    row.original !== null &&
-    catalogEntryFor(row.original.provider, row.original.modelId) !== undefined
-  );
-}
-
-/**
- * MMSP's compatible clients that speak an OpenAI protocol, plus the deprecated bare `openai`
- * alias: an entry pinned to one of them names no vendor, so its endpoint cannot be inferred
- * (see the dialog's base URL policy). `openai-official` is deliberately absent — it is
- * OpenAI's own client, with OpenAI's default endpoint.
- */
-const OPENAI_COMPATIBLE_CLIENT_TYPES: ReadonlySet<string> = new Set([
-  "openai",
-  "openai-chat",
-  "openai-responses",
-  "openai-chat-vllm-adapter",
-  "openai-embedding",
-]);
-
-/**
- * What to tell the owner of an entry its vendor group cannot route — `null` when there is
- * nothing wrong with it, `"custom"` when there is: an id of no vendor family MMSP knows, added
- * by hand into a group that routes by id, belongs under a custom group where a protocol can be
- * picked or detected. `clientType` is the protocol the entry is used with — its own, else its
- * group's — since a group protocol set in the group settings routes it too.
- *
- * Judged on the CURRENT reference rather than the identity as loaded (isPreset): an id the
- * user has just retyped is a different model.
- */
-export function unroutableFix(
-  provider: string,
-  modelId: string,
-  clientType: string,
-): "custom" | null {
-  return unroutableVendorModel(provider, modelId, clientType) ? "custom" : null;
-}
-
-/**
- * Whether this row already has (or will have, after this edit) an API key: its own, a key typed
- * into the dialog and not saved yet, its group's, or an env fallback the server proved is set —
- * the ladder connection.ts's rowKey walks, with the group's stored connection beside it.
- * `clearApiKey` drops the row's OWN key only, so a row whose group holds a key keeps a key
- * through a clear.
- */
-export function hasKey(row: RowState, group?: ProviderConnectionDto): boolean {
-  return rowKey(row, group).source !== "none";
-}
-
-/**
- * The model card's key status line, most specific first: a key typed but not yet saved has no
- * mask of its own and just reads as configured; otherwise the mask of the key the row is used
- * with — its own, its group's, or a detected env fallback's (the server reports that one only
- * where the environment may lend it) — so every source of a key reads alike, and "not
- * configured" only where there is none. The source is the card's tooltip's business
- * (keyStatusNote), not this line's.
- */
-export function keyStatusText(row: RowState, group?: ProviderConnectionDto): string {
-  const key = rowKey(row, group);
-  if (key.source === "none") return S.models.noKey;
-  return key.masked ?? S.models.keyConfigured;
-}
-
-/**
- * The quiet note on a card's key status naming where an inherited key comes from — the group's
- * key, or the environment — and nothing for a key that is the model's own (or typed in), which
- * needs no explaining.
- */
-export function keyStatusNote(row: RowState, group?: ProviderConnectionDto): string | undefined {
-  const { source } = rowKey(row, group);
-  if (source === "provider") return S.models.keyFromGroup;
-  if (source === "env") return S.models.readFromEnv;
-  return undefined;
-}
-
-const MINUTE_MS = 60_000;
-const HOUR_MS = 60 * MINUTE_MS;
-
-/** Earliest UTC instant after `nowMs` when any fixed-offset zone in `offsets` crosses an hour. */
-function nextScheduleHourMs(offsets: readonly number[], nowMs: number): number {
-  return Math.min(
-    ...offsets.map(
-      (m) => (Math.floor((nowMs + m * MINUTE_MS) / HOUR_MS) + 1) * HOUR_MS - m * MINUTE_MS,
-    ),
-  );
-}
-
-/**
- * Shared epoch-ms reading advancing on each active schedule's fixed-offset hour (`OffPeakDiscount`)
- * and on visible tab return, so card prices, discount badges, and price sorting share one instant.
- * Attaches no timer or listeners when no loaded row carries a schedule.
- */
-function useHourTick(scheduleOffsetsKey: string): number {
-  const [at, setAt] = useState(() => Date.now());
-  useEffect(() => {
-    if (!scheduleOffsetsKey) return;
-    const offsets = scheduleOffsetsKey.split(",").map(Number);
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const arm = (): void => {
-      clearTimeout(timer);
-      const nowMs = Date.now();
-      const next = nextScheduleHourMs(offsets, nowMs);
-      setAt((prev) => (nextScheduleHourMs(offsets, prev) === next ? prev : nowMs));
-      timer = setTimeout(arm, Math.max(1, next - nowMs));
-    };
-    const onReturn = (): void => {
-      if (document.visibilityState === "visible") arm();
-    };
-    arm();
-    document.addEventListener("visibilitychange", onReturn);
-    window.addEventListener("focus", onReturn);
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", onReturn);
-      window.removeEventListener("focus", onReturn);
-    };
-  }, [scheduleOffsetsKey]);
-  return at;
-}
-
-/**
- * What to call a model in prose — its display name, or its upstream id when it has none.
- *
- * The blank test is `trim()`, not `!== undefined`: the display name is optional and the dialog
- * clears it to an empty string, so `displayName ?? modelId` would quote an empty name back at
- * the user — which is how a save confirmation came to read 「」.
- */
-export function modelLabelOf(displayName: string | undefined, modelId: string): string {
-  return displayName?.trim() || modelId;
-}
-
-/**
- * What to store for one price bucket on submit: the value as typed, or — when the field still
- * holds exactly what was loaded into it — the stored number byte for byte.
- *
- * Loading rounds the stored USD to four decimals so it is typeable (`usdToInput`), so
- * re-encoding an untouched field would commit that rounding as the new price: a silent edit of
- * a number nobody changed. Small, but not nothing — a catalog row listed at CNY 0.05 per
- * million lands on $0.0071 instead of $0.00714285…, which is a price change: the save would
- * cancel the row's promotion, and a scheduled row would leave the catalog's peak price and
- * lose its off-peak mark. Editing the field is what makes the typed value authoritative.
- */
-export function priceToSubmit(
-  formValue: string,
-  storedUsd: string | undefined,
-  currency: Currency,
-): string {
-  if (
-    storedUsd !== undefined &&
-    storedUsd !== "" &&
-    formValue.trim() === usdToInput(storedUsd, currency)
-  ) {
-    return storedUsd;
-  }
-  return inputToUsd(formValue, currency);
-}
-
-/** DTO -> row edit state (exported for unit tests): provider and modelId are both entry fields, never decomposed. */
-export function toRow(m: ModelsResponse["models"][number]): RowState {
-  const row: RowState = {
-    provider: m.provider,
-    modelId: m.modelId,
-    original: { provider: m.provider, modelId: m.modelId },
-    ...(m.chatEligible === false ? { chatEligible: false } : {}),
-    vision: m.vision !== false,
-    audioInput: m.audio === true,
-    contextWindow: m.contextWindow !== undefined ? String(m.contextWindow) : "",
-    maxTokens: m.maxTokens !== undefined ? String(m.maxTokens) : "",
-    fastMode: m.fastMode === true,
-    thinkingLevels: m.thinkingLevels ?? null,
-    clientType: m.clientType ?? "",
-    cacheRead: m.pricing ? String(m.pricing.cacheRead) : "",
-    cacheWrite: m.pricing ? String(m.pricing.cacheWrite) : "",
-    output: m.pricing ? String(m.pricing.output) : "",
-    baseUrl: m.credential?.baseUrl ?? "",
-    originalBaseUrl: m.credential?.baseUrl ?? "",
-    apiKeyInput: "",
-    clearApiKey: false,
-  };
-  if (m.displayName !== undefined) row.displayName = m.displayName;
-  if (m.envKey !== undefined) row.envKey = m.envKey;
-  if (m.envKeyMasked !== undefined) row.envKeyMasked = m.envKeyMasked;
-  if (m.credential) row.credential = m.credential;
-  if (m.discount !== undefined) row.discount = m.discount;
-  if (m.thinking !== undefined) row.thinking = m.thinking;
-  if (m.pricing !== undefined) {
-    const modalityPrices = pickModalityPrices(m.pricing);
-    if (Object.keys(modalityPrices).length > 0) row.modalityPrices = modalityPrices;
-  }
-  if (m.offPeak !== undefined) row.offPeak = m.offPeak;
-  return row;
-}
-
-/**
- * The env-fallback variables the server proved are set (exported for unit tests): it reports
- * `envKeyMasked` only for a variable that currently holds a value, and an environment is
- * process-wide, so one row carrying it settles the question for every entry reading the same
- * variable. A hint may promise "leave this empty and the environment covers it" only for a
- * variable in here — elsewhere the page cannot tell a set variable from an absent one, and an
- * empty field would leave the model with no key at all.
- */
-export function detectedEnvKeys(rows: readonly RowState[]): Set<string> {
-  const keys = new Set<string>();
-  for (const row of rows) {
-    if (row.envKeyMasked !== undefined && row.envKey !== undefined) keys.add(row.envKey);
-  }
-  return keys;
-}
-
-/**
- * Whether the model dialog offers the fast-mode switch for a draft row, and on which protocol
- * the parameter would travel.
- *
- * `protocol` is the routed MMSP client's own answer (see fastModeProtocol): `undefined`
- * means that client rejects `fast_mode` — or the id routes to no client at all — so arming
- * the switch could only produce a turn-killing error, and it is not offered. `show` adds
- * the one exception: a row that already stores fast mode keeps its switch regardless, because a
- * value that arrived another way (a hand-edited config, `penguin config model add
- * --fast-mode`, or an upstream id renamed afterwards) has to remain switchable off — the
- * runtime rejection tells the user to turn it off in the model settings, and that has to be
- * true. `protocol` also picks the warning copy: only Anthropic's fast mode is a gated
- * research preview.
- *
- * The client type and base URL are the ones the entry will actually be USED with — its own,
- * else what it inherits from its group (`inherited`, none by default) — and for a custom-like
- * entry that resolves to none, the compatible client it will be saved on: a custom-like group
- * leaves the protocol empty until detection or a manual pick fills it in, and fastModeProtocol
- * would then
- * fall back to routing by model id. Typing an id that routes to a client with no fast tier
- * (`kimi-k3`, `deepseek-v4-pro`) into a custom group would hide a switch that the persisted
- * `openai-chat` entry can in fact serve. An empty result keeps the id-based routing the preset
- * and vendor groups genuinely use.
- */
-export function fastModeState(
-  row: Pick<RowState, "provider" | "modelId" | "clientType" | "baseUrl" | "fastMode">,
-  inherited: {
-    clientType?: string | undefined;
-    baseUrl?: string | undefined;
-  } = {},
-): { protocol: FastModeProtocol | undefined; show: boolean } {
-  const clientType =
-    row.clientType.trim() ||
-    inherited.clientType?.trim() ||
-    (isCustomLikeGroup(row.provider) ? DEFAULT_CUSTOM_CLIENT_TYPE : "");
-  const protocol = fastModeProtocol(
-    row.modelId.trim(),
-    clientType || undefined,
-    row.baseUrl.trim() || inherited.baseUrl?.trim() || undefined,
-  );
-  return { protocol, show: protocol !== undefined || row.fastMode };
-}
-
-/**
- * What the model dialogs' API key and base URL fields say while blank (exported for unit tests).
- * Where the group's setting covers a blank field, the field says so and nothing more — not the
- * group's URL, not its masked key: those are the group's, shown in its settings.
- *
- * - API key, most specific first: a key of the model's own means keep it; a group key that
- *   reaches the model (connection.ts) means it follows the group; a variable the environment
- *   holds (`envKey`, only where nothing else covers the model) means the environment answers; a
- *   group key that does NOT reach the model — its own base URL is on another origin — is said
- *   outright, since the card will read "not configured"; a model its client calls without a key
- *   (`keyless`: an open MMSP or vLLM server) says a blank sends none; otherwise the field asks
- *   for a key.
- * - Base URL: the group's setting where it has one; else, where the field is required (it
- *   cannot be saved blank), a request to enter one; else that a blank one uses the default,
- *   without naming it.
- */
-export function connectionPlaceholders(
-  draft: Pick<RowState, "provider" | "modelId" | "baseUrl" | "credential">,
-  group: ProviderConnectionDto | undefined,
-  {
-    envKey,
-    keyless = false,
-    baseUrlRequired,
-  }: { envKey?: string | undefined; keyless?: boolean; baseUrlRequired: boolean },
-): { apiKey: string; baseUrl: string } {
-  const inherited = inheritedConnection(draft.provider, draft.modelId, group, draft.baseUrl);
-  const apiKey = draft.credential?.apiKeyMasked
-    ? S.models.apiKeyKeepHint
-    : inherited.apiKeySource === "provider"
-      ? S.models.inheritFromGroup
-      : envKey !== undefined
-        ? S.models.apiKeyEnvHint(envKey)
-        : groupKeyMissesRow(draft.baseUrl, group)
-          ? S.models.keyNotReachedNote
-          : keyless
-            ? S.models.apiKeyKeylessHint
-            : S.models.apiKeyEnterHint;
-  const baseUrl =
-    inherited.baseUrl !== undefined
-      ? S.models.inheritFromGroup
-      : baseUrlRequired
-        ? S.models.baseUrlEnterHint
-        : S.models.baseUrlDefault;
-  return { apiKey, baseUrl };
-}
-
-/**
- * Row edit state -> wire entry (exported for unit tests): the single funnel into the config PUT.
- * A model sends only what it sets of its own; `group` is its group's stored connection, against
- * which a blank protocol is judged (see protocolForPersist).
- */
-export function rowToEntry(row: RowState, group?: ProviderConnectionDto): ModelUpdateEntry {
-  // provider and modelId are always submitted as separate fields ((provider, modelId) is the entry's unique key, no concatenation).
-  const entry: ModelUpdateEntry = { provider: row.provider, modelId: row.modelId };
-  // Rename (either provider or model_id changing is a key change): include the original paired reference so the server
-  // migrates the credential and unknown fields (otherwise a full-table replace would drop them).
-  if (row.original && !sameModelRef(row.original, rowRef(row))) {
-    entry.renamedFrom = row.original;
-  }
-  // Display name: submitted whenever the row carries one at all, the empty string included —
-  // absent means "inherit whatever the catalog calls this model" and empty means "the user
-  // cleared it", so a row that simply has no name must not travel as a deletion. The server
-  // only persists a name that differs from the built-in catalog (keeps preset configs clean).
-  if (row.displayName !== undefined) entry.displayName = row.displayName.trim();
-  const cw = Number(row.contextWindow.trim());
-  if (row.contextWindow.trim() && Number.isFinite(cw)) entry.contextWindow = cw;
-  // Only the row's own protocol: a blank one follows the group. The exception is a custom-like
-  // entry that would resolve to none, which could not start (see protocolForPersist); preset /
-  // vendor rows keep "" so MMSP routes by the id's vendor family.
-  const clientType = protocolForPersist(
-    row.provider,
-    row.clientType,
-    inheritedConnection(row.provider, row.modelId, group),
-  );
-  if (clientType) entry.clientType = clientType;
-  // Supported by default: submit false only when explicitly marked "unsupported" (preset vision models and checked custom models aren't persisted).
-  if (!row.vision) entry.vision = false;
-  // A full-table PUT must never turn a saved connection's reported capability into an override.
-  if (row.original === null && row.audioInput !== undefined) entry.audioInput = row.audioInput;
-  // Output cap ("" = inherit the Agent setting): submitted only when filled; omitting clears the stored annotation.
-  const mt = Number(row.maxTokens.trim());
-  if (row.maxTokens.trim() && Number.isFinite(mt) && mt > 0) entry.maxTokens = mt;
-  // Off by default: submitted only when enabled (omitting clears the stored annotation; the server never persists false).
-  if (row.fastMode) entry.fastMode = true;
-  // No override travels as nothing (omitting clears the stored one).
-  if (row.thinkingLevels !== null) entry.thinkingLevels = row.thinkingLevels;
-  const cr = Number(row.cacheRead.trim());
-  const cwr = Number(row.cacheWrite.trim());
-  const out = Number(row.output.trim());
-  if (
-    row.cacheRead.trim() &&
-    row.cacheWrite.trim() &&
-    row.output.trim() &&
-    Number.isFinite(cr) &&
-    Number.isFinite(cwr) &&
-    Number.isFinite(out)
-  ) {
-    entry.pricing = { cacheRead: cr, cacheWrite: cwr, output: out, ...row.modalityPrices };
-  }
-  // The promotion is never sent: the server keeps the stored one unless this entry renames
-  // the row or changes its price.
-  if (row.apiKeyInput.trim()) entry.apiKey = row.apiKeyInput.trim();
-  if (row.clearApiKey) entry.clearApiKey = true;
-  const baseUrl = row.baseUrl.trim();
-  if (baseUrl !== row.originalBaseUrl) {
-    // Submit only on change: non-empty overrides, empty explicitly sets null to clear.
-    entry.baseUrl = baseUrl ? baseUrl : null;
-  }
-  return entry;
 }
 
 /**
@@ -3175,12 +2602,6 @@ export function ModelCard({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Config dialog (shared by editing an existing model / adding a custom model)
-// ---------------------------------------------------------------------------
-
-type DialogAction = "save" | "setDefault" | "setVisionModel" | "use" | "stopUsing" | "remove";
-
 /**
  * Confirmation text per action (S is a live runtime binding, must be read at render time, not
  * frozen at module scope). A save is confirmed only when it cancels the row's running
@@ -3207,15 +2628,6 @@ const CONFIRM_BODY: Record<
   stopUsing: (_n, _pct, operations) => S.models.stopUsingHint(operations),
   remove: (n) => S.models.confirmDelete(n),
 };
-
-/** A draft as a save sends it, for telling a real edit from typing the stored value back. */
-const trimmedRow = (row: RowState): RowState =>
-  Object.fromEntries(
-    Object.entries(row).map(([key, value]) => [
-      key,
-      typeof value === "string" ? value.trim() : value,
-    ]),
-  ) as unknown as RowState;
 
 function ModelDialog({
   projectId,
