@@ -3,8 +3,8 @@
  * the signed-in admin, one Project the admin owns, and the Project's settings the dialog reads
  * — its name, its members, its chat defaults and models, and its command policy, which a PUT
  * replaces and echoes the way the real route does. A test can start the policy from rules of
- * its own, say what the stored file could not be read for (`stored`), refuse the next policy PUT
- * (with an answer of its own), or keep writes in flight with {@link ProjectSettingsServer.hold}.
+ * its own, say what in the file could not be read (`stored`), refuse the next policy PUT, or keep
+ * writes in flight with {@link ProjectSettingsServer.hold}.
  */
 import type {
   ChatDefaultsDto,
@@ -51,14 +51,16 @@ export interface ProjectSettingsServer {
 export function projectSettingsServer(
   rules: CommandPolicyRuleDto[] = [FACTORY_RULE],
   stored: {
-    /** What the signed-in person is in the Project; the owner by default. */
-    role?: ProjectSummary["role"];
     /** Whether the policy is on; it is by default. */
     enabled?: boolean;
     unreadPolicy?: CommandPolicyDto["unread"];
+    unknownPolicyKeys?: string[];
     chatDefaults?: ChatDefaultsDto;
     /** A Project id the server refuses as taken, though nobody here is told of it. */
     takenId?: string;
+    /** What the signed-in person is in the Project; the owner by default. */
+    role?: ProjectSummary["role"];
+    /** The factory rules the server names; the one factory rule here by default. */
     defaultRules?: CommandPolicyRuleDto[];
   } = {},
 ): ProjectSettingsServer {
@@ -67,16 +69,15 @@ export function projectSettingsServer(
     rules,
     defaultRules: stored.defaultRules ?? [FACTORY_RULE],
     ...(stored.unreadPolicy !== undefined ? { unread: stored.unreadPolicy } : {}),
+    ...(stored.unknownPolicyKeys !== undefined ? { unknownKeys: stored.unknownPolicyKeys } : {}),
   };
-  let projects = [
-    { ...PROJECT, role: stored.role ?? PROJECT.role },
-    { ...PROJECT, projectId: "p2", name: "Second" },
-  ];
+  let chatDefaults = stored.chatDefaults ?? {};
+  let project = { ...PROJECT, role: stored.role ?? PROJECT.role };
+  let projects = [project, { ...PROJECT, projectId: "p2", name: "Second" }];
   let members = [
     { userId: "admin", role: "owner" },
     { userId: "mia", role: "member" },
   ];
-  let chatDefaults = stored.chatDefaults ?? {};
   const models: ModelInfo[] = [];
   let polish: VoicePolishSettings = {
     enabled: false,
@@ -95,6 +96,11 @@ export function projectSettingsServer(
     }
     if (req.path === "/api/me") return json(ADMIN_ME);
     if (req.path === "/api/projects" && req.method === "GET") return json({ projects });
+    if (req.path === "/api/projects/p1" && req.method === "PATCH") {
+      project = { ...project, ...(req.body as { name: string }) };
+      projects = [project, ...projects.slice(1)];
+      return json({ project });
+    }
     if (req.path === "/api/projects/p1" && req.method === "DELETE") {
       projects = projects.slice(1);
       return json({});
@@ -120,8 +126,12 @@ export function projectSettingsServer(
       }
       return json(chatDefaults);
     }
-    if (req.path === "/api/projects/p1/models")
+    if (req.path === "/api/projects/p1/models") {
       return json({ providers: {}, models, defaultModel: models[0] });
+    }
+    if (req.path === "/api/projects/p1/models/default" && req.method === "PUT") {
+      return json({ defaultModel: req.body });
+    }
     if (req.path === "/api/projects/p1/command-policy" && req.method === "GET") {
       return json(policy);
     }
@@ -133,7 +143,7 @@ export function projectSettingsServer(
         return answer();
       }
       const body = req.body as { enabled: boolean; rules: CommandPolicyRuleDto[] };
-      const { unread: _replaced, ...kept } = policy;
+      const { unread: _replaced, unknownKeys: _dropped, ...kept } = policy;
       policy = { ...kept, enabled: body.enabled, rules: body.rules };
       return json(policy);
     }

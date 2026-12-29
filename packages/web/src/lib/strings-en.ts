@@ -1966,6 +1966,9 @@ export const en: Strings = {
     /** Off unless the Project's config turns it on: what it does, under its name. */
     commandPolicyEnableInfo:
       "Commands that delete folders, format disks or force-push wait for your OK or are refused, whatever the approval mode.",
+    /** Keys of the tab's block in the Project's config file that this version does not know. */
+    configUnknownKeys: (keys: readonly string[]): string =>
+      `The Project's config file has settings this version does not know, so they have no effect: ${keys.join(", ")}. Saving removes them.`,
     /** What the Project's config file states and nobody can read; `setting` is the line as written there. */
     commandPolicySwitchUnread: (setting: string): string =>
       `The Project's config file does not say whether the policy is on (${setting}), so it is on.`,

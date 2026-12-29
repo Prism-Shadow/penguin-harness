@@ -283,7 +283,8 @@ export function SecurityPolicySection({
 
   /** What the file states and nobody can read; saving writes the policy shown here in its place. */
   const unread = saved?.unread;
-  const savable = form.dirty || unread !== undefined;
+  const unknownKeys = saved?.unknownKeys;
+  const savable = form.dirty || unread !== undefined || unknownKeys !== undefined;
   /** What was not understood in the Project's file, a line each. */
   const notes: string[] = [];
   if (unread?.enabled !== undefined)
@@ -292,6 +293,7 @@ export function SecurityPolicySection({
   if (unread?.noPattern !== undefined) {
     notes.push(S.project.commandPolicyRulesNoPattern(unread.noPattern));
   }
+  if (unknownKeys !== undefined) notes.push(S.project.configUnknownKeys(unknownKeys));
 
   /**
    * One rule whose pattern the server can't compile refuses every write, whichever switch was

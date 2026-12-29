@@ -191,19 +191,18 @@ it("writes a new default model, and nothing beside it", async () => {
   ]);
 });
 
-it("keeps every stored default that wasn't touched", async () => {
+it("keeps every stored default that wasn't touched, and takes out keys nobody knows", async () => {
   const kept = { agentId: "helper", workspace: "/work/lab", thinkingLevel: "medium" } as const;
-  const chatDefaults = {
-    ...kept,
-    approvalMode: "always-ask",
-    approvalModeUnread: 'approval_mode = "alway-ask"',
-  } as const;
-  const server = projectSettingsServer(undefined, { chatDefaults });
+  const chatDefaults = { ...kept, approvalMode: "always-ask", unknownKeys: ["modle"] } as const;
+  const server = projectSettingsServer(undefined, {
+    chatDefaults: { ...chatDefaults, unknownKeys: [...chatDefaults.unknownKeys] },
+  });
   await openProjectSettings("defaults");
-  await waitFor(() => hasButton(en.common.save) && !button(en.common.save).disabled);
+  await waitFor(() => shows(en.project.configUnknownKeys(["modle"])));
   await save();
   await waitFor(() => server.defaultsPuts().length === 1);
   expect(server.defaultsPuts()[0]).toEqual({ ...kept, approvalMode: "always-ask" });
+  await waitFor(() => !shows(en.project.configUnknownKeys(["modle"])));
 });
 
 it("creates no Project from an empty name or a broken id, and asks before Cancel", async () => {

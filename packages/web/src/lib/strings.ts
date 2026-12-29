@@ -2088,6 +2088,9 @@ export const zh = {
     /** Off unless the Project's config turns it on: what it does, under its name. */
     commandPolicyEnableInfo:
       "删除文件夹、格式化磁盘、强制推送这类命令会先等你同意，或直接拒绝，不管用的是哪种审批模式。",
+    /** Keys of the tab's block in the Project's config file that this version does not know. */
+    configUnknownKeys: (keys: readonly string[]): string =>
+      `Project 配置文件中有当前版本不认识的设置，不起作用：${keys.join("、")}。保存会去掉它们。`,
     /** What the Project's config file states and nobody can read; `setting` is the line as written there. */
     commandPolicySwitchUnread: (setting: string): string =>
       `Project 配置文件没有写清策略是否启用（${setting}），按启用处理。`,

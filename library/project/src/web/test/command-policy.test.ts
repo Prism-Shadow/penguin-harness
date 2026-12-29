@@ -225,6 +225,13 @@ it("lets a member, and an owner with the policy off, read every rule", async () 
   }
 });
 
+it("lets Save take out keys it does not know, with nothing else to save", async () => {
+  const { server } = await open(undefined, { unknownPolicyKeys: ["strictness"] });
+  await save();
+  await waitFor(() => !shows(T.configUnknownKeys(["strictness"])));
+  expect(server.policyPuts()).toEqual([{ enabled: true, rules: [FACTORY_RULE] }]);
+});
+
 it('gives a factory rule\'s own name behind its "?", as a request for approval does', async () => {
   await open(FACTORY, { defaultRules: FACTORY, role: "member" });
   const { name, pattern } = FACTORY.find((r) => r.name === "git-push-force")!;
@@ -237,11 +244,13 @@ it('gives a factory rule\'s own name behind its "?", as a request for approval d
 it("names what it could not read in the file, and Save writes the policy shown instead", async () => {
   const { server } = await open(undefined, {
     unreadPolicy: { enabled: 'enabled = "ture"', rules: 'rules = "strict"', noPattern: ["rule 3"] },
+    unknownPolicyKeys: ["strictness"],
   });
   const notices = [
     T.commandPolicySwitchUnread('enabled = "ture"'),
     T.commandPolicyRulesUnread('rules = "strict"'),
     T.commandPolicyRulesNoPattern(["rule 3"]),
+    T.configUnknownKeys(["strictness"]),
   ];
   for (const notice of notices) expect(shows(notice)).toBe(true);
   await save();

@@ -110,9 +110,11 @@ export function ChatDefaultsSection({
   // An approval mode the file misspells shows as what stands in for it, and is shown, not stored:
   // Save is open to write the one meant, "Always ask" included.
   const unreadApproval = saved?.approvalModeUnread;
+  const unknownKeys = saved?.unknownKeys;
   const blockDirty =
     saved !== null &&
     (unreadApproval !== undefined ||
+      unknownKeys !== undefined ||
       agentId !== stored.agentId ||
       workspace.trim() !== stored.workspace ||
       approval !== stored.approval ||
@@ -232,6 +234,9 @@ export function ChatDefaultsSection({
             {S.project.chatDefaultsApprovalUnread(unreadApproval)}
           </FieldDescription>
         )}
+        {unknownKeys !== undefined && (
+          <FieldDescription>{S.project.configUnknownKeys(unknownKeys)}</FieldDescription>
+        )}
       </FieldSet>
     );
   }
@@ -326,6 +331,9 @@ export function ChatDefaultsSection({
               </Field>
             )}
           </div>
+          {unknownKeys !== undefined && (
+            <FieldDescription>{S.project.configUnknownKeys(unknownKeys)}</FieldDescription>
+          )}
         </FieldGroup>
       </FieldSet>
     </SettingsSection>
