@@ -33,7 +33,7 @@ import {
   useProject,
 } from "@prismshadow/penguin-web/internal";
 import { ProjectDefaultModelsDialog } from "./default-models";
-import { connectPath } from "./connect-link";
+import { connectPath } from "../connect-link";
 import { TOKENDANCE_PROVIDER_ID } from "./tokendance-banner";
 
 /**
