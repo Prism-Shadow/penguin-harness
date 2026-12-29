@@ -1,10 +1,9 @@
 /**
- * Settings → Appearance → Customize: a theme of the reader's own. It starts from the theme the
- * page wears and changes a few values of it: four colours in light and in dark, the fonts, the
- * corners and the spacing. The picture at the top follows the hand; the window takes a value on
- * when the hand lets go, in the mode being edited, since dressing all of it takes longer than a
- * frame. It goes back to what it wore when the reader leaves without saving. Every row that differs from the
- * base has its own way back.
+ * Settings → Appearance → Customize: a theme of the reader's own, from the theme the page wears with
+ * a few values changed: four colours in light and in dark, the fonts, the corners and the spacing.
+ * The picture at the top follows the hand; the window takes a value on when the hand lets go, since
+ * dressing all of it takes longer than a frame, and goes back to what it wore when the reader leaves
+ * without saving. Every row that differs from the base has its own way back.
  */
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
@@ -152,7 +151,7 @@ function without<Key extends "radius" | "spacing" | "fonts">(theme: OwnTheme, ke
   return rest as OwnTheme;
 }
 
-/** That a choice made for every theme shows in place of this one's, and the way back from it. */
+/** That a choice made for every theme covers this one's, and the way back from it. */
 function Covered({ text, onUncover }: { text: string; onUncover: () => void }) {
   return (
     <>
@@ -388,11 +387,10 @@ export function OwnThemePage() {
     }
     if (start.name === "") return setNaming(true);
     const name = draft.name.trim();
-    const wrong = !isOwnThemeName(name)
-      ? words.nameNeeded
-      : ownThemes.some((known) => known.id !== start.id && known.name === name)
-        ? words.nameTaken
-        : null;
+    const wrong = wrongName(
+      name,
+      ownThemes.filter(({ id }) => id !== start.id),
+    );
     setNameError(wrong);
     if (wrong !== null) return nameField.current?.focus();
     if (!save(name)) toast.error(words.saveFailed);
@@ -443,18 +441,26 @@ export function OwnThemePage() {
     const { [kind]: _was, ...rest } = draft.fonts ?? {};
     setFonts(font === undefined ? rest : { ...rest, [kind]: font });
   };
-  const faces = baseTheme.fonts;
-  const themeFont = (kind: OwnFontKind) => faces[kind === "latin" ? "sans" : kind];
-  /** A font chosen for every theme covers this one's. */
-  const covered: Readonly<Record<OwnFontKind, (() => void) | null>> = {
-    latin: theme.fontLatin === "theme" ? null : () => theme.setFontLatin("theme"),
-    cjk: theme.fontCjk === "theme" ? null : () => theme.setFontCjk("theme"),
-    mono: theme.fontMono === "theme" ? null : () => theme.setFontMono("theme"),
-  };
-  const fontName = {
-    latin: S.settings.fontLatin,
-    cjk: S.settings.fontCjk,
-    mono: S.settings.fontMono,
+  const themeFont = (kind: OwnFontKind) => baseTheme.fonts[kind === "latin" ? "sans" : kind];
+  /** Each kind's name, and the font chosen for every theme, which covers this one's. */
+  const fonts: Readonly<
+    Record<OwnFontKind, { name: string; everywhere: string; uncover: () => void }>
+  > = {
+    latin: {
+      name: S.settings.fontLatin,
+      everywhere: theme.fontLatin,
+      uncover: () => theme.setFontLatin("theme"),
+    },
+    cjk: {
+      name: S.settings.fontCjk,
+      everywhere: theme.fontCjk,
+      uncover: () => theme.setFontCjk("theme"),
+    },
+    mono: {
+      name: S.settings.fontMono,
+      everywhere: theme.fontMono,
+      uncover: () => theme.setFontMono("theme"),
+    },
   };
   /** Corners still held go straight to the preview: nothing else on the page is drawn for them. */
   const card = useRef<HTMLDivElement>(null);
@@ -600,26 +606,26 @@ export function OwnThemePage() {
       <SettingsCard title={S.settings.fonts}>
         {OWN_FONT_KINDS.map((kind) => {
           const own = draft.fonts?.[kind];
-          const uncover = covered[kind];
+          const { name, everywhere, uncover } = fonts[kind];
           return (
             <SettingsRow
               key={kind}
               icon={FONT_ICONS[kind]}
-              label={fontName[kind]}
+              label={name}
               description={own?.name ?? words.themeFont(themeFont(kind))}
               status={
-                uncover === null ? undefined : <Covered text={words.covered} onUncover={uncover} />
+                everywhere !== "theme" && <Covered text={words.covered} onUncover={uncover} />
               }
             >
               <div className="flex items-center gap-1">
                 {own !== undefined && (
-                  <Reset name={fontName[kind]} onClick={() => useFont(kind, undefined)} />
+                  <Reset name={name} onClick={() => useFont(kind, undefined)} />
                 )}
                 <Button
                   variant="outline"
                   size="sm"
                   aria-haspopup="dialog"
-                  aria-label={words.changeFont(fontName[kind])}
+                  aria-label={words.changeFont(name)}
                   onClick={() => setBringing(kind)}
                 >
                   {words.change}
@@ -668,7 +674,7 @@ export function OwnThemePage() {
         {(_, presence) => (
           <NameDialog
             {...presence}
-            taken={ownThemes.map(({ name }) => name)}
+            themes={ownThemes}
             onClose={() => setNaming(null)}
             onSave={save}
           />
@@ -697,14 +703,22 @@ export function OwnThemePage() {
   );
 }
 
+/** Why a theme can't be called so beside `others`; null when it can. */
+const wrongName = (name: string, others: readonly OwnTheme[]): string | null =>
+  !isOwnThemeName(name)
+    ? S.settings.customize.nameNeeded
+    : others.some((known) => known.name === name)
+      ? S.settings.customize.nameTaken
+      : null;
+
 function NameDialog({
-  taken,
+  themes,
   open,
   onOpenChangeComplete,
   onClose,
   onSave,
 }: {
-  taken: readonly string[];
+  themes: readonly OwnTheme[];
   open: boolean;
   onOpenChangeComplete: (open: boolean) => void;
   onClose: () => void;
@@ -727,9 +741,7 @@ function NameDialog({
           onSubmit={(event) => {
             event.preventDefault();
             const wanted = name.trim();
-            if (!isOwnThemeName(wanted)) return setError(words.nameNeeded);
-            if (taken.includes(wanted)) return setError(words.nameTaken);
-            if (!onSave(wanted)) setError(words.saveFailed);
+            setError(wrongName(wanted, themes) ?? (onSave(wanted) ? null : words.saveFailed));
           }}
         >
           <DialogHeader>
