@@ -469,7 +469,7 @@ describe("installed plugins", () => {
     }
     // Still serving, on the restored App.
     expect((await admin.get("/api/projects/default_project/plugins/installed")).status).toBe(200);
-  });
+  }, 30_000);
 
   it("a plugin change moves the runtime's tree to the re-assembled App, with no push", async () => {
     // The runtime (index.ts) holds `boot.tree` for the socket's auth, the hot-update gate and

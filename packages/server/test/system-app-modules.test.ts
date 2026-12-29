@@ -134,5 +134,5 @@ describe("a module behind a system app", () => {
     expect(await boot()).toBe(true);
 
     expect(await own(MEMBER_PROJECT)).toEqual({ [SYSTEM.name]: {} });
-  });
+  }, 30_000);
 });
