@@ -9,6 +9,10 @@
  *   leaves the dialog and the typing.
  * - An untouched dialog closes at once.
  * - A saved entry closes the dialog without asking and joins the list.
+ * - After another tab was open the entry is still listed, and the next one is written beside it.
+ * - A plugin's server is there after its install, and gone after its uninstall, when the next one is
+ *   written, also when the page's own read answers after the Tools tab was opened.
+ * - Adding one leaves an unsaved edit in the tools table above it.
  * - A refused save keeps the dialog open with the reason at its foot, still unsaved.
  * - An edit typed back to the stored entry is no change: Save stays held, and Cancel asks
  *   nothing.
@@ -17,13 +21,16 @@
  *   next edit.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { createElement as h } from "react";
+import { createElement as h, useState } from "react";
 import type { MCPServerConfig } from "@prismshadow/penguin-core/interfaces";
+import type { PluginItem } from "@prismshadow/penguin-server/api";
 import { hasUnsaved } from "@prismshadow/penguin-ui";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
+import { AgentSettingsPage } from "@prismshadow/penguin-library-agent/web/agents/agent-settings-page";
 import { McpServersSection } from "@prismshadow/penguin-library-agent/web/agents/mcp-servers-section";
 import {
   AGENT_ID,
+  agentConfig,
   agentServer,
   buttonIn,
   fieldIn,
@@ -31,12 +38,18 @@ import {
   topDialog,
 } from "@prismshadow/penguin-web/test-helpers/agent-app";
 import {
+  MCP,
+  NOTES_KIT,
+  openAgentPlugins,
+} from "@prismshadow/penguin-web/test-helpers/agent-plugins";
+import {
   button,
   click,
   dialogs,
   hasButton,
   pressEscape,
   pressScrim,
+  run,
   type,
   unmountAll,
   waitFor,
@@ -56,9 +69,19 @@ const READS_VAULT: MCPServerConfig = {
   },
 };
 
+/** The section as the page holds it: the list it shows is the page's. */
+function Section({ initial }: { initial: MCPServerConfig[] }) {
+  const [servers, setServers] = useState(initial);
+  return h(McpServersSection, {
+    agentId: AGENT_ID,
+    servers,
+    onStored: (stored) => setServers(stored.config.mcpServers),
+  });
+}
+
 async function openSection(initial: MCPServerConfig[] = []) {
   const server = agentServer();
-  await mountAgentApp(h(McpServersSection, { agentId: AGENT_ID, initial }), {
+  await mountAgentApp(h(Section, { initial }), {
     at: `/agents/${AGENT_ID}`,
   });
   await waitFor(() => hasButton(en.agent.mcpAdd));
@@ -69,10 +92,35 @@ const inDialog = (title: string) => fieldIn(topDialog(), title);
 const dialogSave = () => buttonIn(topDialog(), en.common.save);
 const promptOpen = () => hasButton(en.common.discard);
 
-async function addOne() {
+async function addOne(name = "files") {
   await click(button(en.agent.mcpAdd));
-  await type(inDialog(en.agent.mcpName), "files");
-  await type(inDialog(en.agent.mcpUrl), "https://files.example/mcp");
+  await type(inDialog(en.agent.mcpName), name);
+  await type(inDialog(en.agent.mcpUrl), `https://${name}.example/mcp`);
+}
+
+const INSTALL = `${en.skills.install} Search kit`;
+
+/** A plugin that brings one MCP server. */
+const SEARCH_KIT = {
+  ...NOTES_KIT,
+  name: "search-kit",
+  title: "Search kit",
+  package: "@penguinharness/search-kit",
+  mcpServers: [
+    {
+      name: "kit",
+      transport: "http",
+      target: "https://kit.example/mcp",
+      setup: [],
+      oauth: false,
+      signIn: false,
+    },
+  ],
+} as unknown as PluginItem;
+
+async function openTools() {
+  await click(button(en.agent.tabTools));
+  await waitFor(() => hasButton(en.agent.mcpAdd));
 }
 
 describe("the MCP Server dialog", () => {
@@ -132,6 +180,89 @@ describe("the MCP Server dialog", () => {
       { name: "files", config: { transport: "http", url: "https://files.example/mcp" } },
     ]);
     expect(document.body.textContent).toContain("https://files.example/mcp");
+  });
+
+  it("keeps an added entry when another one is added after a visit to another tab", async () => {
+    const server = agentServer();
+    await mountAgentApp(h(AgentSettingsPage), { at: `/agents/${AGENT_ID}?tab=tools` });
+    await waitFor(() => hasButton(en.agent.mcpAdd));
+    await addOne("files");
+    await click(dialogSave());
+    await waitFor(() => dialogs().length === 0);
+    await click(button(en.agent.tabRuntime));
+    await waitFor(() => !hasButton(en.agent.mcpAdd));
+    await click(button(en.agent.tabTools));
+    await waitFor(() => hasButton(en.agent.mcpAdd));
+    expect(document.body.textContent).toContain("https://files.example/mcp");
+    await addOne("search");
+    await click(dialogSave());
+    await waitFor(() => dialogs().length === 0);
+    expect(server.config().config.mcpServers.map((entry) => entry.name)).toEqual([
+      "files",
+      "search",
+    ]);
+  });
+
+  it.each([
+    ["at once", false],
+    ["after the Tools part was opened", true],
+  ])("writes beside what a plugin brought, the page's read answering %s", async (_, late) => {
+    const { server } = await openAgentPlugins({
+      library: [SEARCH_KIT],
+      ready: () => hasButton(INSTALL),
+    });
+    const names = () => server.config().config.mcpServers.map((entry) => entry.name);
+    const reads = () => server.requests().filter((r) => r.path.endsWith("/config")).length;
+    const before = reads();
+    const read = late ? server.holdNext(null, /\/config$/) : null;
+    await click(button(INSTALL));
+    await waitFor(() => names().includes("kit") && reads() > before);
+    await openTools();
+    await run(() => read?.release());
+    await waitFor(() => document.body.textContent?.includes("https://kit.example/mcp") === true);
+    await addOne("files");
+    await click(dialogSave());
+    await waitFor(() => dialogs().length === 0);
+    expect(names()).toEqual(["kit", "files"]);
+  });
+
+  it("does not put back the server of a plugin that was uninstalled", async () => {
+    const config = agentConfig();
+    config.config.mcpServers = [
+      {
+        name: "kit",
+        config: { transport: "http", url: "https://kit.example/mcp" },
+        plugin: "search-kit",
+      },
+    ];
+    const server = agentServer(config, {
+      library: [SEARCH_KIT],
+      parts: { mcpServers: [{ ...MCP, name: "kit", plugin: "search-kit" }] },
+    });
+    await mountAgentApp(h(AgentSettingsPage), { at: `/agents/${AGENT_ID}?tab=plugins` });
+    const uninstall = `${en.skills.uninstall} Search kit`;
+    await waitFor(() => hasButton(uninstall));
+    await click(button(uninstall));
+    await click(buttonIn(topDialog(), en.skills.uninstall));
+    await waitFor(() => server.config().config.mcpServers.length === 0 && dialogs().length === 0);
+    await openTools();
+    await addOne("files");
+    await click(dialogSave());
+    await waitFor(() => dialogs().length === 0);
+    expect(server.config().config.mcpServers.map((entry) => entry.name)).toEqual(["files"]);
+  });
+
+  it("leaves an unsaved edit in the tools table alone when a server is added", async () => {
+    const server = agentServer();
+    await mountAgentApp(h(AgentSettingsPage), { at: `/agents/${AGENT_ID}?tab=tools` });
+    await waitFor(() => hasButton(en.agent.mcpAdd));
+    const box = () => document.querySelector<HTMLInputElement>("table input")!;
+    await type(box(), "4321");
+    await addOne("files");
+    await click(dialogSave());
+    await waitFor(() => server.config().config.mcpServers.length === 1 && dialogs().length === 0);
+    expect(box().value).toBe("4321");
+    expect(hasUnsaved()).toBe(true);
   });
 
   it("keeps a refused save open with the reason at its foot, still unsaved", async () => {

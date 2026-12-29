@@ -346,6 +346,33 @@ describe("the calendar event dialog", () => {
       expect.objectContaining({ name: "daily_sweep", prompt: "Sweep the inbox." }),
     );
   });
+
+  it("takes nothing more while it is written: a save that lands closes the form", async () => {
+    const event = {
+      opening: {
+        editing: null,
+        agentId: "writer",
+        name: "daily_sweep",
+        title: "",
+        prompt: "Sweep the inbox.",
+        enabled: true,
+        startAt: "2026-10-12T09:00",
+        endAt: "",
+        period: "",
+      },
+      event: undefined,
+      employees: [EMPLOYEE],
+      onClose: () => {},
+      onSave: () => Promise.resolve(true),
+      onDelete: () => {},
+      onOpenDesk: () => {},
+    };
+    await mount(h(CalendarEventDialog, { ...event, busy: false }));
+    expect(field(en.company.calendar.prompt).closest("[inert]")).toBeNull();
+    await unmountAll();
+    await mount(h(CalendarEventDialog, { ...event, busy: true }));
+    expect(field(en.company.calendar.prompt).closest("[inert]")).not.toBeNull();
+  });
 });
 
 describe("the new ticket dialog", () => {

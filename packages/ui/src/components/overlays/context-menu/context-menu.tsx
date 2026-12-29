@@ -23,8 +23,8 @@
  * size is the user's choice, and a rem width would grow the menu past the viewport clamp.
  */
 import { useCallback } from "react";
-import { createPortal } from "react-dom";
 import type { ReactNode } from "react";
+import { bodyPortal } from "../body-portal/body-portal";
 import { Dropdown } from "../dropdown/dropdown";
 import { FOCUSABLE_SELECTOR } from "../esc-layers/esc-layers";
 import { Menu, type MenuDensity } from "../menu/menu";
@@ -130,7 +130,7 @@ export function ContextMenu({
       {ctx.open &&
         !disabled &&
         typeof document !== "undefined" &&
-        createPortal(
+        bodyPortal(
           <Dropdown
             open
             setOpen={ctx.setOpen}
@@ -147,7 +147,6 @@ export function ContextMenu({
               {items(close)}
             </Menu>
           </Dropdown>,
-          document.body,
         )}
     </>
   );

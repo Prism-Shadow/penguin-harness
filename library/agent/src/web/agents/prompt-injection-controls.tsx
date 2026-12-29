@@ -214,15 +214,17 @@ export function usePromptInjection({
     if (!projectId || !prompt.dirty || saving) return;
     setSaving(true);
     try {
-      const res = await api.putAgentConfig(
-        projectId,
-        agentId,
-        featurePatch({ prompt: prompt.draft }),
-        machineId,
-      );
-      applyConfig(res.config);
-      const dto = res.config[feature];
-      prompt.adopt("prompt" in dto ? dto.prompt : "");
+      await prompt.save(async (draft) => {
+        const res = await api.putAgentConfig(
+          projectId,
+          agentId,
+          featurePatch({ prompt: draft }),
+          machineId,
+        );
+        applyConfig(res.config);
+        const dto = res.config[feature];
+        return "prompt" in dto ? dto.prompt : "";
+      });
       toastSuccess(S.agent.savedTakesEffect);
       onConfigChanged?.();
     } catch (e) {

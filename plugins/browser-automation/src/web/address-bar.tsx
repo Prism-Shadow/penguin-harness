@@ -19,9 +19,8 @@ import {
   type Ref,
 } from "react";
 
-import { createPortal } from "react-dom";
 import type { BuiltinBrowserHistoryEntry } from "@prismshadow/penguin-server/api";
-import { noAutofill, sizeTextClass } from "@prismshadow/penguin-ui";
+import { bodyPortal, noAutofill, sizeTextClass } from "@prismshadow/penguin-ui";
 import * as api from "./api";
 import { S } from "./strings";
 import { displayAddress, normalizeAddress } from "./address";
@@ -194,7 +193,7 @@ export function AddressBar({
         className={`${fieldClass} h-7 min-w-0 flex-1 px-2`}
       />
       {listOpen &&
-        createPortal(
+        bodyPortal(
           <ul
             id={listId}
             role="listbox"
@@ -228,7 +227,6 @@ export function AddressBar({
               </li>
             ))}
           </ul>,
-          document.body,
         )}
     </>
   );

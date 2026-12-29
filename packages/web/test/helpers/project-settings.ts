@@ -12,6 +12,7 @@ import type {
   ChatDefaultsDto,
   CommandPolicyDto,
   CommandPolicyRuleDto,
+  ModelsResponse,
   ProjectSummary,
 } from "@prismshadow/penguin-server/api";
 import { ADMIN_ME } from "./admin-settings";
@@ -50,7 +51,11 @@ export interface ProjectSettingsServer {
 
 export function projectSettingsServer(
   rules: CommandPolicyRuleDto[] = [FACTORY_RULE],
-  stored: { unreadPolicy?: CommandPolicyDto["unread"]; chatDefaults?: ChatDefaultsDto } = {},
+  stored: {
+    unreadPolicy?: CommandPolicyDto["unread"];
+    chatDefaults?: ChatDefaultsDto;
+    models?: ModelsResponse;
+  } = {},
 ): ProjectSettingsServer {
   let policy: CommandPolicyDto = {
     enabled: true,
@@ -60,6 +65,7 @@ export function projectSettingsServer(
     ...(stored.unreadPolicy !== undefined ? { unread: stored.unreadPolicy } : {}),
   };
   let chatDefaults = stored.chatDefaults ?? {};
+  let project = PROJECT;
   const defaultsPuts: unknown[] = [];
   const store = (next: Partial<CommandPolicyDto>) => {
     policy = { ...policy, ...next, revision: String(Number(policy.revision) + 1) };
@@ -73,7 +79,11 @@ export function projectSettingsServer(
       await new Promise<void>((resolve) => held!.push(resolve));
     }
     if (req.path === "/api/me") return json(ADMIN_ME);
-    if (req.path === "/api/projects" && req.method === "GET") return json({ projects: [PROJECT] });
+    if (req.path === "/api/projects" && req.method === "GET") return json({ projects: [project] });
+    if (req.path === "/api/projects/p1" && req.method === "PATCH") {
+      project = { ...project, ...(req.body as { name: string }) };
+      return json({ project });
+    }
     if (req.path === "/api/projects/p1/agents") return json({ agents: [] });
     if (req.path === "/api/projects/p1/members") {
       return json({ members: [{ userId: "admin", role: "owner" }] });
@@ -85,7 +95,12 @@ export function projectSettingsServer(
       }
       return json(chatDefaults);
     }
-    if (req.path === "/api/projects/p1/models") return json({ providers: {}, models: [] });
+    if (req.path === "/api/projects/p1/models") {
+      return json(stored.models ?? { providers: {}, models: [] });
+    }
+    if (req.path === "/api/projects/p1/models/default" && req.method === "PUT") {
+      return json({ defaultModel: req.body });
+    }
     if (req.path === "/api/projects/p1/command-policy" && req.method === "GET") {
       return json(policy);
     }

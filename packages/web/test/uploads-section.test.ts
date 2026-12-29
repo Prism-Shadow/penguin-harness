@@ -7,6 +7,7 @@
  *   number — that box is marked with the reason, the other is not.
  * - Typing the stored numbers back is no change.
  * - Save sends both numbers and the page is clean afterwards.
+ * - A number typed while the save runs stays, unsaved, once the server has answered.
  * - A limit the server refuses stays on screen, unsaved, with the reason under the boxes.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -17,7 +18,7 @@ import { en } from "../src/lib/strings-en";
 import { UploadsSection } from "@prismshadow/penguin-library-setting/web/uploads-section";
 import { AuthProvider } from "../src/state/auth";
 import { adminSettingsServer } from "./helpers/admin-settings";
-import { button, click, field, mount, type, unmountAll, waitFor } from "./helpers/dom";
+import { button, click, field, mount, run, type, unmountAll, waitFor } from "./helpers/dom";
 
 const MAX = "Max attachment size (MB)";
 const TOTAL = "Max total per message (MB)";
@@ -66,6 +67,19 @@ describe("the Upload limits page", () => {
     expect(server.puts()).toEqual([{ attachmentMaxMb: 150, attachmentTotalMb: 200 }]);
     expect(button("Save").disabled).toBe(true);
     expect(hasUnsaved()).toBe(false);
+  });
+
+  it("keeps a number typed while the save runs, unsaved", async () => {
+    const server = await openPage();
+    await type(field(MAX), "110");
+    server.hold();
+    await click(button("Save"));
+    await type(field(MAX), "115");
+    await run(server.release);
+    await waitFor(() => !button("Save").disabled);
+    expect(server.stored().attachmentMaxMb).toBe(110);
+    expect(field(MAX).value).toBe("115");
+    expect(hasUnsaved()).toBe(true);
   });
 
   it("keeps a refused limit on screen, unsaved, with the reason under the boxes", async () => {

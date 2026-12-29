@@ -17,6 +17,7 @@ import { documentLangFor, useLocale } from "../state/locale";
 import { useTheme } from "../state/theme";
 import { useFrameAudio } from "./frame-audio";
 import { stampFrameContext } from "./frame-context";
+import { letFramePrint } from "./frame-print";
 import { useFrameLocation, type FrameLocation } from "./frame-location";
 import {
   forwardFrameKeys,
@@ -60,6 +61,7 @@ export function PageFrame({ src, title, projectId, appKey, ...location }: PageFr
     stamp();
     detachKeys.current();
     detachKeys.current = forwardFrameKeys(frameRef.current);
+    letFramePrint(frameRef.current);
   }, [stamp]);
 
   return (

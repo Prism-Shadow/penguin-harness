@@ -5,6 +5,9 @@
  * - Given a group header, mounting reads once; time alone never refreshes it, while the
  *   menu's refresh forces a new read. Pinning reads once and refreshes every five minutes,
  *   updating both copies; unpinning stops polling, and the account preference is written.
+ * - Given an amount on screen, a group moved to an address of its own is read again past the
+ *   cache, and the amount gives way to a dash with its sentence; a render that changes nothing
+ *   about the connection reads nothing.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement as h } from "react";
@@ -79,7 +82,11 @@ describe("Penguin Go balance refresh", () => {
         h(
           ProjectProvider,
           null,
-          h(GroupBalance, { projectId: "go-refresh", provider: providerInfo("penguin-go")! }),
+          h(GroupBalance, {
+            projectId: "go-refresh",
+            provider: providerInfo("penguin-go")!,
+            connection: undefined,
+          }),
           h(PinnedBalanceBadge),
         ),
       ),
@@ -130,5 +137,46 @@ describe("Penguin Go balance refresh", () => {
       { pinnedBalance: { projectId: "go-refresh", provider: "penguin-go" } },
       { pinnedBalance: null },
     ]);
+  });
+
+  it("drops the amount when the group moves to an address of its own, without a reload", async () => {
+    let moved = false;
+    const server = stubFetch((request) => {
+      if (request.path.endsWith("/models/balance")) {
+        const answer = { provider: "deepseek", fetchedAt: "2026-12-23T00:00:00Z" };
+        return moved
+          ? json({ ...answer, ok: false, error: "custom_base_url", message: "elsewhere" })
+          : json({ ...answer, ok: true, amount: "110", currency: "CNY" });
+      }
+      return apiError(404, "not_found");
+    });
+    const forced = () =>
+      server.requests
+        .filter((r) => r.path.endsWith("/models/balance"))
+        .map((r) => r.query.get("force"));
+    const header = (connection: { baseUrl?: string; apiKeyMasked: string }) =>
+      h(
+        ThemeProvider,
+        null,
+        h(GroupBalance, {
+          projectId: "ds-moves",
+          provider: providerInfo("deepseek")!,
+          connection,
+        }),
+      );
+    const page = await mount(header({ apiKeyMasked: "sk-…0001" }));
+    await waitFor(() => page.container.textContent?.includes("¥110") === true);
+    await page.rerender(header({ apiKeyMasked: "sk-…0001" }));
+    expect(forced()).toHaveLength(1);
+
+    moved = true;
+    await page.rerender(
+      header({ apiKeyMasked: "sk-…0001", baseUrl: "https://llm.corp.example/v1" }),
+    );
+    await waitFor(() => page.container.textContent?.includes("—") === true);
+    expect(page.container.textContent).toContain(en.models.balanceOwnAddress("DeepSeek"));
+    expect(page.container.textContent).not.toContain("¥110");
+    expect(forced()).toHaveLength(2);
+    expect(forced()[1]).toBe("1");
   });
 });

@@ -12,6 +12,7 @@
  *   the save has answered, it switches at once.
  * - The display name's Save waits for a name other than the stored one; typing the stored name
  *   back is no change.
+ * - A display name typed on while its save runs stays, unsaved, once the server has answered.
  * - The create dialog waits for an id that keeps the rule, says a broken one under the field as
  *   it is typed, and asks before Cancel drops what was typed.
  */
@@ -163,6 +164,18 @@ describe("the Project settings dialog", () => {
     await click(button(en.project.settingsTabGeneral));
     expect(promptOpen()).toBe(false);
     expect(heading()).toContain(en.project.settingsTabGeneral);
+  });
+
+  it("keeps a name typed on while its save runs, unsaved", async () => {
+    const { server } = await openSettings();
+    await type(nameField(), "Research lab");
+    server.hold();
+    await click(button(en.common.save));
+    await type(nameField(), "Research lab 2");
+    await run(server.release);
+    await waitFor(() => !button(en.common.save).disabled);
+    expect(nameField().value).toBe("Research lab 2");
+    expect(hasUnsaved()).toBe(true);
   });
 
   it("offers Save for the name only once it differs from the stored one", async () => {

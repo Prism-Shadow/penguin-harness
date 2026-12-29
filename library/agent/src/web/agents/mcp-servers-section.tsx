@@ -47,6 +47,7 @@ import {
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import type { McpServerTestResponse } from "@prismshadow/penguin-server/api";
+import type { AgentConfigResponse } from "@prismshadow/penguin-library-agent/types";
 import type { AgentMcpServerItem } from "@prismshadow/penguin-library-plugin/types";
 import {
   S,
@@ -117,10 +118,14 @@ function TestBadge({ result }: { result: RowTestResult | undefined }) {
 
 export function McpServersSection({
   agentId,
-  initial,
+  servers,
+  onStored,
 }: {
   agentId: string;
-  initial: MCPServerConfig[];
+  /** The page's list, never a copy: a write sends all of it, so a copy from before would drop a server that came since. */
+  servers: MCPServerConfig[];
+  /** After every write, with what is stored now. */
+  onStored: (stored: AgentConfigResponse) => void;
 }) {
   const permissionNames = {
     auto: S.agent.mcpPermissionAuto,
@@ -134,15 +139,14 @@ export function McpServersSection({
   /** The machine the Agent lives on (null: this server): its servers, probes and library. */
   const machineId = useAgentLocation();
 
-  const [servers, setServers] = useState<MCPServerConfig[]>(initial);
   /** What keeps each server from connecting, by name, as the server reads it. */
   const [status, setStatus] = useState<ReadonlyMap<string, AgentMcpServerItem>>(new Map());
   /** Plugin name → its title in the UI language, for the provenance marks; a plugin not in the library shows its name. */
   const [pluginTitles, setPluginTitles] = useState<ReadonlyMap<string, string>>(new Map());
   const [busy, setBusy] = useState(false);
-  // The add / edit dialog: null closed, `index` null adding, a number editing that row.
-  const [dialog, setDialog] = useState<{ index: number | null } | null>(null);
-  const [deleting, setDeleting] = useState<number | null>(null);
+  // The add / edit dialog: null closed, `entry` null adding, else the row as it was opened.
+  const [dialog, setDialog] = useState<{ entry: MCPServerConfig | null } | null>(null);
+  const [deleting, setDeleting] = useState<MCPServerConfig | null>(null);
   // Bulk test: confirm dialog open / run in progress / per-row results keyed by server name.
   const [testAllOpen, setTestAllOpen] = useState(false);
   const [testAllRunning, setTestAllRunning] = useState(false);
@@ -194,7 +198,7 @@ export function McpServersSection({
         { config: { mcpServers: next } },
         machineId,
       );
-      setServers(res.config.mcpServers);
+      onStored(res);
       reloadStatus();
       toastSuccess(S.agent.savedTakesEffect);
       return null;
@@ -230,14 +234,16 @@ export function McpServersSection({
   };
 
   /** The dialog's write: the entry added, or put in place of the row it edits. */
-  const submitEntry = (index: number | null, server: MCPServerConfig) =>
+  const submitEntry = (opened: MCPServerConfig | null, server: MCPServerConfig) =>
     persist(
-      index === null ? [...servers, server] : servers.map((s, i) => (i === index ? server : s)),
+      opened !== null && servers.some((s) => s.name === opened.name)
+        ? servers.map((s) => (s.name === opened.name ? server : s))
+        : [...servers, server],
     );
 
   const confirmDelete = async () => {
     if (deleting === null) return;
-    const failure = await persist(servers.filter((_, i) => i !== deleting));
+    const failure = await persist(servers.filter((s) => s.name !== deleting.name));
     if (failure !== null) toastFailure(failure);
     setDeleting(null);
   };
@@ -289,7 +295,7 @@ export function McpServersSection({
             </th>
           </TableHead>
           <TableBody>
-            {servers.map((entry, index) => (
+            {servers.map((entry) => (
               <TableRow key={entry.name}>
                 <TableCell nowrap className="font-mono text-xs">
                   <span className="inline-flex items-center gap-1.5">
@@ -347,7 +353,7 @@ export function McpServersSection({
                     size="sm"
                     variant="ghost"
                     disabled={busy}
-                    onClick={() => setDialog({ index })}
+                    onClick={() => setDialog({ entry })}
                   >
                     {S.common.edit}
                   </Button>
@@ -355,7 +361,7 @@ export function McpServersSection({
                     size="sm"
                     variant="ghost"
                     disabled={busy}
-                    onClick={() => setDeleting(index)}
+                    onClick={() => setDeleting(entry)}
                   >
                     {S.agent.mcpRemove}
                   </Button>
@@ -370,7 +376,7 @@ export function McpServersSection({
         size="sm"
         variant="primary"
         disabled={busy}
-        onClick={() => setDialog({ index: null })}
+        onClick={() => setDialog({ entry: null })}
       >
         {S.agent.mcpAdd}
       </Button>
@@ -378,13 +384,13 @@ export function McpServersSection({
       {/* Mounted only while open, and keyed by the row: every opening starts from its entry. */}
       {dialog !== null && (
         <McpServerDialog
-          key={dialog.index ?? "new"}
-          entry={dialog.index === null ? null : (servers[dialog.index] ?? null)}
-          takenNames={servers.filter((_, i) => i !== dialog.index).map((s) => s.name)}
+          key={dialog.entry?.name ?? "new"}
+          entry={dialog.entry}
+          takenNames={servers.map((s) => s.name).filter((name) => name !== dialog.entry?.name)}
           projectId={projectId}
           agentId={agentId}
           pluginTitle={pluginTitle}
-          onSubmit={(server) => submitEntry(dialog.index, server)}
+          onSubmit={(server) => submitEntry(dialog.entry, server)}
           onClose={() => setDialog(null)}
         />
       )}
@@ -427,11 +433,11 @@ export function McpServersSection({
         cancelLabel={S.common.cancel}
       >
         <p className="text-sm text-gray-600 dark:text-gray-300">
-          {deleting !== null ? S.agent.mcpDeleteConfirm(servers[deleting]?.name ?? "") : ""}
+          {deleting !== null ? S.agent.mcpDeleteConfirm(deleting.name) : ""}
         </p>
-        {deleting !== null && servers[deleting]?.plugin !== undefined && (
+        {deleting?.plugin !== undefined && (
           <p className="mt-2 text-xs text-fg-muted">
-            {S.agent.mcpRemoveFromPlugin(pluginTitle(servers[deleting]!.plugin!))}
+            {S.agent.mcpRemoveFromPlugin(pluginTitle(deleting.plugin))}
           </p>
         )}
       </ConfirmModal>

@@ -888,7 +888,8 @@ describe("model-catalog", () => {
   });
 
   it("presetPromotions: a promoted row is seeded with its fraction, a Penguin Go row never is", () => {
-    const promotions = presetPromotions();
+    // A day on which every promotion with a last day of its own still ran.
+    const promotions = presetPromotions(new Date("2026-12-25T12:00:00Z"));
     const promoted = MODEL_CATALOG.filter(
       (m) => m.discount !== undefined && m.retired !== true && m.provider !== "penguin-go",
     );
@@ -902,6 +903,39 @@ describe("model-catalog", () => {
     }
     // Penguin Go's promotions are the platform's to deliver, at authorization and Sync.
     expect(promotions.filter((p) => p.provider === "penguin-go")).toEqual([]);
+  });
+
+  it("a promotion with a last day ends by itself: from the next day on the row bills its list price and is seeded without it", () => {
+    const flash = MODEL_CATALOG.find(
+      (m) => m.provider === "google" && m.modelId === "gemini-3.8-flash",
+    )!;
+    const seeded = (now: Date) =>
+      presetPromotions(now).some(
+        (p) => p.provider === flash.provider && p.modelId === flash.modelId,
+      );
+    const lastDay = new Date("2026-12-31T23:59:59Z");
+    expect(effectivePricing(flash, lastDay)).toMatchObject({ cache_write: 0.75, output: 3.75 });
+    expect(seeded(lastDay)).toBe(true);
+    const after = new Date("2027-01-01T00:00:00Z");
+    expect(effectivePricing(flash, after)).toEqual(flash.pricing);
+    expect(seeded(after)).toBe(false);
+    // The dates compare as text, so one written another way would never end, or never run.
+    for (const m of MODEL_CATALOG.filter((row) => row.discountThrough !== undefined)) {
+      expect(m.discountThrough, `${m.provider}/${m.modelId}`).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(m.discount, `${m.provider}/${m.modelId}`).toBeDefined();
+    }
+  });
+
+  it("Gemini 4 Argon bills its list price in every group: Google's introductory half price ended on 2026-11-30", () => {
+    const rows = MODEL_CATALOG.filter((m) => /^(google\/)?gemini-4-argon$/.test(m.modelId));
+    expect(rows.map((m) => m.provider)).toContain("google");
+    for (const m of rows) {
+      expect(effectivePricing(m), m.provider).toMatchObject({
+        cache_read: 0.2,
+        cache_write: 4,
+        output: 20,
+      });
+    }
   });
 
   it("a gateway row pins its protocol and an https endpoint, and every preset outside the first-party groups runs on an endpoint", () => {
@@ -930,7 +964,8 @@ describe("model-catalog", () => {
     for (const m of MODEL_CATALOG.filter(
       (row) => row.offPeakDiscount === undefined && row.pricing,
     )) {
-      const billed = effectivePricing(m)!;
+      const now = new Date("2026-12-25T12:00:00Z");
+      const billed = effectivePricing(m, now)!;
       for (const k of ["cache_read", "cache_write", "output"] as const) {
         expect(billed[k], `${m.provider}/${m.modelId} ${k}`).toBeCloseTo(
           m.pricing![k] * (1 - (m.discount ?? 0)),

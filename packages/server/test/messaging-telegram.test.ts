@@ -649,6 +649,18 @@ describe("telegram binding routes and connector loop", () => {
     expect(fake.lastClient().creds.botToken).toBe(rotated);
   });
 
+  it("saving a delivery preference while enabled leaves the poll loop running", async () => {
+    await bindEnabled(SID);
+    await waitFor(() => fake.lastClient().parked);
+    const clients = fake.clients.length;
+    const res = await api.put(BASE(SID), { finalReplyOnly: true });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as TelegramBindingResponse).binding?.finalReplyOnly).toBe(true);
+    expect(fake.clients).toHaveLength(clients);
+    expect(fake.lastClient().sawAbort).toBe(false);
+    expect(t.deps.messaging.statusOf(SID, "telegram").state).toBe("connected");
+  });
+
   it("a token swap cannot re-point an ENABLED binding at a bot another Session has enabled", async () => {
     t.deps.sessionsRepo.insert(sessionRow(SID2, { projectId }));
     // Two Sessions, each polling its own bot.

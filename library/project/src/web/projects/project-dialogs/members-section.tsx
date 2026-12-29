@@ -34,7 +34,8 @@ export function MembersSection({ projectId, isOwner }: { projectId: string; isOw
     if (!newMemberId.trim()) return;
     try {
       await api.addMember(projectId, { userId: newMemberId.trim() });
-      setNewMemberId("");
+      // Emptied only of what was sent: more may have been typed while it was on its way.
+      setNewMemberId((id) => (id === newMemberId ? "" : id));
       const res = await api.listMembers(projectId);
       setMembers(res.members);
     } catch (e) {

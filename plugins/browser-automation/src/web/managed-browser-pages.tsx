@@ -53,7 +53,8 @@ export function ManagedBrowserPages({
       if (tab) await closeManagedPage(scope, tab.id);
       else {
         await openManagedPage(scope, address.trim());
-        setAddress("");
+        // Emptied only of what was sent: more may have been typed while it was on its way.
+        setAddress((typed) => (typed === address ? "" : typed));
       }
     } catch (err) {
       setActionError(apiErrorText(err));
