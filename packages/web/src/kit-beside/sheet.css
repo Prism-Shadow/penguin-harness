@@ -21,6 +21,13 @@
   }
 }
 
+/* The picture of what one drags lies in a layer over the window, which has no ground of its own. */
+@layer utilities {
+  .pk-drag-layer {
+    background: none;
+  }
+}
+
 /* What the kit opens over the page takes penguin-ui's layers, so a dialog of either library stands over
    the one it was opened from: they share a layer, and the later one comes later in the page. */
 @layer utilities {

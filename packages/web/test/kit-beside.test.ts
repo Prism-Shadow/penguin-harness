@@ -73,8 +73,8 @@ it("keeps a pseudo-element at the end, however it is written", () => {
   const scoped = scopeSelector(".after\\:inset-0:after, *, :before, .pk-line::before");
   const parts = postcss.list.comma(scoped);
   // `*` is one for each root, and one for all that is in it.
-  expect(parts).toHaveLength(7);
-  for (const at of [0, 5, 6]) expect(parts[at]).toMatch(/\)::(before|after)$/);
+  expect(parts).toHaveLength(9);
+  for (const at of [0, 7, 8]) expect(parts[at]).toMatch(/\)::(before|after)$/);
 });
 
 it("draws a kit part that is the outermost element itself", () => {
@@ -168,6 +168,26 @@ it("opens dialogs and menus on penguin-ui's layers, and leaves a page's own orde
   expect(layers("portal")).toEqual([modal, popover, modal]);
   expect(layers("style-penguin")).toEqual(["50", "60", "50"]);
   box.remove();
+});
+
+it("gives the picture of what one drags its look, which stands in the body", async () => {
+  const from = `${src}kit-beside/sheet.css`;
+  const kit = (await postcss([scopeKitSheet]).process(await build(from, []), { from })).root;
+  const layer = document.body.appendChild(document.createElement("div"));
+  layer.className = "pk-drag-layer";
+  layer.innerHTML = `<div class="pk-drag-picture"></div>`;
+  const placed = (one: Element) => {
+    const found = new Set<string>();
+    kit.walkRules(/^\.pk-drag-/, (rule) => {
+      const around = (rule.parent as postcss.Rule).selector;
+      if (one.matches(rule.selector.replaceAll("&", around)))
+        for (const line of rule.nodes)
+          if (line.type === "decl" && line.prop === "position") found.add(line.value);
+    });
+    return [...found];
+  };
+  expect([placed(layer), placed(layer.firstElementChild!)]).toEqual([["fixed"], ["absolute"]]);
+  layer.remove();
 });
 
 it("colours a small shadow as the theme does by day and by night", async () => {

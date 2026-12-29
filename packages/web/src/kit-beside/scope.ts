@@ -8,6 +8,7 @@
  * - `.style-penguin`, which a page on the kit puts on its outermost element;
  * - `[data-base-ui-portal]`, the box Base UI puts round every dialog, menu and tooltip in the body.
  *   penguin-ui has no Base UI, so an old screen never has one.
+ * - `.pk-drag-layer`, the picture of what one drags, which the kit's `useDrag` puts in the body.
  *
  * What the kit declares on `:root` it declares on the outermost kit root instead. The kit's files
  * know nothing of this. The folder goes with the last screen on penguin-ui: the kit's sheet then
@@ -16,7 +17,7 @@
 
 import type { Container, Plugin, Rule } from "postcss";
 
-export const KIT_ROOTS = [".style-penguin", "[data-base-ui-portal]"];
+export const KIT_ROOTS = [".style-penguin", "[data-base-ui-portal]", ".pk-drag-layer"];
 const KIT_ROOT = `:is(${KIT_ROOTS.join(", ")})`;
 const INSIDE = `:where(${KIT_ROOT}, ${KIT_ROOT} *)`;
 /** Written out root by root: a rule whose last part is only a list is tried on every element of the page. */
