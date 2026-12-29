@@ -534,7 +534,11 @@ export function AgentSettingsPage() {
                   <AgentTools data={data} onSave={save} />
                   {/* MCP Servers persist vault-style (immediately, own dialogs) — separate from the
                     builtin table's Save button, so it lives beside AgentTools, not inside it. */}
-                  <McpServersSection agentId={agentId} initial={data.config.mcpServers} />
+                  <McpServersSection
+                    agentId={agentId}
+                    servers={data.config.mcpServers}
+                    onStored={adopt}
+                  />
                 </div>
               )}
               {tab === "plugins" && (
