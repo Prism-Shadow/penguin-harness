@@ -1,3 +1,154 @@
+/* Both layers use the same metrics. Only the outer host scrolls. */
+.pk-source-code {
+  --code-pad-x: calc(var(--spacing) * 3);
+  --code-pad-y: calc(var(--spacing) * 2.5);
+}
+.pk-source-code pre,
+.pk-source-code textarea {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent !important;
+  padding: var(--code-pad-y) var(--code-pad-x);
+  font-size: inherit;
+  line-height: inherit;
+  letter-spacing: normal;
+  tab-size: 4;
+  font-family: var(--font-mono);
+}
+.pk-source-code pre {
+  color: var(--foreground);
+}
+
+.pk-source-wrap pre,
+.pk-source-wrap textarea {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.pk-source-nowrap pre,
+.pk-source-nowrap textarea {
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+.pk-source-nowrap pre {
+  min-width: max-content;
+}
+
+.pk-source-code pre {
+  counter-reset: code-line;
+}
+.pk-source-code .line {
+  display: block;
+  counter-increment: code-line;
+  padding-left: var(--code-gutter, 4ch);
+  text-indent: calc(-1 * var(--code-gutter, 4ch));
+}
+.pk-source-code textarea {
+  padding-left: calc(var(--code-pad-x) + var(--code-gutter, 4ch));
+}
+
+.pk-source-code .line-chunk {
+  display: block;
+  content-visibility: auto;
+}
+.pk-source-nowrap .line-chunk {
+  width: max-content;
+  min-width: calc(var(--code-longest, 0) * 1ch + var(--code-gutter, 4ch));
+  contain-intrinsic-block-size: auto calc(var(--chunk-lines) * 1lh);
+}
+.pk-source-wrap .line-chunk {
+  contain-intrinsic-block-size: auto calc(var(--chunk-rows, var(--chunk-lines)) * 1lh);
+}
+.pk-source-code .line-chunk > .line:first-child {
+  counter-reset: code-line var(--chunk-start);
+}
+
+.pk-source-editor .line-chunk {
+  content-visibility: visible;
+}
+.pk-source-editor .line-chunk > .line:first-child {
+  counter-reset: none;
+}
+.pk-source-code .line::before {
+  content: counter(code-line);
+  display: inline-block;
+  width: var(--code-gutter, 4ch);
+  padding-right: 1.25ch;
+  text-align: right;
+  text-indent: 0;
+  user-select: none;
+  -webkit-user-select: none;
+  color: var(--muted-foreground);
+}
+
+.pk-source-code.pk-source-nowrap {
+  display: grid;
+
+  isolation: isolate;
+}
+.pk-source-code.pk-source-nowrap > * {
+  grid-area: 1 / 1;
+}
+.pk-source-nowrap .line {
+  text-indent: 0;
+}
+.pk-source-nowrap .line::before {
+  content: "";
+  width: 0;
+  padding: 0;
+}
+.pk-source-gutter {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  justify-self: start;
+  align-self: start;
+  box-sizing: content-box;
+  width: calc(var(--code-gutter, 4ch) - 1.25ch);
+  padding: var(--code-pad-y) 1.25ch var(--code-pad-y) var(--code-pad-x);
+  font-family: var(--font-mono);
+  white-space: pre;
+  text-align: right;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  color: var(--muted-foreground);
+}
+
+.pk-source-editor {
+  display: grid;
+  min-height: 100%;
+}
+.pk-source-editor > * {
+  grid-area: 1 / 1;
+}
+
+.pk-source-editor.pk-source-wrap {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pk-source-editor textarea {
+  overflow: hidden;
+  resize: none;
+  color: transparent;
+  outline: none;
+  caret-color: var(--foreground);
+}
+.pk-source-editor textarea::selection {
+  background-color: color-mix(in oklab, var(--primary) 25%, transparent);
+}
+
+.pk-source-editor-host[data-composing="true"] textarea {
+  color: var(--foreground);
+}
+.pk-source-editor-host[data-composing="true"] .pk-source-editor > :not(textarea, .pk-source-gutter) {
+  visibility: hidden;
+}
+
+.pk-source-editor-host[data-composing="true"] .pk-source-editor .line::before {
+  visibility: visible;
+}
+
 /* Let a classified table scroll horizontally before splitting numbers, file names or code. */
 .pk-markdown .pk-table [data-cell="num"],
 .pk-markdown .pk-table [data-cell="short"],
