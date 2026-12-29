@@ -78,6 +78,7 @@ export function selectorSpecificity(sel) {
   if (!parts?.length) return null;
   const sum = [0, 0, 0];
   for (const { text, kind } of parts) {
+    if (!(kind in PLACE)) continue;
     const [, name, inner] = (kind === "pseudo" && /^:([\w-]+)\(([\s\S]*)\)$/.exec(text)) || [];
     const of = name?.toLowerCase();
     if (of === "where") continue;
