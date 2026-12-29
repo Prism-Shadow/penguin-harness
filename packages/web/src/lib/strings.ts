@@ -785,20 +785,26 @@ export const zh = {
     configure: "设置",
     back: "后退",
     forward: "前进",
+    scopeServer: "对本服务端的所有用户",
     /** Account: the row beside Sign out. */
     signedInAs: (name: string): string => `已登录：${name}`,
     /** Section headings the pages share. */
     sections: {
       profile: "个人资料",
       signIn: "登录",
+      agentApi: "Agent API",
     },
     /** What a row means, under its name, where no older string says it. */
     hints: {
       nickname: "侧栏和对话里显示的名字；留空时显示用户名。",
       password: "修改后，下次登录要用新密码。",
       signOut: "退出后，要用用户名和密码重新登录。",
+      proxyForApp: "服务端自己的出站请求走代理，例如调用模型和下载插件。",
+      proxyForAgent: "Agent 运行的命令会带上 HTTP(S)_PROXY 环境变量。",
       createUser: "你为新成员设置初始密码，对方登录后可以自己修改。",
     },
+    /** Developer: where each Agent's own API is switched. */
+    agentApiPerAgent: "每个 Agent 的 API 在该 Agent 设置的「API」中单独开启。",
     categories: {
       account: {
         title: "账户",
@@ -860,7 +866,7 @@ export const zh = {
     agentApiHint: "关闭后所有 Agent 的 API 请求均被拒绝；各 Agent 的开关、审批模式与密钥保留。",
     agentApiOffTitle: "关闭 Agent API？",
     agentApiOffConfirm:
-      "这台服务器上所有 Agent 的 API 会立即拒绝请求，调用它们的外部程序都会失败，直到重新开启。各 Agent 的开关、审批模式与密钥保留。",
+      "这个服务端上所有 Agent 的 API 会立即拒绝请求，调用它们的外部程序都会失败，直到重新开启。各 Agent 的开关、审批模式与密钥保留。",
     agentApiOff: "关闭",
     groupServer: "服务器",
     /** Rail headings: the viewer's own preferences vs. the whole server's. */
@@ -921,7 +927,7 @@ export const zh = {
     proxyForAgent: "Agent 环境使用代理",
     /** The shared explicit proxy address (empty = follow the proxy environment variables). */
     proxyAddress: "代理地址",
-    proxyAddressPlaceholder: "留空 = 跟随系统代理",
+    proxyAddressPlaceholder: "系统代理",
     /** Under the address box: Save has sent nothing, as the password would become another part of it. */
     proxyLoginMisplaced: "密码要写在「:」和「@」之间；用户名和密码里不能直接有 / ? # \\。",
     /** Under the two switches while the address has unsaved edits: they act on the saved address. */

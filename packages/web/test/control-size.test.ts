@@ -203,7 +203,7 @@ const DIALOG_BODY_MODULES = new Set([
   "library/setting/src/web/plugin-module-requests.tsx",
   "library/setting/src/web/plugin-config-card.tsx",
   "library/setting/src/web/plugin-group-page.tsx",
-  "library/setting/src/web/proxy-section.tsx",
+  "library/setting/src/web/pages/server/proxy.tsx",
   "library/setting/src/web/shortcut-recorder.tsx",
   "library/setting/src/web/shortcuts-section.tsx",
   "library/setting/src/web/theme-packs-section.tsx",

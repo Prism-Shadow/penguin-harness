@@ -26,6 +26,10 @@
  *    scopes (`SHELL_SCOPES`, named in its `useFormDraft` / `useUnsavedChanges` options) and offers
  *    `S.common.save` also calls `useSaving(…, <that scope>)`.
  *
+ * A form's state may be a hook in a file of its own (`use-proxy-settings.ts`), drawn by more than
+ * one page: a `use…` function of a library that registers with the model counts for the pages that
+ * call it (checks 2 and 3), and holds its shell's close itself (check 4).
+ *
  * A new settings form joins check 3 the moment it registers with the model.
  *
  * What the parser cannot follow is on the reviewer: a handler built in a variable, a Save
@@ -214,13 +218,37 @@ const callsAny = (sf: ts.SourceFile, names: ReadonlySet<string>): boolean => {
 const REGISTERS = new Set(["useFormDraft", "useCreateDraft", "useUnsavedChanges"]);
 const TAKES_PART = new Set([...REGISTERS, "useGuardedClose"]);
 
+const hookName = (node: ts.Node): string | null =>
+  ts.isFunctionDeclaration(node) && node.name?.text.startsWith("use") ? node.name.text : null;
+
+/** Hooks in files of their own that register a form, by name; the pages that call them draw its Save. */
+const FORM_HOOK_FILES: readonly SourceFile[] = SCAN.files.filter(
+  (f) =>
+    f.root.startsWith("library:") && [...REGISTERS].some((hook) => f.text.includes(`${hook}(`)),
+);
+const FORM_HOOKS: ReadonlySet<string> = new Set(
+  FORM_HOOK_FILES.flatMap((file) => {
+    const names: string[] = [];
+    visit(parse(file), (node) => {
+      const name = hookName(node);
+      if (name === null) return;
+      visit(node, (inner) => {
+        if (ts.isCallExpression(inner) && REGISTERS.has(inner.expression.getText())) {
+          names.push(name);
+        }
+      });
+    });
+    return names;
+  }),
+);
+
 /** The web modules taking part in the model, keyed by {@link appKey}; check 3 runs on each. */
 const FORM_MODULES: readonly SourceFile[] = SCAN.files.filter(
   (f) =>
     inReach(f) &&
     !EXCUSED_FILES.some(([key]) => key === appKey(f)) &&
-    [...TAKES_PART].some((hook) => f.text.includes(`${hook}(`)) &&
-    callsAny(parse(f), TAKES_PART),
+    [...TAKES_PART, ...FORM_HOOKS].some((hook) => f.text.includes(`${hook}(`)) &&
+    (callsAny(parse(f), TAKES_PART) || callsAny(parse(f), FORM_HOOKS)),
 );
 
 /** The scopes of the dialogs whose pages save on their own: Settings, and Project settings. */
@@ -289,16 +317,20 @@ function shellScopeOf(call: ts.CallExpression): string | null {
   return null;
 }
 
-/** Check 4: each component that saves a form in a shell scope, and whether it holds the close. */
-function shellScopeSaves(file: SourceFile): Array<{ where: string; held: boolean }> {
-  if (!mentionsSave(file)) return [];
+/**
+ * Check 4: each component that saves a form in a shell scope, and whether it holds the close. A
+ * form's hook (`hook`) offers its Save through the pages that call it.
+ */
+function shellScopeSaves(file: SourceFile, hook = false): Array<{ where: string; held: boolean }> {
+  if (!hook && !mentionsSave(file)) return [];
   const sf = parse(file);
   const found: Array<{ where: string; held: boolean }> = [];
   visit(sf, (node) => {
     if (!ts.isFunctionDeclaration(node) || node.body === undefined) return;
+    if (hook && hookName(node) === null) return;
     const scopes = new Set<string>();
     const holds = new Set<string>();
-    let offers = false;
+    let offers = hook;
     visit(node.body, (inner) => {
       if (ts.isCallExpression(inner)) {
         const callee = inner.expression.getText();
@@ -343,7 +375,7 @@ describe("the settings commit model in the source", () => {
       .filter((f) => {
         if (!mentionsSave(f, true)) return false;
         const sf = parse(f);
-        return offersSave(sf) && !callsAny(sf, REGISTERS);
+        return offersSave(sf) && !callsAny(sf, REGISTERS) && !callsAny(sf, FORM_HOOKS);
       })
       .map(appKey);
     expect(found).toEqual([]);
@@ -356,8 +388,11 @@ describe("the settings commit model in the source", () => {
     expect(found).toEqual([]);
   });
 
-  it("holds the Settings and Project settings dialogs' close while a page's Save is in flight", () => {
-    const saves = SCAN.files.filter(inReach).flatMap(shellScopeSaves);
+  it("holds the leave of Settings and the close of Project settings while a page's Save is in flight", () => {
+    const saves = SCAN.files
+      .filter(inReach)
+      .flatMap((file) => shellScopeSaves(file))
+      .concat(FORM_HOOK_FILES.flatMap((file) => shellScopeSaves(file, true)));
     // The pages exist and are found: a renamed scope must not turn this check into a no-op.
     expect(saves.length).toBeGreaterThan(0);
     expect(saves.filter((s) => !s.held).map((s) => s.where)).toEqual([]);

@@ -193,6 +193,26 @@ describe("Settings as a route", () => {
     router = null;
   });
 
+  it("asks before leaving a dirty proxy address for another page, and moves on discard", async () => {
+    adminSettingsServer();
+    await open("/settings/server");
+    const proxy = () =>
+      document.querySelector<HTMLInputElement>('[data-settings-anchor="proxy-address"] input')!;
+    await waitFor(() => document.querySelector("input:enabled") !== null);
+    await type(proxy(), "http://other:3128");
+    await go("/settings/general");
+    expect(hasButton("Discard changes")).toBe(true);
+    await click(button("Keep editing"));
+    expect(here()).toBe("/settings/server");
+    expect(proxy().value).toBe("http://other:3128");
+
+    await go("/settings/general");
+    await click(button("Discard changes"));
+    await settle();
+    expect(here()).toBe("/settings/general");
+    expect(hasUnsaved()).toBe(false);
+  });
+
   it("lands a member asking for the server's page on their first page", async () => {
     server(MEMBER_ME);
     await open("/settings/network");

@@ -32,7 +32,7 @@ import {
   mountAgentApp,
   topDialog,
 } from "./helpers/agent-app";
-import { adminSettingsServer } from "./helpers/admin-settings";
+import { adminSettingsServer, readSettings } from "./helpers/admin-settings";
 import { button, click, mount, switchNamed, unmountAll, waitFor } from "./helpers/dom";
 import type { FetchRequest } from "./helpers/fetch";
 
@@ -106,7 +106,10 @@ const ACTIONS: Action[] = [
   },
   {
     name: "turning the Agent API off for every user",
-    open: settingsSection(() => h(AgentApiSection), en.settings.agentApiToggle),
+    open: settingsSection(
+      () => h(AgentApiSection, { read: readSettings }),
+      en.settings.agentApiToggle,
+    ),
     press: () => click(switchNamed(en.settings.agentApiToggle)),
     confirm: en.settings.agentApiOff,
     write: { method: "PUT", path: "/api/admin/settings", body: { agentApiEnabled: false } },
