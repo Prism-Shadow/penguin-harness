@@ -6,13 +6,8 @@
 import { AppearanceSection } from "../appearance-section";
 import { ArchivedSessionsSection } from "../archived-sessions-section";
 import { GeneralSection } from "../general-section";
-import { PluginsSection } from "../plugins-section";
 import { ShortcutsSection } from "../shortcuts-section";
 import type { PageProps } from "./page";
-
-export function BeforeAccess({ model, machine }: PageProps) {
- return model.viewer.isAdmin ? <PluginsSection host="sandbox" machine={machine} /> : null;
-}
 
 export function BeforeStorage(_props: PageProps) {
  return <ArchivedSessionsSection />;

@@ -52,7 +52,7 @@ export const SANDBOX_GROUP = "sandbox";
             description:
               "Whether new sessions start in the sandbox. On: from the default preset. Off: with full file and network access, held only by their ask mode. Sessions that already exist keep their own policy.",
             descriptionZh:
-              "新会话是否进入沙盒。打开：从默认预设开始。关闭：拥有完全的文件与网络访问，只受询问模式约束。已有会话保留各自的策略。",
+              "新会话是否进入沙箱。打开：从默认预设开始。关闭：拥有完全的文件与网络访问，只受询问模式约束。已有会话保留各自的策略。",
           },
           // The composer's menu: each preset a named mode, network level and approval mode, and
           // the default (marked after its name): the row a new Session starts from while on.
@@ -65,7 +65,7 @@ export const SANDBOX_GROUP = "sandbox";
             description:
               "Named combinations of file access, network and ask mode. The pinned ones are what the composer's permission menu offers, and the one marked (Default) is what a new session starts from while the sandbox is on; changing it reaches new sessions only. A session keeps its own three values, and the menu names it by the first row that matches. Each name's \"?\" says what the row is for.",
             descriptionZh:
-              "文件访问、网络与询问模式的命名组合。固定的行出现在输入框的权限菜单里；沙盒打开时，新会话从标有（默认）的行开始，改动只影响此后新建的会话。会话只保存自己的三项取值，菜单按第一个匹配的行为它命名。每个名称旁的「?」说明这一行的用途。",
+              "文件访问、网络与询问模式的命名组合。固定的行出现在输入框的权限菜单里；沙箱打开时，新会话从标有（默认）的行开始，改动只影响此后新建的会话。会话只保存自己的三项取值，菜单按第一个匹配的行为它命名。每个名称旁的「?」说明这一行的用途。",
             rowChoice: { field: "defaultPreset", title: "Default", titleZh: "默认" },
             columnGroup: {
               title: "Action",
@@ -114,9 +114,9 @@ export const SANDBOX_GROUP = "sandbox";
                 title: "Files",
                 titleZh: "文件",
                 description:
-                  "What a confined command may write. Full access: anywhere. Workspace: the session's workspace, its scratchpad and the temp directory. Read-only: the temp directory only. Needs a sandbox backend unless Full access.",
+                  "What a confined command may write. Full access: anywhere. Workspace: the session's workspace, its scratchpad and the temporary folder. Read-only: the temporary folder only. Needs a sandbox backend unless Full access.",
                 descriptionZh:
-                  "被封禁的命令能写哪里。完全访问：任何位置。仅工作区：会话的工作区、scratchpad 与临时目录。只读：只有临时目录。除「完全访问」外都需要沙盒后端。",
+                  "被封禁的命令能写哪里。完全访问：任何位置。仅工作区：会话的工作区、scratchpad 与临时文件夹。只读：只有临时文件夹。除「完全访问」外都需要沙箱后端。",
                 options: [
                   {
                     value: "danger-full-access",
@@ -130,16 +130,16 @@ export const SANDBOX_GROUP = "sandbox";
                     title: "Workspace write only",
                     titleZh: "仅工作区可写",
                     description:
-                      "Commands and file tools may write only the workspace, the session's scratchpad and the temp directory.",
-                    descriptionZh: "命令与文件工具只能写工作区、会话的 scratchpad 与临时目录。",
+                      "Commands and file tools may write only the workspace, the session's scratchpad and the temporary folder.",
+                    descriptionZh: "命令与文件工具只能写工作区、会话的 scratchpad 与临时文件夹。",
                   },
                   {
                     value: "read-only",
                     title: "Read-only",
                     titleZh: "只读",
                     description:
-                      "Commands and file tools may write nothing but the temp directory.",
-                    descriptionZh: "命令与文件工具除临时目录外什么都不能写。",
+                      "Commands and file tools may write nothing but the temporary folder.",
+                    descriptionZh: "命令与文件工具除临时文件夹外什么都不能写。",
                   },
                 ],
               },
@@ -230,7 +230,7 @@ export const SANDBOX_GROUP = "sandbox";
               {
                 id: "full-access",
                 values: {
-                  name: "Full Access",
+                  name: "Full access",
                   enabled: true,
                   mode: "danger-full-access",
                   network: "open",
@@ -240,13 +240,13 @@ export const SANDBOX_GROUP = "sandbox";
                 description:
                   "No sandbox and nothing asked: the agent writes files, runs commands and uses the network freely. For work you trust and watch.",
                 descriptionZh:
-                  "不进沙盒，也不询问：Agent 可以随意写文件、执行命令、联网。适合你信任并在旁照看的工作。",
+                  "不进沙箱，也不询问：Agent 可以随意写文件、执行命令、联网。适合你信任并在旁照看的工作。",
                 locked: ["mode", "network", "approvalMode"],
               },
               {
                 id: "always-ask",
                 values: {
-                  name: "Always Ask",
+                  name: "Always ask",
                   enabled: true,
                   mode: "danger-full-access",
                   network: "open",
@@ -255,12 +255,12 @@ export const SANDBOX_GROUP = "sandbox";
                 valuesZh: { name: "每次询问" },
                 description:
                   "No sandbox, but every tool call waits for your approval. For approving the work step by step.",
-                descriptionZh: "不进沙盒，但每个工具调用都要等你批准。适合一步步审批。",
+                descriptionZh: "不进沙箱，但每个工具调用都要等你批准。适合一步步审批。",
               },
               {
                 id: "workspace-write",
                 values: {
-                  name: "Workspace Write",
+                  name: "Workspace write",
                   enabled: true,
                   mode: "workspace-write",
                   network: "open",
@@ -275,7 +275,7 @@ export const SANDBOX_GROUP = "sandbox";
               {
                 id: "read-only",
                 values: {
-                  name: "Read Only",
+                  name: "Read only",
                   enabled: true,
                   mode: "read-only",
                   network: "open",
@@ -283,14 +283,14 @@ export const SANDBOX_GROUP = "sandbox";
                 },
                 valuesZh: { name: "只读" },
                 description:
-                  "Nothing can be written but the temp directory; the network is open and calls run without asking. For exploring, reviewing and answering questions.",
+                  "Nothing can be written but the temporary folder; the network is open and calls run without asking. For exploring, reviewing and answering questions.",
                 descriptionZh:
-                  "除临时目录外什么都不能写；网络不受限，调用无需询问。适合浏览代码、审阅与答疑。",
+                  "除临时文件夹外什么都不能写；网络不受限，调用无需询问。适合浏览代码、审阅与答疑。",
               },
               {
                 id: "workspace-write-ask",
                 values: {
-                  name: "Workspace Write with Ask",
+                  name: "Write with ask",
                   enabled: false,
                   mode: "workspace-write",
                   network: "open",
@@ -298,13 +298,13 @@ export const SANDBOX_GROUP = "sandbox";
                 },
                 valuesZh: { name: "仅工作区可写并询问" },
                 description:
-                  "Like Workspace Write, but every tool call asks you first. For careful edits.",
+                  "Like Workspace write, but every tool call asks you first. For careful edits.",
                 descriptionZh: "与「仅工作区可写」相同，但每个工具调用都先询问你。适合谨慎的修改。",
               },
               {
                 id: "denied-all",
                 values: {
-                  name: "Denied All",
+                  name: "Denied all",
                   enabled: false,
                   mode: "danger-full-access",
                   network: "open",
@@ -326,27 +326,27 @@ export const SANDBOX_GROUP = "sandbox";
             title: "Default preset",
             titleZh: "默认预设",
             options: [
-              { value: "full-access", title: "Full Access", titleZh: "完全访问" },
-              { value: "always-ask", title: "Always Ask", titleZh: "每次询问" },
-              { value: "workspace-write", title: "Workspace Write", titleZh: "仅工作区可写" },
-              { value: "read-only", title: "Read Only", titleZh: "只读" },
+              { value: "full-access", title: "Full access", titleZh: "完全访问" },
+              { value: "always-ask", title: "Always ask", titleZh: "每次询问" },
+              { value: "workspace-write", title: "Workspace write", titleZh: "仅工作区可写" },
+              { value: "read-only", title: "Read only", titleZh: "只读" },
               {
                 value: "workspace-write-ask",
-                title: "Workspace Write with Ask",
+                title: "Write with ask",
                 titleZh: "仅工作区可写并询问",
               },
-              { value: "denied-all", title: "Denied All", titleZh: "全部拒绝" },
+              { value: "denied-all", title: "Denied all", titleZh: "全部拒绝" },
             ],
           },
           writableTemp: {
             type: "boolean",
             advanced: true,
-            title: "Temporary directory writable",
-            titleZh: "临时目录可写",
+            title: "Temporary folder writable",
+            titleZh: "临时文件夹可写",
             description:
-              "Confined commands, hook scripts and file tools may write the system temp directory, in either mode. Shells and most tools need one to start; off keeps it read-only too. Off needs a backend that can close it — sandbox-dsh cannot — and is greyed out where the backends in use cannot.",
+              "Confined commands, hook scripts and file tools may write the system's temporary folder, in either mode. Shells and most tools need one to start; off keeps it read-only too. Off needs a backend that can close it — sandbox-dsh cannot — and is greyed out where the backends in use cannot.",
             descriptionZh:
-              "被封禁的命令、钩子脚本与文件工具在两种模式下都可以写系统临时目录。Shell 与大多数工具需要它才能启动；关闭后临时目录同样只读。关闭需要能关闭它的后端（sandbox-dsh 不能），在用的后端不能关闭时显示为灰色。",
+              "被封禁的命令、钩子脚本与文件工具在两种模式下都可以写系统临时文件夹。Shell 与大多数工具需要它才能启动；关闭后临时文件夹同样只读。关闭需要能关闭它的后端（sandbox-dsh 不能），在用的后端不能关闭时显示为灰色。",
             default: true,
           },
           maskPaths: {

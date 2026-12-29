@@ -239,4 +239,16 @@ describe("Settings as a route", () => {
     expect(document.body.textContent).not.toContain("Allow extension connections");
     expect(fetch.requests.some((r) => r.path === "/api/admin/plugin-config")).toBe(false);
   });
+
+  it("says on Agent access that the plugins' settings could not be read, and asks again", async () => {
+    const unread = { now: true };
+    server(ADMIN_ME, unread);
+    await open("/settings/access");
+    await waitFor(() => hasButton(en.common.retry));
+    const reason = en.plugins.machineUnreadable(en.plugins.thisServer, "");
+    expect(document.body.textContent).toContain(reason);
+    unread.now = false;
+    await click(button(en.common.retry));
+    await waitFor(() => !document.body.textContent!.includes(reason));
+  });
 });
