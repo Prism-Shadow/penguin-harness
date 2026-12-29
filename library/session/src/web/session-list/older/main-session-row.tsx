@@ -1,9 +1,8 @@
 import { useContext, useState, type DragEvent as ReactDragEvent } from "react";
-import { withEntries, MainRowExtensions } from "./index";
+import { withEntries, MainRowExtensions } from "../index";
 import {
   S,
   Truncated,
-  backgroundSourceMark,
   glyphOf,
   machineForSession,
   sessionActivityLabel,
@@ -17,6 +16,7 @@ import type { OpenPage, SessionActivity } from "@prismshadow/penguin-web/interna
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 
 import { ICONS, SessionRow, toastSuccess } from "@prismshadow/penguin-ui";
+import { backgroundSourceMark } from "./session-source-mark";
 
 export function SidebarSessionRow({
   s,

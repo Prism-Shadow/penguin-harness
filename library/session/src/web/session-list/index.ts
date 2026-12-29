@@ -19,8 +19,8 @@ export {
   saveGroupOrder,
 } from "./group-order";
 
-export { useMainSidebarController } from "./main-sidebar-controller";
-export type { MainSidebarState } from "./main-sidebar-controller";
-export { renderMainSessionList } from "./main-session-list";
-export { renderMainSessionDialogs } from "./main-session-dialogs";
+export { useMainSidebarController } from "./older/main-sidebar-controller";
+export type { MainSidebarState } from "./older/main-sidebar-controller";
+export { renderMainSessionList } from "./older/main-session-list";
+export { renderMainSessionDialogs } from "./older/main-session-dialogs";
 export { useSidebarApps } from "./use-sidebar-apps";

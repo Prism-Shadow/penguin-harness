@@ -6,7 +6,7 @@ import {
   moveInSequence,
   saveSessionOrder,
 } from "@prismshadow/penguin-web/internal";
-import { commitGroupOrder, isOrderableGroupMode, saveGroupOrder } from "./group-order";
+import { commitGroupOrder, isOrderableGroupMode, saveGroupOrder } from "../group-order";
 
 import type { useMainSidebarToggleGroup } from "./main-sidebar-toggle-group";
 

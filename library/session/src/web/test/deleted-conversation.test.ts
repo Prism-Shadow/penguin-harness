@@ -23,7 +23,7 @@ import type { ServerEvent } from "@prismshadow/penguin-server/api";
 import { ChatPage } from "@prismshadow/penguin-library-session/web/chat/chat-page";
 import { GoneConversation } from "@prismshadow/penguin-library-session/web/chat/gone-conversation";
 import { isLeaving } from "@prismshadow/penguin-library-session/web/lib/leaving-session";
-import { useMainSidebarArchiveSession } from "@prismshadow/penguin-library-session/web/session-list/main-sidebar-archive-session";
+import { useMainSidebarArchiveSession } from "../session-list/older/main-sidebar-archive-session";
 import {
   AttachmentTray,
   CompanyContext,

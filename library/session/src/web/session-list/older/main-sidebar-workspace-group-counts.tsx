@@ -9,8 +9,8 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { dropsEmployeeGroup } from "@prismshadow/penguin-web/internal-hub";
 
-import { mergeRegisteredWorkspaces } from "./workspace-registry";
-import { orderGroups } from "./group-order";
+import { mergeRegisteredWorkspaces } from "../workspace-registry";
+import { orderGroups } from "../group-order";
 
 import type { useMainSidebarSetGroupMode } from "./main-sidebar-set-group-mode";
 

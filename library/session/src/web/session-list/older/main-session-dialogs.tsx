@@ -12,7 +12,7 @@ import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import { S, workspaceLabel } from "@prismshadow/penguin-web/internal";
 import { MessagingBindingModal } from "@prismshadow/penguin-web/internal-hub";
 
-import { draftSessionTitle } from "../chat";
+import { draftSessionTitle } from "../../chat";
 import type { MainSidebarState } from "./main-sidebar-controller";
 
 /** The rename chat dialog: its draft is the dialog's own, so closing with typed

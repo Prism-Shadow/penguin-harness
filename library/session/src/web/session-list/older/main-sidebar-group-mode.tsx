@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { useArrived } from "@prismshadow/penguin-ui";
 import type { DeleteWorkspaceTarget } from "./delete-workspace";
-import { loadPinnedSessions } from "./pinned-sessions";
-import { loadWorkspaceRegistry, type WorkspaceEntry } from "./workspace-registry";
+import { loadPinnedSessions } from "../pinned-sessions";
+import { loadWorkspaceRegistry, type WorkspaceEntry } from "../workspace-registry";
 
 import {
   initialGroupMode,
@@ -12,7 +12,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import type { GroupMode, SessionSortMode } from "@prismshadow/penguin-web/internal";
 
-import { loadGroupOrder } from "./group-order";
+import { loadGroupOrder } from "../group-order";
 
 import type { useMainSidebarSessions } from "./main-sidebar-sessions";
 

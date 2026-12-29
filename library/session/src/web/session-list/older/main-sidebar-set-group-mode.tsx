@@ -1,6 +1,6 @@
 import { loadSessionOrder, storeGroupMode } from "@prismshadow/penguin-web/internal";
 import type { GroupMode } from "@prismshadow/penguin-web/internal";
-import { loadGroupOrder } from "./group-order";
+import { loadGroupOrder } from "../group-order";
 
 import type { useMainSidebarCanDrag } from "./main-sidebar-can-drag";
 

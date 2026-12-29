@@ -21,7 +21,7 @@ import {
   setWorkspaceAlias,
   unregisterWorkspace,
   type WorkspaceEntry,
-} from "./workspace-registry";
+} from "../workspace-registry";
 
 import type { useMainSidebarNewEntity } from "./main-sidebar-new-entity";
 

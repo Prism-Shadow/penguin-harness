@@ -7,7 +7,7 @@ import {
   olderChat,
 } from "@prismshadow/penguin-web/internal";
 import type { SessionSortMode } from "@prismshadow/penguin-web/internal";
-import { savePinnedSessions, togglePinnedSession } from "./pinned-sessions";
+import { savePinnedSessions, togglePinnedSession } from "../pinned-sessions";
 
 import type { useMainSidebarWorkspaceGroupCounts } from "./main-sidebar-workspace-group-counts";
 

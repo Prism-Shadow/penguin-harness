@@ -1,7 +1,7 @@
 import { ICONS, NAV_FILL } from "@prismshadow/penguin-ui";
 import { S, Truncated, olderChat } from "@prismshadow/penguin-web/internal";
 
-import { draftSessionTitle, type DraftSessionEntry } from "../chat";
+import { draftSessionTitle, type DraftSessionEntry } from "../../chat";
 
 export function DraftRow({
   entry,

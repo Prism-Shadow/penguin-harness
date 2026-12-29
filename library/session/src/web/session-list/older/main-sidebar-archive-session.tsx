@@ -10,7 +10,7 @@ import {
   usePageWorkspace,
 } from "@prismshadow/penguin-web/internal";
 
-import { removePinnedSession, savePinnedSessions } from "./pinned-sessions";
+import { removePinnedSession, savePinnedSessions } from "../pinned-sessions";
 
 import {
   DRAFT_SESSION_ID,
@@ -20,9 +20,14 @@ import {
   removeDraftSession,
   prepareNewChatDraft,
   hasUnsentDraft,
-} from "../chat";
-import { docksOnScreen, openPanel, dockWorkspace } from "../dock";
-import { AFTER_DELETE, keepLeftWords, leaveSession, pathAfterDelete } from "../lib/leaving-session";
+} from "../../chat";
+import { docksOnScreen, openPanel, dockWorkspace } from "../../dock";
+import {
+  AFTER_DELETE,
+  keepLeftWords,
+  leaveSession,
+  pathAfterDelete,
+} from "../../lib/leaving-session";
 import type { useMainSidebarFetchScope } from "./main-sidebar-fetch-scope";
 
 /** Consecutive live main statements 116..122, called once in original hook order. */

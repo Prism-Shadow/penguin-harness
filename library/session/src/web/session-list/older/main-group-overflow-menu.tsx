@@ -2,7 +2,7 @@ import { S, glyphOf } from "@prismshadow/penguin-web/internal";
 import type { WorkspaceEntryHost, WorkspaceTarget } from "@prismshadow/penguin-web/internal";
 import { useContext, useState } from "react";
 
-import { MainRowExtensions } from "./index";
+import { MainRowExtensions } from "../index";
 import { Dropdown, GlyphIcon, ICONS, Menu, MenuItem } from "@prismshadow/penguin-ui";
 
 export function GroupOverflowMenu({
