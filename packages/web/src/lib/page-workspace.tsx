@@ -41,6 +41,8 @@ import {
   PageWorkspaceContext as Context,
   type PageAskedBy,
   type SessionLocation,
+  setLatestPageWorkspace,
+  type Workspace,
 } from "./page-workspace-context";
 
 /** The docks a conversation's page uses: its own, or its window's (dock-scope.tsx). */
@@ -728,51 +730,51 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
   const separate = (page: OpenPage) => {
     window.open(page.path, "_blank", "noopener");
   };
-  return (
-    <Context.Provider
-      value={{
-        address: path,
-        layout,
-        scope: lifetime.scope,
-        accountScope: lifetime.accountScope,
-        current,
-        pageForDrag,
-        resumeDraft,
-        openBesideSession,
-        resumeDockedPage,
-        focus,
-        openPage,
-        canDockRunningApp,
-        dockRunningApp: (session, app) => {
-          if (!canDockRunningApp(session, app)) return;
-          if (session.sessionHost) {
-            hosts.current.set(app.id, session);
-            hosts.current.set(session.id, session);
-          }
-          // The drop's outline showed the right dock, so that is where the app goes.
-          revealDockPage(dockPageKey(app.id), { to: "right" });
-          // The pair outlives its tab going out of sight: the dock hidden, or another tab
-          // chosen. Docking the same app again changes no address, so show its tab here.
-          if (pair?.app.id === app.id && pair.session.id === session.id)
-            showDockPage(dockPageKey(app.id), "right");
-          go(paired(ref.current, session, app));
-        },
-        close,
-        fullScreen,
-        ...(dockedFullScreen || nativeFullScreen
-          ? {
-              exitFullScreen: () => {
-                returnToHostEntry(navigate, location.state?.returnTo ?? path);
-              },
-            }
-          : {}),
-        reorder,
-        openAppCenterBesideSession,
-        openFromAppCenter,
-        separate,
-      }}
-    >
-      {children}
-    </Context.Provider>
-  );
+  const value: Workspace = {
+    address: path,
+    layout,
+    scope: lifetime.scope,
+    accountScope: lifetime.accountScope,
+    current,
+    pageForDrag,
+    resumeDraft,
+    openBesideSession,
+    resumeDockedPage,
+    focus,
+    openPage,
+    canDockRunningApp,
+    dockRunningApp: (session, app) => {
+      if (!canDockRunningApp(session, app)) return;
+      if (session.sessionHost) {
+        hosts.current.set(app.id, session);
+        hosts.current.set(session.id, session);
+      }
+      // The drop's outline showed the right dock, so that is where the app goes.
+      revealDockPage(dockPageKey(app.id), { to: "right" });
+      // The pair outlives its tab going out of sight: the dock hidden, or another tab
+      // chosen. Docking the same app again changes no address, so show its tab here.
+      if (pair?.app.id === app.id && pair.session.id === session.id)
+        showDockPage(dockPageKey(app.id), "right");
+      go(paired(ref.current, session, app));
+    },
+    close,
+    fullScreen,
+    ...(dockedFullScreen || nativeFullScreen
+      ? {
+          exitFullScreen: () => {
+            returnToHostEntry(navigate, location.state?.returnTo ?? path);
+          },
+        }
+      : {}),
+    reorder,
+    openAppCenterBesideSession,
+    openFromAppCenter,
+    separate,
+  };
+  setLatestPageWorkspace(value);
+  useLayoutEffect(() => {
+    setLatestPageWorkspace(value);
+    return () => setLatestPageWorkspace(null);
+  });
+  return <Context.Provider value={value}>{children}</Context.Provider>;
 }

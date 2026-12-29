@@ -99,3 +99,4 @@ export {
 export { DockCoverProvider, useDockCovered } from "./dock-cover";
 
 export { useOptionalDockPanel } from "./panel-context";
+export { ShortcutKeys } from "./shortcut-keys";

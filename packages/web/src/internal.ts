@@ -78,12 +78,7 @@ export * from "./lib/model-recents";
 export * from "./lib/model-tags";
 export * from "./lib/arrived";
 export { mayPass, useAskAgain } from "./lib/ask-again";
-export {
-  ListFailedAlert,
-  ListFailedNotice,
-  ReadFailed,
-  useFocusAround,
-} from "./components/ui/read-failed";
+export * from "./components/ui/read-failed";
 export * from "./lib/nav-icons";
 export * from "./lib/plugin-modules";
 export * from "./lib/project-change-events";
@@ -161,6 +156,12 @@ export * from "./components/ui/work-mark";
 export * from "./lib/keep-equal";
 export * from "./components/ui/session-row-menu";
 export * from "./components/ui/thing-menu";
+export {
+  noteSessionPressed,
+  settleOverlays,
+  useAskingPage,
+  useCloseOutsidePages,
+} from "./lib/page-overlays";
 export { onSelection, restoreSelection } from "./components/ui/text-selection";
 export * from "./components/waiting-chats";
 export * from "./components/ui/truncated";
@@ -442,6 +443,7 @@ export {
   kitMenuOpen,
   menusClosed,
 } from "./lib/kit-layers";
+export * from "./lib/shortcuts/plain-key";
 export * from "./lib/shortcuts/platform";
 export * from "./lib/shortcuts/use-keymap";
 export * from "./lib/shortcuts/types";
@@ -515,7 +517,6 @@ export * from "./lib/settings-map";
 export * from "./lib/route-sidebar";
 export * from "./lib/shortcuts/format";
 export { COMMAND_ICONS } from "./lib/shortcuts/command-icons";
-export * from "./lib/shortcuts/plain-key";
 export * from "./lib/shortcuts/registry";
 export * from "./lib/shortcuts/reserved";
 export * from "./lib/shortcuts/store";

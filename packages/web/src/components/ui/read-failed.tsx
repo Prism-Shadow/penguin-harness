@@ -23,6 +23,7 @@ import {
 import { mayPass, useAskAgain } from "../../lib/ask-again";
 import { failureNode, type FailureContext } from "../../lib/failure";
 import { S } from "../../lib/strings";
+import type { SessionListFailure } from "../../state/sessions";
 import { ListRetry } from "./list-failed";
 
 /** What takes the focus of a Retry that went with the failure: the part of the page around it. */
@@ -95,19 +96,17 @@ export function ReadFailed({
   );
 }
 
-type FailedList = "projects" | "agents" | "chats";
-
-const LIST: Record<FailedList, string> = {
+const LIST = {
   projects: "the list of Projects could not be loaded",
   agents: "the list of Agents could not be loaded",
   chats: "the list of conversations could not be loaded",
-};
+} as const;
 
-/** A list no page can do without, in its place. */
+/** A list no page can do without, in its place in the sidebar; the state reads it again itself. */
 export function ListFailedAlert({
   failure: { of, cause, retry },
 }: {
-  failure: { of: FailedList; cause: unknown; retry: () => Promise<void> };
+  failure: SessionListFailure;
 }) {
   return (
     <ListFailedNotice of={of} onRetry={retry}>
@@ -122,7 +121,7 @@ export function ListFailedNotice({
   onRetry,
   children,
 }: {
-  of: FailedList;
+  of: SessionListFailure["of"];
   onRetry: () => Promise<void>;
   children: ReactNode;
 }) {

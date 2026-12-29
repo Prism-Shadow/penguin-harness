@@ -90,3 +90,16 @@ export function fullScreenEntry(location: Location): FullScreenEntry | null {
 
 export const PageWorkspaceContext = createContext<Workspace | null>(null);
 export const usePageWorkspace = () => useContext(PageWorkspaceContext);
+
+/**
+ * Latest mounted PageWorkspace snapshot for event-driven consumers (e.g. sidebar row context menus)
+ * that only need workspace actions/layout when an interaction occurs and must not re-render every
+ * row on every route or session switch.
+ */
+let latestWorkspace: Workspace | null = null;
+export function setLatestPageWorkspace(workspace: Workspace | null): void {
+  latestWorkspace = workspace;
+}
+export function getLatestPageWorkspace(): Workspace | null {
+  return latestWorkspace;
+}
