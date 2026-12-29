@@ -5,6 +5,7 @@
  * entries with their words, keys and state (`RowActionItem`). A right-click on the row, the row's
  * "…" button and any other place that shows the same thing (search) open these same entries.
  */
+import type { ComponentProps } from "react";
 import {
   CopyIcon,
   PencilIcon,
@@ -86,23 +87,32 @@ export function conversationMenu(
   return [...builtIn, ...contributed.values()];
 }
 
-/** The new chat a folder's or an Agent's menu leads with. */
-const newChatEntry = (onSelect: () => void): RowActionItem => ({
-  id: "new-chat",
-  label: S.chat.newSessionMenu,
-  icon: <LineIcon icon={SquarePenIcon} />,
-  group: "open",
-  hotkey: MENU_KEY.new,
-  onSelect,
-});
+/** An entry the menus below have built in. */
+const entryOf = (
+  id: string,
+  label: string,
+  icon: ComponentProps<typeof LineIcon>["icon"],
+  group: RowActionItem["group"],
+  hotkey: string,
+  onSelect: () => void,
+): RowActionItem => ({ id, label, icon: <LineIcon icon={icon} />, group, hotkey, onSelect });
 
-const pinEntry = (pinned: boolean, onSelect: () => void): RowActionItem => ({
-  id: "pin",
-  label: pinned ? S.chat.unpinSession : S.chat.pinSession,
-  icon: <LineIcon icon={pinned ? PinOffIcon : PinIcon} />,
-  group: "change",
-  hotkey: MENU_KEY.pin,
-  onSelect,
+/** What a folder's and an Agent's menu lead with. */
+const newChatAndPin = (pinned: boolean, onNewChat: () => void, onTogglePin: () => void) => [
+  entryOf("new-chat", S.chat.newSessionMenu, SquarePenIcon, "open", MENU_KEY.new, onNewChat),
+  entryOf(
+    "pin",
+    pinned ? S.chat.unpinSession : S.chat.pinSession,
+    pinned ? PinOffIcon : PinIcon,
+    "change",
+    MENU_KEY.pin,
+    onTogglePin,
+  ),
+];
+
+const deleteEntry = (label: string, onDelete: () => void): RowActionItem => ({
+  ...entryOf("delete", label, TrashIcon, "remove", MENU_KEY.remove, onDelete),
+  danger: true,
 });
 
 /**
@@ -133,7 +143,7 @@ export function folderMenu({
   onCopyPath: () => void;
   onDelete: () => void;
 }): RowActionItem[] {
-  const items = [newChatEntry(onNewChat), pinEntry(pinned, onTogglePin)];
+  const items = newChatAndPin(pinned, onNewChat, onTogglePin);
   if (target === null) return items;
   return [
     ...items,
@@ -145,47 +155,15 @@ export function folderMenu({
       ...(entry.hotkey !== undefined ? { hotkey: entry.hotkey } : {}),
       onSelect: () => entry.run(target, host),
     })),
-    {
-      id: "rename",
-      label: S.common.rename,
-      icon: <LineIcon icon={PencilIcon} />,
-      group: "change",
-      hotkey: MENU_KEY.rename,
-      onSelect: onRename,
-    },
-    {
-      id: "copy-path",
-      label: S.chat.copyWorkspacePath,
-      icon: <LineIcon icon={CopyIcon} />,
-      group: "copy",
-      hotkey: MENU_KEY.copy,
-      onSelect: onCopyPath,
-    },
-    {
-      id: "delete",
-      label: S.chat.deleteWorkspace,
-      icon: <LineIcon icon={TrashIcon} />,
-      group: "remove",
-      hotkey: MENU_KEY.remove,
-      danger: true,
-      onSelect: onDelete,
-    },
+    entryOf("rename", S.common.rename, PencilIcon, "change", MENU_KEY.rename, onRename),
+    entryOf("copy-path", S.chat.copyWorkspacePath, CopyIcon, "copy", MENU_KEY.copy, onCopyPath),
+    deleteEntry(S.chat.deleteWorkspace, onDelete),
   ];
 }
 
 /** A parked draft's menu. A click on the row opens it, so what is left is to discard it. */
 export function draftMenu({ onDelete }: { onDelete: () => void }): RowActionItem[] {
-  return [
-    {
-      id: "delete",
-      label: S.chat.deleteDraft,
-      icon: <LineIcon icon={TrashIcon} />,
-      group: "remove",
-      hotkey: MENU_KEY.remove,
-      danger: true,
-      onSelect: onDelete,
-    },
-  ];
+  return [deleteEntry(S.chat.deleteDraft, onDelete)];
 }
 
 /** An Agent's menu in the list: a new chat with it, its pin, its settings. */
@@ -201,15 +179,7 @@ export function agentMenu({
   onSettings: () => void;
 }): RowActionItem[] {
   return [
-    newChatEntry(onNewChat),
-    pinEntry(pinned, onTogglePin),
-    {
-      id: "settings",
-      label: S.common.settings,
-      icon: <LineIcon icon={SettingsIcon} />,
-      group: "change",
-      hotkey: MENU_KEY.settings,
-      onSelect: onSettings,
-    },
+    ...newChatAndPin(pinned, onNewChat, onTogglePin),
+    entryOf("settings", S.common.settings, SettingsIcon, "change", MENU_KEY.settings, onSettings),
   ];
 }

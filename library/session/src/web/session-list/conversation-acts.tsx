@@ -48,7 +48,7 @@ import {
 } from "../chat";
 import { AFTER_DELETE, keepLeftWords, leaveSession, pathAfterDelete } from "../lib/leaving-session";
 import { releaseSessionCache } from "../lib/session-cache-release";
-import { ConfirmDelete, Linger, RenameSessionDialog } from "./session-dialogs";
+import { ConfirmDelete, Linger, RenameDialog } from "./session-dialogs";
 import { startNewChat, type NewChatPlace } from "./start-new-chat";
 import { pinnedSessionsOf, setPinnedSessions, toggleSessionPin } from "./use-pinned-sessions";
 import { removePinnedSession } from "./pinned-sessions";
@@ -268,14 +268,19 @@ function ConversationDialogs({ desk, place }: { desk: Desk; place: RefObject<Act
     <>
       <Linger value={of("rename")}>
         {(asked, isOpen, closed) => (
-          <RenameSessionDialog
+          <RenameDialog
             key={asked.session.sessionId}
+            id="rename-session"
             open={isOpen}
             onClosed={() => {
               closed();
               asked.options.onClosed?.();
             }}
-            session={asked.session}
+            title={S.chat.renameSession}
+            label={S.chat.renameSessionLabel}
+            name={asked.session.title ?? ""}
+            maxLength={120}
+            needsName
             busy={busy}
             error={error}
             onRename={(title) => void rename(asked, title)}

@@ -1,9 +1,4 @@
-/**
- * The dialogs a conversation's acts ask in, on the kit: renaming is a `Dialog` with one `Field`
- * whose draft is the dialog's own (closing with typed text runs the unsaved-changes guard);
- * deleting is an `AlertDialog` that names what goes and stays open, locked, while the request
- * is out.
- */
+/** The dialogs the list asks in: a new name for a conversation or a folder, and a deletion. */
 import { useRef, useState, type ReactNode } from "react";
 import {
   AlertDialog,
@@ -20,6 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
   Field,
+  FieldDescription,
   FieldError,
   FieldLabel,
   Input,
@@ -28,7 +24,6 @@ import {
   useFormDraft,
   useGuardedClose,
 } from "@prismshadow/penguin-kit";
-import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import { S, useCloseOutsidePages } from "@prismshadow/penguin-web/internal";
 
 /**
@@ -52,26 +47,50 @@ export function Linger<T>({
   });
 }
 
-/** The rename chat dialog: its draft is the dialog's own, so closing with typed
-    text runs the unsaved-changes guard instead of dropping it silently. */
-export function RenameSessionDialog(props: {
+/** One name in a dialog. Its draft is the dialog's own, so closing with typed text asks first. */
+export function RenameDialog({
+  id,
+  open,
+  onClosed,
+  title,
+  label,
+  name,
+  maxLength,
+  placeholder,
+  hint,
+  needsName = false,
+  busy = false,
+  error,
+  onRename,
+  onEdit,
+  onClose,
+}: {
+  /** The field's. */
+  id: string;
   open: boolean;
   /** The closing motion ended: the host unmounts the dialog. */
   onClosed: () => void;
-  session: SessionInfo;
-  busy: boolean;
-  /** Why the last rename did not land, with 「[报告问题]」 for a failure. */
-  error: ReactNode;
-  onRename: (title: string) => void;
-  /** Clears the host's rename error: the dialog edited the text again. */
-  onEdit: () => void;
+  title: string;
+  label: string;
+  /** The name as it is. */
+  name: string;
+  maxLength: number;
+  placeholder?: string;
+  hint?: string;
+  /** A blank name is no name. */
+  needsName?: boolean;
+  busy?: boolean;
+  /** Why the last rename did not land. */
+  error?: ReactNode;
+  onRename: (name: string) => void;
+  /** The text was edited again after an `error`. */
+  onEdit?: () => void;
   onClose: () => void;
 }) {
-  const { open, onClosed, session, busy, error, onRename, onEdit, onClose } = props;
-  const form = useFormDraft(session.title ?? "");
+  const form = useFormDraft(name);
   const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
   const finalFocus = useCloseOutsidePages(open && !busy && !form.dirty, onClose);
-  const blank = !form.draft.trim();
+  const refused = needsName && !form.draft.trim();
   return (
     <Dialog
       open={open}
@@ -84,37 +103,39 @@ export function RenameSessionDialog(props: {
     >
       <DialogContent className="sm:max-w-md" finalFocus={finalFocus}>
         <DialogHeader>
-          <DialogTitle>{S.chat.renameSession}</DialogTitle>
+          <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
+        {/* A form's submit: Enter saves, but not the Enter that takes an input method's word. */}
         <form
           noValidate
           onSubmit={(e) => {
             e.preventDefault();
-            if (!busy && !blank) onRename(form.draft);
+            if (!busy && !refused) onRename(form.draft);
           }}
         >
           <Field data-invalid={error ? true : undefined}>
-            <FieldLabel htmlFor="rename-session">{S.chat.renameSessionLabel}</FieldLabel>
+            <FieldLabel htmlFor={id}>{label}</FieldLabel>
             <Input
-              id="rename-session"
+              id={id}
               value={form.draft}
+              placeholder={placeholder}
               // The whole old name is chosen, so typing replaces it.
               onFocus={(e) => e.currentTarget.select()}
-              maxLength={120}
+              maxLength={maxLength}
               aria-invalid={error ? true : undefined}
               onChange={(e) => {
                 form.setDraft(e.target.value);
-                if (error) onEdit();
+                if (error) onEdit?.();
               }}
             />
+            {hint !== undefined && <FieldDescription>{hint}</FieldDescription>}
             {error ? <FieldError>{error}</FieldError> : null}
           </Field>
-          {/* A submit button inside the form: Enter in the field saves, as Save does. */}
           <DialogFooter className="mt-2">
             <Button type="button" variant="outline" onClick={requestClose} disabled={busy}>
               {S.common.cancel}
             </Button>
-            <Button type="submit" disabled={busy || blank}>
+            <Button type="submit" disabled={busy || refused}>
               {busy && <Spinner />}
               {S.common.save}
             </Button>
