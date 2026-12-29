@@ -8,6 +8,7 @@ import {
   formatAverage,
   formatBytes,
   formatDateTime,
+  formatMessageTime,
   formatMoney,
   formatMonthDay,
   formatPercent,
@@ -23,6 +24,25 @@ import {
   countTicks,
   moneyTicks,
 } from "../src/lib/format";
+
+it.each(["zh", "en"] as const)(
+  "a date with its time reads as the browser writes it: %s",
+  (locale) => {
+    const browser = new Intl.DateTimeFormat(locale === "en" ? "en-US" : "zh-CN", {
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+    // A day and an hour further each time.
+    for (let i = 0; i < 365; i += 1) {
+      const at = new Date(2026, 0, 1 + i, i % 24, (i * 7) % 60);
+      // Some browsers put a narrow space before AM and PM.
+      expect(formatMessageTime(at.getTime(), locale)).toBe(browser.format(at).replace(/\s/gu, " "));
+    }
+    expect(formatMessageTime(Number.NaN, locale)).toBe("");
+  },
+);
 
 describe("humanizeTokens", () => {
   it("below 1000 unchanged", () => {
