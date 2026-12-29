@@ -13,7 +13,7 @@
  * skipped rather than priced on a schedule nobody validated.
  */
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
-import type { Db } from "@prismshadow/penguin-library-db";
+import { withSavepoint, type Db } from "@prismshadow/penguin-library-db";
 import type { OffPeakDiscount } from "../model-catalog/catalog.js";
 import type { ModelOffPeak, ModelOffPeakSchedules } from "../model.js";
 import { offPeakScheduleOf } from "../off-peak-schedule.js";
@@ -57,8 +57,7 @@ export class ModelOffPeakRepo implements ModelOffPeakSchedules {
     provider: string | undefined,
     rows: readonly ModelOffPeak[],
   ): void {
-    this.db.exec("BEGIN IMMEDIATE");
-    try {
+    withSavepoint(this.db, () => {
       if (provider === undefined) {
         this.db.prepare("DELETE FROM model_off_peak WHERE project_id = ?").run(projectId);
       } else {
@@ -83,11 +82,7 @@ export class ModelOffPeakRepo implements ModelOffPeakSchedules {
         }
         insert.run(projectId, row.provider, row.modelId, JSON.stringify(row.schedule), updatedAt);
       }
-      this.db.exec("COMMIT");
-    } catch (error) {
-      this.db.exec("ROLLBACK");
-      throw error;
-    }
+    });
   }
 }
 

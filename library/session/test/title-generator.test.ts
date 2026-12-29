@@ -13,10 +13,11 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type { DatabaseSync } from "node:sqlite";
 import type { AmspRecord, SessionTitleResult } from "@prismshadow/penguin-core";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { SESSION_SCHEMA } from "../src/schema.js";
 import { SessionsRepo } from "../src/repos/sessions.js";
 import type { SessionRow } from "../src/repos/sessions.js";
 import { ChannelHub } from "../src/runtime/channel.js";
-import type { ChannelEvent } from "../src/runtime/channel.js";
+import type { ChannelEvent } from "@prismshadow/penguin-library-session";
 import { TitleGenerator, fallbackTitle } from "../src/runtime/title-generator.js";
 import type { UsageContext } from "@prismshadow/penguin-library-http/observability-ports";
 import { waitFor } from "./helpers.js";
@@ -101,7 +102,7 @@ describe("title-generator", () => {
       .map((e) => JSON.parse(e.data) as { type: string });
 
   beforeEach(() => {
-    db = openDatabase(":memory:");
+    db = openDatabase(":memory:", [SESSION_SCHEMA]);
     sessions = wire(SessionsRepo, { db: db });
     sessions.insert(ROW);
     channels = new ChannelHub();

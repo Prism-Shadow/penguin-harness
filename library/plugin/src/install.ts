@@ -94,6 +94,8 @@ export function pluginsPrefix(root: string): string {
 
 /** `<prefix>/archives`: the tarballs packed from uploaded zips, which the prefix's manifest names. */
 export const ARCHIVES_DIR = "archives";
+/** Dependency spec prefix distinguishing harness-installed built-ins from operator installs. */
+export const BUILTIN_ARCHIVE_PREFIX = `file:${ARCHIVES_DIR}/builtin-`;
 /** `<prefix>/.staging`: where an uploaded package is unpacked and packed; emptied after each install. */
 export const STAGING_DIR = ".staging";
 
@@ -213,6 +215,16 @@ export async function prefixDependencies(prefix: string): Promise<Record<string,
   } catch {
     return {};
   }
+}
+
+/** Whether a `<root>/plugins/package.json` dependency spec belongs to a harness-staged built-in. */
+export function isBuiltinArchiveSpec(spec: unknown): boolean {
+  return typeof spec === "string" && spec.startsWith(BUILTIN_ARCHIVE_PREFIX);
+}
+
+/** Whether `name` in `prefix` (`<root>/plugins`) is currently a harness-staged built-in. */
+export async function isBuiltinStagedInPrefix(prefix: string, name: string): Promise<boolean> {
+  return isBuiltinArchiveSpec((await prefixDependencies(prefix))[name]);
 }
 
 /**
@@ -859,6 +871,8 @@ function npmReason(stderr: string | undefined, err: Error): string {
 
 /** The prefix's package-lock.json, the record npm keeps of what it actually installed. */
 interface LockEntry {
+  version?: unknown;
+  dependencies?: Record<string, string>;
   resolved?: unknown;
   integrity?: unknown;
 }
@@ -873,6 +887,29 @@ async function readLockfile(prefix: string): Promise<Record<string, LockEntry> |
   } catch {
     return null;
   }
+}
+
+/** Direct installs can leave npm's previous lock behind. Never borrow its digest for a different spec or version. */
+export async function installedPluginEntries(root: string, names: readonly string[]) {
+  const prefix = pluginsPrefix(root);
+  const [deps, lock] = await Promise.all([prefixDependencies(prefix), readLockfile(prefix)]);
+  return Promise.all(
+    names.map(async (name) => {
+      const version = PACKAGE_NAME.test(name)
+        ? ((await readInstalledVersion(prefix, name)) ?? "")
+        : "";
+      const entry = lock?.[`node_modules/${name}`];
+      const integrity =
+        version &&
+        deps[name] &&
+        deps[name] === lock?.[""]?.dependencies?.[name] &&
+        entry?.version === version &&
+        typeof entry.integrity === "string"
+          ? entry.integrity
+          : "";
+      return { name, version, integrity };
+    }),
+  );
 }
 
 /**

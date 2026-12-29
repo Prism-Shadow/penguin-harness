@@ -3,7 +3,7 @@
  *
  * The plugin implementation lives in `./plugin.ts` (`@prismshadow/penguin-library-session`).
  */
-import { Interface } from "@prismshadow/penguin-core/kernel";
+import { Interface } from "@prismshadow/penguin-core/plugin";
 import type {
   AgentHostIdentity,
   AmspRecord,

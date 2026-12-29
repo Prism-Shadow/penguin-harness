@@ -20,8 +20,8 @@ export {
 } from "@prismshadow/penguin-library-machine/handshake-route";
 
 /**
- * The route group as a module component: mounted by the platform's ApiModule beside the version
- * routes it shares a door with (`src/platform.ts`), at `/api/handshake`.
+ * The route group as a module component: mounted by the platform's HttpCoreModule beside the
+ * version routes it shares a door with (`src/platform.ts`), at `/api/handshake`.
  */
 @Component({
   contributes: {
