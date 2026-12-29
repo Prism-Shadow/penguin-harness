@@ -25,7 +25,8 @@ const ALLOWED_DIR = "lib/shortcuts";
  * workbench frame's key forwarding, which copies an event to re-raise it on the app's window, and the
  * document reader's own find key, for a caller that names none: every page of the app gives it the
  * keymap's (lib/reader-find.ts).
- * None is an app command a user would rebind. A new entry here needs a reason of the same kind.
+ * The font list opens where a letter is typed on it (the same bare-key test). None is an app
+ * command a user would rebind. A new entry here needs a reason of the same kind.
  */
 const EXCUSED_FILES = new Set([
   "library/workspace/src/web/workspace-finder-model.ts",
@@ -33,6 +34,7 @@ const EXCUSED_FILES = new Set([
   "library/model/src/web/model-picker/model-picker-modal.tsx",
   "library/workbench/src/web/app-center/type-to-search.ts",
   "lib/reading/markdown-reader.ts",
+  "library/setting/src/web/font-dialog.tsx",
   "lib/workbench-theme.ts",
 ]);
 

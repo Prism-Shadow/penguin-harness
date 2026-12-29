@@ -5,12 +5,7 @@
 
 import { AppearanceSection } from "../appearance-section";
 import { GeneralSection } from "../general-section";
-import { ShortcutsSection } from "../shortcuts-section";
 import type { PageProps } from "./page";
-
-export function BeforeKeyboard(_props: PageProps) {
- return <ShortcutsSection />;
-}
 
 export function BeforeAppearance(_props: PageProps) {
  return <AppearanceSection />;
