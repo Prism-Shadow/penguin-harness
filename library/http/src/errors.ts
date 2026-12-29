@@ -52,6 +52,18 @@ export function isHttpError(err: unknown): err is HttpError {
   );
 }
 
+/**
+ * The HttpError an error is answered as, if there is one: itself, or the refusal inside core's
+ * `ProjectConfigReadError` (matched by its code, like every error of a plugin's own copy of core).
+ * The host's reader refuses a config file it cannot read with the file and the line, and core, which
+ * asked for the config, wraps what the reader threw.
+ */
+export function httpErrorOf(err: unknown): HttpError | undefined {
+  if (isHttpError(err)) return err;
+  const { code, cause } = (err ?? {}) as { code?: unknown; cause?: unknown };
+  return code === "project_config_read_failed" && isHttpError(cause) ? cause : undefined;
+}
+
 /** A 400 for a request the route cannot take as it is; validate.ts re-exports it beside its checks. */
 export function badRequest(message: string): HttpError {
   return new HttpError(400, "bad_request", message);
@@ -90,13 +102,14 @@ export interface HttpErrorSink {
   record(args: { source: "http"; err: unknown; ctx?: { projectId?: string } }): void;
 }
 
-/** app.onError handler: maps HttpError (any copy, see isHttpError) through as-is; everything else is logged and converged to 500. */
+/** app.onError handler: maps HttpError (any copy, see httpErrorOf) through as-is; everything else is logged and converged to 500. */
 export function handleError(err: Error, c: Context): Response {
-  if (isHttpError(err)) {
-    if (err.retryAfterSeconds !== undefined) {
-      c.header("Retry-After", String(err.retryAfterSeconds));
+  const http = httpErrorOf(err);
+  if (http) {
+    if (http.retryAfterSeconds !== undefined) {
+      c.header("Retry-After", String(http.retryAfterSeconds));
     }
-    return c.json(errorBody(err.code, err.message, err.details), err.status as 400);
+    return c.json(errorBody(http.code, http.message, http.details), http.status as 400);
   }
   // Unknown error: print the stack for diagnosis, but never expose details externally.
   console.error(`[server] Unhandled exception: ${err.stack ?? err.message}`);

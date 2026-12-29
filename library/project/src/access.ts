@@ -8,6 +8,7 @@
  */
 import type { ProjectRole, Access, Members, ProjectConfigStore, Projects } from "./project.js";
 import type { ProjectSummary } from "@prismshadow/penguin-library-session";
+import { configFaultOf } from "./config-fault.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { ProjectRow } from "./repos/projects.js";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
@@ -67,20 +68,34 @@ export class ProjectAccess implements Access {
     return this.projects.listAccessible(userId).map((p) => p.projectId);
   }
 
-  /** Owned + granted Projects with their display names. */
+  /**
+   * Owned + granted Projects with their display names. One whose config file cannot be read is
+   * listed with why (`configFault`): it must not take the other Projects' list with it.
+   */
   async listProjects(userId: string): Promise<ProjectSummary[]> {
     const rows = this.projects.listAccessible(userId);
     return Promise.all(
       rows.map(async (row) => {
-        const name = await this.projectConfig.getName(row.projectId);
+        const { name, configFault } = await this.nameOf(row.projectId);
         return {
           projectId: row.projectId,
           ...(name !== undefined ? { name } : {}),
+          ...(configFault !== undefined ? { configFault } : {}),
           role: row.role,
           ownerUserId: row.ownerUserId,
           createdAt: row.createdAt,
         };
       }),
     );
+  }
+
+  private async nameOf(projectId: string): Promise<Pick<ProjectSummary, "name" | "configFault">> {
+    try {
+      return { name: await this.projectConfig.getName(projectId) };
+    } catch (err) {
+      const configFault = configFaultOf(err);
+      if (configFault === undefined) throw err;
+      return { configFault };
+    }
   }
 }
