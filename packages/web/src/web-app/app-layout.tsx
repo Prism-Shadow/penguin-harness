@@ -23,6 +23,7 @@ import * as api from "../api/endpoints";
 import { nagsAboutInitialPassword } from "../lib/account-menu";
 import { useSidebarWidth } from "../lib/sidebar-width";
 import { S } from "../lib/strings";
+import { requestSettings } from "../lib/settings-request";
 import { onCommand } from "../lib/shortcuts/dispatcher";
 import { onAiChatRequested } from "@prismshadow/penguin-web/internal";
 import { useAiBridge } from "@prismshadow/penguin-library-agent/web/ai-create";
@@ -40,6 +41,7 @@ import { HostCommandNotice } from "./host-command-notice";
 import { FindBar } from "../components/find/find-bar";
 import { useDownloadsPalette } from "../components/downloads/downloads-panel";
 import { windowBridge } from "../lib/window-bridge";
+import { useDesktopMenu } from "./desktop-menu";
 import { TitleBand } from "./window-chrome";
 
 /**
@@ -74,6 +76,8 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   useCompletionNotifications();
   // Desktop shell only: keeps the tray menu in the language this window is in.
   useTrayLocale();
+  // Desktop shell only: the menu bar's entries run this window's commands, with its keys.
+  useDesktopMenu();
   const layers = useWebAppLayers();
   // The drawer holds the sidebar, so the drawer button is named after what the sidebar lists:
   // conversations in development mode, the current mode's own list in another; its badge
@@ -140,20 +144,28 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   const [openSearchOnExpand, setOpenSearchOnExpand] = useState(false);
   useEffect(() => {
     const offs = [
-      onCommand("sidebar.toggle", () => {
-        if (!pinnedSidebarOnScreen()) return false;
-        setOpenSearchOnExpand(false);
-        toggleCollapsed();
-      }),
-      onCommand("chat.new", () => {
-        if (!inDefaultMode) return false;
-        newChat();
-      }),
-      onCommand("sessions.search", () => {
-        if (!inDefaultMode || !pinnedSidebarOnScreen() || !collapsed) return false;
-        setOpenSearchOnExpand(true);
-        toggleCollapsed();
-      }),
+      onCommand(
+        "sidebar.toggle",
+        () => {
+          setOpenSearchOnExpand(false);
+          toggleCollapsed();
+        },
+        pinnedSidebarOnScreen,
+      ),
+      onCommand(
+        "chat.new",
+        () => newChat(),
+        () => inDefaultMode,
+      ),
+      onCommand(
+        "sessions.search",
+        () => {
+          setOpenSearchOnExpand(true);
+          toggleCollapsed();
+        },
+        () => inDefaultMode && pinnedSidebarOnScreen() && collapsed,
+      ),
+      onCommand("settings.open", () => requestSettings()),
     ];
     return () => {
       for (const off of offs) off();

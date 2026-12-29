@@ -8,29 +8,28 @@
 import { randomBytes } from "node:crypto";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import type { Users } from "../auth.js";
+import type { Users } from "@prismshadow/penguin-library-principal";
+import type { Clock } from "@prismshadow/penguin-library-sys";
 import type { AuthFactor } from "../authenticator.js";
 import { verifyAccountPassword } from "../password.js";
 import type { PasswordHasher } from "../password.js";
-import type { AuthClock, PasswordThrottle } from "../service.js";
+import type { PasswordThrottle } from "../service.js";
 
 const LOGIN_FREE_ATTEMPTS = 5;
 const LOGIN_BACKOFF_START_MS = 1000;
 const LOGIN_BACKOFF_CAP_MS = 60_000;
 const LOGIN_FAILURE_IDLE_MS = 15 * 60_000;
 
-export interface PasswordFactorPayload {
+interface PasswordFactorPayload {
   readonly userId: string;
   readonly password: string;
 }
 
 @Component()
 export class PasswordFactor implements AuthFactor, PasswordThrottle {
-  readonly id = "password";
-
   @Use() private readonly users!: Users;
   @Use() private readonly hasher!: PasswordHasher;
-  @Use() private readonly clock!: AuthClock;
+  @Use() private readonly clock!: Clock;
 
   private readonly loginFailures = new Map<string, { failures: number; lastFailureAt: number }>();
   private dummyHash: string | null = null;

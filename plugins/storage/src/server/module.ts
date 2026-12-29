@@ -74,16 +74,16 @@ export class StorageModule {
   @Use() private readonly traceStore!: TraceIndexStore;
   @Use() private readonly fileReveal!: FileReveal;
   @Bind("StorageModule.routes") routes!: Hono<AppEnv>;
-  /** Ends this generation's measurements when it is disposed. */
-  private readonly stopping = new AbortController();
 
   setup(ctx: ClassCtx) {
-    ctx.effect(() => this.stopping.abort());
+    // This instance is reused across generations; each setup owns its cancellation.
+    const stopping = new AbortController();
+    ctx.effect(() => stopping.abort());
     const layout = this.layout;
     const limiter = new FsLimiter(STORAGE_FS_SLOTS);
-    const signal = this.stopping.signal;
+    const signal = stopping.signal;
     const now = () => Date.now();
-    const log = (line: string) => this.log.line(line);
+    const log = (line: string) => this.log.warn(line);
     const access = this.access;
     const agentName = async (projectId: string, agentId: string) => {
       try {
@@ -136,7 +136,7 @@ export class StorageModule {
     // What an earlier process left in a server cache's deleting folder; a Project's
     // `agents/.deleting/` the host removes at every start.
     void cleanup.resumePurges().catch((err: unknown) => {
-      log(`[storage] resuming the cache purge failed: ${(err as Error).message}`);
+      log(`resuming the cache purge failed: ${(err as Error).message}`);
     });
     this.routes = storageRoutes({
       usage,

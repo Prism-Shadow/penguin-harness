@@ -72,7 +72,8 @@ export class BackupModule {
   @Bind("BackupModule.routes") routes!: Hono<AppEnv>;
 
   setup() {
-    const log = (line: string) => this.log.line(line);
+    const warn = (line: string) => this.log.warn(line);
+    const error = (line: string) => this.log.error(line);
     const projects = {
       layout: this.layout,
       projects: this.projects,
@@ -88,7 +89,7 @@ export class BackupModule {
       traceIndex: this.traceIndex,
       traceStore: this.traceStore,
       sessions: this.sessions,
-      log,
+      log: warn,
     };
     const traces = {
       layout: this.layout,
@@ -111,7 +112,7 @@ export class BackupModule {
         },
         appVersion: APP_VERSION,
         now: () => this.clock.now(),
-        log,
+        log: error,
       },
       projects,
       plugins: projects,
