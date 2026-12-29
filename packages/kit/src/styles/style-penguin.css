@@ -22,6 +22,32 @@
     @apply motion-popup;
   }
 
+  /* MARK: Avatar */
+  .pk-avatar {
+    @apply size-8 rounded-full after:rounded-full data-[size=lg]:size-10 data-[size=sm]:size-6;
+  }
+
+  .pk-avatar-fallback {
+    @apply bg-muted text-muted-foreground rounded-full;
+  }
+
+  /* The default person / group glyph: half the avatar at every size. */
+  .pk-avatar-glyph {
+    @apply size-1/2;
+  }
+
+  .pk-avatar-image {
+    @apply rounded-full;
+  }
+
+  .pk-avatar-badge {
+    @apply bg-primary text-primary-foreground ring-background data-[variant=plain]:bg-background data-[variant=plain]:text-foreground;
+  }
+
+  .pk-avatar-group-count {
+    @apply bg-muted text-muted-foreground h-8 min-w-8 px-1.5 rounded-full text-sm group-data-[has-lg]/avatar-group:h-10 group-data-[has-lg]/avatar-group:min-w-10 group-data-[has-sm]/avatar-group:h-6 group-data-[has-sm]/avatar-group:min-w-6 group-data-[has-sm]/avatar-group:px-1 group-data-[has-sm]/avatar-group:text-xs [&>svg]:size-4 group-data-[has-lg]/avatar-group:[&>svg]:size-5 group-data-[has-sm]/avatar-group:[&>svg]:size-3;
+  }
+
   /* MARK: Drag (lib/drag.ts). The layer covers the page, so nothing under it answers the pointer. */
 
   /* The place a dragged thing left, and the one it would take: quiet, with nothing in it. */
@@ -326,6 +352,23 @@
   /* As wide as its text up to 18rem; a short breakdown stays narrow. */
   .pk-info-popover-content {
     @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground w-max max-w-[min(18rem,calc(100vw-(--spacing(8))))] max-h-[70vh] overflow-y-auto rounded-lg px-3 py-2 text-sm leading-relaxed text-pretty wrap-break-word shadow-md [&_a]:underline [&_a]:underline-offset-4 [&_a:hover]:text-primary [&_p:not(:first-child)]:mt-2;
+  }
+
+  /* MARK: Progress */
+  .pk-progress-track {
+    @apply bg-muted h-1 rounded-full;
+  }
+
+  .pk-progress-indicator {
+    @apply bg-control-on;
+  }
+
+  .pk-progress-label {
+    @apply text-sm font-medium;
+  }
+
+  .pk-progress-value {
+    @apply text-muted-foreground ml-auto text-sm;
   }
 
   /* MARK: Loading Dots */
@@ -663,6 +706,10 @@
 
   .pk-badge[data-color] {
     color: oklch(from var(--hue) var(--tint-word) calc(c * var(--tint-word-chroma)) h);
+  }
+
+  .pk-progress-root[data-color] .pk-progress-indicator {
+    background-color: var(--hue);
   }
 
   /* MARK: Find Bar */
