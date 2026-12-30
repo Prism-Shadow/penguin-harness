@@ -119,8 +119,11 @@ On a terminal, the REPL marks its prompts with OSC 133 semantic prompt sequences
 | Page Up, Page Down, the mouse wheel | Scroll the conversation. When a call that waits for approval is longer than the screen, Page Up and Page Down scroll that call. |
 | Ctrl+C | Denies an open approval, else clears the message box, else stops the run. With nothing to stop, a second press leaves. |
 | Ctrl+D | Leaves when the message box is empty. A run goes on. |
+| Ctrl+Z | Gives the terminal to the shell; `fg` brings the chat back. Not on Windows. |
 
-An approval opens above the message box and shows the whole call. It is answered as in the plain chat, with `y` or `n` and Enter, and only by a line begun after the question appeared. The full screen also asks for a subagent that works on after its run has ended.
+An approval opens above the message box and shows the whole call. It is answered as in the plain chat, with `y` or `n` and Enter, and only by a line begun at least half a second after the question appeared. In a window too low to show the question, the chat asks you to enlarge it and takes no answer except Ctrl+C. The full screen also asks for a subagent that works on after its run has ended.
+
+A message that could not be sent, for example because the server is away, comes back into the message box. If you have begun another one, that one stays, and ↑ in the empty box brings the first one back.
 
 ### In-REPL commands
 

@@ -11,7 +11,8 @@
 
 ## Details
 
-- An approval shows the whole call, with hidden characters spelled out. `y` or `n` and Enter answer it, and only on a line begun after the question appeared.
+- An approval shows the whole call, with hidden characters spelled out. `y` or `n` and Enter answer it, and only on a line begun at least half a second after the question appeared. A window too low to show it takes no answer.
 - A subagent that works on after its run has ended is asked about too.
+- A message that could not be sent comes back into the message box.
 - Without a terminal for input and output, the command says so and exits with status 1.
 - `@earendil-works/pi-tui` was added to the CLI's dependencies. It is loaded only with `--tui`.
