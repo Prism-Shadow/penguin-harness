@@ -1,6 +1,7 @@
 /**
- * The utilities the old library's parts are written with (`px-2 sm:px-4`), for the same plugins as
- * older-plugins.css: the app's own sheet has only those that the app and the kit use.
+ * The utilities the old library's parts are written with (`px-2 sm:px-4`) and those a plugin may have
+ * written itself (earlier-utilities.css), for the same plugins as older-plugins.css: the app's own
+ * sheet has only those that the app and the kit use.
  *
  * It holds the app's utilities too, and outranks them in a layer of its own. Which of two utilities
  * wins is a matter of their order in one sheet: with some here and some there, `px-2` from the one
@@ -12,5 +13,6 @@
 @layer properties, theme, base, components, utilities, older-utilities, plugin, ui-base, ui-theme, ui-accent, ui-font;
 @reference "../styles.css";
 @import "tailwindcss/utilities.css" layer(older-utilities);
+@import "./earlier-utilities.css";
 @source "../../../ui/src";
 @source not "../../../ui/src/testing";

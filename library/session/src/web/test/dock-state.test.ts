@@ -1053,7 +1053,7 @@ describe("a right dock with no room beside the sidebar", () => {
   });
   afterEach(() => end());
 
-  it("is kept back, open in the record, until its toggle brings it", () => {
+  it("is kept back, open in the record, until its toggle or a wider window brings it", () => {
     dock.leaveStart();
     const owner = comeBack();
     expect(dock.isDockVisible("right")).toBe(false);
@@ -1068,6 +1068,13 @@ describe("a right dock with no room beside the sidebar", () => {
     dock.toggleDock("right");
     expect(dock.isDockKeptBack()).toBe(false);
     expect(stored(owner)).toBe(false);
+
+    comeBack(`${owner}-wider`);
+    window.dispatchEvent(new Event("resize"));
+    expect(dock.isDockKeptBack()).toBe(true);
+    room = true;
+    window.dispatchEvent(new Event("resize"));
+    expect(dock.isTabShown("memory")).toBe(true);
   });
 
   it("is kept back when the app opens it by itself, and a dock on screen stays there", () => {
