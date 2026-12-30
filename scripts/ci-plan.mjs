@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { workspaceDependencies } from "./ci-build.mjs";
 import { lockfileImporters } from "./ci-lockfile.mjs";
 
 const prefix = "@prismshadow/penguin-";
@@ -158,15 +159,37 @@ export function planCI({
   cwd = realpathSync(cwd);
   const run = (bin, args) =>
     execFileSync(bin, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-  const list = (filters = []) =>
-    JSON.parse(run("pnpm", [...filters, "list", "--recursive", "--depth", "-1", "--json"]));
-  const projects = list().filter((project) => resolve(project.path) !== resolve(cwd));
+  const projects = JSON.parse(
+    run("pnpm", ["list", "--recursive", "--depth", "-1", "--json"]),
+  ).filter((project) => resolve(project.path) !== resolve(cwd));
+  const byName = new Map(projects.map((project) => [project.name, project]));
+  const names = new Set(byName.keys());
+  /** Every package's direct dependents in the workspace. */
+  const importedBy = new Map(projects.map((project) => [project.name, []]));
   for (const project of projects) {
     project.dir = relative(cwd, project.path).replaceAll("\\", "/");
-    project.scripts =
-      JSON.parse(readFileSync(`${project.path}/package.json`, "utf8")).scripts ?? {};
+    const manifest = JSON.parse(readFileSync(`${project.path}/package.json`, "utf8"));
+    project.scripts = manifest.scripts ?? {};
+    for (const dep of workspaceDependencies(manifest, names)) {
+      importedBy.get(dep).push(project.name);
+    }
   }
-  const byName = new Map(projects.map((project) => [project.name, project]));
+  /**
+   * `roots` and everything that depends on them, in the workspace's order: what pnpm selects for
+   * `--filter ...<root>`. Walked here because a pnpm start costs about half a second, and a plan
+   * asked for up to a dozen of them.
+   */
+  const withDependents = (roots) => {
+    const found = new Set();
+    const queue = [...roots];
+    while (queue.length > 0) {
+      const name = queue.pop();
+      if (found.has(name) || !byName.has(name)) continue;
+      found.add(name);
+      queue.push(...importedBy.get(name));
+    }
+    return projects.filter((project) => found.has(project.name)).map((project) => project.name);
+  };
   // Packages built against the server's sources: their tsconfig extends the server's, whose
   // paths reach its src/ (and the libraries') from source, with no package.json edge pnpm sees.
   // browser-automation's server half is one; a server change has to test it.
@@ -228,14 +251,11 @@ export function planCI({
     addDirect(`${prefix}server`);
     serverForApp = true;
   };
-  /** Dependents of a package, resolved by pnpm once per package per plan. */
+  /** A package and its dependents, resolved once per package per plan. */
   const dependentsCache = new Map();
   const dependentsOf = (name) => {
     if (!dependentsCache.has(name)) {
-      dependentsCache.set(
-        name,
-        byName.has(name) ? list(["--filter", `...${name}`]).map((p) => p.name) : [],
-      );
+      dependentsCache.set(name, withDependents([name]));
     }
     return dependentsCache.get(name);
   };
@@ -932,9 +952,7 @@ export function planCI({
   }
   const graphAffected = full
     ? new Set(projects.map((project) => project.name))
-    : seeds.size
-      ? new Set(list([...seeds].flatMap((name) => ["--filter", `...${name}`])).map((p) => p.name))
-      : new Set();
+    : new Set(withDependents(seeds));
   const affected = new Set(graphAffected);
   for (const name of direct) affected.add(name);
   affected.delete(JSON.parse(readFileSync(`${cwd}/package.json`, "utf8")).name);
@@ -956,7 +974,7 @@ export function planCI({
       }
     }
   }
-  // Expand implicit consumers through pnpm too, so future packages depending on
+  // Expand implicit consumers through the graph too, so future packages depending on
   // those consumers participate without another hand-maintained dependency list.
   while (true) {
     const implicit = new Set();
@@ -974,9 +992,7 @@ export function planCI({
     }
     const added = [...implicit].filter((name) => byName.has(name) && !affected.has(name));
     if (!added.length) break;
-    for (const project of list(added.flatMap((name) => ["--filter", `...${name}`]))) {
-      affected.add(project.name);
-    }
+    for (const name of withDependents(added)) affected.add(name);
   }
   const selected = projects.filter((project) => affected.has(project.name));
   const has = (name) => affected.has(`${prefix}${name}`);
