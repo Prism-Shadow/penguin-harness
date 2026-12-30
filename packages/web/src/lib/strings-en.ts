@@ -2309,7 +2309,7 @@ export const en: Strings = {
     mcpDescriptionHint:
       "For the model: what this server does and when to use it. The model decides by it whether to search the server.",
     mcpDescriptionPlaceholder: "GitHub issues, pull requests and code search",
-    mcpDisabledTools: "Not these tools",
+    mcpDisabledTools: "Disabled tools",
     mcpDisabledToolsHint: "One tool name per line, without the mcp__ prefix",
     mcpConnectTimeout: "Connection timeout (ms)",
     mcpBudgetsHint:
