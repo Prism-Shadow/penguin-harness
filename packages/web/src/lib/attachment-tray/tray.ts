@@ -44,15 +44,20 @@ export type TrayItemState = "processing" | "uploading" | "ready" | "error";
 export type TrayErrorReason = "unreadable" | "heic" | "too_large" | "refused" | "network";
 
 interface TrayItemBase {
-  /** This tray's key for the item (stable across state changes). */
+  /** The item's key: stable across state changes, and in the other tabs that bring it back. */
   readonly id: string;
   readonly name: string;
   readonly state: TrayItemState;
   /** Upload progress, 0..1, meaningful while `uploading`. */
   readonly progress: number;
   readonly error: { reason: TrayErrorReason; message?: string } | null;
-  /** The bytes to send (an image's prepared copy); null for content restored as a URL. */
+  /**
+   * The bytes to send; while an image is `processing`, those that were picked. Null for content
+   * restored as a URL, and for an image nothing here can read.
+   */
   readonly blob: Blob | null;
+  /** How the copy to send is made of a picked image, until it is there. */
+  readonly quality?: ImageQuality | undefined;
   /** Content restored from a recalled message: a `data:` (or, for an image, http(s)) URL. */
   readonly url: string | null;
   /** Where the bytes are staged, once they are, and since when. */
@@ -186,8 +191,7 @@ function dataUrlType(dataUrl: string): string {
   return m?.[1] ?? "";
 }
 
-/** Unique beyond this page: a kept item (kept-files.ts) comes back under its id. */
-const nextId = () => `att-${randomHex(16)}`;
+const nextId = () => `att-${randomHex(12)}`;
 
 /** An hour less than the server keeps an unused upload for (STAGED_UPLOAD_TTL_MS in upload-staging.ts). */
 const UPLOAD_KEPT_MS = 23 * 60 * 60 * 1000;
@@ -290,6 +294,7 @@ export class AttachmentTray {
       });
     }
     if (taken.length === 0) return;
+    const quality = ctx.quality ?? "normalized";
     const added: TrayImage[] = taken.map((file) => ({
       kind: "image",
       id: nextId(),
@@ -297,7 +302,8 @@ export class AttachmentTray {
       state: "processing",
       progress: 0,
       error: null,
-      blob: null,
+      blob: file,
+      quality,
       url: null,
       upload: null,
       server: ctx.server,
@@ -312,7 +318,6 @@ export class AttachmentTray {
       said = true;
       ctx.refuse({ kind: "unreadable", heic });
     };
-    const quality = ctx.quality ?? "normalized";
     added.forEach(
       (item, i) => void this.#prepareThenUpload(item.id, taken[i]!, quality, unreadable),
     );
@@ -452,7 +457,7 @@ export class AttachmentTray {
     const images: TrayImage[] = [];
     const audio: TrayAudio[] = [];
     const files: TrayFile[] = [];
-    for (const { id = nextId(), kind, name, server, content } of kept) {
+    for (const { id, kind, name, server, content, quality } of kept) {
       if (this.#sent.has(id)) continue;
       const [blob, url] = typeof content === "string" ? [null, content] : [content, null];
       const size = blob ? blob.size : dataUrlBytes(url!);
@@ -463,16 +468,16 @@ export class AttachmentTray {
         files.push({ ...item, kind, size, type, state: blob ? "uploading" : "ready" });
       else {
         const state = blob ? "processing" : "ready";
-        images.push({ ...item, kind, thumbUrl: url, fullUrl: url, state });
+        images.push({ ...item, kind, quality, thumbUrl: url, fullUrl: url, state });
       }
     }
     this.#images = [...images, ...this.#images];
     this.#audio = [...audio, ...this.#audio];
     this.#files = [...files, ...this.#files];
     this.#emit();
-    for (const { id, blob } of images) {
-      // The bytes are the copy to send already: this only makes the tile's pictures.
-      if (blob) void this.#prepareThenUpload(id, blob, "original");
+    for (const { id, blob, quality = "original" } of images) {
+      // Most are the copy to send already: this only makes the tile's pictures.
+      if (blob) void this.#prepareThenUpload(id, blob, quality);
     }
     for (const { id, blob } of files) if (blob) void this.#upload(id);
   }
@@ -592,8 +597,11 @@ export class AttachmentTray {
       prepared = await this.ports.prepare(source, quality);
     } catch (err) {
       const heic = err instanceof UnreadableImage && err.heif;
-      if (this.#find(id)) {
-        this.#patch(id, { state: "error", error: { reason: heic ? "heic" : "unreadable" } });
+      const picked = this.#find(id);
+      if (picked) {
+        const none = picked.quality ? { blob: null, quality: undefined } : {};
+        const reason = heic ? "heic" : "unreadable";
+        this.#patch(id, { ...none, state: "error", error: { reason } });
         unreadable?.(heic);
       }
       return;
@@ -606,7 +614,8 @@ export class AttachmentTray {
       return;
     }
     this.#patch(id, {
-      blob: item.blob ?? prepared.blob,
+      blob: item.quality ? prepared.blob : item.blob,
+      quality: undefined,
       thumbUrl: prepared.thumbUrl,
       fullUrl: prepared.fullUrl,
       state: item.upload ? "ready" : "uploading",
