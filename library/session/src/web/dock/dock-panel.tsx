@@ -387,16 +387,15 @@ export function DockPanel({
   const preferredWidth = usePanelWidthValue();
   const hostWidth = useDockAreaWidth();
   const sideWidth = hostWidth === null ? preferredWidth : dockWidthFor(preferredWidth, hostWidth);
-  const coveredElement = () =>
-    rootRef.current?.closest<HTMLElement>(
-      horizontal ? "[data-dock-bottom-area]" : "[data-dock-row]",
-    ) ?? null;
+  const bottomArea = () =>
+    dockHost()?.querySelector<HTMLElement>("[data-dock-bottom-area]") ?? null;
+  const coveredElement = () => (horizontal ? bottomArea() : dockHost());
 
   const [column, setColumn] = useState({ host: 0, area: 0 });
   useLayoutEffect(() => {
     if (!horizontal) return;
     const host = rootRef.current?.closest<HTMLElement>("[data-dock-host]");
-    const area = rootRef.current?.closest<HTMLElement>("[data-dock-bottom-area]");
+    const area = bottomArea();
     if (!host || !area) return;
     const measure = () => {
       const next = { host: host.clientHeight, area: area.clientHeight };

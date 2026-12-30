@@ -84,6 +84,7 @@ export function DockPanelArea({
   Body,
   toolbar,
   right,
+  bottom,
   children,
 }: {
   mounts: DockMount[] | null;
@@ -91,8 +92,10 @@ export function DockPanelArea({
   Body: ComponentType<PanelBodyProps>;
   toolbar: ReactNode;
   right: ReactNode;
+  bottom: ReactNode;
   children: ReactNode;
 }) {
+  const fullscreen = fullscreenDock();
   const preferred = usePanelWidthValue();
   const area = useRef<HTMLDivElement>(null);
   const [hostWidth, setHostWidth] = useState<number | null>(null);
@@ -156,22 +159,41 @@ export function DockPanelArea({
         <div
           ref={area}
           data-dock-area
-          data-dock-row
           data-right-dock-width={width}
-          className="flex min-h-0 min-w-0 flex-1"
+          className="relative grid min-h-0 min-w-0 flex-1 grid-rows-[auto_minmax(0,1fr)_auto]"
         >
           <div ref={parking} hidden />
+          {/* Share the toolbar track with the outer grid. Its height also sets the top of
+              the bottom dock's fullscreen bounds, even when the draft has no toolbar. */}
           <div
-            data-session-column
-            className="flex min-h-0 flex-1 flex-col"
+            data-dock-row
+            className="col-start-1 row-span-2 row-start-1 grid min-h-0 min-w-0 grid-rows-subgrid"
             style={{
-              minWidth: `min(${MIN_CONVERSATION_WIDTH}px, calc(100% - ${RESIZE_HANDLE_PX}px))`,
+              gridTemplateColumns: `minmax(min(${MIN_CONVERSATION_WIDTH}px, calc(100% - ${RESIZE_HANDLE_PX}px)), 1fr) auto`,
             }}
           >
-            {toolbar}
-            {children}
+            <div
+              data-session-column
+              className="row-span-2 grid min-h-0 min-w-0 grid-rows-subgrid"
+              inert={fullscreen === "right"}
+            >
+              <div className="min-w-0">{toolbar}</div>
+              <div className="flex min-h-0 min-w-0 flex-col" inert={fullscreen === "bottom"}>
+                {children}
+              </div>
+            </div>
+            <div className="row-span-2 flex min-h-0 min-w-0" inert={fullscreen === "bottom"}>
+              {right}
+            </div>
           </div>
-          {right}
+          <div
+            data-dock-bottom-area
+            aria-hidden
+            className="pointer-events-none absolute inset-0 col-start-1 row-start-2 row-end-4"
+          />
+          <div className="col-start-1 row-start-3 min-w-0" inert={fullscreen === "right"}>
+            {bottom}
+          </div>
           {[...placements.values()].map((props) => {
             const node = pool.nodes.get(props.id);
             return node ? createPortal(<Body {...props} />, node, props.id) : null;
