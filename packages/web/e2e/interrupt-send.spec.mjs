@@ -56,11 +56,15 @@ async function startSlowRun(page, sessionId) {
   await ta.fill("slow stream test");
   await page.getByRole("button", { name: "发送" }).click();
   await expect(page.locator('[data-slot="confirmation-title"]')).toHaveText("允许运行这条命令？");
-  await answer(page.getByRole("button", { name: "仅本次允许", exact: true }));
+  await answer(page.getByRole("button", { name: "允许" }));
   return ta;
 }
 
-/** Looks at every painted frame once `text` has faded in; the function returned counts the ones without it. */
+/** The person's message in the conversation, as its bubble has it. */
+const inConversation = (page, text) =>
+  page.locator('[data-slot="bubble-content"]').getByText(text, { exact: true });
+
+/** Looks at every painted frame from here on; the function returned counts the ones without `text` on screen. */
 async function watchFrames(page, text) {
   await page.evaluate((words) => {
     const shows = (el) => {
@@ -76,8 +80,8 @@ async function watchFrames(page, text) {
       let there = false;
       while (!there && texts.nextNode())
         there = texts.currentNode.data.includes(words) && shows(texts.currentNode.parentElement);
-      if (there) seen.frames += 1;
-      else if (seen.frames > 0) seen.without += 1;
+      seen.frames += 1;
+      if (!there) seen.without += 1;
       requestAnimationFrame(look);
     };
     look();
@@ -88,9 +92,6 @@ async function watchFrames(page, text) {
     return seen.without;
   };
 }
-
-/** The person's message in the conversation; on its way there its row in the queue is still leaving. */
-const inConversation = (page, text) => page.locator("p:not([data-slot])", { hasText: text });
 
 test("the Interrupt on a queued steering message sends it right after the turn it cut", async ({
   page,

@@ -60,35 +60,27 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   await ta.fill("Help me set up @theme");
   await page.getByRole("button", { name: "发送" }).click();
 
-  // The card asks in words, and the group's line says that it waits.
+  // The card asks in words and the toolbar signals the pending decision.
   await expect(page.locator('[data-slot="confirmation-title"]')).toHaveText("允许运行这条命令？");
-  await expect(page.locator("[data-group-header]").last()).toContainText("等你审批");
+  const toolbar = page.locator("[data-session-toolbar]");
+  await expect(toolbar.getByText("等你审批")).toBeVisible();
 
-  // Live header statistics: the elapsed chip ticks once per second while the task runs (the
-  // pending approval below keeps it running), so its text must advance with no further server
-  // event. Scoped to the toolbar's details trigger (the chips now double as the "Session 信息"
-  // button at the far right): the per-reply footer reuses the same 用时 ("elapsed") label once
-  // the turn's stats line lands.
-  const headerElapsed = page.locator(
-    'button[data-tooltip="Session 信息"] span[data-tooltip="用时"]',
-  );
+  // The toolbar's elapsed time keeps ticking while approval is pending.
+  const details = toolbar.getByRole("button", { name: /会话信息/ });
+  const headerElapsed = details.getByText("用时", { exact: true }).locator("..");
   const elapsedBefore = await headerElapsed.textContent();
   await expect(headerElapsed).not.toHaveText(elapsedBefore);
 
   // Issue #150: at an approximately 2:1 browser size the pinned sidebar leaves the chat
   // toolbar much narrower than the viewport breakpoint suggests. The running label used to
   // stay expanded and the shrinkable stats row then painted its Token chip over that label.
-  // Keep the status dot and the live stats, but their rendered boxes must remain disjoint.
   await page.setViewportSize({ width: 877, height: 438 });
   await page.waitForTimeout(200);
-  // The header's running status: the turning glyph (a live status named 运行中) and its word.
-  const runningStatus = page
-    .locator("span", { has: page.getByRole("status", { name: "运行中", exact: true }) })
-    .filter({ hasText: "运行中" })
-    .first();
-  // The info button shows the live figures where they fit, else an icon. Neither may cover the status.
-  const details = page.locator('button[data-tooltip="Session 信息"]');
-  const tokenTotal = page.locator('span[data-tooltip="Token 累计（Token）"]');
+  // A pending approval shows an hourglass. At narrow widths the info button
+  // switches from the live figures to an icon. Neither may overlap the status.
+  const runningStatus = toolbar.locator('[data-state="waiting"]');
+  await expect(runningStatus).toBeVisible();
+  const tokenTotal = details.getByText("Token 累计（Token）", { exact: true }).locator("..");
   const [runningBox, tokenBox] = await Promise.all([
     runningStatus.boundingBox(),
     ((await tokenTotal.isVisible()) ? tokenTotal : details).boundingBox(),
@@ -98,7 +90,7 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   const overlap =
     Math.min(runningBox.x + runningBox.width, tokenBox.x + tokenBox.width) -
     Math.max(runningBox.x, tokenBox.x);
-  expect(overlap, "running status and session details do not overlap @877").toBeLessThanOrEqual(0);
+  expect(overlap, "approval status and session details do not overlap @877").toBeLessThanOrEqual(0);
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.waitForTimeout(200);
   // Keep both the activity group and the command card open through the reply.
@@ -159,28 +151,19 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
     docWidth.clientWidth,
   );
 
-  // The stats line IS the AI reply's footer (bottom-left, mirroring the user footer's bottom-right):
-  // stats + reply-time + copy, the whole line hover-gated. Scope assertions to it (NOT page-wide):
-  // the top bar also renders a session cost, so a page-wide /$0.\d+/ would match the header and
-  // prove nothing about this line.
+  await expect(runningGroup).toHaveAttribute("aria-expanded", "true");
+  await expect(toolCard).toHaveAttribute("aria-expanded", "true");
+
+  // Check the reply footer itself, since the toolbar also renders a cost.
   const copyBtn = page.getByRole("button", { name: "复制回复" }).first();
-  const statsLine = copyBtn.locator("xpath=..");
+  const statsLine = page.locator('[data-slot="message-footer"]').filter({ has: copyBtn });
   // Cost chip (pricing set). visible-filtered so a hidden copy elsewhere in the line (another
   // chip's phone-only twin) can never satisfy the assertion.
   await expect(statsLine.locator("text=/\\$0\\.\\d+/").filter({ visible: true })).toBeVisible();
 
-  // Hidden by default but SPACE-RESERVED (opacity-0, not hidden). Park the cursor first: after
-  // clicking 允许 ("Allow") the pointer sits where that button was and the re-render can drop a
-  // hoverable row right under it, which would flake the "hidden" assert.
+  // Kit message footers stay visible before and during hover.
   await page.mouse.move(0, 0);
-  await expect(statsLine).toHaveCSS("opacity", "0");
-  expect(
-    await copyBtn.boundingBox(),
-    "footer must occupy space even while invisible",
-  ).not.toBeNull();
-
-  // Hovering the REPLY ITSELF must reveal it — the reply and its stats line share a `group` wrapper
-  // for exactly this. Requiring a hover on the number row would make the footer undiscoverable.
+  await expect(statsLine).toHaveCSS("opacity", "1");
   await page.getByText("Command finished; the result looks as expected.").first().hover();
   await expect(statsLine).toHaveCSS("opacity", "1");
   await expect(statsLine.locator("text=/\\d{1,2}:\\d{2}/")).toBeVisible();
@@ -194,25 +177,15 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   await expect(page.getByRole("button", { name: "复制消息" })).toHaveCount(1);
   await expect(page.getByRole("button", { name: "复制回复" })).toHaveCount(1);
 
-  // User-message footer: hidden by default but SPACE-RESERVED (opacity-0, not hidden) — with
-  // `hidden` the footer would appear on hover and shove everything below it down, making the list
-  // jitter as the mouse crosses it.
+  // The user message has the same persistent footer.
   const msgCopy = page.getByRole("button", { name: "复制消息" });
-  const meta = msgCopy.locator("xpath=..");
-  await expect(meta).toHaveCSS("opacity", "0");
-  expect(
-    await msgCopy.boundingBox(),
-    "footer must occupy space even while invisible",
-  ).not.toBeNull();
-
-  // Hover the user bubble → its footer fades in (human-readable time + copy).
+  const meta = page.locator('[data-slot="message-footer"]').filter({ has: msgCopy });
+  await expect(meta).toHaveCSS("opacity", "1");
   await page.getByText("Help me set up @theme").first().hover();
   await expect(meta).toHaveCSS("opacity", "1");
   await expect(meta.locator("text=/\\d{1,2}:\\d{2}/")).toBeVisible();
   await msgCopy.click();
-  await expect
-    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
-    .toBe("Help me set up @theme");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("Help me set up @theme");
 
   // --- traces --- the dock's Trace panel is the only way to read a Trace. It opens on
   // THIS conversation's newest file, so there is no tree to drill down. The bottom dock,
@@ -233,7 +206,7 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   // The file's one turn holds the numbers, each once and by name; a summary would only repeat them.
   await expect(main.getByText("全局统计")).toHaveCount(0);
   const stats = main.locator('[data-slot="stat"]');
-  for (const label of ["用时", "成本", "工具调用", "输入 tokens", "输出 tokens", "上下文占用"]) {
+  for (const label of ["用时", "成本", "工具调用", "输入 Token", "输出 Token", "上下文占用"]) {
     await expect(stats.getByText(label, { exact: true })).toHaveCount(1);
   }
   const zoom = main.getByRole("group", { name: "缩放" });
@@ -315,11 +288,13 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   await page.getByRole("button", { name: "发送" }).click();
   await expect(page.getByText(/Report generated/)).toBeVisible();
   await expect(page.getByText("1 个文件")).toBeVisible();
-  // Card rows carry the 点击预览 ("click to preview") affordance — that distinguishes them from
-  // the Files panel tree rows, which also use data-tooltip=<name> on their buttons.
-  const cardRow = page.locator('button[data-tooltip="demo.html"]').filter({ hasText: "点击预览" });
+  // Scope the match to the reply's file list, since the same file is in the tree.
+  const files = page.locator('[data-slot="changes"]');
+  const cardRow = files.getByRole("button", { name: "demo.html", exact: true });
   await expect(cardRow).toBeVisible();
-  await expect(page.locator('button[data-tooltip="missing-report.pdf"]')).toHaveCount(0);
+  await expect(files.getByRole("button", { name: "missing-report.pdf", exact: true })).toHaveCount(
+    0,
+  );
   // Clicking the row opens the Files panel preview via the normalized relative path.
   await cardRow.click();
   await expect(page.locator("iframe")).toBeVisible();
@@ -347,24 +322,30 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   await expect(sidebar.getByText("Configure Tailwind theme")).toBeVisible();
 
   // --- settings: adjustable accent color + font size (default gray/white) ---
+  const conversation = page.url();
   await sidebar
     .getByRole("button", { name: new RegExp(U), expanded: false })
     .last()
     .click();
   await page.getByRole("menuitem", { name: "设置", exact: true }).click();
-  const settings = page.getByRole("dialog");
-  await settings.getByRole("button", { name: "外观", exact: true }).click();
-  await settings.getByRole("button", { name: "海蓝", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "设置分类" })
+    .getByRole("link", { name: "外观", exact: true })
+    .click();
+  const settings = page.getByRole("main");
+  await settings.getByRole("radio", { name: "海蓝", exact: true }).click();
   await expect
     .poll(() => page.evaluate(() => document.documentElement.dataset.accent))
     .toBe("ocean");
   // 大 is the old default (18px); the new default, 中, is 16px.
-  await settings.getByRole("button", { name: "大", exact: true }).click();
+  const textSize = settings.getByRole("slider", { name: "字号" });
+  await textSize.press("ArrowRight");
+  await expect(textSize).toHaveAttribute("aria-valuetext", "大");
   await expect
     .poll(() => page.evaluate(() => document.documentElement.style.fontSize))
     .toBe("18px");
-  await page.keyboard.press("Escape");
-  await expect(settings).toBeHidden();
+  await page.getByRole("button", { name: "返回应用", exact: true }).click();
+  await expect(page).toHaveURL(conversation);
 
   // --- session rename (manual title wins over the auto-generated one) ---
   // Row actions live in the per-row ellipsis menu ("更多操作"); its panel is body-portaled,

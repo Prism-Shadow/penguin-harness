@@ -66,7 +66,7 @@ async function heldAnswer(page, name) {
   await expect(box).toBeFocused();
   await write(page, "the first message");
   await page.keyboard.press("Enter");
-  const allow = page.getByRole("button", { name: "允许", exact: true });
+  const allow = page.getByRole("button", { name: "仅本次允许", exact: true });
   await expect(allow).toBeVisible();
   await expect(box).toHaveValue("");
   await box.click();
@@ -240,6 +240,35 @@ test("a message sent long after the server's last sign of life goes once", async
   await page.waitForTimeout(23_700);
   await page.keyboard.press("Enter");
   await expect(page.getByText(CHECKING)).toBeVisible({ timeout: 90_000 });
+  wake();
+  await expect(box).toHaveValue("");
+  await expect(sentMessages(page)).toHaveText(["the first message", "alpha once"]);
+});
+
+test("a message left with a hanging server is not in the box on return", async ({ page }) => {
+  const { frames, box } = await conversation(page, "oncereturn");
+  const first = page.url();
+  await page.keyboard.press("ControlOrMeta+Alt+n");
+  await expect(page).toHaveURL(/\/chat\/new/);
+  await expect(box).toBeFocused();
+  await write(page, "another one");
+  await page.keyboard.press("Enter");
+  await page.waitForURL(/\/chat\/session-/);
+  await expect(sentMessages(page)).toHaveText("another one");
+  await page.goBack();
+  await expect(page).toHaveURL(first);
+  await expect(box).toBeFocused();
+  await write(page, "alpha once");
+  const wake = frames.hang();
+  const givenUp = frames.nextGivenUp(isTask);
+  await page.keyboard.press("Enter");
+  await page.goForward();
+  await expect(sentMessages(page)).toHaveText("another one");
+  await givenUp;
+  await page.goBack();
+  await expect(box).toHaveValue("alpha once");
+  await box.click();
+  await page.keyboard.press("Enter");
   wake();
   await expect(box).toHaveValue("");
   await expect(sentMessages(page)).toHaveText(["the first message", "alpha once"]);

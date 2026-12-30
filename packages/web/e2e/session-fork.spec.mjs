@@ -125,7 +125,10 @@ test("fork from reply: button order + confirm gate + clean fork deletion", async
   const forkId = decodeURIComponent(page.url().split("/chat/")[1]);
   expect(forkId).not.toBe(sourceId);
   // The fork carries the copied transcript.
-  await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible();
+  // The page it was forked from is kept, hidden.
+  await expect(
+    page.getByText("Command finished; the result looks as expected.").filter({ visible: true }),
+  ).toBeVisible();
 
   // Let the fork page settle (its per-session fetches all done) so the baseline below counts a
   // quiet system, and any record that appears afterwards is attributable to the delete.
@@ -136,7 +139,7 @@ test("fork from reply: button order + confirm gate + clean fork deletion", async
   const sidebar = page.getByRole("complementary");
   const forkRow = sidebar.locator("li", { hasText: "(1)" }).first();
   await forkRow.hover();
-  await forkRow.getByRole("button", { name: "对话选项" }).click();
+  await forkRow.getByRole("button", { name: "更多操作" }).click();
   await page.getByRole("button", { name: "删除对话" }).click();
   const tDelete = Date.now();
   await page.getByRole("button", { name: "删除", exact: true }).click();

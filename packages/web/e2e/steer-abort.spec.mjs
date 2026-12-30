@@ -57,7 +57,7 @@ test("interrupting mid-tool-call returns the queued steering message to the comp
   await ta.fill("slow stream test");
   await page.getByRole("button", { name: "发送" }).click();
   await expect(page.locator('[data-slot="confirmation-title"]')).toHaveText("允许运行这条命令？");
-  await answer(page.getByRole("button", { name: "仅本次允许", exact: true }));
+  await answer(page.getByRole("button", { name: "允许" }));
 
   // Steer while the ~8s tool run keeps the Task busy: queued, not yet delivered.
   await ta.fill(STEER_TEXT);
@@ -69,7 +69,7 @@ test("interrupting mid-tool-call returns the queued steering message to the comp
   ).toBeVisible();
 
   // Interrupt while the tool is still running — the case that used to lose the message.
-  await page.getByRole("button", { name: "停止" }).click();
+  await page.getByRole("button", { name: "停止", exact: true }).click();
 
   // It comes back to the input box, ready to send again, and its queued row goes.
   await expect(ta).toHaveValue(STEER_TEXT, { timeout: 15_000 });

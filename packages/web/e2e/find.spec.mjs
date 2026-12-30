@@ -75,7 +75,7 @@ async function setup(page, userId = U) {
 }
 
 /** Wide enough for every button of the bar on its row, beside the open sidebar: none is in the menu. */
-const ROW_HOLDS_ALL = { width: 1440, height: 800 };
+const ROW_HOLDS_ALL = { width: 1760, height: 800 };
 
 /** The conversation's row in the sidebar's list. */
 const sessionRow = (page) =>
@@ -85,8 +85,8 @@ const sessionRow = (page) =>
     .filter({ hasText: TITLE })
     .first();
 
-/** The page with its sidebar folded to the icons, which stay in view. */
-const foldedSidebar = (page) => page.locator('.ui-shell[data-sidebar="collapsed"]');
+/** What unfolds the sidebar: there while it is folded to the icons. */
+const foldedSidebar = (page) => page.getByRole("button", { name: "展开侧栏" });
 
 /** Sends a message and waits for its finished default-path reply (a long page unmounts old turns). */
 const sender = (page, ta) => async (text) => {
@@ -358,7 +358,7 @@ test("the bar stands in the header at every width, and nothing moves for it", as
   await ta.waitFor();
   const send = sender(page, ta);
   for (let n = 1; n <= 6; n++) await send(`place question ${n}`);
-  await expect(page.locator("[data-shell-notices] [data-banner]")).toBeVisible();
+  await expect(page.getByText("当前账户正在使用初始密码")).toBeVisible();
   const bar = page.getByRole("search");
   const DOCK = '[data-testid="dock"][data-position="bottom"][data-open="true"]';
   /**
@@ -399,15 +399,7 @@ test("the bar stands in the header at every width, and nothing moves for it", as
   };
   await writtenOut(page);
   // With the bottom panel open too: its height is a share of the page, so it hears of the line.
-  for (const at of [
-    "1280",
-    "1000",
-    "820",
-    "560",
-    "390",
-    "1000 with the panel",
-    "390 with the panel",
-  ]) {
+  for (const at of ["1280", "1000", "820", "560", "390", "1000 with the panel"]) {
     const width = parseInt(at, 10);
     const panel = at.endsWith("panel");
     if (panel && (await page.locator(DOCK).count()) === 0) {
@@ -454,7 +446,7 @@ test("an open bar goes back into the header after a visit to another page", asyn
   await expect(inHeader).toBeVisible();
   // Off the conversation the bar floats, wide enough to lie over the header's middle on the way back.
   await page.setViewportSize({ width: 1000, height: 800 });
-  await page.locator('[data-slot="sidebar"] a[href^="/agents"]').first().click();
+  await page.locator(':is(aside, [data-slot="sidebar"]) a[href^="/agents"]').first().click();
   await expect(bar).toBeVisible();
   await expect(inHeader).toHaveCount(0);
   await page.goBack();

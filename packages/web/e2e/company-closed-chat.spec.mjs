@@ -74,7 +74,7 @@ test("a chat closed in the Temporary group is listed again only by coming to it"
     const dialog = page.getByRole("dialog", { name: ticket.title });
     const sessions = dialog.getByRole("button", { name: /^Ticket sessions/ });
     if ((await sessions.getAttribute("aria-expanded")) !== "true") await sessions.click();
-    await dialog.locator(`button[data-tooltip$="${ticket.sessionId}"]`).first().click();
+    await dialog.getByRole("button", { name: `${ticket.title} #1`, exact: true }).click();
     await expect(page).toHaveURL(`${BASE}/chat/${ticket.sessionId}`);
     await expect(conversation).toBeVisible();
   };

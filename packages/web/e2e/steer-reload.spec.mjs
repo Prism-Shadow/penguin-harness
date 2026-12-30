@@ -59,7 +59,7 @@ test("a steered message survives reload as a queued row — not a draft — and 
   await ta.fill("slow stream test");
   await page.getByRole("button", { name: "发送" }).click();
   await expect(page.locator('[data-slot="confirmation-title"]')).toHaveText("允许运行这条命令？");
-  await answer(page.getByRole("button", { name: "仅本次允许", exact: true }));
+  await answer(page.getByRole("button", { name: "允许" }));
 
   // Steer while the ~8s tool run keeps the Task busy (default mid-run mode is steer).
   await ta.fill(STEER_TEXT);
@@ -79,8 +79,7 @@ test("a steered message survives reload as a queued row — not a draft — and 
   await expect(page.getByRole("list", { name: "排队中的引导" }).getByText(STEER_TEXT)).toBeVisible({
     timeout: 5000,
   });
-  // A queued row is a paragraph too, of the kit's: the conversation's have no slot.
-  const said = page.locator("p:not([data-slot])", { hasText: STEER_TEXT });
+  const said = page.getByRole("log").getByText(STEER_TEXT, { exact: true });
   await expect(said).toHaveCount(0);
   await expect(ta2).toHaveValue("");
 
@@ -150,5 +149,5 @@ test("a skill selected in the running slash menu steers this Task once and keeps
     timeout: 30000,
   });
   await expect(page.getByRole("list", { name: "排队中的引导" })).toHaveCount(0);
-  await expect(page.locator("p:not([data-slot])", { hasText: note })).toHaveCount(1);
+  await expect(page.getByRole("log").getByText(note)).toHaveCount(1);
 });

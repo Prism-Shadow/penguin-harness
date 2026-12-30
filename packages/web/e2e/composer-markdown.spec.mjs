@@ -5,6 +5,13 @@ import { provisionAndLogin } from "./auth.mjs";
  * The composer sends exactly what was typed (design 06, 「输入框的 Markdown 高亮」): typed at the
  * keyboard, pasted, or composed through an IME, the message that lands in the conversation is the
  * draft character for character.
+ *
+ * The conversation composer is the kit's PromptInput, whose text body is a plain
+ * textarea: the Markdown highlight drawn over it (`[data-slot="composer-highlight"]`, the old
+ * Composer's composer-text.tsx) was not carried over. What this spec still guards is the half of
+ * that design every composer must keep, the verbatim send. The highlight's own cases (the caret
+ * over inline code, the layer wrapping and scrolling with the text, emphasis slanting in faces
+ * without an italic) went with the layer; they come back with it if the kit composer gets one.
  */
 
 const BASE = process.env.BASE_URL;
@@ -49,7 +56,8 @@ async function openSession(page, user) {
 }
 
 /** The newest user bubble's text, as the transcript shows it. */
-const lastUserBubble = (page) => page.locator("[data-pane] .bg-accent-tint p").last();
+const lastUserBubble = (page) =>
+  page.locator('[data-pane] [data-slot="message"][data-align="end"] .pk-bubble-content').last();
 
 async function sendAndCheck(page, field, draft) {
   await expect(field).toHaveValue(draft);

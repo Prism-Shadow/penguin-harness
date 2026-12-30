@@ -12,16 +12,13 @@
 import { test, expect } from "@playwright/test";
 import { answer } from "./approvals.mjs";
 import { watchSocket } from "./api-socket.mjs";
-import { provisionAndLogin } from "./auth.mjs";
+import { composer, mockProject, sentMessages } from "./home-send.mjs";
 
-const BASE = process.env.BASE_URL;
 const REFUSED = { status: 500, body: { error: { code: "internal", message: "out of order" } } };
 const line = (page) => page.locator("[data-history-unread]");
 const allow = (page) => page.getByRole("button", { name: "仅本次允许", exact: true });
-const box = (page) => page.getByPlaceholder(/输入消息|留言/);
-const transcript = (page) => page.locator('[data-find-region="conversation"]');
-const sentMessages = (page) => transcript(page).getByText(/^the (first|second) message$/);
-const replies = (page) => transcript(page).getByText("Command finished");
+const box = (page) => composer(page).filter({ visible: true });
+const replies = (page) => page.locator("[data-pane]").getByText("Command finished");
 
 async function say(page, words) {
   await box(page).fill(words);
@@ -32,21 +29,14 @@ const atRest = (page) =>
 
 /** A conversation on screen, and what makes its messages unreadable. */
 async function conversation(page, name, approvalMode) {
-  await provisionAndLogin(page.request, `${name}${Date.now().toString(36)}`, "password123");
-  const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
-  const project = `${BASE}/api/projects/${projects[0].projectId}`;
-  const model = { provider: "custom", modelId: "claude-4-8" };
-  const mock = { apiKey: "sk-mock", baseUrl: process.env.MOCK_URL, contextWindow: 200000 };
-  const put = await page.request.put(`${project}/models`, {
-    data: { defaultModel: model, models: [{ ...model, ...mock }] },
-  });
-  expect(put.ok(), "put models").toBeTruthy();
+  const project = await mockProject(page, name);
   const created = await page.request.post(`${project}/agents/default_agent/sessions`, {
-    data: { ...model, approvalMode },
+    data: { provider: "custom", modelId: "claude-4-8", approvalMode },
   });
   const { session } = await created.json();
   const socket = await watchSocket(page);
-  await page.goto(`${BASE}/chat/${session.sessionId}`);
+  await page.goto(`/chat/${session.sessionId}`);
+  await expect(box(page)).toBeFocused();
   await say(page, "the first message");
   /** Every read of the messages fails from now on, also the one asked for here. */
   const unread = async () => {

@@ -68,7 +68,7 @@ test("a stale steer response after reload queues the follow-up instead of strand
   // Reproduce the post-reload stale-state seam deterministically: the client still sees a
   // running Task, but /steer reports that the core run just ended. The fallback must use the
   // server's queue-if-busy path, which is safe on both sides of the completion race.
-  await expect(page.getByRole("button", { name: "仅本次允许", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "允许" })).toBeVisible();
   frames.answer("POST", steerPath, {
     status: 409,
     body: {
@@ -80,8 +80,8 @@ test("a stale steer response after reload queues the follow-up instead of strand
   });
   await page.reload();
   await composer.waitFor();
-  await expect(page.getByRole("button", { name: "停止" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "仅本次允许", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "停止", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "允许" })).toBeVisible();
 
   await composer.fill("hello after reload");
   const steer = frames.nextCall((call) => call.method === "POST" && call.path === steerPath);
@@ -95,20 +95,20 @@ test("a stale steer response after reload queues the follow-up instead of strand
     input: [{ type: "text", text: "hello after reload" }],
     queueIfBusy: true,
   });
-  const taken = await followUpAnswer;
-  expect(taken.status).toBe(202);
-  expect(taken.body).toMatchObject({ queued: true });
+  const queued = await followUpAnswer;
+  expect(queued.status).toBe(202);
+  expect(queued.body).toMatchObject({ queued: true });
   // The queued hint is now one line per entry carrying that entry's own content (the bare
   // "N queued" count is only the fallback for a server that predates pendingFollowUps), and
   // it ends in the icon-only recall control — which must still answer to its name (#287).
-  const row = page.locator("li", { has: page.getByRole("button", { name: "撤回" }) });
+  const row = page.locator('[data-slot="prompt-input-dock"] li').filter({ visible: true });
   await expect(row).toHaveText(/本轮结束后.*hello after reload/);
   await expect(page.getByRole("button", { name: "撤回" })).toHaveCount(1);
   await expect(composer).toHaveValue("");
 
   // The first task completes, then the accepted follow-up reaches the LLM and produces a
   // second answer instead of remaining an inert 202 response.
-  await answer(page.getByRole("button", { name: "仅本次允许", exact: true }));
+  await answer(page.getByRole("button", { name: "允许" }));
   await expect(page.getByText("Command finished; the result looks as expected.")).toHaveCount(2, {
     timeout: 30_000,
   });

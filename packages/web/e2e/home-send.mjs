@@ -8,7 +8,8 @@ const P = "password123";
 
 export const composer = (page) => page.locator('[data-pane] [data-slot="composer"] textarea');
 export const send = (page) => page.locator("[data-pane] .pk-prompt-input-submit");
-export const sentMessages = (page) => page.locator("[data-pane] .bg-accent-tint p");
+export const sentMessages = (page) =>
+  page.locator('[data-pane] [data-slot="message"][data-align="end"] .pk-bubble-content');
 
 const model = (modelId) => ({
   provider: "custom",
