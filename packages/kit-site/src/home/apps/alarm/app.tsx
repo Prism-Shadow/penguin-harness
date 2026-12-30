@@ -21,7 +21,7 @@ const en = {
   cause: ["v482 can’t read the prices in older carts.", "What was put in a cart before 03:04 has a plain number as its price. The new code looks for price.amount, gets NaN, and the bank refuses the payment."],
   roll: ["Roll back to v481?", "Prices in several currencies go offline with it.", "Not now", "Roll back", "You said yes at 03:17.", "Nothing changed. The site still runs v482."],
   well: ["Checkouts work again.", "The older carts are intact, and customers can pay with them."],
-  wish: { yes: "Roll back after all", record: "Write the report", fix: "Repair v482", go: "Go on" },
+  wish: { yes: "Roll back after all", record: "Write the report", fix: "Repair v482", go: "Go on", on: "Go on rolling back" },
   fixed: "Now it reads both kinds of price. I haven’t deployed it.",
   report: (min: number) => `Checkouts failed for ${min} minutes`,
   events: ["v482 is live", "The alarm goes off", "Cause found", "You allow the rollback", "Checkouts work again"],
@@ -42,7 +42,7 @@ const TEXT: Record<KitLocale, Text> = {
     cause: ["v482 读不懂旧购物车里的价格。", "03:04 之前放进购物车的商品，价格只是一个数字。新代码去读 price.amount，得到 NaN，银行就拒了这笔扣款。"],
     roll: ["回滚到 v481 吗？", "多种货币的价格会一起下线。", "先不动", "回滚", "你在 03:17 同意了。", "没有动，线上还是 v482。"],
     well: ["结账恢复了。", "旧购物车都还在，顾客可以接着付款。"],
-    wish: { yes: "还是回滚吧", record: "写事故记录", fix: "把 v482 修好", go: "接着查" },
+    wish: { yes: "还是回滚吧", record: "写事故记录", fix: "把 v482 修好", go: "接着查", on: "继续回滚" },
     fixed: "两种价格都能读了，还没有上线。",
     report: (min) => `结账失败了 ${min} 分钟`,
     events: ["v482 上线", "报警", "找到原因", "你同意回滚", "结账恢复"],
@@ -58,10 +58,10 @@ const [ANSWER, WAIT, DONE, LAST] = [24, 28, 36, 46]
 const [FROM, TO] = [[0, 6, 12, 18, WAIT], [6, 12, 18, ANSWER, DONE]]
 const timeAt = (beat: number) => (beat <= WAIT ? ALARM + beat / 7 : beat <= DONE ? YES + ((beat - WAIT - 1) * 2) / 7 : WELL + (beat - DONE) * 0.3)
 const clock = (t: number) => `03:${String(Math.floor(t)).padStart(2, "0")}`
-/** How many checkouts of a hundred fail; `back` is when the old version returns. */
+/** How many checkouts of a hundred fail; from `back` on, the old version returns to one server after the other. */
 const failing = (t: number, back: number) => {
   const sway = Math.sin(t * 5.3) + Math.sin(t * 2.1)
-  return 0.3 + sway * 0.05 + Math.max(0, 38 * (1 - Math.exp((LIVE - t) / 1.4)) + (t > LIVE ? sway : 0)) * Math.exp(Math.min(0, back - t) / 0.38)
+  return 0.3 + sway * 0.05 + Math.max(0, 38 * (1 - Math.exp((LIVE - t) / 1.4)) + (t > LIVE ? sway : 0)) * Math.min(1, Math.max(0, 1 - ((t - back) * 7) / 12))
 }
 
 const ERROR = "\u001b[31mERROR\u001b[39m POST /checkout 502 charge refused: amount is NaN"
@@ -99,8 +99,8 @@ export default function AlarmApp({ playing = true, headingLevel }: { playing?: b
   const well = beat >= DONE
   const [yes, no] = React.useMemo(() => [() => (setAllowed(true), setBeat(WAIT + 1)), () => setAllowed(false)], [])
   const add = (is: "note" | "record" | "fix", text = t.wish[is as "fix"]) => setMore([...more, { is, beat, text }])
-  const wishes = { go: () => setStopped(false), yes, record: () => add("record"), fix: () => add("fix") }
-  const offered = (stopped ? ["go"] : well ? ["record", "fix"] : allowed === false ? ["yes", "fix"] : []).filter((wish) => !more.some((m) => m.is === wish)) as (keyof typeof wishes)[]
+  const wishes = { go: () => setStopped(false), on: () => setStopped(false), yes, record: () => add("record"), fix: () => add("fix") }
+  const offered = (stopped ? [beat > WAIT ? "on" : "go"] : well ? ["record", "fix"] : allowed === false ? ["yes", "fix"] : []).filter((wish) => !more.some((m) => m.is === wish)) as (keyof typeof wishes)[]
   const restart = React.useCallback(() => (setBeat(0), setAllowed(undefined), setStopped(false), setMore([]), setOpened({})), [])
   const open = React.useCallback((i: number, to: boolean) => setOpened((was) => ({ ...was, [i]: to })), [])
 
