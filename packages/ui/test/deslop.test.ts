@@ -87,7 +87,6 @@ const POLICY: DeslopPolicy = {
  * label strides and padding, so it waits for the chart wave that re-lays them out.
  */
 const ALLOWLIST: DeslopAllowlist = {
-  "components/charts/marks/marks.tsx": { 23: [2, "chart type size"] },
   // The facts line's middle dot came over from the Plugins page with the line itself
   // (web's plugin-detail.tsx entry shrank by one); it leaves with that page's other dots.
   "components/data/meta-line/meta-line.tsx": { 24: [1, "W10"] },

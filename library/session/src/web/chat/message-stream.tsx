@@ -50,6 +50,8 @@ import type { RequestFailure } from "./request-failure-report";
 import { parseUserMessageBody } from "./user-message-body";
 import { interactiveReplyIndex } from "./a2ui-reply";
 import { readOnlyActions } from "./a2ui-answered";
+import { createLaterResults } from "./later-results";
+import { replyTurns, type ReplyTurns } from "./reply-turn";
 
 import { SessionWorkGroup, isWorkItem } from "./work-group";
 import { ElidedBodiesContext } from "./elided-body";
@@ -69,6 +71,7 @@ export type A2uiActions = ComponentProps<typeof A2uiActionsProvider>["value"];
 
 /** No reply yet: the read-only actions a first render starts from. */
 const NO_ACTIONS: ReadonlyMap<number, A2uiActions> = new Map();
+const NO_TURNS: ReplyTurns = new Map();
 
 /** Context passed down to nested rendering (pending approvals + approval submit callback + current origin chain). */
 export interface StreamRenderContext {
@@ -158,7 +161,8 @@ export interface StreamRenderContext {
    * multi-select's answers in progress across a reload. Honored for the main conversation only,
    * and there for the latest reply with nothing said after it (see a2ui-reply.ts); every other
    * reply gets the same language with input off, no drafts, and the text of the message that
-   * answered it, which its blocks read their answers back from (a2ui-answered.ts). Must keep its
+   * answered it, which its blocks read their answers back from (a2ui-answered.ts); in the main
+   * conversation a button marked `anytime` still reaches the composer there. Must keep its
    * identity while its inputs do: the blocks read it through context, past the memoized
    * Markdown, so a fresh object per render would re-render every block on every stream frame.
    */
@@ -224,9 +228,23 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
   const liveReply =
     live !== undefined ? items[interactiveReplyIndex(items, ctx.origin)] : undefined;
   const keptActions = useRef(NO_ACTIONS);
+  const [later] = useState(createLaterResults);
+  useLayoutEffect(() => later.update(items));
   const still =
-    live === undefined ? undefined : readOnlyActions(keptActions.current, items, live.lang);
+    live === undefined
+      ? undefined
+      : readOnlyActions(
+          keptActions.current,
+          items,
+          live.lang,
+          // The composer is the main conversation's: a subagent's reply never writes in it.
+          ctx.origin.length === 0 ? live.fill : undefined,
+          later,
+        );
   if (still !== undefined) keptActions.current = still;
+  const keptTurns = useRef<ReplyTurns>(NO_TURNS);
+  const turns = replyTurns(keptTurns.current, items, ctx.bodies);
+  keptTurns.current = turns;
 
   // The stream's last item, the one place the line a run ended on may offer Retry. The ended
   // Task's own stats row can settle after it; anything else that follows — a message, a new
@@ -254,7 +272,7 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
         key={seg.item.id}
         value={seg.item === liveReply ? live : still.get(seg.item.id)!}
       >
-        <MessageItem item={seg.item} ctx={ctx} />
+        <MessageItem item={seg.item} ctx={ctx} turn={turns.get(seg.item.id)!} />
       </A2uiActionsProvider>
     ) : (
       <MessageItem
@@ -262,6 +280,7 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
         item={seg.item}
         ctx={ctx}
         last={seg.item === tail}
+        turn={turns.get(seg.item.id)}
         {...(seg.item === tail && stopped !== null ? { stopped } : {})}
         {...(seg.images !== undefined ? { images: seg.images } : {})}
       />

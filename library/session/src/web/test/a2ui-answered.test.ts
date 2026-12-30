@@ -122,6 +122,14 @@ describe("readOnlyActions", () => {
     expect(sent.get(open.id)).not.toBe(first.get(open.id));
     expect(sent.get(open.id)?.answeredWith).toBe("Pods: 4");
 
+    // A composer for requests that answer nothing reaches every reply, and only once.
+    const compose = () => {};
+    const open2 = readOnlyActions(sent, items, "en", compose);
+    expect(open2.get(answered.id)).toMatchObject({ interactive: false, fillAnytime: compose });
+    expect(readOnlyActions(open2, items, "en", compose).get(answered.id)).toBe(
+      open2.get(answered.id),
+    );
+
     // A new interface language reaches every reply.
     const zh = readOnlyActions(sent, items, "zh");
     expect(zh.get(answered.id)).not.toBe(sent.get(answered.id));

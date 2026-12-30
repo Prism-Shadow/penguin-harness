@@ -53,11 +53,12 @@ import {
   formReady,
   initialAnswers,
 } from "../src/components/content/a2ui/form-answers";
-import { FormFieldControl, submitOnModEnter } from "../src/components/content/a2ui/form-fields";
+import { FormFieldControl } from "../src/components/content/a2ui/form-fields";
 import { MermaidBlock } from "../src/components/content/a2ui/mermaid-block";
 import { shortOptions } from "../src/components/content/a2ui/parts";
 import { a2uiRendererFor, registerA2uiRenderer } from "../src/components/content/a2ui/registry";
 import { Md } from "../src/components/content/prose/prose";
+import { submitOnModEnter } from "../src/components/content/submit-on-mod-enter";
 import { DEFAULT_UI_STRINGS, UiStringsProvider } from "../src/strings";
 import { renderStatic } from "../src/testing";
 

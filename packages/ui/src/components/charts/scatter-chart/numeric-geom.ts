@@ -49,6 +49,7 @@ export function numericPlot({
   fmtY,
   min,
   max,
+  axisFont = AXIS_FONT,
 }: {
   xs: readonly number[];
   ys: readonly number[];
@@ -58,18 +59,19 @@ export function numericPlot({
   fmtY: (v: number) => string;
   min?: number;
   max?: number;
+  axisFont?: number;
 }): NumericPlot {
   const xd = niceDomain([xs], { zero: false });
   const yd = niceDomain([ys], { min, max, zero: false });
   const xText = tickLabels(xd.ticks, fmtX);
   const yText = tickLabels(yd.ticks, fmtY);
-  const padL = plotPadLeft(yText);
+  const padL = plotPadLeft(yText, axisFont);
   const last = xText[xText.length - 1] ?? "";
-  const padR = Math.max(PAD_R, Math.ceil(textWidth(last, AXIS_FONT) / 2) + 2);
+  const padR = Math.max(PAD_R, Math.ceil(textWidth(last, axisFont) / 2) + 2);
   const innerW = Math.max(0, width - padL - padR);
   const innerH = Math.max(0, height - PAD_T - PAD_B);
   const gap = xd.ticks.length > 1 ? innerW / (xd.ticks.length - 1) : innerW;
-  const shown = everyNth(xd.ticks.length, labelStride(xText, gap, AXIS_FONT));
+  const shown = everyNth(xd.ticks.length, labelStride(xText, gap, axisFont));
   return {
     width,
     height,

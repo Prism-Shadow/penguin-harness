@@ -7,11 +7,17 @@
  *
  * `Chat` carries the page's slots: `sessionHandovers`, what another module keeps under a
  * conversation's id and moves when the conversation takes a new one (session-handover.ts); and
- * `linkActions`, rows another module adds to the stream's menu for a web link (link-actions.ts).
- * Both take the plugin face's types.
+ * `linkActions`, rows another module adds to the stream's menu for a web link (link-actions.ts);
+ * and `replyBlocks`, a language of UI blocks another module draws in replies (reply-blocks.tsx).
+ * All take the plugin face's types.
  */
 import { Interface, type Slot } from "@prismshadow/penguin-core/kernel";
-import type { LinkAction, Ordered, SessionHandover } from "@prismshadow/penguin-web-plugin";
+import type {
+  LinkAction,
+  Ordered,
+  ReplyBlocks,
+  SessionHandover,
+} from "@prismshadow/penguin-web-plugin";
 
 /** One parked draft as a list shows it: unsent new-chat text set aside for later. */
 export interface ParkedDraft {
@@ -46,4 +52,6 @@ export interface ChatSlots {
   sessionHandovers: Slot<Ordered, SessionHandover>;
   /** A row of the stream's menu for a web link, before the app's own rows, in `order`. */
   linkActions: Slot<Ordered, LinkAction>;
+  /** Draws the UI blocks a model writes in a reply; the first running one in `order` does. */
+  replyBlocks: Slot<Ordered, ReplyBlocks>;
 }

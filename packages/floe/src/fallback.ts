@@ -15,6 +15,7 @@ import { formatChange, formatFigure, UNKNOWN } from "./format.js";
 import { detectLang } from "./lang.js";
 import { parseFloe } from "./parser.js";
 import { contentText, markdownOf, resolveProps } from "./props.js";
+import type { Reported } from "./reported.js";
 import { createScope } from "./scope.js";
 import type {
   FloeChartProps,
@@ -130,6 +131,11 @@ export interface FallbackOptions {
   lang?: FloeLang;
   /** What the reader changed. */
   changes?: Readonly<Record<string, FloeValue>>;
+  /**
+   * What the reply's turn reported of a self-evolution run; no other card of one becomes text. A
+   * reply of a conversation always comes with it. Without it the text is the page's own.
+   */
+  reported?: Reported;
 }
 
 /** The reply with every block as readable Markdown. A reply without blocks comes back unchanged. */
@@ -137,7 +143,10 @@ export function toFallback(text: string, options: FallbackOptions = {}): string 
   if (!hasFloe(text)) return text;
   const doc = parseFloe(text);
   const lang = options.lang ?? detectLang(doc);
-  return new Writer(createScope(doc, options.changes), lang).blocks(doc.nodes, false);
+  return new Writer(createScope(doc, options.changes), lang).blocks(
+    options.reported?.keep(doc.nodes) ?? doc.nodes,
+    false,
+  );
 }
 
 /** One block as text. */
@@ -149,13 +158,16 @@ export function elementFallback(element: FloeElement, scope: FloeScope, lang: Fl
  * The text of the blocks in `block`, a piece of a reply that begins after `before`. State the
  * earlier part declared is read from it.
  */
-export function blockFallback(before: string, block: string): string {
+export function blockFallback(before: string, block: string, reported?: Reported): string {
   const earlier = parseFloe(before);
   const doc = parseFloe(block);
   const known = new Set(earlier.state.map(({ name }) => name));
   const own = doc.state.filter(({ name }) => name.startsWith("#") || !known.has(name));
   const scope = createScope({ state: [...earlier.state, ...own] });
-  return new Writer(scope, detectLang(parseFloe(before + block))).blocks(doc.nodes, false);
+  return new Writer(scope, detectLang(parseFloe(before + block))).blocks(
+    reported?.keep(doc.nodes) ?? doc.nodes,
+    false,
+  );
 }
 
 class Writer {

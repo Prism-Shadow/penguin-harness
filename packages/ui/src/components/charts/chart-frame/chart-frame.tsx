@@ -142,6 +142,7 @@ export function ChartFrame({
   axisBreaks,
   label,
   inspectable = false,
+  axisFont,
   children,
 }: {
   geom: ChartGeom;
@@ -176,6 +177,8 @@ export function ChartFrame({
    * keys, Home and End move the bubble, Esc hides it, and a tap opens the bucket under it.
    */
   inspectable?: boolean;
+  /** The axis labels' size, px; the charts' small size when omitted. */
+  axisFont?: number;
   /** Data marks: bars / line / area, drawn between the grid and the hit area. */
   children?: ReactNode;
 }) {
@@ -322,7 +325,7 @@ export function ChartFrame({
         {gridLevels.map((v, i) => (
           <g key={i}>
             <ChartGrid x1={padL} x2={w - geom.padR} y={y(v)} />
-            <ChartAxis x={padL - 6} y={y(v) + 3} anchor="end">
+            <ChartAxis x={padL - 6} y={y(v) + 3} anchor="end" size={axisFont}>
               {fmtY(v)}
             </ChartAxis>
           </g>
@@ -359,7 +362,7 @@ export function ChartFrame({
           const d = dates[i];
           if (!d) return null;
           return (
-            <ChartAxis key={i} x={x(i)} y={h - 6} anchor="middle">
+            <ChartAxis key={i} x={x(i)} y={h - 6} anchor="middle" size={axisFont}>
               {(fmtX ?? ((v: string) => v.slice(5)))(d)}
             </ChartAxis>
           );

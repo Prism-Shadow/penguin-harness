@@ -1891,6 +1891,42 @@ describe("Floe blocks", () => {
     renderHistory([assistantText(reply)], stream, t);
     expect(stripAnsi(text())).toBe(shown);
   });
+
+  describe("an evolution card", () => {
+    const card = `<Evolution phase="done" outcome="improved" agent={{"from":4,"to":5}} />`;
+    const said = `Done.\n\n${card}\n\nAsk me anything.`;
+    const news = userText(`Self-evolution: there is news.\n\n${card}`, "harness");
+    const streamed = (r: StreamRenderer) => {
+      r.handle(partialText("start", ""));
+      for (let i = 0; i < said.length; i += 5) r.handle(partialText("delta", said.slice(i, i + 5)));
+      r.handle(partialText("stop", ""));
+    };
+
+    it("prints when the turn's run reported it, and leaves no trace when it did not", () => {
+      for (const [turn, printed] of [
+        [[userText("Go on"), news], /^Done\.\n\n[^]*v4[^]*v5[^]*\n\nAsk me anything\.\n$/],
+        [[userText("Go on")], /^Done\.\n\nAsk me anything\.\n$/],
+      ] as const) {
+        const live = collector();
+        const r = new StreamRenderer(live.stream, t);
+        for (const record of turn) r.handle(record);
+        streamed(r);
+        expect(stripAnsi(live.text())).toMatch(printed);
+
+        const history = collector();
+        renderHistory([...turn, assistantText(said)], history.stream, t, { tail: 1 });
+        expect(stripAnsi(history.text())).toMatch(printed);
+      }
+    });
+
+    it("prints in a run followed on from the history that reported it", () => {
+      const { stream, text } = collector();
+      const r = new StreamRenderer(stream, t);
+      renderHistory([news], collector().stream, t, { turn: r.turn });
+      streamed(r);
+      expect(stripAnsi(text())).toContain("v5");
+    });
+  });
 });
 
 describe("user images: shown by their path line, the placeholder only for an image no line names", () => {

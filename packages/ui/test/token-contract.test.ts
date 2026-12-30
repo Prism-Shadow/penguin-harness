@@ -910,6 +910,7 @@ describe("the themes' own faces (round 6)", () => {
       ':root[data-theme="geek"] .ui-notice::before, :root[data-theme="geek"] .ui-notice [data-slot="lead"]::before',
       ':root[data-theme="geek"] .ui-chart text:is([data-part="axis"], [data-part="label"])',
       ':root[data-theme="geek"] .ui-widget [data-figure]',
+      ':root[data-theme="geek"] .ui-floe [data-figure]',
     ]);
   });
 

@@ -15,6 +15,7 @@
  * Docs: /docs/cli § "penguin session log".
  */
 import type { Command } from "commander";
+import { TurnReader } from "@prismshadow/floe";
 import { StreamRenderer, dim, renderHistory } from "../render.js";
 import { parseDurationMs } from "../duration.js";
 import {
@@ -79,11 +80,12 @@ export function registerLogCommand(session: Command, t: Messages): void {
       const messages = await getSessionMessages(client, sessionId);
 
       const out = process.stdout;
+      const turn = new TurnReader();
       if (opts.json === true) {
         out.write(`${JSON.stringify(tail === undefined ? messages : messages.slice(-tail))}\n`);
         if (opts.follow !== true) return;
       } else {
-        renderHistory(messages, out, t, { tail, sessionId });
+        renderHistory(messages, out, t, { tail, sessionId, turn });
       }
 
       if (opts.follow !== true) return;
@@ -92,7 +94,7 @@ export function registerLogCommand(session: Command, t: Messages): void {
       // missing, and the complete message that follows converges the transcript —
       // the same orphan-delta rule every stream client applies.
       const stream = new SessionStream(client, sessionId, t);
-      const renderer = new StreamRenderer(out, t);
+      const renderer = new StreamRenderer(out, t, { turn });
       renderer.followSession(sessionId);
       const deadlineMs = timeoutMs !== undefined ? Date.now() + timeoutMs : undefined;
       const onSigint = () => {

@@ -69,6 +69,8 @@
  * | `ui-widget`        | a glanceable reading set apart from the prose: a         | `data-widget="weather" \| "clock" \| "countdown" \| "metrics" \| "chart" \| "resources"`; direct children `data-slot="head" \| "body" \| "foot"`; inside, `data-figure` marks a big numeral, `data-tile` a tile, `data-art` an illustration's svg; `data-offscreen` while scrolled away |
  * |                    | weather, clock, countdown, metrics, chart or resources   |                                                       |
  * |                    | tile in a reply; host: `WidgetSurface`                   |                                                       |
+ * | `ui-floe`          | a solid block of a Floe reply, told apart from the prose | `data-floe` names the component; direct children `data-slot="head" \| "body" \| "foot"`; inside, `data-figure` marks a big numeral |
+ * |                    | at a glance; host: `Plate`                               |                                                       |
  * | `ui-edge`          | the edge of a box a person presses, types into or wrote: | a text field that failed validation carries `aria-invalid="true"` on itself or on its direct child `<input>` / `<textarea>`; a switch is `role="switch"`; a drawn checkbox or radio (not the native one) is an `aria-hidden` `<span>`; a host drawn round carries `rounded-full`, a capsule `rounded-[var(--ui-radius-pill)]`; a `Button` names its variant, `data-variant="primary" \| "secondary" \| "danger"` |
  * |                    | a button with a fill or a line, a text field or a select |                                                       |
  * |                    | trigger, a checkbox's box, a radio's disc, a switch's    |                                                       |
@@ -262,6 +264,11 @@
  * the host's card. The illustration's loops run on `--ui-live-timing`, so they step in Console and
  * glide elsewhere.
  *
+ * `ui-floe` (2026-12-22) is the plate a Floe block sits on. Unlike `ui-widget`, whose fill may sink
+ * into the page, it is always an object: every theme gives it an edge all the way round that
+ * stands out from the page in light and dark. Primer keeps the host's card; Frost adds a firmer
+ * hairline over its white plate; Console squares it and sets its numerals in the mono face; Doodle draws its line with the pen.
+ *
  * `ui-edge` (2026-11-04) is a box's own edge where a person puts their hand: a button with a fill
  * or a line (a ghost or a link button has no box and never takes it), the text fields and select
  * triggers on the shared control look (`controlBase`), a checkbox's box and a radio's disc in
@@ -355,6 +362,7 @@ export const HOOKS = [
   "ui-stream",
   "ui-glyph",
   "ui-widget",
+  "ui-floe",
   "ui-edge",
   "ui-start",
   "ui-library",

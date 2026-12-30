@@ -178,6 +178,39 @@ export interface LinkAction {
   open?(href: string): boolean;
 }
 
+/**
+ * What a turn holds before a reply that the model did not write: a message of the harness, or a
+ * finished tool call. By it a language of blocks can tell what the model was given from what it
+ * says. `rest` fetches a tool's whole output where the page holds only a part of it.
+ */
+export type ReplyTurnInput =
+  | { kind: "harness"; text: string }
+  | { kind: "tool"; name: string; arguments: string; output: string; rest?: () => void };
+
+/** What a contributed reply body is handed: the reply's text so far, and how it is arriving. */
+export interface ReplyBodyProps {
+  text: string;
+  /** What the reply's turn held before it, oldest first; the same array while nothing in it changes. */
+  turn: readonly ReplyTurnInput[];
+  /** More of the text may come, or its last runs are still fading in. */
+  streaming: boolean;
+  /** The runs of `text` that have just arrived, for a theme that fades text in. */
+  arrivals?: readonly { readonly start: number; readonly at: number }[];
+}
+
+/**
+ * `ChatModule.replyBlocks`, code half: a language of UI blocks a model may write in a reply. While
+ * the contributor's server half runs, the first contributor in `order` draws every reply's body
+ * through its `Body`, Markdown included (the host's own renderer is `Md`), so prose never
+ * changes hands when a first block arrives. While it does not run, the host draws the reply's
+ * Markdown itself and passes the text through `plain` first: what the blocks say, as Markdown a
+ * person can read, never the tags.
+ */
+export interface ReplyBlocks {
+  Body: ComponentType<ReplyBodyProps>;
+  plain(text: string, lang: "zh" | "en", turn: readonly ReplyTurnInput[]): string;
+}
+
 // ------------------------------------------------------------------ SessionsModule
 
 /** `SessionsModule.userEvents`, code half: a feature's share of the user event stream. */

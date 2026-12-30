@@ -19,7 +19,7 @@
  * empty shows no error: its asterisk and the disabled fill button say it.
  */
 import { useId } from "react";
-import type { KeyboardEvent, ReactElement, ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { A2UI_LIMITS } from "@prismshadow/a2ui";
 import type {
   A2uiFieldKind,
@@ -49,7 +49,9 @@ import { Segmented } from "../../forms/segmented/segmented";
 import { Select } from "../../forms/select/select";
 import { Slider } from "../../forms/slider/slider";
 import { Switch } from "../../forms/switch/switch";
-import { InlineText, OptionLabel, displayWidth, plainText, shortOptions } from "./parts";
+import { displayWidth } from "../display-width";
+import { submitOnModEnter } from "../submit-on-mod-enter";
+import { InlineText, OptionLabel, plainText, shortOptions } from "./parts";
 
 /** What every field's control is handed. */
 export interface FieldControlProps {
@@ -156,17 +158,6 @@ function TextField({ field, answer, onChange, disabled, strings, problem }: Fiel
       disabled={disabled}
     />
   );
-}
-
-/**
- * Mod+Enter in a textarea fills the form, as Enter does in a one-line box; a bare Enter stays a
- * new line, and an Enter that ends an input method's composition stays the input method's.
- */
-export function submitOnModEnter(event: KeyboardEvent<HTMLTextAreaElement>) {
-  if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
-  if (event.nativeEvent.isComposing) return;
-  event.preventDefault();
-  event.currentTarget.form?.requestSubmit();
 }
 
 function TextareaField({ field, answer, onChange, disabled, strings, problem }: FieldControlProps) {

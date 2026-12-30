@@ -57,8 +57,8 @@ export function clipLabel(text: string, maxWidth: number, fontSize: number): str
 }
 
 /** The plot's left padding: room for the widest tick label, never less than the frame's own. */
-export function plotPadLeft(labels: readonly string[]): number {
-  const widest = Math.max(0, ...labels.map((label) => textWidth(label, AXIS_FONT)));
+export function plotPadLeft(labels: readonly string[], font = AXIS_FONT): number {
+  const widest = Math.max(0, ...labels.map((label) => textWidth(label, font)));
   return Math.min(MAX_PAD_L, Math.max(PAD_L, Math.ceil(widest) + TICK_GAP + 4));
 }
 
@@ -89,15 +89,16 @@ export function categoryAxis(
   labels: readonly string[],
   step: number,
   edge: number,
+  font = AXIS_FONT,
 ): { text: string[]; shown: number[] } {
   // A wide column lets its label run to the column's width; a narrow one still allows a short
   // phrase, and the labels thin out to make room for it.
   const room = Math.max(MAX_CATEGORY_LABEL, step - LABEL_GAP);
-  const text = labels.map((label) => clipLabel(label, room, AXIS_FONT));
-  const shown = everyNth(labels.length, labelStride(text, step, AXIS_FONT));
+  const text = labels.map((label) => clipLabel(label, room, font));
+  const shown = everyNth(labels.length, labelStride(text, step, font));
   const last = labels.length - 1;
   if (shown.includes(last)) {
-    text[last] = clipLabel(labels[last]!, Math.min(room, 2 * edge + step), AXIS_FONT);
+    text[last] = clipLabel(labels[last]!, Math.min(room, 2 * edge + step), font);
   }
   return { text, shown };
 }
@@ -149,18 +150,20 @@ export function valuePlot({
   width,
   height,
   fmtValue,
+  axisFont = AXIS_FONT,
 }: {
   categories: readonly string[];
   domain: ValueDomain;
   width: number;
   height: number;
   fmtValue: (v: number) => string;
+  axisFont?: number;
 }): ValuePlot {
   const labels = tickLabels(domain.ticks, fmtValue);
   const unlabelled = categories.every((category) => category === "");
   const geom = makeRangeGeom(categories.length, domain.min, domain.max, width, PAD_R, {
     h: height,
-    padL: plotPadLeft(labels),
+    padL: plotPadLeft(labels, axisFont),
     padB: unlabelled ? PAD_B_UNLABELLED : PAD_B,
   });
   const byTick = new Map(domain.ticks.map((tick, i) => [tick, labels[i]!]));
@@ -168,6 +171,6 @@ export function valuePlot({
     geom,
     ticks: domain.ticks,
     tickText: (v) => byTick.get(v) ?? fmtValue(v),
-    axis: categoryAxis(categories, geom.step, geom.padR),
+    axis: categoryAxis(categories, geom.step, geom.padR, axisFont),
   };
 }

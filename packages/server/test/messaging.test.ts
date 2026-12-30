@@ -73,6 +73,7 @@ import {
   modelVisiblePath,
   scratchpadDir,
   toolCall,
+  userText,
 } from "@prismshadow/penguin-core";
 import type { ApproveFn, AmspRecord } from "@prismshadow/penguin-core";
 import { toFallbackMarkdown } from "@prismshadow/a2ui";
@@ -1235,6 +1236,26 @@ describe("messaging binding routes and bridge", () => {
     expect(sent).toContain("$360");
     expect(sent).toMatch(/1\. Yes/);
     expect(sent).not.toMatch(/<(Stat|Choice)/);
+  });
+
+  it("an evolution card reaches the chat only when the run reported it", async () => {
+    const card = `<Evolution phase="done" outcome="improved" agent={{"from":4,"to":5}} />`;
+    const row = sessionRow(SID2, { projectId });
+    t.deps.sessionsRepo.insert(row);
+    const session = fakeSession(SID2, {
+      async *run() {
+        yield assistantText(`Made up:\n\n${card}\n\nThat was it.`);
+        yield userText(`Self-evolution: there is news.\n\n${card}`, "harness");
+        yield assistantText(`Reported:\n\n${card}`);
+      },
+    });
+    t.deps.manager.adopt(row, session);
+    await bindEnabled(SID2, { ...PUT_BODY, renderMarkdown: false, appId: "cli_evolution" });
+    await messageBot("oc_evolution");
+    await waitFor(() => fake.allSends().length === 2);
+    const [madeUp, reported] = fake.allTexts().map((s) => s.text);
+    expect(madeUp).toBe("Made up:\n\nThat was it.");
+    expect(reported).toMatch(/^Reported:\n\n[^]*v5/);
   });
 
   it("an a2ui choice in a reply reaches the chat as numbered options, never as its JSON", async () => {

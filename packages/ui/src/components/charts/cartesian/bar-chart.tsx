@@ -66,6 +66,10 @@ export interface BarChartProps {
   legend?: boolean;
   /** The axes' names, in rows around the plot. */
   captions?: { x?: string; y?: string };
+  /** The axis labels' size, px; the charts' small size when omitted. */
+  axisFont?: number;
+  /** Lets a keyboard and a touch read the plot frame's values column by column (ChartFrame). */
+  inspectable?: boolean;
 }
 
 export function BarChart({
@@ -82,6 +86,8 @@ export function BarChart({
   label,
   legend = series.length > 1,
   captions,
+  axisFont,
+  inspectable,
 }: BarChartProps) {
   const [hover, setHover] = useState<number | null>(null);
   const [active, setActive] = useState<number | null>(null);
@@ -100,6 +106,7 @@ export function BarChart({
     width,
     height,
     fmtValue,
+    axisFont,
   });
   const zero = geom.y(0);
   const grouped = !stacked && series.length > 1;
@@ -172,6 +179,8 @@ export function BarChart({
           onHover={setHover}
           hoverLine={false}
           label={label}
+          axisFont={axisFont}
+          inspectable={inspectable}
           bubble={(i) => (
             <SeriesBubble
               title={names[i] ?? ""}

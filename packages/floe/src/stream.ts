@@ -5,6 +5,7 @@
  * become a tag or a code fence.
  */
 import { blockFallback } from "./fallback.js";
+import type { Reported } from "./reported.js";
 import { Reader, START, type State } from "./reader.js";
 import { tagAt } from "./tags.js";
 
@@ -15,6 +16,9 @@ export class FallbackStream {
   private held: number | null = null;
   /** A block that prints nothing (`State`) takes the blank lines after it along. */
   private skipSpace = false;
+
+  /** `reported`: what the turn reported of a self-evolution run (FallbackOptions), when asked. */
+  constructor(private readonly reported?: () => Reported) {}
 
   /** Takes one delta of the reply; returns what to print now, possibly nothing. */
   push(delta: string): string {
@@ -65,7 +69,11 @@ export class FallbackStream {
   private block(to: number): string {
     const from = this.held!;
     this.held = null;
-    const text = blockFallback(this.source.slice(0, from), this.source.slice(from, to));
+    const text = blockFallback(
+      this.source.slice(0, from),
+      this.source.slice(from, to),
+      this.reported?.(),
+    );
     this.skipSpace = text === "";
     return text;
   }

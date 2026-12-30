@@ -29,10 +29,15 @@
  *    that conversation (scroll-follow-bounce.spec wheels up while each reply streams)
  *  - "sticky rows test" -> thinking + three tool_use(exec_command) printing long runs of numbers
  *    (sticky-rows.spec scrolls an open output under the pinned group head and tool row)
+ *  - "floe reply <name>" -> the sample reply packages/floe/test/replies/<name>.md (or the one in
+ *    FLOE_REPLIES), streamed a few characters at a time (floe-replies.spec);
+ *    "delegate floe reply <name>" -> tool_use(run_subagent) whose child is asked for it
  *  - last message has tool_result -> final text (turn 2)
  *  - otherwise (first user turn) -> thinking + text + tool_use(exec_command)
  */
+import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
+import { fileURLToPath } from "node:url";
 
 /** The run_subagent prompt; also the marker the mock uses to detect "this is the child session's own request". */
 const SUBAGENT_PROMPT = "Count the TODO items in the repository";
@@ -43,6 +48,10 @@ const PAIR_LONG_ECHO =
 const SUBAGENT_FAIL_PROMPT = "Fail the TODO count on purpose";
 
 const PORT = Number(process.env.MOCK_PORT || 8931);
+
+/** Where "floe reply <name>" finds its replies. */
+const FLOE_REPLIES =
+  process.env.FLOE_REPLIES || fileURLToPath(new URL("../../floe/test/replies", import.meta.url));
 
 /** Count of non-replay requests seen in the "bad stream" conversation: the 1st is cut off (malformed), later ones are retries that get a full tool call. */
 let malformedTurns = 0;
@@ -302,6 +311,45 @@ const server = http.createServer((req, res) => {
         },
       ]);
       messageStop(res, "end_turn", 18);
+      return;
+    }
+
+    // Floe replies: keyed on the last message, so a follow-up in the same conversation gets a
+    // reply of its own. Small deltas cut tags and attributes anywhere, as a real stream does.
+    const floeTask = /delegate (floe reply [\w-]+)/.exec(JSON.stringify(messages.at(-1) ?? {}));
+    if (floeTask) {
+      const start = { type: "tool_use", id: "toolu_floe", name: "run_subagent", input: {} };
+      block(res, 0, start, [
+        { type: "input_json_delta", partial_json: JSON.stringify({ prompt: floeTask[1] }) },
+      ]);
+      messageStop(res, "tool_use", 12);
+      return;
+    }
+    const floeName = /floe reply ([\w-]+)/.exec(JSON.stringify(messages.at(-1) ?? {}))?.[1];
+    if (floeName !== undefined && existsSync(`${FLOE_REPLIES}/${floeName}.md`)) {
+      const reply = readFileSync(`${FLOE_REPLIES}/${floeName}.md`, "utf8");
+      sse(res, "content_block_start", {
+        type: "content_block_start",
+        index: 0,
+        content_block: { type: "text", text: "" },
+      });
+      let sent = 0;
+      const tick = () => {
+        const text = reply.slice(sent, sent + 12);
+        sent += text.length;
+        sse(res, "content_block_delta", {
+          type: "content_block_delta",
+          index: 0,
+          delta: { type: "text_delta", text },
+        });
+        if (sent < reply.length) {
+          setTimeout(tick, 20);
+        } else {
+          sse(res, "content_block_stop", { type: "content_block_stop", index: 0 });
+          messageStop(res, "end_turn", 80);
+        }
+      };
+      tick();
       return;
     }
 

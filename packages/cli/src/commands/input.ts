@@ -32,6 +32,7 @@
  * Docs: /docs/cli § "penguin session input".
  */
 import type { Command } from "commander";
+import { TurnReader, type Reported } from "@prismshadow/floe";
 import { isEventMessage, isModelMessage, type AmspRecord } from "@prismshadow/penguin-core";
 import type { TaskCreateResponse } from "@prismshadow/penguin-server/api";
 import { StreamRenderer, dim } from "../render.js";
@@ -53,13 +54,18 @@ import { SessionStream, watchTask } from "../server-task.js";
 /**
  * The most recent complete assistant text of the main session (poll's snapshot); null when none
  * exists yet. A compaction's summary, between its `compaction_begin` and `compaction_end` (or
- * the end of the history while one is open), is no answer.
+ * the end of the history while one is open), is no answer. `reported` is what its turn reported of
+ * a self-evolution run, without which it cannot be shown (reply-blocks.ts).
  */
-export function latestAssistantText(messages: AmspRecord[]): string | null {
-  let latest: string | null = null;
+export function latestAssistantText(
+  messages: AmspRecord[],
+): { text: string; reported: Reported } | null {
+  let latest: { text: string; reported: Reported } | null = null;
+  const turn = new TurnReader();
   let inCompaction = false;
   for (const msg of messages) {
     if ((msg.origin?.length ?? 0) > 0) continue;
+    turn.read(msg);
     if (isEventMessage(msg)) {
       if (msg.payload.type === "compaction_begin") inCompaction = true;
       if (msg.payload.type === "compaction_end") inCompaction = false;
@@ -67,7 +73,9 @@ export function latestAssistantText(messages: AmspRecord[]): string | null {
     }
     if (inCompaction || !isModelMessage(msg)) continue;
     const p = msg.payload as { type?: string; role?: string; text?: string };
-    if (p.type === "text" && p.role !== "user" && typeof p.text === "string") latest = p.text;
+    if (p.type === "text" && p.role !== "user" && typeof p.text === "string") {
+      latest = { text: p.text, reported: turn.reported() };
+    }
   }
   return latest;
 }
@@ -133,13 +141,13 @@ export function registerInputCommand(session: Command, t: Messages): void {
             stream.close();
           }
         }
-        const text = latestAssistantText(await getSessionMessages(client, sessionId));
+        const latest = latestAssistantText(await getSessionMessages(client, sessionId));
         if (json) {
-          out.write(`${JSON.stringify({ sessionId, status, text: text ?? "" })}\n`);
+          out.write(`${JSON.stringify({ sessionId, status, text: latest?.text ?? "" })}\n`);
         } else {
           // Printed as the terminal shows replies: UI blocks as their text fallback. --json
           // keeps the stored text, which is what a program reading it expects.
-          if (text !== null) out.write(`${replyText(text)}\n`);
+          if (latest !== null) out.write(`${replyText(latest.text, latest.reported)}\n`);
           else out.write(`${dim(t.input.noReplyYet())}\n`);
           if (status === "running") {
             out.write(`${dim(t.client.stillRunning(shortSessionId(sessionId)))}\n`);

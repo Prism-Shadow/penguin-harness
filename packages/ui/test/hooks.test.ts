@@ -222,6 +222,8 @@ const HOSTS: Readonly<Record<(typeof HOOKS)[number], readonly string[]>> = {
   // A reply's widgets (2026-10-04): the one surface the weather, clock, countdown and metrics
   // blocks render on, and the chart and resources blocks (2026-10-19).
   "ui-widget": ["WidgetSurface"],
+  // A Floe reply's blocks (2026-12-22): the one plate every one of them sits on.
+  "ui-floe": ["Plate"],
   // The edge of what a person presses, types into or wrote (2026-11-04): a button with a fill or
   // a line, the text fields and select triggers on the shared control look, a checkbox's box and
   // a radio's disc, native and drawn, a switch's track, the start page's Agent and Workspace
