@@ -1,14 +1,15 @@
 /**
  * The scores of an evolution, result by result, on one axis from 0 to 100: a score stands at its
- * share of its own full marks, and at no other height.
+ * share of its own full marks, and at no other height. What was counted (`counted`) has an axis in
+ * its own unit, from 0 to the number there were, so that a point and its value say the same.
  *
  * Criteria tie all the time (full marks before and after), and lines that lie on one another
  * cannot all be seen. So the chart answers one question, how the total went, and the reader adds
  * one criterion at a time to hold against it (`Compare with`). Two lines can share a path and both
  * be seen: the total is the wide one underneath. Every point of every criterion is in the table.
  *
- * The strong line is the best result so far. It never falls, because a weaker round is put aside
- * and the next one starts from the best again. Every round keeps its point: one that did not carry
+ * The strong line is the best result so far, up to the one in use. It never falls, because a weaker
+ * round is put aside and the next one starts from the best again. Every round keeps its point: one that did not carry
  * the line stands off it, small and muted, and hollow when it was turned down. So six rounds read
  * as one rise with its tries, not as a zigzag.
  *
@@ -23,7 +24,7 @@ import { ChartAxis, ChartLabel, ChartLine, ChartPoint } from "../../../charts/ma
 import { Select } from "../../../forms/select/select";
 import { useFloeStrings } from "../host";
 import { attemptNumber, shareOf } from "./evolution-model";
-import { bestSoFar, placeOf } from "./score-path";
+import { bestSoFar, countTicks, placeOf } from "./score-path";
 import type { LabelPlace } from "./score-path";
 import { TOTAL_PAINT, criterionPaint } from "./score-paint";
 import type { ScorePaint } from "./score-paint";
@@ -94,12 +95,15 @@ export function ScoreChart({
   series,
   inUse,
   title,
+  counted = false,
 }: {
   versions: readonly FloeEvolutionVersion[];
   series: readonly ScoreSeries[];
   /** The index of the result in use: the line of the best one ends at its height. */
   inUse: number;
   title: string;
+  /** Whether the values count something out of their maximum, and are not points. */
+  counted?: boolean;
 }) {
   const t = useFloeStrings();
   const [ref, width] = useChartWidth();
@@ -158,7 +162,9 @@ export function ScoreChart({
   });
 
   const shares = versions.map((_, i) => shareOf(lead.score.values[i], lead.score.max));
-  const best = lead.score.total ? bestSoFar(shares, inUse) : shares;
+  // Every second version that is counted starts from the first result, so a refused one led nowhere.
+  const aside = counted ? versions.map(({ rejected }) => rejected) : [];
+  const best = lead.score.total ? bestSoFar(shares, inUse, aside) : shares;
   const cells = makeRangeGeom(versions.length, 0, TOP, width, 12, {
     h: HEIGHT,
     padL: PAD_LEFT,
@@ -166,12 +172,17 @@ export function ScoreChart({
   });
   const geom = { ...cells, x: (i: number) => (end > 0 ? first + column * i : cells.x(i)) };
 
+  const { max } = lead.score;
   // A result that scored higher and was refused stands above the line, which is then not the best.
-  const above = shares.some((share, i) => share !== null && share > (best[i] ?? share));
+  const reached = Math.max(...best.map((share) => share ?? 0));
+  const above = shares.some((share, i) => share !== null && share > (best[i] ?? reached));
   const legend =
     versions.length < 3 || !lead.score.total
       ? lead.name
       : (above ? t.evolution.inUse : t.evolution.bestOf)(lead.name);
+  // A lone line needs no key that only says again what stands over the chart.
+  const keyed = criteria.length > 0 || legend !== lead.name;
+  const refused = versions.some(({ rejected }) => rejected);
 
   // In the narrowest card even a number may stand too close to the first name, which has room on
   // its other side.
@@ -190,8 +201,8 @@ export function ScoreChart({
         {width > 0 && (
           <ChartFrame
             geom={geom}
-            fmtY={String}
-            yTicks={TICKS}
+            fmtY={(share) => String(counted ? Math.round((share * max) / 100) : share)}
+            yTicks={counted ? countTicks(max).map((tick) => (tick / max) * 100) : TICKS}
             dates={versions.map(({ name }) => name)}
             labels={[]}
             hover={hover}
@@ -256,7 +267,11 @@ export function ScoreChart({
                     x={geom.x(i)}
                     y={geom.y(share)}
                     place={
-                      inside ? placeOf(share, best[i]!, best[i + 1]) : i === 0 ? "first" : "last"
+                      inside
+                        ? placeOf(share, best[i] ?? null, best[i + 1])
+                        : i === 0
+                          ? "first"
+                          : "last"
                     }
                     strong={strong}
                   >
@@ -267,44 +282,48 @@ export function ScoreChart({
           </ChartFrame>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-        <span className="inline-flex shrink-0 items-center gap-1.5">
-          <ScoreMark look={lead.look} bold={lead.score.total} />
-          {legend}
-        </span>
-        {versions.some(({ rejected }) => rejected) && (
-          <span className="inline-flex shrink-0 items-center gap-1.5 text-fg-muted">
-            <svg width={12} height={12} aria-hidden="true">
-              <ChartPoint cx={6} cy={6} paint={QUIET_INK} shape={lead.look.shape} hollow />
-            </svg>
-            {t.evolution.notAdopted}
-          </span>
-        )}
-        {criteria.length > 0 && (
-          <div className="flex min-w-0 flex-1 basis-80 flex-wrap items-center gap-2">
-            <span className="shrink-0 text-fg-muted">{t.evolution.compare}</span>
-            {/* A line of its own in a narrow card, where a criterion's name needs the width. */}
-            <div className="flex max-w-80 min-w-0 flex-1 basis-64 items-center gap-2">
-              {added !== undefined && <ScoreMark look={added.look} />}
-              <div className="min-w-0 flex-1">
-                <Select
-                  aria-label={t.evolution.compare}
-                  size="sm"
-                  value={added?.name ?? ""}
-                  onChange={(event) => setPicked(event.target.value || null)}
-                >
-                  <option value="">{t.evolution.compareNone}</option>
-                  {criteria.map(({ name }) => (
-                    <option key={name} value={name}>
-                      {name}
-                    </option>
-                  ))}
-                </Select>
+      {(keyed || refused) && (
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+          {keyed && (
+            <span className="inline-flex shrink-0 items-center gap-1.5">
+              <ScoreMark look={lead.look} bold={lead.score.total} />
+              {legend}
+            </span>
+          )}
+          {refused && (
+            <span className="inline-flex shrink-0 items-center gap-1.5 text-fg-muted">
+              <svg width={12} height={12} aria-hidden="true">
+                <ChartPoint cx={6} cy={6} paint={QUIET_INK} shape={lead.look.shape} hollow />
+              </svg>
+              {t.evolution.notAdopted}
+            </span>
+          )}
+          {criteria.length > 0 && (
+            <div className="flex min-w-0 flex-1 basis-80 flex-wrap items-center gap-2">
+              <span className="shrink-0 text-fg-muted">{t.evolution.compare}</span>
+              {/* A line of its own in a narrow card, where a criterion's name needs the width. */}
+              <div className="flex max-w-80 min-w-0 flex-1 basis-64 items-center gap-2">
+                {added !== undefined && <ScoreMark look={added.look} />}
+                <div className="min-w-0 flex-1">
+                  <Select
+                    aria-label={t.evolution.compare}
+                    size="sm"
+                    value={added?.name ?? ""}
+                    onChange={(event) => setPicked(event.target.value || null)}
+                  >
+                    <option value="">{t.evolution.compareNone}</option>
+                    {criteria.map(({ name }) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
               </div>
             </div>
-          </div>
-        )}
-      </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

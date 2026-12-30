@@ -1665,6 +1665,30 @@ export const en: GalleryStrings = {
       measuredReason: "The two judges did not agree",
       measuredCriteria: ["Refund fees", "Conversation and missing information", "Clear replies"],
       kept: "No points lost from the start",
+      situationsGain: "A text, counted in situations: better",
+      situationsTie: "A text, counted in situations: no better",
+      situationsLater: "A text, counted in situations: better in the second round",
+      situationsCorrected: "A text that was good already, with a wrong statement put right",
+      situationsKept: "A text that was good already, with nothing wrong in it",
+      situationsReason:
+        "Right in 6 more situations, wrong in 4 that the first gets right: not enough",
+      situationsCauses: [
+        '"She asks when the money arrives": says a week, and it is 14 days',
+        '"He wants to know whom to ask": finds no name',
+      ],
+      situationsMended: [
+        {
+          what: "She asks when the money arrives",
+          before: "The money arrives within a week.",
+          after: "The money arrives 14 days after the parcel is in the shop.",
+        },
+      ],
+      situationsLeft: [
+        '"He wants to know whom to ask": finds no name. The result does not say it; a result that is good already is only corrected, not extended.',
+        '"She comes on a Sunday": stands before a closed door. The result says it, but the readers did not find it.',
+      ],
+      situationMissing: "Add a situation",
+      situationSend: "A situation is missing: ",
       runningReview: "Running: review",
       runningVerify: "Running: retest",
       sibling: "Severance for a clerk",

@@ -10,7 +10,11 @@ import {
   evolutionView as viewOf,
   totalScore,
 } from "../src/components/content/floe/evolution/evolution-model";
-import { bestSoFar, placeOf } from "../src/components/content/floe/evolution/score-path";
+import {
+  bestSoFar,
+  countTicks,
+  placeOf,
+} from "../src/components/content/floe/evolution/score-path";
 
 /** The report as the script writes it, read by the language itself. */
 function report(attributes: string): FloeEvolutionProps {
@@ -27,13 +31,30 @@ const total = (values: string) =>
 describe("the line of the best result", () => {
   it("never falls, and ends at the result in use", () => {
     expect(bestSoFar([4.3, 97.9, 64.9, 85.2, 97.9], 4)).toEqual([4.3, 97.9, 97.9, 97.9, 97.9]);
-    // A weaker round after the best one leaves it where it is.
-    expect(bestSoFar([48, 61, 55, 89, 72], 3)).toEqual([48, 61, 61, 89, 89]);
+    // What was tried after it led nowhere, so no line leads there.
+    expect(bestSoFar([48, 61, 55, 89, 72], 3)).toEqual([48, 61, 61, 89, null]);
   });
 
   it("leaves out a score above the result in use, which was not taken", () => {
-    expect(bestSoFar([78, 74, 82, 70], 0)).toEqual([78, 78, 78, 78]);
+    expect(bestSoFar([78, 82, 80, 79], 2)).toEqual([78, 78, 80, null]);
+    expect(bestSoFar([78, 74, 82, 70], 0)).toEqual([78, null, null, null]);
     expect(bestSoFar([null, 60, 80], 2)).toEqual([null, 60, 80]);
+  });
+
+  it("does not go through a refused result that no later one was made from", () => {
+    expect(bestSoFar([58, 60, 73], 2, [false, true, false])).toEqual([58, 58, 73]);
+  });
+});
+
+describe("the axis of a count", () => {
+  it("goes by round numbers up to how many there were", () => {
+    expect(countTicks(80)).toEqual([0, 20, 40, 60, 80]);
+    expect(countTicks(14)).toEqual([0, 5, 10, 14]);
+    expect(countTicks(3)).toEqual([0, 1, 2, 3]);
+  });
+
+  it("leaves out a round number that stands too close to its end", () => {
+    expect(countTicks(82)).toEqual([0, 20, 40, 60, 82]);
   });
 });
 
