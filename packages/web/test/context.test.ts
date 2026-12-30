@@ -19,11 +19,9 @@ import {
 } from "../src/lib/context";
 
 describe("resolveContextWindow", () => {
-  it("usable windows (>= 4096) return floored; implausible (< 4096) fall back to the default", () => {
+  it("positive numbers return as-is", () => {
     expect(resolveContextWindow(200000)).toBe(200000);
-    expect(resolveContextWindow(4096.9)).toBe(4096);
-    expect(resolveContextWindow(4095)).toBe(DEFAULT_CONTEXT_WINDOW);
-    expect(resolveContextWindow(1)).toBe(DEFAULT_CONTEXT_WINDOW);
+    expect(resolveContextWindow(1)).toBe(1);
   });
 
   it("unset (undefined / null) falls back to the default", () => {
@@ -45,24 +43,18 @@ describe("resolveContextWindow", () => {
 });
 
 describe("configuredCompactionLimit", () => {
-  it("passes a configured threshold through and returns null (automatic) when omitted", () => {
+  it("passes a configured threshold through and fills in core's seeded default for none", () => {
     expect(configuredCompactionLimit(120000)).toBe(120000);
-    expect(configuredCompactionLimit(undefined)).toBeNull();
-    expect(configuredCompactionLimit(null)).toBeNull();
-    // "Off" is a configured value like any other and must not become automatic.
+    expect(configuredCompactionLimit(undefined)).toBe(256000);
+    // "Off" is a configured value like any other and must not be replaced by the default.
     expect(configuredCompactionLimit(0)).toBe(0);
-    expect(configuredCompactionLimit(-1)).toBe(-1);
   });
 });
 
 describe("contextFillBasis", () => {
   it("is the threshold, not the window, when the window has room for it", () => {
+    // The case the ring exists for: a 1M-window model whose Agent compacts at 128k.
     expect(contextFillBasis(128000, 1000000)).toBe(128000);
-  });
-
-  it("derives automatically from the window when compactionLimit is null", () => {
-    expect(contextFillBasis(null, 1_000_000)).toBe(256_000);
-    expect(contextFillBasis(null, 200_000)).toBe(175_000);
   });
 
   it("is the window minus the compaction reserve when the threshold does not fit", () => {
@@ -87,19 +79,17 @@ describe("contextFillBasis", () => {
 });
 
 describe("modelWindowBelowCompactionLimit", () => {
-  it("holds when the model cannot reach the Agent's manual threshold", () => {
+  it("holds when the model cannot reach the Agent's configured threshold", () => {
     expect(modelWindowBelowCompactionLimit(32768, 256000)).toBe(true);
   });
 
-  it("does not hold when automatic (null), when the window has room, or when equal", () => {
-    expect(modelWindowBelowCompactionLimit(32768, null)).toBe(false);
+  it("does not hold when the window has room, or the two are equal", () => {
     expect(modelWindowBelowCompactionLimit(1000000, 256000)).toBe(false);
     expect(modelWindowBelowCompactionLimit(256000, 256000)).toBe(false);
   });
 
-  it("stays down with nothing to compare: no usable window, no config, compaction off", () => {
+  it("stays down with nothing to compare: no window, no config, compaction off", () => {
     expect(modelWindowBelowCompactionLimit(undefined, 256000)).toBe(false);
-    expect(modelWindowBelowCompactionLimit(2048, 256000)).toBe(false);
     expect(modelWindowBelowCompactionLimit(32768, undefined)).toBe(false);
     expect(modelWindowBelowCompactionLimit(32768, 0)).toBe(false);
   });

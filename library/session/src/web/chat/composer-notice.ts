@@ -6,11 +6,7 @@
  * and by the refusal's occurrence or the model, so the next refusal, or another model, asks
  * afresh; no Session id, no notice.
  */
-import {
-  modelWindowBelowCompactionLimit,
-  resolveContextWindow,
-  type ConfiguredCompactionLimit,
-} from "@prismshadow/penguin-web/internal";
+import { modelWindowBelowCompactionLimit } from "@prismshadow/penguin-web/internal";
 
 export type ComposerNotice =
   | { kind: "refused"; key: string; message: string | undefined }
@@ -24,9 +20,9 @@ export function composerNotice(state: {
    * provider's words when it sent any; else null.
    */
   refusalHandoff: { occurrence: string; message?: string } | null | undefined;
-  /** The model's context window, and the Agent's configured compaction threshold (`null` = automatic). */
+  /** The model's context window, and the Agent's configured compaction threshold. */
   contextWindow: number | undefined;
-  compactionLimit: ConfiguredCompactionLimit | undefined;
+  compactionLimit: number | undefined;
   dismissed: ReadonlySet<string>;
 }): ComposerNotice | null {
   const { sessionId, model, contextWindow, compactionLimit, dismissed } = state;
@@ -39,17 +35,11 @@ export function composerNotice(state: {
     model &&
     contextWindow !== undefined &&
     compactionLimit !== undefined &&
-    compactionLimit !== null &&
     modelWindowBelowCompactionLimit(contextWindow, compactionLimit)
   ) {
     const key = `${sessionId}\u0000${model.provider}\u0000${model.modelId}`;
     if (!dismissed.has(key)) {
-      return {
-        kind: "window",
-        key,
-        window: resolveContextWindow(contextWindow),
-        threshold: compactionLimit,
-      };
+      return { kind: "window", key, window: contextWindow, threshold: compactionLimit };
     }
   }
   return null;

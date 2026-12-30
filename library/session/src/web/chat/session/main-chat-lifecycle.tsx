@@ -7,7 +7,6 @@ import {
   latestConversation,
   machineForSession,
   noteSessionSeen,
-  onModelsStale,
   scoped,
   toastApiError,
   withoutOrgSessions,
@@ -71,7 +70,6 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     bumpUsageStamp,
     setCredentialGuide,
     infoOpen,
-    models,
     setModels,
     processes,
     setProcesses,
@@ -230,24 +228,25 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   // judged against. A failed fetch leaves both unset (the picker shows an em dash until picked;
   // the ring falls back to the model window and the notice stays down).
   const [agentThinkingLevel, setAgentThinkingLevel] = useState("");
-  const [compactionLimit, setCompactionLimit] = useState<number | null | undefined>(undefined);
+  const [compactionLimit, setCompactionLimit] = useState<number | undefined>(undefined);
   // Cleared on an Agent switch only. A plain refresh must not blank values that are about to
   // come back unchanged: doing that inside the fetch effect would flash the thinking picker's
   // em dash and drop the ring to the window basis on every refetch.
   useEffect(() => {
     setAgentThinkingLevel("");
     setCompactionLimit(undefined);
-  }, [projectId, selectedAgentId, selectedAgentMachine]);
+  }, [projectId, selectedAgentId]);
   // Re-read on focus as well as on an Agent switch: the threshold is edited on another page, so
   // the value this composer holds can go stale under it. Routing to the settings page and back
   // remounts this page and refetches anyway; the focus listener covers the other tab editing the
-  // same Agent. The listener starts the read itself rather than bumping state: see
-  // agent-config-refresh.ts for what that saves.
+  // same Agent. (`models` has no such refresh — a model entry is not edited mid-conversation the
+  // way a threshold is, and it already listens for its own change event.) The listener starts the
+  // read itself rather than bumping state: see agent-config-refresh.ts for what that saves.
   const agentConfigRefresher = useRef<AgentConfigRefresher | null>(null);
   useEffect(() => {
     if (!projectId || !selectedAgentId) return;
     const refresher = createAgentConfigRefresher(
-      () => api.getAgentConfig(projectId, selectedAgentId, selectedAgentMachine),
+      () => api.getAgentConfig(projectId, selectedAgentId, null),
       (res) => {
         setAgentThinkingLevel(res.config.model?.thinkingLevel ?? "");
         setCompactionLimit(configuredCompactionLimit(res.config.compaction?.maxContextLength));
@@ -262,7 +261,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
       refresher.dispose();
       if (agentConfigRefresher.current === refresher) agentConfigRefresher.current = null;
     };
-  }, [projectId, selectedAgentId, selectedAgentMachine]);
+  }, [projectId, selectedAgentId]);
   /**
    * Commits the threshold the context panel's cutter proposed, then re-reads the Agent config
    * this page holds so the ring, the cutter and the small-window notice all move together.
@@ -273,14 +272,14 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
    * the value the user typed.
    */
   const onChangeCompactionLimit = useCallback(
-    async (maxContextLength: number | null): Promise<void> => {
+    async (maxContextLength: number): Promise<void> => {
       if (!projectId || !selectedAgentId) return;
       try {
         await api.putAgentConfig(
           projectId,
           selectedAgentId,
           { config: { compaction: { maxContextLength } } },
-          selectedAgentMachine,
+          null,
         );
       } catch (e) {
         toastApiError(e);
@@ -288,13 +287,9 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
       }
       setCompactionLimit(configuredCompactionLimit(maxContextLength));
       agentConfigRefresher.current?.refresh(true);
-      toastSuccess(
-        maxContextLength === null
-          ? S.chat.contextThresholdSavedAuto
-          : S.chat.contextThresholdSaved(humanizeTokens(maxContextLength)),
-      );
+      toastSuccess(S.chat.contextThresholdSaved(humanizeTokens(maxContextLength)));
     },
-    [projectId, selectedAgentId, selectedAgentMachine],
+    [projectId, selectedAgentId],
   );
 
   // The Session list is paged: a deep-linked Session (old bookmark, cross-page jump) may sit
@@ -839,28 +834,6 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     return () => {
       cancelled = true;
       window.removeEventListener(CHAT_DEFAULTS_CHANGED_EVENT, onEvent);
-    };
-  }, [projectId]);
-
-  // Re-read the models in place (without blanking `models` first) when the Project's model table
-  // changes and on window focus, so an edited `contextWindow` moves the composer gauge without a
-  // reload. The listener starts the read itself and an unchanged answer is dropped, so a
-  // focus renders nothing: see agent-config-refresh.ts for what that saves.
-  const modelsRef = useRef(models);
-  modelsRef.current = models;
-  useEffect(() => {
-    if (!projectId) return;
-    const refresher = createAgentConfigRefresher(
-      () => api.getModels(projectId, null),
-      (res) => {
-        if (JSON.stringify(modelsRef.current) === JSON.stringify(res)) return;
-        setModels(scoped(projectId, res));
-      },
-    );
-    const stop = onModelsStale(projectId, (changed) => refresher.refresh(changed));
-    return () => {
-      stop();
-      refresher.dispose();
     };
   }, [projectId]);
 

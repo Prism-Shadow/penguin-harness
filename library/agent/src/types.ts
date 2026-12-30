@@ -188,10 +188,7 @@ export interface AgentConfigUpdateRequest {
     systemPrompt?: string;
     maxTurns?: number;
     model?: AgentModelConfigDto;
-    /** `maxContextLength: null` deletes `compaction.max_context_length` so the Agent returns to per-model automatic derivation. */
-    compaction?: Omit<AgentCompactionConfigDto, "maxContextLength"> & {
-      maxContextLength?: number | null;
-    };
+    compaction?: AgentCompactionConfigDto;
     memory?: Partial<AgentMemoryConfigDto>;
     /** Only the writable half of the DTO — the template facts (templateHasPlaceholder / legacySectionPresent) are computed, never written. */
     vault?: { enabled?: boolean; prompt?: string };

@@ -179,33 +179,6 @@ describe("DirectoryAgentOpener", () => {
     }
   });
 
-  it("derives the compaction threshold from its host's Project config, live", async () => {
-    const dir = path.join(root, "threshold-agent");
-    await writePreparedAgent(dir, "THRESHOLD");
-    let window = 200_000;
-    const agent = await opener.openExisting(dir, {
-      projectConfig: async () => ({
-        default_model: { provider: "anthropic", model_id: "claude-sonnet-4-6" },
-        models: [{ provider: "anthropic", model_id: "claude-sonnet-4-6", context_window: window }],
-      }),
-    });
-    const session = await agent.createSession();
-    try {
-      const { readCompaction } = (
-        session as unknown as {
-          engineDeps: { readCompaction: () => Promise<{ maxContextLength: number }> };
-        }
-      ).engineDeps;
-      expect((await readCompaction()).maxContextLength).toBe(175_000);
-      window = 1_000_000;
-      expect((await readCompaction()).maxContextLength).toBe(256_000);
-      await fs.appendFile(systemConfigPathFrom(dir), "  max_context_length: 100000\n", "utf8");
-      expect((await readCompaction()).maxContextLength).toBe(100_000);
-    } finally {
-      await session.dispose?.();
-    }
-  });
-
   it("keeps missing directories absent and distinguishes malformed or directory configs", async () => {
     const missingDir = path.join(root, "ghost-agent");
     await expect(opener.openExisting(missingDir)).rejects.toBeInstanceOf(AgentNotFoundError);

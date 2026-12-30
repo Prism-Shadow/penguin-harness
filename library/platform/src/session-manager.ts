@@ -211,7 +211,6 @@ import type { MessagingBindings } from "@prismshadow/penguin-library-messaging";
 import type { OrgCache } from "@prismshadow/penguin-library-organization";
 import { enabledMessagingChannel } from "@prismshadow/penguin-library-messaging/enabled-channel";
 import { supportsChatAudio } from "@prismshadow/penguin-library-model/model-modalities";
-import { runtimeModelConfigFingerprint } from "@prismshadow/penguin-library-model/models-routes";
 import { MODELSCOPE_PROVIDER_ID } from "@prismshadow/penguin-library-model/model-catalog/catalog";
 
 /**
@@ -469,7 +468,12 @@ export function createCoreSessionLoader(
 
 /** Canonical model-config fingerprint shared by snapshot and raw-table edit detection. */
 function modelConfigFingerprint(cfg: ProjectConfig): string {
-  return runtimeModelConfigFingerprint({ ...cfg });
+  return JSON.stringify([
+    cfg.models,
+    cfg.providers ?? null,
+    cfg.default_model ?? null,
+    cfg.vision_model ?? null,
+  ]);
 }
 
 /** A plain Error thrown by core recovery/self-heal rebuild → 409 (preserving the original, actionable message). */

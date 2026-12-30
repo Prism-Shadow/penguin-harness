@@ -40,7 +40,6 @@ import {
   loadAgentState,
   loadAgentVaultFrom,
   loadProjectConfig,
-  projectConfigPath,
   projectDir,
   providerConnectionShape,
   readExistingAgentDirState,
@@ -63,7 +62,12 @@ import {
   type ProjectConfig,
   type SystemConfig,
 } from "./state/index.js";
-import { GenerativeModel, ToolCallIdAllocator, effectiveMaxContextLength } from "./llm/index.js";
+import {
+  DEFAULT_MAX_CONTEXT_LENGTH,
+  GenerativeModel,
+  ToolCallIdAllocator,
+  effectiveMaxContextLength,
+} from "./llm/index.js";
 import { unreachableModel } from "./llm/unreachable-model.js";
 import { registeredChatAudio } from "./llm/model-registry.js";
 import { withholdsThinking } from "./llm/thinking-registry.js";
@@ -389,8 +393,8 @@ interface SessionRuntime {
   openNextContext: (opts: SessionOpenContextOptions) => Promise<SessionOpenedContext>;
   /** The running context's command policy — follows the rotation (see SessionConfig.commandPolicy). */
   commandPolicy: () => CommandPolicyConfig | undefined;
-  /** The running context's model entry — follows the rotation, so the live compaction reader derives the threshold from the model that is running (see `compactionReader`). */
-  modelEntry: () => ModelEntry;
+  /** The running context's model window — follows the rotation, so the live compaction reader caps the threshold against the model that is running (see `compactionReader`). */
+  contextWindow: () => number | undefined;
   /** The composition layer's half of an in-session model switch (see SessionConfig.modelSwitch). */
   modelSwitch: ModelSwitchSupport;
 
@@ -450,7 +454,7 @@ interface AssembledContext {
  */
 function resolveCompaction(
   config: CompactionConfig | undefined,
-  modelEntry: Pick<ModelEntry, "context_window"> | undefined,
+  contextWindow: number | undefined,
   scratchpadDir: string,
 ): CompactionSettings {
   // The texts' placeholder is substituted here, where the settings are read: each is user text
@@ -461,8 +465,8 @@ function resolveCompaction(
     (value ?? fallback).replaceAll(COMPACTION_SCRATCHPAD_PLACEHOLDER, scratchpad);
   return {
     maxContextLength: effectiveMaxContextLength(
-      config?.max_context_length,
-      modelEntry?.context_window,
+      config?.max_context_length ?? DEFAULT_MAX_CONTEXT_LENGTH,
+      contextWindow,
     ),
     maxSessionTurns: config?.max_session_turns ?? -1,
     mode: config?.mode === "discard" ? "discard" : "summarize",
@@ -490,28 +494,6 @@ function entryCredential(
     providerConnectionShape(config.providers?.[entry.provider]),
     opts,
   );
-}
-
-/**
- * `entry` as `config` states it now (its window, limits and capabilities), or `entry` itself when
- * the config no longer lists it. `keepConnection` leaves its own connection fields as they were:
- * a legacy SDK Session stays on the connection it was opened with.
- */
-function currentModelEntry(
-  config: ProjectConfig,
-  entry: ModelEntry,
-  keepConnection: boolean,
-): ModelEntry {
-  const current = getModel(config, entry);
-  if (current === undefined) return entry;
-  if (!keepConnection) return current;
-  const { api_key: _key, base_url: _url, client_type: _type, ...facts } = current;
-  return {
-    ...facts,
-    ...(entry.api_key !== undefined ? { api_key: entry.api_key } : {}),
-    ...(entry.base_url !== undefined ? { base_url: entry.base_url } : {}),
-    ...(entry.client_type !== undefined ? { client_type: entry.client_type } : {}),
-  };
 }
 
 /** An explicit SDK connection override belongs to the creation model alone. */
@@ -907,14 +889,9 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
     // Compaction config: this context's baseline. It is no longer the last word — the engine
     // re-reads the section at every compaction checkpoint through `compactionReader` — but a
     // context still opens on the configuration that was on disk when it opened.
-    const effectiveModelEntry = currentModelEntry(
-      projectConfig,
-      modelEntry,
-      opts.connectionConfig !== undefined,
-    );
     const compaction = resolveCompaction(
       state.systemConfig.compaction,
-      effectiveModelEntry,
+      modelEntry.context_window,
       sessionScratchpadDirFrom(dir, spec.sessionId),
     );
 
@@ -924,9 +901,9 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
     // is only known once the context's MCP Servers connected).
     const meta: SessionMetaPayload = {
       session_id: spec.sessionId,
-      provider: effectiveModelEntry.provider,
-      model_id: effectiveModelEntry.model_id,
-      model_context_window: effectiveModelEntry.context_window ?? "unknown",
+      provider: modelEntry.provider,
+      model_id: modelEntry.model_id,
+      model_context_window: modelEntry.context_window ?? "unknown",
       system_prompt: systemPrompt,
       agent_state: state.stateDir,
       workspace: spec.workspaceDir,
@@ -934,20 +911,16 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
     };
 
     const connectionConfig = opts.connectionConfig ?? projectConfig;
-    const connection = contextCredential(effectiveModelEntry, connectionConfig, spec);
+    const connection = contextCredential(modelEntry, connectionConfig, spec);
     const supportsChatAudio = this.assembly?.supportsChatAudio ?? registeredChatAudio;
     return {
       projectConfig,
-      modelEntry: effectiveModelEntry,
+      modelEntry,
       modelHasAudio:
-        typeof effectiveModelEntry.audio_input === "boolean" &&
-        connection.baseUrl === entryCredential(effectiveModelEntry, connectionConfig, {}).baseUrl
-          ? effectiveModelEntry.audio_input
-          : supportsChatAudio(
-              effectiveModelEntry.model_id,
-              connection.clientType,
-              connection.baseUrl,
-            ),
+        typeof modelEntry.audio_input === "boolean" &&
+        connection.baseUrl === entryCredential(modelEntry, connectionConfig, {}).baseUrl
+          ? modelEntry.audio_input
+          : supportsChatAudio(modelEntry.model_id, connection.clientType, connection.baseUrl),
       systemPrompt,
       vault,
       toolConfig,
@@ -958,7 +931,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       // literal wire value: GenerativeModel clamps each request's effective cap to the model's
       // own output limit (`max_output_tokens`) and to what the entry's context window can
       // still fit (see llm/context-limits.ts, issue #218).
-      maxTokens: effectiveModelEntry.max_tokens ?? state.systemConfig.model?.max_tokens,
+      maxTokens: modelEntry.max_tokens ?? state.systemConfig.model?.max_tokens,
       requestTimeoutMs: state.systemConfig.model?.timeoutMs,
       // Max turns is an Agent runtime parameter (system_config), not a Session option.
       maxTurns: state.systemConfig.max_turns,
@@ -1390,78 +1363,29 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
    * tier and belongs to the context that was assembled from it; reading the file is not
    * licence to apply the rest of it mid-context.
    *
-   * The model's window comes from the running context's `(provider, model_id)`
-   * entry (`modelEntry`, a getter because an in-session model switch moves it), refreshed from
-   * the Project config without touching any model-visible prompt or tool schema: from the host's
-   * reader for an Agent opened on a directory, else from `.project_config.toml` when it changed. A parse that fails throws: the engine keeps the settings in force
-   * and warns once, which is the right answer for a file being rewritten badly.
+   * The model's context window comes from the running context's entry (`contextWindow`, a
+   * getter because an in-session model switch moves it), so one reader serves every context
+   * the Session opens and caps the threshold against the model that is running. A parse that
+   * fails throws: the engine keeps the settings in force and warns once, which is the right
+   * answer for a file being rewritten badly.
    */
   private compactionReader(
-    modelEntry: () => ModelEntry | undefined,
+    contextWindow: () => number | undefined,
     scratchpadDir: string,
   ): () => Promise<CompactionSettings> {
     const configPath = systemConfigPathFrom(this.dir);
-    // An Agent opened on a directory reads its host's config; only the data-root file can be
-    // cached by its identity on disk.
-    const fileScope = this.readProjectConfig === undefined ? this.legacyHostScope() : undefined;
-    let cachedAgentStatKey: string | null = null;
-    let cachedAgentConfig: SystemConfig | null = null;
-    let cachedProjectStatKey: string | null = null;
-    let cachedProjectConfig: ProjectConfig | null = null;
     let cachedKey: string | null = null;
     let cached: CompactionSettings | null = null;
-    const statFn = (filePath: string) => fs.stat(filePath, { bigint: true });
-    const currentProjectConfig = async (): Promise<ProjectConfig | null> => {
-      if (fileScope === undefined) return this.loadFreshProjectConfig();
-      const { root, projectId } = fileScope;
-      let stat;
-      try {
-        stat = await statFn(projectConfigPath(root, projectId));
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-        cachedProjectStatKey = null;
-        cachedProjectConfig = null;
-        return null;
-      }
-      const statKey = `${stat.mtimeNs}:${stat.ctimeNs}:${stat.size}:${stat.ino}`;
-      if (statKey !== cachedProjectStatKey) {
-        cachedProjectConfig = await loadProjectConfig(root, projectId);
-        cachedProjectStatKey = statKey;
-      }
-      return cachedProjectConfig;
-    };
     return async (): Promise<CompactionSettings> => {
-      const stat = await statFn(configPath);
-      const agentStatKey = `${stat.mtimeNs}:${stat.ctimeNs}:${stat.size}:${stat.ino}`;
-      if (cachedAgentConfig === null || agentStatKey !== cachedAgentStatKey) {
-        const parsed = parseYaml(await fs.readFile(configPath, "utf8")) as unknown;
-        if (
-          parsed === null ||
-          typeof parsed !== "object" ||
-          Array.isArray(parsed) ||
-          typeof (parsed as Record<string, unknown>).system_prompt !== "string"
-        ) {
-          throw new Error(`Invalid Agent State config: ${configPath} is empty or corrupted.`);
-        }
-        cachedAgentConfig = parsed as SystemConfig;
-        cachedAgentStatKey = agentStatKey;
-      }
-      const rawMax = cachedAgentConfig.compaction?.max_context_length;
-      const isDisabled = typeof rawMax === "number" && !Number.isNaN(rawMax) && rawMax <= 0;
-      const runningEntry = modelEntry();
-      let effectiveEntry = runningEntry;
-      if (!isDisabled && runningEntry !== undefined) {
-        const config = await currentProjectConfig();
-        effectiveEntry = (config && getModel(config, runningEntry)) ?? runningEntry;
-      }
-      const key = [
-        agentStatKey,
-        effectiveEntry?.provider ?? "",
-        effectiveEntry?.model_id ?? "",
-        effectiveEntry?.context_window ?? "unknown",
-      ].join("|");
+      const stat = await fs.stat(configPath, { bigint: true });
+      const window = contextWindow();
+      const key = `${stat.mtimeNs}:${stat.size}:${stat.ino}:${window ?? "unknown"}`;
       if (cached !== null && key === cachedKey) return cached;
-      cached = resolveCompaction(cachedAgentConfig.compaction, effectiveEntry, scratchpadDir);
+      const parsed = parseYaml(await fs.readFile(configPath, "utf8")) as unknown;
+      if (parsed === null || typeof parsed !== "object") {
+        throw new Error(`Invalid Agent State config: ${configPath} is empty or corrupted.`);
+      }
+      cached = resolveCompaction((parsed as SystemConfig).compaction, window, scratchpadDir);
       cachedKey = key;
       return cached;
     };
@@ -1495,7 +1419,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       compaction: context.compaction,
       // Live tier: the baseline above is what this context opened on, and this is how every
       // checkpoint after it asks the disk again.
-      readCompaction: this.compactionReader(rt.modelEntry, scratchpad),
+      readCompaction: this.compactionReader(rt.contextWindow, scratchpad),
       compactionToolGate: compactionToolGate(scratchpad),
       // Where every input image lands, named by a path line (see SessionConfig.imagesDir).
       imagesDir: scratchpad,
@@ -1925,7 +1849,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
     ): GenerativeModel => {
       const entry = context.modelEntry;
       const credentials = credentialsFor(entry, cfg);
-      const llm = new GenerativeModel({
+      return new GenerativeModel({
         modelId: entry.model_id,
         toolCallIds,
         // Where the input images and audio this Session recorded by reference are read back from.
@@ -1954,12 +1878,6 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
           ? { requestTimeoutMs: context.requestTimeoutMs }
           : {}),
       });
-      // A config that is gone lists no model, so the entry this context opened on stands.
-      llm.setContextWindowResolver(async () => {
-        const fresh = await this.loadFreshProjectConfig();
-        return (getModel(fresh, entry) ?? entry).context_window;
-      });
-      return llm;
     };
 
     // THE opening procedure — behind the first run's bootstrap and every post-compaction
@@ -2157,7 +2075,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       bootstrap,
       openNextContext,
       commandPolicy: () => current.commandPolicy,
-      modelEntry: () => current.modelEntry,
+      contextWindow: () => current.modelEntry.context_window,
       modelSwitch,
 
       createBareLLM,
