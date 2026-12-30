@@ -1,19 +1,20 @@
-# 按模型自动推导上下文压缩阈值
+# 自动压缩阈值
 
 - **Date:** 2026-12-02
 - **Type:** feature
-- **Scope:** `core`, `server`, `web`, `docs`, `ui-gallery`
+- **Scope:** `core`, `agent`, `session`, `web`, `docs`
 - **PR:** [#2031](https://github.com/Prism-Shadow/penguin-harness/pull/2031), [#2001](https://github.com/Prism-Shadow/penguin-harness/pull/2001)
 - **Issue:** [#1999](https://github.com/Prism-Shadow/penguin-harness/issues/1999)
 
 [English](2026-12-02-model-compaction-threshold.md)
 
-改为根据当前模型的上下文窗口自动推导每个 Session 的按大小压缩阈值，不再为新建 Agent 预置固定的 `256000` 阈值。
+新建 Agent 不再存储压缩阈值，设置页也就不再把 `256000` 显示成所有者选的数。所有 Session 的触发点都不变：缺省值此前就按 256,000 计算，并受模型窗口限制。
 
 ## 细节
 
-- 初始化或重置 Agent 时不再向 `system_config.yaml` 写入 `compaction.max_context_length: 256000`，并更新**更新内核**在运行参数标签页未被改动时移除历史预置的 `256000` 与 `128000`，已手动修改的运行参数保持不变。
-- 在 `packages/core` 中新增 `resolveCompactionThreshold`：未设置 `compaction.max_context_length` 时，阈值为 `min(256000, W - reserve(W))`，其中 `W` 是当前运行模型的窗口，并在每个压缩检查点从 `.project_config.toml` 重新读取；正数为手动阈值，上限为 `W - reserve(W)`；`<= 0` 关闭按大小压缩。
-- 压缩检查使用的请求总量只取最近一次正常完成的请求，失败的尝试与压缩请求不再改变它，恢复会话后也是如此。
-- `PUT /api/projects/:projectId/agents/:agentId/config` 支持传入 `compaction.maxContextLength: null` 删除 `max_context_length` 并恢复自动推导，`GET /api/sessions/:sessionId/context` 新增 `compactionThresholdMode`（`"automatic"`、`"manual"`、`"disabled"` 或 `null`）。
-- 更新 Web 输入框上下文圆环、上下文构成面板、阈值调整弹窗、小窗口提示条、Agent 运行参数设置页、UI Gallery 模拟路由及中英文文档，统一展示与编辑自动和手动压缩阈值。
+- 新建或重置 Agent 时不再向 `system_config.yaml` 写入 `compaction.max_context_length`。**更新内核**会从无人改动过的运行参数页中删除旧默认值；改动过的页保留原数值。
+- Agent 的运行参数页允许清空上下文阈值，并显示为**自动**。
+- 输入框的上下文面板显示**自动阈值**；Agent 有自己的数值时，改为提供**恢复自动**。
+- 「模型窗口小于压缩阈值」的提示只针对所有者自己设置的阈值。
+- `PUT /api/projects/:projectId/agents/:agentId/config` 接受 `compaction.maxContextLength: null`：删除存着的值，文件中的注释保留。
+- 对于已连接机器上的对话，输入框读取和修改的是那台机器上 Agent 的阈值，而不是本服务器上同 id 的 Agent。

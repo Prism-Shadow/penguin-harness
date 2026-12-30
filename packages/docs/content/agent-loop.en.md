@@ -381,7 +381,7 @@ Three triggers exist, recorded as `compaction_begin.reason`:
 
 A refused request's hand-off is recorded with reason `context` too, but it is no trigger of these settings: it happens whatever they say, threshold off and `discard` mode included (see [A refused request hands off](#a-refused-request-hands-off)).
 
-The effective context threshold for the `context` trigger is the smaller of `maxContextLength` (default 256000) and the model's `context_window` minus a reserve: an eighth of the window, at least 8192 and at most 32768 tokens. The reserve is the room a compaction needs under the window for the triggering turn's pending outputs, the Prompt, the summary it writes and a margin. A 32k local vLLM therefore compacts at 24,576 and a 200k-window model at 175,000, while a window of 288,768 or more fires at the configured 256000. An entry without a usable `context_window` — unset, or below 4096 — derives from an assumed 128000 window, i.e. 112,000.
+The effective context threshold for the `context` trigger is the smaller of `maxContextLength` and the model's `context_window` minus a reserve: an eighth of the window, at least 8192 and at most 32768 tokens. The reserve is the room a compaction needs under the window for the triggering turn's pending outputs, the Prompt, the summary it writes and a margin. A 32k local vLLM therefore compacts at 24,576 and a 200k-window model at 175,000, while a window of 288,768 or more fires at 256,000. An agent that sets no `compaction.max_context_length`, as every new one, counts as 256000 here: its threshold is automatic, and a number of its own replaces the 256000. An entry without a usable `context_window` — unset, or below 4096 — derives from an assumed 128000 window, i.e. 112,000.
 
 Two modes exist:
 

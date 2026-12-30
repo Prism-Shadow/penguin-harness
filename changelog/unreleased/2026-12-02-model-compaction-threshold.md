@@ -1,19 +1,20 @@
-# Derive automatic compaction thresholds per model
+# Automatic compaction threshold
 
 - **Date:** 2026-12-02
 - **Type:** feature
-- **Scope:** `core`, `server`, `web`, `docs`, `ui-gallery`
+- **Scope:** `core`, `agent`, `session`, `web`, `docs`
 - **PR:** [#2031](https://github.com/Prism-Shadow/penguin-harness/pull/2031), [#2001](https://github.com/Prism-Shadow/penguin-harness/pull/2001)
 - **Issue:** [#1999](https://github.com/Prism-Shadow/penguin-harness/issues/1999)
 
 [中文版](2026-12-02-model-compaction-threshold.zh.md)
 
-Derived each Session's automatic context-size compaction threshold from the active model's context window instead of seeding a fixed `256000` threshold on every new Agent.
+New Agents no longer store a compaction threshold, so the settings stop showing `256000` as if the owner had chosen it. No Session's trigger point moved: a missing value already read as 256,000, capped by the model's window.
 
 ## Details
 
-- Stopped writing `compaction.max_context_length: 256000` into `system_config.yaml` when initializing or resetting an Agent, and updated **Update kernel** to remove untouched `256000` and `128000` values on unedited Runtime tabs while keeping edited Runtime tabs unchanged.
-- Added `resolveCompactionThreshold` in `packages/core`: when `compaction.max_context_length` is omitted, the threshold is `min(256000, W - reserve(W))` for the running model's window `W`, re-read from `.project_config.toml` at each compaction checkpoint; a positive value is a manual threshold capped at `W - reserve(W)`, and `<= 0` disables context-size compaction.
-- Took the compaction check's request total from the last completed ordinary request only, so a failed attempt or a compaction request no longer moves it, including after a resume.
-- Supported `compaction.maxContextLength: null` on `PUT /api/projects/:projectId/agents/:agentId/config` to delete `max_context_length` and return an Agent to automatic derivation, and added `compactionThresholdMode` (`"automatic"`, `"manual"`, `"disabled"`, or `null`) to `GET /api/sessions/:sessionId/context`.
-- Updated the Web composer's context ring, composition panel, threshold dialog, small-window notice, Agent Runtime settings tab, UI Gallery mocks, and bilingual documentation for automatic and manual compaction thresholds.
+- Stopped writing `compaction.max_context_length` into a new or reset Agent's `system_config.yaml`. **Update kernel** removes the old default from a Runtime tab nobody edited; an edited tab keeps its number.
+- The Agent's Runtime tab takes an empty context threshold and shows it as **Automatic**.
+- The composer's context panel says **Automatic threshold**, or offers **Use automatic** when the Agent has a number of its own.
+- The notice that the model's window is smaller than the threshold appears only for a threshold the owner set.
+- `PUT /api/projects/:projectId/agents/:agentId/config` accepts `compaction.maxContextLength: null`, which removes the stored value and keeps the file's comments.
+- In a conversation on a connected machine, the composer reads and changes the threshold of the Agent on that machine, not of the one with the same id on this server.
