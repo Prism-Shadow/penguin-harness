@@ -1,7 +1,7 @@
 # 钩子可以在模型读取之前改短工具结果
 
 - **Date:** 2026-12-30
-- **Type:** feat
+- **Type:** feature
 - **Scope:** `core`、`amsp`、`plugin`、`session`、`web`
 - **PR:** [#0](https://github.com/Prism-Shadow/penguin-harness/pull/0)
 

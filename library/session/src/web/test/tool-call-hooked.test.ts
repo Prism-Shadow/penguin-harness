@@ -54,9 +54,9 @@ it("shows what the model read, names the hooks, and shows the original on reques
   expect(container.textContent).not.toContain("ok 1");
   expect(container.textContent).toContain(S.chat.hookedResult(["trim-tests", "add-note"]));
 
-  await click(button(container, S.chat.hookedResultOriginal));
+  await click(button(S.chat.hookedResultOriginal));
   expect(container.textContent).toContain("ok 1");
   expect(container.textContent).not.toContain("(known)");
-  await click(button(container, S.chat.hookedResultModel));
+  await click(button(S.chat.hookedResultModel));
   expect(container.textContent).toContain("(known)");
 });

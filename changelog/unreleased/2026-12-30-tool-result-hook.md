@@ -1,7 +1,7 @@
 # A hook can shorten a tool's result before the model reads it
 
 - **Date:** 2026-12-30
-- **Type:** feat
+- **Type:** feature
 - **Scope:** `core`, `amsp`, `plugin`, `session`, `web`
 - **PR:** [#0](https://github.com/Prism-Shadow/penguin-harness/pull/0)
 
