@@ -104,7 +104,9 @@ export async function runTui(
     draw();
   };
   const editor = new MessageBox(tui, editorTheme);
-  const question = new Question(t, editor, draw);
+  // The status line has one line, the message box what it needs.
+  const room = (width: number): number => terminal.rows - 1 - editor.render(width).length;
+  const question = new Question(t, editor, room, draw);
   editor.question = question;
   let contextWindow = 0;
   let leaving = false;
@@ -195,8 +197,8 @@ export async function runTui(
   const conversation = new ScrollView(transcript, { follow: "end", primary: true });
   tui.setLayoutRoot(
     new VStack([
-      { component: conversation, basis: 0, grow: 1, minSize: 3 },
-      { component: question.panel, basis: "auto", shrink: 1, minSize: 0 },
+      { component: conversation, basis: 0, grow: 1, minSize: 0 },
+      { component: question, basis: "auto", shrink: 0 },
       { component: editor, basis: "auto", shrink: 0 },
       { component: status, basis: 1, shrink: 0 },
     ]),
@@ -238,7 +240,7 @@ export async function runTui(
     if (!session.busy || name === "thinking") return submit(text);
     if (name === undefined || !Object.hasOwn(words.commands, name)) return session.steer(text);
     say(words.afterRun(`/${name}`), dim);
-    editor.setText(text);
+    question.giveBack(text);
   };
 
   tui.addInputListener((data) => {
@@ -246,7 +248,7 @@ export async function runTui(
     question.beforeKey();
     const enter = matchesKey(data, "enter");
     const text = editor.getText().trim();
-    if (enter && (sending() || text === "/")) return { consume: true };
+    if (enter && (sending() || question.tooEarly || text === "/")) return { consume: true };
     // The library's list comes a moment after the keys, and Enter completes with whatever it had
     // selected then: `/exi` typed fast would become `/compact`. So the text alone says which.
     if (enter && !picked && /^\/[\w-]+$/.test(text)) {

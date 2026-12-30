@@ -6,7 +6,10 @@
  * - Given an answer streams, when a person types, then the draft stays whole.
  * - Given a question, when `y` and Enter are typed, then the call is allowed. A draft begun before,
  *   another text, and a key sent before the question was drawn are messages and allow nothing.
- * - Given two questions in a row, when the answer is typed twice at once, then the second waits.
+ * - Given two questions in a row, when the answer is typed twice at once or a key every 70 ms, then
+ *   the second waits.
+ * - Given a window with no room for the question, then it says so and takes no `y`, also after a
+ *   resize; the smallest that has the room shows the start of the call and how to answer.
  * - Given a question that is answered elsewhere, then it closes, and what was typed for it is
  *   neither a decision nor a message.
  * - Given a call with hidden characters or more lines than fit, then the question spells them out
@@ -69,17 +72,23 @@ function open(options: { resume?: string; approvalMode?: string } = {}, cols = 8
   const screen = new xterm.Terminal({ cols, rows, allowProposedApi: true });
   let raw = "";
   let onInput: (data: string) => void = () => {};
+  let onResize = (): void => {};
   const write = (data: string): void => {
     raw += data;
     screen.write(data);
   };
   const terminal: Terminal = {
-    start: (input) => (onInput = input),
+    start: (input, resized) => {
+      onInput = input;
+      onResize = resized;
+    },
     stop: () => {},
     drainInput: async () => {},
     write,
     columns: cols,
-    rows,
+    get rows() {
+      return rows;
+    },
     kittyProtocolActive: false,
     moveBy: () => {},
     hideCursor: () => {},
@@ -104,6 +113,11 @@ function open(options: { resume?: string; approvalMode?: string } = {}, cols = 8
   return {
     done,
     ended: () => ended,
+    resize: (height: number) => {
+      rows = height;
+      screen.resize(cols, rows);
+      onResize();
+    },
     raw: () => raw,
     text,
     type: (keys: string) => {
@@ -121,6 +135,8 @@ const call = (id: string, args: object, origin?: string[]) => ({
   ...toolCall({ name: "exec_command", arguments: JSON.stringify(args), toolCallId: id }),
   ...(origin ? { origin } : {}),
 });
+/** A question takes no answer in its first half second. */
+const read = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 550));
 const steers = (s: FakeSessionState): unknown[] => s.steers.map((x) => x.text);
 
 /** A chat whose first message runs and goes on; `ask` opens a question, `decided` lists the answers. */
@@ -213,10 +229,15 @@ describe("messages", () => {
 describe("questions", () => {
   it("y and Enter allow; another text is a message and leaves the question open", async () => {
     const { session, ask, decided } = await running();
-    ask(call("c1", { cmd: "make\u202e" }));
-    await ui.shows("Allow exec_command?", "cmd: make\\u202e", words.answer.slice(0, 30));
+    ask(call("c1", { cmd: "make\u202e\u200b\u{e0041}" }));
+    await ui.shows(
+      "Allow exec_command?",
+      "cmd: make\\u202e\\u200b\\u{e0041}",
+      words.answer.slice(0, 30),
+    );
     ui.type("yes, but quietly\r");
     await vi.waitFor(() => expect(steers(session)).toEqual(["yes, but quietly"]));
+    await read();
     ui.type("\r");
     expect(decided).toEqual([]);
     ui.type("y\r");
@@ -229,6 +250,7 @@ describe("questions", () => {
     ui.type("y");
     ask(call("c1", { cmd: "make" }));
     await ui.shows(words.finishFirst);
+    await read();
     ui.type("\r");
     await vi.waitFor(() => expect(steers(session)).toEqual(["y"]));
     expect(decided).toEqual([]);
@@ -241,8 +263,10 @@ describe("questions", () => {
     ask(call("c1", { cmd: "one" }));
     ask(call("c2", { cmd: "two" }));
     await ui.shows("cmd: one", words.answer.slice(0, 30));
+    await read();
     ui.type("y\ry");
     await ui.shows("cmd: two", words.finishFirst);
+    await read();
     ui.type("\r");
     await ui.shows(words.answer.slice(0, 30));
     expect(decided).toEqual(["c1 allow"]);
@@ -250,10 +274,49 @@ describe("questions", () => {
     await vi.waitFor(() => expect(decided).toEqual(["c1 allow", "c2 deny"]));
   });
 
+  it("the answer typed twice, a key every 70 ms, does not either", async () => {
+    const { ask, decided } = await running();
+    ask(call("c1", { cmd: "one" }));
+    ask(call("c2", { cmd: "two" }));
+    await ui.shows("cmd: one");
+    await read();
+    for (const key of "y\ry\r") {
+      ui.type(key);
+      await new Promise((resolve) => setTimeout(resolve, 70));
+    }
+    await ui.shows("cmd: two");
+    expect(decided).toEqual(["c1 allow"]);
+  });
+
+  it("a window without room for the question says so and takes no y", async () => {
+    const { session, ask, decided } = await running(80, 7);
+    ask(call("c1", { cmd: "make\nand more" }));
+    // Three lines for the message box, one for the status: the title, the call and the hint.
+    ui.resize(6);
+    await ui.shows(words.enlarge.slice(0, 40));
+    await read();
+    ui.type("y\r");
+    ui.resize(8);
+    await ui.shows("Allow exec_command?", "cmd:", words.finishFirst);
+    ui.type("\x7f");
+    await read();
+    ui.resize(6);
+    await ui.shows(words.enlarge.slice(0, 40));
+    ui.type("y\r");
+    ui.type("\x7f");
+    expect([decided, steers(session)]).toEqual([[], []]);
+    ui.resize(8);
+    await ui.shows(words.answer.slice(0, 20));
+    await read();
+    ui.type("y\r");
+    await vi.waitFor(() => expect(decided).toEqual(["c1 allow"]));
+  });
+
   it("answered elsewhere it closes, and a y typed for it goes with it", async () => {
     const { session, ask, emit, decided } = await running();
     ask(call("c1", { cmd: "make" }));
     await ui.shows("Allow exec_command?", words.answer.slice(0, 30));
+    await read();
     ui.type("y");
     emit(approvalDecision("deny", "c1"));
     await ui.hides("Allow exec_command?");
@@ -305,6 +368,7 @@ describe("questions", () => {
     await ui.shows(words.ready, "session-child · looking around");
     ask(call("k1", { cmd: "ls" }, origin));
     await ui.shows("(a subagent asks)", words.waiting, words.answer.slice(0, 30));
+    await read();
     ui.type("y\r");
     await vi.waitFor(() => expect(decided).toEqual(["k1 allow"]));
     await ui.shows(words.ready, "session-child · exec_command <- $ ls");

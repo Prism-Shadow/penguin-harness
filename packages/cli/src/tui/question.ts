@@ -1,36 +1,45 @@
 /**
  * The open approval, between the conversation and the message box. It takes no focus and no key:
  * the answer is a line of the message box, by the rule plain `penguin chat` has: `y` or `n` and
- * Enter answers, anything else is a message. Only a line begun after the question was drawn can
- * answer it, so neither a key on its way nor the answer to the question before can run a command.
+ * Enter answers, anything else is a message. Only a line begun after the question could be read
+ * can answer it, so neither a key on its way nor the answer to the question before runs a command.
  */
-import {
-  ScrollView,
-  Text,
-  truncateToWidth,
-  VStack,
-  type Component,
-  type Editor,
-} from "@earendil-works/pi-tui";
-import type { AmspRecord, ApprovalDecision, ToolCallPayload } from "@prismshadow/penguin-core";
+import { truncateToWidth, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui";
+import type { ApprovalDecision } from "@prismshadow/penguin-core";
 import { parseApprovalAnswer, type Messages } from "@prismshadow/penguin-server/cli";
 import type { ApprovalPrompt } from "../server-task.js";
-import { spellOut } from "./text.js";
+import { spellOut, spellOutLine } from "./text.js";
 import { bold, dim, yellow } from "./theme.js";
 
-export class Question {
-  readonly panel = new VStack([]);
-  private body = new ScrollView(new Text("", 0, 0));
+/** From the first frame of a question to the first key that may answer it. */
+const READING_MS = 500;
+/** What a long call leaves of the conversation, where the window has the room. */
+const CONVERSATION = 3;
+
+/** The message box, as far as a question reads and empties it. */
+interface Draft {
+  getText(): string;
+  setText(text: string): void;
+}
+
+export class Question implements Component {
+  private title = "";
+  private call = "";
   private settle: ((decision: ApprovalDecision | undefined) => void) | null = null;
-  private drawn = false;
-  /** The line in the message box was begun with this question on the screen. */
+  /** Since when the title, the start of the call and the way to answer are on the screen. */
+  private shownAt: number | null = null;
+  /** The line in the message box was begun with this question readable. */
   private mayAnswer = false;
-  /** The call has more lines than show; null until a first frame has said how many do. */
-  private overflows: boolean | null = null;
+  /** The first line of the call that shows. */
+  private top = 0;
+  /** PgUp and PgDn go to the call, not to the conversation, while a part of it is out of sight. */
+  scrolls = false;
 
   constructor(
     private readonly t: Messages,
-    private readonly editor: Editor,
+    private readonly draft: Draft,
+    /** The lines the window has for the conversation and this question. */
+    private readonly room: (width: number) => number,
     private readonly changed: () => void,
   ) {}
 
@@ -41,24 +50,43 @@ export class Question {
   readonly ask: ApprovalPrompt = (tc, closed) =>
     new Promise((resolve) => {
       this.settle = resolve;
-      this.drawn = false;
+      this.title = this.t.tui.question(spellOutLine(tc.payload.name), (tc.origin?.length ?? 0) > 0);
+      this.call = callText(tc.payload.arguments);
+      this.top = 0;
+      this.shownAt = null;
       this.mayAnswer = false;
-      this.overflows = null;
       // Answered elsewhere, or the run is over: closed without a decision, never a denial.
       closed.addEventListener("abort", () => {
         if (this.settle === resolve) this.answer(undefined);
       });
-      this.show(tc);
+      this.changed();
     });
+
+  private get readable(): boolean {
+    return this.shownAt !== null && performance.now() - this.shownAt >= READING_MS;
+  }
 
   /** Before each key: the first one of a line says whether the line may be an answer. */
   beforeKey(): void {
-    if (this.editor.getText() === "") this.mayAnswer = this.open && this.drawn;
+    if (this.draft.getText() === "") this.mayAnswer = this.open && this.readable;
+  }
+
+  /** An Enter that comes before the question could be read: a `y` or `n` stays where it is. */
+  get tooEarly(): boolean {
+    const answers = parseApprovalAnswer(this.draft.getText()) !== undefined;
+    return this.open && !this.readable && answers;
+  }
+
+  /** Puts `text` into the message box as a message to send, never as an answer. */
+  giveBack(text: string): void {
+    this.draft.setText(text);
+    this.mayAnswer = false;
   }
 
   /** What an entered line decides, or nothing: then it is a message. */
   decision(line: string): ApprovalDecision | undefined {
-    const decision = this.open && this.mayAnswer ? parseApprovalAnswer(line) : undefined;
+    const decision =
+      this.open && this.readable && this.mayAnswer ? parseApprovalAnswer(line) : undefined;
     this.mayAnswer = false;
     return decision;
   }
@@ -66,49 +94,42 @@ export class Question {
   answer(decision: ApprovalDecision | undefined): void {
     const { settle } = this;
     // An answer already typed goes with its question, or its Enter would send it as a message.
-    if (this.decision(this.editor.getText()) !== undefined) this.editor.setText("");
+    if (this.decision(this.draft.getText()) !== undefined) this.draft.setText("");
     this.settle = null;
-    this.panel.clear();
+    this.scrolls = false;
     this.changed();
     settle?.(decision);
   }
 
-  /** PgUp and PgDn go to the call, not to the conversation, while a part of it is out of sight. */
-  get scrolls(): boolean {
-    return this.open && this.overflows === true;
-  }
-
   scroll(lines: number): void {
-    this.body.scrollBy(lines);
+    this.top += lines;
     this.changed();
   }
 
-  private show(tc: AmspRecord<ToolCallPayload>): void {
-    const text = new Text(callText(tc.payload.arguments), 2, 0);
-    this.body = new ScrollView(text, { scrollbar: "hidden" });
-    const title = this.t.tui.question(spellOut(tc.payload.name), (tc.origin?.length ?? 0) > 0);
-    const hint: Component = {
-      invalidate: () => {},
-      render: (width) => {
-        this.drawn = true;
-        // The height is that of the frame before: another frame follows where it changes the hint.
-        const room = this.body.viewportHeight;
-        const overflows = room > 0 && text.render(width).length > room;
-        if (overflows !== this.overflows) {
-          this.body.setScrollbar(overflows ? "always" : "hidden");
-          queueMicrotask(this.changed);
-        }
-        this.overflows = overflows;
-        const { answer, finishFirst, scroll } = this.t.tui;
-        const line = this.editor.getText() !== "" && !this.mayAnswer ? finishFirst : answer;
-        return [dim(truncateToWidth(`${this.overflows ? `${scroll} · ` : ""}${line}`, width, "…"))];
-      },
-    };
-    this.panel.clear();
-    this.panel.addChild(new Text(`\n${yellow("●")} ${bold(title)}`, 0, 0), { shrink: 0 });
-    this.panel.addChild(this.body, { shrink: 1, minSize: 1 });
-    this.panel.addChild(hint, { shrink: 0 });
-    this.changed();
+  invalidate(): void {}
+
+  render(width: number): readonly string[] {
+    if (!this.open) return [];
+    const { answer, enlarge, finishFirst, scroll } = this.t.tui;
+    const room = this.room(width);
+    const title = wrapTextWithAnsi(`${yellow("●")} ${bold(this.title)}`, width);
+    const call = wrapTextWithAnsi(this.call, Math.max(1, width - 2)).map((line) => `  ${line}`);
+    const line = this.draft.getText() !== "" && !this.mayAnswer ? finishFirst : answer;
+    const hint = (text: string): string[] => wrapTextWithAnsi(text, width).map(dim);
+    const left = (below: string[]): number =>
+      Math.max(1, room - CONVERSATION - 1 - title.length - below.length);
+    let below = hint(line);
+    this.scrolls = call.length > left(below);
+    if (this.scrolls) below = hint(`${scroll} · ${line}`);
+    if (title.length + 1 + below.length > room) {
+      this.shownAt = null;
+      return room > 0 ? [yellow(truncateToWidth(enlarge, width, "…"))] : [];
+    }
+    this.shownAt ??= performance.now();
+    const shown = Math.min(call.length, left(below));
+    this.top = Math.max(0, Math.min(this.top, call.length - shown));
+    const lines = [...title, ...call.slice(this.top, this.top + shown), ...below];
+    return lines.length < room ? ["", ...lines] : lines;
   }
 }
 
@@ -124,7 +145,7 @@ function callText(argumentsText: string): string {
   return Object.entries(args)
     .map(([name, value]) => {
       const text = spellOut(typeof value === "string" ? value : JSON.stringify(value));
-      return `${spellOut(name)}: ${text.includes("\n") ? `\n${text}` : text}`;
+      return `${spellOutLine(name)}: ${text.includes("\n") ? `\n${text}` : text}`;
     })
     .join("\n");
 }

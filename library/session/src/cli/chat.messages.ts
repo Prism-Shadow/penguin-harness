@@ -28,6 +28,12 @@ export interface ChatText {
     answer: string;
     finishFirst: string;
     scroll: string;
+    /** Instead of the question, where the window has no room for it. */
+    enlarge: string;
+    /** A message that failed while the next one was being written. */
+    unsent(text: string): string;
+    /** After a selection with the mouse: the terminal decides whether it takes the copy. */
+    copied: string;
     /** The status line's states. */
     ready: string;
     sending: string;
@@ -172,6 +178,10 @@ export const chatEn: ChatText = {
     answer: "y Enter: allow · n Enter: deny · any other text is a message",
     finishFirst: "Finish your message with Enter first, then answer y or n",
     scroll: "PgUp/PgDn: more",
+    enlarge: "A tool asks for approval. Enlarge the window to read it. Ctrl+C denies.",
+    unsent: (text) =>
+      `Your message was not sent. Press ↑ in the empty message box to get it back:\n${text}`,
+    copied: "Copied, if the terminal allows it",
     ready: "ready",
     sending: "sending",
     running: "running · Ctrl+C stops",
@@ -299,6 +309,9 @@ export const chatZh: ChatText = {
     answer: "y Enter：允许 · n Enter：拒绝 · 其他内容会作为消息发送",
     finishFirst: "请先按 Enter 发出正在输入的消息，再用 y 或 n 回答",
     scroll: "PgUp/PgDn：查看其余",
+    enlarge: "有工具在请求批准。请放大窗口后查看。按 Ctrl+C 拒绝。",
+    unsent: (text) => `消息没有发出。清空输入框后按 ↑ 可以取回：\n${text}`,
+    copied: "已复制（终端允许时）",
     ready: "就绪",
     sending: "正在发送",
     running: "运行中 · Ctrl+C 停止",
