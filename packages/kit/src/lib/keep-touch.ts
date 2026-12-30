@@ -1,10 +1,10 @@
 /**
  * For a drag of one's own on an element with `touch-none`, called at its `pointerdown`: until the finger
- * is up, its moves are the drag's and nothing else is made of them. Chrome otherwise coasts on from a
- * quick drag, though nothing scrolls, and on Android, Windows and Linux it takes the next tap for the one
- * that stops the coast: the first button pressed after the drag does nothing. `useDrag` does this itself.
+ * is up, its moves are the drag's, and the tap after it arrives. `useDrag` does this itself.
  */
 export function keepTouch(el: HTMLElement, pointerId: number) {
+  // Chrome otherwise coasts on from a quick drag, though nothing scrolls, and on Android, Windows and
+  // Linux it takes the next tap for the one that stops the coast: the button pressed after does nothing.
   const over = new AbortController()
   const { signal } = over
   el.addEventListener("touchmove", (e) => e.cancelable && e.preventDefault(), { passive: false, signal })
