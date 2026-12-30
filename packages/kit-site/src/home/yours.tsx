@@ -115,7 +115,7 @@ export function Yours() {
       </div>
       </section>
       <nav aria-label={t.look} className="mx-auto w-full max-w-5xl px-(--site-page-px) py-16 @5xl/page:px-0">
-          <ul className="grid grid-cols-2 gap-x-8 @3xl/page:grid-cols-4">
+          <ul className="grid gap-x-8 @2xs/page:grid-cols-2 @3xl/page:grid-cols-4">
             {mainNav(lang)
               .filter((n) => n.count && n.key !== "gallery")
               .map((n) => (
