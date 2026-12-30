@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { bearerToken, SESSION_COOKIE } from "@prismshadow/penguin-library-auth/middleware";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
-import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
+import { Bind, Component, Use } from "@prismshadow/penguin-core/plugin";
 import type { Auth } from "@prismshadow/penguin-library-auth";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { readJson } from "@prismshadow/penguin-library-http/validate";

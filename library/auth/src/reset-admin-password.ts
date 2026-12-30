@@ -12,6 +12,7 @@ import { hashPassword } from "./password.js";
 import { ADMIN_USER_ID, generateInitialAdminPassword } from "./service.js";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { UsersRepo } from "@prismshadow/penguin-library-principal";
+import { AUTH_SCHEMA } from "./schema.js";
 import { AuthSessionsRepo } from "./repos/auth-sessions.js";
 import { clearInitialAdminPassword } from "./initial-password.js";
 import { liveServerLock } from "@prismshadow/penguin-library-cli/server-lock";
@@ -38,7 +39,7 @@ export async function resetAdminPassword(
   // Existence check before openDatabase, which would otherwise CREATE an empty database
   // (and the root directory) on a root the server has never used.
   if (!fs.existsSync(dbPath)) return { outcome: "no_database", dbPath };
-  const db = openDatabase(dbPath);
+  const db = openDatabase(dbPath, [AUTH_SCHEMA]);
   try {
     const users = wire(UsersRepo, { db: db });
     if (users.findById(ADMIN_USER_ID) === null) return { outcome: "no_admin" };

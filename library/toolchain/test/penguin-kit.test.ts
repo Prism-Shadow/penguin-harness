@@ -22,12 +22,13 @@ function createMemoryIo(): { io: PenguinKitIo; stdout: () => string; stderr: () 
 const dummyHost = {} as GenIfacesHost;
 
 describe("penguin-kit CLI (commander)", () => {
-  it("registers build and docs subcommands with documented options", () => {
+  it("registers build, size and docs subcommands with documented options", () => {
     const program = createPenguinKitProgram(dummyHost);
     const names = program.commands.map((c) => c.name());
-    expect(names).toEqual(["build", "docs"]);
+    expect(names).toEqual(["build", "size", "docs"]);
     expect(program.commands[0]!.helpInformation()).toContain("--components-out");
-    expect(program.commands[1]!.helpInformation()).toContain("--out");
+    expect(program.commands[1]!.helpInformation()).toContain("--why");
+    expect(program.commands[2]!.helpInformation()).toContain("--out");
   });
 
   it("isolates repeated invocations and returns POSIX exit codes", () => {
