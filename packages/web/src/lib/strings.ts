@@ -5533,12 +5533,13 @@ export const zh = {
       if (status === "stopped") return `${what}已停止`;
       return status === "completed" ? `${what}完成` : `${what}失败`;
     },
-    /** The line a stretch of background work folds into: what it got done so far. */
-    backgroundStretch: (finished: number, stopped: number): string => {
+    /** The line a stretch of background work folds into: what it got done so far, or, with nothing done yet, what it started. */
+    backgroundStretch: (finished: number, stopped: number, started: number): string => {
       const parts = [
         ...(finished > 0 ? [`已完成 ${finished} 步`] : []),
         ...(stopped > 0 ? [`已停止 ${stopped} 步`] : []),
       ];
+      if (parts.length === 0 && started > 0) parts.push(`已启动 ${started} 个任务`);
       return parts.length === 0 ? "后台工作" : `后台工作：${parts.join("，")}`;
     },
     emptyGreeting: "开始一段新对话",

@@ -132,15 +132,22 @@ function launched(item: ChatItem & { kind: "tool_call" }): boolean {
 
 /**
  * What a stretch got done: a finished background task is a step, and so is a tool call that
- * returned, except the one that launched a background task — its report is that step.
+ * returned, except the one that started a background task — its report is that step.
  */
-export function stretchSteps(segs: readonly Segment[]): { finished: number; stopped: number } {
+export function stretchSteps(segs: readonly Segment[]): {
+  finished: number;
+  stopped: number;
+  started: number;
+} {
   let finished = 0;
+  let started = 0;
   let stopped = 0;
   for (const seg of segs) {
     for (const item of seg.type === "group" ? seg.items : [seg.item]) {
       if (item.kind === "tool_call") {
-        if (!item.outputOnly && item.outputComplete && !launched(item)) finished++;
+        if (item.outputOnly || !item.outputComplete) continue;
+        if (launched(item)) started++;
+        else finished++;
       } else {
         const status = reportStatus(item);
         if (status === "completed") finished++;
@@ -148,7 +155,7 @@ export function stretchSteps(segs: readonly Segment[]): { finished: number; stop
       }
     }
   }
-  return { finished, stopped };
+  return { finished, stopped, started };
 }
 
 /**

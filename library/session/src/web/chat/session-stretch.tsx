@@ -32,11 +32,11 @@ export function SessionStretch({
   const latest = segs.at(-1);
   const current = working ?? (latest?.type === "group" ? latest.items.at(-1) : undefined);
   const now = current && stepSummary(current, ctx, toolAliases);
-  const { finished, stopped } = stretchSteps(segs);
+  const { finished, stopped, started } = stretchSteps(segs);
   return (
     <ActivityStretch
       folded={foldsAway(segs)}
-      title={S.chat.backgroundStretch(finished, stopped)}
+      title={S.chat.backgroundStretch(finished, stopped, started)}
       active={active}
       detail={now && [now.label, now.description ?? now.path?.short].filter(Boolean).join(" ")}
       reveal={reveal}

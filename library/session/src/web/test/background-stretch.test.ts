@@ -6,7 +6,8 @@
  * - Given reports and steps the harness started and no word of the agent among them, one closed
  *   line stands for them, saying how many steps finished and how many were stopped; opened, every
  *   row is there as it is without the line. One row alone stays as it is.
- * - A launch is not a step of its own: the report of what it launched is.
+ * - A launch is not a step of its own: the report of what it launched is. With nothing finished
+ *   yet, the line says how many tasks were started.
  * - Whatever the reader is meant to see stands outside the line and splits it: the agent's words,
  *   a failed report, a step that waits for his approval, an error, a stopped run.
  * - The steps of a Task the reader started are never folded, nor is what the harness adds right
@@ -200,6 +201,20 @@ describe("background work in the transcript", () => {
       ),
     );
     expect(titles()).toEqual(["Background work: 2 steps finished"]);
+  });
+
+  it("says what was started while nothing has finished", async () => {
+    const launch = () => step({ cmd: "sleep 9", run_in_background: true });
+    await mount(
+      transcript(
+        history(
+          asked(),
+          task(userText("Check each page.", "harness"), launch()),
+          task(userText("Check them again.", "harness"), launch()),
+        ),
+      ),
+    );
+    expect(titles()).toEqual(["Background work: 2 tasks started"]);
   });
 
   it("keeps the agent's words outside, between two lines", async () => {

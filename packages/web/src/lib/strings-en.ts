@@ -5275,13 +5275,16 @@ Example: Optimize the current app's interface so complete beginners with no tech
       if (status === "stopped") return `${what} stopped`;
       return status === "completed" ? `${what} finished` : `${what} failed`;
     },
-    /** The line a stretch of background work folds into: what it got done so far. */
-    backgroundStretch: (finished: number, stopped: number): string => {
+    /** The line a stretch of background work folds into: what it got done so far, or, with nothing done yet, what it started. */
+    backgroundStretch: (finished: number, stopped: number, started: number): string => {
       const steps = (n: number) => `${n} ${n === 1 ? "step" : "steps"}`;
       const parts = [
         ...(finished > 0 ? [`${steps(finished)} finished`] : []),
         ...(stopped > 0 ? [`${steps(stopped)} stopped`] : []),
       ];
+      if (parts.length === 0 && started > 0) {
+        parts.push(`${started} ${started === 1 ? "task" : "tasks"} started`);
+      }
       return parts.length === 0 ? "Background work" : `Background work: ${parts.join(", ")}`;
     },
     emptyGreeting: "Start a new conversation",
