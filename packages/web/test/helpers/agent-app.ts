@@ -1422,6 +1422,8 @@ export function agentServer(
     if (path === `${AGENT_PATH}/schedules`) {
       if (method === "POST") {
         const body = request.body as ScheduleItem;
+        if (schedulesOn(request.machine).some((s) => s.name === body.name))
+          return apiError(409, "schedule_exists");
         const item: ScheduleItem = { ...body, status: "active", queued: false };
         setSchedulesOn(request.machine, [...schedulesOn(request.machine), item]);
         return json(item);

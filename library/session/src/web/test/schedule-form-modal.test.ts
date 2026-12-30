@@ -5,7 +5,8 @@
  *
  * - It opens as a daily task at nine: only what to do is missing, and Create says so under the
  *   field and sends nothing; before that press nothing is checked.
- * - A created task is named after its words, switched on, and starts at its next run.
+ * - A created task is named after its words, switched on, and starts at its next run. A name taken
+ *   since the form was opened, or one it could not read, gets the next free number.
  * - Workdays are offered only where the server says it knows days of the week.
  * - Esc, Cancel, a press outside and the × each ask while anything is typed; "keep editing"
  *   leaves the dialog and the typing.
@@ -17,10 +18,11 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { act, createElement as h, useState } from "react";
 import type { ScheduleItem } from "@prismshadow/penguin-server/api";
 import { hasUnsaved } from "@prismshadow/penguin-kit";
-import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
+import { api, setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import { ScheduleFormModal } from "@prismshadow/penguin-library-session/web/schedules/schedule-form-modal";
 import {
   AGENT_ID,
+  PROJECT_ID,
   agentConfig,
   agentServer,
   buttonIn,
@@ -145,6 +147,23 @@ describe("the scheduled task form", () => {
     const start = new Date((write!.body as { startAt: string }).startAt);
     expect(start.getTime()).toBeGreaterThan(Date.now());
     expect([start.getHours(), start.getMinutes()]).toEqual([9, 0]);
+  });
+
+  it("takes the next free name when another window took its own meanwhile", async () => {
+    const { server, onSaved } = await openForm();
+    await listed(server);
+    const { name: _name, status: _status, queued: _queued, ...task } = DAILY;
+    for (const name of ["write-the-report", "write-the-report-2"])
+      await api.createSchedule(PROJECT_ID, AGENT_ID, { name, ...task }, null);
+    await type(inForm(en.schedule.prompt), "Write the report.");
+    await click(verb(en.common.create));
+    await waitFor(() => dialogs().length === 0);
+    expect(onSaved).toHaveBeenCalledTimes(1);
+    expect(server.schedules().map((s) => s.name)).toEqual([
+      "write-the-report",
+      "write-the-report-2",
+      "write-the-report-3",
+    ]);
   });
 
   it("offers workdays only where the server says it knows days of the week", async () => {

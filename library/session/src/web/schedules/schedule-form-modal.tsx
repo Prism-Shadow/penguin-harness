@@ -10,6 +10,7 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 import type { ModelInfo, ModelRefDto, SessionInfo } from "@prismshadow/penguin-server/api";
 import type {
   ScheduleItem,
+  SchedulesResponse,
   ScheduleUpsertRequest,
 } from "@prismshadow/penguin-library-session/schedules";
 import { CircleAlertIcon } from "lucide-react";
@@ -215,6 +216,10 @@ function SessionSelect({
 const sessionIdTag = (sessionId: string): string =>
   sessionId.length <= 16 ? sessionId : `…${sessionId.slice(-8).replace(/^[-_]+/, "")}`;
 
+/** The names an Agent's tasks have, files nobody can read included. */
+const namesIn = ({ schedules, invalidFiles }: SchedulesResponse): string[] =>
+  [...schedules, ...invalidFiles].map((file) => file.name);
+
 export interface ScheduleFormModalProps {
   open: boolean;
   agentId: string;
@@ -315,7 +320,7 @@ function ScheduleFormDialog({
       .listSchedules(projectId, agentId, machineId)
       .then((res) => {
         if (cancelled) return;
-        setTaken([...res.schedules, ...res.invalidFiles].map((file) => file.name));
+        setTaken(namesIn(res));
         setDaysKnown(res.knowsDays === true);
       })
       .catch(() => {});
@@ -346,6 +351,25 @@ function ScheduleFormDialog({
     draft.patch(patch);
   };
 
+  /**
+   * Another window or the Agent can have taken the name since the form was opened. The form shows no
+   * name to change, so it reads them again and takes the next free one.
+   */
+  const create = async (projectId: string, body: ScheduleUpsertRequest): Promise<ScheduleItem> => {
+    let names = taken;
+    for (let retries = 2; ; retries--) {
+      const name = taskFileName(form.prompt, form.when.startAt, names);
+      try {
+        return await api.createSchedule(projectId, agentId, { name, ...body }, machineId);
+      } catch (e) {
+        const isTaken = e instanceof api.ApiError && e.code === "schedule_exists";
+        if (!isTaken || retries === 0) throw e;
+        const now = await api.listSchedules(projectId, agentId, machineId).catch(() => null);
+        names = [...names, name, ...(now ? namesIn(now) : [])];
+      }
+    }
+  };
+
   const submit = async () => {
     if (!projectId || busy) return;
     // An edit that changes nothing has nothing to write.
@@ -371,12 +395,7 @@ function ScheduleFormDialog({
       const saved =
         editing !== null
           ? await api.updateSchedule(projectId, agentId, editing.name, body, machineId)
-          : await api.createSchedule(
-              projectId,
-              agentId,
-              { name: taskFileName(form.prompt, form.when.startAt, taken), ...body },
-              machineId,
-            );
+          : await create(projectId, body);
       toast.success(S.schedule.toastSaved);
       onClose();
       onSaved(saved);
