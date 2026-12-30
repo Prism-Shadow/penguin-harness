@@ -33,7 +33,13 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { bootModules, Component, parseManifest, Use } from "@prismshadow/penguin-core/kernel";
+import {
+  bootModules,
+  Component,
+  ifaceKey,
+  parseManifest,
+  Use,
+} from "@prismshadow/penguin-core/kernel";
 import type {
   ClassCtx,
   IfaceDecl,
@@ -127,13 +133,13 @@ import {
   writeLoadStatus,
 } from "./compile.js";
 import { compileWorkbenchUi, hasTsxPages, type UiBuild } from "./compile-ui.js";
-import { installHarnessTypes, readHarnessTable } from "./harness-types.js";
+import { checkWorkbenchIfaces, installHarnessTypes, readHarnessTable } from "./harness-types.js";
 import {
   normalizeLegacyHarnessTable,
   normalizeLegacyWorkbenchManifest,
 } from "./workbench-compat.js";
 import { containedFile } from "@prismshadow/penguin-library-http/contained-file";
-import { checkIfaces, ifaceQuestions } from "@prismshadow/penguin-library-http/iface-check";
+import { ifaceQuestions } from "@prismshadow/penguin-library-http/iface-check";
 import { loadTypeScript, nodeTypesRoot } from "@prismshadow/penguin-library-http/typescript";
 import { openUiRuntime, requireUiRuntime, type UiRuntime, type WebFiles } from "./ui-runtime.js";
 import { AgentStateRepo, agentStateRepoDir } from "./repo.js";
@@ -1555,14 +1561,12 @@ export class WorkbenchService implements Workbenches {
       const tabs = contributedTabs(manifests, uiBase(projectId, agentId, folder.id));
       const ts = await loadTypeScript(this.hmr.assetsDir());
       if (token.retired) throw new WorkbenchNotFound("no such workbench");
+      const basePlatform = this.platformTable.table();
+      const extraKeys = extraManifestIfaceKeys(manifests);
+      const platform = extraKeys.length === 0 ? basePlatform : this.platformTable.table(extraKeys);
       // A new workbench takes its types from THIS harness; one that has them keeps them, and
       // they are its side of the comparison below.
-      installHarnessTypes(
-        folder.dir,
-        this.platformTable.table(),
-        [HOST_IFACE, MAIN_IFACE],
-        this.clock.now(),
-      );
+      installHarnessTypes(folder.dir, basePlatform, [HOST_IFACE, MAIN_IFACE], this.clock.now());
       const entry = compileWorkbench(
         ts,
         folder.dir,
@@ -1576,10 +1580,13 @@ export class WorkbenchService implements Workbenches {
       }
       const written = readHarnessTable(folder.dir);
       if (typeof written === "string") throw new Error(written);
-      const fit = checkIfaces(
+      const fit = checkWorkbenchIfaces(
         ts,
-        this.platformTable.table(),
+        folder.dir,
+        platform,
+        written,
         normalizeLegacyHarnessTable(written, HOST_IFACE, MAIN_IFACE),
+        extraKeys.length === 0 ? [HOST_IFACE, MAIN_IFACE] : [],
         ifaceQuestions(manifests),
       );
       // An interface the workbench names but holds no types for cannot be compared, and for a
@@ -1604,12 +1611,12 @@ export class WorkbenchService implements Workbenches {
       const host = await this.host(projectId, agentId, folder, own, () => treeDisposed, pageId);
       if (token.retired) throw new WorkbenchNotFound("no such workbench");
       const modules = await bootModules(root, {
-        ifaces: this.platformTable.table(),
+        ifaces: platform,
         resources: this.resources!,
         published: {
           ifaces: {
-            [HOST_MODULE]: { host: hostDecl(this.platformTable.table()) },
-            [WEB_MODULE]: { web: webSlotsDecl(this.platformTable.table()) },
+            [HOST_MODULE]: { host: hostDecl(platform) },
+            [WEB_MODULE]: { web: webSlotsDecl(platform) },
           },
           values: { [HOST_MODULE]: { host }, [WEB_MODULE]: { web: {} } },
         },
@@ -2173,6 +2180,21 @@ function webSlotsDecl(platformTable: IfaceTable): IfaceDecl {
     slots[name] = slot;
   }
   return { name: "WorkbenchWebSlots", methods: {}, slots };
+}
+
+function extraManifestIfaceKeys(manifests: readonly Manifest[]): string[] {
+  const out = new Set<string>();
+  for (const m of manifests) {
+    for (const need of Object.values(m.requires)) {
+      const key = ifaceKey(m.name, need.iface);
+      if (key !== HOST_IFACE && key !== MAIN_IFACE) out.add(key);
+    }
+    for (const ref of Object.values(m.provides)) {
+      const key = ifaceKey(m.name, ref);
+      if (key !== HOST_IFACE && key !== MAIN_IFACE) out.add(key);
+    }
+  }
+  return [...out];
 }
 
 /** The published `WorkbenchHost` declaration, straight from the platform's interface table. */
