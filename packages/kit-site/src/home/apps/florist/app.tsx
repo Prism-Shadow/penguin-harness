@@ -71,7 +71,7 @@ function put(stems: Stem[], kind: Kind): Stem[] {
 const bunch = (kinds: Kind[]) => kinds.reduce<Stem[]>(put, [])
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches
 
-export default function FloristApp({ headingLevel }: { headingLevel?: 1 | 2 | 3 }) {
+export default function FloristApp({ playing = true, headingLevel }: { playing?: boolean; headingLevel?: 1 | 2 | 3 }) {
   const t = TEXT[useKitLocale()]
   const [stems, setStems] = React.useState(() => bunch(still() ? [...FIRST, ...THEN] : FIRST))
   const [paper, setPaper] = React.useState<Paper>("navy")
@@ -82,10 +82,10 @@ export default function FloristApp({ headingLevel }: { headingLevel?: 1 | 2 | 3 
   // The bunch grows by itself and is tied, or until somebody touches it.
   const next = THEN[stems.length - FIRST.length]
   React.useEffect(() => {
-    if (mine) return
+    if (mine || !playing) return
     const timer = setTimeout(() => (next ? setStems((was) => put(was, next)) : setTied(true)), next ? 330 : 700)
     return () => clearTimeout(timer)
-  }, [mine, next, stems])
+  }, [mine, playing, next, stems])
 
   const count = (kind: Kind) => stems.filter((s) => s.kind === kind).length
   const set = React.useCallback(

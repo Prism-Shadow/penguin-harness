@@ -1,6 +1,6 @@
 // A lease before signing: the Agent reads it clause by clause, holds it against the law, rewrites what is bad for the tenant, and asks before the letter goes to the landlord.
 import * as React from "react"
-import { AppTitleRow, Attachment, AttachmentContent, AttachmentMedia, AttachmentTitle, Bubble, BubbleContent, Button, Citation, CitationContent, CitationDescription, CitationTitle, CitationTrigger, Confirmation, ConfirmationAccepted, ConfirmationAction, ConfirmationActions, ConfirmationRejected, ConfirmationRequest, ConfirmationTitle, Diff, DiffContent, FileIcon, Message, MessageContent, MessageScroller, MessageScrollerButton, MessageScrollerContent, MessageScrollerItem, MessageScrollerProvider, MessageScrollerViewport, Plan, PlanContent, PlanHeader, PlanProgress, PlanStep, PlanStepTitle, PlanSteps, PlanTitle, PromptInput, PromptInputFooter, PromptInputSubmit, PromptInputTextarea, PromptInputTools, Segmented, SegmentedItem, Tool, ToolContent, ToolHeader, ToolMeta, ToolTarget, ToolTitle, Trace, useIsMobile, useKitLocale, useMessageScroller, type KitLocale } from "@prismshadow/penguin-kit"
+import { AppTitleRow, Attachment, AttachmentContent, AttachmentMedia, AttachmentTitle, Bubble, BubbleContent, Button, Citation, CitationContent, CitationDescription, CitationTitle, CitationTrigger, CodeBlock, CodeBlockContent, CodeBlockLine, Confirmation, ConfirmationAccepted, ConfirmationAction, ConfirmationActions, ConfirmationRejected, ConfirmationRequest, ConfirmationTitle, FileIcon, Message, MessageContent, MessageScroller, MessageScrollerButton, MessageScrollerContent, MessageScrollerItem, MessageScrollerProvider, MessageScrollerViewport, Plan, PlanContent, PlanHeader, PlanProgress, PlanStep, PlanStepTitle, PlanSteps, PlanTitle, PromptInput, PromptInputFooter, PromptInputSubmit, PromptInputTextarea, PromptInputTools, Segmented, SegmentedItem, Tool, ToolContent, ToolHeader, ToolMeta, ToolTarget, ToolTitle, Trace, useIsMobile, useKitLocale, useMessageScroller, type KitLocale } from "@prismshadow/penguin-kit"
 
 /** A clause as it stands; one that is bad for the tenant has what it says, the law behind that, and other words. */
 type Clause = { text: string; why?: string; law?: string; quote?: string; better?: string; ask?: string }
@@ -24,7 +24,6 @@ const en = {
   close: ["Thank you, and I look forward to it. Ada", "Please send me the new version. Ada"],
   letter: { ask: "Send this to Mr Hale?", yes: "Send", no: "Not yet", sent: "Sent to Mr Hale", kept: "Not sent", reopen: "Look at the letter again" },
   after: "It’s with him. Sign when the new lease is here.",
-  later: "It stays here until you want it to go.",
   more: "Add a line to the letter",
   added: "It’s in the letter.",
   goOn: "Go on",
@@ -32,11 +31,11 @@ const en = {
     { text: "The flat is Flat 5, 12 Mill Lane, Leeds. It is let as a home." },
     { text: "The tenancy starts on 10 January 2027 and runs from month to month." },
     { text: "The rent is £1,200 a month, paid on the 10th." },
-    { text: "The deposit is £2,400. The landlord decides at the end whether it is returned.", why: "Two months’ rent is more than a landlord may take. The most is five weeks’, which is £1,384. And what comes off it isn’t his to decide alone.", law: "Tenant Fees Act 2019, Schedule 1, paragraph 2", quote: "With a yearly rent under £50,000, a deposit may be five weeks’ rent at most. Anything above it is a prohibited payment.", better: "The deposit is £1,384. It is returned within 10 days of both agreeing what is taken off.", ask: "a deposit of £1,384, returned within 10 days" },
-    { text: "All repairs, the boiler included, are arranged and paid for by the tenant.", why: "The building, the heating and the hot water are the landlord’s to keep working. A lease can’t hand that to you.", law: "Landlord and Tenant Act 1985, section 11", quote: "The landlord keeps in repair the structure and outside of the home, and the installations for water, gas, electricity, heating and hot water.", better: "The landlord repairs the building, the heating and the hot water. The tenant pays for damage they cause.", ask: "repairs to the building and the boiler with you" },
-    { text: "The landlord may enter the flat at any time.", why: "He has to write to you a day before, and come at a reasonable hour.", law: "Landlord and Tenant Act 1985, section 11(6)", quote: "The landlord may view the condition of the home at reasonable times of the day and on giving 24 hours’ notice in writing.", better: "The landlord may enter at a reasonable time after 24 hours’ notice in writing.", ask: "visits after 24 hours’ notice in writing" },
+    { text: "The deposit is £2,400. The landlord decides at the end whether it is returned.", why: "Two months’ rent is more than a landlord may take. The most is five weeks’, which is £1,384. And what comes off it isn’t his to decide alone.", law: "Tenant Fees Act 2019, Sch. 1(2)", quote: "With a yearly rent under £50,000, a deposit may be five weeks’ rent at most. Anything above it is a prohibited payment.", better: "The deposit is £1,384. It is returned within 10 days of both agreeing what is taken off.", ask: "a deposit of £1,384, returned within 10 days" },
+    { text: "All repairs, the boiler included, are arranged and paid for by the tenant.", why: "The building, the heating and the hot water are the landlord’s to keep working. A lease can’t hand that to you.", law: "Landlord and Tenant Act 1985, s. 11", quote: "The landlord keeps in repair the structure and outside of the home, and the installations for water, gas, electricity, heating and hot water.", better: "The landlord repairs the building, the heating and the hot water. The tenant pays for damage they cause.", ask: "repairs to the building and the boiler with you" },
+    { text: "The landlord may enter the flat at any time.", why: "He has to write to you a day before, and come at a reasonable hour.", law: "Landlord and Tenant Act 1985, s. 11(6)", quote: "The landlord may view the condition of the home at reasonable times of the day and on giving 24 hours’ notice in writing.", better: "The landlord may enter at a reasonable time after 24 hours’ notice in writing.", ask: "visits after 24 hours’ notice in writing" },
     { text: "The tenant doesn’t sublet without the landlord’s consent." },
-    { text: "Rent that is late costs £50 for each day.", why: "Fifty pounds a day isn’t allowed. After two weeks he may ask for interest, which on a month’s rent is well under a pound a day.", law: "Tenant Fees Act 2019, Schedule 1, paragraph 4", quote: "For rent more than 14 days late, interest at 3% above the Bank of England’s base rate is the most that may be charged.", better: "Rent more than 14 days late costs interest at 3% above the Bank of England’s base rate.", ask: "interest on late rent in place of £50 a day" },
+    { text: "Rent that is late costs £50 for each day.", why: "Fifty pounds a day isn’t allowed. After two weeks he may ask for interest, which on a month’s rent is well under a pound a day.", law: "Tenant Fees Act 2019, Sch. 1(4)", quote: "For rent more than 14 days late, interest at 3% above the Bank of England’s base rate is the most that may be charged.", better: "Rent more than 14 days late costs interest at 3% above the Bank of England’s base rate.", ask: "interest on late rent in place of £50 a day" },
   ] as Clause[],
 }
 const TEXT: Record<KitLocale, typeof en> = {
@@ -60,7 +59,6 @@ const TEXT: Record<KitLocale, typeof en> = {
     close: ["麻烦您了，等您回信。林禾", "请把改好的合同发我。林禾"],
     letter: { ask: "发给房东周先生？", yes: "发送", no: "先不发", sent: "已发给周先生", kept: "没有发送", reopen: "再看看这封信" },
     after: "信到他那儿了。等新合同来了再签。",
-    later: "信留在这里，想发的时候再发。",
     more: "信里再加一句",
     added: "加进信里了。",
     goOn: "接着看",
@@ -116,7 +114,7 @@ function Lease({ playing = true, headingLevel }: { playing?: boolean; headingLev
   const working = !done && !stopped
   React.useEffect(() => {
     if (!working || !playing) return
-    const timer = setInterval(() => setClock((n) => n + 60), 60)
+    const timer = setInterval(() => React.startTransition(() => setClock((n) => n + 60)), 60)
     return () => clearInterval(timer)
   }, [working, playing])
   React.useEffect(() => void (sent !== undefined && scrollToEnd({ behavior: "smooth" })), [sent, scrollToEnd])
@@ -156,7 +154,7 @@ function Lease({ playing = true, headingLevel }: { playing?: boolean; headingLev
                 </Said>
                 <Work t={t} bad={when.bad} read={read} looks={Math.min(when.bad.length * 2, Math.max(0, Math.ceil((clock - when.looks) / 325)))} />
                 {when.finds.map(({ i, say, diff }, n) =>
-                  clock < say ? null : <Find key={i} t={t} i={i} n={n + 1} letters={Math.min(t.clauses[i].why!.length, Math.floor((clock - say) / perLetter))} whole={clock >= diff} dropped={dropped.includes(i)} sent={!!sent} onDrop={drop} />
+                  clock < say ? null : <Find key={i} t={t} i={i} n={n + 1} letters={Math.min(t.clauses[i].why!.length, Math.floor((clock - say) / perLetter))} shown={Math.min(3, Math.max(0, Math.ceil((clock - diff + 1) / 60)))} dropped={dropped.includes(i)} sent={!!sent} onDrop={drop} />
                 )}
                 {clock < when.verdict ? null : (
                   <Said id="verdict">
@@ -189,7 +187,7 @@ function Lease({ playing = true, headingLevel }: { playing?: boolean; headingLev
                     </Confirmation>
                   </MessageScrollerItem>
                 )}
-                {sent === undefined ? null : <Said id="after">{sent ? t.after : t.later}</Said>}
+                {sent ? <Said id="after">{t.after}</Said> : null}
               </MessageScrollerContent>
             </MessageScrollerViewport>
             <MessageScrollerButton />
@@ -277,27 +275,30 @@ const Work = React.memo(function Work({ t, bad, read, looks }: { t: Text; bad: n
   )
 })
 
-/** One clause that is bad: why, by which law, and the words to put there instead. */
-const Find = React.memo(function Find({ t, i, n, letters, whole, dropped, sent, onDrop }: { t: Text; i: number; n: number; letters: number; whole: boolean; dropped: boolean; sent: boolean; onDrop: (i: number) => void }) {
+/** One clause that is bad: why, by which law, and the words to put there instead. They come one after the other: `shown` says how many. */
+const Find = React.memo(function Find({ t, i, n, letters, shown, dropped, sent, onDrop }: { t: Text; i: number; n: number; letters: number; shown: number; dropped: boolean; sent: boolean; onDrop: (i: number) => void }) {
   const { why, law, quote, text, better } = t.clauses[i]
   return (
     <Said id={`find-${i}`}>
       <span className="block text-2xl font-medium tracking-tight">{t.clause(i + 1)}</span>
       <span className="mt-1 block">
         {why!.slice(0, letters)}
-        {whole ? (
+        {shown > 0 ? (
           <Citation index={n}>
             <CitationTrigger />
             <CitationContent><CitationTitle>{law}</CitationTitle><CitationDescription>{quote}</CitationDescription></CitationContent>
           </Citation>
         ) : null}
       </span>
-      {whole ? (
-        <>
-          <Diff before={text} after={better} className="mt-3"><DiffContent wrap /></Diff>
-          <Button variant="outline" className="mt-3" disabled={sent} onClick={() => onDrop(i)}>{dropped ? t.take : t.drop}</Button>
-        </>
+      {shown > 1 ? (
+        <CodeBlock className="mt-3">
+          <CodeBlockContent prose>
+            <CodeBlockLine variant="removed">{text}</CodeBlockLine>
+            <CodeBlockLine variant="added">{better}</CodeBlockLine>
+          </CodeBlockContent>
+        </CodeBlock>
       ) : null}
+      {shown > 2 ? <Button variant="outline" className="mt-3" disabled={sent} onClick={() => onDrop(i)}>{dropped ? t.take : t.drop}</Button> : null}
     </Said>
   )
 })

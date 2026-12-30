@@ -2,7 +2,7 @@
 import * as React from "react"
 import { MessagesSquareIcon, ReceiptTextIcon, SquareIcon, WarehouseIcon } from "lucide-react"
 import { BarChart, XAxis } from "recharts"
-import { AppTitleRow, Bubble, BubbleContent, BubbleGroup, Button, Card, CardContent, ChartBar, ChartContainer, ChartKey, ChartTooltip, ChartTooltipContent, Citation, CitationContent, CitationDescription, CitationSource, CitationTrigger, Confirmation, ConfirmationAccepted, ConfirmationAction, ConfirmationActions, ConfirmationRejected, ConfirmationRequest, ConfirmationTitle, Diff, DiffContent, MessageScroller, MessageScrollerButton, MessageScrollerContent, MessageScrollerItem, MessageScrollerProvider, MessageScrollerViewport, Status, SubagentChip, SubagentChipAvatar, SubagentChipName, Suggestion, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Textarea, Tool, ToolContent, ToolHeader, ToolMeta, ToolTitle, useKitLocale, useMessageScroller, type KitLocale } from "@prismshadow/penguin-kit"
+import { AppTitleRow, Bubble, BubbleContent, BubbleGroup, Button, Card, CardContent, ChartBar, ChartContainer, ChartKey, ChartTooltip, ChartTooltipContent, Citation, CitationContent, CitationDescription, CitationSource, CitationTrigger, CodeBlock, CodeBlockContent, CodeBlockLine, Collapsible, CollapsibleContent, Confirmation, ConfirmationAccepted, ConfirmationAction, ConfirmationActions, ConfirmationRejected, ConfirmationRequest, ConfirmationTitle, MessageScroller, MessageScrollerButton, MessageScrollerContent, MessageScrollerItem, MessageScrollerProvider, MessageScrollerViewport, Status, SubagentChip, SubagentChipAvatar, SubagentChipName, Suggestion, Suggestions, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Textarea, Tool, ToolContent, ToolHeader, ToolMeta, ToolTitle, useKitLocale, useMessageScroller, type KitLocale } from "@prismshadow/penguin-kit"
 
 type Ask = "why" | "who" | "page"
 type Source = "orders" | "notes" | "stock" | "shop"
@@ -21,7 +21,7 @@ const en = {
   boots: "Swift boots",
   rest: "All others",
   said: ["My toes hit the front.", "I’m always a 39. This feels like a 38.", "Lovely boots. One size up, please?"],
-  slip: ["Last K2\nSize 40, inside 255 mm", "Last K1\nSize 40, inside 248 mm"],
+  slip: ["Last K2, inside 255 mm", "Last K1, inside 248 mm"],
   turns: {
     why: { ask: "Why did returns go up?", answer: "The December batch of Swift boots runs a size small.", claims: [["71 of the 97 pairs sent back are this one style", "orders"], ["Two in three notes say they are too tight", "notes"], ["The new batch was made on another last, 7 mm shorter inside", "stock"]] },
     who: { ask: "Who else will send theirs back?", steps: [["Looking for boots not sent back", "Found boots not sent back", "158 pairs", [["Sold", "229"], ["Sent back", "71"]]], ["Leaving out those past 14 days", "Left out those past 14 days", "46 pairs", [["Past 14 days", "112"], ["Still open", "46"]]]], answer: "46 people can still return them.", claims: [["Their boots came within the last 14 days", "orders"]] },
@@ -36,7 +36,7 @@ const en = {
   now: "This batch runs small. Buy one size up.",
   busy: (n: number) => (n ? `${n} still looking` : "Writing it up"),
   stop: "Stop",
-  stopped: "Stopped. What was found is kept.",
+  stopped: "Stopped",
   on: "Go on",
 }
 const TEXT: Record<KitLocale, typeof en> = {
@@ -52,7 +52,7 @@ const TEXT: Record<KitLocale, typeof en> = {
     boots: "雨燕靴",
     rest: "其余各款",
     said: ["脚趾顶到头了。", "我一直穿 39，这双像 38。", "靴子好看，能换大一码吗？"],
-    slip: ["鞋楦 K2\n40 码，内长 255 毫米", "鞋楦 K1\n40 码，内长 248 毫米"],
+    slip: ["鞋楦 K2，内长 255 毫米", "鞋楦 K1，内长 248 毫米"],
     turns: {
       why: { ask: "退货为什么多了？", answer: "十二月这批雨燕靴，小了一码。", claims: [["退回的 97 双里，71 双是这一款", "orders"], ["三条留言有两条说挤脚", "notes"], ["新一批换了鞋楦，里面短了 7 毫米", "stock"]] },
       who: { ask: "还有谁会退？", steps: [["正在找没退的靴子", "找了没退的靴子", "158 双", [["卖出", "229"], ["已退", "71"]]], ["正在去掉过了 14 天的", "去掉过了 14 天的", "剩 46 双", [["过了 14 天", "112"], ["还能退", "46"]]]], answer: "46 位客人还能退。", claims: [["他们的靴子都是这 14 天里送到的", "orders"]] },
@@ -67,7 +67,7 @@ const TEXT: Record<KitLocale, typeof en> = {
     now: "这一批偏小，请买大一码。",
     busy: (n) => (n ? `还有 ${n} 路在查` : "正在写结论"),
     stop: "停下",
-    stopped: "停下了，查到的都留着。",
+    stopped: "停下了",
     on: "接着查",
   },
 }
@@ -78,7 +78,7 @@ const WHERE = ["orders", "notes", "stock"] as const
 const PACE = { orders: [3, 15, 27], notes: [6, 24, 36], stock: [9, 21, 46] }
 const BACK = [[1, 6], [1, 7], [2, 5], [1, 7], [12, 6], [19, 8], [21, 6], [19, 6]]
 const SIZES = [[38, 31, 9], [39, 52, 17], [40, 61, 22], [41, 49, 14], [42, 36, 9]]
-const PINK = "#e0457b"
+const BLUE = "#4760ff"
 /** When a turn's answer begins, and when all of it is there. */
 const start = (id: Ask, turn: Turn) => (id === "why" ? 50 : 4 + turn.steps!.length * 12)
 const end = (id: Ask, turn: Turn) => start(id, turn) + 6 + turn.claims.length * 9
@@ -89,11 +89,12 @@ export default function ReturnsApp({ playing = true, headingLevel }: { playing?:
   const [asked, setAsked] = React.useState<Ask[]>(["why"])
   const [clock, setClock] = React.useState(() => (still() ? 999 : 0))
   const [stopped, setStopped] = React.useState(false)
+  const [round, setRound] = React.useState(0)
   const last = asked.at(-1)!
   const busy = clock < end(last, t.turns[last])
   React.useEffect(() => {
     if (!busy || stopped || !playing) return
-    const timer = setInterval(() => setClock((was) => was + 1), 90)
+    const timer = setInterval(() => React.startTransition(() => setClock((was) => was + 1)), 90)
     return () => clearInterval(timer)
   }, [busy, stopped, playing])
   const ask = (next: Ask[]) => (setAsked(next), setClock(still() ? 999 : 0), setStopped(false))
@@ -101,10 +102,10 @@ export default function ReturnsApp({ playing = true, headingLevel }: { playing?:
   const next = (["who", "page"] as const).filter((id) => !asked.includes(id))
   return (
     <div className="@container/app flex h-full flex-col">
-      <AppTitleRow title={t.name} headingLevel={headingLevel} buttons={[{ id: "fresh", label: t.fresh, onPress: () => ask(["why"]) }]} />
-      <MessageScrollerProvider key={asked.length === 1 ? "new" : "on"} autoScroll scrollPreviousItemPeek={0}>
+      <AppTitleRow title={t.name} headingLevel={headingLevel} buttons={[{ id: "fresh", label: t.fresh, onPress: () => (ask(["why"]), setRound(round + 1)) }]} />
+      <MessageScrollerProvider key={round} autoScroll={busy} scrollPreviousItemPeek={0}>
         <MessageScroller className="flex-1">
-          <MessageScrollerViewport>
+          <MessageScrollerViewport className="scrollbar-none">
             <MessageScrollerContent className="gap-0">
               {asked.map((id) => (
                 <TurnOf key={id} id={id} at={id === last ? clock : 999} stopped={busy && stopped && id === last} sources={sources} />
@@ -114,21 +115,24 @@ export default function ReturnsApp({ playing = true, headingLevel }: { playing?:
           <MessageScrollerButton />
         </MessageScroller>
       </MessageScrollerProvider>
-      {busy || next.length ? (
-        <div className="flex min-h-16 flex-wrap items-center gap-2 border-t px-5 py-3 @4xl/app:px-8">
-          {busy ? (
-            <>
-              <Status status={stopped ? "stopped" : "running"} className="me-auto">{stopped ? t.stopped : t.busy(last === "why" ? WHERE.filter((w) => clock < PACE[w][2]).length : 0)}</Status>
-              <Button variant="outline" onClick={() => setStopped(!stopped)}>
-                {stopped ? null : <SquareIcon />}
-                {stopped ? t.on : t.stop}
-              </Button>
-            </>
-          ) : (
-            next.map((id) => <Suggestion key={id} suggestion={t.turns[id].ask} onClick={() => ask([...asked, id])} />)
-          )}
-        </div>
-      ) : null}
+      {/* When there is nothing left to stop or to ask, the row goes. */}
+      <Collapsible open={busy || next.length > 0}>
+        <CollapsibleContent>
+          <div className="flex h-16 items-center gap-2 border-t px-5 py-3 @4xl/app:px-8">
+            {busy ? (
+              <>
+                <Status status={stopped ? "stopped" : "running"} className="me-auto">{stopped ? t.stopped : t.busy(last === "why" ? WHERE.filter((w) => clock < PACE[w][2]).length : 0)}</Status>
+                <Button variant="outline" onClick={() => setStopped(!stopped)}>
+                  {stopped ? null : <SquareIcon />}
+                  {stopped ? t.on : t.stop}
+                </Button>
+              </>
+            ) : (
+              <Suggestions>{next.map((id) => <Suggestion key={id} suggestion={t.turns[id].ask} onClick={() => ask([...asked, id])} />)}</Suggestions>
+            )}
+          </div>
+        </CollapsibleContent>
+      </Collapsible>
     </div>
   )
 }
@@ -139,31 +143,30 @@ function TurnOf({ id, at, stopped, sources }: { id: Ask; at: number; stopped: bo
   const turn = t.turns[id]
   const from = start(id, turn)
   const done = at >= end(id, turn)
-  // The work is followed as it comes; an answer longer than the window is then read from its first line.
+  // The work is followed as it comes; the long answer is then read from its first line.
   const [before] = React.useState(done)
-  const place = React.useRef<HTMLDivElement>(null)
+  // Whoever asked goes on at the new question, since the button they were on goes.
+  const head = React.useRef<HTMLDivElement>(null)
+  React.useEffect(() => void (id !== "why" && head.current!.focus({ preventScroll: true })), [id])
   const { scrollToMessage } = useMessageScroller()
-  React.useEffect(() => {
-    const answer = place.current!
-    if (done && !before && answer.offsetHeight > answer.closest("[data-slot=message-scroller-viewport]")!.clientHeight) scrollToMessage(`${id}-answer`)
-  }, [done, before, id, scrollToMessage])
+  React.useEffect(() => void (id === "why" && done && !before && scrollToMessage(`${id}-answer`)), [done, before, id, scrollToMessage])
   return (
     <>
       <MessageScrollerItem messageId={id} scrollAnchor>
-        <div className="bg-[#ff9dbd] px-5 py-6 @4xl/app:px-8 text-[#43051f] dark:bg-[#ea7fa3]">
-          <p className={id === "why" ? "text-5xl font-semibold tracking-tighter @4xl/app:text-8xl [@media(max-height:46rem)]:@4xl/app:text-6xl" : "text-4xl font-semibold tracking-tighter @4xl/app:text-6xl"}>{turn.ask}</p>
+        <div ref={head} tabIndex={-1} className="bg-[#2b45f5] outline-none px-5 py-5 text-white @4xl/app:px-8 @4xl/app:py-6 dark:bg-[#3450e8]">
+          <p className={id === "why" ? "text-4xl font-semibold tracking-tighter @4xl/app:text-8xl [@media(max-height:46rem)]:@4xl/app:text-6xl" : "text-4xl font-semibold tracking-tighter @4xl/app:text-6xl"}>{turn.ask}</p>
           {id === "why" ? (
-            <div className="mt-6 grid grid-cols-1 gap-4 @4xl/app:grid-cols-3">
+            <div className="mt-4 grid grid-cols-1 gap-2 @4xl/app:mt-6 @4xl/app:gap-4 @4xl/app:grid-cols-3">
               {WHERE.map((w) => <Helper key={w} who={w} stopped={stopped} far={PACE[w].filter((tick) => at >= tick).length} />)}
             </div>
           ) : null}
         </div>
       </MessageScrollerItem>
       <MessageScrollerItem messageId={`${id}-answer`}>
-        <div ref={place} className="grid grid-cols-1 items-start gap-x-16 gap-y-8 px-5 py-8 empty:hidden @4xl/app:grid-cols-2 @4xl/app:px-8 @4xl/app:py-10">
+        <div className="grid grid-cols-1 items-start gap-x-16 gap-y-6 px-5 py-5 empty:hidden @4xl/app:grid-cols-2 @4xl/app:px-8 @4xl/app:py-10">
           <div className="flex min-w-0 flex-col gap-4 empty:hidden">
             {turn.steps?.map((step, i) => (at >= i * 12 + (stopped ? 12 : 2) ? <StepOf key={step[1]} step={step} done={at >= i * 12 + 12} /> : null))}
-            {at >= from ? <p className="text-4xl leading-tight font-semibold tracking-tight break-keep wrap-break-word @4xl/app:text-5xl @4xl/app:leading-tight">{turn.answer}</p> : null}
+            {at >= from ? <p className="text-4xl leading-tight font-semibold tracking-tight break-keep wrap-break-word @6xl/app:text-5xl @6xl/app:leading-tight">{turn.answer}</p> : null}
             <ul className="flex flex-col gap-2 text-lg empty:hidden">
               {turn.claims.map(([text, source], i) => (at >= from + 5 + i * 9 ? <Claim key={text} text={text} index={sources.indexOf(source) + 1} source={t.sources[source]} /> : null))}
             </ul>
@@ -182,19 +185,19 @@ const Helper = React.memo(function Helper({ who, stopped, far }: { who: (typeof 
   const found = far === 3
   return (
     <Card>
-      <CardContent className="flex flex-1 flex-col gap-3 @4xl/app:min-h-72 [@media(max-height:46rem)]:@4xl/app:min-h-52">
+      <CardContent className="flex flex-1 flex-col gap-2 @4xl/app:min-h-72 @4xl/app:gap-3 [@media(max-height:46rem)]:@4xl/app:min-h-52">
         <SubagentChip status={found || stopped ? "done" : "running"} render={<div />}>
           <SubagentChipAvatar>
             <Look />
           </SubagentChipAvatar>
           <SubagentChipName>{t.helpers[who].name}</SubagentChipName>
         </SubagentChip>
-        {t.helpers[who].steps.map((step, i) => (far > (stopped ? i + 1 : i) ? <StepOf key={step[1]} step={step} done={far > i + 1} /> : null))}
+        {t.helpers[who].steps.map((step, i) => (far > (stopped ? i + 1 : i) ? <div key={step[1]} className={i < Math.min(far, 2) - 1 ? "@max-4xl/app:hidden" : undefined}><StepOf step={step} done={far > i + 1} /></div> : null))}
         {found ? (
           <div className="mt-auto transition-opacity duration-(--duration-spring-effects-slow) starting:opacity-0">
             {who === "orders" ? (
               <dl className="flex items-end gap-8">
-                {[["31%", t.boots, "text-7xl"], ["2%", t.rest, "text-3xl"]].map(([n, name, size]) => (
+                {[["31%", t.boots, "text-5xl @4xl/app:text-7xl"], ["2%", t.rest, "text-2xl @4xl/app:text-3xl"]].map(([n, name, size]) => (
                   <div key={name} className="flex flex-col-reverse">
                     <dt>{name}</dt>
                     <dd className={`${size} font-semibold tracking-tighter tabular-nums`}>{n}</dd>
@@ -203,16 +206,14 @@ const Helper = React.memo(function Helper({ who, stopped, far }: { who: (typeof 
               </dl>
             ) : who === "notes" ? (
               <BubbleGroup>
-                {t.said.map((text) => (
-                  <Bubble key={text} variant="muted">
+                {t.said.map((text, i) => (
+                  <Bubble key={text} variant="muted" className={i ? "@max-4xl/app:hidden" : undefined}>
                     <BubbleContent>{text}</BubbleContent>
                   </Bubble>
                 ))}
               </BubbleGroup>
             ) : (
-              <Diff before={t.slip[0]} after={t.slip[1]}>
-                <DiffContent wrap />
-              </Diff>
+              <Change from={t.slip[0]} to={t.slip[1]} />
             )}
           </div>
         ) : null}
@@ -235,6 +236,15 @@ const StepOf = React.memo(function StepOf({ step: [doing, did, result, rows], do
     </Tool>
   )
 })
+
+const Change = ({ from, to }: { from: string; to: string }) => (
+  <CodeBlock>
+    <CodeBlockContent prose>
+      <CodeBlockLine variant="removed">{from}</CodeBlockLine>
+      <CodeBlockLine variant="added">{to}</CodeBlockLine>
+    </CodeBlockContent>
+  </CodeBlock>
+)
 
 function Rows({ head, rows }: { head?: string[]; rows: (string | number)[][] }) {
   const end = (i: number) => (i ? "text-end tabular-nums" : undefined)
@@ -273,12 +283,12 @@ const Claim = React.memo(function Claim({ text, index, source }: { text: string;
 const Figures = React.memo(function Figures() {
   const t = TEXT[useKitLocale()]
   const locale = useKitLocale()
-  const config = { boots: { label: t.boots, color: PINK }, rest: { label: t.rest, color: "var(--muted-foreground)" } }
+  const config = { boots: { label: t.boots, color: BLUE }, rest: { label: t.rest, color: "var(--muted-foreground)" } }
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <p className="font-medium">{t.chart}</p>
       <ChartContainer config={config} className="aspect-auto h-52 w-full">
-        <BarChart accessibilityLayer data={BACK.map(([boots, rest], i) => ({ week: new Date(2026, 10, 2 + i * 7).toLocaleDateString(locale, { month: "numeric", day: "numeric" }), boots, rest }))}>
+        <BarChart accessibilityLayer aria-label={t.chart} data={BACK.map(([boots, rest], i) => ({ week: new Date(2026, 10, 2 + i * 7).toLocaleDateString(locale, { month: "numeric", day: "numeric" }), boots, rest }))}>
           <XAxis dataKey="week" tickLine={false} axisLine={false} tickMargin={8} />
           <ChartTooltip content={<ChartTooltipContent />} />
           <ChartBar dataKey="rest" stackId="back" fill="var(--color-rest)" fillOpacity={0.45} />
@@ -304,9 +314,7 @@ function Approval({ id }: { id: "who" | "page" }) {
         {id === "who" ? (
           <Textarea aria-label={title} value={letter ?? t.letter} onChange={(event) => setLetter(event.target.value)} />
         ) : (
-          <Diff before={t.was} after={t.now}>
-            <DiffContent wrap />
-          </Diff>
+          <Change from={t.was} to={t.now} />
         )}
       </ConfirmationRequest>
       <ConfirmationAccepted>{did}</ConfirmationAccepted>

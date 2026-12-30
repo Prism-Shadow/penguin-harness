@@ -110,7 +110,7 @@ test("without a line, an app further down says so in its place", async (t) => {
 
 test("an app is one file: what it shares with others came with the page", () => {
   const page = needs(fs.readdirSync(assets).find((f) => /^home-.*\.js$/.test(f) && fs.readFileSync(path.join(assets, f), "utf8").includes("data-without-saying")))
-  for (const text of ["Climb it again", "sea bass", "Developer", "Collected today"]) {
+  for (const text of ["Climb it again", "Collected today", "Before you sign", "Return notes"]) {
     const file = fileWith(text)
     assert.deepEqual([...needs(file)].filter((f) => f !== file && !page.has(f)), [], `name what the app with “${text}” uses in src/home/app-place.tsx`)
   }
@@ -122,7 +122,7 @@ test("one file that fails takes only its own place, and is asked for again", asy
   let asked = 0
   const refuse = (route) => (asked++, route.abort())
   await page.route(`**/${file}*`, refuse)
-  await goTo(page, "[data-tokens] + section")
+  await goTo(page, "[data-app=wall]")
   await page.locator("[data-not-here=app]").waitFor()
   await page.getByRole("button", { name: "Try again" }).click()
   await page.getByText("It still didn’t load.").waitFor()
@@ -140,7 +140,7 @@ test("after a new version, an app that isn't loaded yet says so and loads the pa
   const { page } = await open(t)
   await page.route(`**/${fileWith("Climb it again")}*`, (route) => route.fulfill({ status: 404 }))
   await page.route(`${origin}/`, (route) => route.fulfill(NEW))
-  await goTo(page, "[data-tokens] + section")
+  await goTo(page, "[data-app=wall]")
   await page.getByText("The site was updated").waitFor()
   const again = page.waitForEvent("load")
   await page.getByRole("button", { name: "Load the page" }).click()

@@ -1,5 +1,5 @@
 import * as React from "react"
-import { cn } from "@prismshadow/penguin-kit"
+import { Bubble, BubbleContent, cn } from "@prismshadow/penguin-kit"
 
 import type { AppName } from "./app-lines"
 import { MadeOf } from "./made-of"
@@ -31,12 +31,16 @@ export const Words = React.memo(function Words({ title, text, app, wide, classNa
   )
 })
 
-/** The sentence that an Agent's page was made with, and what the page is made of. */
-export function Asked({ say, app, className }: { say: string; app: AppName; className?: string }) {
+/** The sentence that an Agent's page was made with, as it was said, and what the page is made of. On the first screen it stands under the title. */
+export function Asked({ children, app, first, className }: { children: string; app: AppName; first?: boolean; className?: string }) {
   return (
-    <div className={cn("grid grid-cols-1 items-end gap-x-12 gap-y-6 @5xl/page:grid-cols-[1fr_auto]", className)}>
-      <h2 className="max-w-4xl font-heading text-3xl leading-tight font-semibold tracking-tight text-pretty @3xl/page:text-5xl @3xl/page:leading-[1.2]">{say}</h2>
-      <MadeOf app={app} className="@5xl/page:max-w-md" />
+    <div className={cn("grid grid-cols-1 items-end gap-x-12", first ? "gap-y-4" : "gap-y-6 @5xl/page:grid-cols-[1fr_auto]", className)}>
+      <Bubble variant="muted" className="max-w-4xl">
+        <BubbleContent render={first ? <p /> : <h2 />} className={cn("break-keep wrap-anywhere", first ? "text-lg [@media(height>=50rem)]:@6xl/page:px-5 [@media(height>=50rem)]:@6xl/page:py-4 [@media(height>=50rem)]:@6xl/page:text-2xl" : "px-6 py-5 text-2xl font-medium tracking-tight @3xl/page:px-9 @3xl/page:py-7 @3xl/page:text-4xl @3xl/page:leading-snug")}>
+          {children}
+        </BubbleContent>
+      </Bubble>
+      <MadeOf app={app} />
     </div>
   )
 }

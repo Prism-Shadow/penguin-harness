@@ -12,16 +12,16 @@ const copy = {
     first: "The next one",
     for: (who: string) => `is for ${who}.`,
     you: "you",
-    who: "Who is it for, and what should it do for them?",
+    who: "What should it do?",
     trades: [
-      ["Piano teacher", "a piano teacher", "I teach piano. Show me who comes today, what they are practising and who still owes me."],
-      ["Beekeeper", "a beekeeper", "I keep nine hives. Tell me which one to open next and what I saw the last time."],
-      ["Bike shop", "a bike shop", "I run a bike shop. Show me which bikes go out today and which parts are missing."],
-      ["Choir", "a choir", "I lead a choir of forty. Show me who can sing on Sunday and which voice is short."],
+      ["Expenses", "the expense report", "at the end of the month the Agent goes through my receipts, picks out what doesn’t add up, and asks me before it hands anything in."],
+      ["Piano teacher", "a piano teacher", "who comes today, what they are practising and who still owes me."],
+      ["Inbox", "the support inbox", "every morning the Agent sorts the mail of the night and writes the answers. None goes out before I have read it."],
+      ["Bike shop", "a bike shop", "which bikes go out today and which parts are missing."],
     ],
     empty: "Write what you want first.",
     tell: "Tell the Agent in PenguinHarness",
-    make: "Build me an app: ",
+    make: "Build me a page: ",
     take: "Copy for the Agent",
     none: "No PenguinHarness yet?",
     download: "Download it",
@@ -31,16 +31,16 @@ const copy = {
     first: "下一个，",
     for: (who: string) => `给${who}的。`,
     you: "你",
-    who: "给谁用，替他做什么？",
+    who: "它要做什么？",
     trades: [
-      ["钢琴老师", "钢琴老师", "我教钢琴。今天谁来上课，在练什么曲子，谁的学费还没交，打开就能看到。"],
-      ["养蜂人", "养蜂人", "我有九箱蜂。告诉我接下来该开哪一箱，上次开箱看到了什么。"],
-      ["修车铺", "修车铺", "我开自行车修理铺。今天要交哪几辆，还缺哪些零件，一眼看清。"],
-      ["合唱团", "合唱团", "我带一个四十人的合唱团。周日谁能来，哪个声部人不够，替我数好。"],
+      ["报销", "月底报销", "月底了，Agent 一张一张看发票，对不上的挑出来，交给财务之前先问我。"],
+      ["钢琴老师", "钢琴老师", "今天谁来上课，在练什么曲子，谁的学费还没交。"],
+      ["客服信箱", "客服信箱", "每天早上，Agent 把夜里的来信分好类，回信写好，我看过再发。"],
+      ["修车铺", "修车铺", "今天要交哪几辆自行车，还缺哪些零件。"],
     ],
-    empty: "先写下你想要的应用。",
+    empty: "先写下你想要的页面。",
     tell: "在 PenguinHarness 里对 Agent 说",
-    make: "做一个应用：",
+    make: "搓一个页面：",
     take: "复制给 Agent",
     none: "还没有 PenguinHarness？",
     download: "去官网下载",
@@ -48,7 +48,7 @@ const copy = {
   },
 } satisfies Record<Lang, unknown>
 
-/** The walls of the empty shop, one paint for each trade; whoever writes their own wish has the first. */
+/** The walls of the empty shop, one paint for each example; whoever writes their own wish has the first. */
 const PAINT = ["bg-kind-3/40", "bg-kind-2/40", "bg-kind-1/40", "bg-kind-4/40"]
 
 /** The last place on the walk is empty: what the reader wishes for goes in, and comes out as the sentence for the Agent. */
