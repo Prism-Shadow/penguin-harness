@@ -499,8 +499,8 @@ An `http` or `sse` Server can require OAuth. The Project owner signs the agent i
 - An access token that runs out is renewed on its own. When the sign-in service refuses to renew it, the owner has to sign in again; when it doesn't answer, the next call tries again.
 - An [on-demand Server](#on-demand-servers) is used as whoever is signed in at that moment: after a sign-in the next `mcp_search` or `mcp_call` works in the same context, and after a sign-out the tools the old account was offered are no longer found. Without a sign-in both answer that the owner has to sign in, and the other Servers still answer.
 - A Server can refuse a call because the sign-in lacks a permission. The call fails with a message that names it, and the owner can grant it from the list.
-- A Server with an `http://` address can be signed in to only when that address is an IP address in the private network or this machine, because the access token would travel unencrypted. Use the `https://` address otherwise. A Server that needs no sign-in works at an `http://` address as before.
-- The addresses a Server names for its sign-in must use `https` and must not lead into a private network. When the sign-in service is there, name it in `issuer`.
+- A Server with an `http://` address can be signed in to only when that address is an IP address in the private network or this machine, because the access token would travel unencrypted. Use the `https://` address otherwise. Its sign-in service needs `https` even then, unless both are on this machine: a Server at an address such as `http://192.168.1.5` that is its own sign-in service can't be signed in to. A Server that needs no sign-in works at an `http://` address as before.
+- The addresses a Server names for its sign-in must use `https` and must not lead into a private network. When the sign-in service is there, name its `https://` address in `issuer`.
 - The credential is kept in the server's database, not in the vault, the agent's folder or an export. An agent imported or copied to another server has to sign in there. No API answer, Trace or tool result contains it.
 
 > [!WARNING]

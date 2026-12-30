@@ -158,6 +158,7 @@ describe("the page the person is sent to", () => {
     ["not_supported", "for another issuer", { issuer: "https://other.example" }, {}],
     ["not_supported", "for another server", {}, { resource: "https://other.example/mcp" }],
     ["unsafe_address", "over http", { authorization_endpoint: "http://login.example/a" }, {}],
+    ["unsafe_address", "to approve in vain", { token_endpoint: "http://192.168.1.5/token" }, {}],
     ["client_id_needed", "unregistered", { registration_endpoint: undefined }, {}],
   ])("%s: nobody is sent on %s", async (code, _name, metadata, resource) => {
     as.metadata = metadata;

@@ -86,7 +86,7 @@ const MESSAGES: Record<McpSignInErrorCode, string> = {
   https_needed:
     "The server's address starts with http://, so the access token would travel unencrypted. Use its https:// address. Plain http works only for an IP address in the private network, or on this machine.",
   unsafe_address:
-    "The sign-in leads into a private network. If the authorization server is really there, name it in the entry as oauth.issuer.",
+    "The sign-in leads into a private network, or to an address without https. An authorization server needs an https:// address, and one in a private network has to be named in the entry as oauth.issuer. Only on this machine does http:// work.",
   unreachable: "The server or its authorization server did not answer. Try again later.",
   denied: "Access was not approved.",
   refused: "The authorization server refused, or its answer could not be used. Start again.",
@@ -249,7 +249,10 @@ export class McpSignInService implements McpSignIn {
       state,
       resource,
     });
-    if (!mayOpen(authorizationUrl, entry.url)) throw new McpSignInError("unsafe_address");
+    // The SDK sends no code over plain http, but says so only after the person has approved.
+    if (![authorizationUrl, new URL(metadata.token_endpoint)].every((u) => mayOpen(u, entry.url))) {
+      throw new McpSignInError("unsafe_address");
+    }
 
     // One sign-in per server at a time: a late answer to another must not land in this one's place.
     this.dropFlows(projectId, agentId, entry.name);

@@ -5,8 +5,8 @@
  *
  * The rule: https only, and no private address, except for the hosts that the entry itself names.
  * A name is looked up before the request. One that is answered differently right after leads to a
- * server that has no certificate for it. An entry at a literal local address (a server in
- * development) may have its sign-in there too, over plain http.
+ * server that has no certificate for it. An entry at a literal local address may have its sign-in
+ * described there too, over plain http; the page and the tokens need https beyond this machine.
  */
 import { lookup as dnsLookup } from "node:dns/promises";
 import net from "node:net";
@@ -74,7 +74,7 @@ export function mayCarryToken(serverUrl: string): boolean {
   return url.protocol === "https:" || isLocal(zoneOfHost(url));
 }
 
-/** Whether a person may be sent to this page: https, or on this machine when the server is there too. */
+/** Whether a person, or a code, may be sent there: https, or on this machine when the server is there too. */
 export function mayOpen(page: URL, serverUrl: string): boolean {
   if (page.protocol === "https:") return true;
   const zones = [zoneOfHost(page), zoneOfHost(new URL(serverUrl))];

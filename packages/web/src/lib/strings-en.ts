@@ -2084,7 +2084,7 @@ export const en: Strings = {
       https_needed:
         "The server's address starts with http://, so its access token would travel unencrypted. Use the https:// address in the server's entry.",
       unsafe_address:
-        "The sign-in leads into a private network. If the sign-in service is really there, set its address as oauth.issuer in this server's entry.",
+        "The sign-in leads into a private network, or to an address without https. The sign-in service needs an https:// address. If it is in a private network, also set that address as oauth.issuer in this server's entry.",
       unreachable: "The server or its sign-in service did not answer. Try again later.",
       denied: "Access was not approved.",
       refused: "The sign-in service refused, or its answer could not be used. Start again.",

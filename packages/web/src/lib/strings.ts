@@ -2198,7 +2198,7 @@ export const zh = {
       https_needed:
         "此 Server 的地址以 http:// 开头，access token 会以明文传输。请在条目中改用 https:// 地址。",
       unsafe_address:
-        "登录会转到内网地址。如果登录服务确实在那里，请在条目中把它的地址设为 oauth.issuer。",
+        "登录会转到内网地址，或没有 https 的地址。登录服务需要有 https:// 地址；如果它在内网，还要在条目中把这个地址设为 oauth.issuer。",
       unreachable: "Server 或它的登录服务没有响应，请稍后再试。",
       denied: "授权未获同意。",
       refused: "登录服务拒绝了请求，或它的答复无法采用。请重新开始。",
