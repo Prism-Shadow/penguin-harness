@@ -292,7 +292,7 @@ export function registerRunCommand(run: Command, t: Messages): void {
           sessionId: session.sessionId,
           t,
           ...(renderer ? { renderer } : {}),
-          approvalPrompt: () => promptApproval({ t }),
+          approvalPrompt: (_tc, closed) => promptApproval({ t, closed }),
           ...(goalBudget !== null && !json ? { goal: { out } } : {}),
           ...(goalBudget !== null && json ? { goal: { out: new NullSink() } } : {}),
           onAssistantText: (text) => {

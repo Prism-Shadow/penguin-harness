@@ -6,7 +6,8 @@
  *   ends it with status 0.
  * - Given `penguin run --approve always-ask` and a tool call waiting for approval, when `y` is
  *   typed at the prompt, the server is told `allow` and the run ends with status 0. What was
- *   typed before the question, with or without its Enter, is no answer.
+ *   typed before the question, with or without its Enter, is no answer. When the run ends while
+ *   the question is open, the command ends too.
  * - Given `penguin auth login`, when Enter takes the suggested account and the password is
  *   typed, the password reaches the server and never shows on the screen, and the sign-in ends
  *   with status 0.
@@ -299,6 +300,21 @@ describe("the CLI's prompts in a terminal", () => {
       run.type("\rn\r");
       expect(await run.exited).toBe(0);
       expect(answer()).toEqual({ decision: "deny" });
+    },
+    PROCESS_TIMEOUT,
+  );
+
+  it(
+    "run --approve always-ask ends by itself when its run ends while it asks",
+    async () => {
+      taskWaitingOnApproval(true);
+      const run = start(promptLaunches[0]!, [...RUN, url]);
+      await run.shows(t.approvePrompt());
+      const session = [...server.sessions.values()][0]!;
+      session.status = "idle";
+      server.emitServerEvent(session.sessionId, { type: "task_state", state: "idle" });
+      expect(await run.exited).toBe(0);
+      expect(answer()).toBeUndefined();
     },
     PROCESS_TIMEOUT,
   );

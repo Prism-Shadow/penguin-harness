@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Readable, Writable } from "node:stream";
+import { PassThrough, Readable, Writable } from "node:stream";
 import { toolCall } from "@prismshadow/penguin-core";
 import type { AmspRecord, ToolCallPayload } from "@prismshadow/penguin-core";
 import { makeApprove, promptApproval, resolveApprovalMode } from "../src/cli/approval.js";
@@ -75,6 +75,18 @@ describe("promptApproval", () => {
     });
     expect(decision).toBe("allow");
     expect(text()).toBe(t.approvePrompt().repeat(3));
+  });
+
+  it("closes without a decision once nobody waits for the answer", async () => {
+    const closed = new AbortController();
+    const decision = promptApproval({
+      input: new PassThrough(),
+      output: collector().stream,
+      t,
+      closed: closed.signal,
+    });
+    closed.abort();
+    expect(await decision).toBeUndefined();
   });
 
   it('returns "deny" when the input stream ends (EOF) instead of hanging', async () => {

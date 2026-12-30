@@ -44,12 +44,7 @@
  */
 import { clearLine, createInterface, cursorTo, type Interface, type Key } from "node:readline";
 import type { Command } from "commander";
-import type {
-  ApprovalDecision,
-  AmspRecord,
-  ThinkingLevelName,
-  ToolCallPayload,
-} from "@prismshadow/penguin-core";
+import type { ApprovalDecision, ThinkingLevelName } from "@prismshadow/penguin-core";
 import { buildInfo } from "@prismshadow/penguin-core";
 
 import type { SessionInfo, Messages } from "@prismshadow/penguin-server/cli";
@@ -95,6 +90,7 @@ import {
   resolveWorkspace,
 } from "../server-session.js";
 import { modelReadiness, modelReadinessNotice } from "../model-readiness.js";
+import type { ApprovalPrompt } from "../server-task.js";
 import { SessionView, type SessionViewOptions } from "../session-view.js";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
@@ -344,7 +340,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         sessionId,
         t,
         renderer: () => renderer,
-        approvalPrompt: (tc) => interactivePrompt(tc),
+        approvalPrompt: (tc, closed) => interactivePrompt(tc, closed),
         out,
         onBusy: () => onBusy(),
       });
@@ -473,7 +469,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
       /** Set while a run is followed; SIGINT posts /abort through it exactly once per run. */
       let abortTurn: (() => void) | null = null;
       let pendingLine: ((line: string | null | typeof BUSY) => void) | null = null;
-      let pendingApproval: ((decision: ApprovalDecision) => void) | null = null;
+      let pendingApproval: ((decision: ApprovalDecision | undefined) => void) | null = null;
       /** Settles when readline closes: `/exit` typed while a run is followed leaves it running. */
       let markClosed: () => void = () => {};
       const closing = new Promise<void>((resolve) => {
@@ -693,15 +689,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         const hasBuffer = rli.line.length > 0 || composer.hasPending();
         const action = decideSigint(pendingApproval ? "approving" : state, hasBuffer);
         if (action === "deny") {
-          if (pendingApproval) {
-            const resolve = pendingApproval;
-            pendingApproval = null;
-            state = "running";
-            // Text under way stays, under the steering prompt the renderer draws around.
-            if (hasBuffer) showSteeringPrompt();
-            else out.write("\n");
-            resolve("deny");
-          }
+          closeApproval("deny");
         } else if (action === "abort") {
           if (abortTurn) {
             out.write(`\n${t.taskInterrupted()}\n`);
@@ -747,7 +735,6 @@ export function registerChatCommand(chat: Command, t: Messages): void {
             return;
           }
           state = "idle";
-          pendingApproval = null; // left open by a run whose stream was lost
           pendingLine = resolve;
           // A message whose Session could not be created comes back on a terminal: a multi-line
           // one waits in the composer like a paste (shown again, under the continuation prompt),
@@ -784,13 +771,26 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         rl.prompt();
       };
 
+      /** Ends the open question without a line: Ctrl-C denies, a call that needs no answer has none. */
+      const closeApproval = (decision?: ApprovalDecision): void => {
+        const resolve = pendingApproval;
+        if (resolve === null) return;
+        pendingApproval = null;
+        state = "running";
+        // Text under way stays, under the steering prompt the renderer draws around.
+        if (rli.line.length > 0 || composer.hasPending()) showSteeringPrompt();
+        else out.write("\n");
+        resolve(decision);
+      };
+
       // Interactive approval prompt: reuses the persistent readline; the tool call is
       // already rendered above via streaming, so it is not re-rendered here. A line begun
       // before it opened is a message, whatever it reads once entered: it stays in place and
       // the question waits for its Enter (the line handler asks then).
-      const interactivePrompt = (_tc: AmspRecord<ToolCallPayload>): Promise<ApprovalDecision> =>
+      const interactivePrompt: ApprovalPrompt = (_tc, closed) =>
         new Promise((resolve) => {
           pendingApproval = resolve;
+          closed.addEventListener("abort", () => closeApproval());
           if (rli.line.length === 0 && !composer.hasPending()) {
             askApproval();
             return;

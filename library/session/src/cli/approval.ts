@@ -95,6 +95,8 @@ export interface PromptApprovalOptions {
   input?: NodeJS.ReadableStream;
   /** Stream to print the approval prompt to; defaults to `process.stdout`. */
   output?: NodeJS.WritableStream;
+  /** Aborts once nobody waits for the answer any more: the question closes without one. */
+  closed?: AbortSignal;
 }
 
 /**
@@ -144,7 +146,9 @@ async function discardTypeAhead(input: ReadStream): Promise<void> {
  * readline instance is closed after reading. What a terminal had buffered is thrown away first;
  * a pipe keeps its lines, which are its answers.
  */
-export async function promptApproval(opts: PromptApprovalOptions = {}): Promise<ApprovalDecision> {
+export async function promptApproval(
+  opts: PromptApprovalOptions = {},
+): Promise<ApprovalDecision | undefined> {
   // The caller's stream, or the terminal's, which this prompt releases once it is answered.
   const terminal = opts.input === undefined ? terminalInput() : null;
   const input: NodeJS.ReadableStream = terminal?.stream ?? opts.input ?? process.stdin;
@@ -152,9 +156,9 @@ export async function promptApproval(opts: PromptApprovalOptions = {}): Promise<
   const t = opts.t ?? defaultApprovalMessages();
   if ((input as Partial<ReadStream>).isTTY) await discardTypeAhead(input as ReadStream);
   const rl = createInterface({ input, output });
-  return new Promise<ApprovalDecision>((resolve) => {
+  return new Promise((resolve) => {
     let resolved = false;
-    const finish = (decision: ApprovalDecision) => {
+    const finish = (decision: ApprovalDecision | undefined) => {
       if (resolved) return;
       resolved = true;
       // Only clear our own slot: even under concurrent prompts (upstream already serializes
@@ -170,6 +174,12 @@ export async function promptApproval(opts: PromptApprovalOptions = {}): Promise<
     // is likewise treated as a deny, to avoid hanging.
     activePromptDeny = deny;
     rl.on("close", () => finish("deny"));
+    const giveUp = (): void => {
+      output.write("\n");
+      finish(undefined);
+    };
+    if (opts.closed?.aborted) return giveUp();
+    opts.closed?.addEventListener("abort", giveUp, { once: true });
     const ask = (): void =>
       rl.question(t.approvePrompt(), (answer) => {
         const decision = parseApprovalAnswer(answer);
