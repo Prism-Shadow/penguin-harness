@@ -1037,7 +1037,7 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
     expect(await compiles()).toBe(true);
     // A later server keeps its outputs by records of its own beside them, and no stamp.
     await fs.rm(path.join(out, "stamp"));
-    const records = path.join(dir, "../../workbench-builds");
+    const records = path.join(dir, "../../../workbench-builds");
     await fs.mkdir(records);
     await fs.writeFile(path.join(records, "demo.json"), '{"key":"of-a-later-server"}');
     const recorded = liveEngine === null ? [] : await versions();
