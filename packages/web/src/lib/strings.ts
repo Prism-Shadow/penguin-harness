@@ -8094,6 +8094,12 @@ export const zh = {
       todayCount: (n: number): string => (n === 0 ? "今天没有日程" : `今天 ${n} 项日程`),
       spent: (cost: string, budget?: string): string =>
         budget === undefined ? `本周期支出 ${cost}` : `本周期支出 ${cost} / ${budget}`,
+      /** Beside the spend, against a budget. */
+      budgetLeft: (amount: string): string => `剩余 ${amount}`,
+      overBudget: (amount: string): string => `超支 ${amount}`,
+      /** The quiet line under the mission. */
+      createdBy: (user: string): string => `由 ${user} 创建`,
+      period: (period: string): string => `${period} 周期`,
       finished: "本周期已完成",
       today: "今日日程",
       openCeoDesk: "打开 CEO 工位",
@@ -8145,6 +8151,13 @@ export const zh = {
       budgetUsed: (percent: string): string => `预算 ${percent}`,
       editTitle: (name: string): string => `编辑 ${name}`,
       employeeName: "名字",
+      /** Hiring an Agent the Project has: what the organization calls it. */
+      nameHere: "在组织里的名字",
+      nameHereHint: "大家在这个组织里怎么称呼这位员工，可以是中文；和 id 一样可以用在 @ 后面",
+      /** Hiring a new one: what its Agent says of itself outside the organization. */
+      agentDescription: "Agent 描述",
+      agentDescriptionHint: "显示在「Agent」页",
+      agentDescriptionEmpty: "留空则用职责",
       employeeNameHint: (agentId: string) =>
         `大家在这个组织里怎么称呼这位员工，可以是中文；和 id（${agentId}）一样可以用在 @ 后面。两位员工同名时，会各自带上 id 作备注。留空则用 Agent 自己的名字。`,
       renewDesk: "换工位",
@@ -8270,6 +8283,8 @@ export const zh = {
       dismissHint: "知道了",
       /** Heads the advisory lines a calendar write answers with (the lines themselves come from the server, in English). */
       warningsPrefix: "排班提醒",
+      /** Behind the "?" of when an event runs. */
+      staggerHint: "给每位员工各自的时刻。在同一分钟开始的员工会争抢预算和工单。",
     },
     tickets: {
       title: "工单",
@@ -8457,6 +8472,9 @@ export const zh = {
       withReports: "含全部下属",
       warnedAlert: (who: string, _n: number): string => `${who}的支出快到预算了`,
       pausedAlert: (who: string, _n: number): string => `${who}的预算已用完，自动触发已暂停`,
+      /** When; with the name where the sentence above it names several. */
+      alertSince: (at: string, who?: string): string =>
+        who === undefined ? `自 ${at} 起` : `${who}自 ${at} 起`,
       /** A refetch failed while the last good data is still on screen. */
     },
     /**

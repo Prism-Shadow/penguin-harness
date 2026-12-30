@@ -56,6 +56,8 @@ export interface WhenFieldProps {
    * pressed. Without it a repeat starts at its next run.
    */
   chooseStart?: boolean;
+  /** Behind a "?" after the label. */
+  info?: string;
 }
 
 export function WhenField({
@@ -64,6 +66,7 @@ export function WhenField({
   daysKnown,
   checked = false,
   chooseStart = false,
+  info,
 }: WhenFieldProps) {
   const { locale } = useLocale();
   const uid = useId();
@@ -100,7 +103,9 @@ export function WhenField({
   return (
     <>
       <Field data-invalid={(problem !== undefined && problem !== "end") || undefined}>
-        <FieldLabel htmlFor={uid}>{words.label}</FieldLabel>
+        <FieldLabel htmlFor={uid} info={info}>
+          {words.label}
+        </FieldLabel>
         {/* A narrow form has no room for the repeat and what belongs to it on one line. */}
         <div className="grid grid-cols-1 gap-2 @sm/field-group:grid-cols-2">
           <Select

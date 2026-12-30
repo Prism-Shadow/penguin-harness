@@ -7696,6 +7696,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
         budget === undefined
           ? `${cost} spent this period`
           : `${cost} of ${budget} spent this period`,
+      budgetLeft: (amount: string): string => `${amount} left`,
+      overBudget: (amount: string): string => `${amount} over`,
+      createdBy: (user: string): string => `Created by ${user}`,
+      period: (period: string): string => `Period ${period}`,
       finished: "Finished this period",
       today: "Today's calendar",
       openCeoDesk: "Open the CEO's desk",
@@ -7748,6 +7752,12 @@ Example: Optimize the current app's interface so complete beginners with no tech
       budgetUsed: (percent: string): string => `Budget ${percent}`,
       editTitle: (name: string): string => `Edit ${name}`,
       employeeName: "Name",
+      nameHere: "Name in the organization",
+      nameHereHint:
+        "What people call this employee here, in any language; it works after @ like the id",
+      agentDescription: "Agent description",
+      agentDescriptionHint: "Shown on the Agents page",
+      agentDescriptionEmpty: "Left empty, the duties are used",
       employeeNameHint: (agentId: string) =>
         `What people call this employee here, in any language; it works after @ like the id (${agentId}). Two employees with the same name are shown with their ids noted. Empty: the Agent's own name.`,
       renewDesk: "New desk session",
@@ -7890,6 +7900,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       dismissHint: "Got it",
       /** Heads the advisory lines a calendar write answers with (the lines themselves come from the server, in English). */
       warningsPrefix: "Rota notice",
+      staggerHint:
+        "Give every employee their own minute. Desks that start together compete for the same budget and tickets.",
     },
     tickets: {
       title: "Tickets",
@@ -8083,6 +8095,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
         `${who} ${n === 1 ? "is" : "are"} close to their budget`,
       pausedAlert: (who: string, n: number): string =>
         `${who} ${n === 1 ? "has" : "have"} used up their budget; automatic runs are paused`,
+      /** When; with the name where the sentence above it names several. */
+      alertSince: (at: string, who?: string): string =>
+        who === undefined ? `Since ${at}` : `${who} since ${at}`,
       /** A refetch failed while the last good data is still on screen. */
     },
     channels: {

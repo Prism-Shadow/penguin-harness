@@ -281,12 +281,15 @@ interface HireDraft {
   agentId: string;
   /** The new employee's name: its Agent's, and so what the organization calls it. */
   name: string;
+  /** What the organization calls an existing Agent; empty, by the Agent's own name. */
+  nameHere: string;
   /** The id typed under Details; empty, it is made from the name. */
   newId: string;
   title: string;
   reportsTo: string;
-  /** Also the new Agent's description. */
   duties: string;
+  /** The new Agent's description; empty, the duties are. */
+  description: string;
   plugins: string[];
   /** The new Agent's thinking level; empty for the Project's default. */
   level: string;
@@ -356,10 +359,12 @@ export function HireDialog({
     source: "new",
     agentId: "",
     name: "",
+    nameHere: "",
     newId: "",
     title: "",
     reportsTo: manager.agentId,
     duties: "",
+    description: "",
     plugins: DEFAULT_EMPLOYEE_PLUGINS,
     level: "",
     budget: "",
@@ -373,16 +378,18 @@ export function HireDialog({
     normalize: (d) => ({
       ...d,
       name: d.name.trim(),
+      nameHere: d.nameHere.trim(),
       newId: d.newId.trim(),
       title: d.title.trim(),
       duties: d.duties.trim(),
+      description: d.description.trim(),
       plugins: [...d.plugins].sort(),
       budget: d.budget.trim(),
       workspace: d.workspace.trim(),
     }),
   });
-  const { source, agentId, name, newId, title, duties, plugins, level } = form.draft;
-  const { budget, currency, workspace, unsure } = form.draft;
+  const { source, agentId, name, nameHere, newId, title, duties, plugins, level } = form.draft;
+  const { description, budget, currency, workspace, unsure } = form.draft;
   const [pluginsOpen, setPluginsOpen] = useState(false);
   const levels = useNewcomerLevels(projectId, orgId);
   /** What the server refused about the typed id, under it until the next edit. */
@@ -409,9 +416,7 @@ export function HireDialog({
   const hireName =
     source === "new"
       ? name.trim() || ids.value
-      : picked !== undefined
-        ? agentDisplayName(picked)
-        : agentId;
+      : nameHere.trim() || (picked !== undefined ? agentDisplayName(picked) : agentId);
 
   // Checked on Hire (the kit's Forms pattern); after the first press, as the fields change.
   const [submitted, setSubmitted] = useState(false);
@@ -461,6 +466,7 @@ export function HireDialog({
       // The box speaks the reader's currency; the chart file holds USD.
       const budgetUsd = toStoredUsd(budget, currency);
       const about = duties.trim();
+      const says = description.trim() || about;
       const position: Omit<OrgHireRequest, "agentId" | "newAgent"> = {
         title: title.trim() || S.company.chart.defaultTitle,
         reportsTo: form.draft.reportsTo,
@@ -470,7 +476,11 @@ export function HireDialog({
       };
       const hired =
         source === "existing"
-          ? await api.hireOrgEmployee(projectId, orgId, { ...position, agentId })
+          ? await api.hireOrgEmployee(projectId, orgId, {
+              ...position,
+              agentId,
+              ...(nameHere.trim() ? { name: nameHere.trim() } : {}),
+            })
           : (landed ??
             (await ids.create((made) => {
               sent = made;
@@ -479,7 +489,7 @@ export function HireDialog({
                 newAgent: {
                   agentId: made,
                   ...(name.trim() ? { name: name.trim() } : {}),
-                  ...(about ? { description: about } : {}),
+                  ...(says ? { description: says } : {}),
                   plugins,
                 },
               });
@@ -592,6 +602,17 @@ export function HireDialog({
           {/* Each field shows what applies while it stays empty. */}
           <DetailsFold needed={idError !== undefined || shown.budget !== undefined}>
             <FieldGroup className="gap-4">
+              {source === "existing" && (
+                <TextField
+                  label={S.company.chart.nameHere}
+                  value={nameHere}
+                  maxLength={64}
+                  disabled={busy}
+                  info={S.company.chart.nameHereHint}
+                  placeholder={picked !== undefined ? agentDisplayName(picked) : undefined}
+                  onChange={(next) => form.patch({ nameHere: next })}
+                />
+              )}
               <TextField
                 label={S.company.chart.employeeTitle}
                 value={title}
@@ -618,6 +639,16 @@ export function HireDialog({
                 placeholder={S.company.chart.dutiesEmpty}
                 onChange={(next) => form.patch({ duties: next })}
               />
+              {source === "new" && (
+                <TextField
+                  label={S.company.chart.agentDescription}
+                  value={description}
+                  disabled={busy}
+                  info={S.company.chart.agentDescriptionHint}
+                  placeholder={S.company.chart.agentDescriptionEmpty}
+                  onChange={(next) => form.patch({ description: next })}
+                />
+              )}
               {source === "new" && (
                 <Field>
                   <FieldLabel
