@@ -34,6 +34,8 @@ const lines = [
   'export { moveFocusInGrid } from "./lib/grid-focus"',
   // What a host that keeps its pages in memory gives each of them: where its overlays hang.
   'export { useDrag, type DragHandlers, type DragOptions, type DragOver, type DragSource, type DragSettle } from "./lib/drag"',
+  // The one thing `useDrag` does that a drag of one's own still needs.
+  'export { keepTouch } from "./lib/keep-touch"',
   'export { DragRoom, type RoomSpot } from "./lib/drag-room"',
   'export { useReorder, type ReorderMove, type ReorderOptions } from "./lib/reorder"',
   'export { EscapeStep } from "./lib/escape-step"',

@@ -2,6 +2,7 @@
 
 import { ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react"
 import * as React from "react"
+import { keepTouch } from "../lib/keep-touch"
 import { onSize } from "../lib/observe-size"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
@@ -259,6 +260,7 @@ function FloatingBallTrigger({
         if (event.defaultPrevented || event.button !== 0 || !area || !ball) return
         const button = event.currentTarget
         button.setPointerCapture(event.pointerId)
+        keepTouch(button, event.pointerId)
         dragged.current = false
         const box = area.getBoundingClientRect()
         const start = ball.getBoundingClientRect()
