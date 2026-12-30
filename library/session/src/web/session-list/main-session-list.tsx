@@ -12,6 +12,7 @@ import { ListFailedAlert, S } from "@prismshadow/penguin-web/internal";
 import type { MainSidebarState } from "./main-sidebar-controller";
 import { SectionHeading, renderMainListHeader } from "./main-list-header";
 import { CrossFade } from "./list-motion";
+import { AskAhead } from "./ask-ahead";
 import { ListNote } from "./list-parts";
 import { StickyHeads } from "./sticky-heads";
 import { renderMainListDrafts } from "./main-list-drafts";
@@ -107,6 +108,7 @@ export function renderMainSessionList(scope: MainSidebarState) {
     // dragged), not the viewport's.
     <div data-session-list="" className="@container/session-list" {...scope.reorder.props}>
       <StickyHeads heldRef={scope.heldRef} />
+      <AskAhead />
       {/* Each section is its own box, so the next heading pushes this one out: over the window
           material two pinned at once would show through each other. The space between sections is the
           box's padding, so a heading at rest sits where its box starts. */}

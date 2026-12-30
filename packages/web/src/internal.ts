@@ -192,6 +192,7 @@ export type {
 export type { WaitingFollowUp } from "./lib/amsp/pending-follow-ups";
 export {
   FIRST_PAINT_BYTES,
+  FIRST_READ,
   TAIL_UNITS,
   createStreamController,
   windowOfItem,
