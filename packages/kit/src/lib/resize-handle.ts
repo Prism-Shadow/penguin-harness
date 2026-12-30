@@ -42,9 +42,16 @@ export function holdPointer(
   const sheet = document.createElement("div")
   sheet.style.cssText = `position:fixed;inset:0;z-index:2147483647;cursor:${getComputedStyle(handle).cursor}`
   const ends = ["pointerup", "pointercancel", "lostpointercapture"] as const
+  // A finger's moves are the drag's, and nothing else is made of them. Chrome otherwise coasts on from
+  // a quick drag, also where nothing may scroll, and on Android, Windows and Linux it takes the next tap
+  // for the one that stops the coast: the first button pressed after the drag did nothing.
+  const keep = (e: TouchEvent) => {
+    if (e.cancelable) e.preventDefault()
+  }
   const finish = (how: Parameters<typeof end>[0]) => {
     sheet.remove()
     handle.removeEventListener("pointermove", move)
+    handle.removeEventListener("touchmove", keep)
     for (const type of ends) handle.removeEventListener(type, stop)
     window.removeEventListener("keydown", escape, true)
     end(how)
@@ -62,6 +69,7 @@ export function holdPointer(
   handle.setPointerCapture(pointerId)
   document.body.append(sheet)
   handle.addEventListener("pointermove", move)
+  handle.addEventListener("touchmove", keep, { passive: false })
   for (const type of ends) handle.addEventListener(type, stop)
   window.addEventListener("keydown", escape, true)
   return () => finish("cut off")
