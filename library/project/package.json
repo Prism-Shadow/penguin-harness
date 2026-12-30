@@ -37,6 +37,10 @@
       "types": "./dist/project.d.ts",
       "import": "./dist/project.js"
     },
+    "./loosening": {
+      "types": "./dist/loosening.d.ts",
+      "import": "./dist/loosening.js"
+    },
     "./types": {
       "types": "./dist/types.d.ts",
       "import": "./dist/types.js"

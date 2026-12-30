@@ -81,6 +81,7 @@ import {
 import { SESSION_ROUTES_BASE } from "@prismshadow/penguin-library-trace/trace-images";
 import { readableSession } from "@prismshadow/penguin-library-session/access";
 import { requireHumanToLoosen } from "@prismshadow/penguin-library-auth/approval-loosening";
+import { requireHumanToLoosenSandbox } from "@prismshadow/penguin-library-project/loosening";
 import { audioBase64 } from "../../amsp/audio-input.js";
 import { amspSessionStream } from "../../amsp/session-stream.js";
 import { pendingApprovals } from "../../amsp/approvals.js";
@@ -980,13 +981,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         "No updatable field provided (approvalMode / sandbox / thinkingLevel / archived / title).",
       );
     }
-    // Every check before any write: the sandbox pick's (the non-admin ceiling, what this server
-    // can enforce) included, so a refused request stores nothing — not the approval-mode half
-    // of a preset whose sandbox half was refused.
-    const nextSandbox =
-      sandbox !== undefined
-        ? deps.sessionService.pickSandbox(row, sandbox, c.var.user.isAdmin)
-        : undefined;
+    // Every check before any write, so a refused request stores nothing.
     // Archiving is a choice about which list a Session is in; a subagent Session (its parent's
     // Agent panel opens it) and a company Session (company mode's views list it) are in none.
     if (
@@ -999,11 +994,17 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         "This Session is in no list (a subagent or company Session), so it cannot be archived or unarchived.",
       );
     }
-    if (approvalMode !== undefined) {
-      // Against the mode of this moment, with nothing awaited before the write: the user may have
-      // tightened it while this request's body was on its way.
-      const current = deps.sessionsRepo.findById(row.sessionId) ?? row;
-      requireHumanToLoosen(c, current.approvalMode, approvalMode);
+    // Against the levels of this moment, with nothing awaited before the write: the user may have
+    // tightened them while this request's body was on its way.
+    const current = deps.sessionsRepo.findById(row.sessionId) ?? row;
+    if (approvalMode !== undefined) requireHumanToLoosen(c, current.approvalMode, approvalMode);
+    // The pick's own checks are the non-admin ceiling and what this server can enforce.
+    const nextSandbox =
+      sandbox !== undefined
+        ? deps.sessionService.pickSandbox(current, sandbox, c.var.user.isAdmin)
+        : undefined;
+    if (nextSandbox !== undefined) {
+      requireHumanToLoosenSandbox(c, deps.sessionService.sandboxOf(current), nextSandbox);
     }
     let updated: SessionRow = { ...row };
     if (title !== undefined) {

@@ -55,7 +55,7 @@ import type {
   MachinesCheckoutImage,
 } from "./contract.js";
 import { readServerLock } from "@prismshadow/penguin-library-cli/server-lock";
-import { guardApprovalLoosening } from "./approval-guard.js";
+import { guardLoosening } from "./loosening-guard.js";
 import { SESSION_COOKIE } from "./contract.js";
 import http from "node:http";
 import {
@@ -4193,8 +4193,7 @@ export function machinesServerProxyRoutes(
         userId: c.var.user.userId,
         ...(revocation !== undefined ? { revocation: () => revocation(c) } : {}),
       });
-    const answer =
-      (await guardApprovalLoosening(c, c.req.raw, forward)) ?? (await forward(c.req.raw));
+    const answer = (await guardLoosening(c, c.req.raw, forward)) ?? (await forward(c.req.raw));
     return answer ?? c.notFound();
   });
   return app;

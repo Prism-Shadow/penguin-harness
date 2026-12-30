@@ -29,6 +29,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./sandbox-ceiling": {
+      "types": "./dist/sandbox-ceiling.d.ts",
+      "import": "./dist/sandbox-ceiling.js"
+    },
     "./session-title": {
       "types": "./dist/session-title.d.ts",
       "import": "./dist/session-title.js"

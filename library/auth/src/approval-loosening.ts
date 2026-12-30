@@ -10,8 +10,9 @@
  *
  * The routes that change the mode of a conversation that exists ask here before they store
  * anything: a Session's PATCH (the server's http/routes/sessions.ts), the same PATCH on its way
- * to the machine holding the Session (library/machine/src/approval-guard.ts), and an organization's
- * settings, which carry their mode onto its open Sessions (library/organization).
+ * to the machine holding the Session (library/machine/src/loosening-guard.ts), and an organization's
+ * settings, which carry their mode onto its open Sessions (library/organization). The same rule for a
+ * Session's sandbox and for the mode new chats start with is in library/project/src/loosening.ts.
  */
 import type { ChatApprovalMode } from "@prismshadow/penguin-core";
 import type { SessionVia } from "./auth.js";
@@ -30,16 +31,17 @@ export function loosensApproval(from: ChatApprovalMode, to: ChatApprovalMode): b
   return STRICT_TO_LOOSE.indexOf(to) > STRICT_TO_LOOSE.indexOf(from);
 }
 
-/** Refuses the local API token a change from `from` to a looser `to`. */
+/** Refuses the local API token a change from `from` to a looser `to`. `what` names whose mode it is. */
 export function requireHumanToLoosen(
   c: { var: { sessionVia: SessionVia } },
   from: ChatApprovalMode,
   to: ChatApprovalMode,
+  what = "the approval mode",
 ): void {
   if (!loosensApproval(from, to)) return;
   // The reader is an Agent: the sentence says who can make the change.
   requireHuman(
     c,
-    `Only the user can loosen the approval mode (here from ${from} to ${to}): ask them to change it in the app.`,
+    `Only the user can loosen ${what} (here from ${from} to ${to}): ask them to change it in the app.`,
   );
 }
