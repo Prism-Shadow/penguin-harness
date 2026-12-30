@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Outlet, useLocation, type Location } from "react-router";
 import {
   ErrorBoundary,
@@ -7,10 +7,10 @@ import {
   S,
   PageSlot,
   PageUnderRow,
+  onceLeft,
   useEscapeLeaves,
   usePaletteActions,
   type PaletteAction,
-  type OpenPage,
   pageSessionId,
   useRunningAppRecords,
   usePageReloads,
@@ -18,13 +18,18 @@ import {
   useProjectIfAny,
 } from "@prismshadow/penguin-web/internal";
 import { WorkbenchExitBall } from "@prismshadow/penguin-library-workbench/web";
+import {
+  evictParkedControllersForSession,
+  registerAppViewport,
+} from "@prismshadow/penguin-library-session/web/chat/use-session-stream";
 import { ScopedChat } from "./scoped-chat";
 import { useAppDockDrop } from "./app-dock-drop";
 import { WorkbenchDirectory } from "./workbench-directory";
-import { usePresence } from "../motion";
+import { timing, usePresence } from "../motion";
 import { HOLDING } from "./composer-hold";
 import { giveKeyboard } from "./give-keyboard";
 import { pageOnScreen, usePageSwitch } from "./page-switch";
+import { selectMountedPages, staysOpen } from "./session-mount-cap";
 
 /** A hidden page keeps its own history entry. DraftView uses that entry's key to
  * distinguish an explicit New chat from resuming the already-open draft. The page area renders for
@@ -85,14 +90,6 @@ function useFullPageExit(exit: (() => void) | undefined): PaletteAction[] {
   );
 }
 
-/**
- * Whether a page stays as it is when the Project's config file can be read again: a conversation
- * someone may be reading, and an app at work. A draft starts over, since what it starts with comes
- * from that file.
- */
-const staysOpen = (page: OpenPage): boolean =>
-  page.kind === "window" || (page.kind === "session" && pageSessionId(page) !== "new");
-
 export function PageArea({
   renderRoute,
   layers,
@@ -113,12 +110,27 @@ export function PageArea({
       }
     };
   }, []);
+  // Release all parked session streams when the app viewport unmounts (parent useEffect cleanup
+  // runs before child useSessionStream cleanups, preventing the active session from re-parking).
+  useEffect(() => registerAppViewport(), []);
   const workspace = usePageWorkspace()!;
   const location = useLocation();
   const apps = useRunningAppRecords();
   const appDrop = useAppDockDrop();
   const reloads = usePageReloads();
   const { current, layout } = workspace;
+  // Release any session's parked stream when its page leaves the open workspace layout (e.g.
+  // page closed or project/account switched).
+  const openSessions = useRef<string[]>([]);
+  useEffect(() => {
+    const next = layout.pages.flatMap((page) => {
+      const id = page.kind === "session" ? pageSessionId(page) : null;
+      return id ? [id] : [];
+    });
+    for (const id of openSessions.current)
+      if (!next.includes(id)) evictParkedControllersForSession(id);
+    openSessions.current = next;
+  }, [layout.pages]);
   // A pointer landing inside a live frame transfers focus to its browsing context, so
   // its pointer event never reaches the wrapper in this document.
   const blurCtxRef = useRef({ workspace, layout });
@@ -181,10 +193,34 @@ export function PageArea({
   }, [wholePage]);
   // An app's window offers its own way out in the palette (app-center-window.tsx).
   usePaletteActions(useFullPageExit(current?.kind === "system" ? exitFullScreen : undefined));
-  // An app has its page here until its window is up. Out of sight that page is idle, and starts nothing.
-  const pages = layout.pages.filter(
-    (page) => page.kind !== "window" || !apps.some((app) => "app:" + app.key === page.id),
+  const visibleCandidates = layout.pages.filter(
+    (page) =>
+      page.kind !== "window" ||
+      (current?.id === page.id && !apps.some((app) => "app:" + app.key === page.id)),
   );
+  // A conversation left stays mounted while it stands in for one that loads (page-switch.ts), and
+  // until the page arriving is settled, so that unmounting its transcript does not land in that
+  // page's frames; at rest one conversation is kept.
+  const activeSessionId =
+    current?.kind === "session"
+      ? current.id
+      : (visibleCandidates.find((p) => p.kind === "session" && layout.visible.includes(p.id))?.id ??
+        null);
+  const [lastActive, setLastActive] = useState(activeSessionId);
+  const [lingering, setLingering] = useState<readonly string[]>([]);
+  if (lastActive !== activeSessionId) {
+    setLastActive(activeSessionId);
+    setLingering([...lingering, lastActive ?? ""].filter((id) => id && id !== activeSessionId));
+  }
+  useEffect(() => {
+    if (lingering.length === 0) return;
+    return onceLeft(
+      () => mainRef.current?.querySelector("[data-stands]") ?? null,
+      Number(timing("effects-default").duration) || 0,
+      () => setLingering([]),
+    );
+  }, [lingering]);
+  const pages = selectMountedPages(visibleCandidates, layout, current?.id ?? null, lingering);
   return (
     <main
       ref={mainRef}

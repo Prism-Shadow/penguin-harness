@@ -198,8 +198,7 @@ export function usePageSwitch(
     // A conversation that was deleted cannot stand, and one gone back to stands already. A view
     // transition photographs the change, so it is made at once.
     const leaves = were.some((page) => !now.includes(page));
-    // One that draws at once, as this conversation view does, needs no stand-in.
-    const waits = made.kind === "conversation" && leaves && arriving.length > 0 && isDrawing(el);
+    const waits = made.kind === "conversation" && leaves && arriving.length > 0;
     let stop = () => {};
     if (waits && !inViewTransition()) stop = standIn(el, were, unmark);
     else unmark();

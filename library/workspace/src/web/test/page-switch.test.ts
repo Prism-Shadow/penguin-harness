@@ -8,6 +8,7 @@
 import { act, createElement as h, useRef } from "react";
 import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ComposerFooter } from "@prismshadow/penguin-library-session/web/chat/body/composer-footer";
 import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 import type { OpenPage } from "@prismshadow/penguin-web/internal";
 import { usePageSwitch } from "../page-workspace/page-switch";
@@ -39,7 +40,7 @@ function Area() {
           inert: page !== id,
         },
         page === "chat:new" || loaded
-          ? h("div", { "data-slot": "composer-footer" }, h("textarea", { defaultValue: "" }))
+          ? h(ComposerFooter, null, h("textarea", { defaultValue: "" }))
           : h("div", { "data-slot": "page-loading" }),
       ),
     ),
