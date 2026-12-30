@@ -7,6 +7,8 @@
  *   of the switch.
  * - An offer is added by a press on its row, and cannot be pressed again while on its way.
  * - Held, the button names no mode, the menu opens and nothing in it changes.
+ * - A line of Chinese may end after punctuation or between two words, never inside a word; the text
+ *   reads whole all the same.
  */
 import { createElement as h } from "react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -113,4 +115,18 @@ it("changes nothing while held, and says why", async () => {
   await click(text("Explore"));
   expect(onToggle).not.toHaveBeenCalled();
   expect(onAdd).not.toHaveBeenCalled();
+});
+
+it("never breaks a line inside a Chinese word, and keeps the text whole", async () => {
+  const description = "适合规则多、会反复做的任务，例如客服机器人、小工具、结算。";
+  await openMenu({ offers: [{ ...item("loop", "Loop"), description, adding: false }] });
+  const shown = text(description);
+  const pieces = shown.innerHTML.split("<wbr>");
+  expect(pieces.length).toBeGreaterThan(1);
+  for (const word of ["规则", "任务", "例如", "工具", "结算"]) {
+    expect(
+      pieces.some((piece) => piece.includes(word)),
+      word,
+    ).toBe(true);
+  }
 });
