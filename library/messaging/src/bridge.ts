@@ -79,7 +79,7 @@
 import { imageUrlMessage, scratchpadDir, userText } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { toFallbackMarkdown } from "@prismshadow/a2ui";
-import { toFallback } from "@prismshadow/floe";
+import { toFallback, TurnReader } from "@prismshadow/floe";
 import type {
   MessagingChannel,
   MessagingDeliveryError,
@@ -1081,6 +1081,8 @@ interface BridgeEntry {
   client: MessagingClient | null;
   /** Inbound group message to thread replies onto (memory only; direct chats clear it). */
   lastInboundMessageId: string | null;
+  /** The turn the Session is in: what of a self-evolution run its replies may show (see relay). */
+  turn: TurnReader;
   /**
    * The parts of messages still arriving (see inbound-bundles.ts). Per connection: what waits
    * here when the connection closes is dropped with it, like an event arriving after that.
@@ -1394,6 +1396,7 @@ export class MessagingBridge {
       runTarget: null,
       replyText: [],
       heldReply: null,
+      turn: new TurnReader(),
       sendChain: Promise.resolve(),
     };
     this.entries.set(row.sessionId, entry);
@@ -2009,6 +2012,7 @@ export class MessagingBridge {
       return;
     }
     const msg = data as AmspRecord;
+    entry.turn.read(msg);
     if (msg.origin !== undefined && msg.origin.length > 0) return; // subagent output is not the reply
     const payload = msg.payload as { type?: string; role?: string; text?: string };
     if (msg.type === "event_msg") {
@@ -2046,7 +2050,8 @@ export class MessagingBridge {
     // person answers by number or in their own words. Only the outbound copy changes; the
     // stored message keeps the block. No language is passed, because the bridge has no locale
     // for an external chat: the fallback's few labels follow the language of the reply itself.
-    const body = toFallback(toFallbackMarkdown(text)).trim();
+    const reported = entry.turn.reported();
+    const body = toFallback(toFallbackMarkdown(text), { reported }).trim();
     if (body === "") return;
     if (this.finalReplyOnly(entry)) {
       entry.heldReply = body;

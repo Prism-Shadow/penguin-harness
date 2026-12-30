@@ -62,6 +62,7 @@ export type {
   LinkRow,
   Ordered,
   ReplyBlocks,
+  ReplyTurnInput,
   ReplyBodyProps,
   ServerModuleData,
   SessionHandover,

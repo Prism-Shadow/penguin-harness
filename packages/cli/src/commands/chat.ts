@@ -373,6 +373,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         renderHistory(joined.messages, out, t, {
           collapseToolOutput: !verbose,
           sessionId: session.sessionId,
+          turn: renderer.turn,
         });
         if (joined.running) {
           if (joined.legacy) out.write(`${dim(t.chatServerTooOld())}\n`);

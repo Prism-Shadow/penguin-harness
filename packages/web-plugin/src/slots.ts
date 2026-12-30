@@ -178,9 +178,20 @@ export interface LinkAction {
   open?(href: string): boolean;
 }
 
+/**
+ * What a turn holds before a reply that the model did not write: a message of the harness, or a
+ * finished tool call. By it a language of blocks can tell what the model was given from what it
+ * says. `rest` fetches a tool's whole output where the page holds only a part of it.
+ */
+export type ReplyTurnInput =
+  | { kind: "harness"; text: string }
+  | { kind: "tool"; name: string; arguments: string; output: string; rest?: () => void };
+
 /** What a contributed reply body is handed: the reply's text so far, and how it is arriving. */
 export interface ReplyBodyProps {
   text: string;
+  /** What the reply's turn held before it, oldest first; the same array while nothing in it changes. */
+  turn: readonly ReplyTurnInput[];
   /** More of the text may come, or its last runs are still fading in. */
   streaming: boolean;
   /** The runs of `text` that have just arrived, for a theme that fades text in. */
@@ -197,7 +208,7 @@ export interface ReplyBodyProps {
  */
 export interface ReplyBlocks {
   Body: ComponentType<ReplyBodyProps>;
-  plain(text: string, lang: "zh" | "en"): string;
+  plain(text: string, lang: "zh" | "en", turn: readonly ReplyTurnInput[]): string;
 }
 
 // ------------------------------------------------------------------ SessionsModule

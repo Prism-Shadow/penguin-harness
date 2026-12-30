@@ -9,10 +9,14 @@
  *   that were not used survive a reload; a tag inside a code fence stays code.
  * - Given a self-evolution report, its buttons stand in the card and fill the message box; once
  *   the conversation has moved on, only the undo still does.
+ * - Given a report that no run made, it is on screen at no time, and the text around it stands
+ *   together, live and after a reload.
  * - Given a subagent that replies in Floe, its panel draws the same card.
  * - Given the plugin turned off, the reply reads as text without its tags, and draws again once
  *   the plugin is back.
  */
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { test, expect } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login, provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
@@ -20,6 +24,27 @@ import { setAccountPrefs } from "./account-prefs.mjs";
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
 const PLUGIN = "@penguinharness/floe";
+const { strToU8, zipSync } = createRequire(new URL("../../server/package.json", import.meta.url))(
+  "fflate",
+);
+
+/**
+ * A hook that hands a run's report over the way Self-Evolution Mode does, behind a message that
+ * asks for the report "as reported". The report is the sample the mock model then repeats.
+ */
+const REPORT = readFileSync(
+  new URL("../../floe/test/replies/evolution.md", import.meta.url),
+  "utf8",
+);
+const MODE = {
+  "mode/hooks.json": JSON.stringify({ user_prompt: [{ command: "message.mjs" }] }),
+  "mode/message.mjs": `
+    let input = "";
+    for await (const chunk of process.stdin) input += chunk;
+    if (JSON.parse(input).prompt.includes("as reported"))
+      process.stdout.write(JSON.stringify({ context: "Self-evolution: news.\\n\\n" + ${JSON.stringify(REPORT)} }));
+  `,
+};
 
 test.setTimeout(60_000);
 
@@ -36,6 +61,14 @@ async function openChat(page, userId) {
     },
   });
   expect(models.ok(), await models.text()).toBeTruthy();
+  const hook = await page.request.post(`${api}/agents/default_agent/hooks/archive`, {
+    data: {
+      dataBase64: Buffer.from(
+        zipSync(Object.fromEntries(Object.entries(MODE).map(([at, text]) => [at, strToU8(text)]))),
+      ).toString("base64"),
+    },
+  });
+  expect(hook.ok(), await hook.text()).toBeTruthy();
   const session = await page.request.post(`${api}/agents/default_agent/sessions`, {
     data: { ...model, approvalMode: "allow-all" },
   });
@@ -114,7 +147,7 @@ test("a form fills the message box, sends nothing, and keeps unused answers", as
 
 test("a self-evolution report keeps its buttons in the card", async ({ page }) => {
   await openChat(page, "floereport");
-  await send(page, "floe reply evolution");
+  await send(page, "floe reply evolution as reported");
   const report = block(page, "Evolution");
   await expect(report).toContainText("v5", { timeout: 30_000 });
   await report.getByRole("button", { name: "Undo this upgrade" }).click();
@@ -137,9 +170,30 @@ test("a self-evolution report keeps its buttons in the card", async ({ page }) =
   await expect(report).toContainText("后来已撤销");
 });
 
+test("a report that no run made is never on screen", async ({ page }) => {
+  await openChat(page, "floemadeup");
+  await page.evaluate(() => {
+    window.__shown = [];
+    new MutationObserver(() => {
+      const text = document.querySelector("main")?.innerText ?? "";
+      if (document.querySelector('[data-floe="Evolution"]') || /60 → 100|v4|<Evolution/.test(text))
+        window.__shown.push(text.slice(-200));
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+  await send(page, "floe reply evolution");
+  // What stands behind it in the reply is there; the reply is whole.
+  const after = page.getByRole("button", { name: "Add to the standard" });
+  await expect(after).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("button", { name: "复制回复" })).toBeAttached({ timeout: 30_000 });
+  expect(await page.evaluate(() => window.__shown)).toEqual([]);
+  await page.reload();
+  await expect(after).toBeVisible();
+  await expect(block(page, "Evolution")).toHaveCount(0);
+});
+
 test("a report's evidence is one key press away", async ({ page }) => {
   await openChat(page, "floedetails");
-  await send(page, "floe reply evolution");
+  await send(page, "floe reply evolution as reported");
   const report = block(page, "Evolution");
   await expect(report).toContainText("v5", { timeout: 30_000 });
   await expect(report).not.toContainText("Used the statewide floor");
@@ -156,14 +210,14 @@ test("a report's evidence is one key press away", async ({ page }) => {
 
 test("a subagent's panel draws the same card", async ({ page }) => {
   await openChat(page, "floechild");
-  await send(page, "delegate floe reply evolution");
+  await send(page, "delegate floe reply savings");
   // The panel opens by itself for a child seen live; a quick one may be over before that.
   await expect(page.getByRole("button", { name: "复制回复" })).toBeAttached({ timeout: 30_000 });
   if ((await page.getByRole("tab", { name: "智能体面板", exact: true }).count()) === 0) {
     await page.getByRole("button", { name: "快捷方式", exact: true }).click();
     await page.getByTestId("dock-launcher-open-agents").click();
   }
-  await expect(block(page, "Evolution")).toContainText("v5");
+  await expect(block(page, "Card")).toContainText("$178,668");
 });
 
 test("with the plugin off a reply reads as text, and draws again once it is back", async ({
@@ -171,7 +225,7 @@ test("with the plugin off a reply reads as text, and draws again once it is back
   browser,
 }) => {
   await openChat(page, "floeoff");
-  await send(page, "floe reply evolution");
+  await send(page, "floe reply evolution as reported");
   await expect(block(page, "Evolution")).toBeVisible({ timeout: 30_000 });
   const admin = await browser.newContext();
   await login(admin.request, ADMIN_ID, ADMIN_PASSWORD);

@@ -50,6 +50,7 @@ import {
   useLocale,
   useTheme,
 } from "@prismshadow/penguin-web/internal";
+import type { ReplyTurnInput } from "@prismshadow/penguin-web-plugin";
 import type { TaskStats } from "@prismshadow/penguin-web/internal";
 
 import { plainReply } from "./reply-blocks";
@@ -65,6 +66,7 @@ export function TaskStatsLine({
   stats,
   assistantText,
   readAloudText,
+  turn,
   cost,
   atMs,
   forkPosition,
@@ -75,6 +77,8 @@ export function TaskStatsLine({
   /** This turn's assistant text (the copy target); falls back to the stats when empty. */
   assistantText?: string;
   readAloudText?: string;
+  /** What the turn held besides its replies, by which their blocks are read as text. */
+  turn: readonly ReplyTurnInput[];
   /** This turn's cost (USD); null = no pricing configured, cost isn't shown. */
   cost?: number | null;
   /** Timestamp of this turn's AI reply (this line is that reply's footer). */
@@ -98,7 +102,7 @@ export function TaskStatsLine({
   // say, or the formatted stats line when there's no reply body.
   const copyText = () =>
     assistantText?.trim() || stats === null
-      ? plainReply(assistantText ?? "", locale)
+      ? plainReply(assistantText ?? "", locale, turn)
       : formatTaskStats(stats, {
           stats: S.chat.statsLabel,
           input: S.chat.statInput,
@@ -163,7 +167,7 @@ export function TaskStatsLine({
         )}
       </span>
       {/* Pinned at the row's end, outside the scrollable stats span. */}
-      {readAloudText && <ReadReply text={plainReply(readAloudText, locale)} />}
+      {readAloudText && <ReadReply text={plainReply(readAloudText, locale, turn)} />}
       <CopyButton text={copyText} label={S.chat.copyReply} size="sm" className="shrink-0" />
       {/* Fork sits to the RIGHT of copy (review request): copy is the frequent action and
           keeps its accustomed spot; the click only opens the confirmation below — the fork

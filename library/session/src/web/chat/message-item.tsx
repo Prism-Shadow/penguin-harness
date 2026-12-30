@@ -39,6 +39,7 @@ import {
   splitAttachments,
   useLocale,
 } from "@prismshadow/penguin-web/internal";
+import type { ReplyTurnInput } from "@prismshadow/penguin-web-plugin";
 import type { ChatItem, ReconnectItem } from "@prismshadow/penguin-web/internal";
 import { ReplyText } from "./reply-blocks";
 import { isAudioFileName } from "./audio-clips";
@@ -385,12 +386,15 @@ export function SentMessage({
   );
 }
 
+const NO_TURN: readonly ReplyTurnInput[] = [];
+
 export function MessageItem({
   item,
   ctx,
   last = false,
   stopped,
   images: followingImages = [],
+  turn = NO_TURN,
 }: {
   item: ChatItem;
   ctx: StreamRenderContext;
@@ -411,6 +415,8 @@ export function MessageItem({
    * otherwise.
    */
   images?: readonly string[];
+  /** On a reply and its stats row: what the turn held before it (reply-turn.ts). */
+  turn?: readonly ReplyTurnInput[];
 }) {
   switch (item.kind) {
     case "user_text": {
@@ -503,7 +509,7 @@ export function MessageItem({
       // card follows the text once it is fully revealed. How the Request ended is not the
       // text's to say: the retry line, error banner or stop marker that follows says it.
       return (
-        <ReplyText text={item.text} streaming={item.streaming}>
+        <ReplyText text={item.text} streaming={item.streaming} turn={turn}>
           {/* Nested models don't produce task_stats, so preserve their existing message-level file summaries. The root conversation renders one aggregated card from task_stats instead. */}
           {ctx.origin.length > 0 && !item.streaming && ctx.onOpenFile && ctx.statFiles && (
             <MessageFilesCard
@@ -630,6 +636,7 @@ export function MessageItem({
             stats={item.stats}
             assistantText={item.assistantText}
             readAloudText={item.readAloudText}
+            turn={turn}
             cost={item.stats ? (ctx.taskCost?.(item.stats, item.model) ?? null) : null}
             {...(item.atMs !== undefined ? { atMs: item.atMs } : {})}
             {...(ctx.origin.length === 0 && item.forkable && ctx.onFork

@@ -5,14 +5,20 @@
  * rest passes straight through.
  */
 import { toFallbackMarkdown } from "@prismshadow/a2ui";
-import { FallbackStream, toFallback } from "@prismshadow/floe";
+import { FallbackStream, toFallback, type Reported } from "@prismshadow/floe";
 import { A2uiStreamFilter } from "./a2ui-stream.js";
 
-export const replyText = (text: string): string => toFallback(toFallbackMarkdown(text));
+/** `reported`: what the reply's turn reported of a self-evolution run; no other card is printed. */
+export const replyText = (text: string, reported: Reported): string =>
+  toFallback(toFallbackMarkdown(text), { reported });
 
 export class ReplyBlocks {
   private readonly fences = new A2uiStreamFilter();
-  private readonly tags = new FallbackStream();
+  private readonly tags: FallbackStream;
+
+  constructor(reported: () => Reported) {
+    this.tags = new FallbackStream(reported);
+  }
 
   push(delta: string): string {
     return this.tags.push(this.fences.push(delta));

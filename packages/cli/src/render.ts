@@ -69,6 +69,7 @@ import type {
   ToolDefinition,
   ToolListReadyPayload,
 } from "@prismshadow/penguin-core";
+import { TurnReader } from "@prismshadow/floe";
 import {
   isEventMessage,
   isHarnessInput,
@@ -216,6 +217,11 @@ export interface RenderOptions {
   echoInput?: boolean;
   /** Vacate an editable line before an approval or task completion takes the screen. */
   hideInput?: () => (() => void) | undefined;
+  /**
+   * Reads the records as they are printed: a reply's self-evolution card is printed only when its
+   * turn reported it. Shared by the history of a Session and the renderer that follows it on.
+   */
+  turn?: TurnReader;
 }
 
 /**
@@ -233,6 +239,7 @@ export function renderHistory(
   const c = paletteFor(out);
   const first = opts.tail === undefined ? 0 : Math.max(0, messages.length - opts.tail);
   let sessionId = opts.sessionId;
+  const turn = opts.turn ?? new TurnReader();
   // tool_call_id -> tool name (keyed with the origin chain: parent/child ids may collide),
   // so output lines can be labeled with the tool name of their preceding call.
   const toolNames = new Map<string, string>();
@@ -246,6 +253,7 @@ export function renderHistory(
   const placeholders = new Map<string, ImagePlaceholders>();
   for (const [index, msg] of messages.entries()) {
     const origin = originKey(msg);
+    turn.read(msg);
     if (msg.type === "session_meta") {
       if (origin === "") sessionId = (msg.payload as SessionMetaPayload).session_id;
       if (compactions.get(origin) === "rotating") compactions.set(origin, "opening");
@@ -312,7 +320,7 @@ export function renderHistory(
           }
         } else {
           // A reply's UI blocks print as their text fallback, as they do while streaming.
-          out.write(`${replyText(p.text ?? "")}\n`);
+          out.write(`${replyText(p.text ?? "", turn.reported(msg.origin))}\n`);
         }
         break;
       case "image_url":
@@ -461,7 +469,9 @@ export class StreamRenderer {
    * The reply's UI blocks (```a2ui fences, Floe tags), printed as their text fallback: a block is
    * held while it streams and printed converted once it closes (see reply-blocks.ts).
    */
-  private readonly replyBlocks = new ReplyBlocks();
+  private readonly replyBlocks = new ReplyBlocks(() => this.turn.reported());
+  /** The turn the replies printed belong to (see RenderOptions.turn). */
+  readonly turn: TurnReader;
 
   /**
    * tool_call_id -> tool name for the current task's parent-session calls (nested tool
@@ -555,6 +565,7 @@ export class StreamRenderer {
     this.collapseToolOutput = opts.collapseToolOutput === true;
     this.echoInput = opts.echoInput === true;
     this.hideInput = opts.hideInput;
+    this.turn = opts.turn ?? new TurnReader();
   }
 
   /**
@@ -824,6 +835,7 @@ export class StreamRenderer {
 
   /** Actually renders one message (queue scheduling is already done by drain). */
   private renderNow(msg: AmspRecord): void {
+    this.turn.read(msg);
     if (msg.origin && msg.origin.length > 0) {
       this.handleNested(msg);
       return;

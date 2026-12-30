@@ -19,7 +19,7 @@ const notes: ReplyBlocks = {
 };
 
 const shown = (text: string) =>
-  renderToStaticMarkup(createElement(ReplyText, { text, streaming: false }));
+  renderToStaticMarkup(createElement(ReplyText, { text, streaming: false, turn: [] }));
 
 afterEach(() => {
   setReplyBlocks([]);
@@ -44,7 +44,7 @@ describe("a reply with blocks of a contributed language", () => {
     setServerModuleGates(new Map([["NotesWebModule", ["NotesModule"]]]));
     setReplyBlocks([{ blocks: notes, from: "NotesWebModule" }]);
     setRunningServerModules(["NotesModule"]);
-    expect(plainReply("<Note>Bring water</Note>", "en")).toBe("Bring water");
+    expect(plainReply("<Note>Bring water</Note>", "en", [])).toBe("Bring water");
   });
 
   it("is ordinary Markdown when nothing contributes a language", () => {

@@ -8,7 +8,7 @@
  */
 import { useMemo, useRef } from "react";
 import { createFloeParser, createScope } from "@prismshadow/floe";
-import type { FloeDoc, FloeParser } from "@prismshadow/floe";
+import type { FloeDoc, FloeParser, Reported } from "@prismshadow/floe";
 import type { RevealArrival } from "../prose/stream-arrivals";
 import { FloeArrivals, FloeFlow, FloeStreaming } from "./floe-view";
 import { useReaderState } from "./reader-state";
@@ -21,6 +21,12 @@ export interface FloeReplyProps {
   streaming: boolean;
   /** The runs of `text` still fading in (StreamText). */
   arrivals?: readonly RevealArrival[];
+  /**
+   * What the reply's turn reported of a self-evolution run: no other card of one is drawn, and
+   * nothing stands in its place. A conversation always passes it. A page that shows recorded
+   * text of its own leaves it out.
+   */
+  reported?: Reported;
 }
 
 const SETTLED: ReadonlyMap<string, readonly RevealArrival[]> = new Map();
@@ -77,7 +83,7 @@ function useStableState(doc: FloeDoc): FloeDoc {
   return kept.current.doc;
 }
 
-export function FloeReply({ text, streaming, arrivals }: FloeReplyProps) {
+export function FloeReply({ text, streaming, arrivals, reported }: FloeReplyProps) {
   const doc = useFloeDoc(text, streaming);
   const [changes, change] = useReaderState(doc, text);
   const declared = useStableState(doc);
@@ -85,12 +91,13 @@ export function FloeReply({ text, streaming, arrivals }: FloeReplyProps) {
     () => ({ scope: createScope(declared, changes), change }),
     [declared, changes, change],
   );
+  const nodes = useMemo(() => reported?.keep(doc.nodes) ?? doc.nodes, [doc, reported]);
   const runs = useMemo(() => proseArrivals(doc, text, arrivals), [doc, text, arrivals]);
   return (
     <FloeScopeContext.Provider value={scope}>
       <FloeStreaming.Provider value={streaming}>
         <FloeArrivals.Provider value={runs}>
-          <FloeFlow nodes={doc.nodes} />
+          <FloeFlow nodes={nodes} />
         </FloeArrivals.Provider>
       </FloeStreaming.Provider>
     </FloeScopeContext.Provider>

@@ -4,9 +4,9 @@
  * whose server half runs draws every reply's body, and while none does a reply is the host's own
  * Markdown of what the blocks say, so a reply written earlier never shows its tags.
  */
-import { useMemo, useSyncExternalStore } from "react";
-import type { ReactElement, ReactNode } from "react";
-import type { ReplyBlocks } from "@prismshadow/penguin-web-plugin";
+import { createContext, useContext, useMemo, useSyncExternalStore } from "react";
+import type { ComponentType, ReactElement, ReactNode } from "react";
+import type { ReplyBlocks, ReplyBodyProps, ReplyTurnInput } from "@prismshadow/penguin-web-plugin";
 import { AssistantText, useA2uiActions } from "@prismshadow/penguin-ui";
 import { contributionShown, subscribeModuleGates } from "@prismshadow/penguin-web/internal";
 
@@ -29,34 +29,58 @@ function drawing(): ReplyBlocks | null {
 }
 
 /** A reply's text as it stands without the modules that would draw its blocks. */
-export function plainReply(text: string, lang: "zh" | "en"): string {
-  return entries.reduce((plain, { blocks }) => blocks.plain(plain, lang), text);
+export function plainReply(
+  text: string,
+  lang: "zh" | "en",
+  turn: readonly ReplyTurnInput[],
+): string {
+  return entries.reduce((plain, { blocks }) => blocks.plain(plain, lang, turn), text);
+}
+
+const Drawn = createContext<{
+  Body: ComponentType<ReplyBodyProps>;
+  turn: readonly ReplyTurnInput[];
+} | null>(null);
+
+/** The contributor's `Body` with the reply's turn: one component, so a reply is never remounted. */
+function DrawnBody(props: Omit<ReplyBodyProps, "turn">) {
+  const drawn = useContext(Drawn);
+  return drawn === null ? null : <drawn.Body {...props} turn={drawn.turn} />;
 }
 
 /** An assistant reply: its text in the reading type, its blocks drawn by whoever contributes them. */
 export function ReplyText({
   text,
   streaming,
+  turn,
   children,
 }: {
   text: string;
   streaming: boolean;
+  /** What the reply's turn held before it (reply-turn.ts). */
+  turn: readonly ReplyTurnInput[];
   /** Rendered after the reply once it is fully revealed. */
   children?: ReactNode;
 }): ReactElement {
   const blocks = useSyncExternalStore(subscribeModuleGates, drawing, drawing);
   const { lang } = useA2uiActions();
   const shown = useMemo(
-    () => (blocks === null ? plainReply(text, lang) : text),
-    [blocks, text, lang],
+    () => (blocks === null ? plainReply(text, lang, turn) : text),
+    [blocks, text, lang, turn],
+  );
+  const drawn = useMemo(
+    () => (blocks === null ? null : { Body: blocks.Body, turn }),
+    [blocks, turn],
   );
   return (
-    <AssistantText
-      text={shown}
-      streaming={streaming}
-      {...(blocks !== null ? { Body: blocks.Body } : {})}
-    >
-      {children}
-    </AssistantText>
+    <Drawn.Provider value={drawn}>
+      <AssistantText
+        text={shown}
+        streaming={streaming}
+        {...(drawn !== null ? { Body: DrawnBody } : {})}
+      >
+        {children}
+      </AssistantText>
+    </Drawn.Provider>
   );
 }

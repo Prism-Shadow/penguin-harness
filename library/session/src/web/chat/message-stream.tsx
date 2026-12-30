@@ -51,6 +51,7 @@ import { parseUserMessageBody } from "./user-message-body";
 import { interactiveReplyIndex } from "./a2ui-reply";
 import { readOnlyActions } from "./a2ui-answered";
 import { createLaterResults } from "./later-results";
+import { replyTurns, type ReplyTurns } from "./reply-turn";
 
 import { SessionWorkGroup, isWorkItem } from "./work-group";
 import { ElidedBodiesContext } from "./elided-body";
@@ -70,6 +71,7 @@ export type A2uiActions = ComponentProps<typeof A2uiActionsProvider>["value"];
 
 /** No reply yet: the read-only actions a first render starts from. */
 const NO_ACTIONS: ReadonlyMap<number, A2uiActions> = new Map();
+const NO_TURNS: ReplyTurns = new Map();
 
 /** Context passed down to nested rendering (pending approvals + approval submit callback + current origin chain). */
 export interface StreamRenderContext {
@@ -240,6 +242,9 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
           later,
         );
   if (still !== undefined) keptActions.current = still;
+  const keptTurns = useRef<ReplyTurns>(NO_TURNS);
+  const turns = replyTurns(keptTurns.current, items, ctx.bodies);
+  keptTurns.current = turns;
 
   // The stream's last item, the one place the line a run ended on may offer Retry. The ended
   // Task's own stats row can settle after it; anything else that follows — a message, a new
@@ -267,7 +272,7 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
         key={seg.item.id}
         value={seg.item === liveReply ? live : still.get(seg.item.id)!}
       >
-        <MessageItem item={seg.item} ctx={ctx} />
+        <MessageItem item={seg.item} ctx={ctx} turn={turns.get(seg.item.id)!} />
       </A2uiActionsProvider>
     ) : (
       <MessageItem
@@ -275,6 +280,7 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
         item={seg.item}
         ctx={ctx}
         last={seg.item === tail}
+        turn={turns.get(seg.item.id)}
         {...(seg.item === tail && stopped !== null ? { stopped } : {})}
         {...(seg.images !== undefined ? { images: seg.images } : {})}
       />
