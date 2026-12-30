@@ -700,6 +700,7 @@ export const fixtureAtlas: Atlas = {
   reach: fixtureReach,
   elsewhere: {
     "capabilities/model": ["repositories/model-message-stream-protocol"],
+    "capabilities/multimodal": ["repositories/model-message-stream-protocol"],
     "capabilities/app-center": ["repositories/penguin-harness-apps"],
   },
   checklist: buildChecklist(fixtureFootprints),
