@@ -4,7 +4,16 @@
  * here. Its time is that of writing the arguments and of running it, without the wait for a person.
  * A value that a history window carried folded is fetched as the call is opened (elided-body.tsx).
  */
-import { useEffect, useMemo, useRef, type ReactElement, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { Link } from "react-router";
 import {
   Button,
@@ -378,6 +387,33 @@ function OutputBlock({
   );
 }
 
+/**
+ * The arguments that a call's line has no room to say whole, by name, while `watched`. The kit marks
+ * a cut text, and marks it anew as the width changes.
+ */
+function useCutArguments(call: RefObject<HTMLElement | null>, watched: boolean): string {
+  const watch = useCallback(
+    (tell: () => void) => {
+      if (!watched || call.current === null) return () => {};
+      const marks = new MutationObserver(tell);
+      marks.observe(call.current, { subtree: true, attributeFilter: ["data-cut"] });
+      return () => marks.disconnect();
+    },
+    [call, watched],
+  );
+  return useSyncExternalStore(
+    watch,
+    () => {
+      const line = watched ? call.current?.querySelector('[data-slot="tool-header"]') : null;
+      return [...(line?.querySelectorAll("[data-detail]") ?? [])]
+        .filter((part) => part.querySelector('[data-cut]:not([data-cut="none"])') !== null)
+        .map((part) => part.getAttribute("data-detail"))
+        .join(" ");
+    },
+    () => "",
+  );
+}
+
 /** One value of a call's arguments as a parameter row shows it: a line, or a well for many. */
 function ParameterValue({ value }: { value: unknown }) {
   const text = typeof value === "string" ? value : JSON.stringify(value, null, 2);
@@ -390,7 +426,7 @@ function ParameterValue({ value }: { value: unknown }) {
 }
 
 /**
- * One row for each argument that the line above doesn't say. Those that don't parse show as they
+ * One row for each argument that the line above doesn't say whole. Those that don't parse show as they
  * are.
  */
 function ToolArguments({
@@ -495,12 +531,15 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
     sendToBackground !== undefined &&
     showsBackgroundAction(item.name, item.argumentsText, executing, ctx.origin, executedPastDelay);
   const argumentsShown = elidedArgumentsPreview(item.argumentsText, item.elidedCall, "\n…\n");
-  // The arguments the row already says are not repeated under it; a command stays, since the
-  // row may cut it and its description is the model's summary, not the command.
+  // The arguments the row already says whole are not repeated under it; one it cuts is, since only
+  // a pointer finds the rest of it there. A command stays: its description is the model's summary.
+  const callRef = useRef<HTMLDivElement>(null);
+  const cut = useCutArguments(callRef, row.open).split(" ");
   const said = new Set<string>();
   if (shown.description !== undefined) said.add("description");
   if (shown.target !== undefined && shown.target.key !== "cmd" && shown.target.key !== "command")
     said.add(shown.target.key);
+  for (const key of cut) said.delete(key);
   // The row's figures arrive once the call has run (its duration): they fade in where they sit,
   // and a row that loads already settled shows them at once.
   const metaRef = useRef<HTMLSpanElement>(null);
@@ -511,7 +550,7 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
   const metaMounted = usePresence(metaRef, duration !== undefined || note !== undefined, false);
 
   return (
-    <div data-slot="tool-call" className="flex min-w-0 flex-col gap-2">
+    <div ref={callRef} data-slot="tool-call" className="flex min-w-0 flex-col gap-2">
       <Tool state={kitState} open={row.open} onOpenChange={(open) => row.setOpen(open)}>
         <ToolHeader>
           {/* The tool's own name is a hover away when another is shown, for a permission rule. */}
