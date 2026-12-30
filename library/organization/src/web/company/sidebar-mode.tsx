@@ -1,3 +1,4 @@
+import { SidebarOpenOnly } from "@prismshadow/penguin-kit";
 import { useOrgPages } from "./use-org-pages";
 import {
   useConversationId,
@@ -11,6 +12,7 @@ import {
 import type {
   ModeNavItem,
   ModeState,
+  NavBadge,
   SidebarMode,
   SidebarSection,
 } from "@prismshadow/penguin-web/internal";
@@ -25,7 +27,6 @@ import type {
  * entries.
  */
 import { useLocation } from "react-router";
-import { SidebarOpenOnly } from "@prismshadow/penguin-kit";
 
 import { useCompany } from "./company-state";
 import { CompanyBetaBadge } from "./company-beta";
@@ -34,6 +35,7 @@ import { COMPANY_NAV_ICONS } from "./company-nav-icons";
 import { NoOrganizationsSidebar, OrgSwitcher } from "./org-switcher";
 import { ChannelSidebar } from "./channel-sidebar";
 import { OrgSessionGroups } from "./org-session-groups";
+
 /** The organization the sidebar points at: the open one, else the one last opened (the switcher names the same). */
 function useNavOrg(): { projectId: string; orgId: string } | null {
   const company = useCompany();
@@ -86,6 +88,19 @@ export const companyMode: SidebarMode = {
   useMode: useCompanyMode,
   listName: () => S.company.channels.drawerLabel,
   badge: { Node: CompanyBetaBadge, name: () => S.company.beta },
+};
+
+/** Messages wait in a channel of the list: what the organization's row says, for a hidden sidebar. */
+export const companyUnread: NavBadge = {
+  useNote: () => {
+    const { available, workMode, channelMentions, channelUnread } = useCompany();
+    if (!available || workMode !== "company" || channelUnread === 0) return null;
+    const text =
+      channelMentions > 0
+        ? S.company.channels.badgeMentions(channelMentions)
+        : S.company.channels.badgeUnread(channelUnread);
+    return { text, count: channelUnread, updates: false };
+  },
 };
 
 export const companySwitcher: SidebarSection = { Full: OrgSwitcher };

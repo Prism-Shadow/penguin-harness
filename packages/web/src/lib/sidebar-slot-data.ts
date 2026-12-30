@@ -3,7 +3,9 @@ export const DEFAULT_MODE = "dev";
 export interface SidebarSectionData {
   /** The work mode it belongs to: `"dev"` (the default) or a contributed mode's key. */
   mode: string;
-  /** `header`: the switcher row above the nav. `body`: the scroll area, below the page nav. */
+  /**
+   * `header`: the switcher row above the nav. `body`: the scroll area, below the page nav.
+   */
   place: "header" | "body";
   /** Its place among the sections of the same mode and place, ascending. */
   order: number;
@@ -21,7 +23,10 @@ export interface SidebarModeData {
 }
 
 export interface NavBadgeData {
-  /** A page's key (its nav row), `account` (the account row), or `menu` (the phone's drawer button). */
+  /**
+   * A page's key (its nav row), `account` (the account row), `menu` (the phone's drawer button), or
+   * `sidebar`: what waits in the column itself, which the button of a hidden one says beside `menu`'s.
+   */
   anchor: string;
   order: number;
 }

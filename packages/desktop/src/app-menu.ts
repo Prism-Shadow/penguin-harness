@@ -122,6 +122,7 @@ interface AppMenuLabels {
   bottomPanel: string;
   terminal: string;
   commandPalette: string;
+  defaultLook: string;
   actualSize: string;
   zoomIn: string;
   zoomOut: string;
@@ -176,6 +177,7 @@ const APP_MENU_LABELS: Record<TrayLocale, AppMenuLabels> = {
     bottomPanel: "Show or Hide Bottom Panel",
     terminal: "Show or Hide Terminal",
     commandPalette: "Command Palette…",
+    defaultLook: "Restore Default Look",
     actualSize: "Actual Size",
     zoomIn: "Zoom In",
     zoomOut: "Zoom Out",
@@ -228,6 +230,7 @@ const APP_MENU_LABELS: Record<TrayLocale, AppMenuLabels> = {
     bottomPanel: "显示或隐藏下侧栏",
     terminal: "显示或隐藏终端",
     commandPalette: "命令面板…",
+    defaultLook: "恢复默认外观",
     actualSize: "实际大小",
     zoomIn: "放大",
     zoomOut: "缩小",
@@ -338,6 +341,7 @@ export function appMenu(input: AppMenuInput): AppMenu[] {
         command("terminal.toggle", t.terminal),
         SEPARATOR,
         command("palette.toggle", t.commandPalette),
+        command("appearance.reset", t.defaultLook),
         SEPARATOR,
         { role: "resetZoom", label: t.actualSize },
         { role: "zoomIn", label: t.zoomIn },

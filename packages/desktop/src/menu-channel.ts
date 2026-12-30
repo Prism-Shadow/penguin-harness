@@ -33,6 +33,7 @@ export const MENU_COMMANDS = {
   "dock.toggleRight": "window",
   "dock.toggleBottom": "window",
   "terminal.toggle": "window",
+  "appearance.reset": "window",
   "dock.closeTab": "window",
 } as const satisfies Record<string, "app" | "window">;
 
