@@ -36,7 +36,8 @@ export function useEstimate(since: string | undefined, copy: Strings): string {
   return minutes > 0 ? copy.estimate(minutes) : copy.takingLonger;
 }
 
-export function when(at: string, language: Language): string {
+/** A moment as short as it can be said; with `hour`, an older day has its hour too. */
+export function when(at: string, language: Language, hour = false): string {
   const date = new Date(at);
   const now = new Date();
   return date.toLocaleString(
@@ -47,6 +48,7 @@ export function when(at: string, language: Language): string {
           ...(now.getFullYear() !== date.getFullYear() && { year: "numeric" }),
           month: "short",
           day: "numeric",
+          ...(hour && { hour: "2-digit", minute: "2-digit" }),
         },
   );
 }

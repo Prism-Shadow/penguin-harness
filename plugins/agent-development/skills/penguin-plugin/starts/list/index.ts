@@ -44,7 +44,8 @@ export default {
                 ) {
                   const sent = req.body as (Partial<Order> & { was?: Partial<Order> }) | null;
                   const name = String(sent?.name ?? "").trim();
-                  const amount = Number(sent?.amount);
+                  // An empty field comes as null, which Number() takes for 0.
+                  const amount = Number(sent?.amount ?? NaN);
                   const kind = String(sent?.kind ?? "");
                   if (!name) return refused("name");
                   if (!KINDS.includes(kind)) return refused("kind");

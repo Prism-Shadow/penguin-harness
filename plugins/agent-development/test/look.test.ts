@@ -441,6 +441,22 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
     }
   });
 
+  it("names what the page throws once something in it is pressed, and says whose dialog to take", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "look-test-"));
+    try {
+      const falls = page(`<h1>Stock</h1><button id="add">Add</button>
+        <script>add.onclick = () => { throw new TypeError("record of null"); };</script>`);
+      const opens = path.join(dir, "open.js");
+      await writeFile(opens, `add.click();`);
+      const { out, code } = await look(["--url", falls, "--dialog", opens]);
+      expect(out).toContain("The page throws an error: TypeError: record of null");
+      expect(out).toContain("make it the kit's `Dialog`");
+      expect(code).toBe(1);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it("saves its pictures in one run, and says which one it could not take", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "look-test-"));
     try {
