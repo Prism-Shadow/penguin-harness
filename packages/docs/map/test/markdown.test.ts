@@ -29,8 +29,8 @@ describe("the map as text for an Agent that explains these repositories", () => 
   );
 
   it("gives the numbers of the four trees, down to what is inside a folder", () => {
-    expect(english).toContain("- `./` 27");
-    expect(english).toMatch(/^ {2}- `session\/` 422/m);
+    expect(english).toContain("- `./` 2,241");
+    expect(english).toMatch(/^ {2}- `session\/` 35,026/m);
     expect(english).toMatch(/^- `penguin agent` 3,982 .*create 1,060/m);
     expect(english).toMatch(/^ {2}- `penguin-plugin` 74,876/m);
   });
@@ -87,7 +87,7 @@ describe("the map as text for an Agent that explains these repositories", () => 
   });
 
   it("lists the data folder down to its files, with what fills only with use", () => {
-    expect(english).toMatch(/\n {4}- `agent_state\/` 99/);
+    expect(english).toMatch(/\n {4}- `agent_state\/` 415 KB/);
     expect(english).toMatch(/\n {6}- `schedule\/` 0/);
   });
 });

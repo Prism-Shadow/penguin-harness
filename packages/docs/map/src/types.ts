@@ -419,8 +419,8 @@ export interface LegendEntry {
 }
 
 /**
- * A tree below the diagram. It shows one number and nothing else: tracked files of a folder, files
- * a new installation has in its data folder after one conversation, characters a command's `--help`
+ * A tree below the diagram. It shows one number and nothing else: lines of code of a folder, bytes a
+ * new installation takes in its data folder after one conversation, characters a command's `--help`
  * prints, characters of a `SKILL.md` without its head. An entry of size 0 is left out, except from
  * the data folder, where it is a folder that fills with use.
  */
@@ -429,7 +429,7 @@ export interface Legend {
   /** The sum of the entries. */
   total: number;
   entries: LegendEntry[];
-  /** `data` only: the day it was counted, `YYYY-MM-DD`. */
+  /** `data` only: the day it was measured, `YYYY-MM-DD`. */
   measured?: string;
 }
 

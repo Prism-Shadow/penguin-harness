@@ -18,7 +18,8 @@ import { FactResolver, MapReferenceError } from "./extract/facts";
 import { namesPath, readDataPaths } from "./extract/files";
 import { codeCounts, codePages, commandLeaves, DEFAULT_GROUPS, findPlaces } from "./extract/found";
 import type { FoundPlace } from "./extract/found";
-import { readDataSnapshot } from "./extract/data-files";
+import { readDataSnapshot } from "./extract/data-folder";
+import { linesOf } from "./extract/lines";
 import { repositoryWires } from "./extract/repositories";
 import { readFolders, readSkills } from "./extract/skills";
 import { readPinnedPlugins, readWorkspaces, runsOn } from "./extract/workspaces";
@@ -334,7 +335,7 @@ export function buildAtlas(
     wires,
     footprints,
     data: readDataSnapshot(repo),
-    tracked: trackedFiles(repo),
+    source: linesOf(repo, trackedFiles(repo)),
     help,
     skills: skillSizes,
   });
