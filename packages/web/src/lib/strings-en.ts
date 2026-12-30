@@ -5900,7 +5900,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     sessionStats: "Stats",
     /** Info-dropdown Session id row: the id itself is a click-to-copy button. */
     sessionIdLabel: "Session id",
-    copySessionId: "Copy Session ID",
+    copySessionId: "Copy session ID",
     copyId: "Copy ID",
     /** Info-dropdown list of background processes the conversation started, and its per-row actions (Stop on running rows, Remove on exited ones). */
     processList: "Processes",
@@ -6558,6 +6558,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     answerLost: "Connection lost. Checking whether your message arrived.",
     /** Toast: what that check found, when the message did not arrive. */
     notArrived: "Your message did not arrive. It is still in the message box.",
+    /** Toast: the same in a subagent's box, where nothing is checked. */
+    answerLostSubagent:
+      "Connection lost, so your message may have arrived. You can send it again: it will not go twice.",
     /** Toasts: the page was left while a message waited, so it was not sent; where its text is. */
     notSentInNewChat: "Your message was not sent. It is still in New chat.",
     notSentInDrafts: "Your message was not sent. It is in the drafts in the sidebar.",
@@ -7053,7 +7056,13 @@ Example: Optimize the current app's interface so complete beginners with no tech
     empty: "No subagents in this conversation yet",
     nodeRunning: "running",
     nodeDone: "done",
-    openAsSession: "Jump to this session",
+    nodeFailed: "failed",
+    nodeStopped: "stopped",
+    openAsSession: "Open as a full chat",
+    /** The sign that a subagent waits, where a press goes to its question. */
+    showWaiting: "Show the subagent's request",
+    /** The menu that names the subagents where the panel is too low for the call graph. */
+    chooseAgent: "Subagents",
     subagentGone: "This subagent session no longer exists and could not be revived",
   },
 

@@ -216,6 +216,7 @@ import type {
   SessionsArchiveRequest,
   SessionsArchiveResponse,
   SessionsBatchRequest,
+  ShownPermission,
   SentMessageResponse,
   SessionsBatchResponse,
   SessionTracesResponse,
@@ -1649,10 +1650,14 @@ export const getChildSessions = (sessionId: string, before?: string, machineId?:
   );
 
 /** Panel message to one subagent child (#272) — a user input on the child, whatever its state: steered mid-run, started on an idle child, resumed when the released session was revived (the child runs at its own Session's thinking level; pin it with patchSession). 404 subagent_gone when nothing can be revived, 409 subagent_busy when the child cannot take it right now. */
-export const messageSubagent = (sessionId: string, childSessionId: string, text: string) =>
+export const messageSubagent = (
+  sessionId: string,
+  childSessionId: string,
+  body: { text: string; noLooserThan?: ShownPermission; messageKey?: string },
+) =>
   apiFetch<SubagentMessageResponse>(
     `/api/sessions/${encodeURIComponent(sessionId)}/subagents/${encodeURIComponent(childSessionId)}/message`,
-    { method: "POST", body: { text } },
+    { method: "POST", body },
   );
 
 /** Panel stop for one subagent child (#272): aborts only its CURRENT run — the session survives for follow-ups (202 aborted; 204 when already idle/unknown). */

@@ -40,13 +40,13 @@ export {
   DRAFT_SESSION_ID,
   HistoryFileLoading,
   MachineCover,
+  MessageItems,
   clearDraft,
   clearDraftChatDefaults,
   clearDraftModelRef,
   createStreamFollow,
   dispatchChatDefaultsChanged,
   draftKey,
-  layoutTopology,
   loadDraft,
   machineAway,
   parkActiveDraft,
@@ -64,6 +64,7 @@ export type {
   DraftStorage,
   MachineCoverReading,
   MachineReach,
+  StreamRenderContext,
   TopologyNode,
 } from "./chat";
 

@@ -31,7 +31,6 @@ export { createStreamFollow, stickToBottom } from "./stream-follow";
 
 export { shortSessionId } from "./agent-topology";
 
-export { layoutTopology } from "./agent-topology";
 export type { TopologyNode } from "./agent-topology";
 
 export { AgentTopologyView } from "./agent-topology-view";
@@ -53,6 +52,10 @@ export { APPROVAL_MODES } from "./approval-mode";
 export { useNewChat } from "./use-new-chat";
 
 export { HistoryFileLoading } from "./history-loading";
+
+// The transcript's own drawing of its items, for a picture of a conversation (Settings).
+export { MessageItems } from "./message-stream";
+export type { StreamRenderContext } from "./message-stream";
 
 // A machine's cover for a folder browser on it: the Files panel outside a covered dock, the
 // part-files browser and the Workspace picker wait for the machine with the conversation's words.

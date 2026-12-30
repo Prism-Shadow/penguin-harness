@@ -5364,7 +5364,7 @@ export const zh = {
   chat: {
     workspacePanel: "文件浏览",
     memoryViewTitle: "记忆",
-    openAgents: "智能体面板",
+    openAgents: "Agent 面板",
     newSessionMenu: "新建对话",
     chooseAgent: "选择 Agent",
     /** The agent pill's accessible name: what it shows first, then what it does (WCAG 2.5.3). */
@@ -6170,7 +6170,7 @@ export const zh = {
     sessionStats: "统计",
     /** Info-dropdown Session id row: the id itself is a click-to-copy button. */
     sessionIdLabel: "Session id",
-    copySessionId: "复制 Session ID",
+    copySessionId: "复制会话 ID",
     /** In a conversation's own menu, which has said what the ID is of. */
     copyId: "复制 ID",
     /** Info-dropdown list of background processes the conversation started, and its per-row actions (Stop on running rows, Remove on exited ones). */
@@ -6930,6 +6930,8 @@ export const zh = {
     answerLost: "连接中断，正在确认消息是否送达。",
     /** Toast: what that check found, when the message did not arrive. */
     notArrived: "消息没有送达，还在输入框里。",
+    /** Toast: the same in a subagent's box, where nothing is checked. */
+    answerLostSubagent: "连接中断，消息可能已经送达。可以再发一次，不会重复。",
     /** Toasts: the page was left while a message waited, so it was not sent; where its text is. */
     notSentInNewChat: "消息没有发出，还在「新建对话」里。",
     notSentInDrafts: "消息没有发出，已存为侧栏里的草稿。",
@@ -7399,12 +7401,18 @@ export const zh = {
     zoomIn: "放大",
     zoomOut: "缩小",
     zoomFit: "适应窗口",
-    mainSessionNote: "主会话请在对话区查看",
-    empty: "这个会话还没有子智能体",
+    mainSessionNote: "主对话请在对话区查看",
+    empty: "这个对话还没有子 Agent",
     nodeRunning: "运行中",
     nodeDone: "已完成",
+    nodeFailed: "失败",
+    nodeStopped: "已停止",
     /** Identity-strip jump: opens the selected subagent's own Session in the chat area. */
-    openAsSession: "跳转到该会话",
+    openAsSession: "打开为完整对话",
+    /** The sign that a subagent waits, where a press goes to its question. */
+    showWaiting: "查看子 Agent 的审批请求",
+    /** The menu that names the subagents where the panel is too low for the call graph. */
+    chooseAgent: "子 Agent",
     /** The child's session record no longer exists and could not be revived. */
     subagentGone: "该子会话已不存在，无法恢复",
   },
