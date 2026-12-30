@@ -34,21 +34,15 @@ function Rules() {
 
 function Module({ id, node }: { id: string; node: NodeSummary | undefined }) {
   const { locale } = useSiteLocale();
-  const words = S.map.architecture;
+  const words = S.map.architecture.engine;
   const engine = id === ENGINE;
   return (
     <>
       <h3>
         {engine ? <MapIcon name="refresh" /> : node && <ModuleIcon node={node} />}
-        {engine ? words.engine.title : node?.title[locale]}
+        {engine ? words.title : node?.title[locale]}
       </h3>
-      <p>
-        {engine ? words.engine.principle : world.footprints[id]?.principle?.[locale]}
-        <Link to={writeAddress({ id })}>
-          {words.more}
-          <MapIcon name="chevronRight" />
-        </Link>
-      </p>
+      <p>{engine ? words.principle : world.footprints[id]?.principle?.[locale]}</p>
     </>
   );
 }
@@ -80,7 +74,15 @@ export function Note({
       ) : (
         <>
           <h3>{name}</h3>
-          <p>{users.length > 0 ? words.usedBy(users.join(words.and)) : words.unowned}</p>
+          <p>
+            {users.length > 0 ? words.usedBy(users.join(words.and)) : words.unowned}
+            {nodes.has(id) && (
+              <Link to={writeAddress({ id })}>
+                {words.more}
+                <MapIcon name="chevronRight" />
+              </Link>
+            )}
+          </p>
         </>
       )}
     </div>

@@ -1,4 +1,4 @@
-/** The layers of the architecture, top to bottom, and the modules in each. */
+/** The layers of the architecture, in their order, and the modules in each. */
 import type { NodeSummary } from "../../../../docs/map/src/types";
 import { world } from "./data";
 
@@ -21,12 +21,15 @@ export const LAYERS: readonly Layer[] = (["talk", "extensions", "manage", "tools
   },
 );
 
-const layerOf = new Map(LAYERS.flatMap(({ id, modules }) => modules.map((node) => [node.id, id])));
+const layers = new Map(LAYERS.flatMap(({ id, modules }) => modules.map((node) => [node.id, id])));
 
-export const isModule = (id: string): boolean => id === ENGINE || layerOf.has(id);
+export const isModule = (id: string): boolean => id === ENGINE || layers.has(id);
+
+/** The engine is in none: they stand around it. */
+export const layerOf = (id: string): LayerId | undefined => layers.get(id);
 
 /** What a module is drawn in; anything that is no module, in the colour of the numbers. */
 export function colourOf(id: string | null): string {
-  const layer = id === ENGINE ? "tools" : id === null ? undefined : layerOf.get(id);
-  return `var(--map-${layer ?? "data"})`;
+  if (id === ENGINE) return "var(--map-engine)";
+  return `var(--map-${(id !== null && layers.get(id)) || "data"})`;
 }

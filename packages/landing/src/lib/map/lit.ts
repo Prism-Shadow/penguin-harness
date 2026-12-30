@@ -36,10 +36,7 @@ export function reachOf(legends: readonly Legend[], entry: string): Reach {
   ) as Reach;
 }
 
-export function linksOf(
-  legends: readonly Legend[],
-  reach: Readonly<Record<string, Reach>>,
-): Links {
+export function linksOf(legends: readonly Legend[], reach: Readonly<Record<string, Reach>>): Links {
   const parents = new Map<string, string | null>();
   const add = (entries: readonly LegendEntry[], parent: string | null) => {
     for (const { id, children } of entries) {

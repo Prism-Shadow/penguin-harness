@@ -32,11 +32,16 @@ export function Tree({
 }) {
   const { locale } = useSiteLocale();
   const words = S.map.architecture;
-  const { title, unit } = words.trees[legend.id];
+  const { title, of, unit } = words.trees[legend.id];
   const count = (n: number) => n.toLocaleString(locale);
   const largest = Math.max(1, ...legend.entries.map(({ size }) => size));
   const folds = legend.entries.some(({ children }) => children);
-  const shared = legend.entries.some(({ id }) => lit?.has(id));
+  /** In place of a share of nothing. */
+  const nothing = !legend.entries.some(({ id }) => lit?.has(id))
+    ? words.none
+    : legend.id === "data"
+      ? words.later
+      : words.shared;
   const rows = (entries: readonly LegendEntry[]) =>
     entries.map(({ id, name, size, children }) => {
       const unfolded = open.has(id);
@@ -68,9 +73,7 @@ export function Tree({
               onBlur={() => onPoint(null)}
               onClick={() => onChoose(id)}
             >
-              {size > 0 && (
-                <i style={{ width: `${(100 * size) / largest}%` }} aria-hidden="true" />
-              )}
+              {size > 0 && <i style={{ width: `${(100 * size) / largest}%` }} aria-hidden="true" />}
               <span>{name}</span>
               <b>{count(size)}</b>
             </button>
@@ -90,10 +93,10 @@ export function Tree({
         {title}
         <span data-share={share ? "" : undefined}>
           {share === 0 ? (
-            words[shared ? "shared" : "none"]
+            nothing
           ) : (
             <>
-              <b>{count(share ?? legend.total)}</b>
+              {share === undefined && of} <b>{count(share ?? legend.total)}</b>
               {share !== undefined && ` / ${count(legend.total)}`} {unit}
             </>
           )}

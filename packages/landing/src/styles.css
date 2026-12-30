@@ -16,6 +16,13 @@
 @source "../../ui/src/components/overlays/dropdown";
 @source "../../ui/src/components/overlays/menu";
 @source "../../ui/src/components/overlays/menu-panel";
+@source "../../ui/src/components/overlays/modal";
+@source "../../ui/src/components/actions/close-button";
+@source "../../ui/src/components/charts/cartesian";
+@source "../../ui/src/components/charts/chart-frame";
+@source "../../ui/src/components/charts/legend";
+@source "../../ui/src/components/charts/marks";
+@source "../../ui/src/components/charts/sparkline";
 @source "../../ui/src/components/layout/fold";
 @source "../../ui/src/components/icons/marks";
 @source "../node_modules/@artspec/ui-react/dist";

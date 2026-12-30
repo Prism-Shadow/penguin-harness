@@ -29,6 +29,14 @@ const BY_ID: Record<string, IconName> = {
   "capabilities/multimodal/t2s": "speaker",
   "capabilities/multimodal/s2t": "microphone",
   "capabilities/multimodal/t2t": "penLine",
+  "engine/core": "refresh",
+  "repositories/penguin-harness": "cube",
+  "repositories/penguin-harness-plugins": "puzzle",
+  "repositories/penguin-harness-apps": "tiles",
+  "repositories/penguin-harness-rsi-platform": "trophy",
+  "repositories/penguin-harness-community": "users",
+  "repositories/model-message-stream-protocol": "chainLink",
+  "repositories/penguin-harness-benchmark": "target",
 };
 
 const BY_KIND: Partial<Record<NodeKind, IconName>> = {

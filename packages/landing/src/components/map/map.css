@@ -1,5 +1,5 @@
 /**
- * The Harness Map's page: its head, its two parts, and the details over them. The look of each
+ * The Harness Map's page: its head, its parts, and the details over them. The look of each
  * part is in the css file beside it. Ink, lines and the accent are the site's.
  */
 .map {
@@ -15,6 +15,15 @@
   --map-raised: #fff;
   --map-done: #15803d;
   --map-lack: #b45309;
+  /* A layer of the architecture has one colour everywhere; numbers are in the accent. */
+  --map-talk: #7c4ddb;
+  --map-extensions: #178a5f;
+  --map-manage: #c2620c;
+  --map-tools: #33598f;
+  --map-engine: #1f2937;
+  --map-data: var(--color-brand-600);
+  /* How much of its colour a bar behind a text takes. */
+  --map-bar: 22%;
   --map-shadow: 0 1px 2px rgb(17 24 39 / 0.06), 0 4px 16px rgb(17 24 39 / 0.08);
   /* The app icons' corner, as at home-screen size. */
   --ui-radius-lg: 12px;
@@ -38,6 +47,13 @@
   --map-raised: #1c1c1c;
   --map-done: #4ade80;
   --map-lack: #fbbf24;
+  --map-talk: #a98bf0;
+  --map-extensions: #3fb983;
+  --map-manage: #e2914a;
+  --map-tools: #8fb0de;
+  --map-engine: #e6e6e6;
+  --map-data: var(--color-brand-300);
+  --map-bar: 36%;
   --map-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 4px 16px rgb(0 0 0 / 0.35);
 }
 .map button {

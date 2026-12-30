@@ -1,404 +1,419 @@
-/* The world map: a sheet in its window, or, where that is too narrow, a part of the page. */
-.wm-window {
-  position: relative;
-  /* As wide as the window, though the page's text is not. */
-  width: calc(100vw - var(--wm-edge, 3rem));
-  margin-left: calc(50% - (100vw - var(--wm-edge, 3rem)) / 2);
-}
-.wm-stage {
-  overflow: hidden;
-  border: 1px solid var(--map-line);
-  border-radius: 16px;
-  background: var(--map-raised);
-  touch-action: pan-y;
-}
-.wm-stage:not([data-flow]) {
-  cursor: grab;
-  user-select: none;
-}
-.wm-stage[data-dragging],
-.wm-stage[data-dragging] * {
-  cursor: grabbing;
-}
-.wm-sheet {
-  transform-origin: 0 0;
-}
-.wm-zoom {
-  position: absolute;
-  right: 0;
-  bottom: calc(100% + 0.75rem);
-  display: flex;
-  border: 1px solid var(--map-line-strong);
-  border-radius: 8px;
-  background: var(--map-raised);
-}
-.wm-zoom button {
-  display: grid;
-  width: 2.25rem;
-  height: 2.25rem;
-  place-items: center;
-}
-.wm-zoom button + button {
-  border-left: 1px solid var(--map-line);
-}
-.wm-zoom button:disabled {
-  color: var(--map-line-strong);
-}
-.wm-zoom svg {
-  width: 1.125rem;
-  height: 1.125rem;
-}
-
-.wm {
-  --wm-quiet: 0.4;
+/* The architecture: the modules around the engine, the strip, and four trees. */
+.ar {
+  --gap: 12px;
+  --card: calc((100% - 28px - 4 * var(--gap)) / 5);
   position: relative;
   display: grid;
-  padding: 1.5rem 2rem 1.75rem;
-  gap: 1.5rem 2.5rem;
-  font-size: 0.875rem;
-  grid-template-columns: 20rem minmax(0, 1fr) 15rem;
+  padding: 20px 20px 46px;
+  gap: 38px 84px;
+  grid-template:
+    "extensions extensions extensions" auto "talk engine tools" auto "manage manage manage" auto / calc(
+      var(--card) + 28px
+    )
+    minmax(0, 1fr) calc(var(--card) + 28px);
 }
-.wm-side {
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
-}
-.wm-middle {
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-}
-.wm > .wm-legend {
-  grid-column: 1 / -1;
-}
-
-/* ---------- The trees ---------- */
-.wm-legend h3 {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  margin-bottom: 0.375rem;
-  padding-bottom: 0.375rem;
-  border-bottom: 1px solid var(--map-line-strong);
-  font-size: 1rem;
-  font-weight: 600;
-}
-.wm-legend h3 > span {
-  color: var(--map-muted);
-  font-size: 0.875rem;
-  font-weight: 400;
-}
-.wm-legend h3 b {
-  color: var(--map-ink);
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-}
-.wm-legend h3 > [data-share] b {
-  color: var(--map-lit-ink);
-}
-.wm > .wm-legend > ul {
-  columns: 5;
-  column-gap: 1.75rem;
-}
-.wm-legend li {
-  break-inside: avoid;
-}
-.wm-legend li ul {
-  margin-left: 0.4375rem;
-  padding-left: 0.625rem;
-  border-left: 1px solid var(--map-line-strong);
-}
-.wm-row {
-  position: relative;
-  z-index: 0;
-  display: flex;
-  border-radius: 5px;
-  transition: opacity 120ms ease-out;
-}
-.wm-name {
-  position: relative;
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  align-items: baseline;
-  justify-content: space-between;
-  padding: 0.0625rem 0.375rem;
-  gap: 0.5rem;
-  border-radius: 5px;
-  text-align: left;
-  line-height: 1.25rem;
-}
-.wm-name > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.wm-name > b {
-  color: var(--map-muted);
-  font-variant-numeric: tabular-nums;
-  font-weight: 400;
-}
-/* How much of the largest it is. */
-.wm-name > i {
-  position: absolute;
-  z-index: -1;
-  inset: 1px auto 1px 0;
-  border-radius: 4px;
-  background: var(--map-tile);
-}
-.wm-name:hover > i {
-  background: var(--map-hover);
-}
-.wm-fold {
-  position: absolute;
-  top: 0;
-  left: -1.125rem;
+.ar-cards {
   display: grid;
-  width: 1.125rem;
-  height: 100%;
-  place-items: center;
-  color: var(--map-muted);
+  grid-auto-rows: 1fr;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--gap);
 }
-.wm-fold svg {
-  width: 0.75rem;
-  height: 0.75rem;
-  transition: rotate 120ms ease-out;
+[data-layer="extensions"] {
+  grid-area: extensions;
 }
-.wm-fold[aria-expanded="true"] svg {
-  rotate: 90deg;
+[data-layer="talk"] {
+  grid-area: talk;
 }
-.wm[data-lit] .wm-row:not([data-lit]) {
-  opacity: var(--wm-quiet);
+[data-layer="tools"] {
+  grid-area: tools;
 }
-.wm-row[data-lit] .wm-name {
-  color: var(--map-lit-ink);
+[data-layer="manage"] {
+  grid-area: manage;
 }
-.wm-row[data-lit] .wm-name > b {
-  color: inherit;
-  font-weight: 600;
-}
-.wm-row[data-lit] {
-  box-shadow: 0 0 0 1px var(--map-lit);
-}
-.wm-row[data-lit] .wm-name > i {
-  background: color-mix(in srgb, var(--map-lit) 16%, transparent);
+:is([data-layer="talk"], [data-layer="tools"]) .ar-cards {
+  grid-template-columns: minmax(0, 1fr);
 }
 
-/* ---------- The map ---------- */
-.wm-chart {
-  position: relative;
-}
-.wm-chart > svg {
-  display: block;
-  width: 100%;
-  overflow: visible;
-}
-.wm-land {
-  fill: none;
-  stroke: var(--map-line-strong);
-  stroke-linecap: round;
-  stroke-width: 0.42;
-}
-.wm-flight {
-  fill: none;
-  stroke: var(--map-muted);
-  stroke-width: 0.1;
-  opacity: 0.55;
-  transition: opacity 120ms ease-out;
-}
-.wm-chart[data-lit] .wm-flight {
-  opacity: 0.15;
-}
-.wm-chart .wm-flight[data-lit] {
-  stroke: var(--map-lit);
-  stroke-width: 0.2;
-  opacity: 1;
-}
-.wm-chart > :is(span, button) {
-  position: absolute;
-  display: flex;
+/* The engine: the one large card, in ink rather than in a layer's colour. */
+.ar-engine {
   align-items: center;
-  white-space: nowrap;
+  justify-content: center;
+  padding: 20px;
+  gap: 6px;
+  border-color: var(--cv-edge);
+  border-radius: 18px;
+  box-shadow: var(--cv-lift);
+  grid-area: engine;
 }
-.wm-region {
-  color: var(--map-muted);
-  font-size: 0.8125rem;
+.ar-engine .cv-name {
+  gap: 14px;
 }
-/* The dot stands on the place itself, the name behind it. */
-.wm-city {
-  height: 1.5rem;
-  margin: -0.75rem 0 0 -0.6875rem;
-  padding: 0 0.5rem 0 0.375rem;
-  gap: 0.3125rem;
-  border-radius: 0.75rem;
-  background: color-mix(in srgb, var(--map-raised) 82%, transparent);
-  font-size: 0.9375rem;
-  font-weight: 500;
-  transition: opacity 120ms ease-out;
-}
-.wm-city > i {
-  width: 0.625rem;
-  height: 0.625rem;
-  flex-shrink: 0;
-  border: 2px solid var(--map-raised);
-  border-radius: 50%;
-  background: var(--map-ink);
-  box-shadow: 0 0 0 1px var(--map-ink);
-}
-.wm-chart[data-lit] .wm-city:not([data-lit]) {
-  opacity: var(--wm-quiet);
-}
-.wm-city[data-lit] {
-  background: var(--map-lit);
-  color: var(--map-raised);
-}
-.wm-city[data-lit] > i {
-  border-color: var(--map-lit);
-  background: var(--map-raised);
-  box-shadow: 0 0 0 1px var(--map-raised);
-}
-.wm-chart > :is(.wm-hub, .wm-city) {
-  z-index: 2;
-}
-.wm-hub {
-  height: 2rem;
-  padding: 0 0.875rem 0 0.5rem;
-  translate: -50% -50%;
-  gap: 0.4375rem;
-  border-radius: 1rem;
-  background: var(--map-ink);
-  color: var(--map-raised);
-  font-size: 1rem;
+.ar-engine .cv-name strong {
+  font-size: 1.375rem;
   font-weight: 600;
-}
-.wm-hub > i {
-  width: 1.125rem;
-  height: 1.125rem;
-  border: 5px solid var(--map-raised);
-  border-radius: 50%;
-}
-.wm-lines {
-  position: absolute;
-  z-index: 1;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  pointer-events: none;
-}
-.wm-lines path {
-  fill: none;
-  stroke: var(--map-lit);
-  stroke-width: 1.25;
-  opacity: 0.55;
-}
-
-/* ---------- The rules ---------- */
-.wm-note {
-  position: relative;
-  /* Over the lines, so that it can be read. */
-  z-index: 2;
-  min-height: 7.25rem;
-  padding: 0.875rem 1.25rem;
-  border-radius: 12px;
-  background: var(--map-tile);
-}
-.wm-note h3 {
-  font-size: 1rem;
-  font-weight: 600;
-}
-.wm-note h3 span {
-  margin-left: 0.625rem;
-  color: var(--map-muted);
-  font-size: 0.875rem;
-  font-weight: 400;
-}
-.wm-note ol {
-  display: grid;
-  margin-top: 0.375rem;
-  column-gap: 1.5rem;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.wm-note li {
-  font-size: 0.9375rem;
+  letter-spacing: -0.01em;
   line-height: 1.75rem;
 }
-.wm-note li a:hover {
+.ar-engine .cv-tile {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: var(--g);
+  color: var(--cv-card);
+}
+.ar-engine .cv-tile svg {
+  width: 22px;
+  height: 22px;
+}
+.ar-engine .cv-line {
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+}
+/* Three steps, and the way back from the last to the first. */
+.ar-loop {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin: 14px 0 16px;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+.ar-loop span {
+  padding: 5px 14px;
+  border: 1px solid var(--cv-line);
+  border-radius: 999px;
+}
+.ar-loop::before {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 34px;
+  bottom: -16px;
+  left: 26px;
+  border: 1px solid var(--cv-wire);
+  border-top: 0;
+  border-radius: 0 0 10px 10px;
+  content: "";
+}
+.ar-loop::after {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 23px;
+  width: 7px;
+  height: 7px;
+  background: var(--cv-wire);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  content: "";
+}
+.ar-loop span + span {
+  position: relative;
+  margin-left: 28px;
+}
+.ar-loop span + span::before {
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 1px);
+  width: 28px;
+  height: 1px;
+  background: var(--cv-wire);
+  content: "";
+}
+/* What is pointed at stands out, and the rest steps back. */
+.ar[data-lit] .cv-card:not([data-lit], .ar-engine) {
+  opacity: 0.42;
+}
+.ar[data-lit] .cv-lines > path:not([data-lit]),
+.ar[data-lit] .cv-word:not([data-lit]) {
+  opacity: 0.35;
+}
+.ar .cv-word[data-lit] {
+  color: color-mix(in srgb, var(--g) 72%, var(--map-ink));
+}
+.ar .cv-card[data-lit] {
+  border-color: var(--g);
+}
+.ar .cv-card[aria-pressed="true"] {
+  border-color: var(--g);
+  box-shadow:
+    0 0 0 1px var(--g),
+    var(--cv-lift);
+}
+
+/* ---------- The strip ---------- */
+.ar-below {
+  position: relative;
+  margin-top: 16px;
+}
+.ar-note {
+  display: flex;
+  min-height: 56px;
+  align-items: center;
+  padding: 8px 20px;
+  gap: 4px 24px;
+  border: 1px solid var(--map-line);
+  border-radius: 12px;
+  background: var(--map-raised);
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+}
+.ar-note h3 {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  font-weight: 600;
+  gap: 8px;
+}
+.ar-note h3 svg {
+  width: 18px;
+  height: 18px;
+  color: var(--g);
+}
+.ar-note[data-lit] {
+  border-color: color-mix(in srgb, var(--g) 55%, var(--map-line));
+}
+.ar-note p {
+  color: var(--map-muted);
+}
+.ar-note a svg {
+  display: inline;
+  width: 14px;
+  height: 14px;
+  margin-bottom: 2px;
+}
+.ar-note p a {
+  margin-left: 12px;
+  color: var(--map-lit-ink);
+  white-space: nowrap;
+}
+.ar-note a:hover {
+  color: var(--map-lit-ink);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.wm-note > p {
-  margin-top: 0.5rem;
-  font-size: 1.0625rem;
-  line-height: 1.625rem;
-  text-wrap: pretty;
-}
-.wm-note > a {
-  display: inline-flex;
-  align-items: center;
-  margin-top: 0.625rem;
-  gap: 0.25rem;
-  color: var(--map-lit-ink);
-}
-.wm-note > a svg {
-  width: 0.875rem;
-  height: 0.875rem;
+.ar-rules {
+  display: grid;
+  flex: 1;
+  padding-left: 24px;
+  color: var(--map-muted);
+  gap: 2px 24px;
+  grid-template-columns: 1.15fr 1fr 1fr 1fr;
 }
 
-/* ---------- Without room for the sheet ---------- */
-.wm-stage[data-flow] {
+/* ---------- The trees ---------- */
+.ar-trees {
+  display: grid;
+  margin-top: 28px;
+  gap: 16px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.ar-tree {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  border: 1px solid var(--map-line);
+  border-radius: 12px;
+  background: var(--map-raised);
+}
+.ar-tree > h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 12px 16px 10px;
+  border-bottom: 1px solid var(--map-line);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  gap: 0 8px;
+  line-height: 1.375rem;
+}
+.ar-tree > h3 > span {
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+.ar-tree > h3 [data-share] b,
+.ar-trees[data-lit] .ar-tree > h3 [data-share] b {
+  color: var(--map-ink);
+}
+.ar-tree > h3 b {
+  font-weight: 500;
+}
+.ar-list {
+  overflow-y: auto;
+  height: 356px;
+  padding: 8px 10px 8px 22px;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  overscroll-behavior: auto;
+}
+.ar-list ul {
+  padding-left: 14px;
+}
+.ar-row {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+}
+.ar-tree[data-folds] .ar-entry {
+  margin-left: 18px;
+}
+.ar-tree[data-folds] .ar-fold + .ar-entry {
+  margin-left: 0;
+}
+.ar-fold {
+  display: grid;
+  width: 18px;
+  flex-shrink: 0;
+  place-items: center;
+  color: var(--map-muted);
+}
+.ar-fold:hover {
+  color: var(--map-ink);
+}
+.ar-fold svg {
+  width: 12px;
+  height: 12px;
+  transition: rotate 150ms ease-out;
+}
+.ar-fold[aria-expanded="true"] svg {
+  rotate: 90deg;
+}
+.ar-entry {
+  --bar: var(--map-data);
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 24px;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  margin-block: 1px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  gap: 10px;
+  isolation: isolate;
+  text-align: left;
+  transition: opacity 180ms ease-out;
+}
+.ar-entry > i {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  min-width: 3px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--bar) var(--map-bar), transparent);
+  transition: background-color 180ms ease-out;
+}
+.ar-entry > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ar-entry > b {
+  color: color-mix(in srgb, var(--map-ink) 82%, var(--map-raised));
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+.ar-entry:hover {
+  background: var(--map-hover);
+}
+.ar-row[data-lit] > .ar-entry {
+  --bar: var(--g);
+  font-weight: 500;
+}
+.ar-row[data-lit] > .ar-entry > b {
+  color: var(--map-ink);
+}
+.ar-row[data-end] > .ar-entry {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--g) 60%, transparent);
+}
+.ar-trees[data-lit] .ar-row:not([data-lit]) > .ar-entry {
+  opacity: 0.45;
+}
+.ar-lines {
+  position: absolute;
   overflow: visible;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  pointer-events: none;
 }
-[data-flow] .wm {
-  padding: 1rem;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.ar-lines path {
+  fill: none;
+  stroke: var(--g);
+  stroke-width: 1.5;
 }
-[data-flow] .wm-middle {
-  grid-column: 1 / -1;
-  order: -1;
+
+/* ---------- Narrower ---------- */
+@media (max-width: 1099px) {
+  .ar {
+    --gap: 10px;
+    padding: 16px 16px 46px;
+    gap: 36px 72px;
+  }
+  .ar .cv-group {
+    padding: 10px 10px 10px;
+  }
+  .ar {
+    --card: calc((100% - 20px - 4 * var(--gap)) / 5);
+    grid-template-columns: calc(var(--card) + 20px) minmax(0, 1fr) calc(var(--card) + 20px);
+  }
+  .ar .cv-card:not(.ar-engine) {
+    padding: 11px 10px 11px;
+  }
+  .ar .cv-name {
+    gap: 8px;
+  }
+  .ar-note {
+    min-height: 84px;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+  }
+  .ar-rules {
+    width: 100%;
+    flex: none;
+    padding: 0;
+  }
+  .ar-trees {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ar-list {
+    height: 278px;
+  }
 }
-[data-flow] .wm > .wm-legend > ul {
-  columns: 3;
-}
-[data-flow] .wm-lines {
-  display: none;
+@container (max-width: 859px) {
+  .ar {
+    padding: 12px;
+    gap: 12px;
+    grid-template: none / minmax(0, 1fr);
+  }
+  .ar > * {
+    grid-area: auto !important;
+  }
+  .ar-engine {
+    order: -1;
+    padding: 22px 16px;
+  }
+  .ar-cards,
+  :is([data-layer="talk"], [data-layer="tools"]) .ar-cards {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 148px), 1fr));
+  }
 }
 @media (max-width: 767px) {
-  [data-flow] .wm {
+  .ar-note {
+    min-height: 148px;
+    padding: 12px 16px;
+  }
+  .ar-rules {
     grid-template-columns: minmax(0, 1fr);
   }
-  [data-flow] .wm > .wm-legend > ul {
-    columns: 1;
-  }
-  .wm-note ol {
+  .ar-trees {
     grid-template-columns: minmax(0, 1fr);
   }
-  /* The names have no room on the land: they stand below it, by their groups. */
-  .wm-chart {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem;
-  }
-  .wm-hub {
-    display: none !important;
-  }
-  .wm-chart > :is(.wm-region, .wm-city) {
-    position: static;
-    margin: 0;
-  }
-  .wm-region {
-    width: 100%;
-    margin-top: 0.5rem !important;
-  }
-  .wm-city {
-    height: 2.25rem;
-    border-radius: 1.125rem;
-    background: var(--map-tile);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .wm * {
-    transition: none;
+  .ar-list {
+    height: auto;
+    max-height: 304px;
   }
 }

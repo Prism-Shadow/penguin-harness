@@ -1,7 +1,7 @@
 /**
  * The architecture: the diagram, the strip with the principles, and four trees with one number
  * each. Pointing at a module, or at an entry of a tree, lights what belongs to it on the other
- * side; a click holds it. The address says what is held.
+ * side. A click on a module opens its details, a click on an entry holds it lit.
  */
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { world } from "../../../lib/map/data";
@@ -29,6 +29,17 @@ const addNames = (entries: readonly LegendEntry[]): void => {
 };
 for (const { entries } of world.legends) addNames(entries);
 
+/**
+ * What is unfolded from the start: the way to an Agent's own state, which is most of what the data
+ * folder holds.
+ */
+const unfolded = (): ReadonlySet<string> => {
+  const open = new Set<string>();
+  const state = [...names].find(([, name]) => name === "agent_state/")?.[0];
+  for (let at = state; at; at = links.parents.get(at) ?? undefined) open.add(at);
+  return open;
+};
+
 /** Whether everything that holds the entry is open. */
 function shown(id: string, open: ReadonlySet<string>): boolean {
   const parent = links.parents.get(id);
@@ -46,25 +57,34 @@ function reveal(list: HTMLElement): void {
 
 export function Architecture({
   nodes,
+  chosen,
   held,
+  onChoose,
   onHold,
 }: {
   nodes: NodeIndex;
-  /** A module or an entry, by id; anything else lights nothing. */
+  /** The place whose details are open: a module is lit, anything else lights nothing. */
+  chosen: string | null;
+  /** The entry of a tree that is held lit. */
   held: string | null;
-  onHold(id: string | null): void;
+  onChoose(module: string | null): void;
+  onHold(entry: string | null): void;
 }) {
   const [pointed, setPointed] = useState<string | null>(null);
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const [open, setOpen] = useState(unfolded);
   const frame = useRef<HTMLDivElement>(null);
-  const active = pointed ?? held;
+  const active = pointed ?? held ?? chosen;
   const lit = useMemo(() => (active === null ? null : links.lit(active)), [active]);
   /** What a line leads to: of a lit entry that is open, its own entries rather than itself. */
   const ends = useMemo(
     () => (lit ? new Set([...lit.entries].filter((id) => shown(id, open) && !open.has(id))) : null),
     [lit, open],
   );
-  const choose = useCallback((id: string) => onHold(id === held ? null : id), [onHold, held]);
+  const choose = useCallback(
+    (id: string) => onChoose(id === chosen ? null : id),
+    [onChoose, chosen],
+  );
+  const hold = useCallback((id: string) => onHold(id === held ? null : id), [onHold, held]);
   useLayoutEffect(() => {
     if (active !== null && isModule(active))
       frame.current!.querySelectorAll<HTMLElement>(".ar-list").forEach(reveal);
@@ -72,7 +92,7 @@ export function Architecture({
 
   return (
     <>
-      <Diagram nodes={nodes} lit={lit} held={held} onPoint={setPointed} onChoose={choose} />
+      <Diagram nodes={nodes} lit={lit} chosen={chosen} onPoint={setPointed} onChoose={choose} />
       <div ref={frame} className="ar-below" style={moduleStyle(active)}>
         <Note id={active} name={names.get(active ?? "")} lit={lit} nodes={nodes} />
         <div className="ar-trees" data-lit={lit ? "" : undefined}>
@@ -92,7 +112,7 @@ export function Architecture({
                 })
               }
               onPoint={setPointed}
-              onChoose={choose}
+              onChoose={hold}
             />
           ))}
         </div>

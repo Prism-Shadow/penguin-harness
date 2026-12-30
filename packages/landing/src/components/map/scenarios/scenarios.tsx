@@ -1,88 +1,127 @@
 /**
- * The scenarios: a way an Agent takes, told in a sentence, and what a real model needs for it.
- * The texts and the numbers are the atlas's (packages/docs/map/content/scenarios.ts and
- * scenario-results.json beside it).
+ * The scenarios: a block to each, with its three numbers at the side and its steps below, the first
+ * of them open.
  */
-import { Link } from "react-router";
+import { lazy, Suspense, useState } from "react";
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
+import { walkPrompt } from "../../../../../docs/map/src/walk-prompt";
 import type { Measure, NodeSummary, Walk } from "../../../../../docs/map/src/types";
-import { writeAddress } from "../../../lib/map/address";
 import { world } from "../../../lib/map/data";
+import { METRICS } from "../../../lib/map/metrics";
+import type { Metric } from "../../../lib/map/metrics";
+import { stepParts } from "../../../lib/map/step-text";
 import { S } from "../../../lib/strings";
 import { CopyButton } from "../copy-button";
+import { MapIcon } from "../map-icon";
+import { MetricCell } from "./metric";
 import "./scenarios.css";
 
-const scenarios = world.nodes.filter(
-  (node): node is NodeSummary & { walk: Walk } => node.kind === "scenario" && !!node.walk,
-);
-const METRICS = ["quality", "cost", "speed"] as const;
+const History = lazy(() => import("./history"));
 
-function valueOf(metric: (typeof METRICS)[number], { right, runs, usd, seconds }: Measure) {
-  if (metric === "quality") return `${right}/${runs}`;
-  if (metric === "cost") return `$${usd < 0.01 ? usd.toFixed(4) : usd.toFixed(3)}`;
-  return S.map.scenarios.seconds(Math.round(seconds));
+type Scenario = NodeSummary & { walk: Walk };
+const scenarios = world.nodes.filter((node): node is Scenario => node.walk !== undefined);
+
+/** A sentence of a step, the words on a button drawn as one. */
+function Step({ children }: { children: string }) {
+  return stepParts(children).map(({ text, is }, at) =>
+    is === "button" ? <kbd key={at}>{text}</kbd> : <span key={at}>{text}</span>,
+  );
 }
 
-const showMap = () => document.getElementById("world")!.scrollIntoView();
+function Steps({ title, walk }: Scenario) {
+  const { locale } = useSiteLocale();
+  const words = S.map.scenarios;
+  return (
+    <div className="sc-body">
+      {walk.needs && (
+        <p className="sc-aside">
+          <b>{words.needs}</b>
+          <span>
+            <Step>{walk.needs[locale]}</Step>
+          </span>
+        </p>
+      )}
+      <div className="sc-heads" aria-hidden="true">
+        <span>{words.do}</span>
+        <span>{words.see}</span>
+      </div>
+      <ol className="sc-steps">
+        {walk.steps.map((step, at) => (
+          <li key={at}>
+            <p>
+              <Step>{step.do[locale]}</Step>
+            </p>
+            <p className="sc-see">
+              <b>{words.see}</b>
+              <span>{step.see[locale]}</span>
+            </p>
+          </li>
+        ))}
+      </ol>
+      <p className="sc-aside">
+        <b>{words.cleanUp}</b>
+        <span>
+          <Step>{walk.cleanUp[locale]}</Step>
+        </span>
+      </p>
+      <CopyButton className="map-copy" label={words.copy} text={walkPrompt(title, walk, locale)} />
+    </div>
+  );
+}
 
 export function Scenarios() {
   const { locale } = useSiteLocale();
-  const words = S.map.scenarios;
-  const measured = world.measurement;
+  const [open, setOpen] = useState(scenarios[0]?.id);
+  const [shown, setShown] = useState<{
+    scenario: Scenario;
+    measured: readonly Measure[];
+    metric: Metric;
+  } | null>(null);
   return (
-    <div className="map-card sc">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">{words.scenario}</th>
-            <th scope="col">{words.path}</th>
-            {METRICS.map((metric) => (
-              <th key={metric} scope="col">
-                {words.metrics[metric].title}
-                <small>{words.metrics[metric].aim}</small>
-              </th>
-            ))}
-            <th>
-              <span className="sr-only">{words.copy}</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {scenarios.map(({ id, title, walk }) => (
-            <tr key={id} data-scenario={id}>
-              <th scope="row">
-                <Link to={writeAddress({ mark: id })} title={words.route} onClick={showMap}>
-                  {title[locale]}
-                </Link>
-              </th>
-              <td>
-                {walk.path[locale]}
-                {walk.missing && <small>{words.missing(walk.missing[locale])}</small>}
-              </td>
-              {walk.measured ? (
-                METRICS.map((metric) => (
-                  <td key={metric} data-metric={words.metrics[metric].title}>
-                    <b>{valueOf(metric, walk.measured!.now)}</b>
-                    {walk.measured!.before && (
-                      <small>
-                        {words.before} {valueOf(metric, walk.measured!.before)}
-                      </small>
-                    )}
-                  </td>
-                ))
-              ) : (
-                <td colSpan={METRICS.length} data-unmeasured="">
-                  {words.unmeasured}
-                </td>
-              )}
-              <td>
-                <CopyButton className="sc-copy" label={words.copy} text={walk.prompt[locale]} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {measured && <p>{words.how(measured.model, measured.date)}</p>}
+    <div className="sc">
+      {scenarios.map((scenario) => {
+        const { id, title, line, walk } = scenario;
+        const unfolded = open === id;
+        return (
+          <article key={id} className="map-card sc-one" data-scenario={id}>
+            <header>
+              <button
+                type="button"
+                className="sc-title"
+                aria-expanded={unfolded}
+                onClick={() => setOpen(unfolded ? undefined : id)}
+              >
+                <MapIcon name="chevronRight" />
+                <span>
+                  <strong>{title[locale]}</strong>
+                  <span>{line[locale]}</span>
+                </span>
+              </button>
+              <div className="sc-metrics">
+                {METRICS.map((metric) => (
+                  <MetricCell
+                    key={metric}
+                    metric={metric}
+                    measured={walk.measured}
+                    onOpen={() => setShown({ scenario, measured: walk.measured!, metric })}
+                  />
+                ))}
+              </div>
+            </header>
+            {unfolded && <Steps {...scenario} />}
+          </article>
+        );
+      })}
+      {shown && (
+        <Suspense>
+          <History
+            scenario={shown.scenario}
+            measured={shown.measured}
+            first={shown.metric}
+            onClose={() => setShown(null)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

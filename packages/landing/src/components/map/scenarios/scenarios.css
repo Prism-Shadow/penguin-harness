@@ -1,114 +1,297 @@
-/* A row to a scenario; on a phone a block. */
-.sc table {
-  width: 100%;
-  border-collapse: collapse;
+/* The scenarios: a row to each, one of them open. */
+.sc {
+  display: grid;
+  gap: 12px;
 }
-.sc :is(th, td) {
-  padding: 0.875rem 1rem 0.875rem 0;
+.sc .sc-one {
+  overflow: hidden;
+  padding: 0;
+  border-radius: 14px;
+}
+.sc-one > header {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+}
+.sc-title {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  padding: 18px 16px 18px 20px;
+  gap: 14px;
   text-align: left;
-  vertical-align: top;
 }
-.sc :is(th, td):last-child {
-  padding-right: 0;
+.map .sc-title {
+  cursor: pointer;
 }
-.sc thead th {
-  padding-top: 0;
+.sc-title > svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
   color: var(--map-muted);
-  font-weight: 500;
-  white-space: nowrap;
+  transition: rotate 180ms ease-out;
 }
-.sc thead th small {
-  margin-left: 0.25rem;
+.sc-title[aria-expanded="true"] > svg {
+  rotate: 90deg;
 }
-.sc tbody tr {
-  border-top: 1px solid var(--map-line);
+.sc-title:hover > svg {
+  color: var(--map-ink);
 }
-.sc tbody th {
-  width: 11rem;
-  font-size: 1rem;
+.sc-title strong {
+  display: block;
+  font-size: 1.0625rem;
   font-weight: 600;
   line-height: 1.5rem;
 }
-.sc tbody th a:hover {
-  color: var(--map-lit-ink);
+.sc-title span span {
+  color: var(--map-muted);
+  line-height: 1.25rem;
 }
-.sc tbody td {
-  font-size: 0.9375rem;
-  line-height: 1.5rem;
+
+/* ---------- The three numbers ---------- */
+.sc-metrics {
+  display: flex;
+  flex-shrink: 0;
 }
-.sc tbody td small {
-  display: block;
+.sc-metric {
+  display: grid;
+  width: 196px;
+  align-content: center;
+  align-items: end;
+  padding: 10px 18px;
+  border-left: 1px solid var(--map-line);
+  gap: 0 10px;
+  grid-template-columns: 1fr auto;
+  text-align: left;
+  transition: background-color 150ms ease-out;
+}
+.map button.sc-metric {
+  cursor: pointer;
+}
+button.sc-metric:hover {
+  background: var(--map-tile);
+}
+.sc-metric > span {
   color: var(--map-muted);
   font-size: 0.8125rem;
+  grid-column: 1;
+  line-height: 1.125rem;
 }
-/* The three numbers end on one line. */
-.sc :is(thead th, tbody td):nth-child(n + 3):nth-child(-n + 5) {
-  width: 6.5rem;
-  text-align: right;
-  white-space: nowrap;
-}
-.sc tbody td b {
-  font-size: 1rem;
+.sc-metric > b {
+  font-size: 1.0625rem;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
-}
-.sc td[data-unmeasured] {
-  color: var(--map-muted);
-}
-.sc td:last-child {
-  width: 1%;
-}
-.sc-copy {
-  display: inline-flex;
-  height: 2.25rem;
-  align-items: center;
-  padding: 0 0.75rem;
-  gap: 0.375rem;
-  border: 1px solid var(--map-line-strong);
-  border-radius: 8px;
-  font-size: 0.875rem;
+  grid-column: 1;
+  line-height: 1.5rem;
   white-space: nowrap;
 }
-.sc-copy:hover {
-  background: var(--map-hover);
+.sc-metric > svg {
+  width: 84px;
+  height: auto;
+  grid-column: 2;
+  grid-row: 1 / span 2;
 }
-.sc-copy svg {
-  width: 0.9375rem;
-  height: 0.9375rem;
+.sc-metric > em {
+  color: var(--map-muted);
+  font-size: 0.9375rem;
+  font-style: normal;
+  grid-column: 1;
+  line-height: 1.5rem;
 }
-.sc > p {
-  padding-top: 0.875rem;
+
+/* ---------- The steps ---------- */
+.sc-body {
+  padding: 4px 24px 24px 50px;
   border-top: 1px solid var(--map-line);
+  font-size: 0.9375rem;
+  line-height: 1.625rem;
+}
+.sc-aside {
+  display: flex;
+  padding: 14px 0;
+  color: var(--map-muted);
+  gap: 12px;
+}
+.sc-aside b {
+  flex-shrink: 0;
+  color: var(--map-ink);
+  font-weight: 500;
+}
+.sc-steps {
+  counter-reset: step;
+}
+.sc-heads,
+.sc-steps > li {
+  display: grid;
+  padding: 12px 0 12px 40px;
+  border-top: 1px solid var(--map-line);
+  gap: 4px 40px;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+}
+.sc-heads {
+  padding-block: 8px;
   color: var(--map-muted);
   font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+.sc-steps > li {
+  position: relative;
+  counter-increment: step;
+}
+.sc-body > .sc-heads:first-child {
+  border-top: 0;
+}
+.sc-steps > li::before {
+  position: absolute;
+  top: 13px;
+  left: 0;
+  display: grid;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--map-line-strong);
+  border-radius: 50%;
+  content: counter(step);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  place-items: center;
+}
+.sc-steps > li:last-child {
+  border-bottom: 1px solid var(--map-line);
+}
+.sc kbd {
+  display: inline-block;
+  margin: 0 2px;
+  padding: 0 7px;
+  border: 1px solid var(--map-line-strong);
+  border-radius: 6px;
+  background: var(--map-tile);
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.375rem;
+  white-space: nowrap;
+}
+.sc-aside kbd {
+  color: var(--map-ink);
+}
+.sc-see {
+  color: var(--map-muted);
+}
+.sc-see b {
+  display: none;
+  margin-right: 8px;
+  font-weight: 500;
+}
+.sc-body .map-copy {
+  height: 2.25rem;
+  margin-top: 4px;
+}
+
+/* ---------- The dialog ---------- */
+.sh {
+  --map-line: var(--site-line);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+.sh-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.sh-top p,
+.sh-how {
+  color: var(--site-muted);
+}
+.sh-chart {
+  min-height: 240px;
+  margin: 20px 0 16px;
+}
+.sh-runs {
+  overflow-x: auto;
+}
+.sh-runs table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.sh-runs :is(th, td) {
+  padding: 6px 12px 6px 0;
+  font-weight: 400;
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+}
+.sh-runs thead th {
+  color: var(--site-muted);
+}
+.sh-runs tbody th {
+  font-weight: 600;
+}
+.sh-runs tbody tr:first-child > * {
+  border-top: 1px solid var(--map-line);
+}
+.sh-how {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--map-line);
+  font-size: 0.8125rem;
+}
+
+/* ---------- Narrower ---------- */
+@media (max-width: 1099px) {
+  .sc-metric {
+    width: 124px;
+    padding: 12px 14px;
+  }
+  .sc-metric > svg {
+    margin-top: 4px;
+    grid-column: 1;
+    grid-row: auto;
+  }
 }
 @media (max-width: 767px) {
-  .sc :is(table, tbody) {
+  .sc-one > header {
+    flex-direction: column;
+  }
+  .sc-title {
+    padding: 16px;
+  }
+  .sc-metrics {
+    border-top: 1px solid var(--map-line);
+  }
+  .sc-metric {
+    width: auto;
+    min-width: 0;
+    flex: 1;
+    padding: 12px 10px 12px 14px;
+  }
+  .sc-metric:first-child {
+    border-left: 0;
+  }
+  .sc-metric > svg {
+    width: 100%;
+    max-width: 84px;
+  }
+  .sc-body {
+    padding: 4px 16px 20px;
+  }
+  .sc-aside {
     display: block;
   }
-  .sc thead {
+  .sc-aside b {
+    display: block;
+  }
+  .sc-heads {
     display: none;
   }
-  .sc tbody tr {
-    display: grid;
-    padding: 1rem 0;
-    gap: 0.5rem;
-    grid-template-columns: repeat(3, 1fr);
+  .sc-see b {
+    display: inline;
   }
-  .sc tbody :is(th, td) {
-    width: auto;
-    padding: 0;
-    grid-column: 1 / -1;
-  }
-  .sc tbody td[data-metric] {
-    width: auto;
-    text-align: left;
-    grid-column: auto;
-  }
-  .sc tbody td[data-metric]::before {
-    display: block;
-    color: var(--map-muted);
-    font-size: 0.8125rem;
-    content: attr(data-metric);
+  .sc-steps > li {
+    padding-left: 36px;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
