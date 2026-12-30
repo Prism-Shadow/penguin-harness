@@ -19,6 +19,8 @@
  *   greyed, the reason beside the tag and on every control, every control off; nothing is
  *   asked of that machine.
  * - The search box narrows the one list, machine Agents included.
+ * - A machine's Agent says that its API is on and that newer defaults wait, also as a row under
+ *   this server's of the same id.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
@@ -102,6 +104,20 @@ describe("a machine's Agents on the Agents page", () => {
     expect(card.querySelector("a")!.getAttribute("href")).toBe("/agents/helper?machine=gpu1");
     await pressCardMenu(card, en.common.settings);
     expect(whereIs(router)).toBe("/agents/helper?machine=gpu1");
+  });
+
+  it("says of each machine Agent that its API is on and that newer defaults wait", async () => {
+    await openPage([{ ...GPU, marks: { apiEnabled: true, kernelOutdated: true } }]);
+    await waitFor(() => cards().length === 3);
+    for (const id of ["helper", "default_agent"]) {
+      const card = cardOf(id, "gpu-box");
+      expect(card.textContent).toContain(en.agent.apiOn);
+      const link = [...card.querySelectorAll("a")].find(
+        (a) => a.textContent === en.agent.kernelOutdatedHint,
+      );
+      expect(link?.getAttribute("href")).toBe(`/agents/${id}?machine=gpu1&tab=overview`);
+    }
+    expect(cardOf("Helper").textContent).not.toContain(en.agent.apiOn);
   });
 
   it("keeps a menu to what can be done: no counts, no entry that can never run", async () => {

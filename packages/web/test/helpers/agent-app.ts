@@ -257,6 +257,8 @@ export interface FakeMachine {
   reconnecting?: boolean;
   /** The ids of its own Agents, in the order its list answers them (and they were created). */
   agents: string[];
+  /** What its list says of every one of them, beside the ids. */
+  marks?: Partial<Pick<AgentSummary, "apiEnabled" | "kernelOutdated">>;
   /** Its own plugin library (by default empty): what an Agent created there can start with. */
   library?: PluginItem[];
   /** The Sessions it lists to the sidebar (by default none), per Agent as its batch read asks. */
@@ -692,6 +694,7 @@ export function agentServer(
           name: id,
           createdAt: `2026-10-${String(i + 1).padStart(2, "0")}T00:00:00Z`,
           ...(id === "system_agent" ? { system: true } : {}),
+          ...machine.marks,
         })),
       });
     }
