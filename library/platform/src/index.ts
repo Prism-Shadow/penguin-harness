@@ -5,5 +5,4 @@
  * it in `src/` as their own slices merge.
  */
 export * from "./session-manager.js";
-export { McpCatalogs, McpCatalogsProvider } from "./mcp-catalogs.js";
 export { default } from "./plugin.js";

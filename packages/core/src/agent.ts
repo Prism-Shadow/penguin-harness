@@ -73,7 +73,6 @@ import { registeredChatAudio } from "./llm/model-registry.js";
 import { withholdsThinking } from "./llm/thinking-registry.js";
 import { entryDefaultThinkingLevel, entryThinkingLevel } from "./llm/entry-thinking-level.js";
 import { Environment } from "./environment/index.js";
-import type { McpCatalogStore } from "./environment/index.js";
 import {
   Writer,
   findLatestTraceFile,
@@ -83,7 +82,6 @@ import {
 } from "./trace/index.js";
 import { ModelSwitchRefusedError, Session } from "./session.js";
 import { scriptPreToolUseHook, scriptStopHook, scriptUserPromptHook } from "./hooks/script-hook.js";
-import type { McpAuthResolver, McpServerAuth } from "./environment/mcp/auth.js";
 import type { ScriptHookOptions } from "./hooks/script-hook.js";
 import type { HookSubagentRequest, SessionHooks } from "./hooks/stop-hook.js";
 import { predatesEveryPromptHooks, userPromptTrigger } from "./plugin/versions.js";
@@ -187,13 +185,6 @@ export interface CreateAgentOptions {
    */
   confineSpawn?: (ctx: ControlEnvContext) => SpawnConfiner | null;
   /**
-   * What the host remembers of the tools that an Agent's on-demand MCP servers offer, so that a
-   * new Session can search them without connecting. Evaluated with the Session's coordinates,
-   * like `controlEnv`, and inherited by subagents' Agents: the store answered is that Agent's.
-   * It must be the host's own — core remembers nothing across Sessions.
-   */
-  mcpCatalogs?: (ctx: ControlEnvContext) => McpCatalogStore;
-  /**
    * What a host adds to every Session this Agent assembles — see {@link AgentAssembly}.
    * Host policy like
    * `proxyEnv`: inherited by subagents' Agents, re-read at every Session creation so a
@@ -220,15 +211,6 @@ export interface AgentAssembly {
    * rotate short-lived credentials here; core neither knows nor interprets the provider.
    */
   resolveModelApiKey?(context: ModelRequestContext): Promise<string | undefined>;
-  /**
-   * The credentials of an Agent's MCP servers that somebody signed in to; the host keeps them
-   * and core asks per request (see {@link McpAuthResolver}). A subagent's own Agent is asked for
-   * by its own id.
-   */
-  mcpAuth?(
-    agent: { projectId: string; agentId: string },
-    server: Parameters<McpAuthResolver>[0],
-  ): McpServerAuth | null;
 }
 
 export interface ModelRequestContext {
@@ -280,7 +262,6 @@ export interface OpenAgentDirectoryOptions {
   pathPrepend?: () => string[];
   confineSpawn?: (ctx: ControlEnvContext) => SpawnConfiner | null;
   assembly?: AgentAssembly;
-  mcpCatalogs?: (ctx: ControlEnvContext) => McpCatalogStore;
 }
 
 export interface CreateSessionOptions {
@@ -661,8 +642,6 @@ export async function createAgent(opts: CreateAgentOptions = {}): Promise<Agent>
     opts.pathPrepend,
     opts.confineSpawn,
     opts.assembly,
-    undefined,
-    opts.mcpCatalogs,
   );
 }
 
@@ -689,8 +668,6 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
     /** See {@link CreateAgentOptions.assembly}; read at every Session creation. */
     private readonly assembly?: AgentAssembly,
     binding?: Pick<OpenAgentDirectoryOptions, "agentDir" | "projectConfig" | "identity">,
-    /** See {@link CreateAgentOptions.mcpCatalogs}; evaluated per Session with that Session's coordinates. */
-    private readonly mcpCatalogs?: (ctx: ControlEnvContext) => McpCatalogStore,
   ) {
     if (binding !== undefined) {
       this.dir = path.resolve(binding.agentDir);
@@ -730,7 +707,6 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       opts.confineSpawn,
       opts.assembly,
       opts,
-      opts.mcpCatalogs,
     );
   }
 
@@ -1581,7 +1557,6 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
                 ...(parentAgent.pathPrepend ? { pathPrepend: parentAgent.pathPrepend } : {}),
                 ...(parentAgent.confineSpawn ? { confineSpawn: parentAgent.confineSpawn } : {}),
                 ...(parentAgent.assembly ? { assembly: parentAgent.assembly } : {}),
-                ...(parentAgent.mcpCatalogs ? { mcpCatalogs: parentAgent.mcpCatalogs } : {}),
               })
             : parentAgent;
         // The child Session follows the PARENT Session, never the Project default: with the
@@ -1638,7 +1613,6 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
                 ...(parentAgent.pathPrepend ? { pathPrepend: parentAgent.pathPrepend } : {}),
                 ...(parentAgent.confineSpawn ? { confineSpawn: parentAgent.confineSpawn } : {}),
                 ...(parentAgent.assembly ? { assembly: parentAgent.assembly } : {}),
-                ...(parentAgent.mcpCatalogs ? { mcpCatalogs: parentAgent.mcpCatalogs } : {}),
               });
         const childSession = await childAgent.resumeSession({ sessionId });
         return subagentHandleFor(childSession, true);
@@ -1856,10 +1830,6 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
             confineSpawn: () => this.confineSpawn!(hostCtx),
           }
         : {}),
-      ...(this.assembly?.mcpAuth
-        ? { mcpAuth: (server) => this.assembly!.mcpAuth!(hostCtx, server) }
-        : {}),
-      ...(this.mcpCatalogs ? { mcpCatalogs: this.mcpCatalogs(hostCtx) } : {}),
     });
 
     // The tool_call_id uniqueness registry is shared by every context's LLM object: its

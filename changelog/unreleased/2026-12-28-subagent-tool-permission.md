@@ -11,5 +11,4 @@ Under the read-only approval mode, a subagent's tool call was judged by the pare
 
 ## Details
 
-- `ApprovalContext` gained `permission` and, for MCP calls, `target` with the names of the server and the tool. The Web App's server and the CLI both decide by `permission`.
-- `EnvironmentInterface` gained the optional `callFacts`.
+- `ApprovalContext` gained `permission`. The Web App's server and the CLI both decide by `permission`.

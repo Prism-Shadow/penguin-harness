@@ -1,7 +1,7 @@
 /**
  * The add / edit dialog of one MCP Server entry (mcp-servers-section.tsx lists them). Its fields
  * follow the chosen transport; the permission menu, the way the model gets at the tools, the
- * filters and the three budgets sit beside them. A
+ * ones turned off and the three budgets sit beside them. A
  * standalone "test connection" button probes the entry as typed (nothing saved; the result is a
  * toast, the models dialog idiom). The server fills vault values only into an entry saved as it
  * is: while the form still says what the saved entry says, the test sends the saved entry itself
@@ -54,8 +54,6 @@ import {
 import {
   definitionTokens,
   emptyMcpForm,
-  enableAllTools,
-  enablesNoTool,
   entryToTest,
   formToServer,
   serverToForm,
@@ -212,7 +210,6 @@ export function McpServerDialog({
 
   const draft = form.draft;
   const exposure = draft.exposure ?? "direct";
-  const noTool = enablesNoTool(draft);
   const built = formToServer(draft);
   const errors: Partial<Record<McpFormField, McpFormError>> = built.ok ? {} : { ...built.errors };
   // Same-name collision against the other rows (the edited row may keep its own name),
@@ -493,33 +490,15 @@ export function McpServerDialog({
             autoComplete="off"
           />
         )}
-        <div className="grid gap-2 sm:grid-cols-2">
-          <div className="space-y-1">
-            <Textarea
-              size="sm"
-              mono
-              label={S.agent.mcpEnabledTools}
-              hint={noTool ? S.agent.mcpEnabledToolsNone : S.agent.mcpEnabledToolsHint}
-              rows={2}
-              value={draft.enabledToolsText}
-              onChange={(e) => patch({ enabledToolsText: e.target.value })}
-            />
-            {noTool && (
-              <Button size="sm" onClick={() => patch({ extras: enableAllTools(draft) })}>
-                {S.agent.mcpEnableAllTools}
-              </Button>
-            )}
-          </div>
-          <Textarea
-            size="sm"
-            mono
-            label={S.agent.mcpDisabledTools}
-            hint={S.agent.mcpDisabledToolsHint}
-            rows={2}
-            value={draft.disabledToolsText}
-            onChange={(e) => patch({ disabledToolsText: e.target.value })}
-          />
-        </div>
+        <Textarea
+          size="sm"
+          mono
+          label={S.agent.mcpDisabledTools}
+          hint={S.agent.mcpDisabledToolsHint}
+          rows={2}
+          value={draft.disabledToolsText}
+          onChange={(e) => patch({ disabledToolsText: e.target.value })}
+        />
         <div className="grid grid-cols-3 gap-2">
           <Input
             size="sm"

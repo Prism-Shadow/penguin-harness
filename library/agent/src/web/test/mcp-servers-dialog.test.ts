@@ -215,20 +215,6 @@ describe("the MCP Server dialog", () => {
     expect(document.body.textContent).toContain(en.agent.mcpExposureOnDemand);
   });
 
-  it("says that an empty list enables no tool, and enables them all on request", async () => {
-    const server = await openSection([
-      { ...STORED, config: { ...STORED.config, enabledTools: [] } },
-    ]);
-    await click(button(en.common.edit));
-    expect(topDialog().textContent).toContain(en.agent.mcpEnabledToolsNone);
-    await click(buttonIn(topDialog(), en.agent.mcpEnableAllTools));
-    expect(topDialog().textContent).not.toContain(en.agent.mcpEnabledToolsNone);
-    expect(topDialog().textContent).toContain(en.agent.mcpEnabledToolsHint);
-    await click(dialogSave());
-    await waitFor(() => dialogs().length === 0);
-    expect(server.config().config.mcpServers[0]!.config).not.toHaveProperty("enabledTools");
-  });
-
   it("says in the row that an on-demand server's size counts only when it is direct", async () => {
     const server = await openSection([
       STORED,

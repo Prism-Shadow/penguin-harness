@@ -1,9 +1,7 @@
 /**
- * On-demand MCP servers through the built Session plugin, which carries its own copy of core: the
- * server's memory of what a server offers, and the approval of a call, cross that boundary.
+ * An on-demand MCP server through the built Session plugin, which carries its own copy of core:
+ * the approval of a call crosses that boundary.
  *
- * - Given two Sessions one after the other that search the same server, its process is started
- *   for the first one only.
  * - Given the read-only mode, a search runs by itself, and a call of a tool that may write waits
  *   for a person, who is shown the call; the server gets it once it is allowed.
  */
@@ -89,14 +87,6 @@ async function start(name: string, ...answers: MockReply[]): Promise<string> {
 }
 const idle = (sessionId: string) =>
   waitFor(() => app.deps.manager.statusOf(sessionId) === "idle", 20_000);
-
-it("starts a server for the first Session that searches it, and not for the next one", async () => {
-  for (const name of ["one", "two"]) {
-    await idle(await start(name, use("t1", "mcp_search", { query: "pid" })));
-    expect(JSON.stringify(model.requests.splice(0))).toContain("tool: pid");
-    expect(await logged("start")).toBe(1);
-  }
-}, 40_000);
 
 it("asks a person about a call that may write before the server gets it", async () => {
   const { manager } = app.deps;

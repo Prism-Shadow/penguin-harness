@@ -9,8 +9,6 @@ import type {
   AmspRecord,
   ControlEnvContext,
   CreateSessionOptions,
-  McpAuthChallenge,
-  McpCatalogStore,
   ModelRequestContext,
   ProjectConfig,
   PromptSection,
@@ -90,26 +88,10 @@ export interface AgentOpenOptions {
   controlEnv?: (ctx: ControlEnvContext) => Record<string, string>;
   pathPrepend?: () => string[];
   confineSpawn?: (ctx: ControlEnvContext) => SpawnConfiner | null;
-  /** The host's memory of the Agent's on-demand MCP servers; it must live in the host, since the plugin's own copy of core remembers nothing between Sessions. */
-  mcpCatalogs?: (ctx: ControlEnvContext) => McpCatalogStore;
   assembly?: {
     promptSections?: () => readonly PromptSection[];
     supportsChatAudio?: (modelId: string, clientType?: string, baseUrl?: string) => boolean;
     resolveModelApiKey?: (context: ModelRequestContext) => Promise<string | undefined>;
-    /**
-     * See core's `AgentAssembly.mcpAuth`. Spelled out: the host compares this interface with the
-     * plugin's own copy by its members, and a named type with functions in it isn't one it can.
-     */
-    mcpAuth?: (
-      agent: { projectId: string; agentId: string },
-      server: { name: string; url: string; issuer?: string },
-    ) => {
-      identity?: string;
-      token: () => Promise<string | undefined>;
-      onUnauthorized: (challenge: McpAuthChallenge, refused: string | undefined) => Promise<void>;
-      onInsufficientScope?: (challenge: McpAuthChallenge) => void;
-      secrets?: () => readonly string[];
-    } | null;
   };
 }
 

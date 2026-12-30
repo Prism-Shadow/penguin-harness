@@ -95,15 +95,13 @@ describe("resolveMCPServer — transports", () => {
         command: "x",
         exposure: "on-demand",
         description: "  Issues\n and\tcode ",
-        enabledTools: ["one", "two.three"],
-        disabledTools: [],
+        disabledTools: ["one", "two.three"],
       },
     });
     expect(isOnDemand(resolved)).toBe(true);
     // One line, whatever was typed: it becomes a line of a list.
     expect(resolved.description).toBe("Issues and code");
-    expect(resolved.enabledTools).toEqual(["one", "two.three"]);
-    expect(resolved.disabledTools).toEqual([]);
+    expect(resolved.disabledTools).toEqual(["one", "two.three"]);
   });
 
   it("takes an entry without exposure, or with the word for it, as direct", () => {
@@ -167,12 +165,7 @@ describe("resolveMCPServer — transports", () => {
     ],
     [
       "tools not a list",
-      { name: "a", config: { command: "x", enabledTools: "a" } },
-      /"enabledTools"/,
-    ],
-    [
-      "tools not names",
-      { name: "a", config: { command: "x", disabledTools: [""] } },
+      { name: "a", config: { command: "x", disabledTools: "a" } },
       /"disabledTools"/,
     ],
   ])("rejects %s", (_label, entry, pattern) => {

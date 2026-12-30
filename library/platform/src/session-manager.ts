@@ -99,7 +99,6 @@ import type {
   ControlEnvContext,
   AgentAssembly,
   AmspRecord,
-  McpCatalogStore,
   ProjectConfig,
   ProxyEnvPolicy,
   SpawnConfiner,
@@ -145,7 +144,6 @@ import type {
 import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { ErrorSink } from "@prismshadow/penguin-library-http/observability-ports";
 import { AgentStateStore } from "@prismshadow/penguin-library-session/runtime/agent-state";
-import type { McpCatalogs } from "./mcp-catalogs.js";
 import { QuiescenceWatchers } from "./quiescence-watchers.js";
 import type { QuiescenceEvent } from "./quiescence-watchers.js";
 
@@ -189,8 +187,6 @@ import {
   type SessionListPaging,
   type SessionService as SessionServiceImpl,
 } from "@prismshadow/penguin-library-session/session-service";
-import type { McpCredentials } from "@prismshadow/penguin-library-mcp";
-import { mcpServerAuth } from "@prismshadow/penguin-library-mcp/session-auth";
 import type { ModelScopeAuth } from "@prismshadow/penguin-library-model/modelscope-auth-service";
 import { TitleGenerator } from "@prismshadow/penguin-library-session/runtime/title-generator";
 import { loopbackHostRoles } from "./preview-token.js";
@@ -4785,8 +4781,6 @@ export abstract class SessionEnv {
   /** The directories at the FRONT of every command's PATH: the harness's own CLI shim (see CreateAgentOptions.pathPrepend). */
   abstract pathPrepend(): string[];
   abstract confineSpawn(ctx: ControlEnvContext): SpawnConfiner | null;
-  /** What is remembered of the Agent's on-demand MCP servers (see mcp-catalogs.ts). */
-  abstract mcpCatalogs(ctx: ControlEnvContext): McpCatalogStore;
 }
 
 @Module({
@@ -4816,7 +4810,6 @@ export class SessionsModule {
   @Use() private readonly recorder!: UsageRecording;
   @Use() private readonly errors!: Errors;
   @Use() private readonly modelScopeAuth!: ModelScopeAuth;
-  @Use() private readonly mcpCredentials!: McpCredentials;
   @Use() private readonly projectConfig!: ProjectConfigStore;
   @Use() private readonly traceIndex!: TraceIndex;
   @Use() private readonly traces!: Traces;
@@ -4833,7 +4826,6 @@ export class SessionsModule {
   @Provide() sessionService!: SessionServiceIface;
   @Provide() env!: SessionEnv;
   @Provide() activity!: SessionActivity;
-  @Use() private readonly mcpCatalogs!: McpCatalogs;
   @Bind("sessions.adopt-traces") adoptTraces!: AppInitializerFn;
   setup() {
     const { config, settings, authState } = this;
@@ -4865,7 +4857,6 @@ export class SessionsModule {
         if (apiKey === undefined) throw modelCredentialMissing(modelId);
         return apiKey;
       },
-      mcpAuth: (agent, server) => mcpServerAuth(this.mcpCredentials, agent, server),
     };
     projectConfig.setModelApiKeyResolver(assembly.resolveModelApiKey!);
 
@@ -4924,7 +4915,6 @@ export class SessionsModule {
           },
           agentWritableRoots(config.root, ctx.projectId, ctx.agentId),
         ),
-      mcpCatalogs: (ctx: ControlEnvContext) => this.mcpCatalogs.of(ctx),
     };
 
     const notifyProjectUsers = (projectId: string, event: SessionServerEvent): void =>
@@ -4958,7 +4948,6 @@ export class SessionsModule {
         controlEnv: env.controlEnv,
         pathPrepend: env.pathPrepend,
         confineSpawn: env.confineSpawn,
-        mcpCatalogs: env.mcpCatalogs,
         assembly,
       });
     };

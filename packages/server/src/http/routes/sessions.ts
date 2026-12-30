@@ -125,7 +125,6 @@ import type {
   Sessions as ManagerIface,
   SessionServiceIface,
 } from "@prismshadow/penguin-library-platform/session-manager";
-import type { McpCatalogs } from "@prismshadow/penguin-library-platform";
 import type { PreviewTokenSigner } from "@prismshadow/penguin-library-platform/preview-token";
 import type {
   ActivityCursor,
@@ -2154,7 +2153,6 @@ export class SessionApiRoutes {
   @Use() private readonly drafts!: UserDraftsStore;
   @Use() private readonly clock!: Clock;
   @Use(SandboxModule) private readonly sandbox!: Sandbox;
-  @Use() private readonly mcpCatalogs!: McpCatalogs;
   /** Optional for trees without the model tools group: every model then gets the chat probe. */
   @Use() private readonly toolModelBindings?: ToolModelBindings;
   @Bind("session-api.model-oauth-callback") modelOauthCallbackRoutes!: Hono<AppEnv>;
@@ -2285,8 +2283,6 @@ export class SessionApiRoutes {
           () => sandbox.currentSettings(),
           agentWritableRoots(this.config.root, projectId, agentId),
         ),
-      forgetMcpCatalog: (projectId, agentId, server) =>
-        this.mcpCatalogs.forget({ projectId, agentId }, server),
     });
     this.vaultRoutes = vaultRoutes({ agentConfigService, access });
     this.agentSessionsRoutes = agentSessionsRoutes(sessionsDeps);

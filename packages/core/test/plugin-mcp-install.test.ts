@@ -233,7 +233,7 @@ describe("a plugin's MCP servers on an Agent", () => {
       }
     };
     decide(0, { exposure: "on-demand", permission: "rw", disabledTools: ["drop"] });
-    decide(1, { exposure: "direct", permission: "r", description: "Mine", enabledTools: ["a"] });
+    decide(1, { exposure: "direct", permission: "r", description: "Mine" });
     await fs.writeFile(configFile(), doc.toString());
 
     await write(
@@ -263,7 +263,6 @@ describe("a plugin's MCP servers on an Agent", () => {
         exposure: "direct",
         permission: "rw",
         description: "Mine",
-        enabledTools: ["a"],
       },
       { url: "https://quiet.example/mcp", description: "New words" },
       { url: "https://added.example/mcp", exposure: "on-demand" },

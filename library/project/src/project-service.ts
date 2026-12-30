@@ -22,9 +22,13 @@ import type {
 } from "./project.js";
 import type { UserDraftsStore } from "@prismshadow/penguin-library-auth";
 import type { UserRow, Users } from "@prismshadow/penguin-library-principal";
+import { existsSync } from "node:fs";
+import { withSavepoint, type Db } from "@prismshadow/penguin-library-db";
 import fs from "node:fs/promises";
 import {
   DEFAULT_PROJECT_ID,
+  DEFAULT_AGENT_ID,
+  SYSTEM_AGENT_ID,
   linkProjectOldPlace,
   projectDir,
   projectRunDir,
@@ -72,6 +76,7 @@ async function dirExists(path: string): Promise<boolean> {
 
 @Component({ name: "ProjectServiceImpl" })
 export class ProjectService implements ProjectLifecycle {
+  @Use() private readonly db!: Db;
   @Use() private readonly paths!: ProjectPaths;
   private get root(): string {
     return this.paths.root;
@@ -139,8 +144,8 @@ export class ProjectService implements ProjectLifecycle {
   /**
    * Create a Project: the id is chosen by the creator (a semantic id, checked for
    * duplicates against both the DB and the directory — 409 if taken), the initial
-   * config is written (display name defaults to the id), the built-in Agent is
-   * initialized.
+   * config is written (display name defaults to the id), and built-in Agents are
+   * initialized on first access.
    * A non-admin's id is forced to be "<username>-<suffix>", where the suffix is
    * lowercase letters, digits, and underscores only — the hyphen is a reserved
    * separator, usernames never contain a hyphen, so the first hyphen is the
@@ -178,53 +183,16 @@ export class ProjectService implements ProjectLifecycle {
         );
       }
     }
-    if (
-      this.projects.findById(projectId) !== null ||
-      (await dirExists(projectDir(this.root, projectId)))
-    ) {
-      throw new HttpError(409, "project_exists", `Project id is already taken: ${projectId}.`);
-    }
     const displayName = name ?? projectId;
     const createdAt = new Date().toISOString();
-    // Insert the DB row first: the primary key is the final arbiter for concurrent
-    // creation with the same id (the duplicate check above has an await gap), and a
-    // conflict is mapped to 409 with **no cleanup** — the directory belongs to the
-    // winner, and cleaning up here would wrongly delete the other side's data.
-    try {
-      this.projects.insert({ projectId, ownerUserId: owner.userId, createdAt });
-    } catch (err) {
-      if (err instanceof Error && err.message.includes("UNIQUE")) {
-        throw new HttpError(409, "project_exists", `Project id is already taken: ${projectId}.`);
-      }
-      throw err;
+    if (existsSync(projectDir(this.root, projectId))) {
+      throw new HttpError(409, "project_exists", `Project id is already taken: ${projectId}.`);
     }
-    // If file initialization fails, roll back the DB row and clean up the
-    // directory: an orphaned directory would make retries with this id 409 forever
-    // (a typical scenario: signup failure rolled back the user row, but the
-    // <username>-default_project directory was left behind).
-    try {
-      await fs.mkdir(projectDir(this.root, projectId), { recursive: true });
-      await this.linkOldPlace(projectId);
-      await this.projectConfig.writeInitialConfig(projectId, displayName);
-      // The presets' promotions live in web.db, keyed to the row inserted above (and removed
-      // with it by the rollback below).
-      await this.projectConfig.seedPresetPromotions(projectId);
-      await this.provisionProjectDefaults(projectId);
-    } catch (err) {
-      this.projects.delete(projectId);
-      await fs
-        .rm(projectDir(this.root, projectId), { recursive: true, force: true })
-        .catch(() => {});
-      await unlinkProjectOldPlace(this.root, projectId).catch(() => {});
-      throw err;
-    }
-    // Made by this build, so already in the Self-Evolution Workbench's shape: the startup migration
-    // never acts on it, so a removal of the workbench stands.
-    this.dataMigrations.recordMigrated(projectId, createdAt);
-    await this.pluginModules.preinstall(projectId);
-    // Last, with the Project in place and its preinstalled modules listed: never a reason to roll
-    // it back (the app seeds).
-    await this.appSeeds.seedProject(projectId);
+    await this.provisionProject(
+      { projectId, ownerUserId: owner.userId, createdAt, initialName: displayName },
+      [DEFAULT_AGENT_ID, SYSTEM_AGENT_ID],
+      false,
+    );
     return {
       projectId,
       name: displayName,
@@ -264,28 +232,48 @@ export class ProjectService implements ProjectLifecycle {
     }
     const projectId = DEFAULT_PROJECT_ID;
     const adopted = await dirExists(projectDir(this.root, projectId));
-    // Initialize the built-in Agent (loaded without overwriting if it already exists); this also
-    // ensures the directory exists.
-    await this.provisionProjectDefaults(projectId);
-    await this.linkOldPlace(projectId);
-    // A directory made just now is in the Self-Evolution Workbench's shape; an adopted one may be
-    // older, and the startup migration looks at it.
-    if (!adopted) this.dataMigrations.recordMigrated(projectId, new Date().toISOString());
-    // Adopting an existing directory doesn't go through writeInitialConfig: preset
-    // models and the default model are backfilled instead (only when there are no
-    // models at all; a default_project already configured via the CLI is left
-    // as-is).
-    const seeded = await this.projectConfig.ensurePresetModels(projectId);
-    this.projects.insert({
-      projectId,
-      ownerUserId: user.userId,
-      createdAt: new Date().toISOString(),
+    // Only the CLI's default Project includes Support and may have a user-owned system_agent.
+    const agents = await this.provisionAgents({ root: this.root, projectId });
+    await this.provisionProject(
+      { projectId, ownerUserId: user.userId, createdAt: new Date().toISOString() },
+      agents,
+      adopted,
+    );
+  }
+
+  private async provisionProject(
+    row: ProjectRow,
+    agents: string[],
+    adopted: boolean,
+  ): Promise<void> {
+    const { projectId, initialName, createdAt } = row;
+    // A CLI table is the user's even if it happens to match the entire preset catalog.
+    const seed = !adopted || (await this.projectConfig.loadConfig(projectId)).models.length === 0;
+    withSavepoint(this.db, () => {
+      if (this.projects.findById(projectId)) {
+        throw new HttpError(409, "project_exists", `Project id is already taken: ${projectId}.`);
+      }
+      this.projects.insert(row);
+      if (seed) this.projectConfig.seedPresetPromotions(projectId);
+      this.indexAgents(projectId, agents);
+      if (!adopted) this.dataMigrations.recordMigrated(projectId, createdAt);
     });
-    // Presets written just now bring their promotions, once the row they reference exists; a
-    // Project that kept its own models keeps its own pricing.
-    if (seeded) await this.projectConfig.seedPresetPromotions(projectId);
-    // Adopted, it is a new Project here: it lists the preinstalled modules (PRFC-0030), then gets
-    // the system apps' seeds of the built-in packages its table lists, where their names are free.
+
+    // A refused insert must not make a subsequent startup mistake our presets for CLI models.
+    if (seed) {
+      try {
+        if (initialName === undefined) await this.projectConfig.ensurePresetModels(projectId);
+        else await this.projectConfig.writeInitialConfig(projectId, initialName);
+      } catch (err) {
+        this.errorRecorder.record({
+          source: "project",
+          err,
+          code: "project_config_seed_failed",
+          ctx: { projectId },
+        });
+      }
+    }
+    await this.linkOldPlace(projectId);
     await this.pluginModules.preinstall(projectId);
     await this.appSeeds.seedProject(projectId);
   }
@@ -445,15 +433,8 @@ export class ProjectService implements ProjectLifecycle {
     await linkProjectOldPlace(this.root, projectId).catch(() => false);
   }
 
-  /**
-   * The Project's built-in Agent; existing directories are adopted, never overwritten. The
-   * built-in Agent (the sole one, default_agent) is initialized if its directory is empty,
-   * otherwise loaded, and indexed: createdAt increments by 1ms in preset order, so built-in
-   * Agents stably sort first; other Agents backfilled by directory scanning are sorted by
-   * their own createdAt and are outside the scope of this guarantee.
-   */
-  private async provisionProjectDefaults(projectId: string): Promise<void> {
-    const agentIds = await this.provisionAgents({ root: this.root, projectId });
+  /** Index built-ins first, in preset order. */
+  private indexAgents(projectId: string, agentIds: string[]): void {
     const base = Date.now();
     agentIds.forEach((agentId, i) => {
       this.agents.insertOrIgnore({

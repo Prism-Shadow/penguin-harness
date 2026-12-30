@@ -1,6 +1,6 @@
 /**
  * An MCP server over HTTP that answers from a script, for what a well-behaved server library
- * won't do: forget a session, refuse a token, send too much, break its stream. It speaks the
+ * won't do: forget a session, refuse a request, break its stream. It speaks the
  * `initialize` handshake unless `answer` says otherwise, and serves both Streamable HTTP
  * (`/mcp`) and the older HTTP+SSE transport (`/sse`).
  */
@@ -26,6 +26,8 @@ export class ScriptedMcp {
   private sessions = 0;
   private readonly server: Server;
   private stream: ServerResponse | null = null;
+  /** The event streams that Streamable HTTP clients hold open. */
+  readonly streams = new Set<ServerResponse>();
 
   constructor() {
     this.server = createServer((req, res) => this.handle(req, res));
@@ -59,6 +61,12 @@ export class ScriptedMcp {
       res.writeHead(200, { "content-type": "text/event-stream" });
       res.write("event: endpoint\ndata: /sse\n\n");
       this.stream = res;
+      return;
+    }
+    if (req.method === "GET") {
+      res.writeHead(200, { "content-type": "text/event-stream" }).write(": open\n\n");
+      this.streams.add(res);
+      res.on("close", () => this.streams.delete(res));
       return;
     }
     if (req.method !== "POST") return void res.writeHead(405).end();

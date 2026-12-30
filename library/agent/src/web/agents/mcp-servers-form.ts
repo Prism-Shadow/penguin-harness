@@ -52,9 +52,7 @@ export interface McpServerFormState {
   exposure: McpExposure | undefined;
   /** What the server is for, in the model's words; the model reads it for an on-demand server only. */
   description: string;
-  /** One tool name per line: the only ones there are for the Agent (empty: all). */
-  enabledToolsText: string;
-  /** One tool name per line: those there are not. */
+  /** One tool name per line: those there are not for the Agent. */
   disabledToolsText: string;
   /** Unrecognized config keys of the entry being edited; merged back verbatim on save. */
   extras: Record<string, unknown>;
@@ -123,13 +121,8 @@ const KNOWN_CONFIG_KEYS = new Set([
   "permission",
   "exposure",
   "description",
+  "disabledTools",
 ]);
-
-/** The two lists of tool names, by the text they are edited as. */
-const TOOL_LISTS = {
-  enabledTools: "enabledToolsText",
-  disabledTools: "disabledToolsText",
-} as const;
 
 export function emptyMcpForm(): McpServerFormState {
   return {
@@ -149,7 +142,6 @@ export function emptyMcpForm(): McpServerFormState {
     permission: MCP_PERMISSION_DEFAULT,
     exposure: undefined,
     description: "",
-    enabledToolsText: "",
     disabledToolsText: "",
     extras: {},
   };
@@ -183,31 +175,6 @@ export function exposureOf(entry: MCPServerConfig): McpExposure {
   return entry.config["exposure"] === "on-demand" ? "on-demand" : "direct";
 }
 
-/**
- * A list of tool names as lines. An empty list has no text to stand for it and means something
- * else than none (no tool at all is enabled), so it stays with the extras, as does anything that
- * isn't a list of names.
- */
-function toolLines(value: unknown): string | null {
-  return Array.isArray(value) && value.length > 0 && value.every((v) => typeof v === "string")
-    ? value.join("\n")
-    : null;
-}
-
-/**
- * Whether the entry turns every tool off by an empty list. The field for its names is as empty
- * as that of an entry with all of them on, so the form has to say it.
- */
-export function enablesNoTool(form: McpServerFormState): boolean {
-  const list = form.extras["enabledTools"];
-  return Array.isArray(list) && list.length === 0 && form.enabledToolsText.trim() === "";
-}
-
-/** `extras` without the empty list: all tools are on again. */
-export function enableAllTools({ extras }: McpServerFormState): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(extras).filter(([key]) => key !== "enabledTools"));
-}
-
 /** About how many tokens a server's tool definitions take: four bytes of JSON to one. */
 export function definitionTokens(bytes: number): string {
   return humanizeTokens(Math.round(bytes / 4));
@@ -219,8 +186,7 @@ export function serverToForm(entry: MCPServerConfig): McpServerFormState {
   const transport = transportOf(entry);
   const extras: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(c)) {
-    if (KNOWN_CONFIG_KEYS.has(k) || (k in TOOL_LISTS && toolLines(v) !== null)) continue;
-    extras[k] = v;
+    if (!KNOWN_CONFIG_KEYS.has(k)) extras[k] = v;
   }
   return {
     name: entry.name,
@@ -249,8 +215,7 @@ export function serverToForm(entry: MCPServerConfig): McpServerFormState {
     permission: permissionOf(entry),
     exposure: c["exposure"] === undefined ? undefined : exposureOf(entry),
     description: typeof c["description"] === "string" ? c["description"] : "",
-    enabledToolsText: toolLines(c["enabledTools"]) ?? "",
-    disabledToolsText: toolLines(c["disabledTools"]) ?? "",
+    disabledToolsText: Array.isArray(c["disabledTools"]) ? c["disabledTools"].join("\n") : "",
     extras,
     ...(entry.plugin !== undefined ? { plugin: entry.plugin } : {}),
   };
@@ -343,11 +308,9 @@ export function formToServer(form: McpServerFormState): McpFormResult {
   if (form.exposure !== undefined) config["exposure"] = form.exposure;
   const description = form.description.trim();
   if (description !== "") config["description"] = description;
-  for (const [field, text] of Object.entries(TOOL_LISTS)) {
-    // Line breaks alone: a tool's name may have a comma in it.
-    const names = form[text].split("\n").flatMap((name) => name.trim() || []);
-    if (names.length > 0) config[field] = [...new Set(names)];
-  }
+  // Line breaks alone: a tool's name may have a comma in it.
+  const disabled = form.disabledToolsText.split("\n").flatMap((name) => name.trim() || []);
+  if (disabled.length > 0) config["disabledTools"] = [...new Set(disabled)];
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return {
