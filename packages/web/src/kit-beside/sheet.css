@@ -63,7 +63,7 @@
 @source "../features/semantic-id";
 @source "../../../../library/sandbox/src/web";
 @source "../../../../library/auth/src/web";
-@source "../components/ui/{row-menu,thing-menu,list-failed,read-failed,stat-hint,when-field,avatar-picker,plugin-icon,work-mark,chord-kbd,machine-tile}.tsx";
+@source "../components/{waiting-chats,ui/row-menu,ui/thing-menu,ui/list-failed,ui/read-failed,ui/stat-hint,ui/when-field,ui/avatar-picker,ui/plugin-icon,ui/work-mark,ui/chord-kbd,ui/machine-tile}.tsx";
 @source "../../../../library/messaging/src/web";
 @source "../../../../library/observability/src/web";
 @source "../../../../library/trace/src/web";
@@ -73,7 +73,6 @@
 @source "../../../../plugins/{storage,backup}/src/web";
 @source "../lib/route-sidebar.tsx";
 @source "../../../../plugins/browser-automation/src/web/{browser-kit,browser-*section,chrome-extension-section,chrome-confirm,pairing-dialog}.tsx";
-@source "../components/waiting-chats.tsx";
 @source "../components/account/{app-info-dialog,change-password-dialog,release-notes-list,credits-list}.tsx";
 @source "../web-app/sidebar/nav-icon.tsx";
 @source "../../../../plugins/task-manager/src/web";

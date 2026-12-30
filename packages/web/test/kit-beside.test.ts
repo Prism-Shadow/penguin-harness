@@ -5,8 +5,9 @@
  *   keyframes replaces one of the app's.
  * - Given a selector as a build writes it (`:before`), it is still one a browser knows; given a recipe,
  *   it holds for a page whose outermost element is the kit's part itself.
- * - Given the sheet's `@source` lines, each names something that is there: Tailwind passes over a path
- *   without files in silence, and the screen is then drawn without its own classes.
+ * - Given the sheet's `@source` lines, Tailwind reads every file they name: it passes in silence over a
+ *   path without files, and over a folder's files when another line names a file beside that folder. The
+ *   screen is then drawn without its own classes.
  * - Given a variable that the kit's sheet reads and gives no fallback, a sheet sets it under every theme,
  *   or the kit's code does: the browser drops a whole shadow for one colour that nobody set.
  * - Given a dialog or a menu that a page opens, it stands on penguin-ui's layer for it: opened from an
@@ -88,19 +89,24 @@ it("draws a kit part that is the outermost element itself", () => {
 });
 
 it("reads every file its sources name", () => {
-  const found: string[] = [];
+  const base = `${src}kit-beside`;
+  const lines = [...readFileSync(`${base}/sheet.css`, "utf8").matchAll(/^@source "([^"]+)";$/gm)];
+  const together = new Scanner({
+    sources: lines.map(([, pattern]) => ({ base, pattern: pattern!, negated: false })),
+  });
+  together.scan();
+  const read = new Set(together.files);
   const missing: string[] = [];
-  const sheet = readFileSync(`${src}kit-beside/sheet.css`, "utf8");
-  for (const [, source] of sheet.matchAll(/^@source "([^"]+)";$/gm)) {
+  for (const [, source] of lines) {
     const [before, names, after] = source!.split(/[{}]/);
-    const each = names?.split(",").map((name) => before + name + after) ?? [source!];
-    for (const one of each) {
-      const files = one.endsWith(".tsx") ? one : `${one}/**/*.{ts,tsx}`;
-      (globSync(files, { cwd: `${src}kit-beside` }).length > 0 ? found : missing).push(one);
+    for (const one of names?.split(",").map((name) => before + name + after) ?? [source!]) {
+      const files = globSync(one.endsWith(".tsx") ? one : `${one}/**/*.{ts,tsx}`, { cwd: base });
+      if (files.length === 0) missing.push(one);
+      missing.push(...files.filter((file) => !read.has(path.resolve(base, file))));
     }
   }
   expect(missing).toEqual([]);
-  expect(found.length).toBeGreaterThan(0);
+  expect(read.size).toBeGreaterThan(0);
 });
 
 it("reads no variable that nobody sets, with every class of the screens", async () => {
