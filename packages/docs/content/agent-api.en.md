@@ -36,7 +36,7 @@ Turning **Enable API access** off refuses every request for the agent at once wi
 
 These settings are stored by the server, outside the agent's state, so an agent can neither expose itself nor loosen its own approval mode.
 
-Changing them also takes a person's sign-in. The commands an agent runs carry the server's local API token: it reads these settings, but every change and **Try it** answer it `403` `human_required`, and so does the [admin switch](#the-admin-switch). This narrows what an agent can do from its own shell; it is not a boundary. A process that runs as the server's OS account outside the sandbox can still sign itself in, so what bounds an agent is its [sandbox](/settings#sandbox).
+Changing them also takes a person's sign-in. The commands an agent runs carry the server's local API token: it reads these settings, but every change and **Try it** answer it `403` `human_required`, and so does the [admin switch](#the-admin-switch). This narrows what an agent can do from its own shell; it is not a boundary. A process that runs as the server's OS account can still sign itself in, also under the sandbox presets. What bounds an agent is a [sandbox](/settings#sandbox) that masks the data root and cuts the network to the server (see [what is on disk](/security#what-is-on-disk)).
 
 ### Approval mode
 
