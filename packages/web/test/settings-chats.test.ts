@@ -2,6 +2,8 @@
 /**
  * Settings › Chat & notifications, against the fetch fake.
  *
+ * - The conversation on top follows the choices: how much of the work shows, the key that sends,
+ *   the round button, the short tool names.
  * - What the chosen way of sending while the Agent runs does is tied to its control.
  * - "Try it" shows one real notification and leaves the account's wish alone; a prompt without an
  *   answer and a notice the system did not show are each said on the row. In the desktop app the
@@ -25,12 +27,15 @@ async function open() {
   });
   await mount(h(RouterProvider, { router }));
   await settle();
-  await waitFor(() => row("send-mode") !== null);
+  await waitFor(() => preview() !== null);
 }
+const preview = () => document.querySelector<HTMLElement>('[data-slot="chat-preview"]');
 const row = (anchor: string) =>
   document.querySelector<HTMLElement>(`[data-settings-anchor="${anchor}"]`)!;
 const choice = (anchor: string, value: number) =>
   row(anchor).querySelectorAll<HTMLElement>('[role="radio"]')[value]!;
+const keys = () =>
+  [...preview()!.querySelectorAll('[data-slot="kbd"]')].map((key) => key.textContent).join(" ");
 const tryIt = () =>
   [...row("notifications").querySelectorAll("button")].find((b) => b.textContent === "Try it")!;
 
@@ -62,6 +67,39 @@ afterEach(async () => {
   await unmountAll();
   writeNotificationsEnabled(false);
   vi.unstubAllGlobals();
+});
+
+describe("the conversation on top", () => {
+  it("shows as much of the work as chosen", async () => {
+    await open();
+    const command = () => preview()!.textContent!.includes("penguin: stable 0.3.0");
+    const thinking = () => preview()!.textContent!.includes("Homebrew has the package");
+    await click(choice("activity-display", 2));
+    await waitFor(() => command() && thinking());
+    await click(choice("activity-display", 0));
+    await waitFor(() => !command() && !thinking());
+    expect(choice("activity-display", 0).getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("follows the key that sends, the round button and the short names", async () => {
+    await open();
+    await click(choice("send-shortcut", 0));
+    expect(keys()).toBe("Enter");
+    await click(choice("send-shortcut", 1));
+    expect(keys()).toMatch(/^(⌘|Ctrl) Enter$/);
+
+    const ball = () =>
+      preview()!.querySelector('[data-slot="floating-ball"]')!.closest(".opacity-0") === null;
+    const before = ball();
+    await click(row("launcher").querySelector<HTMLElement>('[role="switch"]')!);
+    expect(ball()).toBe(!before);
+
+    await click(choice("activity-display", 1));
+    const short = () => preview()!.textContent!.includes(en.chat.toolAliases["exec_command"]!);
+    const was = short();
+    await click(row("tool-aliases").querySelector<HTMLElement>('[role="switch"]')!);
+    await waitFor(() => short() === !was);
+  });
 });
 
 describe("sending while the Agent runs", () => {

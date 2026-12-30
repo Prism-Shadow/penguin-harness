@@ -41,6 +41,7 @@ import { SettingsFold } from "../fold";
 import type { PageProps } from "../page";
 import { NoticeCard } from "./notice";
 import { ProcessPicture, type Process } from "./pictures";
+import { ChatPreview } from "./preview";
 import { T } from "./strings";
 
 const PROCESS = ["compact", "standard", "expanded"] as const satisfies readonly Process[];
@@ -61,6 +62,24 @@ function useBall(): boolean {
 
 /** The contributed parts this page places itself: where a conversation's web links open. */
 export const PLACES: readonly string[] = ["browserLinks"];
+
+/** Reads the choices for itself, as each card below does: a choice draws what shows it, not the page. */
+const Preview = memo(function Preview() {
+  const { activityDisplayMode } = useTheme();
+  const send = useSendShortcut();
+  const ball = useBall();
+  return (
+    <ChatPreview
+      label={T.preview.describe({
+        process: processName(activityDisplayMode),
+        send: sendShortcutLabel(send),
+        ball,
+      })}
+      sendKey={send}
+      ball={ball}
+    />
+  );
+});
 
 const ProcessCard = memo(function ProcessCard() {
   const { activityDisplayMode, setActivityDisplayMode } = useTheme();
@@ -213,6 +232,8 @@ const NamesCard = memo(function NamesCard() {
 export function ChatPage({ model }: PageProps) {
   return (
     <>
+      <InsetGroupLabel className="-mb-4">{T.preview.title}</InsetGroupLabel>
+      <Preview />
       <ProcessCard />
       <SettingsCard>
         <SendRow />
