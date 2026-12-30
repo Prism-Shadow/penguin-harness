@@ -14,6 +14,6 @@ export default defineConfig({
       workspaceAlias("@prismshadow/penguin-core/kernel", "packages/core/src/kernel/index.ts"),
     ],
   },
-  // Each of the drawn ones is a browser of its own.
-  test: { maxConcurrency: 3 },
+  // The drawn ones mostly wait, so many go side by side: see AT_ONCE in test/looks.ts.
+  test: { maxConcurrency: 12 },
 });

@@ -20,6 +20,7 @@ import { installHarnessTypes } from "../../../library/workbench/src/harness-type
 import { findHints } from "../../../library/workbench/src/page-hints.js";
 import type { WorkbenchFolder } from "../../../library/workbench/src/store.js";
 import { compile, COMPOSITIONS, EXAMPLES, examples, names, serve } from "./compositions/page.js";
+import { browser, Looks } from "./looks.js";
 
 const skill = path.join(COMPOSITIONS, "..");
 const repo = path.join(skill, "../../../..");
@@ -149,21 +150,19 @@ export default {
   60_000,
 );
 
-const browser = [
-  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-  "/usr/bin/google-chrome",
-  "/usr/bin/chromium",
-  "/usr/bin/chromium-browser",
-].find((file) => existsSync(file));
-
-describe.skipIf(browser === undefined).concurrent("drawn", { timeout: 120_000 }, () => {
+describe.skipIf(browser === undefined)("drawn", { timeout: 120_000 }, () => {
   let page: Awaited<ReturnType<typeof serve>>;
+  let looks: Looks;
   beforeAll(async () => {
     page = await serve(made);
+    looks = await Looks.start();
   });
-  afterAll(() => page.stop());
+  afterAll(async () => {
+    await looks.stop();
+    await page.stop();
+  });
 
-  it("each state of each one draws something", async ({ expect }) => {
+  it("each state of each one draws something", async () => {
     const flags = ["--headless=new", "--disable-gpu", "--virtual-time-budget=5000", "--dump-dom"];
     const drawn = await new Promise<string>((resolve, reject) =>
       execFile(
@@ -178,17 +177,14 @@ describe.skipIf(browser === undefined).concurrent("drawn", { timeout: 120_000 },
     expect(states.filter((m) => m[3]).map((m) => `${m[1]} ${m[2]}`)).toEqual([]);
   });
 
-  /** What look.mjs says about one address: its design, both widths, errors of the page. */
-  const look = (address: string) =>
-    new Promise<string>((resolve) => {
-      const script = path.join(skill, "scripts/look.mjs");
-      execFile(process.execPath, [script, "--url", address, "--design"], (_, out, err) =>
-        resolve(out + err),
-      );
-    });
-
-  it.for(names)("%s has no fault with its example data", async (name, { expect }) => {
-    const said = await look(`${page.url}?name=${name}&state=data`);
+  it.concurrent.for(names)("%s has no fault with its example data", async (name, { expect }) => {
+    // Its design, both widths, errors of the page.
+    const { out, err } = await looks.at([
+      "--url",
+      `${page.url}?name=${name}&state=data`,
+      "--design",
+    ]);
+    const said = out + err;
     expect(said).toMatch(/^Looked at/);
     expect(said).not.toMatch(/^\d+\. |not judged/m);
   });
