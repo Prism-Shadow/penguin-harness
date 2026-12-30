@@ -5,6 +5,7 @@ import type { AmspRecord } from "@prismshadow/amsp/records";
 import type { ToolPermission } from "../../interfaces/index.js";
 import type { BuiltinTool, ToolExecutionContext, ToolResult } from "../tools/types.js";
 import type { ResolvedMCPServer } from "./config.js";
+import { redactResult, redactSchema } from "./redaction.js";
 import { projectToolResult } from "./result.js";
 import type { McpServerClient } from "./server.js";
 
@@ -30,7 +31,7 @@ const LLM_TOOL_NAME_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
  * server; without one, `readOnlyHint` is an untrusted hint and only an explicit true relaxes
  * to "r".
  */
-export function mcpToolPermission(
+function mcpToolPermission(
   server: Pick<ResolvedMCPServer, "permission">,
   tool: Tool,
 ): ToolPermission {
@@ -45,9 +46,9 @@ export function mcpToolPermission(
 export function directTools(
   server: McpServerClient,
   warn: (message: string) => void,
-): { listed: Tool; tool: BuiltinTool }[] {
-  const out: { listed: Tool; tool: BuiltinTool }[] = [];
-  const seen = new Set<string>();
+): BuiltinTool[] {
+  const out = new Map<string, BuiltinTool>();
+  const { timeoutMs, maxOutputLength } = server.settings;
   for (const tool of server.tools) {
     const name = mcpToolName(server.name, tool.name);
     if (!LLM_TOOL_NAME_PATTERN.test(name)) {
@@ -57,48 +58,45 @@ export function directTools(
       );
       continue;
     }
-    if (seen.has(name)) {
+    if (out.has(name)) {
       warn(`MCP server "${server.name}" listed tool "${tool.name}" twice; keeping the first.`);
       continue;
     }
-    seen.add(name);
-    const { timeoutMs, maxOutputLength } = server.settings;
     const told = tool.description ?? tool.title;
-    out.push({
-      listed: tool,
-      tool: {
+    out.set(name, {
+      name,
+      definition: {
         name,
-        definition: {
-          name,
-          description:
-            told !== undefined
-              ? server.withoutGiven(told)
-              : `MCP tool "${tool.name}" on server "${server.name}".`,
-          parameters: server.schemaWithoutGiven(tool.inputSchema) as Record<string, unknown>,
-          permission: mcpToolPermission(server.settings, tool),
-          ...(timeoutMs !== undefined ? { timeoutMs } : {}),
-          ...(maxOutputLength !== undefined ? { maxOutputLength } : {}),
-        },
-        execute: (args, ctx) => runMcpTool(server, tool.name, args, ctx),
+        description:
+          told !== undefined
+            ? redactResult(told, server.given)
+            : `MCP tool "${tool.name}" on server "${server.name}".`,
+        parameters: redactSchema(tool.inputSchema, server.given) as Record<string, unknown>,
+        permission: mcpToolPermission(server.settings, tool),
+        ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+        ...(maxOutputLength !== undefined ? { maxOutputLength } : {}),
       },
+      execute: (args, ctx) => runMcpTool(server, tool.name, args, ctx),
     });
   }
-  return out;
+  return [...out.values()];
 }
 
 /** Runs one call and streams its result the way Environment expects a tool to. */
-export async function* runMcpTool(
+async function* runMcpTool(
   server: McpServerClient,
   toolName: string,
   args: Record<string, unknown>,
   ctx: Pick<ToolExecutionContext, "toolCallId" | "signal">,
 ): AsyncGenerator<AmspRecord, ToolResult> {
-  const { result, tool, given } = await server.call(toolName, args, ctx.signal);
-  const { text, images, failed, note } = projectToolResult(result, tool, given);
-  // The note is part of the output, and so of its length limit, whose cut keeps the end.
-  const output = [text, note].filter((part) => part !== undefined && part !== "").join("\n");
-  if (output !== "") {
-    yield partialToolCallOutput({ eventType: "delta", output, toolCallId: ctx.toolCallId });
+  const result = await server.call(toolName, args, ctx.signal);
+  const { text, images, failed } = projectToolResult(result, server.given);
+  if (text !== "") {
+    yield partialToolCallOutput({
+      eventType: "delta",
+      output: text,
+      toolCallId: ctx.toolCallId,
+    });
   }
   return {
     status: failed ? "fatal" : "completed",

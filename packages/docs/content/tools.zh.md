@@ -454,11 +454,11 @@ tools:
 
 - 连接是**惰性**的。创建 Session 立即返回；第一次 `run()` 会并行连接所有 Server，并一次性完成工具发现。
 - 这段等待以一对 `mcp_connect_begin` / `mcp_connect_end` 事件流式发出：前端据此显示「连接中」状态，结束事件携带总体状态和每个 Server 的结果。完整的工具定义随后以 `tool_list_ready` 事件发出（见 [AMSP 记录](/amsp-records)）。在 Trace 中，这三个事件都落在这次运行的输入之后，属于新的一轮。
-- 连接期间中断会**取消**这次连接，下一次 `run()` 会连接尚未连上的 Server。
+- 连接期间中断会结束等待，下一次 `run()` 会连接尚未连上的 Server。正在建立的连接会在各自的 `connectTimeoutMs` 内继续，由下一次运行接手。
 - 两种建立连接的方式都支持：先尝试 `initialize` 握手；Server 拒绝握手时，改用 2026-07-28 版协议。
 - 发现的工具是模型上下文的一份快照。Server 通知工具列表有变（`tools/list_changed`）时，当前上下文不受影响，下一个上下文采用新列表。
 - 压缩开启下一个上下文时，连接方式未变的 Server 保留现有连接。是否改变只看传输字段和它们引用的 Vault 值：修改 `permission`、`timeoutMs`、`maxOutputLength` 或描述会直接生效，不会重启 Server。已移除或连接方式改变的 Server 会断开，所有没有连接的 Server 都会连接。连接事件对只在有 Server 需要连接时才出现，而 `tool_list_ready` 总是会发出（见[上下文压缩](/agent-loop)）。
-- Server 中途断开（进程退出，或不再认得这个会话）后，会在下一次调用它的工具时或下一个上下文重新连接。断开时正在执行的调用会立即失败，并且**不会重新发送**，因为它可能已经生效。只有 Server 的回答表明调用没有执行时才会再发一次：会话已过期，或被拒绝的凭据已经更换。
+- Server 中途断开（进程退出，或不再认得这个会话）后，会在下一次调用它的工具时或下一个上下文重新连接。断开时正在执行的调用会立即失败，并且**不会重新发送**，因为它可能已经生效。只有 Server 的回答表明调用没有执行时（例如会话已过期）才会再发一次。
 - Server 连不上或条目无效时，只会在 stderr 上输出一条警告并跳过。**Session 绝不会因此阻塞。** 按「待设置」或「需登录」跳过的 Server 从不会被连接，它的连接结果是一次失败，错误码为 `mcp_needs_setup` 或 `mcp_sign_in_required`。条目没有 `Authorization` 请求头而 Server 返回 401 时，错误码也是 `mcp_sign_in_required`。
 - 发现的工具以 `mcp__<server>__<tool>` 的形式加入扁平的工具命名空间。全名不符合 LLM 工具名规范（字母、数字、`_` 和 `-`，最多 128 个字符），或者 Server 重复列出的工具，会跳过并给出警告。其余工具与内置工具一样，走相同的[执行契约](#执行契约)（超时、截断、中断）和[审批](#审批)流程。
 
@@ -475,7 +475,5 @@ tools:
 - 音频和二进制资源变成占位行；文本资源贡献自身的文本；`resource_link` 变成 `[resource: <uri>]` 加上其描述；未知块类型变成 `[unsupported content type: <type>]`。
 - 合并后的文本为空时，`structuredContent` 序列化为 JSON。
 - Server 报告 `isError` 时，调用以 `status: "fatal"` 结束，内容为 Server 的错误文本；若 Server 未发送错误文本，则为 `[tool reported an error with no message]`。
-- 结果不符合工具的输出 schema 时照常显示，并在后面附上一条简短的警告，整体仍受输出上限约束。
 - 工具在调用过程中要求输入（elicitation 或 sampling）时，调用失败并说明原因：PenguinHarness 不支持这类请求。
-- Server 的单条消息上限为 16 MiB。超过上限时连接会断开，调用失败。
 - Session 结束时（`Environment.dispose`）会关闭所有 MCP 客户端，stdio 子进程也随之退出。

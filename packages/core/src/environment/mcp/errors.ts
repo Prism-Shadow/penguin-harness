@@ -1,6 +1,5 @@
 /** What a failure of the MCP SDK means for the connection and for the call that met it. */
 import {
-  InsufficientScopeError,
   MissingRequiredClientCapabilityError,
   ProtocolError,
   ProtocolErrorCode,
@@ -8,9 +7,7 @@ import {
   SdkErrorCode,
   SdkHttpError,
   SseError,
-  UnauthorizedError,
 } from "@modelcontextprotocol/client";
-import { SIGN_IN_REQUIRED } from "./auth.js";
 
 /** The HTTP status a server refused a request with, when that is what the error says. */
 function httpStatus(err: unknown): number | undefined {
@@ -21,8 +18,7 @@ function httpStatus(err: unknown): number | undefined {
 
 /** The server wants a credential this connection doesn't have. */
 export function wantsSignIn(err: unknown): boolean {
-  if (err instanceof UnauthorizedError || httpStatus(err) === 401) return true;
-  return err instanceof Error && (err as { code?: unknown }).code === SIGN_IN_REQUIRED;
+  return httpStatus(err) === 401;
 }
 
 /**
@@ -74,23 +70,13 @@ export function initializeRefused(err: unknown): boolean {
   return ![401, 403, 407, 408, 429].includes(status);
 }
 
-/**
- * The sentence for a failure whose own words say little to a model or a user; undefined when
- * the original message serves.
- */
-export function explainCallError(err: unknown): string | undefined {
-  if (
-    (err instanceof SdkError &&
-      err.code === SdkErrorCode.UnsupportedResultType &&
-      (err.data as { resultType?: unknown } | undefined)?.resultType === "input_required") ||
-    (err instanceof ProtocolError && err.code === ProtocolErrorCode.UrlElicitationRequired) ||
-    err instanceof MissingRequiredClientCapabilityError
-  ) {
-    return "This tool asks for input during the call, from the user or the model (MCP elicitation or sampling), which PenguinHarness doesn't support. The call was not completed.";
-  }
-  if (err instanceof InsufficientScopeError) {
-    const scope = err.requiredScope !== undefined ? ` (${err.requiredScope})` : "";
-    return `The server refused this call: the sign-in lacks a permission it needs${scope}.`;
-  }
-  return undefined;
+/** The tool wants an answer from a user or the model before it goes on. */
+export function asksForInput(err: unknown): boolean {
+  if (err instanceof MissingRequiredClientCapabilityError) return true;
+  if (err instanceof ProtocolError) return err.code === ProtocolErrorCode.UrlElicitationRequired;
+  return (
+    err instanceof SdkError &&
+    err.code === SdkErrorCode.UnsupportedResultType &&
+    (err.data as { resultType?: unknown } | undefined)?.resultType === "input_required"
+  );
 }

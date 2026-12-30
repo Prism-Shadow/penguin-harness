@@ -185,8 +185,12 @@ export function readsVaultReferences(_entry: MCPServerConfig): boolean {
  */
 export function needsSignIn(config: Record<string, unknown>): boolean {
   if (config["oauth"] === undefined) return false;
-  const headers = config["headers"];
-  return !(
+  return !sendsAuthorization(config["headers"]);
+}
+
+/** Whether an entry's `headers` hold an `Authorization`: it then has a credential of its own. */
+export function sendsAuthorization(headers: unknown): boolean {
+  return (
     isRecord(headers) && Object.keys(headers).some((key) => key.toLowerCase() === "authorization")
   );
 }
@@ -360,7 +364,7 @@ export function resolveMCPServer(entry: MCPServerConfig): ResolvedMCPServer {
 /**
  * Resolves a whole `mcpServers` list against the Agent's vault: invalid entries and duplicate
  * names become warnings and are dropped; a valid entry whose references the vault cannot fill,
- * or that needs an OAuth sign-in while the `host` offers none (`signIn`), is `skipped`; the rest come back typed — references
+ * or that needs an OAuth sign-in, is `skipped`; the rest come back typed — references
  * substituted — and ready to connect. An entry is validated with its references as written (a
  * reference belongs in a header, `env`, `args` or `oauth`, never in the address), then
  * resolved again with the values.
@@ -368,7 +372,6 @@ export function resolveMCPServer(entry: MCPServerConfig): ResolvedMCPServer {
 export function resolveMCPServers(
   entries: MCPServerConfig[],
   vault: Readonly<Record<string, string>> = {},
-  host: { signIn?: boolean } = {},
 ): ResolveMCPServersResult {
   const servers: ResolvedMCPServer[] = [];
   const skipped: SkippedMCPServer[] = [];
@@ -405,7 +408,7 @@ export function resolveMCPServers(
       }
       config = substituted.config;
     }
-    if (host.signIn !== true && needsSignIn(config)) {
+    if (needsSignIn(config)) {
       skipped.push({ name, transport, skip: { reason: "sign_in_required" } });
       continue;
     }

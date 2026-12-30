@@ -4,12 +4,11 @@ import {
   SSEClientTransport,
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
-import type { AuthProvider, JSONRPCMessage, Transport } from "@modelcontextprotocol/client";
+import type { FetchLike, JSONRPCMessage, Transport } from "@modelcontextprotocol/client";
 import { StdioClientTransport, getDefaultEnvironment } from "@modelcontextprotocol/client/stdio";
 import type { ConfinedSpawn, SpawnConfiner } from "../../interfaces/index.js";
-import type { McpAuthChallenge, McpServerAuth } from "./auth.js";
+import { userAgent } from "../../internal/version.js";
 import type { ResolvedMCPServer } from "./config.js";
-import { MAX_MESSAGE_BYTES, challengeOf, serverFetch } from "./http-fetch.js";
 import { describeError } from "./redaction.js";
 
 /** Rolling stderr tail kept per stdio server for connect-failure diagnostics (chars). */
@@ -31,12 +30,6 @@ export interface McpSpawnOptions {
   scratchpadDir?: string;
 }
 
-export interface TransportOptions extends McpSpawnOptions {
-  auth?: McpServerAuth;
-  onChallenge?: (challenge: McpAuthChallenge) => void;
-  onOversize?: (error: Error) => void;
-}
-
 export interface OpenedTransport {
   transport: Transport;
   /** What a stdio server last wrote on stderr. */
@@ -44,10 +37,26 @@ export interface OpenedTransport {
 }
 
 /**
- * A stdio transport that is asked for its protocol revision in place. The SDK asks its own
- * class on a second process it starts and kills for that alone.
+ * A stdio transport that two clients can use one after the other, so that a server which refuses
+ * `initialize` is asked the new way without a second process. (The SDK would start one for that:
+ * it asks its own class, but no subclass, on a process of its own.)
  */
-class SingleProcessTransport extends StdioClientTransport {}
+export class StdioTransport extends StdioClientTransport {
+  /** While set, a client that closes leaves the process to the next one. */
+  held = false;
+
+  override async start(): Promise<void> {
+    if (this.pid === null) await super.start();
+  }
+
+  override async close(): Promise<void> {
+    if (!this.held) return super.close();
+    this.onclose?.();
+    delete this.onclose;
+    delete this.onerror;
+    delete this.onmessage;
+  }
+}
 
 type SendOptions = Parameters<StreamableHTTPClientTransport["send"]>[1];
 
@@ -82,40 +91,32 @@ class AnsweringHttpTransport extends StreamableHTTPClientTransport {
   }
 }
 
-export function createTransport(
-  server: ResolvedMCPServer,
-  options: TransportOptions,
-): OpenedTransport {
-  const target = server.transport;
-  if (target.kind === "stdio") return createStdio(target, options);
-  const { auth, onChallenge, onOversize } = options;
-  const init = {
-    fetch: serverFetch({
-      url: target.url,
-      ...(target.headers !== undefined ? { headers: target.headers } : {}),
-      onChallenge: (challenge) => {
-        onChallenge?.(challenge);
-        if (challenge.status === 403) auth?.onInsufficientScope?.(challenge);
-      },
-      ...(onOversize !== undefined ? { onOversize } : {}),
-    }),
-    ...(auth !== undefined ? { authProvider: authProvider(auth) } : {}),
-  };
-  const url = new URL(target.url);
-  return {
-    transport:
-      target.kind === "http"
-        ? new AnsweringHttpTransport(url, init)
-        : new SSEClientTransport(url, init),
-    stderrTail: () => "",
+/**
+ * Wraps global fetch to add the configured headers to every request (stream GET and POSTs
+ * alike), with PenguinHarness's User-Agent among them unless the entry configures its own. The
+ * SDK sends requests to the server's own origin only, redirects included.
+ */
+function fetchWithHeaders(headers: Record<string, string> | undefined): FetchLike {
+  return (url, init) => {
+    const merged = new Headers(init?.headers);
+    for (const [key, value] of Object.entries(headers ?? {})) {
+      if (!merged.has(key)) merged.set(key, value);
+    }
+    if (!merged.has("user-agent")) merged.set("user-agent", userAgent());
+    return fetch(url, { ...init, headers: merged });
   };
 }
 
-/** The host's credentials as the SDK asks for them: never its full OAuth provider, which may start a sign-in of its own. */
-function authProvider(auth: McpServerAuth): AuthProvider {
+export function createTransport(
+  server: ResolvedMCPServer,
+  options: McpSpawnOptions,
+): OpenedTransport {
+  const target = server.transport;
+  if (target.kind === "stdio") return createStdio(target, options);
+  const Remote = target.kind === "http" ? AnsweringHttpTransport : SSEClientTransport;
   return {
-    token: () => auth.token(),
-    onUnauthorized: ({ response }) => auth.onUnauthorized(challengeOf(response) ?? { status: 401 }),
+    transport: new Remote(new URL(target.url), { fetch: fetchWithHeaders(target.headers) }),
+    stderrTail: () => "",
   };
 }
 
@@ -130,7 +131,7 @@ function createStdio(
   const confined = confine([target.command, ...target.args], cwd, options);
   const [command, ...args] = confined.argv;
   if (command === undefined) throw new Error("sandbox: the confiner returned an empty argv");
-  const transport = new SingleProcessTransport({
+  const transport = new StdioTransport({
     command,
     args,
     // Safe inherited defaults plus the entry's own env — and nothing else: the Agent
@@ -146,7 +147,6 @@ function createStdio(
     env: { ...getDefaultEnvironment(), ...target.env, ...confined.env },
     ...(cwd !== undefined ? { cwd } : {}),
     stderr: "pipe",
-    maxBufferSize: MAX_MESSAGE_BYTES,
   });
   // The tail makes spawn/startup failures diagnosable ("command not found", stack
   // traces); after a successful connect it keeps draining into the ring, never printed.
