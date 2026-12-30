@@ -37,7 +37,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run --passWithNoTests && node scripts/gen-index.mjs --check && node scripts/gen-motion-tokens.mjs --check && node scripts/check-motion-literals.mjs && node scripts/agent-pages.mjs --check",
+    "test": "vitest run --passWithNoTests && node scripts/gen-index.mjs --check && node scripts/gen-motion-tokens.mjs --check && node scripts/check-motion-literals.mjs && node scripts/agent-pages.mjs --check && pnpm check:css && pnpm check:limits && pnpm lint:styles && pnpm lint:screens",
     "gen:index": "node scripts/gen-index.mjs",
     "check:index": "node scripts/gen-index.mjs --check",
     "gen:motion": "node scripts/gen-motion-tokens.mjs",
@@ -46,6 +46,7 @@
     "check:css": "node scripts/build-css.mjs --check",
     "check:limits": "node scripts/check-limits.mjs",
     "lint:styles": "stylelint --config stylelint.config.mjs \"src/styles/{style-penguin,reader,marks,theme-pack,tokens,base}.css\" \"src/themes/**/*.css\" \"../web/src/*.css\"",
+    "lint:screens": "cd ../.. && pnpm exec oxlint --config packages/kit/oxlint.consumers.json packages/web/src library/*/src/web plugins/*/src/web",
     "build:workbench": "node scripts/build-workbench.mjs"
   },
   "peerDependencies": {

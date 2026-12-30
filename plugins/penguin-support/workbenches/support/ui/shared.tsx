@@ -43,12 +43,12 @@ export function when(at: string, language: Language, hour = false): string {
   return date.toLocaleString(
     language === "zh" ? "zh-CN" : "en-US",
     now.toDateString() === date.toDateString()
-      ? { hour: "2-digit", minute: "2-digit" }
+      ? { hour: "numeric", minute: "2-digit" }
       : {
           ...(now.getFullYear() !== date.getFullYear() && { year: "numeric" }),
           month: "short",
           day: "numeric",
-          ...(hour && { hour: "2-digit", minute: "2-digit" }),
+          ...(hour && { hour: "numeric", minute: "2-digit" }),
         },
   );
 }

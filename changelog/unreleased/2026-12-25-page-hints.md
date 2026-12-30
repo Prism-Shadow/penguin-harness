@@ -6,7 +6,7 @@
 
 [中文版](2026-12-25-page-hints.zh.md)
 
-When an Agent writes a page with the component kit and still makes a field, a button or a dialog by hand, the server now names the place and the part to use instead. Opening the page doesn't wait for this, and it runs as it is.
+When an Agent writes a page with the component kit and still makes a field, a button, a dialog or a table by hand, the server now names the place and the part to use instead. Opening the page doesn't wait for this, and it runs as it is.
 
 ## Details
 

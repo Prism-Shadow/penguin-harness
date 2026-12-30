@@ -110,6 +110,8 @@ describe("the conversation as the panel draws it", () => {
     stopped.emit({ type: "abort", reason: "Stopped" });
     stopped.emit({ type: "task_end" });
     expect(exchanges([first], stopped.model, false)[0]!.status).toBe("stopped");
+    const aborted: TalkMessage = { role: "error", text: "Task aborted" };
+    expect(exchanges([first, aborted], stopped.model, false)[0]!.status).toBe("stopped");
     const refused: TalkMessage = { role: "error", text: "No model" };
     expect(exchanges([first, refused], newConversation(), false)[0]).toMatchObject({
       status: "failed",

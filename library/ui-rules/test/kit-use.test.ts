@@ -16,6 +16,7 @@ const wrap = (jsx: string) => `export const View = () => (\n  ${jsx}\n);\n`;
 describe("what is made by hand", () => {
   it.each<[string, HandKind, string]>([
     ["a raw button", "raw-control", "<button>Save</button>"],
+    ["a table of its own", "raw-control", "<table><tbody /></table>"],
     ["a control from a role", "role", '<div role="switch" />'],
     ["a picture drawn in place", "svg", '<svg viewBox="0 0 1 1"><path d="M0 0" /></svg>'],
     ["a box", "box", '<div className="rounded-lg border" />'],

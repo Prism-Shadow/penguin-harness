@@ -1,8 +1,9 @@
 /**
- * Round d7 W1 session pins:
+ * The row under the message box says where a message goes: machine, Agent, folder, model.
  *
- * - The home and a conversation say where a message goes in one row under the message box (the
- *   kit's PromptInputDetails), its words leaving one after another as it narrows.
+ * - Given the row gets narrower, then its words leave one after another in a fixed order, on New chat
+ *   and in a conversation alike (`data-leave`, read by the kit's PromptInputDetails).
+ * - Given a machine out of reach, then words say so, not a coloured dot.
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";

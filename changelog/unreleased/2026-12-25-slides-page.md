@@ -16,6 +16,7 @@ AI Slides starts with one message box, the layouts to start from, and every deck
 - A presentation can be dropped on the page to import it.
 - **File** has **Export as images…**, for the slide you see or for all of them, a file each. Before, all of them gave no file.
 - **Document properties…** in the same menu is a window of its own. **More** has the smaller pictures, the deck from JSON and the keyboard shortcuts.
+- An answer you stop says **Stopped**. Before, it also showed “Task aborted”, in English in every language.
 - An answer to a comment on a slide carries your name. Before, the editor took none.
 - **Present** takes the whole screen, and its bar shows only at the top edge. Afterwards the keyboard is on the slides again.
 - On a narrow page the chat stands in the slides' place instead of over them.
