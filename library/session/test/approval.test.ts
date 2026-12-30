@@ -43,17 +43,7 @@ describe("promptApproval", () => {
     });
     expect(decision).toBe("allow");
     // Output is exactly the approval prompt itself — no input echo, no repeated tool-call rendering.
-    expect(text()).toBe("? Approve this tool call? [Y/n] ");
-  });
-
-  it('returns "allow" on empty input (Enter) — tool approval defaults to yes', async () => {
-    const { stream } = collector();
-    const decision = await promptApproval({
-      input: Readable.from(["\n"]),
-      output: stream,
-      t,
-    });
-    expect(decision).toBe("allow");
+    expect(text()).toBe("? Approve this tool call? [y/n] ");
   });
 
   it('returns "allow" for "yes" (case-insensitive, trimmed)', async () => {
@@ -76,14 +66,15 @@ describe("promptApproval", () => {
     expect(decision).toBe("deny");
   });
 
-  it('returns "allow" for unrelated input (tool approval defaults to yes)', async () => {
-    const { stream } = collector();
+  it("asks again on a bare Enter and on unrelated input, until y or n", async () => {
+    const { stream, text } = collector();
     const decision = await promptApproval({
-      input: Readable.from(["maybe\n"]),
+      input: Readable.from(["\nmaybe\ny\n"]),
       output: stream,
       t,
     });
     expect(decision).toBe("allow");
+    expect(text()).toBe(t.approvePrompt().repeat(3));
   });
 
   it('returns "deny" when the input stream ends (EOF) instead of hanging', async () => {

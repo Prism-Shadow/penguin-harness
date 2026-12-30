@@ -23,6 +23,8 @@ export interface ChatText {
 
   confirmExit(): string;
   steerPrompt(): string;
+  /** Dim line when an approval opens while a line is being written: that line's Enter comes first. */
+  approvalAfterLine(): string;
 
   /** Acknowledgment printed when a line typed mid-run is queued as steering (echoes the text; delivered between turns). */
   steerQueued(text: string): string;
@@ -135,6 +137,8 @@ export const chatEn: ChatText = {
     "Type a message to start a conversation. End a line with \\ to continue it; type while a task runs to steer the agent; Ctrl-C interrupts.\nCommands: /goal (run to completion), /compact, /clear (new session), /thinking, /switch-model <provider> <model_id> (compacts first), /verbose (full tool output), /exit.",
 
   steerPrompt: () => "> Steer ",
+  approvalAfterLine: () =>
+    "This tool call needs your approval. Finish your message with Enter first.",
   confirmExit: () => "Exit penguin? [y/N] ",
 
   steerQueued: (text) => `» steering queued (delivered with the next turn): ${text}`,
@@ -230,6 +234,7 @@ export const chatZh: ChatText = {
     "输入消息发起对话。行尾 \\ 续行；运行中输入可插话引导；Ctrl-C 中断。\n命令：/goal（以目标模式运行至完成）、/compact、/clear（新会话）、/thinking、/switch-model <provider> <model_id>（先压缩上下文）、/verbose（完整工具输出）、/exit。",
 
   steerPrompt: () => "> 插话 ",
+  approvalAfterLine: () => "此工具调用需要你批准。请先按回车结束正在输入的消息。",
   confirmExit: () => "确认退出 penguin？[y/N] ",
 
   steerQueued: (text) => `» 插话已排队（随下一轮送达）：${text}`,

@@ -176,7 +176,7 @@ export interface WatchTaskOptions {
   /** Renders the stream; omit for `--json` runs (messages are still parsed for text collection). */
   renderer?: StreamRenderer;
   /**
-   * Answers an `approval_request` (the [Y/n] prompt); the decision is POSTed back.
+   * Answers an `approval_request` (the [y/n] prompt); the decision is POSTed back.
    * Absent = the request is left pending untouched — a passive watcher (the poll form,
    * `--json` collectors) must never decide another surface's approvals.
    */

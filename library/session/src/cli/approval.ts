@@ -150,25 +150,24 @@ export function promptApproval(opts: PromptApprovalOptions = {}): Promise<Approv
     // is likewise treated as a deny, to avoid hanging.
     activePromptDeny = deny;
     rl.on("close", () => finish("deny"));
-    rl.question(t.approvePrompt(), (answer) => {
-      // Tool approval defaults to allow: a bare Enter (empty input) counts as allow.
-      finish(parseApprovalAnswer(answer, "allow"));
-    });
+    const ask = (): void =>
+      rl.question(t.approvePrompt(), (answer) => {
+        const decision = parseApprovalAnswer(answer);
+        if (decision === undefined) ask();
+        else finish(decision);
+      });
+    ask();
   });
 }
 
 /**
  * Parse an approval/confirmation answer (trimmed, case-insensitive): `y`/`yes` → allow,
- * `n`/`no` → deny, everything else (including empty input/bare Enter) → `fallback`. Tool
- * approval defaults to allow (pass `"allow"`); exit/restart-style confirmations default to no
- * (the default `"deny"`).
+ * `n`/`no` → deny. Anything else is no answer, a bare Enter included: it may have been typed
+ * before the question was seen.
  */
-export function parseApprovalAnswer(
-  answer: string,
-  fallback: ApprovalDecision = "deny",
-): ApprovalDecision {
+export function parseApprovalAnswer(answer: string): ApprovalDecision | undefined {
   const normalized = answer.trim().toLowerCase();
   if (normalized === "y" || normalized === "yes") return "allow";
   if (normalized === "n" || normalized === "no") return "deny";
-  return fallback;
+  return undefined;
 }

@@ -526,11 +526,13 @@ export function registerChatCommand(chat: Command, t: Messages): void {
       if (pasteFilter) {
         // A paste is message text whether or not a Task runs: it waits in the composer for
         // Enter, which sends it as the next prompt or, mid-run, as steering, the same as a
-        // typed line. Only the y/N answers (approval, exit confirmation) take no paste.
+        // typed line. It is never an answer: the exit confirmation takes none, an approval
+        // waits for the message.
         pasteFilter.on("paste", (text: string) => {
-          if (state !== "idle" && state !== "running") return;
+          if (state === "confirming-exit") return;
           const { lineCount, normalized } = composer.pushPaste(text);
           if (lineCount === 0) return;
+          if (state === "approving") state = "running";
           if (state === "running") {
             // Through the renderer, which finishes an open streamed line first; the hold then
             // keeps further output off the pasted text until it is sent.
@@ -652,11 +654,15 @@ export function registerChatCommand(chat: Command, t: Messages): void {
           return;
         }
         if (state === "approving" && pendingApproval) {
-          const resolve = pendingApproval;
-          pendingApproval = null;
-          // Tool approval defaults to allow: pressing Enter (empty input) is treated as allow.
-          resolve(parseApprovalAnswer(line, "allow"));
-          return;
+          state = "running";
+          const decision = parseApprovalAnswer(line);
+          if (decision !== undefined) {
+            const resolve = pendingApproval;
+            pendingApproval = null;
+            resolve(decision);
+            return;
+          }
+          // No answer: a message to the run, below, which asks again.
         }
         // running: a non-empty message becomes a steering message for the running Task, a
         // paste waiting in the composer included (this Enter sends it whole).
@@ -673,24 +679,27 @@ export function registerChatCommand(chat: Command, t: Messages): void {
             return;
           }
           const text = message.trim();
-          if (text.length === 0) return;
           // Leaving: the subscription ends, the run goes on on the server.
           if (text === "/exit" || text === "/quit") {
             rl.close();
             return;
           }
-          steer(text);
+          if (text.length > 0) steer(text);
+          if (pendingApproval) askApproval();
         }
       });
 
       rl.on("SIGINT", () => {
         const hasBuffer = rli.line.length > 0 || composer.hasPending();
-        const action = decideSigint(state, hasBuffer);
+        const action = decideSigint(pendingApproval ? "approving" : state, hasBuffer);
         if (action === "deny") {
           if (pendingApproval) {
             const resolve = pendingApproval;
             pendingApproval = null;
-            out.write("\n");
+            state = "running";
+            // Text under way stays, under the steering prompt the renderer draws around.
+            if (hasBuffer) showSteeringPrompt();
+            else out.write("\n");
             resolve("deny");
           }
         } else if (action === "abort") {
@@ -738,6 +747,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
             return;
           }
           state = "idle";
+          pendingApproval = null; // left open by a run whose stream was lost
           pendingLine = resolve;
           // A message whose Session could not be created comes back on a terminal: a multi-line
           // one waits in the composer like a paste (shown again, under the continuation prompt),
@@ -768,26 +778,26 @@ export function registerChatCommand(chat: Command, t: Messages): void {
           }
         });
 
+      const askApproval = (): void => {
+        state = "approving";
+        rl.setPrompt(t.approvePrompt());
+        rl.prompt();
+      };
+
       // Interactive approval prompt: reuses the persistent readline; the tool call is
-      // already rendered above via streaming, so it is not re-rendered here.
+      // already rendered above via streaming, so it is not re-rendered here. A line begun
+      // before it opened is a message, whatever it reads once entered: it stays in place and
+      // the question waits for its Enter (the line handler asks then).
       const interactivePrompt = (_tc: AmspRecord<ToolCallPayload>): Promise<ApprovalDecision> =>
         new Promise((resolve) => {
-          const { line, cursor } = rli;
-          rli.line = "";
-          rli.cursor = 0;
-          state = "approving";
-          pendingApproval = (decision) => {
-            state = "running";
-            rli.line = line;
-            rli.cursor = cursor;
-            // A paste still waiting for Enter holds output again before the screen unlocks
-            // and drains what queued during the question.
-            syncInputHold();
-            resolve(decision);
-            if (line.length > 0 || composer.hasPending()) queueMicrotask(showSteeringPrompt);
-          };
-          rl.setPrompt(t.approvePrompt());
-          rl.prompt();
+          pendingApproval = resolve;
+          if (rli.line.length === 0 && !composer.hasPending()) {
+            askApproval();
+            return;
+          }
+          state = "running";
+          out.write(`${dim(t.approvalAfterLine())}\n`);
+          showSteeringPrompt();
         });
 
       /** The view of `current`, joined now when the chat has none on it (a Session just created or switched to). */

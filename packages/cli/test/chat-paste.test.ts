@@ -9,8 +9,8 @@
  *   sends the pasted text as the next prompt: a paste landing as a Task ends is not lost.
  * - Given a Task running, when Enter alone is pressed (nothing pasted or typed), then nothing
  *   is steered.
- * - Given a paste waiting for Enter when an approval question comes and is answered, then the
- *   output that queued meanwhile stays off the screen until the paste is sent.
+ * - Given a paste waiting for Enter when an approval comes, then Enter sends the paste, the
+ *   question follows, and output that queued stays off the screen until it is answered.
  */
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -146,7 +146,7 @@ describe("chat: a paste while a Task runs", () => {
     expect(steerTexts(tty.session())).toEqual([]);
   });
 
-  it("output queued during an approval question stays held while a paste waits for Enter", async () => {
+  it("a paste waiting for Enter is sent before an approval is asked, with output held until the answer", async () => {
     const tty = await chatWithRunningTask();
     const sessionId = tty.session().sessionId;
     tty.paste("after the approval");
@@ -154,22 +154,21 @@ describe("chat: a paste while a Task runs", () => {
     server.emit(sessionId, partialText("start"));
     server.emit(sessionId, partialText("delta", "reply held behind the paste"));
     server.emit(sessionId, partialText("stop"));
-    const question = tty.nextPrompt("Approve this tool call?");
+    const waiting = tty.nextPrompt("Finish your message");
     server.emitServerEvent(sessionId, {
       type: "approval_request",
       toolCall: toolCall({ name: "exec_command", arguments: '{"cmd":"ls"}', toolCallId: "c1" }),
     });
-    await question();
-    // `y` and Enter arrive as two keystrokes, as a person types them.
-    tty.type("y");
-    await new Promise((resolve) => setImmediate(resolve));
+    await waiting();
+    const question = tty.nextPrompt("Approve this tool call?");
     tty.type(ENTER);
-    await vi.waitFor(() => expect(tty.printed()).toContain("[approved]"));
+    await question();
+    await vi.waitFor(() => expect(steerTexts(tty.session())).toEqual(["after the approval"]));
     expect(tty.printed()).not.toContain("reply held behind the paste");
 
-    tty.type(ENTER);
-    await vi.waitFor(() => expect(steerTexts(tty.session())).toEqual(["after the approval"]));
+    tty.type(`y${ENTER}`);
     await vi.waitFor(() => expect(tty.printed()).toContain("reply held behind the paste"));
+    expect(tty.printed()).toContain("[approved]");
     await settleAndExit(tty);
   });
 
