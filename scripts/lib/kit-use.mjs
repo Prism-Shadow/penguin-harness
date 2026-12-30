@@ -195,6 +195,19 @@ const isNoDemo = ({ kind, path, found }) =>
   !/^packages\/kit-site\/src\/(blocks|cards|charts|examples)\//.test(path) ||
   basename(path, extname(path)).replaceAll("-", "") !== found.toLowerCase();
 
+/**
+ * Apps that an Agent wrote with the kit, shown whole: the Skill's finished examples and those on the home
+ * page of the kit's site. An app brings the colours of its trade and draws its own pictures (the Skill's
+ * design.md asks for both), so these are no findings there. For everything else they count as any screen.
+ */
+const AGENT_APPS = [
+  "plugins/agent-development/skills/penguin-plugin/examples",
+  "packages/kit-site/src/home/apps",
+];
+const OWN_LOOK = new Set(["color", "svg", "fixed-color"]);
+export const agentAppsOf = (path) => AGENT_APPS.find((folder) => path.startsWith(`${folder}/`));
+export const isOwnLook = (path, kind) => OWN_LOOK.has(kind) && agentAppsOf(path) !== undefined;
+
 /** The groups of `readScreens` or `readSome` with what each draws by hand. */
 export const countHands = (groups) =>
   groups.map(({ name, library, inside, files, drawn }) => {
@@ -208,7 +221,10 @@ export const countHands = (groups) =>
       inside,
       files: [...sum.values()],
       unused: unused.map((u) => ({ ...u, path: sampleOf(u.path) })),
-      hands: hands.filter(isNoDemo).map((hand) => ({
+      hands: hands
+        .filter(isNoDemo)
+        .filter(({ path, kind }) => !isOwnLook(path, kind))
+        .map((hand) => ({
         ...hand,
         path: sampleOf(hand.path),
         ...(hand.beside && { beside: hand.beside.replace(/#\d+\.\w+(?=:)/g, "") }),
@@ -218,9 +234,10 @@ export const countHands = (groups) =>
 
 /**
  * The folder a limit belongs to: a library, a plugin, a package, else the first two steps. What the
- * kit's site shows to be copied stands apart from the site around it.
+ * kit's site shows to be copied, and the apps Agents wrote, stand apart from what is around them.
  */
 export const areaOf = (path) =>
+  agentAppsOf(path) ??
   /^packages\/kit-site\/src\/(?:blocks|cards|charts|examples|content)(?=\/)/.exec(path)?.[0] ??
   path.split("/").slice(0, 2).join("/");
 

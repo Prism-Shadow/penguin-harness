@@ -97,10 +97,13 @@
   },
   "plugins/agent-development": {
     "box": 2,
-    "color": 29,
-    "excused-box": 4,
-    "fixed-color": 29,
-    "svg": 4
+    "color": 16,
+    "fixed-color": 7,
+    "svg": 3
+  },
+  "plugins/agent-development/skills/penguin-plugin/examples": {
+    "box": 2,
+    "excused-box": 4
   },
   "plugins/browser-automation": {
     "excused-box": 1,

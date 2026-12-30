@@ -118,6 +118,7 @@ const CI_ONLY = new Map([
   // style runs it in every run, over every screen and page (ci.yml, "UI rules").
   ["scripts/check-ui-rules.mjs", null],
   ["scripts/lib/kit-use.mjs", null],
+  ["scripts/test/kit-use.test.mjs", null],
   ["scripts/test/table-runs.test.mjs", null],
   ["scripts/test/plugin-packs.test.mjs", null],
   // style runs it in every run too (ci.yml, "Plugin lists").

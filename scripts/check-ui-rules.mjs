@@ -41,7 +41,16 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { tsImport } from "tsx/esm/api";
-import { areaOf, counted, countHands, HAND_KINDS, readScreens, readSome } from "./lib/kit-use.mjs";
+import {
+  agentAppsOf,
+  areaOf,
+  counted,
+  countHands,
+  HAND_KINDS,
+  isOwnLook,
+  readScreens,
+  readSome,
+} from "./lib/kit-use.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const baselineFile = join(root, "library/ui-rules/baseline.json");
@@ -64,7 +73,9 @@ const PAGE = /^(plugins\/[^/]+\/workbenches\/[^/]+)\/ui\//;
 
 /** The surface whose rules a file outside the three groups below is held to. */
 const surfaceOf = (path) =>
-  /^packages\/kit-site\/|\.mdx?(#|$)/.test(path) ? "product" : "standalone";
+  agentAppsOf(path) === undefined && /^packages\/kit-site\/|\.mdx?(#|$)/.test(path)
+    ? "product"
+    : "standalone";
 /** Code without any of these draws nothing a rule could be about. */
 const MARKUP = /<\/[a-z]|\/>|\bclassName\b|\bcssText\b|\.style\b|@keyframes/i;
 const elsewhere = (path) => !SHARED.test(path) && !PRODUCT.test(path) && !PAGE.test(path);
@@ -132,7 +143,9 @@ function checkSome(paths) {
       ),
     );
     const findings = result.findings.filter(
-      (f) => f.level === "advice" || over.has(`${f.path} ${f.lineText}`),
+      (f) =>
+        !isOwnLook(f.path, f.rule) &&
+        (f.level === "advice" || over.has(`${f.path} ${f.lineText}`)),
     );
     failed += findings.filter((f) => f.level !== "advice").length;
     for (const line of formatFindings(
@@ -313,7 +326,7 @@ const places = [
   ...counts.flatMap((g) => g.hands).map(asPlace),
   ...[...others.values()].flatMap((files) =>
     scan(files, { surface: surfaceOf(files[0].path) })
-      .findings.filter((f) => f.level !== "advice")
+      .findings.filter((f) => f.level !== "advice" && !isOwnLook(f.path, f.rule))
       .map((f) => ({
         path: f.path.replace(/#\d+\.\w+$/, ""),
         line: f.line,
