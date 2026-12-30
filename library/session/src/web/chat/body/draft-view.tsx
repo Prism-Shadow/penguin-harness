@@ -636,7 +636,7 @@ export function DraftView({
 
   // —— Auto-cache ——
   // Every change is written at once, a key as well as an option: the window may close, or the
-  // draft be parked, right after it.
+  // draft be parked, right after it. (A parked draft's text waits in memory: draft-sessions.ts.)
   const persistNow = useCallback(() => {
     if (!userId) return;
     const data: DraftCache = { text: textRef.current };

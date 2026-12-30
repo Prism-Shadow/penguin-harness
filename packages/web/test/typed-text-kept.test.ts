@@ -2,15 +2,23 @@
 /**
  * Every message box stores its text with each key, so a window that closes right after one loses
  * nothing: on the new-chat page, in an open conversation and in a company's channel. A message that
- * has gone leaves no text behind.
+ * has gone leaves no text behind. A parked draft, stored with all the others, waits for a pause or
+ * for the page to go, and the sidebar draws its row again only when the title changes.
  */
 import { afterEach, expect, it, vi } from "vitest";
-import { createElement as h } from "react";
+import { act, createElement as h } from "react";
 import {
   draftKey,
   loadDraft,
   sessionDraftKey,
 } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
+import {
+  draftSessionsKey,
+  getDraftSession,
+  parkActiveDraft,
+  saveDraftSession,
+  useDraftSessions,
+} from "@prismshadow/penguin-library-session/web/chat/draft-sessions";
 import { useSessionDraft } from "@prismshadow/penguin-library-session/web/chat/use-session-draft";
 import {
   channelDraftKey,
@@ -78,4 +86,31 @@ it("stores each key of a company's channel, and nothing of a message that has go
   expect(loadChannelDraft(CHANNEL)).toBe("The last words");
   channel.discard();
   expect(loadChannelDraft(CHANNEL)).toBe("");
+});
+
+it("stores a parked draft when the page goes, and leaves the sidebar alone until its title changes", async () => {
+  const user = ADMIN_ME.user.userId;
+  let drawn: unknown[] = [];
+  function Sidebar() {
+    drawn.push(useDraftSessions(user, PROJECT_ID));
+    return h("p", null, "open");
+  }
+  localStorage.setItem(NEW_CHAT, JSON.stringify({ text: "Title" }));
+  const id = parkActiveDraft(user, PROJECT_ID)!;
+  await open(Sidebar);
+  drawn = [];
+  const stored = () => localStorage.getItem(draftSessionsKey(user, PROJECT_ID));
+  const before = stored();
+  const leave = () => act(async () => void window.dispatchEvent(new Event("pagehide")));
+
+  saveDraftSession(user, PROJECT_ID, id, { text: "Title\nThe last words" });
+  expect(getDraftSession(user, PROJECT_ID, id)?.draft.text).toBe("Title\nThe last words");
+  expect(stored()).toBe(before);
+  await leave();
+  expect(stored()).toContain("The last words");
+  expect(drawn).toEqual([]);
+
+  saveDraftSession(user, PROJECT_ID, id, { text: "Another title" });
+  await leave();
+  expect(drawn).toHaveLength(1);
 });

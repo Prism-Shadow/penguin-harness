@@ -101,7 +101,10 @@ const draftsStore = createStore<{ cache: Map<string, DraftSessionEntry[]> }>(() 
 const EMPTY: DraftSessionEntry[] = [];
 
 // The account's drafts were written into the cache: every list is read from it again.
-subscribeAccountApplied(() => draftsStore.setState({ cache: new Map() }));
+subscribeAccountApplied(() => {
+  saveTyped();
+  draftsStore.setState({ cache: new Map() });
+});
 
 /**
  * The injected storage (tests), or the synced one. A store with no storage at all (privacy mode
@@ -126,7 +129,7 @@ function readEntries(key: string, storage?: DraftStorage): DraftSessionEntry[] {
   return entries;
 }
 
-function writeEntries(key: string, entries: DraftSessionEntry[], storage?: DraftStorage): void {
+function storeEntries(key: string, entries: DraftSessionEntry[], storage?: DraftStorage): void {
   const s = storageOf(storage);
   try {
     if (entries.length === 0) s.removeItem(key);
@@ -134,7 +137,32 @@ function writeEntries(key: string, entries: DraftSessionEntry[], storage?: Draft
   } catch {
     // Quota/private mode: the in-memory copy still serves this tab.
   }
+}
+
+function writeEntries(key: string, entries: DraftSessionEntry[], storage?: DraftStorage): void {
+  storeEntries(key, entries, storage);
   draftsStore.setState((prev) => ({ cache: new Map(prev.cache).set(key, entries) }));
+}
+
+/**
+ * Lists with typed text not stored yet. All of a Project's parked drafts are one value, too long
+ * to write with each key, so it waits for a pause in the typing, or for the page to go.
+ */
+const unsaved = new Map<string, { storage: DraftStorage | undefined; titled: boolean }>();
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+
+function saveTyped(): void {
+  clearTimeout(saveTimer);
+  const lists = [...unsaved];
+  unsaved.clear();
+  // The sidebar shows only the titles.
+  for (const [key, { storage, titled }] of lists)
+    (titled ? writeEntries : storeEntries)(key, readEntries(key, storage), storage);
+}
+
+if (typeof window !== "undefined") {
+  // Out of sight, a page can be ended without a word.
+  for (const leave of ["pagehide", "visibilitychange"]) window.addEventListener(leave, saveTyped);
 }
 
 /** Reactive list of a user × Project's parked drafts, newest first (EMPTY constant when signed out / none). */
@@ -211,12 +239,17 @@ export function saveDraftSession(
 ): void {
   const key = draftSessionsKey(userId, projectId);
   const entries = readEntries(key, storage);
-  if (!entries.some((e) => e.id === id)) return;
-  writeEntries(
+  const old = entries.find((e) => e.id === id);
+  if (!old) return;
+  const entry = { ...old, draft };
+  draftsStore.getState().cache.set(
     key,
-    entries.map((e) => (e.id === id ? { ...e, draft } : e)),
-    storage,
+    entries.map((e) => (e === old ? entry : e)),
   );
+  const titled = draftSessionTitle(entry) !== draftSessionTitle(old);
+  unsaved.set(key, { storage, titled: titled || unsaved.get(key)?.titled === true });
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveTyped, 300);
 }
 
 /** Drops a parked entry (sent or deleted). Idempotent. */
