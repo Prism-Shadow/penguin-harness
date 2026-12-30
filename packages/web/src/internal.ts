@@ -482,6 +482,7 @@ export * from "./lib/frame-print";
 export * from "./lib/host-history";
 export * from "./lib/machine-catalogs";
 export * from "./lib/page-frame";
+export * from "./lib/frame-title-row";
 export * from "./lib/title-row";
 export * from "./lib/page-workspace";
 export * from "./lib/palette-actions";

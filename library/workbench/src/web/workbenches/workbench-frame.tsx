@@ -19,9 +19,11 @@
  * the host that shows it passes where it wants the page (`at`, the `src` fragment at first) and
  * hears the page's `penguin:location` and `penguin:navigate`. A page that posts neither is shown
  * as it always was. Its sound counts for its app, and its app's mute reaches it
- * (lib/frame-audio.ts). A page that says it has unsaved words is ended only after the app has asked
- * (lib/frame-unsaved.ts), and an Agent's edit doesn't take them: the page stays as it is, with a line
- * at its foot that offers the new version, until the words are saved or the person takes it.
+ * (lib/frame-audio.ts). A page that opts in (`titleRow`) says what stands on the window's top row
+ * in place of its own header (lib/frame-title-row.tsx). A page that says it has unsaved words is
+ * ended only after the app has asked (lib/frame-unsaved.ts), and an Agent's edit doesn't take them:
+ * the page stays as it is, with a line at its foot that offers the new version, until the words are
+ * saved or the person takes it.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { RefreshCwIcon } from "lucide-react";
@@ -52,6 +54,7 @@ import {
   locatedAppKey,
   useFrameAudio,
   useFrameUnsaved,
+  FrameTitleRow,
   S,
 } from "@prismshadow/penguin-web/internal";
 import { WorkbenchModelPicker } from "./workbench-model-picker";
@@ -63,6 +66,8 @@ interface FrameProps extends FrameLocation {
   projectId: string;
   agentId: string;
   tab: WorkbenchTab;
+  /** The app's name, until its page has said its title; the tab's may be another. */
+  name?: string;
   /** The running app's tab, whose × and Reload ask first; absent on a full page. */
   guard?: string;
   /** The page asked to fill the app; absent where it already does (the full page). */
@@ -73,6 +78,7 @@ export function WorkbenchFrame({
   projectId,
   agentId,
   tab: latest,
+  name = latest.title,
   guard,
   onFillApp,
   ...location
@@ -145,6 +151,7 @@ export function WorkbenchFrame({
   // fades in. The timer is for a page that never fires `load` (a hung subresource): it is shown
   // anyway rather than hidden forever.
   const [shownKey, setShownKey] = useState<string | null>(null);
+  const [loads, setLoads] = useState(0);
   const detachKeys = useRef<() => void>(() => undefined);
   useEffect(() => () => detachKeys.current(), []);
   const onFrameLoad = useCallback(() => {
@@ -154,6 +161,7 @@ export function WorkbenchFrame({
     detachKeys.current = forwardFrameKeys(frameRef.current);
     letFramePrint(frameRef.current);
     setShownKey(frameKey);
+    setLoads((n) => n + 1);
     if (focusPage.current) frameRef.current?.focus();
     focusPage.current = false;
   }, [applyTheme, frameKey]);
@@ -191,6 +199,7 @@ export function WorkbenchFrame({
     // No fill of its own: the page sits on the surface its host shows through (the window's
     // canvas, a wallpaper).
     <div className="flex h-full min-h-0 flex-col">
+      {tab.titleRow && <FrameTitleRow frame={frameRef} loads={loads} name={name} />}
       {side === "top" && offer}
       <iframe
         key={frameKey}
