@@ -77,10 +77,11 @@ const AT_A_TIME = 20;
 /** For the worker: where his version is wrong by what others worked out, on what he has seen so far. */
 function compared(run, job, settled) {
   const dir = jobDir(run, job);
-  if (!passOf(run).program) return "There is no program to compare.";
   const file = path.join(dir, "seen.json");
   const at = placesOf(run, passOf(run));
   const inputs = inputsOf(at);
+  if (!passOf(run).program || inputs.length === 0)
+    return "There is nothing to compare with: go by the checks and your own trials.";
   const seen = readJson(file) ?? { open: atFirst(inputs), settled: [] };
   seen.settled = [...new Set([...seen.settled, ...settled.map(Number)])];
   const start = readJson(at.open).checks.find((c) => c.run).run;

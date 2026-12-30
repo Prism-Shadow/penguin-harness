@@ -4,8 +4,8 @@ import { placesOf, passOf } from "./run.mjs";
 import { answerOf } from "./work.mjs";
 
 const SHOWN = 3;
-/** So long the background work took in most of the measured runs, from the first word to the last. */
-const ABOUT_MINUTES = 30;
+/** A little more than the longest measured run took from the user's message to the last word: 5 to 22. */
+const ABOUT_MINUTES = 25;
 const TEXT = {
   en: {
     opening: `You get a first version now. After that a better one is worked on in the background, for up to about ${ABOUT_MINUTES} minutes; this uses noticeably more of your model quota than a normal answer. You can go on writing meanwhile.`,

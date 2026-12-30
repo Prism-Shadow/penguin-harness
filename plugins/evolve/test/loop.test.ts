@@ -552,6 +552,21 @@ describe("the run", () => {
     expect(stage.version()).toBe(5);
   });
 
+  it.each([
+    ["one", ["apart-1"], /90 inputs seen/],
+    ["all", ["apart-1", "apart-2", "apart-3", "apart-4"], /nothing to compare with/],
+  ])("goes on when of those who write inputs %s are lost", (_, steps, compared) => {
+    on(PROGRAM, { ...GAIN, empty: Object.fromEntries(steps.map((s) => [s, 1])) });
+    let seen = "";
+    stage.before = (step, { dir }) => {
+      if (step === "work") seen = stage.exam(dir, "compare");
+    };
+    stage.evolve();
+    expect(seen).toMatch(compared);
+    expect(stage.started.filter((s) => s.startsWith("apart"))).toHaveLength(4);
+    expect(stage.version()).toBe(5);
+  });
+
   it("ends honestly when one is lost twice", () => {
     on(PROGRAM, { ...GAIN, empty: { "sealed-2": 2 } }).evolve();
     expect(stage.run().status).toBe("failed");
