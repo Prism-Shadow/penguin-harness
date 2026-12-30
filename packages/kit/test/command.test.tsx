@@ -71,7 +71,7 @@ describe("CommandEmpty", () => {
   })
 })
 
-// P4-parity-a-003: the sr-only title used to sit outside DialogContent, so every closed
+// The sr-only title used to sit outside DialogContent, so every closed
 // CommandDialog left a phantom heading and description in the page for screen readers.
 describe("CommandDialog", () => {
   function palette(open: boolean) {

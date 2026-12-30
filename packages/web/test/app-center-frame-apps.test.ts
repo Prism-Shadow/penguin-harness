@@ -177,7 +177,7 @@ it("opens the app's window from its tile, and leaving it keeps the same frame ru
   const app = await openWindow();
   expect(whereIs(router)).toBe(windowAt());
   expect(app.getAttribute("src")).toBe(SRC);
-  // The window in front names the browser tab after itself and the App Center (p4-r1-a11y-015).
+  // The window in front names the browser tab after itself and the App Center.
   expect(document.title).toBe(`Reports · ${en.appCenter.title} · ${en.appName}`);
   expect(reachable(app)).toBe(true);
   expect(reachable(grid()!)).toBe(false);
