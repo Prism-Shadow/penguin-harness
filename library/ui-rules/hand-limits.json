@@ -92,7 +92,7 @@
   "packages/web": {
     "excused-before": 8,
     "excused-box": 1,
-    "excused-css": 55,
+    "excused-css": 57,
     "excused-forced": 4,
     "excused-frame": 1,
     "excused-raw-control": 1,

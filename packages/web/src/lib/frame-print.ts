@@ -10,8 +10,10 @@ const LOAD_LIMIT_MS = 5000;
 
 /** Paper doesn't scroll, and an entrance would be printed at its first frame, which is often empty. */
 const PAPER_CSS = `
+/* ui-allow hand-css: for the page's copy on paper, never on a part in the app */
 [data-on-paper] { position: relative !important; inset: auto !important; height: auto !important;
   max-height: none !important; overflow: visible !important }
+/* ui-allow hand-css: for the page's copy on paper, never on a part in the app */
 *, ::before, ::after { animation-duration: 0s !important; animation-delay: 0s !important;
   transition: none !important }`;
 
