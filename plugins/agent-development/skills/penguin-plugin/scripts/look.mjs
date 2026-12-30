@@ -929,6 +929,8 @@ async function tryTyping(known, opener) {
     typing.fields += Math.max(0, fields.length - known);
     let held = 0;
     let thrown = 0;
+    /** The errors there were before the first of the two fields that are blamed. */
+    let since = 0;
     /** The page is gone, and still so after a second; a save that only this trial refused excuses it. */
     const emptied = async () => {
       const gone = () => inFrame(`__look.emptied(${errors.length > thrown})`);
@@ -936,20 +938,23 @@ async function tryTyping(known, opener) {
       await wait(1000);
       return (await gone()) && trial.heldBack() === held;
     };
-    const blame = (which) =>
+    const blame = (which) => {
+      const error = errors[thrown] ?? errors[since];
       add(
         "typing",
         `emptied ${which}`,
         `${which} empties the whole page as soon as one character is typed, so nothing on it can be used any more. In React this is mostly an event read inside a state update: take \`event.target.value\` before it.${
-          errors.length > thrown ? ` The error: ${errors[thrown]}`.slice(0, 220) : ""
+          error ? ` The error: ${error}`.slice(0, 220) : ""
         }`,
       );
+    };
     let until = Infinity;
     let last = [];
     for (const field of fields) {
       if (!field.first) until = Math.min(until, Date.now() + REST_MS);
       if (Date.now() > until) break;
       held = trial.heldBack();
+      since = last.length ? thrown : errors.length;
       thrown = errors.length;
       who = field.who;
       // The app keeps the keys until its frame has the focus.
