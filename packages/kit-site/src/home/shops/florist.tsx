@@ -102,16 +102,16 @@ export function FloristApp() {
       <AppTitleRow title={t.name} buttons={[{ id: "fresh", label: t.fresh, onPress: () => (setStems([]), setTied(false)) }]} />
       <div className="grid min-h-0 flex-1 @2xl/app:grid-cols-[minmax(0,1fr)_21rem] @2xl/app:grid-rows-[minmax(0,1fr)]">
         <section className="relative flex flex-col overflow-hidden bg-[#ffcf3f] text-[#2a1d00] @max-2xl/app:h-104 dark:bg-[#eab52a]">
-          <div className="px-5 pt-4 @2xl/app:px-7 @2xl/app:pt-6">
-            <h2 className="text-2xl font-medium @2xl/app:text-4xl">{t.who}</h2>
-            <p className="mt-1 @2xl/app:text-lg">{t.when}</p>
+          <div className="px-5 pt-4 @4xl/app:px-7 @4xl/app:pt-6">
+            <h2 className="text-2xl font-medium @4xl/app:text-4xl">{t.who}</h2>
+            <p className="mt-1 @4xl/app:text-lg">{t.when}</p>
           </div>
           <div className="relative min-h-0 flex-1">
             <Bouquet stems={stems} paper={paper} tied={tied} onTake={take} className="absolute inset-0 size-full" />
           </div>
-          <p className="absolute start-7 bottom-6 max-w-40 text-sm @max-2xl/app:hidden">{t.take}</p>
+          <p className="absolute start-7 bottom-6 max-w-40 text-sm @max-4xl/app:hidden">{t.take}</p>
           {/* ui-allow hand-box: the card that goes with the flowers, with the words as they are typed */}
-          <p className="absolute end-5 bottom-5 max-w-40 rotate-3 rounded-md bg-white px-3 py-2 font-serif leading-snug wrap-break-word @2xl/app:end-8 @2xl/app:bottom-8 @2xl/app:px-4 @2xl/app:py-3 @2xl/app:text-lg">{words ?? t.words}</p>
+          <p className="absolute end-4 top-4 max-w-32 rotate-3 rounded-md bg-white px-3 py-2 font-serif leading-snug wrap-break-word @2xl/app:top-auto @2xl/app:bottom-4 @4xl/app:end-8 @4xl/app:bottom-8 @4xl/app:max-w-40 @4xl/app:px-4 @4xl/app:py-3 @4xl/app:text-lg">{words ?? t.words}</p>
         </section>
         <section className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4 @2xl/app:p-5">
           <ul className="flex flex-col divide-y">

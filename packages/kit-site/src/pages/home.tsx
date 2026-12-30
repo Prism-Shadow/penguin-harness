@@ -42,9 +42,9 @@ export function HomePage() {
   const t = copy[lang]
   return (
     <div className="@container/page" data-page="home">
-      <section data-first className="grid @5xl/page:h-[calc(100svh-var(--shell-row))] @5xl/page:max-h-240 @5xl/page:min-h-168 @5xl/page:grid-cols-[minmax(0,28rem)_minmax(0,1fr)]">
-        <header className="flex flex-col items-start px-(--site-page-px) pt-10 pb-8 @5xl/page:pt-14">
-          <h1 className="font-heading text-5xl leading-[1.1] font-semibold tracking-tighter @5xl/page:text-6xl">
+      <section data-first className="grid @min-[70rem]/page:h-[calc(100svh-var(--shell-row))] @min-[70rem]/page:max-h-240 @min-[70rem]/page:min-h-168 @min-[70rem]/page:grid-cols-[minmax(0,28rem)_minmax(0,1fr)]">
+        <header className="flex flex-col items-start px-(--site-page-px) pt-10 pb-8 @min-[70rem]/page:pt-14">
+          <h1 className="font-heading text-5xl leading-[1.1] font-semibold tracking-tighter @min-[70rem]/page:text-6xl">
             {t.title.map((line) => (
               <span key={line} className="block">
                 {line}
@@ -60,9 +60,9 @@ export function HomePage() {
               {t.browse}
             </Link>
           </div>
-          <MadeOf file="florist" className="mt-auto @max-5xl/page:hidden" />
+          <MadeOf file="florist" className="mt-auto @max-[70rem]/page:hidden" />
         </header>
-        <div className="border-t @5xl/page:min-h-0 @5xl/page:border-s @5xl/page:border-t-0">
+        <div className="border-t @min-[70rem]/page:min-h-0 @min-[70rem]/page:border-s @min-[70rem]/page:border-t-0">
           <FloristApp />
         </div>
       </section>
@@ -82,13 +82,13 @@ export function HomePage() {
         </section>
         <section className="flex flex-col gap-10 @5xl/page:pt-24">
           <Words title={t.menu[0]} text={t.menu[1]} file="menu" wide />
-          <WhenNear className="min-h-176 @5xl/page:h-176">
+          <WhenNear className="min-h-176 @7xl/page:h-176">
             <MenuApp />
           </WhenNear>
         </section>
       </div>
       {/* The first screen the other way round. */}
-      <section className="mt-24 grid border-y @5xl/page:mt-40 @5xl/page:h-184 @5xl/page:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
+      <section className="mt-24 grid border-y @5xl/page:mt-40 @7xl/page:h-184 @5xl/page:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
         <WhenNear className="min-h-160 @5xl/page:min-h-0 @5xl/page:border-e @max-5xl/page:order-2 @max-5xl/page:border-t">
           <RoastApp />
         </WhenNear>
