@@ -30,6 +30,12 @@ const legends = Object.fromEntries(world.legends.map((legend) => [legend.id, leg
 /** The rules for everything; a component has one of its own. */
 const RULES = world.nodes.filter(({ kind }) => kind === "principle");
 
+/** Whether everything that holds the entry is open. */
+function shown(id: string, open: ReadonlySet<string>): boolean {
+  const parent = links.parents.get(id);
+  return !parent || (open.has(parent) && shown(parent, open));
+}
+
 function Note({ id, nodes }: { id: string | null; nodes: NodeIndex }) {
   const { locale } = useSiteLocale();
   const node = id === null ? undefined : nodes.get(id);
@@ -76,23 +82,17 @@ export function WorldMap({
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const active = pointed ?? held;
   const lit = useMemo(() => (active === null ? null : links.lit(active)), [active]);
-  /** The lit entries as they can be seen: what is folded away stands in its folder's row. */
-  const seen = useMemo(() => {
-    if (!lit) return null;
-    const visible = (id: string): string => {
-      let shown = id;
-      for (let at = links.parents.get(id) ?? null; at; at = links.parents.get(at) ?? null)
-        if (!open.has(at)) shown = at;
-      return shown;
-    };
-    return new Set([...lit.entries].map(visible));
-  }, [lit, open]);
+  /** What a line leads to: of a lit entry that is open, its own entries rather than itself. */
+  const ends = useMemo(
+    () => (lit ? new Set([...lit.entries].filter((id) => shown(id, open) && !open.has(id))) : null),
+    [lit, open],
+  );
   const choose = useCallback((id: string) => onHold(id === held ? null : id), [onHold, held]);
 
   const tree = (id: LegendId) => (
     <LegendTree
       legend={legends[id]}
-      lit={seen}
+      lit={lit?.entries ?? null}
       share={lit?.share?.[id]}
       open={open}
       onOpen={(entry) =>
@@ -120,7 +120,7 @@ export function WorldMap({
         </div>
         <div className="wm-side">{tree("cli")}</div>
         {tree("skills")}
-        <Lines city={city} entries={seen} />
+        <Lines city={city} entries={ends} />
       </div>
     </Canvas>
   );

@@ -145,13 +145,12 @@ test("a click holds a component, and the address brings it back", async ({ page 
   }
 });
 
-test("a folded entry stands for what it holds until it is opened", async ({ page }) => {
+test("an opened entry shows which of its own entries are meant", async ({ page }) => {
   await open(page, "/map/?mark=file-browser");
-  const packages = entry(page, "files", "packages/");
-  await expect(packages).toHaveAttribute("data-lit", "");
-  await packages.getByRole("button", { name: "Inside packages/" }).click();
-  await expect(packages).not.toHaveAttribute("data-lit", "");
+  await expect(entry(page, "files", "packages/")).toHaveAttribute("data-lit", "");
+  await world(page).getByRole("button", { name: "Inside packages/" }).click();
   await expect(entry(page, "files", "web/")).toHaveAttribute("data-lit", "");
+  await expect(entry(page, "files", "cli/")).not.toHaveAttribute("data-lit", "");
 });
 
 test("works from the keyboard, up to the details and back", async ({ page }) => {

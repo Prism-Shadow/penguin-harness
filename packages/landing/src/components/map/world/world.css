@@ -66,8 +66,7 @@
 .wm-middle {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 1rem;
+  gap: 1.25rem;
 }
 .wm > .wm-legend {
   grid-column: 1 / -1;
@@ -98,7 +97,7 @@
   color: var(--map-lit-ink);
 }
 .wm > .wm-legend > ul {
-  columns: 6;
+  columns: 5;
   column-gap: 1.75rem;
 }
 .wm-legend li {

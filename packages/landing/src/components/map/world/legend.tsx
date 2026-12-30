@@ -20,7 +20,7 @@ export function LegendTree({
   onChoose,
 }: Pointing & {
   legend: Legend;
-  /** The entries that stand out, as they can be seen; null when nothing is chosen. */
+  /** The entries that stand out; null when nothing is chosen. */
   lit: ReadonlySet<string> | null;
   /** The chosen component's part of the tree's number. */
   share: number | undefined;

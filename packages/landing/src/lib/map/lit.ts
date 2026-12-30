@@ -1,4 +1,7 @@
-/** What belongs together on the world map: the components, and their entries in the four trees. */
+/**
+ * What belongs together on the world map: the components, and their entries in the four trees. What
+ * holds an entry of a component is lit with it, so that a folded tree shows it too.
+ */
 import type { Legend, LegendEntry, LegendId, Reach } from "../../../../docs/map/src/types";
 
 export interface Lit {
@@ -34,38 +37,29 @@ export function linksOf(
     }
   };
   for (const { entries } of legends) add(entries, null);
-  /** True when one of the two holds the other, or they are the same. */
-  const touch = (a: string, b: string): boolean => {
-    for (const [from, to] of [
-      [a, b],
-      [b, a],
-    ])
-      for (let at: string | null = from!; at; at = parents.get(at) ?? null)
-        if (at === to) return true;
-    return false;
-  };
-  const all = Object.entries(reach);
+  const entriesOf = new Map(
+    Object.entries(reach).map(([city, trees]) => {
+      const entries = new Set<string>();
+      for (const own of Object.values(trees))
+        for (const id of own.entries)
+          for (let at: string | null = id; at; at = parents.get(at) ?? null) entries.add(at);
+      return [city, entries];
+    }),
+  );
   return {
     parents,
     lit(id) {
-      const own = reach[id];
-      if (own) {
-        const trees = Object.entries(own) as [LegendId, Reach[LegendId]][];
-        return {
-          cities: new Set([id]),
-          entries: new Set(trees.flatMap(([, { entries }]) => entries)),
-          share: Object.fromEntries(trees.map(([tree, { size }]) => [tree, size])) as Record<
-            LegendId,
-            number
-          >,
-        };
+      const entries = entriesOf.get(id);
+      if (entries) {
+        const share = Object.fromEntries(
+          Object.entries(reach[id]!).map(([tree, { size }]) => [tree, size]),
+        ) as Record<LegendId, number>;
+        return { cities: new Set([id]), entries, share };
       }
       const route = walks.get(id);
       if (route) return { cities: new Set(route), entries: new Set(), route };
       if (!parents.has(id)) return null;
-      const made = all.filter(([, trees]) =>
-        Object.values(trees).some(({ entries }) => entries.some((entry) => touch(entry, id))),
-      );
+      const made = [...entriesOf].filter(([, own]) => own.has(id));
       return { cities: new Set(made.map(([city]) => city)), entries: new Set([id]) };
     },
   };

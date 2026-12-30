@@ -30,13 +30,13 @@ const links = linksOf([cli], reach, new Map([["scenarios/a", ["capabilities/cost
 const cities = (id: string) => [...(links.lit(id)?.cities ?? [])];
 
 describe("what lights up", () => {
-  it("shows a component's entries and its own share of each number", () => {
+  it("shows a component's entries with what holds them, and its own share of each number", () => {
     const lit = links.lit("capabilities/agent")!;
-    expect([...lit.entries]).toEqual(["agent ls"]);
+    expect([...lit.entries]).toEqual(["agent ls", "agent"]);
     expect(lit.share).toEqual({ repositories: 0, files: 0, cli: 10, skills: 0 });
   });
 
-  it("finds an entry's components from the entry itself and from what holds it", () => {
+  it("finds the components an entry is for", () => {
     expect(cities("agent ls")).toEqual(["capabilities/agent"]);
     expect(cities("agent")).toEqual(["capabilities/agent"]);
     expect(cities("cost")).toEqual(["capabilities/cost"]);

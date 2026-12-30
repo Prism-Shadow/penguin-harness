@@ -840,9 +840,9 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       readers: {
         person: "For people",
         developer: "For coding agents",
-        agent: "For running Agents",
+        agent: "For running agents",
       },
-      done: (reader, done, all) => `${reader} ${done}/${all}`,
+      done: (reader, done, all) => `${done}/${all} ${reader.toLowerCase()}`,
       none: "Missing",
     },
     scenarios: {

@@ -23,7 +23,13 @@
   font-weight: 500;
 }
 .ck th:first-child {
-  width: 24%;
+  width: 18%;
+}
+.ck th:nth-child(2) {
+  width: 32%;
+}
+.ck th:nth-child(3) {
+  width: 23%;
 }
 .ck tbody tr {
   border-top: 1px solid var(--map-line);
@@ -64,15 +70,12 @@
   .ck {
     grid-template-columns: minmax(0, 1fr);
   }
-  /* One list: the second table goes on where the first ends. */
+  /* One list: the second table goes on where the first ends, its head only for the widths. */
   .ck table + table thead {
-    display: none;
+    visibility: collapse;
   }
   .ck table + table {
     border-top: 1px solid var(--map-line);
-  }
-  .ck table + table th:first-child {
-    width: 24%;
   }
 }
 @media (max-width: 767px) {
@@ -93,6 +96,12 @@
     align-items: center;
     padding: 0.125rem 0;
     gap: 0.5rem;
+  }
+  .ck tbody td a {
+    min-width: 0;
+  }
+  .ck table:first-child tbody tr:first-child {
+    border-top: 0;
   }
   .ck tbody td::before {
     width: 8.5rem;

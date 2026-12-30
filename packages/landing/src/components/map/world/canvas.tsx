@@ -74,11 +74,9 @@ export function Canvas({ children }: { children: ReactNode }) {
       window.style.height = "";
       return;
     }
-    const height = sheet.current!.offsetHeight;
-    // The site's bar and a little air stay beside it.
-    const room = document.documentElement.clientHeight - 88;
-    const scale = Math.max(SMALLEST, Math.min(window.clientWidth / WIDTH, room / height));
-    window.style.height = `${Math.round(height * scale)}px`;
+    // By the width alone: a tree that is opened makes the window taller, not the map smaller.
+    const scale = window.clientWidth / WIDTH;
+    window.style.height = `${Math.round(sheet.current!.offsetHeight * scale)}px`;
     whole.current = scale;
     show(moved.current ? view.current : { scale, x: 0, y: 0 });
   }, [show]);
