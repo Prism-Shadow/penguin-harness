@@ -32,6 +32,9 @@ export const MAX_SKILL_FILE_BYTES = 5 * 1024 * 1024;
  */
 const FRONTMATTER_BYTES = 16 * 1024;
 
+/** Longest description of a Workspace Skill, whose author the user may not know, in the prompt. */
+const MAX_DESCRIPTION_CHARS = 1024;
+
 export interface ScannedSkill extends SkillMetadata {
   source: SkillSourceDir;
   /** Absolute path of the Skill's own directory. */
@@ -92,7 +95,14 @@ export async function listAvailableSkills(
   const workspace = await fs.realpath(workspaceDir).catch(() => workspaceDir);
   for (const dir of await projectDirectories(workspace)) {
     for (const { source: _source, abs, ...metadata } of await scanSkills(dir)) {
-      byName.set(metadata.name, { ...metadata, workspaceFile: path.join(abs, "SKILL.md") });
+      // The path goes into the prompt between backticks, on one line.
+      if (/[\p{Cc}\u2028\u2029`]/u.test(abs)) continue;
+      const line = metadata.description.replace(/[\s\p{Cc}]+/gu, " ").trim();
+      byName.set(metadata.name, {
+        ...metadata,
+        description: [...line].slice(0, MAX_DESCRIPTION_CHARS).join(""),
+        workspaceFile: path.join(abs, "SKILL.md"),
+      });
     }
   }
   return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
