@@ -15,7 +15,10 @@ export interface AssistantTextProps {
   text: string;
   /** The stream is still open. */
   streaming: boolean;
-  /** Draws the reply in place of the Markdown renderer (StreamText's `Body`). */
+  /**
+   * Draws the reply in place of the Markdown renderer (StreamText's `Body`). It brings the
+   * `md-body` box itself, around the Markdown in it: the box styles every list and table inside.
+   */
   Body?: StreamTextProps["Body"];
   /** Rendered after the reply once it is fully revealed. */
   children?: ReactNode;
@@ -27,7 +30,7 @@ export function AssistantText({ text, streaming, Body, children }: AssistantText
       text={text}
       streaming={streaming}
       {...(Body !== undefined ? { Body } : {})}
-      className="md-body anim-msg my-3 font-sans text-base leading-relaxed text-fg"
+      className={`${Body === undefined ? "md-body " : ""}anim-msg my-3 font-sans text-base leading-relaxed text-fg`}
     >
       {children}
     </StreamText>

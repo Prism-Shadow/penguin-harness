@@ -198,7 +198,7 @@ export interface ReplyBodyProps {
 
 /**
  * `ChatModule.replyRenderers`, code half: draws whole replies, prose included (the app's own
- * Markdown is `Md` of the UI package). The first contributor in `order` whose server module runs
+ * Markdown is `Md` of the UI package, in a box of the class `md-body`). The first contributor in `order` whose server module runs
  * draws them all; a `Body` that throws leaves the reply to the app.
  */
 export interface ReplyRenderer {

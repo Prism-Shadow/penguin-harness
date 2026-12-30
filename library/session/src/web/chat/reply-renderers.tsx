@@ -98,7 +98,12 @@ function DrawnBody(props: StreamBody): ReactElement | null {
   if (drawn === null) return null;
   const { Body, ...reply } = drawn;
   const plain = (
-    <Md text={withoutUndrawnTags(props.text, !props.streaming).text} streaming={props.streaming} />
+    <div className="md-body">
+      <Md
+        text={withoutUndrawnTags(props.text, !props.streaming).text}
+        streaming={props.streaming}
+      />
+    </div>
   );
   return (
     <Guard fallback={plain}>
