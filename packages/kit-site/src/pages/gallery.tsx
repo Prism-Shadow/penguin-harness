@@ -34,7 +34,7 @@ import { strings } from "../site/strings"
 const copy = {
   en: {
     title: "The PenguinHarness app",
-    lead: "Every page of the app this kit was made for, running on example data. Open one and use it.",
+    lead: "Every page of the app this kit was made for. Open one and use it.",
     openApp: "Open the app",
     view: "Window width",
     desktop: "Desktop",
@@ -52,9 +52,7 @@ const copy = {
       <span className="[word-break:keep-all]">
         这套组件就是为它做的。
         <wbr />
-        每个页面都能打开试用，
-        <wbr />
-        里面是示例数据。
+        每个页面都能打开试用。
       </span>
     ),
     openApp: "打开应用",
