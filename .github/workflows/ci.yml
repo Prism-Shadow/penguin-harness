@@ -140,6 +140,7 @@ jobs:
             scripts/test/build-plugins.test.mjs
             scripts/test/declarations.test.mjs
             scripts/test/table-runs.test.mjs
+            scripts/test/kit-use.test.mjs
             scripts/test/named-entries.test.mjs
             scripts/test/plugin-packs.test.mjs
             scripts/test/check-plugin-lists.test.mjs

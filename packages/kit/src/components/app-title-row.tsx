@@ -79,7 +79,8 @@ const actionsIn = (entry: AppTitleRowEntry) => ("menu" in entry ? entry.menu : [
  *
  * `status` is a word or two beside the title ("Saved"), `back` the way back before it. `disabled`
  * holds the whole row while a dialog of the page's is open. On a narrow page the buttons go to a line
- * under the title.
+ * under the title. `headingLevel` is for an app that is shown inside another page: its title is then a
+ * heading of that page, under the one it belongs to.
  */
 function AppTitleRow({
   title,
@@ -87,6 +88,7 @@ function AppTitleRow({
   back,
   buttons = [],
   disabled = false,
+  headingLevel = 1,
   className,
   ...props
 }: Omit<React.ComponentProps<"header">, "title" | "children"> & {
@@ -95,7 +97,9 @@ function AppTitleRow({
   back?: AppTitleRowAction
   buttons?: readonly AppTitleRowButton[]
   disabled?: boolean
+  headingLevel?: 1 | 2 | 3 | 4 | 5 | 6
 }) {
+  const Heading = `h${headingLevel}` as const
   const said = JSON.stringify({
     title,
     status,
@@ -152,7 +156,7 @@ function AppTitleRow({
             <TooltipContent>{back.label}</TooltipContent>
           </Tooltip>
         )}
-        <h1 className="min-w-0 truncate text-sm font-medium">{title}</h1>
+        <Heading className="min-w-0 truncate text-sm font-medium">{title}</Heading>
         {status !== "" && (
           <span role="status" className="min-w-0 truncate text-xs text-muted-foreground">
             {status}

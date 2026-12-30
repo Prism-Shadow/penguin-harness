@@ -41,27 +41,28 @@
     "excused-width": 10
   },
   "packages/kit-site": {
-    "box": 180,
+    "box": 178,
     "css": 1,
+    "excused-box": 1,
     "excused-css": 1,
+    "excused-size": 4,
     "fixed-color": 23,
-    "forced": 10,
-    "frame": 14,
+    "forced": 8,
+    "frame": 12,
     "kit-class": 4,
     "page-background": 5,
-    "px-text": 48,
+    "px-text": 45,
     "raw-control": 3,
     "raw-z-index": 3,
     "reach": 17,
-    "reduced-motion": 1,
     "repeat": 18,
-    "resized": 36,
+    "resized": 33,
     "role": 1,
     "shadow": 4,
-    "size": 133,
+    "size": 125,
     "small-text": 20,
     "svg": 3,
-    "twin": 7,
+    "twin": 6,
     "width": 4
   },
   "packages/kit-site/src/charts": {
@@ -72,7 +73,6 @@
     "image-alt": 2
   },
   "packages/kit-site/src/examples": {
-    "browser-dialog": 1,
     "excused-box": 22,
     "excused-color": 1,
     "excused-frame": 2,
@@ -86,6 +86,9 @@
     "raw-control": 2,
     "reduced-motion": 2
   },
+  "packages/kit-site/src/home/apps": {
+    "excused-box": 6
+  },
   "packages/web": {
     "excused-before": 8,
     "excused-box": 1,
@@ -97,10 +100,12 @@
   },
   "plugins/agent-development": {
     "box": 2,
-    "color": 29,
-    "excused-box": 4,
-    "fixed-color": 29,
-    "svg": 4
+    "color": 16,
+    "fixed-color": 7,
+    "svg": 3
+  },
+  "plugins/agent-development/skills/penguin-plugin/examples": {
+    "excused-box": 4
   },
   "plugins/browser-automation": {
     "excused-box": 1,

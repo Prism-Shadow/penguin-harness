@@ -84,6 +84,13 @@ jobs:
           echo "SITE_URL=$SITE_URL"
           SITE_URL="$SITE_URL" pnpm --filter @prismshadow/penguin-kit-site run build
 
+      # What the home page does when a file doesn't come, on the files that go out.
+      - name: Install the browser
+        run: bash scripts/install-playwright-browsers.sh @prismshadow/penguin-kit-site chromium
+
+      - name: Try the home page in a browser
+        run: pnpm --filter @prismshadow/penguin-kit-site run test:browser
+
       # wrangler runs through npx: cloudflare/wrangler-action installs it with `pnpm add`, which
       # a pnpm workspace root refuses.
       - name: Deploy to Cloudflare Pages
