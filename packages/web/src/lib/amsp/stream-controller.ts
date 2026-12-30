@@ -1311,12 +1311,6 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
       }
       showQuestions();
       phase = "live";
-      overlap = {
-        index: dedup,
-        until: messages
-          .slice(-OVERLAP_RECORDS)
-          .reduce((newest, { timestamp }) => (timestamp > newest ? timestamp : newest), ""),
-      };
       // Values fetched before a rebuild go back into the items it built folded again.
       putHeldBodies();
       // History finalization trusts only the in-stream authoritative state:
