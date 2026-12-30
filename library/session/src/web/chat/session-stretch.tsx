@@ -38,7 +38,7 @@ export function SessionStretch({
       folded={foldsAway(segs)}
       title={S.chat.backgroundStretch(finished, stopped, started)}
       active={active}
-      detail={now && [now.label, now.description ?? now.path?.short].filter(Boolean).join(" ")}
+      detail={now && (now.description ?? [now.label, now.path?.short].filter(Boolean).join(" "))}
       reveal={reveal}
       marks={
         ctx.origin.length === 0 &&
