@@ -137,11 +137,11 @@ What Ctrl-C does depends on the REPL's state:
 | --- | --- |
 | Awaiting tool approval | Denies that tool call. |
 | Task running | Aborts the current Task and returns to input. |
-| Task running, server away | Leaves the chat. |
+| Task running, after the chat said that the server is away | Leaves the chat. |
 | Input buffer not empty | Clears the current input. |
 | Idle with an empty buffer | Shows an exit confirmation (y/N). |
 
-If the server goes away while a run is shown, the chat says so once and tries to reach it every 1.5 seconds. Once the server is back, the chat goes on with the run, or gives you the prompt if the run has ended. An open approval question is taken back and asked again only if the server still waits for the answer.
+If the server goes away while a run is shown, the chat says so once, after about 5 seconds, and tries to reach it every 1.5 seconds. If only the connection was lost, the chat goes on with the run once it is back; a server that restarted has ended the run, and the chat gives you the prompt. An open approval question is taken back and asked again only if the server still waits for the answer. What you had typed at it stays as a message and never answers.
 
 ## penguin session
 
