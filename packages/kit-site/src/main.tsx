@@ -7,6 +7,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from "
 import { TooltipProvider } from "@prismshadow/penguin-kit"
 
 import { DocumentTitle } from "./site/document-title"
+import { LoadBoundary } from "./site/load-boundary"
 import { NotFound } from "./site/not-found"
 import { focusPage } from "./site/page-scroller"
 import { PrefsKitProvider, PrefsProvider, startLang } from "./site/prefs"
@@ -28,6 +29,7 @@ function App() {
       <TooltipProvider>
         <BrowserRouter basename={import.meta.env.BASE_URL}>
           <DocumentTitle />
+          <LoadBoundary whole>
           <React.Suspense>
           <Routes>
             <Route path="/view/:name" element={<Page of="demo" />} />
@@ -59,6 +61,7 @@ function App() {
             </Route>
           </Routes>
           </React.Suspense>
+          </LoadBoundary>
         </BrowserRouter>
         <SiteToaster />
       </TooltipProvider>
@@ -66,15 +69,6 @@ function App() {
     </PrefsProvider>
   )
 }
-
-/** After a new version went out, a page asked for from the old one is no longer there: the site starts again, once. */
-addEventListener("vite:preloadError", (event) => {
-  const last = Number(sessionStorage.getItem("kit-restarted") ?? 0)
-  if (Date.now() - last < 10_000) return
-  event.preventDefault()
-  sessionStorage.setItem("kit-restarted", String(Date.now()))
-  location.reload()
-})
 
 /**
  * The first page is drawn once, with its text in it and in its own letters: both are waited for, and one
@@ -85,6 +79,8 @@ const within = (ms: number, what: Promise<unknown>) => Promise.race([what.catch(
 
 async function start() {
   const root = document.getElementById("root")!
+  // For the page around a frame (`SiteFrame`): the scripts came.
+  document.documentElement.dataset.started = ""
   await within(PATIENCE.page, preload(location.pathname.slice(import.meta.env.BASE_URL.length - 1), startLang()))
   // Whatever goes wrong with the letters, or in a browser that can't tell of them, the page is shown.
   try {
