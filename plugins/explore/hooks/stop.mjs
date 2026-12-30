@@ -61,7 +61,9 @@ const state = loadState(home) ?? { segment, since: "", looks: 0, shown: 0, given
 const before = JSON.stringify(state);
 
 const answer = {};
-if (state.shown < state.looks && !underWay(home, state.looks)) {
+// Asked once: a look that ends while this runs is told of the next time, before another starts.
+const waiting = underWay(home, state.looks);
+if (state.shown < state.looks && !waiting) {
   state.shown = state.looks;
   const notice = resultOf(home, state.looks)?.headline;
   const look = readJson(path.join(lookDir(home, state.looks), "look.json"));
@@ -70,7 +72,7 @@ if (state.shown < state.looks && !underWay(home, state.looks)) {
     answer.output = { look: state.looks, ...(notice ? { notice } : {}), ...changed };
   }
 }
-if (underWay(home, state.looks)) answer.wake_after_s = LOOK_AGAIN_S;
+if (waiting) answer.wake_after_s = LOOK_AGAIN_S;
 else if (!input.wake && !cutOff(records)) startIfDue();
 
 if (JSON.stringify(state) !== before || loadState(home) === null) saveState(home, state);

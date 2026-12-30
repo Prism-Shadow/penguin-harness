@@ -14,7 +14,8 @@ export const lookDir = (home, n) => path.join(home, `look-${n}`);
 /**
  * `{ segment, since, looks, shown, given }`: the Trace file the last look was in, when the last
  * message it read was sent, how many looks there were, the last one the user was told of, and the
- * last one whose note the Agent got. Null before the mode was first on.
+ * last one the Agent was given the note of, or that was over without one. Null before the mode was
+ * first on.
  */
 export const loadState = (home) => readJson(path.join(home, "state.json"));
 export const saveState = (home, state) => writeJson(path.join(home, "state.json"), state);

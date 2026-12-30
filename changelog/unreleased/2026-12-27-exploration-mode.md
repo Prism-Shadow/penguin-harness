@@ -9,7 +9,7 @@
 
 Added **Exploration Mode** (`/explore`), a [conversation mode](2026-12-27-conversation-modes.md) preinstalled on the Default Agent. After the conversation was compacted, or after every so many messages when the user sets a number, a background agent looks back over it, notes the user's habits and checks on the web whether what the task relies on has changed.
 
-- What a look found appears as one line in the conversation, and the Agent gets the note with its sources behind the user's next message. A look that finds nothing says nothing.
+- What a look found appears as one line in the conversation, and the Agent gets the note with its sources behind the user's next message, once, also when the next look has started by then. A look that finds nothing says nothing.
 - Habits go to the Agent's Memory (`memory/user/habits.md`), each with the messages it was seen in: two of the user's, or one that states a rule. Secrets, health, politics, religion and money are left out.
 - It looks up versions in npm, PyPI, crates.io, endoflife.date and GitHub and reads release notes and documentation at their source. It searches the web only where the Project has a web search model. A search or a name that names the user, the Workspace or its repository, or repeats what the user wrote, is not sent.
 - The harness holds the background agent to that one command and to files in the folder of the look and the Agent's hooks folder. It refuses every other tool call.

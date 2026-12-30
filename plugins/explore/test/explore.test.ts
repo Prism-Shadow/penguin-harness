@@ -5,7 +5,8 @@
  * - A look starts after the conversation was compacted, or after the number of messages that was
  *   set, and only with the mode on. None starts while another look or an evolution run is under way
  *   on the Agent, nor after a Task that was cut off.
- * - What a look found reaches the user as one line, once, and the Agent once, with the next message.
+ * - What a look found reaches the user as one line, once, and the Agent once, with the next message,
+ *   also when another look has started meanwhile.
  * - What a look changed in the Agent's hooks reaches the user as one line too, read off the disk.
  * - A habit takes two messages of the user or a rule they state; nothing personal is kept.
  * - A search that names the user, their work or their words does not go out, and an address of
@@ -221,6 +222,88 @@ describe("what becomes of a look", () => {
     write(path.join(root, "note.md"), `WAL needs a local disk. ${page}`);
     const file = path.join(root, "note.md");
     expect(look(1, "done", "--headline", "WAL", "--note", file).ok).toBe(false);
+  });
+});
+
+describe("a note that waits while other looks start", () => {
+  const note = (n: number) => `Finding ${n}. https://example.org/page-${n}`;
+  /** Look `n` reports a note. */
+  const finds = (n: number) => {
+    seen(n, `https://example.org/page-${n}`);
+    write(path.join(scratchpad(), "explore", `look-${n}`, "out", "note.md"), note(n));
+    expect(look(n, "done", "--headline", `Headline ${n}`, "--note", "note.md").ok).toBe(true);
+  };
+  /** A Task ends, and look `n` starts. */
+  const starts = (n: number) => {
+    task(1, `message ${n}`);
+    const answer = stop(1);
+    expect(answer.output.look).toBe(n);
+    expect(answer.subagent).toBeDefined();
+    return answer;
+  };
+
+  beforeEach(() =>
+    write(path.join(agent, "agent_state", "explore.json"), JSON.stringify({ every_rounds: 1 })),
+  );
+
+  it("reaches the Agent while the next look is under way, and is not given again after it", () => {
+    starts(1);
+    // The next message is sent before look 1 is done, and look 1 is done during that Task.
+    expect(prompt()).toBeUndefined();
+    finds(1);
+    expect(starts(2).output.notice).toBe("Headline 1");
+
+    expect(prompt().context).toContain(note(1));
+    expect(prompt()).toBeUndefined();
+
+    finds(2);
+    expect(stop(1, { wake: true }).output.notice).toBe("Headline 2");
+    const { context } = prompt();
+    expect(context).toContain(note(2));
+    expect(context).not.toContain(note(1));
+    expect(prompt()).toBeUndefined();
+    starts(3);
+    expect(prompt()).toBeUndefined();
+  });
+
+  it("comes with the others that wait, the oldest first and told apart", () => {
+    starts(1);
+    finds(1);
+    starts(2);
+    finds(2);
+    starts(3);
+    const { context } = prompt();
+    const [first, second] = ["Note 1 of 2", "Note 2 of 2"].map((mark) => context.indexOf(mark));
+    expect(first).toBeGreaterThan(0);
+    expect(context.indexOf(note(1))).toBeGreaterThan(first);
+    expect(second).toBeGreaterThan(context.indexOf(note(1)));
+    expect(context.indexOf(note(2))).toBeGreaterThan(second);
+    expect(context).toContain("the later note counts");
+    expect(prompt()).toBeUndefined();
+  });
+
+  it.each([
+    ["found nothing", () => expect(look(2, "done").ok).toBe(true)],
+    [
+      "never reported",
+      () => {
+        const file = path.join(scratchpad(), "explore", "look-2", "look.json");
+        const begun = JSON.parse(fs.readFileSync(file, "utf8"));
+        write(file, JSON.stringify({ ...begun, started: new Date(0).toISOString() }));
+      },
+    ],
+  ])("is not held up by a look before it that %s", (_, ends) => {
+    starts(1);
+    finds(1);
+    starts(2);
+    ends();
+    starts(3);
+    finds(3);
+    const { context } = prompt();
+    expect(context).toContain(note(1));
+    expect(context).toContain(note(3));
+    expect(context).toContain("Note 2 of 2");
+    expect(prompt()).toBeUndefined();
   });
 });
 
