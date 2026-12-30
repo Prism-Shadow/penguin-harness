@@ -126,8 +126,8 @@ export default function AlarmApp({ playing = true, headingLevel }: { playing?: b
     <div className="@container/app flex h-full flex-col">
       <AppTitleRow title={t.name} status="checkout-api" headingLevel={headingLevel} buttons={[{ id: "again", label: t.again, onPress: restart }]} />
       {/* In a low window the number stands beside the talk, so that the steps are still in sight when it asks. */}
-      <div className="flex min-h-0 flex-1 flex-col [@media(height<48rem)]:@3xl/app:flex-row">
-        <section className={cn("grid shrink-0 grid-cols-1 gap-x-8 px-5 py-4 transition-colors duration-(--duration-spring-effects-slow) ease-(--ease-spring-effects-slow) @3xl/app:h-56 @3xl/app:grid-cols-[15rem_minmax(0,1fr)] [@media(height<48rem)]:@3xl/app:h-auto [@media(height<48rem)]:@3xl/app:w-60 [@media(height<48rem)]:@3xl/app:grid-cols-1", well ? "bg-[#3ecf8e] text-[#00281a]" : "bg-[#ff5436] text-[#260400]")}>
+      <div className="flex min-h-0 flex-1 flex-col [@media(height<48rem)]:@xl/app:flex-row">
+        <section className={cn("grid shrink-0 grid-cols-1 gap-x-8 px-5 py-4 transition-colors duration-(--duration-spring-effects-slow) ease-(--ease-spring-effects-slow) @3xl/app:h-56 @3xl/app:grid-cols-[15rem_minmax(0,1fr)] [@media(height<48rem)]:@xl/app:h-auto [@media(height<48rem)]:@xl/app:w-60 [@media(height<48rem)]:@xl/app:grid-cols-1", well ? "bg-[#3ecf8e] text-[#00281a]" : "bg-[#ff5436] text-[#260400]")}>
           <div className="flex flex-col justify-between">
             <p className="text-lg tabular-nums">{clock(now)}</p>
             <p className="text-lg">
@@ -223,7 +223,7 @@ const Roll = React.memo(function Roll({ t, allowed, onYes, onNo }: { t: Text; al
 /** The share of failed checkouts. The chart is drawn once; the line alone goes on with the night. */
 const Rate = React.memo(function Rate({ back, t }: { back: number; t: Text }) {
   return (
-    <ChartContainer config={{}} className="aspect-auto h-24 w-full text-current @3xl/app:h-full [@media(height<48rem)]:@3xl/app:h-32 [@media(height<48rem)]:@3xl/app:self-end">
+    <ChartContainer config={{}} className="aspect-auto h-24 w-full text-current @3xl/app:h-full [@media(height<48rem)]:@xl/app:h-32 [@media(height<48rem)]:@xl/app:self-end">
       <LineChart accessibilityLayer={false} data={AXIS} margin={{ left: 4, right: 4, top: 4, bottom: 4 }}>
         <XAxis hide dataKey="at" type="number" domain={[-4, END]} />
         <YAxis hide domain={[0, 50]} />
