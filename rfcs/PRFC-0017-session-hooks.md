@@ -9,112 +9,76 @@
 ## Summary
 [summary]: #summary
 
-Core owns typed Session lifecycle points on one tool/approval path and one AMSP Trace stream, composing SDK callbacks, Agent-installed hook packages, and explicit `.codex` sources through `SessionHooks` and `AgentAssembly`. The contract covers 12 Codex-compatible events plus 6 Penguin additions (`PreModelRequest`, `PostModelRequest`, `ContextPrepare`, `PostToolBatch`, `ToolResultTransform`, `AgentSettled`), while `PluginLibraryModule.hooks` adds a nested `hooks` map to existing hook packages and Goal and Plan keep legacy host-trigger behavior. Workspace `.codex` and new-contract executable hooks require explicit grants over reviewed files, and raw Traces stay immutable beside recorded projections.
+A Session consults an Agent's hook packages at four points: `user_prompt`, `pre_tool_use`, `tool_result` and `stop`. This document adds `tool_result`: a script reads what a tool returned and may answer with the text the model reads instead. The original stays in the Trace, and so does the text the model read.
 
 ## Motivation
 [motivation]: #motivation
 
-Today's three hooks (`user_prompt`, `pre_tool_use`, `stop`) cover only `agent_state/hooks/` and in-process callbacks. They cannot load `.codex` hook configs, inspect model attempts or compaction, react after a tool batch, or trim verbose tool output before the model reads it.
-
-For example, an Agent hitting noisy failed test logs can write a small `ToolResultTransform` script in `agent_state/hooks/` that drops progress lines and keeps failing assertions. Once a user reviews and grants it, the next model context passes the trimmed output to the model while keeping the raw log in the Trace.
+A failing test run can return hundreds of passing lines around the one that matters. The model pays for all of them again in every later request. A hook can refuse a call before it runs, but nothing can shorten its result.
 
 ## Guide-level explanation
 [guide-level-explanation]: #guide-level-explanation
 
-Core runs hooks at explicit Session boundaries on one tool/approval path and one AMSP Trace stream—no separate plugin loader, hook runtime package, or second event bus. `AgentAssembly` and `SessionHooks` compose three sources per model context: SDK callbacks, installed `agent_state/hooks/<name>/hooks.json` packages, and explicit `.codex` sources.
+A hook package lists a script under `tool_result` in its `hooks.json`, beside the points it already uses. The script gets the call and its result on stdin. It prints `{ "result": "…" }` to replace the text, or nothing to leave it alone. For example, a script recognizes a test command, drops the lines of passing tests and says how many it left out.
 
-`PluginLibraryModule.hooks` extends the existing hook package with an optional nested `hooks` map beside legacy `stop`, `pre_tool_use`, and `user_prompt` entries; Goal and Plan keep legacy `trigger: "host"` `user_prompt` behavior. Telemetry, UIs, and auditing observe the AMSP stream where possible instead of adding observation-only hooks, per-token hooks, or history mutation.
+The person watching sees the changed text on the tool's card, with the hook's name and a way to see the original.
 
 ## Reference-level explanation
 [reference-level-explanation]: #reference-level-explanation
 
-### Composition, grants, and execution
-
-`Agent` builds `SessionHooks` when a model context opens or rotates, composing SDK callbacks (`AgentAssembly` and `SessionHooks`), installed `agent_state/hooks/<name>/hooks.json` packages, and explicit `.codex` sources. Edits take effect at the next context.
-
-`hooks.enabled` (`system_config.yaml`) and Project policy gate discovery. Workspace `.codex/hooks.json` and `.codex/config.toml` (repo root through `cwd`) load only when enabled; user Codex hooks load only from an explicit `codexHome` (never ambient `CODEX_HOME`, `~/.codex`, or a server home). `PluginLibraryModule.hooks` writes its optional nested `hooks` map into the same `hooks.json` beside legacy `stop`, `pre_tool_use`, and `user_prompt` lists (root-Session only). Goal and Plan keep legacy `trigger: "host"` invocation.
-
-Workspace `.codex` scripts never run implicitly. Executable hooks from `.codex` sources or the nested `hooks` contract require an explicit grant scoped by identity, host, checkout, and content digest, rechecked before execution and invalidated on edits or privilege changes (including Agent-authored hooks). Review and digests cover only hook config (`hooks.json`, `config.toml`), directly referenced scripts, and package files—not transitive shell dependencies, `PATH` binaries, or runtime-loaded files, which stay bounded by confinement and Project policy. Legacy `stop`, `pre_tool_use`, and `user_prompt` entries keep their existing `hooks.enabled` and sandbox path rather than this new grant gate; SDK callbacks are host code.
-
-Handlers are `command` subprocesses or Session `Environment` `mcp_tool` calls on the single tool/policy path. Matching command hooks run concurrently and merge deterministically (`deny`/block overrides `allow` and cancels rewrites); `async` hooks run off the critical path without deciding. Defaults: sanitized env, `60s` timeout (overridable), abort kill, fail-closed sandbox, command output limits (`256 KiB` stdout, `64 KiB` stderr), caps on combined `additionalContext` (`65536` characters) and transformed output (`262144` characters), bounded hook recursion depth, and `5` consecutive Codex `Stop` continuations (`stop_hook_active: true`; legacy `stop` keeps existing behavior). Project `[command_policy]`, confinement, and user cancellation always prevail.
-
-### Codex compatibility and tool boundaries
-
-Supported Codex events (12): `SessionStart`, `SessionEnd`, `UserPromptSubmit`, `PreToolUse`, `PermissionRequest` (prompt-only), `PostToolUse`, `Stop`, `Interrupt` (cleanup only; never resumes cancelled work), `SubagentStart`, `SubagentStop`, `PreCompact` (`continue: false` stops compaction), and `PostCompact` (success-only).
-
-Command hooks support Codex JSON I/O, matchers (native, canonical MCP, `apply_patch`), and exit `0`/`2` rules (`UserPromptSubmit` plain text). This targets practical compatibility, not exhaustive upstream parity; errors and unsupported events or fields emit non-fatal diagnostics and never fake payloads.
-
-Long shell calls keep one logical `Bash` `tool_use_id`: `PreToolUse` fires once on `exec_command`, polls and `input_command` do not re-fire it, and `PostToolUse` fires once on final exit (including non-zero), ignoring intermediate yields. `PreToolUse` rewrites pass schema validation and full `[command_policy]` and approval re-authorization on the single approval path.
-
-### Penguin additions and replay
-
-- `PreModelRequest` / `PostModelRequest`: fire before and after a model attempt when post-hoc AMSP observation is not enough.
-- `ContextPrepare`: appends bounded context on open or rotation, keeping the system prefix cacheable.
-- `PostToolBatch`: fires once in call order after a tool batch finishes.
-- `ToolResultTransform`: reshapes settled tool outputs for the model while keeping raw Trace `tool_call_output` and status immutable.
-- `AgentSettled`: fires when the loop reaches idle after `Stop`, steering, and background notices drain, distinct from `Stop` and `SessionEnd`.
-
-Recorded projections sit in the Trace beside raw outputs and provider fidelity payloads under normal redaction, retention, and size caps, tagged with source and version or digest. Recovery replays committed AMSP records and reuses recorded projections without re-running historical hooks.
+- **One contract for all points.** A `tool_result` script is installed, imported, switched off, timed out and confined like any other hook script.
+- **What is offered.** Each result a turn's tool returned, a failed one included. A denied call has no result to offer. The calls of a compaction and the tools of a subagent's Session consult no hook.
+- **What may change.** The text only. Status and images stay, and the script is not given the images.
+- **Several hooks** run in order, each on the text the one before it left. The model reads the last text.
+- **No usable answer.** A blank answer, a failure, a timeout or an answer that adds too much text leaves the text as it was, and the next hook runs. A failure is recorded. A user's stop does not wait for a hook.
+- **The record.** The result is recorded first, as the tool returned it. Each change follows as a `hook` record that names the call and holds the new text. No record is rewritten and no record type is added.
+- **Secrets.** Redaction happens before the hook. The script sees nothing the model would not have seen. A hook is no redaction mechanism, because the original stays in the Trace.
 
 ## Invariants
 [invariants]: #invariants
 
-### Original results stay immutable beside recorded projections
+### The original is kept
 
-> However a hook transforms output or prepares context, the Trace still keeps raw tool results with immutable status beside bounded recorded projections, provenance, and provider fidelity payloads.
+> Whatever a hook answers, the Trace keeps the result as the tool returned it.
 
-Mutating raw outputs or dropping projections corrupts replay, provider fidelity records, and debugging.
+Without it, nobody could tell a wrong hook from a wrong tool.
 
-### Executable hooks require explicit scoped grants
+### Replay reads and never runs
 
-> Whenever a Session loads executable hooks from `.codex` sources or the new nested hook contract, they run only under an explicit grant scoped by identity, host, checkout, and reviewed content—hook config, referenced scripts, and package files—rechecked before execution and invalidated on edits or privilege changes.
+> A resumed Session and a compaction take the text the model read from the Trace and never run a hook for a past result.
 
-Review digests cover only config, directly referenced scripts, and package files—not transitive shell dependencies, which stay bounded by confinement and Project policy. Legacy `stop`, `pre_tool_use`, and `user_prompt` packages keep their `hooks.enabled` path rather than passing through this grant gate. Without explicit grants on `.codex` and new-contract hooks, repo opens or Agent edits could run unreviewed code.
+Running it again could give another text: the history would change under the model, and the provider's prompt cache would be lost.
 
-### Policy, confinement, and cancellation prevail
+### A hook can't break a result
 
-> Whatever a hook returns, Project `[command_policy]`, configured confinement, and user cancellation still prevail.
-
-Violating this lets hooks bypass approval, escape sandboxes, or block stops.
-
-### Argument rewrites pass re-validation and re-authorization
-
-> Whenever `PreToolUse` rewrites arguments, the call still passes schema validation and full re-authorization on the Session's single approval path before execution.
-
-Skipping either lets forbidden commands or bad arguments past approval.
-
-### Recovery reuses recorded projections without re-running hooks
-
-> Whenever a Session recovers from a Trace, replay reuses recorded projections from committed AMSP records without calling historical hooks.
-
-Re-running hooks duplicates side effects and drifts from original model input.
+> A hook that fails, hangs or answers nonsense leaves the model with the text it would have read without that hook.
 
 ## Drawbacks
 [drawbacks]: #drawbacks
 
-Twelve Codex events and six Penguin additions widen the Session loop and add sync subprocess latency. Explicit grants add review friction while leaving transitive shell dependencies to confinement and policy, legacy packages keep a separate trust path, and recorded projections add Trace storage.
+The model waits for the script after every tool call. A careless script can hide what the model needed, and the model can't tell unless the script says what it left out. A changed text is stored beside the original.
 
 ## Rationale and alternatives
 [rationale-and-alternatives]: #rationale-and-alternatives
 
-Composing SDK callbacks, existing hook packages (with a nested `hooks` map in `PluginLibraryModule.hooks`), and explicit `.codex` sources in `SessionHooks` and `AgentAssembly` avoids a separate plugin loader, hook runtime package, or second event bus. A custom schema duplicates config and merge rules; ambient `CODEX_HOME` or implicit repo scripts open code-execution holes; mutating history or adding a second bus breaks caching and replay.
+- **A second hook system with the events of another tool** (the first draft of this document: 18 events, matchers, grants). Nobody asked for the other events, and every later feature of hooks would have to be built twice. An Agent can convert another tool's hooks at import.
+- **A new field on the result record.** Every reader of the records would have to learn it. A `hook` record already carries what a hook answered.
+- **Shortening in each tool.** A tool can't know which lines of a project's test run are noise.
 
 ## Prior art
 [prior-art]: #prior-art
 
-Codex Hooks and Claude Code hooks established JSON command hooks, matchers, exit codes, and async handlers. Git hooks and editor task runners showed repo scripts need explicit grants. Existing `SessionHooks` and hook packages validated isolated core execution under Project policy.
+Claude Code and Codex run command hooks with JSON on stdin and stdout, and have a point after a tool call that adds feedback. The existing hook points follow the same form.
 
 ## Unresolved questions
 [unresolved-questions]: #unresolved-questions
 
-- `mcp_tool` argument mapping for tools with custom schemas.
-- Whether `ToolResultTransform` can transform non-text outputs such as images.
-- Non-goals: exhaustive upstream Codex parity, automated hook synthesis or evaluation frameworks, remote webhooks, cross-Session orchestration.
+None. Not goals: rewriting a call's arguments, changing images, and running hooks from a repository's own configuration.
 
 ## Future possibilities
 [future-possibilities]: #future-possibilities
 
-Trace views can show raw outputs beside recorded projections, and small helpers can let an Agent draft and diff a `ToolResultTransform` or `ContextPrepare` hook for review.
+A plugin could ship ready hooks for common test runners.
 
 ---
 
@@ -122,4 +86,4 @@ Trace views can show raw outputs beside recorded projections, and small helpers 
 
 ### v1.0.0
 
-- Initial version defining core-composed Session Hooks (`SessionHooks` / `AgentAssembly`, nested `PluginLibraryModule.hooks`), 12 Codex-compatible events, 6 Penguin additions, explicit `codexHome` and scoped grants, recorded projections, and invariants.
+- Initial version: the `tool_result` hook point, how a change is recorded and replayed, and its invariants.
