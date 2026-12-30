@@ -99,15 +99,18 @@ export function useTranscriptScroll({
   useLayoutEffect(() => {
     // While the transcript follows its end, a change of the browser's to keep the text in place would
     // look like the reader scrolling up. The message box takes one that follows along as it grows.
+    // Under a hand that drags the scrollbar it would put the view back where the drag began, as rows
+    // above it come and go.
     const apply = () => {
       const el = scroll.ref.current;
       const stays = scroll.jump.get() || menuOpen;
       if (el === null) return;
-      el.style.overflowAnchor = stays ? "auto" : "none";
+      el.style.overflowAnchor = stays && !scroll.bar.get() ? "auto" : "none";
       el.toggleAttribute("data-following", !stays);
     };
     apply();
-    return scroll.jump.subscribe(apply);
+    const stops = [scroll.jump.subscribe(apply), scroll.bar.subscribe(apply)];
+    return () => stops.forEach((stop) => stop());
   }, [scroll, menuOpen]);
 
   // Each time the page comes on screen, and until it goes.
