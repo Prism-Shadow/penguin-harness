@@ -3,6 +3,7 @@
 - **Date:** 2026-12-30
 - **Type:** refactor
 - **Scope:** `library/plugin`, `library/http`
+- **PR:** [#2600](https://github.com/Prism-Shadow/penguin-harness/pull/2600)
 
 [English](2026-12-30-interface-check-once.md)
 
