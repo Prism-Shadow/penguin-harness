@@ -252,7 +252,7 @@ export function buildContextBreakdown(messages: AmspRecord[]): SessionContextPar
 
 /**
  * Where compaction will fire for a Session, in tokens of occupancy — the Agent's configured
- * `compaction.max_context_length` (its seeded default when unset) capped by what the model's
+ * `compaction.max_context_length` (the automatic one when unset) capped by what the model's
  * context window leaves room for, which is the same derivation the Agent applies when it builds a
  * Session's compaction settings.
  *
