@@ -299,6 +299,16 @@ describe("renderFileToolApprovalPayload", () => {
     expect(lines[lines.length - 1]).toMatch(/\[… \d+ more lines not shown\]/);
   });
 
+  it("shows control characters instead of sending them to the terminal; line breaks and tabs stay", () => {
+    const content = "\tif x:\r\n\u001b[2K\rsafe\u009b1G";
+    expect(
+      renderFileToolApprovalPayload(
+        "write_file",
+        JSON.stringify({ file_path: "a\u001b", content }),
+      ),
+    ).toBe("file_path: a\\u001b\ncontent:\n  | \tif x:\n  | \\u001b[2K\\u000dsafe\\u009b1G");
+  });
+
   it("returns null for non-file tools", () => {
     expect(renderFileToolApprovalPayload("exec_command", '{"cmd":"ls"}')).toBeNull();
   });
