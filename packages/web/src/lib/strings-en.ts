@@ -7752,6 +7752,12 @@ Example: Optimize the current app's interface so complete beginners with no tech
       budgetUsed: (percent: string): string => `Budget ${percent}`,
       editTitle: (name: string): string => `Edit ${name}`,
       employeeName: "Name",
+      nameHere: "Name in the organization",
+      nameHereHint:
+        "What people call this employee here, in any language; it works after @ like the id",
+      agentDescription: "Agent description",
+      agentDescriptionHint: "Shown on the Agents page",
+      agentDescriptionEmpty: "Left empty, the duties are used",
       employeeNameHint: (agentId: string) =>
         `What people call this employee here, in any language; it works after @ like the id (${agentId}). Two employees with the same name are shown with their ids noted. Empty: the Agent's own name.`,
       renewDesk: "New desk session",
