@@ -106,29 +106,22 @@ export interface AgentText {
     mcpLsDesc: string;
     mcpLoginDesc: string;
     mcpLogoutDesc: string;
-    /** `login --paste`. */
-    mcpPasteOpt: string;
     mcpEmpty(agentRef: string): string;
     mcpColState(): string;
     mcpColApprovedOn(): string;
     mcpColSignedInBy(): string;
-    /** The states the server answers (McpSignInState), as a column shows them. */
-    mcpStates: Record<string, string>;
-    /** In place of the state: calls were refused for these permissions. */
+    mcpIsSignedIn(): string;
+    mcpNeedsSignIn(): string;
+    /** Signed in, but calls were refused for these permissions. */
     mcpWantsMore(scopes: readonly string[]): string;
     /** Before the page's address: which host asks for the approval, for which server, for what. */
     mcpApproveOn(host: string, serverHost: string, scopes: readonly string[]): string;
     mcpWaiting(): string;
-    mcpPasteAddress(): string;
-    /** stdin ended before an address came. */
-    mcpNoAddress(): string;
     mcpSignedIn(server: string, agentRef: string): string;
     mcpSignedOut(server: string, agentRef: string): string;
     mcpWasNotSignedIn(server: string): string;
     /** 403 human_required on login or logout. */
     mcpPersonRequired(): string;
-    /** Why a sign-in ended without success (McpSignInErrorCode). */
-    mcpErrors: Record<string, string>;
     /** `penguin agent export|import`: an Agent as a zip of its directory. */
     exportDesc: string;
     exportOut: string;
@@ -264,47 +257,27 @@ export const agentEn: AgentText = {
     pluginDataKept: (workbench, path) =>
       `Kept the data of workbench ${workbench} in ${path}; installing the plugin again finds it.`,
     mcpDesc: "Sign an agent in to the MCP servers that require OAuth",
-    mcpLsDesc: "List an agent's remote MCP servers and whether it is signed in to them",
+    mcpLsDesc: "List the MCP servers of an agent that take a sign-in, and whose it uses",
     mcpLoginDesc:
       "Sign an agent in to an MCP server; everyone who uses the agent then acts with that account (project owners only)",
     mcpLogoutDesc: "Sign an agent out of an MCP server (project owners only)",
-    mcpPasteOpt: "Paste the address the browser ends on, for a server it can't be sent back to",
-    mcpEmpty: (agentRef) => `${agentRef} has no remote MCP servers.`,
+    mcpEmpty: (agentRef) => `No MCP server of ${agentRef} asks for a sign-in.`,
     mcpColState: () => "SIGN-IN",
     mcpColApprovedOn: () => "APPROVED ON",
     mcpColSignedInBy: () => "SIGNED IN BY",
-    mcpStates: {
-      connected: "signed in",
-      sign_in: "needs sign-in",
-      sign_in_again: "needs a new sign-in",
-      unreachable: "could not check",
-      not_needed: "not needed",
-      unchecked: "not checked",
-    },
+    mcpIsSignedIn: () => "signed in",
+    mcpNeedsSignIn: () => "needs sign-in",
     mcpWantsMore: (scopes) => `needs more access: ${scopes.join(" ")}`,
     mcpApproveOn: (host, serverHost, scopes) =>
       `Approve on ${host}, for the server ${serverHost}${scopes.length > 0 ? ` (access: ${scopes.join(" ")})` : ""}. Open this address in a browser:`,
     mcpWaiting: () =>
       "Waiting for the approval. If the browser can't come back, paste the address it ended on here.",
-    mcpPasteAddress: () =>
-      "After approving, the browser may show an error page. Paste its whole address here:",
-    mcpNoAddress: () => "No address was given; the sign-in is not finished.",
     mcpSignedIn: (server, agentRef) =>
       `Signed ${agentRef} in to ${server}. New conversations can use it now, a running one after its context is next compacted, or from its next call if the server is on demand.`,
     mcpSignedOut: (server, agentRef) => `Signed ${agentRef} out of ${server}.`,
     mcpWasNotSignedIn: (server) => `There was no sign-in to ${server}.`,
     mcpPersonRequired: () =>
       "Sign in first: `penguin auth login` (or `penguin auth token` on the server's machine). The local API token may not sign an Agent in or out.",
-    mcpErrors: {
-      denied: "Access was not approved.",
-      refused: "The sign-in service refused. Start again.",
-      issuer_mismatch:
-        "The answer came from another sign-in service than expected. It was not used.",
-      unreachable: "The server or its sign-in service did not answer. Try again later.",
-      https_needed:
-        "The server's address starts with http://, so its access token would travel unencrypted. Use the https:// address in the server's entry. Behind an outbound proxy, a server in a private network needs https too, because PenguinHarness can't tell there whether an address is private.",
-      entry_changed: "The server's entry was changed during the sign-in. Start again.",
-    },
     exportDesc: "Export an agent as a zip of its directory (the vault never travels)",
     exportOut: "File to write (defaults to the server's name for it, <agent-id>-<yyyymmdd>.zip)",
     exportNoSkills: "Leave out the skills",
@@ -417,44 +390,26 @@ export const agentZh: AgentText = {
     pluginDataKept: (workbench, path) =>
       `已保留工作台 ${workbench} 的数据：${path}；重新安装该插件即可找回。`,
     mcpDesc: "让 Agent 登录需要 OAuth 的 MCP Server",
-    mcpLsDesc: "列出 Agent 的远程 MCP Server 及其登录状态",
+    mcpLsDesc: "列出 Agent 中需要登录的 MCP Server，以及用的是谁的登录",
     mcpLoginDesc:
       "让 Agent 登录一个 MCP Server；之后所有使用该 Agent 的人都以这个账户访问它（仅 Project owner）",
     mcpLogoutDesc: "让 Agent 退出一个 MCP Server（仅 Project owner）",
-    mcpPasteOpt: "粘贴浏览器最后停留的地址，用于浏览器跳不回来的服务器",
-    mcpEmpty: (agentRef) => `${agentRef} 没有远程 MCP Server。`,
+    mcpEmpty: (agentRef) => `${agentRef} 没有需要登录的 MCP Server。`,
     mcpColState: () => "登录",
     mcpColApprovedOn: () => "授权于",
     mcpColSignedInBy: () => "登录人",
-    mcpStates: {
-      connected: "已登录",
-      sign_in: "需要登录",
-      sign_in_again: "需要重新登录",
-      unreachable: "无法检查",
-      not_needed: "不需要",
-      unchecked: "未检查",
-    },
+    mcpIsSignedIn: () => "已登录",
+    mcpNeedsSignIn: () => "需要登录",
     mcpWantsMore: (scopes) => `需要更多权限：${scopes.join(" ")}`,
     mcpApproveOn: (host, serverHost, scopes) =>
       `将在 ${host} 上授权，用于 Server ${serverHost}${scopes.length > 0 ? `（权限：${scopes.join(" ")}）` : ""}。请在浏览器中打开此地址：`,
     mcpWaiting: () => "正在等待授权。如果浏览器跳不回来，请把它最后停留的地址粘贴到这里。",
-    mcpPasteAddress: () => "授权后浏览器可能显示错误页面。请把它的完整地址粘贴到这里：",
-    mcpNoAddress: () => "没有收到地址，登录未完成。",
     mcpSignedIn: (server, agentRef) =>
       `${agentRef} 已登录 ${server}。新会话现在就能使用它，进行中的会话要到下次压缩上下文之后；按需使用的 Server 从下一次调用起。`,
     mcpSignedOut: (server, agentRef) => `${agentRef} 已退出 ${server}。`,
     mcpWasNotSignedIn: (server) => `${server} 没有登录。`,
     mcpPersonRequired: () =>
       "请先登录：`penguin auth login`（或在服务器本机运行 `penguin auth token`）。本机 API token 不能让 Agent 登录或退出。",
-    mcpErrors: {
-      denied: "授权未获同意。",
-      refused: "登录服务拒绝了请求，请重新开始。",
-      issuer_mismatch: "答复来自另一个登录服务，未被采用。",
-      unreachable: "Server 或它的登录服务没有响应，请稍后再试。",
-      https_needed:
-        "此 Server 的地址以 http:// 开头，access token 会以明文传输。请在条目中改用 https:// 地址。经代理访问时，PenguinHarness 无法判断地址是否属于内网，因此内网 Server 也需要 https。",
-      entry_changed: "登录期间此 Server 的条目被修改，请重新开始。",
-    },
     exportDesc: "将 Agent 导出为其目录的 zip（vault 从不进包）",
     exportOut: "写入的文件（缺省为服务端给出的名称 <agent-id>-<yyyymmdd>.zip）",
     exportNoSkills: "不带技能",

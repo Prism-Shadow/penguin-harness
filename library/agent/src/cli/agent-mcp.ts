@@ -1,23 +1,25 @@
 /**
- * `penguin agent mcp` — which MCP servers an agent is signed in to, and signing it in and out: the
- * Agent page's MCP block for a terminal.
+ * `penguin agent mcp`: which MCP servers an agent is signed in to, and signing it in and out.
  *
  *   penguin agent mcp ls --agent-id <id> [--project-id <id>] [--json] [--server <url>]
- *   penguin agent mcp login <server> --agent-id <id> [--paste] [--project-id <id>] [--json] [--server <url>]
- *   penguin agent mcp logout <server> --agent-id <id> [--project-id <id>] [--json] [--server <url>]
+ *   penguin agent mcp login <server> --agent-id <id> …
+ *   penguin agent mcp logout <server> --agent-id <id> …
  *
- * `ls` lists the agent's http / sse servers and asks the ones nothing is known about whether they
- * want a sign-in. `login` says on which host the approval is asked for and prints the page's
- * address, then waits for the browser to come back to the server. Where it can't come back — a
- * server on another machine, or `--paste` — the address the browser ended on is read from stdin;
- * a terminal may paste it at any time. No command prints a token.
+ * `login` says on which host the approval is asked for and prints the page's address. Then it waits
+ * for the browser to come back to the server, and meanwhile takes the address the browser ended on
+ * from stdin, for one that can't come back. No command prints a token.
  *
- * `login` and `logout` are the Project owner's and take a person's sign-in: like the writes of
- * `penguin agent api`, the local API token is refused with 403 `human_required`, and outside a
- * Session the client retries as the stored `penguin auth login`.
+ * `login` and `logout` are the Project owner's and take a person's sign-in, like the writes of
+ * `penguin agent api`.
  */
-import { createInterface, type Interface } from "node:readline";
+import { createInterface } from "node:readline";
 import type { Command } from "commander";
+import type {
+  McpSignInFlowResponse,
+  McpSignInsResponse,
+  McpSignInStartResponse,
+  McpSignOutResponse,
+} from "@prismshadow/penguin-library-mcp/types";
 import { ApiError, resolveProjectId, ServerClient } from "@prismshadow/penguin-library-cli/client";
 import { resolveConnection } from "@prismshadow/penguin-library-cli/connection";
 import { renderTable } from "@prismshadow/penguin-library-cli/table";
@@ -31,27 +33,6 @@ interface AgentMcpOpts {
   projectId?: string;
   json?: boolean;
   server?: string;
-  paste?: boolean;
-}
-
-/** The answers of the server's MCP sign-in routes, as far as these commands read them. */
-interface SignInItem {
-  name: string;
-  state: string;
-  account?: { issuerHost: string; signedInBy?: string };
-  wantedScopes?: string[];
-}
-interface StartAnswer {
-  flowId: string;
-  authorizeUrl: string;
-  authorizationHost: string;
-  serverHost: string;
-  mode: "callback" | "manual";
-  scopes: string[];
-}
-interface FlowAnswer {
-  status: "pending" | "done" | "error";
-  error?: string;
 }
 
 /** `human_required` that is left after the client's own retry becomes the line saying what to run. */
@@ -66,49 +47,35 @@ async function asPerson<T>(t: AgentMessages, work: () => Promise<T>): Promise<T>
   }
 }
 
-/**
- * Waits until the sign-in is over: asks the server while a redirect can still arrive, and takes
- * pasted addresses meanwhile. A pasted address that isn't this sign-in's is said and asked again.
- */
-async function finished(
-  client: ServerClient,
-  path: string,
-  started: StartAnswer,
-  t: AgentMessages,
-): Promise<FlowAnswer> {
-  const flow = `${path}/flows/${enc(started.flowId)}`;
-  const byHand = started.mode === "manual";
-  const reads = byHand || process.stdin.isTTY === true;
-  const lines: Interface | null = reads ? createInterface({ input: process.stdin }) : null;
+/** Waits until the sign-in is over: asks the server, and hands it what is pasted meanwhile. */
+async function finished(client: ServerClient, flow: string): Promise<McpSignInFlowResponse> {
+  const lines = createInterface({ input: process.stdin });
   let timer: NodeJS.Timeout | undefined;
-  const pasted = async (): Promise<FlowAnswer> => {
-    for await (const line of lines!) {
+  const pasted = async (): Promise<McpSignInFlowResponse> => {
+    for await (const line of lines) {
       if (line.trim() === "") continue;
       try {
-        return await client.request<FlowAnswer>("POST", `${flow}/paste`, { url: line.trim() });
+        return await client.request("POST", `${flow}/paste`, { url: line.trim() });
       } catch (err) {
         if (!(err instanceof ApiError) || err.code !== "mcp_oauth_wrong_address") throw err;
         process.stderr.write(`${err.message}\n`);
       }
     }
-    // The input ended without an address: only the redirect is left, if there can be one.
-    if (byHand) throw new Error(t.agent.mcpNoAddress());
+    // The input ended without an address: the browser's way back is left.
     return new Promise(() => {});
   };
-  const polled = async (): Promise<FlowAnswer> => {
+  const polled = async (): Promise<McpSignInFlowResponse> => {
     for (;;) {
       await new Promise((resolve) => (timer = setTimeout(resolve, POLL_MS)));
-      const answer = await client.request<FlowAnswer>("GET", flow);
+      const answer = await client.request<McpSignInFlowResponse>("GET", flow);
       if (answer.status !== "pending") return answer;
     }
   };
   try {
-    const ways = [...(reads ? [pasted()] : []), ...(byHand ? [] : [polled()])];
-    for (const way of ways) way.catch(() => undefined);
-    return await Promise.race(ways);
+    return await Promise.race([pasted(), polled()]);
   } finally {
     clearTimeout(timer);
-    lines?.close();
+    lines.close();
   }
 }
 
@@ -133,7 +100,7 @@ export function registerAgentMcpCommands(agent: Command, t: AgentMessages): void
 
   forAgent(mcp.command("ls").description(t.agent.mcpLsDesc)).action(async (opts: AgentMcpOpts) => {
     const { client, path, ref } = await connect(opts);
-    const res = await client.request<{ servers: SignInItem[] }>("GET", `${path}?check=1`);
+    const res = await client.request<McpSignInsResponse>("GET", path);
     if (opts.json === true) {
       process.stdout.write(`${JSON.stringify(res)}\n`);
       return;
@@ -142,11 +109,13 @@ export function registerAgentMcpCommands(agent: Command, t: AgentMessages): void
       process.stdout.write(`${t.agent.mcpEmpty(ref)}\n`);
       return;
     }
-    const rows = res.servers.map(({ name, state, account, wantedScopes = [] }) => [
+    const rows = res.servers.map(({ name, signedIn, account, missingScopes }) => [
       name,
-      wantedScopes.length > 0
-        ? t.agent.mcpWantsMore(wantedScopes)
-        : (t.agent.mcpStates[state] ?? state),
+      !signedIn
+        ? t.agent.mcpNeedsSignIn()
+        : missingScopes !== undefined
+          ? t.agent.mcpWantsMore(missingScopes)
+          : t.agent.mcpIsSignedIn(),
       account?.issuerHost ?? "",
       account?.signedInBy ?? "",
     ]);
@@ -159,43 +128,35 @@ export function registerAgentMcpCommands(agent: Command, t: AgentMessages): void
     process.stdout.write(`${renderTable(header, rows)}\n`);
   });
 
-  forAgent(mcp.command("login <server>").description(t.agent.mcpLoginDesc))
-    .option("--paste", t.agent.mcpPasteOpt)
-    .action(async (name: string, opts: AgentMcpOpts) => {
+  forAgent(mcp.command("login <server>").description(t.agent.mcpLoginDesc)).action(
+    async (name: string, opts: AgentMcpOpts) => {
       const { client, path, ref } = await connect(opts);
-      await asPerson(t, async () => {
-        const started = await client
-          .request<StartAnswer>("POST", `${path}/servers/${enc(name)}/start`, {
-            mode: opts.paste === true ? "manual" : "callback",
-          })
-          .catch((err: unknown) => {
-            const code = err instanceof ApiError ? err.code.replace(/^mcp_oauth_/, "") : "";
-            throw Object.hasOwn(t.agent.mcpErrors, code) ? new Error(t.agent.mcpErrors[code]) : err;
-          });
+      const answer = await asPerson(t, async () => {
+        const started = await client.request<McpSignInStartResponse>(
+          "POST",
+          `${path}/servers/${enc(name)}/start`,
+        );
+        const { authorizationHost, serverHost, scopes, authorizeUrl, flowId } = started;
         // On stderr, so that stdout holds the outcome alone.
-        const { authorizationHost, serverHost, scopes, authorizeUrl, mode } = started;
         process.stderr.write(
-          `${t.agent.mcpApproveOn(authorizationHost, serverHost, scopes)}\n\n${authorizeUrl}\n\n` +
-            `${mode === "manual" ? t.agent.mcpPasteAddress() : t.agent.mcpWaiting()}\n`,
+          `${t.agent.mcpApproveOn(authorizationHost, serverHost, scopes)}\n\n${authorizeUrl}\n\n${t.agent.mcpWaiting()}\n`,
         );
-        const answer = await finished(client, path, started, t);
-        if (answer.status === "error") {
-          const code = answer.error ?? "refused";
-          throw new Error(t.agent.mcpErrors[code] ?? code);
-        }
-        process.stdout.write(
-          opts.json === true
-            ? `${JSON.stringify({ server: name, signedIn: true })}\n`
-            : `${t.agent.mcpSignedIn(name, ref)}\n`,
-        );
+        return finished(client, `${path}/flows/${enc(flowId)}`);
       });
-    });
+      if (answer.status === "error") throw new Error(answer.message);
+      process.stdout.write(
+        opts.json === true
+          ? `${JSON.stringify({ server: name, signedIn: true })}\n`
+          : `${t.agent.mcpSignedIn(name, ref)}\n`,
+      );
+    },
+  );
 
   forAgent(mcp.command("logout <server>").description(t.agent.mcpLogoutDesc)).action(
     async (name: string, opts: AgentMcpOpts) => {
       const { client, path, ref } = await connect(opts);
       const res = await asPerson(t, () =>
-        client.request<{ signedOut: boolean }>("DELETE", `${path}/servers/${enc(name)}`),
+        client.request<McpSignOutResponse>("DELETE", `${path}/servers/${enc(name)}`),
       );
       if (opts.json === true) {
         process.stdout.write(`${JSON.stringify(res)}\n`);
