@@ -1,5 +1,5 @@
 /** Account shortcuts sit beside suggestions. The editor saves their title and prompt together. */
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CheckIcon, PencilIcon, PlusIcon, RefreshCwIcon, Trash2Icon, ZapIcon } from "lucide-react";
 import {
   AlertDialog,
@@ -67,21 +67,25 @@ export function SavedPrompts({
   if (draft !== null && shown?.draft !== draft) setShown({ draft, seq: (shown?.seq ?? 0) + 1 });
   const [deleting, setDeleting] = useState<UserShortcut | null>(null);
 
+  /**
+   * Reads asked and writes landed so far. New chat stays mounted and reads again on return: the
+   * list from before a write would be written back whole with the next one.
+   */
+  const asked = useRef(0);
   useEffect(() => {
-    let cancelled = false;
+    const ask = ++asked.current;
     void api
       .getPrefs()
       .then((res) => {
-        if (!cancelled) {
-          setShortcuts(normalizeShortcuts(res.prefs.draftShortcuts));
-          setLoaded(true);
-        }
+        if (ask !== asked.current) return;
+        setShortcuts(normalizeShortcuts(res.prefs.draftShortcuts));
+        setLoaded(true);
       })
       .catch(() => {
-        if (!cancelled) setReadFailed(true);
+        if (ask === asked.current) setReadFailed(true);
       });
     return () => {
-      cancelled = true;
+      asked.current++;
     };
   }, [readAttempt]);
 
@@ -92,6 +96,7 @@ export function SavedPrompts({
     setDeletePending(true);
     try {
       await api.putPrefs({ draftShortcuts: next });
+      asked.current++;
       setShortcuts(next);
       setDeleting(null);
     } catch (error) {
@@ -117,6 +122,7 @@ export function SavedPrompts({
       toastApiError(e);
       return false;
     }
+    asked.current++;
     setShortcuts(list);
     setDraft(null);
     return true;
