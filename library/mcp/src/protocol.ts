@@ -1,222 +1,183 @@
 /**
- * The OAuth steps of a sign-in, on the SDK's own functions, with the checks the MCP specification
- * asks of a client and the SDK leaves to its caller: PKCE must be advertised, the metadata must be
- * about this server, and the page a person is sent to must be https.
+ * The OAuth steps of a sign-in. Discovery, registration, PKCE, the check of `iss`, the exchange and
+ * the refresh are the SDK's functions. What stands here is what they leave to their caller: PKCE
+ * must be advertised, the metadata must be about this server, and tokens are given back at a
+ * sign-out (RFC 7009).
  *
- * Never the SDK's `auth()`: it starts a new authorization, or registers a client, where a refresh
- * merely failed.
+ * Never the SDK's `auth()`, which runs all of it: it starts a new authorization where a refresh
+ * failed for a moment, sends a refused code a second time, and logs the server's error text.
  */
 import {
   checkResourceAllowed,
   discoverAuthorizationServerMetadata,
   discoverOAuthProtectedResourceMetadata,
-  discoverOAuthServerInfo,
   registerClient,
-  resolveClientMetadata,
   selectClientAuthMethod,
 } from "@modelcontextprotocol/client";
 import type {
   AuthorizationServerMetadata,
   OAuthClientInformationMixed,
-  OAuthClientProvider,
-  OAuthProtectedResourceMetadata,
+  OAuthTokens,
 } from "@modelcontextprotocol/client";
 import { APP_URL } from "@prismshadow/penguin-core";
-import { zoneOfHost, type AddressPolicy } from "./address-policy.js";
 import type { McpEntry } from "./entry.js";
-import type { FetchFn } from "./guarded-fetch.js";
-import type { McpClientDocument } from "./mcp.js";
-import { McpSignInError, signInError } from "./sign-in-error.js";
+import type { McpCredentialRow, McpCredentialTokens } from "./repos/mcp-credentials.js";
+import { SignInFetchError, type FetchFn } from "./sign-in-fetch.js";
+import type { McpSignInErrorCode } from "./types.js";
 
-export type { AuthorizationServerMetadata };
-
-/** The longest lifetime believed. A date further away would be none at all. */
-const MAX_LIFETIME_S = 10 * 365 * 24 * 60 * 60;
-
-/** The end of a lifetime an authorization server named, as it is stored. */
-export function endOfLifetime(now: number, seconds: number): string {
-  return new Date(now + Math.min(Math.max(seconds, 0), MAX_LIFETIME_S) * 1000).toISOString();
+/** A sign-in that cannot go on, by the reason the person is told. Holds no text a remote server wrote. */
+export class McpSignInError extends Error {
+  constructor(
+    readonly code: McpSignInErrorCode,
+    /** What the person needs to put it right: the issuer that was found, the address to register. */
+    readonly value?: string,
+  ) {
+    super(code);
+  }
 }
 
-/** This installation as one authorization server knows it. */
-export interface OAuthClient {
-  client_id: string;
-  client_secret?: string;
-  token_endpoint_auth_method?: string;
+/** Whatever a step threw, as the reason shown for it; `otherwise` names the step's own refusal. */
+export function signInError(err: unknown, otherwise: McpSignInErrorCode): McpSignInError {
+  if (err instanceof McpSignInError) return err;
+  return new McpSignInError(err instanceof SignInFetchError ? err.code : otherwise);
 }
 
-export const CLIENT_NAME = "PenguinHarness";
-
-/** The authorization server of one MCP server, checked. */
 export interface AuthorizationServer {
   metadata: AuthorizationServerMetadata;
   /** The RFC 8707 indicator, spelled as the server's own metadata spells it. */
   resource: string;
-  scopesSupported?: string[];
+  /** The scopes the MCP server lists. */
+  scopes: string[];
 }
 
-/** A server that lists no methods accepts, by RFC 8414, secrets; public clients work with most of them all the same. */
-export function acceptsPublicClients(metadata: AuthorizationServerMetadata): boolean {
-  const methods = metadata.token_endpoint_auth_methods_supported;
-  return methods === undefined || methods.includes("none");
-}
-
-export function advertisesIss(metadata: AuthorizationServerMetadata): boolean {
-  return metadata.authorization_response_iss_parameter_supported === true;
-}
-
+/** The authorization server of an MCP server: the one the entry names, else the one the server names. */
 export async function discover(
   entry: Pick<McpEntry, "url" | "resourceUrl" | "issuer">,
-  resourceMetadataUrl: string | undefined,
+  resourceMetadataUrl: URL | undefined,
   fetchFn: FetchFn,
 ): Promise<AuthorizationServer> {
-  let metadata: AuthorizationServerMetadata | undefined;
-  let described: OAuthProtectedResourceMetadata | undefined;
-  try {
-    if (entry.issuer !== undefined) {
-      described = await discoverOAuthProtectedResourceMetadata(
-        entry.url,
-        resourceMetadataUrl !== undefined ? { resourceMetadataUrl } : undefined,
-        fetchFn,
-      ).catch((err: unknown) => {
-        // As in the SDK's own discovery: a network failure ends it, a missing document doesn't.
-        if (err instanceof TypeError) throw err;
-        return undefined;
-      });
-      metadata = await discoverAuthorizationServerMetadata(entry.issuer, { fetchFn });
-    } else {
-      const found = await discoverOAuthServerInfo(entry.url, {
-        ...(resourceMetadataUrl !== undefined
-          ? { resourceMetadataUrl: new URL(resourceMetadataUrl) }
-          : {}),
-        fetchFn,
-      });
-      described = found.resourceMetadata;
-      metadata = found.authorizationServerMetadata;
-    }
-  } catch (err) {
-    throw signInError(err, "not_supported");
-  }
-  if (metadata === undefined) throw new McpSignInError("not_supported");
-  if (
-    described !== undefined &&
-    !checkResourceAllowed({
+  const described = await discoverOAuthProtectedResourceMetadata(
+    entry.url,
+    { ...(resourceMetadataUrl !== undefined ? { resourceMetadataUrl } : {}) },
+    fetchFn,
+  ).catch((err: unknown) => {
+    // As in the SDK's own discovery: a network failure ends it, a missing document doesn't.
+    if (err instanceof TypeError) throw err;
+    return undefined;
+  });
+  const issuer =
+    entry.issuer ?? described?.authorization_servers?.[0] ?? new URL("/", entry.url).href;
+  const metadata = await discoverAuthorizationServerMetadata(issuer, { fetchFn });
+  const isAboutThisServer =
+    described === undefined ||
+    checkResourceAllowed({
       requestedResource: entry.url,
       configuredResource: described.resource,
-    })
+    });
+  if (
+    !isAboutThisServer ||
+    metadata?.code_challenge_methods_supported?.includes("S256") !== true ||
+    !metadata.response_types_supported.includes("code")
   ) {
-    throw new McpSignInError("resource_mismatch");
-  }
-  if (metadata.code_challenge_methods_supported?.includes("S256") !== true) {
-    throw new McpSignInError("no_pkce");
+    throw new McpSignInError("not_supported");
   }
   return {
     metadata,
     resource: described?.resource ?? entry.resourceUrl,
-    ...(described?.scopes_supported !== undefined
-      ? { scopesSupported: described.scopes_supported }
-      : {}),
+    scopes: described?.scopes_supported ?? [],
   };
-}
-
-/** What this installation says of itself to an authorization server. */
-function clientMetadata(redirectUri: string, method: string) {
-  const metadata = {
-    client_name: CLIENT_NAME,
-    client_uri: APP_URL,
-    redirect_uris: [redirectUri],
-    grant_types: ["authorization_code", "refresh_token"],
-    response_types: ["code"],
-    token_endpoint_auth_method: method,
-  };
-  // The SDK derives `application_type` from the redirect; it reads these two members and no other.
-  return resolveClientMetadata({
-    redirectUrl: redirectUri,
-    clientMetadata: metadata,
-  } as unknown as OAuthClientProvider);
-}
-
-/** The document an authorization server reads when the client id is this document's address. */
-export function clientDocument(address: string, redirectUri: string): McpClientDocument {
-  return {
-    ...clientMetadata(redirectUri, "none"),
-    client_id: address,
-  } as McpClientDocument;
 }
 
 /** Registers this installation, with a secret only where the server takes no client without one. */
 export async function register(
-  server: AuthorizationServer,
+  metadata: AuthorizationServerMetadata,
   redirectUri: string,
   scope: string | undefined,
-  now: number,
   fetchFn: FetchFn,
-): Promise<{ client: OAuthClient; secretExpiresAt: string | null }> {
-  if (server.metadata.registration_endpoint === undefined) {
-    throw new McpSignInError("client_id_needed");
-  }
-  const methods = server.metadata.token_endpoint_auth_methods_supported ?? [];
-  const method = acceptsPublicClients(server.metadata)
-    ? "none"
-    : (["client_secret_basic", "client_secret_post"].find((m) => methods.includes(m)) ?? "none");
+): Promise<OAuthClientInformationMixed> {
+  const methods = metadata.token_endpoint_auth_methods_supported ?? ["none"];
+  const method = ["none", "client_secret_basic", "client_secret_post"].find((m) =>
+    methods.includes(m),
+  );
   try {
-    const made = await registerClient(server.metadata.issuer, {
-      metadata: server.metadata,
-      clientMetadata: clientMetadata(redirectUri, method),
+    return await registerClient(metadata.issuer, {
+      metadata,
+      clientMetadata: {
+        client_name: "PenguinHarness",
+        client_uri: APP_URL,
+        redirect_uris: [redirectUri],
+        application_type: redirectUri.startsWith("https:") ? "web" : "native",
+        grant_types: ["authorization_code", "refresh_token"],
+        response_types: ["code"],
+        ...(method !== undefined ? { token_endpoint_auth_method: method } : {}),
+      },
       ...(scope !== undefined ? { scope } : {}),
       fetchFn,
     });
-    const expires = made.client_secret_expires_at;
-    return {
-      client: {
-        client_id: made.client_id,
-        ...(made.client_secret !== undefined ? { client_secret: made.client_secret } : {}),
-        ...(made.token_endpoint_auth_method !== undefined
-          ? { token_endpoint_auth_method: made.token_endpoint_auth_method }
-          : {}),
-      },
-      secretExpiresAt:
-        expires !== undefined && expires > 0 ? endOfLifetime(now, expires - now / 1000) : null,
-    };
   } catch (err) {
-    throw signInError(err, "registration_refused");
+    if (err instanceof SignInFetchError) throw err;
+    throw new McpSignInError("client_id_needed", redirectUri);
   }
 }
 
-/**
- * Whether a person may be sent to this page: https, or plain http on this machine when the entry
- * itself is on it. A browser opens it, so nothing else of the address policy applies.
- */
-export function mayOpen(page: URL, policy: AddressPolicy): boolean {
-  if (page.protocol === "https:") return true;
-  return (
-    page.protocol === "http:" &&
-    policy.reach === "loopback" &&
-    zoneOfHost(page.hostname) === "loopback"
-  );
+/** The longest lifetime believed. A date further away would be none at all. */
+const MAX_LIFETIME_S = 10 * 365 * 24 * 60 * 60;
+
+/** A token response in the form it is stored in. */
+export function storedTokens(
+  tokens: OAuthTokens,
+  asked: string | null,
+  now: Date,
+): McpCredentialTokens {
+  const { expires_in: seconds } = tokens;
+  return {
+    accessToken: tokens.access_token,
+    refreshToken: tokens.refresh_token ?? null,
+    accessExpiresAt:
+      seconds !== undefined
+        ? new Date(now.getTime() + Math.min(seconds, MAX_LIFETIME_S) * 1000).toISOString()
+        : null,
+    // An authorization server may leave the scope out when it granted what was asked.
+    scope: tokens.scope ?? asked,
+  };
 }
 
-/** Asks the authorization server to forget a token (RFC 7009). The SDK has no function for it. */
+/** Asks the authorization server to forget a token. The SDK has no function for it. */
 export async function revoke(
-  metadata: AuthorizationServerMetadata,
-  client: OAuthClient,
-  token: { value: string; hint: "refresh_token" | "access_token" },
+  { metadata, client }: Pick<McpCredentialRow, "metadata" | "client">,
+  { accessToken, refreshToken }: McpCredentialTokens,
   fetchFn: FetchFn,
 ): Promise<void> {
-  const endpoint = "revocation_endpoint" in metadata ? metadata.revocation_endpoint : undefined;
-  if (typeof endpoint !== "string") return;
-  const body = new URLSearchParams({ token: token.value, token_type_hint: token.hint });
+  const token = refreshToken ?? accessToken;
+  const endpoint = (metadata as { revocation_endpoint?: unknown }).revocation_endpoint;
+  if (token === null || typeof endpoint !== "string") return;
+  const body = new URLSearchParams({
+    token,
+    token_type_hint: refreshToken !== null ? "refresh_token" : "access_token",
+  });
   const headers = new Headers({ "content-type": "application/x-www-form-urlencoded" });
-  const method = selectClientAuthMethod(
-    client as OAuthClientInformationMixed,
-    metadata.token_endpoint_auth_methods_supported ?? [],
-  );
+  const { client_id: id, client_secret: secret = "" } = client;
+  const supported = metadata.token_endpoint_auth_methods_supported ?? [];
+  const method = selectClientAuthMethod(client, supported);
   if (method === "client_secret_basic") {
-    const pair = `${client.client_id}:${client.client_secret ?? ""}`;
-    headers.set("authorization", `Basic ${Buffer.from(pair, "utf8").toString("base64")}`);
+    headers.set("authorization", `Basic ${Buffer.from(`${id}:${secret}`).toString("base64")}`);
   } else {
-    body.set("client_id", client.client_id);
-    if (method === "client_secret_post") body.set("client_secret", client.client_secret ?? "");
+    body.set("client_id", id);
+    if (method === "client_secret_post") body.set("client_secret", secret);
   }
   await fetchFn(endpoint, { method: "POST", headers, body: body.toString() });
+}
+
+/** A scope list travels as one space separated string. */
+export function splitScopes(scope: string | null | undefined): string[] {
+  return [...new Set((scope ?? "").split(/\s+/).filter((s) => s !== ""))];
+}
+
+/** The scopes of `wanted` that `granted` lacks. */
+export function missingScopes(
+  wanted: string | null | undefined,
+  granted: string | null | undefined,
+): string[] {
+  const have = splitScopes(granted);
+  return splitScopes(wanted).filter((s) => !have.includes(s));
 }
