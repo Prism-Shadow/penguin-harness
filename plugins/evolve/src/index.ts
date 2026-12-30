@@ -30,9 +30,9 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
         composerTitle: "Self-evolution mode",
         composerTitleZh: "自进化模式",
         composerDescription:
-          "Runs an RSI Loop: scores the result, improves it and tests it again; the agent upgrades only if the new result does better. Much slower than a normal answer, at many times the cost.",
+          "Best for work with many rules that comes back: support bots, small tools, settlements. Anything else gets one quick check.",
         composerDescriptionZh:
-          "运行 RSI Loop：结果会打分、改进、重考，考得更好 Agent 才升级。比普通回答慢得多，花费高出许多倍。",
+          "适合规则多、会反复做的任务，例如客服机器人、小工具、结算。其他任务只快速复核一遍。",
         composerCommand: "evolve",
         composerStateFile: "EVOLVE.json",
         quickStart: {
