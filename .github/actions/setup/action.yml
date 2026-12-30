@@ -24,6 +24,19 @@ inputs:
       Chromium). Its output is printed only when it fails, and the step fails with it.
     required: false
     default: ""
+  cache:
+    description: >-
+      Where builds may come from (scripts/ci-build-cache.mjs). "none": build everything, as a
+      release does. "run": take what this run's build job made. "main": take what the last push
+      to main left. "refresh": build everything asked for, beside what earlier pushes left of the
+      rest. "job": build everything, but never the same package twice in this job. A package whose
+      build is not found is built here.
+    required: false
+    default: "none"
+  cache-name:
+    description: Names the kind of build under "main"; jobs that build with other settings differ.
+    required: false
+    default: "js"
 
 runs:
   using: composite
@@ -66,6 +79,30 @@ runs:
         corepack enable
         pnpm --version
 
+    - name: This run's builds
+      if: inputs.cache == 'run'
+      uses: actions/download-artifact@v4
+      with:
+        name: builds
+        path: ${{ runner.temp }}/builds
+    - name: Main's builds
+      if: inputs.cache == 'main' || inputs.cache == 'refresh'
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ runner.temp }}/builds
+        # Never found by its full name: the newest of the prefix is taken, and each package's own
+        # key decides whether its build is used.
+        key: builds-${{ inputs.cache-name }}-${{ runner.os }}-none
+        restore-keys: builds-${{ inputs.cache-name }}-${{ runner.os }}-
+    # Before the install, which copies each package's build into the packages that import it.
+    - name: Restore builds
+      if: inputs.cache == 'run' || inputs.cache == 'main'
+      shell: bash
+      env:
+        BUILD_FILTERS: ${{ inputs.build }}
+        PENGUIN_BUILD_CACHE: ${{ runner.temp }}/builds
+      run: node scripts/ci-build.mjs --restore "$BUILD_FILTERS"
+
     # engine-strict turns "pnpm is running on an older Node" from a warning into a failure.
     - name: Install dependencies
       shell: bash
@@ -86,7 +123,11 @@ runs:
       env:
         BUILD_FILTERS: ${{ inputs.build }}
         ALONGSIDE: ${{ inputs.alongside }}
+        CACHE: ${{ inputs.cache }}
       run: |
+        if [ "$CACHE" != none ]; then export PENGUIN_BUILD_CACHE="$RUNNER_TEMP/builds"; fi
+        # The later steps of this job build through the same script and find what is built.
+        if [ "$CACHE" = job ]; then echo "PENGUIN_BUILD_CACHE=$PENGUIN_BUILD_CACHE" >> "$GITHUB_ENV"; fi
         if [ -n "$ALONGSIDE" ]; then
           echo "Alongside the build: $ALONGSIDE"
           bash -c "$ALONGSIDE" >"$RUNNER_TEMP/alongside.log" 2>&1 &

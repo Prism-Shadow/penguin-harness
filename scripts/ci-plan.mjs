@@ -23,6 +23,15 @@ const prefix = "@prismshadow/penguin-";
  */
 const WINDOWS_SERVER_SHARDS = 3;
 /**
+ * The Linux jobs of the two longest suites, and of the gallery. They are only worth having because
+ * a job no longer builds the workspace again (the plan's `shared_build`): each costs about half a
+ * minute of setup beside its tests. The account runs some 20 jobs at once for every open pull
+ * request together, so a run stays near that number.
+ */
+const LINUX_SERVER_SHARDS = 3;
+const LINUX_WEB_SHARDS = 4;
+const GALLERY_SHARDS = 2;
+/**
  * The Linux library suite runs in its own shard, split in two halves above this many tested
  * packages — the halves mechanism the web and server suites already use.
  */
@@ -154,6 +163,7 @@ export function planCI({
   full = false,
   event = "push",
   platforms = "",
+  share = true,
 } = {}) {
   const crossOS = crossOSRequested({ event, platforms });
   cwd = realpathSync(cwd);
@@ -1037,7 +1047,7 @@ export function planCI({
             : []),
           ...projects.filter((p) => isBundle(p.name) || p.name === ui).map((p) => `!${p.name}`),
         ].join(",");
-  /** `split` ("1/2") runs half of every package's test files: vitest's `--shard`. */
+  /** `split` ("1/2") runs that part of every package's test files: vitest's `--shard`. */
   const testTask = (split) => (split ? `test --shard=${split}` : "test");
   const shard = (name, names, extra = {}) => ({
     shard: name,
@@ -1047,11 +1057,14 @@ export function planCI({
     ...extra,
   });
   /**
-   * One shard as two jobs, each running half of every package's files: the halves come out
-   * even whatever the packages weigh, and each job pays its own checkout, install and build.
+   * One shard as several jobs, each running its part of every package's files: the parts come out
+   * even whatever the packages weigh, and each job pays its own checkout and install.
    */
-  const halves = (name, names, extra = {}) =>
-    [1, 2].map((i) => shard(`${name}-${i}`, names, { ...extra, split: `${i}/2` }));
+  const parts = (count, name, names, extra = {}) =>
+    Array.from({ length: count }, (_, i) =>
+      shard(`${name}-${i + 1}`, names, { ...extra, split: `${i + 1}/${count}` }),
+    );
+  const halves = (name, names, extra) => parts(2, name, names, extra);
   const tests = selected.filter((p) => p.scripts.test).map((p) => p.name);
   const core = tests.filter((name) => name === `${prefix}core`);
   const server = tests.filter((name) => name === `${prefix}server`);
@@ -1075,39 +1088,55 @@ export function planCI({
     ["web", "ui", "ui-gallery", "docs", "landing"].some((p) => name === `${prefix}${p}`);
   const nativeRest = rest.filter((name) => !isSite(name) && (full || nativeAffected.has(name)));
   const sites = full ? rest.filter(isSite) : [];
-  // The web suite is the longest on Linux (over 300 files, each importing the app graph afresh),
-  // so it runs there in two halves; ui and cli ride along, half of their files each. Windows
-  // splits its full-run sites the same way: as one job they were the longest job of a full run.
-  // The server suite runs in two halves on Linux too, dealt by weight like the Windows shards: whole,
-  // with coverage on two workers, it was the longest Linux job of a server change (4.5-6 min).
+  // The web suite imports the app graph afresh in each of its 560 files and the server suite boots
+  // a server in most tests, so both run in several jobs on Linux, the server's files dealt by
+  // weight as on Windows. ui and cli, short beside them, share one job. Windows splits its full-run
+  // sites in halves: as one job they were the longest job of a full run.
+  const webTests = webCli.filter((name) => name === web);
+  const uiCli = webCli.filter((name) => name !== web);
+  const gallery = linuxRest.filter((name) => name === `${prefix}ui-gallery`);
+  const desktop = linuxRest.filter((name) => name === `${prefix}desktop`);
+  const others = linuxRest.filter((name) => !gallery.includes(name) && !desktop.includes(name));
   const linux = [
     shard("core", core),
-    ...halves("server", server, { build: serverBuild }),
-    ...(webCli.includes(`${prefix}web`) ? halves("web", webCli) : [shard("web-cli", webCli)]),
+    ...parts(LINUX_SERVER_SHARDS, "server", server, { build: serverBuild }),
+    ...parts(LINUX_WEB_SHARDS, "web", webTests),
+    shard("ui-cli", uiCli),
     ...(libraryTests.length > LIBRARY_HALVES_ABOVE
       ? halves("library", libraryTests)
       : [shard("library", libraryTests)]),
-    // `gallery`: the component library's browser layout checks run in the job that tests the
-    // gallery, beside its unit suite, rather than lengthening browser-smoke.
-    shard("rest", linuxRest, {
-      must_run: "sandbox-bwrap,sandbox-dsh",
-      gallery: linuxRest.includes(`${prefix}ui-gallery`),
+    // `gallery`: the component library's browser layout checks run in the jobs that test the
+    // gallery, each its part of them, rather than lengthening browser-smoke.
+    ...parts(GALLERY_SHARDS, "gallery", gallery, { gallery: true, chromium: true }),
+    // Packing the plugins the desktop carries makes its build the longest of all, so nothing
+    // else waits for it.
+    shard("desktop", desktop),
+    // browser-automation runs its page scripts in a real Chromium, and skips them without one.
+    shard("rest", others, {
+      must_run: "sandbox-bwrap,sandbox-dsh,browser-automation",
+      chromium: others.includes("@penguinharness/browser-automation"),
     }),
   ].filter((s) => s.packages.length);
   // Collect coverage during the existing Linux run, never in a duplicate test job.
   // These three packages configure V8 to include untested source files as well. A split shard
-  // reports coverage of its half: two partial reports, one per job.
+  // reports coverage of its part: one partial report per job.
   for (const entry of linux) {
     const covered = entry.packages.filter((name) =>
       ["core", "server", "web"].some((p) => name === `${prefix}${p}`),
     );
     const ordinary = entry.packages.filter((name) => !covered.includes(name));
     entry.coverage = covered.length > 0;
+    // The server's build has generated the src/ifaces.json its `test` script would generate again
+    // (as on Windows, below).
+    const task = (name) =>
+      name === `${prefix}server` && entry.split
+        ? `exec vitest run --shard=${entry.split}`
+        : testTask(entry.split);
     entry.tests = [
       ...covered.map((name) =>
         command(
           [name],
-          `${testTask(entry.split)} --coverage --coverage.reporter=text-summary --coverage.reporter=json-summary --coverage.reporter=lcov`,
+          `${task(name)} --coverage --coverage.reporter=text-summary --coverage.reporter=json-summary --coverage.reporter=lcov`,
         ),
       ),
       ...(ordinary.length ? [command(ordinary, testTask(entry.split))] : []),
@@ -1197,6 +1226,23 @@ export function planCI({
       const project = byName.get(name);
       return OS_COUPLED_PACKAGES.has(name) || (project && isOsCoupledDir(project.dir));
     });
+  // What the Linux jobs build, built once for all of them (ci.yml's `build` job): the packages
+  // their suites and the browser smoke import. A page's bundle and the desktop app are left to
+  // the jobs that use them, so nobody waits for those. One job alone builds for itself.
+  const e2e = full || has("web") || serverForApp || graphAffected.has(serverPackage);
+  const leaf = (part) => isBundle(part.slice(0, -3)) || part === `${prefix}desktop...`;
+  const sharedBuild =
+    share && linux.length + (e2e ? 1 : 0) > 1
+      ? [
+          ...new Set([
+            ...linux.flatMap((entry) => entry.build.split(",")).filter(Boolean),
+            ...(e2e ? [`${serverPackage}...`, `${web}^...`] : []),
+          ]),
+        ]
+          .map((part) => (leaf(part) ? part.replace(/\.\.\.$/, "^...") : part))
+          // Exclusions last: pnpm takes them from what the others select.
+          .sort((a, b) => a.startsWith("!") - b.startsWith("!"))
+      : [];
   return {
     full,
     reason,
@@ -1206,6 +1252,8 @@ export function planCI({
     os_sensitive: osSensitive,
     macos_tests: crossOS && macos.length > 0,
     windows_tests: crossOS && windows.length > 0,
+    shared: sharedBuild.length > 0,
+    shared_build: [...new Set(sharedBuild)].join(","),
     linux: { include: linux },
     macos: { include: crossOS ? macos : [] },
     windows: { include: crossOS ? windows : [] },
@@ -1230,7 +1278,7 @@ export function planCI({
           : []),
       ],
     },
-    e2e: full || has("web") || serverForApp || graphAffected.has(`${prefix}server`),
+    e2e,
     // The live provider tests call the model APIs: they run when the core sources that speak
     // to the providers changed (or everything did). They cost API credits and a secret, so
     // they never ride along with a package that merely resolves core.
@@ -1253,6 +1301,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     full: process.env.CI_FULL === "true",
     event,
     platforms: process.env.CI_PLATFORMS ?? "",
+    // A nightly can test a commit from before the build cache: its jobs build for themselves.
+    share: existsSync("scripts/ci-build-cache.mjs"),
   });
   console.log(JSON.stringify(plan, null, 2));
   if (process.env.GITHUB_OUTPUT) {
