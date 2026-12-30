@@ -139,6 +139,10 @@ test("without a line, an app further down says so in its place", async (t) => {
   await goTo(page, "[data-without-saying]")
   await page.locator("[data-without-saying] [data-not-here=app]").waitFor()
   assert.ok((await page.locator("[data-not-here=app]").count()) > 1)
+  for (const words of await page.locator("[data-not-here=app]").all()) {
+    const [top, title] = await words.evaluate((el) => [el, el.querySelector("[data-slot=empty-title]")].map((e) => e.getBoundingClientRect().top))
+    assert.ok(title - top < 120, `what is said stands ${title - top} px down in its place`)
+  }
   await stays(page)
   await context.setOffline(false)
   await page.frameLocator("[data-without-saying] iframe").getByText("Yirgacheffe").waitFor()
