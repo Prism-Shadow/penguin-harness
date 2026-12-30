@@ -16,7 +16,6 @@ import type {
   CaseResult,
   EvaluationRecord,
   FailedRun,
-  FailureCode,
   GateOverride,
   GatePolicy,
   Metrics,
@@ -29,13 +28,6 @@ import type {
 /** PRFC-0019's concurrency bounds: default 4, never more than 8. */
 export const DEFAULT_CONCURRENCY = 4;
 export const MAX_CONCURRENCY = 8;
-
-const FAILURE_CODES: ReadonlySet<string> = new Set<FailureCode>([
-  "invalid_request",
-  "benchmark_invalid",
-  "version_changed",
-  "evaluation_failed",
-]);
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -117,6 +109,7 @@ function validFailedRuns(
   caseIds: ReadonlySet<string>,
   runsPerCase: number,
 ): boolean {
+  if (items.length === 0) return false;
   const seen = new Map<string, Set<number>>();
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
@@ -126,8 +119,7 @@ function validFailedRuns(
       !caseIds.has(item.case_id) ||
       !isNonNegativeInteger(item.run_index) ||
       item.run_index >= runsPerCase ||
-      typeof item.failure_code !== "string" ||
-      !FAILURE_CODES.has(item.failure_code) ||
+      item.failure_code !== "evaluation_failed" ||
       typeof item.reason !== "string"
     ) {
       return false;
@@ -596,8 +588,10 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
   const expectedIds = benchmark.cases.map((c) => c.id);
   const expectedIdSet = new Set(expectedIds);
 
-  // A genuine failure can retire the challenger only after the other record
-  // passes every applicable check. Failed records have no metrics or scores.
+  // Only a genuine evaluation_failed record with intact failed_runs evidence can
+  // retire the challenger, and only after the other record passes every applicable
+  // check. Non-evaluation failures (invalid_request, benchmark_invalid,
+  // version_changed) and missing/corrupted failure evidence leave the tree unchanged.
   const completeRecords: EvaluationRecord[] = [];
   for (const record of [baseline, challenger]) {
     if (
@@ -617,10 +611,11 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
       if (
         record.metrics !== null ||
         record.evaluation_id !== null ||
-        !FAILURE_CODES.has(record.failure_code ?? "") ||
+        record.failure_code !== "evaluation_failed" ||
         !Array.isArray(record.per_case) ||
         record.per_case.length !== 0 ||
         typeof record.bundle_sha256 !== "string" ||
+        !record.bundle_sha256 ||
         !validFailedRuns(record.failed_runs, expectedIdSet, record.runs_per_case)
       )
         return invalid("incomplete_matrix");
@@ -634,7 +629,11 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
     )
       return invalid("incomplete_matrix");
     if (!validMetricsUsage(m)) return invalid("invalid_usage");
-    if (typeof record.bundle_sha256 !== "string" || typeof record.evaluation_id !== "string")
+    if (
+      typeof record.bundle_sha256 !== "string" ||
+      !record.bundle_sha256 ||
+      typeof record.evaluation_id !== "string"
+    )
       return invalid("evaluation_id_mismatch");
     completeRecords.push(record);
   }

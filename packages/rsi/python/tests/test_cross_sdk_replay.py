@@ -20,6 +20,10 @@
 - Given invalid/unhashable task IDs (including id: [], id: {}, 123, null, "", duplicates,
   non-dict tasks) and benchmark shapes, When evaluated in Python and TS, Then both return
   identical structured benchmark_invalid records with zero rollout calls (and agree on "   ").
+- Given promoted v2 (v1=60, v2=80, 2 runs), When Python-generated concurrency=0 (invalid_request),
+  stripped evaluation_failed (failed_runs=[]), and non-evaluation failure records are replayed
+  in Python and TS update(), Then both SDKs refuse with incomplete_matrix and preserve v2;
+  a genuine evaluation_failed record with intact failed_runs still retires v2 identically.
 """
 
 import json
@@ -840,6 +844,126 @@ class TestCrossSdkReplay(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(ts_results[i]["record"]["failure_code"], expected_failure)
                 self.assertEqual(ts_results[i]["rollout_calls"], expected_calls)
                 self.assertEqual(py_results[i]["record"], ts_results[i]["record"])
+
+    async def test_failure_kind_and_empty_failed_runs_preserve_promoted_v2_in_both_sdks(self):
+        benchmark = {
+            "id": "bench-failure-evidence-parity",
+            "status": "published",
+            "cases": [{"id": "CASE-1", "prompt": "Solve the task."}],
+        }
+        tree = CandidateTree({"AGENTS.md": "v1"})
+        v1 = tree.get(1)
+        v2 = tree.commit(1, {"AGENTS.md": "v2"})
+
+        class OkRollout:
+            async def run(self, inp):
+                return {
+                    "output": "ok",
+                    "cost_usd": 0.01,
+                    "duration_ms": 10,
+                    "tokens": {"input": 1, "output": 1},
+                }
+
+        class ScoreJudge:
+            def __init__(self, score):
+                self._score = score
+
+            async def judge(self, inp):
+                return {"score": self._score}
+
+        class ThrowingJudge:
+            async def judge(self, inp):
+                raise RuntimeError("grader error")
+
+        r1 = await evaluate(benchmark, v1, OkRollout(), ScoreJudge(60), runs_per_case=2, concurrency=1)
+        r2 = await evaluate(benchmark, v2, OkRollout(), ScoreJudge(80), runs_per_case=2, concurrency=1)
+        promoted = await update(tree, benchmark, r1, r2, RUNTIME, gate_policy="score_strict")
+        self.assertTrue(promoted["approved"])
+        self.assertEqual(tree.current()["version"], 2)
+        promoted_tree_json = tree.to_json()
+
+        bad_req_v1 = await evaluate(
+            benchmark, v1, OkRollout(), ScoreJudge(60), runs_per_case=2, concurrency=0
+        )
+        bad_req_v2 = await evaluate(
+            benchmark, v2, OkRollout(), ScoreJudge(80), runs_per_case=2, concurrency=0
+        )
+        genuine_failed_v1 = await evaluate(
+            benchmark, v1, OkRollout(), ThrowingJudge(), runs_per_case=2, concurrency=1
+        )
+        genuine_failed_v2 = await evaluate(
+            benchmark, v2, OkRollout(), ThrowingJudge(), runs_per_case=2, concurrency=1
+        )
+
+        preserve_items = [
+            ("baseline concurrency=0 (invalid_request)", bad_req_v1, r2),
+            ("challenger concurrency=0 (invalid_request)", r1, bad_req_v2),
+            ("baseline evaluation_failed with failed_runs=[]", {**genuine_failed_v1, "failed_runs": []}, r2),
+            ("challenger evaluation_failed with failed_runs=[]", r1, {**genuine_failed_v2, "failed_runs": []}),
+            (
+                "baseline version_changed",
+                {**genuine_failed_v1, "failure_code": "version_changed", "failed_runs": []},
+                r2,
+            ),
+            (
+                "baseline evaluation_failed with invalid_request item",
+                {
+                    **genuine_failed_v1,
+                    "failed_runs": [
+                        {
+                            "case_id": "CASE-1",
+                            "run_index": 0,
+                            "failure_code": "invalid_request",
+                            "reason": "bad concurrency",
+                        }
+                    ],
+                },
+                r2,
+            ),
+        ]
+        retire_items = [
+            ("genuine baseline evaluation_failed with intact failed_runs", genuine_failed_v1, r2),
+            ("genuine challenger evaluation_failed with intact failed_runs", r1, genuine_failed_v2),
+        ]
+        all_items = preserve_items + retire_items
+
+        py_outcomes = []
+        for _, base, chal in all_items:
+            t = CandidateTree.from_json(deepcopy(promoted_tree_json))
+            res = await update(t, benchmark, base, chal, RUNTIME, gate_policy="score_strict")
+            py_outcomes.append({"result": res, "tree_after": t.to_json()})
+
+        ts_outcomes = call_node(
+            {
+                "action": "batch_update",
+                "benchmark": benchmark,
+                "items": [
+                    {"tree_json": promoted_tree_json, "baseline": base, "challenger": chal}
+                    for _, base, chal in all_items
+                ],
+                "runtime": RUNTIME,
+                "gate_policy": "score_strict",
+            }
+        )
+
+        expected_res = {"approved": False, "proof": None, "regressions": [], "reasons": ["incomplete_matrix"]}
+        for i, (label, _, _) in enumerate(preserve_items):
+            with self.subTest(preserve=label):
+                self.assertEqual(py_outcomes[i]["result"], expected_res)
+                self.assertEqual(py_outcomes[i]["tree_after"], promoted_tree_json)
+                self.assertEqual(ts_outcomes[i]["result"], expected_res)
+                self.assertEqual(ts_outcomes[i]["tree_after"], promoted_tree_json)
+
+        for j, (label, _, _) in enumerate(retire_items):
+            i = len(preserve_items) + j
+            with self.subTest(retire=label):
+                self.assertEqual(py_outcomes[i]["result"], expected_res)
+                self.assertEqual(py_outcomes[i]["tree_after"]["current_version"], 1)
+                v2_after = next(c for c in py_outcomes[i]["tree_after"]["candidates"] if c["version"] == 2)
+                self.assertEqual(v2_after["status"], "rejected")
+                self.assertEqual(v2_after["reject_reason"], "incomplete_matrix")
+                self.assertEqual(ts_outcomes[i]["result"], expected_res)
+                self.assertEqual(ts_outcomes[i]["tree_after"], py_outcomes[i]["tree_after"])
 
 
 if __name__ == "__main__":

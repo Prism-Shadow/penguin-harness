@@ -21,6 +21,10 @@
  * - Given invalid/unhashable task IDs (including id: [], id: {}, 123, null, "", duplicates,
  *   non-object tasks) and benchmark shapes, When evaluated in TS and Python, Then both return
  *   identical structured benchmark_invalid records with zero rollout calls (and agree on "   ").
+ * - Given promoted v2 (v1=60, v2=80, 2 runs), When replayed across TS and Python with a
+ *   concurrency=0 (invalid_request) record, a stripped evaluation_failed record (failed_runs=[]),
+ *   or non-evaluation failure codes, Then both SDKs refuse with incomplete_matrix and preserve v2;
+ *   a genuine evaluation_failed record with intact failed_runs still retires v2 identically.
  */
 import { execFileSync } from "node:child_process";
 import path from "node:path";
@@ -1034,6 +1038,215 @@ describe("bidirectional TS <-> Python JSON replay", () => {
       expect(pyResults[i]!.record.failure_code, `Py ${label}`).toBe(expectedFailure);
       expect(pyResults[i]!.rollout_calls, `Py calls ${label}`).toBe(expectedCalls);
       expect(pyResults[i]!.record, `Parity ${label}`).toEqual(tsResults[i]!.record);
+    }
+  });
+
+  it("preserves promoted v2 across TS and Python on invalid_request and empty/corrupted failed_runs while genuine evaluation_failed retires v2", async () => {
+    const benchmark: Benchmark = {
+      id: "bench-failure-evidence-parity",
+      status: "published",
+      cases: [{ id: "CASE-1", prompt: "Solve the task." }],
+    };
+    const tree = new CandidateTree({ "AGENTS.md": "v1" });
+    const v1 = tree.get(1);
+    const v2 = tree.commit(1, { "AGENTS.md": "v2" });
+    const rollout = {
+      async run() {
+        return {
+          output: "ok",
+          cost_usd: 0.01,
+          duration_ms: 10,
+          tokens: { input: 1, output: 1 },
+        };
+      },
+    };
+    const scoreJudge = (score: number) => ({
+      async judge() {
+        return { score };
+      },
+    });
+    const throwingJudge = {
+      async judge(): Promise<{ score: number }> {
+        throw new Error("grader error");
+      },
+    };
+
+    const r1 = await evaluate({
+      benchmark,
+      candidate: v1,
+      rollout,
+      evaluator: scoreJudge(60),
+      runs_per_case: 2,
+      concurrency: 1,
+    });
+    const r2 = await evaluate({
+      benchmark,
+      candidate: v2,
+      rollout,
+      evaluator: scoreJudge(80),
+      runs_per_case: 2,
+      concurrency: 1,
+    });
+    const promoted = await update({
+      tree,
+      benchmark,
+      baseline: r1,
+      challenger: r2,
+      runtime: RUNTIME,
+      gate_policy: "score_strict",
+    });
+    expect(promoted.approved).toBe(true);
+    expect(tree.current().version).toBe(2);
+    const promotedTreeJson = tree.toJSON();
+
+    const badReqV1 = await evaluate({
+      benchmark,
+      candidate: v1,
+      rollout,
+      evaluator: scoreJudge(60),
+      runs_per_case: 2,
+      concurrency: 0,
+    });
+    const badReqV2 = await evaluate({
+      benchmark,
+      candidate: v2,
+      rollout,
+      evaluator: scoreJudge(80),
+      runs_per_case: 2,
+      concurrency: 0,
+    });
+    const genuineFailedV1 = await evaluate({
+      benchmark,
+      candidate: v1,
+      rollout,
+      evaluator: throwingJudge,
+      runs_per_case: 2,
+      concurrency: 1,
+    });
+    const genuineFailedV2 = await evaluate({
+      benchmark,
+      candidate: v2,
+      rollout,
+      evaluator: throwingJudge,
+      runs_per_case: 2,
+      concurrency: 1,
+    });
+
+    const preserveItems: Array<{
+      label: string;
+      baseline: EvaluationRecord;
+      challenger: EvaluationRecord;
+    }> = [
+      { label: "baseline concurrency=0 (invalid_request)", baseline: badReqV1, challenger: r2 },
+      { label: "challenger concurrency=0 (invalid_request)", baseline: r1, challenger: badReqV2 },
+      {
+        label: "baseline evaluation_failed with failed_runs=[]",
+        baseline: { ...genuineFailedV1, failed_runs: [] },
+        challenger: r2,
+      },
+      {
+        label: "challenger evaluation_failed with failed_runs=[]",
+        baseline: r1,
+        challenger: { ...genuineFailedV2, failed_runs: [] },
+      },
+      {
+        label: "baseline version_changed",
+        baseline: { ...genuineFailedV1, failure_code: "version_changed", failed_runs: [] },
+        challenger: r2,
+      },
+      {
+        label: "baseline evaluation_failed with invalid_request item",
+        baseline: {
+          ...genuineFailedV1,
+          failed_runs: [
+            {
+              case_id: "CASE-1",
+              run_index: 0,
+              failure_code: "invalid_request",
+              reason: "bad concurrency",
+            },
+          ],
+        },
+        challenger: r2,
+      },
+    ];
+
+    const retireItems: Array<{
+      label: string;
+      baseline: EvaluationRecord;
+      challenger: EvaluationRecord;
+    }> = [
+      {
+        label: "genuine baseline evaluation_failed with intact failed_runs",
+        baseline: genuineFailedV1,
+        challenger: r2,
+      },
+      {
+        label: "genuine challenger evaluation_failed with intact failed_runs",
+        baseline: r1,
+        challenger: genuineFailedV2,
+      },
+    ];
+
+    const allItems = [...preserveItems, ...retireItems];
+    const tsOutcomes: Array<{
+      result: UpdateResult;
+      tree_after: ReturnType<CandidateTree["toJSON"]>;
+    }> = [];
+    for (const item of allItems) {
+      const t = CandidateTree.fromJSON(promotedTreeJson);
+      const res = await update({
+        tree: t,
+        benchmark,
+        baseline: item.baseline,
+        challenger: item.challenger,
+        runtime: RUNTIME,
+        gate_policy: "score_strict",
+      });
+      tsOutcomes.push({ result: res, tree_after: t.toJSON() });
+    }
+
+    const pyOutcomes = callPython<PythonUpdateResponse[]>({
+      action: "batch_update",
+      benchmark,
+      items: allItems.map((item) => ({
+        tree_json: promotedTreeJson,
+        baseline: item.baseline,
+        challenger: item.challenger,
+      })),
+      runtime: RUNTIME,
+      gate_policy: "score_strict",
+    });
+
+    for (let i = 0; i < preserveItems.length; i++) {
+      const label = preserveItems[i]!.label;
+      expect(tsOutcomes[i]!.result, `TS ${label}`).toEqual({
+        approved: false,
+        proof: null,
+        regressions: [],
+        reasons: ["incomplete_matrix"],
+      });
+      expect(tsOutcomes[i]!.tree_after, `TS tree ${label}`).toEqual(promotedTreeJson);
+      expect(pyOutcomes[i]!.result, `Py ${label}`).toEqual(tsOutcomes[i]!.result);
+      expect(pyOutcomes[i]!.tree_after, `Py tree ${label}`).toEqual(promotedTreeJson);
+    }
+
+    for (let j = 0; j < retireItems.length; j++) {
+      const i = preserveItems.length + j;
+      const label = retireItems[j]!.label;
+      expect(tsOutcomes[i]!.result, `TS ${label}`).toEqual({
+        approved: false,
+        proof: null,
+        regressions: [],
+        reasons: ["incomplete_matrix"],
+      });
+      expect(tsOutcomes[i]!.tree_after.current_version, `TS current ${label}`).toBe(1);
+      expect(
+        tsOutcomes[i]!.tree_after.candidates.find((c) => c.version === 2),
+        `TS v2 ${label}`,
+      ).toMatchObject({ status: "rejected", reject_reason: "incomplete_matrix" });
+      expect(pyOutcomes[i]!.result, `Py ${label}`).toEqual(tsOutcomes[i]!.result);
+      expect(pyOutcomes[i]!.tree_after, `Py tree ${label}`).toEqual(tsOutcomes[i]!.tree_after);
     }
   });
 });

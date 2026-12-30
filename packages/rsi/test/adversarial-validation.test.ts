@@ -7,9 +7,10 @@
  *   usage, When evaluate runs, Then each invalid rollout fails before grading and voids the matrix;
  *   explicit zero usage remains valid.
  * - Given tampered records (negative or fractional usage even with resealed IDs, bogus min/max/stddev,
- *   malformed failed_runs, duplicate benchmark case IDs, empty runtime fields, permuted per_case),
- *   When update runs, Then invalid inputs are refused without mutating the tree and regressions
- *   preserve benchmark order.
+ *   malformed failed_runs, non-evaluation failure codes, empty failed_runs, duplicate benchmark
+ *   case IDs, empty runtime fields, permuted per_case), When update runs, Then invalid inputs are
+ *   refused without mutating the tree (preserving both pending and promoted versions) while genuine
+ *   evaluation_failed records with intact failed_runs still retire non-root challengers.
  * - Given explicit null, boolean, NaN, Infinity, non-integer, or non-positive options to runPool,
  *   sample, evaluate, oproSearch, reflexionLoop, or mulberry32, When invoked, Then invalid inputs
  *   are rejected before calling any port or mutating state.
@@ -588,6 +589,211 @@ describe("gate record-level hardening", () => {
     expect(tree.get(2).status).toBe("rejected");
     expect(tree.get(2).reject_reason).toBe("incomplete_matrix");
     expect(tree.current().version).toBe(1);
+  });
+
+  it("preserves promoted and pending v2 on non-evaluation failures or empty/corrupted failure evidence, while genuine evaluation_failed still retires v2", async () => {
+    const tree = new CandidateTree({ "AGENTS.md": "v1" });
+    const v1 = tree.get(1);
+    const v2 = tree.commit(1, { "AGENTS.md": "v2" });
+    const baseline = await evaluate({
+      benchmark: oneCaseBenchmark,
+      candidate: v1,
+      rollout: okRollout(),
+      evaluator: fixedJudge(60),
+      runs_per_case: 2,
+    });
+    const challenger = await evaluate({
+      benchmark: oneCaseBenchmark,
+      candidate: v2,
+      rollout: okRollout(),
+      evaluator: fixedJudge(80),
+      runs_per_case: 2,
+    });
+    const pendingSnapshot = tree.toJSON();
+
+    const promoted = await update({
+      tree,
+      benchmark: oneCaseBenchmark,
+      baseline,
+      challenger,
+      runtime,
+    });
+    expect(promoted.approved).toBe(true);
+    expect(tree.current().version).toBe(2);
+    const promotedSnapshot = tree.toJSON();
+
+    const throwingJudge: EvaluatorPort = {
+      async judge() {
+        throw new Error("grader crashed");
+      },
+    };
+    const makeInvalidVariants = async (candidate: typeof v1) => {
+      const invalidReqConcurrency = await evaluate({
+        benchmark: oneCaseBenchmark,
+        candidate,
+        rollout: okRollout(),
+        evaluator: fixedJudge(60),
+        runs_per_case: 2,
+        concurrency: 0,
+      });
+      expect(invalidReqConcurrency.failure_code).toBe("invalid_request");
+      expect(invalidReqConcurrency.failed_runs).toEqual([]);
+
+      const invalidReqEmptyBundle = await evaluate({
+        benchmark: oneCaseBenchmark,
+        candidate,
+        rollout: okRollout(),
+        evaluator: fixedJudge(60),
+        runs_per_case: 2,
+        bundle_sha256: "",
+      });
+      expect(invalidReqEmptyBundle.failure_code).toBe("invalid_request");
+      expect(invalidReqEmptyBundle.failed_runs).toEqual([]);
+
+      const genuineFailed = await evaluate({
+        benchmark: oneCaseBenchmark,
+        candidate,
+        rollout: okRollout(),
+        evaluator: throwingJudge,
+        runs_per_case: 2,
+      });
+      expect(genuineFailed.failure_code).toBe("evaluation_failed");
+      expect(genuineFailed.failed_runs).toHaveLength(2);
+
+      const nonRetiring: Array<[string, typeof genuineFailed]> = [
+        ["invalid_request from concurrency=0", invalidReqConcurrency],
+        ["invalid_request from empty bundle_sha256", invalidReqEmptyBundle],
+        [
+          "invalid_request with forged failed_runs",
+          { ...genuineFailed, failure_code: "invalid_request" },
+        ],
+        [
+          "benchmark_invalid with empty failed_runs",
+          { ...genuineFailed, failure_code: "benchmark_invalid", failed_runs: [] },
+        ],
+        [
+          "benchmark_invalid with forged failed_runs",
+          { ...genuineFailed, failure_code: "benchmark_invalid" },
+        ],
+        [
+          "version_changed with empty failed_runs",
+          { ...genuineFailed, failure_code: "version_changed", failed_runs: [] },
+        ],
+        [
+          "version_changed with forged failed_runs",
+          { ...genuineFailed, failure_code: "version_changed" },
+        ],
+        ["evaluation_failed with failed_runs cleared to []", { ...genuineFailed, failed_runs: [] }],
+        [
+          "evaluation_failed with failed_runs item failure_code=invalid_request",
+          {
+            ...genuineFailed,
+            failed_runs: [
+              {
+                case_id: "CASE-1",
+                run_index: 0,
+                failure_code: "invalid_request",
+                reason: "bad concurrency",
+              },
+            ],
+          },
+        ],
+        [
+          "evaluation_failed with mixed evaluation_failed and version_changed items",
+          {
+            ...genuineFailed,
+            failed_runs: [
+              {
+                case_id: "CASE-1",
+                run_index: 0,
+                failure_code: "evaluation_failed",
+                reason: "boom",
+              },
+              {
+                case_id: "CASE-1",
+                run_index: 1,
+                failure_code: "version_changed",
+                reason: "stale",
+              },
+            ],
+          },
+        ],
+        [
+          "evaluation_failed with failed_runs item failure_code=benchmark_invalid",
+          {
+            ...genuineFailed,
+            failed_runs: [
+              {
+                case_id: "CASE-1",
+                run_index: 0,
+                failure_code: "benchmark_invalid",
+                reason: "bad bench",
+              },
+            ],
+          },
+        ],
+        ["evaluation_failed with empty bundle_sha256", { ...genuineFailed, bundle_sha256: "" }],
+      ];
+      return { nonRetiring, genuineFailed };
+    };
+
+    const v1Variants = await makeInvalidVariants(v1);
+    const v2Variants = await makeInvalidVariants(v2);
+
+    for (const [stateName, snapshot, expectedCurrent] of [
+      ["promoted v2", promotedSnapshot, 2],
+      ["pending v2", pendingSnapshot, 1],
+    ] as const) {
+      for (const [side, variants] of [
+        ["baseline", v1Variants.nonRetiring],
+        ["challenger", v2Variants.nonRetiring],
+      ] as const) {
+        for (const [label, invalidRecord] of variants) {
+          const checkTree = CandidateTree.fromJSON(snapshot);
+          const res = await update({
+            tree: checkTree,
+            benchmark: oneCaseBenchmark,
+            baseline: side === "baseline" ? invalidRecord : baseline,
+            challenger: side === "challenger" ? invalidRecord : challenger,
+            runtime,
+          });
+          expect(res, `${stateName} ${side}: ${label}`).toEqual({
+            approved: false,
+            proof: null,
+            regressions: [],
+            reasons: ["incomplete_matrix"],
+          });
+          expect(checkTree.current().version, `${stateName} ${side}: ${label}`).toBe(
+            expectedCurrent,
+          );
+          expect(checkTree.get(2).status, `${stateName} ${side}: ${label}`).toBe("committed");
+          expect(checkTree.get(2).reject_reason, `${stateName} ${side}: ${label}`).toBeNull();
+          expect(checkTree.toJSON(), `${stateName} ${side}: ${label}`).toEqual(snapshot);
+        }
+      }
+
+      // Positive control: genuine evaluation_failed with intact failed_runs still retires v2.
+      for (const [side, failedBaseline, failedChallenger] of [
+        ["baseline", v1Variants.genuineFailed, challenger],
+        ["challenger", baseline, v2Variants.genuineFailed],
+      ] as const) {
+        const controlTree = CandidateTree.fromJSON(snapshot);
+        const res = await update({
+          tree: controlTree,
+          benchmark: oneCaseBenchmark,
+          baseline: failedBaseline,
+          challenger: failedChallenger,
+          runtime,
+        });
+        expect(res.approved, `${stateName} control ${side}`).toBe(false);
+        expect(res.reasons, `${stateName} control ${side}`).toEqual(["incomplete_matrix"]);
+        expect(controlTree.get(2).status, `${stateName} control ${side}`).toBe("rejected");
+        expect(controlTree.get(2).reject_reason, `${stateName} control ${side}`).toBe(
+          "incomplete_matrix",
+        );
+        expect(controlTree.current().version, `${stateName} control ${side}`).toBe(1);
+      }
+    }
   });
 
   it("refuses duplicate benchmark case IDs and empty runtime fields without mutating the tree", async () => {

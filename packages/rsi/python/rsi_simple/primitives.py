@@ -16,8 +16,6 @@ DEFAULT_CONCURRENCY = 4
 MAX_CONCURRENCY = 8
 MAX_SAFE_INTEGER = 9007199254740991
 
-_FAILURE_CODES = ("invalid_request", "benchmark_invalid", "version_changed", "evaluation_failed")
-
 
 def _finite(value) -> bool:
     if type(value) not in (float, int):
@@ -98,6 +96,8 @@ def _valid_metrics_usage(metrics: dict) -> bool:
 
 
 def _valid_failed_runs(items, case_ids: set, runs_per_case: int) -> bool:
+    if not items:
+        return False
     seen = set()
     for item in items:
         if not isinstance(item, dict):
@@ -109,7 +109,7 @@ def _valid_failed_runs(items, case_ids: set, runs_per_case: int) -> bool:
             or case_id not in case_ids
             or not _is_safe_non_negative_int(run_index)
             or run_index >= runs_per_case
-            or item.get("failure_code") not in _FAILURE_CODES
+            or item.get("failure_code") != "evaluation_failed"
             or not isinstance(item.get("reason"), str)
         ):
             return False
@@ -493,8 +493,10 @@ async def update(
     expected_ids = [c["id"] for c in benchmark["cases"]]
     expected_id_set = set(expected_ids)
 
-    # Validate all available evidence before retiring a challenger. Failed
-    # records have no metrics or scores to recompute.
+    # Only a genuine evaluation_failed record with intact failed_runs evidence can
+    # retire the challenger, and only after the other record passes every applicable
+    # check. Non-evaluation failures (invalid_request, benchmark_invalid,
+    # version_changed) and missing/corrupted failure evidence leave the tree unchanged.
     complete_records = []
     for record in (baseline, challenger):
         if (
@@ -511,9 +513,11 @@ async def update(
             if (
                 record.get("metrics", False) is not None
                 or record.get("evaluation_id", False) is not None
-                or record["failure_code"] not in _FAILURE_CODES
-                or record.get("per_case") != []
+                or record["failure_code"] != "evaluation_failed"
+                or not isinstance(record.get("per_case"), list)
+                or len(record["per_case"]) != 0
                 or not isinstance(record.get("bundle_sha256"), str)
+                or not record["bundle_sha256"]
                 or not _valid_failed_runs(record["failed_runs"], expected_id_set, int(runs))
             ):
                 return invalid("incomplete_matrix")
@@ -522,7 +526,11 @@ async def update(
             return invalid("incomplete_matrix")
         if not _valid_metrics_usage(record["metrics"]):
             return invalid("invalid_usage")
-        if not isinstance(record.get("bundle_sha256"), str) or not isinstance(record.get("evaluation_id"), str):
+        if (
+            not isinstance(record.get("bundle_sha256"), str)
+            or not record["bundle_sha256"]
+            or not isinstance(record.get("evaluation_id"), str)
+        ):
             return invalid("evaluation_id_mismatch")
         complete_records.append(record)
     try:

@@ -6,9 +6,10 @@
   usage, When evaluate runs, Then each invalid rollout fails before grading and voids the matrix;
   explicit zero usage remains valid.
 - Given tampered records (negative or fractional usage even with resealed IDs, bogus min/max/stddev,
-  malformed failed_runs, duplicate benchmark case IDs, empty runtime fields, permuted per_case),
-  When update runs, Then invalid inputs are refused without mutating the tree and regressions
-  preserve benchmark order.
+  malformed failed_runs, non-evaluation failure codes, empty failed_runs, duplicate benchmark
+  case IDs, empty runtime fields, permuted per_case), When update runs, Then invalid inputs are
+  refused without mutating the tree (preserving both pending and promoted versions) while genuine
+  evaluation_failed records with intact failed_runs still retire non-root challengers.
 - Given explicit None, boolean, NaN, Infinity, non-integer, or non-positive options to run_pool,
   sample, evaluate, opro_search, reflexion_loop, or mulberry32, When invoked, Then invalid inputs
   are rejected before calling any port or mutating state.
@@ -334,6 +335,150 @@ class TestGateHardening(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(tree.get(2)["status"], "rejected")
         self.assertEqual(tree.get(2)["reject_reason"], "incomplete_matrix")
         self.assertEqual(tree.current()["version"], 1)
+
+    async def test_non_evaluation_failures_and_empty_failed_runs_preserve_v2_while_genuine_failure_retires(self):
+        tree = CandidateTree({"AGENTS.md": "v1"})
+        v1 = tree.get(1)
+        v2 = tree.commit(1, {"AGENTS.md": "v2"})
+        baseline = await evaluate(ONE_CASE, v1, OkRollout(), FixedJudge(60), runs_per_case=2)
+        challenger = await evaluate(ONE_CASE, v2, OkRollout(), FixedJudge(80), runs_per_case=2)
+        pending_snapshot = tree.to_json()
+
+        promoted = await update(tree, ONE_CASE, baseline, challenger, RUNTIME)
+        self.assertTrue(promoted["approved"])
+        self.assertEqual(tree.current()["version"], 2)
+        promoted_snapshot = tree.to_json()
+
+        class ThrowingJudge:
+            async def judge(self, inp):
+                raise RuntimeError("grader crashed")
+
+        async def make_variants(candidate):
+            invalid_req_concurrency = await evaluate(
+                ONE_CASE, candidate, OkRollout(), FixedJudge(60), runs_per_case=2, concurrency=0
+            )
+            self.assertEqual(invalid_req_concurrency["failure_code"], "invalid_request")
+            self.assertEqual(invalid_req_concurrency["failed_runs"], [])
+
+            invalid_req_empty_bundle = await evaluate(
+                ONE_CASE, candidate, OkRollout(), FixedJudge(60), runs_per_case=2, bundle_sha256=""
+            )
+            self.assertEqual(invalid_req_empty_bundle["failure_code"], "invalid_request")
+            self.assertEqual(invalid_req_empty_bundle["failed_runs"], [])
+
+            genuine_failed = await evaluate(
+                ONE_CASE, candidate, OkRollout(), ThrowingJudge(), runs_per_case=2
+            )
+            self.assertEqual(genuine_failed["failure_code"], "evaluation_failed")
+            self.assertEqual(len(genuine_failed["failed_runs"]), 2)
+
+            non_retiring = [
+                ("invalid_request from concurrency=0", invalid_req_concurrency),
+                ("invalid_request from empty bundle_sha256", invalid_req_empty_bundle),
+                ("invalid_request with forged failed_runs", {**genuine_failed, "failure_code": "invalid_request"}),
+                (
+                    "benchmark_invalid with empty failed_runs",
+                    {**genuine_failed, "failure_code": "benchmark_invalid", "failed_runs": []},
+                ),
+                ("benchmark_invalid with forged failed_runs", {**genuine_failed, "failure_code": "benchmark_invalid"}),
+                (
+                    "version_changed with empty failed_runs",
+                    {**genuine_failed, "failure_code": "version_changed", "failed_runs": []},
+                ),
+                ("version_changed with forged failed_runs", {**genuine_failed, "failure_code": "version_changed"}),
+                ("evaluation_failed with failed_runs cleared to []", {**genuine_failed, "failed_runs": []}),
+                (
+                    "evaluation_failed with failed_runs item failure_code=invalid_request",
+                    {
+                        **genuine_failed,
+                        "failed_runs": [
+                            {
+                                "case_id": "CASE-1",
+                                "run_index": 0,
+                                "failure_code": "invalid_request",
+                                "reason": "bad concurrency",
+                            }
+                        ],
+                    },
+                ),
+                (
+                    "evaluation_failed with mixed evaluation_failed and version_changed items",
+                    {
+                        **genuine_failed,
+                        "failed_runs": [
+                            {
+                                "case_id": "CASE-1",
+                                "run_index": 0,
+                                "failure_code": "evaluation_failed",
+                                "reason": "boom",
+                            },
+                            {
+                                "case_id": "CASE-1",
+                                "run_index": 1,
+                                "failure_code": "version_changed",
+                                "reason": "stale",
+                            },
+                        ],
+                    },
+                ),
+                (
+                    "evaluation_failed with failed_runs item failure_code=benchmark_invalid",
+                    {
+                        **genuine_failed,
+                        "failed_runs": [
+                            {
+                                "case_id": "CASE-1",
+                                "run_index": 0,
+                                "failure_code": "benchmark_invalid",
+                                "reason": "bad bench",
+                            }
+                        ],
+                    },
+                ),
+                ("evaluation_failed with empty bundle_sha256", {**genuine_failed, "bundle_sha256": ""}),
+            ]
+            return non_retiring, genuine_failed
+
+        v1_non_retiring, v1_genuine = await make_variants(v1)
+        v2_non_retiring, v2_genuine = await make_variants(v2)
+
+        for state_name, snapshot, expected_current in (
+            ("promoted v2", promoted_snapshot, 2),
+            ("pending v2", pending_snapshot, 1),
+        ):
+            for side, variants in (("baseline", v1_non_retiring), ("challenger", v2_non_retiring)):
+                for label, invalid_record in variants:
+                    with self.subTest(state=state_name, side=side, label=label):
+                        check_tree = CandidateTree.from_json(deepcopy(snapshot))
+                        res = await update(
+                            check_tree,
+                            ONE_CASE,
+                            invalid_record if side == "baseline" else baseline,
+                            invalid_record if side == "challenger" else challenger,
+                            RUNTIME,
+                        )
+                        self.assertEqual(
+                            res,
+                            {"approved": False, "proof": None, "regressions": [], "reasons": ["incomplete_matrix"]},
+                        )
+                        self.assertEqual(check_tree.current()["version"], expected_current)
+                        self.assertEqual(check_tree.get(2)["status"], "committed")
+                        self.assertIsNone(check_tree.get(2)["reject_reason"])
+                        self.assertEqual(check_tree.to_json(), snapshot)
+
+            # Positive control: genuine evaluation_failed with intact failed_runs still retires v2.
+            for side, failed_base, failed_chal in (
+                ("baseline", v1_genuine, challenger),
+                ("challenger", baseline, v2_genuine),
+            ):
+                with self.subTest(state=state_name, control_side=side):
+                    control_tree = CandidateTree.from_json(deepcopy(snapshot))
+                    res = await update(control_tree, ONE_CASE, failed_base, failed_chal, RUNTIME)
+                    self.assertFalse(res["approved"])
+                    self.assertEqual(res["reasons"], ["incomplete_matrix"])
+                    self.assertEqual(control_tree.get(2)["status"], "rejected")
+                    self.assertEqual(control_tree.get(2)["reject_reason"], "incomplete_matrix")
+                    self.assertEqual(control_tree.current()["version"], 1)
 
     async def test_duplicate_case_ids_and_empty_runtime_leave_tree_intact(self):
         tree = CandidateTree({"AGENTS.md": "a"})
