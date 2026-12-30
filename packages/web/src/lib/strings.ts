@@ -8281,7 +8281,7 @@ export const zh = {
         rejected: "已拒绝",
       } as Record<string, string>,
       show: "显示哪些工单",
-      shows: { all: "全部", blocked: "被阻塞", overdue: "已逾期", mine: "等你处理" } as Record<
+      shows: { all: "全部", blocked: "被阻塞", overdue: "已逾期", mine: "我负责的" } as Record<
         string,
         string
       >,
@@ -8289,7 +8289,7 @@ export const zh = {
         all: "没有工单",
         blocked: "没有被阻塞的工单",
         overdue: "没有逾期的工单",
-        mine: "没有等你处理的工单",
+        mine: "没有你负责的未完成工单",
       } as Record<string, string>,
       waitsOn: (name: string): string => `等 ${name}`,
       waitsForYou: "等你处理",

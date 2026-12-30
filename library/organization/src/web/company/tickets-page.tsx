@@ -4,14 +4,14 @@
  * - A card is one button that opens the ticket's sheet, which the shell's one host renders. It says
  *   its title, what holds it up, the ticket it hangs from, whose it is and by when. What needs a hand
  *   stands first in its column.
- * - The row above picks out the blocked, the overdue and those that wait for the reader. All four
+ * - The row above picks out the blocked, the overdue and the reader's own. All four
  *   are always there, also while the tickets load; one that holds nothing can't be chosen.
  * - A card moves by dragging (the kit's useDrag), from its right-click menu, or by the column in the
  *   sheet's head. The move is drawn at once and can be undone (ticket-move.ts); only a refusal asks
  *   for its reason first.
  * - An organization with no tickets has one sentence and the button, and no columns.
  *
- * `?blocked=1` (the overview's link) and `?show=` name the choice. `?ticket=` is this page's own: it
+ * `?blocked=1` and `?show=` name the choice. `?ticket=` is this page's own: it
  * opens the sheet on arrival and follows it while it is open, so a ticket being read can be linked
  * to and survives a reload.
  */

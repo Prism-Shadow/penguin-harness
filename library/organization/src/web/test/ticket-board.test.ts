@@ -154,11 +154,16 @@ describe("what asks for a hand", () => {
   });
 
   it("is counted for the row above the board, and a closed ticket asks for nothing", () => {
-    expect(showCounts(res, about)).toEqual({ all: 6, blocked: 2, overdue: 1, mine: 2 });
+    expect(showCounts(res, about)).toEqual({ all: 6, blocked: 2, overdue: 1, mine: 1 });
     // A closed ticket may still carry its reason; it is held up no more.
     const shut = ticket({ ticketId: "shut", status: "done", blocked: "no key" });
     expect(showCounts(board({ done: [shut] }), about)).toMatchObject({ all: 1, blocked: 0 });
-    // The reader's own ticket that is held up by somebody else waits for that person.
+  });
+
+  it("waits for the reader where their word is missing, and one's own is another matter", () => {
+    const waiting = res.columns.in_progress.filter((t) => waitsForMe(t, about.me));
+    expect(waiting.map((t) => t.ticketId)).toEqual(["asked"]);
+    // The reader's own ticket stays theirs while somebody else holds it up.
     const own = ticket({
       ticketId: "own",
       owner: "user:carol",
@@ -166,6 +171,7 @@ describe("what asks for a hand", () => {
       blockedBy: "user:bob",
     });
     expect(waitsForMe(own, about.me)).toBe(false);
+    expect(showCounts(board({ proposed: [own] }), about)).toMatchObject({ blocked: 1, mine: 1 });
   });
 });
 
