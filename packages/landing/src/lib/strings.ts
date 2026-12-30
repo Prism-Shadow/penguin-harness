@@ -819,299 +819,59 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     /** Between items on one line. */
     comma: "，",
     description:
-      "PenguinHarness 的技术全览图：它会做什么、怎样运行、由什么组成，以及怎样参与开发。让你的 Agent 快速了解项目全貌。",
-    /** Beneath the title: what it is, then how it is used. */
+      "PenguinHarness 的技术全览图：有哪些模块，每个模块在哪个仓库、哪些文件、哪些命令和 Skill 里。让你的 Agent 快速了解项目全貌。",
     lead: "PenguinHarness 的技术全览图，让你的 Agent 快速了解项目全貌",
-    about: "由代码自动生成，和当前版本一致。点任何一处看它做什么、代码在哪里。",
-    /** Part 2: three pictures, one at a time. */
+    /** What an Agent is handed to read the whole map and explain how to look after it. */
+    prompt: {
+      title: "让 Agent 讲清楚怎样维护这个项目",
+      copy: "复制给 Agent",
+      text: (url: string) =>
+        `请读完 ${url} 。这是 PenguinHarness 的世界地图：有哪些模块，每个模块在哪个仓库、哪些文件、哪些命令和 Skill 里，要守哪条原则。然后告诉我：\n1. 这些仓库各管什么，一处改动该落在哪个仓库、哪个文件夹。\n2. 改一个模块之前要读哪份 Skill，改完用哪个场景检验质量、成本和速度。\n3. 现在哪里最占 Agent 的上下文，先精简哪一处最划算。\n最后问我想改什么。要动手时，按文中「搭建开发环境」一节做。`,
+    },
     world: {
       title: "世界地图",
-      views: "选一张图",
-      tabs: { features: "产品", architecture: "代码", repositories: "仓库" },
+      how: "指向一个模块，看它在四棵树的哪些位置；点一下就固定住",
+      hub: "Agent 引擎",
+      /** The trees, each with its one number. */
+      legends: {
+        repositories: { title: "仓库", unit: "行代码" },
+        files: { title: "文件", unit: "个文件" },
+        cli: { title: "CLI", unit: "字符输出" },
+        skills: { title: "Skill", unit: "字符" },
+      },
+      /** The rules that hold for every component. */
+      rules: "所有模块共守的原则",
+      more: "了解更多",
+      inside: (name: string) => `${name} 里面`,
+      zoom: { label: "缩放", in: "放大", out: "缩小" },
     },
-    /** The head's button: a prompt that has an Agent read the whole map as text. */
-    forAgent: {
-      copy: "复制给 Agent",
-      prompt: (url: string) =>
-        `请先读完 ${url} ，这是 PenguinHarness 的技术全览图：功能、代码、命令、插件和仓库都在里面。\n\n读完后用几句话告诉我它由哪些部分组成，再问我想做什么。`,
+    /** Whether each component has its three documents. */
+    checklist: {
+      title: "文档检查",
+      component: "模块",
+      readers: { person: "给人看", developer: "给开发 Agent", agent: "给运行时 Agent" },
+      done: (reader: string, done: number, all: number) => `${reader} ${done}/${all}`,
+      none: "缺",
     },
-    /** Part 1: PenguinHarness in one picture, the loop with the features around it. */
-    features: {
-      title: "全貌",
-      loop: {
-        engine: "Agent 引擎",
-        where: "在你的电脑，或一台远程机器上",
-        model: "模型",
-        modelNote: "由你选，各家都能接",
-        call: "调用工具",
-        again: "直到做完",
-        result: "看到结果",
-        tools: "工具",
-        hands: { shell: "命令行", files: "读写文件", subagents: "子 Agent" },
-        trace: "Trace",
-        traceNote: "每一步都记下，重启后接着做",
-      },
-      /** How each group meets the loop, on its arrow. */
-      ways: {
-        manage: "谁来做，在哪做",
-        ask: "交代任务",
-        answer: "回答",
-        work: "和你共用",
-        wake: "叫它开工",
-        core: "提供模型和插件，记下花费",
-      },
-    },
-    /** Part 3: the code in bands, and the component whose code is lit. */
-    architecture: {
-      choose: "选一个组件，看它的代码在哪里",
-      component: "组件",
-      /** On a phone: no component chosen. */
-      all: "全部代码",
-      bands: {
-        entrances: "入口",
-        server: "服务端",
-        libraries: "领域库",
-        engine: "引擎与协议",
-        data: "数据文件夹",
-      },
-      /** The rows of the libraries, by their layers. */
-      rows: ["上层", "中层", "底层"],
-      /** What the atlas has no few words for: these have no folder of their own. */
-      notes: {
-        messaging: "飞书、Telegram、微信等",
-        api: "接进你自己的程序",
-        mmsp: "对接各家模型的格式",
-      },
-      plugins: "插件",
-      texts: (n: number) => `另外 ${n} 个以文字为主`,
-      /** What a plugin brings to a band. */
-      plugs: {
-        entrances: "页面、命令",
-        server: "服务器模块",
-        engine: "Skill、钩子、MCP",
-      },
-      into: (band: string) => `接入${band}`,
-      aside: "网站与工具",
-      /** Behind a number, for who hears it. */
-      lines: " 行",
-      /** Behind the lines of the chosen component, for the same reader. */
-      linesOf: (all: string) => ` 行，共 ${all} 行`,
-      legend: "数字是代码行数，不含测试。上面的用下面的，不会反过来。",
-      uses: (name: string, uses: number, by: number) => `${name} 用到 ${uses} 个，被 ${by} 个用到`,
-      made: (title: string, lines: string, boxes: number) =>
-        `${title}：${lines} 行，分在 ${boxes} 处`,
-    },
-    /** The components, a row to each, and the three guides written for it. */
-    components: {
-      title: "组件和说明",
-      table: "每个组件的代码、命令、数据和三份说明",
-      component: "组件",
-      code: "代码",
-      cli: "CLI",
-      data: "数据",
-      guides: "三份说明，点开就能读",
-      readers: { person: "给人看", developer: "开发 Skill", agent: "使用 Skill" },
-      /** Under the head of a column, and behind a number that stands outside the columns. */
-      unit: {
-        code: "行",
-        cli: "条命令",
-        data: "项",
-        person: "字",
-        developer: "字符",
-        agent: "字符",
-      },
-      count: { cli: (n: number) => `${n} 条命令`, data: (n: number) => `${n} 项数据` },
-      guideOf: (component: string, reader: string) => `${component}：${reader}`,
-      /** In the open row. */
-      made: "由什么组成",
-      skills: "Skill",
-      goal: "怎样算好",
-      usedBy: { person: "人怎么用", agent: "Agent 怎么用" },
-      moreFor: {
-        person: "更多文档",
-        developer: "开发时还可以读",
-        agent: "Agent 还可以读",
-      },
-      cannot: "不能用",
-      nothing: "没有",
-      lines: (n: string) => `${n} 行`,
-      skill: (always: string, used: string, further: string | null) =>
-        `始终占 ${always}，用到时读 ${used}${further ? `，附加文件 ${further}` : ""} 字符`,
-      shared: "所有组件共用",
-      /** A component whose code is counted in the next row. */
-      counted: "见下行",
-    },
-    /** The scenarios that are the long-term goals. */
     scenarios: {
       title: "场景",
-      done: (done: number, all: number) =>
-        done === all ? "全程走通" : `${all} 步走通了 ${done} 步`,
-      tested: (steps: number) => `其中 ${steps} 步每晚自动测试`,
-      untested: "还没有自动检查",
-      missing: "还缺",
-    },
-    /** What was learned. A number is one that was published, or there is none. */
-    lessons: {
-      title: "经验",
-      principles: "设计原则",
-      goals: "怎样算好",
-      research: "先试再定",
-      of: {
-        quality: {
-          title: "质量",
-          aim: "做得对，而且越做越好",
-          measured: { value: "56 → 70 分", of: "自进化后，30 道没见过的题" },
-        },
-        cost: {
-          title: "成本",
-          aim: "只为用到的内容付费",
-          measured: { value: "省 80%", of: "有缓存时的输入费用（估算）" },
-        },
-        speed: { title: "速度", aim: "能同时做的，不排队", measured: null },
+      goal: "每个场景的目标都一样：质量更好，成本更低，速度更快",
+      scenario: "场景",
+      path: "Agent 怎样走完",
+      metrics: {
+        quality: { title: "质量", aim: "做对次数" },
+        cost: { title: "成本", aim: "每次" },
+        speed: { title: "速度", aim: "每次" },
       },
-      steps: [
-        { title: "一个新想法", note: "写成可以被推翻的猜测" },
-        { title: "对照原则和目标", note: "说得清的，直接做决定" },
-        { title: "最小的实验", note: "同样的任务，新旧各跑几遍" },
-        { title: "留下，或放弃", note: "学到的写回原则和目标" },
-      ],
-      /** The Skills themselves, tried as they ask: changelog 2026-12-28-decision-skills. */
-      tried: {
-        title: "这三个 Skill 自己也试过",
-        value: "14 → 18",
-        of: "24 个过去的决定里，Agent 选对的个数。样本小，还不是定论",
-      },
-    },
-    /** The last part: everything that is a list, one at a time. */
-    lists: {
-      title: "统计",
-      /** Over the switch: how big it all is. */
-      numbers: {
-        features: "个组件",
-        lines: "行代码",
-        packages: "个包和库",
-        commands: "条 CLI 命令",
-        skills: "个 Skill",
-      },
-      views: "选一张清单",
-      tabs: {
-        features: "组件",
-        code: "代码",
-        cli: "CLI 命令",
-        data: "数据文件夹",
-        skills: "Skill",
-        defaults: "默认设置",
-        versions: "版本号",
-      },
-      /** In a job of a release that a person does. */
-      byHand: "人来做",
-      /** How big the tree is, in words. */
-      amount: {
-        code: (n: number) => `${n} 个包和库`,
-        cli: (n: number) => `${n} 条命令`,
-        data: (n: number) => `${n} 项文件和文件夹`,
-        skills: (n: number) => `${n} 个 Skill`,
-      },
-      limit: (n: number) => `，上限 ${n}`,
-      full: (n: number) => `，已到上限 ${n}`,
-      lines: (n: string) => `，共 ${n} 行代码`,
-      unserved: {
-        code: (n: number) => `${n} 个还没有对应的功能`,
-        cli: (n: number) => `${n} 条还没有对应的功能`,
-        data: (n: number) => `${n} 项还没有对应的功能`,
-        skills: (n: number) => `${n} 个插件没有对应的功能`,
-      },
-      /** What is made for the chosen feature. */
-      made: {
-        code: (n: number, feature: string) => `${n} 个包和库为${feature}而做`,
-        cli: (n: number, feature: string) => `${n} 条命令为${feature}而做`,
-        data: (n: number, feature: string) => `${n} 项为${feature}而存`,
-        skills: (n: number, feature: string) => `${n} 个插件或 Skill 为${feature}而做`,
-      },
-      madeNone: (feature: string) => `这棵树里没有专为${feature}而做的部分`,
-      read: (feature: string) => `${feature}是什么`,
-      all: "显示全部",
-      features: "功能",
-      /** Over the numbers beside the features. */
-      parts: { code: "包和库", cli: "命令", data: "文件", skills: "插件" },
-      /** Over the sizes of the entries. */
-      unit: { code: "代码行数", cli: "子命令", data: "", skills: "代码行数" },
-      pick: "看哪个功能",
-      pickAll: "全部功能",
-      shared: (n: number) => `所有功能共用 ${n} 项`,
-      base: "所有功能共用",
-      none: "没有对应的功能",
-      inside: (n: number) => `${n} 个`,
-      insideOf: (n: number, limit: number) => `${n} 个，上限 ${limit}`,
-      open: (name: string, n: number) => `展开 ${name}，${n} 项`,
-      shut: (name: string) => `收起 ${name}`,
-    },
-    /** The repositories' own part: names and arrows of the diagram, heads of the panel. */
-    repositories: {
-      title: "仓库与参与开发",
-      /** The way to a first change: a button, and what to do with what it copied. */
-      begin: {
-        copy: "复制开发安装 Prompt",
-        steps: ["粘贴给编程 Agent", "说说你想改什么"],
-        preview: "看看写了什么",
-      },
-      blocks: {
-        extensions: "插件和应用",
-        evaluation: "评测和自进化",
-        protocols: "协议",
-        community: "社区",
-      },
-      /** What each is, in a word or two; its name on GitHub is in the panel. */
-      names: {
-        "penguin-harness": "PenguinHarness",
-        "penguin-remote-client": "远程访问客户端",
-        "penguin-harness-plugins": "插件索引",
-        "penguin-harness-apps": "可选应用",
-        "penguin-harness-languages": "代码高亮",
-        "penguin-harness-pet": "桌宠",
-        "penguin-harness-llm-dev": "模型微调",
-        "penguin-harness-im-connector": "聊天软件连接",
-        "travel-agent": "旅行 Agent",
-        "model-message-stream-protocol": "MMSP 模型协议",
-        "universal-evolution-protocol": "UEP 进化协议",
-        "penguin-harness-rsi-platform": "自进化工作台和算法",
-        "penguin-harness-benchmark": "评测题库",
-        GDPevo: "业务任务题库",
-        "penguin-harness-autobench": "自动出题",
-        "penguin-harness-leaderboard": "成绩展示",
-        "awesome-rsi": "论文索引",
-        "penguin-harness-community": "社区网站",
-        artspec: "RFC 写作工具",
-      } as Record<string, string>,
-      arrows: {
-        list: "登记",
-        install: "安装",
-        pick: "选题",
-        import: "导入",
-        methods: "登记算法",
-        builtIn: "内置",
-        library: "用于",
-        check: "检查",
-        reach: "连接",
-      },
-      /** What in the product takes it in. */
-      ports: {
-        install: "插件市场",
-        builtIn: "自进化工作台",
-        library: "模型请求",
-      },
-      accepts: "收什么",
-      reaches: "怎样到用户手里",
-      skills: "开发用的 Skill",
-      similar: (name: string) => `${name} 容易和谁弄混`,
-      unlike: "容易弄混的",
-      folders: "从哪里看起",
-      copy: "复制贡献 Prompt",
-      github: "在 GitHub 上打开",
-      elsewhere: (repository: string) => `在 ${repository}`,
+      seconds: (n: number) => `${n} 秒`,
+      before: "之前",
+      missing: "还缺：",
+      unmeasured: "未测",
+      copy: "复制给 Agent 测试",
+      route: "在地图上看这条路线",
+      how: (model: string, date: string) => `${date} 用 ${model} 实测，费用按官方标价计算`,
     },
     copied: "已复制",
-    item: "发布中的一步",
     status: { shipped: "已发布", experimental: "实验性", planned: "规划中" },
     kind: {
       region: "区域",
@@ -1135,19 +895,19 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       repository: "仓库",
     },
     panel: {
+      principle: "要守的原则",
+      readers: { developer: "开发 Skill，改它之前读", agent: "使用 Skill，用它之前读" },
+      guide: (name: string, size: string) => `${name}，${size} 字符`,
+      folders: "代码",
+      lines: (n: string) => `${n} 行`,
+      data: "数据文件夹",
       label: "详情",
       close: "关闭",
       can: "你可以用它做",
       begin: "怎样开始",
       developers: "给开发者看",
-      /** Leads from a feature to its row in part 3. */
-      consists: "给开发者看：它由什么组成",
       reference: "代码参考",
       facts: "数字",
-      made: "为它做的",
-      serves: "为哪些功能做的",
-      servesAll: "所有功能共用。",
-      servesNone: "还没有对应的功能。",
       connected: "和谁相连",
       code: "代码位置",
       commands: "CLI 命令",
@@ -1157,17 +917,6 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       readMore: "继续读",
       more: (n: number) => `还有 ${n} 项`,
       less: "收起",
-    },
-    search: {
-      button: "查找功能、命令、文件……",
-      label: "在地图上查找",
-      placeholder: "功能、库、命令、文件、Skill……",
-      start: "输入名字，直接打开它",
-      noResults: "地图上没有找到",
-      noResultsHint: "换一个更短的词试试",
-      results: "查找结果",
-      close: "关闭查找",
-      keyboardHint: "上下方向键选择，回车前往",
     },
   },
 
