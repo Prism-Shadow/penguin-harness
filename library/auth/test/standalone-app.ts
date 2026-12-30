@@ -32,7 +32,7 @@ import {
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { authRoutes } from "../src/auth-routes.js";
 import { meRoutes } from "../src/me-routes.js";
-import { AuthService } from "../src/service.js";
+import { AuthService, type InitialProjectProvisioner } from "../src/service.js";
 import { AuthenticatorService } from "../src/authenticator.js";
 import { PasswordFactor } from "../src/factors/password.js";
 import { newAuthRuntimeState } from "../src/runtime-state.js";
@@ -164,7 +164,9 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
     authenticator,
     passwordThrottle: passwordFactor,
     state,
-    provisioner: { provisionInitialProject: async () => {} },
+    provisioner: {
+      provisionInitialProject: async (_user, _isAdmin, insertUser) => insertUser(),
+    } satisfies InitialProjectProvisioner,
     config,
     clock,
     hasher,

@@ -126,8 +126,7 @@ export class AuthService implements Auth {
 
   /**
    * Startup seeding (idempotent): creates the built-in admin and adopts default_project when
-   * the users table is empty; if the initial Project fails, the user row is rolled back and
-   * the server retries on next startup.
+   * the users table is empty. Both rows commit together before configuration is written.
    */
   async seedAdmin(): Promise<void> {
     if (this.users.count() > 0) return;
@@ -148,13 +147,7 @@ export class AuthService implements Auth {
       avatar: null,
       createdAt: this.clock.now().toISOString(),
     };
-    this.users.insert(user);
-    try {
-      await this.provisioner.provisionInitialProject(user, true);
-    } catch (err) {
-      this.users.delete(user.userId);
-      throw err;
-    }
+    await this.provisioner.provisionInitialProject(user, true, () => this.users.insert(user));
   }
 
   /**
@@ -290,5 +283,10 @@ export class AuthService implements Auth {
 /** What signing a new user in needs of project administration — declared at the consumer. */
 @Interface()
 export abstract class InitialProjectProvisioner {
-  abstract provisionInitialProject(user: UserRow, isAdmin: boolean): Promise<void>;
+  /** Run insertUser synchronously in the same savepoint as the initial Project insert. */
+  abstract provisionInitialProject(
+    user: UserRow,
+    isAdmin: boolean,
+    insertUser: () => void,
+  ): Promise<void>;
 }

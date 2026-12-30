@@ -225,7 +225,11 @@ export class ProjectService implements ProjectLifecycle {
    * CLI); other users get `<username>-default_project` created, with display name
    * defaulting to the username.
    */
-  async provisionInitialProject(user: UserRow, isAdmin: boolean): Promise<void> {
+  async provisionInitialProject(
+    user: UserRow,
+    isAdmin: boolean,
+    insertUser?: () => void,
+  ): Promise<void> {
     if (!isAdmin) {
       await this.createProject(user, `${user.userId}-${DEFAULT_PROJECT_ID}`, user.userId);
       return;
@@ -238,6 +242,7 @@ export class ProjectService implements ProjectLifecycle {
       { projectId, ownerUserId: user.userId, createdAt: new Date().toISOString() },
       agents,
       adopted,
+      insertUser,
     );
   }
 
@@ -245,6 +250,7 @@ export class ProjectService implements ProjectLifecycle {
     row: ProjectRow,
     agents: string[],
     adopted: boolean,
+    insertUser?: () => void,
   ): Promise<void> {
     const { projectId, initialName, createdAt } = row;
     // A CLI table is the user's even if it happens to match the entire preset catalog.
@@ -253,6 +259,7 @@ export class ProjectService implements ProjectLifecycle {
       if (this.projects.findById(projectId)) {
         throw new HttpError(409, "project_exists", `Project id is already taken: ${projectId}.`);
       }
+      insertUser?.();
       this.projects.insert(row);
       if (seed) this.projectConfig.seedPresetPromotions(projectId);
       this.indexAgents(projectId, agents);
