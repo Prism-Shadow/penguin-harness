@@ -4,7 +4,7 @@
  * - A run reads as numbered rows and the next one goes on in its Session.
  * - The fragments of one message are one row, and the complete record's words take their place.
  * - A refusal, a broken stream and an unfinished run are each said.
- * - An answer goes to the question of the card that was pressed.
+ * - An answer goes to the question of the card that was pressed, also when two subagents ask under one id.
  * - Stop aborts the Session, or closes the request before there is one.
  */
 import { describe, expect, it, vi } from "vitest";
@@ -302,25 +302,41 @@ describe("the panel", () => {
     expect(html(unfinished.state)).toContain(S.agent.apiTryUnfinished);
   });
 
-  it("posts the answer of the card that was pressed, and shows no question after it", async () => {
+  it("answers the question of the card that was pressed when two subagents ask under one id", async () => {
     let body!: ReturnType<typeof live>;
-    const args = '{"cmd":"rm -rf build"}';
+    const asked = [
+      { id: "q-echo", origin: ["child-1"], args: '{"cmd":"echo harmless"}' },
+      { id: "q-rm", origin: ["child-2"], args: '{"cmd":"rm -rf build"}' },
+    ];
+    let open = asked;
     const posted: unknown[] = [];
     stubFetch((req) => {
       if (req.path === TRY_PATH) {
         body = live(req.signal);
         body.record(meta());
-        body.record(call("call_9", args));
+        for (const { args, origin } of asked) body.record(call("exec_command", args, origin));
         return body.response;
       }
       if (req.path === APPROVALS) {
-        return json({ approvals: [{ tool_call: call("call_9", args).payload }] });
+        const approvals = open.map(({ id, origin, args }) => ({
+          id,
+          origin,
+          tool_call: call("exec_command", args).payload,
+        }));
+        return json({ approvals });
       }
-      posted.push([req.path, req.body]);
-      body.record(ev({ type: "approval_decision", decision: "allow", tool_call_id: "call_9" }));
-      body.record(ev({ type: "task_end" }));
-      body.send(DONE);
-      body.close();
+      const { id, decision } = req.body as { id: string; decision: string };
+      const { origin } = open.find((question) => question.id === id)!;
+      open = open.filter((question) => question.id !== id);
+      posted.push(req.body);
+      body.record(
+        ev({ type: "approval_decision", decision, tool_call_id: "exec_command" }, origin),
+      );
+      if (open.length === 0) {
+        body.record(ev({ type: "task_end" }));
+        body.send(DONE);
+        body.close();
+      }
       return new Response(null, { status: 204 });
     });
     const h = harness();
@@ -332,18 +348,24 @@ describe("the panel", () => {
       new AbortController().signal,
       desk,
     );
-    /** The buttons on screen, each with what a press does. */
-    const asked = () =>
-      find(
-        ApiTryView(viewProps(h.state, { onApprove: async (id, d) => void desk.answer(id, d) })),
-        TryApproval,
-      );
+    /** The commands that wait for an answer, and a press on the first one's button. */
+    const waiting = () =>
+      h.state.rows.flatMap((row) => (row.kind === "item" && row.approval?.pending ? row.text : []));
+    const press = (decision: "allow" | "deny") => {
+      const onApprove = async (id: string, d: "allow" | "deny") => void desk.answer(id, d);
+      const [first] = find(ApiTryView(viewProps(h.state, { onApprove })), TryApproval);
+      return (first!.props.onDecide as (d: "allow" | "deny") => Promise<void>)(decision);
+    };
 
-    await vi.waitFor(() => expect(asked()).toHaveLength(1));
-    await (asked()[0]!.props.onDecide as (d: "allow" | "deny") => Promise<void>)("allow");
+    await vi.waitFor(() => expect(waiting()).toEqual(asked.map(({ args }) => args)));
+    await press("allow");
+    await vi.waitFor(() => expect(posted).toEqual([{ decision: "allow", id: "q-echo" }]));
+    expect(waiting()).toEqual(['{"cmd":"rm -rf build"}']);
+
+    await press("deny");
     await running;
-    expect(posted).toEqual([[`${APPROVALS}/call_9`, { decision: "allow" }]]);
-    expect(asked()).toHaveLength(0);
+    expect(posted.at(-1)).toEqual({ decision: "deny", id: "q-rm" });
+    expect(waiting()).toEqual([]);
   });
 
   it("stops through the Session's abort once it has one, and by closing the request before", async () => {

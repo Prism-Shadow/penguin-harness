@@ -8,6 +8,7 @@
  */
 import { useEffect, useLayoutEffect, useReducer, useRef, type ReactNode } from "react";
 
+import { visibleLines } from "@prismshadow/penguin-core/interfaces";
 import {
   Alert,
   AlertDescription,
@@ -36,6 +37,7 @@ import {
 import { CircleAlertIcon, PlayIcon, SquareIcon } from "lucide-react";
 import { useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
 import {
+  ExactInline,
   S,
   TEXT_ONLY_BOX,
   formatBytes,
@@ -212,12 +214,13 @@ function itemContent(row: TryItemRow, live: boolean, onApprove: ApiTryViewProps[
           {args !== "" && (
             <div className="text-muted-foreground">
               {/* What the buttons below decide on: every character of it is there to see. */}
-              <span className="break-words whitespace-pre-wrap">{args}</span>
+              <ExactInline lines={visibleLines(args)} />
               {caret}
             </div>
           )}
           {approval?.pending === true && (
             <TryApproval
+              asked={approval.key}
               labels={{ title: S.agent.apiTryApproval, allow: S.chat.approve, deny: S.chat.deny }}
               onDecide={(decision) => onApprove(approval.key, decision)}
             />
