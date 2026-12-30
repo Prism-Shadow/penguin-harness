@@ -11,6 +11,7 @@
  * - Given a dock just moved from the side to the bottom, a tab can be dragged back at once.
  */
 import { expect, test } from "@playwright/test";
+import { tapTold } from "../../web/e2e/tap-told.mjs";
 
 /** Opens the tools ball's menu. On a phone the ball waits behind its handle at the edge. */
 async function openLauncher(page) {
@@ -135,8 +136,9 @@ for (const phone of [false, true]) {
       // As far as the pointer: the edge keeps the distance at which it was taken.
       expect(Math.abs((await edge()) - pressedAt - (phone ? 45 : 60))).toBeLessThan(2);
       if (phone) {
-        await dock.getByTestId("dock-fullscreen").tap();
-        await expect(dock).toHaveAttribute("data-fullscreen", "full");
+        await tapTold(page, dock.getByTestId("dock-fullscreen"), () =>
+          expect(dock).toHaveAttribute("data-fullscreen", "full"),
+        );
       }
     });
   });
