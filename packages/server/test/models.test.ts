@@ -106,7 +106,17 @@ import { ProjectConfigService } from "../src/services/project-config-service.js"
 import type { ChannelEvent } from "@prismshadow/penguin-library-session/runtime/channel";
 import { jsonResponse, stubFetch } from "./fixtures/fetch.js";
 import { fakeSession, sessionRow } from "./fixtures/session.js";
-import { apiClient, createTestApp, loginAdmin, provisionUser, waitFor } from "./helpers.js";
+import { bootAppDeps } from "../src/app.js";
+import {
+  apiClient,
+  createTestApp,
+  flattenForTests,
+  loginAdmin,
+  provisionUser,
+  replacementsFor,
+  testConfig,
+  waitFor,
+} from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { wire } from "@prismshadow/penguin-core/kernel";
 
@@ -1108,6 +1118,43 @@ describe("default_project presets", () => {
     const { session } = (await created.json()) as SessionCreateResponse;
     expect(session.provider).toBe("deepseek");
     expect(session.modelId).toBe("deepseek-flash");
+  });
+
+  it("keeps preset discounts when the first Project insert fails and the same Home restarts", async () => {
+    t = await createTestApp({
+      durableDatabase: true,
+      beforeSeed: async (root) => {
+        await wire(ProjectConfigService, { paths: { root } }).writeRaw("default_project", {
+          name: "From CLI",
+        });
+        const config = { ...testConfig(root), dbPath: path.join(root, "web.db") };
+        const first = flattenForTests(
+          await bootAppDeps(config, replacementsFor({ log: () => {} })),
+        );
+        try {
+          first.db.exec(`CREATE TEMP TRIGGER refuse_project BEFORE INSERT ON projects
+            BEGIN SELECT RAISE(ABORT, 'project insert failed'); END`);
+          await expect(first.authService.seedAdmin()).rejects.toThrow("project insert failed");
+        } finally {
+          first.hmr.dispose();
+          first.channels.dispose();
+          first.db.close();
+        }
+      },
+    });
+    const api = apiClient(t.app, (await loginAdmin(t.app)).cookie);
+    expect(await (await api.get("/api/projects")).json()).toMatchObject({
+      projects: [{ name: "From CLI", role: "owner" }],
+    });
+    const body = (await (
+      await api.get("/api/projects/default_project/models")
+    ).json()) as ModelsResponse;
+    expect(body.models.map(pairKey)).toEqual(catalogPairs);
+    expect(
+      body.models
+        .filter((m) => m.discount !== undefined)
+        .map(({ provider, modelId, discount }) => ({ provider, modelId, discount })),
+    ).toEqual(presetPromotions());
   });
 
   it("a default_project with a group table but no models keeps the table, and the backfilled models of that group follow it", async () => {

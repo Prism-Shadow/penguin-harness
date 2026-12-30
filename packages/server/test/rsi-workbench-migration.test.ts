@@ -131,6 +131,8 @@ describe("the startup migration to the Self-Evolution Workbench", { timeout: SUI
     ]) {
       const res = await admin.post("/api/projects", { projectId, name: projectId });
       expect(res.status, await res.text()).toBe(201);
+      // These fixtures edit installations left by earlier releases, not unopened Agents.
+      expect((await admin.get(`/api/projects/${projectId}/agents`)).status).toBe(200);
     }
     for (const agentId of ["evaluator", "tinker"]) {
       const res = await admin.post("/api/projects/evals/agents", { agentId });
