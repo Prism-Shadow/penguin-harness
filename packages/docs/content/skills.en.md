@@ -15,38 +15,31 @@ A **Skill** is a set of reusable instructions that an agent reads when a task ca
 
 ## Browse plugins
 
-1. In the sidebar, select **Plugins**.
-2. Browse the cards. Every plugin has one, a plugin of Skills and hooks and a [server plugin](#server-plugins) alike, and they are grouped by category: Office Productivity, Software Development, AI App Development, **Agent Sandbox** for the sandbox backends, and Other. Select a category's header to fold or unfold it; the page remembers which ones are folded.
-3. To group the cards another way, use the select beside the search box: **Group by category** (the default), **Group by status**, **Group by content** or **No grouping**. The page remembers your choice.
-4. To narrow the cards, type in the search box. Every section opens while a search is active.
-5. Select a card to open its details.
+1. In the **App Center**, select **Plugins**.
+2. Browse the list. Every plugin has a row, a plugin of Skills and hooks and a [server plugin](#server-plugins) alike. The rows are grouped, as far as each group applies: **Updates**, **Featured**, **Available**, **Installed** and **Not for this machine**.
+3. To see one category, select its tab: **Office productivity**, **Software development**, **AI app development**, **Agent sandbox** for the sandbox backends, and so on.
+4. To narrow the list, type in **Search plugins**.
+5. Select a row to open the plugin's details.
 
-Each card shows the plugin's icon, name and short description, a line in the form `v<version> · <status> · used by N agents`, and tags such as **built in**, **installed on server** for a plugin an admin installed, or **link** for a plugin linked in from a local directory (its hint names the directory), plus the category when the cards are grouped another way. The version is the plugin's npm version. The agent count, shown for a plugin with Skills, hooks or MCP servers, covers the agents in the current Project that have the whole plugin installed, or a copy the update check lists as behind. The status is an icon and a word; point at it for what it means for that plugin:
+Each row shows the plugin's icon, name and short description, and the one action that fits it now. It carries a mark only where something is off, such as **Incompatible** for a plugin this version cannot run, or **Not synced** for one that is not on its machine yet.
 
-| Status | A plugin with Skills, hooks or MCP servers | A server plugin |
-| --- | --- | --- |
-| **Installed** | At least one agent in the Project has it | The server has installed and loaded it |
-| **Update available** | An agent's copy is behind the library | — |
-| **Restart to load** | — | Added; it loads when the server restarts |
-| **Failed to load** | — | The server could not load it; point at the status for the reason |
-| **Not on this server** | — | It runs on other machines only |
-| **Available** | No agent in the Project has it | The Project has not added it |
+The details open beside the list. **Overview** has what the plugin installs (its Skills, hooks, MCP servers and workbenches), its **Quick start**, the agents it is **Installed on**, **About**, with the full description and, when the plugin's package ships a README, that README, and **Details**: the version, author, license and package name, with tags such as **Built in**, **Installed on server** for a plugin an admin installed, or **Link** for a plugin linked in from a local directory (its hint names the directory). The version is the plugin's npm version. Every server plugin has a README; for a package that is not on this server yet, the details say the README shows once it is installed. A plugin with Skills or hooks also has **Files**, a file browser: the tree on the left has one folder per Skill, with its `SKILL.md` first and its reference files after it, and a **Hooks** folder for the hook scripts; the preview on the right shows the selected file. A plugin that declares MCP servers has an **MCP servers** section after **About**: one row per server with its name, transport and target, the URL or the command, and icons you can point at — a key when the server needs vault keys, a sign-in icon when it signs in with OAuth, which this version does not support yet, and a terminal for a stdio server, with the command it runs on the server.
 
-The details open in a dialog: the version, status and tags, then **About**, with the full description and, when the plugin's package ships a README, that README. Every server plugin has one; for a package that is not on this server yet, the dialog says the README shows once it is installed. A plugin with Skills or hooks also has **Files**, a file browser: the tree on the left has one folder per Skill, with its `SKILL.md` first and its reference files after it, and a **Hooks** folder for the hook scripts; the preview on the right shows the selected file. A plugin that declares MCP servers has an **MCP servers** section after **About**: one row per server with its name, transport and target, the URL or the command, and icons you can point at — a key when the server needs vault keys, a sign-in icon when it signs in with OAuth, which this version does not support yet, and a terminal for a stdio server, with the command it runs on the server. The down arrow on the card and in the dialog is **Install**. Admins can also select **Uninstall** at the top of the dialog. Check [which Projects and agents this affects](#server-plugins) before confirming. **Export** in the footer downloads the plugin package as a zip. See [Import and export plugins](#import-and-export-plugins).
+The **…** menu of the details has **Export as zip**, which downloads the plugin package (see [Import and export plugins](#import-and-export-plugins)), and for admins **Uninstall from server** or **Remove from this Project**. Check [which Projects and agents this affects](#server-plugins) before confirming.
 
-The actions on a card depend on where the plugin is installed.
+The actions of a plugin depend on where the plugin is installed.
 
 | Button | When it appears | What it does |
 | --- | --- | --- |
 | **Install** | You can install the plugin on a machine or an agent | Opens the install guide. Only admins can install a plugin that contains only server modules. It needs no agent. |
 | **Open** | An installed plugin offers an app or a chat | Opens the app or a new chat. |
-| **Update** | The current agent's install is behind the library | Updates that install. See [Update installed plugins](#update-installed-plugins). |
-| **Quick start** | The plugin ships at least one Skill | Opens a new chat draft with the plugin's demo on the current agent, once it has the plugin. |
+| **Update** | An agent's copy, or the server's package, is behind | Updates it. See [Update installed plugins](#update-installed-plugins). |
+| **Quick start** | In the details of a plugin with at least one Skill | Opens a new chat draft with the plugin's demo on the current agent, once it has the plugin. |
 
 ## Install a plugin on an agent
 
-1. On the **Plugins** page, select **Install** on the card or in the plugin details. If you see **Ask an admin to install**, select it to send a request.
-2. Check the agent next to **Install to**. Select **Change** to choose another. Agents on other machines show the machine name, such as `[SSH: gpu-box]`.
+1. On the **Plugins** page, select **Install** in its row or in the plugin details. If you see **Ask an admin to install**, select it to send a request.
+2. Check the agent next to **Install to**. Select **Change** to choose another. Agents on other machines show the machine name, such as "on gpu-box".
 3. Select **Install**. The guide handles any required server installation first, then installs the plugin on the selected agent from that machine's library.
 
 The whole plugin is installed: all of its Skills, its hook package and its MCP servers. New conversations pick it up right away. In a conversation already open, the hook package and the MCP servers apply from the next turn, and the Skills after the next compaction.
@@ -57,13 +50,13 @@ An MCP server may need values before it can connect, such as an API token. The p
 
 When the agent already has an MCP server of the same name that this plugin did not install, the install is refused with the server's name and nothing is written. Rename or remove that server on the agent's **Tools** tab first.
 
-To uninstall from one agent, find it under **Installed on** in the plugin details. Select **Uninstall** next to that agent and confirm. Uninstalling deletes the installed Skill and hook files, including any local edits, removes the plugin's MCP servers from the agent, and deletes its workbenches with their history. The workbenches' data stays in the agent's folder: the confirmation names each data folder with its path and size, and installing the plugin again finds it. To delete the data too, tick **Also delete its data** before you confirm. The server removes every part in one go; if one cannot be removed, the message names it and the rest are removed anyway. The **Plugins** sub-page of the agent's [Plugins tab](/agents#plugins-tab) has the same **Uninstall**, with the parts listed before you confirm, and installs and updates plugins on that one agent too.
+To uninstall from one agent, find it under **Installed on** in the plugin details. Select **Remove from Agent** next to it and confirm. This deletes the installed Skill and hook files, including any local edits, removes the plugin's MCP servers from the agent, and deletes its workbenches with their history. The workbenches' data stays in the agent's folder: the confirmation names each data folder with its path and size, and installing the plugin again finds it. To delete the data too, tick **Also delete its data** before you confirm. The server removes every part in one go; if one cannot be removed, the message names it and the rest are removed anyway. The **Plugins** sub-page of the agent's [Plugins tab](/agents#plugins-tab) has the same **Uninstall**, with the parts listed before you confirm, and installs and updates plugins on that one agent too.
 
 Any Project member can install and update plugins on an agent. Only the Project owner can uninstall them from an agent.
 
 Other ways to install:
 
-- When you create an agent, pick plugins in the **Plugins** field of the **Create agent** dialog. See [Agents](/agents).
+- When you create an agent, pick plugins in the **Plugins** field of the **Create Agent** dialog. See [Agents](/agents).
 - The built-in agent `default_agent` gets the whole library when it is initialized, except plugins marked `preinstall: false`. The [Built-in library](#built-in-library) table notes which plugins are not preinstalled.
 - To install a Skill or hook package from outside the library, import it on the agent's settings page. See [Import a Skill](#import-a-skill) and [Import a hook package](#import-a-hook-package).
 
@@ -71,7 +64,7 @@ Other ways to install:
 
 New versions of the built-in plugins arrive with PenguinHarness updates. An agent keeps its installed copy until you update it. When an install is behind the library, you see:
 
-- a count beside **Plugins** in the sidebar;
+- a count beside **App Center** in the sidebar and on its **Plugins** tile;
 - an **Updates** group at the top of the **Plugins** page, which holds every plugin that is behind, each with **Update** in its row.
 
 To update:
@@ -85,7 +78,7 @@ To update:
 > [!WARNING]
 > Updating reinstalls the library copy over each agent's installed Skill and hook files, and replaces the plugin's MCP servers on the agent. Any local edits are lost, so export a backup first if you need them. See [Manage an agent's Skills](#manage-an-agents-skills).
 
-**Dismiss** in the head of the group hides the count in the sidebar until the library version changes again. The group and its buttons stay.
+**Dismiss** in the head of the group hides these counts until the library version changes again. The group and its buttons stay.
 
 ## Use a Skill in a chat
 
@@ -98,7 +91,7 @@ The selected Skills appear as chips above the text, and the sent message shows "
 
 The **Skills** menu lists only the Skills installed on the current agent, and it is unavailable while a Task is running.
 
-**Quick start** on a plugin's card does the same in one step: it opens a new chat draft with the Skill selected and "use the *name* skill" filled in, without sending it.
+**Quick start** in a plugin's details does the same in one step: it opens a new chat draft with the plugin's Skills selected and its example filled in, without sending it.
 
 ## Manage an agent's Skills
 
@@ -166,18 +159,18 @@ You can view plugins by machine on the **Plugins** page. The current Project lis
 
 A server plugin extends the server itself rather than an agent: it is an npm package of server modules, such as an Agent Sandbox backend. Its package has a code entry and its `ifaces.json` lists the modules; one package can carry library content beside them (see [Plugin file format](#plugin-file-format)). Each Project lists the server plugins it needs. The server loads a plugin as long as at least one Project needs it. A plugin can also check whether the calling Project has enabled its service.
 
-On the **Plugins** page, a server plugin has a card like any other. The four Agent Sandbox backends are in the **Agent Sandbox** category: `sandbox-bwrap` for Linux, `sandbox-seatbelt` for macOS, `sandbox-wsl` for Windows, and `sandbox-dsh` for all three, which confines file writes only. `agent-state-gix`, with no category, records workbench versions in-process with native gitoxide (`byFeature: ["target"]` per-platform binaries) with no external Git process required. A server plugin's details show its package name, with a button to copy it, and the package's README.
+On the **Plugins** page, a server plugin has a row like any other. The four Agent Sandbox backends are under the **Agent sandbox** tab: `sandbox-bwrap` for Linux, `sandbox-seatbelt` for macOS, `sandbox-wsl` for Windows, and `sandbox-dsh` for all three, which confines file writes only. `agent-state-gix`, with no category, records workbench versions in-process with native gitoxide (`byFeature: ["target"]` per-platform binaries) with no external Git process required. A server plugin's details show its package name, with a button to copy it, and the package's README.
 
-As an admin, select **Install** on the card or in the plugin details. Check the target machine and confirm. Installing or uninstalling reloads the server plugins without interrupting running agents.
+As an admin, select **Install** in its row or in the plugin details. Check the target machine and confirm. Installing or uninstalling reloads the server plugins without interrupting running agents.
 
-When you select **Uninstall** at the top of the plugin details, check what the confirmation covers.
+To take a server plugin off, use the **…** menu of its details, and check what the confirmation covers.
 
-- For a **built-in plugin**, this turns off its service only for the current Project on the selected machine. The built-in files and agent copies stay in place. Other Projects are unaffected.
-- For a **plugin installed by an admin**, this uninstalls it from all Projects and agents on that machine. Check [which agents and workbench data this affects](#import-and-export-plugins) before confirming.
+- **Remove from this Project**, on a built-in plugin, turns off its service only for the current Project on the selected machine. The built-in files and agent copies stay in place. Other Projects are unaffected.
+- **Uninstall from server**, on a plugin installed by an admin, uninstalls it from all Projects and agents on that machine. Check [which agents and workbench data this affects](#import-and-export-plugins) before confirming.
 
 A plugin that ships with PenguinHarness and provides a system app of the App Center cannot be removed or stopped. Under [Plugins › Module requests](/settings#moved-out-of-settings) its row reads **System app, built in**, with no **Stop**. It runs in every Project, and a server start puts it back in a Project whose config lost it.
 
-Only admins can install or uninstall server modules. After installation, the card's status reads **Installed**, **Restart to load** when the server could not apply the change without a restart, or **Failed to load**, with the reason when you point at it.
+Only admins can install or uninstall server modules. After installation, the details read **Installed**, **Restart to load** when the server could not apply the change without a restart, or **Failed to load**, with the reason when you point at it.
 
 The lists are the `[plugins]` and `[plugins.<machineId>]` tables of the Project's config; see [Configuration Reference](/configuration#plugins). For the routes, see [Server API](/server-api#plugin-registry-and-project-plugins), and for how the server loads plugins, see [Server Boot and Subsystems](/server-boot#re-assembly).
 
@@ -185,24 +178,24 @@ The lists are the `[plugins]` and `[plugins.<machineId>]` tables of the Project'
 
 Any plugin can be exported, and an admin can install more on the server: a plugin is an npm package, installed on the whole server and shared by every Project.
 
-To export a plugin, open its details and select **Export**. The download is the plugin's package as a zip, named `<name>-v<version>.zip`, which another server imports as it is. Anyone who can open the **Plugins** page can export a plugin whose package is on this server.
+To export a plugin, open its details and select **Export as zip** in the **…** menu. The download is the plugin's package as a zip, named `<name>-v<version>.zip`, which another server imports as it is. Anyone who can open the **Plugins** page can export a plugin whose package is on this server.
 
 To import a plugin, select **Import plugin** in the page header. Only admins see the button. The plugin goes into the library of the machine the page shows: this server, or the machine picked in the header, which the dialog's heading names. That machine fetches the link, unpacks the file and keeps the package, and the **Agent** tab opens the chat with that machine's default agent. Each tab of the dialog is one way in, and it opens on **Agent**:
 
 - **Agent**: for a web page, a repository, a folder in a repository, a Codex or Claude Code plugin, or a description, type the source. Choose an example or enter your own source. The dialog builds a prompt for the Project's default agent. The agent reviews the package and installs it with [`penguin plugin install`](/cli#penguin-plugin). When the source is not a PenguinHarness package yet, the agent first ports it into one by the `plugin-porting` Skill of the `skill-porting` plugin, then installs the folder it built. Expand **Full prompt** to preview or copy it, or select **Open a new chat** to start a draft; nothing is sent until you send it.
 - **File**: choose a zip of a plugin's package directory, such as an exported plugin, or a `.tgz` as `npm pack` writes it, such as a release's tarball. `package.json` sits at its root or in its one top-level directory, the package is built (it carries the `ifaces.json` its build writes), and it holds no `node_modules`. When the server has another version of the package, the dialog asks before replacing it. Upload only what you trust.
 - **npm**: type an npm package name, which may carry a version, range or tag, such as `@scope/name` or `name@1.2.0`, and select **Install**. The server installs it from the npm registry.
-- **Link**: type an https link to a git repository or a tarball, such as `https://github.com/acme/penguin-notes`, and select **Install**. The server fetches and installs it with npm, from any https address you give, internal ones included. A path, an `http:` link or a link with credentials is refused before anything runs. So is a link to a folder or a file inside a GitHub repository (`…/tree/…`, `…/blob/…`), which npm cannot install: the field offers **Ask an agent**, which takes the link to the agent tab.
+- **Link**: type an https link to a git repository or a tarball, such as `https://github.com/acme/penguin-notes`, and select **Install**. The server fetches and installs it with npm, from any https address you give, internal ones included. A path, an `http:` link or a link with credentials is refused before anything runs. So is a link to a folder or a file inside a GitHub repository (`…/tree/…`, `…/blob/…`), which npm cannot install: the field offers **Ask an Agent**, which takes the link to the agent tab.
 
 Porting keeps what a PenguinHarness plugin can carry and lists the rest. The upstream skills become the package's skills, with their frontmatter reduced to `name`, `description` and a date `version`. The display name, the short description, the category, the SVG icon and the first default prompt go into the package's card. MCP servers are carried too: the Skill's `port-mcp.mjs` script turns a Codex `.mcp.json` or a Claude Code `mcpServers` map into the package's [MCP server entries](#mcp-servers-in-a-plugin). Its `write-module.mjs` script declares all of it in the package's `src/index.ts`, and the agent builds the package (`npm install`, then `npm run build`) before it installs it. A placeholder such as `<GMAIL_PUBLIC_CLIENT_ID>` and an environment variable the upstream server reads become `${KEY}` references to the vault, each listed as a key to set up; a client secret published upstream is not carried and becomes a key to set up as well; a stdio command that ships with the plugin is rooted at `${PLUGIN_ROOT}`. Commands that only point at a skill, subagents, another tool's hooks, hosted apps and images are not carried; the package's README names each of them under "Not carried". A hosted app (`.app.json`) is a ChatGPT connector id, which resolves only inside ChatGPT.
 
 However it arrives, the package's install scripts run on the server as the server's user, as when a package is installed from npm. A stdio MCP server in the package is a command the server runs whenever a session of an agent that has it starts, under that session's [sandbox](/settings#sandbox) when one is set, and a remote MCP server is an address the server connects to; the plugin's details show both. A package under the name of a server plugin that ships with PenguinHarness is refused, and so is a package that turns out not to be a plugin; by the time a link is refused, its install scripts have already run.
 
-A server with no npm (the desktop app's, unless Node.js is installed) installs a package that has no dependencies and no install scripts by itself: by name from the npm registry set under **Plugin Sources** and its mirrors, from a zip or a package directory, and it removes one the same way. It checks a download against the sha512 the registry pins before unpacking it, writes regular files only, and from a zip or a directory takes exactly what `npm pack` would publish, so a file your `.gitignore` or `.npmignore` leaves out, such as `.env`, stays out. There, a package that needs npm, and any link, is refused with the reason and a pointer to Node.js, which includes npm; restart PenguinHarness after installing it so it finds npm.
+A server with no npm (the desktop app's, unless Node.js is installed) installs a package that has no dependencies and no install scripts by itself: by name from the npm registry set under **Plugin sources** and its mirrors, from a zip or a package directory, and it removes one the same way. It checks a download against the sha512 the registry pins before unpacking it, writes regular files only, and from a zip or a directory takes exactly what `npm pack` would publish, so a file your `.gitignore` or `.npmignore` leaves out, such as `.env`, stays out. There, a package that needs npm, and any link, is refused with the reason and a pointer to Node.js, which includes npm; restart PenguinHarness after installing it so it finds npm.
 
-What happens next depends on the plugin. A plugin of Skills, hooks or MCP servers joins the library, tagged **installed on server**. Select **Install** to choose an agent. The server also loads any server modules the plugin provides for this Project without interrupting running agents. A plugin from a link or a file is added for the machine it was imported on only, because another machine would fetch the package's name from the npm registry and could get a different package. To run it on another machine, pick that machine in the header and import it again.
+What happens next depends on the plugin. A plugin of Skills, hooks or MCP servers joins the library, tagged **Installed on server**. Select **Install** to choose an agent. The server also loads any server modules the plugin provides for this Project without interrupting running agents. A plugin from a link or a file is added for the machine it was imported on only, because another machine would fetch the package's name from the npm registry and could get a different package. To run it on another machine, pick that machine in the header and import it again.
 
-For a manually installed package, an admin can select **Uninstall** at the top of its details. The confirmation lists the affected agents on this machine. Confirming removes the package from every Project on the machine and deletes the listed agents' plugin copies, local edits and workbench history.
+For a manually installed package, an admin can select **Uninstall from server** in the **…** menu of its details. The confirmation lists the affected agents on this machine. Confirming removes the package from every Project on the machine and deletes the listed agents' plugin copies, local edits and workbench history.
 
 The confirmation shows the total size of the workbench data. Each agent keeps its data unless you select **Also delete the workbenches' data**. If a Project lists the plugin for all machines, remove that shared entry from the Project configuration first.
 
