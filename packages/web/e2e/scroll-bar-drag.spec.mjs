@@ -2,6 +2,9 @@
  * The scrollbar of a conversation that was just opened, dragged up from the end: the view goes with
  * the hand and stays where it is let go. Rows above the view come and go on the way, and none of them
  * may put it back.
+ *
+ * The keys for the top and the end go all the way, the first time too, when rows that were never
+ * mounted get their height on the way.
  */
 import { test, expect } from "@playwright/test";
 import { login, provisionAndLogin } from "./auth.mjs";
@@ -18,7 +21,10 @@ test.use({
   launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] },
 });
 
-let sessionId;
+/** How many messages a conversation has: one that opens in part, and one that is all there. */
+const LONG = 30;
+const WHOLE = 16;
+const sessions = {};
 
 const post = async (page, url, data) => {
   const response = await page.request.post(url, { data });
@@ -39,28 +45,33 @@ test.beforeAll(async ({ browser }) => {
     },
   });
   expect(put.ok(), await put.text()).toBeTruthy();
-  const { session } = await post(page, `${project}/agents/default_agent/sessions`, {
-    ...MODEL,
-    approvalMode: "allow-all",
-  });
-  sessionId = session.sessionId;
-  for (let n = 1; n <= 30; n += 1) {
-    await post(page, `${BASE}/api/sessions/${sessionId}/tasks`, {
-      input: [{ type: "text", text: `Passage ${n}.` }],
+  for (const turns of [LONG, WHOLE]) {
+    const { session } = await post(page, `${project}/agents/default_agent/sessions`, {
+      ...MODEL,
+      approvalMode: "allow-all",
     });
-    const status = async () =>
-      (await (await page.request.get(`${BASE}/api/sessions/${sessionId}`)).json()).session.status;
-    await expect.poll(status, { timeout: 30_000, intervals: [50] }).toBe("idle");
+    sessions[turns] = `${BASE}/chat/${session.sessionId}`;
+    const url = `${BASE}/api/sessions/${session.sessionId}`;
+    for (let n = 1; n <= turns; n += 1) {
+      await post(page, `${url}/tasks`, { input: [{ type: "text", text: `Passage ${n}.` }] });
+      const status = async () => (await (await page.request.get(url)).json()).session.status;
+      await expect.poll(status, { timeout: 30_000, intervals: [50] }).toBe("idle");
+    }
   }
   await page.close();
 });
 
-test("the view goes with the scrollbar, and stays where it is let go", async ({ page }) => {
+async function open(page, turns) {
   await login(page.request, USER, PASSWORD);
-  await page.goto(`${BASE}/chat/${sessionId}`);
-  await expect(page.getByText("Passage 30.", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await page.goto(sessions[turns]);
+  const last = page.getByText(`Passage ${turns}.`, { exact: true });
+  await expect(last).toBeVisible({ timeout: 30_000 });
   await page.waitForTimeout(1000);
-  const view = page.locator('[data-find-region="conversation"]');
+  return page.locator('[data-find-region="conversation"]');
+}
+
+test("the view goes with the scrollbar, and stays where it is let go", async ({ page }) => {
+  const view = await open(page, LONG);
   const read = () =>
     view.evaluate((el) => ({
       top: el.scrollTop,
@@ -94,3 +105,24 @@ test("the view goes with the scrollbar, and stays where it is let go", async ({ 
   // The browser holds the text again: the hand is off the bar.
   expect(await view.evaluate((el) => getComputedStyle(el).overflowAnchor)).toBe("auto");
 });
+
+// Cmd+Up and Cmd+Down do the same on a Mac; the headless shell doesn't know them.
+for (const turns of [WHOLE, LONG])
+  test(`Home and End go all the way, the first time too, in ${turns} messages`, async ({
+    page,
+  }) => {
+    const view = await open(page, turns);
+    const room = () =>
+      view.evaluate((el) => [el.scrollTop, el.scrollHeight - el.clientHeight - el.scrollTop]);
+    await view.focus();
+    for (let n = 0; n < 3; n += 1) {
+      await page.keyboard.press("Home");
+      await page.waitForTimeout(1500);
+      // Older messages that join there hold the text.
+      if (turns === WHOLE || n > 0) expect((await room())[0]).toBe(0);
+      await page.keyboard.press("End");
+      await page.waitForTimeout(1500);
+      expect((await room())[1]).toBeLessThan(2);
+      await expect(view).toHaveAttribute("data-following", "");
+    }
+  });
