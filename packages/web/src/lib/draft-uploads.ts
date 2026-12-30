@@ -1,5 +1,12 @@
 import { AttachmentTray } from "./attachment-tray/tray";
-import { dropKept, moveKept, putKept, readKept, type KeptFile } from "./attachment-tray/kept-files";
+import {
+  dropKept,
+  moveKept,
+  putKept,
+  readKept,
+  type KeptDraft,
+  type KeptFile,
+} from "./attachment-tray/kept-files";
 import { INSTALL_ID_KEY } from "./install-scope";
 
 /**
@@ -29,6 +36,26 @@ const uploadKey = (user: string, project: string, id?: string) =>
 /** Where site data is blocked, a message's files last as long as the page. */
 const ignored = () => {};
 
+/** Files that left their message, until the browser has deleted them. */
+const GONE_KEY = "penguin.goneFiles";
+function goneFiles(change = (ids: string[]) => ids): string[] {
+  try {
+    const ids = change(JSON.parse(localStorage.getItem(GONE_KEY) ?? "[]") as string[]);
+    localStorage.setItem(GONE_KEY, JSON.stringify(ids));
+    return ids;
+  } catch {
+    return [];
+  }
+}
+
+/** Deletes files. A reload right after a send cuts that off: the next page finishes it. */
+function dropFiles(ids: readonly string[], drafts: (kept: KeptDraft) => boolean = () => false) {
+  goneFiles((before) => [...before, ...ids]);
+  dropKept(drafts, ids)
+    .catch(ignored)
+    .finally(() => goneFiles((left) => left.filter((id) => !ids.includes(id))));
+}
+
 function installId(): string | null {
   try {
     return localStorage.getItem(INSTALL_ID_KEY);
@@ -37,68 +64,73 @@ function installId(): string | null {
   }
 }
 
-/** What a tray holds, as it is kept; null while a picture is being read, whose bytes come next. */
-function filesOf(tray: AttachmentTray): KeptFile[] | null {
+/** What a tray holds, as it is kept. */
+function filesOf(tray: AttachmentTray): KeptFile[] {
   const { images, files, audio } = tray.getSnapshot();
-  if (images.some((image) => image.state === "processing")) return null;
   return [
-    ...audio.map(({ name, blob, src }) => ({
+    ...audio.map(({ id, name, blob, src }) => ({
+      id,
       kind: "audio" as const,
       name,
       server: null,
       content: blob ?? src,
     })),
     // An image nothing here can read has neither: its tile only says so.
-    ...[...images, ...files].flatMap(({ kind, name, server, blob, url }) => {
+    ...[...images, ...files].flatMap(({ id, kind, name, server, blob, url, quality }) => {
       const content = blob ?? url;
-      return content === null ? [] : [{ kind, name, server, content }];
+      return content === null ? [] : [{ id, kind, name, server, content, quality }];
     }),
   ];
 }
 
 /** Puts kept files into a tray as if they were picked again, so they upload again. */
 function bringBack(tray: AttachmentTray, kept: readonly KeptFile[]): void {
+  const ids: string[] = [];
   const urls = (kind: KeptFile["kind"]) =>
-    kept.flatMap(({ kind: k, name, content }) =>
-      k === kind && typeof content === "string" ? [{ fileName: name, dataUrl: content }] : [],
-    );
-  for (const { kind, name, server, content } of kept) {
+    kept.flatMap(({ id, kind: k, name, content }) => {
+      if (k !== kind || typeof content !== "string") return [];
+      ids.push(id);
+      return [{ fileName: name, dataUrl: content }];
+    });
+  for (const { id, kind, name, server, content, quality = "original" } of kept) {
     if (typeof content === "string") continue;
     const file = new File([content], name, { type: content.type });
-    // They were taken once: no limit applies again, and a picture is the copy to send already.
+    // They were taken once: no limit applies again, and most pictures are the copy to send already.
     const limits = {
       imageMaxCount: Infinity,
       attachmentMaxCount: Infinity,
       attachmentMaxMb: Infinity,
     };
-    const intake = { server, limits, refuse: ignored, quality: "original" as const };
+    const intake = { server, limits, refuse: ignored, quality, id };
     if (kind === "image") tray.addImages([file], intake);
     else if (kind === "file") tray.addFiles([file], intake);
-    else tray.addAudio(file, file.type as "audio/wav" | "audio/mpeg");
+    else tray.addAudio(file, file.type as "audio/wav" | "audio/mpeg", id);
   }
-  tray.restore({
-    images: urls("image").map(({ dataUrl }) => dataUrl),
-    audio: urls("audio").map(({ dataUrl }) => dataUrl),
-    files: urls("file"),
-  });
+  const images = urls("image").map(({ dataUrl }) => dataUrl);
+  const files = urls("file");
+  const audio = urls("audio").map(({ dataUrl }) => dataUrl);
+  tray.restore({ images, files, audio }, () => ids.shift()!);
 }
 
 /** Brings back what the browser has of a message, and keeps every change from now on. */
 function keep(held: Held): void {
-  let last: KeptFile[] = [];
+  const last = new Map<string, KeptFile["content"]>();
+  let returning = false;
   let ended = false;
   const forget = held.tray.subscribe(() => {
     const files = filesOf(held.tray);
-    if (files === null) return;
-    if (files.length === last.length && files.every((f, i) => f.content === last[i]!.content))
-      return;
-    last = files;
-    const { key: draft } = held;
-    const kept = { draft, install: installId(), keptAt: Date.now(), files };
-    const drop = () => dropKept((k) => k.draft === held.key);
-    // Without room, those of before would come back in place of these; a later change is its own put.
-    (files.length > 0 ? putKept(kept).catch(() => (last === files ? drop() : undefined)) : drop())
-      // Site data is blocked: the files last as long as the page.
+    const gone = [...last.keys()].filter((id) => !files.some((f) => f.id === id));
+    // Each write copies the message's files again: prepared pictures are written once all are.
+    const preparing = files.some(({ quality }) => quality);
+    const changed = files.filter(
+      ({ id, content }) => !last.has(id) || (!preparing && last.get(id) !== content),
+    );
+    for (const id of gone) last.delete(id);
+    for (const { id, content } of changed) last.set(id, content);
+    if (gone.length > 0) dropFiles(gone);
+    if (changed.length === 0 || returning) return;
+    putKept({ draft: held.key, install: installId(), keptAt: Date.now(), files: changed })
+      // No room, or site data is blocked: these last as long as the page.
       .catch(ignored);
   });
   held.stop = () => {
@@ -107,8 +139,9 @@ function keep(held: Held): void {
   };
   readKept(held.key).then((kept) => {
     if (!kept || ended) return;
-    last = kept.files;
+    returning = true;
     bringBack(held.tray, kept.files);
+    returning = false;
   }, ignored);
 }
 
@@ -184,8 +217,11 @@ export function discardDraftUploads(): void {
   dropKept(() => true).catch(ignored);
 }
 
-/** Once per page: drops what is too old, and what belongs to another data root at this address. */
+/**
+ * Once per page, before any message is opened: drops what is too old, what belongs to another data
+ * root at this address, and what a page of before had no time to delete.
+ */
 export function sweepKeptFiles(): void {
   const oldest = Date.now() - KEPT_MS;
-  dropKept(({ install, keptAt }) => install !== installId() || keptAt < oldest).catch(ignored);
+  dropFiles(goneFiles(), ({ install, keptAt }) => install !== installId() || keptAt < oldest);
 }

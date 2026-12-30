@@ -22,6 +22,7 @@
  * the excess at intake, and a refused upload says why.
  */
 import type { UploadLimits } from "@prismshadow/penguin-server/api";
+import { randomHex } from "../random-id";
 import { MB_BYTES } from "../upload-limits";
 import { IMAGE_SOURCE_MAX_MB } from "./image-plan";
 import type { ImageQuality } from "./image-plan";
@@ -41,15 +42,20 @@ export type TrayItemState = "processing" | "uploading" | "ready" | "error";
 export type TrayErrorReason = "unreadable" | "heic" | "too_large" | "refused" | "network";
 
 interface TrayItemBase {
-  /** This tray's key for the item (stable across state changes). */
+  /** The item's key: stable across state changes, and in the other tabs that bring it back. */
   readonly id: string;
   readonly name: string;
   readonly state: TrayItemState;
   /** Upload progress, 0..1, meaningful while `uploading`. */
   readonly progress: number;
   readonly error: { reason: TrayErrorReason; message?: string } | null;
-  /** The bytes to send (an image's prepared copy); null for content restored as a URL. */
+  /**
+   * The bytes to send; while an image is `processing`, those that were picked. Null for content
+   * restored as a URL, and for an image nothing here can read.
+   */
   readonly blob: Blob | null;
+  /** How the copy to send is made, while it is. */
+  readonly quality?: ImageQuality | undefined;
   /** Content restored from a recalled message: a `data:` (or, for an image, http(s)) URL. */
   readonly url: string | null;
   /** Where the bytes are staged, once they are, and since when. */
@@ -104,6 +110,8 @@ export interface IntakeContext {
    * changes only what is picked next.
    */
   quality?: ImageQuality;
+  /** The id of the one item that comes back. */
+  id?: string;
 }
 
 /** A batch the tray did not take all of, and why. */
@@ -174,8 +182,7 @@ function dataUrlType(dataUrl: string): string {
   return m?.[1] ?? "";
 }
 
-let sequence = 0;
-const nextId = () => `att-${++sequence}`;
+const nextId = () => `att-${randomHex(12)}`;
 
 /** An hour less than the server keeps an unused upload for (STAGED_UPLOAD_TTL_MS in upload-staging.ts). */
 const UPLOAD_KEPT_MS = 23 * 60 * 60 * 1000;
@@ -258,14 +265,16 @@ export class AttachmentTray {
       });
     }
     if (taken.length === 0) return;
+    const quality = ctx.quality ?? "normalized";
     const added: TrayImage[] = taken.map((file) => ({
       kind: "image",
-      id: nextId(),
+      id: ctx.id ?? nextId(),
       name: file.name || "image",
       state: "processing",
       progress: 0,
       error: null,
-      blob: null,
+      blob: file,
+      quality,
       url: null,
       upload: null,
       server: ctx.server,
@@ -280,7 +289,6 @@ export class AttachmentTray {
       said = true;
       ctx.refuse({ kind: "unreadable", heic });
     };
-    const quality = ctx.quality ?? "normalized";
     added.forEach(
       (item, i) => void this.#prepareThenUpload(item.id, taken[i]!, quality, unreadable),
     );
@@ -309,7 +317,7 @@ export class AttachmentTray {
     if (taken.length === 0) return;
     const added: TrayFile[] = taken.map((file) => ({
       kind: "file",
-      id: nextId(),
+      id: ctx.id ?? nextId(),
       name: file.name,
       size: file.size,
       type: file.type,
@@ -327,12 +335,12 @@ export class AttachmentTray {
   }
 
   /** Clips travel inline. Keep bytes local and encode them only when the user sends. */
-  addAudio(file: File, mime: "audio/wav" | "audio/mpeg"): void {
+  addAudio(file: File, mime: "audio/wav" | "audio/mpeg", id = nextId()): void {
     const blob = file.slice(0, file.size, mime);
     this.#audio = [
       ...this.#audio,
       {
-        id: nextId(),
+        id,
         name: file.name,
         size: file.size,
         src: URL.createObjectURL(blob),
@@ -351,15 +359,19 @@ export class AttachmentTray {
   /**
    * Puts a recalled message's attachments back, in front of what is staged: they were composed
    * first. They come back as URLs, already whole, so they are ready at once and go inline.
+   * `id` is asked for the images, the files and the clips, in that order.
    */
-  restore(recalled: {
-    images: readonly string[];
-    audio?: readonly string[];
-    files: readonly { fileName: string; dataUrl: string }[];
-  }): void {
+  restore(
+    recalled: {
+      images: readonly string[];
+      audio?: readonly string[];
+      files: readonly { fileName: string; dataUrl: string }[];
+    },
+    id = nextId,
+  ): void {
     const images: TrayImage[] = recalled.images.map((url) => ({
       kind: "image",
-      id: nextId(),
+      id: id(),
       name: "image",
       state: "ready",
       progress: 1,
@@ -373,7 +385,7 @@ export class AttachmentTray {
     }));
     const files: TrayFile[] = recalled.files.map((f) => ({
       kind: "file",
-      id: nextId(),
+      id: id(),
       name: f.fileName,
       size: dataUrlBytes(f.dataUrl),
       type: dataUrlType(f.dataUrl),
@@ -386,7 +398,7 @@ export class AttachmentTray {
       server: null,
     }));
     const audio = (recalled.audio ?? []).map((src, i) => ({
-      id: nextId(),
+      id: id(),
       name: `audio-${i + 1}.${/^data:audio\/(mpeg|mp3);/i.test(src) ? "mp3" : "wav"}`,
       size: dataUrlBytes(src),
       src,
@@ -487,7 +499,9 @@ export class AttachmentTray {
     } catch (err) {
       const heic = err instanceof UnreadableImage && err.heif;
       if (this.#find(id)) {
-        this.#patch(id, { state: "error", error: { reason: heic ? "heic" : "unreadable" } });
+        const none = { blob: null, quality: undefined };
+        const reason = heic ? "heic" : "unreadable";
+        this.#patch(id, { ...none, state: "error", error: { reason } });
         unreadable?.(heic);
       }
       return;
@@ -500,6 +514,7 @@ export class AttachmentTray {
     }
     this.#patch(id, {
       blob: prepared.blob,
+      quality: undefined,
       thumbUrl: prepared.thumbUrl,
       fullUrl: prepared.fullUrl,
       state: "uploading",
