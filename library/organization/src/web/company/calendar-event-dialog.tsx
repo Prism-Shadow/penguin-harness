@@ -258,6 +258,7 @@ export function CalendarEventDialog({
               daysKnown={daysKnown}
               checked={submitted && kept === null}
               chooseStart
+              info={S.company.calendar.staggerHint}
             />
             {draft.editing !== null && (
               <Field orientation="horizontal">

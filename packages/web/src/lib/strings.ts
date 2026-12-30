@@ -8283,6 +8283,8 @@ export const zh = {
       dismissHint: "知道了",
       /** Heads the advisory lines a calendar write answers with (the lines themselves come from the server, in English). */
       warningsPrefix: "排班提醒",
+      /** Behind the "?" of when an event runs. */
+      staggerHint: "给每位员工各自的时刻。在同一分钟开始的员工会争抢预算和工单。",
     },
     tickets: {
       title: "工单",
