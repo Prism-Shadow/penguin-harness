@@ -4034,7 +4034,6 @@ export class SessionManager {
     await this.noticeModelConfigEdit(row.projectId);
   }
 
-  /** get-or-resume-or-heal: use directly on an active-table hit; otherwise load via the loader, updating the index's primary key when it answers another id. */
   /** startGoal's check before the load (goal-plugin.ts); an unknown id is left to ensureEntry's 404. */
   private async assertGoalPluginInstalled(sessionId: string): Promise<void> {
     const root = this.deps.root;
@@ -4046,6 +4045,7 @@ export class SessionManager {
     }
   }
 
+  /** get-or-resume-or-heal: use directly on an active-table hit; otherwise load via the loader, updating the index's primary key when it answers another id. */
   private async ensureEntry(
     sessionId: string,
     loadOpts?: { switchTo?: ModelRefDto },
