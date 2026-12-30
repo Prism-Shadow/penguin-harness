@@ -1,7 +1,7 @@
 /**
- * The pictures of journey-chat-robot.spec: the photo a person sends, and what the scripted image
- * model (mock-llm.mjs) draws. Both are made here, so the spec can compare what reaches the chat
- * with what the model returned, byte for byte.
+ * What the scripted image model (mock-llm.mjs) draws for journey-chat-robot.spec. The pictures are
+ * made here, so the spec can compare what reaches the chat with what the model returned, byte for
+ * byte.
  */
 import { crc32, deflateSync } from "node:zlib";
 
@@ -35,15 +35,13 @@ function png(paint) {
   ]);
 }
 
-/** A disc over a hill: the sun of the photo, the moon of the drawing made from it. */
+/** A disc over a hill: the moon, or the rising sun. */
 const scene = (sky, disc, hill) =>
   png((x, y) => {
     if (y > 170 + 25 * Math.sin(x / 50)) return hill;
     return (x - 230) ** 2 + (y - 70) ** 2 < 900 ? disc : sky;
   });
 
-/** What the person photographs. */
-export const PHOTO = scene([150, 205, 240], [255, 215, 90], [95, 160, 90]);
 /** What the image model makes from a reference picture. */
 export const NIGHT = scene([22, 28, 62], [235, 235, 215], [28, 52, 48]);
 /** What the image model makes from words alone. */

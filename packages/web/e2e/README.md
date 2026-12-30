@@ -49,12 +49,17 @@ whole suite. The model is scripted, the Agent's work is not: the mock answers wi
 runs `journey-agent.mjs` in the conversation's shell, which writes the files and calls the server
 as a real Agent does.
 
-`journey-chat-robot.spec.mjs` and `journey-web-operations.spec.mjs` walk two more, each up to the
-scheduled task that repeats it, so they wait for the next full minute and take one to two
-minutes. The first connects a Feishu bot to `journey-feishu.mjs`, which speaks the platform's wire
-format, and draws with `penguin tools`; the second pairs the Chrome extension of
-`packages/browser-extension` with the server and drives that Chromium with `penguin browser` on the
-site of `journey-shop.mjs`. The runner builds the extension and the CLI even with `SKIP_BUILD=1`.
+`journey-chat-robot.spec.mjs` and `journey-web-operations.spec.mjs` take the two walks
+`walks/robots.mjs` and `walks/browser-operations.mjs`, each in English and Chinese. A walk is one
+function per step, which does on screen what the step tells a person to do, by the words on the
+buttons, and throws unless what the person should see is there; it knows no model and no account, so
+the same file also runs against a real one. Each walk ends with the scheduled task that repeats it,
+so a language takes two to three minutes. The first connects a Feishu bot to `journey-feishu.mjs`,
+which speaks the platform's wire format, and draws with `penguin tools`; the second pairs the Chrome
+extension of `packages/browser-extension` with the server and drives that Chromium with
+`penguin browser` on the practice shop (`packages/landing/public/practice/shop`), served by
+`journey-shop.mjs`. The runner builds the extension and the CLI even with `SKIP_BUILD=1`.
+`WALK_SHOTS=<directory>` photographs every step.
 
 `copy-style.spec.mjs` is run on demand, not in CI: copying selected text in the dark theme —
 ⌘C on the conversation, its menu's Copy row, the Files panel's Markdown preview — writes the

@@ -12,8 +12,8 @@
  *   evaluate <benchmark dir> <model>   append the tested Agent's first evaluation
  *   optimize <benchmark dir> <model>   change the tested Agent and append its better evaluation
  *   draw [<picture>]                   have the Project's image model draw, from the picture when
- *                                      there is one, and write down what was drawn
- *   file-report <site>                 add up the shop's orders and file the day's report there
+ *                                      there is one, and then write down what changed
+ *   file-report <shop>                 add up the practice shop's orders and file the report there
  *
  * The last two work through `penguin`, as the multimodal-tools and browser-automation Skills say
  * to, and print the sentence the Agent answers with as `reply: …`.
@@ -223,34 +223,41 @@ async function draw(picture) {
       : ["The same hill on a clear night, with the moon out", ["--ref", picture]];
   const { stdout } = await run("penguin", ["tools", "t2i", prompt, ...reference, "--json"]);
   const [file] = JSON.parse(stdout).files;
-  await fs.writeFile("notes.md", `# What I drew\n\n${prompt}.\n`);
-  return `I drew ${file.name} and wrote notes.md about it.`;
+  if (picture === undefined) return `I drew ${file.name}.`;
+  await fs.writeFile("note.md", `# What I changed\n\n${prompt}.\n`);
+  return `I drew ${file.name} and wrote note.md about it.`;
 }
 
-async function fileReport(site) {
+async function fileReport(shop) {
   // Without a browser `status` prints the same answer and exits with an error.
   const status = await browser("status", "--json").catch((err) => {
     if (err.stdout) return err.stdout;
     throw err;
   });
   if (!JSON.parse(status).available) {
-    return "I have no browser yet. Open the Browser panel and connect your Chrome, then ask again.";
+    return "I have no browser yet. Connect your Chrome in Settings, then ask again.";
   }
-  await browser("open", `${site}/orders`);
-  const totals = JSON.parse(
+  await browser("open", shop);
+  const amounts = JSON.parse(
     await inPage(
-      "return JSON.stringify([...document.querySelectorAll('.total')].map((cell) => Number(cell.textContent)))",
+      "return JSON.stringify([...document.querySelectorAll('#orders:not([hidden]) td:last-child')].map((cell) => Number(cell.textContent)))",
     ),
   );
-  if (totals.length === 0) return "The shop asks for a sign-in. Sign in there, then ask again.";
-  const total = totals.reduce((sum, value) => sum + value, 0);
-  await browser("open", `${site}/report`);
-  await browser("type", String(totals.length), "--selector", "[name=orders]");
-  await browser("type", String(total), "--selector", "[name=total]");
-  await browser("click", "form button");
-  const filed = await inPage("return document.querySelector('ul').lastElementChild.textContent");
+  if (amounts.length === 0) return "The shop asks for a sign-in. Sign in there, then ask again.";
+  await browser("click", "a[href='#report']");
+  await browser("type", String(amounts.length), "--selector", "[name=orders]");
+  await browser(
+    "type",
+    String(amounts.reduce((sum, value) => sum + value, 0)),
+    "--selector",
+    "[name=total]",
+  );
+  await browser("click", "#report form button");
+  const filed = await inPage(
+    "return document.querySelector('#report ul').lastElementChild.textContent",
+  );
   await browser("close");
-  return `Filed the daily report. It reads ${filed}.`;
+  return `Filed the daily report: ${filed}.`;
 }
 
 if (action === "build-app") {
