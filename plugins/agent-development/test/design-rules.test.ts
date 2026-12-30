@@ -4,38 +4,27 @@
  * a good one. Pages that were refused before are found too (./refused-pages.ts), and a page that is
  * still loading is said to be not judged. A rule without a check, or a check without a rule, fails.
  */
-import { execFile } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { browser, Looks } from "./looks.js";
 import { LOADING, REFUSED } from "./refused-pages.js";
 
 const here = (file: string) => fileURLToPath(new URL(file, import.meta.url));
 const rules = here("../../../library/ui-rules/rules/");
 const scripts = here("../skills/penguin-plugin/scripts/");
-const browser = [
-  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-  "/usr/bin/google-chrome",
-  "/usr/bin/chromium",
-  "/usr/bin/chromium-browser",
-].find((file) => existsSync(file));
-
 const files = readdirSync(rules).filter((file) => file.endsWith(".md") && file !== "README.md");
 const example = (text: string, kind: "Bad" | "Good") =>
   new RegExp(`## ${kind}\\n\\n\`\`\`html\\n([^]*?)\\n\`\`\``).exec(text)![1]!;
-const said = (html: string): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const url = `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><meta name="viewport" content="width=device-width">${html}`)}`;
-    execFile(
-      process.execPath,
-      [path.join(scripts, "look.mjs"), "--url", url, "--design"],
-      (_, out, err) => {
-        if (err !== "" || !out.startsWith("Looked at")) reject(new Error(err || out));
-        else resolve(out);
-      },
-    );
-  });
+const SIDE_BY_SIDE = { concurrent: true, timeout: 240_000 };
+let looks: Looks;
+const said = async (html: string): Promise<string> => {
+  const url = `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><meta name="viewport" content="width=device-width">${html}`)}`;
+  const { out, err } = await looks.at(["--url", url, "--design"]);
+  if (err !== "" || !out.startsWith("Looked at")) throw new Error(err || out);
+  return out;
+};
 
 const look = async (html: string) =>
   [...(await said(html)).matchAll(/^\d+\. .* \[([a-z-]+)\]$/gm)].map((m) => m[1]!);
@@ -52,7 +41,12 @@ describe("the rules about design", () => {
       );
   });
 
-  describe.skipIf(browser === undefined)("in a drawn page", { timeout: 240_000 }, () => {
+  describe.skipIf(browser === undefined)("in a drawn page", SIDE_BY_SIDE, () => {
+    beforeAll(async () => {
+      looks = await Looks.start();
+    });
+    afterAll(() => looks.stop());
+
     it.each(files)("%s finds its bad example and leaves the good one", async (file) => {
       const text = readFileSync(path.join(rules, file), "utf8");
       const [bad, good] = await Promise.all([
