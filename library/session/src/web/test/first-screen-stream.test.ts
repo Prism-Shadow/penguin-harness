@@ -10,6 +10,7 @@ import {
   LocaleProvider,
   ThemeProvider,
   approvalKey,
+  onSettingsRequest,
   type ChatItem,
   type TaskStats,
 } from "@prismshadow/penguin-web/internal";
@@ -284,6 +285,39 @@ describe("S4: useMainChatActions ctx updates when models load for an unpriced ac
 
     expect(memoRenders).toBe(2);
     expect(lastCost).toBe(3);
+  });
+});
+
+describe("the help beside a failed request", () => {
+  it("leads from a network failure to the proxy's own row in Settings", async () => {
+    const asked: string[] = [];
+    const stop = onSettingsRequest((path) => asked.push(path));
+    let fix: StreamRenderContext["onFixRequest"];
+    function Page() {
+      const { ctx } = useMainChatActions({
+        openWorkspaceFile: vi.fn(),
+        files: { known: vi.fn(), ask: vi.fn() },
+        composerRef: { current: null },
+        selected: { sessionId: "s1", workspace: "/tmp/ws", provider: "acme", modelId: "m" },
+        stream: {
+          pendingApprovals: new Map(),
+          bodies: { load: vi.fn() },
+          taskState: "idle",
+          model: { items: [] },
+          subagents: [],
+        },
+        user: null,
+        projectId: "p1",
+        models: null,
+        activeModelRef: null,
+      } as unknown as Parameters<typeof useMainChatActions>[0]);
+      fix = ctx.onFixRequest;
+      return null;
+    }
+    await mount(h(Page));
+    fix?.("network", null);
+    stop();
+    expect(asked).toEqual(["/settings/server#proxy"]);
   });
 });
 
