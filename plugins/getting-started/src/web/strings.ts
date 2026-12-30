@@ -33,7 +33,8 @@ const zh = {
     },
     // Word for word what the mode's own row in the composer says.
     evolve: {
-      description: "适合规则多、会反复做的任务，例如客服机器人、小工具、结算。其他任务只快速复核一遍。",
+      description:
+        "适合规则多、会反复做的任务，例如客服机器人、小工具、结算。其他任务只快速复核一遍。",
       action: "打开示例",
     },
     evolveRunning: {
