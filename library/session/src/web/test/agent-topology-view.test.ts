@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 /**
- * AgentTopologyView (chat/agent-topology-view.tsx): a Task's subagents as a tree.
+ * AgentTopologyView (chat/agent-topology-view.tsx): a Task's subagents as a tree, and
+ * as one line with a menu where the panel is low (chat/agents-low-bar.tsx).
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import { AgentTopologyView, type TopologyNode } from "@prismshadow/penguin-library-session/web";
+import { AgentsLowBar } from "../chat/agents-low-bar";
 import { click, mount, run, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const ROOT: TopologyNode = {
@@ -163,5 +165,68 @@ describe("AgentTopologyView", () => {
     expect(
       nodes.map((node) => [node.dataset.status, node.getAttribute("aria-label")?.split(" · ")[1]]),
     ).toEqual(ends.map(({ mark, word }) => [mark, word]));
+  });
+
+  it("leaves the name's room empty while the Agents are read, never an id", async () => {
+    await mount(
+      h(AgentTopologyView, {
+        nodes: [ROOT, CHILD_1],
+        selectedId: null,
+        labelFor: (n) => n.agentId ?? n.sessionId,
+        nameComing: () => true,
+        avatarFor: () => undefined,
+        onSelect: () => {},
+      }),
+    );
+    for (const row of rows()) expect(part(row, "agent-name-coming")).not.toBeNull();
+    expect(tree()!.textContent).not.toContain(ROOT.agentId);
+    expect(tree()!.textContent).not.toContain(CHILD_1.agentId);
+    expect(tree()!.textContent).toContain(CHILD_1.description);
+  });
+});
+
+describe("AgentsLowBar", () => {
+  const line = () => document.querySelector<HTMLElement>('[data-testid="agents-low-bar"] button')!;
+  const items = () => [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
+  const open = async (props: Partial<Parameters<typeof AgentsLowBar>[0]>) => {
+    await mount(
+      h(AgentsLowBar, {
+        nodes: [ROOT, CHILD_1],
+        shown: CHILD_1,
+        labelFor: () => "General Agent",
+        avatarFor: () => undefined,
+        waitingOf: () => 0,
+        onSelect: () => {},
+        ...props,
+      }),
+    );
+    await click(line());
+  };
+
+  it("says what each was started to do, as the tree does", async () => {
+    await open({});
+    expect(line().textContent).toBe(`General Agent${CHILD_1.description}`);
+    const [root, child] = items();
+    expect(root!.textContent).toBe(`General Agent${en.subagentPanel.nodeRunning}`);
+    expect(child!.textContent).toBe(
+      `General Agent${CHILD_1.description}${en.subagentPanel.nodeDone}`,
+    );
+  });
+
+  it("names those of one Agent by their tasks, each said once", async () => {
+    await open({ nodes: [ROOT, CHILD_1, CHILD_2] });
+    expect(items().map((item) => item.textContent)).toEqual([
+      `General Agent${en.subagentPanel.nodeRunning}`,
+      `${CHILD_1.description}${en.subagentPanel.nodeDone}`,
+      `${CHILD_2.description}${en.subagentPanel.nodeRunning}`,
+    ]);
+  });
+
+  it("shows no id while the Agents are read", async () => {
+    await open({ labelFor: (n) => n.agentId ?? n.sessionId, nameComing: () => true });
+    expect(line().querySelector('[data-slot="agent-name-coming"]')).not.toBeNull();
+    expect(line().textContent).toBe(CHILD_1.description);
+    expect(line().getAttribute("aria-label")).not.toContain(CHILD_1.agentId);
+    expect(items()[1]!.textContent).toBe(`${CHILD_1.description}${en.subagentPanel.nodeDone}`);
   });
 });
