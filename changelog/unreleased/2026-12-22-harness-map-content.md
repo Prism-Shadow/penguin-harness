@@ -13,11 +13,10 @@ The Harness Map has its text, written separately in Chinese and in English.
 
 - The 19 components, in four groups (manage, conversation, tools, plugins), in words that need no knowledge of programming: what each one does, what to know before relying on it and how to begin, step by step. Each lists its parts, with the code kept apart.
 - What each component consists of: the folders and files written for it, how a person and an Agent use it, its guides for the Agent that uses it and the coding agent that changes it, the other public repositories that carry part of it, and the one rule that decides most when it is changed.
-- Ten key designs: the claim of each, how it is done, and where something was measured, the conditions and the source.
 - Every library, package, built-in plugin and top-level command, with one line on what it is for.
 - How one Task runs, how the server is updated while it works, and what is in the data folder.
 - Which component each command, package, library, file of the data folder and Skill was made for, and which ones serve none.
 - What a plugin can carry, and how it reaches a server and an Agent.
-- Five scenarios, each a goal and the steps to it, with what does not work yet, and three journeys through the product, each walked by a new user and kept by a browser test.
+- Five scenarios, each as a way an Agent can walk, with the components it passes and what does not work yet, and three journeys through the product, each walked by a new user and kept by a browser test.
 - The seven repositories the project is maintained in, and what each one holds.
 - The docs page on server boot says that running Tasks and pending approvals go on across a hot update; it still said that they are stopped.
