@@ -652,6 +652,20 @@ test("a whole dock moves to the other edge; a single tab moves by drag onto the 
   // The shown tab (trace, active before the move) stays the shown tab after it.
   await expect(bottom.locator(traceTab)).toHaveAttribute("data-active", "true");
 
+  // A narrow window still needs the active tab's close button in the scrollable strip.
+  const wide = page.viewportSize();
+  await page.setViewportSize({ width: 340, height: 800 });
+  const strip = bottom.getByTestId("dock-tab-strip").first();
+  await expect
+    .poll(async () => {
+      const tab = await bottom.locator(traceTab).boundingBox();
+      const box = await strip.boundingBox();
+      return tab.x + tab.width - box.x - box.width;
+    })
+    .toBeLessThan(2);
+  await page.setViewportSize(wide);
+  await expect(bottom.getByTestId("dock-move")).toBeVisible();
+
   // Drag the workspace tab out of the strip: the edge overlay appears; dropping on the
   // RIGHT target splits it back out into its own right dock.
   const wsTab = toolTab(bottom, "workspace");
