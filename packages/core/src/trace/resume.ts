@@ -266,33 +266,31 @@ export async function listTraceFiles(
 }
 
 /**
- * Whether a context has begun in a Trace file. None has when the process that created the file
- * ended before the first record was in: the file is empty or ends within its first line. It may
- * also hold the close of the Task that was open then, which older servers wrote there. A file that
- * cannot be read counts as one that has: its reader says why.
+ * Whether a context has begun in a Trace file, which its `session_meta` says. That is not there when
+ * the process that created the file ended before the first record was in (the file is empty or ends
+ * within its first line), or when the disk refused it. What else the file holds is shown, and no
+ * context can go on from it: the close of the Task that was open then, which older servers wrote
+ * there, or records behind the gap. A file that cannot be read counts as one that has a context:
+ * its reader says why.
  */
 export async function holdsContext(path: string): Promise<boolean> {
   let rest = "";
+  const begins = (line: string): boolean => {
+    try {
+      return isSessionMeta(JSON.parse(line) as AmspRecord);
+    } catch {
+      return false;
+    }
+  };
   try {
     for await (const chunk of createReadStream(path, "utf8")) {
       const lines = (rest + (chunk as string)).split("\n");
       rest = lines.pop()!;
-      if (lines.some(isContextRecord)) return true;
+      if (lines.some(begins)) return true;
     }
-    return isContextRecord(rest);
+    return begins(rest);
   } catch {
     return true;
-  }
-}
-
-/** Whether a line is a record, and not one of the two that close a Task. */
-function isContextRecord(line: string): boolean {
-  try {
-    const record = JSON.parse(line) as AmspRecord;
-    const { type } = record.payload as { type?: string };
-    return !isEventMessage(record) || (type !== "abort" && type !== "task_end");
-  } catch {
-    return false;
   }
 }
 
