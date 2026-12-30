@@ -1,6 +1,9 @@
 /** The Harness Map as its readers meet it: the prompt, the canvas, the documents and the scenarios. */
 import { expect, test } from "@playwright/test";
 
+// Playwright hides the scrollbars of a page that nobody sees.
+test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+
 const part = (page) => page.locator("#board");
 const card = (page, name) => part(page).getByRole("button", { name, exact: true });
 const entry = (page, tree, name) =>
@@ -10,10 +13,38 @@ const entry = (page, tree, name) =>
     .first();
 const litCards = (page) => part(page).locator(".cv-card[data-lit] strong");
 const note = (page) => part(page).locator(".bd-note");
+const frame = (page) => part(page).locator(".cv-frame");
+const button = (page, name) => part(page).getByRole("button", { name });
 const scaleOf = (page) =>
   part(page)
     .locator(".cv-sheet")
     .evaluate((sheet) => new DOMMatrix(getComputedStyle(sheet).transform).a);
+/** To the canvas at its own size. */
+async function enlarge(page) {
+  await button(page, "Zoom to 100%").click();
+  await expect.poll(() => scaleOf(page)).toBe(1);
+}
+/** Brings the canvas into the window; what is done on it then has no reason to scroll. */
+const toCanvas = (page) =>
+  part(page).evaluate((at) => at.scrollIntoView({ block: "start", behavior: "instant" }));
+/** A click where it is, without the scrolling that Playwright does before one. */
+async function press(page, target) {
+  const { x, y, width, height } = await target.boundingBox();
+  await page.mouse.click(x + width / 2, y + height / 2);
+}
+/** Whether all of the board lies in the frame, and nothing can be scrolled. */
+const isWhole = (page) =>
+  frame(page).evaluate((at) => {
+    const [outer, inner] = [at, at.querySelector(".bd")].map((one) => one.getBoundingClientRect());
+    return (
+      inner.left >= outer.left &&
+      inner.right <= outer.right &&
+      inner.top >= outer.top - 0.5 &&
+      inner.bottom <= outer.bottom + 0.5 &&
+      at.scrollWidth <= at.clientWidth &&
+      at.scrollHeight <= at.clientHeight
+    );
+  });
 
 async function open(page, path = "/map/", { locale = "en", width = 1440, height = 900 } = {}) {
   await page.setViewportSize({ width, height });
@@ -38,13 +69,15 @@ const untidy = (page) =>
       if (!parent.checkVisibility({ visibilityProperty: true })) continue;
       // Read out only.
       if (getComputedStyle(parent).clipPath !== "none") continue;
+      // What the frame cuts off may lie where the page has something else.
+      const inFrame = parent.closest(".cv-frame") !== null;
       const range = document.createRange();
       range.selectNodeContents(node);
-      for (const rect of range.getClientRects()) lines.push({ node, rect });
+      for (const rect of range.getClientRects()) lines.push({ node, rect, inFrame });
       for (let at = parent; at !== root; at = at.parentElement)
         // A canvas may be moved out of its frame.
         if (
-          !at.matches(".cv, .cv-stage") &&
+          !at.matches(".cv, .cv-frame, .cv-space") &&
           getComputedStyle(at).overflowX !== "visible" &&
           at.scrollWidth > at.clientWidth + 1
         )
@@ -54,7 +87,7 @@ const untidy = (page) =>
     for (const [i, a] of lines.entries())
       for (const b of lines.slice(i + 1)) {
         if (b.rect.top > a.rect.bottom) break;
-        if (a.node === b.node) continue;
+        if (a.node === b.node || a.inFrame !== b.inFrame) continue;
         const w = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left);
         const h = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top);
         if (w > 1 && h > 5) faults.push(`over: ${a.node.data} / ${b.node.data}`);
@@ -69,6 +102,8 @@ for (const width of [1920, 1440, 1024, 912, 800, 390])
       page,
     }) => {
       await open(page, "/map/", { locale, width });
+      if (width >= 912) await part(page).getByRole("button", { name: /100%/ }).click();
+      await expect.poll(() => scaleOf(page)).toBe(1);
       expect(await untidy(page)).toEqual([]);
       const smallest = await page.evaluate(() =>
         Math.min(
@@ -94,21 +129,36 @@ test("the modules, the four trees and the repositories stand on one canvas", asy
   // Every row can be seen: only the page scrolls.
   for (const tree of await canvas.locator(".bd-tree").all())
     expect(await tree.evaluate((at) => at.scrollHeight - at.clientHeight)).toBeLessThanOrEqual(0);
-  const [wide, text] = await Promise.all(
-    [part(page), page.locator("#checklist")].map((at) => at.boundingBox()),
-  );
-  expect(wide.width).toBeGreaterThan(text.width);
 });
+
+for (const [width, height] of [
+  [1920, 1080],
+  [1440, 900],
+  [1024, 768],
+])
+  test(`starts with the whole board in one screen, ${width} by ${height}`, async ({ page }) => {
+    await open(page, "/map/", { width, height });
+    expect(await isWhole(page)).toBe(true);
+    const box = await frame(page).boundingBox();
+    expect(box.height).toBeLessThan(height);
+    expect(box.width).toBeGreaterThan(width * 0.9);
+    // A smaller window, and still all of it.
+    await page.setViewportSize({ width: 960, height: 600 });
+    await expect.poll(() => isWhole(page)).toBe(true);
+  });
 
 test("a tree that unfolds moves nothing above it", async ({ page }) => {
   await open(page);
-  const place = () =>
-    entry(page, "files", "library/").evaluate((at) => at.getBoundingClientRect().top + scrollY);
-  const [before, height] = [await place(), (await part(page).boundingBox()).height];
-  await part(page).getByRole("button", { name: "Inside library/" }).click();
-  await expect(entry(page, "files", "session/")).toBeVisible();
-  expect(await place()).toBe(before);
-  expect((await part(page).boundingBox()).height).toBeGreaterThan(height);
+  await toCanvas(page);
+  const place = () => entry(page, "files", "library/").boundingBox();
+  const before = await place();
+  await press(page, button(page, "Inside library/"));
+  await expect(entry(page, "files", "session/")).toBeAttached();
+  expect(await place()).toEqual(before);
+  // What is now below the frame can be scrolled to.
+  await expect(frame(page)).toHaveAttribute("data-moves", "");
+  await button(page, "Show all").click();
+  await expect.poll(() => isWhole(page)).toBe(true);
 });
 
 test("no line of the canvas crosses a card", async ({ page }) => {
@@ -155,7 +205,6 @@ test("pointing at a module lights its entries and its share; leaving puts it out
   await expect(litCards(page)).toHaveCount(0);
   await expect(number).toHaveText(total);
   await expect(note(page)).toContainText("Principles");
-  await expect(page).toHaveURL(/\/map\/$/);
 });
 
 test("a click holds the light until it is let go", async ({ page }) => {
@@ -166,13 +215,11 @@ test("a click holds the light until it is let go", async ({ page }) => {
     () => page.keyboard.press("Escape"),
   ]) {
     await card(page, "Chat").click();
-    await expect(page).toHaveURL(/\/map\/capabilities\/chat\/$/);
     await expect(card(page, "Chat")).toHaveAttribute("aria-pressed", "true");
     // Held, it does not follow the pointer.
     await card(page, "Session").hover();
     await expect(litCards(page)).toHaveText(["Chat"]);
     await letGo();
-    await expect(page).toHaveURL(/\/map\/$/);
     await expect(card(page, "Chat")).toHaveAttribute("aria-pressed", "false");
   }
   await card(page, "Chat").click();
@@ -189,24 +236,37 @@ test("an entry names and lights the modules it is for, and can be held too", asy
   await session.locator(".bd-entry").click();
   await page.locator("h1").hover();
   await expect(session).toHaveAttribute("data-lit", "");
-  await page.reload();
-  await expect(session).toHaveAttribute("data-lit", "");
-  await expect(session).toBeInViewport();
 });
 
-test("an address below a module or an entry lights the nearest that can be", async ({ page }) => {
-  await open(page, "/map/capabilities/chat/no-such-place/");
+test("nothing on the canvas writes an address or moves the page", async ({ page }) => {
+  await open(page);
+  await toCanvas(page);
+  const state = () => page.evaluate(() => [location.href, history.length, scrollY]);
+  const before = await state();
+  await press(page, card(page, "Chat"));
+  await press(page, entry(page, "cli", "session"));
+  await press(page, button(page, "Inside library/"));
+  await expect(entry(page, "cli", "session")).toHaveAttribute("data-lit", "");
+  await expect(entry(page, "files", "session/")).toBeAttached();
+  await press(page, button(page, "Zoom in"));
+  await press(page, button(page, "Zoom to 100%"));
+  await expect.poll(() => scaleOf(page)).toBe(1);
+  await press(page, button(page, "Show all"));
+  await expect.poll(() => isWhole(page)).toBe(true);
+  expect(await state()).toEqual(before);
+});
+
+test("an address of an earlier page opens the map, from its top", async ({ page }) => {
+  await open(page, "/map/capabilities/chat/");
   await expect(litCards(page)).toHaveText(["Chat"]);
-  await expect(card(page, "Chat")).toBeInViewport();
-  await open(page, "/map/libraries/session/no-such-place/");
-  await expect(entry(page, "files", "session/")).toHaveAttribute("data-lit", "");
+  await expect(page.locator("h1")).toBeInViewport();
   await open(page, "/map/nowhere/");
   await expect(litCards(page)).toHaveCount(0);
-  await expect(page.locator("h1")).toBeInViewport();
 });
 
 test("an opened entry shows which of its own entries are meant", async ({ page }) => {
-  await open(page, "/map/capabilities/session/");
+  await open(page);
+  await card(page, "Session").click();
   await expect(entry(page, "files", "library/")).toHaveAttribute("data-lit", "");
   await part(page).getByRole("button", { name: "Inside library/" }).click();
   await expect(entry(page, "files", "session/")).toHaveAttribute("data-lit", "");
@@ -224,42 +284,161 @@ test("works from the keyboard", async ({ page }) => {
   await expect(card(page, "Session")).toHaveAttribute("aria-pressed", "false");
 });
 
-test("the canvas enlarges, moves, and shows all again", async ({ page }) => {
+test("the wheel zooms at the pointer, and the page stays", async ({ page }) => {
   await open(page);
-  const all = part(page).getByRole("button", { name: "Show all" });
-  await expect(all).toBeDisabled();
-  await part(page).getByRole("button", { name: "Zoom in" }).click();
-  await expect.poll(() => scaleOf(page)).toBeCloseTo(1.3, 3);
-  await card(page, "Agent engine").evaluate((at) =>
-    at.scrollIntoView({ block: "center", behavior: "instant" }),
-  );
+  await toCanvas(page);
+  const top = () => page.evaluate(() => scrollY);
+  const before = await top();
+  const small = await scaleOf(page);
+  const spot = async () => {
+    const { x, y, width, height } = await card(page, "Agent").boundingBox();
+    return { x: x + width / 2, y: y + height / 2 };
+  };
+  const at = await spot();
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.wheel(0, -100);
+  await expect.poll(async () => (await scaleOf(page)) / small).toBeCloseTo(1.125, 2);
+  for (let turn = 0; turn < 9; turn++) await page.mouse.wheel(0, -100);
+  await expect.poll(() => scaleOf(page)).toBeGreaterThan(small * 2.5);
+  const now = await spot();
+  expect(Math.hypot(now.x - at.x, now.y - at.y)).toBeLessThan(2);
 
-  const at = () => card(page, "Agent engine").boundingBox();
-  const before = await at();
-  const [x, y] = [before.x + before.width / 2, before.y + before.height / 2];
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  await page.mouse.move(x + 90, y + 30, { steps: 4 });
-  await page.mouse.up();
-  expect((await at()).x - before.x).toBeGreaterThan(60);
-  // The end of a drag chooses nothing.
-  await expect(page).toHaveURL(/\/map\/$/);
-  await all.click();
-  await expect.poll(() => scaleOf(page)).toBeCloseTo(1, 3);
-});
-
-test("the wheel scrolls the page, and with Ctrl it enlarges the canvas", async ({ page }) => {
-  await open(page);
-  await card(page, "Browser").hover();
-  const top = await page.evaluate(() => scrollY);
-  await page.mouse.wheel(0, 120);
-  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(top);
-  expect(await scaleOf(page)).toBe(1);
+  // Two fingers on a touchpad.
+  const reached = await scaleOf(page);
   await page.keyboard.down("Control");
-  await page.mouse.wheel(0, -200);
+  await page.mouse.wheel(0, -10);
   await page.keyboard.up("Control");
-  await expect.poll(() => scaleOf(page)).toBeGreaterThan(1);
+  await expect.poll(async () => (await scaleOf(page)) / reached).toBeCloseTo(1.105, 2);
+
+  // To both ends, and further.
+  for (const [by, end] of [
+    [-240, 2],
+    [240, small * 0.8],
+  ]) {
+    for (let turn = 0; turn < 14; turn++) await page.mouse.wheel(0, by);
+    await expect.poll(() => scaleOf(page)).toBeCloseTo(end, 3);
+  }
+  expect(await top()).toBe(before);
 });
+
+test("the wheel scrolls the page outside the canvas, and on over it", async ({ page }) => {
+  await open(page);
+  const small = await scaleOf(page);
+  const top = () => page.evaluate(() => scrollY);
+  /** Without a pause, whatever the load of the machine. */
+  const roll = () => Promise.all(Array.from({ length: 30 }, () => page.mouse.wheel(0, 60)));
+  // The canvas comes under the pointer on the way.
+  await page.mouse.move(720, 400);
+  await roll();
+  await expect.poll(top).toBeGreaterThan(1300);
+  expect(await scaleOf(page)).toBe(small);
+
+  // The same with a canvas that could itself be scrolled.
+  await toCanvas(page);
+  await press(page, button(page, "Zoom to 100%"));
+  await expect.poll(() => scaleOf(page)).toBe(1);
+  const inside = () => frame(page).evaluate((at) => at.scrollTop);
+  const rests = await inside();
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await page.mouse.move(720, 400);
+  // The turns above are over.
+  await page.waitForTimeout(200);
+  await roll();
+  await expect.poll(top).toBeGreaterThan(1300);
+  expect(await inside()).toBe(rests);
+  expect(await scaleOf(page)).toBe(1);
+});
+
+test("larger than its frame the canvas has scrollbars, and a hand and keys move it", async ({
+  page,
+}) => {
+  await open(page);
+  await toCanvas(page);
+  await enlarge(page);
+  // At its own size it is as wide as this frame, and higher.
+  const bars = () =>
+    frame(page).evaluate((at) => [
+      at.scrollHeight > at.clientHeight,
+      at.scrollWidth > at.clientWidth,
+    ]);
+  expect(await bars()).toEqual([true, false]);
+  await button(page, "Zoom in").click();
+  await expect.poll(() => scaleOf(page)).toBeCloseTo(1.25, 3);
+  expect(await bars()).toEqual([true, true]);
+  expect(await frame(page).evaluate((at) => at.offsetHeight - at.clientHeight)).toBe(10);
+
+  const left = () => frame(page).evaluate((at) => [at.scrollLeft, at.scrollTop]);
+  const [x, y] = await left();
+  // From a card, from a row of a tree and from the ground.
+  let by = 0;
+  for (const target of [
+    card(page, "Workspace"),
+    entry(page, "cli", "org"),
+    part(page).getByRole("heading", { name: "CLI" }),
+  ]) {
+    const box = await target.boundingBox();
+    const from = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.move(...from);
+    await page.mouse.down();
+    await page.mouse.move(from[0] - 20, from[1] - 10, { steps: 5 });
+    await page.mouse.up();
+    by++;
+    expect(await left()).toEqual([x + 20 * by, y + 10 * by]);
+    await expect(part(page).locator("[aria-pressed=true]")).toHaveCount(0);
+  }
+  await page.locator("h1").hover({ force: true });
+  await toCanvas(page);
+  await expect(litCards(page)).toHaveCount(0);
+
+  await frame(page).focus();
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(async () => (await left())[1]).toBeGreaterThan(y + 30);
+  await page.keyboard.press("0");
+  await expect.poll(() => isWhole(page)).toBe(true);
+});
+
+test("a double click goes to 100% on the spot, and back", async ({ page }) => {
+  await open(page);
+  await toCanvas(page);
+  const heading = part(page).getByRole("heading", { name: "Skills" });
+  await heading.dblclick();
+  await expect.poll(() => scaleOf(page)).toBe(1);
+  await expect(heading).toBeInViewport();
+  await heading.dblclick();
+  await expect.poll(() => isWhole(page)).toBe(true);
+});
+
+for (const native of [true, false])
+  test(`fills the screen, ${native ? "the browser's own" : "over the page"}`, async ({ page }) => {
+    if (!native)
+      await page.addInitScript(() => {
+        Element.prototype.requestFullscreen = () => Promise.reject(new Error("refused"));
+      });
+    await open(page);
+    const canvas = part(page).locator(".cv");
+    await card(page, "Chat").click();
+    await page.keyboard.press("f");
+    await expect(canvas).toHaveAttribute("data-full", "");
+    await expect
+      .poll(async () => {
+        const { x, y, width, height } = await canvas.boundingBox();
+        const window = await page.evaluate(() => [innerWidth, innerHeight]);
+        return x === 0 && y === 0 && width === window[0] && height === window[1];
+      })
+      .toBe(true);
+    await expect.poll(() => isWhole(page)).toBe(true);
+    await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(native);
+    // Esc lets the light go first.
+    await page.keyboard.press("Escape");
+    await expect(litCards(page)).toHaveCount(0);
+    await expect(canvas).toHaveAttribute("data-full", "");
+    await page.keyboard.press("Escape");
+    await expect(canvas).not.toHaveAttribute("data-full", "");
+    await expect.poll(() => isWhole(page)).toBe(true);
+    await button(page, "Full screen").click();
+    await button(page, "Leave full screen").click();
+    await expect(canvas).not.toHaveAttribute("data-full", "");
+  });
 
 test("every repository says what belongs in it", async ({ page }) => {
   await open(page);
@@ -279,6 +458,8 @@ for (const width of [1440, 1024])
       page,
     }) => {
       await open(page, "/map/", { locale, width });
+      await part(page).getByRole("button", { name: /100%/ }).click();
+      await expect.poll(() => scaleOf(page)).toBe(1);
       const slack = await part(page).evaluate((root) => {
         const middles = (selector) =>
           [...root.querySelectorAll(selector)].map((at) => {
@@ -335,7 +516,6 @@ test("the chosen scenario shows its steps, copies them, and is in the address", 
   await expect(page).toHaveURL(/\?scenario=robots$/);
   await page.reload();
   await expect(detail.getByRole("heading").first()).toHaveText("Multimodal robot");
-  await expect(detail.getByRole("heading").first()).toBeInViewport();
 });
 
 test("on a phone a scenario opens in its place in the list", async ({ page }) => {

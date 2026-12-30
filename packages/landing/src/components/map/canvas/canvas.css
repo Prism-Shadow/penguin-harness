@@ -40,7 +40,16 @@
   border-radius: 0;
   inset: 0;
 }
-/* The view: moving it is scrolling, by hand, wheel, keys or the bars. */
+/* The width of the frame below, which a canvas cannot ask of itself. */
+@media (max-width: 909px) {
+  .cv:not([data-full]) {
+    height: auto;
+  }
+  .cv[data-full] {
+    overflow: auto;
+  }
+}
+/* The view: moving it is scrolling, by hand, keys or the bars. */
 .cv-frame {
   position: relative;
   display: grid;
@@ -51,7 +60,7 @@
   background-size: max(16px, 24px * var(--scale, 1)) max(16px, 24px * var(--scale, 1));
   scroll-padding: 24px;
   /* What the bars take is free from the start, so nothing moves when they come. */
-  scrollbar-gutter: stable both-edges;
+  scrollbar-gutter: stable;
   touch-action: pan-x pan-y;
   user-select: none;
 }
@@ -59,11 +68,12 @@
   outline: 3px solid var(--map-line-strong);
   outline-offset: -3px;
 }
-.cv-frame[data-moves] {
+.cv-frame[data-moves],
+.cv-frame[data-moves] :is(a, button) {
   cursor: grab;
 }
 .cv-frame[data-dragging],
-.cv-frame[data-dragging] * {
+.cv-frame[data-dragging] :is(a, button) {
   cursor: grabbing;
 }
 .cv[data-full] .cv-frame {

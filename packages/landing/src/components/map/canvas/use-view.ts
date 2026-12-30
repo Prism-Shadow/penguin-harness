@@ -1,7 +1,7 @@
 /**
- * How much of a canvas its frame shows. The frame is a scroll container: moving the view is
- * scrolling, and zooming changes the size of what is in it. It starts with all of the sheet in
- * sight and stays so when the frame changes, until somebody zooms.
+ * How much of a canvas its frame shows. The wheel zooms and a mouse drags. The frame is a scroll
+ * container: moving the view is scrolling, zooming changes the size of what is in it. It starts
+ * with all of the sheet in sight and stays so when the frame changes, until somebody zooms.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
@@ -13,10 +13,14 @@ const STEP = 1.25;
 /** A pointer that moves less than this has clicked. */
 const STILL = 4;
 const GLIDE_MS = 240;
+/** A wheel that rests this long begins anew. */
+const PAUSE_MS = 200;
 /** The width of a scrollbar, as in canvas.css. */
 const BAR = 10;
 /** As in canvas.css: narrower, the areas are stacked and only the page scrolls. */
 const NARROW = 860;
+
+const within = (value: number, most: number) => Math.max(-most, Math.min(most, value));
 
 /** On the frame, from its top left corner. */
 interface Spot {
@@ -44,6 +48,8 @@ export function useView(
 ): View {
   const scale = useRef(1);
   const fitted = useRef(true);
+  /** What the browser has rounded off the last scroll position. */
+  const rest = useRef<Spot>({ x: 0, y: 0 });
   const gliding = useRef(0);
   /** Somebody has pressed something on the sheet. */
   const used = useRef(false);
@@ -55,7 +61,7 @@ export function useView(
   const whole = useCallback(() => {
     const { offsetWidth: width, offsetHeight: height } = frame.current!;
     const { offsetWidth, offsetHeight } = sheet.current!;
-    return Math.min(LARGEST, (width - 2 * BAR) / offsetWidth, height / offsetHeight);
+    return Math.min(LARGEST, (width - BAR) / offsetWidth, height / offsetHeight);
   }, [frame, sheet]);
 
   /** Shows the sheet at a scale; what was at `from` is then at `to`, as far as there is a way. */
@@ -66,18 +72,27 @@ export function useView(
         space.current!,
         sheet.current!,
       ];
-      const x = (on.scrollLeft + from.x - room.offsetLeft) / scale.current;
-      const y = (on.scrollTop + from.y - room.offsetTop) / scale.current;
+      /** The corner of the sheet on the frame. */
+      const corner = (): Spot => {
+        const [outer, inner] = [on.getBoundingClientRect(), room.getBoundingClientRect()];
+        return { x: inner.x - outer.x, y: inner.y - outer.y };
+      };
+      const was = corner();
+      const part = next / scale.current;
+      const want = {
+        x: to.x - (from.x - was.x + rest.current.x) * part,
+        y: to.y - (from.y - was.y + rest.current.y) * part,
+      };
       scale.current = next;
       room.style.width = `${Math.floor(offsetWidth * next)}px`;
       room.style.height = `${Math.floor(offsetHeight * next)}px`;
       sheet.current!.style.transform = `scale(${next})`;
       on.style.setProperty("--scale", `${next}`);
-      on.scrollTo({
-        left: x * next + room.offsetLeft - to.x,
-        top: y * next + room.offsetTop - to.y,
-        behavior: "instant",
-      });
+      const now = corner();
+      on.scrollBy({ left: now.x - want.x, top: now.y - want.y, behavior: "instant" });
+      const { x, y } = corner();
+      const small = (off: number) => (Math.abs(off) < 1 ? off : 0);
+      rest.current = { x: small(x - want.x), y: small(y - want.y) };
       on.toggleAttribute(
         "data-moves",
         on.scrollWidth > on.clientWidth || on.scrollHeight > on.clientHeight,
@@ -127,26 +142,46 @@ export function useView(
       // A tree that somebody unfolds makes the sheet higher: nothing else moves for that.
       if (used.current && changes.every(({ target }) => target === sheet.current))
         fitted.current &&= scale.current <= whole();
-      cancelAnimationFrame(gliding.current);
+      if (fitted.current) cancelAnimationFrame(gliding.current);
       settle();
     });
-    watcher.observe(frame.current!);
+    // Its border box: a scrollbar that comes is no other size.
+    watcher.observe(frame.current!, { box: "border-box" });
     watcher.observe(sheet.current!);
     return () => watcher.disconnect();
   }, [frame, narrow, sheet, show, whole]);
 
   useEffect(() => {
     const on = frame.current!;
+    const canvas = on.parentElement!;
     const spot = (event: { clientX: number; clientY: number }): Spot => {
       const { left, top } = on.getBoundingClientRect();
       return { x: event.clientX - left, y: event.clientY - top };
     };
+    /* A wheel zooms, unless it was scrolling the page as the canvas came under it. */
+    let turned = -Infinity;
+    let passing = false;
+    const onAnyWheel = (event: WheelEvent) => {
+      if (event.timeStamp - turned > PAUSE_MS) passing = !canvas.contains(event.target as Node);
+      turned = event.timeStamp;
+    };
     const onWheel = (event: WheelEvent) => {
-      if (narrow() || (!event.ctrlKey && !event.metaKey)) return;
+      if (narrow() || !event.cancelable) return;
+      const unit = [1, 33, 100][event.deltaMode]!;
+      const [x, y] = [event.deltaX * unit, event.deltaY * unit];
+      if (passing) {
+        // Left to itself the browser would scroll what is in the frame.
+        if (!on.hasAttribute("data-moves")) return;
+        event.preventDefault();
+        window.scrollBy({ top: y, behavior: "instant" });
+        return;
+      }
       event.preventDefault();
-      // A wheel turns in lines or in steps of about 100, a touchpad in single pixels.
-      const by = event.deltaMode === 1 ? event.deltaY * 33 : event.deltaY;
-      zoomTo(scale.current * Math.exp(-Math.max(-60, Math.min(60, by)) / 200), spot(event));
+      // Two fingers on a touchpad come as a wheel with Ctrl, in much smaller steps.
+      if (event.ctrlKey) zoomTo(scale.current * Math.exp(-within(y, 12) / 100), spot(event));
+      else if (event.shiftKey || Math.abs(x) > Math.abs(y))
+        on.scrollBy({ left: x || y, behavior: "instant" });
+      else zoomTo(scale.current * Math.exp(-within(y, 240) / 850), spot(event));
     };
 
     /* A mouse drags; a finger scrolls by itself. */
@@ -157,7 +192,7 @@ export function useView(
       if (event.button !== 0 || event.pointerType === "touch" || narrow()) return;
       // Not a pull at a scrollbar.
       const { x, y } = spot(event);
-      if (x > on.clientWidth + BAR || y > on.clientHeight) return;
+      if (x > on.clientWidth || y > on.clientHeight) return;
       cancelAnimationFrame(gliding.current);
       travelled = 0;
       last = spot(event);
@@ -169,13 +204,19 @@ export function useView(
       last = now;
       travelled += Math.hypot(x, y);
       if (travelled < STILL) return;
-      on.setAttribute("data-dragging", "");
+      if (!on.hasAttribute("data-dragging")) {
+        on.setAttribute("data-dragging", "");
+        // The press has put the focus on a card, which lights it.
+        if (on.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+      }
       on.scrollBy({ left: x, top: y, behavior: "instant" });
     };
     const onUp = () => {
       last = null;
       on.removeAttribute("data-dragging");
     };
+    // A link is not dragged out of the canvas.
+    const onDragStart = (event: DragEvent) => event.preventDefault();
     // The end of a drag is not a click on what lies under it.
     const onClick = (event: MouseEvent) => {
       if (travelled < STILL || event.detail === 0) return;
@@ -223,7 +264,9 @@ export function useView(
     on.addEventListener("keydown", onKeyDown);
     on.addEventListener("dblclick", onDoubleClick);
     const active = { passive: false };
-    on.addEventListener("wheel", onWheel, active);
+    window.addEventListener("wheel", onAnyWheel, { capture: true, passive: true });
+    canvas.addEventListener("wheel", onWheel, active);
+    on.addEventListener("dragstart", onDragStart);
     on.addEventListener("pointerdown", onDown);
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
@@ -237,7 +280,9 @@ export function useView(
       cancelAnimationFrame(gliding.current);
       on.removeEventListener("keydown", onKeyDown);
       on.removeEventListener("dblclick", onDoubleClick);
-      on.removeEventListener("wheel", onWheel);
+      window.removeEventListener("wheel", onAnyWheel, { capture: true });
+      canvas.removeEventListener("wheel", onWheel);
+      on.removeEventListener("dragstart", onDragStart);
       on.removeEventListener("pointerdown", onDown);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);

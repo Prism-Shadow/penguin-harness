@@ -4,11 +4,11 @@
  */
 .bd {
   --gap: 12px;
-  --side: 52px;
+  --side: 36px;
   --between: 60px;
   position: relative;
   display: grid;
-  width: 1400px;
+  width: 1368px;
   padding: 54px var(--side) 36px;
   gap: var(--between) 20px;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -127,6 +127,8 @@
 }
 /* Three steps, and the way back from the last to the first. */
 .bd-loop {
+  /* A thin line does not vanish on a small canvas. */
+  --thin: max(1px, 1px / var(--scale, 1));
   position: relative;
   display: flex;
   align-items: center;
@@ -145,7 +147,7 @@
   right: 34px;
   bottom: -16px;
   left: 26px;
-  border: 1px solid var(--cv-wire);
+  border: var(--thin) solid var(--cv-wire);
   border-top: 0;
   border-radius: 0 0 10px 10px;
   content: "";
@@ -169,7 +171,7 @@
   top: 50%;
   right: calc(100% + 1px);
   width: 28px;
-  height: 1px;
+  height: var(--thin);
   background: var(--cv-wire);
   content: "";
 }
