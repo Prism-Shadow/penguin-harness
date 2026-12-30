@@ -2424,13 +2424,8 @@ export const zh = {
     mcpDescription: "说明",
     mcpDescriptionHint: "写给模型看：这个 Server 能做什么、何时该用。模型据此决定是否搜索它。",
     mcpDescriptionPlaceholder: "GitHub 的 issue、pull request 和代码搜索",
-    mcpEnabledTools: "只启用这些工具",
-    mcpEnabledToolsHint: "每行一个工具名，不带 mcp__ 前缀；留空则全部启用",
-    /** In place of the hint above, for an entry whose list is there and empty. */
-    mcpEnabledToolsNone: "已保存的列表为空，因此没有启用任何工具",
-    mcpEnableAllTools: "全部启用",
     mcpDisabledTools: "停用这些工具",
-    mcpDisabledToolsHint: "每行一个；两边都写了的工具会停用",
+    mcpDisabledToolsHint: "每行一个工具名，不带 mcp__ 前缀",
     mcpConnectTimeout: "连接超时（毫秒）",
     mcpBudgetsHint:
       "留空使用默认值：connectTimeoutMs 是连接与工具发现预算（默认 10000）；timeoutMs / maxOutputLength 作用于该 Server 的全部工具。",
