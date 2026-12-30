@@ -17,8 +17,8 @@ export function compactSchema(schema: Schema, limit: number): CompactedSchema | 
   if (text.length <= limit) return { text, shortened: false };
   const steps = [
     () => fewerWords(schema),
-    () => outline(schema, schema, 2, 120),
-    () => outline(schema, schema, 1, 0),
+    () => outline(schema, 2, 120),
+    () => outline(schema, 1, 0),
   ];
   for (const step of steps) {
     const shorter = JSON.stringify(step());
@@ -59,14 +59,13 @@ function fewerWords(value: unknown): unknown {
  * `words` characters. Conditions and a `not` go as a whole: a part of one would say something
  * false.
  */
-function outline(value: unknown, root: Schema, levels: number, words: number): unknown {
-  if (!isSchema(value)) return value;
-  // What a reference leads to is told by its type alone, so that a circle of them ends.
-  const node = typeof value["$ref"] === "string" ? { ...referred(value["$ref"], root) } : value;
-  const inside = levels > 0 && node === value;
-  const { format, required, properties, items, enum: choices } = node;
-  const told = [value["description"] ?? node["description"]].filter((t) => typeof t === "string");
-  const out: Schema = { type: typeOf(node), format };
+function outline(node: unknown, levels: number, words: number): unknown {
+  if (!isSchema(node)) return node;
+  const inside = levels > 0;
+  const { $ref, type, format, required, properties, items, enum: choices } = node;
+  const told = [node["description"]].filter((t) => typeof t === "string");
+  // Of a reference its name is left, which often says what is meant.
+  const out: Schema = { $ref, type, format };
   if ("const" in node) out["const"] = node["const"];
   if (Array.isArray(choices)) {
     // Without its choices rather than with a few of them, which would read as all there are.
@@ -77,39 +76,17 @@ function outline(value: unknown, root: Schema, levels: number, words: number): u
   for (const key of ["anyOf", "oneOf", "allOf"]) {
     const branches = node[key];
     if (inside && Array.isArray(branches)) {
-      out[key] = branches.map((branch) => outline(branch, root, levels - 1, words));
+      out[key] = branches.map((branch) => outline(branch, levels - 1, words));
     }
   }
   if (inside && isSchema(properties)) {
     out["required"] = required;
     out["properties"] = Object.fromEntries(
-      Object.entries(properties).map(([name, inner]) => [
-        name,
-        outline(inner, root, levels - 1, words),
-      ]),
+      Object.entries(properties).map(([name, inner]) => [name, outline(inner, levels - 1, words)]),
     );
   }
-  if (inside && isSchema(items)) out["items"] = outline(items, root, levels - 1, words);
+  if (inside && isSchema(items)) out["items"] = outline(items, levels - 1, words);
   return out;
-}
-
-/** A node's own type, or those of its branches. */
-function typeOf({ type, properties, anyOf, oneOf }: Schema): unknown {
-  if (type !== undefined) return type;
-  if (isSchema(properties)) return "object";
-  const branches = [anyOf, oneOf].find(Array.isArray) ?? [];
-  const types = new Set(branches.map((branch: unknown) => isSchema(branch) && branch["type"]));
-  return types.size > 0 && [...types].every((t) => typeof t === "string") ? [...types] : undefined;
-}
-
-/** What a reference inside `root` leads to; nothing when it leads nowhere. */
-function referred(ref: string, root: Schema): Schema {
-  let at: unknown = root;
-  for (const part of ref.split("/").slice(1)) {
-    const key = part.replaceAll("~1", "/").replaceAll("~0", "~");
-    at = isSchema(at) && Object.hasOwn(at, key) ? at[key] : undefined;
-  }
-  return isSchema(at) ? at : {};
 }
 
 /** `text` cut to `length` characters, the ellipsis included, never through a surrogate pair. */
