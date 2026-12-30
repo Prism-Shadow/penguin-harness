@@ -251,14 +251,20 @@ jobs:
     if: needs.plan.outputs.packaging == 'true'
     name: npm packaging
     runs-on: ubuntu-latest
+    env:
+      # A pull request takes main's builds, which carry no commit; any other run stamps its own.
+      PENGUIN_BUILD_GIT_STAMP: ${{ github.event_name == 'pull_request' && inputs.ref == '' && '0' || '1' }}
     steps:
       - uses: actions/checkout@v5
         with:
           ref: ${{ inputs.ref || '' }}
       - uses: ./.github/actions/setup
         with:
-          # Packing the carried store builds every library again (scripts/deploy.mjs).
-          cache: job
+          # Packing the carried store builds every library again (scripts/deploy.mjs), so what is
+          # built or taken once stays for the later steps.
+          cache: ${{ github.event_name == 'pull_request' && inputs.ref == '' && 'main' || 'job' }}
+          cache-name: types
+          restore: "@prismshadow/penguin-cli...,@prismshadow/penguin-web..."
       # The install compiled node-pty's Linux binding against this runner's glibc; the carried
       # store packed below ships the portable bindings instead, as the release's does.
       - uses: actions/download-artifact@v4
@@ -453,7 +459,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           build: ${{ matrix.build }}
-          cache: ${{ needs.plan.outputs.shared == 'true' && 'run' || 'none' }}
+          cache: ${{ needs.plan.outputs.shared == 'true' && 'run' || github.event_name == 'pull_request' && inputs.ref == '' && 'main' || 'none' }}
           # The gallery's layout checks below and browser-automation's page scripts need Chromium: it
           # downloads while the build runs.
           alongside: ${{ matrix.chromium && 'bash scripts/install-playwright-browsers.sh @prismshadow/penguin-ui-gallery chromium' || '' }}
@@ -690,6 +696,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
+    env:
+      # As in npm packaging.
+      PENGUIN_BUILD_GIT_STAMP: ${{ github.event_name == 'pull_request' && inputs.ref == '' && '0' || '1' }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -701,8 +710,10 @@ jobs:
           # leaves it unbuilt — and the mapping then silently packs nothing. The web's build
           # copies in the UI package's Workbench runtime, so that package builds first.
           build: "@prismshadow/penguin-desktop...,@prismshadow/penguin-ui,@prismshadow/penguin-web"
-          # Packing the install image builds every library again (scripts/deploy.mjs).
-          cache: job
+          # Packing the install image builds every library again (scripts/deploy.mjs), so what is
+          # built or taken once stays for the later steps.
+          cache: ${{ github.event_name == 'pull_request' && inputs.ref == '' && 'main' || 'job' }}
+          cache-name: types
 
       - name: Stage desktop ripgrep targets
         run: node scripts/ripgrep-payload.mjs --stage-desktop-pack packages/desktop/dist/node_modules
@@ -799,7 +810,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           build: "@prismshadow/penguin-server...,@prismshadow/penguin-web..."
-          cache: ${{ needs.plan.outputs.shared == 'true' && 'run' || 'none' }}
+          cache: ${{ needs.plan.outputs.shared == 'true' && 'run' || github.event_name == 'pull_request' && inputs.ref == '' && 'main' || 'none' }}
           alongside: bash scripts/install-playwright-browsers.sh @prismshadow/penguin-web chromium webkit
       # project-switch.spec.mjs holds the Project-isolation line: two Projects with distinct
       # Agents, switched quickly under a throttled CPU and seeded API latency, must never pair

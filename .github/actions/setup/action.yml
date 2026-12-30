@@ -17,6 +17,12 @@ inputs:
       sources, such as the Prettier gate, needs no dist at all.
     required: false
     default: ""
+  restore:
+    description: >-
+      Filters of the builds to restore under "run" and "main", for a job that builds in a later
+      step of its own. Defaults to `build`.
+    required: false
+    default: ""
   alongside:
     description: >-
       A command run in the background while the build runs, which the step then waits for: a
@@ -99,7 +105,7 @@ runs:
       if: inputs.cache == 'run' || inputs.cache == 'main'
       shell: bash
       env:
-        BUILD_FILTERS: ${{ inputs.build }}
+        BUILD_FILTERS: ${{ inputs.restore || inputs.build }}
         PENGUIN_BUILD_CACHE: ${{ runner.temp }}/builds
       run: node scripts/ci-build.mjs --restore "$BUILD_FILTERS"
 
@@ -127,7 +133,7 @@ runs:
       run: |
         if [ "$CACHE" != none ]; then export PENGUIN_BUILD_CACHE="$RUNNER_TEMP/builds"; fi
         # The later steps of this job build through the same script and find what is built.
-        if [ "$CACHE" = job ]; then echo "PENGUIN_BUILD_CACHE=$PENGUIN_BUILD_CACHE" >> "$GITHUB_ENV"; fi
+        if [ "$CACHE" = job ] || [ "$CACHE" = main ]; then echo "PENGUIN_BUILD_CACHE=$PENGUIN_BUILD_CACHE" >> "$GITHUB_ENV"; fi
         if [ -n "$ALONGSIDE" ]; then
           echo "Alongside the build: $ALONGSIDE"
           bash -c "$ALONGSIDE" >"$RUNNER_TEMP/alongside.log" 2>&1 &
