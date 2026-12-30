@@ -909,36 +909,35 @@ export function pluginMcpServerEntries(plugin: LibraryPlugin): MCPServerConfig[]
   }));
 }
 
-/** How strict an entry's `permission` is: read-only for every tool, by each tool's own word, read-write for every tool. */
-const PERMISSION_STRICTNESS = ["r", "auto", "rw"];
-const strictnessOf = (config: Record<string, unknown>): number =>
-  PERMISSION_STRICTNESS.indexOf((config.permission as string | undefined) ?? "auto");
+/** The levels of an entry's `permission`, the strictest last. */
+const PERMISSIONS = ["r", "auto", "rw"];
 
 /**
  * The entries installing `plugin` writes over `stored`: its own, with what the Agent decided
  * about a server already installed. An update brings the plugin's way to reach a server; it
- * doesn't move the server's tools to another place, loosen its permission or bring back a tool
- * that was turned off.
+ * doesn't change how the model gets at the tools, loosen a permission or bring back a tool that
+ * was turned off.
  */
 function pluginEntriesOver(stored: readonly unknown[], plugin: LibraryPlugin): MCPServerConfig[] {
   return pluginMcpServerEntries(plugin).map((entry) => {
-    const installed = stored.find(
-      (old): old is { config: Record<string, unknown> } =>
-        isRecord(old) &&
-        old.plugin === plugin.name &&
-        old.name === entry.name &&
-        isRecord(old.config),
-    )?.config;
-    if (installed === undefined) return entry;
-    const { exposure: _shipped, ...config } = entry.config;
-    if (installed.exposure !== undefined) config.exposure = installed.exposure;
-    if (strictnessOf(installed) > strictnessOf(config)) config.permission = installed.permission;
-    config.description ??= installed.description;
-    if (config.description === undefined) delete config.description;
-    if (installed.enabledTools !== undefined) config.enabledTools = installed.enabledTools;
-    const disabled = [installed.disabledTools, config.disabledTools].filter(Array.isArray).flat();
-    if (disabled.length > 0) config.disabledTools = [...new Set(disabled)];
-    return { ...entry, config };
+    const old = stored
+      .filter(isRecord)
+      .find(({ plugin: owner, name }) => owner === plugin.name && name === entry.name)?.config;
+    if (!isRecord(old)) return entry;
+    const shipped = entry.config;
+    const level = ({ permission = "auto" }: Record<string, unknown>) =>
+      PERMISSIONS.indexOf(permission as string);
+    const off = [old.disabledTools, shipped.disabledTools].filter(Array.isArray).flat();
+    const config = {
+      ...shipped,
+      exposure: old.exposure,
+      permission: level(old) > level(shipped) ? old.permission : shipped.permission,
+      description: shipped.description ?? old.description,
+      disabledTools: off.length > 0 ? [...new Set(off)] : undefined,
+    };
+    // What nobody set is left out, as YAML would write it as null.
+    const set = Object.entries(config).filter(([, value]) => value !== undefined);
+    return { ...entry, config: Object.fromEntries(set) };
   });
 }
 
