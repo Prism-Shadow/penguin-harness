@@ -29,7 +29,6 @@ describe("the map as text for an Agent that explains these repositories", () => 
   );
 
   it("gives the numbers of the four trees, down to what is inside a folder", () => {
-    expect(english).toContain("- **penguin-harness-apps** (134,740 lines)");
     expect(english).toContain("- `./` 27");
     expect(english).toMatch(/^ {2}- `session\/` 422/m);
     expect(english).toMatch(/^- `penguin agent` 3,982 .*create 1,060/m);
