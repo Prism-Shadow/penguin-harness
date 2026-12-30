@@ -125,6 +125,10 @@ function Lease({ playing = true, headingLevel }: { playing?: boolean; headingLev
   const step = clock < when.looks ? 0 : clock < when.finds[0].say ? 1 : clock < when.verdict ? 2 : sent ? 4 : 3
   const now = when.finds.findLast((f) => clock >= f.say && clock < when.verdict)?.i ?? (read < t.clauses.length ? read : undefined)
   const changes = when.bad.filter((i) => !dropped.includes(i))
+  const found = when.finds.filter((f) => clock >= f.diff).length
+  const changed = React.useMemo(() => when.bad.slice(0, found).filter((i) => !dropped.includes(i)), [when, found, dropped])
+  const drop = React.useCallback((i: number) => setDropped((was) => (was.includes(i) ? was.filter((d) => d !== i) : [...was, i])), [])
+  const goTo = React.useCallback((i: number) => void scrollToMessage(`find-${i}`, { behavior: "smooth" }), [scrollToMessage])
   const letter = [t.open[+tone], ...changes.map((i) => `${t.clause(i + 1)}: ${t.clauses[i].ask}`), ...lines, t.close[+tone]]
   // The plan lies open while it is worked on, where there is room for it, unless somebody folds it.
   const phone = useIsMobile()
@@ -136,18 +140,9 @@ function Lease({ playing = true, headingLevel }: { playing?: boolean; headingLev
     <div className="@container/app flex h-full flex-col [--control-on:#ff86bf] [--primary-foreground:#2b0a1c] [--primary:#ff86bf]">
       <AppTitleRow title={t.name} headingLevel={headingLevel} buttons={[{ id: "again", label: t.again, disabled: clock === 0, onPress: restart }]} />
       <div className="grid min-h-0 flex-1 grid-cols-1 @4xl/app:grid-cols-[minmax(0,1fr)_minmax(0,31rem)] @4xl/app:grid-rows-[minmax(0,1fr)]">
-        <Paper words={t.paper} clauses={t.clauses} read={read} now={now} changed={(i) => changes.includes(i) && clock >= when.finds.find((f) => f.i === i)!.diff} nameOf={t.clause} onOpen={(i) => scrollToMessage(`find-${i}`, { behavior: "smooth" })} />
+        <Paper words={t.paper} clauses={t.clauses} read={read} now={now} changed={changed} nameOf={t.clause} onOpen={goTo} />
         <section className="flex min-h-0 flex-col @max-4xl/app:h-120">
-          <Plan open={open} onOpenChange={setPlan} className="border-b px-5 py-3 @4xl/app:px-8">
-            <PlanHeader><PlanTitle>{open ? t.plan : t.steps[Math.min(step, 3)]}</PlanTitle><PlanProgress done={step} total={4} /></PlanHeader>
-            <PlanContent>
-              <PlanSteps>
-                {t.steps.map((name, i) => (
-                  <PlanStep key={name} status={i < step ? "done" : i === step && !stopped ? "running" : "pending"}><PlanStepTitle>{name}</PlanStepTitle></PlanStep>
-                ))}
-              </PlanSteps>
-            </PlanContent>
-          </Plan>
+          <Steps t={t} step={step} stopped={stopped} open={open} onOpen={setPlan} />
           <MessageScroller className="flex-1">
             <MessageScrollerViewport>
               <MessageScrollerContent className="gap-7 p-5 @4xl/app:px-8">
@@ -159,54 +154,10 @@ function Lease({ playing = true, headingLevel }: { playing?: boolean; headingLev
                   </Attachment>
                   <span className="block">{t.first}</span>
                 </Said>
-                <MessageScrollerItem messageId="work">
-                  <Trace>
-                    <Tool state={read < 8 ? "input-available" : "output-available"} disabled>
-                      <ToolHeader>
-                        <ToolTitle>{read < 8 ? t.work.reading : t.work.read}</ToolTitle>
-                        <ToolMeta>{read < 8 ? t.clause(read + 1) : t.work.marked}</ToolMeta>
-                      </ToolHeader>
-                    </Tool>
-                    {when.bad.map((i, n) =>
-                      clock < when.looks + n * 650 ? null : (
-                        <Tool key={i} state={clock < when.looks + n * 650 + 550 ? "input-available" : "output-available"}>
-                          <ToolHeader>
-                            <ToolTitle>{clock < when.looks + n * 650 + 550 ? t.work.looking : t.work.looked}</ToolTitle>
-                            <ToolTarget>{t.clauses[i].law}</ToolTarget>
-                            <ToolMeta>{t.clause(i + 1)}</ToolMeta>
-                          </ToolHeader>
-                          <ToolContent><p className="font-serif text-base leading-relaxed">{t.clauses[i].quote}</p></ToolContent>
-                        </Tool>
-                      )
-                    )}
-                  </Trace>
-                </MessageScrollerItem>
-                {when.finds.map(({ i, say, diff }, n) => {
-                  const { why, law, quote, text, better } = t.clauses[i]
-                  return clock < say ? null : (
-                    <Said key={i} id={`find-${i}`}>
-                      <span className="block text-2xl font-medium tracking-tight">{t.clause(i + 1)}</span>
-                      <span className="mt-1 block">
-                        {why!.slice(0, Math.floor((clock - say) / perLetter))}
-                        {clock < diff ? null : (
-                          <Citation index={n + 1}>
-                            <CitationTrigger />
-                            <CitationContent><CitationTitle>{law}</CitationTitle>
-                            <CitationDescription>{quote}</CitationDescription></CitationContent>
-                          </Citation>
-                        )}
-                      </span>
-                      {clock < diff ? null : (
-                        <>
-                          <Diff before={text} after={better} className="mt-3"><DiffContent wrap /></Diff>
-                          <Button variant="outline" className="mt-3" disabled={sent} onClick={() => setDropped(dropped.includes(i) ? dropped.filter((d) => d !== i) : [...dropped, i])}>
-                            {dropped.includes(i) ? t.take : t.drop}
-                          </Button>
-                        </>
-                      )}
-                    </Said>
-                  )
-                })}
+                <Work t={t} bad={when.bad} read={read} looks={Math.min(when.bad.length * 2, Math.max(0, Math.ceil((clock - when.looks) / 325)))} />
+                {when.finds.map(({ i, say, diff }, n) =>
+                  clock < say ? null : <Find key={i} t={t} i={i} n={n + 1} letters={Math.min(t.clauses[i].why!.length, Math.floor((clock - say) / perLetter))} whole={clock >= diff} dropped={dropped.includes(i)} sent={!!sent} onDrop={drop} />
+                )}
                 {clock < when.verdict ? null : (
                   <Said id="verdict">
                     <span className="block font-heading text-4xl leading-tight font-semibold tracking-tight text-balance @4xl/app:text-5xl">{t.verdict(changes.length)}</span>
@@ -276,8 +227,83 @@ function Said({ id, mine, children }: { id: string; mine?: boolean; children: Re
   )
 }
 
+type Text = typeof en
+
+/** The plan, ticked off as the work goes on. */
+const Steps = React.memo(function Steps({ t, step, stopped, open, onOpen }: { t: Text; step: number; stopped: boolean; open: boolean; onOpen: (open: boolean) => void }) {
+  return (
+    <div className="border-b px-5 py-3 @4xl/app:px-8">
+      <Plan open={open} onOpenChange={onOpen}>
+        <PlanHeader>
+          <PlanTitle>{open ? t.plan : t.steps[Math.min(step, 3)]}</PlanTitle>
+          <PlanProgress done={step} total={4} />
+        </PlanHeader>
+        <PlanContent>
+          <PlanSteps>
+            {t.steps.map((name, i) => (
+              <PlanStep key={name} status={i < step ? "done" : i === step && !stopped ? "running" : "pending"}><PlanStepTitle>{name}</PlanStepTitle></PlanStep>
+            ))}
+          </PlanSteps>
+        </PlanContent>
+      </Plan>
+    </div>
+  )
+})
+
+/** What the Agent did before it spoke. Each look-up opens to the words of the law; `looks` counts its begin and its end. */
+const Work = React.memo(function Work({ t, bad, read, looks }: { t: Text; bad: number[]; read: number; looks: number }) {
+  const all = read === t.clauses.length
+  return (
+    <MessageScrollerItem messageId="work">
+      <Trace>
+        <Tool state={all ? "output-available" : "input-available"} disabled>
+          <ToolHeader>
+            <ToolTitle>{all ? t.work.read : t.work.reading}</ToolTitle>
+            <ToolMeta>{all ? t.work.marked : t.clause(read + 1)}</ToolMeta>
+          </ToolHeader>
+        </Tool>
+        {bad.slice(0, Math.ceil(looks / 2)).map((i, n) => (
+          <Tool key={i} state={looks < n * 2 + 2 ? "input-available" : "output-available"}>
+            <ToolHeader>
+              <ToolTitle>{looks < n * 2 + 2 ? t.work.looking : t.work.looked}</ToolTitle>
+              <ToolTarget>{t.clauses[i].law}</ToolTarget>
+              <ToolMeta>{t.clause(i + 1)}</ToolMeta>
+            </ToolHeader>
+            <ToolContent><p className="font-serif text-base leading-relaxed">{t.clauses[i].quote}</p></ToolContent>
+          </Tool>
+        ))}
+      </Trace>
+    </MessageScrollerItem>
+  )
+})
+
+/** One clause that is bad: why, by which law, and the words to put there instead. */
+const Find = React.memo(function Find({ t, i, n, letters, whole, dropped, sent, onDrop }: { t: Text; i: number; n: number; letters: number; whole: boolean; dropped: boolean; sent: boolean; onDrop: (i: number) => void }) {
+  const { why, law, quote, text, better } = t.clauses[i]
+  return (
+    <Said id={`find-${i}`}>
+      <span className="block text-2xl font-medium tracking-tight">{t.clause(i + 1)}</span>
+      <span className="mt-1 block">
+        {why!.slice(0, letters)}
+        {whole ? (
+          <Citation index={n}>
+            <CitationTrigger />
+            <CitationContent><CitationTitle>{law}</CitationTitle><CitationDescription>{quote}</CitationDescription></CitationContent>
+          </Citation>
+        ) : null}
+      </span>
+      {whole ? (
+        <>
+          <Diff before={text} after={better} className="mt-3"><DiffContent wrap /></Diff>
+          <Button variant="outline" className="mt-3" disabled={sent} onClick={() => onDrop(i)}>{dropped ? t.take : t.drop}</Button>
+        </>
+      ) : null}
+    </Said>
+  )
+})
+
 /** The lease itself. The ink comes as it is read, the marker goes over what is bad, and better words take the place. */
-function Paper({ words, clauses, read, now, changed, nameOf, onOpen }: { words: typeof en.paper; clauses: Clause[]; read: number; now?: number; changed: (i: number) => boolean; nameOf: (n: number) => string; onOpen: (i: number) => void }) {
+const Paper = React.memo(function Paper({ words, clauses, read, now, changed, nameOf, onOpen }: { words: typeof en.paper; clauses: Clause[]; read: number; now?: number; changed: number[]; nameOf: (n: number) => string; onOpen: (i: number) => void }) {
   const box = React.useRef<HTMLDivElement>(null)
   // Where the lease is taller than its place, it goes along with the Agent.
   React.useEffect(() => {
@@ -286,7 +312,6 @@ function Paper({ words, clauses, read, now, changed, nameOf, onOpen }: { words: 
   }, [now])
   return (
     <div ref={box} tabIndex={0} aria-label={words.title} role="region" className="relative overflow-y-auto bg-[#ff86bf] p-5 @max-4xl/app:h-64 @4xl/app:order-last @4xl/app:p-8 dark:bg-[#d95f9a]">
-      {/* ui-allow hand-box: the sheet of the lease */}
       <article className="flex min-h-full flex-col bg-[#fffdfb] p-6 font-serif text-[#2b0a1c] @4xl/app:p-9">
         <p className="text-center text-2xl font-semibold tracking-wide">{words.title}</p>
         <ol className="mt-6 space-y-4 leading-relaxed">
@@ -300,7 +325,7 @@ function Paper({ words, clauses, read, now, changed, nameOf, onOpen }: { words: 
                 <span className="w-6 shrink-0 text-center tabular-nums">{i + 1}</span>
               )}
               <p>
-                <mark className={`bg-transparent bg-linear-to-r from-[#ffb3d6] to-[#ffb3d6] box-decoration-clone bg-no-repeat text-inherit transition-[background-size] duration-(--duration-spring-expressive-slow) ease-(--ease-spring-effects-slow) motion-reduce:transition-none ${why && i < read ? "bg-size-[100%_100%]" : "bg-size-[0%_100%]"}`}>{changed(i) ? better : text}</mark>
+                <mark className={`bg-transparent bg-linear-to-r from-[#ffb3d6] to-[#ffb3d6] box-decoration-clone bg-no-repeat text-inherit transition-[background-size] duration-(--duration-spring-expressive-slow) ease-(--ease-spring-effects-slow) motion-reduce:transition-none ${why && i < read ? "bg-size-[100%_100%]" : "bg-size-[0%_100%]"}`}>{changed.includes(i) ? better : text}</mark>
               </p>
             </li>
           ))}
@@ -310,4 +335,4 @@ function Paper({ words, clauses, read, now, changed, nameOf, onOpen }: { words: 
       </article>
     </div>
   )
-}
+})
