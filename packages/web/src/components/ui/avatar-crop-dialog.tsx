@@ -30,6 +30,7 @@ import {
   DialogHeader,
   DialogTitle,
   Slider,
+  keepTouch,
 } from "@prismshadow/penguin-kit";
 import { AVATAR_MAX_ZOOM, clampCrop, initialCrop, type AvatarCrop } from "../../lib/avatar-image";
 
@@ -66,6 +67,7 @@ export function AvatarCropDialog({
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (busy) return;
     e.currentTarget.setPointerCapture(e.pointerId);
+    keepTouch(e.currentTarget, e.pointerId);
     drag.current = { x: e.clientX, y: e.clientY, crop };
   };
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {

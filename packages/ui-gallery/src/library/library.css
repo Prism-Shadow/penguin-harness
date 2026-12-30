@@ -1,13 +1,15 @@
 /*
- * The framed component library's stylesheet: the Web App's own entry, exactly as the app loads
- * it (Tailwind pointed at the app's sources, since they sit outside this Vite root), then the
- * Foundations boards' sheet, then the little the board pages add — a page padding on the theme's
- * canvas and a few row layouts. The boards read the theme's tokens, so lengths here are rem and
- * every colour is a token, as in foundations.css.
+ * The framed component library's stylesheet: how the old library's parts look, as the app has it
+ * for a plugin that draws with them, and the Web App's own entry (Tailwind pointed at the sources
+ * of both, since they sit outside this Vite root), then the Foundations boards' sheet, then the
+ * little the board pages add — a page padding on the theme's canvas and a few row layouts. The
+ * boards read the theme's tokens, so lengths here are rem and every colour is a token, as in
+ * foundations.css.
  */
+@import "../../../web/src/older-plugins/older-plugins.css";
 @import "../../../web/src/styles.css";
 @source "../../../web/src";
-/* The app's sheet leaves the old library out; what is framed here still draws with it. */
+/* The app's sheet leaves the old library's classes out. */
 @source "../../../ui/src";
 @source not "../../../ui/src/testing";
 /* The moved library web halves' markup the boards read carries class strings too. */

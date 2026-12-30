@@ -11,6 +11,7 @@
  * - Given a dock just moved from the side to the bottom, a tab can be dragged back at once.
  */
 import { expect, test } from "@playwright/test";
+import { tapTold } from "../../web/e2e/tap-told.mjs";
 
 /** Opens the tools ball's menu. On a phone the ball waits behind its handle at the edge. */
 async function openLauncher(page) {
@@ -135,8 +136,9 @@ for (const phone of [false, true]) {
       // As far as the pointer: the edge keeps the distance at which it was taken.
       expect(Math.abs((await edge()) - pressedAt - (phone ? 45 : 60))).toBeLessThan(2);
       if (phone) {
-        await dock.getByTestId("dock-fullscreen").tap();
-        await expect(dock).toHaveAttribute("data-fullscreen", "full");
+        await tapTold(page, dock.getByTestId("dock-fullscreen"), () =>
+          expect(dock).toHaveAttribute("data-fullscreen", "full"),
+        );
       }
     });
   });
@@ -204,7 +206,8 @@ for (const reducedMotion of ["no-preference", "reduce"]) {
       });
       return transitions;
     });
-    await right.getByTestId("dock-move").click();
+    await right.getByTestId("dock-add").click();
+    await page.getByTestId("dock-move").click();
     // The start page opens the conversation's Files tool, keyed by its page.
     const files = '[data-tab-id^=":app:session-tool/workspace/"]';
     const tab = bottom.locator(files);
@@ -213,7 +216,7 @@ for (const reducedMotion of ["no-preference", "reduce"]) {
     await page.mouse.move(x, box.y + box.height / 2);
     await page.mouse.down();
     await page.mouse.move(x + 10, box.y - 120, { steps: 5 });
-    const target = page.locator('[data-testid="dock-layout-target"][data-dock-pos="right"]');
+    const target = page.getByTestId("dock-landing");
     await expect(target).toBeVisible();
     expect(await arrivals.jsonValue()).toEqual([]);
     const drop = await target.boundingBox();

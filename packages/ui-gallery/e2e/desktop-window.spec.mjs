@@ -66,6 +66,19 @@ async function thumbRows(page) {
   );
 }
 
+/** The same once two pictures running show it alike: a list may still find out how long it is. */
+async function restingRows(page) {
+  let rows;
+  await expect
+    .poll(async () => {
+      const before = rows;
+      rows = await thumbRows(page);
+      return JSON.stringify(rows) === JSON.stringify(before);
+    })
+    .toBe(true);
+  return rows;
+}
+
 /** Checks the thumb of `scroller` at both ends of what it scrolls. */
 async function expectWholeThumb(page, scroller) {
   await expect
@@ -78,9 +91,9 @@ async function expectWholeThumb(page, scroller) {
   const pane = page.locator(PANE);
   for (const end of [false, true]) {
     await scroller.evaluate((el, down) => el.scrollTo(0, down ? el.scrollHeight : 0), end);
-    const rows = await thumbRows(page);
+    const rows = await restingRows(page);
     await pane.evaluate((el) => el.style.setProperty("border-radius", "0", "important"));
-    const uncut = await thumbRows(page);
+    const uncut = await restingRows(page);
     await pane.evaluate((el) => el.style.removeProperty("border-radius"));
     expect(uncut.length, "the thumb is drawn").toBeGreaterThan(20);
     expect(rows, `at the ${end ? "end" : "top"}`).toEqual(uncut);
@@ -102,6 +115,8 @@ async function openPanel(page, mode) {
   await openWindow(page, "modern", "/chat/s-hooks-index", mode);
   await page.getByTestId("dock-launcher-ball").click();
   await page.getByTestId("dock-launcher-open-trace").click();
+  const dock = page.locator('[data-testid="dock"][data-open="true"]');
+  await dock.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
   return page.locator('[data-dock-panel*="/trace/"] [data-scroll-box]');
 }
 
