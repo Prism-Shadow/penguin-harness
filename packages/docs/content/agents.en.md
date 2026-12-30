@@ -26,7 +26,7 @@ Each agent card shows:
 - the agent's Session activity over the last 30 days;
 - **New chat**, which starts a conversation with the agent; **Settings**, which opens its settings; an icon that opens its costs in **Cost Center**; **Export agent**, which opens the export dialog (see [Export and import an agent](#export-and-import-an-agent)); and a delete button.
 
-When a newer kernel is available for some agents, their cards show **Kernel update needed**, and a notice at the top of the page offers **Update now** and **Dismiss**. See [Update the kernel](#update-the-kernel).
+When PenguinHarness brings newer default settings, the agents that are behind show **New default configuration**, and a notice at the top of the page offers **Update** for all of them. The **✕** beside it hides the notice until there are newer ones again. See [Update the default configuration](#update-the-default-configuration).
 
 ### Agents on machines
 
@@ -112,7 +112,7 @@ To open an agent's settings, select **Settings** on its card, select one of its 
 
 | Tab | What you configure |
 | --- | --- |
-| **Overview** | Name, description and author, export and replace from a file, kernel updates, and restoring the default configuration |
+| **Overview** | Name, description and author, export and replace from a file, updating and restoring the default configuration |
 | **System Prompt** | `AGENTS.md` and the system prompt template |
 | **Runtime** | Turn limit, output tokens, thinking level, timeout and context compaction |
 | **Tools** | Built-in tool settings and MCP servers |
@@ -169,21 +169,21 @@ A `.tar.gz` snapshot package exported before this format imports the same way un
 
 For how versions and snapshots work, see [Self-Improvement](/self-improvement#snapshots-and-versions).
 
-### Update the kernel
+### Update the default configuration
 
-An agent's kernel version records which generation of the built-in default settings its configuration is based on. An existing agent never picks up newer defaults on its own. When PenguinHarness ships newer defaults, the **Kernel** section shows the current and the latest kernel version, and the Overview tab shows a red dot.
+An agent's kernel version records which generation of the built-in default settings its configuration is based on. An existing agent never picks up newer defaults on its own. When PenguinHarness brings newer ones, the agent's page starts with **New default configuration**, which names the two versions.
 
-1. In the **Kernel** section, select **Update kernel**.
+1. Under **New default configuration**, select **Update**.
 2. Confirm.
 
-Tabs you have not customized are updated to the current built-in defaults. A tab you have edited stays unchanged in full and is listed in the result. The name, description, author, Agent State version and MCP servers are not affected. For the details, see [Kernel updates](/configuration#kernel-updates).
+The parts you haven't changed move to the current defaults. A part you changed stays as it is and is listed in the result. The name, description, author, Agent State version and MCP servers are not affected. For the details, see [Kernel updates](/configuration#kernel-updates).
 
 > [!TIP]
-> To update several agents at once, select **Update now** in the notice at the top of the **Agents** page.
+> To update several agents at once, select **Update** in the notice at the top of the **Agents** page. The confirmation lists them.
 
 ### Restore the default configuration
 
-1. In the **Kernel** section, select **Restore default configuration**.
+1. At the end of the agent's page, open **Advanced**. Beside **Restore the default configuration**, select **Restore…**.
 2. Confirm.
 
 > [!WARNING]

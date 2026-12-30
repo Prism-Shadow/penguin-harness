@@ -115,13 +115,13 @@ To change which entries are favorites:
 
 Each area keeps the order of the table above, however its entries got there, and with nothing collapsible the chevron bar is gone. The choices are saved per browser.
 
-### Notification dots
+### Counts on entries
 
-A dot on a page entry means something is waiting there:
+A number beside a page entry, such as **3 updates**, means something is waiting there. While the sidebar is collapsed, the entry's icon has a dot instead.
 
-| Entry | What the dot means |
+| Entry | What is counted |
 | --- | --- |
-| **Agents** | Agents on an outdated kernel |
+| **Agents** | Agents with a new default configuration |
 | **Models** | Preset models to sync (shown to owners) |
 | **Plugins** | Plugin updates |
 | **Cost Center** | Unexpected errors |

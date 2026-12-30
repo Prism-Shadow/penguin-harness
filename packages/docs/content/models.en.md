@@ -356,11 +356,10 @@ While the test runs, the same icon stops it (**Stop speed test**): the model bei
 
 PenguinHarness updates can add preset models to the built-in catalog. While the catalog has presets the Project lacks, the Project owner sees:
 
-- a red dot on **Models** in the sidebar, which counts new models only;
-- a notice on the page, "{n} new preset models to add", with **Update now** and **Dismiss**;
-- **Add new models** in the page header, which appears only while there are models to add.
+- **1 update** beside **Models** in the sidebar, however many models are new;
+- a button in the page header that says how many there are, such as **Add 3 new models**.
 
-**Update now** and **Add new models** both open the same confirmation, which lists the models it will add; confirm to add them. **Dismiss** hides the notice and the red dot until a later catalog change; **Add new models** stays in the header while there are models to add.
+The button opens a confirmation, which lists the models it will add; **Add new models** adds them. **Dismiss** in the same dialog takes away the mark in the sidebar until a later catalog change. The button then waits behind the **…** of the header while there are models to add.
 
 Adding:
 

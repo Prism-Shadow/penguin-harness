@@ -124,7 +124,7 @@ Trace 不会再存一份这些内容，但会记录展示给模型、Web App 和
 - 已删除工具（`kill_command`、`kill_subagent`、`read_image`、`describe_image`）的条目不再参与组装。模型调用这类工具，会得到标准的未知工具错误。
 - 在 `read_file` 支持图片之前保存的条目，仍保留旧的描述和超时，尽管背后的实现已经能读取图片。
 
-要采用当前的定义，需要手动编辑 Agent 的 `system_config.yaml`，并从 `packages/core/src/state/default-config.ts` 的默认配置中复制相应条目。Agent 设置页上的**更新内核**只有在 **工具** 标签页不存在、或仍是未经编辑的旧默认值时才会重写这份列表；**还原为默认配置**则会始终重写，但会把整个配置一并重置。见[内核更新](/configuration#内核更新)。
+要采用当前的定义，需要手动编辑 Agent 的 `system_config.yaml`，并从 `packages/core/src/state/default-config.ts` 的默认配置中复制相应条目。Agent 页面上**默认配置有新版本**旁的**更新**只有在 **工具** 标签页不存在、或仍是未经编辑的旧默认值时才会重写这份列表；**还原为默认配置**则会始终重写，但会把整个配置一并重置。见[内核更新](/configuration#内核更新)。
 
 ### 调用描述
 
