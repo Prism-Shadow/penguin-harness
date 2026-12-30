@@ -5,8 +5,7 @@
  * the types it was checked against, the source's revision. It is written last, once the output
  * has loaded, so a build cut short has none; after an update, or with a damaged file, it differs.
  *
- * It finds stale output and is no guard against the Agent: whoever can write here can write
- * `index.ts`, which the server loads by itself and runs unconfined.
+ * It finds stale and damaged output. It guards against nobody who can write in the folder.
  */
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
