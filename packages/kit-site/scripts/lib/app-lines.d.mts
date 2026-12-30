@@ -1,6 +1,5 @@
 export interface Counted {
   lines: number
-  drawing: number
   kit: number
   names: string[]
 }

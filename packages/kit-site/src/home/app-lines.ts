@@ -16,6 +16,6 @@ function partOf(name: string) {
 
 /** What the Agent wrote for an app, and what it took from the kit, as the components' pages name it, with the lines behind that. */
 export function linesOf(app: AppName) {
-  const { lines, drawing, kit, names } = counted[app]
-  return { lines, drawing, kit, parts: [...new Set(names.map(partOf))].filter((part) => part !== undefined) }
+  const { lines, kit, names } = counted[app]
+  return { lines, kit, parts: [...new Set(names.map(partOf))].filter((part) => part !== undefined) }
 }

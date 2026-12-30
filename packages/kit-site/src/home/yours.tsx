@@ -25,7 +25,7 @@ const copy = {
     take: "Copy for the Agent",
     none: "No PenguinHarness yet?",
     download: "Download it",
-    look: "Or look around first",
+    look: "Look around",
   },
   zh: {
     first: "下一个，",
@@ -44,7 +44,7 @@ const copy = {
     take: "复制给 Agent",
     none: "还没有 PenguinHarness？",
     download: "去官网下载",
-    look: "也可以先逛逛",
+    look: "逛逛",
   },
 } satisfies Record<Lang, unknown>
 
@@ -114,9 +114,8 @@ export function Yours() {
         </p>
       </div>
       </section>
-      <nav aria-labelledby="look" className="mx-auto w-full max-w-5xl px-(--site-page-px) py-16 @5xl/page:px-0">
-          <h2 id="look" className="text-lg">{t.look}</h2>
-          <ul className="mt-3 grid grid-cols-2 gap-x-8 @3xl/page:grid-cols-4">
+      <nav aria-label={t.look} className="mx-auto w-full max-w-5xl px-(--site-page-px) py-16 @5xl/page:px-0">
+          <ul className="grid grid-cols-2 gap-x-8 @3xl/page:grid-cols-4">
             {mainNav(lang)
               .filter((n) => n.count && n.key !== "gallery")
               .map((n) => (

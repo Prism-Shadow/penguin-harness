@@ -23,9 +23,9 @@ const copy = {
     lead: `The component library of PenguinHarness: ${components.length} React parts are there already. The Agent writes only what is the shop’s own.`,
     start: "Download PenguinHarness",
     browse: "Browse components",
-    wall: ["One for a climbing gym.", "Each color is a route. The one that is picked above stands out on the wall."],
+    wall: "One for a climbing gym.",
     darkroom: ["One for a darkroom.", "Quiet while the paper lies in its tray. It speaks up when a hand is needed."],
-    menu: ["One for a kitchen.", "Each language has a layout of its own. Turn the sheet into Chinese."],
+    menu: ["One for a kitchen.", "Turn the sheet into Chinese."],
   },
   zh: {
     title: ["给花店的", "应用，", "Agent 写的。"],
@@ -33,9 +33,9 @@ const copy = {
     lead: `它是 PenguinHarness 的组件库，${components.length} 个 React 组件都是现成的，Agent 只写这家店自己的东西。`,
     start: "下载 PenguinHarness",
     browse: "浏览组件",
-    wall: ["给岩馆的。", "一种颜色是一条线。上面选中哪一条，墙上就亮哪一条。"],
+    wall: "给岩馆的。",
     darkroom: ["给暗房的。", "相纸泡着的时候它不出声，要你动手了才亮起来。"],
-    menu: ["给饭馆的。", "中文和英文各有各的排法。把菜单换成 English 看看。"],
+    menu: ["给饭馆的。", "把菜单换成 English 看看。"],
   },
 } satisfies Record<Lang, unknown>
 
@@ -73,7 +73,7 @@ export function HomePage() {
       </section>
       <AlreadyWritten />
       <section className="pt-24 @5xl/page:pt-40">
-        <Words title={t.wall[0]} text={t.wall[1]} app="wall" wide className="px-(--site-page-px)" />
+        <Words title={t.wall} app="wall" wide className="px-(--site-page-px)" />
         <AppPlace load={wall} headingLevel={3} className="mt-10 min-h-160 border-y @5xl/page:mt-14" />
       </section>
       {/* Two shops side by side, of another size and not on one line. */}

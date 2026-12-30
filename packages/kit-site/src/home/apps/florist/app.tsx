@@ -31,7 +31,6 @@ const en = {
   full: (n: number) => `${n} stems is all a hand can hold.`,
   tie: "Tie it",
   untie: "Untie",
-  take: "Press a flower to take it out.",
 }
 const TEXT: Record<KitLocale, typeof en> = {
   en,
@@ -51,7 +50,6 @@ const TEXT: Record<KitLocale, typeof en> = {
     full: (n) => `一把最多 ${n} 枝。`,
     tie: "扎好",
     untie: "解开",
-    take: "点哪枝，抽哪枝。",
   },
 }
 
@@ -120,7 +118,6 @@ export default function FloristApp({ headingLevel }: { headingLevel?: 1 | 2 | 3 
           <div className="relative min-h-0 flex-1">
             <Bouquet stems={stems} paper={paper} tied={tied} onTake={take} className="absolute inset-0 size-full" />
           </div>
-          <p className="absolute start-7 bottom-6 max-w-40 text-sm @max-4xl/app:hidden">{t.take}</p>
           {/* ui-allow hand-box: the card that goes with the flowers, with the words as they are typed */}
           <p className="absolute end-4 top-4 max-w-32 rotate-3 rounded-md bg-white px-3 py-2 font-serif leading-snug wrap-break-word @2xl/app:top-auto @2xl/app:bottom-4 @4xl/app:end-8 @4xl/app:bottom-8 @4xl/app:max-w-40 @4xl/app:px-4 @4xl/app:py-3 @4xl/app:text-lg">{words ?? t.words}</p>
         </section>
