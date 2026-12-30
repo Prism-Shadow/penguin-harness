@@ -2105,8 +2105,6 @@ export const en: Strings = {
         ? "1 Agent has a new default configuration"
         : `${n} Agents have a new default configuration`,
     agentsUpdate: "Update",
-    /** Updates every object the notice counts, behind the page's own confirmation. */
-    updateNow: "Update now",
     /** Heading of the confirmation's list of exactly what the batch would write to. */
     willTouch: "This will touch:",
     /** Bulk kernel update confirmation; the body reuses agent.kernelUpdateConfirmBody verbatim. */
@@ -2674,12 +2672,10 @@ export const en: Strings = {
     ].join("\n"),
     firstAgentTitle: "No Agent of your own yet",
     firstAgentDesc: "Describe the Agent you want and let AI create it — or set one up manually.",
-    sessionCount: (n: number): string => `${n} chat${n === 1 ? "" : "s"}`,
     toolCount: (n: number): string => `${n} tool${n === 1 ? "" : "s"}`,
     updatedAt: "Last modified",
     activity: (days: number): string => `${days}-day session activity`,
     settings: "Agent settings",
-    backToList: "Back to Agents",
     /** The settings page of an Agent it could not read: the title over the failure. */
     notFoundTitle: "Agent not found",
     openFailedTitle: "Couldn’t open this Agent",
@@ -4577,14 +4573,6 @@ export const en: Strings = {
       kind: "Group by content",
       none: "No grouping",
     },
-    /** What a plugin carries: the section titles of the grouping by content. */
-    kindLabel: {
-      workbenches: "Workbenches",
-      skills: "Skills",
-      hooks: "Hooks",
-      mcp: "MCP servers",
-      modules: "Server modules",
-    },
     otherCategory: "Other",
     /** A plugin's install status: the word beside the status glyph, and the grouping's section titles. */
     status: {
@@ -4633,19 +4621,8 @@ export const en: Strings = {
         ? "No plugin in this tab matches; 1 does across all plugins."
         : `No plugin in this tab matches; ${n} do across all plugins.`,
     showAllResults: "Show all results",
-    /** A plugin the market's curation selects: the carousel's eyebrow and a card's tag. */
-    selected: "Featured",
     /** The first tab of the market: every plugin, whatever the grouping. */
     tabAll: "All",
-    /** The sort select: its accessible name and its options. */
-    sortLabel: "Sort",
-    sort: {
-      featured: "Featured first",
-      recent: "Recently updated",
-      used: "Most used in this Project",
-      name: "Name",
-      popular: "Popular",
-    },
     /** Display-only compatibility filter (`package.json#penguin.compatible.penguin`). */
     compatibleOnly: "Compatible only",
     allVersions: "All versions",
@@ -4834,7 +4811,6 @@ export const en: Strings = {
     uninstalledToast: (plugin: string, agent: string): string =>
       `Uninstalled ${plugin} from ${agent}`,
     blankAgent: "New blank Agent",
-    updateOutdated: (n: number): string => (n === 1 ? "Update 1 Agent" : `Update ${n} Agents`),
     updateOnAgents: (n: number): string => `Update on ${n} ${n === 1 ? "Agent" : "Agents"}`,
     updateConfirmTitle: (name: string): string => `Update ${name}`,
     updateConfirmWarning: (name: string): string =>

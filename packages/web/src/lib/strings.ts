@@ -2261,8 +2261,6 @@ export const zh = {
     /** The Agents page's notice: how many of this server's Agents are behind. */
     agentsOutdated: (n: number): string => `${n} 个 Agent 的默认配置有新版本`,
     agentsUpdate: "更新",
-    /** Updates every object the notice counts, behind the page's own confirmation. */
-    updateNow: "现在更新",
     /** Heading of the confirmation's list of exactly what the batch would write to. */
     willTouch: "将影响以下对象：",
     /** Bulk kernel update confirmation; the body reuses agent.kernelUpdateConfirmBody verbatim. */
@@ -2870,12 +2868,10 @@ export const zh = {
     /** The list's call to action while the Project has no agent beyond the built-in default. */
     firstAgentTitle: "还没有自己的 Agent",
     firstAgentDesc: "描述你想要的 Agent，让 AI 帮你创建；也可以手动配置。",
-    sessionCount: (n: number): string => `${n} 个对话`,
     toolCount: (n: number): string => `${n} 个工具`,
     updatedAt: "最后修改",
     activity: (days: number): string => `近 ${days} 天 Session 活跃度`,
     settings: "Agent 设置",
-    backToList: "返回 Agent 列表",
     /** The settings page of an Agent it could not read: the title over the failure. */
     notFoundTitle: "找不到这个 Agent",
     openFailedTitle: "无法打开这个 Agent",
@@ -4849,14 +4845,6 @@ export const zh = {
       kind: "按内容分组",
       none: "不分组",
     },
-    /** What a plugin carries: the section titles of the grouping by content. */
-    kindLabel: {
-      workbenches: "工作台",
-      skills: "技能",
-      hooks: "钩子",
-      mcp: "MCP 服务器",
-      modules: "服务端模块",
-    },
     otherCategory: "其他",
     /** A plugin's install status: the word beside the status glyph, and the grouping's section titles. */
     status: {
@@ -4895,19 +4883,8 @@ export const zh = {
     /** The search matched nothing in the tab on show, but matches plugins in other tabs. */
     noMatchHere: (n: number) => cjk`当前标签下没有匹配的插件，全部插件中有 ${n} 个匹配。`,
     showAllResults: "在全部中查看",
-    /** A plugin the market's curation selects: the carousel's eyebrow and a card's tag. */
-    selected: "精选",
     /** The first tab of the market: every plugin, whatever the grouping. */
     tabAll: "全部",
-    /** The sort select: its accessible name and its options. */
-    sortLabel: "排序",
-    sort: {
-      featured: "精选优先",
-      recent: "最近更新",
-      used: "本项目在用最多",
-      name: "名称",
-      popular: "热门",
-    },
     /** 版本兼容筛选开关（仅影响列表筛选，关闭后可强制安装）。 */
     compatibleOnly: "仅显示兼容",
     allVersions: "全部版本",
@@ -5089,7 +5066,6 @@ export const zh = {
     uninstalledToast: (plugin: string, agent: string): string => cjk`已从 ${agent} 卸载 ${plugin}`,
     /** The install location's last choice: a new Agent for this plugin, created by the install. */
     blankAgent: "新建空白 Agent",
-    updateOutdated: (n: number): string => cjk`更新 ${n} 个 Agent`,
     /** The same offer in the detail, where there is room to say what is updated. */
     updateOnAgents: (n: number): string => cjk`更新 ${n} 个 Agent 上的副本`,
     updateConfirmTitle: (name: string): string => cjk`更新 ${name}`,
