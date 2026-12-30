@@ -193,7 +193,7 @@ describe("Backup & move: process log output", () => {
       );
 
       const projects = realApp.boot.tree.api<{ listAll(): unknown[] }>(
-        "ProjectsModule",
+        "ProjectsStoreModule",
         "Projects",
       );
       const listSpy = vi.spyOn(projects, "listAll").mockImplementationOnce(() => {

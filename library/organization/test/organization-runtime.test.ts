@@ -23,7 +23,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { parseOrgTriggerMessage, saveProjectConfig } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { openDatabase } from "@prismshadow/penguin-library-db";
-import { SCOPE_SCHEMA_SQL, ScopeNodesRepo } from "@prismshadow/penguin-library-scope";
+import { AUTH_SCHEMA } from "@prismshadow/penguin-library-auth";
+import { PROJECTS_SCHEMA } from "@prismshadow/penguin-library-project";
+import { SCOPE_SCHEMA, ScopeNodesRepo } from "@prismshadow/penguin-library-scope";
+import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
+import { ORGANIZATION_SCHEMA } from "../src/schema.js";
 import { MembersRepo } from "@prismshadow/penguin-library-project/repos/members";
 import { OrgCacheRepo } from "@prismshadow/penguin-library-organization/organizations";
 import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
@@ -140,8 +144,13 @@ describe("organization runtime", () => {
       default_model: { provider: "custom", model_id: "m-bench" },
       models: [{ provider: "custom", model_id: "m-bench" }],
     });
-    db = openDatabase(":memory:");
-    db.exec(SCOPE_SCHEMA_SQL);
+    db = openDatabase(":memory:", [
+      AUTH_SCHEMA,
+      PROJECTS_SCHEMA,
+      SCOPE_SCHEMA,
+      SESSION_SCHEMA,
+      ORGANIZATION_SCHEMA,
+    ]);
     const scopeNodes = wire(ScopeNodesRepo, { db });
     scopeNodes.setup();
     wire(UsersRepo, { db }).insert({
