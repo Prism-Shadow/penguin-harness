@@ -28,7 +28,6 @@ import { newAuthRuntimeState } from "@prismshadow/penguin-library-auth/runtime-s
 import {
   Channels,
   Config,
-  Db,
   HmrControl,
   Paths,
   ResourceGroups,
@@ -421,12 +420,12 @@ export function claimHmrCapabilities(resources: Resources): HmrClaim {
  * consumer's import site here, and the Runtime* providers below are the compile-time proof that
  * the claimed objects still satisfy the published classes.
  */
+export type { Db } from "@prismshadow/penguin-library-http/host-ports";
 export {
   Channels,
   Clock,
   Config,
   ConsoleLog,
-  Db,
   HmrControl,
   Log,
   Paths,

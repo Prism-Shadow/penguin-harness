@@ -1,4 +1,4 @@
-import { Module } from "@prismshadow/penguin-core/kernel";
+import { Module } from "@prismshadow/penguin-core/plugin";
 import type { Plugin } from "@prismshadow/penguin-core/plugin";
 import { WorkspaceFiles } from "./contract.js";
 import { WorkspaceFilesService } from "./workspace-files-service.js";
