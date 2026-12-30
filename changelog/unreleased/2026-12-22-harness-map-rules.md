@@ -13,5 +13,5 @@ The Harness Map gained its rules region, in five groups.
 - **Version numbers** explains the versions in use and gives one rule for anything new.
 - **Packaging and release** shows what a person does, what the pipeline does by itself, and what can go wrong.
 - **Three kinds of docs** separates the docs for users and developers, for agents that change the code, and for the running Agent.
-- **Design principles** says for each of the twelve which side to take when two good things disagree, and what goes against it.
+- **Design principles** says for each of the twelve which side to take when two good things disagree, and what goes against it. Four hold for every component and stand on the page.
 - Every value is read from the code when the site is built. The approval mode a new Session starts with became the constant `DEFAULT_APPROVAL_MODE`, so the map can read it; its value is unchanged.

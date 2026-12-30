@@ -1,8 +1,9 @@
 import type { MapNodeInput, Text } from "../src/types";
 
 /**
- * The design principles for a person: the English titles are the headings of the Skill
- * `design-principles`, and the build compares the two.
+ * The principles for a person. The English titles are the headings below "## Principles" in
+ * `.agents/skills/penguin-harness-dev/reference/principles.md`, in its order, and the build
+ * compares the two.
  */
 
 const t = (zh: string, en: string): Text => ({ zh, en });
@@ -15,6 +16,7 @@ const principle = (
   choice: Text,
   /** What goes against it. */
   against: Text,
+  weight: 1 | 2 = 2,
 ): MapNodeInput => ({
   id: `rules/principles/${id}`,
   parent: "rules/principles",
@@ -22,12 +24,16 @@ const principle = (
   title,
   line,
   status: "shipped",
-  weight: 2,
+  weight,
   more: t(
     `**取舍时**：${choice.zh}\n\n**反例**：${against.zh}`,
     `**When torn**: ${choice.en}\n\n**Against it**: ${against.en}`,
   ),
 });
+
+/** One that holds for every component: its title stands below the world map. */
+const overall = (...[id, title, line, choice, against]: Parameters<typeof principle>) =>
+  principle(id, title, line, choice, against, 1);
 
 export const principles: MapNodeInput[] = [
   {
@@ -40,6 +46,67 @@ export const principles: MapNodeInput[] = [
     weight: 1,
     stat: { label: t("条原则", "principles"), from: "count:principles" },
   },
+  overall(
+    "context",
+    t("Agent 只读干活要用的", "An Agent reads only what the job needs"),
+    t(
+      "放进上下文的每个字，每次请求都要付钱。",
+      "Every word in its context is paid for on each request.",
+    ),
+    t(
+      "宁可让它需要时读一份长一点的文件，也不让每个 Agent 都带着一句话。",
+      "A longer file read once, over a sentence every Agent carries.",
+    ),
+    t(
+      "把某一项功能的用法写进每个 Agent 的系统提示词。",
+      "A guide to one feature in the system prompt of every Agent.",
+    ),
+  ),
+  overall(
+    "structure",
+    t("结构够用就好，不多加", "Least structure that works"),
+    t(
+      "每个选项和层都要有人懂、有人维护。",
+      "Somebody has to know and keep every option and layer.",
+    ),
+    t(
+      "宁可接受一个写明的小代价，也不多加一套机制。",
+      "Accept a small cost that is written down over machinery that removes it.",
+    ),
+    t(
+      "为了省一次下载，加了加载器、第二种模式和一个设置。",
+      "A loader, a second mode and a setting, to save one download.",
+    ),
+  ),
+  overall(
+    "silent",
+    t("出了错要说出来", "Nothing fails or disappears silently"),
+    t("出了什么事，在用户遇到的地方说清楚。", "What went wrong is said where you meet it."),
+    t(
+      "宁可明确拒绝并说明怎么办，也不悄悄猜。",
+      "A plain refusal that says what to do, over a quiet guess.",
+    ),
+    t(
+      "消息渠道收不到消息，却从不说明。",
+      "A chat channel that receives nothing and never says so.",
+    ),
+  ),
+  overall(
+    "evidence",
+    t("好不好，量过才算", "Better means measured"),
+    t(
+      "同样的任务新旧各跑一遍，质量、成本、速度一起看。",
+      "Old against new on the same tasks: quality, cost and speed together.",
+    ),
+    t(
+      "用能说明问题的最便宜的证据，开始前先定上限；没量过就写「未测」。",
+      'The cheapest evidence that settles it, with a limit set beforehand. The rest is "not measured".',
+    ),
+    t(
+      "便宜的模型走同一条路，每次提交却调用最贵的。",
+      "The dearest model on every push, when a cheap one takes the same path.",
+    ),
+  ),
   principle(
     "files",
     t("文件是唯一真相", "Files are the truth"),
@@ -83,22 +150,6 @@ export const principles: MapNodeInput[] = [
     t("在引擎里为某一家模型写特例。", "A special case for one provider in the engine."),
   ),
   principle(
-    "structure",
-    t("够用的最少结构", "Least structure that works"),
-    t(
-      "每个选项和层都要有人懂、有人维护。",
-      "Somebody has to know and keep every option and layer.",
-    ),
-    t(
-      "宁可接受一个写明的小代价，也不多加一套机制。",
-      "Accept a small cost that is written down over machinery that removes it.",
-    ),
-    t(
-      "为了省一次下载，加了加载器、第二种模式和一个设置。",
-      "A loader, a second mode and a setting, to save one download.",
-    ),
-  ),
-  principle(
     "once",
     t("一个事实只记一次", "Record a fact once"),
     t("能从已有记录推出来的，不再另存。", "What the records already say is not stored again."),
@@ -109,19 +160,6 @@ export const principles: MapNodeInput[] = [
     t(
       "给下一条记录已经说明的事加一个新字段。",
       "A new field for what the next record already shows.",
-    ),
-  ),
-  principle(
-    "silent",
-    t("不悄悄出错或丢失", "Nothing fails or disappears silently"),
-    t("出了什么事，在用户遇到的地方说清楚。", "What went wrong is said where you meet it."),
-    t(
-      "宁可明确拒绝并说明怎么办，也不悄悄猜。",
-      "A plain refusal that says what to do, over a quiet guess.",
-    ),
-    t(
-      "消息渠道收不到消息，却从不说明。",
-      "A chat channel that receives nothing and never says so.",
     ),
   ),
   principle(
@@ -158,19 +196,6 @@ export const principles: MapNodeInput[] = [
     ),
   ),
   principle(
-    "together",
-    t("质量成本速度一起看", "Quality, cost and speed move together"),
-    t("一项变好、另一项变差，不算赢。", "A gain that another one pays for is not yet a gain."),
-    t(
-      "用能说明问题的最便宜的证据，开始前先定上限。",
-      "Take the cheapest evidence that settles it, with a limit set beforehand.",
-    ),
-    t(
-      "便宜的模型走同一条路，每次提交却调用最贵的。",
-      "The dearest model on every push, when a cheap one takes the same path.",
-    ),
-  ),
-  principle(
     "quiet",
     t("界面安静而一致", "Quiet, consistent interface"),
     t("只显示要用的，同一种东西同一个样子。", "Shows what you need, and like things look alike."),
@@ -179,12 +204,5 @@ export const principles: MapNodeInput[] = [
       "Do as the nearest page and well-known tools do. Remove before you add.",
     ),
     t("提示框里重复一遍按钮上的字。", "A tooltip that repeats the label."),
-  ),
-  principle(
-    "evidence",
-    t("结论要有证据", "Claims rest on evidence"),
-    t("算数的是有人看到过的行为。", "What counts is a behaviour somebody has seen."),
-    t("没测过就写「没测过」，不求好看。", 'Say "not measured" rather than look finished.'),
-    t("把源代码里的常量再写一遍的测试。", "A test that repeats a constant from the source."),
   ),
 ];
