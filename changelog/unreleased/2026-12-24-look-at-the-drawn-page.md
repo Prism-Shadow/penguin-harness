@@ -15,5 +15,6 @@ When an Agent builds an app for you, it now runs one command that draws the app 
 - With `--do <file.js>` it fills the page with records first, with `--dialog <file.js>` it opens the app's main form and looks at that too, and with `--url <address>` it looks at a page outside PenguinHarness.
 - It types into the page's text fields and names the one that empties the whole page. This happens in a separate copy of the page that can't save anything and is thrown away. If there are too many fields to try, it says how many it left out.
 - It names a field that changes or cuts what you typed without saying so, a number torn from its unit at a line's end, and bars in one list that can't be compared because their full lengths differ.
+- It finds a total that is out of sight until you scroll a table sideways, a word that runs out of its card, lines that a low box cuts off, and texts that lie over each other.
 - With `--pictures <folder>` it saves four small pictures in the same run: wide, phone, dark and the form. The guide asks an Agent to look twice, not until nothing is left, since every round of looking costs tokens.
 - The guides for apps and web pages point to this command and no longer ask Agents to write their own browser scripts for it.

@@ -3,7 +3,7 @@ id: main-action-repeated
 checked by: drawn
 for: our screens, Agents' pages
 level: problem
-from: DESIGN.md, Color; DESIGN.zh.md, 颜色
+from: DESIGN.md, Color
 ruled: 2026-12-25, a black button in every row was refused
 ---
 

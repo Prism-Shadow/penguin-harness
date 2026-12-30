@@ -3,7 +3,7 @@ id: same-on-every-card
 checked by: drawn, then a person or a model
 for: our screens, Agents' pages
 level: advice
-from: DESIGN.md, Voice R9; DESIGN.zh.md, 文案 R9
+from: DESIGN.md, Voice R9
 ruled: 2026-12-25, the same fact on every card was refused
 ---
 

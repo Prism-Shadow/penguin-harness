@@ -3,7 +3,7 @@ id: edge-and-shadow
 checked by: drawn
 for: our screens, Agents' pages
 level: problem
-from: DESIGN.md, Elevation; DESIGN.zh.md, 层级
+from: DESIGN.md, Elevation
 ruled: 2026-12-24 (App Center), 2026-12-25 (model library)
 ---
 

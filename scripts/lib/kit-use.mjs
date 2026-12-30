@@ -20,7 +20,7 @@ export { HAND_KINDS };
 const NOT_READ = [
   [
     /^packages\/(ui|ui-gallery|landing|docs)\//,
-    "the old side, stays until the migration (the owner, 2026-12-25); what new screens still draw with penguin-ui is counted there",
+    "the sites and their library, which stay as they are; what new screens still draw with penguin-ui is counted there",
   ],
   [
     /(^|\/)(test|tests|__tests__|fixtures|testing|e2e)\/|\.(test|spec|bench)\.\w+$/,
