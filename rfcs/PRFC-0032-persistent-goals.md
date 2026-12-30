@@ -158,7 +158,7 @@ Live work alone is not enough for a rest: a development server the Agent started
 One Task can run for hours, so a goal that is heard only between Tasks would meet its limits late and lose its context early. The host follows the Task that carries a persistent goal and, between two of its model requests, passes on what the goal plugin has to say:
 
 - **A limit was reached.** The request in progress finishes, and so do the tool calls that have begun. From then on the host lets [no new work](#no-new-work-after-a-limit) begin. Before the next request the Task is told to wrap up, and what remains of it is the wrap-up. The Task may make a small, fixed number of further requests. After those the host stops it, and the goal still ends by the limit.
-- **The context was compacted.** The message that opened the round, and the messages the user sent during it, are no longer in the context. The Task is told the objective, all updates including those it has just received, how the goal works, and what still runs in the background.
+- **The context was compacted.** The message that opened the round, and the messages the user sent during it, are no longer in the context. Before its next request the Task is told the objective, all updates including those it has just received, how the goal works, and what still runs in the background. That holds whatever else happens at the same moment. When a limit is reached, the wrap-up is told all of it. When a message comes in just as the Task is over, so is the Task that goes on for it. When the provider refuses a request and a new context takes over, so is the turn that is sent again.
 
 A Task that is about to end by itself is told nothing, because the stop hook decides at its end. Once a limit is reached, the running Task asks for no approval: a call that would need one is denied. If the deadline arrives while a Task runs, so is every call already waiting for one, a subagent's included, because the Task might wait for the answer forever.
 
@@ -202,7 +202,7 @@ An unfinished turn that the user sends again brings no message, and the goal add
 A user's message reaches a live persistent goal in one of three ways:
 
 - Sent while the goal rests, it is recorded during re-entry, before the Task makes its first request.
-- Sent while a Task is running, it is delivered as steering. The goal plugin reads it from the Trace when that Task ends, or earlier when the context is compacted.
+- Sent while a Task is running, it is delivered as steering. The goal plugin reads it from the Trace when that Task ends, or earlier, whenever the goal speaks to the Task.
 - Sent between two Tasks of a run, when there is no Task to steer, it is held and handed to the next one as steering. It does not wait behind the whole goal. If the run ends first, it is a message to a goal at rest, or an ordinary message.
 
 A message that the user queues to follow the run, instead of sending it into the run, waits for the run to end, as it does today. It then reaches the goal at rest, or is an ordinary message if the goal is over.
@@ -225,7 +225,7 @@ Ending a persistent goal, in any of the six ways, does not stop background work.
 
 Work that was to report before the goal began is not the goal's, and neither is work started by a Task that answered somebody else's message meanwhile, such as a schedule's prompt. Once a report reaches that Task, or the user writes into it, it acts for the goal as well, and what it starts from then on is the goal's. While the goal is live, such a report wakes a rest like any other. Once the goal has ended, the report still arrives, and starts an ordinary Task.
 
-The model may not know by then that the goal is over. When the user stopped the goal, or its run broke off, no Task was left to say so. When the user answers a blocked goal, or asks for more after a limit, the goal seems to go on. Unless the goal is complete, the next Task that a message or a report starts therefore carries one message from the goal plugin. It says that the goal has ended and no round follows any more, that the objective is to be continued only if the user asks for that, as an answer to a blocked goal does, and that the work the goal started no longer reports. Without it, a model could go on with a goal the user has cancelled, wait for a result that will not come, or end its turn and count on a round that never starts.
+The model may not know by then that the goal is over. When the user stopped the goal, or its run broke off, no Task was left to say so. When the user answers a blocked goal, or asks for more after a limit, the goal seems to go on. Unless the goal is complete, the next Task that a message or a report starts therefore carries one message from the goal plugin. It says that the goal has ended and no round follows any more, that the objective is to be continued only if the user asks for that, as an answer to a blocked goal does, and that the work the goal started no longer reports. Without it, a model could go on with a goal the user has cancelled, wait for a result that will not come, or end its turn and count on a round that never starts. If the context was compacted or the model switched after the goal last spoke, the message also gives the objective, the updates and the work that still runs, for the model would have nothing to go on with otherwise.
 
 An outcome is announced once. The Session's report queue already delivers each report to exactly one Task. One further rule closes the remaining path: a poll that sees the end takes the report's place, and withdraws one that is still queued. A model that polls again later is answered again, because it asked. Nothing is remembered per piece of work, because one piece of work can report more than once: a subagent that is sent a follow-up reports again under the same id, and that report is a new outcome.
 
@@ -245,7 +245,7 @@ A change of the Project's models or of the Agent's plugins otherwise moves an id
 
 ### What does not change
 
-- Ordinary chat. A Session that never ran a persistent goal takes none of the paths above. What every Session gets are the three additions to the core, below, and the rule that a poll takes the report's place.
+- Ordinary chat. A Session that never ran a persistent goal takes none of the paths above. What every Session gets are the three additions to the core, below, the rule that a poll takes the report's place, and that a message still queued goes along when a refused turn is sent again.
 - Background work from before a goal. Once the goal has ended, it reports, or waits to be polled, as it would have without the goal.
 - Goals that are not persistent: their statuses, their endings and the meaning of the user's stop.
 - Approvals and the sandbox ([PRFC-0009](./PRFC-0009-sandbox.md#summary)). Every Task of a persistent goal runs under the Session's existing policy. An approval nobody is present to answer waits as it does today, but does not hold up a Task past the goal's deadline.
@@ -286,7 +286,7 @@ The model edits the goal file by hand, and a careless edit is an ordinary mistak
 
 ### Updates outlive the context
 
-> Every message from the user that reaches a live persistent goal is kept verbatim and in order as an [update](#recording-updates), every later message of the live goal restates it, and a running Task whose context was compacted is told it again.
+> Every message from the user that reaches a live persistent goal is kept verbatim and in order as an [update](#recording-updates), every later message of the live goal restates it, and a running Task whose context was compacted is told it again before its next request, a wrap-up included.
 
 The goal's record, not the conversation, is where a changed requirement lives. Break this and compaction decides which of the user's requirements still apply.
 
