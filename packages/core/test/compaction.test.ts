@@ -3507,6 +3507,39 @@ describe("a request the provider refuses hands off to a new context", () => {
     expect(textOf(note!)).toContain(transcribeRequestError("rejected", refusal));
   });
 
+  it("what is queued while the refused request closes the context goes with the turn sent again, notices first", async () => {
+    const llm2 = finished();
+    const notices: AmspRecord[] = [];
+    const engine: ContextEngine = new ContextEngine({
+      llm: new ScriptedLLM([callTurn("c1"), refused()], "llm1"),
+      environment: fakeEnvironment,
+      compaction: roomy(),
+      backgroundNotices: { drain: () => notices.splice(0), pending: () => notices.length },
+      openNextContext: () => {
+        engine.steer([userText("use the smaller fixture")]);
+        notices.push(userText("the lint has finished", "harness"));
+        return { llm: llm2 };
+      },
+    });
+
+    const all = await collect(engine.run([userText("go")], { approve: allowAll }));
+
+    expect(llm2.calls).toHaveLength(1);
+    expect(llm2.calls[0]!.map(textOf)).toEqual([
+      bareNote(),
+      "the lint has finished",
+      "[user_steering]\nuse the smaller fixture\n[/user_steering]",
+    ]);
+    // On the stream like any other: between the end of the span and the request that carries them.
+    const at = all.findIndex((m) => payloadTypes([m])[0] === "compaction_end");
+    expect(kinds(all.slice(at, at + 4))).toEqual([
+      "compaction_end",
+      "text",
+      "text",
+      "request_begin",
+    ]);
+  });
+
   it("the note is built from the hand-off template read when the refusal arrives", async () => {
     let reads = 0;
     const templates: (string | undefined)[] = [];
