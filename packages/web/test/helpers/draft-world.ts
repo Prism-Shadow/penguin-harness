@@ -226,9 +226,10 @@ export function draftWorld(
     if (path === `${project}/machines`) return json(machines);
     if (path === `${project}/chat-defaults`) {
       const defaults = options.chatDefaults;
-      if (typeof defaults !== "function") return json(defaults ?? {});
-      const answered = await defaults(machine);
-      return answered instanceof Response ? answered : json(answered);
+      const answered = typeof defaults === "function" ? await defaults(machine) : defaults;
+      return answered instanceof Response
+        ? answered
+        : json({ defaultModel: projectModels.defaultModel, ...answered });
     }
     if (path === `${project}/models`) return json(projectModels);
     if (path === `${project}/agents` && method === "GET") {

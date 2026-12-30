@@ -447,6 +447,8 @@ export interface SessionsArchiveResponse {
 
 /** Per-Project new-chat defaults: prefill for the chat draft page. */
 export interface ChatDefaultsDto {
+  /** The top-level default model. Omit on PUT to leave it alone, even when clearing the block. */
+  defaultModel?: ModelRefDto;
   /** Preselected Agent; must reference an existing Agent of the Project (400 unknown_agent). */
   agentId?: string;
   /** Prefilled Workspace directory; absent/empty = a temporary workspace. */

@@ -39,6 +39,7 @@ import {
 import { apiError } from "@prismshadow/penguin-web/test-helpers/fetch";
 import {
   AGENT_ID,
+  MODELS,
   PROJECT_ID,
   draftWorld,
   mountDraft,
@@ -104,6 +105,18 @@ afterEach(async () => {
 });
 
 describe("a new conversation and its Project's defaults", () => {
+  it("sends with the model saved alongside the Workspace, not an older catalog default", async () => {
+    const next = { provider: "custom", modelId: "m-2" };
+    const world = draftWorld({
+      models: { ...MODELS, models: [...MODELS.models, { ...MODELS.models[0]!, ...next }] },
+      chatDefaults: { ...DEFAULTS, defaultModel: next },
+    });
+    const router = await draftReady();
+    await click(button(S.chat.send));
+    await waitFor(() => whereIs(router) === "/chat/session-1", 40);
+    expect(world.creates()[0]?.body).toMatchObject({ ...next, workspace: "/srv/default" });
+  });
+
   it("holds the message until they are known, then starts with them", async () => {
     const { defaults, arrive } = late();
     const world = draftWorld({ chatDefaults: () => defaults });

@@ -2,7 +2,7 @@
  * Same-tab notification that a Project's new-chat defaults were saved (project-settings
  * dialog → any live view seeded from them). The dialog and the draft page are mounted by
  * different trees (sidebar vs route), so a window CustomEvent is the narrowest channel: the
- * dialog dispatches after its PUTs land, carrying the fresh server-confirmed values, and a
+ * dialog dispatches after Save succeeds, carrying the fresh server-confirmed values, and a
  * mounted DraftView / ChatPage reseeds from the payload without refetching what the dialog
  * already holds. Same-tab only by design — other tabs (and the stripped localStorage cache)
  * pick the new defaults up on their next /chat/new mount.

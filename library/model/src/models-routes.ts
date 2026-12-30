@@ -121,7 +121,7 @@ export function modelConfigChanged(
 }
 
 /** Validate a paired reference object ({ provider, modelId }); shape mismatch throws 400. */
-function parseRef(value: unknown, label: string): ModelRefDto {
+export function parseModelRef(value: unknown, label: string): ModelRefDto {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     throw badRequest(`${label} must be a { provider, modelId } object.`);
   }
@@ -239,7 +239,7 @@ function parseModelsUpdate(body: Record<string, unknown>): ModelsUpdateRequest {
     }
     // A key change (either the provider group or the upstream id) goes through renamedFrom's paired old reference; unknown fields are ignored.
     if (m.renamedFrom !== undefined) {
-      entry.renamedFrom = parseRef(m.renamedFrom, `models[${i}].renamedFrom`);
+      entry.renamedFrom = parseModelRef(m.renamedFrom, `models[${i}].renamedFrom`);
     }
     if (m.contextWindow !== undefined) {
       if (typeof m.contextWindow !== "number" || !(m.contextWindow > 0)) {
@@ -364,11 +364,12 @@ function parseModelsUpdate(body: Record<string, unknown>): ModelsUpdateRequest {
   });
   const req: ModelsUpdateRequest = { models };
   if (body.defaultModel !== undefined) {
-    req.defaultModel = parseRef(body.defaultModel, "defaultModel");
+    req.defaultModel = parseModelRef(body.defaultModel, "defaultModel");
   }
   if (body.visionModel !== undefined) {
     // null clears it (a model stops being the Project's image understanding).
-    req.visionModel = body.visionModel === null ? null : parseRef(body.visionModel, "visionModel");
+    req.visionModel =
+      body.visionModel === null ? null : parseModelRef(body.visionModel, "visionModel");
   }
   if (body.toolModels !== undefined) {
     const table = body.toolModels;
@@ -379,7 +380,7 @@ function parseModelsUpdate(body: Record<string, unknown>): ModelsUpdateRequest {
       Object.entries(table as Record<string, unknown>).map(([key, ref]) => {
         const fault = toolBindingKeyFault(key);
         if (fault !== null) throw badRequest(`toolModels: ${fault}.`);
-        return [key, parseRef(ref, `toolModels.${key}`)];
+        return [key, parseModelRef(ref, `toolModels.${key}`)];
       }),
     );
   }

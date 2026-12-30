@@ -29,7 +29,7 @@
  * workspace), and the plain "New chat" names nothing. A direct visit or refresh keeps the
  * cache. Precedence per field: route state > draft cache > the Project's new-chat defaults
  * ([default_chat]) > built-in fallback (for the Agent: default_agent, then the first —
- * newChatAgentId); the model default already flows through models.defaultModel.
+ * newChatAgentId). The Project model comes from the same response as the Agent.
  *
  * Saving the Project's new-chat defaults resets the seeded selections so new chats pick
  * the change up: the project-settings dialog strips the cached pins (next visits reseed
@@ -66,7 +66,6 @@ import {
   WorkspaceSelect,
   defaultChatModel,
   effectiveThinkingLevel,
-  sameModelRef,
 } from "@prismshadow/penguin-web/internal-hub";
 import type { MachineLink, PermissionPick } from "@prismshadow/penguin-web/internal";
 
@@ -85,7 +84,6 @@ import { ComposerBanner, Notice } from "@prismshadow/penguin-ui";
 import type {
   AgentSummary,
   ApprovalMode,
-  ChatDefaultsDto,
   ModelRefDto,
   ModelsResponse,
   SessionCreateRequest,
@@ -123,12 +121,7 @@ import {
   type ChatDefaultsChangedDetail,
 } from "../chat-defaults-event";
 import { newChatAgentId } from "../new-chat";
-import {
-  readChatDefaults,
-  requestedApproval,
-  shownApproval,
-  useTargetDefaults,
-} from "../draft-permission";
+import { requestedApproval, shownApproval, useTargetDefaults } from "../draft-permission";
 import { useAgentSkills } from "../use-agent-skills";
 
 import { FilesPanelToggle } from "../dock-toggles";
@@ -285,7 +278,7 @@ export function DraftView({
   // when it cannot hold them, where dropping it would start the Session on that server's
   // default instead of what the person asked for.
   const [sandboxPick, setSandboxPick] = useState<Partial<SessionSandbox>>(cached.sandbox ?? {});
-  const [modelRef, setModelRef] = useState<ModelRefDto | null>(cached.modelRef ?? null);
+  const [pickedModel, setModelRef] = useState<ModelRefDto | null>(cached.modelRef ?? null);
   const [promptHooks, setPromptHooks] = useState<string[]>(cached.promptHooks ?? []);
   const textRef = useRef(cached.text ?? "");
   // A restored prompt can match an example. Typing only clears that match once.
@@ -313,39 +306,16 @@ export function DraftView({
   // null = not known: still loading, or the read failed (`defaultsFailed`), which is not "no
   // defaults". The first message waits for them (beforeSend below) and the thinking picker stays
   // disabled until they are in.
-  const [chatDefaults, setChatDefaults] = useState<ChatDefaultsDto | null>(null);
-  const [defaultsFailed, setDefaultsFailed] = useState(false);
-  /** Bumped to read them once more after a failure. */
-  const [defaultsRound, setDefaultsRound] = useState(0);
-  /**
-   * Set once the chat-defaults-changed event delivered a fresh block (see the reseed
-   * handler below): from then on the mount-time fetch must not apply — it was started
-   * earlier and would overwrite the fresher event payload when it resolves.
-   */
-  const defaultsFromEventRef = useRef(false);
-  useEffect(() => {
-    let cancelled = false;
-    // This server's defaults, the block every machine is synced from; a draft on a machine
-    // takes its models, its Agent's thinking level and its permission defaults from that machine
-    // (`models`, getAgentConfig, useTargetDefaults below).
-    readChatDefaults(projectId, null, () => !cancelled)
-      .then((res) => {
-        if (!cancelled && !defaultsFromEventRef.current) setChatDefaults(res);
-      })
-      .catch(() => {
-        if (!cancelled) setDefaultsFailed(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [projectId, defaultsRound]);
-  // The permission defaults come from the server the Session will run on, this one included:
-  // its Sandbox switch, presets and default preset are its own (draft-permission.ts).
-  const { defaults: target, reload: reloadTarget } = useTargetDefaults(
+  const local = useTargetDefaults(projectId, null, true);
+  const { answer: chatDefaults, failed: defaultsFailed } = local.defaults;
+  const { reload: readDefaultsAgain, adopt: setChatDefaults } = local;
+  // Only a remote Workspace needs another server's permission and model defaults.
+  const remote = useTargetDefaults(
     projectId,
     workspaceMachine,
-    workspaceMachine === null || remoteLink === "connected",
+    workspaceMachine !== null && remoteLink === "connected",
   );
+  const { defaults: target, reload: reloadTarget } = workspaceMachine === null ? local : remote;
 
   /**
    * Fields the user already touched this mount: the project defaults arrive async (after
@@ -453,8 +423,7 @@ export function DraftView({
   // above, deferred until the defaults resolve. It is only seeded when nothing with higher
   // precedence claims it — no route override, no mount-time cached value (a cached ""
   // workspace counts: it is an explicit temporary workspace), and no user edit since mount.
-  // Model is deliberately not here (models.defaultModel already flows through its own fallback
-  // effect below — the single-sourced default), nor is the approval mode, which is never seeded
+  // Model and approval are derived below, rather than turning a default into a pick
   // (approvalPick).
   const [defaultsApplied, setDefaultsApplied] = useState(false);
   const workspaceNamed = stateWorkspace !== undefined || cached.workspace !== undefined;
@@ -475,13 +444,20 @@ export function DraftView({
     () => models?.models.filter((m) => m.chatEligible !== false) ?? [],
     [models],
   );
-  const modelInfo = chatModels.find((m) => sameModelRef(m, modelRef));
-  // A cached choice or an older Project default can name a model intended only for tools.
-  useEffect(() => {
-    if (!models || modelInfo) return;
-    const next = defaultChatModel(models.models, models.defaultModel);
-    setModelRef(next ? { provider: next.provider, modelId: next.modelId } : null);
-  }, [models, modelRef, modelInfo]);
+  // The catalog may have been read before Save. Its default is provisional until the
+  // defaults arrive; never turn it into a pick that would outlive that response.
+  const defaultModel = target.answer === null ? models?.defaultModel : target.answer.defaultModel;
+  const modelInfo =
+    defaultChatModel(chatModels, pickedModel) ?? defaultChatModel(chatModels, defaultModel);
+  const modelRef = useMemo(
+    () =>
+      modelInfo
+        ? { provider: modelInfo.provider, modelId: modelInfo.modelId }
+        : models
+          ? null
+          : pickedModel,
+    [modelInfo, models, pickedModel],
+  );
 
   /**
    * Live reseed: the project-settings dialog saved new defaults in THIS tab while the
@@ -493,17 +469,19 @@ export function DraftView({
    * effect then pins the NEW values. Typed text and staged skills are user content and
    * stay untouched; route-state overrides and in-mount picks are superseded — the save is
    * the later explicit intent, and the next fresh mount would drop them anyway. Values
-   * come from the event payload (server-confirmed by the dialog's PUTs), not a refetch.
+   * come from the event payload (server-confirmed by Save), not a refetch.
    * The mount-time seeding effects re-run when chatDefaults changes but cannot fight
    * this: their apply-once refs are already consumed, and where they are not, they
    * re-apply the same fresh values.
    */
   const onDefaultsChanged = useCallback(
     (detail: ChatDefaultsChangedDetail) => {
+      // Unlike a GET, the event may carry just the model or just the chat block.
+      const block = detail.defaults ?? chatDefaults;
+      const model = detail.defaultModel ?? block?.defaultModel ?? chatDefaults?.defaultModel;
+      if (block) setChatDefaults(model ? { ...block, defaultModel: model } : block);
       if (detail.defaults) {
         const d = detail.defaults;
-        defaultsFromEventRef.current = true;
-        setChatDefaults(d);
         touchedRef.current = { workspace: false };
         setWorkspace(d.workspace ?? "");
         // The default Workspace is on this server, as on a fresh mount, whose cache no longer
@@ -511,17 +489,14 @@ export function DraftView({
         setWorkspaceMachine(null);
         // The new pin, or this server's default preset, decides from here, as on a fresh mount.
         setApprovalPick(null);
-        reloadTarget();
         // The Agent a fresh mount would now start on (the new block's default while it names
         // an Agent, then default_agent, then the first).
         setAgentId(newChatAgentId(agents, d));
       }
-      // New default model: adopt it directly (the event carries the authoritative pair).
-      // Setting null and leaning on the fallback effect would race ChatPage's models
-      // refetch and re-pin the STALE default from the old models prop.
+      // Only an explicit model switch supersedes a draft's own pick.
       if (detail.defaultModel !== undefined) setModelRef(detail.defaultModel);
     },
-    [agents, reloadTarget],
+    [agents, chatDefaults, setChatDefaults],
   );
   /** Latest-closure mirror for the window listener (same convention as persistRef). */
   const onDefaultsChangedRef = useRef(onDefaultsChanged);
@@ -653,7 +628,7 @@ export function DraftView({
     // here, against a path that only exists somewhere else.
     if (workspaceMachine !== null) data.machineId = workspaceMachine;
     if (agentId) data.agentId = agentId;
-    if (modelRef) data.modelRef = modelRef;
+    if (modelRef && (pickedModel || target.answer)) data.modelRef = modelRef;
     if (promptHooks.length > 0) data.promptHooks = promptHooks;
     if (skillsRef.current.length > 0) data.skills = skillsRef.current;
     // Carried through every write, so a reload finds the prefill still marked as composed
@@ -675,6 +650,8 @@ export function DraftView({
     approvalPick,
     sandboxPick,
     modelRef,
+    pickedModel,
+    target.answer,
     promptHooks,
   ]);
 
@@ -962,17 +939,13 @@ export function DraftView({
 
   // The approval mode and the Workspace of the first message come from the Project's defaults, so
   // it never goes out without them. Sending after a failed read reads them once more.
-  const readDefaultsAgain = useCallback(() => {
-    setDefaultsFailed(false);
-    setDefaultsRound((n) => n + 1);
-    reloadTarget();
-  }, [reloadTarget]);
+  const defaultsReady = defaultsApplied && chatDefaults !== null;
   const beforeSend = useCallback(() => {
-    if (defaultsApplied) return true;
+    if (defaultsReady) return true;
     setSendWaiting(true);
     if (defaultsFailed) readDefaultsAgain();
     return false;
-  }, [defaultsApplied, defaultsFailed, readDefaultsAgain]);
+  }, [defaultsReady, defaultsFailed, readDefaultsAgain]);
 
   /**
    * The start dashboard's examples and shortcuts: a click FILLS the composer —
@@ -996,10 +969,10 @@ export function DraftView({
   useEffect(() => {
     if (!sendWaiting) return;
     // The Agent may come from the defaults as well, one render after them.
-    if (defaultsApplied ? agentId === null : !defaultsFailed) return;
+    if (defaultsReady ? agentId === null : !defaultsFailed) return;
     setSendWaiting(false);
-    if (defaultsApplied) composerRef.current?.send();
-  }, [sendWaiting, defaultsFailed, defaultsApplied, agentId, composerRef]);
+    if (defaultsReady) composerRef.current?.send();
+  }, [sendWaiting, defaultsFailed, defaultsReady, agentId, composerRef]);
 
   useEffect(() => {
     onAgentChange?.(resolvedAgentId, workspaceMachine);
@@ -1019,26 +992,23 @@ export function DraftView({
   // No default model, and none chosen for this chat: Send waits for one (ChatInput's canSend),
   // and the composer's top band says so, with the way to the Default model settings dialog for
   // the owner (a member is told whom to ask).
-  const noDefaultBanner = models &&
-    chatModels.length > 0 &&
-    !models.defaultModel &&
-    modelRef === null && (
-      <ComposerBanner
-        {...(currentProject?.role === "owner"
-          ? { action: { label: S.defaultModels.composerAction, onClick: requestDefaultModels } }
-          : {})}
-      >
-        {currentProject?.role === "owner"
-          ? S.defaultModels.composerNone
-          : S.defaultModels.composerNoneMember}
-      </ComposerBanner>
-    );
+  const noDefaultBanner = models && chatModels.length > 0 && !defaultModel && modelRef === null && (
+    <ComposerBanner
+      {...(currentProject?.role === "owner"
+        ? { action: { label: S.defaultModels.composerAction, onClick: requestDefaultModels } }
+        : {})}
+    >
+      {currentProject?.role === "owner"
+        ? S.defaultModels.composerNone
+        : S.defaultModels.composerNoneMember}
+    </ComposerBanner>
+  );
 
   const defaultsBanner = sendWaiting ? (
     <ComposerBanner tone="info">{S.chat.newChatDefaultsWaiting}</ComposerBanner>
   ) : (
     defaultsFailed &&
-    !defaultsApplied && (
+    !defaultsReady && (
       <ComposerBanner action={{ label: S.common.retry, onClick: readDefaultsAgain }}>
         {S.chat.newChatDefaultsFailed}
       </ComposerBanner>
@@ -1072,7 +1042,7 @@ export function DraftView({
         onChangeModel={setModelRef}
         thinkingLevel={thinkingLevel}
         onChangeThinkingLevel={onChangeThinkingLevel}
-        {...(models?.defaultModel !== undefined ? { defaultModel: models.defaultModel } : {})}
+        {...(defaultModel !== undefined ? { defaultModel } : {})}
         {...(contextWindow !== undefined ? { contextWindow } : {})}
         contextNow={0}
         vision={vision}

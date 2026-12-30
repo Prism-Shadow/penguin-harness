@@ -2,21 +2,22 @@
  * New-chat defaults routes: GET|PUT /api/projects/:p/chat-defaults (the `[default_chat]`
  * block of .project_config.toml). Any member can read (the draft page prefills from it);
  * only the owner can replace it. PUT is declarative whole-block replace: an omitted key
- * clears it, an empty body removes the block. The default MODEL is not part of this block —
- * it stays the top-level `default_model` maintained via the models routes.
+ * clears it, an empty body removes the block. The top-level default model is independent:
+ * a Save may also switch it, but an omitted model is never cleared.
  */
 import type {
   Access,
   ProjectConfigStore,
+  StoredChatDefaults,
 } from "@prismshadow/penguin-library-project";
 import type { ChatDefaultsDto } from "@prismshadow/penguin-library-session/contract";
+import { parseModelRef } from "@prismshadow/penguin-library-model/models-routes";
 import { Hono } from "hono";
 import {
   CHAT_APPROVAL_MODES,
   DEFAULT_CHAT_THINKING_LEVELS,
   isValidId,
-  parseDefaultChat,
-  projectConfigPath,
+  type ProjectChatDefaults,
 } from "@prismshadow/penguin-core";
 import type { SessionSandbox } from "@prismshadow/penguin-library-session";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
@@ -28,8 +29,7 @@ import type { Machines } from "../../machines/service.js";
 /** What this route group reaches — bound by its module (src/modules). */
 export interface ChatDefaultsRouteDeps {
   agentConfigService: AgentConfig;
-  root: string;
-  projectConfigService: Pick<ProjectConfigStore, "readRaw" | "writeRaw">;
+  projectConfigService: Pick<ProjectConfigStore, "getChatDefaults" | "setChatDefaults">;
   access: Access;
   /** The sandbox policy a new Session starts with (the server's settings), served beside the block. */
   sandboxDefaults?: () => SessionSandbox;
@@ -37,29 +37,30 @@ export interface ChatDefaultsRouteDeps {
   machines: Pick<Machines, "syncConfigEverywhere">;
 }
 
+function defaultsDto({ chat, unread, defaultModel }: StoredChatDefaults): ChatDefaultsDto {
+  return {
+    ...(chat?.agent_id && { agentId: chat.agent_id }),
+    ...(chat?.workspace && { workspace: chat.workspace }),
+    ...(chat?.approval_mode && { approvalMode: chat.approval_mode }),
+    ...(chat?.thinking_level && { thinkingLevel: chat.thinking_level }),
+    ...(unread !== undefined && { approvalModeUnread: unread }),
+    ...(defaultModel && {
+      defaultModel: { provider: defaultModel.provider, modelId: defaultModel.model_id },
+    }),
+  };
+}
+
 export function chatDefaultsRoutes(deps: ChatDefaultsRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
-
-  const read = async (projectId: string): Promise<ChatDefaultsDto> => {
-    const { default_chat } = await deps.projectConfigService.readRaw(projectId);
-    const { chat, unread } = parseDefaultChat(projectConfigPath(deps.root, projectId), default_chat);
-    return {
-      ...(chat?.agent_id && { agentId: chat.agent_id }),
-      ...(chat?.workspace && { workspace: chat.workspace }),
-      ...(chat?.approval_mode && { approvalMode: chat.approval_mode }),
-      ...(chat?.thinking_level && { thinkingLevel: chat.thinking_level }),
-      ...(unread !== undefined && { approvalModeUnread: unread }),
-    };
-  };
 
   app.get("/", async (c) => {
     // Defensive id validation.
     const projectId = requireValidId(c, "projectId");
     deps.access.requireProjectAccess(c.var.user.userId, projectId);
-    const defaults = await read(projectId);
+    const defaults = await deps.projectConfigService.getChatDefaults(projectId);
     const sandbox = deps.sandboxDefaults?.();
     return c.json({
-      ...defaults,
+      ...defaultsDto(defaults),
       ...(sandbox !== undefined ? { sandbox } : {}),
     } satisfies ChatDefaultsDto);
   });
@@ -68,7 +69,7 @@ export function chatDefaultsRoutes(deps: ChatDefaultsRouteDeps): Hono<AppEnv> {
     const projectId = requireValidId(c, "projectId");
     deps.access.requireProjectOwner(c.var.user.userId, projectId);
     const body = await readJson(c);
-    const block: Record<string, string> = {};
+    const block: ProjectChatDefaults = {};
 
     // agentId must reference an existing Agent of this Project (a stale default would make
     // every prefilled draft 404). isValidId first: existence is checked by path
@@ -98,17 +99,15 @@ export function chatDefaultsRoutes(deps: ChatDefaultsRouteDeps): Hono<AppEnv> {
     const thinkingLevel = optionalEnum(body, "thinkingLevel", DEFAULT_CHAT_THINKING_LEVELS);
     if (thinkingLevel !== undefined) block.thinking_level = thinkingLevel;
 
-    // Replace only this block. Missing keys clear old pins, including on an empty PUT.
-    const { default_chat: _, ...rest } = await deps.projectConfigService.readRaw(projectId);
-    await deps.projectConfigService.writeRaw(
-      projectId,
-      Object.keys(block).length ? { ...rest, default_chat: block } : rest,
-    );
-    const stored = await read(projectId);
+    const model =
+      body.defaultModel === undefined
+        ? undefined
+        : parseModelRef(body.defaultModel, "defaultModel");
+    const stored = await deps.projectConfigService.setChatDefaults(projectId, block, model);
     // An Agent on one of this Project's machines falls back to that machine's thinking level.
     // Not awaited: the person saving is not the one who should wait for a set of ssh tunnels.
     void deps.machines.syncConfigEverywhere(projectId);
-    return c.json(stored);
+    return c.json(defaultsDto(stored));
   });
 
   return app;

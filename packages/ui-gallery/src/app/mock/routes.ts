@@ -219,6 +219,13 @@ import type { AmspRecord } from "./types";
 
 type Ctx = RequestContext;
 
+function setDefaultModel(store: DemoStore, ref: DefaultModelResponse["defaultModel"]) {
+  store.f.models.defaultModel = ref;
+  for (const m of store.f.models.models) {
+    m.isDefault = m.provider === ref.provider && m.modelId === ref.modelId;
+  }
+}
+
 const record = (body: unknown): Record<string, unknown> =>
   typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {};
 
@@ -437,17 +444,16 @@ router
     store.f.members = store.f.members.filter((m) => m.userId !== params.userId);
     return empty();
   })
-  .get(
-    "/api/projects/:projectId/chat-defaults",
-    ({ store }): ChatDefaultsDto => store.f.chatDefaults,
-  )
+  .get("/api/projects/:projectId/chat-defaults", ({ store }): ChatDefaultsDto => ({
+    ...store.f.chatDefaults,
+    defaultModel: store.f.models.defaultModel,
+  }))
   .put("/api/projects/:projectId/chat-defaults", ({ store, body }): ChatDefaultsDto => {
     const { sandbox } = store.f.chatDefaults;
-    store.f.chatDefaults = {
-      ...(record(body) as ChatDefaultsDto),
-      ...(sandbox ? { sandbox } : {}),
-    };
-    return store.f.chatDefaults;
+    const { defaultModel, ...block } = record(body) as ChatDefaultsDto;
+    if (defaultModel) setDefaultModel(store, defaultModel);
+    store.f.chatDefaults = { ...block, ...(sandbox ? { sandbox } : {}) };
+    return { ...block, defaultModel: store.f.models.defaultModel };
   })
   .get(
     "/api/projects/:projectId/command-policy",
@@ -625,10 +631,7 @@ router
   .put("/api/projects/:projectId/models/default", ({ store, body }): DefaultModelResponse => {
     const { provider, modelId } = record(body);
     const ref = { provider: str(provider), modelId: str(modelId) };
-    store.f.models.defaultModel = ref;
-    for (const m of store.f.models.models) {
-      m.isDefault = m.provider === ref.provider && m.modelId === ref.modelId;
-    }
+    setDefaultModel(store, ref);
     return { defaultModel: ref };
   })
   .get("/api/projects/:projectId/models/balance", ({ store, query }): ModelBalanceResponse => {

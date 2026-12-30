@@ -533,20 +533,45 @@ test("new project demo",async({page})=>{
  await expect(page).not.toHaveURL(/newProject=1/)
 })
 
-test("Project chat defaults wait for Save and prefill the next conversation", async ({ page }) => {
+test("Project chat defaults and model save together, including after a refused Save", async ({ page }) => {
   const { a } = await twoProjects(page.request, userFor("chatprefs"));
+  const models = ["claude-4-8", "claude-4-8-mini"];
+  await configureModels(page.request, a, models);
   const url = BASE + "/api/projects/" + a + "/chat-defaults";
   const read = async () => ok(await page.request.get(url), "read new-chat defaults");
   const previous = await read();
+  const socket = await watchSocket(page);
   await page.goto("/apps?projectSettings=general");
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "默认值" }).click();
   await expect(page).toHaveURL(BASE + "/apps?projectSettings=defaults");
   await dialog.locator('button[aria-haspopup="listbox"]').first().click();
   await page.getByRole("option", { name: "Alpha Agent" }).click();
+  await dialog.getByRole("button", { name: "选择模型" }).click();
+  await page.getByPlaceholder(/搜索模型/).fill("mini");
+  await page.getByRole("button", { name: /claude-4-8-mini/ }).click();
   expect(await read()).toEqual(previous);
-  await dialog.getByRole("button", { name: "保存", exact: true }).click();
-  await expect.poll(async () => (await read()).agentId).toBe("alpha_only");
+
+  // The model disappears while the dialog is open. Neither choice should land.
+  await configureModels(page.request, a);
+  const save = dialog.getByRole("button", { name: "保存", exact: true });
+  const results = [];
+  socket.onAnswer((answer, call) => {
+    if (call.method === "PUT") results.push([call.path, answer.status]);
+  });
+  await save.click();
+  await expect.poll(() => results.some(([, status]) => status === 400)).toBe(true);
+  expect(await read()).toEqual(previous);
+  expect(results).toEqual([[`/api/projects/${a}/chat-defaults`, 400]]);
+  await expect(save).toBeEnabled();
+  await configureModels(page.request, a, models);
+  await save.click();
+  await expect.poll(async () => read()).toMatchObject({
+    agentId: "alpha_only",
+    defaultModel: { provider: "custom", modelId: models[1] },
+  });
+  expect(results).toHaveLength(2);
   await page.goto("/chat/new");
   await expect(page.getByLabel("选择 Agent")).toContainText("Alpha Agent");
+  await expect(page.getByRole("button", { name: "选择模型" })).toContainText(models[1]);
 });

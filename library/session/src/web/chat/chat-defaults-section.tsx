@@ -38,7 +38,6 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import {
   dispatchChatDefaultsChanged,
-  type ChatDefaultsChangedDetail,
   WorkspaceSelect,
 } from "@prismshadow/penguin-web/internal-hub";
 import { APPROVAL_MODES } from "./approval-mode";
@@ -50,8 +49,14 @@ export const chatSettings = {
 };
 
 function ChatDefaultsSection({
-  projectId, isOwner, scope,
-}: { projectId: string; isOwner: boolean; scope: string }) {
+  projectId,
+  isOwner,
+  scope,
+}: {
+  projectId: string;
+  isOwner: boolean;
+  scope: string;
+}) {
   const { user } = useAuth();
   const { agents } = useProject();
   /** Saved block (null while loading); the draft uses "" for "not set". */
@@ -60,9 +65,8 @@ function ChatDefaultsSection({
   const [loadError, setLoadError] = useState<ReactNode>(null);
   const [busy, setBusy] = useState(false);
   useSaving(busy, scope);
-  // The selects are fields of this form (they save with it), and the default-model pick is a
-  // paired reference seeded from the models response's defaultModel.
-  const form = useFormDraft(chatDefaultsDraft(saved, models?.defaultModel ?? null), {
+  // The catalog supplies choices, not a second version of the saved selection.
+  const form = useFormDraft(chatDefaultsDraft(saved), {
     scope,
     normalize: (d) => ({
       ...d,
@@ -112,42 +116,40 @@ function ChatDefaultsSection({
       workspace.trim() !== stored.workspace ||
       approval !== stored.approval ||
       shownThinking !== stored.thinking);
-  const modelDirty =
-    models !== null && modelRef !== null && !sameModelRef(stored.modelRef, modelRef);
+  const changedModel = modelRef && !sameModelRef(stored.modelRef, modelRef) ? modelRef : null;
 
   const save = async () => {
-    if (busy || (!blockDirty && !modelDirty)) return;
+    if (busy || !saved || (!blockDirty && !changedModel)) return;
     setBusy(true);
-    // Publish a saved block even when the following model write fails.
-    let changed: ChatDefaultsChangedDetail | null = null;
-    let landed = stored;
     try {
-      if (blockDirty) {
-        const body: ChatDefaultsDto = {
-          ...(agentId ? { agentId } : {}),
-          ...(workspace.trim() ? { workspace: workspace.trim() } : {}),
-          ...(approval ? { approvalMode: approval as ApprovalMode } : {}),
-          ...(shownThinking
-            ? { thinkingLevel: shownThinking as ChatDefaultsDto["thinkingLevel"] }
-            : {}),
-        };
-        const block = await api.putChatDefaults(projectId, body);
-        setSaved(block);
-        landed = chatDefaultsDraft(block, landed.modelRef);
-        changed = { projectId, defaults: block };
-      }
-      if (modelDirty && modelRef) {
-        const res = await api.putDefaultModel(projectId, modelRef);
-        setModels((m) => (m ? { ...m, defaultModel: res.defaultModel } : m));
-        landed = { ...landed, modelRef: res.defaultModel ?? null };
-        changed = { ...(changed ?? { projectId }), defaultModel: res.defaultModel };
-      }
-      form.adopt(landed);
-      if (changed) toastSuccess(S.common.saved);
+      // A model-only edit must not replace the untouched chat block.
+      const result =
+        changedModel && !blockDirty
+          ? { ...saved, ...(await api.putDefaultModel(projectId, changedModel)) }
+          : await api.putChatDefaults(projectId, {
+              ...(agentId ? { agentId } : {}),
+              ...(workspace.trim() ? { workspace: workspace.trim() } : {}),
+              ...(approval ? { approvalMode: approval as ApprovalMode } : {}),
+              ...(shownThinking
+                ? { thinkingLevel: shownThinking as ChatDefaultsDto["thinkingLevel"] }
+                : {}),
+              ...(changedModel && { defaultModel: changedModel }),
+            });
+      const next = { ...result, ...(saved.sandbox && { sandbox: saved.sandbox }) };
+      setSaved(next);
+      form.adopt(chatDefaultsDraft(next));
+      dispatchChatDefaultsChanged(
+        {
+          projectId,
+          ...(blockDirty && { defaults: next }),
+          ...(changedModel && next.defaultModel && { defaultModel: next.defaultModel }),
+        },
+        user?.userId,
+      );
+      toastSuccess(S.common.saved);
     } catch (e) {
       toastApiError(e);
     } finally {
-      if (changed) dispatchChatDefaultsChanged(changed, user?.userId);
       setBusy(false);
     }
   };
@@ -168,7 +170,7 @@ function ChatDefaultsSection({
       ) : saved === null || models === null ? (
         <Waiting rows={3} />
       ) : isOwner ? (
-        <>
+        <fieldset disabled={busy}>
           {/* Compact responsive grid: label + control stacked per cell, two columns from sm
               up; the workspace picker spans the full row for path width. Workspace and model
               are the chat draft's own pickers, not plain form controls. */}
@@ -228,13 +230,13 @@ function ChatDefaultsSection({
               </span>
               {models.models.length > 0 ? (
                 <ModelCatalogSelect
-                    models={models.models}
-                    value={modelRef}
-                    defaultModel={models.defaultModel}
-                    onChange={(next) => form.patch({ modelRef: next })}
-                    disabled={busy}
-                    variant="form"
-                  />
+                  models={models.models}
+                  value={modelRef}
+                  defaultModel={saved.defaultModel}
+                  onChange={(next) => form.patch({ modelRef: next })}
+                  disabled={busy}
+                  variant="form"
+                />
               ) : (
                 <p className="text-xs text-gray-400">{S.models.empty}</p>
               )}
@@ -256,19 +258,22 @@ function ChatDefaultsSection({
           <div className="mt-3 flex justify-end">
             <Button
               size="sm"
-              disabled={busy || (!blockDirty && !modelDirty)}
+              disabled={busy || (!blockDirty && !changedModel)}
               onClick={() => void save()}
             >
               {S.common.save}
             </Button>
           </div>
-        </>
+        </fieldset>
       ) : (
         // Member view: the effective defaults, read-only (same fields, plain text).
         <div className="space-y-1 text-sm">
           {(
             [
-              [S.project.chatDefaultsAgent, agent ? agentDisplayName(agent) : agentId || S.project.chatDefaultsNotSet],
+              [
+                S.project.chatDefaultsAgent,
+                agent ? agentDisplayName(agent) : agentId || S.project.chatDefaultsNotSet,
+              ],
               [S.chat.workspace, saved.workspace ?? S.chat.workspaceAuto],
               [
                 S.chat.approvalMode,
@@ -278,9 +283,7 @@ function ChatDefaultsSection({
               ],
               [
                 S.chat.thinkingLevel,
-                shownThinking
-                  ? levelName(shownThinking)
-                  : S.project.chatDefaultsThinkingNotSet,
+                shownThinking ? levelName(shownThinking) : S.project.chatDefaultsThinkingNotSet,
               ],
               [
                 S.chat.model,
@@ -310,15 +313,12 @@ interface ChatDefaultsDraft {
   modelRef: ModelRefDto | null;
 }
 
-function chatDefaultsDraft(
-  saved: ChatDefaultsDto | null,
-  modelRef: ModelRefDto | null,
-): ChatDefaultsDraft {
+function chatDefaultsDraft(saved: ChatDefaultsDto | null): ChatDefaultsDraft {
   return {
     agentId: saved?.agentId ?? "",
     workspace: saved?.workspace ?? "",
     approval: saved?.approvalMode ?? "",
     thinking: saved?.thinkingLevel ?? "",
-    modelRef,
+    modelRef: saved?.defaultModel ?? null,
   };
 }

@@ -469,7 +469,7 @@ export const getChatDefaults = (projectId: string, machineId: string | null) =>
     server: machineId,
   });
 
-/** Whole-block replace (owner): an omitted key clears it; returns the stored block. */
+/** Owner: replace the chat block, optionally switching the default model in the same save. */
 export const putChatDefaults = (projectId: string, body: ChatDefaultsDto) =>
   apiFetch<ChatDefaultsDto>(`/api/projects/${encodeURIComponent(projectId)}/chat-defaults`, {
     method: "PUT",

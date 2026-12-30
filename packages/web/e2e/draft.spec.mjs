@@ -74,7 +74,11 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   await page.goto(`${BASE}/chat`);
   await expect(page.getByRole("heading", { name: "PenguinHarness" })).toBeVisible();
 
-  const ta = page.getByPlaceholder(/输入消息/);
+  // Inactive chat tabs stay mounted. Only the current composer and run are in view.
+  const ta = page.getByPlaceholder(/输入消息/).filter({ visible: true });
+  const finished = page
+    .getByText("Command finished; the result looks as expected.")
+    .filter({ visible: true });
 
   // `/agent` is a SESSION command: a draft has no conversation to hand over, and its Agent is
   // chosen by the draft page's own selector — so the slash menu must not offer it here (the
@@ -320,7 +324,7 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   expect(second.session.approvalMode).toBe("allow-all");
 
   // Under allow-all, the mock's exec_command is auto-approved, so the round runs to completion (turn 2 text lands).
-  await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible();
+  await expect(finished).toBeVisible();
 
   // —— Input draft for an existing session: cached by user x Session, restored on reload, cleared once sending succeeds ——
   await ta.fill("Draft inside the session");
@@ -340,7 +344,7 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   // Trace the run is still appending to). Two signals, in order: the second round's closing
   // text lands (this Session has now answered two messages), then the action button stops being
   // Stop — which it is for as long as a Task runs with an empty composer.
-  await expect(page.getByText("Command finished; the result looks as expected.")).toHaveCount(2);
+  await expect(finished).toHaveCount(2);
   await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0);
 
   await ta.fill("/model");
@@ -393,7 +397,7 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   // —— /agent stages the handoff; Enter is what performs it ——
   // The forked Session started its own run; wait it out the same way (a fresh stream, so its
   // first closing text is the only one).
-  await expect(page.getByText("Command finished; the result looks as expected.")).toHaveCount(1);
+  await expect(finished).toHaveCount(1);
   await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0);
   await ta.fill("/agent");
   await ta.press("Enter");

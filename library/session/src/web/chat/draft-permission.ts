@@ -21,7 +21,7 @@ const READ_AGAIN_MS = [1_000, 2_000, 4_000];
  * One server's new-chat defaults, tried again a few times when the read fails, while `wanted`.
  * A rejection says they are not known, which is never the same as a Project without any.
  */
-export async function readChatDefaults(
+async function readChatDefaults(
   projectId: string,
   machine: string | null,
   wanted: () => boolean,
@@ -43,6 +43,7 @@ export interface TargetDefaults {
   machine: string | null;
   /** Its answer; null while it is being asked, cannot be reached, or did not answer. */
   answer: ChatDefaultsDto | null;
+  failed?: boolean;
 }
 
 const unanswered = (machine: string | null): TargetDefaults => ({ machine, answer: null });
@@ -52,35 +53,30 @@ const unanswered = (machine: string | null): TargetDefaults => ({ machine, answe
  * save changed them). Only the answer for the machine asked for now is ever returned: one that
  * lands after the draft moved to another machine is dropped.
  */
-export function useTargetDefaults(
-  projectId: string,
-  machine: string | null,
-  reachable: boolean,
-): { defaults: TargetDefaults; reload: () => void } {
+export function useTargetDefaults(projectId: string, machine: string | null, reachable: boolean) {
   const [held, setHeld] = useState<TargetDefaults>(() => unanswered(machine));
-  const [round, setRound] = useState(0);
+  const reload = useCallback(() => setHeld(unanswered(machine)), [machine]);
+  const adopt = useCallback((answer: ChatDefaultsDto) => setHeld({ machine, answer }), [machine]);
   useEffect(() => {
-    setHeld((prev) => (prev.machine === machine ? prev : unanswered(machine)));
-    if (!reachable) return;
+    if (held.machine !== machine || (!reachable && (held.answer || held.failed))) {
+      reload();
+      return;
+    }
+    if (!reachable || held.answer || held.failed) return;
     let cancelled = false;
-    // A failed read leaves what was known: nothing yet, or this machine's previous answer.
+    // Only this still-unanswered read may settle. A Save can replace it before it returns.
+    const settle = (next: TargetDefaults) => {
+      if (!cancelled) setHeld((current) => (current === held ? next : current));
+    };
     readChatDefaults(projectId, machine, () => !cancelled).then(
-      (answer) => {
-        if (!cancelled) setHeld({ machine, answer });
-      },
-      () => undefined,
+      (answer) => settle({ machine, answer }),
+      () => settle({ ...held, failed: true }),
     );
     return () => {
       cancelled = true;
     };
-  }, [projectId, machine, reachable, round]);
-  // Asked again because what it said changed: until it answers, the old answer is no longer it.
-  const reload = useCallback(() => {
-    setHeld((prev) => unanswered(prev.machine));
-    setRound((n) => n + 1);
-  }, []);
-  // The render that changes the machine still holds the previous machine's answer.
-  return { defaults: held.machine === machine ? held : unanswered(machine), reload };
+  }, [projectId, machine, reachable, held, reload]);
+  return { defaults: held.machine === machine ? held : unanswered(machine), reload, adopt };
 }
 
 /**

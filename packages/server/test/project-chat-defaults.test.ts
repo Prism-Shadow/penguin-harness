@@ -206,6 +206,17 @@ describe("project chat defaults", () => {
     expect(toml).toContain('approval_mode = "deny-all"');
   });
 
+  it("a concurrent rename and chat Save both survive", async () => {
+    const [rename, save] = await Promise.all([
+      owner.patch(`/api/projects/${projectId}`, { name: "Renamed" }),
+      owner.put(url, { workspace: "/srv/concurrent" }),
+    ]);
+    expect([rename.status, save.status]).toEqual([200, 200]);
+    const file = path.join(t.root, "projects", projectId, ".project_config.toml");
+    expect(await fs.readFile(file, "utf8")).toContain('name = "Renamed"');
+    expect(await (await member.get(url)).json()).toMatchObject({ workspace: "/srv/concurrent" });
+  });
+
   it("a config carrying [default_chat] still parses back whole (the table never swallows scalars)", async () => {
     // Defaults written BEFORE a name rewrite: the later RMW re-renders the whole file, and
     // the [default_chat] table must end up below the re-appended scalar keys.
@@ -251,6 +262,35 @@ describe("models default (narrow default-model switch)", () => {
     expect(
       (await owner.post(`/api/projects/${projectId}/members`, { userId: "member_b" })).status,
     ).toBe(201);
+  });
+
+  it("saves the chat block and model as one choice; clearing the block keeps the model", async () => {
+    const defaults = `/api/projects/${projectId}/chat-defaults`;
+    const file = path.join(t.root, "projects", projectId, ".project_config.toml");
+    const before = await fs.readFile(file, "utf8");
+    const model = { provider: "custom", modelId: "m-2" };
+    const choice = { agentId: "default_agent", defaultModel: model };
+    expect((await member.put(defaults, choice)).status).toBe(403);
+    expect((await owner.put(defaults, { ...choice, agentId: "ghost" })).status).toBe(400);
+    expect((await owner.put(defaults, { ...choice, defaultModel: null })).status).toBe(400);
+    expect(
+      (
+        await owner.put(defaults, {
+          ...choice,
+          defaultModel: { ...model, modelId: "gone" },
+        })
+      ).status,
+    ).toBe(400);
+    expect(await fs.readFile(file, "utf8")).toBe(before);
+
+    expect(await (await owner.put(defaults, choice)).json()).toEqual(choice);
+    expect(await (await member.get(defaults)).json()).toEqual({ ...choice, ...SERVED });
+    expect(await (await owner.get(`/api/projects/${projectId}/models`)).json()).toMatchObject({
+      defaultModel: model,
+    });
+    expect((await owner.put(defaults, {})).status).toBe(200);
+    expect(await (await member.get(defaults)).json()).toEqual({ ...SERVED, defaultModel: model });
+    expect(await fs.readFile(file, "utf8")).toContain("sk-super-secret-key-123456");
   });
 
   it("owner flips the default; the response mirrors GET models' defaultModel; credentials survive", async () => {

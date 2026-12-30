@@ -2237,7 +2237,6 @@ export class SessionApiRoutes {
       modelScopeAuth: this.modelScopeAuth,
     });
     this.chatDefaultsRoutes = chatDefaultsRoutes({
-      root: this.config.root,
       agentConfigService,
       projectConfigService,
       access,

@@ -33,6 +33,7 @@ import type {
   CommandPolicyRuleDto,
   ModelTestRequestSource,
   ProjectConfigStore,
+  StoredChatDefaults,
   RawTable,
   UtilityCompletion,
 } from "./project.js";
@@ -81,6 +82,7 @@ import {
   commandPolicyPatternError,
   effectiveCommandPolicyRules,
   readCommandPolicy,
+  parseDefaultChat,
   parsePluginTables,
   pluginTablesToToml,
   GenerativeModel,
@@ -141,6 +143,7 @@ import type {
   ModelRef,
   AmspRecord,
   ModelEntry,
+  ProjectChatDefaults,
   ProjectConfig,
   ProviderConnection,
   ProviderConnectionShape,
@@ -319,6 +322,15 @@ function optRef(v: unknown): ModelRef | undefined {
 /** Whether an entry matches a paired reference (the entry's provider / model_id fields must be strings). */
 function entryMatches(m: RawTable, provider: string, modelId: string): boolean {
   return m.provider === provider && m.model_id === modelId;
+}
+
+function configuredDefaultModel(raw: RawTable, ref: ModelRefDto): ModelRef {
+  if (!asArray(raw.models).some((m) => entryMatches(m, ref.provider, ref.modelId))) {
+    throw badRequest(
+      `defaultModel must be included in models: ${showRef(ref.provider, ref.modelId)}.`,
+    );
+  }
+  return { provider: ref.provider, model_id: ref.modelId };
 }
 
 /** The `[tools]` bindings that name a row of the table, as DTOs: what the models view reports. */
@@ -896,7 +908,7 @@ export class ProjectConfigService implements ProjectConfigStore {
    * or a service write (writeRaw deletes the entry) falls back to a full read.
    */
   private readonly cache = new Map<string, { stamp: string; table: RawTable }>();
-  private readonly providerCredentialLocks = new Map<string, Promise<unknown>>();
+  private readonly configWrites = new Map<string, Promise<unknown>>();
   private connectBindings?: ConnectToolBindings;
   private modelApiKeyResolver:
     ((context: ModelRequestContext) => Promise<string | undefined>) | undefined;
@@ -941,25 +953,24 @@ export class ProjectConfigService implements ProjectConfigStore {
     };
   }
 
-  private async withProviderCredentialLock<T>(
-    projectId: string,
-    provider: string,
-    task: () => Promise<T>,
-  ): Promise<T> {
-    const key = `${projectId}\0${provider}`;
-    const previous = this.providerCredentialLocks.get(key) ?? Promise.resolve();
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => (release = resolve));
-    const current = previous.catch(() => undefined).then(() => gate);
-    this.providerCredentialLocks.set(key, current);
-    await previous.catch(() => undefined);
+  // Every live settings edit replaces the same file, even when two edits touch unrelated
+  // keys. Serialize the read as well as the write, independently for each Project.
+  private async withConfigWrite<T>(projectId: string, edit: () => Promise<T>): Promise<T> {
+    const previous = this.configWrites.get(projectId) ?? Promise.resolve();
+    const current = previous.then(edit, edit);
+    this.configWrites.set(projectId, current);
     try {
-      return await task();
+      return await current;
     } finally {
-      release();
-      if (this.providerCredentialLocks.get(key) === current)
-        this.providerCredentialLocks.delete(key);
+      if (this.configWrites.get(projectId) === current) this.configWrites.delete(projectId);
     }
+  }
+
+  private writeFields(projectId: string, fields: RawTable): Promise<void> {
+    return this.withConfigWrite(projectId, async () => {
+      const raw = await this.readRaw(projectId);
+      await this.writeRaw(projectId, { ...raw, ...fields });
+    });
   }
 
   /**
@@ -1201,8 +1212,36 @@ export class ProjectConfigService implements ProjectConfigStore {
    * immutable — only this label changes.
    */
   async setName(projectId: string, name: string): Promise<void> {
-    const raw = await this.readRaw(projectId);
-    await this.writeRaw(projectId, { ...raw, name });
+    await this.writeFields(projectId, { name });
+  }
+
+  private chatDefaults(projectId: string, raw: RawTable): StoredChatDefaults {
+    return {
+      ...parseDefaultChat(this.filePath(projectId), raw.default_chat),
+      defaultModel: optRef(raw.default_model),
+    };
+  }
+
+  async getChatDefaults(projectId: string): Promise<StoredChatDefaults> {
+    return this.chatDefaults(projectId, await this.readRaw(projectId));
+  }
+
+  async setChatDefaults(
+    projectId: string,
+    chat: ProjectChatDefaults,
+    defaultModel?: ModelRefDto,
+  ): Promise<StoredChatDefaults> {
+    // Use the same lock as updateModels: the chosen row must still exist at commit.
+    return this.withConfigWrite(projectId, async () => {
+      const raw = await this.readRaw(projectId);
+      const next = { ...raw };
+      if (defaultModel) next.default_model = configuredDefaultModel(raw, defaultModel);
+      if (Object.keys(chat).length) next.default_chat = chat;
+      else delete next.default_chat;
+      const saved = this.chatDefaults(projectId, next);
+      await this.writeRaw(projectId, next);
+      return saved;
+    });
   }
 
   /** Paired reference of the default Model; returns undefined if unconfigured (or in the old string format). */
@@ -1221,14 +1260,9 @@ export class ProjectConfigService implements ProjectConfigStore {
     ref: ModelRefDto,
     useConnectDefaults = false,
   ): Promise<ModelRefDto> {
-    return this.withProviderCredentialLock(projectId, MODELSCOPE_PROVIDER_ID, async () => {
+    return this.withConfigWrite(projectId, async () => {
       const raw = await this.readRaw(projectId);
-      if (!asArray(raw.models).some((m) => entryMatches(m, ref.provider, ref.modelId))) {
-        throw badRequest(
-          `defaultModel must be included in models: ${showRef(ref.provider, ref.modelId)}.`,
-        );
-      }
-      const next = { ...raw, default_model: { provider: ref.provider, model_id: ref.modelId } };
+      const next = { ...raw, default_model: configuredDefaultModel(raw, ref) };
       if (useConnectDefaults) {
         const group = providerInfo(ref.provider);
         if (
@@ -1328,7 +1362,7 @@ export class ProjectConfigService implements ProjectConfigStore {
     key: string,
     model: ModelRefDto | null,
   ): Promise<Record<string, ModelRefDto>> {
-    return this.withProviderCredentialLock(projectId, MODELSCOPE_PROVIDER_ID, async () => {
+    return this.withConfigWrite(projectId, async () => {
       const raw = await this.readRaw(projectId);
       if (
         model !== null &&
@@ -1401,7 +1435,6 @@ export class ProjectConfigService implements ProjectConfigStore {
       }[];
     },
   ): Promise<CommandPolicyDto> {
-    const raw = await this.readRaw(projectId);
     const block: RawTable = { enabled: req.enabled === true };
     block.rules = req.rules.map((r) => ({
       name: r.name,
@@ -1412,7 +1445,7 @@ export class ProjectConfigService implements ProjectConfigStore {
       ...(r.enabled === false ? { enabled: false } : {}),
       ...(r.action === "ask" ? { action: "ask" } : {}),
     }));
-    await this.writeRaw(projectId, { ...raw, command_policy: block });
+    await this.writeFields(projectId, { command_policy: block });
     return this.getCommandPolicy(projectId);
   }
 
@@ -1431,8 +1464,7 @@ export class ProjectConfigService implements ProjectConfigStore {
    * decision, and a reader cannot tell it from "never configured" if the key vanishes.
    */
   async setPluginTables(projectId: string, tables: PluginTables): Promise<PluginTables> {
-    const raw = await this.readRaw(projectId);
-    await this.writeRaw(projectId, { ...raw, plugins: pluginTablesToToml(tables) });
+    await this.writeFields(projectId, { plugins: pluginTablesToToml(tables) });
     return this.getPluginTables(projectId);
   }
 
@@ -2073,9 +2105,7 @@ export class ProjectConfigService implements ProjectConfigStore {
    * deleting the group cleans up after it.
    */
   async updateModels(projectId: string, req: ModelsUpdateRequest): Promise<ModelsResponse> {
-    return this.withProviderCredentialLock(projectId, MODELSCOPE_PROVIDER_ID, () =>
-      this.updateModelsUnlocked(projectId, req),
-    );
+    return this.withConfigWrite(projectId, () => this.updateModelsUnlocked(projectId, req));
   }
 
   private async updateModelsUnlocked(
@@ -2485,7 +2515,7 @@ export class ProjectConfigService implements ProjectConfigStore {
     provider: string,
     patch: ProviderConnectionUpdate,
   ): Promise<ProviderConnectionResponse> {
-    return this.withProviderCredentialLock(projectId, MODELSCOPE_PROVIDER_ID, async () => {
+    return this.withConfigWrite(projectId, async () => {
       const raw = await this.readRaw(projectId);
       checkGroupProtocol(raw, provider, patch.clientType);
       const { table, keyChanged } = patchProviderTable(asTable(raw.providers), provider, patch);
@@ -2520,17 +2550,12 @@ export class ProjectConfigService implements ProjectConfigStore {
     provider: string,
     apiKey: string,
   ): Promise<GroupKeyApplied> {
-    if (provider === MODELSCOPE_PROVIDER_ID) {
-      return this.withProviderCredentialLock(projectId, provider, async () => {
-        const written = await this.setGroupApiKeyUnlocked(projectId, provider, apiKey);
-        // Written by hand: the authorization's refresh token belongs to the key it replaced.
-        this.providerAuthTokens?.delete(projectId, MODELSCOPE_PROVIDER_ID);
-        return written;
-      });
-    }
-    return this.withProviderCredentialLock(projectId, MODELSCOPE_PROVIDER_ID, () =>
-      this.setGroupApiKeyUnlocked(projectId, provider, apiKey),
-    );
+    return this.withConfigWrite(projectId, async () => {
+      const written = await this.setGroupApiKeyUnlocked(projectId, provider, apiKey);
+      // Written by hand: the authorization's refresh token belongs to the key it replaced.
+      if (provider === MODELSCOPE_PROVIDER_ID) this.providerAuthTokens?.delete(projectId, provider);
+      return written;
+    });
   }
 
   /**
@@ -2546,7 +2571,7 @@ export class ProjectConfigService implements ProjectConfigStore {
     token: Omit<ModelProviderAuthToken, "provider" | "updatedAt">,
     options: { expectedRefreshToken?: string } = {},
   ): Promise<number> {
-    return this.withProviderCredentialLock(projectId, provider, async () => {
+    return this.withConfigWrite(projectId, async () => {
       if (options.expectedRefreshToken !== undefined) {
         const current = this.providerAuthTokens?.get(projectId, provider);
         if (current?.refreshToken !== options.expectedRefreshToken) return 0;
@@ -2647,7 +2672,7 @@ export class ProjectConfigService implements ProjectConfigStore {
     apiKey: string,
     applyKeyToExisting: boolean,
   ): Promise<PlatformModelApplyResult> {
-    return this.withProviderCredentialLock(projectId, MODELSCOPE_PROVIDER_ID, () =>
+    return this.withConfigWrite(projectId, () =>
       this.mergePlatformModelsUnlocked(projectId, provider, catalog, apiKey, applyKeyToExisting),
     );
   }
@@ -2849,7 +2874,7 @@ export class ProjectConfigService implements ProjectConfigStore {
    * rows the file held that changed; 0 for `add`). Nothing is written when nothing changes.
    */
   async syncPresets(projectId: string, mode: PresetSyncMode): Promise<PresetSyncResponse> {
-    return this.withProviderCredentialLock(projectId, MODELSCOPE_PROVIDER_ID, () =>
+    return this.withConfigWrite(projectId, () =>
       mode === "add" ? this.addPresets(projectId) : this.restorePresets(projectId),
     );
   }

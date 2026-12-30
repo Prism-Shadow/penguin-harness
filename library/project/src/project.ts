@@ -7,6 +7,7 @@ import type {
   ModelRef,
   PluginTables,
   ProjectConfig,
+  ProjectChatDefaults,
   ProjectModelRequest,
   ThinkingLevelName,
 } from "@prismshadow/penguin-core";
@@ -167,6 +168,13 @@ export interface ConnectToolBindings {
   changed(projectId: string): void;
 }
 
+/** Values read together from one version of the Project file. */
+export interface StoredChatDefaults {
+  chat: ProjectChatDefaults | undefined;
+  unread: string | undefined;
+  defaultModel: ModelRef | undefined;
+}
+
 /** ProjectConfigStore: the mechanism ProjectConfigService implements. */
 @Interface()
 export abstract class ProjectConfigStore {
@@ -180,6 +188,13 @@ export abstract class ProjectConfigStore {
   abstract seedPresetPromotions(projectId: string): Promise<void>;
   abstract getName(projectId: string): Promise<string | undefined>;
   abstract setName(projectId: string, name: string): Promise<void>;
+  abstract getChatDefaults(projectId: string): Promise<StoredChatDefaults>;
+  /** Replace the block and, only when supplied, the model in the same write. */
+  abstract setChatDefaults(
+    projectId: string,
+    chat: ProjectChatDefaults,
+    defaultModel?: ModelRefDto,
+  ): Promise<StoredChatDefaults>;
   abstract getDefaultModelRef(projectId: string): Promise<ModelRef | undefined>;
   abstract setConnectToolBindings(bindings: ConnectToolBindings): void;
   abstract setDefaultModelRef(
