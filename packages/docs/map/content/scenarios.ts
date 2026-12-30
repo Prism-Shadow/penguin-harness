@@ -16,17 +16,25 @@ const doc = (page: string, zh: string, en: string) => ({
 const route = (...components: string[]) =>
   components.map((component) => `capabilities/${component}`);
 
-/** The steps in their order, between what every walk begins and ends with. */
-const prompt = (zh: string[], en: string[]): Text => ({
+/** The steps in their order, between what every walk begins and ends with; `report` false: a step reports. */
+const prompt = (zh: string[], en: string[], report = true): Text => ({
   zh: [
     "请走一遍下面这个 PenguinHarness 场景，并量出三个数。用 `penguin` 命令和你的 Skill 来做。只动你在这里新建的东西，不发布，也不给别人发消息。每一步都先检查再往下走；有一步没通过就记下来，最后的清理照做。",
     ...zh.map((step, at) => `${at + 1}. ${step}`),
-    `最后报告：${zh.length} 步里通过了几步、花了多少美元、从头到尾用了多少秒，以及没通过的原因。`,
+    ...(report
+      ? [
+          `最后报告：${zh.length} 步里通过了几步、花了多少美元、从头到尾用了多少秒，以及没通过的原因。`,
+        ]
+      : []),
   ].join("\n"),
   en: [
     "Walk this PenguinHarness scenario and measure it. Work with the `penguin` command and your Skills. Touch only what you make here, publish nothing and write to nobody else. Check each step before the next; if one fails, note it and still do the clean-up.",
     ...en.map((step, at) => `${at + 1}. ${step}`),
-    `Report at the end: how many of the ${en.length} steps passed, the cost in USD, the seconds from start to finish, and why any step failed.`,
+    ...(report
+      ? [
+          `Report at the end: how many of the ${en.length} steps passed, the cost in USD, the seconds from start to finish, and why any step failed.`,
+        ]
+      : []),
   ].join("\n"),
 });
 
@@ -165,7 +173,7 @@ export const nodes: MapNodeInput[] = [
           "用它给的接口添加一笔支出：今天，Lunch，12.50。检查：列出的支出里有这一笔。",
           "在同一段对话里再说一句：「列出支出时，再给出每个月的合计。」检查：应用仍是 `ready`，本月合计是 12.50，Lunch 那笔还在。",
           "用 `penguin cost --days 1 --by session` 把本次对话和它开的对话加起来，就是这一趟的花费。",
-          `清理：用 ${DELETE_AGENT} 删掉这个 Agent，再用 \`penguin plugin remove walk-expenses\` 把插件从服务器上移除。检查：\`penguin agent ls\` 和 \`penguin plugin list\` 里都不再有它们。`,
+          `清理：用 ${DELETE_AGENT} 删掉这个 Agent，再用 \`penguin plugin remove walk-expenses\` 把插件从服务器上移除，并删掉文件夹 \`walk-expenses\`。检查：\`penguin agent ls\` 和 \`penguin plugin list\` 里都不再有它们。`,
         ],
         [
           "Create an Agent `walk_builder` with the plugin `agent-development`. Check: `penguin agent ls` has it.",
@@ -173,7 +181,7 @@ export const nodes: MapNodeInput[] = [
           "Add an expense through the address it gave: today, Lunch, 12.50. Check: the list has it.",
           'In the same conversation, send one more sentence: "Also give the total of each month when you list the expenses." Check: the app is still `ready`, this month\'s total is 12.50, and Lunch is still there.',
           "Add up this conversation and those it started from `penguin cost --days 1 --by session`: that is the cost of the walk.",
-          `Clean up: delete the Agent with ${DELETE_AGENT}, then take the plugin off the server with \`penguin plugin remove walk-expenses\`. Check: \`penguin agent ls\` and \`penguin plugin list\` no longer have them.`,
+          `Clean up: delete the Agent with ${DELETE_AGENT}, then take the plugin off the server with \`penguin plugin remove walk-expenses\` and delete the folder \`walk-expenses\`. Check: \`penguin agent ls\` and \`penguin plugin list\` no longer have them.`,
         ],
       ),
       missing: t("公开发布要提 PR 等审核", "publishing takes a reviewed pull request"),
@@ -204,7 +212,7 @@ export const nodes: MapNodeInput[] = [
           "看我发来的图。检查：你能说出图里有什么。",
           "用 `penguin tools t2i` 以这张图为参考（`--ref`），画出同一个地方的夜景。检查：新图存在当前文件夹里，而且不是空文件。",
           "写一份 `walk-note.md`，两句话：原图里有什么，新图改了什么。检查：文件在。",
-          "给这段对话加一个两分钟后只跑一次的定时任务 `walk-report`，内容是：报告这一趟通过了几步、花费（`penguin cost --days 1 --by session` 里本对话的金额）和从开始到现在的秒数，开始时间直接写进内容里。检查：任务状态是 `active`。",
+          "给这段对话加一个两分钟后只跑一次的定时任务 `walk-report`，内容是：报告前五步通过了几步、没通过的原因、花费（`penguin cost --days 1 --by session` 里本对话的金额）和从开始到现在的秒数，开始时间直接写进内容里。检查：任务状态是 `active`。",
           "现在就回复，写上新图和 `walk-note.md` 的文件名，它们会随回复发到聊天软件里。最后一项检查由我来做：两分钟后，机器人主动发来报告。",
         ],
         [
@@ -212,9 +220,10 @@ export const nodes: MapNodeInput[] = [
           "Look at the picture I sent. Check: you can say what is in it.",
           "Draw the same place at night with `penguin tools t2i`, with my picture as the reference (`--ref`). Check: the new picture is in the current folder and is not empty.",
           "Write `walk-note.md`, two sentences: what my picture shows, and what the new one changes. Check: the file is there.",
-          "Add a scheduled task `walk-report` to this conversation that runs once, two minutes from now. Its text: report how many steps of this walk passed, the cost (this conversation in `penguin cost --days 1 --by session`) and the seconds since the start, with the start time written into it. Check: its status is `active`.",
+          "Add a scheduled task `walk-report` to this conversation that runs once, two minutes from now. Its text: report how many of steps 1 to 5 passed, why any failed, the cost (this conversation in `penguin cost --days 1 --by session`) and the seconds since the start, with the start time written into it. Check: its status is `active`.",
           "Reply now, naming the new picture and `walk-note.md`: both go to the chat app with the reply. The last check is mine: in two minutes the bot writes first, with the report.",
         ],
+        false,
       ),
       missing: t("飞书和 Telegram 收不了语音", "no voice messages in Feishu and Telegram"),
       test: "packages/web/e2e/journey-chat-robot.spec.mjs",
