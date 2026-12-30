@@ -129,8 +129,21 @@ jobs:
         with:
           ref: ${{ inputs.ref || '' }}
       - uses: ./.github/actions/setup
-      - name: CI and packaging script regressions
+      # Prettier keeps each file it found clean, by the file's content, its options and Prettier's
+      # version; a pull request starts from main's.
+      - name: Restore Prettier's cache
+        if: github.event_name == 'pull_request' && inputs.ref == ''
+        uses: actions/cache/restore@v4
+        with:
+          path: node_modules/.cache/prettier
+          key: prettier-${{ runner.os }}-none
+          restore-keys: prettier-${{ runner.os }}-
+      # Side by side: the script suites mostly wait for the processes they start.
+      - name: CI and packaging script regressions; code style (Prettier)
         run: |
+          pnpm format:check --cache --cache-strategy content >"$RUNNER_TEMP/prettier.log" 2>&1 &
+          prettier=$!
+          status=0
           all=(
             scripts/test/ci-plan.test.mjs
             scripts/test/ci-build.test.mjs
@@ -150,15 +163,22 @@ jobs:
             present=()
             for f in "${all[@]}"; do [ -f "$f" ] && present+=("$f"); done
             if [ "${#present[@]}" -gt 0 ]; then
-              node --test "${present[@]}"
+              node --test "${present[@]}" || status=1
             else
               echo "No CI regression tests present at ${{ inputs.ref }}; skipping"
             fi
           else
-            node --test "${all[@]}"
+            node --test "${all[@]}" || status=1
           fi
-      - name: Code style (Prettier)
-        run: pnpm format:check
+          wait "$prettier" || status=1
+          cat "$RUNNER_TEMP/prettier.log"
+          exit "$status"
+      - name: Save Prettier's cache
+        if: github.event_name == 'push' && inputs.ref == ''
+        uses: actions/cache/save@v4
+        with:
+          path: node_modules/.cache/prettier
+          key: prettier-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       # oxlint gates a deliberately small rule set (see .oxlintrc.json): the import rules
       # the repo is already clean under. Prettier formats imports but never merges them,
