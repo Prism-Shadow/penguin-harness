@@ -16,11 +16,11 @@ For how evaluation and optimization work behind these pages, see [Self-Improveme
 
 ## Open the Self-Evolution Workbench
 
-In **App Center**, select **Self-Evolution Workbench**. It opens in the app window over the grid, which you minimize, open full screen and close as for any other app, and while it is open the sidebar's **Apps** group lists it. The window's address is `/apps?app=default_agent/benchmark`; `at` in it carries the place inside the workbench. The page lists the workbench's Benchmarks as cards.
+In **App Center**, select **Self-Evolution Workbench**. It opens in place of the grid, and while it is open the sidebar's **Apps** group lists it: the row's menu shows it full screen, reloads it or closes it, as for any other app. Its address is `/apps?app=default_agent/benchmark`; `at` in it carries the place inside the workbench. The page lists the workbench's Benchmarks as cards.
 
 Old addresses, `/benchmark` and `/benchmark/<id>` with their query, open the same place in the window: the default agent's workbench, else another agent's in the Project that has one, also when it was taken out of the App Center. When no agent has it, the App Center opens with **Install on the default Agent**.
 
-Like any workbench, it can be taken off the App Center, turned off or removed on the default agent's [Workbenches](/agents#workbenches) sub-page, and installed on another agent from the plugin library; see [Install a plugin on an agent](/skills#install-a-plugin-on-an-agent).
+Like any workbench, it can be hidden in the App Center, turned off or removed on the default agent's [Workbenches](/agents#workbenches) sub-page, and installed on another agent from the plugin library; see [Install a plugin on an agent](/skills#install-a-plugin-on-an-agent).
 
 Under the title, three numbered step cards outline the loop: **Create**, **Evaluate** and **Optimize**. Each says where to do that step: with the create buttons at the top right, or with **Use** on a Benchmark followed by the matching tab; the **Optimize** card adds that another self-evolution algorithm can be picked. At the top right are **Import benchmark**, **Create with AI** and **Create manually**, for every member of the Project; see [Import a Benchmark](#import-a-benchmark).
 
@@ -237,7 +237,7 @@ An evaluation runs an agent on every case of a Benchmark and adds one labelled s
 
 The two models are separate. The evaluation conversation's model fans out the runs, scores them and writes the record. The tested agent runs on **Tested agent's model**, which the prompt names, so **Model of the evaluation conversation** changes only the conversation's. The tested agent's thinking level is the one it is configured with; the dialog does not change it.
 
-The evaluation conversation is an ordinary conversation of yours. Every Test Session it starts is a CLI Session, archived by rule: it is listed under [Settings › Archived chats](/settings#archived-chats), and unarchiving it there keeps it in the sidebar. The finished evaluation becomes the newest row of the Benchmark's **Evaluations** table.
+The evaluation conversation is an ordinary conversation of yours. Every Test Session it starts is a CLI Session, archived by rule: it is listed under [Settings › Storage & backup › Archived chats](/settings#archived-chats), and unarchiving it there keeps it in the sidebar. The finished evaluation becomes the newest row of the Benchmark's **Evaluations** table.
 
 ## Optimize an agent
 

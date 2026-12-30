@@ -43,7 +43,7 @@ Notes:
 Commands an agent runs with `exec_command` inherit the host environment, with these changes:
 
 - **Removed:** `PORT`, `HOST`, `FORCE_COLOR`, `CLICOLOR_FORCE` and every `PENGUIN_*` variable. They configure PenguinHarness itself, not the command. Without this, a dev server started by `exec_command` would read `PORT` and try to bind the port meant for PenguinHarness instead of choosing its own.
-- **Proxy:** in Sessions the server runs, the **Agent environment uses the proxy** switch in [Settings](/settings#proxy-options) decides the proxy variables. Off removes `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY`; on injects the configured proxy address, or passes the host's variables through when no address is set.
+- **Proxy:** in Sessions the server runs, the switch **The Agents' commands use the proxy** in [Settings › Server](/settings#proxy) decides the proxy variables. Off removes `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY`; on injects the configured proxy address, or passes the host's variables through when no address is set.
 - **Vault:** the agent's [Vault](#vault) is applied on top, so setting `PORT` or a `PENGUIN_*` variable there does reach commands.
 - **Control variables:** a server-driven Session then injects `PENGUIN_API_URL`, `PENGUIN_API_TOKEN`, `PENGUIN_PROJECT_ID`, `PENGUIN_AGENT_ID` and `PENGUIN_SESSION_ID` (plus `PENGUIN_ORG_ID` in company mode), so the agent's own `penguin` calls reach the server that runs it. These override Vault entries of the same name. See [CLI Reference](/cli).
 - **Forced:** `GIT_EDITOR`, `GIT_TERMINAL_PROMPT`, `TERM`, `PAGER` and `GIT_PAGER` always get fixed values, so a command cannot hang waiting on an editor, a credential prompt or a pager. Nothing overrides them, the Vault included. Commands inherit `NO_COLOR` when set.
@@ -190,6 +190,8 @@ Edit this file with the CLI (`penguin config model …`) or on the Web App's Mod
 > [!WARNING]
 > Do not edit `.project_config.toml` by hand while the service is running. The model has no right to read or write it.
 
+When the file is not valid TOML, nothing in it applies: new Sessions, the model table and the Project's settings are refused with an error that names the file and the line. The Web App shows the same across the top of the page. Correct the line and choose **Retry**. A server that was started while the file was broken has skipped the Project's plugins; restart it to load them.
+
 ### Group connections
 
 `[providers.<id>]` holds one group's connection, keyed by provider id: a built-in group or one you created. A new Project's file holds one for every built-in group the catalog gives an endpoint or protocol: the gateways' base URL and protocol, Penguin Go's relay base URL, vLLM's protocol and its local base URL `http://127.0.0.1:8000/v1`. The first-party groups and custom get none. The Models page's group settings and connecting a group write it, and so does `penguin config model add --provider <group>` without `--model-id`. A user-created group's table is removed together with the group's last model.
@@ -301,6 +303,8 @@ A value that is misspelled or of the wrong type takes the stricter reading. The 
 | A rule's `action` other than `"deny"` or `"ask"` | `deny` |
 | A rule without a `pattern` | Nothing: there is no pattern to match, so the rule guards nothing |
 
+A misspelled key, such as `enabeld`, has no effect, because a newer version may know it. The tab and the server log name it, and the next save removes it. The same goes for a key of `[default_chat]`, which the **Defaults** tab names.
+
 ### Enforcement
 
 - **What it checks:** both tools that reach a shell: `exec_command`'s `cmd` (the launch) and `input_command`'s `chars` (what gets typed into a running command).
@@ -406,17 +410,17 @@ What the policy does buy, once switched on: a destructive one-liner does not run
 
 ### Field details
 
-- `author`: `user` for an agent a person created in the Web App, `agent` for one an agent created (**Create with AI**, or `penguin agent create` run inside a conversation), `company` for one company mode created. A missing or unknown value reads as `user`. You can change it on the **Overview** tab, and the **Agents** page can group by it.
+- `author`: `user` for an agent a person created in the Web App, `agent` for one an agent created (**Have AI create it**, or `penguin agent create` run inside a conversation), `company` for one company mode created. A missing or unknown value reads as `user`. You can change it under **Advanced** on the agent's page, and the **Agents** page can group by it.
 - `kernel_version`: stamped at creation, when defaults are restored and at a kernel update. It is unrelated to `version` and never changed by your edits. A missing value means the config predates the mechanism, which counts as outdated.
 - `max_turns`: `-1` means unlimited; a positive integer caps the Task.
-- `model.max_tokens`: `-1` means no cap (the provider default). The value is a ceiling, not a reservation: nothing is billed unless generated. Each request clamps it to the model's own output limit (`max_output_tokens`) and to the model's `context_window` minus the estimated input, so no model is asked for more than it can return; an entry with no `context_window` assumes a 128000 window. Upgrading the app keeps the saved value. **Update kernel** applies the current default if the Runtime tab still matches an earlier default.
+- `model.max_tokens`: `-1` means no cap (the provider default). The value is a ceiling, not a reservation: nothing is billed unless generated. Each request clamps it to the model's own output limit (`max_output_tokens`) and to the model's `context_window` minus the estimated input, so no model is asked for more than it can return; an entry with no `context_window` assumes a 128000 window. Upgrading the app keeps the saved value. **Update** on the agent's page applies the current default if the Runtime tab still matches an earlier default.
 - `model.thinking_level`: `none` / `low` / `medium` / `high` / `xhigh` / `max`. The level is fixed for a model context, so a change lands at the next compaction. Every agent is written with a level; without this field (a hand edit), the Project's `[default_chat]` `thinking_level` applies, then the model's own default level.
 - `model.timeoutMs`: the longest wait for the next upstream event, reset by every event. It is not a cap on the request's total duration. It bounds the wait to connect and receive the first event, and the gaps between events. A model that keeps its reasoning off the wire spends its whole thinking phase inside that first gap, and so does a model behind a relay that consumes the thinking stream upstream and sends nothing until the answer starts. The default leaves room for both.
 - `compaction.max_context_length`: the effective threshold is the smaller of this value and the model's `context_window` minus a reserve of an eighth of the window, at least 8192 and at most 32768 tokens, which leaves the compaction room for its own request and the summary. A small-window model therefore compacts inside its window (a 32k window at 24,576, a 200k one at 175,000), while a window of 288,768 or more fires at this number. An entry with no `context_window` assumes a 128000 window, i.e. 112,000. `0` or less turns this trigger off; a request the provider refuses as sent still hands the context off (see [When the provider refuses a request](#when-the-provider-refuses-a-request)).
 - `compaction.max_session_turns`: `-1` means unlimited.
 - `compaction.max_rounds`: a ceiling, not a plan. The harness counts the rounds, not the model; the default Prompt asks for about three and names no limit. `0` or less asks nothing again, so a first reply that is not the summary ends with the hand-off note: pair it with a Prompt that asks for text only. Each round re-reads the cached context at the cache-read price, about 0.75 M cached tokens per compaction at three rounds of a 250k context.
 - `compaction.prompt`, `compaction.reminder`, `compaction.handoff_note`: see [How a summarize compaction runs](#how-a-summarize-compaction-runs).
-- `*.prompt`: each section prompt is editable on its settings tab: both Memory prompts on **Memory**, `vault.prompt` on **Vault**, `skills.prompt` on the **Skills** sub-page of **Plugins**, and `schedules.prompt` on **Schedules**.
+- `*.prompt`: each section prompt is editable on its settings tab: both Memory prompts on **Memory**, `vault.prompt` on **Keys**, `skills.prompt` on the **Skills** sub-page of **Plugins**, and `schedules.prompt` on **Schedules**.
 - `vault.enabled`: when off, values are still injected into subprocess environments; the model just does not see the key-name list.
 - `skills.enabled`: when off, installed Skills can still be invoked explicitly with `[use_skills]`.
 - `schedules.enabled`: when off, the server still fires tasks; the model just is not taught the task system.
@@ -424,7 +428,7 @@ What the policy does buy, once switched on: a destructive one-liner does not run
 - `tools.builtin`: each entry has `name` / `description` / `parameters` / `permission` (`r` or `rw`) / `forModel` / `timeoutMs` / `maxOutputLength` / `call_description`. `call_description` is the per-tool switch for the `description` call argument, which is required while on; missing means kept.
 - `tools.mcpServers`: the transport is `stdio`, `http` or `sse`, and discovered tools join the toolset as `mcp__<server>__<tool>`. `config.permission` (`auto` / `r` / `rw`, default `auto`) fixes the approval level of every tool of that server instead of trusting its `readOnlyHint`. A string value in `config` may hold a `${KEY}` reference to a Vault key, filled in when the server connects; see [Vault references](/tools#vault-references). `plugin` names the plugin whose install wrote the entry: reinstalling or uninstalling that plugin touches exactly the entries carrying its name, and an entry without the field is your own. Removing the field makes the entry yours, after which the plugin reads as not installed and installing it again is refused while the name is taken. See [MCP Servers](/tools#mcp-servers).
 
-The seven `compaction.*` fields are the one part of this file a running conversation does not wait for. The engine re-reads the section at every compaction checkpoint (after each request reports its token usage, and on a manual `/compact`), so a saved change applies to Sessions already running; a compaction keeps the section it started with, and an edit saved while it runs applies from the next one. Everything else is read when a model context opens and lands at the next compaction. In the Web App you can also [change the threshold](/chat#change-the-compaction-threshold) from the context panel by dragging the dashed cutter on its bar.
+The seven `compaction.*` fields are the one part of this file a running conversation does not wait for. The engine re-reads the section at every compaction checkpoint (after each request reports its token usage, and on a manual `/compact`), so a saved change applies to Sessions already running; a compaction keeps the section it started with, and an edit saved while it runs applies from the next one. Everything else is read when a model context opens and lands at the next compaction. In the Web App you can also [change the threshold](/chat#change-the-compaction-threshold) in the context panel.
 
 For tool permissions and approval semantics, see [Tools & Approval](/tools).
 
@@ -481,15 +485,15 @@ A placeholder with nothing to quote reads `(not recorded)`. A blank text means n
 A provider that refuses a request on a context it accepted before (HTTP 400, 413, 415 or 422) usually means the context has outgrown the model's real window: the model entry's `context_window` is larger than what the provider serves, so compaction was set to fire later than the provider allows. The conversation carries on from a Trace hand-off note (see [A refused request hands off](/agent-loop#a-refused-request-hands-off)), and the Web App marks the compaction row and raises a notice above the composer; the CLI's completion line says the same. Fix one of the two numbers:
 
 - **Correct the model's context window** to what the provider really serves: edit the model on the Models page (**Details** › **Context window**, see [Edit or delete a model](/models#edit-or-delete-a-model)), or the entry's `context_window` in the [model entries](#model-entries). For a self-hosted server, that is its configured maximum, such as vLLM's `--max-model-len`.
-- **Lower the agent's compaction threshold**, `compaction.max_context_length`, in the agent settings or by dragging the dashed marker in the context panel (see [Change the compaction threshold](/chat#change-the-compaction-threshold)). It applies to the running conversation at once.
+- **Lower the agent's compaction threshold**, `compaction.max_context_length`, in the agent settings or in the context panel (see [Change the compaction threshold](/chat#change-the-compaction-threshold)). It applies to the running conversation at once.
 
 The same advice appears when a compaction's summary was cut off at the output limit: too little room was left under the window for the compaction itself.
 
 ### Kernel updates
 
-An existing agent always runs with its on-disk config as written; newer code defaults are never merged in automatically. When the built-in defaults change substantively, the config's `kernel_version` falls behind the current kernel, and the settings page and the agents list show an update hint. Two actions on the settings overview adopt the current defaults.
+An existing agent always runs with its on-disk config as written; newer code defaults are never merged in automatically. When the built-in defaults change substantively, the config's `kernel_version` falls behind the current kernel, and the agent's page and the agents list say so. Two actions on the agent's page adopt the current defaults.
 
-**Update kernel** is a lossless merge, done one settings tab at a time (**System Prompt**, **Runtime**, **Tools**, the Skills settings on the **Skills** sub-page of **Plugins**, **Memory**, **Vault**, **Schedules**):
+**Update**, beside **New default configuration**, is a lossless merge, done one settings tab at a time (**Instructions**, **Runtime**, **Tools**, the Skills settings on the **Skills** sub-page of **Plugins**, **Memory**, **Keys**, **Schedules**):
 
 - A tab the config lacks entirely, or one whose hash still matches a *recorded* generation's built-in default, is rewritten from the current defaults. This is also how tools added by a later version reach an existing agent.
 - A tab you have changed in any way stays unchanged **in full** and is listed in the result. If you edit one built-in tool, the whole **Tools** tab is kept: tools you added and tools you deleted both survive, and that tab stops following new defaults until you restore defaults.
@@ -497,7 +501,7 @@ An existing agent always runs with its on-disk config as written; newer code def
 - The config is then stamped with the current `kernel_version`.
 - Matching is **conservative**: only a tab whose hash matches a recorded generation counts as an old default. A tab from a generation too old to be recorded is kept as if customized.
 
-**Restore default configuration** works like a Skill update: it overwrites the configuration with the current defaults and keeps only `name`, `description`, `author` and `version`. Everything else is replaced, including a custom system prompt, the tool list, the model and compaction settings, and MCP Servers, the ones a plugin installed included (**Install on Agent** on the **Plugins** page puts those back). Use it as the full refresh when the kernel update's conservative matching leaves fields behind.
+**Restore the default configuration**, under **Advanced**, works like a Skill update: it overwrites the configuration with the current defaults and keeps only `name`, `description`, `author` and `version`. Everything else is replaced, including a custom system prompt, the tool list, the model and compaction settings, and MCP Servers, the ones a plugin installed included (**Install on Agent** on the **Plugins** page puts those back). Use it as the full refresh when the kernel update's conservative matching leaves fields behind.
 
 For developers:
 
@@ -659,9 +663,9 @@ A template without `{{MEMORY}}` injects no Memory; an agent created before Memor
 
 - Key names must match `^[A-Za-z_][A-Za-z0-9_]*$` (shell environment variable naming rules). Values are limited to 8,192 characters.
 - Values are injected only into tool subprocess environments, and into an MCP server entry wherever it references a key as `${KEY}` (see [Vault references](/tools#vault-references)). They never enter the model context or the Trace.
-- Only key names are shown in the system prompt. The template's `{{VAULT}}` placeholder expands to `vault.prompt`, which carries the `{{VAULT_KEYS}}` key-name list and is editable on the **Vault** tab. With `vault.enabled` off the block is empty: values are still injected into subprocesses, and the model just does not see the key names. A legacy template's inline `{{VAULT_KEYS}}` is still substituted under the same switch, and the tab offers one-click migration (see [System prompt placeholders](#system-prompt-placeholders)).
+- Only key names are shown in the system prompt. The template's `{{VAULT}}` placeholder expands to `vault.prompt`, which carries the `{{VAULT_KEYS}}` key-name list and is editable on the **Keys** tab. With `vault.enabled` off the block is empty: values are still injected into subprocesses, and the model just does not see the key names. A legacy template's inline `{{VAULT_KEYS}}` is still substituted under the same switch, and the tab offers one-click migration (see [System prompt placeholders](#system-prompt-placeholders)).
 - A saved change reaches new Sessions at once and a running Session at its next compaction, like any other Agent State change. This is the same whether you save in the Web App, through the API or with the CLI.
-- Manage it with `penguin config vault set/list/remove` or on the **Vault** tab.
+- Manage it with `penguin config vault set/list/remove` or on the **Keys** tab.
 
 ## Schedules
 
@@ -673,6 +677,7 @@ Each file `agent_state/schedule/<name>.toml` describes one scheduled task, which
 | `enabled` | boolean | `false` | Whether the task fires |
 | `start_at` | datetime (ISO 8601) | Required | First trigger time |
 | `period` | string | Omitted: a one-shot task | Cadence such as `30m` / `12h` / `7d`; minimum 5 minutes |
+| `days` | list of strings | — | Fire only on these days of the week, such as `["mon", "fri"]`; only with `period = "1d"`. Days are counted at the UTC offset `start_at` is written with |
 | `end_at` | datetime (ISO 8601) | — | End time; must be later than `start_at` |
 | `session_id` | string | — | Binds the task to an existing Session; mutually exclusive with the three fields below |
 | `workspace` | string | — | Workspace for new-Session mode |

@@ -70,7 +70,7 @@ PenguinHarness 是一个 Harness OS：你的 Agent 应用跑在同一个底座�
 | 公司模式 | 一个 Project 的 Agent 组成公司，靠日历、工单看板和频道连续运转数周，你坐在董事会里。 | [公司模式](https://penguin.ooo/docs/company-mode) |
 | 远程机器 | 连接其他机器后，它们的 Agent 与对话和本机的并列，并在那台机器上运行。 | [机器上的 Agent](https://penguin.ooo/docs/agents#机器上的-agent) |
 | 记忆 | Agent 跨对话保留学到的内容，你可以查看、编辑、导出和导入。 | [记忆](https://penguin.ooo/docs/agents#记忆标签页) |
-| 密钥保险柜 | API Key 等变量传给 Agent 的命令，模型只看得到变量名。 | [密钥保险柜](https://penguin.ooo/docs/agents#密钥保险柜标签页) |
+| 密钥保险柜 | API Key 等变量传给 Agent 的命令，模型只看得到变量名。 | [密钥保险柜](https://penguin.ooo/docs/agents#密钥标签页) |
 | 工具与 MCP | 刻意精简的内置工具集、审批模式与 MCP Server。 | [工具与审批](https://penguin.ooo/docs/tools) |
 | Agent 沙箱 | 按文件与网络策略约束 Agent 的命令、钩子、MCP Server 和文件工具。 | [沙箱](https://penguin.ooo/docs/settings#沙箱) |
 | 定时任务 | 在设定的时间给 Agent 发送提示词，单次或按周期重复。 | [定时任务](https://penguin.ooo/docs/schedules) |

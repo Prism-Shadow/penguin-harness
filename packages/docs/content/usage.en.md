@@ -3,7 +3,7 @@ title: Cost Center
 description: Track Token usage, cost, and server errors by agent, model, and time range.
 ---
 
-The Cost Center shows how many Tokens your agents use, what those requests cost, and which requests failed. To open it, select **Cost Center** in the sidebar. The page, headed **Costs & usage**, lives at `/usage`.
+The Cost Center shows how many Tokens your agents use, what those requests cost, and which requests failed. To open it, select **Cost Center** in the **App Center**. The page, headed **Costs & usage**, lives at `/usage`.
 
 - To narrow what the page shows, see [Filter by agent, model, and time range](#filter-by-agent-model-and-time-range).
 - For totals, see [Read the summary cards](#read-the-summary-cards).
@@ -30,7 +30,7 @@ The same range and agent filter decide which rows the server error panel lists, 
 
 Three cards show totals: **Today**, **Last 7 days**, and **Total** for the selected date range. All three follow the agent and model filters. Each card lists the Tokens, the number of requests and the cost.
 
-Prices are shown in the display currency you choose under [Settings › General](/settings#general). Only models with configured pricing count toward cost. When some records have no price, an asterisk appears beside **Cost** and a note at the bottom of the page says so.
+Prices are shown in the currency you choose at the right end of the filters, above **Total**. The choice applies everywhere a price is shown. Only models with configured pricing count toward cost. When some records have no price, an asterisk appears beside **Cost** and a note at the bottom of the page says so.
 
 ## Tool requests
 
@@ -72,7 +72,7 @@ The **Errors** panel at the bottom of the page shows the errors the server recor
 
 The model filter does not apply to this panel.
 
-When unexpected errors were recorded in the last 7 days, a dot marks **Cost Center** in the sidebar and a notice under the page title counts them. Select **Mark as read** to dismiss both; they come back only when a newer error arrives.
+When unexpected errors were recorded in the last 7 days, **App Center** in the sidebar and the **Cost Center** tile in it are marked, and a notice under the page title counts them. Select **Mark as read** to dismiss them; they come back only when a newer error arrives.
 
 ### Clear error records
 

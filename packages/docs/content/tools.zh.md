@@ -124,7 +124,7 @@ Trace 不会再存一份这些内容，但会记录展示给模型、Web App 和
 - 已删除工具（`kill_command`、`kill_subagent`、`read_image`、`describe_image`）的条目不再参与组装。模型调用这类工具，会得到标准的未知工具错误。
 - 在 `read_file` 支持图片之前保存的条目，仍保留旧的描述和超时，尽管背后的实现已经能读取图片。
 
-要采用当前的定义，需要手动编辑 Agent 的 `system_config.yaml`，并从 `packages/core/src/state/default-config.ts` 的默认配置中复制相应条目。Agent 设置页上的**更新内核**只有在 **工具** 标签页不存在、或仍是未经编辑的旧默认值时才会重写这份列表；**还原为默认配置**则会始终重写，但会把整个配置一并重置。见[内核更新](/configuration#内核更新)。
+要采用当前的定义，需要手动编辑 Agent 的 `system_config.yaml`，并从 `packages/core/src/state/default-config.ts` 的默认配置中复制相应条目。Agent 页面上**默认配置有新版本**旁的**更新**只有在 **工具** 标签页不存在、或仍是未经编辑的旧默认值时才会重写这份列表；**还原为默认配置**则会始终重写，但会把整个配置一并重置。见[内核更新](/configuration#内核更新)。
 
 ### 调用描述
 
@@ -355,7 +355,7 @@ type ApproveFn = (
 | 入口 | 行为 |
 | --- | --- |
 | SDK | 每次调用 `session.run` 时传入 `approve`。若不注入，引擎默认拒绝所有调用，因此无人值守时不会有任何操作获得批准。带着 `context.reason` 到来的调用命中了 `ask` 规则，应交给人决定，而不是按模式作答；忽略第二个参数的回调会像对待其他调用一样决定它 |
-| CLI | `--approve` 有四种模式：`allow-all`、`deny-all`、`read-only`、`always-ask`。`read-only` 自动批准 `permission: "r"` 的工具，其余交给人工处理。这个标志设置 CLI 所驱动的服务器端 Session 的审批模式；不设置时，运行在 Agent 命令里的 CLI 会继承调用方 Session 的模式，其他情况取 Project 的[默认值](/configuration#新对话默认值)，否则为 `allow-all` |
+| CLI | `--approve` 有四种模式：`allow-all`、`deny-all`、`read-only`、`always-ask`。`read-only` 自动批准 `permission: "r"` 的工具，其余交给人工处理。这个标志设置 CLI 所驱动的服务器端 Session 的审批模式；不设置时，Session 采用 Project 的[默认审批模式](/configuration#新对话默认值)，没有则为 `allow-all`；运行在 Agent 命令里的 CLI 会继承调用方 Session 的模式 |
 | Web / Server | 同样四种模式，按 Session 各自设置。每次决策都从数据库重新读取模式，因此改动立即生效。工具的 `r` / `rw` 取自运行上下文的工具集，因此权限改动在下一次轮换（压缩）时生效。人工决策通过 API 传入 |
 
 [命令策略](/configuration#命令策略)打开后位于审批模式之上；Project 配置里没写 `enabled = true` 时它是关闭的。`action: deny` 的规则把命中的调用当场以 `forbidden` 拒绝，不询问任何人；`action: ask` 的规则把命中的调用带着策略原因交给审批回调，服务端在 `deny-all` 以外的所有模式下都把它交给人决定（`deny-all` 下仍拒绝），所以即使在 `allow-all` 下，`gh pr merge` 也会停下来等人点一下。服务端把这样的调用作为普通的 `approval_request` 推送，附带 `reason: { kind: "policy", rule }`，Web App 的审批卡片会以一行弱化文字写明是哪条规则。无人值守的 Session（组织的工位与工单）无人可问，会当场拒绝这类调用。

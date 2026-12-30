@@ -22,7 +22,7 @@ Where to go:
 - **Your own Chrome** works on any server whose administrator allows it, which is the default. It needs Chrome 116 or later and the PenguinHarness Browser extension.
 - The desktop app uses the built-in browser until you [switch](#switch-between-built-in-and-chrome); every other server offers only Chrome. Your agents never choose the backend, and a backend that is unavailable never falls back to the other.
 - An agent drives the browser of the person driving its conversation: the one who sent the message that started the run, or, for a scheduled task, the person who created it. On a server with several accounts, everyone pairs their own Chrome, and an agent never uses anyone else's.
-- The browser comes with the preinstalled `browser-automation` plugin: its server module, its panel and settings in the app, the `penguin browser` command and the Skill. Every Project lists the server module, so the browser is on by default. An administrator can stop the module under **Settings › Plugins**, or take it out of a Project's plugin list; while no Project on the server runs it, the **Browser** panel, the two Browser settings pages and the link menu's **Open in built-in browser** are gone, and `penguin browser status` says the browser is off.
+- The browser comes with the preinstalled `browser-automation` plugin: its server module, its panel and settings in the app, the `penguin browser` command and the Skill. Every Project lists the server module, so the browser is on by default. An administrator can stop the module under **Plugins › Module requests**, or take it out of a Project's plugin list; while no Project on the server runs it, the **Browser** panel, the browser part of **Settings › Agent access** and the link menu's **Open in built-in browser** are gone, and `penguin browser status` says the browser is off.
 
 ## Open the Browser panel
 
@@ -59,7 +59,7 @@ While a homepage is set, a **Home** button beside **Reload** goes to it. To remo
 
 ## Open links from a conversation
 
-In the desktop app, clicking a web link in a conversation opens it in a new tab of the built-in browser and brings the Browser panel up in that conversation's dock; the conversation stays where it is, and one click on it takes you back. To open links in the system browser instead, set **Open links in** to **System browser** on the browser-automation plugin's settings page (it appears only in the desktop app, while agents use the built-in browser). A Ctrl- or ⌘-click, a middle click, or any click while agents use your Chrome always opens the link in the system browser; in a browser window, links keep opening in a new tab.
+In the desktop app, clicking a web link in a conversation opens it in a new tab of the built-in browser and brings the Browser panel up in that conversation's dock; the conversation stays where it is, and one click on it takes you back. To open links in the system browser instead, set **Open links in** to **System browser** in **Settings › Chat & notifications** (it appears only in the desktop app, while agents use the built-in browser). A Ctrl- or ⌘-click, a middle click, or any click while agents use your Chrome always opens the link in the system browser; in a browser window, links keep opening in a new tab.
 
 This covers the links in replies and the web addresses in a tool's output, in notice lines such as **[Aborted]**, and in the messages you send: a tool's output gets its links once it has finished arriving.
 
@@ -156,19 +156,19 @@ Chrome reminds you about extensions in developer mode when it starts; the extens
 
 Either way, Chrome opens the extension's pairing page once it is installed. Both carry the same extension ID, so Chrome holds only one of them: to move from the zip to the store, remove the loaded copy in `chrome://extensions` first, then install from the store and pair it again.
 
-The extension's pages follow Chrome's language (Chinese in a Chinese Chrome, English otherwise) and your system's light or dark setting. The globe and the theme button at the top of the pairing page and the popup change either one; the choice reaches both pages at once, and a language choice also the toolbar icon's tooltip.
+The extension's pages follow Chrome's language (Chinese in a Chinese Chrome, English otherwise) and your system's light or dark setting. **Language** and **Theme** on the pairing page change either one; the choice reaches every page of the extension at once, and a language choice also the toolbar icon's tooltip.
 
 ### Pair it with the server
 
 Pairing gives your Chrome a key to your account on one server. You need the server address and a one-time pairing code from the Web App.
 
-1. In the Web App, open the **Browser** panel. When the agents use your Chrome and none is paired, the panel shows the pairing steps itself; otherwise select **Connect your Chrome** or **Connect another Chrome** in **Settings › Browser**.
+1. In the Web App, open the **Browser** panel. When the agents use your Chrome and none is paired, the panel shows the pairing steps itself; otherwise select **Connect your Chrome** or **Connect another Chrome** in **Settings › Agent access**.
 2. The **Connect your Chrome** dialog shows the **Server address** and the **Pairing code**, each with a copy button. The code works once, for 10 minutes; **New code** replaces it.
 3. In Chrome, select the extension's icon, then **Settings**, which opens the pairing page. Paste the server address and the code, and select **Connect**.
 
 The dialog's **Waiting for Chrome…** turns into **Connected** and the dialog closes. The server address is the one your browser shows for the Web App, so a server behind a reverse proxy pairs at its public address. The desktop app's address is `http://localhost:<port>`; if the port ever changes, pair again.
 
-Settings › **Browser** lists your paired Chromes with their name, extension version, last connection and a dot that shows the one connected now. **Revoke** asks first, then disconnects that Chrome and ends its key: agents can no longer use it, and it has to be paired again.
+**Settings › Agent access** lists your paired Chromes with their name, extension version, last connection and a dot that shows the one connected now. **Revoke** asks first, then disconnects that Chrome and ends its key: agents can no longer use it, and it has to be paired again.
 
 ### In the Browser panel
 
@@ -187,7 +187,7 @@ The menu's status row reads **Chrome: connected · <name>**, **Chrome: not conne
 The agent drives only these tabs:
 
 - The tabs it opens. They open in a blue tab group named **Penguin**, one per window (**Penguin · <server>** when Chrome is paired with several servers).
-- A tab you hand over: select the extension's icon on that tab, then **Add this tab**. It moves into the Penguin group.
+- A tab you hand over: select the extension's icon on that tab, then **Hand over this tab**. It moves into the Penguin group.
 - Pages those tabs open, such as a pop-up or a link opened in a new tab.
 
 It cannot see or touch your other tabs and windows, your passwords, your history or your downloads, and it cannot read or change Chrome's cookies directly. The one exception is an [import into the built-in browser](#import-through-your-chrome-extension) that you allow on the page Chrome shows. Raw DevTools commands that would reach them are refused (`cdp_refused`). Chrome's own pages (`chrome://`), the Chrome Web Store and local files cannot be driven at all. Import, clearing browsing data and the browsing history belong to the built-in browser; Chrome keeps its own.
@@ -197,10 +197,10 @@ What reaches the server is what the agent asks of a driven tab, as with the buil
 ### Take a tab back or stop the agent
 
 - While the agent works, Chrome shows a bar saying **PenguinHarness Browser started debugging this browser**. It goes away a minute after the agent's last command, and comes back with the next one. **Cancel** on that bar takes every tab back at once; the agent cannot use them again until you hand them over.
-- To take one tab back, drag it out of the Penguin group, close it, or select the extension's icon on it and choose **Release this tab**. The agent's next command on it fails with `tab_released`, and it opens a new tab instead.
+- To take one tab back, drag it out of the Penguin group, close it, or select the extension's icon on it and choose **Take this tab back**. The agent's next command on it fails with `tab_released`, and it opens a new tab instead.
 - **Take control** in the extension's popup, or on the tab's card in the Browser panel, lets you use a tab the agent holds while its input is blocked, as in [the built-in browser](#take-control). The agent waits until you select **Hand back to Agent**. While the agent holds a tab, Chrome's debugging bar stays.
-- **Pause** in the extension's popup stops every command until you select **Resume**. The tabs stay where they are.
-- **Revoke** the Chrome in **Settings › Browser**, turn the extension off in `chrome://extensions`, or, in the desktop app, switch back to the built-in browser.
+- **Pause all agents** in the extension's popup stops every command until you turn it off again. The tabs stay where they are.
+- **Revoke** the Chrome in **Settings › Agent access**, turn the extension off in `chrome://extensions`, or, in the desktop app, switch back to the built-in browser.
 
 ### Several servers and several Chromes
 
@@ -212,13 +212,13 @@ The extension connects to the server over a WebSocket at `/api/builtin-browser/e
 
 ## Switch between built-in and Chrome
 
-In the desktop app you choose which browser your agents use in **Settings › Browser**, under **Browser agents use**. The Browser panel's menu does not offer the choice.
+In the desktop app you choose which browser your agents use in **Settings › Agent access**, under **Browser agents use**. The Browser panel's menu does not offer the choice.
 
 A notice confirms the switch, such as **Agents now use your Chrome**. While an agent is acting in the browser, the switch is refused with **An agent is using the browser; switch once it is done**. Switching closes nothing: the built-in browser's tabs stay open in the background, and the Penguin tabs stay in Chrome. Every window of the app follows the switch. On any other server there is only Chrome, and the choice does not appear.
 
 ## Turn Chrome connections off
 
-An administrator can stop every user's Chrome from connecting: in **Settings › Chrome extension**, turn off **Allow Chrome extension connections**. It is on by default. Turning it off asks first, then disconnects every connected extension at once, and the Chrome backend is unavailable for everyone (`extension_disabled`). Pairings are kept: turning it back on lets the extensions reconnect, within an hour.
+An administrator can stop every user's Chrome from connecting: in **Settings › Agent access**, turn off **Allow Chrome extension connections**. It is on by default. Turning it off asks first, then disconnects every connected extension at once, and the Chrome backend is unavailable for everyone (`extension_disabled`). Pairings are kept: turning it back on lets the extensions reconnect, within an hour.
 
 ## Drive it from the command line
 
