@@ -17,10 +17,10 @@ An agent can sign in to `http` and `sse` MCP servers that require OAuth. The Pro
 - An entry that has a client secret of its own (`oauth.client_secret`) also needs `oauth.issuer`; the secret goes to that sign-in service only.
 - Access is renewed on its own. The row asks for a new sign-in or for more access when it is needed.
 - An on-demand server uses the new sign-in from its next call. After a sign-out, the tools the old account was offered are no longer found.
-- A server at an `http://` address can be signed in to only when it is an IP address in the private network or this machine. Elsewhere the sign-in asks for the `https://` address.
+- A server at an `http://` address can be signed in to only when it is an IP address in the private network or this machine. Elsewhere the sign-in asks for the `https://` address. Its sign-in service needs `https`, unless both are on this machine.
 - A sign-in service in a private network has to be named in the entry (`oauth.issuer`).
 - `penguin agent mcp ls` and `logout` list the sign-ins and end one.
-- Changing a server's URL, or removing the server, signs the agent out of it.
+- Changing a server's URL or `oauth.issuer`, or removing the server, signs the agent out of it.
 - Tokens are kept in the server's database. They are not in exports, API answers, Traces or tool results.
 - The server's database file is now readable by its own account only (mode 0600).
-- `read_file` refuses the server's database, `web.db`. An agent's shell can still read it, also under the sandbox presets.
+- `read_file` refuses the server's database, `web.db`. An agent's shell can still read it, also under the sandbox presets. To prevent that, choose the network **None** and enter the data root under **Masked paths**.
