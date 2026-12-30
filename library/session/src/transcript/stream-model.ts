@@ -84,7 +84,8 @@ import type {
 } from "@prismshadow/amsp";
 import { elideHistoryRecord } from "@prismshadow/penguin-core/interfaces";
 import type { ElidedBody, HistoryRecordLike } from "@prismshadow/penguin-core/interfaces";
-import type { MessagesPageInfo, TracePosition } from "@prismshadow/penguin-server/api";
+import type { MessagesPageInfo } from "@prismshadow/penguin-library-trace/types";
+import type { TracePosition } from "../contract.js";
 import {
   addLlmDuration,
   addToolExecution,
@@ -99,16 +100,16 @@ import {
   trackSubagentUsage,
   type TaskStats,
   type TaskStatsTracker,
-} from "./task-stats";
+} from "./task-stats.js";
 
 import {
   classifyMemoryPath,
   mergeMemoryChanges,
   type MemoryChangeEntry,
   type MemoryChangeRow,
-} from "./memory-changes";
-import { compactionDegraded } from "./compaction-summary";
-import { contextOpeningOf, type ContextOpening } from "./context-opening";
+} from "./memory-changes.js";
+import { compactionDegraded } from "./compaction-summary.js";
+import { contextOpeningOf, type ContextOpening } from "./context-opening.js";
 
 // ---------------------------------------------------------------------------
 // View model types

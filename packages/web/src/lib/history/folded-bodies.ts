@@ -11,8 +11,15 @@
  * Bounded by the characters held: the least recently used value goes first.
  */
 import { withElidedBody } from "@prismshadow/penguin-core/interfaces";
-import { elidedRecordsOf, takeWholeRecord } from "../amsp/stream-model";
-import type { StreamModel, ThinkingItem, ToolCallItem } from "../amsp/stream-model";
+import {
+  elidedRecordsOf,
+  takeWholeRecord,
+} from "@prismshadow/penguin-library-session/transcript/stream-model";
+import type {
+  StreamModel,
+  ThinkingItem,
+  ToolCallItem,
+} from "@prismshadow/penguin-library-session/transcript/stream-model";
 
 /** At most this many characters of whole values are kept for one conversation. */
 const HELD_CHARS = 32 * 1024 * 1024;

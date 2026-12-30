@@ -11,7 +11,7 @@
  * rather than disappearing until the model closes the block.
  */
 import { extractSummary } from "@prismshadow/amsp/markers";
-import type { ChatItem, CompactionItem } from "./stream-model";
+import type { ChatItem, CompactionItem } from "./stream-model.js";
 
 /**
  * Whether the row's result section is on screen yet. It appears only once the request has

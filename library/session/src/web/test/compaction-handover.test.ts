@@ -1,6 +1,6 @@
 /**
  * A compaction's hand-over, as the chat draws it from the Trace: the records through the stream
- * model (lib/amsp/stream-model.ts) into the transcript's item dispatch
+ * model (src/transcript/stream-model.ts) into the transcript's item dispatch
  * (features/chat/message-item.tsx) and the compaction row's hand-over section
  * (features/chat/compaction-handover.tsx).
  *

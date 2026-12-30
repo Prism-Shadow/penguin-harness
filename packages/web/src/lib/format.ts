@@ -7,6 +7,7 @@
  * display formats for cost (USD), byte counts, and dates, reused by the
  * stats page and Trace page.
  */
+import type { TaskStats } from "@prismshadow/penguin-library-session/transcript/task-stats";
 
 /** Keep one decimal place but drop a trailing `.0` (same convention as the CLI). */
 function trimZero(v: number): string {
@@ -51,17 +52,6 @@ export function humanizeDurationLive(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));
   if (s < 60) return `${s}s`;
   return `${Math.floor(s / 60)}m${s % 60}s`;
-}
-
-/**
- * Output TPS = output tokens ÷ LLM generation seconds (generation duration is
- * the `request_begin`–`request_end` wall clock, including tool-argument
- * generation but excluding tool execution); returns null when `llmMs ≤ 0`
- * (no timing) to avoid division by zero. The chat page and Trace page share
- * this same computation so the two TPS values are comparable.
- */
-export function computeTps(outputTokens: number, llmMs: number): number | null {
-  return llmMs > 0 ? outputTokens / (llmMs / 1000) : null;
 }
 
 /**
@@ -420,4 +410,36 @@ export function formatTime(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+}
+
+/** Localized labels for {@link formatTaskStats} (supplied by the view layer's active dictionary). */
+export interface TaskStatsLabels {
+  /** Row prefix, e.g. "Stats". */
+  stats: string;
+  /** Input-tokens label, e.g. "Input tokens". */
+  input: string;
+  /** Cached-amount label, e.g. "cached". */
+  cached: string;
+  /** Output-tokens label, e.g. "Output tokens". */
+  output: string;
+  /** Opening wrapper before the cached amount — keeps per-locale typography (e.g. " (" / "（"). */
+  parenOpen: string;
+  /** Closing wrapper after the cached amount (e.g. ")" / "）"). */
+  parenClose: string;
+}
+
+/**
+ * Stats row text (copy fallback / used when there's no body text): same basis as the stats row —
+ * this round's usage "input tokens (including cached amount) · output tokens · output TPS", e.g.
+ * `[Stats] Input tokens 4k (cached 3k) · Output tokens 1.2k · 42.5 tok/s`. Labels (including the
+ * parenthesis wrappers) come from the caller's active locale dictionary, so the copied text keeps
+ * per-locale typography — ASCII `(…)` in English, fullwidth `（…）` in Chinese.
+ */
+export function formatTaskStats(s: TaskStats, labels: TaskStatsLabels): string {
+  const b = s.tokensByBucket;
+  return (
+    `[${labels.stats}] ${labels.input} ${humanizeTokens(b.cacheRead + b.cacheWrite)}${labels.parenOpen}${labels.cached} ${humanizeTokens(b.cacheRead)}${labels.parenClose}` +
+    ` · ${labels.output} ${humanizeTokens(b.output)}` +
+    ` · ${formatTps(s.outputTps)}`
+  );
 }

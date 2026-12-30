@@ -13,15 +13,15 @@ import {
   beginCompaction,
   bucketCostUsd,
   commitPendingCompaction,
+  computeTps,
   createTaskStatsTracker,
   endCompaction,
   endTask,
-  formatTaskStats,
   liveSessionElapsedMs,
   resetTaskCounters,
   trackMainUsage,
   trackSubagentUsage,
-} from "../src/lib/amsp/task-stats";
+} from "../src/transcript/task-stats.js";
 
 function usage(requestTotal: number, sessionTotal: number): TokenUsagePayload {
   return {
@@ -302,79 +302,6 @@ describe("bucketCostUsd", () => {
   });
 });
 
-describe("formatTaskStats", () => {
-  const EN_LABELS = {
-    stats: "Stats",
-    input: "Input tokens",
-    cached: "cached",
-    output: "Output tokens",
-    parenOpen: " (",
-    parenClose: ")",
-  };
-  const ZH_LABELS = {
-    stats: "统计信息",
-    input: "输入 tokens",
-    cached: "已缓存",
-    output: "输出 tokens",
-    parenOpen: "（",
-    parenClose: "）",
-  };
-
-  it("the convention is this round's usage \"input (cached) · output · output TPS\", taking this Task's three-bucket usage + this Task's TPS", () => {
-    expect(
-      formatTaskStats(
-        {
-          context: 40000, // context usage isn't in the stats row (shown by the input-box ring instead)
-          contextDelta: 1000,
-          tokens: 60000,
-          tokensDelta: 1200,
-          elapsedMs: 5100,
-          elapsedDeltaMs: 2300,
-          tokensByBucket: { cacheRead: 3000, cacheWrite: 1000, output: 1200 },
-          outputTps: 42.5,
-        },
-        EN_LABELS,
-      ),
-    ).toBe("[Stats] Input tokens 4k (cached 3k) · Output tokens 1.2k · 42.5 tok/s");
-  });
-
-  it("TPS shows — without LLM timing", () => {
-    expect(
-      formatTaskStats(
-        {
-          context: 500,
-          contextDelta: 0,
-          tokens: 500,
-          tokensDelta: 500,
-          elapsedMs: 900,
-          elapsedDeltaMs: 900,
-          tokensByBucket: { cacheRead: 500, cacheWrite: 0, output: 0 },
-          outputTps: null,
-        },
-        EN_LABELS,
-      ),
-    ).toBe("[Stats] Input tokens 500 (cached 500) · Output tokens 0 · —");
-  });
-
-  it("renders with the supplied locale labels (zh)", () => {
-    expect(
-      formatTaskStats(
-        {
-          context: 40000,
-          contextDelta: 1000,
-          tokens: 60000,
-          tokensDelta: 1200,
-          elapsedMs: 5100,
-          elapsedDeltaMs: 2300,
-          tokensByBucket: { cacheRead: 3000, cacheWrite: 1000, output: 1200 },
-          outputTps: 42.5,
-        },
-        ZH_LABELS,
-      ),
-    ).toBe("[统计信息] 输入 tokens 4k（已缓存 3k） · 输出 tokens 1.2k · 42.5 tok/s");
-  });
-});
-
 describe("elapsed breakdown: API time and tool wall time", () => {
   it("unions intervals so parallel tools count once", () => {
     expect(mergedIntervalMs([])).toBe(0);
@@ -484,5 +411,17 @@ describe("elapsed breakdown: API time and tool wall time", () => {
     // time beside components covering only the loaded window.
     expect(t.sessionElapsedMs).toBe(30000);
     expect(sessionElapsedBreakdown(t)).toEqual({ apiMs: 12000, toolMs: 9000 });
+  });
+});
+
+describe("computeTps", () => {
+  it("output tokens ÷ LLM seconds (known-value check)", () => {
+    expect(computeTps(900, 3000)).toBe(300); // 900 / 3s
+    expect(computeTps(1500, 2000)).toBe(750); // 1500 / 2s
+  });
+
+  it("llmMs ≤ 0 (no timing) returns null, avoiding division by zero", () => {
+    expect(computeTps(900, 0)).toBeNull();
+    expect(computeTps(900, -5)).toBeNull();
   });
 });
