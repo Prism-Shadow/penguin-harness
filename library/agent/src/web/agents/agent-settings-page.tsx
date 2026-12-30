@@ -68,7 +68,6 @@ import {
   Waiting,
   toastSuccess,
   useFormDraft,
-  type FormDraft,
   type OptionMenuChoice,
 } from "@prismshadow/penguin-ui";
 
@@ -522,19 +521,16 @@ function SaveRow({
   );
 }
 
-/** Runs one tab save with its busy flag; the form takes the stored answer when there is one. */
-async function saveWith<T>(
+/** Runs one tab save with its busy flag, adopting the stored answer when there is one. */
+async function saveWith(
   setBusy: (busy: boolean) => void,
-  form: Pick<FormDraft<T>, "save">,
   run: () => Promise<AgentConfigResponse | null>,
-  draftOf: (res: AgentConfigResponse) => T,
+  adopt: (res: AgentConfigResponse) => void,
 ): Promise<void> {
   setBusy(true);
   try {
-    await form.save(async () => {
-      const res = await run();
-      return res === null ? null : draftOf(res);
-    });
+    const res = await run();
+    if (res !== null) adopt(res);
   } finally {
     setBusy(false);
   }
@@ -636,9 +632,8 @@ function OverviewTab({
     if (draft.author !== stored.author) config.author = draft.author;
     void saveWith(
       setSaving,
-      form,
       () => onSave({ config }),
-      (res) => overviewDraftOf(res.config),
+      (res) => form.adopt(overviewDraftOf(res.config)),
     );
   };
 
@@ -659,6 +654,7 @@ function OverviewTab({
         size="sm"
         label={S.common.name}
         value={form.draft.name}
+        disabled={saving}
         onChange={(e) => form.patch({ name: e.target.value })}
       />
       <Textarea
@@ -666,6 +662,7 @@ function OverviewTab({
         size="sm"
         rows={3}
         value={form.draft.description}
+        disabled={saving}
         onChange={(e) => form.patch({ description: e.target.value })}
       />
       {/* A field of the overview form like the two above: Save writes it, Reset puts it back. */}
@@ -674,6 +671,7 @@ function OverviewTab({
         label={S.agent.authorLabel}
         info={S.agent.authorInfo}
         value={form.draft.author}
+        disabled={saving}
         onChange={(e) => form.patch({ author: e.target.value as AgentAuthor })}
       >
         {AGENT_AUTHORS.map((author) => (
@@ -862,7 +860,11 @@ function PromptTab({ data, onSave }: FormTabProps) {
     if (form.draft.systemPrompt !== form.baseline.systemPrompt) {
       update.config = { systemPrompt: form.draft.systemPrompt };
     }
-    void saveWith(setSaving, form, () => onSave(update), promptDraftOf);
+    void saveWith(
+      setSaving,
+      () => onSave(update),
+      (res) => form.adopt(promptDraftOf(res)),
+    );
   };
 
   /**
@@ -900,6 +902,7 @@ function PromptTab({ data, onSave }: FormTabProps) {
         size="sm"
         rows={14}
         value={form.draft.agentsMd}
+        disabled={saving}
         onChange={(e) => form.patch({ agentsMd: e.target.value })}
       />
       <Textarea
@@ -909,6 +912,7 @@ function PromptTab({ data, onSave }: FormTabProps) {
         size="sm"
         rows={12}
         value={form.draft.systemPrompt}
+        disabled={saving}
         onChange={(e) => form.patch({ systemPrompt: e.target.value })}
       />
       <div className="rounded-md border border-gray-200 bg-gray-50 p-3 dark:border-gray-800 dark:bg-gray-900">
@@ -918,6 +922,7 @@ function PromptTab({ data, onSave }: FormTabProps) {
             <li key={ph} className="flex items-center gap-3 text-xs">
               <button
                 type="button"
+                disabled={saving}
                 onClick={() => insertPlaceholder(ph)}
                 data-tooltip={S.agent.insertPlaceholder}
                 className="shrink-0 rounded border border-gray-200 bg-white px-1.5 py-0.5 font-mono font-semibold text-gray-800 transition-colors duration-150 hover:border-gray-400 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:border-gray-500 dark:hover:bg-gray-700"
@@ -988,9 +993,8 @@ function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: str
     const config = runtimeUpdateOf(form.draft, form.baseline);
     void saveWith(
       setSaving,
-      form,
       () => onSave({ config }),
-      (res) => runtimeDraftOf(res.config),
+      (res) => form.adopt(runtimeDraftOf(res.config)),
     );
   };
 
@@ -1012,6 +1016,7 @@ function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: str
               hint={S.agent.maxTurnsHint}
               size="sm"
               value={form.draft.maxTurns}
+              disabled={saving}
               error={errorOf("maxTurns")}
               onChange={(e) => setNumber("maxTurns", e.target.value)}
               inputMode="numeric"
@@ -1022,6 +1027,7 @@ function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: str
               hint={S.agent.maxTokensHint}
               size="sm"
               value={form.draft.maxTokens}
+              disabled={saving}
               error={errorOf("maxTokens")}
               onChange={(e) => setNumber("maxTokens", e.target.value)}
               inputMode="numeric"
@@ -1045,6 +1051,7 @@ function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: str
               infoLabel={S.agent.timeoutMs}
               size="sm"
               value={form.draft.timeoutMs}
+              disabled={saving}
               error={errorOf("timeoutMs")}
               onChange={(e) => setNumber("timeoutMs", e.target.value)}
               inputMode="numeric"
@@ -1062,6 +1069,7 @@ function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: str
               infoLabel={S.agent.maxContextLength}
               size="sm"
               value={form.draft.maxContextLength}
+              disabled={saving}
               error={errorOf("maxContextLength")}
               onChange={(e) => setNumber("maxContextLength", e.target.value)}
               inputMode="numeric"
@@ -1073,6 +1081,7 @@ function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: str
               infoLabel={S.agent.maxSessionTurns}
               size="sm"
               value={form.draft.maxSessionTurns}
+              disabled={saving}
               error={errorOf("maxSessionTurns")}
               onChange={(e) => setNumber("maxSessionTurns", e.target.value)}
               inputMode="numeric"
@@ -1084,6 +1093,7 @@ function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: str
               size="sm"
               placeholder={S.agent.defaultValue}
               value={form.draft.mode || "summarize"}
+              disabled={saving}
               onChange={(mode) => form.patch({ mode })}
               options={compactionModeOptions}
             />
@@ -1095,6 +1105,7 @@ function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: str
                 hint={S.agent.maxRoundsHint}
                 size="sm"
                 value={form.draft.maxRounds}
+                disabled={saving}
                 error={errorOf("maxRounds")}
                 onChange={(e) => setNumber("maxRounds", e.target.value)}
                 inputMode="numeric"
@@ -1112,6 +1123,7 @@ function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: str
             size="sm"
             rows={4}
             value={form.draft.prompt}
+            disabled={saving}
             onChange={(e) => form.patch({ prompt: e.target.value })}
           />
         </div>
@@ -1132,6 +1144,7 @@ function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: str
                 size="sm"
                 rows={2}
                 value={form.draft.reminder}
+                disabled={saving}
                 onChange={(e) => form.patch({ reminder: e.target.value })}
               />
             </div>
@@ -1154,6 +1167,7 @@ function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: str
                 size="sm"
                 rows={4}
                 value={form.draft.handoffNote}
+                disabled={saving}
                 onChange={(e) => form.patch({ handoffNote: e.target.value })}
               />
             </div>
@@ -1225,9 +1239,8 @@ function ToolsTab({ data, onSave }: FormTabProps) {
     if (errors !== null || writing) return;
     void saveWith(
       setSaving,
-      form,
       () => onSave({ config: { toolsBuiltin: toolsUpdateOf(stored, form.draft) } }),
-      (res) => toolsDraftOf(res.config.toolsBuiltin),
+      (res) => form.adopt(toolsDraftOf(res.config.toolsBuiltin)),
     );
   };
 

@@ -156,11 +156,9 @@ export function ProxySection() {
     setBusy(true);
     setAddressError(null);
     try {
-      await address.save(async (proxyUrl) => {
-        const res = await api.adminPutSettings({ proxyUrl });
-        adopt(res.settings);
-        return res.settings.proxyUrl ?? "";
-      });
+      const res = await api.adminPutSettings({ proxyUrl: address.draft });
+      adopt(res.settings);
+      address.adopt(res.settings.proxyUrl ?? "");
       toastSuccess(S.common.saved);
     } catch (e) {
       // The address is the only validated field: its rejection renders inline;
@@ -262,7 +260,7 @@ export function ProxySection() {
                 size="sm"
                 value={address.draft}
                 placeholder={S.settings.proxyAddressPlaceholder}
-                disabled={!hydrated}
+                disabled={!hydrated || busy}
                 {...(addressError !== null ? { error: addressError } : {})}
                 onChange={(e) => {
                   address.setDraft(e.target.value);

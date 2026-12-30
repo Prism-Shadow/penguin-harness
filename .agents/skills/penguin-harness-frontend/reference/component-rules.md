@@ -500,8 +500,9 @@ mode, machines, workflows:
   bind `draft`/`patch`, compute inline `errors` from the draft, and render
   `<Button size="sm" variant="primary" disabled={!dirty || errors !== null || busy}>{S.common.save}</Button>`
   plus Cancel (a dialog) or Reset (`S.common.reset` on a page; `disabled={!dirty}`, no confirm).
-  After a successful save call `adopt(response)`; after a failed one do nothing — the draft stays
-  dirty and the error sits under its field. Save writes at once: no "save changes?" confirm before
+  Every field is `disabled` while the save runs: the answer replaces the draft, and what was typed
+  since would go with it. After a successful save call `adopt(response)`; after a failed one do
+  nothing — the draft stays dirty and the error sits under its field. Save writes at once: no "save changes?" confirm before
   an ordinary Save; a `ConfirmModal` precedes a save only when it overwrites or destroys something
   else (a file on disk, an imported snapshot, restoring defaults, a delete, a price change that
   clears a promotion). A select, segmented control or radio inside such a form is a field of the

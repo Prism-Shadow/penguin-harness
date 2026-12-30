@@ -47,10 +47,8 @@ export function GeneralSection({
     setNameBusy(true);
     setNameError(undefined);
     try {
-      await form.save(async () => {
-        await api.updateProject(projectId, { name: next });
-        return next;
-      });
+      await api.updateProject(projectId, { name: next });
+      form.adopt(next);
       await reloadProjects();
     } catch (e) {
       setNameError(failureNode(e, { what: "a Project could not be renamed" }));
@@ -86,6 +84,7 @@ export function GeneralSection({
                   size="sm"
                   aria-label={S.project.displayName}
                   value={name}
+                  disabled={nameBusy}
                   invalid={Boolean(nameError)}
                   maxLength={100}
                   onChange={(e) => {

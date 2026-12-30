@@ -379,20 +379,22 @@ export function MemoryTab({
     if (!projectId || !prompts.dirty || savingPrompts) return;
     setSavingPrompts(true);
     try {
-      await prompts.save(async (draft) => {
-        const res = await api.putAgentConfig(
-          projectId,
-          agentId,
-          { config: { memory: { prompt: draft.prompt, workspacePrompt: draft.workspace } } },
-          machineId,
-        );
-        const stored = {
-          prompt: res.config.memory.prompt,
-          workspace: res.config.memory.workspacePrompt,
-        };
-        setStoredPrompts(stored);
-        return stored;
-      });
+      const res = await api.putAgentConfig(
+        projectId,
+        agentId,
+        {
+          config: {
+            memory: { prompt: prompts.draft.prompt, workspacePrompt: prompts.draft.workspace },
+          },
+        },
+        machineId,
+      );
+      const stored = {
+        prompt: res.config.memory.prompt,
+        workspace: res.config.memory.workspacePrompt,
+      };
+      setStoredPrompts(stored);
+      prompts.adopt(stored);
       toastSuccess(S.agent.savedTakesEffect);
       onConfigChanged?.();
     } catch (e) {
@@ -923,6 +925,7 @@ export function MemoryTab({
             size="sm"
             rows={12}
             value={prompts.draft.prompt}
+            disabled={savingPrompts}
             onFocus={() => setLastPromptField("main")}
             onChange={(e) => prompts.patch({ prompt: e.target.value })}
           />
@@ -933,6 +936,7 @@ export function MemoryTab({
             size="sm"
             rows={6}
             value={prompts.draft.workspace}
+            disabled={savingPrompts}
             onFocus={() => setLastPromptField("workspace")}
             onChange={(e) => prompts.patch({ workspace: e.target.value })}
           />
@@ -945,6 +949,7 @@ export function MemoryTab({
                 <li key={token} className="flex items-center gap-3 text-xs">
                   <button
                     type="button"
+                    disabled={savingPrompts}
                     onClick={() =>
                       lastPromptField === "main"
                         ? insertPromptToken(

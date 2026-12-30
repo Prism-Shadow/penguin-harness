@@ -150,47 +150,45 @@ export function ChatDefaultsSection({
     // Collected per landed write, dispatched in `finally`: when the block PUT lands but the
     // model PUT throws, the block change still happened server-side and live views must
     // still reseed from it.
-    let changed = null as ChatDefaultsChangedDetail | null;
+    let changed: ChatDefaultsChangedDetail | null = null;
     let landed = stored;
     try {
-      await form.save(async () => {
-        if (blockDirty) {
-          const body: ChatDefaultsDto = {
-            ...(agentId ? { agentId } : {}),
-            ...(workspace.trim() ? { workspace: workspace.trim() } : {}),
-            ...(approval ? { approvalMode: approval as ApprovalMode } : {}),
-            ...(shownThinking
-              ? { thinkingLevel: shownThinking as ChatDefaultsDto["thinkingLevel"] }
-              : {}),
-          };
-          const block = await api.putChatDefaults(projectId, body);
-          setSaved(block);
-          landed = chatDefaultsDraft(block, landed.modelRef);
-          // Release the draft-cached Agent / Workspace / approval pins so the next
-          // /chat/new seeds from the just-saved block. The model pin is deliberately NOT
-          // touched here: it is the switch-becomes-default carry-over, released only below
-          // when the default model itself changed.
-          if (user) clearDraftChatDefaults(user.userId, projectId);
-          changed = { projectId, defaults: block };
-        }
-        if (modelDirty && modelRef) {
-          const res = await api.putDefaultModel(projectId, {
-            provider: modelRef.provider,
-            modelId: modelRef.modelId,
-          });
-          setModels((m) => (m ? { ...m, defaultModel: res.defaultModel } : m));
-          landed = { ...landed, modelRef: res.defaultModel ?? null };
-          // Same follow-through as the models page: drop the draft-cached model pin so open
-          // drafts pick up the new default.
-          if (user) clearDraftModelRef(user.userId, projectId);
-          changed = { ...(changed ?? { projectId }), defaultModel: res.defaultModel };
-        }
-        return landed;
-      });
+      if (blockDirty) {
+        const body: ChatDefaultsDto = {
+          ...(agentId ? { agentId } : {}),
+          ...(workspace.trim() ? { workspace: workspace.trim() } : {}),
+          ...(approval ? { approvalMode: approval as ApprovalMode } : {}),
+          ...(shownThinking
+            ? { thinkingLevel: shownThinking as ChatDefaultsDto["thinkingLevel"] }
+            : {}),
+        };
+        const block = await api.putChatDefaults(projectId, body);
+        setSaved(block);
+        landed = chatDefaultsDraft(block, landed.modelRef);
+        // Release the draft-cached Agent / Workspace / approval pins so the next
+        // /chat/new seeds from the just-saved block. The model pin is deliberately NOT
+        // touched here: it is the switch-becomes-default carry-over, released only below
+        // when the default model itself changed.
+        if (user) clearDraftChatDefaults(user.userId, projectId);
+        changed = { projectId, defaults: block };
+      }
+      if (modelDirty && modelRef) {
+        const res = await api.putDefaultModel(projectId, {
+          provider: modelRef.provider,
+          modelId: modelRef.modelId,
+        });
+        setModels((m) => (m ? { ...m, defaultModel: res.defaultModel } : m));
+        landed = { ...landed, modelRef: res.defaultModel ?? null };
+        // Same follow-through as the models page: drop the draft-cached model pin so open
+        // drafts pick up the new default.
+        if (user) clearDraftModelRef(user.userId, projectId);
+        changed = { ...(changed ?? { projectId }), defaultModel: res.defaultModel };
+      }
       // Both writes landed (the try didn't throw): what the server stored is the form now, and
       // a toast says so — the dialog stays open, so without one a successful save is silent.
       // `changed` is non-null whenever anything was actually written (the early-return above
       // guards the no-op case). A write that failed leaves the draft as typed.
+      form.adopt(landed);
       if (changed) toastSuccess(S.common.saved);
     } catch (e) {
       toastApiError(e);
@@ -240,6 +238,7 @@ export function ChatDefaultsSection({
               label={S.project.chatDefaultsAgent}
               size="sm"
               value={agentId}
+              disabled={busy}
               onChange={(e) => form.patch({ agentId: e.target.value })}
             >
               <option value="">{S.project.chatDefaultsNotSet}</option>
@@ -253,6 +252,7 @@ export function ChatDefaultsSection({
               label={S.chat.approvalMode}
               size="sm"
               value={approval}
+              disabled={busy}
               onChange={(e) => form.patch({ approval: e.target.value })}
               {...(unreadApproval !== undefined
                 ? { hint: S.project.chatDefaultsApprovalUnread(unreadApproval) }
@@ -275,6 +275,7 @@ export function ChatDefaultsSection({
                 label={S.chat.thinkingLevel}
                 size="sm"
                 value={shownThinking}
+                disabled={busy}
                 onChange={(e) => form.patch({ thinking: e.target.value })}
               >
                 {thinkingLevels.map((l) => (
@@ -314,6 +315,7 @@ export function ChatDefaultsSection({
               <WorkspaceSelect
                 projectId={projectId}
                 workspace={workspace}
+                disabled={busy}
                 onChange={(next) => form.patch({ workspace: next })}
                 {...(agentId ? { agentId } : {})}
                 variant="form"
