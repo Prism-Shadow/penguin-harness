@@ -15,6 +15,36 @@ export interface ChatText {
     verbose: string;
   };
 
+  /** `penguin chat --tui`, the full-screen client. */
+  tui: {
+    option: string;
+    /** `--tui` without a terminal to draw on. */
+    needsTerminal: string;
+    /** The first line of a conversation: the keys. */
+    hints: string;
+    /** The title of an open approval. */
+    question(tool: string, ofSubagent: boolean): string;
+    /** Under it: how to answer, or that the message being written comes first, or how to see all of the call. */
+    answer: string;
+    finishFirst: string;
+    scroll: string;
+    /** The status line's states. */
+    ready: string;
+    sending: string;
+    running: string;
+    waiting: string;
+    away: string;
+    /** In their place after a first Ctrl+C with nothing to stop. */
+    leave: string;
+    /** The button back to the end of the conversation. */
+    newest: string;
+    thinking: string;
+    /** A command that has to wait for the end of the run; it stays in the message box. */
+    afterRun(command: string): string;
+    /** What each command does, for the list that `/` opens. */
+    commands: Record<string, string>;
+  };
+
   /** `/thinking` display when the Session pins no level: the Agent's configured default applies. */
   chatThinkingConfigured(): string;
 
@@ -131,6 +161,37 @@ export const chatEn: ChatText = {
       "Show full tool output (by default long tool outputs are collapsed to their first and last lines; /verbose toggles it mid-chat)",
   },
 
+  tui: {
+    option:
+      "Open the chat full screen: the message box stays in place while the agent works (needs a terminal)",
+    needsTerminal:
+      "penguin chat --tui needs a terminal for input and output. Run penguin chat without --tui here.",
+    hints:
+      "Enter sends, Shift+Enter or \\ then Enter starts a new line. / lists the commands. Ctrl+O unfolds tool output.",
+    question: (tool, ofSubagent) => `Allow ${tool}?${ofSubagent ? " (a subagent asks)" : ""}`,
+    answer: "y Enter: allow · n Enter: deny · any other text is a message",
+    finishFirst: "Finish your message with Enter first, then answer y or n",
+    scroll: "PgUp/PgDn: more",
+    ready: "ready",
+    sending: "sending",
+    running: "running · Ctrl+C stops",
+    waiting: "needs your answer",
+    away: "waiting for the server",
+    leave: "Ctrl+C again to leave",
+    newest: "newest",
+    thinking: "thinking",
+    afterRun: (command) => `${command} works once the agent has finished. Ctrl+C stops it.`,
+    commands: {
+      goal: "Work until an objective is reached",
+      compact: "Shorten the context",
+      clear: "Start a new conversation",
+      thinking: "Show or change the thinking level",
+      "switch-model": "Show or change the model",
+      verbose: "Fold or unfold tool output",
+      exit: "Leave; a running task goes on",
+    },
+  },
+
   chatThinkingConfigured: () => "agent default",
 
   chatHints: () =>
@@ -226,6 +287,36 @@ export const chatZh: ChatText = {
     resume:
       "恢复既有 Session 继续对话（缺省恢复当前 Agent 最近一次）；Workspace 与模型沿用原 Session（会话内可用 /switch-model 切换模型，会先压缩上下文）",
     verbose: "显示完整工具输出（缺省折叠过长的工具输出、只保留首尾数行；/verbose 可随时切换）",
+  },
+
+  tui: {
+    option: "全屏打开聊天：Agent 工作时输入框保持在原位（需要终端）",
+    needsTerminal:
+      "penguin chat --tui 的输入和输出都需要终端。请在这里运行不带 --tui 的 penguin chat。",
+    hints:
+      "Enter 发送，Shift+Enter 或先输入 \\ 再按 Enter 换行。输入 / 列出命令。Ctrl+O 展开工具输出。",
+    question: (tool, ofSubagent) => `允许 ${tool}？${ofSubagent ? "（子 Agent 请求）" : ""}`,
+    answer: "y Enter：允许 · n Enter：拒绝 · 其他内容会作为消息发送",
+    finishFirst: "请先按 Enter 发出正在输入的消息，再用 y 或 n 回答",
+    scroll: "PgUp/PgDn：查看其余",
+    ready: "就绪",
+    sending: "正在发送",
+    running: "运行中 · Ctrl+C 停止",
+    waiting: "等待你的回答",
+    away: "正在等待服务器",
+    leave: "再按一次 Ctrl+C 离开",
+    newest: "最新",
+    thinking: "思考",
+    afterRun: (command) => `Agent 结束后才能使用 ${command}。按 Ctrl+C 可以停止它。`,
+    commands: {
+      goal: "持续工作，直到达成目标",
+      compact: "压缩上下文",
+      clear: "开始新对话",
+      thinking: "查看或更改思考强度",
+      "switch-model": "查看或切换模型",
+      verbose: "折叠或展开工具输出",
+      exit: "离开，运行中的任务会继续",
+    },
   },
 
   chatThinkingConfigured: () => "Agent 配置值",

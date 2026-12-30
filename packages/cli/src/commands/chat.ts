@@ -3,7 +3,7 @@
  *
  *   penguin chat [--project-id <id>] [--agent-id <id>] [--workspace <path>]
  *                [--model-id <id> --provider <group>] [--approve <mode>]
- *                [--thinking <level>] [--resume [sessionId]] [--verbose] [--server <url>]
+ *                [--thinking <level>] [--resume [sessionId]] [--verbose] [--tui] [--server <url>]
  *
  * The REPL machinery (persistent readline, bracketed paste, the Ctrl-C state machine)
  * is unchanged; the conversation itself, its Session and its requests are chat-session.ts. Every
@@ -109,6 +109,7 @@ export function registerChatCommand(command: Command, t: Messages): void {
     .option("--thinking <level>", t.common.thinking)
     .option("--resume [sessionId]", t.chat.resume)
     .option("--verbose", t.chat.verbose)
+    .option("--tui", t.tui.option)
     .option("--server <url>", t.common.server)
     .action(async (opts) => {
       // The model reference is a pair; both-or-neither (skipped under --resume, which
@@ -126,6 +127,12 @@ export function registerChatCommand(command: Command, t: Messages): void {
         process.exitCode = 1;
         return;
       }
+      const terminal = process.stdin.isTTY && process.stdout.isTTY && process.env.TERM !== "dumb";
+      if (opts.tui && !terminal) {
+        process.stderr.write(`${t.error(t.tui.needsTerminal)}\n`);
+        process.exitCode = 1;
+        return;
+      }
       const mode = resolveApprovalMode(opts.approve, t);
       const flagThinking = resolveThinkingLevel(opts.thinking, t);
       // Tool-output collapsing (display only; the Trace keeps everything): on by default,
@@ -134,6 +141,29 @@ export function registerChatCommand(command: Command, t: Messages): void {
       const out = process.stdout;
 
       const client = new ServerClient(await resolveConnection({ server: opts.server }, t), t);
+
+      const about = {
+        client,
+        t,
+        projectId: opts.projectId,
+        agentId: opts.agentId,
+        resume: opts.resume,
+        workspace: opts.workspace,
+        modelId: opts.modelId,
+        provider: opts.provider,
+        ...(opts.approve !== undefined ? { approvalMode: mode } : {}),
+        ...(flagThinking ? { thinkingLevel: flagThinking } : {}),
+      };
+      const nothingToResume = (): void => {
+        out.write(`${t.error(t.resumeNoSession())}\n`);
+        process.exitCode = 1;
+      };
+      if (opts.tui) {
+        // Loaded here alone: plain chat and every other command start without the library.
+        const { runTui } = await import("../tui/index.js");
+        if (!(await runTui(about, verbose))) nothingToResume();
+        return;
+      }
 
       // The chat follows runs it did not start, whose input nobody typed here: echo it.
       const newRenderer = (): StreamRenderer =>
@@ -145,8 +175,7 @@ export function registerChatCommand(command: Command, t: Messages): void {
       let renderer = newRenderer();
 
       const chat = await ChatSession.open({
-        client,
-        t,
+        ...about,
         screen: {
           out,
           renderer: () => renderer,
@@ -164,18 +193,9 @@ export function registerChatCommand(command: Command, t: Messages): void {
             renderer = newRenderer();
           },
         },
-        projectId: opts.projectId,
-        agentId: opts.agentId,
-        resume: opts.resume,
-        workspace: opts.workspace,
-        modelId: opts.modelId,
-        provider: opts.provider,
-        ...(opts.approve !== undefined ? { approvalMode: mode } : {}),
-        ...(flagThinking ? { thinkingLevel: flagThinking } : {}),
       });
       if (chat === null) {
-        out.write(`${t.error(t.resumeNoSession())}\n`);
-        process.exitCode = 1;
+        nothingToResume();
         return;
       }
 
