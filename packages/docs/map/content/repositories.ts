@@ -55,12 +55,12 @@ export const nodes: MapNodeInput[] = [
   repository(
     "penguin-harness-plugins",
     t(
-      "插件索引，想上架插件就在这里提交。",
-      "The plugin index. Submit a plugin here to have it listed.",
+      "插件索引，插件本身可以放在自己的仓库。",
+      "The plugin index. A plugin itself can live in your own repository.",
     ),
     t(
-      "每次提交都会自动检查：元数据是否属实，校验值是否一致，包能不能加载，许可证是否允许。",
-      "Each submission is checked automatically: its metadata, its checksum, whether the package loads, and whether its license is allowed.",
+      "不提交 PR 也能用：用仓库链接、npm 包名或安装包直接安装。想出现在插件市场里，才在这里提交一条记录，提交后自动检查。",
+      "No pull request is needed to use a plugin: install it by repository link, npm name or package file. Submit an entry here only to have it listed in the market. Each entry is checked automatically.",
     ),
   ),
   repository(
@@ -89,8 +89,12 @@ export const nodes: MapNodeInput[] = [
   repository(
     "penguin-harness-benchmark",
     t(
-      "评测题库的安装包和实验记录。",
-      "Benchmarks packaged for PenguinHarness, and the experiments.",
+      "评测题库的索引，题库本身可以放在自己的仓库。",
+      "The index of Benchmarks. A Benchmark itself can live in your own repository.",
+    ),
+    t(
+      "不提交 PR 也能用：在自进化工作台里用文件夹链接或 zip 导入。想出现在官网和排行榜里，才在这里提交。",
+      "No pull request is needed to use a Benchmark: import it into the workbench by folder link or zip. Submit it here only to have it on this site and its leaderboards.",
     ),
   ),
   repository(
@@ -229,7 +233,10 @@ export const repositoryGuides: RepositoryGuide[] = [
       },
       { path: "skills/", note: t("提交插件的 Skill", "The Skill for submitting") },
     ],
-    accepts: [t("已发布插件的上架记录", "Entries for released plugins")],
+    accepts: [
+      t("插件索引", "Plugin index"),
+      t("插件可自建仓库，无需提交 PR", "Plugins can stay in your own repository"),
+    ],
     reaches: t(
       "合并后进入插件索引，出现在每个人的插件市场里。",
       "Merged entries go into the plugin index and show in everybody's plugin market.",
@@ -244,8 +251,8 @@ export const repositoryGuides: RepositoryGuide[] = [
     ],
     docs: [{ path: "CONTRIBUTING.md", note: t("完整规则", "All the rules") }],
     start: t(
-      `先读 CONTRIBUTING.md 和 skills/penguin-plugin-index/SKILL.md，再用 pnpm install --frozen-lockfile 装依赖，用 pnpm validate 确认现有记录都通过。\n\n然后问我要上架哪个插件、包发布在哪里（npm 或 GitHub Release）、分类和负责人写谁，按 Skill 生成一条记录并跑完它的检查，给我看结果。包还没发布的话，告诉我还差什么。`,
-      `Read CONTRIBUTING.md and skills/penguin-plugin-index/SKILL.md, install with pnpm install --frozen-lockfile, and run pnpm validate to see that the existing entries pass.\n\nThen ask me which plugin to list, where its package is published (npm or a GitHub release), and which categories and owners to name. Write the one entry the way the Skill says, run its checks and show me the result. If the package is not published yet, tell me what is missing.`,
+      `先读 CONTRIBUTING.md 和 skills/penguin-plugin-index/SKILL.md，再用 pnpm install --frozen-lockfile 装依赖，用 pnpm validate 确认现有记录都通过。\n\n先告诉我：插件可以一直放在自己的仓库里，用仓库链接、npm 包名或安装包安装，不需要在这里提 PR；只有想出现在插件市场里才需要。\n\n我确认要上架后，问我要上架哪个插件、包发布在哪里（npm 或 GitHub Release）、分类和负责人写谁，按 Skill 生成一条记录并跑完它的检查，给我看结果。包还没发布的话，告诉我还差什么。`,
+      `Read CONTRIBUTING.md and skills/penguin-plugin-index/SKILL.md, install with pnpm install --frozen-lockfile, and run pnpm validate to see that the existing entries pass.\n\nFirst tell me that a plugin can stay in its own repository and be installed by repository link, npm name or package file, without a pull request here; that is only for being listed in the market.\n\nOnce I say that I want it listed, ask me which plugin to list, where its package is published (npm or a GitHub release), and which categories and owners to name. Write the one entry the way the Skill says, run its checks and show me the result. If the package is not published yet, tell me what is missing.`,
     ),
   }),
   guide("penguin-harness-apps", {
@@ -359,7 +366,10 @@ export const repositoryGuides: RepositoryGuide[] = [
       { path: "experiments/", note: t("实验记录", "Records of experiments") },
       { path: "leaderboards/", note: t("排行榜怎么画", "What each leaderboard shows") },
     ],
-    accepts: [t("评测题库", "Benchmarks"), t("可复现的评测结果", "Reproducible results")],
+    accepts: [
+      t("评测题库索引", "Benchmark index"),
+      t("题库可自建仓库，无需提交 PR", "Benchmarks can stay in your own repository"),
+    ],
     reaches: t(
       "出现在官网的 Benchmark 和排行榜页，也能导入自进化工作台。",
       "Shown on this site's Benchmarks and leaderboards, and importable into the workbench.",
@@ -385,8 +395,8 @@ export const repositoryGuides: RepositoryGuide[] = [
       },
     ],
     start: t(
-      `这个仓库很大，克隆时就加上 --filter=blob:none --sparse，再用 git sparse-checkout set packages/penguinharness-benchmark-sec-a leaderboards 取一个例子。\n\n先读 README.md，再读 https://github.com/Prism-Shadow/penguin-harness-community 的 workflow/benchmark.zh.md（提交新题）和 workflow/evaluation.zh.md（提交结果），以及它们指向的 RFC。对照例子，用几句话告诉我一个 Benchmark 由哪些文件组成。\n\n然后问我想提交新的 Benchmark，还是一次评测的结果。评测会花模型费用，先估算给我看，等我同意再跑。`,
-      `The repository is large: give the clone --filter=blob:none --sparse, then fetch one example with git sparse-checkout set packages/penguinharness-benchmark-sec-a leaderboards.\n\nRead README.md, then workflow/benchmark.md (new Benchmarks) and workflow/evaluation.md (results) in https://github.com/Prism-Shadow/penguin-harness-community, and the RFCs they point to. With the example open, tell me in a few sentences which files a Benchmark is made of.\n\nThen ask me whether I want to submit a new Benchmark or the results of an evaluation. Evaluations cost model calls: show me an estimate first and wait for my consent.`,
+      `这个仓库很大，克隆时就加上 --filter=blob:none --sparse，再用 git sparse-checkout set packages/penguinharness-benchmark-sec-a leaderboards 取一个例子。\n\n先读 README.md，再读 https://github.com/Prism-Shadow/penguin-harness-community 的 workflow/benchmark.zh.md（提交新题）和 workflow/evaluation.zh.md（提交结果），以及它们指向的 RFC。对照例子，用几句话告诉我一个 Benchmark 由哪些文件组成。\n\n同时告诉我：题库可以一直放在自己的仓库里，在自进化工作台里用文件夹链接或 zip 导入，不需要在这里提 PR；只有想出现在官网和排行榜里才需要。\n\n然后问我想提交新的 Benchmark，还是一次评测的结果。评测会花模型费用，先估算给我看，等我同意再跑。`,
+      `The repository is large: give the clone --filter=blob:none --sparse, then fetch one example with git sparse-checkout set packages/penguinharness-benchmark-sec-a leaderboards.\n\nRead README.md, then workflow/benchmark.md (new Benchmarks) and workflow/evaluation.md (results) in https://github.com/Prism-Shadow/penguin-harness-community, and the RFCs they point to. With the example open, tell me in a few sentences which files a Benchmark is made of.\n\nTell me too that a Benchmark can stay in its own repository and be imported into the Self-Evolution Workbench by folder link or zip, without a pull request here; that is only for being shown on the site and its leaderboards.\n\nThen ask me whether I want to submit a new Benchmark or the results of an evaluation. Evaluations cost model calls: show me an estimate first and wait for my consent.`,
     ),
   }),
   guide("penguin-harness-community", {
