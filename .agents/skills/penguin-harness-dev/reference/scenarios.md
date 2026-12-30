@@ -5,10 +5,10 @@
 Five ways through the product that an Agent can walk. The prompt of each is in `packages/docs/map/content/scenarios.ts`; paste it into a new conversation. All five want the same: better quality, lower cost, more speed.
 
 - **Quality**: runs in which every check passed, out of all runs. A script checks what is there afterwards; the Agent's own word does not count.
-- **Cost**: US dollars a run at the list price, everything the run started included.
+- **Cost**: US dollars a run at the list price of peak hours, everything the run started included.
 - **Speed**: seconds from the prompt to the last answer.
 
-The latest numbers, with model, day and commits, are in `packages/docs/map/content/scenario-results.json`. Not there: not measured. The nightly specs walk the same ways through the app with a scripted model: they show that the way is open, not how well a model walks it.
+The latest numbers, with model, day and commits, are in `packages/docs/map/content/scenario-results.json`. Cost and speed are the middle of the runs. Not there: not measured. The nightly specs walk the same ways through the app with a scripted model: they show that the way is open, not how well a model walks it.
 
 ### Many Agent apps, one place
 
