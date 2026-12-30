@@ -16,6 +16,7 @@ import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 import { openTwice } from "./revisit.mjs";
+import { tapTold } from "./tap-told.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -132,8 +133,9 @@ test("mobile merged dock: workspace opens at the bottom → nested dir → md re
   expect((await dock.boundingBox()).y).toBeGreaterThan(
     (await toolbar.boundingBox()).y + (await toolbar.boundingBox()).height,
   );
-  await dock.getByTestId("dock-fullscreen").tap();
-  await expect(dock).toHaveAttribute("data-fullscreen", "full");
+  await tapTold(page, dock.getByTestId("dock-fullscreen"), () =>
+    expect(dock).toHaveAttribute("data-fullscreen", "full"),
+  );
   await dock.getByTestId("dock-fullscreen").tap();
   await expect(dock).not.toHaveAttribute("data-fullscreen");
   await page.setViewportSize({ width: 1023, height: 850 });
