@@ -35,6 +35,7 @@ import {
 } from "@prismshadow/penguin-core";
 import type {
   AgentPluginsInstallResponse,
+  CommandPolicyDto,
   InstalledPluginsResponse,
   PluginIndexResponse,
   PluginModuleRequestsResponse,
@@ -209,6 +210,11 @@ describe("a preinstalled built-in module, listed in Project config", () => {
   it("offers the preinstalled command policy plugin in the market after one Project disables it", async () => {
     const pkg = await shipCommandGuard(t);
     expect(await boot()).toBe(true);
+    const policy = (await (
+      await admin.get("/api/projects/default_project/command-policy")
+    ).json()) as CommandPolicyDto;
+    expect(policy).toMatchObject({ enabled: true, dryRun: true, dryRunAvailable: true });
+    expect(policy.rules.every((r) => !r.enabled)).toBe(true);
     await createProject("later");
     const entry = async (project: string) =>
       (await view(admin, project)).plugins.find((p) => p.specifier === pkg);

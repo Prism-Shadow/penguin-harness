@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The security page's rule table, ten rules to a page
+ * The security page's rule table, one dry run and nine regexes per page
  * (library/project/src/web/projects/project-dialogs/security-policy-section.tsx, command-policy-table.tsx).
  *
  * - Turning the page keeps every unsaved edit: Save sends the whole list, with the edits made
@@ -87,12 +87,13 @@ describe("the command policy's paged rule table", () => {
 
   it("keeps the edits made on every page, and saves them all together", async () => {
     const server = await openSecurityPage();
-    expect(shows("rule-10")).toBe(true);
-    expect(shows("rule-11")).toBe(false);
+    expect(shows("rule-09")).toBe(true);
+    expect(shows("rule-10")).toBe(false);
 
     await click(ruleSwitch("rule-02"));
     await click(button(en.common.nextPage));
-    expect(shows("rule-11")).toBe(true);
+    expect(shows(en.project.commandPolicyDryRun)).toBe(true);
+    expect(shows("rule-10")).toBe(true);
     expect(shows("rule-01")).toBe(false);
     await click(ruleSwitch("rule-12"));
     await click(button(en.common.previousPage));
@@ -116,7 +117,7 @@ describe("the command policy's paged rule table", () => {
     expect(shows("no-curl")).toBe(true);
     expect(shows("rule-01")).toBe(true);
     // The first page now ends one rule earlier.
-    expect(shows("rule-10")).toBe(false);
+    expect(shows("rule-09")).toBe(false);
   });
 
   it("turns to the page of a pattern the server refuses, marks its row, and keeps the draft", async () => {

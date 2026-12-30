@@ -1181,7 +1181,8 @@ export class ProjectConfigService implements ProjectConfigStore {
    * unrelated settings. Never replace models supplied by its owner.
    */
   async ensurePresetModels(projectId: string): Promise<void> {
-    const raw = await this.readRaw(projectId);
+    // The first administrator starts here too. Seed the policy only when creating the file.
+    const raw = (await this.readTable(projectId)) ?? { ...defaultProjectConfig() };
     if (asArray(raw.models).length === 0) {
       const { providers, added } = presetAdditions(raw);
       // Stale pointers into an empty table cannot name a valid model.

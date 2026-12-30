@@ -27,8 +27,8 @@ import {
   Switch,
 } from "@prismshadow/penguin-ui";
 import { S, toneInk } from "@prismshadow/penguin-web/internal";
-/** Rules on one page of the table. */
-export const RULES_PER_PAGE = 10;
+/** The pinned dry run takes the first of ten rows on every page. */
+export const RULES_PER_PAGE = 9;
 
 /** How many pages `count` rules take; an empty list is one (empty) page. */
 export function pageCountOf(count: number): number {
@@ -134,7 +134,7 @@ export function RuleTable({
               key={builtin ? "dry-run" : `${r.name}-${i}`}
               role="group"
               aria-label={r.name}
-              className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2 ${columns} ${r.enabled || unavailable ? "" : "opacity-60"}`}
+              className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2 sm:py-1.5 ${columns} ${r.enabled || unavailable ? "" : "opacity-60"}`}
             >
               <div className={`flex min-w-0 items-center ${ICON_GAP.row}`}>
                 {/* The tooltip leads with the name, which a narrow column may cut short. */}

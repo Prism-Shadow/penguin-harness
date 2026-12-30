@@ -249,11 +249,13 @@ New Projects enable the security policy with only the **deletion dry run** activ
 
 The preinstalled **Project Security Policy** plugin provides the dry run. Reinstall it from the plugin market if needed. Disabling the plugin leaves enabled regex rules in effect. Turning off the policy stops both checks. Use a sandbox to enforce filesystem limits.
 
-| Key | Type | New Projects | Description |
+| Key | Type | Default | Purpose |
 | --- | --- | --- | --- |
-| `enabled` | boolean | On | Master switch. Only `true` activates the policy |
-| `dry_run` | boolean | On | Deletion dry run. Requires the plugin |
-| `[[command_policy.rules]]` | array of tables | Factory regexes, all off | An empty list disables regex matching. Omitting the list retains the original factory matching behavior |
+| `enabled` | boolean | On | Master switch |
+| `dry_run` | boolean | On | Deletion dry run |
+| `[[command_policy.rules]]` | array of tables | All off | Regex rules |
+
+An empty `rules` list disables regex matching. Omitting the list uses the original factory rules.
 
 Each rule has these keys:
 
