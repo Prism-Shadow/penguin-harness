@@ -9,7 +9,6 @@
  * non-admin's pick. The routes ask here before they store anything, and so does a request on its
  * way to a machine (library/machine/src/loosening-guard.ts).
  */
-import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import { requireHumanToLoosen } from "@prismshadow/penguin-library-auth/approval-loosening";
 import { requireHuman } from "@prismshadow/penguin-library-auth/require-human";
 import type { SessionVia } from "@prismshadow/penguin-library-auth";
@@ -21,7 +20,7 @@ import type { ChatDefaultsDto } from "./types.js";
 type Caller = { var: { sessionVia: SessionVia } };
 
 /** A sandbox's file mode and network; a stored policy that names no network leaves it open. */
-type Sandbox = Pick<SandboxSettings, "mode" | "network">;
+type Sandbox = Pick<SandboxLevel, "mode"> & Partial<SandboxLevel>;
 const levelOf = ({ mode, network = "open" }: Sandbox): SandboxLevel => ({ mode, network });
 const named = ({ mode, network }: SandboxLevel) => `${mode} with network ${network}`;
 

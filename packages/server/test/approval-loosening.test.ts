@@ -52,6 +52,12 @@ afterAll(async () => {
 type Level = Pick<SessionSandbox, "mode" | "network">;
 const level = (mode: Level["mode"], network: Level["network"]): Level => ({ mode, network });
 
+/** The policy as a Session's row holds it: an open network is left out. */
+const stored = ({ mode, network }: Level) => ({
+  mode,
+  ...(network === "open" ? {} : { network }),
+});
+
 /** A conversation on `approvalMode`, in `sandbox` when one is given; its path. */
 function conversation(approvalMode: ApprovalMode, sandbox?: Level): string {
   count += 1;
@@ -64,7 +70,7 @@ function conversation(approvalMode: ApprovalMode, sandbox?: Level): string {
     modelId: "m-x",
     workspace: "/tmp/approval-loosening",
     approvalMode,
-    ...(sandbox !== undefined ? { sandbox } : {}),
+    ...(sandbox !== undefined ? { sandbox: stored(sandbox) } : {}),
     title: "before",
     client: "web",
     hasTrace: false,
