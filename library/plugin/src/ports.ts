@@ -7,7 +7,7 @@
  * alongside the route-level agent/session ports.
  */
 import { Interface } from "@prismshadow/penguin-core/kernel";
-import type { AgentConfigView } from "@prismshadow/penguin-library-agent/types";
+import type { AgentConfigView } from "@prismshadow/penguin-library-agent/contract";
 
 export {
   bindOwnTableListing,
@@ -16,9 +16,7 @@ export {
   pluginPlatformPorts,
   PluginChannel,
   PluginChannels,
-  PluginClock,
   PluginHmr,
-  PluginLog,
   PluginProcessConfig,
   PluginUninstallWorkbenches,
 } from "@prismshadow/penguin-library-http/plugin-ports";
@@ -27,6 +25,12 @@ export type {
   PluginPlatformPorts,
   ReassemblyChange,
 } from "@prismshadow/penguin-library-http/plugin-ports";
+
+/** This server's machine identity (the server's `MachinesRepo` satisfies it structurally): the id minted on the data root's first boot, stable ever after. `plugin-modules` writes its own `[plugins.<machineId>]` table with it — the server owns where the id lives, the plugin domain only reads it through this face. */
+@Interface()
+export abstract class PluginMachineId {
+  abstract ownId(): string;
+}
 
 /**
  * An Agent's config service, as far as the plugin domain's routes read it: that an Agent

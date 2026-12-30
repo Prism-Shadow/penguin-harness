@@ -395,7 +395,7 @@ describe("single-delivery local retry", () => {
     );
     const service = new PlatformAuthService({
       origin: "https://token.penguin.ooo",
-      now: () => now,
+      clock: { now: () => new Date(now) },
       getKey: async () => undefined,
       applyCatalog: async () => ({ added: 0, updated: 0, applied: 5 }),
       fetchImpl: flow.fetch,

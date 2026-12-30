@@ -12,7 +12,8 @@
 # three minutes and the browsers still not there twelve minutes later. Each attempt gets
 # PLAYWRIGHT_INSTALL_SECONDS (300 by default; a healthy install is done inside the build it runs
 # beside, under four minutes); one that fails or runs out prints its output and is tried once
-# more, which finds what the first attempt already fetched.
+# more, which finds what the first attempt already fetched. An apt-get the first attempt left
+# running is waited for first, for as long again.
 
 set -uo pipefail
 
@@ -23,10 +24,25 @@ limit=${PLAYWRIGHT_INSTALL_SECONDS:-300}
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
 
+# timeout runs as the job's user, so it cannot stop the apt-get that Playwright starts through
+# sudo: that one goes on installing after its attempt is over, holding dpkg's lock, and an attempt
+# made meanwhile fails on the lock within seconds.
+wait_for_apt() {
+  local since=$SECONDS
+  while pgrep -x 'apt-get|dpkg' >/dev/null; do
+    if [ $((SECONDS - since)) -ge "$limit" ]; then
+      echo "::warning::The apt-get of the first attempt is still running after another ${limit}s."
+      return 1
+    fi
+    sleep 2
+  done
+}
+
 for attempt in 1 2; do
+  [ "$attempt" -eq 1 ] || wait_for_apt || exit 1
   start=$SECONDS
-  # timeout signals the whole process group it starts, so pnpm, Playwright's installer and the
-  # apt-get under it all stop together; -k follows up with SIGKILL for one that ignores SIGTERM.
+  # timeout signals the whole process group it starts, so pnpm and Playwright's installer stop
+  # together; -k follows up with SIGKILL for one that ignores SIGTERM.
   if timeout -k 15 "$limit" pnpm --config.verify-deps-before-run=false --filter "$package" \
     exec playwright install --with-deps "$@" >"$log" 2>&1; then
     echo "Playwright browsers ($*) installed in $((SECONDS - start))s on attempt $attempt."

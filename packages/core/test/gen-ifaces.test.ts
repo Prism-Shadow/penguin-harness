@@ -871,3 +871,39 @@ export abstract class Forged { abstract ping(): void; }
     SPAWN_BUDGET * 2,
   );
 });
+
+describe("explicit @Component name warning", () => {
+  it(
+    "warns only when an explicit @Component name repeats its class name",
+    () => {
+      const dir = plugin({
+        [SOURCE]: `import { Component } from "@prismshadow/penguin-core/kernel";
+@Component({ name: "PasswordFactor", contributes: { "Host.factors": [{ id: "password.factor" }] } })
+export class PasswordFactor {}
+@Component({ name: "AuthenticatorImpl" })
+export class AuthenticatorService {}
+@Component()
+export class PlainComponent {}
+`,
+      });
+      const res = build(dir);
+      expect(res.status, res.stderr).toBe(0);
+      expect(res.stderr.trim()).toBe(
+        `gen-ifaces: warning: ${SOURCE}:2: @Component 'PasswordFactor' repeats its class name in 'name'; omit only 'name'`,
+      );
+      const { modules } = JSON.parse(fs.readFileSync(path.join(dir, "ifaces.json"), "utf8"));
+      expect(Object.keys(modules).sort()).toEqual([
+        "AuthenticatorImpl",
+        "PasswordFactor",
+        "PlainComponent",
+      ]);
+      expect(modules.PasswordFactor.contributes).toEqual({
+        "Host.factors": [{ id: "password.factor" }],
+      });
+      expect(modules.AuthenticatorImpl.provides).toEqual({
+        AuthenticatorService: "@example/demo#AuthenticatorService",
+      });
+    },
+    SPAWN_BUDGET,
+  );
+});

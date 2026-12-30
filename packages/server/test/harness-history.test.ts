@@ -24,6 +24,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { sinkLog } from "@prismshadow/penguin-library-log";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import table from "../src/ifaces.json" with { type: "json" };
 import { readHarnessInfo } from "../src/hmr/manifest.js";
@@ -93,7 +94,7 @@ const storeAt = (root: string) =>
   wire(HarnessHistoryStore, {
     paths: { root },
     clock: { now: () => new Date("2026-08-30T12:00:00Z") },
-    log: { line: () => {} },
+    log: sinkLog(() => {}),
     hmrControl: {
       current: () => landed().then(() => ({})),
       endpoint: async (req: Request) => {
