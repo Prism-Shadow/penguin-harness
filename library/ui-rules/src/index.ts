@@ -8,6 +8,8 @@
  */
 export { applyFixes, type FixedFile } from "./fix.js";
 export { formatFindings, formatPlace, type FormatOptions } from "./format.js";
+export { pageHints } from "./hints.js";
+export type { LibraryParts } from "./kit-use.js";
 export { readable } from "./read/source.js";
 export { RULES, ruleOf, rulesFor } from "./rules/index.js";
 export { scan, type ScanOptions } from "./scan.js";
