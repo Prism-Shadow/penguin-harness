@@ -25,8 +25,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { keepDeclarationFiles } from "@prismshadow/penguin-library-http/declaration-files";
-import { BUILD_DIR, describe, WorkbenchCompileError, type Emitted } from "./compile.js";
-import { serveSource, type Source } from "./source-host.js";
+import { BUILD_DIR, describe, readsSourceOnly, WorkbenchCompileError } from "./compile.js";
 import { UI_DIR, type WorkbenchFolder } from "./store.js";
 import { installUiTypes, type UiRuntime } from "./ui-runtime.js";
 
@@ -43,9 +42,11 @@ export function hasTsxPages(files: readonly string[]): boolean {
   return files.some((f) => f.startsWith(`${UI_DIR}/`) && f.endsWith(".tsx"));
 }
 
-/** Pages emitted aside, into `staging`, until {@link commitPages} or {@link discardPages}. */
-export interface EmittedPages extends Emitted {
-  staging: string;
+/** Pages emitted aside: `commit` puts them in place once the load has succeeded; `discard` drops them. */
+export interface UiBuild {
+  sourceOnly: boolean;
+  commit(): void;
+  discard(): void;
 }
 
 function inside(parent: string, file: string): boolean {
@@ -69,9 +70,8 @@ function realOr(dir: string): string {
 export function compileWorkbenchUi(
   ts: TypeScript,
   folder: WorkbenchFolder,
-  sourceFiles: Source,
   runtime: UiRuntime,
-): EmittedPages {
+): UiBuild {
   const { dir } = folder;
   const uiDir = path.join(dir, UI_DIR);
   const files = new Set(folder.files);
@@ -183,7 +183,6 @@ export function compileWorkbenchUi(
     });
 
   keepDeclarationFiles(ts, host, options);
-  const reads = serveSource(ts, host, dir, sourceFiles, [typesDir, typesReal]);
   const program = ts.createProgram(
     roots.map((root) => path.join(dir, root)),
     options,
@@ -195,43 +194,33 @@ export function compileWorkbenchUi(
 
   fs.rmSync(staging, { recursive: true, force: true });
   fs.mkdirSync(staging, { recursive: true });
-  const emitted = new Map<string, string>();
   for (const source of program.getSourceFiles()) {
     if (source.isDeclarationFile || !inside(uiDir, source.fileName)) continue;
-    const result = program.emit(source, (fileName, text) => {
-      fs.mkdirSync(path.dirname(fileName), { recursive: true });
-      fs.writeFileSync(fileName, text);
-      const rel = path.relative(staging, fileName).split(path.sep).join("/");
-      emitted.set(`${UI_DIR}/${rel}`, text);
-    });
+    const result = program.emit(source);
     if (result.emitSkipped) {
       fs.rmSync(staging, { recursive: true, force: true });
       throw new WorkbenchCompileError(describe(ts, dir, result.diagnostics));
     }
   }
-  return { files: emitted, closed: reads.closed(program), staging };
-}
-
-/**
- * Puts pages emitted aside in place, once the load has succeeded. A reload of the serving
- * revision replaces pages in use: they are moved aside, not deleted, until the new ones are in,
- * and moved back if they cannot be.
- */
-export function commitPages(folder: WorkbenchFolder, staging: string): void {
-  const target = path.join(folder.dir, BUILD_DIR, folder.revision, UI_DIR);
-  const old = `${target}.${process.pid}.old`;
-  fs.rmSync(old, { recursive: true, force: true });
-  const had = fs.existsSync(target);
-  if (had) fs.renameSync(target, old);
-  try {
-    fs.renameSync(staging, target);
-  } catch (err) {
-    if (had) fs.renameSync(old, target);
-    throw err;
-  }
-  fs.rmSync(old, { recursive: true, force: true });
-}
-
-export function discardPages(staging: string): void {
-  fs.rmSync(staging, { recursive: true, force: true });
+  return {
+    sourceOnly: readsSourceOnly(program, folder),
+    commit() {
+      // A reload of the serving revision replaces pages in use: they are moved aside, not
+      // deleted, until the new ones are in, and moved back if they cannot be.
+      const old = `${target}.${process.pid}.old`;
+      fs.rmSync(old, { recursive: true, force: true });
+      const had = fs.existsSync(target);
+      if (had) fs.renameSync(target, old);
+      try {
+        fs.renameSync(staging, target);
+      } catch (err) {
+        if (had) fs.renameSync(old, target);
+        throw err;
+      }
+      fs.rmSync(old, { recursive: true, force: true });
+    },
+    discard() {
+      fs.rmSync(staging, { recursive: true, force: true });
+    },
+  };
 }

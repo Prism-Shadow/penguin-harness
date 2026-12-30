@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-24
 - **Type:** perf
-- **Scope:** `library/workbench`, `library/http`
+- **Scope:** `library/workbench`
 - **PR:** [#2515](https://github.com/Prism-Shadow/penguin-harness/pull/2515), [#2453](https://github.com/Prism-Shadow/penguin-harness/pull/2453)
 
 [中文版](2026-12-24-workbench-builds-kept.zh.md)
@@ -11,7 +11,5 @@ The first time you opened an Agent after starting PenguinHarness, the server com
 
 ## Details
 
-- The compiled files stay in the app's folder. What they were made from is written down in `workbench-builds/` in the Agent's directory: the source, the compiler, this version of PenguinHarness, the interfaces and the page components the app was checked against, and a hash of each compiled file. If any of these differs, or a compiled file was changed or is damaged, the app is compiled and checked as before.
-- A sandboxed Agent can't write to `workbench-builds/`, so it can't pass off changed files as checked, unless its Workspace contains PenguinHarness's data folder.
-- An app that failed to load, and one that uses packages installed in its own folder, are compiled at every start as before. So is every app you reload by hand.
-- The compiler reads the files exactly as they were when the app's version was determined, so an edit made during a compile never ends up in the older version.
+- The compiled files stay in the app's folder, with a stamp beside them: a hash of these files and of what they were made with (the source, this version of PenguinHarness, the interfaces and the page components the app was checked against). If anything differs, or the server ended before the app had loaded, the app is compiled and checked as before.
+- An app that failed to load, and one that uses packages installed in its own folder or linked files, are compiled at every start as before. So is every app you reload by hand.

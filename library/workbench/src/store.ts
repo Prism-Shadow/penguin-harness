@@ -83,8 +83,8 @@ export interface WorkbenchFolder {
   /** Files left out of the source because git refuses their names; a load logs them. */
   refused: string[];
   /**
-   * What was there and could not be read. The revision lacks it, so nothing may be recorded under
-   * it: a version without these files would say that they were deleted.
+   * What was there and could not be read. The revision lacks it, so no version is recorded: one
+   * without these files would say that they were deleted.
    */
   unread: string[];
   revision: string;
@@ -162,7 +162,8 @@ async function readFiles(
   const out: SourceFile[] = [];
   for (const rel of files) {
     // A file listed a moment ago can be gone by now — an editor's own scratch file, the
-    // Agent deleting one mid-write. What is still there is read, and `unread` names the rest.
+    // Agent deleting one mid-write. That is a folder that has changed, not a broken read:
+    // what is still there is read, and the watcher brings the next one round.
     try {
       out.push({ rel, body: await fs.readFile(path.join(dir, rel)) });
     } catch {
@@ -179,14 +180,6 @@ function revisionOf(files: readonly SourceFile[]): string {
 
 /** Reads one workbench folder; null when it is not a workbench (no package.json). */
 export async function readFolder(dir: string, id: string): Promise<WorkbenchFolder | null> {
-  return (await readFolderSource(dir, id))?.folder ?? null;
-}
-
-/** {@link readFolder}, with the very bytes the revision was taken from. */
-export async function readFolderSource(
-  dir: string,
-  id: string,
-): Promise<{ folder: WorkbenchFolder; source: SourceFile[] } | null> {
   let raw: string;
   try {
     raw = await fs.readFile(path.join(dir, "package.json"), "utf8");
@@ -207,7 +200,7 @@ export async function readFolderSource(
   const ui = source
     .filter((f) => f.rel.startsWith(`${UI_DIR}/`))
     .map((f) => ({ ...f, rel: f.rel.slice(UI_DIR.length + 1) }));
-  const folder: WorkbenchFolder = {
+  return {
     id,
     dir,
     files,
@@ -232,26 +225,6 @@ export async function readFolderSource(
         .icon,
     ),
   };
-  return { folder, source };
-}
-
-const READ_AGAIN_MS = [50, 100, 200];
-
-/**
- * {@link readFolderSource} for a load: a file being saved can be away for a moment, so what could
- * not be read is read again before it is taken for missing.
- */
-export async function readSettledSource(
-  dir: string,
-  id: string,
-): Promise<{ folder: WorkbenchFolder; source: SourceFile[] } | null> {
-  let read = await readFolderSource(dir, id);
-  for (const wait of READ_AGAIN_MS) {
-    if (read !== null && read.folder.unread.length === 0) break;
-    await new Promise((resolve) => setTimeout(resolve, wait));
-    read = await readFolderSource(dir, id);
-  }
-  return read;
 }
 
 /**
