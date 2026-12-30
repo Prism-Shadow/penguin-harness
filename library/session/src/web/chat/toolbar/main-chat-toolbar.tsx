@@ -66,7 +66,7 @@ function PhoneBarHeader(props: ComponentProps<typeof ChatHeader>) {
 // and the start padding is the trigger's room, under the same condition, wider beside a count. An
 // open find bar's own line gives that room back (`--trigger-room`).
 const BAR =
-  "style-penguin max-md:in-[[data-slot=sidebar-inset]:not([data-has-banner],[data-phone-count])]:ps-11 max-md:in-[[data-slot=sidebar-inset]:not([data-has-banner],[data-phone-count])]:[--trigger-room:--spacing(7)] max-md:in-[[data-slot=sidebar-inset][data-phone-count]:not([data-has-banner])]:ps-19 max-md:in-[[data-slot=sidebar-inset][data-phone-count]:not([data-has-banner])]:[--trigger-room:--spacing(15)]";
+  "max-md:in-[[data-slot=sidebar-inset]:not([data-has-banner],[data-phone-count])]:ps-11 max-md:in-[[data-slot=sidebar-inset]:not([data-has-banner],[data-phone-count])]:[--trigger-room:--spacing(7)] max-md:in-[[data-slot=sidebar-inset][data-phone-count]:not([data-has-banner])]:ps-19 max-md:in-[[data-slot=sidebar-inset][data-phone-count]:not([data-has-banner])]:[--trigger-room:--spacing(15)]";
 
 export function renderMainChatToolbar(scope: MainChatView) {
   const {

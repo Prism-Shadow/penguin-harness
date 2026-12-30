@@ -37,7 +37,7 @@ export function ToolPage({
       ref={ref}
       onScroll={onScroll}
       aria-label={title}
-      className="style-penguin mx-auto flex h-full w-full max-w-3xl min-w-0 flex-col gap-4 overflow-y-auto p-4 sm:p-6"
+      className="mx-auto flex h-full w-full max-w-3xl min-w-0 flex-col gap-4 overflow-y-auto p-4 sm:p-6"
     >
       <PageHeader>
         <PageHeaderContent>

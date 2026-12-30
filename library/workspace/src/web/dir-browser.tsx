@@ -262,7 +262,7 @@ function DirBrowserBody({
   );
 
   return (
-    <CoveredPane cover={machineCover} className="style-penguin rounded-md">
+    <CoveredPane cover={machineCover} className="rounded-md">
       <FileBrowser
         rows={flattenTree(listings, expanded)}
         treeLabel={S.files.treeLabel}

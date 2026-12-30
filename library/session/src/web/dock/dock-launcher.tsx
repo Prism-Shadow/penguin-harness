@@ -206,7 +206,7 @@ function FloatingLauncher({
       data-fan={open ? "open" : "closed"}
       data-crowded={crowded ? "" : undefined}
       style={leaving ? areaSize.current : undefined}
-      className="style-penguin pointer-events-none absolute inset-0 z-window-overlay bg-transparent"
+      className="pointer-events-none absolute inset-0 z-window-overlay"
     >
       <FloatingBall value={ball} onValueChange={onBallChange} showLabel={S.dock.launcherShow}>
         <DropdownMenu

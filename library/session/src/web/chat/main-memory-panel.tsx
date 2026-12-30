@@ -8,7 +8,7 @@ import { useChatDock } from "./session/main-dock-context";
 import { ChatMemoryView } from "./memory-view";
 function draftPlaceholder(id: PanelId) {
   return (
-    <Empty className="style-penguin h-full">
+    <Empty className="h-full">
       <EmptyHeader>
         <EmptyTitle>{panelLabel(id)}</EmptyTitle>
         {/* The schedules tab says what the first message unlocks; the other tabs share one line. */}
@@ -24,22 +24,20 @@ function MemoryPanelBody({ active }: DockPanelBodyProps) {
     useChatDock();
   if (!selected) return draftPlaceholder("memory");
   return (
-    <div className="style-penguin contents [--dock-gutter:--spacing(3)]">
-      <ChatMemoryView
-        key={selected.sessionId}
-        session={selected}
-        changes={sessionMemoryChanges}
-        scopes={memoryListing.scopes}
-        listingError={memoryListing.error}
-        request={memoryRequest}
-        active={active}
-        onDeleted={memoryListing.reload}
-        // Adding, exporting and importing live on the agent-settings memory tab, of the Agent
-        // on the machine this conversation is on.
-        machineId={memoryListing.machineId}
-        onOpenSettings={() => openMemorySettings(selected.agentId, memoryListing.machineId)}
-      />
-    </div>
+    <ChatMemoryView
+      key={selected.sessionId}
+      session={selected}
+      changes={sessionMemoryChanges}
+      scopes={memoryListing.scopes}
+      listingError={memoryListing.error}
+      request={memoryRequest}
+      active={active}
+      onDeleted={memoryListing.reload}
+      // Adding, exporting and importing live on the agent-settings memory tab, of the Agent
+      // on the machine this conversation is on.
+      machineId={memoryListing.machineId}
+      onOpenSettings={() => openMemorySettings(selected.agentId, memoryListing.machineId)}
+    />
   );
 }
 export const mainPanelDefinition = {

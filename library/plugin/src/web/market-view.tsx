@@ -73,7 +73,7 @@ export function MarketViewPage({ view, machine }: { view: MarketView; machine: s
       : S.settings.moduleRequests;
   useDocumentTitle(title);
   return (
-    <PageFrame className="style-penguin" data-market-view={view} contentClassName="max-w-3xl">
+    <PageFrame data-market-view={view} contentClassName="max-w-3xl">
       <PageHeader>
         <PageHeaderMedia>
           <Tooltip>

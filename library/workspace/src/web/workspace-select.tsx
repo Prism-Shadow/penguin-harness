@@ -133,7 +133,7 @@ export function WorkspaceSelect({
    * whole value.
    */
   const withPath = (button: ReactElement) => (
-    <span className="style-penguin contents">
+    <span className="contents">
       {pathHidden ? (
         <Tooltip>
           <TooltipTrigger render={button} />

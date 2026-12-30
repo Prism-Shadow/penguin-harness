@@ -257,7 +257,7 @@ function ProjectModels() {
   );
 
   return (
-    <PageFrame className="style-penguin">
+    <PageFrame>
       <PageHeader>
         <PageHeaderContent>
           <PageHeaderTitle>

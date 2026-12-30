@@ -467,7 +467,7 @@ export function MachinesPage() {
       )}
       {/* The frame every top-level page shares: one width, one padding ladder, the scrollbar's
           room reserved, so the title stands where the Agents and Plugins pages put theirs. */}
-      <PageFrame className="style-penguin">
+      <PageFrame>
         {/* The notices belong to the header: they sit under the title, and the list keeps one gap
             below whichever block ends the header. */}
         <div className="flex flex-col gap-4">

@@ -292,7 +292,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                 <div
                   key={routed?.sessionId ?? "empty"}
                   data-prompt-input-room=""
-                  className="style-penguin relative flex min-h-0 flex-1 flex-col"
+                  className="relative flex min-h-0 flex-1 flex-col"
                 >
                   {archivedRow ? (
                     <ArchivedSessionStub

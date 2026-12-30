@@ -60,16 +60,7 @@ const JOB_WORDS: Record<MachineJob["kind"], keyof typeof S.chat.machineCover.wor
   sync: "sync",
 };
 
-/** The boxes it stands in are penguin-ui's until each of them comes to the kit. */
-export function MachineCover(props: Parameters<typeof MachineCoverWords>[0]) {
-  return (
-    <div className="style-penguin contents">
-      <MachineCoverWords {...props} />
-    </div>
-  );
-}
-
-function MachineCoverWords({
+export function MachineCover({
   projectId,
   reading,
   drafted = false,

@@ -770,7 +770,7 @@ export function FindBar() {
         onKeyDown={onPanelKeyDown}
         className={cn(
           OPENING,
-          "style-penguin fixed end-3 z-handle w-md",
+          "fixed end-3 z-handle w-md",
           low ? "bottom-3" : "top-[calc(var(--window-band-height,0px)+0.75rem)]",
         )}
       >

@@ -508,7 +508,7 @@ function Market({
     );
 
   return (
-    <PageFrame className="style-penguin" contentClassName="max-w-3xl">
+    <PageFrame contentClassName="max-w-3xl">
       {shown && (
         <PageHeader ref={headerRef} hidden>
           <PageHeaderContent>

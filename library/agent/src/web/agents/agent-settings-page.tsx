@@ -360,10 +360,7 @@ export function AgentSettingsPage() {
   // One frame, whatever stands in it: a header that was made anew as the config came would lose the
   // focus, and one that came only then would push the page down.
   const frame = (title: ReactNode, content: ReactNode) => (
-    <div
-      data-pane-scroller
-      className="style-penguin no-scrollbar relative h-full overflow-y-auto p-4 md:p-6"
-    >
+    <div data-pane-scroller className="no-scrollbar relative h-full overflow-y-auto p-4 md:p-6">
       <div className="mx-auto flex max-w-3xl flex-col gap-6">
         {/* Named: at this width the trail stands in the top bar, and the focus may come here. */}
         <div

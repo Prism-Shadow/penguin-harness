@@ -54,7 +54,7 @@ export function ChatPage() {
       ) : listFailure !== null ? (
         <ListFailedState failure={listFailure} />
       ) : (
-        <div className="style-penguin p-6">
+        <div className="p-6">
           <Skeleton className="h-6 w-64" />
         </div>
       )}

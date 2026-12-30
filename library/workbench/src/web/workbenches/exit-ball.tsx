@@ -25,7 +25,7 @@ export function WorkbenchExitBall({ label, onExit }: WorkbenchExitBallProps) {
   const [placement, setPlacement] = useState(() => readExitBall());
   return (
     <FloatingBall
-      className="style-penguin top-(--window-band-height,0px)"
+      className="top-(--window-band-height,0px)"
       data-testid="workbench-exit-ball"
       tuckable={false}
       value={{ side: placement.side, y: placement.ratio, tucked: false }}

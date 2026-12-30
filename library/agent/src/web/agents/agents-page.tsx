@@ -272,7 +272,7 @@ export function AgentsPage() {
   );
 
   return (
-    <PageFrame className="style-penguin">
+    <PageFrame>
       {/* The title and the notices are one block: the gap to the list is the same with a notice. */}
       <div className="flex flex-col gap-3">
         <PageHeader>

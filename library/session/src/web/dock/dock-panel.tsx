@@ -708,16 +708,14 @@ export function DockPanel({
       overlays={
         landing &&
         createPortal(
-          <div className="style-penguin contents">
-            <DockDropTarget
-              data-testid="dock-landing"
-              data-pos={other}
-              box={landing.box}
-              over={landing.over}
-            >
-              {other === "right" ? S.dock.moveToRight : S.dock.moveToBottom}
-            </DockDropTarget>
-          </div>,
+          <DockDropTarget
+            data-testid="dock-landing"
+            data-pos={other}
+            box={landing.box}
+            over={landing.over}
+          >
+            {other === "right" ? S.dock.moveToRight : S.dock.moveToBottom}
+          </DockDropTarget>,
           document.body,
         )
       }

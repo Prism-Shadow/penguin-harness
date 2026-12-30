@@ -782,7 +782,7 @@ export function UsagePage() {
   return (
     // The dashboard block's frame: the page scrolls (its rows keep their height), and they
     // answer the width they are given.
-    <div data-pane-scroller className="style-penguin @container/main h-full overflow-y-auto">
+    <div data-pane-scroller className="@container/main h-full overflow-y-auto">
       <div className="flex flex-col gap-4 p-4 md:gap-6 lg:p-6">
         <PageHeader>
           <PageHeaderContent>

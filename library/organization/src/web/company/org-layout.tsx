@@ -92,7 +92,7 @@ function OrgCenteredFrame({ children }: { children: ReactNode }) {
   return (
     <PageFrame
       width="full"
-      className="style-penguin"
+
       contentClassName="flex min-h-full flex-col justify-center"
     >
       {children}
@@ -109,7 +109,7 @@ export function OrgIndexRedirect() {
   // first load never reads as a broken route.
   if (!company.orgsLoaded) {
     return (
-      <PageFrame className="style-penguin">
+      <PageFrame>
         <OrgPageSkeleton />
       </PageFrame>
     );

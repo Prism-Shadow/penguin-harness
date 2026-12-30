@@ -2962,7 +2962,7 @@ export function WorkspaceBrowser({
     ) : null;
 
   return (
-    <CoveredPane cover={machineCover} className="style-penguin h-full min-h-0">
+    <CoveredPane cover={machineCover} className="h-full min-h-0">
       <div
         ref={rootRef}
         className="relative flex h-full min-h-0 flex-col [container-type:size]"

@@ -7,7 +7,11 @@ import { mainPanelDefinition as mainTrace } from "@prismshadow/penguin-library-t
 import { mainPanelDefinition as mainMessaging } from "@prismshadow/penguin-library-messaging/web/main-dock-panel";
 import { mainPanelDefinition as mainSchedules } from "@prismshadow/penguin-library-session/web/schedules/main-dock-panel";
 import { mainPanelDefinition as mainBrowser } from "../../../plugins/browser-automation/src/web/main-dock-panel";
-import { TerminalModule, TerminalDockRuntime } from "@prismshadow/penguin-library-terminal/web";
+import {
+  TerminalModule,
+  TerminalPage,
+  TerminalDockRuntime,
+} from "@prismshadow/penguin-library-terminal/web";
 import { citedFilePanelDefinition as mainCitedFile } from "@prismshadow/penguin-library-organization/web/company/cited-file-dock";
 import {
   dockPanelDefinition,
@@ -202,7 +206,7 @@ describe("the booted page table", () => {
     expect(new Set(pages.map((p) => p.path)).size).toBe(pages.length);
     for (const page of pages) expect(typeof page.Component).toBe("function");
     expect(pages.find((p) => p.key === "agents")?.Component).toBe(AgentsPage);
-    expect(pages.find((p) => p.key === "terminal")?.Component).toBe(new TerminalModule().page);
+    expect(pages.find((p) => p.key === "terminal")?.Component).toBe(TerminalPage);
     expect(pages.find((p) => p.path === "/org/*")?.Component).toBe(OrgRoutes);
   });
 
@@ -351,10 +355,10 @@ describe("the booted shell slots", () => {
 });
 
 describe("the booted sidebar slots", () => {
-  it("development mode: the Project switcher above, the Agent's apps then the session list below", () => {
+  it("development mode: the Project switcher at the head, the Agent's apps then the session list below", () => {
     const sections = sectionsOf(sidebarSlots.sections ?? []);
-    expect(sectionsIn(sections, "dev", "header").map((s) => s.section.Full)).toEqual([
-      ProjectSwitcher,
+    expect(sectionsIn(sections, "dev", "header").map((s) => s.section)).toEqual([
+      { Full: ProjectSwitcher },
     ]);
     const body = sectionsIn(sections, "dev", "body").map((s) => s.section);
     expect(body.map((section) => section.Full)).toEqual([MainSidebarApps, expect.any(Function)]);

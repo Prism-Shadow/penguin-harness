@@ -120,7 +120,7 @@ export function FileDropZone({ onFiles }: { onFiles: (files: File[]) => void }) 
       icon={<PaperclipIcon />}
       title={S.chat.dropFilesTitle}
       description={S.chat.dropFilesDesc}
-      className="style-penguin z-window-overlay"
+      className="z-window-overlay"
     />,
     active,
   );

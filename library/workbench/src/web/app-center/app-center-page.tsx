@@ -1002,7 +1002,7 @@ export function AppCenterPage() {
   }
 
   return (
-    <WindowStack className="style-penguin h-full">
+    <WindowStack className="h-full">
       <AppWindow shown={!windowShown}>
         <PageFrame
           ref={pageRoot}

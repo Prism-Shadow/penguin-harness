@@ -9,7 +9,7 @@ import { useChatDock } from "./session/main-dock-context";
 import { SubagentsView } from "./subagents-view";
 function draftPlaceholder(id: PanelId) {
   return (
-    <Empty className="style-penguin h-full">
+    <Empty className="h-full">
       <EmptyHeader>
         <EmptyTitle>{panelLabel(id)}</EmptyTitle>
         {/* The schedules tab says what the first message unlocks; the other tabs share one line. */}
@@ -36,33 +36,31 @@ function AgentsPanelBody({ active }: { active: boolean }) {
   if (!selected) return draftPlaceholder("agents");
   if (stream.sessionId !== selected.sessionId) return null;
   return (
-    <div className="style-penguin contents [--dock-gutter:--spacing(3)]">
-      <SubagentsView
-        key={JSON.stringify([
-          selected.projectId,
-          selected.sessionId,
-          machineForSession(selected.sessionId),
-        ])}
-        session={selected}
-        // The merged view (backfilled windows included): a chip on an older turn keeps
-        // its historical graph and child conversation reachable after pagination.
-        model={panelModel}
-        version={stream.version}
-        taskRunning={stream.taskState !== "idle"}
-        ctx={ctx}
-        focusRequest={subagentFocus}
-        taskScope={subagentTaskScope}
-        subagents={stream.subagents}
-        connection={stream.subscriptionGeneration}
-        models={models?.models ?? []}
-        approvalMode={selected.approvalMode}
-        approvalModes={approvalModeChoices(selected.client, selected.approvalMode)}
-        onChangePermission={onChangePermission}
-        modeSaving={modeSaving}
-        parentThinkingLevel={parentThinkingLevel}
-        onScreen={active}
-      />
-    </div>
+    <SubagentsView
+      key={JSON.stringify([
+        selected.projectId,
+        selected.sessionId,
+        machineForSession(selected.sessionId),
+      ])}
+      session={selected}
+      // The merged view (backfilled windows included): a chip on an older turn keeps
+      // its historical graph and child conversation reachable after pagination.
+      model={panelModel}
+      version={stream.version}
+      taskRunning={stream.taskState !== "idle"}
+      ctx={ctx}
+      focusRequest={subagentFocus}
+      taskScope={subagentTaskScope}
+      subagents={stream.subagents}
+      connection={stream.subscriptionGeneration}
+      models={models?.models ?? []}
+      approvalMode={selected.approvalMode}
+      approvalModes={approvalModeChoices(selected.client, selected.approvalMode)}
+      onChangePermission={onChangePermission}
+      modeSaving={modeSaving}
+      parentThinkingLevel={parentThinkingLevel}
+      onScreen={active}
+    />
   );
 }
 export const mainPanelDefinition = {

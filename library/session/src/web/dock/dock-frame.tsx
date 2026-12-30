@@ -354,7 +354,7 @@ export function DockFrame({
       data-fullscreen={lifted ? phase : undefined}
       style={rootStyle}
       appear={animate && animateEntrance && !entranceDone}
-      className={animate ? "style-penguin" : "style-penguin transition-none"}
+      className={animate ? undefined : "transition-none"}
       // What lays content over a panel by coordinates measures again on this box's transition end,
       // so the box hears of the dock's arriving too.
       onTransitionEnd={(event) => {

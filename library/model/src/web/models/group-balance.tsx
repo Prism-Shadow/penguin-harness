@@ -212,7 +212,7 @@ export function PinnedBalanceBadge() {
   if (view === null) return null;
   return (
     <IconText
-      className="style-penguin shrink-0 text-xs text-muted-foreground tabular-nums"
+      className="shrink-0 text-xs text-muted-foreground tabular-nums"
       icon={
         <ProviderMark
           id={view.provider}

@@ -11,25 +11,21 @@ function SchedulesPanelBody({ active }: DockPanelBodyProps) {
   const { selected, prefillComposer } = useChatSession();
   if (!selected)
     return (
-      <div className="style-penguin h-full">
-        <Empty>
-          <EmptyHeader>
-            <EmptyTitle>{panelLabel("schedules")}</EmptyTitle>
-            <EmptyDescription>{S.schedule.panelDraftEmpty}</EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      </div>
+      <Empty>
+        <EmptyHeader>
+          <EmptyTitle>{panelLabel("schedules")}</EmptyTitle>
+          <EmptyDescription>{S.schedule.panelDraftEmpty}</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
     );
   return (
-    <div className="style-penguin h-full [--dock-gutter:--spacing(3)]">
-      <SchedulePanel
-        key={selected.sessionId}
-        session={selected}
-        machineId={machineForSession(selected.sessionId)}
-        active={active}
-        onPrefillComposer={prefillComposer}
-      />
-    </div>
+    <SchedulePanel
+      key={selected.sessionId}
+      session={selected}
+      machineId={machineForSession(selected.sessionId)}
+      active={active}
+      onPrefillComposer={prefillComposer}
+    />
   );
 }
 

@@ -55,11 +55,7 @@ function RunningWindow({
   children: ReactNode;
 }) {
   const standing = usePanelPlace(id) !== null;
-  return (
-    <AppWindow shown={front || standing} className="style-penguin">
-      {children}
-    </AppWindow>
-  );
+  return <AppWindow shown={front || standing}>{children}</AppWindow>;
 }
 
 export function AppCenterWindows() {

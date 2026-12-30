@@ -41,7 +41,7 @@ export function MachinePicker({
   "aria-label": string;
 }) {
   return (
-    <div className={`style-penguin ${className}`}>
+    <div className={className}>
       <Select
         items={choices}
         value={value}

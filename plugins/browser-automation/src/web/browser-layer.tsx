@@ -508,12 +508,7 @@ function LayerHost() {
   const overlayShown = slotShown && selected !== null && lease !== null;
 
   return (
-    <div
-      ref={rootRef}
-      data-testid="builtin-browser-layer"
-      data-dock-layer="builtin-browser"
-      className="style-penguin"
-    >
+    <div ref={rootRef} data-testid="builtin-browser-layer" data-dock-layer="builtin-browser">
       {state.guests.map((guest) => (
         <GuestPage key={guest.key} guest={guest} />
       ))}

@@ -1036,7 +1036,7 @@ export function TaskManagerPage() {
           ref={scroller}
           tabIndex={-1}
           data-pane-scroller
-          className="style-penguin outline-none"
+          className="outline-none"
           data-task-rows={tree === null ? undefined : ""}
         >
           {header}
