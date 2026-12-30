@@ -60,7 +60,7 @@ const NO_SCREEN = {
   "pictures, sound and fonts": "svg png webp jpg ico mp4 wav woff2",
   "data and settings":
     "json jsonl yml yaml toml txt csv lock plist conf example patch gitignore gitattributes dockerignore prettierignore gitkeep",
-  "programs without a page": "sh ps1 cmd py rs tpl",
+  "programs without a page": "sh ps1 cmd cs py rs tpl",
   "the Windows installer, drawn by Windows": "nsh nsi",
   "files without an ending (licences, launchers, versions)": "",
 };

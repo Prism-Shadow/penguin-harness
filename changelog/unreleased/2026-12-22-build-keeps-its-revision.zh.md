@@ -3,6 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** fix
 - **Scope:** `scripts`, `core`
+- **PR:** [#2594](https://github.com/Prism-Shadow/penguin-harness/pull/2594)
 
 [English](2026-12-22-build-keeps-its-revision.md)
 
