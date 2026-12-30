@@ -7,7 +7,8 @@ for (const [width, lang] of [
   test(`a conversation opens a working preview terminal at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 850 });
     await page.goto(`app.html?route=%2Fchat%2Fs-hooks-index&lang=${lang}&theme=modern`);
-    const picker = page.getByTestId("dock-toggle-right");
+    // A phone has one dock, along the bottom.
+    const picker = page.getByTestId(width === 1280 ? "dock-toggle-right" : "dock-toggle-bottom");
     await expect(picker).toBeVisible();
     if (width === 1280) {
       await page.keyboard.press("Control+Backquote");
