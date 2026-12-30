@@ -5,17 +5,27 @@
 //   <job>/work/                    where the subagent works, and what it hands in
 import fs from "node:fs";
 import path from "node:path";
-import { disputed, isProgram, sheetText, sideBySide, tally, unseal, writeForm } from "./exam.mjs";
+import {
+  disputed,
+  isProgram,
+  sheetText,
+  sideBySide,
+  tally,
+  unseal,
+  writeFigures,
+  writeForm,
+} from "./exam.mjs";
 import { readJson, readText, visiblePath, writeJson, writeLauncher, writeText } from "./files.mjs";
 import {
-  examOf,
+  apartIn,
+  FIRST,
+  hasLesson,
   jobDir,
   lessonFiles,
   lessonPage,
   numberOf,
   passOf,
   placesOf,
-  tryOf,
   used,
 } from "./run.mjs";
 import { newTokens, readSession } from "./trace.mjs";
@@ -29,6 +39,9 @@ const done = (evolve) =>
   `You are done when \`${evolve} exam\` prints OK. It looks only at the form: whether your files are there and complete.`;
 /** Whose message is not itself the result says no more than that: the main Agent need not read it. */
 const DONE = " Your last message is one word: done.";
+/** Nobody who grades is asked who is right about the main figure, and nobody can close it. */
+const figures = (who) =>
+  `\`main.json\` is about the one figure or conclusion he decides by. For ${who}, fill in \`says\`: what each comes to, the figure with its unit or a few words, in the language of the task. Give those who come to the same, rounding and wording aside, the same letter in \`same\`. "you" is what you work out yourself. Who differs gets another letter, however sure you are that he is wrong: the user is told that there are two answers, and that is worth more to him than a mistake nobody mentions. An exam that does not ask for it stays empty, and so does the whole form when nothing in the task is decided by a figure or a conclusion.`;
 const LANGUAGE = "Write what the user may read in the language of the task.";
 
 /** What programs are compared on beyond the checks. */
@@ -74,7 +87,7 @@ ${task(request)}
 2. ${
     program
       ? "`disputed.md` has inputs on which it comes to other figures than two programs others wrote for the same task. Settle each by the task, not by who is in the majority. Fill in `cases.json`: `right` says in one line what is right, `first` whether the first version serves the user, `came` what it said instead where it does not. Leave `right` empty where the task leaves it open."
-      : 'Two others worked out the main figures and conclusions on their own: `figures-1.md`, `figures-2.md`, as far as there are any. Compare them with the first version. Where any of the three differ, work it out yourself from the task and its files; two who agree can be wrong together. Write each of them to `cases.json`, a list of `{ "tried": "", "right": "", "first": true, "came": "" }`: what it is, what is right and why in one line, whether the first version has it right, and what it says instead where it does not.'
+      : `Two others worked out the main figures and conclusions on their own: \`figures-1.md\`, \`figures-2.md\`, as far as there are any. Compare them with the first version. Where any of the three differ, work it out yourself from the task and its files; two who agree can be wrong together. Write each of them to \`cases.json\`, a list of \`{ "tried": "", "right": "", "first": true, "came": "" }\`: what it is, what is right and why in one line, whether the first version has it right, and what it says instead where it does not.\n3. ${figures(`the first version, the exam on \`sheet.md\`, the others and you`)}`
   }
 
 ${done(evolve)}`,
@@ -87,14 +100,14 @@ ${CHECKS}
 
 ${done(evolve)}`,
 
-  sibling: ({ request, evolve, faults, taken }) => `# Write a second task and its exam
+  sibling: ({ request, evolve, faults }) => `# Write a second task and its exam
 An Agent did the task below and got some things wrong. Whether he does better next time shows only on another task of the same kind.
 
 ${task(request)}
 What he got wrong:
 ${faults}
 
-1. \`task.md\`: a task the same user might bring next, a short title in its first line. Another subject${taken ? ` (not “${taken}”, that one is there already)` : ""}, other rules and figures, the same kind of result and the same wishes about its form. Make it at least as hard, and such that each of these kinds of faults can happen again: a task every Agent does well shows no difference. It has to stand alone; files it needs go to \`files/\`.
+1. \`task.md\`: a task the same user might bring next, a short title in its first line. Another subject, other rules and figures, the same kind of result and the same wishes about its form. Make it at least as hard, and such that each of these kinds of faults can happen again: a task every Agent does well shows no difference. It has to stand alone; files it needs go to \`files/\`.
 2. ${CHECKS.replace("Write about", "For your task write about")}
 3. Let half of the checks try the kinds of faults above. Do not write into the task what he got wrong.
 
@@ -106,50 +119,30 @@ An Agent did the task below well. To find out where it still fails, write one of
 ${task(request)}
 Write it to \`task.md\`, a short title in its first line, with the same wishes about the form; files it needs go to \`files/\`. ${LANGUAGE} ${done(evolve)}`,
 
-  work: ({
-    request,
-    evolve,
-    good,
-    again,
-    short,
-  }) => `# ${good ? "Correct this result" : "Make a better version"}
-The user has a first version of the task below. ${
-    good
-      ? "It is good. Correct only what is proven wrong and leave the rest as it is."
-      : "Give him one he would clearly rather have."
-  }
+  work: ({ request, evolve, short }) => `# Make a better version
+The user has a first version of the task below. Give him one he would clearly rather have.
 
-${task(request)}${
-    again
-      ? `
-A second version was refused: by an exam its maker could not see, it was no clear gain. \`refused.md\` has that exam, with what it lost and what it won. Get back what was lost and keep what was won. Another exam, which you cannot see, decides this time.
-`
-      : ""
-  }
-- \`result/\` holds his files with the ${again ? "refused version" : "first version"} in them, \`answer.md\` its message to him. Change both in place; what they are when you stop is your version.
+${task(request)}
+- \`result/\` holds his files with the first version in them, \`answer.md\` its message to him. Change both in place; what they are when you stop is your version.
 - \`open.md\` has checks and cases others settled, and where the first version failed. One of them can be wrong: the task decides.
 - \`${evolve} exam\` tries your version on them, \`${evolve} status\` shows your time and Tokens. Your time is ${short} minutes; what is there then counts.
 
 You have one go. Checks you cannot see decide, first version against yours, so repair causes and not single cases. New versions tend to lose plain cases the first one had right: \`first/\` holds it untouched, so put cases of your own through both and look at every difference. His wishes about the form count as much: a longer version of something he wants short is no better. Go on while the checks or your own trials still find something, and stop when they do not. How you work is up to you.
 
 \`answer.md\` speaks to the user as if it were the first message: what he gets, nothing about versions or checks.
-${
-  good
-    ? ""
-    : `
-At last write \`lesson/SKILL.md\` for the Agent that gets the next task of this kind and knows nothing of this one: front matter with \`name\` (English, with hyphens) and \`description\` (one sentence, when to use it), then at most a page of what you would have liked to know at the start. He has none of the folders and files you see here. If the result is a program, yours will lie beside the page in \`example/\`: say what to take over, what to replace, what to leave out, and what it cannot do yet, for he copies that as well. No names or contact data of this case.${again ? " The page to the refused version is there already: bring it up to date." : ""}
-`
-}`,
 
-  grade: ({ request, evolve, sizes, key }) => `# Grade two versions
+At last write \`lesson/SKILL.md\` for the Agent that gets the next task of this kind and knows nothing of this one: front matter with \`name\` (English, with hyphens) and \`description\` (one sentence, when to use it), then at most a page of what you would have liked to know at the start. He has none of the folders and files you see here. If the result is a program, yours will lie beside the page in \`example/\`: say what to take over, what to replace, what to leave out, and what it cannot do yet, for he copies that as well. No names or contact data of this case.
+`,
+
+  grade: ({ request, evolve, sizes, figures: asked }) => `# Grade two versions
 X and Y are two results of the task below. Your marks decide which one the user gets, so judge each check for itself; which version is older is not known to you.
 
 ${task(request)}
 \`sheet.md\` has the checks, with what each version printed where one runs. The versions are in \`X/\` and \`Y/\`, their messages in \`X.md\` and \`Y.md\`. Length in characters: ${sizes}.${
-    key
+    asked
       ? `
 
-Row ${key} asks whether a version has right what everything in it hangs on. \`figures-1.md\` and \`figures-2.md\` are what two others worked out for the task alone, before there was any version. Where they, a version or the \`right\` of a check differ, work it out yourself; a check that rests on a wrong figure is void. In row ${key}, \`came\` gives the figure or conclusion of each version in a few words, also where it is right, and \`figure\` says in one plain sentence for the user what is right by your own working and, where there are such files, what the two others came to.`
+\`figures-1.md\` and \`figures-2.md\` are what two others worked out for the task alone, as far as there are any. ${figures("the two versions, the exam on `sheet.md` and you")} The rows above them were filled in before there was a second version.`
       : ""
   }
 ${FORM(evolve)}`,
@@ -208,45 +201,43 @@ export function layJob(run, job) {
   const kind = kindOf(job.step);
   fs.mkdirSync(work, { recursive: true });
   const evolve = writeLauncher(dir, "evolve", ["job", run.scratchpad, job.id]);
-  const facts = { request: p.request, evolve, good: p.good };
-  const n = numberOf(job.step);
+  const facts = { request: p.request, evolve, program: p.program };
   if (["first", "open", "sealed", "other", "settle", "sibling", "harder"].includes(kind))
     copyFiles(at.origin, work);
-  if (kind === "settle") facts.program = laySettle(dir, work, at);
-  if (kind === "sibling") {
-    facts.faults = faultsText(readJson(at.open));
-    if (n > 1) facts.taken = readText(path.join(at.sibling(1), "task.md")).split("\n")[0];
+  if (kind === "settle") {
+    facts.program = laySettle(dir, work, at);
+    const others = [1, 2].filter((i) => fs.existsSync(path.join(work, `figures-${i}.md`)));
+    if (!facts.program)
+      askFigures(work, job, [FIRST, "the exam", ...others.map((i) => `figures-${i}`), "you"]);
   }
+  if (kind === "sibling") facts.faults = faultsText(readJson(at.open));
   if (kind === "work") {
-    const from = p.refused ? at.refused : at.first;
     layOut(path.join(work, "first"), at.first, at.origin);
-    layOut(path.join(work, "result"), from, at.origin);
-    writeText(path.join(work, "answer.md"), readText(path.join(from, "answer.md")));
+    layOut(path.join(work, "result"), at.first, at.origin);
+    writeText(path.join(work, "answer.md"), readText(path.join(at.first, "answer.md")));
     writeText(path.join(work, "open.md"), openText(readJson(at.open)));
-    if (p.refused) {
-      writeText(path.join(work, "refused.md"), refusedText(p.refused));
-      copyFiles(at.refusedLesson, path.join(work, "lesson"));
-    }
-    facts.again = Boolean(p.refused);
     facts.short = Math.round((Date.parse(job.until) - Date.now()) / 60_000);
   }
   if (kind === "grade") {
-    const checks = examOf(run);
     const [x, y] = shuffled(["first", "final"]);
     job.labels = { [x]: "X", [y]: "Y" };
-    facts.sizes = lay(work, { X: at[x], Y: at[y] }, at.origin, checks);
-    facts.key = checks.find((c) => c.key)?.n;
-    if (facts.key) layFigures(work, at);
+    facts.sizes = lay(work, { X: at[x], Y: at[y] }, at.origin, unseal(at.sealed));
+    if (!p.program) layFigures(work, at);
+    facts.figures = !p.program && apartIn(at).length > 0;
+    if (facts.figures) {
+      const before = apartIn(at).map((r) => (r.who === "you" ? { ...r, who: "a reader" } : r));
+      askFigures(work, job, ["X", "Y", "the hidden exam", "you"], before);
+    }
   }
   if (kind === "judge") {
-    const order = shuffled([1, 2, 3, 4, 5, 6, 7, 8].map((i) => i + (n - 1) * 8));
+    const order = shuffled([1, 2, 3, 4, 5, 6, 7, 8]);
     job.labels = Object.fromEntries(order.map((i, k) => ["ABCDEFGH"[k], i]));
     const versions = Object.fromEntries(Object.entries(job.labels).map(([l, i]) => [l, at.try(i)]));
-    facts.request = readText(path.join(at.sibling(n), "task.md")).trim();
-    const origin = path.join(at.sibling(n), "files");
-    facts.sizes = lay(work, versions, origin, unseal(at.siblingChecks(n)));
+    facts.request = readText(path.join(at.sibling, "task.md")).trim();
+    const origin = path.join(at.sibling, "files");
+    facts.sizes = lay(work, versions, origin, unseal(at.siblingChecks));
   }
-  if (kind === "try") copyFiles(path.join(at.sibling(tryOf(n).task), "files"), work);
+  if (kind === "try") copyFiles(path.join(at.sibling, "files"), work);
   writeText(
     path.join(dir, "BRIEF.md"),
     `${briefOf(run, job, kind, facts, at)}\n\n${ALONE}${kind === "first" || kind === "try" ? "" : DONE}\n`,
@@ -256,14 +247,19 @@ export function layJob(run, job) {
 function briefOf(run, job, kind, facts, at) {
   if (kind === "first") return facts.request;
   if (kind !== "try") return BRIEFS[kind](facts);
-  const { task: nth, having } = tryOf(numberOf(job.step));
-  const request = readText(path.join(at.sibling(nth), "task.md")).trim();
-  if (!having) return request;
+  const request = readText(path.join(at.sibling, "task.md")).trim();
+  if (!hasLesson(numberOf(job.step))) return request;
   const skill = path.join(jobDir(run, job), "skill");
   const p = passOf(run);
   for (const f of lessonFiles(p, at)) writeText(path.join(skill, f.path), f.text);
   writeText(path.join(skill, "SKILL.md"), lessonPage(run, p, at));
   return `${request}\n\nYou have a Skill for this kind of task: read ${visiblePath(path.join(skill, "SKILL.md"))} first.`;
+}
+
+/** The form for the main figures: those asked for, behind what others came to before. */
+function askFigures(work, job, who, before = []) {
+  job.asked = who.map((name) => ({ who: name }));
+  writeFigures(path.join(work, "main.json"), [...before, ...job.asked]);
 }
 
 /** What two others worked out, for a result that is no program. */
@@ -368,25 +364,6 @@ const faultsText = ({ checks, marks, cases }) =>
       .filter((c) => !c.first)
       .map((c) => `- ${c.stdin ? `“${c.tried}”.` : c.tried} Came out: ${c.came}`),
   ].join("\n");
-
-/** The exam that refused a version, for his second go. */
-const refusedText = ({ rows, won, lost }) => {
-  const show = (title, wanted) =>
-    `# ${title}\n${
-      rows
-        .filter(wanted)
-        .map(
-          (r) =>
-            `- ${r.tried}${r.stdin ? `\n   Input: ${JSON.stringify(r.stdin)}` : ""}\n   Right: ${r.right}${r.final.right ? "" : `\n   Refused version: ${r.final.came}`}`,
-        )
-        .join("\n") || "(none)"
-    }`;
-  return [
-    show("Lost: the first version has it right, the refused one not", (r) => lost.includes(r.n)),
-    show("Wrong in both", (r) => !r.void && !r.first.right && !r.final.right),
-    show("Won", (r) => won.includes(r.n)),
-  ].join("\n\n");
-};
 
 /** The arguments that start the subagent of a job. */
 export const callFor = (run, job) => ({

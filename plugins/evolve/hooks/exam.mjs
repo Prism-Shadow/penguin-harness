@@ -160,22 +160,49 @@ export const readInputs = (file) =>
     .map((v) => (Array.isArray(v) ? v.join("\n") : typeof v === "string" ? v : v?.stdin))
     .filter((v) => typeof v === "string" && v.trim());
 
-/** Of a text, one row more: whether a version has right what everything in it hangs on. */
-export const withKey = (checks, text) => [
-  ...checks,
-  { n: checks.length + 1, tried: text, right: "what follows from the task", words: "", key: true },
-];
+/** An exam of which a reader threw out more than this is in dispute: he against its author. */
+const FEW_VOID = 3;
+export const thrownOut = (marks) => marks.filter((m) => m.void).length > FEW_VOID;
+
+/**
+ * The main figure of a text, a row for each who worked it out apart: `{ who, says, same }`. Those who
+ * come to the same have the same letter in `same`. Nobody is asked here who is right, so nobody can
+ * settle by himself what others see otherwise: that is for the script, and in the end for the user.
+ */
+export const writeFigures = (file, rows) =>
+  writeJson(
+    file,
+    rows.map((r) => ({ says: "", same: "", ...r })),
+  );
+
+/** The filled rows, or what is missing; only of an exam can it be that it does not say the figure. */
+export function readFigures(file, asked = []) {
+  const name = path.basename(file);
+  const filled = list(file) ?? [];
+  const text = (v) => String(v ?? "").trim();
+  const rows = asked.map(({ who }) => {
+    const row = filled.find((r) => r?.who === who);
+    return { who, says: text(row?.says), same: text(row?.same).toUpperCase() };
+  });
+  // A task can have no such figure: then nobody is asked for it again.
+  if (rows.every((r) => !r.says && !r.same)) {
+    const before = filled.some((r) => r?.says);
+    return before ? { error: `your own rows in ${name} are empty` } : { rows: [] };
+  }
+  const bare = rows.find((r) => !r.says !== !r.same || (!r.says && !/exam/.test(r.who)));
+  if (bare) return { error: `\`says\` or \`same\` is empty for "${bare.who}" in ${name}` };
+  return { rows: rows.filter((r) => r.says) };
+}
 
 /** The form a grader fills in: nothing about it has to be guessed. */
 export const writeForm = (file, checks, labels) =>
   writeJson(
     file,
-    checks.map(({ n, tried, key }) => ({
+    checks.map(({ n, tried }) => ({
       n,
       tried,
       right: Object.fromEntries(labels.map((l) => [l, null])),
       came: Object.fromEntries(labels.map((l) => [l, ""])),
-      ...(key ? { figure: "" } : {}),
       void: "",
     })),
   );
@@ -187,21 +214,16 @@ export function readMarks(file, checks, labels) {
   const marks = checks.map((c) => {
     const row = rows.find((r) => Number(r?.n) === c.n) ?? {};
     const why = typeof row.void === "string" ? row.void.trim() : "";
-    const figure = c.key ? { figure: String(row.figure ?? "").trim() } : {};
     return {
       n: c.n,
       right: row.right ?? {},
       came: row.came ?? {},
-      ...figure,
       ...(why ? { void: why } : {}),
     };
   });
   const open = marks.filter((m) => !m.void && labels.some((l) => typeof m.right[l] !== "boolean"));
   if (open.length > 0)
     return { error: `\`right\` is not true or false yet in ${open.map((m) => m.n).join(", ")}` };
-  // The user is told of a wrong main figure, and with what it was compared.
-  const bare = marks.find((m) => m.figure === "" && !m.void && labels.some((l) => !m.right[l]));
-  if (bare) return { error: `\`figure\` is empty in ${bare.n}` };
   return { marks };
 }
 
@@ -218,48 +240,33 @@ export function compare(checks, marks, from, to) {
   const won = valid.filter((m) => !m.right[from] && m.right[to]).map((m) => m.n);
   const lost = valid.filter((m) => m.right[from] && !m.right[to]).map((m) => m.n);
   const wishLost = checks.some((c) => c.wish && lost.includes(c.n));
-  const key = checks.find((c) => c.key)?.n;
-  const wrongKey = valid.some((m) => m.n === key && !m.right[to]);
   return {
     from: tally(marks, from),
     to: tally(marks, to),
     won,
     lost,
     wishLost,
-    wrongKey,
-    /**
-     * Chance alone gives this lead between two readings of one and the same work in about 3 of 100.
-     * One wish the first version missed is enough where nothing is lost: he has asked for it. So is
-     * a wrong main figure put right where no more is lost than won. With a wrong one nothing is
-     * better, whatever else it wins: the user would decide by it.
-     */
-    gain:
-      valid.length >= FEWEST &&
-      !wishLost &&
-      !wrongKey &&
-      ((won.includes(key) && won.length >= lost.length) ||
-        (won.length - lost.length >= 3 && won.length >= 2 * lost.length) ||
-        (lost.length === 0 && checks.some((c) => c.wish && won.includes(c.n)))),
+    // A lead of three was asked for once. It kept two clearly better programs from their users, and
+    // of the versions with a smaller lead none was worse by an exam from outside.
+    gain: won.length > lost.length && !wishLost,
   };
 }
 
 const mean = (values) => Math.round((10 * values.reduce((a, b) => a + b, 0)) / values.length) / 10;
 /**
- * The points of the tries of one or two tasks, four without the lesson and four with it each. A pair
- * is one try with it against one without on the same task; a tie is half a pair. 15 of 16 pairs won
- * are enough, with fewer than 9 it is over, and in between a second task decides with 23.5 of 32.
+ * The points of the tries of a task, four without the lesson and four with it. A pair is one try with
+ * it against one without; a tie is half a pair. 15 of the 16 pairs have to be won.
  *
  * For a useless lesson every split of the eight tries is equally likely. Counted out over all splits
- * and all patterns of ties, it passes in at most 9.8 of 100 cases, the POINTS left out of account.
+ * and all patterns of ties, it passes in at most 4.3 of 100 cases, the POINTS left out of account.
  */
 const POINTS = 5;
-const [SURE, HOPE, BOTH] = [15, 9, 23.5];
-export function proofOf(tasks) {
-  const pairs = tasks
-    .flatMap(({ without, having }) => having.flatMap((w) => without.map((o) => [w, o])))
-    .reduce((sum, [w, o]) => sum + (w > o ? 1 : w === o ? 0.5 : 0), 0);
-  const from = mean(tasks.flatMap((t) => t.without));
-  const to = mean(tasks.flatMap((t) => t.having));
-  const helps = to - from >= POINTS && pairs >= (tasks.length === 1 ? SURE : BOTH);
-  return { tasks, from, to, pairs, helps, open: !helps && tasks.length === 1 && pairs >= HOPE };
+const PAIRS = 15;
+export function proofOf(title, without, having) {
+  const pairs = having
+    .flatMap((w) => without.map((o) => (w > o ? 1 : w === o ? 0.5 : 0)))
+    .reduce((a, b) => a + b, 0);
+  const from = mean(without);
+  const to = mean(having);
+  return { title, without, having, from, to, pairs, helps: to - from >= POINTS && pairs >= PAIRS };
 }

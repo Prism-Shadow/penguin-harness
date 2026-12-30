@@ -15,7 +15,8 @@ describe("a program that gets better", () => {
   it("reaches the user with its score, and why the first version lost points", () => {
     on(PROGRAM, GAIN).evolve();
     const better = stage.said[1]!;
-    expect(better).toContain("from 50 to 90 of 100");
+    expect(better).toContain("passes 18 of the 20 checks of a hidden exam, the first one 10");
+    expect(better).toContain("what they do not ask, nobody has checked");
     expect(better).toContain("Asks for 11 in secret. Came out: a question mark. Now right: 22");
     expect(better).toContain("a similar task that tests the same weak points");
     expect(better).toContain("What it still gets wrong:\n- Asks for 19 in secret");
@@ -39,28 +40,10 @@ describe("a program that gets better", () => {
     expect(page.split("## Not solved")[1]).not.toContain("Asks for 18");
   });
 
-  it("lets a second task decide where the first one does not", () => {
-    const unclear = { without: [6, 6, 9, 15], having: [8, 10, 12, 14] };
-    on(PROGRAM, { ...GAIN, ...unclear, without2: [8, 8, 9, 9], having2: [16, 16, 17, 17] });
-    stage.evolve();
-    expect(stage.version()).toBe(5);
-    expect(stage.said.at(-1)).toContain("“Triple trouble” and “Fourfold fun”, eight tries");
-    stage.dispose();
-    on(PROGRAM, { ...GAIN, ...unclear }).evolve();
-    expect(stage.started).toContain("judge-2");
-    expect(stage.version()).toBe(4);
-  });
-
-  it("asks no second task when the lesson has clearly not helped", () => {
-    on(PROGRAM, { ...GAIN, without: [15, 15, 16, 16], having: [8, 8, 9, 15] }).evolve();
-    expect(stage.started).not.toContain("try-9");
-    expect(stage.said.at(-1)).toContain("did not clearly help");
-  });
-
   it("finds a try's program in whatever folder it was put", () => {
     on(PROGRAM, { ...GAIN, inFolder: [5, 7] }).evolve();
     expect(stage.version()).toBe(5);
-    expect(stage.run().passes[0].proof.tasks[0].having).not.toContain(0);
+    expect(stage.run().passes[0].proof.having).not.toContain(0);
   });
 
   it("does a try without a program once more instead of marking it wrong", () => {
@@ -106,7 +89,7 @@ describe("a program that gets better", () => {
     expect(stage.version()).toBe(4);
     expect(stage.run().status).toBe("done");
     // He hears of it all the same, once, and nothing claims to have been changed.
-    const told = stage.said.filter((text) => text.includes("from 50 to 90 of 100"));
+    const told = stage.said.filter((text) => text.includes("passes 18 of the 20"));
     expect(told).toHaveLength(1);
     expect(told[0]).toContain("not put into your Workspace");
     expect(stage.said.at(-1)).toContain("stays at version 4: the change to its Skills was not");
@@ -115,7 +98,7 @@ describe("a program that gets better", () => {
 
 describe("no clear gain", () => {
   it.each([
-    ["a lead of two checks", { first: 10, final: 12 }],
+    ["a version that is no better", { first: 10, final: 10.5 }],
     ["a worse version", { first: 10, final: 6 }],
   ])("%s leaves the first version and the Agent as they are", (_, script) => {
     on(PROGRAM, script);
@@ -128,50 +111,24 @@ describe("no clear gain", () => {
     expect(stage.started.filter((s) => s.startsWith("try"))).toEqual([]);
   });
 
-  it("gives the worker a second go, and only checks he has not seen decide on it", () => {
-    on(PROGRAM, { first: 10, final: 6, final2: 18 });
-    let given = "";
-    stage.before = (step, { dir }) => {
-      if (step === "work-2")
-        given = fs
-          .readdirSync(path.join(dir, "work"), { recursive: true, withFileTypes: true })
-          .filter((e) => e.isFile())
-          .map((e) => fs.readFileSync(path.join(e.parentPath, e.name), "utf8"))
-          .join("\n");
-    };
-    stage.evolve();
-    expect(given).toContain("Asks for 7 in secret");
-    expect(given).not.toContain("in another secret");
-    expect(stage.said[1]).toContain("An earlier attempt was refused");
-    expect(stage.said[1]).toContain("Asks for 11 in another secret");
-    expect(stage.file("double.sh")).toBe(doubles(18));
-    expect(stage.version()).toBe(5);
-  });
-
-  it("ends after the second go", () => {
-    on(PROGRAM, { first: 10, final: 6, final2: 11 }).evolve();
-    expect(stage.started.filter((s) => s.startsWith("work"))).toEqual(["work", "work-2"]);
-    expect(stage.said.at(-1)).toContain("Two attempts at a better one were refused");
-  });
-
   it("a version that loses a wish of the user is refused, whatever else it wins", () => {
     on(LETTER, { first: 10, final: 18 });
     // Check 1 is his wish about the form.
     stage.before = (step, { dir }) => {
-      if (!step.startsWith("grade")) return;
+      if (step !== "grade") return;
       const { labels } = stage.run().jobs.find((j: { step: string }) => j.step === step);
       const words = path.join(dir, "work", `${labels.final}.md`);
       fs.writeFileSync(words, "answered: 0.");
     };
     stage.evolve();
-    expect(stage.said.at(-1)).toContain("The first version stays");
+    expect(stage.said.at(-1)).toContain("it lost something you had asked for");
   });
 });
 
 describe("a first version that is good already", () => {
   it("of a program sends the Agent on to a harder task, and the chart says so", () => {
     on(PROGRAM, { first: 20, harder: 8, final: 18 }).evolve();
-    expect(stage.said[1]).toContain("already good");
+    expect(stage.said[1]).toContain("is good already: it passes 20 of 20 checks");
     expect(stage.said[1]).toContain("harder task");
     expect(stage.said.at(-1)).toContain("On the harder task “Harder doubles”");
     expect(stage.said.at(-1)).toContain('task="Harder doubles"');
@@ -184,8 +141,10 @@ describe("a first version that is good already", () => {
     on(PROGRAM, { first: 20, final: 21, missesWish: true }).evolve();
     expect(stage.started).toContain("work");
     expect(stage.said.join("\n")).not.toContain("already good");
-    // To meet it is a gain by itself, as long as nothing else is lost.
-    expect(stage.said[1]).toContain("from 95 to 100 of 100");
+    // To meet it is a gain by itself.
+    expect(stage.said[1]).toContain(
+      "passes 20 of the 20 checks of a hidden exam, the first one 19",
+    );
     expect(stage.said[1]).toContain("Asks for 1 in secret. Came out: Far too long. Now right: 2");
   });
 
@@ -197,52 +156,96 @@ describe("a first version that is good already", () => {
 
   it("of anything else ends with that word and no upgrade", () => {
     on(LETTER, { first: 20, final: 20 }).evolve();
-    expect(stage.said.at(-1)).toContain("already good");
+    expect(stage.said.at(-1)).toContain("is good already: it passes 20 of 20 checks");
     expect(stage.started).not.toContain("work");
     expect(stage.version()).toBe(4);
   });
 
-  it("has only its errors corrected, still without an upgrade", () => {
+  it("of a text is not good while a single check fails", () => {
     on(LETTER, { first: 19, final: 20 }).evolve();
-    expect(stage.said.join("\n")).toContain("Only that is being corrected now.");
-    expect(stage.said.at(-1)).toContain(letter(20));
-    expect(stage.version()).toBe(4);
-    expect(stage.started.filter((s) => /try|sibling/.test(s))).toEqual([]);
+    expect(stage.said.join("\n")).not.toContain("good already");
+    expect(stage.said[1]).toContain(letter(20));
   });
 });
 
 describe("the main figure of a text", () => {
-  it("put right is a gain where no more is lost than won, and is told first", () => {
+  const nothingClaimed = () => {
+    const all = stage.said.join("\n");
+    expect(all).not.toMatch(/good already|better version passes|<Evolution/);
+    expect(stage.version()).toBe(4);
+  };
+
+  it("put right as everybody else has it is a gain, and is told first", () => {
     on(LETTER, { first: 17, final: 18, wrongFigure: true }).evolve();
-    expect(stage.said[1]).toContain("Your result went from");
-    expect(stage.said[1]).toMatch(/lost points:\n- The main figure or conclusion/);
+    expect(stage.said[1]).toContain("The better version passes");
+    expect(stage.said[1]).toMatch(/lost points:\n- The main figure or conclusion.*Friday.*Monday/);
+    expect(stage.said.join("\n")).not.toContain("in dispute");
   });
 
-  it("still wrong is no better version, and he is told what others came to", () => {
-    on(LETTER, { first: 10, final: 18, final2: 19, wrongFigure: true, wrongUpTo: 19 }).evolve();
-    expect(stage.started).toContain("work-2");
-    expect(stage.run().outcome).toBe("kept");
-    const last = stage.said.at(-1)!;
-    expect(last).toContain("is in doubt");
-    expect(last).toContain("two others came to Monday");
-    expect(last).toContain("so it was not handed over");
-    expect(stage.said.join("\n")).not.toContain("went from");
+  it("still wrong is no better version, and he reads both figures", () => {
+    on(LETTER, { first: 10, final: 18, wrongFigure: true, wrongUpTo: 19 }).evolve();
+    nothingClaimed();
+    expect(stage.said.at(-1)).toMatch(/in dispute\.\*\* It says Friday; of 6 .* 6 came.*: Monday/);
+    expect(stage.said.at(-1)).toContain("so it was not handed over");
   });
 
-  it("reaches the second go, which can still put it right", () => {
-    on(LETTER, { first: 10, final: 16, final2: 19, wrongFigure: true, wrongUpTo: 16 });
-    let known = "";
-    stage.before = (step, { dir }) => {
-      if (step === "work-2") known = fs.readFileSync(path.join(dir, "work/refused.md"), "utf8");
-    };
-    stage.evolve();
-    expect(known).toContain("two others came to Monday");
-    expect(stage.said.join("\n")).toContain("Your result went from");
+  it.each([
+    ["a solver", "figures-2", "Friday"],
+    ["the exam", "the exam", "Friday"],
+    ["the reader himself", "you", "Friday"],
+  ])("on which %s differs ends the run, though every check passes", (_, who, day) => {
+    on(LETTER, { first: 20, final: 21, says: { [who]: day } }).evolve();
+    nothingClaimed();
+    expect(stage.started).not.toContain("work");
+    expect(stage.said.at(-1)).toMatch(/It says Monday; of 4 .*, 1 came to another: Friday/);
   });
 
-  it("wrong is never called good, however many checks pass", () => {
-    on(LETTER, { first: 20, final: 21, wrongFigure: true }).evolve();
-    expect(stage.said.join("\n")).not.toContain("already good");
+  it("stays in dispute when only the one who grades differs", () => {
+    on(LETTER, { first: 10, final: 18, says: { "the hidden exam": "Friday" } }).evolve();
+    nothingClaimed();
+    expect(stage.started).toContain("grade");
+    expect(stage.said.at(-1)).toContain("in dispute");
+  });
+
+  it("is asked of nobody where the task has none", () => {
+    on(LETTER, { first: 10, final: 18, noFigure: true }).evolve();
+    expect(stage.said[1]).toContain("passes 18 of the 20 checks");
+    expect(stage.said.join("\n")).not.toContain("main figure");
+  });
+});
+
+describe("an exam of which a reader throws out more than a few checks", () => {
+  it("never makes the first version a good one", () => {
+    on(LETTER, { first: 20, final: 20, throwsOut: { settle: 15 } }).evolve();
+    expect(stage.said.join("\n")).not.toContain("good already");
+    expect(stage.said.at(-1)).toContain("threw out 15 of the 20 checks");
+  });
+
+  it("decides nothing for the better one either", () => {
+    on(PROGRAM, { ...GAIN, throwsOut: { grade: 4 } }).evolve();
+    expect(stage.file("double.sh")).toBe(doubles(10));
+    expect(stage.said.at(-1)).toContain("threw out 4 of the 20 checks");
+    expect(stage.said.at(-1)).not.toContain("<Evolution");
+  });
+
+  it("still counts with a few less", () => {
+    on(PROGRAM, { ...GAIN, throwsOut: { settle: 3, grade: 3 } }).evolve();
+    expect(stage.version()).toBe(5);
+  });
+});
+
+describe("a message whose end the main Agent leaves out", () => {
+  it("is followed by the card and the version he has not seen", () => {
+    on(PROGRAM, { ...GAIN, dropsEnd: 1 }).evolve();
+    expect(stage.said[1]).not.toContain("<Evolution");
+    expect(stage.said[2]).toMatch(/^<Evolution[^]*"values":\[50,90\][^]*\/>$/);
+    expect(stage.said.filter((s) => s.includes("The better version passes"))).toHaveLength(1);
+  });
+
+  it("is not asked for without end", () => {
+    on(PROGRAM, { first: 10, final: 6, dropsEnd: 9 }).evolve();
+    expect(stage.said.filter((s) => s === "Done.")).toHaveLength(2);
+    expect(stage.run().status).toBe("done");
   });
 });
 
@@ -378,11 +381,11 @@ describe("the run", () => {
         stage.endTurn("Hello!");
         const news = stage.said.slice(said + 1).join("\n");
         expect(stage.file("double.sh")).toBe(doubles(graded ? 18 : 10));
-        expect(stage.said.join("\n").includes("from 50 to 90")).toBe(graded);
+        expect(stage.said.join("\n").includes("passes 18 of the 20")).toBe(graded);
         expect(news).toMatch(/the model did not answer|now at version 5/);
         expect(news).not.toMatch(/not allowed|is now tried/);
         // What he has does not stay as it is where the better version has only now been put in place.
-        if (news.includes("from 50 to 90")) expect(news).not.toContain("stays as it is");
+        if (news.includes("passes 18 of the 20")) expect(news).not.toContain("stays as it is");
         expect(stage.version()).toBe(news.includes("now at version 5") ? 5 : 4);
         expect(stage.atWork()).toEqual([]);
       },
@@ -430,13 +433,6 @@ describe("the run", () => {
     on(PROGRAM, { ...GAIN, empty: { sealed: 2 } }).evolve();
     expect(stage.run().status).toBe("failed");
     expect(stage.said.at(-1)).toContain("ended early");
-    expect(stage.file("double.sh")).toBe(doubles(10));
-  });
-
-  it("says of a second go that was not graded no more than that it came to nothing", () => {
-    on(PROGRAM, { first: 10, final: 11, final2: 18, empty: { "grade-2": 2 } }).evolve();
-    expect(stage.said.at(-1)).toContain("A further attempt came to nothing");
-    expect(stage.said.at(-1)).not.toContain("Two attempts");
     expect(stage.file("double.sh")).toBe(doubles(10));
   });
 

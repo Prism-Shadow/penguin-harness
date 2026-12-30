@@ -10,7 +10,7 @@ import path from "node:path";
 import { callFor } from "./briefs.mjs";
 import { readInput } from "./files.mjs";
 import { enter } from "./lock.mjs";
-import { takeNews, untell } from "./report.mjs";
+import { leftOut, takeNews, untell } from "./report.mjs";
 import {
   advance,
   collect,
@@ -41,6 +41,8 @@ import { changedFiles } from "./work.mjs";
 /** How long until the next look when nothing ends before; twenty in a row are as long as a run lasts. */
 const LOOK_S = 180;
 const SOON_S = 30;
+const WORDS =
+  "make it your message to him, word for word to its last line, with nothing before or after it. A block like `<Evolution … />` is part of it: the app draws it as the card on which he sees the result";
 /** More words than a main Agent has for ending its turn: then it did the task at once. */
 const WORDY = 300;
 /** So often is the main Agent asked for the same thing before the run goes on without it. */
@@ -186,6 +188,16 @@ if (!asked) {
   delete run.unreached;
   delete run.telling;
 }
+if (!asked && ours && !run.pending && run.must) {
+  run.must = leftOut(run, lastSaid(task));
+  run.repeats = (run.repeats ?? 0) + 1;
+  if (run.must.length > 0 && run.repeats <= ASKS)
+    goOn(
+      `your message left out the part below, so he does not see it. Send it to him now, word for word, with nothing before or after it. The app draws a block like \`<Evolution … />\` as a card.\n\n${run.must.join("\n\n")}`,
+    );
+  delete run.must;
+  delete run.repeats;
+}
 advance(run, input.wake === true);
 
 const leave = run.jobs.filter((j) => j.subagent && !j.home && (over() || j.leave));
@@ -207,7 +219,6 @@ if (run.status === "stopped") {
   run.tell = [];
   delete run.pending;
 }
-const WORDS = "make it your message to him, word for word, with nothing before or after it";
 if (run.pending) {
   run.asks = run.asked_for === run.pending ? run.asks + 1 : 1;
   run.asked_for = run.pending;

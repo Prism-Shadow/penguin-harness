@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { undo, upgradeInUse } from "./agent-state.mjs";
 import { statusFor } from "./briefs.mjs";
-import { isProgram, readChecks, readInputs, readMarks, sheetText } from "./exam.mjs";
+import { isProgram, readChecks, readFigures, readInputs, readMarks, sheetText } from "./exam.mjs";
 import { parseLoose, readJson, readText } from "./files.mjs";
 import { enter } from "./lock.mjs";
 import { takeNews, undoneText } from "./report.mjs";
@@ -60,6 +60,12 @@ function forMain(scratchpad, command, id) {
   return text || "There is nothing to tell.";
 }
 
+/** Whether whoever was asked for the main figures has filled them in. */
+function figuresOf({ asked }, file) {
+  const { error } = readFigures(file("main.json"), asked);
+  return error ? again(error) : OK;
+}
+
 /** Fewer inputs than this are a slip, not a list. */
 const FEW_INPUTS = 20;
 /** Tries or looks over what a subagent has, whichever his job is. */
@@ -100,7 +106,7 @@ function exam(run, job) {
     const checks = parseLoose(readText(file("checks-frozen.json")));
     const labels = kind === "grade" ? ["X", "Y"] : Object.keys(job.labels);
     const { error } = readMarks(file("marks.json"), checks, labels);
-    return error ? again(error) : OK;
+    return error ? again(error) : figuresOf(job, file);
   }
   if (kind === "other") {
     if (readText(file("figures.md"))?.trim()) return OK;
@@ -112,9 +118,9 @@ function exam(run, job) {
     const { error } = readMarks(file("marks.json"), checks, ["first"]);
     if (error) return again(error);
     const { rows } = readJson(path.join(dir, "disputed.json"));
-    if (isProgram(checks) ? rows.length === 0 : !fs.existsSync(file("figures-1.md"))) return OK;
-    return readCases(work, rows).length > 0
-      ? OK
+    const none = isProgram(checks) ? rows.length === 0 : !fs.existsSync(file("figures-1.md"));
+    return none || readCases(work, rows).length > 0
+      ? figuresOf(job, file)
       : again("cases.json has no row yet with `right` as a text and `first` as true or false");
   }
   const { checks, error } = readChecks(file("checks.json"));

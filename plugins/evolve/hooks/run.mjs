@@ -5,8 +5,8 @@
 // more pass follows on a harder task. Each pass is the same:
 //   while the first version is made: open exam, sealed exam, two others who do the task themselves
 //   first version -> settle -> work -> grade -> tries with and without -> judge
-// Refused by the exam, the worker has one more go, against a new exam. Undecided after the tries, a
-// second task decides.
+// Where those who worked out the main figure apart come to different ones, the run ends there: no
+// version is called good or better, and the user is told of both.
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -25,12 +25,13 @@ import {
   isProgram,
   proofOf,
   readChecks,
+  readFigures,
   readInputs,
   readMarks,
   seal,
   tally,
+  thrownOut,
   unseal,
-  withKey,
 } from "./exam.mjs";
 import { parseLoose, randomId, readJson, readText, writeJson, writeText } from "./files.mjs";
 import { layJob } from "./briefs.mjs";
@@ -41,14 +42,13 @@ import { copyFiles, deliver, filesOf, keepVersion, keepWorkspace, sameVersion } 
 /** First guesses; every run records what it used, step by step, so that they can be set from data. */
 const LIMIT = { minutes: 45, tokens: 3_000_000 };
 const LIMIT_HARDER = { minutes: 65, tokens: 4_000_000 };
-/** What the worker may use of it in his first and his second go, and what else has to fit in. */
-const WORK_MINUTES = [12, 8];
-const ROUND_MINUTES = 10;
+/** What the worker may use of it, and what the tries of a lesson need. */
+const WORK_MINUTES = 12;
 const PROOF_MINUTES = 9;
 /** So long the two others are waited for once the first version is there, and so long they have at least. */
 const OTHERS_MS = 2 * 60_000;
 const OTHERS_LEAST_MS = 6 * 60_000;
-/** A first version with this share of the open checks right is good already. */
+/** A program with this share of the open checks right is good already; a text has to pass them all. */
 const GOOD = 0.9;
 const TRIES = 4;
 const SILENT_MS = 10 * 60_000;
@@ -64,33 +64,28 @@ export function saveRun(run) {
 const runDir = (run) => path.join(run.scratchpad, "evolve", run.run);
 export const jobDir = (run, job) => path.join(runDir(run), "jobs", job.id);
 export const passOf = (run) => run.passes.at(-1);
-/** The folders and files of a pass; those of a second go or a second task end with "-2". */
+/** The folders and files of a pass. */
 export function placesOf(run, p) {
   const dir = path.join(runDir(run), `pass-${run.passes.indexOf(p) + 1}`);
-  const at = (name, n = 1) => path.join(dir, `${name}${n > 1 ? `-${n}` : ""}`);
+  const at = (name) => path.join(dir, name);
   return {
     dir,
     origin: at("origin"),
     first: at("first"),
     other: (n) => path.join(dir, `other-${n}`),
     open: at("open.json"),
-    final: at("final", p.round),
-    lesson: at("lesson", p.round),
-    sealed: at("sealed", p.round),
-    refused: at("final"),
-    refusedLesson: at("lesson"),
-    sibling: (n) => at("sibling", n),
-    siblingChecks: (n) => at("sibling-checks", n),
+    final: at("final"),
+    lesson: at("lesson"),
+    sealed: at("sealed"),
+    sibling: at("sibling"),
+    siblingChecks: at("sibling-checks"),
     try: (n) => path.join(dir, `try-${n}`),
   };
 }
-/** Which of its kind a step is: `grade` the first, `grade-2` the second. */
+/** Which of its kind a step is: `try-3` the third. */
 export const numberOf = (step) => Number(/-(\d+)$/.exec(step)?.[1] ?? 1);
-/** On which of the two tasks a try is, and whether it has the lesson. */
-export const tryOf = (n) => ({
-  task: Math.ceil(n / (2 * TRIES)),
-  having: (n - 1) % (2 * TRIES) >= TRIES,
-});
+/** Whether a try has the lesson. */
+export const hasLesson = (n) => n > TRIES;
 
 // ---------------------------------------------------------------- beginning and ending
 
@@ -200,20 +195,10 @@ function want(run, step) {
     why === "model" ? { not_before: new Date(Date.now() + AGAIN_MS).toISOString() } : {};
   run.jobs.push({ id: randomId(), pass: run.passes.length, step, state: "due", ...later });
 }
-/** Has a step done that the run can do without: once, and no more. */
-const wantOnce = (run, step) => jobsOf(run, step).length === 0 && want(run, step);
 
 /** Ends a run that cannot go on, with what is known by then. */
 function cutShort(run, reason) {
   const p = passOf(run);
-  if (p.refused && !p.verdict) {
-    // The second go was not graded, so nothing is said of it but that.
-    p.verdict = p.refused;
-    delete p.refused;
-    p.cut = reason;
-    return endRun(run, "done", "no gain", "kept");
-  }
-  if (p.proof) return endRun(run, "done", "lesson", "rolled_back");
   if (p.verdict?.gain && reason === "limit") return endRun(run, "done", "limit", "rolled_back");
   endRun(run, "failed", reason);
 }
@@ -222,10 +207,7 @@ function cutShort(run, reason) {
 export function nextJob(run) {
   const job = run.jobs.find((j) => j.state === "due" && !(Date.parse(j.not_before) > Date.now()));
   if (!job) return null;
-  if (/^work/.test(job.step)) {
-    const minutes = WORK_MINUTES[numberOf(job.step) - 1];
-    job.until = new Date(Date.now() + minutes * 60_000).toISOString();
-  }
+  if (job.step === "work") job.until = new Date(Date.now() + WORK_MINUTES * 60_000).toISOString();
   layJob(run, job);
   job.state = "called";
   job.at = new Date().toISOString();
@@ -251,17 +233,17 @@ const COLLECT = {
     if (filesOf(to).length === 0) return "nothing was handed in";
     writeJson(path.join(to, "inputs.json"), { inputs });
   },
-  settle(run, at, work) {
+  settle(run, at, work, job) {
     const open = readJson(at.open);
     const { marks, error } = readMarks(path.join(work, "marks.json"), open.checks, ["first"]);
     if (error) return error;
+    const figures = readFigures(path.join(work, "main.json"), job.asked);
+    if (figures.error) return figures.error;
     const { tried, rows } = readJson(path.join(work, "../disputed.json"));
-    writeJson(at.open, { ...open, marks, tried, cases: readCases(work, rows) });
+    const cases = readCases(work, rows);
+    writeJson(at.open, { ...open, marks, tried, cases, figures: figures.rows });
   },
-  sibling(run, at, work, job) {
-    const n = numberOf(job.step);
-    return sealChecks(work, at.siblingChecks(n)) ?? keepTask(work, at.sibling(n));
-  },
+  sibling: (run, at, work) => sealChecks(work, at.siblingChecks) ?? keepTask(work, at.sibling),
   harder: (run, at, work) => keepTask(work, at.dir),
   work(run, at, work) {
     if (!readText(path.join(work, "answer.md"))?.trim()) return "answer.md is empty";
@@ -278,25 +260,43 @@ const COLLECT = {
     return keepAnswer(run, job, work, at.first, at.origin);
   },
   try(run, at, work, job) {
-    const n = numberOf(job.step);
-    const { task } = tryOf(n);
-    const checks = unseal(at.siblingChecks(task));
+    const checks = unseal(at.siblingChecks);
     // Not a bad result but none: it is done once more, never marked as wrong in every check.
     if (isProgram(checks) && !hasProgram(checks, work)) return "its program was not found";
-    return keepAnswer(run, job, work, at.try(n), path.join(at.sibling(task), "files"));
+    return keepAnswer(run, job, work, at.try(numberOf(job.step)), path.join(at.sibling, "files"));
   },
   grade(run, at, work, job) {
-    const checks = examOf(run);
+    const p = passOf(run);
+    const checks = unseal(at.sealed);
     const { marks, error } = readMarks(path.join(work, "marks.json"), checks, ["X", "Y"]);
     if (error) return error;
     const { first, final } = job.labels;
+    const thrown = thrownOut(marks) ? { left: tally(marks, first).of, of: marks.length } : null;
+    if (job.asked) {
+      const { rows, error: missing } = readFigures(path.join(work, "main.json"), job.asked);
+      if (missing) return missing;
+      const [x, y] = [first, final].map((label) => rows.find((r) => r.who === label));
+      const apart = [...apartIn(at), ...rows.filter((r) => r !== x && r !== y)];
+      p.dispute = disputeOf(x, apart);
+      if (!agree(apart)) return void (p.split = true);
+      // One row more: whether a version has right what everything in it hangs on.
+      const says = apart[0].says;
+      const n = checks.length + 1;
+      checks.push({ n, tried: KEY[run.language], right: says, words: "", key: true });
+      const right = { [first]: x.same === apart[0].same, [final]: y.same === apart[0].same };
+      marks.push({ n, right, came: { [first]: x.says, [final]: y.says } });
+    }
     const came = (row, label) => String(row.came[label] ?? "").trim();
-    passOf(run).verdict = {
-      ...compare(checks, marks, first, final),
+    const verdict = compare(checks, marks, first, final);
+    const wrongKey = checks.at(-1).key === true && !marks.at(-1).right[final];
+    p.verdict = {
+      ...verdict,
+      wrongKey,
+      gain: verdict.gain && !wrongKey && !thrown,
+      ...(thrown ? { thrown } : {}),
       rows: marks.map((row, i) => ({
         ...checks[i],
         ...(row.void ? { void: row.void } : {}),
-        ...(row.figure ? { right: row.figure } : {}),
         first: { right: row.right[first], came: came(row, first) },
         final: { right: row.right[final], came: came(row, final) },
       })),
@@ -304,29 +304,31 @@ const COLLECT = {
   },
   judge(run, at, work, job) {
     const p = passOf(run);
-    const n = numberOf(job.step);
     const labels = Object.keys(job.labels);
-    const checks = unseal(at.siblingChecks(n));
+    const checks = unseal(at.siblingChecks);
     const { marks, error } = readMarks(path.join(work, "marks.json"), checks, labels);
     if (error) return error;
     const points = (having) =>
-      labels
-        .filter((l) => tryOf(job.labels[l]).having === having)
-        .map((l) => tally(marks, l).points);
-    const task = { title: titleOf(at.sibling(n)), without: points(false), having: points(true) };
-    p.proof = proofOf([...(p.proof?.tasks ?? []), task]);
+      labels.filter((l) => hasLesson(job.labels[l]) === having).map((l) => tally(marks, l).points);
+    p.proof = proofOf(titleOf(at.sibling), points(false), points(true));
   },
 };
 
+/** How the first version is named where main figures are compared. */
+export const FIRST = "the first version";
 const KEY = {
   en: "The main figure or conclusion he decides by.",
   zh: "他据此做决定的主要数字或结论。",
 };
-/** The sealed checks the first version and the present one are marked by. */
-export function examOf(run) {
-  const p = passOf(run);
-  const checks = unseal(placesOf(run, p).sealed);
-  return p.program ? checks : withKey(checks, KEY[run.language]);
+/** The rows of whoever worked out the main figure apart from the version, the settling reader too. */
+export const apartIn = (at) => readJson(at.open).figures.filter((r) => r.who !== FIRST);
+const agree = (rows) => new Set(rows.map((r) => r.same)).size < 2;
+/** Who came to another main figure than a version, or undefined when nobody did. */
+function disputeOf(version, apart) {
+  const others = apart.filter((r) => r.same !== version.same);
+  if (others.length === 0) return undefined;
+  const says = [...new Map(others.map((r) => [r.same, r.says])).values()];
+  return { mine: version.says, says, others: others.length, of: apart.length };
 }
 
 /** What was settled beyond the checks: `{ tried, right, first, came }`, for a program with `stdin`. */
@@ -395,7 +397,8 @@ const OTHERS = ["other-1", "other-2"];
 function whileFirst(run) {
   want(run, "open");
   want(run, "sealed");
-  for (const step of OTHERS) wantOnce(run, step);
+  // The run can do without them: each is asked once, and no more.
+  for (const step of OTHERS) if (jobsOf(run, step).length === 0) want(run, step);
 }
 
 /** Moves a run as far as it goes now. `quiet`: the main Agent is idle, and every report has come in. */
@@ -416,13 +419,12 @@ export function advance(run, quiet) {
   whileFirst(run);
   if (p.kind === "harder" && !isDone(run, "first")) return want(run, "first");
   if (p.good === undefined && !settled(run, p, at)) return;
-  if (p.good && p.program) {
-    if (p.kind === "harder") return endRun(run, "done", "good", "kept");
+  if (p.good) {
+    if (p.kind === "harder" || !p.program) return endRun(run, "done", "good", "kept");
     Object.assign(run, { limit: LIMIT_HARDER });
     run.passes.push({ kind: "harder" });
     return advance(run, quiet);
   }
-  if (p.good && p.flawless) return endRun(run, "done", "good", "kept");
   if (!p.accepted && !better(run, p, at)) return;
   prove(run, p, at);
 }
@@ -433,85 +435,75 @@ function settled(run, p, at) {
   if (!isDone(run, "open") || !OTHERS.every(over)) return false;
   want(run, "settle");
   if (!isDone(run, "settle")) return false;
-  const { checks, marks, cases, tried } = readJson(at.open);
+  const { checks, marks, cases, tried, figures } = readJson(at.open);
   const { passed, of } = tally(marks, "first");
   const wrong = cases.filter((c) => !c.first).length;
   const wishMissed = checks.some((c, i) => c.wish && !marks[i].void && !marks[i].right.first);
   p.program = isProgram(checks);
-  p.good = passed >= GOOD * of && wrong <= (1 - GOOD) * tried && !wishMissed;
-  p.flawless = passed === of && wrong === 0;
+  const thrown = thrownOut(marks);
+  if (thrown) p.thrown = { left: of, of: marks.length };
+  if (!p.program && figures.length > 0) {
+    p.dispute = disputeOf(
+      figures.find((r) => r.who === FIRST),
+      apartIn(at),
+    );
+    // No version can agree with all of them, so none could be called better.
+    if (!agree(apartIn(at))) return void endRun(run, "done", "dispute", "kept");
+  }
+  const enough = p.program
+    ? passed >= GOOD * of && wrong <= (1 - GOOD) * tried && !wishMissed
+    : passed === of && wrong === 0;
+  p.good = enough && !p.dispute && !thrown;
   if (p.good && p.kind === "own") run.tell.push("good");
   return true;
 }
 
 /** Whether there is a better version by an exam its maker did not see. */
 function better(run, p, at) {
-  const nth = (step) => (p.round === 2 ? `${step}-2` : step);
-  want(run, nth("sealed"));
-  want(run, nth("work"));
-  if (!p.good) want(run, "sibling");
-  if (!isDone(run, nth("work"))) return false;
-  if (sameVersion(at.first, at.final))
-    return p.refused ? cutShort(run, "same") : endRun(run, "done", "same", "kept");
-  if (!isDone(run, nth("sealed"))) return false;
-  want(run, nth("grade"));
-  if (!p.verdict || run.status !== "running") return false;
-  // Where the first version was good, only its errors were corrected: that needs no lead.
-  if (p.good && p.verdict.lost.length === 0 && !p.verdict.wrongKey) p.verdict.gain = true;
-  if (p.verdict.gain) {
-    p.accepted = true;
-    if (p.kind === "own") run.pending = "deliver";
-    return true;
-  }
-  // What this exam asked the worker may now know, so another one decides on his second go.
-  if (!p.refused && used(run).minutes + ROUND_MINUTES <= run.limit.minutes) {
-    Object.assign(p, { round: 2, refused: p.verdict });
-    delete p.verdict;
-    return better(run, p, placesOf(run, p));
-  }
-  endRun(run, "done", "no gain", "kept");
+  want(run, "sealed");
+  want(run, "work");
+  want(run, "sibling");
+  if (!isDone(run, "work")) return false;
+  if (sameVersion(at.first, at.final)) return endRun(run, "done", "same", "kept");
+  if (!isDone(run, "sealed")) return false;
+  want(run, "grade");
+  if (!isDone(run, "grade") || run.status !== "running") return false;
+  if (p.split || p.verdict.thrown) return endRun(run, "done", "dispute", "kept");
+  if (!p.verdict.gain) return endRun(run, "done", "no gain", "kept");
+  delete p.dispute;
+  p.accepted = true;
+  if (p.kind === "own") run.pending = "deliver";
+  return true;
 }
 
-/** Tries what was learned on another task, and on a second one where the first does not decide. */
+/** Tries what was learned on another task. */
 function prove(run, p, at) {
-  if (p.good) return endAfter(run, "good", "kept");
   if (!fs.existsSync(path.join(at.lesson, "SKILL.md")))
-    return endAfter(run, "no lesson", "rolled_back");
-  const task = (p.proof?.tasks.length ?? 0) + 1;
-  if (p.proof && !p.proof.open) {
+    return endRun(run, "done", "no lesson", "rolled_back");
+  if (p.proof) {
     if (!p.proof.helps) return endRun(run, "done", "lesson", "rolled_back");
     run.pending = "upgrade";
     return void run.tell.push("end");
   }
-  if (!proofFits(run, p, task)) return endAfter(run, p.proof ? "lesson" : "limit", "rolled_back");
+  if (!proofFits(run, p)) return endRun(run, "done", "limit", "rolled_back");
   if (run.pending) return void run.tell.push("better");
-  const sibling = task > 1 ? `sibling-${task}` : "sibling";
-  want(run, sibling);
-  if (!isDone(run, sibling)) return;
-  const tries = Array.from(
-    { length: 2 * TRIES },
-    (_, i) => `try-${(task - 1) * 2 * TRIES + i + 1}`,
-  );
+  if (!isDone(run, "sibling")) return want(run, "sibling");
+  const tries = Array.from({ length: 2 * TRIES }, (_, i) => `try-${i + 1}`);
   for (const step of tries) want(run, step);
-  // Written beside the tries, for the two runs in three that need it: it then costs no time.
-  if (task === 1) wantOnce(run, "sibling-2");
-  if (tries.every((step) => isDone(run, step))) want(run, task > 1 ? `judge-${task}` : "judge");
+  if (tries.every((step) => isDone(run, step))) want(run, "judge");
 }
-/** Ends the run; a better version that is still to be handed over goes with the last message. */
-const endAfter = (run, reason, outcome) => endRun(run, "done", reason, outcome);
 
-/** Whether the tries on a task still fit, by what the first version took. Asked once for each. */
-function proofFits(run, p, task) {
-  p.proof_fits ??= [];
-  if (p.proof_fits[task - 1] !== undefined) return p.proof_fits[task - 1];
+/** Whether the tries still fit, by what the first version took. Asked once. */
+function proofFits(run, p) {
+  if (p.proof_fits !== undefined) return p.proof_fits;
   const { minutes, tokens } = used(run);
   const one = newTokens(
     readSession(run.agent_dir, run.session).filter((r) => r.timestamp <= run.first_at),
     run.started_at,
   );
-  p.proof_fits[task - 1] =
+  p.proof_fits =
     minutes + PROOF_MINUTES <= run.limit.minutes && tokens + 2 * TRIES * one <= run.limit.tokens;
-  return p.proof_fits[task - 1];
+  return p.proof_fits;
 }
 
 /**

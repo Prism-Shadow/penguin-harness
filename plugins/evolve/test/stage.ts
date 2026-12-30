@@ -35,13 +35,17 @@ export interface Script {
   final: number;
   without?: number[];
   having?: number[];
-  /** The worker's version in his second go, and the tries on a second task. */
-  final2?: number;
-  without2?: number[];
-  having2?: number[];
   /** Whether the first version, a letter, has its main figure wrong, and up to which quality others do. */
   wrongFigure?: boolean;
   wrongUpTo?: number;
+  /** What one who worked the main figure out apart says instead of Monday, by his name in the form. */
+  says?: Record<string, string>;
+  /** Whether the task has no main figure, by whoever reads it. */
+  noFigure?: boolean;
+  /** How many checks the settling reader and the grader throw out. */
+  throwsOut?: { settle?: number; grade?: number };
+  /** How often the main Agent leaves the card and the version out of a message. */
+  dropsEnd?: number;
   /** Tries that put their program into a folder of their own, or forget it once. */
   inFolder?: number[];
   forgets?: number[];
@@ -269,8 +273,16 @@ export class Stage {
     else if (/evolve(?:\.cmd)?"? take`/.test(input)) {
       if (this.forbids)
         return this.call("exec_command", { cmd: "take" }, "Tool call denied by user");
-      this.say(this.tool("take").trim());
-    } else this.say(input.slice(input.indexOf("\n\n") + 2));
+      this.pass_on(this.tool("take").trim());
+    } else this.pass_on(input.slice(input.indexOf("\n\n") + 2));
+  }
+  /** A message to the user, whole or without its end. */
+  private pass_on(text: string) {
+    const drops = (this.script.dropsEnd ?? 0) > 0;
+    if (drops) this.script.dropsEnd! -= 1;
+    const end = /^(<|The Agent stays|\*\*The Agent is now)/;
+    const parts = text.split("\n\n").filter((part) => !drops || !end.test(part));
+    this.say(parts.join("\n\n") || "Done.");
   }
   private say(words: string) {
     this.said.push(words);
@@ -371,13 +383,26 @@ export class Stage {
     const rows = JSON.parse(read(file)!);
     for (const row of rows)
       for (const label of Object.keys(row.right)) {
-        // The row behind the checks is that of the main figure.
-        const { wrongFigure, first, wrongUpTo = first } = this.script;
-        const figure = !wrongFigure || quality(label) > wrongUpTo;
-        if ("figure" in row) row.figure = "Monday; two others came to Monday as well.";
-        row.right[label] = row.n > N ? figure : row.n <= quality(label);
+        row.right[label] = row.n <= quality(label);
         if (!row.right[label]) row.came[label] = "a question mark";
       }
+    write(file, JSON.stringify(rows));
+  }
+  /** Everybody comes to Monday, but for a version that is not good enough and whom the script names. */
+  private figures(file: string, quality: (who: string) => number | undefined) {
+    const { wrongFigure, first, wrongUpTo = first, says = {}, noFigure } = this.script;
+    if (noFigure || !fs.existsSync(file)) return;
+    const rows = JSON.parse(read(file)!) as { who: string; says: string; same: string }[];
+    for (const row of rows.filter((r) => !r.says)) {
+      const wrong = wrongFigure && (quality(row.who) ?? Infinity) <= wrongUpTo;
+      row.says = says[row.who] ?? (wrong ? "Friday" : "Monday");
+      row.same = row.says[0]!;
+    }
+    write(file, JSON.stringify(rows));
+  }
+  private throwOut(file: string, count = 0) {
+    const rows = JSON.parse(read(file)!);
+    for (const row of rows.slice(0, count)) row.void = "The task says otherwise.";
     write(file, JSON.stringify(rows));
   }
   private missWish(file: string) {
@@ -413,6 +438,9 @@ export class Stage {
       if (script.missesWish) this.missWish(file("marks.json"));
       const rows = JSON.parse(read(file("cases.json"))!) as { input: string }[];
       const settled = rows.map(({ input }) => ({ right: `${2 * +input}`, first: +input <= first }));
+      if (!this.program)
+        this.figures(file("main.json"), (who) => (who.includes("first") ? first : undefined));
+      this.throwOut(file("marks.json"), script.throwsOut?.settle);
       const figure = { tried: "The day.", right: "Monday", first: !script.wrongFigure, came: "?" };
       write(
         file("cases.json"),
@@ -421,21 +449,15 @@ export class Stage {
         ),
       );
     } else if (kind === "sealed" || kind === "sibling") {
-      const secret = nth > 1 ? " in another secret" : " in secret";
-      write(file("checks.json"), JSON.stringify(this.checks(secret)));
-      if (kind === "sibling")
-        write(
-          file("task.md"),
-          `${nth > 1 ? "Fourfold fun" : "Triple trouble"}\nWrite double.sh for others.`,
-        );
+      write(file("checks.json"), JSON.stringify(this.checks(" in secret")));
+      if (kind === "sibling") write(file("task.md"), "Triple trouble\nWrite double.sh for others.");
     } else if (kind === "harder") {
       write(file("task.md"), "Harder doubles\nWrite double.sh for large numbers.");
     } else if (kind === "first") {
       this.makes(work, script.harder ?? 0, session);
     } else if (kind === "work") {
-      const final = nth > 1 ? (script.final2 ?? script.final) : script.final;
-      if (this.program) write(file("result/double.sh"), doubles(final));
-      else write(file("answer.md"), letter(final));
+      if (this.program) write(file("result/double.sh"), doubles(script.final));
+      else write(file("answer.md"), letter(script.final));
       if (!script.noLesson)
         write(
           file("lesson/SKILL.md"),
@@ -443,16 +465,18 @@ export class Stage {
         );
     } else if (kind === "grade" || kind === "judge") {
       this.mark(file("marks.json"), (l) => this.quality(file(l), file(`${l}.md`)));
-      if (script.missesWish && kind === "grade") this.missWish(file("marks.json"));
+      if (kind === "grade") {
+        if (script.missesWish) this.missWish(file("marks.json"));
+        if (!this.program)
+          this.figures(file("main.json"), (who) =>
+            /^[XY]$/.test(who) ? this.quality(file(who), file(`${who}.md`)) : undefined,
+          );
+        this.throwOut(file("marks.json"), script.throwsOut?.grade);
+      }
     } else if (kind === "try") {
       const without = script.without ?? [8, 8, 9, 9];
       const having = script.having ?? [16, 16, 17, 17];
-      const all = [
-        ...without,
-        ...having,
-        ...(script.without2 ?? without),
-        ...(script.having2 ?? having),
-      ];
+      const all = [...without, ...having];
       const forgot = script.forgets?.indexOf(nth) ?? -1;
       if (forgot >= 0) {
         script.forgets!.splice(forgot, 1);
