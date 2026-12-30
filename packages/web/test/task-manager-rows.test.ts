@@ -15,7 +15,7 @@
  *   The idle ones are folded away while something runs, and open when nothing does.
  * - A row that leaves with the keyboard's focus in it hands the focus to the next row, or to the
  *   idle ones' fold when it was the last.
- * - A row that waits for an approval opens with a click, at the question.
+ * - A row that waits for an approval opens with a click.
  */
 // The face's host first: the page reads the tree through the app's `apiFetch`.
 import "../src/web-app/plugin-host";
@@ -319,7 +319,7 @@ describe("the Task Manager's rows", () => {
     expect(document.activeElement).toBe(page.querySelector('[data-testid="idle-sessions"]'));
   });
 
-  it("opens a row that waits for an approval at its question, with one click", async () => {
+  it("opens a row that waits for an approval with one click", async () => {
     const asks: TaskProcessInfo = {
       ...subagentCall,
       name: "exec_command",
@@ -330,6 +330,6 @@ describe("the Task Manager's rows", () => {
     const waiting = { ...session("session-a", [asks]), status: "running" as const };
     const { page } = await open({ ...tree, users: [{ ...tree.users[0]!, sessions: [waiting] }] });
     await click(sessionRow(page, "session-a"));
-    expect(window.location.pathname + window.location.hash).toBe("/chat/session-a#question");
+    expect(window.location.pathname + window.location.hash).toBe("/chat/session-a");
   });
 });

@@ -10,7 +10,7 @@ import { defineStrings } from "@prismshadow/penguin-web-plugin";
 const zh = {
   tasks: {
     title: "任务管理器",
-    info: "「停止」会中断正在进行的回复，对话保留。单击选中一行，等待审批的一行则直接打开到它的问题；用行内的打开按钮或回车进入对话，右键可打开操作菜单。",
+    info: "「停止」会中断正在进行的回复，对话保留。单击选中一行，等待审批的一行则直接打开对话；用行内的打开按钮或回车进入对话，右键可打开操作菜单。",
     /** Shown while the first answer is on its way. */
     loading: "正在读取任务树…",
     /** The first answer failed; `reason` is the server's words. */
@@ -147,7 +147,7 @@ const zh = {
 const en: typeof zh = {
   tasks: {
     title: "Task Manager",
-    info: "Stop cuts off the reply in progress and keeps the conversation. A click selects a row; on one that waits for an approval, it opens the question. Open any conversation with the row's open button or Enter, or right-click for actions.",
+    info: "Stop cuts off the reply in progress and keeps the conversation. A click selects a row; one that waits for an approval opens. Open any conversation with the row's open button or Enter, or right-click for actions.",
     loading: "Reading the task tree…",
     loadFailed: (reason: string): string => `Could not read the task tree: ${reason}`,
     empty: "No sessions right now.",
