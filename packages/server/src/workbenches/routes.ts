@@ -13,10 +13,7 @@ import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Config } from "@prismshadow/penguin-library-http/host-ports";
 import { localSites } from "../published-sites.js";
-import type {
-  SitePublisher,
-  WorkbenchPlatformTable,
-} from "@prismshadow/penguin-library-workbench/ports";
+import type { WorkbenchPlatformTable } from "@prismshadow/penguin-library-workbench/ports";
 import {
   appCenterRoutes,
   manifestRoutes,
@@ -133,24 +130,6 @@ function isTypeExpr(value: unknown): boolean {
   return false;
 }
 
-@Component()
-export class LocalSites implements SitePublisher {
-  @Use() private readonly config!: Config;
-
-  private sites(owner: string) {
-    return localSites(this.config.root, this.config.port, owner);
-  }
-  listSites(owner: string) {
-    return this.sites(owner).list();
-  }
-  withdrawSite(owner: string, id: string) {
-    return this.sites(owner).withdraw(id);
-  }
-  async publishSite(owner: string, title: string, assets: ReadonlyMap<string, Blob>) {
-    return (await this.sites(owner).deploy(assets, title)).href;
-  }
-}
-
 function isSig(value: unknown): boolean {
   return (
     isPlainRecord(value) &&
@@ -234,6 +213,7 @@ export class WorkbenchPlatformTableProvider implements WorkbenchPlatformTable {
   },
 })
 export class WorkbenchRoutes {
+  @Use() private readonly config!: Config;
   @Use() private readonly access!: Access;
   @Use() private readonly workbenches!: Workbenches;
   @Use() private readonly engines!: AgentStateEngines;
@@ -248,6 +228,7 @@ export class WorkbenchRoutes {
   @Bind("WorkbenchManifestModule.routes") manifestRoutes!: Hono<AppEnv>;
   setup() {
     this.routes = workbenchRoutes({
+      sites: (owner) => localSites(this.paths.root, this.config.port, owner),
       access: this.access,
       workbenches: this.workbenches,
       root: this.paths.root,

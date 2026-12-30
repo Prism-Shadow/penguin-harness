@@ -63,11 +63,11 @@ export function useWorkbenchActions(
   onChanged?: () => void | Promise<void>,
 ) {
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<
-    { id: string; items: WorkbenchPublication[] } | { id: string; url: string } | null
-  >(null);
-  const sites = result && "items" in result ? result : null;
-  const published = result && "url" in result ? result : null;
+  const [sites, setSites] = useState<{
+    id: string;
+    items: WorkbenchPublication[];
+    url?: string;
+  } | null>(null);
   const [release, setRelease] = useState<
     { id: string; at: string } | { id: string; withdraw: WorkbenchPublication } | null
   >(null);
@@ -125,7 +125,7 @@ export function useWorkbenchActions(
   async function showPublications(id: string) {
     if (!projectId) return;
     const { publications } = await api.listWorkbenchSites(projectId, agentId, id, machineId);
-    setResult({ id, items: publications });
+    setSites({ id, items: publications });
   }
   function menu(
     workbench: WorkbenchInfo,
@@ -208,25 +208,25 @@ export function useWorkbenchActions(
   const modals = projectId !== null && (
     <>
       <Modal
-        open={!!result}
-        title={published ? S.workbenches.siteReady : S.workbenches.publications}
-        onClose={() => setResult(null)}
+        open={!!sites}
+        title={sites?.url ? S.workbenches.siteReady : S.workbenches.publications}
+        onClose={() => setSites(null)}
       >
-        {published && (
+        {sites?.url && (
           <>
-            <SiteLink url={published.url} />
-            <p>{S.workbenches.localSite}</p>
+            <SiteLink url={sites.url} />
             <Button
               variant="secondary"
               disabled={busy}
-              onClick={() => void act(() => showPublications(published.id))}
+              onClick={() => void act(() => showPublications(sites.id))}
             >
               {S.workbenches.publications}
             </Button>
           </>
         )}
-        {sites?.items.length === 0 && <p>{S.workbenches.noPublications}</p>}
-        {sites && (
+        {sites && <p>{S.workbenches.localSite}</p>}
+        {sites?.items.length === 0 && !sites.url && <p>{S.workbenches.noPublications}</p>}
+        {sites && !sites.url && (
           <ul className="grid max-h-[60vh] gap-3 overflow-auto">
             {sites.items.map((site) => (
               <li key={site.id}>
@@ -261,7 +261,7 @@ export function useWorkbenchActions(
             const scope = [projectId, agentId, release.id, machineId] as const;
             if ("at" in release) {
               const { url } = await api.publishWorkbench(...scope, release.at);
-              setResult({ id: release.id, url });
+              setSites({ id: release.id, url, items: [] });
             } else {
               await api.withdrawWorkbenchSite(...scope, release.withdraw.id);
               setRelease(null);

@@ -10,7 +10,10 @@ import native from "fs-native-extensions";
 
 export function localSites(home: string, port: number, owner: string) {
   const store = path.join(home, "sites");
-  const address = (id: string) => new URL(`http://${id}.app.localhost:${port}/`);
+  const address = (id: string, entry: string) =>
+    new URL(
+      `http://${id}.app.localhost:${port}/` + entry.split("/").map(encodeURIComponent).join("/"),
+    );
   const root = path.join(store, "public");
   const work = path.join(store, ".published-sites");
   const objects = path.join(work, "objects");
@@ -32,7 +35,7 @@ export function localSites(home: string, port: number, owner: string) {
   async function change<T>(apply: (touched: Set<string>) => T | Promise<T>): Promise<T> {
     fs.mkdirSync(objects, { recursive: true });
     fs.mkdirSync(root, { recursive: true });
-    // Different CLI processes must not collect an object while a deploy is linking it.
+    // A release and a withdrawal must never collect objects from one another.
     const fd = fs.openSync(path.join(work, "owner"), "a+");
     try {
       if (!native.tryLock(fd)) throw new Error("Another publisher is using this store");
@@ -55,15 +58,23 @@ export function localSites(home: string, port: number, owner: string) {
       .flatMap((id) => {
         const receipt = fs.statSync(path.join(receipts, id), { throwIfNoEntry: false });
         if (!receipt || !fs.existsSync(path.join(root, id))) return [];
-        return [{ id, url: address(id).href, publishedAt: receipt.mtime.toISOString() }];
+        const record = fs.readFileSync(path.join(reserved, id), "utf8");
+        if (!record) return [];
+        return [
+          {
+            id,
+            url: address(id, JSON.parse(record).entry).href,
+            publishedAt: receipt.mtime.toISOString(),
+          },
+        ];
       })
       .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
   }
 
   return {
     list,
-    async deploy(assets: ReadonlyMap<string, Blob>, title = "site"): Promise<URL> {
-      if (!assets.has("index.html")) throw new Error("Missing index.html");
+    async deploy(assets: ReadonlyMap<string, Blob>, title: string, entry: string): Promise<URL> {
+      if (!assets.has(entry)) throw new Error("Missing site entry");
       const slug = title
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, "-")
@@ -101,11 +112,11 @@ export function localSites(home: string, port: number, owner: string) {
         // an orphan receipt claim another workbench's future publication.
         fs.mkdirSync(reserved, { recursive: true });
         const record = path.join(reserved, id);
-        fs.writeFileSync(record, JSON.stringify([...touched]), { flag: "wx" });
+        fs.writeFileSync(record, JSON.stringify({ entry, objects: [...touched] }), { flag: "wx" });
         fs.mkdirSync(receipts, { recursive: true });
         fs.linkSync(record, path.join(receipts, id));
         fs.renameSync(pending, path.join(root, id));
-        return address(id);
+        return address(id, entry);
       });
     },
 
@@ -119,13 +130,11 @@ export function localSites(home: string, port: number, owner: string) {
         )
           return false;
         const receipt = path.join(receipts, id);
-        const record = fs.readFileSync(receipt, "utf8");
-        // Only pre-index releases lack an object list.
-        for (const digest of record ? JSON.parse(record) : fs.readdirSync(objects))
-          touched.add(digest);
+        const { objects: digests } = JSON.parse(fs.readFileSync(receipt, "utf8"));
+        for (const digest of digests) touched.add(digest);
         fs.renameSync(path.join(root, id), pending);
         fs.unlinkSync(receipt);
-        if (record) fs.truncateSync(path.join(reserved, id));
+        fs.truncateSync(path.join(reserved, id));
         return true;
       });
     },

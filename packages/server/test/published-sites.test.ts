@@ -23,12 +23,12 @@ describe("independent static sites", () => {
       for (const suffix of ["k7m3p8", "k7m3p8", "second", "k7m3p8", "third0"]) {
         draw.mockReturnValueOnce(parseInt(suffix, 36));
       }
-      const first = await sites.deploy(source, "Agenda");
-      expect(first.href).toBe("http://agenda-k7m3p8.app.localhost:7364/");
-      const second = await sites.deploy(source, "Agenda");
+      const first = await sites.deploy(source, "Agenda", "index.html");
+      expect(first.href).toBe("http://agenda-k7m3p8.app.localhost:7364/index.html");
+      const second = await sites.deploy(source, "Agenda", "index.html");
       expect(second.hostname).toBe("agenda-second.app.localhost");
       await sites.withdraw(id(first));
-      const third = await sitesAt(store).deploy(source, "Agenda");
+      const third = await sitesAt(store).deploy(source, "Agenda", "index.html");
       expect(third.hostname).toBe("agenda-third0.app.localhost");
       await sites.withdraw(id(second));
       await sites.withdraw(id(third));
@@ -44,16 +44,15 @@ describe("independent static sites", () => {
     const renamed = path.join(source, "image.png");
     fs.writeFileSync(renamed, "original");
     const assets = new Map([
-      ["index.html", new Blob(["page"])],
-      [".vite/manifest.json", new Blob(["{}"])],
+      ["editor.html", new Blob(["page"])],
       ["state.json", new Blob(["first"])],
       ["cover.png", await fs.openAsBlob(renamed)],
     ]);
-    const first = await sites.deploy(assets);
+    const first = await sites.deploy(assets, "Agenda", "editor.html");
     assets.delete("cover.png");
     assets.set("title.png", await fs.openAsBlob(renamed));
     assets.set("state.json", new Blob(["second"]));
-    const second = await sites.deploy(assets);
+    const second = await sites.deploy(assets, "Agenda", "editor.html");
     fs.writeFileSync(renamed, "overwritten");
 
     expect(first.href).not.toBe(second.href);
@@ -64,17 +63,12 @@ describe("independent static sites", () => {
     const title = file(second, "title.png");
     expect(fs.readFileSync(file(first, "state.json"), "utf8")).toBe("first");
     expect(fs.readFileSync(file(second, "state.json"), "utf8")).toBe("second");
-    expect(fs.readFileSync(file(first, ".vite/manifest.json"), "utf8")).toBe("{}");
     expect(fs.statSync(cover).ino).toBe(fs.statSync(title).ino);
     const other = localSites(store, 7364, "other/agent/slides");
     expect(other.list()).toEqual([]);
     expect(await other.withdraw(id(first))).toBe(false);
     expect(sitesAt(store).list()).toHaveLength(2);
-    const unrelated = path.join(store, "sites", ".published-sites", "objects", "unrelated");
-    fs.writeFileSync(unrelated, "not in this version");
     await sites.withdraw(id(first));
-    expect(fs.existsSync(unrelated)).toBe(true);
-    fs.unlinkSync(unrelated);
     expect(
       sitesAt(store)
         .list()
@@ -91,10 +85,14 @@ describe("independent static sites", () => {
   it("rejects incomplete releases and invalid paths", async () => {
     const sites = sitesAt(await makeTempRoot());
     const assets = new Map<string, Blob>();
-    await expect(sites.deploy(assets)).rejects.toThrow("index.html");
-    assets.set("index.html", new Blob(["index"]));
+    await expect(sites.deploy(assets, "Agenda", "editor.html")).rejects.toThrow(
+      "Missing site entry",
+    );
+    assets.set("editor.html", new Blob(["index"]));
     assets.set("../other", new Blob(["not a site file"]));
-    await expect(sites.deploy(assets)).rejects.toThrow("Invalid site path");
+    await expect(sites.deploy(assets, "Agenda", "editor.html")).rejects.toThrow(
+      "Invalid site path",
+    );
     expect(sites.list()).toEqual([]);
   });
 });

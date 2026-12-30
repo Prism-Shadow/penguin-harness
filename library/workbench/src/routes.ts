@@ -63,7 +63,12 @@ import type {
   WorkbenchSidebarResponse,
   WorkbenchSidebarSetResponse,
 } from "./api-types.js";
-import type { AppCenterUnavailable, WorkbenchRequest, WorkbenchResponse } from "./workbench.js";
+import type {
+  WorkbenchPublication,
+  AppCenterUnavailable,
+  WorkbenchRequest,
+  WorkbenchResponse,
+} from "./workbench.js";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { iconResponse } from "@prismshadow/penguin-library-http/icon-response";
@@ -313,6 +318,11 @@ async function readWorkbenchRequest(c: Context, subPath: string): Promise<Workbe
 }
 
 export interface WorkbenchRouteDeps {
+  sites?: (owner: string) => {
+    list(): WorkbenchPublication[];
+    withdraw(id: string): Promise<boolean>;
+    deploy(assets: ReadonlyMap<string, Blob>, title: string, entry: string): Promise<URL>;
+  };
   access: WorkbenchAccess;
   workbenches: Workbenches;
   /** The archive routes write and read the folders themselves, under this data root. */
@@ -497,47 +507,44 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
       return c.json({
         workbenches: workbench === null ? [] : [workbench],
         enabled,
-        canManagePublications: owner,
+        canManagePublications: !!deps.sites && owner,
       } satisfies WorkbenchesResponse);
     }
     const workbenches = await deps.workbenches.list(projectId, agentId);
     const enabled = await deps.workbenches.agentEnabled(projectId, agentId);
-    return c.json({ workbenches, enabled } satisfies WorkbenchesResponse);
-  });
-
-  app.get("/:id/publications", async (c) => {
-    const { projectId, agentId } = scope(c);
-    deps.access.requireProjectOwner(c.var.user.userId, projectId);
     return c.json({
-      publications: await deps.workbenches.listSites(projectId, agentId, c.req.param("id")),
-    });
+      workbenches,
+      enabled,
+      canManagePublications: !!deps.sites && owner,
+    } satisfies WorkbenchesResponse);
   });
 
-  app.delete("/:id/publications/:site", async (c) => {
+  const publication = async (c: Context<AppEnv>) => {
     const { projectId, agentId } = scope(c);
     deps.access.requireProjectOwner(c.var.user.userId, projectId);
-    if (
-      !(await deps.workbenches.withdrawSite(
-        projectId,
-        agentId,
-        c.req.param("id"),
-        c.req.param("site"),
-      ))
-    ) {
+    const id = c.req.param("id");
+    if (!id || !isWorkbenchId(id) || !deps.sites)
+      throw new HttpError(404, "not_found", "No site host.");
+    const agent = await deps.workbenches.canonicalAgentId(projectId, agentId);
+    return { projectId, agent, id, sites: deps.sites(`${projectId}/${agent}/${id}`) };
+  };
+  app.get("/:id/publications", async (c) =>
+    c.json({ publications: (await publication(c)).sites.list() }),
+  );
+  app.delete("/:id/publications/:site", async (c) => {
+    const { sites } = await publication(c);
+    if (!(await sites.withdraw(c.req.param("site"))))
       throw new HttpError(404, "not_found", "No such publication.");
-    }
     return c.json({ ok: true });
   });
-
   app.post("/:id/publish", async (c) => {
-    const { projectId, agentId } = scope(c);
-    deps.access.requireProjectOwner(c.var.user.userId, projectId);
+    const { projectId, agent, id, sites } = await publication(c);
     const { at = "/" } = await readJson(c);
     if (typeof at !== "string" || !at.startsWith("/")) throw badRequest("Invalid page location");
-    const url = await deps.workbenches
-      .publishWorkbench(projectId, agentId, c.req.param("id"), at)
+    const { title, entry, assets } = await deps.workbenches
+      .publicPage(projectId, agent, id, at)
       .catch(notFound);
-    return c.json({ url });
+    return c.json({ url: (await sites.deploy(assets, title, entry)).href });
   });
 
   /** A switch is the owner's, like the Agent's other settings switches. */

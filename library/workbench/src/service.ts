@@ -91,7 +91,6 @@ import {
   WorkbenchMembers,
   WorkbenchProjects,
   WorkbenchServerEvent,
-  SitePublisher,
   WorkbenchPlatformTable,
   WorkbenchSessionCreator,
   WorkbenchTaskRunner,
@@ -348,7 +347,6 @@ export class WorkbenchService implements Workbenches {
   @Use() private readonly traces!: Traces;
   @Use() private readonly runner!: WorkbenchTaskRunner;
   @Use() private readonly sessions!: WorkbenchSessionCreator;
-  @Use() private readonly publisher!: SitePublisher;
   @Use() private readonly platformTable!: WorkbenchPlatformTable;
   @Use() private readonly engines!: AgentStateEngines;
   @Use() private readonly scopeIds!: ScopeIds;
@@ -414,7 +412,7 @@ export class WorkbenchService implements Workbenches {
    * existing case-variant directory, so `held`, `watchers`, `queue`, and `loaded` never split across
    * casing aliases on macOS/Windows while distinct IDs on case-sensitive volumes remain separate.
    */
-  private async canonicalAgentId(projectId: string, agentId: string): Promise<string> {
+  async canonicalAgentId(projectId: string, agentId: string): Promise<string> {
     const dir = agentDir(this.paths.root, projectId, agentId);
     try {
       const base = path.basename(await fs.promises.realpath(dir));
@@ -651,19 +649,7 @@ export class WorkbenchService implements Workbenches {
     await this.load(projectId, agentId, folder);
   }
 
-  private async siteOwner(projectId: string, agentId: string, workbenchId: string) {
-    return key(projectId, await this.canonicalAgentId(projectId, agentId), workbenchId);
-  }
-
-  async listSites(projectId: string, agentId: string, workbenchId: string) {
-    return this.publisher.listSites(await this.siteOwner(projectId, agentId, workbenchId));
-  }
-
-  async withdrawSite(projectId: string, agentId: string, workbenchId: string, id: string) {
-    return this.publisher.withdrawSite(await this.siteOwner(projectId, agentId, workbenchId), id);
-  }
-
-  async publishWorkbench(projectId: string, agentId: string, workbenchId: string, at: string) {
+  async publicPage(projectId: string, agentId: string, workbenchId: string, at: string) {
     const loaded = await this.current(projectId, agentId, workbenchId);
     const { main, folder, tabs, publishEntry: entry } = loaded;
     if (!main || !entry) {
@@ -691,18 +677,8 @@ export class WorkbenchService implements Workbenches {
         throw new HttpError(409, "missing_data", "No public data selected.");
     }
     const assets = await this.pageFiles(loaded);
-    // Keep the declared page at its original depth so module and SDK URLs still resolve.
-    const target = entry.split("/").map(encodeURIComponent).join("/");
-    assets.set(
-      "index.html",
-      new Blob([`<!doctype html><meta http-equiv="refresh" content="0; url=./${target}">`]),
-    );
     if (data !== undefined) assets.set("ui/site.json", new Blob([data]));
-    return this.publisher.publishSite(
-      await this.siteOwner(projectId, agentId, folder.id),
-      title,
-      assets,
-    );
+    return { title, entry, assets };
   }
 
   async dispatch(

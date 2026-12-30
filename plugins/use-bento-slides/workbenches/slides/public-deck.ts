@@ -5,7 +5,7 @@ const policy: Record<string, readonly string[]> = {
   // Explicit release policy. Exclude document properties, assets, collaboration and notes.
   deck: ["format", "version", "title", "size", "theme", "present", "slides"],
   slides: ["id", "name", "background", "themeRefs", "transition", "stateOf", "hover", "unnumbered", "elements"],
-  // Bento leaves ECharts options open. Only carry the public chart data and styling.
+  // Bento accepts arbitrary JSON here. Refuse unknown fields rather than sharing private payloads.
   option: ["color", "series", "xAxis", "yAxis", "legend", "grid", "tooltip", "textStyle"],
   series: ["type", "name", "data", "yAxisIndex", "barWidth", "smooth", "symbol", "symbolSize", "radius", "itemStyle", "lineStyle", "areaStyle", "label"],
   data: ["name", "value", "itemStyle"],
