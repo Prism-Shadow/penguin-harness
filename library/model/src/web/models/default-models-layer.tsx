@@ -23,6 +23,7 @@ import {
   ItemDescription,
   ItemMedia,
   ItemTitle,
+  PageOverlaysProvider,
 } from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
@@ -33,6 +34,7 @@ import {
   onboardingStep,
   usableChatModel,
   S,
+  useAskingPage,
   useAuth,
   useProject,
 } from "@prismshadow/penguin-web/internal";
@@ -65,6 +67,7 @@ export function DefaultModelsLayer() {
     setFromOnboarding(false);
     setAnywhere(false);
   };
+  const [page, ask] = useAskingPage(reset);
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
 
@@ -92,6 +95,7 @@ export function DefaultModelsLayer() {
         if (step === "none") return;
         setFromOnboarding(true);
         setAnywhere(false);
+        ask(false);
         setPhase(step);
       } else if (
         (now === "guide" || now === "waiting") &&
@@ -100,10 +104,12 @@ export function DefaultModelsLayer() {
       ) {
         setFromOnboarding(true);
         setAnywhere(now === "waiting");
+        if (now === "waiting") ask();
+        else ask(false);
         setPhase("dialog");
       }
     },
-    [projectId, owner],
+    [projectId, owner, ask],
   );
 
   useEffect(() => {
@@ -129,9 +135,10 @@ export function DefaultModelsLayer() {
       onDefaultModelsRequest(() => {
         setFromOnboarding(phaseRef.current === "waiting");
         setAnywhere(true);
+        ask();
         setPhase("dialog");
       }),
-    [],
+    [ask],
   );
 
   if (!projectId) return null;
@@ -146,7 +153,7 @@ export function DefaultModelsLayer() {
   };
   const label = (id: string) => MODEL_PROVIDERS.find((p) => p.id === id)?.label ?? id;
   return (
-    <>
+    <PageOverlaysProvider value={page}>
       {/* The guide: a Dialog whose body is one card, an Item per provider that hands the
           Project a key (its mark, its name and what connecting brings, its Connect), then the
           other way out — a key typed on the Models page, at a provider that takes one. "Later" closes it. */}
@@ -222,6 +229,6 @@ export function DefaultModelsLayer() {
           void navigate("/models");
         }}
       />
-    </>
+    </PageOverlaysProvider>
   );
 }

@@ -10,7 +10,7 @@
  *
  * A row is a line of a process list, not a link: clicking or focusing it only selects it. Opening the
  * conversation is an explicit action: the row's open button, Enter, or its context menu. The one
- * exception is a row that waits for an approval, which a click opens. Up and Down move
+ * exception is a row that waits for an approval, where a click opens its question. Up and Down move
  * the selection; Right and Left, or the leading chevron, expand or fold a session's processes.
  *
  * CPU and memory are sampled only while an administrator has turned collection on (the plugin's
@@ -1699,7 +1699,8 @@ function SessionRows({
     ? { word: stopWord(session), title: sessionTitle, stopping, onStop: () => void stop() }
     : null;
   const waits = waitsForAnswer(session);
-  const sessionPath = `/chat/${encodeURIComponent(session.sessionId)}`;
+  // One that waits opens at its question, wherever its transcript was left.
+  const sessionPath = `/chat/${encodeURIComponent(session.sessionId)}${waits ? "#question" : ""}`;
   const openSession = () => navigate(sessionPath);
 
   const setProcessesOpen = (next: boolean) => {
