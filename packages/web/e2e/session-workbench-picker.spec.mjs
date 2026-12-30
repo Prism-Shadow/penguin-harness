@@ -241,10 +241,7 @@ test("an App Center workbench lists archived Sessions and closes only their sele
   for (const kind of ["workspace", "memory", "agents", "trace"]) {
     // A closed tab leaves its dock open on the start page; its button in the top bar puts it away, and the
     // Shortcuts launcher comes back.
-    await page
-      .locator('[data-testid^="dock-toggle-"][aria-pressed="true"]')
-      .filter({ visible: true })
-      .click();
+    await page.locator('[data-testid^="dock-toggle-"][aria-pressed="true"]').click();
     await page.getByRole("button", { name: "Shortcuts", exact: true }).click();
     await page.getByTestId("dock-launcher-open-" + kind).click();
     const tab = page.locator(

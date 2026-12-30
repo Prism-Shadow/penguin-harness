@@ -211,7 +211,7 @@ test("clear exited removes every exited process and leaves the running one", asy
   const state = await exited.getByText("已退出").evaluate((el) => el.getBoundingClientRect().left);
   expect(end, "the command ends before what stands beside it").toBeLessThanOrEqual(state);
   await line.hover();
-  await expect(page.getByTestId("tooltip").filter({ hasText: longCommand }).first()).toBeVisible();
+  await expect(page.locator('[data-slot="tooltip-content"]')).toHaveText(longCommand);
 
   // One click on the list heading's text action removes the exited entry; the running row
   // stays, and with nothing exited left the action itself goes away. Its hint names what

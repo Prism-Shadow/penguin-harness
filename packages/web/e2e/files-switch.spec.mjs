@@ -79,9 +79,9 @@ test("switching conversations closes the old session's HTML preview and shows th
 
   // B manages its own tabs: no dock carried over, no iframe kept or re-created for A's
   // demo.html. B's own workspace then opens on B's (empty) list.
-  await expect(page.locator('[data-testid="dock"]').filter({ visible: true })).toHaveCount(0);
-  await expect(page.locator("iframe").filter({ visible: true })).toHaveCount(0);
-  // The page left behind is kept, so there may be two of its toggle.
+  await expect(page.locator('[data-testid="dock"]')).toHaveCount(0);
+  await expect(page.locator("iframe")).toHaveCount(0);
+  // The page left behind is kept, so for a moment there are two of its toggle.
   const toggle = page.getByTestId("dock-toggle-right").filter({ visible: true });
   await expect(toggle).toHaveCount(1);
   await toggle.click();

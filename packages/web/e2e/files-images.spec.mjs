@@ -7,7 +7,7 @@
  *   unless the preview is narrower, in which case it fits without horizontal overflow.
  * - Given an image that cannot be shown, when opened, a frame says so in words.
  * - Given an image among a Skill's files, when chosen in the Skill's dialog, it is as large as in
- *   the panel.
+ *   the panel; given one a tool returned, the call's details show it, 160 px high.
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
@@ -168,4 +168,19 @@ test("a picture among a Skill's files is seen in the Skill's dialog", async ({ p
   const box = await image.boundingBox();
   expect(box.width).toBeGreaterThan(300);
   expect(Math.abs(box.width / box.height - 320 / 200)).toBeLessThan(0.02);
+});
+
+test("a picture a tool returned is seen in the call's details", async ({ page }) => {
+  await conversationWith(page, "photo.png", await png(page, 320, 200));
+  await page.getByPlaceholder(/输入消息/).fill("tool picture test");
+  await page.getByRole("button", { name: "发送", exact: true }).click();
+  // The steps fold when the Agent is done: they are opened after that.
+  await page.locator("[data-group-header]").filter({ hasText: "运行完毕" }).click();
+  await page.locator("button[aria-expanded]").filter({ hasText: "photo.png" }).last().click();
+  const image = page.getByRole("img", { name: "工具输出的图片" });
+  await expect(image).toBeVisible();
+  const box = await image.boundingBox();
+  // The frame is 160 px high, its border in it.
+  expect(box.height).toBeGreaterThan(150);
+  expect(box.width).toBeGreaterThan(240);
 });

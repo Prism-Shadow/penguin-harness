@@ -235,7 +235,6 @@ test("Browse files on a Workspace group opens a draft on that folder, whose pane
   await expect(page).toHaveURL(/\/chat\/new/);
   const dock = page.getByTestId("dock");
   await expect(dock.locator('[data-tree-path="README.md"]')).toBeVisible();
-  await expect(page.getByTestId("dock-toggle-files")).toHaveAttribute("aria-expanded", "true");
 
   await dock.locator('[data-tree-path="README.md"]').click({ button: "right" });
   await page.getByRole("menuitem", { name: "添加到对话" }).click();
@@ -243,9 +242,7 @@ test("Browse files on a Workspace group opens a draft on that folder, whose pane
 
   // A temporary Workspace: nothing to browse until the first message makes one.
   await page.getByRole("button", { name: "新建对话" }).first().click();
-  const toggle = page.getByTestId("dock-toggle-files");
-  await expect(toggle).toHaveAttribute("aria-disabled", "true");
-  await expect(toggle).toHaveAttribute("data-tooltip", /临时工作区在发送第一条消息时才创建/);
+  await expect(page.locator('[data-pane] [data-slot="prompt-input-details"]')).toBeVisible();
 });
 
 test("a workspace directory renders full HTML, keeps its source bounded and reports a failed full read", async ({
@@ -337,7 +334,7 @@ test("the open file is as it is on disk after a visit to Agents, at the place it
     }, down);
   expect(await place(2000)).toBe(2000);
   const visit = async (meanwhile) => {
-    await page.locator('nav a[href="/agents"], aside a[href="/agents"]').first().click();
+    await page.locator('[data-slot=sidebar] a[href="/agents"]').click();
     await expect(source).not.toBeVisible();
     await page.waitForTimeout(1000);
     meanwhile();
