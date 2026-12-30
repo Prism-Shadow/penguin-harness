@@ -69,7 +69,7 @@ export const downloads: Download[] = [
   },
   {
     id: "machine",
-    title: t("远程机器上的程序", "The program on a remote machine"),
+    title: t("远程机器上的程序", "Program on a remote machine"),
     origin: GITHUB,
     files: ["library/machine/src/diagnose.ts"],
     mirror: proof("library/machine/src/diagnose.ts", 'oss: "https://'),
@@ -91,7 +91,7 @@ export const downloads: Download[] = [
   },
   {
     id: "plugin-package",
-    title: t("插件包及其依赖", "Plugin packages and their dependencies"),
+    title: t("插件包及其依赖", "Plugin packages"),
     origin: t("npm、GitHub", "npm, GitHub"),
     files: ["library/plugin/src/direct-install.ts", "library/plugin/src/source-settings.ts"],
     mirror: PLUGIN_MIRROR,
@@ -99,7 +99,7 @@ export const downloads: Download[] = [
   },
   {
     id: "plugin-link",
-    title: t("用仓库链接安装的插件", "Plugins installed by repository link"),
+    title: t("用仓库链接安装的插件", "Plugins by repository link"),
     origin: t("所填的仓库", "The repository given"),
     files: [],
     mirror: null,
@@ -126,7 +126,7 @@ export const downloads: Download[] = [
   },
   {
     id: "wsl",
-    title: t("WSL 沙箱的系统镜像", "System image of the WSL sandbox"),
+    title: t("WSL 沙箱的系统镜像", "WSL sandbox image"),
     origin: t("Ubuntu、Alpine", "Ubuntu, Alpine"),
     files: ["plugins/sandbox-wsl/src/tasks.ts"],
     mirror: null,
@@ -142,7 +142,7 @@ export const downloads: Download[] = [
   },
   {
     id: "site-media",
-    title: t("官网的图片与视频", "Pictures and videos of this site"),
+    title: t("官网的图片与视频", "Media of this site"),
     origin: GITHUB,
     files: ["packages/landing/src/lib/community-assets.ts"],
     mirror: null,
