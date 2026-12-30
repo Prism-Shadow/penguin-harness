@@ -7160,7 +7160,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "How tool calls in desk and ticket sessions are approved. Unattended runs never stop to ask a person, so there is no always-ask here.",
     approvalModes: {
       "allow-all": "Allow all",
-      "read-only": "Allow reads",
+      "read-only": "Approve read-only",
       "deny-all": "Deny all",
     } as Record<string, string>,
     status: "Status",
