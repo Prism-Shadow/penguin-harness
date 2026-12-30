@@ -7,16 +7,7 @@ import type { ReactNode } from "react";
 import { S } from "../../lib/strings";
 import { MapIcon } from "./map-icon";
 
-export function Drawer({
-  escape,
-  onClose,
-  children,
-}: {
-  /** Whether Escape closes it: not while something lies over it. */
-  escape: boolean;
-  onClose: () => void;
-  children: ReactNode;
-}) {
+export function Drawer({ children }: { children: ReactNode }) {
   const drawer = useRef<HTMLElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const [below, setBelow] = useState(false);
@@ -39,14 +30,6 @@ export function Drawer({
       if (held && opener?.isConnected) opener.focus({ preventScroll: true });
     };
   }, []);
-  useEffect(() => {
-    if (!escape) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented) onClose();
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [escape, onClose]);
   return (
     <aside ref={drawer} className="map-panel" tabIndex={-1} aria-label={S.map.panel.label}>
       {children}

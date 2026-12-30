@@ -1,0 +1,406 @@
+/* The world map: a sheet in its window, or, where that is too narrow, a part of the page. */
+.wm-window {
+  position: relative;
+  /* As wide as the window, though the page's text is not. */
+  width: calc(100vw - var(--wm-edge, 3rem));
+  margin-left: calc(50% - (100vw - var(--wm-edge, 3rem)) / 2);
+}
+.wm-stage {
+  overflow: hidden;
+  border: 1px solid var(--map-line);
+  border-radius: 16px;
+  background: var(--map-raised);
+  touch-action: pan-y;
+}
+.wm-stage:not([data-flow]) {
+  cursor: grab;
+  user-select: none;
+}
+.wm-stage[data-dragging],
+.wm-stage[data-dragging] * {
+  cursor: grabbing;
+}
+.wm-sheet {
+  transform-origin: 0 0;
+}
+.wm-zoom {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 0.75rem);
+  display: flex;
+  border: 1px solid var(--map-line-strong);
+  border-radius: 8px;
+  background: var(--map-raised);
+}
+.wm-zoom button {
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  place-items: center;
+}
+.wm-zoom button + button {
+  border-left: 1px solid var(--map-line);
+}
+.wm-zoom button:disabled {
+  color: var(--map-line-strong);
+}
+.wm-zoom svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.wm {
+  --wm-quiet: 0.4;
+  position: relative;
+  display: grid;
+  padding: 1.5rem 2rem 1.75rem;
+  gap: 1.5rem 2.5rem;
+  font-size: 0.875rem;
+  grid-template-columns: 17.5rem minmax(0, 1fr) 15.5rem;
+}
+.wm-side {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+.wm-middle {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.wm > .wm-legend {
+  grid-column: 1 / -1;
+}
+
+/* ---------- The trees ---------- */
+.wm-legend h3 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 0.375rem;
+  padding-bottom: 0.375rem;
+  border-bottom: 1px solid var(--map-line-strong);
+  font-size: 1rem;
+  font-weight: 600;
+}
+.wm-legend h3 > span {
+  color: var(--map-muted);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+.wm-legend h3 b {
+  color: var(--map-ink);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.wm-legend h3 > [data-share] b {
+  color: var(--map-lit-ink);
+}
+.wm > .wm-legend > ul {
+  columns: 6;
+  column-gap: 1.75rem;
+}
+.wm-legend li {
+  break-inside: avoid;
+}
+.wm-legend li ul {
+  margin-left: 0.4375rem;
+  padding-left: 0.625rem;
+  border-left: 1px solid var(--map-line-strong);
+}
+.wm-row {
+  position: relative;
+  z-index: 0;
+  display: flex;
+  border-radius: 5px;
+  transition: opacity 120ms ease-out;
+}
+.wm-name {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0.0625rem 0.375rem;
+  gap: 0.5rem;
+  border-radius: 5px;
+  text-align: left;
+  line-height: 1.25rem;
+}
+.wm-name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wm-name > b {
+  color: var(--map-muted);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+/* How much of the largest it is. */
+.wm-name > i {
+  position: absolute;
+  z-index: -1;
+  inset: 1px auto 1px 0;
+  border-radius: 4px;
+  background: var(--map-tile);
+}
+.wm-name:hover > i {
+  background: var(--map-hover);
+}
+.wm-fold {
+  position: absolute;
+  top: 0;
+  left: -1.125rem;
+  display: grid;
+  width: 1.125rem;
+  height: 100%;
+  place-items: center;
+  color: var(--map-muted);
+}
+.wm-fold svg {
+  width: 0.75rem;
+  height: 0.75rem;
+  transition: rotate 120ms ease-out;
+}
+.wm-fold[aria-expanded="true"] svg {
+  rotate: 90deg;
+}
+.wm[data-lit] .wm-row:not([data-lit]) {
+  opacity: var(--wm-quiet);
+}
+.wm-row[data-lit] .wm-name {
+  color: var(--map-lit-ink);
+}
+.wm-row[data-lit] .wm-name > b {
+  color: inherit;
+  font-weight: 600;
+}
+.wm-row[data-lit] {
+  box-shadow: 0 0 0 1px var(--map-lit);
+}
+.wm-row[data-lit] .wm-name > i {
+  background: color-mix(in srgb, var(--map-lit) 16%, transparent);
+}
+
+/* ---------- The map ---------- */
+.wm-chart {
+  position: relative;
+}
+.wm-chart > svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.wm-land {
+  fill: none;
+  stroke: var(--map-line-strong);
+  stroke-linecap: round;
+  stroke-width: 0.42;
+}
+.wm-flight {
+  fill: none;
+  stroke: var(--map-muted);
+  stroke-width: 0.1;
+  opacity: 0.55;
+  transition: opacity 120ms ease-out;
+}
+.wm-chart[data-lit] .wm-flight {
+  opacity: 0.15;
+}
+.wm-chart .wm-flight[data-lit] {
+  stroke: var(--map-lit);
+  stroke-width: 0.2;
+  opacity: 1;
+}
+.wm-chart > :is(span, button) {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+.wm-region {
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+  letter-spacing: 0.08em;
+}
+/* The dot stands on the place itself, the name behind it. */
+.wm-city {
+  height: 1.5rem;
+  margin: -0.75rem 0 0 -0.6875rem;
+  padding: 0 0.5rem 0 0.375rem;
+  gap: 0.3125rem;
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--map-raised) 82%, transparent);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  transition: opacity 120ms ease-out;
+}
+.wm-city > i {
+  width: 0.625rem;
+  height: 0.625rem;
+  flex-shrink: 0;
+  border: 2px solid var(--map-raised);
+  border-radius: 50%;
+  background: var(--map-ink);
+  box-shadow: 0 0 0 1px var(--map-ink);
+}
+.wm-chart[data-lit] .wm-city:not([data-lit]) {
+  opacity: var(--wm-quiet);
+}
+.wm-city[data-lit] {
+  background: var(--map-lit);
+  color: var(--map-raised);
+}
+.wm-city[data-lit] > i {
+  border-color: var(--map-lit);
+  background: var(--map-raised);
+  box-shadow: 0 0 0 1px var(--map-raised);
+}
+.wm-chart > :is(.wm-hub, .wm-city) {
+  z-index: 2;
+}
+.wm-hub {
+  height: 2rem;
+  padding: 0 0.875rem 0 0.5rem;
+  translate: -50% -50%;
+  gap: 0.4375rem;
+  border-radius: 1rem;
+  background: var(--map-ink);
+  color: var(--map-raised);
+  font-size: 1rem;
+  font-weight: 600;
+}
+.wm-hub > i {
+  width: 1.125rem;
+  height: 1.125rem;
+  border: 5px solid var(--map-raised);
+  border-radius: 50%;
+}
+.wm-lines {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.wm-lines path {
+  fill: none;
+  stroke: var(--map-lit);
+  stroke-width: 1.25;
+  opacity: 0.55;
+}
+
+/* ---------- The rules ---------- */
+.wm-note {
+  position: relative;
+  /* Over the lines, so that it can be read. */
+  z-index: 2;
+  min-height: 7.25rem;
+  padding: 0.875rem 1.25rem;
+  border-radius: 12px;
+  background: var(--map-tile);
+}
+.wm-note h3 {
+  font-size: 1rem;
+  font-weight: 600;
+}
+.wm-note h3 span {
+  margin-left: 0.625rem;
+  color: var(--map-muted);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+.wm-note ol {
+  display: grid;
+  margin-top: 0.375rem;
+  column-gap: 1.5rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.wm-note li {
+  font-size: 0.9375rem;
+  line-height: 1.75rem;
+}
+.wm-note li a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.wm-note > p {
+  margin-top: 0.5rem;
+  font-size: 1.0625rem;
+  line-height: 1.625rem;
+  text-wrap: pretty;
+}
+.wm-note > a {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 0.625rem;
+  gap: 0.25rem;
+  color: var(--map-lit-ink);
+}
+.wm-note > a svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+/* ---------- Without room for the sheet ---------- */
+.wm-stage[data-flow] {
+  overflow: visible;
+}
+[data-flow] .wm {
+  padding: 1rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+[data-flow] .wm-middle {
+  grid-column: 1 / -1;
+  order: -1;
+}
+[data-flow] .wm > .wm-legend > ul {
+  columns: 3;
+}
+[data-flow] .wm-lines {
+  display: none;
+}
+@media (max-width: 767px) {
+  [data-flow] .wm {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  [data-flow] .wm > .wm-legend > ul {
+    columns: 1;
+  }
+  .wm-note ol {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* The names have no room on the land: they stand below it, by their groups. */
+  .wm-chart {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+  }
+  .wm-hub {
+    display: none !important;
+  }
+  .wm-chart > :is(.wm-region, .wm-city) {
+    position: static;
+    margin: 0;
+  }
+  .wm-region {
+    width: 100%;
+    margin-top: 0.5rem !important;
+  }
+  .wm-city {
+    height: 2.25rem;
+    border-radius: 1.125rem;
+    background: var(--map-tile);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wm * {
+    transition: none;
+  }
+}

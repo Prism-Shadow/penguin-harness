@@ -1,0 +1,103 @@
+/* The checklist: a row to a component, a document to a column. */
+.ck {
+  display: grid;
+  gap: 0 3rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.ck table {
+  width: 100%;
+  border-collapse: collapse;
+  align-self: start;
+  table-layout: fixed;
+}
+.ck :is(th, td) {
+  height: 2.25rem;
+  padding-right: 0.75rem;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ck thead th {
+  color: var(--map-muted);
+  font-weight: 500;
+}
+.ck th:first-child {
+  width: 24%;
+}
+.ck tbody tr {
+  border-top: 1px solid var(--map-line);
+}
+.ck tbody th {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.ck td a {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 0.375rem;
+}
+.ck td a > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ck td a:hover > span {
+  color: var(--map-lit-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ck td svg {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  color: var(--map-done);
+}
+.ck-none {
+  padding: 0.125rem 0.5rem;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--map-lack) 12%, transparent);
+  color: var(--map-lack);
+  font-weight: 500;
+}
+@media (max-width: 1099px) {
+  .ck {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* One list: the second table goes on where the first ends. */
+  .ck table + table thead {
+    display: none;
+  }
+  .ck table + table {
+    border-top: 1px solid var(--map-line);
+  }
+  .ck table + table th:first-child {
+    width: 24%;
+  }
+}
+@media (max-width: 767px) {
+  .ck :is(table, tbody) {
+    display: block;
+  }
+  .ck thead {
+    display: none;
+  }
+  .ck tbody tr {
+    display: block;
+    padding: 0.625rem 0;
+  }
+  .ck tbody :is(th, td) {
+    display: flex;
+    width: auto !important;
+    height: auto;
+    align-items: center;
+    padding: 0.125rem 0;
+    gap: 0.5rem;
+  }
+  .ck tbody td::before {
+    width: 8.5rem;
+    flex-shrink: 0;
+    color: var(--map-muted);
+    content: attr(data-reader);
+  }
+}

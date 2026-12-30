@@ -5,31 +5,27 @@
  */
 import { lazy, Suspense, useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { Link } from "react-router";
 import { AppTileIcon, Fold } from "@prismshadow/penguin-ui/site";
 import type { SiteLocale } from "@prismshadow/penguin-ui/site";
 import { REGION_IDS } from "../../../../docs/map/src/types";
 import type {
   CodePlace,
   Fact,
+  Footprint,
   MapLink,
   MapNode,
   NodeSummary,
   RegionId,
   Text,
 } from "../../../../docs/map/src/types";
-import { COMPONENTS, siteHref, writeAddress } from "../../lib/map/address";
+import { siteHref } from "../../lib/map/address";
 import { loadRegion } from "../../lib/map/data";
 import type { NodeIndex } from "../../lib/map/data";
-import { wiring } from "../../lib/map/drawn";
-import type { MapItem } from "../../lib/map/items";
 import { S } from "../../lib/strings";
 import { artOf } from "./map-art";
 import { MapIcon, iconOf } from "./map-icon";
 import { PlaceLink } from "./place-link";
-import { SourceLink, sourceUrl } from "./source-link";
-import { useMapState } from "./state";
-import { Unlike } from "./unlike";
+import { BrokenPath, SourceLink, sourceUrl } from "./source-link";
 
 /** The text as it is written, for when the chunk that formats it does not arrive. */
 function PlainText({ text }: { text: string }) {
@@ -49,7 +45,7 @@ const MapMarkdown = lazy(() => import("./map-markdown").catch(() => ({ default: 
 const regionOf = (id: string) => id.split("/", 1)[0] as RegionId;
 
 /** The full records of the regions a panel reads from, by id, as they arrive. */
-export function useDetails(regions: readonly RegionId[]): ReadonlyMap<string, MapNode> {
+function useDetails(regions: readonly RegionId[]): ReadonlyMap<string, MapNode> {
   const [details, setDetails] = useState<ReadonlyMap<string, MapNode>>(new Map());
   const wanted = regions.join(" ");
   useEffect(() => {
@@ -112,7 +108,7 @@ function LongList<T>({
 }
 
 /** The place's own text: its first paragraph, and the rest behind "Read more" unless `whole`. */
-export function About({ text, whole }: { text: string; whole?: boolean }) {
+function About({ text, whole }: { text: string; whole?: boolean }) {
   const [open, setOpen] = useState(false);
   const [first, ...rest] = text.split(/\n{2,}/);
   const folded = rest.join("\n\n");
@@ -206,7 +202,7 @@ function threadLayers(thread: Iterable<string>, nodes: NodeIndex, locale: SiteLo
   return layers;
 }
 
-export function CodeList({ code, locale }: { code: readonly CodePlace[]; locale: SiteLocale }) {
+function CodeList({ code, locale }: { code: readonly CodePlace[]; locale: SiteLocale }) {
   return (
     <LongList
       items={code}
@@ -220,74 +216,6 @@ export function CodeList({ code, locale }: { code: readonly CodePlace[]; locale:
         </li>
       )}
     />
-  );
-}
-
-/** What stands at the top of a panel, whatever it is about. */
-export function PanelHead({
-  kind,
-  close,
-  onClose,
-  title,
-  line,
-}: {
-  /** What it is, or the way back to what it is part of. */
-  kind: ReactNode;
-  close: string;
-  onClose: () => void;
-  title: ReactNode;
-  line: string;
-}) {
-  return (
-    <header>
-      <div className="map-detail-top">
-        <p>{kind}</p>
-        <button type="button" aria-label={close} title={close} onClick={onClose}>
-          <MapIcon name="cross" />
-        </button>
-      </div>
-      <h2>{title}</h2>
-      <p className="map-detail-line">{line}</p>
-    </header>
-  );
-}
-
-/** Something only a part of the page draws, a message or a job, shown like a place. */
-export function ItemPanel({
-  item,
-  kind,
-  nodes,
-  locale,
-  onClose,
-}: {
-  item: MapItem;
-  kind: string;
-  nodes: NodeIndex;
-  locale: SiteLocale;
-  onClose: () => void;
-}) {
-  const places = (item.places ?? []).flatMap((id) => nodes.get(id) ?? []);
-  return (
-    <div className="map-detail">
-      <PanelHead
-        kind={kind}
-        close={S.map.panel.close}
-        onClose={onClose}
-        title={<span>{item.title[locale]}</span>}
-        line={item.line[locale]}
-      />
-      {item.more && <About text={item.more[locale]} />}
-      {item.code && item.code.length > 0 && (
-        <Block title={S.map.panel.code}>
-          <CodeList code={item.code} locale={locale} />
-        </Block>
-      )}
-      {places.length > 0 && (
-        <Block title={S.map.panel.connected}>
-          <PlaceList places={places} locale={locale} />
-        </Block>
-      )}
-    </div>
   );
 }
 
@@ -307,30 +235,6 @@ function PlaceList({ places, locale }: { places: readonly NodeSummary[]; locale:
         </li>
       )}
     />
-  );
-}
-
-/** What an entry of a tree is made for. */
-function Made({
-  node,
-  nodes,
-  locale,
-}: {
-  node: NodeSummary;
-  nodes: NodeIndex;
-  locale: SiteLocale;
-}) {
-  const words = S.map.panel;
-  if (!wiring.entries.has(node.id)) return null;
-  const serves = [...wiring.featuresOf(node.id)].flatMap((id) => nodes.get(id) ?? []);
-  return (
-    <Block title={words.serves}>
-      {serves.length > 0 ? (
-        <PlaceList places={serves} locale={locale} />
-      ) : (
-        <p>{wiring.isBase(node.id) ? words.servesAll : words.servesNone}</p>
-      )}
-    </Block>
   );
 }
 
@@ -405,22 +309,85 @@ function LinkList({ links, locale }: { links: readonly MapLink[]; locale: SiteLo
   );
 }
 
-/** The feature a place is, or is part of, as the table of the features is addressed. */
-function featureOf(node: NodeSummary, nodes: NodeIndex): string | null {
-  for (let at: NodeSummary | undefined = node; at; at = nodes.get(at.parent ?? ""))
-    if (at.kind === "capability") return at.id.slice(at.id.indexOf("/") + 1);
-  return null;
+/** The guides of the two kinds of Agent, and what else is written; a person's is the panel. */
+function Guides({ footprint, locale }: { footprint: Footprint; locale: SiteLocale }) {
+  return (["developer", "agent"] as const).map((reader) => {
+    const { href, path, size } = footprint.guides[reader];
+    // A Skill is known by its folder, a text beside it by its own name.
+    const file =
+      path
+        ?.replace(/\/SKILL\.md$/, "")
+        .split("/")
+        .at(-1) ?? href[locale];
+    const label = S.map.panel.guide(file, size[locale].toLocaleString(locale));
+    const links = [
+      { href: href[locale], label: { zh: label, en: label } },
+      ...footprint.documents[reader].map((page) => ({
+        href: page.href[locale],
+        label: page.title,
+      })),
+    ];
+    return <Links key={reader} title={S.map.panel.readers[reader]} links={links} locale={locale} />;
+  });
+}
+
+/** Where a component is in the code and in the data folder. */
+function MadeOf({
+  footprint,
+  nodes,
+  locale,
+}: {
+  footprint: Footprint;
+  nodes: NodeIndex;
+  locale: SiteLocale;
+}) {
+  return (
+    <>
+      <Block title={S.map.panel.folders}>
+        <LongList
+          items={footprint.code}
+          first={5}
+          className="map-sizes"
+          render={({ path, lines }) => (
+            <li key={path}>
+              <a className="map-source" href={sourceUrl(path)} target="_blank" rel="noreferrer">
+                <BrokenPath path={path} />
+              </a>
+              <span>{S.map.panel.lines(lines.toLocaleString(locale))}</span>
+            </li>
+          )}
+        />
+      </Block>
+      {footprint.data.length > 0 && (
+        <Block title={S.map.panel.data}>
+          <LongList
+            items={footprint.data.flatMap((id) => nodes.get(id) ?? [])}
+            first={5}
+            className="map-names"
+            render={(entry) => (
+              <li key={entry.id}>
+                <PlaceLink id={entry.id}>{entry.title[locale]}</PlaceLink>
+              </li>
+            )}
+          />
+        </Block>
+      )}
+    </>
+  );
 }
 
 export function DetailPanel({
   node,
   nodes,
+  footprint,
   thread,
   locale,
   onClose,
 }: {
   node: NodeSummary;
   nodes: NodeIndex;
+  /** Of a component, once the late chunk is there. */
+  footprint: Footprint | undefined;
   /** What it is connected with, by id. */
   thread: ReadonlySet<string>;
   locale: SiteLocale;
@@ -429,11 +396,9 @@ export function DetailPanel({
   // Its numbers already say which libraries and packages a library or a package depends on, and
   // which way round.
   const compiled = node.kind === "library" || node.kind === "package";
-  const drawn = wiring.entries.has(node.id);
   const layers = threadLayers(thread, nodes, locale).filter(({ key }) => {
-    // The trees say what a capability has, and what an entry is made for.
+    // Its footprint says what a capability has.
     if (node.kind === "capability") return key === "scenarios" || key === "entrances";
-    if (drawn && key === "capabilities") return false;
     return !compiled || (key !== "libraries" && key !== "engine");
   });
   const withCommands = layers.some((layer) => layer.key === "commands");
@@ -446,11 +411,8 @@ export function DetailPanel({
   const parent = node.parent === null ? undefined : nodes.get(node.parent);
   const art = artOf(node.id, node.source);
   const icon = art ? null : iconOf(node);
-  const { guide } = useMapState();
-  const skill = guide?.flatMap(({ skills }) => skills).find(({ id }) => id === node.id);
   // Written for a person first; everything else on the map is a developer's already.
   const plain = node.kind === "capability" || node.kind === "part";
-  const feature = plain ? featureOf(node, nodes) : null;
   const inside = parts.length > 0 && (
     <Block title={plain ? S.map.panel.can : S.map.panel.parts}>
       <PlaceList places={parts} locale={locale} />
@@ -461,7 +423,7 @@ export function DetailPanel({
   const reference = full?.links?.filter((link) => !isGuide(link)) ?? [];
   const built = (
     <>
-      <Made node={node} nodes={nodes} locale={locale} />
+      {footprint && <MadeOf footprint={footprint} nodes={nodes} locale={locale} />}
       {facts.length > 0 && (
         <Block title={S.map.panel.facts}>
           <dl className="map-facts">
@@ -515,42 +477,48 @@ export function DetailPanel({
   );
   return (
     <div className="map-detail">
-      <PanelHead
-        kind={
-          parent && node.kind === "part" ? (
-            <PlaceLink id={parent.id}>
-              <MapIcon name="chevronLeft" />
-              {parent.title[locale]}
-            </PlaceLink>
-          ) : (
-            S.map.kind[node.kind]
-          )
-        }
-        close={S.map.panel.close}
-        onClose={onClose}
-        title={
-          <>
-            {art && <AppTileIcon art={art} size={32} />}
-            {icon && <MapIcon name={icon} />}
-            <span>{node.title[locale]}</span>
-            {node.status !== "shipped" && (
-              <span className="map-status">{S.map.status[node.status]}</span>
+      <header>
+        <div className="map-detail-top">
+          <p>
+            {parent && node.kind === "part" ? (
+              <PlaceLink id={parent.id}>
+                <MapIcon name="chevronLeft" />
+                {parent.title[locale]}
+              </PlaceLink>
+            ) : (
+              S.map.kind[node.kind]
             )}
-          </>
-        }
-        line={node.line[locale]}
-      />
+          </p>
+          <button
+            type="button"
+            aria-label={S.map.panel.close}
+            title={S.map.panel.close}
+            onClick={onClose}
+          >
+            <MapIcon name="cross" />
+          </button>
+        </div>
+        <h2>
+          {art && <AppTileIcon art={art} size={32} />}
+          {icon && <MapIcon name={icon} />}
+          <span>{node.title[locale]}</span>
+          {node.status !== "shipped" && (
+            <span className="map-status">{S.map.status[node.status]}</span>
+          )}
+        </h2>
+        <p className="map-detail-line">{node.line[locale]}</p>
+      </header>
+      {footprint?.principle && (
+        <Block title={S.map.panel.principle}>
+          <p className="map-principle">{footprint.principle[locale]}</p>
+        </Block>
+      )}
       {full?.more && <About key={node.id} text={full.more[locale]} whole={plain} />}
       {full?.caution && (
         <p className="map-caution">
           <MapIcon name="info" />
           <span>{full.caution[locale]}</span>
         </p>
-      )}
-      {skill?.unlike && (
-        <Block title={S.map.repositories.unlike}>
-          <Unlike of={skill.unlike} />
-        </Block>
       )}
       {plain ? (
         <>
@@ -563,20 +531,12 @@ export function DetailPanel({
             links={guides}
             locale={locale}
           />
-          {feature === null ? (
-            <details className="map-developers">
-              <summary>{S.map.panel.developers}</summary>
-              {built}
-              <Links title={S.map.panel.reference} links={reference} locale={locale} />
-            </details>
-          ) : (
-            <p className="map-developers">
-              <Link to={writeAddress({ tree: COMPONENTS, mark: feature })}>
-                {S.map.panel.consists}
-                <MapIcon name="chevronRight" />
-              </Link>
-            </p>
-          )}
+          {footprint && <Guides footprint={footprint} locale={locale} />}
+          <details className="map-developers">
+            <summary>{S.map.panel.developers}</summary>
+            {built}
+            <Links title={S.map.panel.reference} links={reference} locale={locale} />
+          </details>
         </>
       ) : (
         <>
