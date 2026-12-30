@@ -145,6 +145,8 @@ client_type = "openai-image"
 
 配置 Hy4 时，TokenDance 使用 `provider = "tokendance"` 和 `model_id = "hy4"`，OpenRouter 使用 `provider = "openrouter"` 和 `model_id = "tencent/hy4"`。这两条预设的协议均为 `openai-responses`。
 
+配置 HY4.1 Flash 时，客户端保持不变，TokenDance 的 `model_id` 为 `hy4.1-flash`，OpenRouter 的为 `tencent/hy4.1-flash`。选择 `none` 可关闭思考，其余档位均按 `high` 处理。
+
 ```toml
 default_model = { provider = "deepseek", model_id = "deepseek-flash" }
 

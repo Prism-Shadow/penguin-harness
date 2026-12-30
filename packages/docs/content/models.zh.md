@@ -616,7 +616,9 @@ MiniMax 的官方客户端读取 `MINIMAX_API_KEY`。内置的 MiniMax 预置模
 
 列表并未穷尽所有模型。
 
-使用 Kimi K3.2 Flash（`kimi-k3.2-flash`）需要在 Moonshot 单独开通权限。它支持文本和图像输入，上下文窗口为 1,048,576 Token。每百万 Token 输入 2 元、输出 8 元、缓存命中 0.04 元。
+Kimi K3.2 Flash 支持文本和图像输入。Moonshot 和 TokenDance 都使用 `kimi-k3.2-flash`，每百万 Token 输入 2 元、输出 8 元、缓存命中 0.04 元。直连 Moonshot 需单独开通权限。OpenRouter 使用 `moonshotai/kimi-k3.2-flash`。TokenDance 的上下文窗口为 1,000,000 Token，Moonshot 和 OpenRouter 为 1,048,576 Token。
+
+HY4.1 Flash 在 TokenDance（`hy4.1-flash`）和 OpenRouter（`tencent/hy4.1-flash`）都支持文本和图像输入。OpenRouter 预置按腾讯牌价的五折计费。
 
 Claude Opus 5.6 和 Sonnet 5.6 均支持图像输入，上下文窗口为 1,000,000 Token。Anthropic 分组使用 `claude-opus-5-6` 和 `claude-sonnet-5-6`，OpenRouter 分组使用 `anthropic/claude-opus-5.6` 和 `anthropic/claude-sonnet-5.6`。两个分组都按 5 分钟缓存写入价估算未命中缓存的输入成本，Opus 每百万 Token 5 美元，Sonnet 每百万 Token 2.50 美元。
 
@@ -661,7 +663,7 @@ Gemini Nano Banana 3 是图像模型，Google 分组以 `gemini-nano-banana-3`�
   - `ling-3.0-flash` 打 3.5 折
   - `hy4-flash`、`seed-2.1-pro`、`seed-2.1-turbo`、`seed-evolving` 打 5 折
   - `glm-5.2` 打 8 折
-  - `glm-5.3`、`glm-5.3-flash` 和 `qwen3.8-max` 打 9 折
+  - `glm-5.4`、`glm-5.3`、`glm-5.3-flash` 和 `qwen3.8-max` 打 9 折
 
   Gemini 4 Argon 在 Google 和 OpenRouter 上的首发 5 折持续至 2026-11-30：输入、输出和缓存命中的牌价分别为每百万 Token 4、20 和 0.20 美元，折后为 2、10 和 0.10 美元。Penguin Go 与平台目录一致，以 Google 的标准价 4、20 和 0.20 美元为牌价，促销由平台在连接或**同步模型**时下发。
 

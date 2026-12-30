@@ -260,7 +260,7 @@ describe("model-catalog", () => {
     expect(entry).toBeDefined();
     expect(entry.vision).not.toBe(false);
     const providers = presetProviderTable();
-    providers[provider]!.api_key = "group-key";
+    providers[provider] = { ...providers[provider], api_key: "group-key" };
     const fake = stubFetch(() =>
       Response.json({ error: { message: "Access required" } }, { status: 403 }),
     );

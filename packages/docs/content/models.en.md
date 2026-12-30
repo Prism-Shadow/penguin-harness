@@ -615,7 +615,9 @@ The preset catalog includes, among others:
 
 The list is not exhaustive.
 
-Moonshot requires separate access to Kimi K3.2 Flash (`kimi-k3.2-flash`). It accepts text and images in a 1,048,576-token context window. The preset records CNY 2 for input, CNY 8 for output and CNY 0.04 for cached input per million tokens.
+Kimi K3.2 Flash accepts text and images. Moonshot and TokenDance use `kimi-k3.2-flash` and charge CNY 2 for input, CNY 8 for output and CNY 0.04 for cached input per million tokens. Only the direct Moonshot endpoint requires separate Moonshot approval. OpenRouter uses `moonshotai/kimi-k3.2-flash`. The context window is 1,000,000 tokens on TokenDance and 1,048,576 on Moonshot and OpenRouter.
+
+HY4.1 Flash accepts text and images on TokenDance (`hy4.1-flash`) and OpenRouter (`tencent/hy4.1-flash`). The OpenRouter preset applies a 50% discount to Tencent's list price.
 
 Claude Opus 5.6 and Sonnet 5.6 accept images and have a 1,000,000-token context window. Use `claude-opus-5-6` and `claude-sonnet-5-6` on Anthropic, or `anthropic/claude-opus-5.6` and `anthropic/claude-sonnet-5.6` on OpenRouter. Both groups use the five-minute cache write price for uncached input, $5 per million tokens for Opus and $2.50 for Sonnet.
 
@@ -660,7 +662,7 @@ Gemini Nano Banana 3 is an image model, preset in Google as `gemini-nano-banana-
   - `ling-3.0-flash` at 65% off
   - `hy4-flash`, `seed-2.1-pro`, `seed-2.1-turbo` and `seed-evolving` at 50%
   - `glm-5.2` at 20%
-  - `glm-5.3`, `glm-5.3-flash` and `qwen3.8-max` at 10%
+  - `glm-5.4`, `glm-5.3`, `glm-5.3-flash` and `qwen3.8-max` at 10%
 
   Gemini 4 Argon is 50% off in Google and OpenRouter through 2026-11-30: list prices of $4 input, $20 output and $0.20 cached input become $2, $10 and $0.10 per million tokens. Penguin Go records Google's standard $4, $20 and $0.20 as its list prices, as the platform's catalog does, with any promotion supplied by the platform on connection or **Sync models**.
 

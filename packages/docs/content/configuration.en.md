@@ -144,6 +144,8 @@ Field notes:
 
 For Hy4, set `provider = "tokendance"` and `model_id = "hy4"`, or `provider = "openrouter"` and `model_id = "tencent/hy4"`. Both presets use `client_type = "openai-responses"`.
 
+For HY4.1 Flash, keep the same client and set `model_id` to `hy4.1-flash` on TokenDance or `tencent/hy4.1-flash` on OpenRouter. Choose `none` to disable thinking. The other levels all use `high`.
+
 ```toml
 default_model = { provider = "deepseek", model_id = "deepseek-flash" }
 
