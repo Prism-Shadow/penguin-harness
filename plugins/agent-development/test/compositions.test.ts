@@ -20,7 +20,7 @@ import { installHarnessTypes } from "../../../library/workbench/src/harness-type
 import { findHints } from "../../../library/workbench/src/page-hints.js";
 import type { WorkbenchFolder } from "../../../library/workbench/src/store.js";
 import { compile, COMPOSITIONS, EXAMPLES, examples, names, serve } from "./compositions/page.js";
-import { browser, Looks } from "./looks.js";
+import { browser, Looks, SIDE_BY_SIDE } from "./looks.js";
 
 const skill = path.join(COMPOSITIONS, "..");
 const repo = path.join(skill, "../../../..");
@@ -150,7 +150,7 @@ export default {
   60_000,
 );
 
-describe.skipIf(browser === undefined)("drawn", { timeout: 120_000 }, () => {
+describe.skipIf(browser === undefined)("drawn", { timeout: SIDE_BY_SIDE.timeout }, () => {
   let page: Awaited<ReturnType<typeof serve>>;
   let looks: Looks;
   beforeAll(async () => {
@@ -163,18 +163,23 @@ describe.skipIf(browser === undefined)("drawn", { timeout: 120_000 }, () => {
   });
 
   it("each state of each one draws something", async () => {
-    const flags = ["--headless=new", "--disable-gpu", "--virtual-time-budget=5000", "--dump-dom"];
-    const drawn = await new Promise<string>((resolve, reject) =>
-      execFile(
-        browser!,
-        [...flags, `--user-data-dir=${path.join(root, "browser")}`, page.url],
-        { maxBuffer: 2 ** 26 },
-        (error, out) => (error ? reject(error) : resolve(out)),
-      ),
-    );
-    const states = [...drawn.matchAll(/<section title="([\w-]+) (\w+)">(<\/section>)?/g)];
-    expect(new Set(states.map((m) => m[1]))).toEqual(new Set(names));
-    expect(states.filter((m) => m[3]).map((m) => `${m[1]} ${m[2]}`)).toEqual([]);
+    // Those that stay empty for half a minute draw nothing.
+    const [drawn, empty] = (await looks.ask(
+      page.url,
+      `new Promise((done) => {
+        const end = performance.now() + 30_000;
+        const read = () => {
+          const all = [...document.querySelectorAll("section[title]")];
+          const empty = all.filter((one) => !one.childNodes.length);
+          if ((all.length && !empty.length) || performance.now() > end)
+            done([all, empty].map((some) => some.map((one) => one.title)));
+          else setTimeout(read, 100);
+        };
+        read();
+      })`,
+    )) as [string[], string[]];
+    expect(new Set(drawn.map((title) => title.split(" ")[0]))).toEqual(new Set(names));
+    expect(empty).toEqual([]);
   });
 
   it.concurrent.for(names)("%s has no fault with its example data", async (name, { expect }) => {
