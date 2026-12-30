@@ -3,10 +3,12 @@
  * import from a folder (library/workspace) and the Skills a Session finds in its Workspace.
  *
  * A directory is untrusted input, a cloned repository above all: its text reaches the prompt and
- * the API. So a Skill counts only when its folder's name is a Skill name, and `SKILL.md` is read
- * only as a regular file within the cap: a link cannot pull in a file from elsewhere, a FIFO
- * cannot block the read. What fails that is passed over, so one bad Skill does not hide the rest.
+ * the API. So a Skill counts only when its folder's name is a Skill name and `SKILL.md` is a
+ * regular file within the cap; inside `.agents/skills` and `.claude/skills` no link is followed.
+ * These two may be links themselves, to anywhere: many repositories link one to the other. What
+ * fails the rules is passed over, so one bad Skill does not hide the rest.
  */
+import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { modelVisiblePath } from "../internal/model-visible-path.js";
@@ -24,18 +26,31 @@ type SkillSourceDir = (typeof SKILL_SOURCE_DIRS)[number];
 /** Largest file a Skill from outside the library may hold. */
 export const MAX_SKILL_FILE_BYTES = 5 * 1024 * 1024;
 
+/**
+ * How much of a `SKILL.md` a scan reads. Frontmatter that does not end within it is not parsed: the
+ * YAML parser's time grows with the square of the number of keys, and it blocks the process.
+ */
+const FRONTMATTER_BYTES = 16 * 1024;
+
 export interface ScannedSkill extends SkillMetadata {
-  content: string;
   source: SkillSourceDir;
   /** Absolute path of the Skill's own directory. */
   abs: string;
 }
 
-async function readSkillFile(file: string): Promise<string | null> {
+/** The first `bytes` of the `SKILL.md` in `dir`; null when it is missing or not to be read. */
+export async function readSkillMd(
+  dir: string,
+  bytes = MAX_SKILL_FILE_BYTES,
+): Promise<string | null> {
+  const file = path.join(dir, "SKILL.md");
   try {
     const stat = await fs.lstat(file);
     if (!stat.isFile() || stat.size > MAX_SKILL_FILE_BYTES) return null;
-    return await fs.readFile(file, "utf8");
+    let text = "";
+    for await (const part of createReadStream(file, { encoding: "utf8", end: bytes - 1 }))
+      text += part;
+    return text;
   } catch {
     return null;
   }
@@ -53,11 +68,11 @@ export async function scanSkills(dir: string): Promise<ScannedSkill[]> {
       if (!entry.isDirectory() || !PLUGIN_NAME_PATTERN.test(entry.name)) continue;
       if (byName.has(entry.name)) continue;
       const abs = path.join(root, entry.name);
-      const content = await readSkillFile(path.join(abs, "SKILL.md"));
-      const metadata = content === null ? null : parseSkillFrontmatter(content);
-      if (content === null || metadata === null) continue;
+      const head = await readSkillMd(abs, FRONTMATTER_BYTES);
+      const metadata = head === null ? null : parseSkillFrontmatter(head);
+      if (metadata === null) continue;
       // The directory name is the Skill's identity, whatever its frontmatter says.
-      byName.set(entry.name, { ...metadata, name: entry.name, content, source, abs });
+      byName.set(entry.name, { ...metadata, name: entry.name, source, abs });
     }
   }
   return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
@@ -76,7 +91,7 @@ export async function listAvailableSkills(
   // The Git root is looked for above the real directory, not above a link to it.
   const workspace = await fs.realpath(workspaceDir).catch(() => workspaceDir);
   for (const dir of await projectDirectories(workspace)) {
-    for (const { content: _content, source: _source, abs, ...metadata } of await scanSkills(dir)) {
+    for (const { source: _source, abs, ...metadata } of await scanSkills(dir)) {
       byName.set(metadata.name, { ...metadata, workspaceFile: path.join(abs, "SKILL.md") });
     }
   }

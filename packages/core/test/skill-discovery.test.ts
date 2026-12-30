@@ -132,6 +132,9 @@ describe("Skills of a Workspace", () => {
       path.join(await writeSkill(skills, "huge", { description: "huge" }), "SKILL.md"),
       "x".repeat(MAX_SKILL_FILE_BYTES),
     );
+    // The time to parse this one's keys grows with their square.
+    const keys = Array.from({ length: 2000 }, (_, i) => [`key${i}`, "x"]);
+    await writeSkill(skills, "many-keys", Object.fromEntries(keys));
     const outside = await writeSkill(path.join(tmp, "outside"), "secret", {
       description: "secret",
     });

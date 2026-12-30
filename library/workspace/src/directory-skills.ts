@@ -14,6 +14,7 @@ import {
   isIconFileName,
   PLUGIN_NAME_PATTERN,
   readInstalledIcon,
+  readSkillMd,
   scanSkills,
 } from "@prismshadow/penguin-core";
 import type { IconImage, ScannedSkill } from "@prismshadow/penguin-core";
@@ -27,6 +28,7 @@ import {
 
 /** A Skill found on disk: library-shaped, so `installSkill` takes it unchanged. */
 export interface DirectorySkill extends Omit<ScannedSkill, "abs"> {
+  content: string;
   icon?: IconImage;
   files?: Record<string, string>;
 }
@@ -135,8 +137,12 @@ export async function resolveDirectorySkills(
   });
   return Promise.all(
     picked.map(async ({ abs, ...skill }) => {
+      const content = await readSkillMd(abs);
+      if (content === null) {
+        throw new HttpError(404, "unknown_skill", `Skill is not in ${dir}: ${skill.name}`);
+      }
       const files = await readAuxiliaryFiles(abs);
-      return { ...skill, ...(Object.keys(files).length > 0 ? { files } : {}) };
+      return { ...skill, content, ...(Object.keys(files).length > 0 ? { files } : {}) };
     }),
   );
 }
