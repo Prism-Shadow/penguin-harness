@@ -14,6 +14,9 @@
  * Given the first app isn't loaded yet,
  * Then the first words and buttons are there without it, and no chart came with the page.
  *
+ * Given a slow line,
+ * Then the first app's files stand before the fonts, which a Chinese page has by the dozen.
+ *
  * Given one app's file fails alone,
  * Then only its place says so, and "Try again" really asks for it again.
  *
@@ -31,6 +34,10 @@
  *
  * Given the reader jumps away from an Agent's page and straight back,
  * Then it goes on with its work.
+ *
+ * Given somebody uses the keyboard,
+ * When a button they press goes away in the lease,
+ * Then the focus goes on in the box.
  *
  * Given the pointer or a finger is over an Agent's talk that is at its end,
  * When the reader scrolls on, down or up,
@@ -197,6 +204,19 @@ test("the first words and buttons don't wait for the app beside them", async (t)
   await page.locator("[data-first] [data-slot=message-scroller]").waitFor()
 })
 
+test("the first app's files are asked for before the fonts", async (t) => {
+  const page = await browser.newPage()
+  t.after(() => page.close())
+  const asked = []
+  page.on("request", (request) => asked.push(request.url().split("/").at(-1)))
+  await page.goto(`${origin}/?lang=zh`)
+  await page.locator("[data-first] [data-slot=message-scroller]").waitFor()
+  const font = asked.findIndex((name) => /^misans.*woff2$/.test(name))
+  const late = [...needs(fileWith("Checkout alarm"))].filter((name) => asked.indexOf(name) > font)
+  assert.ok(font > 0, "no font was asked for")
+  assert.deepEqual(late, [], "these wait behind the fonts of a Chinese page")
+})
+
 test("one file that fails takes only its own place, and is asked for again", async (t) => {
   const { page } = await open(t)
   const file = fileWith("Climb it again")
@@ -282,6 +302,15 @@ test("an Agent's page that was out of sight for a moment goes on", async (t) => 
   })
   await page.goto(`${origin}/?lang=en`)
   await page.locator("[data-first] [data-slot=tool]").nth(1).waitFor({ timeout: 15_000 })
+})
+
+test("whoever looks at the lease's letter again by keyboard goes on in the box under it", async (t) => {
+  const { page } = await open(t, "/?lang=en", { reducedMotion: "reduce" })
+  await goTo(page, "[data-app=lease] > :last-child")
+  const lease = page.locator("[data-app=lease]")
+  await lease.locator("[data-decision=deny]").press("Enter")
+  await lease.getByRole("button", { name: "Look at the letter again" }).press("Enter")
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "Add a line to the letter")
 })
 
 const TALKS = ["[data-first] > :last-child", "[data-app=lease] > :last-child", "[data-app=returns] > :last-child"]

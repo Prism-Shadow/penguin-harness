@@ -8,11 +8,14 @@ import { ALARM_PLACE } from "../home/apps/alarm/place"
 import { WithoutSaying } from "../home/without-saying"
 import { Asked, Words } from "../home/words"
 import { Yours } from "../home/yours"
+import { fetchEarly } from "../site/ask-again"
 import { type Lang, usePrefs } from "../site/prefs"
 import { components } from "../site/registry"
 import { DOWNLOAD } from "../site/repository"
 
 const alarm = () => import("../home/apps/alarm/app")
+// Before the page is drawn: once its words are there, some thirty font files stand in the line.
+fetchEarly("%files-of src/home/apps/alarm/app.tsx%")
 const florist = () => import("../home/apps/florist/app")
 const lease = () => import("../home/apps/lease/app")
 const returns = () => import("../home/apps/returns/app")
