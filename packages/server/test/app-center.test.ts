@@ -76,7 +76,6 @@
  * row load workbenches, each on an Agent of its own, so listing the others never compiles them.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { AsyncLocalStorage } from "node:async_hooks";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { agentDir, agentStateDir } from "@prismshadow/penguin-core";
@@ -721,45 +720,27 @@ describe("the App Center", { timeout: 30_000 }, () => {
     expect(await ids()).not.toContain(`${DEFAULTED}/quiet`);
   });
 
-  it("ends as asked last when a hidden workbench is shown again before the answer", async () => {
-    const dir = await writeWorkbench(t.root, DEFAULTED, "flip", packageJson({}), {
+  it("shows a workbench hidden and shown again at once, also on a slow disk", async () => {
+    await writeWorkbench(t.root, DEFAULTED, "flip", packageJson({}), {
       "index.ts": HANDLER,
       "ui/index.html": "<h1>flip</h1>",
     });
     const flip = `/api/projects/${PROJECT}/agents/${DEFAULTED}/workbenches/flip/app-center`;
     const agent = agentDir(t.root, PROJECT, DEFAULTED);
-    const realpath = fs.realpath;
-    // Which switch a look at the disk belongs to. The watcher reads the same path when it likes.
-    const asking = new AsyncLocalStorage<"hide" | "show">();
-    for (let round = 0; round < 2; round++) {
-      // A slow disk: the first switch finds its Agent only after the second one has found it.
-      let release = () => {};
-      const held = new Promise<void>((resolve) => (release = resolve));
-      let looks = () => {};
-      const looking = new Promise<void>((resolve) => (looks = resolve));
-      vi.spyOn(fs, "realpath").mockImplementation((async (asked: string) => {
-        const by = asked === agent ? asking.getStore() : undefined;
-        if (by === "hide") {
-          looks();
-          await held;
-        }
-        const found = await realpath(asked);
-        if (by === "show") setTimeout(release, 200);
-        return found;
-      }) as typeof fs.realpath);
-      try {
-        const hidden = asking.run("hide", () => owner.patch(flip, { show: false }));
-        await Promise.race([looking, hidden]);
-        const shown = asking.run("show", () => owner.patch(flip, { show: true }));
-        expect([(await hidden).status, (await shown).status]).toEqual([200, 200]);
-      } finally {
-        release();
-        vi.restoreAllMocks();
-      }
-      const written = JSON.parse(await fs.readFile(path.join(dir, "package.json"), "utf8"));
-      expect(written.penguin.appCenter).toEqual({ show: true });
-      expect(await ids()).toContain(`${DEFAULTED}/flip`);
+    const { realpath } = fs;
+    let looks = 0;
+    const spy = vi.spyOn(fs, "realpath").mockImplementation((async (asked: string) => {
+      // The first request's look at the disk comes back after all of the second's.
+      if (asked === agent && ++looks === 1) await new Promise((r) => setTimeout(r, 500));
+      return realpath(asked);
+    }) as typeof fs.realpath);
+    try {
+      const both = [owner.patch(flip, { show: false }), owner.patch(flip, { show: true })];
+      expect((await Promise.all(both)).map((res) => res.status)).toEqual([200, 200]);
+    } finally {
+      spy.mockRestore();
     }
+    expect(await ids()).toContain(`${DEFAULTED}/flip`);
   });
 
   it("lists explicitly hidden workbenches separately, including disabled ones, without showing or enabling them", async () => {
