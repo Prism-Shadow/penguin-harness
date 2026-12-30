@@ -42,6 +42,8 @@ export interface Script {
   breaksFigure?: boolean;
   /** What one who worked the main figure out apart says instead of Monday, by his name in the form. */
   says?: Record<string, string>;
+  /** What the reader who settles finds wrong in a letter beyond the checks. */
+  finds?: { tried: string; came: string; right: string }[];
   /** Whether the letter also lies in the Workspace, as letter.md. */
   asFile?: boolean;
   /** Whether the task has no main figure, by whoever reads it. */
@@ -462,7 +464,9 @@ export class Stage {
       write(
         file("cases.json"),
         JSON.stringify(
-          this.program ? rows.map((row, i) => ({ ...row, ...settled[i], came: "?" })) : [figure],
+          this.program
+            ? rows.map((row, i) => ({ ...row, ...settled[i], came: "?" }))
+            : [...(script.finds ?? []).map((f) => ({ ...f, first: false })), figure],
         ),
       );
     } else if (kind === "sealed" || kind === "sibling") {

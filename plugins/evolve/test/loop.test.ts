@@ -265,11 +265,47 @@ describe("an exam of which a reader throws out more than a few checks", () => {
   });
 });
 
+describe("faults that were found in a first version he keeps", () => {
+  const HEAD = "Checks found these faults in the first version";
+  const FINDS = [
+    { tried: "How many guests came.", came: "five", right: "four" },
+    { tried: "Where the letter goes.", came: "no address", right: "Mill Lane 3" },
+    { tried: "Who signs below.", came: "nobody", right: "Ms Okafor" },
+    { tried: "Which train leaves first.", came: "9:40", right: "8:15" },
+    { tried: "What lunch costs.", came: "12 euros", right: "14 euros" },
+  ];
+
+  it.each([
+    ["a second one was no better", 20.5],
+    ["the worker changed nothing", 20],
+  ])("are told, three and the number of the rest, when %s", (_, final) => {
+    on(LETTER, { first: 20, final, finds: FINDS }).evolve();
+    const last = stage.said.at(-1)!;
+    expect(last).toContain(`${HEAD} (and 2 more); whoever marked them can be wrong himself:`);
+    expect(last).toContain("- How many guests came. Came out: five. By the check: four");
+    expect(last.match(/^- /gm)).toHaveLength(3);
+    expect(last).not.toContain("found nothing to change");
+  });
+
+  it("stand there once when the hidden exam found them too, and first", () => {
+    on(LETTER, { first: 19, final: 19.5, finds: FINDS.slice(0, 1) }).evolve();
+    const list = stage.said.at(-1)!.split(HEAD)[1]!;
+    expect(list.match(/Asks for 20/g)).toHaveLength(1);
+    expect(list.indexOf("Asks for 20")).toBeLessThan(list.indexOf("How many guests"));
+  });
+
+  it("are not listed where a better one took its place", () => {
+    on(LETTER, { first: 10, final: 18, finds: FINDS }).evolve();
+    expect(stage.said.join("\n")).not.toContain(HEAD);
+  });
+});
+
 describe("a message whose end the main Agent leaves out", () => {
   it("is followed by the card and the version he has not seen", () => {
     on(PROGRAM, { ...GAIN, dropsEnd: 1 }).evolve();
     expect(stage.said[1]).not.toContain("<Evolution");
     expect(stage.said[2]).toMatch(/^<Evolution[^]*"values":\[50,90\][^]*\/>$/);
+    expect(stage.said[2]).toContain('versions={["First version","Better version"]}');
     expect(stage.said.filter((s) => s.includes("The better version passes"))).toHaveLength(1);
   });
 

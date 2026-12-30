@@ -22,7 +22,7 @@ const TEXT = {
     better: (v) =>
       `**The better version passes ${v.to.passed} of the ${v.to.of} checks of a hidden exam, the first one ${v.from.passed}.** Somebody wrote them from your message alone; what they do not ask, nobody has checked.`,
     /** The same with the main figure in dispute: what was counted, and no praise. */
-    second: (v) =>
+    counted: (v) =>
       `The second version passes ${v.to.passed} of the ${v.to.of} checks of a hidden exam, the first one ${v.from.passed}. Somebody wrote them from your message alone; what they do not ask, nobody has checked.`,
     lost: (n) => ` ${n} that the first one passed, it does not.`,
     onHarder: (title, v) =>
@@ -40,10 +40,13 @@ const TEXT = {
     thrown: ({ left, of }) =>
       `Whether your result is right could not be found out: whoever graded it threw out ${of - left} of the ${of} checks of an exam as mistaken, and that is too many to trust either of the two.`,
     why: "Why the first version lost points:",
-    still: "What the first version gets wrong by these checks:",
+    still: (n) =>
+      `Checks found these faults in the first version${n ? ` (and ${n} more)` : ""}; whoever marked them can be wrong himself:`,
     row: (r) => `- ${r.tried} Came out: ${r.came || "something else"}. Now right: ${r.right}`,
     fault: (r) => `- ${r.tried} Came out: ${r.came || "something else"}. Right: ${r.right}`,
-    byExam: (r) => `- ${r.tried} Came out: ${r.came || "something else"}. By this exam: ${r.right}`,
+    /** The same where it is a finding and may be wrong itself. */
+    byCheck: (r) =>
+      `- ${r.tried} Came out: ${r.came || "something else"}. By the check: ${r.right}`,
     testing:
       "Whether the Agent has learned something from it is now tried on a similar task that tests the same weak points.",
     stays: (n) => `The Agent stays at version ${n}`,
@@ -99,7 +102,7 @@ const TEXT = {
     harder: "接下来 Agent 会去做一道更难的同类任务，看看自己还有哪里不行。",
     better: (v) =>
       `**一份保密检查题共 ${v.to.of} 道，更好的版本通过 ${v.to.passed} 道，初版通过 ${v.from.passed} 道。**出题的人只看过你的那条消息；题目没有问到的地方，没有人检查过。`,
-    second: (v) =>
+    counted: (v) =>
       `一份保密检查题共 ${v.to.of} 道，第二版通过 ${v.to.passed} 道，初版通过 ${v.from.passed} 道。出题的人只看过你的那条消息；题目没有问到的地方，没有人检查过。`,
     lost: (n) => `有 ${n} 道初版通过了，它没有通过。`,
     onHarder: (title, v) =>
@@ -115,10 +118,10 @@ const TEXT = {
     thrown: ({ left, of }) =>
       `没能查清你的结果对不对：评分的一方认为一份 ${of} 道的检查题里有 ${of - left} 道出错了，数量太多，两边都不能轻信。`,
     why: "初版为什么丢分：",
-    still: "按这些检查题，初版还有这些错：",
+    still: (n) => `检查发现初版有这些错${n ? `（另外还有 ${n} 处）` : ""}，但检查的人也可能弄错：`,
     row: (r) => `- ${r.tried} 当时的结果：${r.came || "不对"}。现在是对的：${r.right}`,
     fault: (r) => `- ${r.tried} 当时的结果：${r.came || "不对"}。正确的是：${r.right}`,
-    byExam: (r) => `- ${r.tried} 当时的结果：${r.came || "不对"}。这份检查题的答案：${r.right}`,
+    byCheck: (r) => `- ${r.tried} 当时的结果：${r.came || "不对"}。检查给出的答案：${r.right}`,
     testing: "Agent 有没有从中学到东西，正在一道考同样弱点的类似任务上试。",
     stays: (n) => `Agent 保持版本 ${n}`,
     ends: {
@@ -177,23 +180,69 @@ const told = ({ tried, right }, came = "") => {
 const wonRows = (v) =>
   keyFirst(v.rows.filter((r) => v.won.includes(r.n))).map((r) => told(r, r.first.came));
 /** What the better version still gets wrong, what the first one had right before the rest. */
-function remains(v, t) {
+function remains(v, t, line) {
   const rows = v.rows
     .filter((r) => !r.void && !r.final.right)
     .sort((a, b) => v.lost.includes(b.n) - v.lost.includes(a.n));
   if (rows.length === 0) return "";
-  const shown = rows.slice(0, SHOWN).map((r) => t.fault(told(r, r.final.came)));
+  const shown = rows.slice(0, SHOWN).map((r) => line(told(r, r.final.came)));
   return [t.remains(rows.length - shown.length), ...shown].join("\n");
 }
 /** Without the main figure, which has a sentence of its own. */
 const faultsOf = (v) =>
-  keyFirst(v.rows.filter((r) => !r.void && !r.key && !r.first.right)).map((r) =>
-    told(r, r.first.came),
-  );
+  v.rows.filter((r) => !r.void && !r.key && !r.first.right).map((r) => told(r, r.first.came));
 const keyFirst = (rows) => [...rows].sort((a, b) => !!b.key - !!a.key).slice(0, SHOWN);
 
+/** What the reader who settled the first version found wrong in it, what weighs most first. */
+function settledFaults(run, p) {
+  const { checks = [], marks, cases = [] } = readJson(placesOf(run, p).open) ?? {};
+  if (!marks) return [];
+  const failed = checks.flatMap((c, i) =>
+    marks[i].void || marks[i].right.first ? [] : [told(c, marks[i].came.first)],
+  );
+  const wrong = cases.filter((c) => !c.first).map((c) => told(c, c.came));
+  // The cases of a text are what everything else in it hangs on, those of a program any input.
+  return p.program ? [...failed, ...wrong] : [...wrong, ...failed];
+}
+
+/** How much of the shorter of two faults stands in the other one, by words or pairs of characters. */
+function alike(a, b) {
+  const [x, y] = [a, b].map(({ tried, came }) => {
+    const words = `${tried} ${came}`
+      .toLowerCase()
+      .replace(/(\d)[,，](?=\d{3})/g, "$1")
+      .match(/[a-z]+|\d+(\.\d+)?|\p{Script=Han}+/gu);
+    return new Set(
+      (words ?? []).flatMap((w) =>
+        /\p{Script=Han}./u.test(w) ? [...w].slice(1).map((c, i) => w[i] + c) : [w],
+      ),
+    );
+  });
+  return x.intersection(y).size / Math.max(1, Math.min(x.size, y.size));
+}
+
+/**
+ * The faults of the first version that he keeps, by the hidden exam and by the reader. Two that are
+ * mostly worded alike are one, and what was found most often comes first: how bad each is, nobody says.
+ */
+function faultsText(run, p, t) {
+  const all = [
+    ...(p.verdict && !p.verdict.thrown ? faultsOf(p.verdict) : []),
+    ...settledFaults(run, p),
+  ];
+  const kinds = [];
+  for (const fault of all) {
+    const same = kinds.find((k) => alike(k.fault, fault) >= 0.5);
+    if (same) same.times += 1;
+    else kinds.push({ fault, times: 1 });
+  }
+  if (kinds.length === 0) return "";
+  const shown = kinds.sort((a, b) => b.times - a.times).slice(0, SHOWN);
+  return [t.still(kinds.length - shown.length), ...shown.map((k) => t.byCheck(k.fault))].join("\n");
+}
+
 /** A part of a message that has to arrive; a main Agent likes to leave the end of one out. */
-const must = (text) => ({ must: text });
+const must = (text) => ({ must: text.trimEnd() });
 
 /** The card. `scores` is left out where a message before it has shown them. */
 function card(run, p, t, { scores, done }) {
@@ -255,10 +304,10 @@ function betterText(run, p, t) {
         : "";
   return [
     disputeText(p, t),
-    `${(p.dispute ? t.second : t.better)(v)}${v.lost.length ? t.lost(v.lost.length) : ""}${where ? ` ${where}` : ""}`,
+    `${(p.dispute ? t.counted : t.better)(v)}${v.lost.length ? t.lost(v.lost.length) : ""}${where ? `${run.language === "zh" ? "" : " "}${where}` : ""}`,
     words === answerOf(at.first) ? "" : words,
-    [t.why, ...wonRows(v).map(p.dispute ? t.byExam : t.row)].join("\n"),
-    remains(v, t),
+    [t.why, ...wonRows(v).map(p.dispute ? t.byCheck : t.row)].join("\n"),
+    remains(v, t, p.dispute ? t.byCheck : t.fault),
   ];
 }
 
@@ -268,19 +317,24 @@ function keptText(run, p, t) {
   const thrown = v ? v.thrown : p.kind === "own" && p.thrown;
   const doubt = [disputeText(p, t), thrown ? t.thrown(thrown) : ""];
   if (run.reason === "good") return [];
+  const faults = p.kind === "own" ? faultsText(run, p, t) : "";
   if (!v || v.thrown)
-    return [...doubt, run.reason === "same" && !thrown && !p.dispute ? t.same : t.kept];
-  const faults = faultsOf(v).map(t.fault);
-  return [...doubt, t.noGain(v), faults.length ? [t.still, ...faults].join("\n") : ""];
+    return [
+      ...doubt,
+      run.reason === "same" && !thrown && !p.dispute && !faults ? t.same : t.kept,
+      faults,
+    ];
+  return [...doubt, t.noGain(v), faults];
 }
 
 function endText(run, t) {
   const p = passOf(run);
   if (run.status === "failed") {
     const why = t.failed[run.reason.split(":")[0]] ?? t.failed.lost;
-    const untold = p.verdict?.gain && p.kind === "own" && !run.told?.includes("better");
+    const told = p.kind !== "own" || run.told?.includes("better");
+    const untold = p.verdict?.gain && !told;
     return [
-      ...(untold ? betterText(run, p, t) : [disputeText(p, t)]),
+      ...(untold ? betterText(run, p, t) : [disputeText(p, t), told ? "" : faultsText(run, p, t)]),
       must(
         `${t.early}${t.because}${why}${t.end}${untold ? "" : `${t.keeps} `}${t.stays(run.baseline_version)}${t.end}`,
       ),
@@ -319,14 +373,8 @@ function tellText(run, what) {
     end: () => endText(run, t),
   };
   if (what !== "good") return parts[what]();
-  const { checks, marks, cases } = readJson(placesOf(run, p).open);
-  const score = tally(marks, "first");
-  const found = [
-    ...checks.flatMap((c, i) =>
-      marks[i].void || marks[i].right.first ? [] : [told(c, marks[i].came.first)],
-    ),
-    ...cases.filter((c) => !c.first).map((c) => told(c, c.came)),
-  ].map(t.fault);
+  const score = tally(readJson(placesOf(run, p).open).marks, "first");
+  const found = settledFaults(run, p).map(t.fault);
   return [
     t.good(score, found.slice(0, SHOWN), Math.max(0, found.length - SHOWN)),
     p.program ? t.harder : "",
