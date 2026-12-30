@@ -21,6 +21,9 @@
  * Returns `{}` when there is nothing to stamp (no git, or a tree that is not this
  * repository's checkout). The artifact then carries no stamp and the runtime falls back to
  * asking git about its own checkout, which is what an un-bundled `tsx` or `vitest` run does.
+ *
+ * PENGUIN_BUILD_GIT_STAMP=0 asks for that unstamped build: CI's test jobs run in the checkout they
+ * built from, and a stamp would make every commit's build a different one (ci-build-cache.mjs).
  */
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -91,6 +94,7 @@ export function checkoutFacts() {
  * parses back into CheckoutFacts.
  */
 export function buildGitDefine() {
+  if (process.env.PENGUIN_BUILD_GIT_STAMP === "0") return {};
   const facts = checkoutFacts();
   return facts === null ? {} : { [BUILD_GIT_DEFINE]: JSON.stringify(JSON.stringify(facts)) };
 }
