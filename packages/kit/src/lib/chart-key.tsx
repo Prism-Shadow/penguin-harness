@@ -1,7 +1,5 @@
-/**
- * The parts of a chart that need no Recharts: its key, for a chart drawn by hand and for a plot that is
- * still on its way. In a file of their own, so that a screen with one of them doesn't load Recharts.
- */
+// The parts of a chart that need no Recharts: its key, for a chart drawn by hand and for a plot that is
+// still on its way. In a file of their own, so that a screen with one of them doesn't load Recharts.
 import * as React from "react"
 import { kindPaint } from "./kind-color"
 import { cn } from "./utils"
