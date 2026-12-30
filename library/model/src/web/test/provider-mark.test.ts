@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { MODEL_PROVIDERS } from "../../model-catalog/index";
 import { ModelMark, ProviderMark } from "../brand-mark";
 
 function logo(id: string, label: string) {
@@ -13,6 +14,13 @@ describe("the provider mark shared by chat and the model picker", () => {
       expect(mark).toContain('data-slot="model-selector-logo-glyph"');
       expect(mark).not.toMatch(/>[^<]+<\/span>/);
     }
+  });
+
+  it("has a mark for every built-in provider that publishes one", () => {
+    const plain = MODEL_PROVIDERS.filter(({ id, label }) =>
+      logo(id, label).includes("model-selector-logo-glyph"),
+    );
+    expect(plain.map(({ id }) => id)).toEqual(["jina", "custom"]);
   });
 
   it("draws a model by its maker, whichever provider serves it", () => {
