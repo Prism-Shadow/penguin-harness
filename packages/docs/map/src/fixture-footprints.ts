@@ -16,6 +16,7 @@ const page = (slug: string, zh: string, en: string, size: number): MapDocument =
 });
 const section = (slug: string, title: Text, anchor: Text, size: number): MapDocument => ({
   title,
+  section: { zh: title.zh.replace(/^.+：/, ""), en: title.en.replace(/^.+: /, "") },
   href: t(`/docs/${slug}/#${anchor.zh}`, `/docs/${slug}/#${anchor.en}`),
   size,
 });

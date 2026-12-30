@@ -200,6 +200,7 @@ export function readDocument(repo: string, ref: string): MapDocument | string {
   const anchor = page ? slugifyHeading : githubAnchor;
   return {
     title: { zh: `${zh.title}：${inZh.text}`, en: `${en.title}: ${inEn.text}` },
+    section: { zh: inZh.text, en: inEn.text },
     href: { zh: `${base}#${anchor(inZh.text)}`, en: `${base}#${anchor(inEn.text)}` },
     size: inEn.size,
   };
