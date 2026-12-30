@@ -36,14 +36,20 @@ run with the renderer CPU throttled and every API answer delayed from a fixed se
 anything of one Project shown under the other, on any request that pairs a Project with an Agent
 it does not have, and on any `agent_not_found` answer.
 
+PR CI also runs `page-switch.spec.mjs`: a change of conversation read on every painted frame, never
+empty, never two pages through each other, and what is typed or sent on the way in the new one.
+
+PR CI also runs `sidebar-fold.spec.mjs`: the sidebar's slide to its icons and back read on every
+frame, with nothing that jumps, and a reader who is on their line after it.
+
 PR CI also runs `dock.spec.mjs` and `terminal.spec.mjs`, the only browser tests that run a real
 shell through the server: each conversation keeps its own dock tabs (nothing of one shows in
 another), a new shell starts in the conversation's Workspace, a failed shell create surfaces as
 a toast and a later attempt recovers, and a shell keeps its screen across a reload.
 
 ```sh
-pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs sticky-rows.spec.mjs dock.spec.mjs terminal.spec.mjs
-SKIP_BUILD=1 pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs sticky-rows.spec.mjs dock.spec.mjs terminal.spec.mjs
+pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs page-switch.spec.mjs sidebar-fold.spec.mjs sticky-rows.spec.mjs dock.spec.mjs terminal.spec.mjs
+SKIP_BUILD=1 pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs page-switch.spec.mjs sidebar-fold.spec.mjs sticky-rows.spec.mjs dock.spec.mjs terminal.spec.mjs
 ```
 
 `copy-style.spec.mjs` is run on demand, not in CI: copying selected text in the dark theme —
