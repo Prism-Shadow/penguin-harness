@@ -99,8 +99,8 @@ function chatDraft(valueJson: string | null | undefined) {
 /**
  * A Project has one New chat for every device, so its words are stored with the browser that wrote
  * them and a revision, and a browser that has not read another's words does not write over them:
- * those drafts are `kept` and leave the writes. Writing the same words again (a page that opens
- * does) does not make them another's.
+ * those drafts are `kept` and leave the writes. Words that begin with those stored lose nothing.
+ * Writing the same words again (a page that opens does) does not make them another's.
  */
 export function newChatWrites(
   body: Record<string, unknown>,
@@ -126,7 +126,7 @@ export function newChatWrites(
       browser === undefined ||
       there.browser === browser ||
       there.rev === (read as typeof body)[write.key];
-    if (there.text !== "" && !same && !known) {
+    if (!next.text.startsWith(there.text) && !known) {
       kept.push(write.key);
       return [];
     }

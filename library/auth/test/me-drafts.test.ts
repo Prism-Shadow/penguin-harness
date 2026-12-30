@@ -143,6 +143,18 @@ describe("/api/me/drafts", () => {
     expect((await held()).text).toBe("read");
   });
 
+  it("takes words that begin with those stored: nothing of them is lost", async () => {
+    const key = "chat:ann-default_project";
+    // A page from before the update stored half a sentence, and the new one has all of it.
+    await ann.patch("/api/me/drafts", { drafts: { [key]: { text: "half a" } } });
+    const res = await ann.patch("/api/me/drafts", {
+      browser: "laptop",
+      drafts: { [key]: { text: "half a sentence" } },
+    });
+    expect(((await res.json()) as DraftsPatchResponse).kept ?? []).toEqual([]);
+    expect(await draftsOf(ann)).toMatchObject({ [key]: { text: "half a sentence" } });
+  });
+
   it("keeps an account within its bound by dropping its least recently written drafts", async () => {
     const key = (i: number) => `session:s-${String(i).padStart(4, "0")}`;
     for (let start = 0; start < DRAFTS_MAX_COUNT; start += DRAFTS_PATCH_MAX_ENTRIES) {
