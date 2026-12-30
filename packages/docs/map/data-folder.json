@@ -1,5 +1,25 @@
 {
   "measured": "2026-12-30",
   "version": "0.2.23",
-  "bytes": {}
+  "bytes": {
+    ".cache": 2846344,
+    "api-token": 44,
+    "bin": 439,
+    "docs": 2991863,
+    "harness-history": 513537,
+    "install-id": 37,
+    "plugins": 15122326,
+    "plugins.lock": 2477,
+    "projects/<project>/.project_config.toml": 58205,
+    "projects/<project>/agents/<agent>/agent_state/AGENTS.md": 70,
+    "projects/<project>/agents/<agent>/agent_state/hooks": 19858,
+    "projects/<project>/agents/<agent>/agent_state/memory/<scope>": 0,
+    "projects/<project>/agents/<agent>/agent_state/skills": 1000499,
+    "projects/<project>/agents/<agent>/agent_state/system_config.yaml": 112519,
+    "projects/<project>/agents/<agent>/agent_state/workbenches": 3839739,
+    "projects/<project>/agents/<agent>/traces": 44044,
+    "server-id": 10,
+    "server.owner": 0,
+    "web.db": 442368
+  }
 }
