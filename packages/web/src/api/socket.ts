@@ -300,8 +300,10 @@ export class ApiSocket {
    * last event id — the reply to a message sent the moment the page returns included.
    */
   #onResume(): void {
-    // Out of reach and between two attempts: a page somebody is looking at again asks now.
-    this.retryNow();
+    // Out of reach and between two attempts: a page somebody is looking at again asks now. An open
+    // socket is left to the check below, however silent: its server may only be slow, and closing it
+    // would take away the calls it still works on.
+    this.#attemptNow();
     if (this.#resumeCheck !== null || this.#state !== "open") return;
     this.#resumeCheck = setTimeout(() => {
       this.#resumeCheck = null;
@@ -400,6 +402,11 @@ export class ApiSocket {
       this.#closeOnPurpose(undefined, true);
       return;
     }
+    this.#attemptNow();
+  }
+
+  /** Makes the attempt a backoff has booked for later now, if there is one. */
+  #attemptNow(): void {
     if (this.#state !== "closed" || this.#reconnect === null) return;
     this.#reconnect = this.#clearTimer(this.#reconnect);
     this.#attemptReconnect();
