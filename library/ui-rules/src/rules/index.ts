@@ -1,6 +1,7 @@
 /** Every rule, worst first. */
 import type { Rule, Surface } from "../types.js";
 import { clickableBox } from "./clicks.js";
+import { fixedColor } from "./color.js";
 import {
   browserDialog,
   focusHidden,
@@ -9,13 +10,22 @@ import {
   rawControl,
   ringLine,
 } from "./controls.js";
+import { rawError } from "./errors.js";
+import { drawnIcon, emojiIcon, letterIcon } from "./icons.js";
 import { fixedWidth, pageBackground, rawLayer, windowWidth } from "./layout.js";
 import { fixedDuration, reducedMotion, transitionAll } from "./motion.js";
+import { colorPair } from "./pair.js";
 import { hasAround } from "./search.js";
 import { fixedFont, pixelText, smallText } from "./type.js";
+import { warningIcon, warningWords } from "./warning.js";
 
 export const RULES: readonly Rule[] = [
+  colorPair,
+  fixedColor,
+  warningWords,
+  warningIcon,
   browserDialog,
+  rawError,
   clickableBox,
   focusHidden,
   smallText,
@@ -33,6 +43,9 @@ export const RULES: readonly Rule[] = [
   kitClass,
   fixedDuration,
   windowWidth,
+  emojiIcon,
+  letterIcon,
+  drawnIcon,
 ].sort((a, b) => b.weight - a.weight);
 
 const BY_ID = new Map(RULES.map((rule) => [rule.id, rule]));

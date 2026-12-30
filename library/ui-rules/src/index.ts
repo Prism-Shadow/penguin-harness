@@ -2,9 +2,12 @@
  * The UI rules: what is wrong in any page, what is wrong in PenguinHarness's own screens and in
  * the pages of its workbenches, and how to write it instead.
  *
- * `scan(files, { surface })` finds. It reads the records in ./rules, depends on nothing and touches
- * no file: the caller reads the files.
+ * `scan(files, { surface })` finds, `formatFindings(result)` says it in a few lines, `applyFixes`
+ * settles what needs no judgement. All of it reads
+ * the same records (./rules), depends on nothing and touches no file: the caller reads the files.
  */
+export { applyFixes, type FixedFile } from "./fix.js";
+export { formatFindings, formatPlace, type FormatOptions } from "./format.js";
 export { readable } from "./read/source.js";
 export { RULES, ruleOf, rulesFor } from "./rules/index.js";
 export { scan, type ScanOptions } from "./scan.js";
