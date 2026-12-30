@@ -109,7 +109,11 @@ const talk: MapNodeInput[] = [
       ),
       t("写下想做的事，点「发送」。", "Write what you want done and select Send."),
     ],
-    wires: ["file:uploads", "skill:agent-development/penguin-orchestration"],
+    wires: [
+      "file:uploads",
+      "skill:agent-development/penguin-orchestration",
+      "repository:penguin-harness-languages",
+    ],
     code: [
       at("library/session/src/web/chat", "对话页面", "The chat page"),
       at(
@@ -277,7 +281,7 @@ const talk: MapNodeInput[] = [
         "Click or fill in the reply, check the text in the message box, then select Send.",
       ),
     ],
-    wires: ["plugin:a2ui"],
+    wires: ["plugin:a2ui", "repository:penguin-harness-apps"],
     code: [
       at("packages/a2ui/src/catalog.ts", "所有块的类型和上限", "Every block type and its limits"),
       at("packages/ui/src/components/content/a2ui", "把块画成组件", "Draws the blocks"),
@@ -620,6 +624,10 @@ const manage: MapNodeInput[] = [
       "plugin:rsi-workbench",
       "plugin:default-rsi-toolkit",
       "plugin:continual-learning",
+      "repository:penguin-harness-apps",
+      "repository:penguin-harness-rsi-platform",
+      "repository:penguin-harness-benchmark",
+      "repository:penguin-harness-autobench",
     ],
     code: [
       at("library/agent/src/agent-service.ts", "创建与管理 Agent", "Creates and manages Agents"),
@@ -1092,6 +1100,7 @@ const core: MapNodeInput[] = [
       "skill:agent-development/unified-llm-api",
       "skill:model-development/ollama",
       "skill:model-development/vllm",
+      "repository:model-message-stream-protocol",
     ],
     code: [
       at(
@@ -1257,6 +1266,8 @@ const core: MapNodeInput[] = [
         "extensions/skills/skill-porting/skill-porting",
         "extensions/skills/skill-porting/plugin-porting",
         "plugin:penguin-testing-electron",
+        "repository:penguin-harness-plugins",
+        "repository:penguin-harness-apps",
       ],
       code: [
         at("library/plugin/src/web", "插件市场页面", "The Plugins page"),
@@ -1345,6 +1356,7 @@ const core: MapNodeInput[] = [
         "plugin:agent-state-gix",
         "plugin:agent-state-gitcl",
         "skill:agent-development/penguin-plugin",
+        "repository:penguin-harness-apps",
       ],
       code: [
         at("library/workbench/src/web/app-center", "应用中心页面", "The App Center page"),
@@ -2206,7 +2218,12 @@ const tools: MapNodeInput[] = [
           "Ask in a chat: search for exhibitions in London this weekend.",
         ),
       ],
-      wires: ["command:tools search", "command:tools fetch"],
+      wires: [
+        "command:tools search",
+        "command:tools fetch",
+        "repository:model-message-stream-protocol",
+        "repository:penguin-harness-apps",
+      ],
       code: [
         at(
           "plugins/multimodal-tools/src/operations.ts",
@@ -2262,6 +2279,8 @@ const tools: MapNodeInput[] = [
         ...["i2t", "t2i", "t2v", "t2s", "s2t", "t2t", "list", "status", "cancel"].map(
           (name) => `command:tools ${name}`,
         ),
+        "repository:model-message-stream-protocol",
+        "repository:penguin-harness-apps",
       ],
       code: [
         at("plugins/multimodal-tools/src/tools.ts", "执行每个工具", "Runs each tool"),

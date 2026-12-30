@@ -57,22 +57,10 @@ export const skillPlaces: MapNodeInput[] = [
   skill(
     ".agents/penguin-harness-dev",
     t("改代码的总规则", "rules for any change"),
-    t("改这个仓库的任何代码前先读。", "Read it before you change any code here."),
-  ),
-  skill(
-    ".agents/design-principles",
-    t("取舍时依据什么", "what decides"),
-    t("拿不准怎么取舍时，按它做决定。", "Says what decides when there is more than one way."),
-  ),
-  skill(
-    ".agents/project-goals",
-    t("怎样算做好了", "what success is"),
-    t("项目、场景和每个组件怎样算成功。", "What success is: overall, by scenario, by component."),
-  ),
-  skill(
-    ".agents/empirical-research",
-    t("新想法先试再定", "tries ideas first"),
-    t("用小实验判断一个想法要不要留。", "A small experiment decides whether an idea stays."),
+    t(
+      "改代码前先读，拿不准怎么取舍也看它。",
+      "Read it before you change code, or to choose between ways.",
+    ),
   ),
   skill(
     ".agents/penguin-harness-frontend",
@@ -379,20 +367,6 @@ export const guide: GuideInput[] = [
           "这个讲本仓库的规则；那个适合任何别的代码。",
           "This one holds the rules of this repository. That one is for any other code.",
         ),
-      ),
-      here(
-        "design-principles",
-        t("几种做法里选一种", "choose between several ways of doing it"),
-        unlike(
-          "project-goals",
-          "这个说怎么取舍；那个说做成什么样算好。",
-          "This one says what decides. That one says what a good result is.",
-        ),
-      ),
-      here("project-goals", t("知道做成什么样算好", "know what counts as a good result")),
-      here(
-        "empirical-research",
-        t("判断一个新想法值不值得做", "find out whether an idea is worth it"),
       ),
       here(
         "penguin-harness-frontend",
