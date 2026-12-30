@@ -144,8 +144,7 @@ function checkSome(paths) {
     );
     const findings = result.findings.filter(
       (f) =>
-        !isOwnLook(f.path, f.rule) &&
-        (f.level === "advice" || over.has(`${f.path} ${f.lineText}`)),
+        !isOwnLook(f.path, f.rule) && (f.level === "advice" || over.has(`${f.path} ${f.lineText}`)),
     );
     failed += findings.filter((f) => f.level !== "advice").length;
     for (const line of formatFindings(

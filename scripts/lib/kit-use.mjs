@@ -225,10 +225,10 @@ export const countHands = (groups) =>
         .filter(isNoDemo)
         .filter(({ path, kind }) => !isOwnLook(path, kind))
         .map((hand) => ({
-        ...hand,
-        path: sampleOf(hand.path),
-        ...(hand.beside && { beside: hand.beside.replace(/#\d+\.\w+(?=:)/g, "") }),
-      })),
+          ...hand,
+          path: sampleOf(hand.path),
+          ...(hand.beside && { beside: hand.beside.replace(/#\d+\.\w+(?=:)/g, "") }),
+        })),
     };
   });
 
