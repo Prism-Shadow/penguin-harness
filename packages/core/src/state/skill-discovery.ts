@@ -30,7 +30,7 @@ export const MAX_SKILL_FILE_BYTES = 5 * 1024 * 1024;
  * How much of a `SKILL.md` a scan reads. Frontmatter that does not end within it is not parsed: the
  * YAML parser's time grows with the square of the number of keys, and it blocks the process.
  */
-const FRONTMATTER_BYTES = 16 * 1024;
+const FRONTMATTER_BYTES = 4 * 1024;
 
 /** Longest description of a Workspace Skill, whose author the user may not know, in the prompt. */
 const MAX_DESCRIPTION_CHARS = 1024;

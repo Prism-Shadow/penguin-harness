@@ -107,7 +107,7 @@ Agent 能看到每个已安装 Skill 和 [Workspace 中的 Skill](#workspace-中
 代码仓库可以自带 Skill，无需安装：放进 `.agents/skills/<name>/` 或 `.claude/skills/<name>/` 即可。Session 会读取 Workspace 以及它上面每一级目录中的这两个文件夹，直到 Git 根目录。不在 Git 仓库中时，只读取 Workspace 本身。
 
 - 同名 Skill 有多个时，使用离 Workspace 最近的一个，同一级里 `.agents` 优先于 `.claude`。同名的已安装 Skill 排在最后。
-- 文件夹名必须匹配 `^[A-Za-z0-9_-]+$`，frontmatter 必须有 `name`。`SKILL.md` 超过 5 MB、frontmatter 超过 16 KB，或者 Skill 文件夹或 `SKILL.md` 是符号链接时，会跳过这个 Skill。`.agents/skills` 和 `.claude/skills` 本身可以是链接。
+- 文件夹名必须匹配 `^[A-Za-z0-9_-]+$`，frontmatter 必须有 `name`。`SKILL.md` 超过 5 MB、frontmatter 超过 4 KB，或者 Skill 文件夹或 `SKILL.md` 是符号链接时，会跳过这个 Skill。`.agents/skills` 和 `.claude/skills` 本身可以是链接。
 - 在系统提示词里，描述会合并成一行，超过 1,024 个字符的部分会截去。
 - frontmatter 中写了 `disable-model-invocation: true` 的 Skill 不会列进系统提示词，你仍然可以在对话中选中它。已安装的 Skill 也支持这个字段。
 

@@ -107,7 +107,7 @@ The **Skills** menu lists the Skills installed on the current agent and those in
 A repository can bring its own Skills, with nothing to install: put them in `.agents/skills/<name>/` or `.claude/skills/<name>/`. A Session reads both folders in its Workspace and in each directory above it, up to the Git root. Outside Git, it reads the Workspace only.
 
 - When a name occurs more than once, the copy nearest to the Workspace is used, `.agents` before `.claude`. An installed Skill of that name comes last.
-- The folder's name must match `^[A-Za-z0-9_-]+$`, and the frontmatter must have a `name`. A `SKILL.md` over 5 MB or with more than 16 KB of frontmatter is skipped, and so is a Skill folder or `SKILL.md` that is a symbolic link. `.agents/skills` and `.claude/skills` may be links themselves.
+- The folder's name must match `^[A-Za-z0-9_-]+$`, and the frontmatter must have a `name`. A `SKILL.md` over 5 MB or with more than 4 KB of frontmatter is skipped, and so is a Skill folder or `SKILL.md` that is a symbolic link. `.agents/skills` and `.claude/skills` may be links themselves.
 - In the system prompt, the description is put on one line and cut after 1,024 characters.
 - With `disable-model-invocation: true` in its frontmatter, a Skill is not listed in the system prompt. You can still select it in a chat. This also works for an installed Skill.
 

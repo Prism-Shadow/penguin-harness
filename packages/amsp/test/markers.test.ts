@@ -322,6 +322,8 @@ describe("origin blocks ([use_skills] / [handoff_from] / [scheduled_task] / [mod
     // Only a block at the very start counts; an empty skills list is not a block.
     expect(parseSkillsMessage(`hi\n${buildSkillsMessage(["a"], "b")}`)).toBeNull();
     expect(parseSkillsMessage("[use_skills]\nskills: , ,\n[/use_skills]")).toBeNull();
+    // Opened again and again and never closed: 40 s of a blocked page when every place was tried.
+    expect(parseSkillsMessage("[use_skills]\nskills: a\n".repeat(8000))).toBeNull();
     expect(parseSkillsMessage("plain text mentioning [use_skills] only")).toBeNull();
     // Legacy form (old Traces re-rendered).
     expect(
