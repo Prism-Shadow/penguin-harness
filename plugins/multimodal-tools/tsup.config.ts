@@ -8,6 +8,4 @@ export default defineConfig({
   target: "node24",
   clean: true,
   sourcemap: true,
-  // Which files the bundle read, for the packs kept of it (scripts/lib/plugin-packs.mjs).
-  metafile: true,
 });

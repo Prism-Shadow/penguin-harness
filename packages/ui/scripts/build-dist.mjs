@@ -47,7 +47,6 @@ import { build as esbuild } from "esbuild";
 import { rollup } from "rollup";
 import { dts } from "rollup-plugin-dts";
 import { build as viteBuild } from "vite";
-import { JS_ONLY } from "../../../scripts/declarations.mjs";
 import { dropNonWoff2FontSources } from "../src/vite-plugin.ts";
 
 // React's index modules pick their production or development build by this variable, both in the
@@ -179,13 +178,8 @@ async function buildModules() {
   });
 }
 
-/**
- * One declaration file per entry: rolled up so a2ui's types are inlined, never imported. They come
- * from a2ui's built declarations, or, when it was built as JavaScript alone, from its sources. This
- * package's own are made in every build: the Workbench runtime ships them.
- */
+/** One declaration file per entry: rolled up so a2ui's types are inlined, never imported. */
 async function buildDeclarations() {
-  const a2ui = JS_ONLY && { paths: { "@prismshadow/a2ui": [join(PKG, "../a2ui/src/index.ts")] } };
   for (const [name, input] of Object.entries(ENTRIES)) {
     const bundle = await rollup({
       input: join(PKG, input),
@@ -201,7 +195,7 @@ async function buildDeclarations() {
           tsconfig: join(PKG, "tsconfig.json"),
           respectExternal: true,
           // pnpm links every package; through its real path, each declaration has one identity.
-          compilerOptions: { preserveSymlinks: false, ...a2ui },
+          compilerOptions: { preserveSymlinks: false },
         }),
       ],
       onwarn(warning, warn) {

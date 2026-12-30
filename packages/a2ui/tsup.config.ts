@@ -1,5 +1,4 @@
 import { defineConfig } from "tsup";
-import { declarations } from "../../scripts/declarations.mjs";
 
 export default defineConfig({
   // The grammar only. The checker CLI (src/cli.ts) is the one Node-only file: it is bundled into
@@ -13,6 +12,7 @@ export default defineConfig({
   // The grammar runs in Node and in browsers (the Web App bundles it): nothing Node-specific is
   // resolved or injected, and it has no runtime dependency to bundle.
   platform: "neutral",
-  ...declarations(),
+  dts: true,
+  clean: true,
   sourcemap: true,
 });

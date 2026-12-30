@@ -2,20 +2,11 @@ import { defineConfig } from "tsup";
 // Inlines this checkout's git identity into the artifact — see the helper's module doc:
 // core's dist is what the server imports at run time, and a shipped bundle has no path back to the checkout it came from.
 import { buildGitDefine } from "../../scripts/build-git-stamp.mjs";
-import { declarations } from "../../scripts/declarations.mjs";
 import { ESM_CJS_BANNER } from "../../scripts/esm-cjs-banner.mjs";
-
-/**
- * `src/a/b.ts` as the entry `a/b`. tsup looks a plain list up again and builds it in whatever order
- * the disk answers, and that order is in the output: every plugin that bundles core would then be
- * built again after each build of an unchanged core (scripts/lib/plugin-packs.mjs).
- */
-const named = (files: string[]) =>
-  Object.fromEntries(files.map((file) => [file.slice("src/".length, -".ts".length), file]));
 
 export default defineConfig([
   {
-    entry: named([
+    entry: [
       "src/index.ts",
       "src/interfaces/index.ts",
       // The plugin contract: types only, so a plugin package compiles against the SDK
@@ -54,7 +45,7 @@ export default defineConfig([
       "src/internal/atomic-write.ts",
       // Zero-import SDK version identity and User-Agent helper.
       "src/internal/version.ts",
-    ]),
+    ],
     format: ["esm"],
     target: "node24",
     // The records and markers live in @prismshadow/amsp, and core's root entry re-exports
@@ -64,9 +55,11 @@ export default defineConfig([
     // static export of core; it has no dependency of its own and holds no state, so the copy in
     // core's dist and the one a host imports beside it are the same pure functions.
     noExternal: ["@prismshadow/amsp", "@prismshadow/skills"],
-    // Members tagged `@internal` are core's own plumbing, not SDK surface, and stay out of the
-    // declarations.
-    ...declarations({ dts: { compilerOptions: { stripInternal: true } } }),
+    // Declarations stay on in every build: the packages built after core in a runtime build
+    // (hmr, the CLI, the library) bundle against them from its dist, and a fresh checkout has
+    // no earlier declarations to fall back on. Members tagged `@internal` are core's own
+    // plumbing, not SDK surface, and stay out of them.
+    dts: { compilerOptions: { stripInternal: true } },
     // `package.json` `"build"` cleans `dist/` once before running tsup so the two concurrent
     // configs below never race on cleanup and watch rebuilds never wipe `dist/penguin-kit/cli.js`.
     clean: false,

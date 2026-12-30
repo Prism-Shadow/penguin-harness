@@ -4,13 +4,14 @@ import { fileURLToPath } from "node:url";
 import type { Plugin } from "esbuild";
 import { defineConfig } from "tsup";
 import { FAR_SIDE_SCRIPTS } from "../../scripts/far-side-scripts.mjs";
-import { JS_ONLY, declarations } from "../../scripts/declarations.mjs";
 import { copyDocsBundle } from "../../scripts/docs-bundle.mjs";
 import {
   APP_PLUGINS_DIR,
   libraryPluginPackages,
   stageAppPlugins,
 } from "../../scripts/lib/app-plugins.mjs";
+
+const jsOnly = process.env.PENGUIN_BUILD_JS_ONLY === "1";
 
 /** Guards the built pre-bind static graph of `dist/index.js` and `dist/lock.js`. */
 const FORBIDDEN_STARTUP_IMPORTS = [
@@ -114,7 +115,13 @@ export default defineConfig({
   },
   format: ["esm"],
   target: "node24",
-  ...declarations(),
+  // PENGUIN_BUILD_JS_ONLY=1 skips the declarations: scripts/dev-prebuild.mjs builds this
+  // package only so that the dev CLI's runtime imports of it resolve, and nothing at
+  // runtime reads a .d.ts. The declaration pass is most of a full build's time. The
+  // declarations an earlier full build left are kept rather than cleaned, so the CLI's and
+  // the desktop's typecheck still find this package's types after a dev start.
+  dts: !jsOnly,
+  clean: jsOnly ? ["!**/*.d.ts"] : true,
   sourcemap: true,
   esbuildPlugins: [checkStartupBoundary],
   // The hot-update mechanism is a package for the boundary, not for npm (it is `private`):
@@ -182,6 +189,6 @@ export default defineConfig({
     // Stage prebuilt library-owned app plugins under `dist/app-plugins/` (ordinary package.json
     // + `<pkg>/`, no nested node_modules) so published npm tarballs ship each package intact.
     await stageAppPlugins(path.join(here, "dist", APP_PLUGINS_DIR), libraryPluginPackages(repo));
-    if (!JS_ONLY) copyDocsBundle(repo, path.join(here, "dist"));
+    if (!jsOnly) copyDocsBundle(repo, path.join(here, "dist"));
   },
 });

@@ -22,7 +22,6 @@
     "skills",
     "ifaces.json",
     "dist",
-    "!dist/metafile-*.json",
     "LICENSE",
     "docs"
   ],

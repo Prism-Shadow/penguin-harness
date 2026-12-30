@@ -3,15 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { defineConfig } from "tsup";
 import { buildGitDefine } from "./scripts/build-git-stamp.mjs";
-import { declarations } from "./scripts/declarations.mjs";
 import { ESM_CJS_BANNER } from "./scripts/esm-cjs-banner.mjs";
 
 /** Private source-only workspace packages with no built JS in node_modules. */
 const PRIVATE_SOURCE_PKG = /^@prismshadow\/penguin-(?:ui|library-toolchain|theme-pack)(?:\/|$)/;
-
-/** The staged entry under `dist/`, written by a build of its own beside the package's. */
-const APP_ENTRY = "app-plugin";
-const APP_FILES = [`${APP_ENTRY}.js`, `${APP_ENTRY}.js.map`];
 
 /** Keep normal exports on one graph. Only the staged entry consumes the platform's dependencies. */
 export function libraryPluginTsupConfig() {
@@ -50,20 +45,19 @@ export function libraryPluginTsupConfig() {
     Object.values(metafile.outputs).flatMap((out) => out.imports.map((i) => i.path)),
   );
 
+  // Clean dist once up front so the package and slim app-plugin configs never race on cleanup.
+  fs.rmSync(path.join(pkgDir, "dist"), { recursive: true, force: true });
+
   return defineConfig([
     {
-      // By name: tsup looks a plain list up again and builds it in whatever order the disk answers,
-      // so an unchanged library would not come out the same twice.
-      entry: Object.fromEntries(
-        entries.map((src) => [src.slice("src/".length, -".ts".length), src]),
-      ),
+      entry: entries,
       format: ["esm"],
       platform: "node",
       target: "node24",
       splitting: true,
       noExternal: [PRIVATE_SOURCE_PKG],
-      // Each of the two builds removes its own files alone, so they never race on cleanup.
-      ...declarations({ dts: { entry: entries }, keep: APP_FILES }),
+      dts: { entry: entries },
+      clean: false,
       sourcemap: true,
       banner: { js: ESM_CJS_BANNER },
       define: buildGitDefine(),
@@ -73,7 +67,7 @@ export function libraryPluginTsupConfig() {
       },
     },
     {
-      entry: { [APP_ENTRY]: "src/index.ts" },
+      entry: { "app-plugin": "src/index.ts" },
       format: ["esm"],
       platform: "node",
       target: "node24",
@@ -97,10 +91,6 @@ export function libraryPluginTsupConfig() {
         {
           name: "app-dependencies",
           setup(build) {
-            // A build that fails leaves none, rather than an earlier one to be staged.
-            for (const file of APP_FILES) {
-              fs.rmSync(path.join(pkgDir, "dist", file), { force: true });
-            }
             build.onResolve({ filter: /^[^./]/ }, ({ path, kind }) => {
               if ((kind === "import-statement" || kind === "dynamic-import") && shared.has(path)) {
                 return { path, namespace: "app" };
