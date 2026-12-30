@@ -124,7 +124,7 @@ An existing agent's stored `tools.builtin` list stays exactly as written; the se
 - Entries for removed tools (`kill_command`, `kill_subagent`, `read_image`, `describe_image`) simply stop being assembled. A model that calls one gets the standard unknown-tool failure.
 - A stored `read_file` entry from before it read images keeps its old description and timeout, although the implementation behind it already reads images.
 
-To adopt the current definitions, edit the agent's `system_config.yaml` by hand, copying the entries from the defaults in `packages/core/src/state/default-config.ts`. **Update kernel** on the agent's settings page rewrites the list only while the **Tools** tab is absent or still an unedited old default; **Restore default configuration** always does, but resets the whole config. See [Kernel updates](/configuration#kernel-updates).
+To adopt the current definitions, edit the agent's `system_config.yaml` by hand, copying the entries from the defaults in `packages/core/src/state/default-config.ts`. **Update** beside **New default configuration** on the agent's page rewrites the list only while the **Tools** tab is absent or still an unedited old default; **Restore the default configuration** always does, but resets the whole config. See [Kernel updates](/configuration#kernel-updates).
 
 ### Call descriptions
 

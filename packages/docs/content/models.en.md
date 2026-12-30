@@ -161,7 +161,7 @@ Changing **Model ID** or **Group** renames the entry; its credential and its rol
 
 1. On the **Models** page, select **Create with AI**. The **Add a model group with AI** dialog opens.
 2. Paste the address of a model listing page or describe the service, or pick an example under **Try an example**.
-3. Select **Edit in a new conversation**. A new conversation with the Project's default agent opens with the prompt filled in.
+3. Select **Open in a new chat**. A new conversation with the Project's default agent opens with the prompt filled in.
 4. Send the prompt.
 
 The fixed instructions tell the agent to use the `penguin-config` Skill and to:
@@ -356,11 +356,10 @@ While the test runs, the same icon stops it (**Stop speed test**): the model bei
 
 PenguinHarness updates can add preset models to the built-in catalog. While the catalog has presets the Project lacks, the Project owner sees:
 
-- a red dot on **Models** in the sidebar, which counts new models only;
-- a notice on the page, "{n} new preset models to add", with **Update now** and **Dismiss**;
-- **Add new models** in the page header, which appears only while there are models to add.
+- **1 update** beside **Models** in the sidebar, however many models are new;
+- a button in the page header that says how many there are, such as **Add 3 new models**.
 
-**Update now** and **Add new models** both open the same confirmation, which lists the models it will add; confirm to add them. **Dismiss** hides the notice and the red dot until a later catalog change; **Add new models** stays in the header while there are models to add.
+The button opens a confirmation, which lists the models it will add; **Add new models** adds them. **Dismiss** in the same dialog takes away the mark in the sidebar until a later catalog change. The button then waits behind the **…** of the header while there are models to add.
 
 Adding:
 

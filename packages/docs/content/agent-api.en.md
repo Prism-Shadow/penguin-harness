@@ -44,10 +44,10 @@ API conversations have their own approval mode, separate from the one the compos
 
 | Mode | In the selector | What the calling program sees |
 | --- | --- | --- |
-| `allow-all` (default) | **Approve everything** | Every tool call runs; nothing waits on the caller |
-| `read-only` | **Approve read-only** | Read-only tools run; every other call waits for the caller's answer |
-| `always-ask` | **Ask every time** | Every tool call waits for the caller's answer |
-| `deny-all` | **Deny everything** | Every tool call is denied; the model reads the denial and carries on without it |
+| `allow-all` (default) | **Allow all** | Every tool call runs; nothing waits on the caller |
+| `read-only` | **Allow reads** | Read-only tools run; every other call waits for the caller's answer |
+| `always-ask` | **Always ask** | Every tool call waits for the caller's answer |
+| `deny-all` | **Deny all** | Every tool call is denied; the model reads the denial and carries on without it |
 
 - The mode is read when an API conversation is created and stays with that conversation. A change on the tab applies to API conversations created afterwards. To change one existing conversation, unarchive it, open it in the Web App and change its approval mode there.
 - A call that waits is listed by the conversation's approvals resource, `GET /sessions/:sessionId/approvals`, and, once you have unarchived the conversation, shown in it in the Web App as well; whichever answers first decides. Every call's decision then appears on the stream as an `approval_decision` record. The run waits with no time limit: until an answer, an abort, or the run stream's caller disconnecting, which denies it.

@@ -106,13 +106,13 @@ curl -H "Authorization: Bearer $(cat ~/.penguin/data/api-token)" \
 | GET | `/api/me/prefs` | 读取 UI 偏好 |
 | PUT | `/api/me/prefs` | 写入 UI 偏好（浅合并）；拒绝 `browserBackend`（`400`），它经由 [`PUT /api/builtin-browser/backend`](#agent-浏览器) 选择；同样拒绝 `backgroundImageId`，它只由背景图片接口写入 |
 | GET | `/api/me/drafts` | 你尚未发送的草稿：`{drafts: {<kind>:<id>: value}}` |
-| PATCH | `/api/me/drafts` | 按键写入草稿，值为 `null` 即删除：`{drafts}`，每次至多 50 条；返回 `204` |
+| PATCH | `/api/me/drafts` | 按键写入草稿，值为 `null` 即删除：`{drafts, over?}` → `{kept}`，每次至多 50 条。`over: {<键>: [标记]}` 用标记指明草稿可以覆盖哪些文字；`kept` 列出因账号中存有其他文字而未写入的草稿 |
 | GET | `/api/me/background-image` | 你的背景图片：`{image, imageId}`，没有时两者都为 `null` |
 | PUT | `/api/me/background-image` | 设置背景图片（不超过 1 MiB 的 PNG、JPEG 或 WebP data URL），传 `null` 即移除：`{image}` → `{imageId}` |
 | GET | `/api/me/archived-sessions/groups` | [设置 › 存储与备份 › 已归档对话](/settings#已归档对话)的分组：`?q=&source=&projectId=&servers=` → `{groups, total, asOf}` |
 | GET | `/api/me/archived-sessions` | 一个分组中的已归档 Session：`?projectId=&workspace=&limit=&before=&q=&source=` → `{sessions, hasMore}` |
 | POST | `/api/me/archived-sessions/unarchive` | 批量取消归档：`{sessionIds}` 或 `{filter}` → `{done, missing}` |
-| POST | `/api/me/archived-sessions/delete` | 批量删除：`{sessionIds}` 或 `{filter}` → `{done, missing}`；`sessionIds` 旁带上 `until` 时，此后又有活动、归档或取消归档过的会话，以及正在使用的会话会保留，并列在 `kept` 中，其子 Agent 会话一并计算；过滤条件带 `until` 时也这样列出。`until` 旁再带上 `evenInUse: true` 时，运行中的会话会先中止再删除，只保留此后归档或取消归档过的；没能删除的列在 `failed` 中 |
+| POST | `/api/me/archived-sessions/delete` | 批量删除：`{sessionIds}` 或 `{filter}` → `{done, missing}`；`sessionIds` 旁带上 `until` 时，此后又有活动、归档或取消归档过的会话，以及正在使用的会话会保留，并列在 `kept` 中，其子 Agent 会话一并计算；过滤条件带 `until` 时也这样列出。`until` 旁再带上 `evenInUse: true` 时，运行中的会话会先中止再删除，只保留此后归档或取消归档过的；带上 `stopRunning: true` 时，会先停止其中运行的任务或后台进程再删除，此后又用过的仍会保留；没能删除的列在 `failed` 中 |
 | GET | `/api/me/storage` | [设置 › 存储与备份](/settings#存储空间)的数字：按分类的字节数，按 Project 与 Agent 分项，管理员另有整个数据根 |
 | POST | `/api/me/storage/refresh` | 重新测量；应答同 `GET /api/me/storage` |
 | GET | `/api/me/storage/freeable` | 每种腾出空间的办法最多能腾出多少：→ `{temporary: {count, bytes}, oldChats: {olderThanDays, count, bytes}}` |
@@ -465,7 +465,7 @@ Project、Project 成员，以及保存在 `.project_config.toml` 中的 Project
 - `DELETE /api/projects/:projectId` 仅限所有者。`default_project` 与 CLI 共享，无法删除：返回 `409` `cannot_delete_default_project`。
 - 成员的写操作仅限所有者。
 - `chat-defaults` 对应 `[default_chat]` 配置块：`{agentId?, workspace?, approvalMode?, thinkingLevel?}`。任何成员都可以读取，只有所有者可以替换。PUT 会替换整个块：省略的键清除对应默认值，空请求体则移除整个块。`agentId` 必须指向 Project 中已存在的 Agent（否则返回 `400` `unknown_agent`）。`workspace` 只是预填值，创建 Session 时才会校验；留空表示临时 Workspace。文件里的审批模式无法识别时，`approvalMode` 为 `always-ask`，`approvalModeUnread` 给出文件里的原文；PUT 忽略这个字段。`unknownKeys` 列出这个块里当前版本不认识的键，它们不起作用；PUT 会去掉它们。`thinkingLevel` 用作未在自身配置里设置思考等级的 Agent 的兜底值，不接受 `none`。默认模型不属于这个块，由模型相关路由管理。
-- `command-policy` 对应 `[command_policy]` 配置块：`{enabled?, rules: [{name, pattern, description?, enabled?, action?}]}`，`action` 取 `"deny"`（缺省）或 `"ask"`。文件里存着 `enabled = true` 或不是布尔值的内容时，策略打开；PUT 不带 `enabled` 即存为关闭。文件里有无法识别的内容时，响应带 `unread`：`enabled` 与 `rules` 给出原文，`noPattern` 列出没有正则表达式的规则名。`unknownKeys` 与 `chat-defaults` 的一样，列出这个块里当前版本不认识的键。任何成员都可以读取，只有所有者可以替换。PUT 必须携带完整的规则列表（空数组表示没有任何规则），规则最多 64 条。每条规则需要名称（最多 64 个字符）和 pattern（最多 512 个字符，且必须能编译为正则表达式），description 最多 300 个字符。pattern 在服务端的引擎上编译失败返回 `400` `invalid_rule_pattern`，其 `details` 给出规则名 `rule`、规则在列表中从 0 起的下标 `index` 与引擎给的原因 `reason`；其他格式错误的规则返回 `400` `invalid_rules`，`enabled` 不是布尔值返回 `400` `invalid_enabled`。参见[命令策略](/configuration#命令策略)。
+- `command-policy` 对应 `[command_policy]` 配置块：`{enabled?, rules: [{name, pattern, description?, enabled?, action?}]}`，`action` 取 `"deny"`（缺省）或 `"ask"`。文件里存着 `enabled = true` 或不是布尔值的内容时，策略打开；PUT 不带 `enabled` 即存为关闭。文件里有无法识别的内容时，响应带 `unread`：`enabled` 与 `rules` 给出原文，`noPattern` 列出没有正则表达式的规则名。`unknownKeys` 与 `chat-defaults` 的一样，列出这个块里当前版本不认识的键。响应还带 `revision`，配置块变化时它随之改变：PUT 传回旧的 `revision` 会被拒绝（`409` `command_policy_changed`），不写入任何内容；不带它的 PUT 总会写入。任何成员都可以读取，只有所有者可以替换。PUT 必须携带完整的规则列表（空数组表示没有任何规则），规则最多 64 条。文件中没有正则表达式的规则不属于这个列表：它们留在文件里，直到 PUT 新增同名规则。每条规则需要名称（最多 64 个字符）和 pattern（最多 512 个字符，且必须能编译为正则表达式），description 最多 300 个字符。pattern 在服务端的引擎上编译失败返回 `400` `invalid_rule_pattern`，其 `details` 给出规则名 `rule`、规则在列表中从 0 起的下标 `index` 与引擎给的原因 `reason`；其他格式错误的规则返回 `400` `invalid_rules`，`enabled` 不是布尔值返回 `400` `invalid_enabled`。参见[命令策略](/configuration#命令策略)。
 
 ### 语义化 id 提议
 
@@ -926,7 +926,7 @@ Benchmark 接口属于[自进化工作台](/self-evolution-workbench)，由它�
 - `excludeOrg=1` 会把组织的工位会话、工单会话和子 Session 一并移出这一页以及 `counts=1` 的总数，这正是开发模式的列表所要的。取其他值返回 400。
 - `GET /sessions/archive?workspaceGroup=` 说明此刻归档一个 Workspace 会归档什么，不分 Agent：`{count, running, waiting, asOf}`，`running` 是正在工作的 Session 数，`waiting` 是等待审批的 Session 数。`POST /sessions/archive` 接受 `{workspaceGroup, until?}`，归档它们并返回 `{done, kept?}`，不会停止任何运行。把统计返回的 `asOf` 作为 `until` 传入时，此后创建或取消归档的 Session 不受影响，其 id 列在 `kept` 中。不带 `until` 则归档全部 `active` Session。
 - 创建时 `modelId` 和 `provider` 必须成对出现：要指定模型就传完整一对，两个都省略则使用 Project 的默认模型。只传一个返回 400。
-- 显式传入的 `workspace` 必须是已存在的目录，永远不会自动创建。省略时自动创建一个临时 Workspace。不传 `approvalMode` 时，Session 依次取 Project 的[默认审批模式](/configuration#新对话默认值)、沙箱打开时默认预设的询问模式、`allow-all`。`noLooserThan`（`{approvalMode?, sandbox?: {mode?, network?}}`）写明发送者当时看到的权限：即使默认值此后变得更宽松，Session 也按它或更严格的权限开始。
+- 显式传入的 `workspace` 必须是已存在的目录，永远不会自动创建。省略时自动创建一个临时 Workspace。不传 `approvalMode` 时，Session 依次取 Project 的[默认审批模式](/configuration#新对话默认值)、沙箱打开时默认预设的询问模式、`allow-all`。`noLooserThan`（`{approvalMode?, sandbox?: {mode?, network?}}`）写明发送者当时看到的权限：即使默认值此后变得更宽松，Session 也按它或更严格的权限开始。`shownApprovalMode` 是 `noLooserThan.approvalMode` 的旧名；同时传了 `approvalMode` 时不起作用。
 - `client` 是记录在数据行上的来源提示：CLI 发起的请求为 `"cli"`，默认 `"web"`。组织的工位会话和工单会话由服务器自己写入 `"org"`，Agent API 的运行新建的 Session 由服务器写入 `"api"`，这两个值客户端都不能发送。`excludeOrg` 用它剔除 `org` 行，Agent API 只延续 `api` 行；见 [Agent API](/agent-api#会话)。Trace 未记录 `source` 的 `"org"` 行（旧版本写下的，或尚未运行过的）读作 `company` 会话。
 - Session 的 `source` 表示它是哪一类会话（见 [session_meta](/amsp-records#sessionmeta)），它与用户的归档标记一起决定 Session 的类别。`subagent` 与 `company` 会话无论标记如何都不属于任何类别，因此带 `category`、`workspaceGroup` 或 `counts=1` 的请求会把它们移出这一页和所有总数，只有不带这些参数的完整列表才返回它们。其余的会话，用户归档的，或 `source` 为 `api`、`schedule`、`cli`、`workbench` 且用户没有取消归档的，为 `archived`；否则为 `active`。取消归档会写入一个保留标记，之后的运行从不清除它，所以用户取消归档过的程序会话保持 `active`，直到再次被归档。这条规则在每次读取时计算，不改写磁盘上的任何内容；Session 信息中的 `archived` 就是它的结论。Trace 开头尚未读过的行不带 `source`，按 `active` 计。
 - 创建时 `source` 只接受 `"cli"`，由 `penguin run` 发送；其他来源只由服务器自己写入，省略时创建 `user` 会话。已停用的 `"benchmark"` 仍然接受，按 `"cli"` 处理。
@@ -1069,7 +1069,7 @@ interface RunFormLive {
 | GET | `/steer/:steerId` | 读取一条没有任何运行投递过的消息 |
 | DELETE | `/follow-ups/:followUpId` | 撤回一个排队的后续 Task |
 | POST | `/interrupt` | 立即发出一条等待中的消息：`{followUpId}` 或 `{steerId}` → 202 |
-| POST | `/approvals/:toolCallId` | 审批决定：`{decision}`，`allow` 或 `deny` → 204 |
+| POST | `/approvals/:toolCallId` | 审批决定：`{decision, id?}`，`allow` 或 `deny`，加上所回答问题的 `id` → 204 |
 | POST | `/tool-calls/:toolCallId/background` | 把一个执行中的工具调用移入后台 → 204 |
 | POST | `/subagents/:childSessionId/message` | 向一个子 Agent 会话发送消息：`{text, noLooserThan?, messageKey?}` → `{outcome}` |
 | POST | `/subagents/:childSessionId/abort` | 停止一个子 Agent 会话的当前运行 |
@@ -1584,7 +1584,7 @@ export type ServerEvent =
 - `approval_closed` 结束一个没有得到回答的 `approval_request`：提问的运行已停止。改变审批模式不会回答已经打开的问题。得到回答的审批则以 `approval_decision` 记录结束。子 Agent 的调用在它自己的流上也会收到这两个事件，不带它的 `origin`。
 - `task_state` 还携带排队的后续消息数量（`queued`）、仍在等待投递的插话消息（`pendingSteering`）、不会再有运行投递的消息（`returnedSteering`，最早的在前）、排队的后续消息本身（`pendingFollowUps`）以及活跃的子 Agent（`subagents`）。字段缺失表示没有。
 - `idle` 状态的 `task_state` 另带 `quiescent`：Session 不再欠任何后台回报时为 `true`；Agent 在后台启动的命令或子 Agent 还会回报时为 `false`。为 `false` 时，回报会开启 Session 的下一个 Task；若最后一份欠着的工作不经回报就落定，随后补发一条 `quiescent: true` 的 `idle` `task_state`。`penguin run` 与 `penguin session input` 在 `quiescent: true` 的空闲时退出。子 Agent 的 `task_state` 与早于该字段的服务器不带它，此时客户端以第一次空闲为结束。
-- 用户发给对话的消息，不论是启动 Task、插话还是作为后续消息排队，都在请求得到响应之前写入数据库，直到某次运行把它写入 Trace。`returnedSteering` 里是运行结束时没能投递的插话；服务端停止过之后，还包括当时没有被任何运行记录下来的全部消息，它们都不会自动启动。停止前刚交给某次运行的消息，先在 Trace 里核对，Trace 中没有才退回。退回的消息只属于发送它的人：其他人读取或删除时返回 409 `not_pending`。用本机 API token 发送的消息没有对应的用户，会退给打开这个对话的任意成员。发给在父 Session 内运行的子 Agent 的消息，以及服务端自己发送的输入（例如定时任务的），不保留。
+- 用户发给对话的消息，不论是启动 Task、插话还是作为后续消息排队，都在请求得到响应之前写入数据库，直到某次运行把它写入 Trace。`returnedSteering` 里是运行结束时没能投递的插话，以及运行在记录之前就失败的消息（例如图片无法保存）；服务端停止过之后，还包括当时没有被任何运行记录下来的全部消息，它们都不会自动启动。停止前刚交给某次运行的消息，先在 Trace 里核对，Trace 中没有才退回。Trace 无法读取时，消息不在 `returnedSteering` 里，读取或删除它返回 503 `not_settled`。退回的消息只属于发送它的人：其他人读取或删除时返回 409 `not_pending`。用本机 API token 发送的消息没有对应的用户，会退给打开这个对话的任意成员。发给在父 Session 内运行的子 Agent 的消息，以及服务端自己发送的输入（例如定时任务的），不保留。
 - `session_title` 发送到 Session 的通道，以及 Project 所有者和成员的用户通道。
 - `session_state` 用 `sessionId` 指明是哪个 Session、用 `projectId` 指明所属 Project，因此 Session 列表的每一行都能保持实时，而不只是客户端当前打开的那个会话；列表还能据此认出本 Project 中自己尚未持有的 Session，再按 id 单独拉取；Web App 的侧边栏只在该 Session 为活跃时才显示这一行。事件携带重绘这一行所需的字段，无需重新拉取：刚写入的 `lastActiveAt`，以及 `hasTrace`。状态为 `running` 或 `compacting` 时 `hasTrace` 必为 true，因为正在运行的 Session 必然已经启动过 Task。它发送到 Project 所有者和成员的用户通道。
 - 以下情况会触发 `session_background`：命令超过让出窗口转入后台，或以 `run_in_background` 启动；进程退出或停止；后台子 Agent 开始一轮、结束一轮或释放。事件携带 `SessionInfo.backgroundTasks` 的当前值（`processes` = 仍在运行的后台命令会话数，`subagents` = 已转入后台、正处于一轮中的子 Agent Session 数），归零时同样发送，列表无需重新拉取就能撤下标记。两个计数都为零时，列表行和单个 Session 的 GET 会省略这个字段。受众与 `session_state` 相同。

@@ -115,13 +115,13 @@ To change which entries are favorites:
 
 Each area keeps the order of the table above, however its entries got there, and with nothing collapsible the chevron bar is gone. The choices are saved per browser.
 
-### Notification dots
+### Counts on entries
 
-A dot on a page entry means something is waiting there:
+A number beside a page entry, such as **3 updates**, means something is waiting there. While the sidebar is collapsed, the entry's icon has a dot instead.
 
-| Entry | What the dot means |
+| Entry | What is counted |
 | --- | --- |
-| **Agents** | Agents on an outdated kernel |
+| **Agents** | Agents with a new default configuration |
 | **Models** | Preset models to sync (shown to owners) |
 | **Plugins** | Plugin updates |
 | **Cost Center** | Unexpected errors |
@@ -231,13 +231,13 @@ Some of these are for Project owners only:
 
 The prompt box comes with clickable examples that fill the draft. When the page adds fixed instructions to what you type, a folded **Full prompt** preview shows them, with **Copy prompt**.
 
-There is one way out: **Edit in a new conversation**. It opens a new conversation with the Project's `default_agent`, or the first agent when there is none, and prefills the composer with the prompt. Whether to send it is yours to decide. The Self-Evolution Workbench is the exception: its **Create with AI** ends in **Start**, which sends the request at once in a new conversation of yours; see [Start a task](/self-evolution-workbench#start-a-task).
+There is one way out: **Open in a new chat**. It opens a new conversation with the Project's `default_agent`, or the first agent when there is none, and prefills the composer with the prompt. Whether to send it is yours to decide. The Self-Evolution Workbench is the exception: its **Create with AI** ends in **Start**, which sends the request at once in a new conversation of yours; see [Start a task](/self-evolution-workbench#start-a-task).
 
 - The prompt survives a reload of that new-chat page.
 - Leave the page without editing or sending it, and the prompt is dropped. It cannot resurface in a later conversation.
 - Type into it, and it becomes an ordinary draft, kept like anything else you write.
 
-The Scheduled tasks panel is the exception. Its way out is **Edit in this conversation**, which fills the current conversation's composer. See [Scheduled tasks](/schedules).
+The Scheduled tasks panel is the exception. Its way out is **Edit in this chat**, which fills the current conversation's composer. See [Scheduled tasks](/schedules).
 
 ## Production deployment
 

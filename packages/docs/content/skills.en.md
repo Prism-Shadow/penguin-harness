@@ -71,22 +71,21 @@ Other ways to install:
 
 New versions of the built-in plugins arrive with PenguinHarness updates. An agent keeps its installed copy until you update it. When an install is behind the library, you see:
 
-- a red dot on **Plugins** in the sidebar;
-- a notice at the top of the **Plugins** page, "Changes detected: N to upgrade", with **Update now** and **Dismiss**;
-- **Update** on the plugin's card when the current agent's install is behind, and an **Update** button next to the agent in the install flow's agent list.
+- a count beside **Plugins** in the sidebar;
+- an **Updates** group at the top of the **Plugins** page, which holds every plugin that is behind, each with **Update** in its row.
 
 To update:
 
 1. Choose what to update:
-   - To update every outdated plugin, select **Update now** in the notice.
-   - To update one plugin on the current agent, select **Update** on its card.
-   - To update one plugin on another agent, select **Update** next to the agent in the install flow's agent list.
+   - To update several plugins at once, select **Update all** in the head of the **Updates** group. When the group also has an update this button doesn't take, one of a plugin's server module or of an agent on another machine, it says how many it takes, such as **Update 3 on Agents**.
+   - To update one plugin on every agent that is behind, select **Update** in its row.
+   - To update one plugin on a single agent, open the plugin and select **Update** beside the agent.
 2. Review what the update will touch, then select **Update**. For each agent, the dialog lists the Skills and the hook package whose installed version differs from the library's, with both versions. The plugin's MCP servers are listed as replaced: they carry no version, and a change to them alone never shows an update.
 
 > [!WARNING]
 > Updating reinstalls the library copy over each agent's installed Skill and hook files, and replaces the plugin's MCP servers on the agent. Any local edits are lost, so export a backup first if you need them. See [Manage an agent's Skills](#manage-an-agents-skills).
 
-**Dismiss** hides the notice and the sidebar dot until the library version changes again. The update buttons on the cards stay.
+**Dismiss** in the head of the group hides the count in the sidebar until the library version changes again. The group and its buttons stay.
 
 ## Use a Skill in a chat
 
