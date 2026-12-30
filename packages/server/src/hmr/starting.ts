@@ -3,14 +3,12 @@
  * before `start` has built one, and the seam can find no generation current. Both are 503
  * with the reason. Only the first ends by itself, so only it asks for a retry — and only it
  * has a socket counterpart, since an upgrade never reaches the fetch handler that answers it.
- *
- * A person who opens or reloads a page in that window gets one that says so and goes on by itself
- * (starting-page.ts); every other client gets the words alone, which some of them read.
+ * A browser opening a page while the server starts gets the reason as a page that reloads itself.
  */
 import type { IncomingMessage, Server as HttpServer } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer } from "ws";
-import { OWN_503_HEADER, STARTING_PAGE } from "./starting-page.js";
+import { STARTING_BODY, STARTING_STYLE } from "./starting-page.generated.js";
 
 /** RFC 6455's "Try Again Later": what a socket hears where a request hears the starting 503. */
 export const TRY_AGAIN_LATER = 1013;
@@ -18,14 +16,34 @@ export const TRY_AGAIN_LATER = 1013;
 const STARTING = "penguin-server is starting";
 
 export function startingResponse(request?: Request): Response {
-  return opensPage(request)
-    ? unavailable(STARTING_PAGE, true, "text/html")
+  // Other clients read the plain words (library/cli/src/client.ts).
+  return request?.method === "GET" && request.headers.get("accept")?.includes("text/html")
+    ? unavailable(startingPage(request), true, "text/html")
     : unavailable(STARTING, true);
 }
 
-/** Whether a browser asks for a page to show, rather than a script or a tool for an answer. */
-function opensPage(request: Request | undefined): boolean {
-  return request?.method === "GET" && !!request.headers.get("accept")?.includes("text/html");
+/** Whole in itself, since the Web App can't be served yet; packages/outer-pages draws it. A refresh adds no history entry. */
+function startingPage(request: Request): string {
+  const { pathname, search } = new URL(request.url);
+  // Named, or an address with a #fragment would only jump to it and never ask again. Relative, so
+  // that it holds behind a proxy's prefix; of HTML's marks, URL leaves only "&" to escape.
+  const address = `./${pathname.split("/").at(-1)}${search}`.replaceAll("&", "&amp;");
+  const [lang, title, sentence] = /^zh\b/i.test(request.headers.get("accept-language") ?? "")
+    ? ["zh-CN", "正在启动 PenguinHarness…", "页面稍后会自动打开。"]
+    : ["en", "Starting PenguinHarness…", "The page opens by itself in a moment."];
+  return `<!doctype html>
+<html lang="${lang}" data-theme="modern" data-theme-base="modern">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="refresh" content="2;url=${address}">
+<title>PenguinHarness</title>
+<style>${STARTING_STYLE}</style>
+</head>
+<body class="style-penguin">${STARTING_BODY.replace("{{heading}}", title).replace("{{wait}}", sentence)}</body>
+</html>
+`;
 }
 
 export function noPlatformResponse(reason: string): Response {
@@ -58,7 +76,6 @@ function unavailable(text: string, retry: boolean, type = "text/plain"): Respons
   return new Response(text, {
     status: 503,
     headers: {
-      [OWN_503_HEADER]: "1",
       ...(retry ? { "retry-after": "1" } : {}),
       "cache-control": "no-store",
       "content-type": `${type}; charset=utf-8`,
