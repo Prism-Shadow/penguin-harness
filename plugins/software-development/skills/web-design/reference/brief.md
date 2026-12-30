@@ -40,7 +40,7 @@ In English: the sentence is "Before I build, please settle the choices below; on
 
 On the answer:
 
-- **Workbench**: build it with the `penguin-plugin` Skill. Follow its defaults for installation and App Center visibility and use [the frame guidance](layout.md#inside-penguin). If a Skill will do the user’s task, follow the [assistant workflow](chat-interface.md#workbench-assistants).
+- **Workbench**: leave this Skill and build it with the `penguin-plugin` Skill.
 - **Standalone app**: scaffold a project in the Workspace as this Skill describes.
 - **An "always" answer**: first save it to user memory, then build. Write `<user memory dir>/workbench-or-app.md`:
 

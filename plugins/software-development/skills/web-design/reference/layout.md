@@ -42,16 +42,6 @@ In this example the two groups each need 16rem and their gap needs 1rem. Query t
 
 Nest `.inspector-fields` inside `.inspector-content` in the scrolling body. If an action group wraps, let it take its own line. Keep a genuinely two-dimensional surface like a log, table or canvas scrollable locally. Check the last record by keyboard. A sticky footer that covers it can look perfect in a screenshot of the first record.
 
-## Inside Penguin
-
-Follow `penguin-plugin` for packaging and imports. Open the frame beside a chat. The host already provides the tab, theme and user text setting. Preserve them. Avoid bringing in another navigation shell, font, palette or theme switch.
-
-A plain HTML Workbench receives `/workbench-ui.css`. Inspect the body first. Its default padding can already supply the outer gutter. Start with `--wb-fg`, `--wb-muted`, `--wb-border`, `--wb-radius` and `.wb-row`. Adding a padded card around the whole view spends the same space twice.
-
-A TSX Workbench receives the component stylesheet. Import from the root of `@prismshadow/penguin-ui`, use component size props and style named classes with `--ui-*` tokens. Check the installed declarations in `.harness/ui/` for the props the runtime accepts. Link custom CSS in the HTML. A TSX file changes the injected stylesheet for every page of that Workbench, so plain HTML `wb-*` helpers no longer apply there. Avoid bare element overrides and generated Tailwind classes. Check transparent surfaces over the real host background in each mode.
-
-[Reopen the same run](review.md) beside the conversation, expand the Workbench and return to the split. Change the host's type setting while the detail is open. If the user has to reconstruct their place, the layout still needs work.
-
 ## A routing dashboard beside chat
 
 Imagine returning to a board while several tasks are running. One needs a decision. A prominent total tells you how busy things are, but you still have to find the question. Give **Needs you** the first row and name the task and the next action together. Follow it with the main work, then overview counts. Put secondary information and instructions last. Once the only question is resolved, give the work that space back.
