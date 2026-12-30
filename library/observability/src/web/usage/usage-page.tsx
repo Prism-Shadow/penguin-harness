@@ -194,15 +194,22 @@ function UsageOverview() {
   // precision. A range change keeps the precision when the new preset still
   // offers it, otherwise snaps to the preset's default.
   // A link says how far back its own figure counts (`?range=30d`), and the page opens there.
-  const opened = searchParams.get("range") === "30d" ? "30d" : "7d";
-  const [preset, setPreset] = useState<RangePreset>(opened);
-  const [from, setFrom] = useState(() => presetRange(opened, new Date()).from);
-  const [to, setTo] = useState(() => presetRange(opened, new Date()).to);
+  const linked = searchParams.get("range") === "30d" ? "30d" : "7d";
+  const [preset, setPreset] = useState<RangePreset>(linked);
+  const [from, setFrom] = useState(() => presetRange(linked, new Date()).from);
+  const [to, setTo] = useState(() => presetRange(linked, new Date()).to);
   const applyRange = (nextPreset: RangePreset, nextFrom: string, nextTo: string) => {
     setPreset(nextPreset);
     setFrom(nextFrom);
     setTo(nextTo);
   };
+  // The page stays while others are on screen, so another link can reach it: as for the Agent.
+  const [rangeSeen, setRangeSeen] = useState(linked);
+  if (rangeSeen !== linked) {
+    setRangeSeen(linked);
+    const next = presetRange(linked, new Date());
+    applyRange(linked, next.from, next.to);
+  }
   /** The dashboard's answer, tagged with the Project it was read for. */
   const [dataRead, setData] = useState<Scoped<UsageResponse> | null>(null);
   const data = scopedValue(dataRead, projectId);
