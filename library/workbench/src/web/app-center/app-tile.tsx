@@ -197,6 +197,7 @@ export function AppTile({
   const owner = [shortcut.agentName, shortcut.machineLabel].filter(Boolean).join(" · ");
   const building = shortcut.build === "building";
   const failed = shortcut.build === "failed";
+  const failedServing = failed && shortcut.pageId !== undefined;
   /**
    * Whether a click does nothing: an app out of reach never opens, and a building one opens only
    * when it is already running, with a window to bring back.
@@ -206,9 +207,11 @@ export function AppTile({
     ? S.appCenter.running
     : building
       ? S.appCenter.building
-      : failed
-        ? S.appCenter.broken
-        : null;
+      : failedServing
+        ? S.appCenter.brokenServing
+        : failed
+          ? S.appCenter.broken
+          : null;
   // A system app is always ready, and the platform's rather than an Agent's: it says so instead.
   const system = shortcut.system !== undefined;
   // A hover hint says only what the tile does not show: why a building tile does not open, what
@@ -219,9 +222,11 @@ export function AppTile({
       ? null
       : building
         ? S.appCenter.buildingTip(title, owner)
-        : failed
-          ? S.appCenter.failedTip(title, owner)
-          : null;
+        : failedServing
+          ? S.appCenter.failedServingTip(title, owner)
+          : failed
+            ? S.appCenter.failedTip(title, owner)
+            : null;
   const tip = stateTip === null ? note : withNote(stateTip, note);
   const name = withNote(
     system ? S.appCenter.systemTileName(title, state) : S.appCenter.tileName(title, owner, state),

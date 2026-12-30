@@ -14,6 +14,7 @@ import {
   PLUGINS_FILE,
   committedAssetsDir,
   discoverBuiltinPlugins,
+  loadPluginSpecifiers,
   loadPlugins,
   pluginBases,
   readPluginClosure,
@@ -447,5 +448,107 @@ describe("builtin plugins", () => {
       JSON.stringify({ assets: { dir: "store/assets/x" } }),
     );
     expect(await committedAssetsDir(root)).toBe(path.join(root, "hmr", "store/assets/x"));
+  });
+});
+
+describe("plugin interface compatibility and hot reuse", () => {
+  const OLD_LOG = {
+    name: "Log",
+    methods: { line: { params: [{ data: "string" }], returns: { void: true } } },
+    slots: {},
+  } as const;
+  const NEW_LOG = {
+    name: "Log",
+    methods: {
+      debug: { params: [{ data: "string" }], returns: { void: true } },
+      info: { params: [{ data: "string" }], returns: { void: true } },
+      warn: { params: [{ data: "string" }], returns: { void: true } },
+      error: { params: [{ data: "string" }], returns: { void: true } },
+    },
+    slots: {},
+  } as const;
+  const resetPorts = () =>
+    bindPluginPlatformPorts({
+      unpackedAssetsDir: (dir) => dir,
+      platformIfaceTable: { ifaces: {}, types: {} },
+      isDevProfile: () => false,
+    });
+
+  async function writeChildLogPlugin(name: string): Promise<string> {
+    const dir = path.join(root, "node_modules", ...name.split("/"));
+    await mkdir(dir, { recursive: true });
+    await writeFile(path.join(dir, "package.json"), JSON.stringify({ name, main: "./index.mjs" }));
+    await writeFile(
+      path.join(dir, IFACES_FILE),
+      JSON.stringify({
+        ifaces: { "penguin#Log": OLD_LOG },
+        types: {},
+        modules: {
+          ParentMod: {
+            name: "ParentMod",
+            requires: {},
+            provides: {},
+            contributes: {},
+            children: ["ChildWorker"],
+          },
+          ChildWorker: {
+            name: "ChildWorker",
+            requires: { log: { iface: "penguin#Log" } },
+            provides: {},
+            contributes: {},
+            children: [],
+          },
+        },
+        plugin: { modules: ["ParentMod"], replaces: [] },
+      }),
+    );
+    await writeFile(
+      path.join(dir, "index.mjs"),
+      lower(`
+        import { Module, Use } from ${JSON.stringify(decorators)};
+        @Module() export class ChildWorker { @Use() log; }
+        @Module({ children: [ChildWorker] }) export class ParentMod {}
+        export default { modules: [ParentMod] };
+      `),
+    );
+    return path.join(dir, "index.mjs");
+  }
+
+  it("checks nested child interfaces on cold load and hot reuse, and tags legacy reused defs", async () => {
+    const file = await writeChildLogPlugin("@acme/child-log");
+    try {
+      bindPluginPlatformPorts({
+        unpackedAssetsDir: (dir) => dir,
+        platformIfaceTable: { ifaces: { "penguin#Log": OLD_LOG }, types: {} },
+        isDevProfile: () => false,
+      });
+      const first = await loadPluginSpecifiers([file], []);
+      expect(first.failed.size).toBe(0);
+      const loaded = first.loaded[0]!;
+      expect(loaded.modules[0]!.plugin).toBe("child-log");
+
+      const reused = await loadPluginSpecifiers([file], [], { reuse: new Map([[file, loaded]]) });
+      expect(reused.loaded[0]).toBe(loaded);
+
+      const untagged = { ...loaded, modules: loaded.modules.map(({ plugin: _, ...rest }) => rest) };
+      const retagged = await loadPluginSpecifiers([file], [], {
+        reuse: new Map([[file, untagged]]),
+      });
+      expect(retagged.loaded[0]!.modules[0]!.plugin).toBe("child-log");
+
+      bindPluginPlatformPorts({
+        unpackedAssetsDir: (dir) => dir,
+        platformIfaceTable: { ifaces: { "penguin#Log": NEW_LOG }, types: {} },
+        isDevProfile: () => false,
+      });
+      const coldMismatch = await loadPluginSpecifiers([file], []);
+      expect(coldMismatch.failed.get(file)).toMatch(/ChildWorker: requires\.log 'penguin#Log'/);
+      const reuseMismatch = await loadPluginSpecifiers([file], [], {
+        reuse: new Map([[file, loaded]]),
+      });
+      expect(reuseMismatch.failed.get(file)).toMatch(/ChildWorker: requires\.log 'penguin#Log'/);
+    } finally {
+      resetPorts();
+    }
   });
 });
