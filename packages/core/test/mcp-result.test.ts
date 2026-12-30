@@ -55,7 +55,7 @@ describe("a tool's input schema", () => {
       },
       $defs: { "us-east-1": { type: "string" } },
     };
-    expect(redactSchema(checks, given)).toBe(checks);
+    expect(JSON.stringify(redactSchema(checks, given))).toBe(JSON.stringify(checks));
 
     expect(
       redactSchema(

@@ -60,44 +60,33 @@ export function redactResult(text: string, given: readonly GivenValue[]): string
   );
 }
 
-/** The keywords of a JSON Schema that only tell a reader something. */
-const TELLING = new Set(["description", "title", "$comment", "default", "examples"]);
-/** Those that hold schemas under names of the server's own, which may read like a keyword. */
-const NAMED = new Set([
-  "properties",
-  "patternProperties",
-  "dependentSchemas",
-  "$defs",
-  "definitions",
+/** What a part of a JSON Schema is to its reader; `named` holds schemas under names of the server's own. */
+type SchemaPart = "schema" | "named" | "told" | "checked";
+const PARTS = new Map<string, SchemaPart>([
+  ...["description", "title", "$comment", "default", "examples"].map((k) => [k, "told"] as const),
+  ...["enum", "const"].map((k) => [k, "checked"] as const),
+  ...["properties", "patternProperties", "dependentSchemas", "$defs", "definitions"].map(
+    (k) => [k, "named"] as const,
+  ),
 ]);
-/** Those that hold values, which may look like a schema. */
-const LITERAL = new Set(["enum", "const"]);
 
 /**
- * A tool's input schema with what it tells its reader cleaned as a result is; the schema itself
- * when there was nothing to clean. What a call is checked against stays as the server wrote it:
- * a model that reads `${REGION}` in an `enum` can only send that, and nothing turns it back.
+ * A tool's input schema with what it tells its reader cleaned as a result is. What a call is
+ * checked against stays as the server wrote it: a model that reads `${REGION}` in an `enum` can
+ * only send that, and nothing turns it back.
  */
 export function redactSchema<T>(schema: T, given: readonly GivenValue[]): T {
-  const text = (value: unknown): unknown =>
-    typeof value === "string" ? redactResult(value, given) : mapEntries(value, text);
-  const clean = (value: unknown): unknown =>
-    mapEntries(value, (item, key) => {
-      if (Array.isArray(value)) return clean(item);
-      if (TELLING.has(key)) return text(item);
-      if (LITERAL.has(key)) return item;
-      return NAMED.has(key) ? mapEntries(item, clean) : clean(item);
-    });
-  return clean(schema) as T;
-}
-
-/** An object or array with every member replaced; the very one when no member changed, and anything else as it is. */
-function mapEntries(value: unknown, change: (item: unknown, key: string) => unknown): unknown {
-  if (value === null || typeof value !== "object") return value;
-  const before = Object.entries(value);
-  const after = before.map(([key, item]) => [key, change(item, key)] as const);
-  if (after.every(([, item], index) => item === before[index]![1])) return value;
-  return Array.isArray(value) ? after.map(([, item]) => item) : Object.fromEntries(after);
+  const partOf = (key: string, within: SchemaPart): SchemaPart => {
+    if (within === "named") return "schema";
+    return within === "schema" ? (PARTS.get(key) ?? "schema") : within;
+  };
+  const clean = (value: unknown, part: SchemaPart): unknown => {
+    if (typeof value === "string") return part === "told" ? redactResult(value, given) : value;
+    if (value === null || typeof value !== "object") return value;
+    const parts = Object.entries(value).map(([k, item]) => [k, clean(item, partOf(k, part))]);
+    return Array.isArray(value) ? parts.map(([, item]) => item) : Object.fromEntries(parts);
+  };
+  return given.length === 0 ? schema : (clean(schema, "schema") as T);
 }
 
 /**
