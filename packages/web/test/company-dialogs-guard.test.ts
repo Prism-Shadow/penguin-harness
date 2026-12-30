@@ -44,7 +44,7 @@ import {
 import { ChannelTextDialog } from "@prismshadow/penguin-library-organization/web/company/channel-dialogs";
 import { CalendarEventDialog } from "@prismshadow/penguin-library-organization/web/company/calendar-page";
 import { CreateTicketDialog } from "@prismshadow/penguin-library-organization/web/company/tickets-page";
-import { ThemeProvider } from "../src/state/theme";
+import { ThemeProvider, useTheme, type CurrencyPref } from "../src/state/theme";
 import { AuthProvider } from "../src/state/auth";
 import { CompanyProvider } from "@prismshadow/penguin-library-organization/web/company/company-state";
 import { LocaleProvider } from "../src/state/locale";
@@ -62,6 +62,7 @@ import {
   hasButton,
   mount,
   pressEscape,
+  run,
   type,
   unmountAll,
   waitFor,
@@ -208,6 +209,12 @@ describe("an employee's budget", () => {
     await unmountAll();
   });
 
+  let chooseCurrency: (currency: CurrencyPref) => void;
+  const Currency = () => {
+    chooseCurrency = useTheme().setCurrency;
+    return null;
+  };
+
   async function openBudget() {
     const network = stubFetch((req) =>
       json({ ...EMPLOYEE, budget: (req.body as { budget: number }).budget }),
@@ -228,6 +235,7 @@ describe("an employee's budget", () => {
           onSaved,
         }),
         h(UnsavedPrompt),
+        h(Currency),
       ),
     );
     return { network, onClose, onSaved };
@@ -243,6 +251,17 @@ describe("an employee's budget", () => {
     await click(button(en.common.save));
     await waitFor(() => onSaved.mock.calls.length === 1);
     expect(network.requests.map((r) => [r.method, r.body])).toEqual([["PATCH", { budget: 80 }]]);
+  });
+
+  it("is written as the money that was typed when the reader's currency changes meanwhile", async () => {
+    localStorage.setItem("penguin.currency", "CNY");
+    const { network, onSaved } = await openBudget();
+    await type(field(en.company.chart.budget), "1400");
+    await run(() => chooseCurrency("USD"));
+    await click(button(en.common.save));
+    await waitFor(() => onSaved.mock.calls.length === 1);
+    localStorage.clear();
+    expect(network.requests.map((r) => r.body)).toEqual([{ budget: 200 }]);
   });
 
   it("asks before Cancel drops an edited budget", async () => {

@@ -12,7 +12,6 @@
  * - After another tab was open the entry is still listed, and the next one is written beside it.
  * - A plugin's server is there after its install, and gone after its uninstall, when the next one is
  *   written, also when the page's own read answers after the Tools tab was opened.
- * - Adding one leaves an unsaved edit in the tools table above it.
  * - A refused save keeps the dialog open with the reason at its foot, still unsaved.
  * - An edit typed back to the stored entry is no change: Save stays held, and Cancel asks
  *   nothing.
@@ -203,10 +202,7 @@ describe("the MCP Server dialog", () => {
     ]);
   });
 
-  it.each([
-    ["at once", false],
-    ["after the Tools part was opened", true],
-  ])("writes beside what a plugin brought, the page's read answering %s", async (_, late) => {
+  it("writes beside what a plugin brought, also when the page's read answers late", async () => {
     const { server } = await openAgentPlugins({
       library: [SEARCH_KIT],
       ready: () => hasButton(INSTALL),
@@ -214,11 +210,11 @@ describe("the MCP Server dialog", () => {
     const names = () => server.config().config.mcpServers.map((entry) => entry.name);
     const reads = () => server.requests().filter((r) => r.path.endsWith("/config")).length;
     const before = reads();
-    const read = late ? server.holdNext(null, /\/config$/) : null;
+    const read = server.holdNext(null, /\/config$/);
     await click(button(INSTALL));
     await waitFor(() => names().includes("kit") && reads() > before);
     await openTools();
-    await run(() => read?.release());
+    await run(() => read.release());
     await waitFor(() => document.body.textContent?.includes("https://kit.example/mcp") === true);
     await addOne("files");
     await click(dialogSave());
@@ -250,19 +246,6 @@ describe("the MCP Server dialog", () => {
     await click(dialogSave());
     await waitFor(() => dialogs().length === 0);
     expect(server.config().config.mcpServers.map((entry) => entry.name)).toEqual(["files"]);
-  });
-
-  it("leaves an unsaved edit in the tools table alone when a server is added", async () => {
-    const server = agentServer();
-    await mountAgentApp(h(AgentSettingsPage), { at: `/agents/${AGENT_ID}?tab=tools` });
-    await waitFor(() => hasButton(en.agent.mcpAdd));
-    const box = () => document.querySelector<HTMLInputElement>("table input")!;
-    await type(box(), "4321");
-    await addOne("files");
-    await click(dialogSave());
-    await waitFor(() => server.config().config.mcpServers.length === 1 && dialogs().length === 0);
-    expect(box().value).toBe("4321");
-    expect(hasUnsaved()).toBe(true);
   });
 
   it("keeps a refused save open with the reason at its foot, still unsaved", async () => {

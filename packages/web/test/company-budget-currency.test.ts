@@ -1,28 +1,20 @@
 // @vitest-environment jsdom
 /**
- * A budget being typed for a new company (library/organization/src/web/company/org-dialogs.tsx), a
- * new employee or an employee (employee-dialogs.tsx there) while the reader's currency changes
- * under it, as it does when the system's language changes.
- *
- * - Given 1400 typed in ¥, when the currency becomes $ and Create is pressed, then the company gets
- *   the $200 that were typed, and the kept draft still says ¥.
- * - Given the same in hiring and in an employee's budget, then the money that was typed is written.
+ * A budget being typed for a new company or a new employee while the reader's currency changes under
+ * it, as it does when the system's language changes: the money that was typed is written, and a new
+ * company's kept draft says in which currency.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { createElement as h, Fragment, type ReactElement } from "react";
 import { CompanyProvider } from "@prismshadow/penguin-library-organization/web/company/company-state";
-import {
-  EmployeeEditDialog,
-  HireDialog,
-} from "@prismshadow/penguin-library-organization/web/company/employee-dialogs";
+import { HireDialog } from "@prismshadow/penguin-library-organization/web/company/employee-dialogs";
 import type { OrgEmployeeItem } from "@prismshadow/penguin-server/api";
 import { CreateOrganizationDialog } from "@prismshadow/penguin-library-organization/web/company/org-dialogs";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { ThemeProvider, useTheme, type CurrencyPref } from "../src/state/theme";
 import { PROJECT_ID, agentServer, buttonIn, mountAgentApp, topDialog } from "./helpers/agent-app";
-import { button, click, field, mount, run, type, unmountAll, waitFor } from "./helpers/dom";
-import { json, stubFetch } from "./helpers/fetch";
+import { button, click, field, run, type, unmountAll, waitFor } from "./helpers/dom";
 
 let chooseCurrency: (currency: CurrencyPref) => void;
 function Currency() {
@@ -116,32 +108,4 @@ it("hires with the money that was typed", async () => {
   await waitFor(() => onHired.mock.calls.length === 1);
   const [sent] = server.writes(`/api/projects/${PROJECT_ID}/organizations/acme/employees`);
   expect(sent!.body).toMatchObject({ budget: 100 });
-});
-
-it("writes an employee's budget as the money that was typed", async () => {
-  const net = stubFetch(() => json(CEO));
-  const onSaved = vi.fn();
-  localStorage.setItem("penguin.currency", "CNY");
-  await mount(
-    h(
-      ThemeProvider,
-      null,
-      h(Currency),
-      h(EmployeeEditDialog, {
-        edit: "budget",
-        projectId: "p1",
-        orgId: "acme",
-        employee: CEO,
-        employees: [CEO],
-        onClose: () => {},
-        onSaved,
-      }),
-    ),
-  );
-  expect(field(en.company.chart.budget).value).toBe("700");
-  await type(field(en.company.chart.budget), "1400");
-  await run(() => chooseCurrency("USD"));
-  await click(button(en.common.save));
-  await waitFor(() => onSaved.mock.calls.length === 1);
-  expect(net.requests.find((r) => r.method === "PATCH")!.body).toEqual({ budget: 200 });
 });

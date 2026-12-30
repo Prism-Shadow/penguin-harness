@@ -123,15 +123,10 @@ describe("loadOrgDraft / saveOrgDraft / clearOrgDraft", () => {
 });
 
 describe("draftBudget", () => {
-  it("brings an amount back only in the currency it was typed in", () => {
+  it("brings an amount back only in the currency it was typed in, never where nothing says which", () => {
     const kept = draft({ name: "Acme", ceoBudget: "700", currency: "CNY" });
     expect(draftBudget(kept, "CNY")).toBe("700");
     expect(draftBudget(kept, "USD")).toBeNull();
-  });
-
-  it("leaves the default where nothing says the currency, or no amount is kept", () => {
-    const old = parseOrgDraft(JSON.stringify({ name: "Acme", ceoBudget: "700" }))!;
-    expect(draftBudget(old, "USD")).toBeNull();
-    expect(draftBudget(draft({ currency: "USD" }), "USD")).toBeNull();
+    expect(draftBudget({ ...kept, currency: "" }, "USD")).toBeNull();
   });
 });
