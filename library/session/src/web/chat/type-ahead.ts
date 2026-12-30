@@ -279,6 +279,12 @@ export function endTyping(of: (sessionId: string) => boolean): void {
   }
 }
 
+/** Lets go of all that was typed for any conversation: whoever signs in next is someone else. */
+export function forgetTyping(): void {
+  for (const box of held.values()) box.remove();
+  held.clear();
+}
+
 /**
  * For a composer: follows the compositions in its box, and when it comes on screen as the one of
  * `sessionId`, takes over what was typed for it meanwhile. `put` sets its text, `draft` says as

@@ -16,7 +16,7 @@ When PenguinHarness is closed or restarted, one line under the page's header say
 - Answering an approval says why when it fails. It failed without a word.
 - A request that goes unanswered no longer blames the network.
 - A connection that is back within two seconds says nothing.
-- Requests that fail only because PenguinHarness is out of reach show no message of their own while the line stands.
+- Requests that fail only because PenguinHarness is out of reach show no message of their own while the line stands. That something was not saved or sent is said once PenguinHarness is back.
 - An answer that a restart cut short says "PenguinHarness was closed or restarted". It said that the person had stopped it. The record behind it is `abort` with the `error_code` `server_shutdown`, and a run that was waiting to retry, or a subagent of that run, says the same.
 - A screen reader hears that an answer was interrupted. It heard that the reply had finished.
 - A reason that an older app does not know is no longer shown as a code.

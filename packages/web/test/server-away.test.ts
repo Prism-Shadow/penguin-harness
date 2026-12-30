@@ -10,6 +10,8 @@
  *   keeps trying, and a press on its button asks at once.
  * - Given a request finds no server while the banner says so, then no toast says it again; given
  *   it failed in a drop that turned out a blip, then its toast comes once that is known.
+ * - Given something was to be changed while the server is away, then the banner says so for now, and
+ *   that it was not done comes once, when the server is back.
  * - Given a server that hangs or a line that died (the connection stands, and nothing comes over
  *   it), when a request goes unanswered, then the banner comes within seconds and no toast; when
  *   nothing is asked, once two beats stay out. It goes with the next word of the server.
@@ -129,6 +131,20 @@ it("leaves the failures of an outage to the banner", async () => {
   act(() => toastApiError(unreached()));
   await pass(AWAY_LONG_MS);
   expect(toasts()).toEqual([]);
+});
+
+it("says once the server is back that a change was not made", async () => {
+  await goAway();
+  await pass(AWAY_GRACE_MS);
+  for (const id of ["s-1", "s-2"]) void postRetryNow(id).catch(toastApiError);
+  await pass(60_000);
+  expect(banner()).not.toBeNull();
+  expect(toasts()).toEqual([]);
+  up = true;
+  await pass(5_000);
+  await pass(0);
+  expect(banner()).toBeNull();
+  expect(toasts()).toEqual([S.errors.networkError]);
 });
 
 const beat = () => act(async () => last().receive({ heartbeat: true }));

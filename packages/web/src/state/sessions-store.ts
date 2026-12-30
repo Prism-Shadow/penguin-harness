@@ -669,6 +669,7 @@ export function createSessionsStore() {
           deletedSessionIds: withDeleted([sessionId]),
           sessions: get().sessions.filter((s) => s.sessionId !== sessionId),
         });
+        if (reloading > 0) void get().reload();
       },
       archiveGroup: (groupKey, kept = []) => {
         gen += 1;
@@ -787,12 +788,14 @@ export function createSessionsStore() {
             : { ...row, pendingApprovalCount },
         );
       },
-      setUnsaved: (sessionId, unsaved) =>
+      setUnsaved: (sessionId, unsaved) => {
+        hear(sessionId, { unsaved });
         change(sessionId, (row) => {
           const { unsaved: old, ...rest } = row;
           if (old?.reason === unsaved?.reason && old?.since === unsaved?.since) return row;
           return unsaved === undefined ? rest : { ...rest, unsaved };
-        }),
+        });
+      },
     };
   });
 }

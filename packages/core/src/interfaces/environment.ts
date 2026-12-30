@@ -513,16 +513,6 @@ export interface BackgroundSubagentInfo {
   running: boolean;
 }
 
-/**
- * Outcome of a host-initiated subagent message (`sendToBackgroundSubagent`): `steered` = the
- * child was mid-run and the text was queued as a steering message; `started` = the child was
- * idle and the text began a follow-up run on the same child Session; `resumed` = no live
- * child bore the id, so the session was revived through `SubagentRunner.resume` and the text
- * began its next round; `busy` = the child cannot take the message right now (mid-run on a
- * handle that predates steering, or no room to re-manage a resumed session); `gone` = no
- * live child and no way to resume (resume not requested/available, or the session's record
- * is unrecoverable).
- */
 /** How a round ended that ran on another runtime, for the Session that started it. */
 export type HostedRoundEnd = Pick<BackgroundTaskDoneEvent, "status" | "detail"> & {
   /** The child's latest complete answer; empty when it gave none. */
@@ -555,6 +545,16 @@ export type SubagentResolver = (handle: string) => Promise<{
   hosted?: HostedSubagentAccess;
 } | null>;
 
+/**
+ * Outcome of a host-initiated subagent message (`sendToBackgroundSubagent`): `steered` = the
+ * child was mid-run and the text was queued as a steering message; `started` = the child was
+ * idle and the text began a follow-up run on the same child Session; `resumed` = no live
+ * child bore the id, so the session was revived through `SubagentRunner.resume` and the text
+ * began its next round; `busy` = the child cannot take the message right now (mid-run on a
+ * handle that predates steering, or no room to re-manage a resumed session); `gone` = no
+ * live child and no way to resume (resume not requested/available, or the session's record
+ * is unrecoverable).
+ */
 export type SubagentMessageOutcome = "steered" | "started" | "resumed" | "busy" | "gone";
 
 /** Options of a host-initiated subagent message (see EnvironmentInterface.sendToBackgroundSubagent). */

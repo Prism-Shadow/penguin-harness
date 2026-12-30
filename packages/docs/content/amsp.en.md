@@ -182,13 +182,14 @@ When an API conversation's [approval mode](/agent-api#approval-mode) asks about 
 
 ```text
 GET  …/sessions/:sessionId/approvals[?wait=<seconds>]
-     → 200 {"approvals": [{"id": "...", "tool_call": <the tool_call record's payload>, "origin"?: [...]}]}
+     → 200 {"approvals": [{"id": "...", "tool_call": <the tool_call record's payload>, "origin"?: [...], "outside"?: [...]}]}
 POST …/sessions/:sessionId/approvals/:toolCallId   {"decision": "allow" | "deny", "id"?: "..."}
      → 204, or 404 approval_not_found when it was already decided or never waited
 ```
 
 - Without `wait`, the list is answered at once. With it, an empty list is held until a call waits, answered empty when the seconds run out, and closed if the caller goes away. `wait` is clamped to 1–60; anything but a whole number is `400`.
 - A subagent's call is listed with its `origin` and answered through the main Session's id.
+- A call of a file tool, or a command's working folder, may name a path that leads outside the Session's workspace. `outside` then lists each such argument as `{argument, path, moved?}`: `path` is where it leads with links followed, and `moved` is `true` when the call was allowed before the path led there and is asked again.
 - Send the listed `id` with every answer. A `tool_call_id` comes from the model's provider and can repeat, so an answer without `id` is taken only while one approval was ever asked for under it. After a second one, it is refused with `409` `approval_ambiguous`.
 - Every call the engine runs gets an `approval_decision` record, the automatic ones included: `allow`, `deny`, or `forbidden` when the command policy vetoed the call. A program that sees a completed `tool_call` with no decision yet can poll the resource until every call has one.
 - Once the conversation is unarchived, the Web App can answer the same call; the first answer decides. The server sets no timeout.

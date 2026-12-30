@@ -35,9 +35,9 @@ const OWN_ROW = "--shell-strip";
 /** The content card, whose start edge slides while the sidebar folds. */
 const CARD = '[data-slot="shell-card"]';
 /** How far the strip may reach into what follows the air: its rule on the next box's edge. */
-const TOUCH = 2;
+const MAX_OVERLAP = 2;
 /** The most it leaves free under the head, where the air has more than the strip needs. */
-const GAP = 2;
+const MAX_GAP = 2;
 /** What an icon draws, wherever in it. */
 const SHAPES = "svg :is(path, circle, ellipse, rect, line, polyline, polygon)";
 
@@ -51,7 +51,7 @@ const wordsOf = (el: Element) => {
 };
 
 /** Where a shape ends with its outline, half of which lies outside the box the browser gives. */
-function shapeFoot(shape: SVGGraphicsElement): number {
+function shapeEnd(shape: SVGGraphicsElement): number {
   const { width, height, bottom } = shape.getBoundingClientRect();
   // What an icon only defines (a gradient, a mask) is drawn nowhere.
   if (width + height === 0) return -Infinity;
@@ -64,9 +64,9 @@ function shapeFoot(shape: SVGGraphicsElement): number {
  * Where what a page's head draws ends: under it may be padding of its own, where nothing is drawn.
  * An icon may stand in a box without height, so its shapes are asked too.
  */
-function footOf(head: HTMLElement): number {
+function drawnEnd(head: HTMLElement): number {
   const pictures = [...head.querySelectorAll("img")].map((it) => it.getBoundingClientRect().bottom);
-  const shapes = [...head.querySelectorAll<SVGGraphicsElement>(SHAPES)].map(shapeFoot);
+  const shapes = [...head.querySelectorAll<SVGGraphicsElement>(SHAPES)].map(shapeEnd);
   return Math.max(wordsOf(head).bottom, ...pictures, ...shapes);
 }
 
@@ -86,14 +86,14 @@ function contentTop(box: Element): number {
   return Math.max(top + parseFloat(paddingTop), inner);
 }
 
-/** The air under a page's head, from `foot` down to what the next box after it holds. */
-function airUnder(head: HTMLElement, foot: number, area: Element): number {
+/** The air under a page's head, from `headEnd` down to what the next box after it holds. */
+function airUnder(head: HTMLElement, headEnd: number, area: Element): number {
   for (let at: Element | null = head; at !== null && at !== area; at = at.parentElement) {
     let air = Infinity;
     for (let next = at.nextElementSibling; next !== null; next = next.nextElementSibling) {
       const box = next.getBoundingClientRect();
       // The notices' height is a whole number of px, the page under them starts at a part of one.
-      if (box.height > 0 && box.top >= foot - 1) air = Math.min(air, contentTop(next) - foot);
+      if (box.height > 0 && box.top >= headEnd - 1) air = Math.min(air, contentTop(next) - headEnd);
     }
     if (air !== Infinity) return air;
   }
@@ -104,7 +104,7 @@ function airUnder(head: HTMLElement, foot: number, area: Element): number {
 const folding = (strip: HTMLElement) => strip.closest(".ui-shell[data-folding]");
 
 /** Puts the strip under the header in front, as wide as what that header heads. */
-function hang(strip: HTMLElement, anchor: HTMLElement, area: HTMLElement): void {
+function placeStrip(strip: HTMLElement, anchor: HTMLElement, area: HTMLElement): void {
   const find = (selector: string) =>
     [...area.querySelectorAll<HTMLElement>(selector)].find(onScreen);
   const from = anchor.getBoundingClientRect();
@@ -117,19 +117,19 @@ function hang(strip: HTMLElement, anchor: HTMLElement, area: HTMLElement): void 
 
   const conversation = find(CONVERSATION);
   let header = conversation === undefined ? find(PAGE_HEAD) : undefined;
-  let foot = 0;
+  let headEnd = 0;
   let gap = 0;
   if (header !== undefined) {
-    const ends = footOf(header);
-    foot = Math.max(ends, rowsEnd);
+    const ends = drawnEnd(header);
+    headEnd = Math.max(ends, rowsEnd);
     // The air of a head on the top row is under all rows, without one that the strip has already.
     // A head in the page scrolls with what is under it, and its air stays the same.
     const onRow = header.closest(ROWS) !== null;
     const had = onRow ? parseFloat(area.style.getPropertyValue(OWN_ROW)) || 0 : 0;
-    const air = airUnder(header, onRow ? foot : ends, area) - had;
-    if (air < height - TOUCH) header = undefined;
+    const air = airUnder(header, onRow ? headEnd : ends, area) - had;
+    if (air < height - MAX_OVERLAP) header = undefined;
     // Free of the head's icon and of what follows; right under a row it stays flush.
-    else if (foot > rowsEnd) gap = Math.min(GAP, Math.max(0, air - height));
+    else if (headEnd > rowsEnd) gap = Math.min(MAX_GAP, Math.max(0, air - height));
   }
   const own = conversation === undefined && header === undefined;
   if (own && rows.length > 0) area.style.setProperty(OWN_ROW, `${height}px`);
@@ -147,14 +147,14 @@ function hang(strip: HTMLElement, anchor: HTMLElement, area: HTMLElement): void 
   strip.style.width = `${column.right - left}px`;
   // Never over the rows: a new conversation has no header, and begins behind them. A header that is
   // scrolled off takes the strip up with it, as far as the page's top edge.
-  const under = conversation ? column.top : header ? foot + gap : from.top;
+  const under = conversation ? column.top : header ? headEnd + gap : from.top;
   const top = Math.max(under, rowsEnd, from.top);
   strip.style.top = `${top - from.top}px`;
   strip.toggleAttribute("data-topmost", !!card?.height && top <= card.top + 1);
 }
 
 /** Keeps the strip in its place while it is there: another page, a scroll, a resized panel, a fold. */
-function useHung(
+function useStripPlace(
   strip: RefObject<HTMLElement | null>,
   anchor: RefObject<HTMLElement | null>,
   shown: boolean,
@@ -163,7 +163,7 @@ function useHung(
     const [el, at] = [strip.current, anchor.current];
     const area = at?.parentElement ?? null;
     if (!shown || el === null || at === null || area === null) return;
-    const place = () => hang(el, at, area);
+    const place = () => placeStrip(el, at, area);
     const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
     const watchSizes = () => {
       sizes?.disconnect();
@@ -227,7 +227,7 @@ export function PageStrip({
   const ref = useRef<HTMLDivElement>(null);
   const anchor = useRef<HTMLDivElement>(null);
   const mounted = usePresence(ref, show);
-  useHung(ref, anchor, mounted);
+  useStripPlace(ref, anchor, mounted);
   const onFocus = useFocusBack(ref, show);
   const last = useRef(children);
   if (show) last.current = children;

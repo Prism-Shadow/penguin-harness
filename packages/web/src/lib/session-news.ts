@@ -44,6 +44,7 @@ export const RUN_FIELDS: ReadonlySet<string> = new Set([
   "backgroundTasks",
   "pendingApprovalCount",
   "pendingFollowUpCount",
+  "unsaved",
 ] satisfies (keyof SessionInfo)[]);
 
 /** Puts an id last in a set or a map that keeps its `most` newest. */

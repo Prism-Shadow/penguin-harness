@@ -136,7 +136,7 @@ curl -N http://localhost:7364/api/amsp/v1/agents/demo/coder/runs \
 | GET | `/sessions/:sessionId/stream` | 会话的记录，在写入时跨运行推送，见 [Session 流](/amsp#session-流) |
 | GET | `/sessions/:sessionId/messages` | 历史，全量或按 Task 分窗，见[历史](/amsp#历史) |
 | GET | `/sessions/:sessionId/trace-image` | 历史读取或流上的帧引用的一张图片 |
-| GET | `/sessions/:sessionId/approvals` | `{approvals: [{id, tool_call, origin?}]}`，即等待回答的调用；带 `?wait=<1–60>` 时挂起，直到有调用进入等待。见[审批](/amsp#审批) |
+| GET | `/sessions/:sessionId/approvals` | `{approvals: [{id, tool_call, origin?, outside?}]}`，即等待回答的调用；带 `?wait=<1–60>` 时挂起，直到有调用进入等待。见[审批](/amsp#审批) |
 | POST | `/sessions/:sessionId/tasks` | `{input}` → `202` `{session_id}`：不占用连接的一次运行 |
 | POST | `/sessions/:sessionId/abort` | 中断了运行时（停止了 Task，或结束了运行对后台回报的等待）返回 `202`，没有运行时返回 `204` |
 | POST | `/sessions/:sessionId/approvals/:toolCallId` | `{decision: "allow" \| "deny", id?}`；返回 `204`，已被回答时返回 `404` `approval_not_found`。`id` 取列表里该审批自己的值 |

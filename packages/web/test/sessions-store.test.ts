@@ -1216,11 +1216,13 @@ function holdNextBatch(): { release: () => void } {
 
 describe("news of a Session while an answer read before it is on its way", () => {
   const NOW = "2026-09-30T08:00:00.000Z";
+  const UNSAVED = { reason: "disk_full", since: NOW } as const;
   const news = (sessionId: string): ServerEvent[] => [
     { type: "session_title", sessionId, title: "Renamed" },
     sessionState(sessionId, NOW),
     { type: "session_background", sessionId, processes: 1, subagents: 0 },
     { type: "session_approvals", sessionId, count: 2 },
+    { type: "session_unsaved", sessionId, unsaved: UNSAVED },
   ];
   const told = {
     title: "Renamed",
@@ -1229,6 +1231,7 @@ describe("news of a Session while an answer read before it is on its way", () =>
     hasTrace: true,
     backgroundTasks: { processes: 1, subagents: 0 },
     pendingApprovalCount: 2,
+    unsaved: UNSAVED,
   };
   const rowOf = (store: ReturnType<typeof boot>, id: string) =>
     store.getState().sessions.find((s) => s.sessionId === id);
@@ -1431,6 +1434,17 @@ describe("a Session that becomes active", () => {
     await adopted(store, "there-11", "M1", NOW);
     expect(machineForSession("there-11")).toBe("M1");
     expect(shown(store, ["a1"])[0]).toBe("there-11");
+  });
+
+  it("asks again about one of the next Project whose lookup began in the last one", async () => {
+    served.set(key(null, "a1"), [session("next", { projectId: "q", lastActiveAt: NOW })]);
+    const store = boot();
+    const seen = { lastActiveAt: NOW, hasTrace: true };
+    const lookup = store.getState().adoptLiveSession("next", null, "running", seen);
+    store.setState({ projectId: "q", sessions: [] });
+    await lookup;
+    await store.getState().adoptLiveSession("next", null, "running", seen);
+    expect(ids(store)).toEqual(["next"]);
   });
 
   it("an organization's Session, an archived or subagent one, an id deleted here and an id that is gone are never listed, nor asked about twice", async () => {
@@ -1849,6 +1863,44 @@ describe("archive, unarchive and delete", () => {
     await more;
     expect(ids(store)).not.toContain(victim);
     expect(ids(store)).toHaveLength(14);
+  });
+
+  it.each(["is archived", "belongs to the Project that was left"])(
+    "keeps out a Session of a next page that %s by the time it answers",
+    async (why) => {
+      vi.useFakeTimers();
+      const rows = activeRun("r", 15);
+      served.set(key(null, "a1"), rows);
+      const store = boot();
+      await store.getState().reload();
+      const below = rows[12]!;
+      const hold = holdNextBatch();
+      const more = store.getState().loadMoreFor(["a1"]);
+      if (why === "is archived") {
+        applyUserEvent(store, [], archivedEvent(below.sessionId, true), () => undefined);
+        await vi.advanceTimersByTimeAsync(LISTING_CHANGE_DELAY_MS);
+        below.archived = true;
+      } else store.setState({ projectId: "q", sessions: [], pageState: new Map() });
+      hold.release();
+      await more;
+      expect(ids(store).filter((id) => id === below.sessionId)).toEqual([]);
+    },
+  );
+
+  it("reads the list again when a Session is deleted here while the first one is on its way", async () => {
+    vi.useFakeTimers();
+    served.set(key(null, "a1"), [session("gone"), session("kept")]);
+    const store = boot();
+    const hold = holdNextBatch();
+    const first = store.getState().reload();
+    withoutRow("gone");
+    store.getState().remove("gone");
+    hold.release();
+    await first;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.getState().loading).toBe(false);
+    expect(ids(store)).toEqual(["kept"]);
+    expect(active(store)).toBe(1);
   });
 
   it("keeps the rows of an archived group that came in since, and the group with them", async () => {
@@ -2358,6 +2410,20 @@ describe("a conversation created elsewhere", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("stays when a read of the list that began before it answers after it", async () => {
+    const rows = older(2);
+    const store = await open(rows);
+    const hold = holdNextBatch();
+    const reload = store.getState().reload();
+    rows.push(made());
+    says(store, notice(made()));
+    await joined();
+    hold.release();
+    await reload;
+    await vi.waitFor(() => expect(ids(store)).toContain("new"));
+    await asRead(store);
   });
 
   it("joins from a machine, and is among what that machine is remembered to hold", async () => {
