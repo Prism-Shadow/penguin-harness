@@ -702,7 +702,11 @@ function PromptInputSubmit({
       disabled={stops ? false : (disabled ?? (busy || (!hasText && files.length === 0)))}
       onClick={(event) => {
         onClick?.(event)
-        if (stops && !event.defaultPrevented) onStop?.()
+        if (!stops || event.defaultPrevented) return
+        // A page that ends the run in `onStop` makes this the send button before the browser comes to
+        // the click's own action, which would then send the text once more.
+        event.preventDefault()
+        onStop?.()
       }}
       className={cn("pk-prompt-input-submit shrink-0 disabled:opacity-100", className)}
     >
