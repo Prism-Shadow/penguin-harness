@@ -17,9 +17,10 @@
  *
  * Loads go through `reload` rather than the listing, so no folder watcher reloads beside them.
  */
+import nodeFs from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { agentStateDir } from "@prismshadow/penguin-core";
 import type { WorkbenchInfo } from "../src/api/types.js";
 import { webDistWithUiRuntime } from "./fixtures/workbench-runtime.js";
@@ -258,6 +259,34 @@ describe("TSX pages", { timeout: 30_000 }, () => {
       }
     },
   );
+
+  it.each([
+    ["page", "_jsx("],
+    ["handler", "modules:"],
+  ])("fails the load when the disk has no room for the %s's code", async (id, code) => {
+    const files = { "ui/index.html": HTML, "ui/app.tsx": PAGE };
+    await writeWorkbench(t.root, `full-${id}`, files);
+    // The disk fills up in the middle of the file: a short write first, then the error.
+    const { writeSync } = nodeFs;
+    let full = false;
+    const spy = vi.spyOn(nodeFs, "writeSync").mockImplementation(((
+      fd: number,
+      data: string | Uint8Array,
+      ...rest: []
+    ) => {
+      if (full) throw new Error("ENOSPC: no space left on device");
+      full = String(data).includes(code);
+      return full
+        ? writeSync(fd, String(data).slice(0, 9))
+        : writeSync(fd, data as string, ...rest);
+    }) as typeof nodeFs.writeSync);
+    try {
+      expect((await reload(owner, `full-${id}`)).error).toContain("ENOSPC");
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await reload(owner, `full-${id}`)).error).toBeNull();
+  });
 
   it("serves a workbench without TSX as written, but for the audio script first", async () => {
     const plain = await writeWorkbench(t.root, "plain", {

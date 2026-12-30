@@ -145,12 +145,23 @@ export function compileWorkbench(
   for (const source of program.getSourceFiles()) {
     if (source.isDeclarationFile || same(source.fileName)) continue;
     if (program.isSourceFileFromExternalLibrary(source)) continue;
-    const result = program.emit(source);
-    if (result.emitSkipped) {
-      throw new WorkbenchCompileError(describe(ts, dir, result.diagnostics));
-    }
+    emitWhole(ts, program, source, dir);
   }
   return readsSourceOnly(program, folder);
+}
+
+/** Emits one file whole or throws: on a full disk the compiler's own writer leaves it cut short. */
+export function emitWhole(
+  ts: TypeScript,
+  program: import("typescript").Program,
+  source: import("typescript").SourceFile,
+  dir: string,
+): void {
+  const result = program.emit(source, (file, text) => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, Buffer.from(text));
+  });
+  if (result.emitSkipped) throw new WorkbenchCompileError(describe(ts, dir, result.diagnostics));
 }
 
 /**
