@@ -109,9 +109,8 @@ export function newChatWrites(
 ): { writes: readonly DraftWrite[]; kept: string[] } {
   const { browser, read = {} } = body;
   const isChat = ({ key }: { key: string }) => key.startsWith("chat:");
-  // A page from before drafts had revisions writes every draft, as it did then.
-  if (browser === undefined || !writes.some(isChat)) return { writes, kept: [] };
-  if (typeof browser !== "string" || typeof read !== "object" || read === null) {
+  if (!writes.some(isChat)) return { writes, kept: [] };
+  if (!["string", "undefined"].includes(typeof browser) || typeof read !== "object" || !read) {
     throw badRequest("browser must be a string, and read an object of draft key to revision.");
   }
   const account = new Map(held().map(({ key, valueJson }) => [key, valueJson]));
@@ -121,7 +120,12 @@ export function newChatWrites(
     const there = chatDraft(account.get(write.key));
     const next = chatDraft(write.valueJson);
     const same = next.text === there.text && there.rev !== undefined;
-    const known = there.browser === browser || there.rev === (read as typeof body)[write.key];
+    // A page from before drafts had revisions names no browser and writes every draft, as it did
+    // then; its words get a revision too, for the pages that have to read them.
+    const known =
+      browser === undefined ||
+      there.browser === browser ||
+      there.rev === (read as typeof body)[write.key];
     if (there.text !== "" && !same && !known) {
       kept.push(write.key);
       return [];

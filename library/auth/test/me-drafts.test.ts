@@ -130,6 +130,18 @@ describe("/api/me/drafts", () => {
     expect(res.status).toBe(400);
   });
 
+  it("keeps the words of a page from before drafts had revisions until they have been read", async () => {
+    const chat = "chat:ann-default_project";
+    const write = (text: string, from = {}) =>
+      ann.patch("/api/me/drafts", { drafts: { [chat]: { text } }, ...from });
+    const held = async () => (await draftsOf(ann))[chat] as { text: string; rev: string };
+    await write("typed on the old page");
+    await write("other words", { browser: "laptop", read: {} });
+    expect((await held()).text).toBe("typed on the old page");
+    await write("read", { browser: "laptop", read: { [chat]: (await held()).rev } });
+    expect((await held()).text).toBe("read");
+  });
+
   it("keeps an account within its bound by dropping its least recently written drafts", async () => {
     const key = (i: number) => `session:s-${String(i).padStart(4, "0")}`;
     for (let start = 0; start < DRAFTS_MAX_COUNT; start += DRAFTS_PATCH_MAX_ENTRIES) {
