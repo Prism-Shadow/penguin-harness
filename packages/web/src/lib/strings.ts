@@ -5862,7 +5862,7 @@ export const zh = {
     goalPluginMissing: "目标模式需要 goal 插件：安装到此 Agent 后即可发起目标。",
     goalPluginInstall: "安装到此 Agent",
     /** Label of the collapsed card a harness-injected user message renders as (a stop hook's continue, a goal round's protocol, a user_prompt hook's expansion). */
-    harnessInjected: "由 harness 注入",
+    harnessInjected: "自动附加的说明",
     /** The goal line's fixed phrase; the objective follows it as the line's subject. */
     goalLabel: "目标",
     goalProgress: (rounds: number, tokens: string): string => `第 ${rounds} 轮 · tokens ${tokens}`,

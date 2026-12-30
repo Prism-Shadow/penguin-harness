@@ -11,7 +11,7 @@
  * - Whatever the reader is meant to see stands outside the line and splits it: the agent's words,
  *   a failed report, a step that waits for his approval, an error, a stopped run.
  * - The steps of a Task the reader started are never folded, nor is what the harness adds right
- *   behind his message.
+ *   behind his message, nor a goal's rounds, by the messages the goal plugin itself writes.
  * - While work goes on, the same line counts up; what the reader opened stays open when rows join
  *   it at the end, and when an older page joins it at the start.
  * - Folded, it leaves a jump target for every message in it.
@@ -49,6 +49,13 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { memoryStorage, stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 import { click, mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
+
+/** The goal plugin's own messages; it ships plain scripts, so they are loaded by path. */
+const GOAL_LIB = "../../../../../plugins/goal/hooks/lib.mjs";
+const { roundMessage, wrapUpMessage } = (await import(GOAL_LIB)) as Record<
+  "roundMessage" | "wrapUpMessage",
+  (goal: object, file: string) => string
+>;
 
 const meta = () =>
   sessionMeta({
@@ -294,6 +301,23 @@ describe("background work in the transcript", () => {
     expect(titles()).toEqual([]);
     expect(page()).toContain(en.chat.harnessInjected);
     expect(page().split(en.chat.workDone)).toHaveLength(2);
+  });
+
+  it("never folds a round of a goal, which is work the reader asked for", async () => {
+    const goal = { objective: "Speed up the shop", status: "active", budget: -1 };
+    const file = "/data/scratchpad/s1/GOAL.json";
+    await mount(
+      transcript(
+        history(
+          asked(),
+          task(userText(roundMessage(goal, file), "harness"), step()),
+          task(userText(roundMessage(goal, file), "harness"), step(), step()),
+          task(userText(wrapUpMessage(goal, file), "harness"), step(), says("Two pages left.")),
+        ),
+      ),
+    );
+    expect(titles()).toEqual([]);
+    expect(page().split(en.chat.workDone)).toHaveLength(5);
   });
 
   it("counts up in one line and leaves it open as rows join it at either end", async () => {

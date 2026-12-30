@@ -11,11 +11,13 @@
  * failed report, an error, a failed or partial compaction, a server that did not connect, a model switch.
  *
  * A Task the reader started — a prompt, a steer, a schedule — is his: its work groups stay where
- * they are, and a message the harness adds right behind a prompt belongs to that prompt.
+ * they are, and a message the harness adds right behind a prompt belongs to that prompt. A goal's
+ * rounds are his in the same way: the harness starts each one, on what he asked for.
  */
 import type { ChatItem } from "@prismshadow/penguin-web/internal";
 import { compactionDegraded } from "@prismshadow/penguin-web/internal";
 import { parseBackgroundTaskDoneMessage } from "./agent-handoff";
+import { isGoalRound } from "./goal-round";
 import { isBackgroundCall, isDetachedCall } from "./tool-call-card";
 
 /** One drawn row of the transcript: a run of the agent's steps, or a single item. */
@@ -94,7 +96,8 @@ export function backgroundBlocks(
     let quiet: boolean;
     if (single !== undefined && (isMessage(single) || single.kind === "background_notice")) {
       const status = reportStatus(single);
-      const injected = single.kind === "user_text" && single.sender === "harness";
+      const injected =
+        single.kind === "user_text" && single.sender === "harness" && !isGoalRound(single.text);
       quiet = status !== null ? status !== "failed" : injected;
       if (status === null && !injected) own = false;
       else if (single.kind === "user_text" && !behindPrompt) own = true;

@@ -84,7 +84,7 @@ The file always holds the goal's current state, and the Web server restores the 
 
 ## How a goal runs
 
-Each round starts with a protocol message: plain user text stamped `sender: "harness"`, with no marker block. The stamp alone marks it as sent by the harness. In the Web App it appears as a compact collapsed card, **Injected by the harness**, in the same form as background notices; expand the card to read the full text. A round in which the agent writes nothing to you folds, card and work together, into the line described in [Chat](/chat).
+Each round starts with a protocol message: plain user text stamped `sender: "harness"`, with no marker block. The stamp alone marks it as sent by the harness. In the Web App it appears as a compact collapsed card, **Automatic instructions**, in the same form as background notices; expand the card to read the full text.
 
 Round 1 sends your own message first, exactly as you wrote it, with its text, images, audio clips and skill-invocation blocks. The protocol message follows it and points back at your message as the objective. Later rounds restate the objective from the goal file.
 
