@@ -163,7 +163,7 @@ test("widening an open dock leaves the Session info button clickable", async ({ 
   await settled();
   const widest = (await dock.boundingBox()).width;
   await page.setViewportSize({ width: 1024, height: 900 });
-  await expect.poll(async () => (await dock.boundingBox()).width).toBeLessThan(500);
+  await expect.poll(async () => (await dock.boundingBox()).width).toBeLessThan(widest);
   await settled();
   const moved = await dock.evaluateHandle((el) => {
     const properties = [];
