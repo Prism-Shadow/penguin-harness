@@ -6,17 +6,21 @@
  * admin. Sessions are rows in auth_sessions (cookie holds the token, the row its sha256), so
  * they outlive a restart and renew in place.
  */
-import type { UserInfo, SessionVia, Auth, AuthSessions, Users } from "./auth.js";
 import { randomBytes } from "node:crypto";
-import { tokensEqual } from "./api-token.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import type { UserRow } from "./repos/users.js";
+import { ADMIN_USER_ID, toUserInfo } from "@prismshadow/penguin-library-principal";
+import type { UserInfo, UserRow, Users } from "@prismshadow/penguin-library-principal";
+import type { SessionVia, Auth, AuthSessions } from "./auth.js";
+import type { Authenticator } from "./authenticator.js";
+import { tokensEqual } from "./api-token.js";
 import { sessionTokenHash } from "./repos/auth-sessions.js";
-import type { SessionViaValue, AuthSessionsRepo } from "./repos/auth-sessions.js";
+import type { SessionViaValue } from "./repos/auth-sessions.js";
 import type { AuthRuntimeState } from "./runtime-state.js";
-import { verifyAccountPassword, verifyPassword } from "./password.js";
+import { verifyPassword } from "./password.js";
 import type { PasswordHasher } from "./password.js";
 import { Component, Use, Interface } from "@prismshadow/penguin-core/kernel";
+
+import type { Clock } from "@prismshadow/penguin-library-sys";
 
 /** The auth session's settings (the server's `Config` capability satisfies it). */
 @Interface()
@@ -29,31 +33,17 @@ export abstract class AuthConfig {
   abstract authSessionRenewMs: number;
 }
 
-/** What the service reads of the clock (the server's `Clock` capability satisfies it). */
+/** Reset the built-in factor after a successful password change. */
 @Interface()
-export abstract class AuthClock {
-  abstract now(): Date;
+export abstract class PasswordThrottle {
+  abstract resetThrottle(userId: string): void;
 }
 
 export const MIN_PASSWORD_LENGTH = 8;
 export const REMOTE_SESSION_TTL_MS = 60 * 60_000;
 
-/** Built-in admin user_id. */
-export const ADMIN_USER_ID = "admin";
-
-/**
- * Login throttling, per userId. After LOGIN_FREE_ATTEMPTS failures each attempt waits an
- * exponentially growing delay (1s doubling to a 60s cap), settling at a guess per minute.
- * Kept for nonexistent userIds too, so it is not an account-existence oracle — and neither is
- * the time a failure takes: a nonexistent userId is checked against a dummy hash (loginDummyHash).
- * Deliberately NOT covered: a concurrent burst before the first failure lands, and guesses
- * spread across many accounts.
- */
-const LOGIN_FREE_ATTEMPTS = 5;
-const LOGIN_BACKOFF_START_MS = 1000;
-const LOGIN_BACKOFF_CAP_MS = 60_000;
-/** Failure entries idle longer than this are swept (bounds the map; far above the cap). */
-const LOGIN_FAILURE_IDLE_MS = 15 * 60_000;
+/** Built-in admin user_id (canonical definition lives in `@prismshadow/penguin-library-principal`). */
+export { ADMIN_USER_ID };
 
 /** Characters of base64url in a seeded password — 18 random bytes, 144 bits. */
 const SEED_PASSWORD_CHARS = 24;
@@ -66,26 +56,15 @@ export function generateInitialAdminPassword(): string {
   return randomBytes(SEED_PASSWORD_CHARS).toString("base64url").slice(0, SEED_PASSWORD_CHARS);
 }
 
-/**
- * "desktop" and "setup" may set a password without the old one (theirs is random and was never
- * shown); desktop-only routes open to "desktop" alone. "remote" is the one-hour browser session
- * Penguin Remote exchanges the local API token for: it counts as the person wherever a check
- * tells a person from the token (human-only writes, identity claims, who drives a run), opens
- * no desktop-only route, and changes the password only with the old one. "token" is the local
- * API token presented as a Bearer header, and nothing else. Anything else reads as "password".
- */
+// SessionVia semantics: "desktop" and "setup" may set a password without the old one (theirs is
+// random and was never shown); desktop-only routes open to "desktop" alone. "remote" is the
+// one-hour browser session Penguin Remote exchanges the local API token for: it counts as the
+// person wherever a check tells a person from the token (human-only writes, identity claims, who
+// drives a run), opens no desktop-only route, and changes the password only with the old one.
+// "token" is the local API token presented as a Bearer header, and nothing else. Anything else
+// reads as "password".
 
-/** Row -> DTO. The two profile columns are omitted rather than sent as null when unset. */
-export function toUserInfo(row: UserRow): UserInfo {
-  return {
-    userId: row.userId,
-    isAdmin: row.isAdmin,
-    passwordIsInitial: row.passwordIsInitial,
-    ...(row.displayName !== null ? { displayName: row.displayName } : {}),
-    ...(row.avatar !== null ? { avatar: row.avatar } : {}),
-    createdAt: row.createdAt,
-  };
-}
+/** Auth service: admin seeding / login / logout / password change / session validation. */
 
 @Component({
   name: "AuthServiceImpl",
@@ -93,6 +72,8 @@ export function toUserInfo(row: UserRow): UserInfo {
 export class AuthService implements Auth {
   @Use() private readonly users!: Users;
   @Use() private readonly authSessions!: AuthSessions;
+  @Use() private readonly authenticator!: Authenticator;
+  @Use() private readonly passwordThrottle!: PasswordThrottle;
   /**
    * Process-scoped auth values (runtime-state.ts). Held by the RUNTIME so the link a boot
    * printed survives a platform push; everything else about auth is rebuilt with the App.
@@ -101,14 +82,11 @@ export class AuthService implements Auth {
   /** Provisions the initial Project at signup — declared at the consumer, below. */
   @Use() private readonly provisioner!: InitialProjectProvisioner;
   @Use() private readonly config!: AuthConfig;
-  @Use() private readonly clock!: AuthClock;
+  @Use() private readonly clock!: Clock;
   @Use() private readonly hasher!: PasswordHasher;
   /** Session lifetime, for the cookie that must expire WITH the session, not before it. */
   get sessionTtlMs(): number {
     return this.config.authSessionTtlMs;
-  }
-  private get sessionRenewMs(): number {
-    return this.config.authSessionRenewMs;
   }
   /** Fixed initial password for the seeded admin; null generates a random one at seed time. */
   private get seedAdminPassword(): string | null {
@@ -195,62 +173,12 @@ export class AuthService implements Auth {
     return this.users.findById(ADMIN_USER_ID)?.passwordIsInitial === true;
   }
 
-  /** Consecutive login failures per userId (see the throttling comment on the constants). */
-  private readonly loginFailures = new Map<string, { failures: number; lastFailureAt: number }>();
-
-  /** Cache for loginDummyHash. */
-  private dummyHash: string | null = null;
-
-  /**
-   * The hash a sign-in with no account to check is verified against (verifyAccountPassword), so
-   * it costs what a wrong password costs. Made by this server's own hasher, hence at the cost its
-   * real hashes carry, from a random password nobody holds; computed on the first such sign-in
-   * and kept.
-   */
-  private async loginDummyHash(): Promise<string> {
-    this.dummyHash ??= await this.hasher.hash(randomBytes(18).toString("base64url"));
-    return this.dummyHash;
-  }
-
-  /** The wait imposed after `failures` consecutive failures (0 while within the free attempts). */
-  private loginDelayMs(failures: number): number {
-    const excess = failures - LOGIN_FREE_ATTEMPTS;
-    if (excess <= 0) return 0;
-    return Math.min(LOGIN_BACKOFF_START_MS * 2 ** (excess - 1), LOGIN_BACKOFF_CAP_MS);
-  }
-
   async login(userId: string, password: string): Promise<{ user: UserInfo; token: string }> {
-    const nowMs = this.clock.now().getTime();
-    for (const [key, entry] of this.loginFailures) {
-      if (nowMs - entry.lastFailureAt > LOGIN_FAILURE_IDLE_MS) this.loginFailures.delete(key);
-    }
-    const failed = this.loginFailures.get(userId);
-    if (failed) {
-      const readyAt = failed.lastFailureAt + this.loginDelayMs(failed.failures);
-      if (nowMs < readyAt) {
-        throw new HttpError(
-          429,
-          "too_many_attempts",
-          `Too many failed sign-in attempts. Try again in ${Math.ceil((readyAt - nowMs) / 1000)}s.`,
-        );
-      }
-    }
-    const row = this.users.findById(userId);
-    // A missing account, or one whose hash cannot be checked, still costs one scrypt
-    // derivation, and fails with the same 401 as a wrong password.
-    const ok = await verifyAccountPassword(password, row?.passwordHash ?? null, () =>
-      this.loginDummyHash(),
-    );
-    if (!row || !ok) {
-      this.loginFailures.set(userId, {
-        failures: (failed?.failures ?? 0) + 1,
-        lastFailureAt: this.clock.now().getTime(),
-      });
-      throw new HttpError(401, "invalid_credentials", "Incorrect username or password.");
-    }
-    this.loginFailures.delete(userId);
-    this.authSessions.deleteExpired(this.clock.now().toISOString());
-    return { user: toUserInfo(row), token: this.issueSession(row.userId, "password") };
+    const outcome = await this.authenticator.authenticate({
+      factor: "password",
+      payload: { userId, password },
+    });
+    return { user: toUserInfo(outcome.user), token: outcome.token };
   }
 
   /**
@@ -273,7 +201,7 @@ export class AuthService implements Auth {
     return {
       ...this.authSessions.issue({
         userId: row.userId,
-        via: "remote",
+        amr: ["remote"],
         now: this.clock.now(),
         ttlMs: REMOTE_SESSION_TTL_MS,
       }),
@@ -304,25 +232,21 @@ export class AuthService implements Auth {
       throw new HttpError(400, "invalid_password", "Password must be at least 8 characters.");
     }
     this.users.updatePassword(userId, await this.hasher.hash(newPassword), false);
-    // A successful set proves at least what the successful login that resets the counter
-    // proves (the old password, or a desktop/setup session), so it resets it too. Without
-    // this, anyone spamming the login endpoint holds the backoff window open, and the sign-in
-    // that follows a first-login claim (routes/me.ts) would 429 AFTER the password committed —
-    // reporting failure for a change that took, with the claimer's setup session already gone.
-    this.loginFailures.delete(userId);
     // EVERY first-login session for this account, not just the link this process printed: an
     // earlier boot's link can still be live in a terminal scrollback, and a `setup` session is
     // allowed to change the password without knowing the old one — so one left behind is an
-    // account takeover waiting to happen.
+    // account takeover waiting to happen. Complete mandatory cleanup BEFORE invoking throttle
+    // reset hooks so a faulty extension can never leave setup sessions alive.
     if (userId === ADMIN_USER_ID) {
-      this.authSessions.deleteByUserAndVia(userId, "setup");
+      this.authSessions.deleteByUserAndAmr(userId, "setup");
       this.state.firstLoginToken = null;
     }
+    this.passwordThrottle.resetThrottle(userId);
   }
 
-  /** Ends a session: the row is the session, so logout deletes it. Unknown token is a no-op. */
+  /** Ends a session: delegates to {@link Authenticator.logout}. */
   logout(token: string): void {
-    this.authSessions.delete(sessionTokenHash(token));
+    this.authenticator.logout(token);
   }
 
   /**
@@ -335,73 +259,28 @@ export class AuthService implements Auth {
     return this.state.apiToken;
   }
 
-  /**
-   * Validates a Bearer token against the boot's local API token (constant-time compare):
-   * a match authenticates as the built-in admin — holding the token proves filesystem
-   * access to the data root, which is admin authority (see auth/api-token.ts). Returns
-   * null on mismatch, when no token was minted, or when the admin row is missing.
-   */
   authenticateApiToken(token: string): { user: UserRow; via: SessionVia } | null {
-    const apiToken = this.state.apiToken;
-    if (apiToken === null || token.length === 0) return null;
-    if (!tokensEqual(token, apiToken)) return null;
-    const user = this.users.findById(ADMIN_USER_ID);
-    return user === null ? null : { user, via: "token" };
+    const verified = this.authenticator.verifyRequest({ bearer: token, apiTokenOnly: true });
+    return verified ? { user: verified.user, via: verified.via } : null;
   }
 
-  /**
-   * Validates the cookie token. Sliding renewal tops the expiry up IN PLACE, so the cookie
-   * value never changes and there is no second identity to revoke. Only a session whose own
-   * span reaches the renewal window slides — a one-hour minted token must expire at its hour,
-   * not stretch by being used.
-   */
   authenticateWithMeta(token: string): { user: UserRow; via: SessionVia; renewed: boolean } | null {
-    const tokenHash = sessionTokenHash(token);
-    const session = this.authSessions.findByTokenHash(tokenHash);
-    if (!session) return null;
-    const now = this.clock.now();
-    const expiresAt = Date.parse(session.expiresAt);
-    if (expiresAt <= now.getTime()) {
-      this.authSessions.delete(tokenHash);
-      return null;
-    }
-    const user = this.users.findById(session.userId);
-    if (!user) return null;
-    const renewable = expiresAt - Date.parse(session.createdAt) >= this.sessionRenewMs;
-    let renewed = false;
-    if (renewable && expiresAt - now.getTime() < this.sessionRenewMs) {
-      this.authSessions.touch(tokenHash, new Date(now.getTime() + this.sessionTtlMs).toISOString());
-      renewed = true;
-    }
-    const via: SessionVia =
-      session.via === "remote"
-        ? "remote"
-        : session.via === "desktop"
-          ? "desktop"
-          : session.via === "setup"
-            ? "setup"
-            : "password";
-    return { user, via, renewed };
+    const verified = this.authenticator.verifyRequest({ cookies: [{ name: "", token }] });
+    return verified
+      ? { user: verified.user, via: verified.via, renewed: verified.renewed !== undefined }
+      : null;
   }
 
-  /**
-   * Whether the session behind a cookie token still exists and has not expired — the same
-   * two facts {@link authenticateWithMeta} establishes, without its sliding renewal or its
-   * user lookup. A connection that outlives the request that opened it has to re-ask
-   * periodically (the SSE heartbeat does, once per beat), and asking through the renewing
-   * path would top the expiry up every time: a window nobody has touched since last week
-   * would stay signed in purely because it is still connected.
-   */
+  /** Trace heartbeats check the session row without renewing it or reloading the user. */
   sessionIsLive(token: string): boolean {
     const session = this.authSessions.findByTokenHash(sessionTokenHash(token));
-    if (!session) return false;
-    return Date.parse(session.expiresAt) > this.clock.now().getTime();
+    return session !== null && Date.parse(session.expiresAt) > this.clock.now().getTime();
   }
 
   private issueSession(userId: string, via: SessionViaValue): string {
     return this.authSessions.issue({
       userId,
-      via,
+      amr: [via],
       now: this.clock.now(),
       ttlMs: this.sessionTtlMs,
     }).token;

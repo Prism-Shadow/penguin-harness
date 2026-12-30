@@ -56,6 +56,8 @@ const legacyEnd = (status: string) => requestEnd(status as StopReason);
 import type { TraceService } from "../src/trace-service.js";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { OBSERVABILITY_SCHEMA } from "@prismshadow/penguin-library-observability";
+import { TRACE_SCHEMA } from "../src/schema.js";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { ErrorsRepo } from "@prismshadow/penguin-library-observability/repos/errors";
 import { UsageRepo } from "@prismshadow/penguin-library-observability/repos/usage";
@@ -304,7 +306,7 @@ describe("trace-service", () => {
 
       // The same three requests as usage rows, priced by the cost center's session grouping —
       // the figure the conversation toolbar shows — land on the file's total and its split.
-      const db = openDatabase(":memory:");
+      const db = openDatabase(":memory:", [TRACE_SCHEMA, OBSERVABILITY_SCHEMA]);
       try {
         const rows = wire(UsageRepo, { db });
         for (const ts of stamps) {

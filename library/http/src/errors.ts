@@ -16,19 +16,9 @@
  * same one.
  */
 import type { Context } from "hono";
+import type { ErrorBody, ErrorDetails } from "./types.js";
 
-/**
- * Unified error response body: `code` is a machine-readable error code, `message` an English
- * user-facing message, and `details`, on the errors that have them, the facts a client acts on
- * beside the code (the Benchmark id a 409 `benchmark_exists` is about, say) — read from there,
- * never parsed out of the message.
- */
-export interface ErrorBody {
-  error: { code: string; message: string; details?: ErrorDetails };
-}
-
-/** An error's structured facts, by name; each code that carries them documents its own. */
-export type ErrorDetails = Readonly<Record<string, string>>;
+export type { ErrorBody, ErrorDetails };
 
 const HTTP_ERROR_BRAND = Symbol.for("penguin.http-error");
 
@@ -89,6 +79,15 @@ export function modelCredentialMissing(modelId: string): HttpError {
     "model_credential_missing",
     `Model ${modelId} has no API key yet. Configure it on the Models page first.`,
   );
+}
+
+/**
+ * The one question the HTTP core's error handling asks of the error store — where a failed
+ * request goes. A contribution to `HttpModule.errorSink` binds it so HTTP core does not
+ * require the observability group to record an error.
+ */
+export interface HttpErrorSink {
+  record(args: { source: "http"; err: unknown; ctx?: { projectId?: string } }): void;
 }
 
 /** app.onError handler: maps HttpError (any copy, see isHttpError) through as-is; everything else is logged and converged to 500. */
