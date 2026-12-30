@@ -25,7 +25,7 @@ import { TerminalOpcode, encodeFrame, encodeResize } from "./terminal-frames";
 import { TerminalConnection } from "./terminal-connection";
 import { streamUrl } from "./terminal-list";
 import { openTerminalStream } from "./terminal-stream";
-import { programCopies } from "./terminal-clipboard";
+import { copyFromProgram } from "./terminal-clipboard";
 import {
   LinkClickTracker,
   isOpenableLink,
@@ -79,11 +79,7 @@ export { fetchJson, probeJson, HttpStatusError } from "@prismshadow/penguin-web/
  * import the toolbar, the toolbar imports the dock…).
  */
 function loadXterm() {
-  return Promise.all([
-    import("@xterm/xterm"),
-    import("@xterm/addon-fit"),
-    import("@xterm/addon-clipboard"),
-  ]);
+  return Promise.all([import("@xterm/xterm"), import("@xterm/addon-fit")]);
 }
 
 export interface TerminalInfo {
@@ -260,7 +256,7 @@ export function TerminalView({
     };
 
     async function startTerminal(container: HTMLDivElement): Promise<() => void> {
-      const [{ Terminal }, { FitAddon }, { ClipboardAddon }] = await loadXterm();
+      const [{ Terminal }, { FitAddon }] = await loadXterm();
       let disposed = false;
       let exited = false;
       /** Whether anything was written to the screen since the shell last heard of a size. */
@@ -306,7 +302,7 @@ export function TerminalView({
       const screen = followScreen(term);
       term.loadAddon(fit);
       term.registerLinkProvider(terminalUrlProvider(term, links));
-      term.loadAddon(programCopies(ClipboardAddon, writeClipboard));
+      term.parser.registerOscHandler(52, (data) => copyFromProgram(data, writeClipboard));
       termRef.current = term;
       // Before open: xterm's width cache measures inside the container.
       applyTerminalTextSpacing(container);

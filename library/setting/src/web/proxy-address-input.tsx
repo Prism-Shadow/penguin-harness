@@ -43,7 +43,7 @@ export function ProxyAddressInput({
       className="text-ellipsis"
       value={address.text}
       placeholder={S.settings.proxyAddressPlaceholder}
-      disabled={!hydrated}
+      disabled={!hydrated || address.busy}
       autoComplete="off"
       spellCheck={false}
       aria-invalid={address.error !== undefined || undefined}

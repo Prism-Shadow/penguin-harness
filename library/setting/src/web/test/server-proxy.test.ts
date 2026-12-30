@@ -4,7 +4,7 @@
  *
  * - A flipped switch is on at once and goes back when its write is refused.
  * - A password is nowhere on the page, while Save sends the address with it.
- * - The box takes keys while its Save is on its way; what is typed then stays, as an edit.
+ * - The box takes no typing while its Save is on its way, and keeps the address when that fails.
  * - Nobody is asked before the test is pressed; then every provider is asked once.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -130,23 +130,20 @@ describe("Save", () => {
     expect(server.puts()).toEqual([{ proxyUrl: "http://me:newer@10.0.0.2:3128" }]);
   });
 
-  it("keeps what is typed while it is on its way, as an edit", async () => {
+  it("takes no typing while it is on its way, and keeps the address when it fails", async () => {
     const server = await openPage();
     const box = field("Proxy address");
     await type(box, "http://10.0.0.5:3128");
     server.hold();
+    server.refuseNext(500, "internal");
     await click(button("Save"));
-    expect(box.readOnly).toBe(false);
-    await type(box, "http://10.0.0.5:312");
+    expect(box.disabled).toBe(true);
     await run(() => server.release());
     await settle();
-    expect(box.value).toBe("http://10.0.0.5:312");
+    expect([box.disabled, box.value]).toEqual([false, "http://10.0.0.5:3128"]);
     await click(button("Save"));
     await settle();
-    expect(server.puts()).toEqual([
-      { proxyUrl: "http://10.0.0.5:3128" },
-      { proxyUrl: "http://10.0.0.5:312" },
-    ]);
+    expect(server.stored().proxyUrl).toBe("http://10.0.0.5:3128");
   });
 });
 

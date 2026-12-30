@@ -285,10 +285,7 @@ describe("the MCP Server dialog", () => {
     ]);
   });
 
-  it.each([
-    ["at once", false],
-    ["after the Tools part was opened", true],
-  ])("writes beside what a plugin brought, the page's read answering %s", async (_, late) => {
+  it("writes beside what a plugin brought, also when the page's read answers late", async () => {
     const { server } = await openAgentPlugins({
       library: [SEARCH_KIT],
       ready: () => hasButton(en.agentPlugins.addFromMarket),
@@ -297,11 +294,11 @@ describe("the MCP Server dialog", () => {
     const names = () => server.config().config.mcpServers.map((entry) => entry.name);
     const reads = () => server.requests().filter((r) => r.path.endsWith("/config")).length;
     const before = reads();
-    const read = late ? server.holdNext(null, /\/config$/) : null;
+    const read = server.holdNext(null, /\/config$/);
     await click(button(INSTALL));
     await waitFor(() => names().includes("kit") && reads() > before);
     await openTools();
-    await run(() => read?.release());
+    await run(() => read.release());
     await waitFor(() => document.body.textContent?.includes("https://kit.example/mcp") === true);
     await addOne("files");
     await click(dialogSave());

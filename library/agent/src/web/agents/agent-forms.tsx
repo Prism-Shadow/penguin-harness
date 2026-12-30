@@ -21,8 +21,8 @@ export interface CardForm<T> {
   form: ReturnType<typeof useFormDraft<T>>;
   busy: boolean;
   /**
-   * Writes the draft; what was stored becomes what it is compared with. A refusal keeps it, and so
-   * does the answer with what was typed while it was on its way: that stays, unsaved.
+   * Writes the draft; what was stored becomes the form's own, so its fields wait while `busy`. A
+   * refusal keeps what was typed.
    */
   submit: () => Promise<void>;
 }
@@ -38,7 +38,8 @@ export function useCardForm<T>(
   const submit = async () => {
     setBusy(true);
     try {
-      await form.save((draft) => write(draft, form.baseline));
+      const written = await write(form.draft, form.baseline);
+      if (written !== null) form.adopt(written);
     } finally {
       setBusy(false);
     }
