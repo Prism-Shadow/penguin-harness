@@ -228,10 +228,10 @@ export class McpGateway {
     if (query === undefined && only === undefined) {
       throw new Error(`Give a "query", a "server" or both. ${this.known()}`);
     }
-    const late = AbortSignal.timeout(SEARCH_WAIT_MS);
     // A server asked for by name has its own time limit alone.
-    const signals = [ctx.signal, only === undefined ? late : undefined];
-    const signal = AbortSignal.any(signals.filter((s) => s !== undefined));
+    const signals = only === undefined ? [AbortSignal.timeout(SEARCH_WAIT_MS)] : [];
+    if (ctx.signal !== undefined) signals.push(ctx.signal);
+    const signal = AbortSignal.any(signals);
     const asked = [...this.servers.values()].filter(
       ({ name }) => only === undefined || name === only,
     );
