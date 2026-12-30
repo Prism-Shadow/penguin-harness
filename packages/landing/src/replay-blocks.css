@@ -1,0 +1,114 @@
+/* The app's Floe blocks on the site (components/replay-transcript.tsx): the utilities their
+   sources use, and the theme names those read. The names resolve to the tokens the transcript
+   carries, so nothing outside it changes. */
+@source "../../ui/src/components/content/floe";
+@source "../../ui/src/components/actions/button";
+@source "../../ui/src/components/charts";
+@source "../../ui/src/components/data/table";
+@source "../../ui/src/components/feedback/badge";
+@source "../../ui/src/components/feedback/progress-bar";
+@source "../../ui/src/components/feedback/staged-progress";
+
+@theme inline {
+  --color-canvas: var(--ui-canvas);
+  --color-surface: var(--ui-surface);
+  --color-surface-muted: var(--ui-surface-muted);
+  --color-fill-neutral: var(--wallpaper-neutral-fill, var(--ui-fill-neutral));
+  --color-surface-inset: var(--ui-inset);
+  --color-overlay: var(--ui-overlay);
+  --color-control: var(--wallpaper-control-fill, var(--ui-surface));
+  --color-control-hover: var(--wallpaper-hover-fill, var(--ui-surface-muted));
+  --color-control-selected: var(--wallpaper-selected-fill, var(--ui-line-muted));
+  --color-control-well: var(--wallpaper-well-fill, var(--ui-line-muted));
+  --color-control-choice: var(--wallpaper-choice-fill, var(--ui-surface));
+  --color-fg: var(--ui-fg);
+  --color-fg-emphasis: var(--ui-fg-emphasis);
+  --color-fg-muted: var(--ui-fg-muted);
+  --color-fg-subtle: var(--ui-fg-subtle);
+  --color-link: var(--ui-fg-link);
+  --color-link-hover: var(--ui-fg-link-hover);
+  --color-line: var(--ui-line);
+  --color-line-muted: var(--ui-line-muted);
+  --color-line-emphasis: var(--ui-line-emphasis);
+  --color-divider: var(--ui-divider);
+  --color-accent: var(--ui-accent);
+  --color-accent-hover: var(--ui-accent-hover);
+  --color-accent-fg: var(--ui-accent-fg);
+  --color-accent-muted: var(--ui-accent-muted);
+  --color-accent-line: var(--ui-accent-line);
+  --color-tone-success-fg: var(--ui-tone-success-fg);
+  --color-tone-success-bg: var(--ui-tone-success-bg);
+  --color-tone-success-line: var(--ui-tone-success-line);
+  --color-tone-success-emphasis: var(--ui-tone-success-emphasis);
+  --color-tone-success-emphasis-fg: var(--ui-tone-success-emphasis-fg);
+  --color-tone-attention-fg: var(--ui-tone-attention-fg);
+  --color-tone-attention-bg: var(--ui-tone-attention-bg);
+  --color-tone-attention-line: var(--ui-tone-attention-line);
+  --color-tone-attention-emphasis: var(--ui-tone-attention-emphasis);
+  --color-tone-attention-emphasis-fg: var(--ui-tone-attention-emphasis-fg);
+  --color-tone-danger-fg: var(--ui-tone-danger-fg);
+  --color-tone-danger-bg: var(--ui-tone-danger-bg);
+  --color-tone-danger-line: var(--ui-tone-danger-line);
+  --color-tone-danger-emphasis: var(--ui-tone-danger-emphasis);
+  --color-tone-danger-emphasis-fg: var(--ui-tone-danger-emphasis-fg);
+  --color-tone-done-fg: var(--ui-tone-done-fg);
+  --color-tone-done-bg: var(--ui-tone-done-bg);
+  --color-tone-done-line: var(--ui-tone-done-line);
+  --color-tone-done-emphasis: var(--ui-tone-done-emphasis);
+  --color-tone-done-emphasis-fg: var(--ui-tone-done-emphasis-fg);
+  --color-tone-neutral-fg: var(--ui-tone-neutral-fg);
+  --color-tone-neutral-bg: var(--ui-tone-neutral-bg);
+  --color-tone-neutral-line: var(--ui-tone-neutral-line);
+  --color-tone-neutral-emphasis: var(--ui-tone-neutral-emphasis);
+  --color-tone-neutral-emphasis-fg: var(--ui-tone-neutral-emphasis-fg);
+  --color-tone-info-fg: var(--ui-tone-info-fg);
+  --color-tone-info-bg: var(--ui-tone-info-bg);
+  --color-tone-info-line: var(--ui-tone-info-line);
+  --color-tone-info-emphasis: var(--ui-tone-info-emphasis);
+  --color-tone-info-emphasis-fg: var(--ui-tone-info-emphasis-fg);
+  --color-chart-1: var(--ui-chart-1);
+  --color-chart-2: var(--ui-chart-2);
+  --color-chart-3: var(--ui-chart-3);
+  --color-chart-4: var(--ui-chart-4);
+  --color-chart-5: var(--ui-chart-5);
+  --color-chart-6: var(--ui-chart-6);
+  --color-chart-7: var(--ui-chart-7);
+  --color-chart-8: var(--ui-chart-8);
+  --color-chart-ref: var(--ui-chart-ref);
+  --color-chart-cache-read: var(--ui-chart-cache-read);
+  --color-chart-cache-write: var(--ui-chart-cache-write);
+  --color-chart-output: var(--ui-chart-output);
+  --color-chart-grid: var(--ui-chart-grid);
+  --color-chart-axis: var(--ui-chart-axis);
+  --radius-control: var(--ui-radius-control);
+}
+
+@layer base {
+  /* The chart marks' fill, as the app's theme sheet has it. */
+  .replay-ui
+    :is(:is(rect, path)[data-part="bar"], path[data-part="area"], rect[data-part="point"]) {
+    fill: var(--_paint);
+  }
+  .replay-ui span:is([data-part="bar"], [data-part="swatch"]) {
+    background-color: var(--_paint);
+  }
+}
+
+/* The reading size of a reply, not of an article. */
+.replay-ui .site-prose {
+  font-size: 14px;
+}
+.replay-ui .site-prose > :first-child {
+  margin-top: 0;
+}
+.replay-ui .site-prose > :last-child {
+  margin-bottom: 0;
+}
+/* A folded answer spends its few lines on what it says, not on its headings. */
+.replay-ui [data-pinned] .site-prose :is(h1, h2, h3) {
+  font-size: 15px;
+  line-height: 1.5;
+}
+.replay-ui [data-pinned] .site-prose :is(h1, h2, h3):not(:first-child) {
+  margin-block: 0.375rem 0.125rem;
+}

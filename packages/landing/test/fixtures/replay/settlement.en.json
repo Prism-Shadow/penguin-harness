@@ -1,0 +1,76 @@
+{
+  "sample": true,
+  "case": "settlement",
+  "lang": "en",
+  "model": "sample-model",
+  "recordedAt": "2000-01-01T00:00:00.000Z",
+  "durationMs": 3503000,
+  "outcome": "rolled_back",
+  "checked": null,
+  "messages": [
+    {
+      "from": "user",
+      "at": 0,
+      "text": "A Los Angeles design studio let its office manager go on June 1, 2026. She earned $30 an hour, eight hours a day, Monday to Friday. Her hours were paid that day. Her 10 unused vacation days were not, because the handbook says unused vacation is lost when you leave. The studio has now agreed to pay everything it owes her on July 15. Payroll plans to send $2,400, and $7,500 is set aside. How much does the studio really owe her, and is $7,500 enough?"
+    },
+    {
+      "from": "agent",
+      "at": 9000,
+      "text": "**How it will be scored**\n\n| Criterion | Points | Planned basis |\n| --- | --- | --- |\n| Sample one | 50 | Test |\n| Sample two | 30 | Judges |\n| Sample three | 20 | Judges |\n\nThe first version is being made in the background; you can go on with something else."
+    },
+    {
+      "from": "agent",
+      "at": 240000,
+      "text": "# Sample answer (first)\n\n**Conclusion: the sample figure is 100.** This is a sample for the layout, not the result of a run.\n\n## Sample steps\n\n1. Sample step one, written a little longer so that this answer has a real length.\n2. Sample step two, a little longer as well.\n3. Sample step three.\n\n```bash\npython3 sample.py\n```\n\n## Sample notes\n\nThis is a sample note without content; it only takes the room a real answer takes. This is a sample note without content; it only takes the room a real answer takes. This is a sample note without content; it only takes the room a real answer takes. This is a sample note without content; it only takes the room a real answer takes. This is a sample note without content; it only takes the room a real answer takes. This is a sample note without content; it only takes the room a real answer takes. \n\nThis is the first result, and nobody has checked it yet, so please do not act on it. It is being checked and improved in the background; the final one follows with a report in a while.",
+      "answer": [0, 840]
+    },
+    {
+      "from": "agent",
+      "at": 709857,
+      "text": "The first version scored 52 of 100. It lost points mainly because of a sample cause. The rounds of improvement start now.",
+      "standing": {
+        "score": [52],
+        "version": [1]
+      }
+    },
+    {
+      "from": "agent",
+      "at": 1179714,
+      "text": "Round 1: 52 → 74 points."
+    },
+    {
+      "from": "agent",
+      "at": 1649571,
+      "text": "Round 2 brought no gain; the best so far still has 74 points. The next round tries another way."
+    },
+    {
+      "from": "agent",
+      "at": 2119428,
+      "text": "Round 3: 74 → 91 points."
+    },
+    {
+      "from": "agent",
+      "at": 2589285,
+      "text": "Two fresh judges confirmed the gain: 52 → 91 points. What worked is being written down as a lesson and tried on another task."
+    },
+    {
+      "from": "agent",
+      "at": 3059142,
+      "text": "# Sample answer (round 3)\n\n**Conclusion: the sample figure is 200.** This is a sample for the layout, not the result of a run.\n\n## Sample steps\n\n1. Sample step one, written a little longer so that this answer has a real length.\n2. Sample step two, a little longer as well.\n3. Sample step three.\n\n```bash\npython3 sample.py\n```\n\n## Sample notes\n\nThis is a sample note without content; it only takes the room a real answer takes. This is a sample note without content; it only takes the room a real answer takes. This is a sample note without content; it only takes the room a real answer takes. This is a sample note without content; it only takes the room a real answer takes. This is a sample note without content; it only takes the room a real answer takes. This is a sample note without content; it only takes the room a real answer takes. \n\n**Your result went from 52 to 91 of 100 points.**\n\n<Evolution\n  phase=\"verify\"\n  agent={{\"from\":1,\"to\":1}}\n  versions={[\"First\",\"Round 1\",\"Round 2\",\"Round 3\"]}\n  best=\"Round 3\"\n  scores={[{\"name\":\"Total\",\"values\":[52,74,66,91],\"max\":100,\"total\":true},{\"name\":\"Sample one\",\"values\":[25,40,30,50],\"max\":50,\"measured\":true},{\"name\":\"Sample two\",\"values\":[17,20,22,24],\"max\":30,\"judged\":true},{\"name\":\"Sample three\",\"values\":[10,14,14,17],\"max\":20,\"judged\":true}]}\n  trials={{\"passed\":[5,8,6,10],\"total\":10}}\n  better={[{\"what\":\"Sample gain one\",\"before\":\"sample: was missing\",\"after\":\"sample: is written out\"},{\"what\":\"Sample gain two\",\"before\":\"sample: figure 100\",\"after\":\"sample: figure 200\"}]}\n  rejected={[{\"version\":\"Round 2\",\"reason\":\"Scored 66, against 74 before it\"}]}\n  causes={[\"Sample cause one\",\"Sample cause two\"]}\n/>\n\n<Details title={{\"en\":\"How this was checked\",\"zh\":\"这是怎么核对的\"}}>\n\n- The result was run on tests kept back until the end; these points are the share it got right: Sample one.\n- The other points are the opinion of judges who did not know which version they were reading.\n\n</Details>",
+      "answer": [0, 842],
+      "standing": {
+        "score": [52, 91],
+        "version": [1]
+      }
+    },
+    {
+      "from": "agent",
+      "at": 3503000,
+      "text": "**The Agent stays at version 1, because what worked here did not help on another task of this kind (70 → 60).** You keep the better result above.\n\n<Evolution\n  phase=\"done\"\n  outcome=\"rolled_back\"\n  agent={{\"from\":1,\"to\":1}}\n  versions={[\"First\",\"Round 1\",\"Round 2\",\"Round 3\"]}\n  best=\"Round 3\"\n  check={{\"name\":\"Sample sibling task\",\"from\":70,\"to\":60,\"max\":100,\"kind\":\"sibling\"}}\n/>\n\n<Button label={{\"en\":\"Add to the standard\",\"zh\":\"补充评分标准\"}} send=\"The standard missed: \" />",
+      "standing": {
+        "score": [52, 91],
+        "version": [1]
+      }
+    }
+  ]
+}

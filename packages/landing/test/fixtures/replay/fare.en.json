@@ -1,0 +1,37 @@
+{
+  "sample": true,
+  "case": "fare",
+  "lang": "en",
+  "model": "sample-model",
+  "recordedAt": "2000-01-01T00:00:00.000Z",
+  "durationMs": 1583000,
+  "outcome": "kept",
+  "checked": null,
+  "messages": [
+    {
+      "from": "user",
+      "at": 0,
+      "text": "A family of three was bumped from an oversold flight within the US on August 6, 2026. They had not volunteered. The airline moved them to a flight due to land three hours later than their original one. Each parent had paid $620 for the one-way trip, and their 8-year-old's ticket cost $310. The airline gave each of them $775 in cash and called it settled. How much more does the airline owe the family?"
+    },
+    {
+      "from": "agent",
+      "at": 9000,
+      "text": "**How it will be scored**\n\n| Criterion | Points | Planned basis |\n| --- | --- | --- |\n| Sample one | 50 | Test |\n| Sample two | 30 | Judges |\n| Sample three | 20 | Judges |\n\nThe first version is being made in the background; you can go on with something else."
+    },
+    {
+      "from": "agent",
+      "at": 240000,
+      "text": "# Sample answer (first)\n\n**Conclusion: the sample figure is 100.** This is a sample for the layout, not the result of a run.\n\n## Sample steps\n\n1. Sample step one, written a little longer so that this answer has a real length.\n2. Sample step two, a little longer as well.\n3. Sample step three.\n\n```bash\npython3 sample.py\n```\n\n## Sample notes\n\nThis is a sample note without content; it only takes the room a real answer takes. This is a sample note without content; it only takes the room a real answer takes. This is a sample note without content; it only takes the room a real answer takes. This is a sample note without content; it only takes the room a real answer takes. This is a sample note without content; it only takes the room a real answer takes. This is a sample note without content; it only takes the room a real answer takes. \n\nThis is the first result, and nobody has checked it yet, so please do not act on it. It is being checked and improved in the background; the final one follows with a report in a while.",
+      "answer": [0, 840]
+    },
+    {
+      "from": "agent",
+      "at": 1583000,
+      "text": "The first result I showed you above stands.\n\n**Your result was already good (100 of 100 points), and so were the Agent's on 3 harder tasks of the same kind; the Agent stays at version 1.**\n\n<Evolution\n  phase=\"done\"\n  outcome=\"kept\"\n  agent={{\"from\":1,\"to\":1}}\n  versions={[\"First\"]}\n  best=\"First\"\n  scores={[{\"name\":\"Total\",\"values\":[100],\"max\":100,\"total\":true},{\"name\":\"Sample one\",\"values\":[50],\"max\":50,\"measured\":true},{\"name\":\"Sample two\",\"values\":[30],\"max\":30,\"judged\":true},{\"name\":\"Sample three\",\"values\":[20],\"max\":20,\"judged\":true}]}\n  trials={{\"passed\":[10],\"total\":10}}\n  causes={[]}\n/>\n\n<Details title={{\"en\":\"How this was checked\",\"zh\":\"这是怎么核对的\"}}>\n\n- The result was run on tests kept back until the end; these points are the share it got right: Sample one.\n- The other points are the opinion of judges who did not know which version they were reading.\n\n</Details>\n\n<Button label={{\"en\":\"Add to the standard\",\"zh\":\"补充评分标准\"}} send=\"The standard missed: \" />",
+      "standing": {
+        "score": [100],
+        "version": [1]
+      }
+    }
+  ]
+}

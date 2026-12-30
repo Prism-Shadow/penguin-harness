@@ -1,0 +1,56 @@
+{
+  "sample": true,
+  "case": "day-trip",
+  "lang": "en",
+  "model": "sample-model",
+  "recordedAt": "2000-01-01T00:00:00.000Z",
+  "durationMs": 3683000,
+  "outcome": "rolled_back",
+  "checked": null,
+  "messages": [
+    {
+      "from": "user",
+      "at": 0,
+      "text": "Two parents and their kids, ages 8 and 10, want a day out from Boston by commuter rail this Saturday: Salem and Rockport, in either order. They can leave North Station at 9:00 AM or later and must be back there by 5:30 PM. They want at least 3 hours in Salem and at least 2 hours in Rockport, counted from train to train. Plan the trains with the lowest total fare for the family. If fares tie, pick the shortest day. List each train with its times, and the total fare."
+    },
+    {
+      "from": "agent",
+      "at": 9000,
+      "text": "**How it will be scored**\n\n| Criterion | Points | Planned basis |\n| --- | --- | --- |\n| Sample one | 50 | Test |\n| Sample two | 30 | Judges |\n| Sample three | 20 | Judges |\n\nThe first version is being made in the background; you can go on with something else."
+    },
+    {
+      "from": "agent",
+      "at": 240000,
+      "text": "# Sample answer (first)\n\n**Conclusion: the sample figure is 100.** This is a sample for the layout, not the result of a run.\n\n## Sample steps\n\n1. Sample step one, written a little longer so that this answer has a real length.\n2. Sample step two, a little longer as well.\n3. Sample step three.\n\n```bash\npython3 sample.py\n```\n\n## Sample notes\n\nThis is a sample note without content; it only takes the room a real answer takes. This is a sample note without content; it only takes the room a real answer takes. This is a sample note without content; it only takes the room a real answer takes. This is a sample note without content; it only takes the room a real answer takes. This is a sample note without content; it only takes the room a real answer takes. This is a sample note without content; it only takes the room a real answer takes. \n\nThis is the first result, and nobody has checked it yet, so please do not act on it. It is being checked and improved in the background; the final one follows with a report in a while.",
+      "answer": [0, 840]
+    },
+    {
+      "from": "agent",
+      "at": 1102000,
+      "text": "The first version scored 52 of 100. It lost points mainly because of a sample cause. The rounds of improvement start now.",
+      "standing": {
+        "score": [52],
+        "version": [1]
+      }
+    },
+    {
+      "from": "agent",
+      "at": 1964000,
+      "text": "Round 1 brought no gain; the best so far still has 52 points. The next round tries another way."
+    },
+    {
+      "from": "agent",
+      "at": 2826000,
+      "text": "Round 2 brought no gain; the best so far still has 52 points. The next round tries another way."
+    },
+    {
+      "from": "agent",
+      "at": 3683000,
+      "text": "The first result I showed you above stands.\n\n**No gain could be confirmed in this run, so the Agent stays at version 1.**\n\n<Evolution\n  phase=\"done\"\n  outcome=\"rolled_back\"\n  agent={{\"from\":1,\"to\":1}}\n  versions={[\"First\",\"Round 1\",\"Round 2\"]}\n  best=\"First\"\n  scores={[{\"name\":\"Total\",\"values\":[52,45,45],\"max\":100,\"total\":true},{\"name\":\"Sample one\",\"values\":[25,20,20],\"max\":50,\"measured\":true},{\"name\":\"Sample two\",\"values\":[17,15,15],\"max\":30,\"judged\":true},{\"name\":\"Sample three\",\"values\":[10,10,10],\"max\":20,\"judged\":true}]}\n  trials={{\"passed\":[5,4,4],\"total\":10}}\n  rejected={[{\"version\":\"Round 1\",\"reason\":\"Scored 45, against 52 before it\"},{\"version\":\"Round 2\",\"reason\":\"Scored 45, against 52 before it\"}]}\n  causes={[\"Sample cause one\",\"Sample cause two\"]}\n/>\n\n<Details title={{\"en\":\"How this was checked\",\"zh\":\"这是怎么核对的\"}}>\n\n- The result was run on tests kept back until the end; these points are the share it got right: Sample one.\n- The other points are the opinion of judges who did not know which version they were reading.\n\n</Details>\n\n<Button label={{\"en\":\"Keep improving\",\"zh\":\"继续改进\"}} send=\"Keep looking for an improvement\" />\n\n<Button label={{\"en\":\"Add to the standard\",\"zh\":\"补充评分标准\"}} send=\"The standard missed: \" />",
+      "standing": {
+        "score": [52],
+        "version": [1]
+      }
+    }
+  ]
+}
