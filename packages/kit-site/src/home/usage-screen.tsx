@@ -1,7 +1,6 @@
 import * as React from "react"
 import { BarChart, CartesianGrid, ReferenceArea, XAxis, YAxis } from "recharts"
 import {
-  AgentAvatar,
   AnimatedNumber,
   Button,
   ChartBar,
@@ -37,6 +36,7 @@ const agents = [
   { id: "agent_docs", name: "Writer", color: "var(--kind-4)" },
 ] as const
 type AgentId = (typeof agents)[number]["id"]
+const nameOf = Object.fromEntries(agents.map((a) => [a.id, a.name])) as Record<AgentId, string>
 
 /** What the three did, by turns: each chat takes the next title of its Agent. */
 const titles: Record<AgentId, Record<Lang, string>[]> = {
@@ -209,7 +209,7 @@ export function UsageScreen() {
         </div>
       </div>
       {/* As high with few rows as with the first ones of many: what is under it keeps its place. */}
-      <div className="flex min-h-[29rem] min-w-0 flex-col gap-3">
+      <div className="@container/chats flex min-h-[29rem] min-w-0 flex-col gap-3">
         <SearchInput aria-label={t.search} placeholder={t.search} value={query} onValueChange={setQuery} />
         <Chats rows={rows} swapKey={`${listed.who} ${listed.day} ${listed.query}`} />
       </div>
@@ -330,6 +330,7 @@ const Chats = React.memo(function Chats({ rows, swapKey }: { rows: Chat[]; swapK
         <TableHeader>
           <TableRow>
             <TableHead>{t.chat}</TableHead>
+            <TableHead className="w-20 @max-sm/chats:hidden">{t.who}</TableHead>
             <TableHead className="w-20">{t.day}</TableHead>
             <TableHead className="w-16 text-end">{t.cost}</TableHead>
           </TableRow>
@@ -337,12 +338,12 @@ const Chats = React.memo(function Chats({ rows, swapKey }: { rows: Chat[]; swapK
         <TableBody swapKey={swapKey}>
           {rows.slice(0, all ? shown : FEW).map((c) => (
             <TableRow key={c.key}>
-              <TableCell className="whitespace-normal">
-                <span className="flex items-center gap-2.5">
-                  <AgentAvatar id={c.agent} size="xs" />
-                  <span className="min-w-0 wrap-break-word">{c.title[lang]}</span>
-                </span>
+              {/* Where a column more would leave the title no room, the Agent stands under it. */}
+              <TableCell className="wrap-break-word whitespace-normal">
+                {c.title[lang]}
+                <span className="block text-muted-foreground @sm/chats:hidden">{nameOf[c.agent]}</span>
               </TableCell>
+              <TableCell className="text-muted-foreground @max-sm/chats:hidden">{nameOf[c.agent]}</TableCell>
               <TableCell className="text-muted-foreground">{dateOf(c.day, lang)}</TableCell>
               <TableCell className="text-end tabular-nums">{dollars(c.cost)}</TableCell>
             </TableRow>
