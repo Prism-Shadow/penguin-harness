@@ -23,9 +23,10 @@
  *   answer is offered at once while it is asked again.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createElement as h } from "react";
+import { act, createElement as h } from "react";
 import type { ModelInfo, ModelsResponse } from "@prismshadow/penguin-server/api";
 import type { MachineInfo, MachinesResponse } from "@prismshadow/penguin-library-machine/contract";
+import { useAgentConfig } from "../chat/session/use-agent-config";
 import { useAgentSkills } from "@prismshadow/penguin-library-session/web/chat/use-agent-skills";
 import {
   forgetSessionMachines,
@@ -271,6 +272,26 @@ describe("a Session's Skills on a machine", () => {
     const page = await visit("s-far");
     expect(page.text()).toBe("|settled");
   });
+});
+
+it("reads and writes the compaction threshold on the Agent's own machine", async () => {
+  const fetch = stubFetch(() => json({ config: {} }));
+  let change!: (threshold: number | null) => Promise<void>;
+  function Probe() {
+    const config = useAgentConfig(PROJECT, AGENT, MACHINE);
+    change = config.onChangeCompactionLimit;
+    return h("p", null, String(config.compactionLimit));
+  }
+  const mounted = await mount(h(Probe));
+  await settle();
+  // No number stored there: automatic.
+  expect(mounted.container.textContent).toBe("null");
+  await act(() => change(null));
+  expect(fetch.requests.map((r) => [r.method, r.machine])).toEqual([
+    ["GET", MACHINE],
+    ["PUT", MACHINE],
+    ["GET", MACHINE],
+  ]);
 });
 
 describe("the models a page on a machine offers", () => {

@@ -4,13 +4,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toastSuccess } from "@prismshadow/penguin-ui";
-import {
-  S,
-  api,
-  configuredCompactionLimit,
-  humanizeTokens,
-  toastApiError,
-} from "@prismshadow/penguin-web/internal";
+import { S, api, humanizeTokens, toastApiError } from "@prismshadow/penguin-web/internal";
 import { type AgentConfigRefresher, createAgentConfigRefresher } from "../agent-config-refresh";
 
 /**
@@ -29,10 +23,10 @@ export function useAgentConfig(
   // picker DISPLAYS while the user hasn't picked a level (auto-follow — sending still omits the
   // level until touched, see turnThinkingLevel). The configured compaction threshold is the
   // basis the composer's context ring fills against, and the number its small-window notice is
-  // judged against. A failed fetch leaves both unset (the picker shows an em dash until picked;
-  // the ring falls back to the model window and the notice stays down).
+  // judged against; null is automatic. A failed fetch leaves both unset (the picker shows an em
+  // dash until picked; the ring falls back to the model window and the notice stays down).
   const [agentThinkingLevel, setAgentThinkingLevel] = useState("");
-  const [compactionLimit, setCompactionLimit] = useState<number | undefined>(undefined);
+  const [compactionLimit, setCompactionLimit] = useState<number | null | undefined>(undefined);
   // Cleared on an Agent switch only. A plain refresh must not blank values that are about to
   // come back unchanged: doing that inside the fetch effect would flash the thinking picker's
   // em dash and drop the ring to the window basis on every refetch.
@@ -53,7 +47,7 @@ export function useAgentConfig(
       () => api.getAgentConfig(projectId, selectedAgentId, selectedAgentMachine),
       (res) => {
         setAgentThinkingLevel(res.config.model?.thinkingLevel ?? "");
-        setCompactionLimit(configuredCompactionLimit(res.config.compaction?.maxContextLength));
+        setCompactionLimit(res.config.compaction?.maxContextLength ?? null);
       },
     );
     agentConfigRefresher.current = refresher;
@@ -76,7 +70,7 @@ export function useAgentConfig(
    * the value the user typed.
    */
   const onChangeCompactionLimit = useCallback(
-    async (maxContextLength: number): Promise<void> => {
+    async (maxContextLength: number | null): Promise<void> => {
       if (!projectId || !selectedAgentId) return;
       try {
         await api.putAgentConfig(
@@ -89,9 +83,13 @@ export function useAgentConfig(
         toastApiError(e);
         throw e;
       }
-      setCompactionLimit(configuredCompactionLimit(maxContextLength));
+      setCompactionLimit(maxContextLength);
       agentConfigRefresher.current?.refresh(true);
-      toastSuccess(S.chat.contextThresholdSaved(humanizeTokens(maxContextLength)));
+      toastSuccess(
+        maxContextLength === null
+          ? S.chat.contextThresholdSavedAutomatic
+          : S.chat.contextThresholdSaved(humanizeTokens(maxContextLength)),
+      );
     },
     [projectId, selectedAgentId, selectedAgentMachine],
   );

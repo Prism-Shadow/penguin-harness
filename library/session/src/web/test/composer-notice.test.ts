@@ -71,7 +71,7 @@ const handoffOf = (items: readonly ChatItem[]) => {
 const noticeFor = (
   model: StreamModel,
   dismissed: Set<string>,
-  settings: { contextWindow?: number; compactionLimit?: number } = {},
+  settings: { contextWindow?: number; compactionLimit?: number | null } = {},
 ) =>
   composerNotice({
     sessionId: "s1",
@@ -140,6 +140,8 @@ describe("the composer's attention notice", () => {
     const roomy = { contextWindow: 1_000_000, compactionLimit: 256_000 };
     expect(noticeFor(m, new Set())).toBeNull();
     expect(noticeFor(m, new Set(), roomy)).toBeNull();
+    // An automatic threshold always fits the window.
+    expect(noticeFor(m, new Set(), { contextWindow: 128_000, compactionLimit: null })).toBeNull();
     const dismissed = new Set<string>();
     const raised = noticeFor(m, dismissed, SMALL_WINDOW)!;
     expect(raised).toMatchObject({ kind: "window" });

@@ -20,9 +20,9 @@ export function composerNotice(state: {
    * provider's words when it sent any; else null.
    */
   refusalHandoff: { occurrence: string; message?: string } | null | undefined;
-  /** The model's context window, and the Agent's configured compaction threshold. */
+  /** The model's context window, and the Agent's configured compaction threshold (null: automatic, which always fits the window). */
   contextWindow: number | undefined;
-  compactionLimit: number | undefined;
+  compactionLimit: number | null | undefined;
   dismissed: ReadonlySet<string>;
 }): ComposerNotice | null {
   const { sessionId, model, contextWindow, compactionLimit, dismissed } = state;
@@ -34,7 +34,7 @@ export function composerNotice(state: {
   if (
     model &&
     contextWindow !== undefined &&
-    compactionLimit !== undefined &&
+    compactionLimit != null &&
     modelWindowBelowCompactionLimit(contextWindow, compactionLimit)
   ) {
     const key = `${sessionId}\u0000${model.provider}\u0000${model.modelId}`;

@@ -2201,7 +2201,9 @@ export const en: Strings = {
     timeoutMsHint: "Idle budget between upstream events, ms — not a cap on the whole request",
     compaction: "Context compaction",
     maxContextLength: "Context token threshold",
-    maxContextLengthHint: "Context threshold that triggers compaction",
+    maxContextLengthAutomatic: "Automatic",
+    maxContextLengthHint:
+      "Context threshold that triggers compaction. Left blank, it follows the window of the model in use; -1 turns it off",
     maxSessionTurns: "Session turn threshold",
     maxSessionTurnsHint: "Turn threshold that triggers compaction",
     compactionMode: "Compaction method",
@@ -5199,12 +5201,15 @@ Example: Optimize the current app's interface so complete beginners with no tech
     contextThresholdTitle: "Change the compaction threshold",
     contextThresholdBody: (agentName: string, old: string): string =>
       `Change ${agentName}'s compaction threshold from ${old} to the value below? It takes effect immediately, including the running conversation.`,
+    contextThresholdAutomatic: "Automatic threshold",
+    contextThresholdUseAutomatic: "Use automatic",
     contextThresholdField: "Compaction threshold (tokens)",
     contextThresholdInvalid: "Must be a whole number above 0",
     contextThresholdCapped: (n: string): string =>
       `Above the model window — the threshold in force will be ${n}`,
     contextThresholdSaved: (n: string): string =>
       `Compaction threshold changed to ${n}; it applies immediately`,
+    contextThresholdSavedAutomatic: "The compaction threshold is automatic; it applies immediately",
     contextWindowUnderThreshold: (n: string, m: string): string =>
       `This model's context window (${n}) is smaller than the compaction threshold (${m}), so compaction fires at the window's edge. Drag the dashed mark in the context panel, or lower the threshold in the agent settings; it applies at once.`,
     contextWindowUnderThresholdAction: "Open agent settings",

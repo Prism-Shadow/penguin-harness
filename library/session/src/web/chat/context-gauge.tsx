@@ -77,6 +77,7 @@ import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } fr
 import { createPortal } from "react-dom";
 import type { SessionContextResponse } from "@prismshadow/penguin-server/api";
 import {
+  Button,
   ConfirmModal,
   ContextRing,
   Input,
@@ -163,24 +164,24 @@ export function ContextGauge({
   now: number;
   window?: number;
   /**
-   * The Agent's configured `compaction.max_context_length` (its seeded default when the config
-   * carries none). Omitting it makes the ring fill against the model window instead — which is
+   * The Agent's configured `compaction.max_context_length` (null when the config carries none:
+   * automatic). Omitting it makes the ring fill against the model window instead — which is
    * what the subagent composer does: it has no Session-level Agent config at hand, and a ring
    * measured against a threshold nobody supplied would be a made-up number.
    */
-  compactionLimit?: number;
+  compactionLimit?: number | null;
   unknown?: boolean;
   /** Enables the composition panel. Omitted where no Session-level endpoint can serve it (the subagent composer), leaving the ring a plain readout. */
   sessionId?: string;
   /** Names the Agent whose threshold the confirmation is about to change; only needed alongside `onChangeCompactionLimit`. */
   agentName?: string;
   /**
-   * Writes a new `compaction.max_context_length` to the Agent and re-reads the config this
-   * gauge was given, rejecting when the write failed (the caller reports it). Its absence
-   * leaves the cutter a readout: a composer with no Agent config to write back to must not
-   * offer to change one.
+   * Writes a new `compaction.max_context_length` to the Agent (null removes it: automatic) and
+   * re-reads the config this gauge was given, rejecting when the write failed (the caller
+   * reports it). Its absence leaves the cutter a readout: a composer with no Agent config to
+   * write back to must not offer to change one.
    */
-  onChangeCompactionLimit?: (maxContextLength: number) => Promise<void>;
+  onChangeCompactionLimit?: (maxContextLength: number | null) => Promise<void>;
 }) {
   const basis = contextFillBasis(compactionLimit, win);
   const windowTokens = resolveContextWindow(win);
@@ -217,8 +218,11 @@ export function ContextGauge({
   // off (no trigger point to draw) or no Agent config reached this composer. A threshold the
   // window cannot reach still draws — pinned to the right edge by `thresholdFraction` — because
   // the cutter is how such a threshold gets lowered.
-  const cutAt = compactionLimit !== undefined && compactionLimit > 0 ? basis : null;
-  const confirmThreshold = async (tokens: number): Promise<void> => {
+  const cutAt =
+    compactionLimit === null || (compactionLimit !== undefined && compactionLimit > 0)
+      ? basis
+      : null;
+  const confirmThreshold = async (tokens: number | null): Promise<void> => {
     if (!onChangeCompactionLimit) return;
     setSavingThreshold(true);
     try {
@@ -279,10 +283,12 @@ export function ContextGauge({
               unknown={unknown}
               cutAt={cutAt}
               reloadTick={reloadTick}
+              automatic={compactionLimit === null}
               editable={onChangeCompactionLimit !== undefined}
               pendingThreshold={pendingThreshold}
               onPendingThreshold={setPendingThreshold}
               onProposeThreshold={(tokens) => setProposal(tokens)}
+              onUseAutomatic={() => void confirmThreshold(null)}
             />
           </div>,
           document.body,
@@ -310,10 +316,12 @@ function ContextPanel({
   unknown,
   cutAt,
   reloadTick,
+  automatic,
   editable,
   pendingThreshold,
   onPendingThreshold,
   onProposeThreshold,
+  onUseAutomatic,
 }: {
   sessionId: string;
   now: number;
@@ -326,12 +334,16 @@ function ContextPanel({
   cutAt: number | null;
   /** Changes when a threshold write lands, re-running the fetch so the snapshot below stops being older than the config. */
   reloadTick: number;
+  /** The Agent sets no threshold of its own. */
+  automatic: boolean;
   /** Whether the cutter accepts a gesture at all. */
   editable: boolean;
   /** The value the cutter is being dragged (or arrowed) to, held by the gauge above. */
   pendingThreshold: number | null;
   onPendingThreshold: (tokens: number | null) => void;
   onProposeThreshold: (tokens: number) => void;
+  /** Removes the Agent's own threshold. */
+  onUseAutomatic: () => void;
 }) {
   // A snapshot taken when the panel opens (it only mounts while open), not a live counter: the
   // endpoint re-reads a whole Trace shard, so polling it through a streaming run is not free.
@@ -490,17 +502,27 @@ function ContextPanel({
             )}
           </div>
           {/* The bar's scale, spelled out: the header's ratio is measured against the compaction
-              threshold, so without this the number the bar actually runs to appears nowhere. It
+              threshold, so without this the number the bar actually runs to appears nowhere.
+              Beside it, whether that threshold is automatic, or the way back to it. The row
               sits with the bar rather than with the legend below, and it goes invisible — not
               away, so nothing shifts — while a threshold gesture is running, because the
               cutter's pending value hangs into exactly this row. */}
-          <p
-            className={`mt-1 text-right font-mono text-gray-400 dark:text-gray-500 ${
+          <div
+            className={`mt-1 flex items-baseline justify-between gap-2 text-gray-400 dark:text-gray-500 ${
               pendingThreshold !== null ? "invisible" : ""
             }`}
           >
-            {S.chat.contextWindowIs(humanizeTokens(windowTokens))}
-          </p>
+            {automatic ? (
+              <span>{S.chat.contextThresholdAutomatic}</span>
+            ) : editable ? (
+              <Button variant="link" size="sm" onClick={onUseAutomatic}>
+                {S.chat.contextThresholdUseAutomatic}
+              </Button>
+            ) : null}
+            <span className="ml-auto font-mono">
+              {S.chat.contextWindowIs(humanizeTokens(windowTokens))}
+            </span>
+          </div>
 
           {/* The bar's segments sit inside its aria-hidden track and stay mouse-only, so this
               legend is the only surface pinning can be reached from at all: each row is a

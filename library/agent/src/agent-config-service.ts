@@ -468,10 +468,18 @@ export class AgentConfigService implements AgentConfig {
     }
     if (cfg.compaction !== undefined) {
       const compaction = asRecord(cfg.compaction);
-      setIfProvided(
-        ["compaction", "max_context_length"],
-        optionalNumber(compaction, "maxContextLength", { integer: true, positiveOrMinusOne: true }),
-      );
+      const threshold = ["compaction", "max_context_length"];
+      if (compaction.maxContextLength === null) {
+        if (doc.hasIn(threshold)) doc.deleteIn(threshold);
+      } else {
+        setIfProvided(
+          threshold,
+          optionalNumber(compaction, "maxContextLength", {
+            integer: true,
+            positiveOrMinusOne: true,
+          }),
+        );
+      }
       setIfProvided(
         ["compaction", "max_session_turns"],
         optionalNumber(compaction, "maxSessionTurns", { integer: true, positiveOrMinusOne: true }),

@@ -35,36 +35,27 @@ export function resolveContextWindow(x: number | string | undefined | null): num
 }
 
 /**
- * The Agent's configured compaction threshold, filling in the seeded default for a config that
- * carries no `compaction.max_context_length` of its own — the same substitution core makes when
- * it builds a Session's compaction settings, so the composer never reasons from a threshold the
- * Agent does not actually run at.
- *
- * This is the CONFIGURED value, not the effective one: it is what the Agent settings page edits,
- * and the only value the small-window notice below can be judged against.
- */
-export function configuredCompactionLimit(maxContextLength: number | undefined): number {
-  return maxContextLength ?? DEFAULT_MAX_CONTEXT_LENGTH;
-}
-
-/**
  * Upper bound the context ring, its panel header and its bar are all drawn against: the
  * effective compaction threshold — the configured threshold capped by what the model's window
- * leaves room for — so a full ring means "compaction is about to fire".
+ * leaves room for — so a full ring means "compaction is about to fire". `null` is automatic: the
+ * Agent configures none, and core's default stands in, as it does when compaction is checked.
  *
  * Falls back to the resolved window in the two cases where no threshold applies: compaction
  * switched off (`<= 0`), and a caller with no Agent config at hand (the subagent composer,
  * and the moment before the config arrives), which passes `undefined`.
  */
 export function contextFillBasis(
-  compactionLimit: number | undefined,
+  compactionLimit: number | null | undefined,
   contextWindow: number | string | undefined | null,
 ): number {
   // Resolve first, then derive: core's own resolution only accepts a number, so a Trace-shaped
   // numeric string would reach it as "unconfigured" and silently derive from 128000 instead.
   const windowTokens = resolveContextWindow(contextWindow);
   if (compactionLimit === undefined) return windowTokens;
-  const threshold = effectiveMaxContextLength(compactionLimit, windowTokens);
+  const threshold = effectiveMaxContextLength(
+    compactionLimit ?? DEFAULT_MAX_CONTEXT_LENGTH,
+    windowTokens,
+  );
   return threshold > 0 ? threshold : windowTokens;
 }
 

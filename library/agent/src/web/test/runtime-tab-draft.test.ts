@@ -281,6 +281,20 @@ describe("the Runtime tab", () => {
     });
   });
 
+  it("saves a cleared context threshold as automatic", async () => {
+    const { server } = await openRuntime();
+    const threshold = field(en.agent.maxContextLength);
+    await type(threshold, "");
+    expect(threshold.placeholder).toBe("Automatic");
+    await click(save());
+    await waitFor(() => server.writes("/config").length === 1);
+    expect(server.writes("/config")[0]!.body).toEqual({
+      config: { compaction: { maxContextLength: null } },
+    });
+    await waitFor(() => save().disabled);
+    expect(threshold.value).toBe("");
+  });
+
   it("keeps a refused edit, still unsaved", async () => {
     const { server } = await openRuntime();
     server.refuseNext(400, "invalid_config", "max_turns refused");
