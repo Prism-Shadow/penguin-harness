@@ -7,15 +7,15 @@
  * fix, the key includes userId (penguin.chatDraft.<userId>.<projectId>), so each account only sees its own draft.
  */
 import { test, expect } from "@playwright/test";
-import { provisionAndLogin, provisionUser } from "./auth.mjs";
+import { provisionAndLogin, provisionUser, userFor } from "./auth.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
 const P = "password123";
-const UA = "draftowner";
-const UB = "draftguest";
 
 test("switching accounts: B does not restore A's draft; both drafts coexist", async ({ page }) => {
+  const UA = userFor("draftowner");
+  const UB = userFor("draftguest");
   // A is provisioned and logged in (page's cookie belongs to A); B is only provisioned, logging in via the UI later. userId is the username.
   const userA = (await provisionAndLogin(page.request, UA, P)).userId;
   await provisionUser(UB, P);

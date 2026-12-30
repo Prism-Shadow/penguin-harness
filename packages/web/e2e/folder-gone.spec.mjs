@@ -109,8 +109,7 @@ for (const words of ["", "words that waited"]) {
     await expect(attached(page, "plan.txt")).toHaveCount(1);
     await expect(attached(page, "waiting.txt")).toHaveCount(0);
 
-    const parked = page.getByRole("listitem").filter({ hasText: words || "草稿" });
-    await parked.getByRole("button").first().click();
+    await page.locator("[data-draft-id]").first().click();
     await expect(page).toHaveURL(/\/chat\/draft-/);
     await expect(box(page)).toHaveValue(words);
     await expect(attached(page, "waiting.txt")).toHaveCount(1);

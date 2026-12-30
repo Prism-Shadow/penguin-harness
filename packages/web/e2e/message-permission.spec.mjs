@@ -39,7 +39,7 @@ test("a message sent beside a pick that is never saved goes by the pick", async 
   await expect(send(page)).toBeEnabled();
   await page.keyboard.press("Enter");
 
-  await expect(page.getByRole("button", { name: "允许", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "仅本次允许", exact: true })).toBeVisible();
   await expect(sentMessages(page)).toHaveText("list the files");
   saved.resolve();
   await expect(button).toBeEnabled();
