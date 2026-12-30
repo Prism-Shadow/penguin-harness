@@ -2,7 +2,7 @@
 // where the first one lies.
 import fs from "node:fs";
 import path from "node:path";
-import { listFiles, readText, sha256, writeText } from "./files.mjs";
+import { listFiles, readText, removeFolder, sha256, writeText } from "./files.mjs";
 
 /** The most that is copied. A larger Workspace gets no run: its work could not be tried apart. */
 const [MOST_FILES, MOST_BYTES] = [3000, 60 * 1024 * 1024];
@@ -40,17 +40,13 @@ export const changedFiles = (dir, origin) =>
 
 /** Keeps a version of the result: the words for the user, and the files that came with them. */
 export function keepVersion(to, { answer, dir, origin }) {
+  removeFolder(to);
   writeText(path.join(to, "answer.md"), `${answer.trim()}\n`);
   copyFiles(dir, path.join(to, "files"), changedFiles(dir, origin));
 }
 export const filesOf = (version) => listFiles(path.join(version, "files"));
 export const answerOf = (version) => (readText(path.join(version, "answer.md")) ?? "").trim();
 const plain = (text) => text.replace(/\s+/g, "");
-export const sameVersion = (a, b) =>
-  plain(answerOf(a)) === plain(answerOf(b)) &&
-  filesOf(a).join() === filesOf(b).join() &&
-  filesOf(a).every((f) => hashOf(path.join(a, "files", f)) === hashOf(path.join(b, "files", f)));
-
 /** A folder to try a version in: the Workspace as it was, with the version's files on top. */
 export function layOut(to, version, origin) {
   copyFiles(origin, to);

@@ -5,20 +5,10 @@
 //   <job>/work/                    where the subagent works, and what it hands in
 import fs from "node:fs";
 import path from "node:path";
-import {
-  disputed,
-  isProgram,
-  sheetText,
-  sideBySide,
-  tally,
-  unseal,
-  writeFigures,
-  writeForm,
-} from "./exam.mjs";
+import { differences, isProgram, sheetText, unseal, writeForm } from "./exam.mjs";
 import { readJson, readText, visiblePath, writeJson, writeLauncher, writeText } from "./files.mjs";
 import {
-  apartIn,
-  FIRST,
+  APART,
   hasLesson,
   jobDir,
   lessonFiles,
@@ -39,66 +29,86 @@ const done = (evolve) =>
   `You are done when \`${evolve} exam\` prints OK. It looks only at the form: whether your files are there and complete.`;
 /** Whose message is not itself the result says no more than that: the main Agent need not read it. */
 const DONE = " Your last message is one word: done.";
-/** Nobody who grades is asked who is right about the main figure, and nobody can close it. */
-const figures = (who) =>
-  `\`main.json\` is about what he decides by, as far as it has one right answer: an amount, a date, whether a rule holds. Then of two who differ one has made a mistake, and the user has to know that. What somebody may choose has none, however good his reasons are: a scope, a plan, how long or how often to do something. If he decides by nothing else, leave the whole form empty. Otherwise fill in \`says\` for ${who}: what each comes to, the figure with its unit or a few words, in the language of the task. All whose answers can be true together get the same letter in \`same\`, also where one is only rounded or worded another way, or allows several of them. Another letter means that one of the two must be wrong; give it even when you are sure which. "you" is what you work out yourself. If there is more than one letter, \`point\` in your own row names in a few plain words the question on which they part, such as "half the salary or two thirds": that is what he will check.`;
 const LANGUAGE = "Write what the user may read in the language of the task.";
 
-/** What programs are compared on beyond the checks. */
-const INPUTS =
-  "`inputs.json`: a JSON list of about 40 texts, each what one user types to it, line by line. No two alike: every one another person with another wish and another way of saying it, plain ones and hard ones, several things in one line, corrections, slips. No answers are needed.";
+/** Who brings the cases: each author keeps to people the others do not think of. */
+const PEOPLE = {
+  1: "Half are plain everyday cases, and no two are put the same way: other words for the same thing, numbers in words, half units, the facts in another order or spread over several lines, slips. Half bring several things at once: two or three, alike or different, with a fact that holds for all said only once.",
+  2: "Half change their mind: they correct a figure, add something, take something back, begin anew; in a file that is a doubled, a changed or a missing entry. Half stand just at, just above or just below a limit of the rules, bring odd amounts and units, or two rules at once.",
+  3: "They are in haste: fragments without a verb, abbreviations, odd or no punctuation and blanks, figures and units run together, corrections as short as one figure. With one, two or three things at once.",
+  4: "They tell a story: the facts lie scattered in it and over several lines, in an unusual order, with questions and small talk between them and figures that do not matter. What holds for all things is said once, at the beginning or the end; some change their mind on the way.",
+};
 
-const CHECKS = `Write about 24 checks to \`checks.json\`, a list of
-\`{ "tried": "", "right": "", "words": "", "run": "", "stdin": "", "wish": false }\`
+const checksFor = (many, spread) => `Write about ${many} checks to \`checks.json\`, a list of
+\`{ "tried": "", "right": "", "words": "", "run": "", "stdin": "", "files": {}, "wish": false }\`
 - \`tried\`: one thing the user will do with the result or has to learn from it. He reads this line when it fails, so use plain words.
 - \`right\`: what a right result gives here, in one line. Work it out from the task and its files; a wrong value here punishes right work.
 - \`words\`: the words of the task or a file that decide it.
-- \`run\`, \`stdin\`: only when the result is a program. \`run\` starts its file (\`python3 name.py\`), \`stdin\` is what its user types, line by line.
+- \`run\`, \`stdin\`, \`files\`: only when the result is a program. \`run\` starts its file (\`python3 name.py\`, with arguments if it takes some), \`stdin\` is what its user types, line by line, \`files\` are the files it reads: \`{ "name.csv": "content" }\`.
 - \`wish\`: true for what the user asked of the form, such as short. One check for each such wish, in his own terms: a limit he did not set is not his.
 
-Spend the checks where a mistake would cost the user most. A check that every fair result passes decides nothing, so make half of them hard: a limit just reached, several things at once, something corrected later. Let each come from another person who puts it his own way, slips included, for checks in one form find one kind of fault. Leave out what he would not miss.`;
+${spread}`;
+const HARD =
+  "Spend the checks where a mistake would cost the user most. A check that every fair result passes decides nothing, so make half of them hard: a limit just reached, several things at once, something corrected later. Let each come from another person who puts it his own way, slips included, for checks in one form find one kind of fault. Leave out what he would not miss.";
 
 const BRIEFS = {
   open: ({ request, evolve }) => `# Write an exam
 Somebody is doing the task below. Your checks will show what his result lacks, and he improves it by them, so they have to come from what the user needs. ${LANGUAGE}
 
 ${task(request)}
-${CHECKS}
-
-If the result is a program, write ${INPUTS}
+${checksFor(24, HARD)}
 
 ${done(evolve)}`,
 
-  other: ({ request, evolve }) => `# Do it on your own
-Somebody else does the task below at the same time. Where you come to something else than he does, one of you is wrong, and that is looked into before the user relies on it. So take nothing but the task and its files.
-
-${task(request)}
-If the result is a program, write it here under the name he asks for. It has to be right; how it looks does not matter. Then write ${INPUTS}
-
-If it is anything else, write no result but \`figures.md\`: the three to six figures or conclusions on which everything else hangs. For each: what it means in the words of the task, what it is, and how it follows from the task and its files. Get each in two ways that share no step, and find out why where they differ.
-
-${done(evolve)}`,
-
-  settle: ({ request, evolve, program }) => `# Find out what the first version gets wrong
-\`first/\` and \`first.md\` are the first version of the task below, its files and its message to the user. What you find is what it is improved by: a fault you miss stays in, and a right thing you call wrong gets broken. ${LANGUAGE}
-
-${task(request)}
-1. \`sheet.md\` has checks others wrote before they knew it${program ? ", with what it printed" : ""}. Fill in \`marks.json\`: \`right\` is true when the user is served, whatever the wording; where it is false, \`came\` says in a few words what came out instead. If a check itself contradicts the task, say why in \`void\`.
-2. ${
-    program
-      ? "`disputed.md` has inputs on which it comes to other figures than two programs others wrote for the same task. Settle each by the task, not by who is in the majority. Fill in `cases.json`: `right` says in one line what is right, `first` whether the first version serves the user, `came` what it said instead where it does not. Leave `right` empty where the task leaves it open."
-      : `Two others worked out the main figures and conclusions on their own: \`figures-1.md\`, \`figures-2.md\`, as far as there are any. Compare them with the first version. Where any of the three differ, work it out yourself from the task and its files; two who agree can be wrong together. Write each of them to \`cases.json\`, a list of \`{ "tried": "", "right": "", "first": true, "came": "" }\`: what it is, what is right and why in one line, whether the first version has it right, and what it says instead where it does not.\n3. ${figures(`the first version, the others and you`)}`
-  }
-
-${done(evolve)}`,
-
-  sealed: ({ request, evolve }) => `# Write an exam
+  sealed: ({ request, evolve, n }) => `# Write an exam
 Somebody does the task below. Your checks decide in the end whether a new version really is better, so nobody who works on it sees them. ${LANGUAGE}
 
 ${task(request)}
-${CHECKS}
+${checksFor(
+  "40",
+  `If the result is a program, each check is one person who brings something to it. ${PEOPLE[n]} Each is another person with other facts and his own words, as such people really talk. If it is no program, about 20 checks are enough: every figure and conclusion the user relies on, each worked out by you.`,
+)}
 
 ${done(evolve)}`,
+
+  apart: ({ request, evolve, n }) => `# Work out what is right
+Somebody does the task below, and you never see his result. What you write shows him where he is wrong before the user meets it, so take nothing but the task and its files.
+
+${task(request)}
+**If the result is a program**, write \`inputs.json\`: a JSON list of 100, each \`{ "stdin": "", "right": "" }\`:
+- \`stdin\`: what one person types to the program, line by line. ${PEOPLE[n]} Each is another person, with other facts and his own words, as such people really talk.
+- \`right\`: only the figures that the right last answer has to have, such as "12.5, 87.5". You know what the person means, a program may not: so work them out from the facts as he means them, and not by a program that reads his words. Put the facts into a small script that does the sums. Where he left something out on purpose and has to be asked, it is "".
+
+If it takes arguments or reads files, write 40 instead, each with \`"run": "python3 name.py data.csv"\` and \`"files": { "data.csv": "content" }\` as well.
+
+**If it is anything else**, ${n > 2 ? "write \`none.md\` with one word in it: there are others for that." : `do the task yourself and write only \`figures.md\`: every figure and conclusion of the result, each with what it means in the words of the task and how it follows from the task and its files. Get those on which others hang in two ways that share no step, and find out why where they differ.`}
+
+${done(evolve)}`,
+
+  work: ({ request, evolve, short, program }) => `# Make a better version
+The user has a first version of the task below. Give him one he would clearly rather have.
+
+${task(request)}
+- \`result/\` holds his files with the first version in them, \`answer.md\` its message to him. Change both in place; what they are when you stop is your version. \`first/\` holds the first version untouched.
+${
+  program
+    ? `- \`${evolve} compare\` runs your version on what several people thought of as inputs. It shows where yours lacks a figure that is right by whoever wrote the input, or comes to others than the first version where he gave none. Settle each by the task: he can be wrong too; \`${evolve} compare 3 17\` leaves 3 and 17 out from then on. Once all that you have seen are right it opens 50 new ones and says on how many your version was wrong at first sight. That is how the user will meet it, so go on until a new batch is as good as clean: if one is not, your program was fitted to what it had seen, and the part that reads the input wants rebuilding rather than another case.`
+    : `- \`figures-1.md\` and \`figures-2.md\` are what two others came to who did the task alone, as far as there are any. Where one of them differs from the first version, find out from the task who is right: two who agree can be wrong together.`
+}
+- \`${evolve} exam\` shows checks somebody wrote from the task${program ? " and what your version prints for them" : ""}. One of them can be wrong: the task decides.
+- \`${evolve} status\` shows your time and Tokens. Your time is ${short} minutes; what is there then counts.
+
+You have one go. Checks you cannot see decide, first version against yours, so repair causes and not single cases. New versions tend to lose plain cases the first one had right. His wishes about the form count as much: a longer version of something he wants short is no better. Go on while ${program ? "the comparison, the checks" : "the figures, the checks"} or your own trials still find something, and stop when they do not. How you work is up to you.
+
+\`answer.md\` speaks to the user as if it were the first message: what he gets, nothing about versions or checks.
+
+At last write two things for afterwards:
+- \`faults.md\`: the kinds of mistakes the first version made, one line each, the most costly first.
+- \`lesson/SKILL.md\`, for the Agent that gets the next task of this kind and knows nothing of this one: front matter with \`name\` (English, with hyphens) and \`description\` (one sentence, when to use it), then at most a page of what you would have liked to know at the start: what the mistakes had in common, and how to find them. He has none of the folders and files you see here. ${
+    program
+      ? "Your program will lie beside the page in `example/`: say what to take over, what to replace, what to leave out, and what it cannot do yet, for he copies that as well."
+      : "If a script worked it out for you, put it beside the page, made so that it runs on the next one's files; say how."
+  } No names or contact data of this case.`,
 
   sibling: ({ request, evolve, faults }) => `# Write a second task and its exam
 An Agent did the task below and got some things wrong. Whether he does better next time shows only on another task of the same kind.
@@ -107,44 +117,17 @@ ${task(request)}
 What he got wrong:
 ${faults}
 
-1. \`task.md\`: a task the same user might bring next, a short title in its first line. Another subject, other rules and figures, the same kind of result and the same wishes about its form. Make it at least as hard, and such that each of these kinds of faults can happen again: a task every Agent does well shows no difference. It has to stand alone; files it needs go to \`files/\`.
-2. ${CHECKS.replace("Write about", "For your task write about")}
-3. Let half of the checks try the kinds of faults above. Do not write into the task what he got wrong.
+1. \`task.md\`: a task the same user might bring next, a short title in its first line. Another subject, other rules and figures, the same kind of result and the same wishes about its form. Each of these kinds of mistakes has to be able to happen again. Make it harder than his, by rules that act on one another and not by length: an Agent who does it for the first time should fail about half of your checks. A task everybody does well shows no difference. It has to stand alone; files it needs go to \`files/\`.
+2. For your task: ${checksFor(24, HARD)}
+3. Let half of the checks try the kinds of mistakes above. Do not write into the task what he got wrong.
 
 ${LANGUAGE} ${done(evolve)}`,
 
-  harder: ({ request, evolve }) => `# Write a harder task
-An Agent did the task below well. To find out where it still fails, write one of the same kind that is harder to get right, not longer: more conditions that act on one another, or messier input. Everything it needs is in it, and each question has one right answer.
-
-${task(request)}
-Write it to \`task.md\`, a short title in its first line, with the same wishes about the form; files it needs go to \`files/\`. ${LANGUAGE} ${done(evolve)}`,
-
-  work: ({ request, evolve, short }) => `# Make a better version
-The user has a first version of the task below. Give him one he would clearly rather have.
-
-${task(request)}
-- \`result/\` holds his files with the first version in them, \`answer.md\` its message to him. Change both in place; what they are when you stop is your version.
-- \`open.md\` has checks and cases others settled, and where the first version failed. One of them can be wrong: the task decides.
-- \`${evolve} exam\` tries your version on them, \`${evolve} status\` shows your time and Tokens. Your time is ${short} minutes; what is there then counts.
-
-You have one go. Checks you cannot see decide, first version against yours, so repair causes and not single cases. New versions tend to lose plain cases the first one had right: \`first/\` holds it untouched, so put cases of your own through both and look at every difference. His wishes about the form count as much: a longer version of something he wants short is no better. Go on while the checks or your own trials still find something, and stop when they do not. How you work is up to you.
-
-\`answer.md\` speaks to the user as if it were the first message: what he gets, nothing about versions or checks.
-
-At last write \`lesson/SKILL.md\` for the Agent that gets the next task of this kind and knows nothing of this one: front matter with \`name\` (English, with hyphens) and \`description\` (one sentence, when to use it), then at most a page of what you would have liked to know at the start. He has none of the folders and files you see here. If the result is a program, yours will lie beside the page in \`example/\`: say what to take over, what to replace, what to leave out, and what it cannot do yet, for he copies that as well. No names or contact data of this case.
-`,
-
-  grade: ({ request, evolve, sizes, figures: asked }) => `# Grade two versions
+  grade: ({ request, evolve, sizes }) => `# Grade two versions
 X and Y are two results of the task below. Your marks decide which one the user gets, so judge each check for itself; which version is older is not known to you.
 
 ${task(request)}
-\`sheet.md\` has the checks, with what each version printed where one runs. The versions are in \`X/\` and \`Y/\`, their messages in \`X.md\` and \`Y.md\`. Length in characters: ${sizes}.${
-    asked
-      ? `
-
-\`figures-1.md\` and \`figures-2.md\` are what two others worked out for the task alone, as far as there are any. ${figures("the two versions and you")} The rows above them were filled in before there was a second version.`
-      : ""
-  }
+\`sheet.md\` has the checks, with what each version printed where one runs. The versions are in \`X/\` and \`Y/\`, their messages in \`X.md\` and \`Y.md\`. Length in characters: ${sizes}.
 ${FORM(evolve)}`,
 
   judge: ({ request, evolve, sizes }) => `# Grade eight results
@@ -153,6 +136,14 @@ Eight Agents did the task below, each on its own. Your marks show whether one wa
 ${task(request)}
 \`sheet.md\` has the checks, with what each result printed where one runs. The results are in the folders \`A/\` to \`H/\`, their messages in \`A.md\` to \`H.md\`. Length in characters: ${sizes}.
 ${FORM(evolve)}`,
+
+  check: ({ request, evolve, files }) => `# Look for mistakes
+Somebody did the task below for a user, who has the result now: ${files ? "his files in \`result/\`, the message to him in \`answer.md\`" : "the message in \`answer.md\`, and no files"}. Find what is definitely wrong, so that it can be put right before he relies on it.
+
+${task(request)}
+Work out for yourself what can be worked out, look up in the files what comes from them, and hold both and every wish of the user against the result. Then write \`mistakes.json\`, a list of \`{ "what": "", "right": "", "proof": "" }\`: what the result says or lacks, what is right, and the words, the line of a file or the sum that prove it. Name only what would mislead the user or cost him something, and what everybody would have to call wrong once he has seen the proof. Taste, style, where a text was put and what might be added are not wrong, and \`[]\` is a good answer. ${LANGUAGE}
+
+You have three minutes. ${done(evolve)}`,
 };
 const FORM = (evolve) => `
 Fill in \`marks.json\`: \`right\` is true when the user is served, whatever the wording. Where it is false, \`came\` says in a few plain words what came out instead; the user may read it, so write it in the language of the task and name no version. If a check contradicts the task, say why in \`void\`: it then counts for nobody. ${done(evolve)}`;
@@ -161,28 +152,24 @@ const TITLES = {
   en: {
     open: "Write checks",
     sealed: "Write hidden checks",
-    other: "Do the same task apart",
-    settle: "Find what the first version lacks",
+    apart: "Work out what is right",
     sibling: "Write a similar task",
-    harder: "Write a harder task",
-    first: "Do the harder task",
     work: "Make a better version",
     grade: "Compare both versions",
     try: "Try what was learned",
     judge: "Grade the tries",
+    check: "Look for mistakes",
   },
   zh: {
     open: "出检查题",
     sealed: "出保密检查题",
-    other: "另外独立做一遍",
-    settle: "找出初版的不足",
+    apart: "另外独立算出正确答案",
     sibling: "出一道同类任务",
-    harder: "出一道更难的任务",
-    first: "做更难的任务",
     work: "做出更好的版本",
     grade: "对比两个版本",
     try: "试用学到的经验",
     judge: "给试做结果评分",
+    check: "找错",
   },
 };
 const kindOf = (step) => step.replace(/-\d+$/, "");
@@ -201,36 +188,24 @@ export function layJob(run, job) {
   const kind = kindOf(job.step);
   fs.mkdirSync(work, { recursive: true });
   const evolve = writeLauncher(dir, "evolve", ["job", run.scratchpad, job.id]);
-  const facts = { request: p.request, evolve, program: p.program };
-  if (["first", "open", "sealed", "other", "settle", "sibling", "harder"].includes(kind))
-    copyFiles(at.origin, work);
-  if (kind === "settle") {
-    facts.program = laySettle(dir, work, at);
-    const others = [1, 2].filter((i) => fs.existsSync(path.join(work, `figures-${i}.md`)));
-    if (!facts.program) askFigures(work, job, [FIRST, ...others.map((i) => `figures-${i}`), "you"]);
-  }
-  if (kind === "sibling") facts.faults = faultsText(readJson(at.open));
-  if (kind === "work") {
-    layOut(path.join(work, "first"), at.first, at.origin);
+  const facts = { request: run.request, evolve, program: p.program, n: numberOf(job.step) };
+  if (["open", "sealed", "apart", "sibling"].includes(kind)) copyFiles(at.origin, work);
+  if (kind === "sibling") facts.faults = readText(at.faults).trim();
+  if (kind === "check") {
+    facts.files = filesOf(at.first).length > 0;
     layOut(path.join(work, "result"), at.first, at.origin);
     writeText(path.join(work, "answer.md"), readText(path.join(at.first, "answer.md")));
-    writeText(path.join(work, "open.md"), openText(readJson(at.open)));
+  }
+  if (kind === "work") {
+    for (const name of ["first", "result"]) layOut(path.join(work, name), at.first, at.origin);
+    writeText(path.join(work, "answer.md"), readText(path.join(at.first, "answer.md")));
+    if (!p.program) layFigures(work, at);
     facts.short = Math.round((Date.parse(job.until) - Date.now()) / 60_000);
   }
   if (kind === "grade") {
     const [x, y] = shuffled(["first", "final"]);
     job.labels = { [x]: "X", [y]: "Y" };
-    facts.sizes = lay(work, { X: at[x], Y: at[y] }, at.origin, unseal(at.sealed));
-    if (!p.program) layFigures(work, at);
-    facts.figures = !p.program && apartIn(at).length > 0;
-    if (facts.figures) {
-      const before = apartIn(at).map(({ who, says, same }) => ({
-        who: who === "you" ? "a reader" : who,
-        says,
-        same,
-      }));
-      askFigures(work, job, ["X", "Y", "you"], before);
-    }
+    facts.sizes = lay(work, { X: at[x], Y: at[y] }, at.origin, sealedChecks(at));
   }
   if (kind === "judge") {
     const order = shuffled([1, 2, 3, 4, 5, 6, 7, 8]);
@@ -243,12 +218,11 @@ export function layJob(run, job) {
   if (kind === "try") copyFiles(path.join(at.sibling, "files"), work);
   writeText(
     path.join(dir, "BRIEF.md"),
-    `${briefOf(run, job, kind, facts, at)}\n\n${ALONE}${kind === "first" || kind === "try" ? "" : DONE}\n`,
+    `${briefOf(run, job, kind, facts, at)}\n\n${ALONE}${kind === "try" ? "" : DONE}\n`,
   );
 }
 
 function briefOf(run, job, kind, facts, at) {
-  if (kind === "first") return facts.request;
   if (kind !== "try") return BRIEFS[kind](facts);
   const request = readText(path.join(at.sibling, "task.md")).trim();
   if (!hasLesson(numberOf(job.step))) return request;
@@ -259,63 +233,29 @@ function briefOf(run, job, kind, facts, at) {
   return `${request}\n\nYou have a Skill for this kind of task: read ${visiblePath(path.join(skill, "SKILL.md"))} first.`;
 }
 
-/** The form for the main figures: those asked for, behind what others came to before. */
-function askFigures(work, job, who, before = []) {
-  job.asked = who.map((name) => ({ who: name }));
-  writeFigures(path.join(work, "main.json"), [...before, ...job.asked]);
-}
+/** The checks nobody who works on a version has seen, of both authors. */
+export const sealedChecks = (at) =>
+  [1, 2].flatMap((n) => unseal(at.sealed(n))).map((c, i) => ({ ...c, n: i + 1 }));
 
 /** What two others worked out, for a result that is no program. */
 function layFigures(work, at) {
-  for (const n of [1, 2]) {
-    const files = filesOf(at.other(n)).map((f) => readText(path.join(at.other(n), "files", f)));
-    if (files.length > 0) writeText(path.join(work, `figures-${n}.md`), files.join("\n\n"));
+  for (const n of APART) {
+    const text = readText(at.figures(n));
+    if (text) writeText(path.join(work, `figures-${n}.md`), text);
   }
 }
 
-/** The first version with the checks, and where others came to something else; whether it is a program. */
-function laySettle(dir, work, at) {
-  const { checks, inputs } = readJson(at.open);
-  const program = isProgram(checks);
-  const first = path.join(work, "first");
-  layOut(first, at.first, at.origin);
-  writeText(path.join(work, "first.md"), readText(path.join(at.first, "answer.md")));
-  writeText(path.join(work, "sheet.md"), sheetText(checks, { first }));
-  writeForm(path.join(work, "marks.json"), checks, ["first"]);
-  if (!program) layFigures(work, at);
-  const others = [1, 2].filter((n) => program && filesOf(at.other(n)).length > 0);
-  const versions = others.map((n) => {
-    const to = path.join(dir, `other-${n}`);
-    layOut(to, at.other(n), at.origin);
-    return ["AB"[n - 1], to];
-  });
-  const lists = [
-    inputs,
-    ...others.map((n) => readJson(path.join(at.other(n), "inputs.json")).inputs),
-  ];
-  const run = checks.find((c) => c.run)?.run;
-  const { tried, found } =
-    program && versions.length
-      ? disputed(run, inTurn(lists), [["first", first], ...versions])
-      : { tried: 0, found: [] };
-  const rows = found.map((r, i) => ({ n: i + 1, stdin: r.stdin }));
-  writeJson(path.join(dir, "disputed.json"), { tried, rows });
-  const text = found.map(
-    ({ stdin, outs }, i) =>
-      `## ${i + 1}\nInput:\n    ${stdin.trim().split("\n").join("\n    ")}\n${sideBySide(outs)}`,
-  );
-  if (program) writeText(path.join(work, "disputed.md"), text.join("\n\n") || "(none)");
-  writeJson(
-    path.join(work, "cases.json"),
-    rows.map(({ n, stdin }) => ({ n, input: stdin, right: "", first: null, came: "" })),
-  );
-  return program;
+/** Where a version is wrong, or other than the first one, on the first `open` of what people bring. */
+export function compareTo(dir, at, yours, open) {
+  const lists = APART.map((n) => readJson(at.inputs(n))?.inputs ?? []);
+  // One of each author in turn, so that every batch has people of all kinds.
+  const written = lists.flatMap((list, n) => list.map((c, i) => [i, n, c]));
+  const inputs = written.sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(([, , c]) => c);
+  const { run } = readJson(at.open).checks.find((c) => c.run);
+  // The first version as well: what that had right is easily lost.
+  const versions = { yours, first: path.join(dir, "work/first") };
+  return differences(run, inputs, versions, path.join(dir, "known.json"), open);
 }
-/** One of each list after the other: when the time is over, no author's inputs are missing. */
-const inTurn = (lists) =>
-  Array.from({ length: Math.max(...lists.map((l) => l.length)) }, (_, i) =>
-    lists.map((l) => l[i]).filter((v) => v !== undefined),
-  ).flat();
 
 /** The versions side by side under their labels, the sheet and the form; returns their lengths. */
 function lay(work, versions, origin, checks) {
@@ -335,39 +275,6 @@ function lay(work, versions, origin, checks) {
     .join(", ");
 }
 
-const openText = ({ checks, marks, cases }) => {
-  const input = (stdin) => (stdin ? `\n   Input: ${JSON.stringify(stdin)}` : "");
-  const rows = checks.map((c, i) => {
-    const { right, came, void: none } = marks[i];
-    const mark = none ? `does not count: ${none}` : right.first ? "right" : `WRONG: ${came.first}`;
-    return `${c.n}. ${c.tried}${input(c.run && c.stdin)}\n   Right: ${c.right}\n   First version: ${mark}`;
-  });
-  const more = [...cases]
-    .sort((a, b) => a.first - b.first)
-    .map(
-      (c) =>
-        `- ${c.stdin ? `Input: ${JSON.stringify(c.stdin)}` : c.tried}\n   Right: ${c.right}\n   First version: ${c.first ? "right" : `WRONG: ${c.came}`}`,
-    );
-  return [
-    "# Checks",
-    ...rows,
-    ...(more.length ? ["", "# Cases on which others came to something else", ...more] : []),
-  ].join("\n");
-};
-
-/** What the first version got wrong, for the author of a task on which that can happen again. */
-const faultsText = ({ checks, marks, cases }) =>
-  [
-    ...checks.flatMap((c, i) =>
-      marks[i].void || marks[i].right.first
-        ? []
-        : [`- ${c.tried} Came out: ${marks[i].came.first}`],
-    ),
-    ...cases
-      .filter((c) => !c.first)
-      .map((c) => `- ${c.stdin ? `“${c.tried}”.` : c.tried} Came out: ${c.came}`),
-  ].join("\n");
-
 /** The arguments that start the subagent of a job. */
 export const callFor = (run, job) => ({
   description: TITLES[run.language][kindOf(job.step)],
@@ -375,7 +282,7 @@ export const callFor = (run, job) => ({
   run_in_background: true,
 });
 
-/** \`evolve status\`, for the worker: his time and Tokens, and how the first version did. */
+/** \`evolve status\`, for the worker: his time and Tokens. */
 export function statusFor(run, job) {
   const left = Math.max(
     0,
@@ -383,10 +290,5 @@ export function statusFor(run, job) {
   );
   const mine = job.session ? newTokens(readSession(run.agent_dir, job.session)) : 0;
   const rest = Math.max(0, run.limit.tokens - used(run).tokens);
-  const { marks } = readJson(placesOf(run, passOf(run)).open) ?? {};
-  const first = marks ? tally(marks, "first") : null;
-  return [
-    `Time left: ${left} minutes. New Tokens used by you: ${mine}; left for the whole run: ${rest}.`,
-    ...(first ? [`Open checks the first version passed: ${first.passed} of ${first.of}.`] : []),
-  ].join("\n");
+  return `Time left: ${left} minutes. New Tokens used by you: ${mine}; left for the whole run: ${rest}.`;
 }

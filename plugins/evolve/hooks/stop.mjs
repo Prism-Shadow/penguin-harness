@@ -10,7 +10,7 @@ import path from "node:path";
 import { callFor } from "./briefs.mjs";
 import { readInput } from "./files.mjs";
 import { enter } from "./lock.mjs";
-import { leftOut, takeNews, tellsCard, untell } from "./report.mjs";
+import { leftOut, takeNews, tellsCard, untell, withoutCard } from "./report.mjs";
 import {
   advance,
   collect,
@@ -41,6 +41,8 @@ import { changedFiles } from "./work.mjs";
 /** How long until the next look when nothing ends before; twenty in a row are as long as a run lasts. */
 const LOOK_S = 180;
 const SOON_S = 30;
+/** A quick check is over in three minutes, and so is the wait for one that is late. */
+const CHECK_LOOK_S = 60;
 const WORDS =
   "make it your message to him, word for word to its last line, with nothing before or after it";
 const CARD =
@@ -67,7 +69,8 @@ const run = loadRun(scratchpad);
 const asked = input.notices === true || input.wake === true;
 const over = () => run.status !== "running";
 
-function answer(result = {}, wake = over() ? 0 : LOOK_S) {
+const look = passOf(run).kind === "check" ? CHECK_LOOK_S : LOOK_S;
+function answer(result = {}, wake = over() ? 0 : look) {
   saveRun(run);
   const holds = run.jobs
     .filter((j) => j.subagent && !j.home)
@@ -234,6 +237,15 @@ if (run.pending) {
   else endRun(run, "done", "declined", "rolled_back");
   delete run.pending;
   run.tell = [...new Set(run.tell)];
+}
+const { mistakes = [] } = passOf(run);
+if (mistakes.length > 0 && !run.told?.length) {
+  run.told = run.telling = ["mistakes"];
+  run.tell = [];
+  const list = mistakes.map((m) => `- ${m.what} Right: ${m.right} Proof: ${m.proof}`).join("\n");
+  goOn(
+    `somebody else looked through your result for mistakes and names those below. Check each by its proof. Put right what is proven, where it stands, and leave the rest. Then write to the user, who has seen nothing of this: in one or two sentences that somebody else has looked it over, what was wrong, and how it reads now, or that nothing was. Repeat the rest only if it is a text that he will use as it stands, such as a letter.\n\n${withoutCard(list)}`,
+  );
 }
 if (run.tell.length > 0) {
   const words = `${WORDS}${tellsCard(run) ? CARD : ""}`;

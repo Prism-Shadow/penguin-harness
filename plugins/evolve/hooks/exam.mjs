@@ -1,6 +1,6 @@
 // The exam: checks somebody wrote from the request alone, the sheet a grader fills in, and the
-// counting. A check is `{ tried, right, words, run?, stdin?, wish? }`; one with `run` starts a file
-// of the result with that input, all others are settled by reading.
+// counting. A check is `{ tried, right, words, run?, stdin?, files?, wish? }`; one with `run` starts
+// a file of the result with that input, all others are settled by reading.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -8,22 +8,40 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { listFiles, parseLoose, readText, writeJson, writeText } from "./files.mjs";
 
 /** Fewer checks than this say nothing about a gain. */
-export const FEWEST = 12;
-const MOST = 40;
-const RUN_MS = 10_000;
-const SHOWN = 1500;
+const FEWEST = 12;
+const MOST = 60;
 const STARTS = new Set(["python3", "python", "node", "ruby", "perl", "php", "bash", "sh"]);
 
 const list = (file) => {
   const value = parseLoose(readText(file) ?? "");
   return Array.isArray(value) ? value : null;
 };
+const text = (v) => (typeof v === "string" ? v.trim() : "");
+const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
+/** What a program is started with: `{ run, stdin, files }`, the last two only where there are any. */
+function caseOf(value) {
+  const files = Object.entries(isObject(value.files) ? value.files : {})
+    .filter(([name]) => name && !path.isAbsolute(name) && !name.split(/[\\/]/).includes(".."))
+    .map(([name, content]) => [name, String(content)]);
+  return {
+    ...(text(value.run) ? { run: text(value.run) } : {}),
+    stdin: Array.isArray(value.stdin) ? value.stdin.join("\n") : String(value.stdin ?? ""),
+    ...(files.length > 0 ? { files: Object.fromEntries(files) } : {}),
+  };
+}
+/** The same for a reader. */
+const caseText = ({ run, stdin, files = {} }) =>
+  [
+    ...(Object.keys(files).length > 0 ? [run] : []),
+    ...(stdin.trim() ? [stdin.trim()] : []),
+    ...Object.entries(files).map(([name, content]) => `[${name}]\n${content.trim()}`),
+  ].join("\n");
 
 /** The checks in a file, or what keeps them from being used. */
 export function readChecks(file) {
   const raw = list(file);
   if (!raw) return { error: `${path.basename(file)} is missing or no JSON list` };
-  const text = (v) => (typeof v === "string" ? v.trim() : "");
   const checks = raw
     .filter((c) => text(c?.tried) && text(c?.right))
     .slice(0, MOST)
@@ -32,11 +50,11 @@ export function readChecks(file) {
       tried: text(c.tried),
       right: text(c.right),
       words: text(c.words),
-      ...(text(c.run) ? { run: text(c.run), stdin: String(c.stdin ?? "") } : {}),
+      ...(text(c.run) ? caseOf(c) : {}),
       ...(c.wish === true ? { wish: true } : {}),
     }));
   if (checks.length < FEWEST)
-    return { error: `${checks.length} checks have \`tried\` and \`right\`; about 24 are needed` };
+    return { error: `only ${checks.length} checks have both \`tried\` and \`right\`` };
   return { checks };
 }
 
@@ -49,60 +67,65 @@ export const unseal = (file) =>
 export const isProgram = (checks) => checks.filter((c) => c.run).length * 2 >= checks.length;
 
 /**
- * How a check's command is started in `dir`, or null. It can only start a file that lies there: no
- * other command. A file that is not at its place is taken from the folder the result has put it in.
+ * How a check's command is started in `dir`, or null: the program, the file in `dir` and where. It
+ * can only start a file that lies there, no other command. One that is not at its place is taken
+ * from the folder the result has put it in.
  */
 function startOf(run, dir) {
   const [first, ...args] = run.split(/\s+/);
   const named = STARTS.has(first);
   const file = (named ? args[0] : first) ?? "";
   if (!file || !(named || first.startsWith("./"))) return null;
-  let at = path.resolve(dir, file);
-  let cwd = dir;
+  const at = path.resolve(dir, file);
   if (!at.startsWith(dir + path.sep)) return null;
-  if (!fs.existsSync(at)) {
-    const same = listFiles(dir).filter((f) => path.basename(f) === path.basename(file));
-    if (same.length !== 1) return null;
-    at = path.join(dir, same[0]);
-    cwd = path.dirname(at);
-  }
-  return named ? { program: first, args: [at, ...args.slice(1)], cwd } : { program: at, args, cwd };
+  const rest = named ? args.slice(1) : args;
+  const program = named ? first : null;
+  if (fs.existsSync(at)) return { program, file: path.relative(dir, at), args: rest, folder: "" };
+  const same = listFiles(dir).filter((f) => path.basename(f) === path.basename(file));
+  if (same.length !== 1) return null;
+  return { program, file: same[0], args: rest, folder: path.dirname(same[0]) };
 }
 /** Whether a result has the program its checks start. */
 export const hasProgram = (checks, dir) => checks.some((c) => c.run && startOf(c.run, dir));
 
-function outputOf({ run, stdin }, dir) {
-  const start = startOf(run, dir);
-  if (!start) return `(the result has no file that \`${run}\` starts)`;
-  const input = stdin.endsWith("\n") ? stdin : `${stdin}\n`;
-  const { program, args, cwd } = start;
-  const res = spawnSync(program, args, { cwd, input, encoding: "utf8", timeout: RUN_MS });
-  const late = res.error?.code === "ETIMEDOUT" ? "\n(stopped after 10 seconds)" : "";
-  const out = `${res.stdout ?? ""}${res.status ? `\n${(res.stderr ?? "").slice(-300)}` : ""}${late}`;
-  return out.trim().slice(0, SHOWN) || "(nothing was printed)";
+/** What a version prints for each of the cases, in their order. */
+function outputsOf(cases, dir) {
+  const starts = cases.map((c) => startOf(c.run, dir));
+  const jobs = starts.flatMap((start, i) => (start ? [{ ...cases[i], ...start }] : []));
+  const none = (c) => `(the result has no file that \`${c.run}\` starts)`;
+  if (jobs.length === 0) return cases.map(none);
+  const res = spawnSync(process.execPath, [path.join(import.meta.dirname, "runner.mjs")], {
+    input: JSON.stringify({ dir, jobs }),
+    encoding: "utf8",
+    maxBuffer: 256 * 1024 * 1024,
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+  });
+  if (res.status !== 0) throw new Error(`the versions could not be run: ${res.stderr.slice(-300)}`);
+  const outs = JSON.parse(res.stdout);
+  return starts.map((start, i) => (start ? outs.shift() : none(cases[i])));
 }
 
-const quoted = (text) => text.split("\n").join("\n    ");
+const quoted = (words) => words.split("\n").join("\n    ");
 const about = (c) =>
   [
     `## ${c.n}. ${c.tried}${c.wish ? " (a wish about the form)" : ""}`,
-    ...(c.run ? [`Input:\n    ${quoted(c.stdin)}`] : []),
+    ...(c.run ? [`Input:\n    ${quoted(caseText(c))}`] : []),
     `Right: ${c.right}`,
     ...(c.words ? [`Decided by: ${c.words}`] : []),
   ].join("\n");
 
 /** The checks with what every version in `versions` (label to folder) gives for them. */
-export const sheetText = (checks, versions) =>
-  checks
-    .map((c) => {
-      if (!c.run) return about(c);
-      const outs = Object.entries(versions).map(([label, dir]) => [label, outputOf(c, dir)]);
-      return [about(c), sideBySide(outs)].join("\n");
-    })
+export function sheetText(checks, versions) {
+  const runs = checks.filter((c) => c.run);
+  const outs = Object.entries(versions).map(([label, dir]) => [label, outputsOf(runs, dir)]);
+  const shown = (c) => sideBySide(outs.map(([label, all]) => [label, all[runs.indexOf(c)]]));
+  return checks
+    .map((c) => (c.run && outs.length > 0 ? `${about(c)}\n${shown(c)}` : about(c)))
     .join("\n\n");
+}
 
 /** What several versions print, each text once. */
-export function sideBySide(outs) {
+function sideBySide(outs) {
   const seen = new Map();
   return outs
     .map(([label, out]) => {
@@ -113,90 +136,60 @@ export function sideBySide(outs) {
     .join("\n");
 }
 
-const DISPUTED = 30;
+const numbers = (words) =>
+  new Set((words.replace(/(\d),(?=\d{3}\b)/g, "$1").match(/\d+(?:\.\d+)?/g) ?? []).map(Number));
 const ALIKE = 3;
-/** All of it has to be over well before the hook's time is, and before its lock looks left behind. */
-const COMPARE_MS = 20_000;
-const numbers = (text) => new Set((text.match(/\d+(?:\.\d+)?/g) ?? []).map(Number));
-/** How far apart two outputs are, 0 to 1: the numbers only one of them has. Two programs never word alike. */
-function apart(a, b) {
-  const [x, y] = [numbers(a), numbers(b)];
-  const common = [...x].filter((n) => y.has(n)).length;
-  const all = x.size + y.size - common;
-  return all === 0 ? 0 : 1 - common / all;
-}
 /**
- * The inputs on which programs written for the same task come to other numbers than the first
- * version, those first where it stands alone. `versions[0]` is the first version.
+ * Of the first `open` inputs those on which a version is wrong by the figures their writer gave, or,
+ * where he gave none, comes to others than the first version. Who wrote an input knows what is meant
+ * by it, which programs can all get wrong in the same way. What the first version prints is kept in
+ * the file `known`.
  */
-export function disputed(run, inputs, versions) {
-  const end = Date.now() + COMPARE_MS;
-  const rows = [];
-  for (const stdin of new Set(inputs)) {
-    if (Date.now() > end) break;
-    const outs = versions.map(([label, dir]) => [label, outputOf({ run, stdin }, dir)]);
-    const [first, ...others] = outs.map(([, out]) => out);
-    const away = others.reduce((sum, out) => sum + apart(first, out), 0);
-    rows.push({ stdin, outs, far: away - (others.length > 1 ? apart(...others) / 2 : 0), away });
-  }
-  // One fault can be behind most of them: a first version that answers alike comes up ALIKE times,
-  // then the others have their turn.
+export function differences(run, inputs, { yours, first }, known, open) {
+  const cases = inputs.map((c) => ({ run, ...c }));
+  const before = readText(known);
+  const firsts = before ? JSON.parse(before) : outputsOf(cases, first);
+  if (!before) writeJson(known, firsts);
+  const rows = outputsOf(cases.slice(0, open), yours).map((out, i) => {
+    const { right = "", ...c } = cases[i];
+    const has = numbers(out);
+    const asked = [...numbers(right)].filter((n) => n !== 0);
+    const other = [...numbers(firsts[i])].sort().join() !== [...has].sort().join();
+    const said = right ? `\nRight, by whoever wrote it: ${right}` : "";
+    const printed = sideBySide([
+      ["yours", out],
+      ["first", firsts[i]],
+    ]);
+    return {
+      n: i + 1,
+      answer: out.replace(/\d+/g, "0"),
+      shown: `## ${i + 1}\nInput:\n    ${quoted(caseText(c))}${said}\n${printed}`,
+      far: asked.length > 0 ? 2 * asked.some((n) => !has.has(n)) : Number(other),
+    };
+  });
+  // One fault can be behind most of them: what is answered alike comes up ALIKE times, then the
+  // others have their turn.
   const seen = new Map();
   const found = rows
-    .filter((r) => r.away > 0)
-    .sort((a, b) => b.far - a.far)
+    .filter((r) => r.far > 0)
     .map((r) => {
-      const answer = r.outs[0][1].replace(/\d+/g, "0");
-      seen.set(answer, (seen.get(answer) ?? 0) + 1);
-      return { ...r, turn: Math.ceil(seen.get(answer) / ALIKE) };
+      seen.set(r.answer, (seen.get(r.answer) ?? 0) + 1);
+      return { ...r, turn: Math.ceil(seen.get(r.answer) / ALIKE) };
     })
-    .sort((a, b) => a.turn - b.turn);
-  return { tried: rows.length, found: found.slice(0, DISPUTED) };
+    .sort((a, b) => b.far - a.far || a.turn - b.turn);
+  return { all: cases.length, found };
 }
 
-/** Inputs an author wrote for a program, as texts; about 40 are asked for. */
+/** Inputs an author wrote for a program: what it is started with, and the figures that are right. */
 export const readInputs = (file) =>
   (list(file) ?? [])
-    .map((v) => (Array.isArray(v) ? v.join("\n") : typeof v === "string" ? v : v?.stdin))
-    .filter((v) => typeof v === "string" && v.trim());
+    .map((v) => (isObject(v) ? { ...caseOf(v), right: text(v.right) } : caseOf({ stdin: v })))
+    .filter((c) => c.stdin.trim() || c.files);
 
-/** An exam of which a reader threw out more than this is in dispute: he against its author. */
-const FEW_VOID = 3;
-export const thrownOut = (marks) => marks.filter((m) => m.void).length > FEW_VOID;
-
-/**
- * The main figure of a text, a row for each who worked it out apart: `{ who, says, same }`. Those who
- * come to the same have the same letter in `same`. Nobody is asked here who is right, so nobody can
- * settle by himself what others see otherwise: that is for the script, and in the end for the user.
- */
-export const writeFigures = (file, rows) =>
-  writeJson(
-    file,
-    rows.map((r) => ({ says: "", same: "", ...r, ...(r.who === "you" ? { point: "" } : {}) })),
-  );
-
-/** The filled rows, or what is missing. */
-export function readFigures(file, asked = []) {
-  const name = path.basename(file);
-  const filled = list(file) ?? [];
-  const text = (v) => String(v ?? "").trim();
-  const rows = asked.map(({ who }) => {
-    const row = filled.find((r) => r?.who === who);
-    const same = text(row?.same).toUpperCase();
-    return { who, says: text(row?.says), same, point: text(row?.point) };
-  });
-  // A task can have no such figure: then nobody is asked for it again.
-  if (rows.every((r) => !r.says && !r.same)) {
-    const before = filled.some((r) => r?.says);
-    return before ? { error: `your own rows in ${name} are empty` } : { rows: [] };
-  }
-  const bare = rows.find((r) => !r.says || !r.same);
-  if (bare) return { error: `\`says\` or \`same\` is empty for "${bare.who}" in ${name}` };
-  const letters = [...filled.filter((r) => r?.says).map((r) => text(r.same).toUpperCase())];
-  if (new Set(letters).size > 1 && !rows.at(-1).point)
-    return { error: `\`point\` is empty for "${rows.at(-1).who}" in ${name}` };
-  return { rows: rows.filter((r) => r.says) };
-}
+/** An exam of which a reader threw out more than this share is no measure: he against its author. */
+const VOID_SHARE = 1 / 8;
+export const thrownOut = (marks) =>
+  marks.filter((m) => m.void).length > Math.max(3, VOID_SHARE * marks.length);
 
 /** The form a grader fills in: nothing about it has to be guessed. */
 export const writeForm = (file, checks, labels) =>
@@ -217,13 +210,8 @@ export function readMarks(file, checks, labels) {
   if (!rows) return { error: `${path.basename(file)} is no JSON list any more` };
   const marks = checks.map((c) => {
     const row = rows.find((r) => Number(r?.n) === c.n) ?? {};
-    const why = typeof row.void === "string" ? row.void.trim() : "";
-    return {
-      n: c.n,
-      right: row.right ?? {},
-      came: row.came ?? {},
-      ...(why ? { void: why } : {}),
-    };
+    const why = text(row.void);
+    return { n: c.n, right: row.right ?? {}, came: row.came ?? {}, ...(why ? { void: why } : {}) };
   });
   const open = marks.filter((m) => !m.void && labels.some((l) => typeof m.right[l] !== "boolean"));
   if (open.length > 0)

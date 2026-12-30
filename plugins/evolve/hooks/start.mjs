@@ -31,7 +31,11 @@ writeJson(path.join(dir, "offer.json"), {
 });
 const context = `Self-evolution mode is on for this message.
 
-Does it ask for a piece of work whose result can be better or worse? Then run \`${command} begin\` first and do nothing else yet: tell the user in one short sentence what you are going to make, and end your turn with it. A few seconds later you are told to go on, and do the work and answer as you always do. That answer is the first version; others will look for what it lacks and try to beat it in the background, so there is no need to mention that. They see only this message: if the work depends on something said earlier in the conversation, write those facts to ${visiblePath(path.join(dir, "context.md"))} before \`begin\`.
+If it asks for a piece of work, run one of two commands first and do nothing else yet:
+- \`${command} begin\` for work with many rules or cases to get right, where anybody can check whether they came out right, and that the user will need again and again: a support bot, a small tool, a settlement he makes every month. Better versions are then tried in the background, and you learn from it.
+- \`${command} check\` for any other work, such as a text, a plan, a question to look into once, and when in doubt. Somebody else then looks through your result for mistakes.
+
+Then do what the command prints. The others see only this message: if the work depends on something said earlier in the conversation, write those facts to ${visiblePath(path.join(dir, "context.md"))} before.
 
 For anything else, such as a question or small talk, or when you have to ask back first, just answer.`;
 process.stdout.write(`${JSON.stringify({ context })}\n`);

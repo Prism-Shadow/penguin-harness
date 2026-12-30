@@ -1,12 +1,10 @@
 // One run, as a state on disk: which jobs are due, what came back, and what the script decides from
 // it. Everything follows from the state, so it can be looked at any number of times.
 //
-// A run is a list of passes. The first is the user's own task. When a program is good already, one
-// more pass follows on a harder task. Each pass is the same:
-//   while the first version is made: open exam, sealed exam, two others who do the task themselves
-//   first version -> settle -> work -> grade -> tries with and without -> judge
-// Where somebody who worked out the main figure apart comes to another one than the version the user
-// is left with, he is told of both, nothing is called good or better, and nothing is learned from it.
+// For work with many rules that comes back:
+//   while the first version is made: an open exam, two sealed ones, and those who work out what is right
+//   first version -> work -> grade -> tries of the lesson, with and without it -> judge
+// For any other work: first version -> one reader who looks for mistakes.
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -25,7 +23,6 @@ import {
   isProgram,
   proofOf,
   readChecks,
-  readFigures,
   readInputs,
   readMarks,
   seal,
@@ -33,23 +30,30 @@ import {
   thrownOut,
   unseal,
 } from "./exam.mjs";
-import { parseLoose, randomId, readJson, readText, writeJson, writeText } from "./files.mjs";
-import { layJob } from "./briefs.mjs";
+import {
+  listFiles,
+  parseLoose,
+  randomId,
+  readJson,
+  readText,
+  writeJson,
+  writeText,
+} from "./files.mjs";
+import { layJob, sealedChecks } from "./briefs.mjs";
 import { withoutPrivate } from "./private.mjs";
 import { lastSaid, lastWrite, newTokens, readSession, toolCalls } from "./trace.mjs";
-import { copyFiles, deliver, filesOf, keepVersion, keepWorkspace, sameVersion } from "./work.mjs";
+import { copyFiles, deliver, filesOf, keepVersion, keepWorkspace } from "./work.mjs";
 
 /** First guesses; every run records what it used, step by step, so that they can be set from data. */
 const LIMIT = { minutes: 45, tokens: 3_000_000 };
-const LIMIT_HARDER = { minutes: 65, tokens: 4_000_000 };
-/** What the worker may use of it, and what the tries of a lesson need. */
-const WORK_MINUTES = 12;
+/** What a job may take, of those that have a time of their own, and what the tries of a lesson need. */
+const MINUTES = { work: 14, check: 3 };
 const PROOF_MINUTES = 9;
-/** So long the two others are waited for once the first version is there, and so long they have at least. */
-const OTHERS_MS = 2 * 60_000;
-const OTHERS_LEAST_MS = 6 * 60_000;
-/** A program with this share of the open checks right is good already; a text has to pass them all. */
-const GOOD = 0.9;
+/** So long those a run can do without are waited for once the first version is there, and at least. */
+const WAIT_MS = 2 * 60_000;
+const LEAST_MS = 6 * 60_000;
+/** With this share of the hidden checks right a first version that nobody could better is good. */
+const GOOD = 95;
 const TRIES = 4;
 const SILENT_MS = 10 * 60_000;
 
@@ -72,11 +76,13 @@ export function placesOf(run, p) {
     dir,
     origin: at("origin"),
     first: at("first"),
-    other: (n) => path.join(dir, `other-${n}`),
+    inputs: (n) => path.join(dir, `inputs-${n}.json`),
+    figures: (n) => path.join(dir, `figures-${n}.md`),
     open: at("open.json"),
     final: at("final"),
     lesson: at("lesson"),
-    sealed: at("sealed"),
+    faults: at("faults.md"),
+    sealed: (n) => path.join(dir, `sealed-${n}`),
     sibling: at("sibling"),
     siblingChecks: at("sibling-checks"),
     try: (n) => path.join(dir, `try-${n}`),
@@ -96,14 +102,17 @@ const lastSign = (agentDir) => (holder) => {
   return Math.max(Date.parse(state.updated_at), ...sessions.map((id) => lastWrite(agentDir, id)));
 };
 
-/** Begins the run a message was offered; the main Agent then does the task as it always does. */
-export function begin(scratchpad) {
+/**
+ * Begins the run a message was offered, `loop` or one quick `check`; the main Agent then does the
+ * task as it always does.
+ */
+export function begin(scratchpad, kind) {
   const offer = readJson(path.join(scratchpad, "evolve", "offer.json"));
   if (!offer) throw new RunError("no run was offered for this message; do the task as usual");
   if (loadRun(scratchpad)?.status === "running")
     throw new RunError("a run is under way in this conversation; do the task as usual");
   const agentDir = path.dirname(path.dirname(scratchpad));
-  const blocked = unwritable(agentDir);
+  const blocked = kind === "loop" && unwritable(agentDir);
   if (blocked)
     throw new RunError(`${blocked}. Tell the user in one sentence, then do the task as usual`);
   // Read here and not when the run was offered: before its first answer a conversation has no Trace.
@@ -121,16 +130,18 @@ export function begin(scratchpad) {
     started_at: new Date().toISOString(),
     baseline_version: versionOf(agentDir),
     limit: LIMIT,
-    passes: [{ kind: "own" }],
+    passes: [{ kind }],
     jobs: [],
     tell: [],
   };
   const holder = { run: run.run, session: run.session, state: stateFile(scratchpad) };
-  if (takeAgent(agentDir, holder, lastSign(agentDir)))
-    throw new RunError(
-      "another conversation is evolving this Agent. Tell the user in one sentence, then do the task as usual",
-    );
-  recover(agentDir);
+  if (kind === "loop") {
+    if (takeAgent(agentDir, holder, lastSign(agentDir)))
+      throw new RunError(
+        "another conversation is evolving this Agent. Tell the user in one sentence, then do the task as usual",
+      );
+    recover(agentDir);
+  }
   if (!keepWorkspace(run.workspace, placesOf(run, passOf(run)).origin)) {
     releaseAgent(agentDir, run.run);
     throw new RunError(
@@ -142,8 +153,9 @@ export function begin(scratchpad) {
     run.request = `${run.request}\n\n(Said earlier: ${context})`;
     fs.rmSync(path.join(scratchpad, "evolve", "context.md"));
   }
-  passOf(run).request = run.request;
-  whileFirst(run);
+  if (kind === "loop") whileFirst(run);
+  // For one check nobody has to start before the first version is there.
+  else run.told_first = true;
   saveRun(run);
   return run;
 }
@@ -207,7 +219,8 @@ function cutShort(run, reason) {
 export function nextJob(run) {
   const job = run.jobs.find((j) => j.state === "due" && !(Date.parse(j.not_before) > Date.now()));
   if (!job) return null;
-  if (job.step === "work") job.until = new Date(Date.now() + WORK_MINUTES * 60_000).toISOString();
+  const minutes = MINUTES[job.step];
+  if (minutes) job.until = new Date(Date.now() + minutes * 60_000).toISOString();
   layJob(run, job);
   job.state = "called";
   job.at = new Date().toISOString();
@@ -222,29 +235,24 @@ const COLLECT = {
   open(run, at, work) {
     const { checks, error } = readChecks(path.join(work, "checks.json"));
     if (error) return error;
-    writeJson(at.open, { checks, inputs: readInputs(path.join(work, "inputs.json")) });
+    writeJson(at.open, { checks });
   },
-  sealed: (run, at, work) => sealChecks(work, at.sealed),
-  other(run, at, work, job) {
-    const to = at.other(numberOf(job.step));
+  sealed: (run, at, work, job) => sealChecks(work, at.sealed(numberOf(job.step))),
+  apart(run, at, work, job) {
+    const n = numberOf(job.step);
+    const figures = readText(path.join(work, "figures.md"))?.trim();
+    if (figures) return writeText(at.figures(n), `${figures}\n`);
+    if (fs.existsSync(path.join(work, "none.md"))) return;
     const inputs = readInputs(path.join(work, "inputs.json"));
-    fs.rmSync(path.join(work, "inputs.json"), { force: true });
-    keepVersion(to, { answer: "", dir: work, origin: at.origin });
-    if (filesOf(to).length === 0) return "nothing was handed in";
-    writeJson(path.join(to, "inputs.json"), { inputs });
+    if (inputs.length === 0) return "nothing was handed in";
+    writeJson(at.inputs(n), { inputs });
   },
-  settle(run, at, work, job) {
-    const open = readJson(at.open);
-    const { marks, error } = readMarks(path.join(work, "marks.json"), open.checks, ["first"]);
-    if (error) return error;
-    const figures = readFigures(path.join(work, "main.json"), job.asked);
-    if (figures.error) return figures.error;
-    const { tried, rows } = readJson(path.join(work, "../disputed.json"));
-    const cases = readCases(work, rows);
-    writeJson(at.open, { ...open, marks, tried, cases, figures: figures.rows });
+  check(run, at, work) {
+    const list = parseLoose(readText(path.join(work, "mistakes.json")) ?? "");
+    if (!Array.isArray(list)) return "mistakes.json is missing or no JSON list";
+    passOf(run).mistakes = list.filter((m) => m?.what && m.right && m.proof);
   },
   sibling: (run, at, work) => sealChecks(work, at.siblingChecks) ?? keepTask(work, at.sibling),
-  harder: (run, at, work) => keepTask(work, at.dir),
   work(run, at, work) {
     if (!readText(path.join(work, "answer.md"))?.trim()) return "answer.md is empty";
     keepVersion(at.final, {
@@ -252,12 +260,10 @@ const COLLECT = {
       dir: path.join(work, "result"),
       origin: at.origin,
     });
-    if (fs.existsSync(path.join(work, "lesson/SKILL.md")))
-      copyFiles(path.join(work, "lesson"), at.lesson);
-  },
-  first(run, at, work, job) {
-    passOf(run).first_at = new Date().toISOString();
-    return keepAnswer(run, job, work, at.first, at.origin);
+    const faults = readText(path.join(work, "faults.md"))?.trim();
+    if (!faults || !fs.existsSync(path.join(work, "lesson/SKILL.md"))) return;
+    writeText(at.faults, `${faults}\n`);
+    copyFiles(path.join(work, "lesson"), at.lesson);
   },
   try(run, at, work, job) {
     const checks = unseal(at.siblingChecks);
@@ -266,38 +272,16 @@ const COLLECT = {
     return keepAnswer(run, job, work, at.try(numberOf(job.step)), path.join(at.sibling, "files"));
   },
   grade(run, at, work, job) {
-    const p = passOf(run);
-    const checks = unseal(at.sealed);
+    const checks = sealedChecks(at);
     const { marks, error } = readMarks(path.join(work, "marks.json"), checks, ["X", "Y"]);
     if (error) return error;
     const { first, final } = job.labels;
-    const thrown = thrownOut(marks) ? { left: tally(marks, first).of, of: marks.length } : null;
-    let disputes = {};
-    let broken = false;
-    if (job.asked) {
-      const { rows, error: missing } = readFigures(path.join(work, "main.json"), job.asked);
-      if (missing) return missing;
-      const [x, y] = [first, final].map((label) => rows.find((r) => r.who === label));
-      const apart = [...apartIn(at), ...rows.filter((r) => r !== x && r !== y)];
-      disputes = { first: disputeOf(x, apart), final: disputeOf(y, apart) };
-      // One row more where they agree: whether a version has right what everything in it hangs on.
-      if (agree(apart)) {
-        const n = checks.length + 1;
-        const right = { [first]: !disputes.first, [final]: !disputes.final };
-        checks.push({ n, tried: KEY[run.language], right: apart[0].says, words: "", key: true });
-        marks.push({ n, right, came: { [first]: x.says, [final]: y.says } });
-        broken = !disputes.first && Boolean(disputes.final);
-      }
-    }
     const came = (row, label) => String(row.came[label] ?? "").trim();
+    const thrown = thrownOut(marks) ? { left: tally(marks, first).of, of: marks.length } : null;
     const verdict = compare(checks, marks, first, final);
-    const gain = verdict.gain && !broken && !thrown;
-    // The dispute is about the version the user is left with.
-    p.dispute = disputes[gain ? "final" : "first"];
-    p.verdict = {
+    passOf(run).verdict = {
       ...verdict,
-      broken,
-      gain,
+      gain: verdict.gain && !thrown,
       ...(thrown ? { thrown } : {}),
       rows: marks.map((row, i) => ({
         ...checks[i],
@@ -318,37 +302,6 @@ const COLLECT = {
     p.proof = proofOf(titleOf(at.sibling), points(false), points(true));
   },
 };
-
-/** How the first version is named where main figures are compared. */
-export const FIRST = "the first version";
-const KEY = {
-  en: "The main figure or conclusion he decides by.",
-  zh: "他据此做决定的主要数字或结论。",
-};
-/** The rows of whoever worked out the main figure apart from the version, the settling reader too. */
-export const apartIn = (at) => readJson(at.open).figures.filter((r) => r.who !== FIRST);
-const agree = (rows) => new Set(rows.map((r) => r.same)).size < 2;
-/** Who came to another main figure than a version, or undefined when nobody did. */
-function disputeOf(version, apart) {
-  const others = apart.filter((r) => r.same !== version.same);
-  if (others.length === 0) return undefined;
-  const says = [...new Map(others.map((r) => [r.same, r.says])).values()];
-  const point = apart.findLast((r) => r.point)?.point ?? "";
-  return { mine: version.says, says, others: others.length, of: apart.length, point };
-}
-
-/** What was settled beyond the checks: `{ tried, right, first, came }`, for a program with `stdin`. */
-export function readCases(work, rows) {
-  const list = parseLoose(readText(path.join(work, "cases.json")) ?? "");
-  const text = (v) => (v === null || v === undefined ? "" : String(v).trim());
-  return (Array.isArray(list) ? list : []).flatMap((row) => {
-    const stdin = rows.find((r) => r.n === Number(row?.n))?.stdin;
-    const tried = stdin === undefined ? text(row?.tried) : stdin.trim().split("\n").join(" / ");
-    if (!tried || !text(row?.right) || typeof row.first !== "boolean") return [];
-    const { first } = row;
-    return [{ tried, right: text(row.right), first, came: text(row.came), stdin }];
-  });
-}
 
 function sealChecks(work, to) {
   const { checks, error } = readChecks(path.join(work, "checks.json"));
@@ -398,85 +351,56 @@ export function collect(run, job) {
 
 // ---------------------------------------------------------------- what is due
 
-const OTHERS = ["other-1", "other-2"];
+/** Those who work out by themselves what is right. The run can do without them: each is asked once. */
+export const APART = [1, 2, 3, 4];
+const EXTRA = APART.map((n) => `apart-${n}`);
 /** What is done while a first version is made, by people who can know nothing of it. */
 function whileFirst(run) {
-  want(run, "open");
-  want(run, "sealed");
-  // The run can do without them: each is asked once, and no more.
-  for (const step of OTHERS) if (jobsOf(run, step).length === 0) want(run, step);
+  for (const step of ["open", "sealed-1", "sealed-2"]) want(run, step);
+  for (const step of EXTRA) if (jobsOf(run, step).length === 0) want(run, step);
 }
 
 /** Moves a run as far as it goes now. `quiet`: the main Agent is idle, and every report has come in. */
 export function advance(run, quiet) {
   if (run.status !== "running" || !run.first_at || run.pending) return;
-  if (!holdsAgent(run.agent_dir, run.run)) return endRun(run, "failed", "taken");
-  watch(run, quiet);
-  const { minutes, tokens } = used(run);
-  if (minutes > run.limit.minutes || tokens > run.limit.tokens) return cutShort(run, "limit");
   const p = passOf(run);
   const at = placesOf(run, p);
-  if (p.kind === "harder") {
-    if (!isDone(run, "harder")) return want(run, "harder");
-    p.request ??= readText(path.join(at.dir, "task.md")).trim();
-    p.title ??= titleOf(at.dir);
-    if (!fs.existsSync(at.origin)) copyFiles(path.join(at.dir, "files"), at.origin);
-  }
+  if (p.kind === "loop" && !holdsAgent(run.agent_dir, run.run))
+    return endRun(run, "failed", "taken");
+  watch(run, quiet);
+  if (p.kind === "check") return checked(run, p);
+  const { minutes, tokens } = used(run);
+  if (minutes > run.limit.minutes || tokens > run.limit.tokens) return cutShort(run, "limit");
   whileFirst(run);
-  if (p.kind === "harder" && !isDone(run, "first")) return want(run, "first");
-  if (p.good === undefined && !settled(run, p, at)) return;
-  if (p.good) {
-    if (p.kind === "harder" || !p.program) return endRun(run, "done", "good", "kept");
-    Object.assign(run, { limit: LIMIT_HARDER });
-    run.passes.push({ kind: "harder" });
-    return advance(run, quiet);
-  }
   if (!p.accepted && !better(run, p, at)) return;
   prove(run, p, at);
 }
 
-/** Whether it is known what the first version gets wrong, and with it whether it is good already. */
-function settled(run, p, at) {
-  const over = (step) => jobsOf(run, step).some((j) => j.state === "done" || j.state === "lost");
-  if (!isDone(run, "open") || !OTHERS.every(over)) return false;
-  want(run, "settle");
-  if (!isDone(run, "settle")) return false;
-  const { checks, marks, cases, tried, figures } = readJson(at.open);
-  const { passed, of } = tally(marks, "first");
-  const wrong = cases.filter((c) => !c.first).length;
-  const wishMissed = checks.some((c, i) => c.wish && !marks[i].void && !marks[i].right.first);
-  p.program = isProgram(checks);
-  const thrown = thrownOut(marks);
-  if (thrown) p.thrown = { left: of, of: marks.length };
-  if (!p.program && figures.length > 0) {
-    p.dispute = disputeOf(
-      figures.find((r) => r.who === FIRST),
-      apartIn(at),
-    );
-  }
-  const enough = p.program
-    ? passed >= GOOD * of && wrong <= (1 - GOOD) * tried && !wishMissed
-    : passed === of && wrong === 0;
-  p.good = enough && !p.dispute && !thrown;
-  if (p.good && p.kind === "own") run.tell.push("good");
-  return true;
+/** One reader, asked once: what he cannot find in his time is not found. */
+function checked(run, p) {
+  if (jobsOf(run, "check").length === 0) want(run, "check");
+  if (jobsOf(run, "check").some((j) => j.state === "lost")) return endRun(run, "failed", "check");
+  if (p.mistakes) endRun(run, "done", p.mistakes.length > 0 ? "mistakes" : "checked", "kept");
 }
 
 /** Whether there is a better version by an exam its maker did not see. */
 function better(run, p, at) {
-  want(run, "sealed");
+  const over = (step) => jobsOf(run, step).some((j) => j.state === "done" || j.state === "lost");
+  if (!isDone(run, "open") || !EXTRA.every(over)) return false;
+  p.program = isProgram(readJson(at.open).checks);
   want(run, "work");
-  // Where they are split about the main figure there will be no lesson to try.
-  if (agree(apartIn(at))) want(run, "sibling");
   if (!isDone(run, "work")) return false;
-  if (sameVersion(at.first, at.final)) return endRun(run, "done", "same", "kept");
-  if (!isDone(run, "sealed")) return false;
+  // Meanwhile somebody can write the task on which the lesson is tried; if he fails, there is time later.
+  if (fs.existsSync(at.faults) && jobsOf(run, "sibling").length === 0) want(run, "sibling");
+  if (!isDone(run, "sealed-1") || !isDone(run, "sealed-2")) return false;
   want(run, "grade");
   if (!isDone(run, "grade") || run.status !== "running") return false;
-  if (p.verdict.thrown) return endRun(run, "done", "dispute", "kept");
-  if (!p.verdict.gain) return endRun(run, "done", "no gain", "kept");
+  const { thrown, gain, from, wishLost } = p.verdict;
+  if (thrown) return endRun(run, "done", "thrown", "kept");
+  if (!gain)
+    return endRun(run, "done", from.points >= GOOD && !wishLost ? "good" : "no gain", "kept");
   p.accepted = true;
-  if (p.kind === "own") run.pending = "deliver";
+  run.pending = "deliver";
   return true;
 }
 
@@ -484,8 +408,6 @@ function better(run, p, at) {
 function prove(run, p, at) {
   if (!fs.existsSync(path.join(at.lesson, "SKILL.md")))
     return endRun(run, "done", "no lesson", "rolled_back");
-  // What was learned from a result that may be wrong is no lesson.
-  if (p.dispute) return endRun(run, "done", "dispute", "rolled_back");
   if (p.proof) {
     if (!p.proof.helps) return endRun(run, "done", "lesson", "rolled_back");
     run.pending = "upgrade";
@@ -519,10 +441,9 @@ function proofFits(run, p) {
 function watch(run, quiet) {
   for (const job of live(run).filter((j) => j.state === "started")) {
     const sign = Math.max(lastWrite(run.agent_dir, job.session), Date.parse(job.at));
-    const first = Date.parse(run.passes[job.pass - 1].first_at);
     const late =
-      OTHERS.includes(job.step) &&
-      Date.now() > Math.max(first + OTHERS_MS, Date.parse(job.at) + OTHERS_LEAST_MS);
+      EXTRA.includes(job.step) &&
+      Date.now() > Math.max(Date.parse(run.first_at) + WAIT_MS, Date.parse(job.at) + LEAST_MS);
     if (late || (job.until && Date.now() > Date.parse(job.until) + 60_000)) {
       collect(run, job);
       job.leave = true;
@@ -531,9 +452,6 @@ function watch(run, quiet) {
       job.leave = true;
     }
   }
-  if (run.passes.length > 1)
-    for (const job of live(run).filter((j) => j.pass < run.passes.length))
-      Object.assign(lose(job, "not needed"), { leave: true });
 }
 
 // ---------------------------------------------------------------- what the main Agent carries out
@@ -601,26 +519,24 @@ export function lessonPage(run, p, at) {
   const rows = p.verdict.rows.filter((r) => !r.void && !r.final.right);
   if (rows.length === 0) return `${page}\n`;
   const lines = rows.map(({ tried, stdin, right, final }) => {
-    const input = stdin ? ` Input: ${JSON.stringify(stdin.trim())}.` : "";
+    const input = stdin?.trim() ? ` Input: ${JSON.stringify(stdin.trim())}.` : "";
     return `- ${tried}${input} Right: ${right} Came out: ${final.came || "something else"}`;
   });
   return `${page}\n\n${UNSOLVED[run.language]}\n${lines.join("\n")}\n`;
 }
-const EXAMPLES = 40;
 /** What lies beside the page: for a program the better version and inputs with what is right. */
 export function lessonFiles(p, at) {
-  if (!p.program) return [];
-  const { checks: open, cases } = readJson(at.open);
-  const checks = [...cases.filter((c) => !c.first), ...open.filter((c) => c.run)].slice(
-    0,
-    EXAMPLES,
-  );
+  if (!p.program)
+    return listFiles(at.lesson)
+      .filter((f) => f !== "SKILL.md")
+      .map((f) => ({ path: f, text: readText(path.join(at.lesson, f)) }));
+  const checks = readJson(at.open).checks.filter((c) => c.run);
   const files = filesOf(at.final).map((f) => ({
     path: `example/${f}`,
     text: readText(path.join(at.final, "files", f)),
   }));
   const text = JSON.stringify(
-    checks.map(({ stdin, right }) => ({ stdin, right })),
+    checks.map(({ run, stdin, files, right }) => ({ run, stdin, files, right })),
     null,
     2,
   );
