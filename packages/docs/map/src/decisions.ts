@@ -1,18 +1,20 @@
 /**
- * What the Skills say an Agent decides by: the principles, and what success is for each scenario and
- * each component. The map tells people the same in their own words, so it has to have exactly these.
+ * What the Skill `penguin-harness-dev` says an Agent decides by: the principles, the rule of each
+ * component and the scenarios. The map tells people the same in their own words, so it has to have
+ * exactly these.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { columns } from "./footprints";
-import type { FootprintSummary, MapNode } from "./types";
+import type { Footprint, MapNode } from "./types";
 
-const PRINCIPLES = ".agents/skills/design-principles/SKILL.md";
-const GOALS = ".agents/skills/project-goals/SKILL.md";
-/** The group that holds a place for each principle, titled as in the Skill. */
+const REFERENCE = ".agents/skills/penguin-harness-dev/reference";
+const PRINCIPLES = `${REFERENCE}/principles.md`;
+const SCENARIOS = `${REFERENCE}/scenarios.md`;
+/** The group that holds a place for each principle, titled as in the reference. */
 export const PRINCIPLE_GROUP = "rules/principles";
-/** A step of a scenario, in columns; a Chinese character takes two. */
-const STEP_LIMIT = 24;
+/** In columns, a Chinese character taking two: the rule of a component is one line. */
+const RULE_LIMIT = { zh: 40, en: 60 } as const;
 
 /** The lines below `## <heading>`, up to the next heading of that level. */
 function sectionOf(repo: string, file: string, heading: string): string[] {
@@ -26,85 +28,51 @@ function sectionOf(repo: string, file: string, heading: string): string[] {
 
 const titlesIn = (lines: readonly string[]) =>
   lines.flatMap((line) => /^### (.+)$/.exec(line)?.[1] ?? []);
-
-export const readPrinciples = (repo: string): string[] =>
-  titlesIn(sectionOf(repo, PRINCIPLES, "Principles"));
-
-/** The titles of the scenarios that are the product's long-term goals. */
-export const readScenarios = (repo: string): string[] =>
-  titlesIn(sectionOf(repo, GOALS, "Scenarios"));
-
-/** The ids of the components that have a row in the table of goals. */
-export const readGoals = (repo: string): string[] =>
-  sectionOf(repo, GOALS, "Components").flatMap(
-    (line) => /^\| `([a-z0-9-]+)` \|/.exec(line)?.[1] ?? [],
-  );
-
-/** Reports what only one of the two has. */
-function compare(
-  skill: string,
-  what: string,
-  there: readonly string[],
-  here: readonly string[],
-  errors: string[],
-): void {
-  for (const name of there)
-    if (!here.includes(name)) errors.push(`${skill}: ${what} "${name}" is not on the map`);
-  for (const name of here)
-    if (!there.includes(name)) errors.push(`the map: ${what} "${name}" is not in ${skill}`);
-}
+/** The first cell of each row of a table, where it is an id. */
+const idsIn = (lines: readonly string[]) =>
+  lines.flatMap((line) => /^\| `([a-z0-9-]+)` \|/.exec(line)?.[1] ?? []);
 
 export function checkDecisions(
   repo: string,
   nodes: readonly MapNode[],
-  footprints: Readonly<Record<string, Pick<FootprintSummary, "goal">>>,
+  footprints: Readonly<Record<string, Pick<Footprint, "principle">>>,
   errors: string[],
 ): void {
-  for (const { id, kind, walk } of nodes) {
-    if (kind !== "scenario") continue;
-    if (walk === undefined) {
-      errors.push(`${id}: \`walk\` is missing`);
-      continue;
-    }
-    for (const { node, do: phrase } of walk.steps) {
-      if (!nodes.some((place) => place.id === node))
-        errors.push(`${id}: a step happens at ${node}, which is not on the map`);
-      for (const language of ["zh", "en"] as const)
-        if (columns(phrase[language]) > STEP_LIMIT)
-          errors.push(
-            `${id}: "${phrase[language]}" takes ${columns(phrase[language])} columns, not up to ${STEP_LIMIT}`,
-          );
-    }
-    if (walk.test !== undefined && !fs.existsSync(path.join(repo, walk.test)))
-      errors.push(`${id}: there is no test ${walk.test}`);
-    if ((walk.test !== undefined) !== walk.steps.some(({ tested }) => tested))
-      errors.push(`${id}: name the test and mark the steps it walks, or neither`);
-    if (walk.steps.some(({ missing, tested }) => missing !== undefined && tested))
-      errors.push(`${id}: a step cannot be missing and tested`);
-    if (walk.steps.every(({ missing, tested }) => missing === undefined && !tested))
-      errors.push(`${id}: every step works, and no test shows it`);
-  }
-  const placed = nodes.filter(({ parent }) => parent === PRINCIPLE_GROUP);
+  /** Reports what only one of the two has. */
+  const compare = (file: string, what: string, there: string[], here: string[]) => {
+    for (const name of there)
+      if (!here.includes(name)) errors.push(`${file}: ${what} "${name}" is not on the map`);
+    for (const name of here)
+      if (!there.includes(name)) errors.push(`the map: ${what} "${name}" is not in ${file}`);
+  };
+  const titles = (wanted: (node: MapNode) => boolean) =>
+    nodes.filter(wanted).map(({ title }) => title.en);
+  const ruled = Object.entries(footprints).filter(([, { principle }]) => principle !== undefined);
+
   compare(
     PRINCIPLES,
     "the principle",
-    readPrinciples(repo),
-    placed.map(({ title }) => title.en),
-    errors,
+    titlesIn(sectionOf(repo, PRINCIPLES, "Principles")),
+    titles(({ parent }) => parent === PRINCIPLE_GROUP),
   );
   compare(
-    GOALS,
+    PRINCIPLES,
+    "the principle of",
+    idsIn(sectionOf(repo, PRINCIPLES, "Components")),
+    ruled.map(([id]) => id.slice(id.lastIndexOf("/") + 1)),
+  );
+  compare(
+    SCENARIOS,
     "the scenario",
-    readScenarios(repo),
-    nodes.filter(({ kind }) => kind === "scenario").map(({ title }) => title.en),
-    errors,
+    titlesIn(sectionOf(repo, SCENARIOS, "Scenarios")),
+    titles(({ kind }) => kind === "scenario"),
   );
-  const aimed = Object.entries(footprints).filter(([, { goal }]) => goal !== undefined);
-  compare(
-    GOALS,
-    "the goal of",
-    readGoals(repo),
-    aimed.map(([id]) => id.slice(id.lastIndexOf("/") + 1)),
-    errors,
-  );
+  for (const [id, { principle }] of ruled)
+    for (const language of ["zh", "en"] as const) {
+      const width = columns(principle![language]);
+      if (width === 0 || width > RULE_LIMIT[language])
+        errors.push(
+          `${id}: its principle takes ${width} columns in ${language}, not 1 to ${RULE_LIMIT[language]}`,
+        );
+    }
 }

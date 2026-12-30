@@ -1,185 +1,326 @@
 /**
- * The whole map as one Markdown text, for an Agent to read before it works with PenguinHarness or on
- * its code: every place of the page in the page's order, with the files, commands and Skills behind
- * it. Written from the same data as the page, so neither can say what the other does not.
+ * The map as one Markdown text for an Agent that explains to its user how these repositories are
+ * maintained: what each is for, where a change belongs, what to read and which rule to keep before
+ * it, how to try it after. Written from the same data as the page, so neither can say what the
+ * other does not.
  */
-import type { Atlas, Footprint, Guide, MapNode, Text } from "./types";
+import { PRINCIPLE_GROUP } from "./decisions";
+import { THIS_REPOSITORY } from "./extract/repositories";
+import { COMPONENT_GROUPS, READERS } from "./types";
+import type { Atlas, LegendEntry, LegendId, MapNode, Measure, Text, Tree } from "./types";
 
 export type MapLocale = keyof Text;
 
 const SITE = "https://penguin.ooo";
 const GITHUB = "https://github.com/Prism-Shadow/penguin-harness";
+const OWN_FILES = `${GITHUB}/blob/main/`;
 
 const WORDS = {
   zh: {
     title: "PenguinHarness 技术全览图",
     intro: (version: string, commit: string) =>
-      `由代码自动生成，对应版本 ${version}${commit && `（提交 ${commit}）`}。文中的路径都相对仓库 ${GITHUB} 的根目录。给人看的页面：${SITE}/map/`,
-    person: "人怎么用",
-    agent: "Agent 怎么用",
+      `由代码自动生成，对应版本 ${version}${commit && `（提交 ${commit}）`}。没有写明仓库的路径都相对 ${GITHUB} 的根目录。给人看的页面：${SITE}/map/`,
+    repositories: "仓库",
+    counted: (day: string) =>
+      `数字是代码行数：不算空行和测试。penguin-harness 按本次提交计，其余在 ${day} 计。`,
+    accepts: "收什么",
+    folders: "文件夹",
+    reaches: "改动怎样到用户手里",
+    read: "先读",
+    trees: "四棵树",
+    treesIntro: "数字越大，Agent 要读的越多。仓库这棵树就是上面一节。",
+    files: "文件：每个文件夹里由 git 管理的文件数",
+    cli: "CLI：每条命令的 `--help` 输出多少字符，含下级命令",
+    skills: "Skill：每份 `SKILL.md` 正文多少字符",
+    principles: "原则",
+    components: "组件",
+    componentsIntro: "「代码」的行数只算归这个组件所有的部分，不算测试；路径从大到小，只列前几个。",
+    rule: "原则",
     code: "代码",
-    lines: (n: number) => `${n} 行`,
+    lines: (n: string) => `${n} 行`,
+    more: (n: number) => `，另有 ${n} 处`,
     commands: "命令",
     data: "数据",
-    goal: "怎样算好",
-    steps: "怎样走",
-    missing: "还缺",
-    use: "使用它之前读",
-    change: "修改它之前读",
-    planned: "规划中",
-    skill: "开发用的 Skill",
-    accepts: "收什么",
+    elsewhere: "另有一部分在",
+    checklist: "每个组件的三份文档",
+    checklistHead: ["组件", "人看的文档", "使用它之前读", "修改它之前读"],
+    none: "没有",
+    scenarios: "场景",
+    scenariosIntro:
+      "用来检验改动：把 Prompt 交给一个能运行 `penguin` 的 Agent。目标都是质量更好、成本更低、速度更快。",
+    route: "经过",
+    prompt: "Prompt",
+    missing: "还做不到",
+    test: "每晚的测试",
+    now: "现在",
+    before: "改动前",
+    unmeasured: "未测",
+    measure: (m: Measure, usd: string) =>
+      `${m.runs} 次里 ${m.right} 次全部通过，每次 ${usd} 美元、${m.seconds} 秒`,
+    measured: (day: string, model: string) => `数字由 ${model} 在 ${day} 跑出，花费按标价计。`,
+    setup: "搭建开发环境",
+    setupIntro: "用户想动手时，照这段做：",
+    rules: "默认值、版本与发布",
     colon: "：",
     comma: "，",
+    semicolon: "；",
     behind: (text: string) => `（${text}）`,
   },
   en: {
     title: "PenguinHarness technical map",
     intro: (version: string, commit: string) =>
-      `Generated from the code, version ${version}${commit && ` (commit ${commit})`}. Paths are relative to the root of ${GITHUB}. The page for people: ${SITE}/map/`,
-    person: "A person",
-    agent: "An Agent",
+      `Generated from the code, version ${version}${commit && ` (commit ${commit})`}. A path without a repository is relative to the root of ${GITHUB}. The page for people: ${SITE}/map/`,
+    repositories: "Repositories",
+    counted: (day: string) =>
+      `The number is lines of source, without blank lines and tests. penguin-harness is counted at this commit, the others on ${day}.`,
+    accepts: "Takes",
+    folders: "Folders",
+    reaches: "How a change reaches people",
+    read: "Read first",
+    trees: "Four trees",
+    treesIntro:
+      "The larger the number, the more an Agent has to read. The tree of repositories is the section above.",
+    files: "Files: how many git tracks in each folder",
+    cli: "CLI: characters each command's `--help` prints, its subcommands included",
+    skills: "Skills: characters of each `SKILL.md`, without its head",
+    principles: "Principles",
+    components: "Components",
+    componentsIntro:
+      "The lines of code are those that belong to the component alone, without tests; its paths stand largest first, and only the first few.",
+    rule: "Principle",
     code: "Code",
-    lines: (n: number) => `${n} lines`,
+    lines: (n: string) => `${n} lines`,
+    more: (n: number) => `, and ${n} more`,
     commands: "Commands",
     data: "Data",
-    goal: "Good means",
-    steps: "The way through",
-    missing: "missing",
-    use: "Read before using it",
-    change: "Read before changing it",
-    planned: "planned",
-    skill: "Skill to develop with",
-    accepts: "Takes",
+    elsewhere: "Also in",
+    checklist: "The three documents of each component",
+    checklistHead: ["Component", "For people", "Read before using it", "Read before changing it"],
+    none: "none",
+    scenarios: "Scenarios",
+    scenariosIntro:
+      "To try a change, hand a prompt to an Agent that can run `penguin`. The aim is always better quality, lower cost and more speed.",
+    route: "Passes",
+    prompt: "Prompt",
+    missing: "Not possible yet",
+    test: "Nightly test",
+    now: "Now",
+    before: "Before",
+    unmeasured: "not measured",
+    measure: (m: Measure, usd: string) =>
+      `${m.right} of ${m.runs} runs passed every check, $${usd} and ${m.seconds} seconds a run`,
+    measured: (day: string, model: string) =>
+      `Measured with ${model} on ${day}, at the list price.`,
+    setup: "Set up a development environment",
+    setupIntro: "When the user wants to start, follow this:",
+    rules: "Defaults, versions and releases",
     colon: ": ",
     comma: ", ",
+    semicolon: "; ",
     behind: (text: string) => ` (${text})`,
   },
 } as const;
 
-/** The largest paths of a capability, and the first ones of another place: the rest is near them. */
-const CAPABILITY_PATHS = 6;
-const PLACE_PATHS = 2;
-/** The group whose places are told in full. */
-const DESIGNS = "engine/designs";
+/** The largest paths of a component: the rest is near them. */
+const PATHS = 5;
+/** Groups of `rules` that say what a maintainer has to know. */
+const RULE_GROUPS = ["rules/defaults", "rules/versions", "rules/release"];
 
-const quoted = (names: readonly string[], comma: string) =>
-  names.map((name) => `\`${name}\``).join(comma);
+const grouped = (n: number) => n.toLocaleString("en-US");
+const quote = (text: string) =>
+  text
+    .split("\n")
+    .map((line) => (line === "" ? ">" : `> ${line}`))
+    .join("\n");
 
 export function mapMarkdown(atlas: Atlas, locale: MapLocale): string {
   const words = WORDS[locale];
-  const children = new Map<string | null, MapNode[]>();
-  for (const node of atlas.nodes)
-    children.set(node.parent, [...(children.get(node.parent) ?? []), node]);
-  const guides = new Map(atlas.repositories?.guides.map((guide) => [guide.id, guide]));
-  const fileNames = new Map<string, string>();
-  const nameFiles = (entries: Atlas["trees"][number]["entries"], above: string) => {
-    for (const { id, name, children: below } of entries) {
-      fileNames.set(id, above + name);
-      nameFiles(below ?? [], above + name);
+  const say = (text: Text) => text[locale];
+  const byId = new Map(atlas.nodes.map((node) => [node.id, node]));
+  const below = (id: string) => atlas.nodes.filter((node) => node.parent === id);
+  const code = (names: readonly string[]) => names.map((name) => `\`${name}\``).join(words.comma);
+  /** A few words, or the whole sentence without its full stop. */
+  const brief = (node: MapNode) => say(node.note ?? node.line).replace(/[。.]$/, "");
+  const legend = (id: LegendId) => atlas.legends.find((item) => item.id === id)!;
+
+  const out: string[] = [];
+  const section = (depth: 2 | 3, title: string, ...lines: string[]) =>
+    out.push("", `${"#".repeat(depth)} ${title}`, "", ...lines);
+  /** Lines below an item: only those that have something to say. */
+  const facts = (list: readonly [label: string, value: string | undefined][]) => {
+    for (const [label, value] of list) if (value) out.push(`  - ${label}${words.colon}${value}`);
+  };
+
+  out.push(`# ${words.title}`, "", words.intro(atlas.version, atlas.commit.slice(0, 9)));
+
+  const repositories = legend("repositories");
+  section(2, words.repositories, words.counted(repositories.measured ?? ""), "");
+  for (const { id, name, size } of repositories.entries) {
+    const guide = atlas.repositories?.guides.find((item) => item.id === id);
+    out.push(
+      `- **${name}**${words.behind(words.lines(grouped(size)))}${words.colon}${say(byId.get(id)!.line)}`,
+    );
+    if (guide === undefined) continue;
+    const documents = [
+      ...guide.skills.map(({ path, github }) => ({ path: `${path}/SKILL.md`, github })),
+      ...guide.docs,
+    ].map(({ path, github }) => (github ? `https://github.com/${github}/blob/main/${path}` : path));
+    facts([
+      [words.accepts, say(guide.accepts)],
+      [
+        words.folders,
+        // The tree of files says more of this one.
+        id === THIS_REPOSITORY
+          ? undefined
+          : guide.folders.map(({ path, note }) => `\`${path}\` ${say(note)}`).join(words.semicolon),
+      ],
+      [words.read, code(documents)],
+      [words.reaches, say(guide.reaches)],
+    ]);
+  }
+
+  section(2, words.trees, words.treesIntro);
+  /** `add 120, plugin 900 (add 300, rm 200)` */
+  const inline = (entries: readonly LegendEntry[]): string =>
+    entries
+      .map(
+        ({ name, size, children }) =>
+          `${name} ${grouped(size)}${children ? words.behind(inline(children)) : ""}`,
+      )
+      .join(words.comma);
+  const listed = (id: LegendId, name: (entry: LegendEntry) => string, open = false) => {
+    for (const entry of legend(id).entries) {
+      const place = byId.get(entry.id);
+      const note = place ? words.behind(brief(place)) : "";
+      const { children = [] } = entry;
+      const inside = children.length > 0 && !open ? words.colon + inline(children) : "";
+      out.push(`- \`${name(entry)}\` ${grouped(entry.size)}${note}${inside}`);
+      if (!open) continue;
+      for (const child of children) {
+        const about = byId.get(child.id);
+        out.push(
+          `  - \`${child.name}\` ${grouped(child.size)}${about ? words.behind(brief(about)) : ""}`,
+        );
+      }
     }
   };
-  for (const tree of atlas.trees) if (tree.id === "data") nameFiles(tree.entries, "");
+  const total = (id: LegendId) => words.behind(grouped(legend(id).total));
+  section(3, `${words.files}${total("files")}`);
+  listed("files", ({ name }) => name, true);
+  section(3, `${words.cli}${total("cli")}`);
+  listed("cli", ({ name }) => `penguin ${name}`);
+  section(3, `${words.skills}${total("skills")}`);
+  listed("skills", ({ name }) => name, true);
 
-  const read = ({ path, href }: Guide) => (path ? `\`${path}\`` : href[locale]);
-  const footprint = ({
-    lines,
-    code,
-    commands,
-    data,
-    usage,
-    goal,
-    guides: { agent, developer },
-  }: Footprint): [string, string][] => [
-    ...(goal ? [[words.goal, goal[locale]] as [string, string]] : []),
-    [words.person, usage.person[locale]],
-    ...(usage.agent ? [[words.agent, usage.agent[locale]] as [string, string]] : []),
-    [
-      `${words.code}${words.behind(words.lines(lines))}`,
-      quoted(
-        code.slice(0, CAPABILITY_PATHS).map(({ path }) => path),
-        words.comma,
-      ),
-    ],
-    [
-      words.commands,
-      quoted(
-        commands.map((command) => `penguin ${command}`),
-        words.comma,
-      ),
-    ],
-    [
-      words.data,
-      quoted(
-        data.flatMap((id) => fileNames.get(id) ?? []),
-        words.comma,
-      ),
-    ],
-    [words.use, read(agent)],
-    [words.change, read(developer)],
-  ];
+  section(
+    2,
+    words.principles,
+    ...below(PRINCIPLE_GROUP).map(({ title, line, more }) =>
+      [`- **${say(title)}**${words.colon}${say(line)}`, more && say(more).replace(/\n+/g, " ")]
+        .filter(Boolean)
+        .join(" "),
+    ),
+  );
 
-  /** What a capability, a default and a repository say in lines of their own. */
-  const facts = (node: MapNode): [string, string][] => {
-    const guide = guides.get(node.id);
-    const print = atlas.footprints[node.id];
-    const skills = guide?.skills.map(({ path }) => path) ?? [];
-    const said: [string, string][] = [
-      ...(print ? footprint(print) : []),
-      ...(node.kind === "default" ? (node.facts ?? []) : []).map(
-        ({ label, value }): [string, string] => [label[locale], value[locale]],
-      ),
-      [words.goal, node.walk?.goal[locale] ?? ""],
-      [
-        words.steps,
-        (node.walk?.steps ?? [])
-          .map(
-            ({ do: step, missing }) =>
-              step[locale] +
-              (missing ? words.behind(`${words.missing}${words.colon}${missing[locale]}`) : ""),
-          )
-          .join(" → "),
-      ],
-      [words.accepts, guide?.accepts[locale] ?? ""],
-      [words.skill, quoted(skills, words.comma)],
-    ];
-    return said.filter(([, value]) => value !== "");
-  };
-  /** Behind the line of any other place: where its code is. */
-  const paths = (node: MapNode): string => {
-    if (atlas.footprints[node.id] || node.kind === "part" || node.kind === "default") return "";
-    const all = [...new Set(node.code?.map(({ path }) => path))].slice(0, PLACE_PATHS);
-    return all.length > 0 ? words.behind(quoted(all, words.comma)) : "";
-  };
-
-  const out: string[] = [
-    `# ${words.title}`,
-    "",
-    words.intro(atlas.version, atlas.commit.slice(0, 9)),
-  ];
-  const item = (node: MapNode, depth: number) => {
-    const indent = "  ".repeat(depth);
-    const planned = node.status === "planned" ? words.behind(words.planned) : "";
-    out.push(
-      `${indent}- **${node.title[locale]}**${planned}${words.colon}${node.line[locale]}${paths(node)}`,
+  /** Where the component's wires end in a tree: by the names on the way there. */
+  const wired = (id: string, tree: Tree["id"], join: string): string[] => {
+    const names = new Map<string, string>();
+    const name = (entries: Tree["entries"], above: string) => {
+      for (const entry of entries) {
+        names.set(entry.id, above + entry.name);
+        name(entry.children ?? [], above + entry.name + join);
+      }
+    };
+    name(atlas.trees.find((item) => item.id === tree)?.entries ?? [], "");
+    return atlas.wires.flatMap(({ feature, entry }) =>
+      feature === id ? (names.get(entry) ?? []) : [],
     );
-    for (const [label, value] of facts(node))
-      out.push(`${indent}  - ${label}${words.colon}${value}`);
-    // A key design is its reasoning and what was measured, which the page draws.
-    if (node.parent === DESIGNS)
-      out.push(...(node.more?.[locale].split("\n\n") ?? []).map((part) => `${indent}  - ${part}`));
-    for (const child of children.get(node.id) ?? []) item(child, depth + 1);
   };
-  for (const region of children.get(null) ?? []) {
-    out.push("", `## ${region.title[locale]}`, "", region.line[locale]);
-    const inside = children.get(region.id) ?? [];
-    const loose = inside.filter(({ kind }) => kind !== "group");
-    if (loose.length > 0) out.push("");
-    for (const node of loose) item(node, 0);
-    for (const group of inside.filter(({ kind }) => kind === "group")) {
-      out.push("", `### ${group.title[locale]}`, "", group.line[locale], "");
-      for (const node of children.get(group.id) ?? []) item(node, 0);
+  section(2, words.components, words.componentsIntro);
+  const components = COMPONENT_GROUPS.map((id) => ({ group: byId.get(id), inside: below(id) }));
+  for (const { group, inside } of components) {
+    if (group === undefined) continue;
+    section(3, say(group.title));
+    for (const node of inside) {
+      const print = atlas.footprints[node.id]!;
+      const paths = print.code.map(({ path }) => path);
+      const others = atlas.reach[node.id]!.repositories.entries.filter(
+        (id) => id !== THIS_REPOSITORY,
+      );
+      out.push(`- **${say(node.title)}**${words.colon}${say(node.line)}`);
+      facts([
+        [words.rule, print.principle && say(print.principle)],
+        [
+          `${words.code}${words.behind(words.lines(grouped(print.lines)))}`,
+          paths.length > 0
+            ? code(paths.slice(0, PATHS)) +
+              (paths.length > PATHS ? words.more(paths.length - PATHS) : "")
+            : undefined,
+        ],
+        [words.elsewhere, others.map((id) => say(byId.get(id)!.title)).join(words.comma)],
+        [words.commands, code(wired(node.id, "cli", " ").map((name) => `penguin ${name}`))],
+        [words.data, code(wired(node.id, "data", ""))],
+      ]);
     }
   }
-  return `${out.join("\n")}\n`;
+
+  section(3, words.checklist);
+  const row = (cells: readonly string[]) => `| ${cells.join(" | ")} |`;
+  out.push(row(words.checklistHead), row(words.checklistHead.map(() => "---")));
+  for (const node of components.flatMap(({ inside }) => inside))
+    out.push(
+      row([
+        say(node.title),
+        ...READERS.map((reader) => {
+          const document = atlas.checklist[node.id]![reader];
+          if (document === null) return words.none;
+          const href = say(document.href);
+          return href.startsWith(OWN_FILES)
+            ? `\`${href.slice(OWN_FILES.length)}\``
+            : `[${say(document.title)}](${href.startsWith("/") ? SITE + href : href})`;
+        }),
+      ]),
+    );
+
+  const { measurement } = atlas;
+  section(
+    2,
+    words.scenarios,
+    `${words.scenariosIntro}${measurement ? ` ${words.measured(measurement.date, measurement.model)}` : ""}`,
+    "",
+  );
+  const numbers = (measure: Measure) => words.measure(measure, String(measure.usd));
+  for (const node of atlas.nodes) {
+    if (node.walk === undefined) continue;
+    const { path, route, prompt, missing, test, measured } = node.walk;
+    out.push(`### ${say(node.title)}`, "", say(path), "");
+    const said: [string, string | undefined][] = [
+      [words.route, route.map((id) => say(byId.get(id)!.title)).join(" → ")],
+      [words.now, measured ? numbers(measured.now) : words.unmeasured],
+      [words.before, measured?.before && numbers(measured.before)],
+      [words.missing, missing && say(missing)],
+      [words.test, test && `\`${test}\``],
+    ];
+    for (const [label, value] of said) if (value) out.push(`- ${label}${words.colon}${value}`);
+    out.push(`- ${words.prompt}${words.colon}`.trimEnd(), "", quote(say(prompt)), "");
+  }
+
+  if (atlas.repositories)
+    section(2, words.setup, words.setupIntro, "", quote(say(atlas.repositories.setupPrompt)));
+
+  section(2, words.rules);
+  for (const id of RULE_GROUPS) {
+    const group = byId.get(id);
+    if (group === undefined) continue;
+    section(3, say(group.title));
+    for (const node of below(id)) {
+      const values = (node.facts ?? [])
+        .map(({ label, value }) => `${say(label)} ${say(value)}`)
+        .join(words.semicolon);
+      out.push(
+        `- **${say(node.title)}**${words.colon}${say(node.line)}${values && words.behind(values)}`,
+      );
+    }
+  }
+  return `${out.join("\n").replace(/\n{3,}/g, "\n\n")}\n`;
 }
