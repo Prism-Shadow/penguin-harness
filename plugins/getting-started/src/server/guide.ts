@@ -137,14 +137,14 @@ export class GuideService {
       try {
         if (await holds()) found.done.add(id);
       } catch (err) {
-        deps.log(`[getting-started] ${id} could not be told: ${(err as Error).message}`);
+        deps.log(`${id} could not be told: ${(err as Error).message}`);
       }
     };
     if (state.done.app === undefined || state.done.customise === undefined) {
       try {
         found.apps = await appsOf(deps, userId);
       } catch (err) {
-        deps.log(`[getting-started] the apps could not be listed: ${(err as Error).message}`);
+        deps.log(`the apps could not be listed: ${(err as Error).message}`);
       }
     }
     await step("model", () => hasUsableModel(deps, userId));

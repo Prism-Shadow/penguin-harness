@@ -88,7 +88,7 @@ export class GettingStartedModule {
       settings: this.settings,
       users: this.users,
       now: () => this.clock.now(),
-      log: (line) => this.log.line(line),
+      log: (line) => this.log.warn(line),
     });
     guide.markArrival();
     this.routes = guideRoutes(guide);
