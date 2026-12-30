@@ -2333,7 +2333,7 @@ export const zh = {
     compaction: "上下文压缩",
     maxContextLength: "上下文 Token 阈值",
     maxContextLengthAutomatic: "自动",
-    maxContextLengthHint: "触发压缩的上下文阈值。留空则随所用模型的窗口自动取值；填 -1 关闭",
+    maxContextLengthHint: "触发压缩的上下文阈值。留空为 256,000，模型窗口较小时更低；填 -1 关闭",
     maxSessionTurns: "会话轮数阈值",
     maxSessionTurnsHint: "触发压缩的轮数阈值",
     compactionMode: "压缩方式",
