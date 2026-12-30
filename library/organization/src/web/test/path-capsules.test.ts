@@ -27,11 +27,10 @@ import { ReplyMarkdown } from "@prismshadow/penguin-library-session/web/chat/rep
 import { Markdown } from "@prismshadow/penguin-kit";
 
 import {
-  PathCapsulesProvider as KitCapsulesProvider,
+  PathCapsulesProvider,
   PathMarkdown,
   PathText,
 } from "@prismshadow/penguin-library-organization/web/company/path-capsule";
-import { PathCapsulesProvider } from "@prismshadow/penguin-library-organization/web/company/older-path-capsule";
 import { S } from "@prismshadow/penguin-web/internal";
 
 const scope = { projectId: "default_project" };
@@ -379,7 +378,7 @@ describe("an organization's conversation", () => {
 
   it("draws them in the kit's Markdown too", () => {
     const html = renderToStaticMarkup(
-      createElement(KitCapsulesProvider, {
+      createElement(PathCapsulesProvider, {
         projectId: "default_project",
         children: createElement(Markdown, { children: reply }),
       }),

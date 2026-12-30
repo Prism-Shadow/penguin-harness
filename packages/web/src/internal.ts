@@ -79,7 +79,6 @@ export * from "./lib/model-tags";
 export * from "./lib/arrived";
 export { mayPass, useAskAgain } from "./lib/ask-again";
 export * from "./components/ui/read-failed";
-export * from "./lib/nav-icons";
 export * from "./lib/plugin-modules";
 export * from "./lib/project-change-events";
 export * from "./lib/project-scope";
@@ -111,7 +110,6 @@ export * from "./lib/semantic-id";
 export { WhenField, type WhenFieldProps } from "./components/ui/when-field";
 export * from "./lib/sidebar-contributions";
 export * from "./lib/skill-use";
-export * from "./lib/stat-icons";
 export * from "./lib/status-tone";
 export * from "./lib/strings";
 export * from "./lib/nav-note";
@@ -255,7 +253,6 @@ export {
 } from "./lib/attachments";
 export * from "./lib/brand-logo";
 export * from "./lib/brand-logo-image";
-export * from "./lib/category-colors";
 export * from "./lib/clipboard";
 export { useCompany as useCompanyContext } from "./lib/company-context";
 export { confirmClose, endWhenAllowed, setCloseGuard } from "./lib/dock-close-guard";
@@ -365,7 +362,6 @@ export {
 } from "./lib/page-asked";
 export type { OpenPage } from "./lib/page-layout";
 export { onceLeft } from "./lib/swap-fade";
-export * from "./lib/canvas-view";
 export * from "./lib/page-slot";
 export * from "./lib/page-workspace-context";
 export * from "./lib/page-reload";
@@ -441,7 +437,6 @@ export * from "./lib/session-row-contributions";
 export { forgetSession, noteSessionSeen, useSessionSeen, watchSession } from "./lib/session-seen";
 export * from "./lib/session-source-mark";
 export * from "./lib/session-workbenches";
-export * from "./lib/app-marks";
 export {
   focusFirstInvalid,
   inOpenDialog,

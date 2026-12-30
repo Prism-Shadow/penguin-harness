@@ -1,6 +1,6 @@
 /**
  * One registry of line glyphs: `ICONS` in the shared UI package, and the app's manifests built on
- * it (`NAV_ICONS`, `STAT_ICONS`, the grouping and sort options).
+ * it.
  *
  * A path typed out in a feature file is how one bin came to be drawn five ways and a redraw came to
  * reach one surface and not the others. Each theme now draws every registry glyph in a style of its

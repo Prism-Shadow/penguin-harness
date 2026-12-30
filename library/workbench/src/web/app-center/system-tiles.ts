@@ -3,8 +3,7 @@
  * becomes a shortcut of the system Agent keyed `system_agent/<page key>`, so the arrangement
  * places it as it places any app: listed before the server's shortcuts, it comes first, in the
  * system apps' order, while the viewer has no layout of their own, and a layout that does not
- * name it gets it appended at the end, as a new app is. It is always ready and draws its page's
- * glyph; the server never lists it, so a machine's tiles never carry one.
+ * name it gets it appended at the end, as a new app is. It is always ready; the server never lists it, so a machine's tiles never carry one.
  *
  * One a server module contributes as an iframe opens in the App Center's window like any app: its
  * shortcut carries the frame's document, and its `path` is its full page (`systemAppFullPage`).
@@ -12,7 +11,6 @@
  */
 import {
   SYSTEM_AGENT_ID,
-  glyphOf,
   systemAppFullPage,
   type SystemApp,
 } from "@prismshadow/penguin-web/internal";
@@ -34,7 +32,7 @@ export function systemShortcutsOf(
       ...(app.titleZh !== undefined ? { titleZh: app.titleZh } : {}),
       path: windowed ? systemAppFullPage(projectId, app.key) : app.path,
       build: "ready",
-      system: { glyph: glyphOf(app.icon), ...(windowed ? { frame: app.frame } : {}) },
+      system: windowed ? { frame: app.frame } : {},
     };
   });
 }

@@ -1,5 +1,4 @@
 export {
-  BOOK_ICON,
   buildSkillsMessage,
   filterSkills,
   localizedShortText,

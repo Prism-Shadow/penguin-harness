@@ -8,14 +8,10 @@
  * means no budget (UNLIMITED_BUDGET).
  */
 
-import { ICONS } from "@prismshadow/penguin-ui";
 import { TargetIcon } from "lucide-react";
 
 /** Mirrors core's UNLIMITED_BUDGET (kept local: the constant is not part of @prismshadow/amsp). */
 export const UNLIMITED_BUDGET = -1;
-
-/** The bullseye with an arrow in it: goal-mode UI (chip, plus-menu item, banner). */
-export const GOAL_ICON = ICONS.targetArrow;
 
 /** Goal mode's mark on the kit: Lucide's bullseye (Lucide has no bullseye-with-arrow). */
 export const GoalIcon = TargetIcon;
