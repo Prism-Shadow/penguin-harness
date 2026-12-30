@@ -1,0 +1,43 @@
+{
+  "name": "settings",
+  "version": "0.1.0",
+  "type": "module",
+  "penguin": {
+    "version": "2026.01.01.1",
+    "appCenter": {
+      "title": "Focus plan",
+      "titleZh": "专注计划",
+      "icon": "timer"
+    },
+    "modules": [
+      {
+        "name": "Workbench",
+        "requires": {
+          "host": {
+            "iface": "penguin#WorkbenchHost",
+            "from": "Host"
+          }
+        },
+        "provides": {
+          "main": "penguin#WorkbenchMain"
+        },
+        "contributes": {
+          "WebModule.sessionTabs": [
+            {
+              "id": "settings.main",
+              "key": "main",
+              "title": "Focus plan",
+              "titleZh": "专注计划",
+              "renderer": {
+                "iframe": {
+                  "src": "ui/index.html",
+                  "titleRow": true
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
