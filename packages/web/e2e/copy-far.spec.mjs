@@ -148,16 +148,23 @@ test("select all", async ({ page }) => {
   expect(await copied(page)).toEqual(numbers(TURNS - LOADED + 1, TURNS));
 });
 
+/** Selects up to the middle of message `n`, which is in view or near it. */
+async function pressWithShift(page, n) {
+  await message(page, n).evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page.waitForTimeout(200);
+  await page.keyboard.down("Shift");
+  await page.mouse.click(...(await middle(message(page, n))));
+  await page.keyboard.up("Shift");
+  await page.mouse.move(CLEAR.x, CLEAR.y + 100);
+}
+
 test("a press with Shift, far from the first one", async ({ page }) => {
   await open(page);
   const [x, y] = await middle(message(page, TURNS));
   await page.mouse.click(x, y);
   await wheelTo(page, 63, -400);
   await expect(message(page, TURNS - 5)).toHaveCount(0);
-  const [toX, toY] = await middle(message(page, 63));
-  await page.keyboard.down("Shift");
-  await page.mouse.click(toX - 120, toY - 4);
-  await page.keyboard.up("Shift");
+  await pressWithShift(page, 63);
   expectWhole(await copied(page), 64, TURNS - 1);
 
   // The menu's own row, pressed on a word in the middle of it.
@@ -176,16 +183,6 @@ const clip = async (page) => {
   await copied(page);
   return page.evaluate(() => navigator.clipboard.readText());
 };
-
-/** Selects up to the middle of message `n`, which is in view or near it. */
-async function pressWithShift(page, n) {
-  await message(page, n).evaluate((el) => el.scrollIntoView({ block: "center" }));
-  await page.waitForTimeout(200);
-  await page.keyboard.down("Shift");
-  await page.mouse.click(...(await middle(message(page, n))));
-  await page.keyboard.up("Shift");
-  await page.mouse.move(CLEAR.x, CLEAR.y + 100);
-}
 
 test("the text is the one a page with every row on it gives, from letter to letter", async ({
   page,
