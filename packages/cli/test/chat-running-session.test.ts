@@ -708,10 +708,15 @@ describe("chat while its server is away", () => {
     expect(server.missed).toBe(missed);
   });
 
-  /** A question on the screen, which the server tells again to whoever comes back while it waits. */
-  const openQuestion = async (tty: boolean): Promise<Chat> => {
-    const call = toolCall({ name: "exec_command", arguments: '{"cmd":"ls"}', toolCallId: "c1" });
-    server.pendingApprovals = [{ type: "approval_request", toolCall: call }];
+  /** Questions the server tells again to whoever comes back while it waits; the first is on the screen. */
+  const openQuestions = async (tty: boolean, ids = ["c1"], origin?: string[]): Promise<Chat> => {
+    server.pendingApprovals = ids.map((toolCallId) => ({
+      type: "approval_request",
+      toolCall: {
+        ...toolCall({ name: "exec_command", arguments: '{"cmd":"ls"}', toolCallId }),
+        ...(origin ? { origin } : {}),
+      },
+    }));
     const chat = await resumeRunning(tty);
     await vi.waitFor(() => expect(chat.printed()).toContain(t.approvePrompt()));
     return chat;
@@ -719,43 +724,52 @@ describe("chat while its server is away", () => {
   const decisions = (): unknown[] =>
     server.requests
       .filter((r) => r.method === "POST" && r.path.includes("/approvals/"))
-      .map((r) => (r.body as { decision: unknown }).decision);
+      .map((r) => [r.path.split("/").at(-1), (r.body as { decision: unknown }).decision]);
 
-  it.each([true, false])("no Enter answers an open question (terminal: %s)", async (tty) => {
+  it.each([
+    { tty: true },
+    { tty: false },
+    { tty: true, origin: ["session-child"] }, // a subagent's call
+  ])("closes a question that went with the server: %j", async ({ tty, origin }) => {
     const enter = tty ? "\r" : "\n";
     const session = runningSession();
-    const chat = await openQuestion(tty);
+    const chat = await openQuestions(tty, ["c1"], origin);
     server.vanish();
     await said(chat);
-    chat.type(enter);
     session.status = "idle"; // the run went with the server
     const prompt = chat.next("> ");
     server.comeBack();
     await prompt();
-    const again = chat.next("> ");
-    chat.type(enter);
-    await again();
     chat.type(`/exit${enter}`);
     await chat.done;
-    expect(chat.printed()).not.toContain("[approved]");
     expect(decisions()).toEqual([]);
   });
 
-  it("asks a question again that the server still waits on, with what was typed at it", async () => {
+  it("asks all questions again that the server still waits on, and none has an answer yet", async () => {
     const session = runningSession();
-    const chat = await openQuestion(true);
+    const chat = await openQuestions(true, ["c1", "c2"]);
     chat.type("n");
     server.vanish();
     await said(chat);
-    const question = chat.next(t.approvePrompt());
-    const call = chat.next("exec_command");
+    const waits = chat.next(t.approvalAfterLine());
     server.comeBack();
+    await waits();
+    let question = chat.next(t.approvePrompt());
+    chat.type("\r"); // begun at the lost question: no answer to this one
     await question();
-    await call();
-    chat.type("\r");
-    await vi.waitFor(() => expect(decisions()).toEqual(["deny"]));
+    await vi.waitFor(() => expect(steerTexts(session)).toEqual(["n"]));
+    expect(decisions()).toEqual([]);
+    question = chat.next(t.approvePrompt());
+    chat.type("y\r");
+    await question();
+    chat.type("n\r");
+    await vi.waitFor(() =>
+      expect(decisions()).toEqual([
+        ["c1", "allow"],
+        ["c2", "deny"],
+      ]),
+    );
     await endAndExit(chat, session, "\r");
-    expect(decisions()).toEqual(["deny"]);
   });
 
   it("is quiet at the prompt, and follows the next message once it is back", async () => {

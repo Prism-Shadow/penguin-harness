@@ -75,6 +75,8 @@ export class SessionStream {
   private readonly abort = new AbortController();
   private iterator: AsyncGenerator<SseFrame> | null = null;
   private attempts = 0;
+  /** Told of each failed try: what the server asked over the lost connection it asks again. */
+  onDrop?: () => void;
   /** Told once per outage that outlasts the first tries; only a server that refuses then ends the stream. */
   onAway?: (detail: string) => void;
   /** Frames up to this event id, within its epoch, were read before the history was: see skipThrough. */
@@ -157,6 +159,7 @@ export class SessionStream {
 
   private async backoff(err?: unknown): Promise<void> {
     this.attempts += 1;
+    this.onDrop?.();
     const late = this.attempts - SessionStream.MAX_RECONNECTS;
     if (late > 0) {
       const detail = err instanceof Error ? err.message : String(err ?? "connection lost");
@@ -332,7 +335,8 @@ export async function watchTask(
     const key = callKey(tc.origin, tc.payload.tool_call_id);
     if (unanswered.has(key)) return; // sent again after a reconnect
     const closed = new AbortController();
-    unanswered.set(key, { ofSubagent: (tc.origin?.length ?? 0) > 0, closed });
+    const question = { ofSubagent: (tc.origin?.length ?? 0) > 0, closed };
+    unanswered.set(key, question);
     const run = async (): Promise<void> => {
       if (closed.signal.aborted) return;
       let decision: ApprovalDecision | undefined = "deny";
@@ -340,7 +344,7 @@ export async function watchTask(
       try {
         decision = await prompt(tc, closed.signal);
       } finally {
-        unanswered.delete(key);
+        if (unanswered.get(key) === question) unanswered.delete(key);
         // The decision line renders before the screen unlocks, keeping
         // call → prompt → result adjacent (same contract as the core-direct loop).
         if (decision !== undefined) renderer?.noteApprovalDecision(tc, decision);
@@ -362,10 +366,13 @@ export async function watchTask(
 
   /** Closes what nobody waits for any more. A subagent outlives the run, and so does its question. */
   const closeQuestions = (subagentsToo: boolean): void => {
-    for (const { ofSubagent, closed } of unanswered.values()) {
-      if (subagentsToo || !ofSubagent) closed.abort();
+    for (const [key, { ofSubagent, closed }] of unanswered) {
+      if (ofSubagent && !subagentsToo) continue;
+      unanswered.delete(key); // it may be asked again
+      closed.abort();
     }
   };
+  stream.onDrop = () => closeQuestions(true);
   let ranToIdle = false;
 
   for (;;) {
