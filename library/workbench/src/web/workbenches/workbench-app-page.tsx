@@ -148,7 +148,7 @@ export function WorkbenchAppPage() {
   useSwapFade(bodyRef, tab ? "frame" : "status");
 
   // The notice at the window's foot says why nothing is here (rescue/safe-mode-notice.tsx).
-  if (safe) return null;
+  if (safe) return <FullPage>{null}</FullPage>;
 
   return (
     <FullPage className="flex flex-col">
