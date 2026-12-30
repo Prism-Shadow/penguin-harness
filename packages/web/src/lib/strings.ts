@@ -2261,8 +2261,6 @@ export const zh = {
     /** The Agents page's notice: how many of this server's Agents are behind. */
     agentsOutdated: (n: number): string => `${n} 个 Agent 的默认配置有新版本`,
     agentsUpdate: "更新",
-    /** Updates every object the notice counts, behind the page's own confirmation. */
-    updateNow: "现在更新",
     /** Heading of the confirmation's list of exactly what the batch would write to. */
     willTouch: "将影响以下对象：",
     /** Bulk kernel update confirmation; the body reuses agent.kernelUpdateConfirmBody verbatim. */
@@ -2527,7 +2525,7 @@ export const zh = {
     /** Login footer: the offline rescue for a forgotten admin password; the command follows on a line of its own. */
     forgotAdminNote: "忘记管理员密码？停止服务后执行：",
     /** Login footer, after the command: the way back in for everyone but the admin. */
-    forgotOtherAccounts: "其他账号请联系管理员重置密码。",
+    forgotOtherAccounts: "其他账户请联系管理员重置密码。",
     /** Login footer: the link to the docs' first sign-in steps (the first-login link the server prints). */
     firstLoginHelp: "首次登录说明",
     /** The same footer in the desktop shell's window: it prints no link, and a relaunch signs the window in again. */
@@ -2870,12 +2868,10 @@ export const zh = {
     /** The list's call to action while the Project has no agent beyond the built-in default. */
     firstAgentTitle: "还没有自己的 Agent",
     firstAgentDesc: "描述你想要的 Agent，让 AI 帮你创建；也可以手动配置。",
-    sessionCount: (n: number): string => `${n} 个对话`,
     toolCount: (n: number): string => `${n} 个工具`,
     updatedAt: "最后修改",
     activity: (days: number): string => `近 ${days} 天 Session 活跃度`,
     settings: "Agent 设置",
-    backToList: "返回 Agent 列表",
     /** The settings page of an Agent it could not read: the title over the failure. */
     notFoundTitle: "找不到这个 Agent",
     openFailedTitle: "无法打开这个 Agent",
@@ -4498,7 +4494,7 @@ export const zh = {
       change: "更改",
       newAgentHint: (name: string) => `名为「${name}」，随安装一起创建`,
       alreadyInstalled: "已安装",
-      noAgents: "当前项目还没有可用的智能体。",
+      noAgents: "当前项目还没有可用的 Agent。",
       installingTitle: (name: string) => `正在安装 ${name}`,
       /** Where a running install stands, beside its title. */
       stepOf: (step: number, total: number) => `第 ${step} 步，共 ${total} 步`,
@@ -4531,8 +4527,8 @@ export const zh = {
         waitLibrary: "等待插件库读到它…",
         libraryRead: "插件库已读到它。",
         agentStart: (name: string) => `正在安装到「${name}」…`,
-        agentCreating: (name: string) => `正在新建智能体「${name}」…`,
-        agentCreated: (name: string) => `已新建智能体「${name}」，并装上了它。`,
+        agentCreating: (name: string) => `正在新建 Agent「${name}」…`,
+        agentCreated: (name: string) => `已新建 Agent「${name}」，并装上了它。`,
         agentDone: (name: string) => `已安装到「${name}」。`,
         agentFailed: (name: string, why: string) => `安装到「${name}」失败：${why}`,
         appReady: (app: string, agent: string) => cjk`应用 ${app}（${agent}）已就绪。`,
@@ -4546,8 +4542,8 @@ export const zh = {
         agentUndone: (name: string) => `已从「${name}」移除插件。`,
         agentUndoFailed: (name: string, why: string) => `未能从「${name}」移除插件：${why}`,
         dataKept: (path: string) => cjk`保留数据文件夹：${path}`,
-        newAgentUndone: (name: string) => `已删除随安装新建的智能体「${name}」。`,
-        newAgentUndoFailed: (name: string, why: string) => `未能删除智能体「${name}」：${why}`,
+        newAgentUndone: (name: string) => `已删除随安装新建的 Agent「${name}」。`,
+        newAgentUndoFailed: (name: string, why: string) => `未能删除 Agent「${name}」：${why}`,
         libraryUndone: "已把插件从插件库移除。",
         libraryUndoFailed: (why: string) => `未能把插件从插件库移除：${why}`,
         cancelled: "已取消",
@@ -4602,7 +4598,7 @@ export const zh = {
     /** The detail's section of the Agents that carry the plugin. */
     installedOn: {
       title: "已安装到",
-      empty: "还没有智能体装有它。",
+      empty: "还没有 Agent 装有它。",
     },
     installModel: {
       enableBody: (name: string) =>
@@ -4849,14 +4845,6 @@ export const zh = {
       kind: "按内容分组",
       none: "不分组",
     },
-    /** What a plugin carries: the section titles of the grouping by content. */
-    kindLabel: {
-      workbenches: "工作台",
-      skills: "技能",
-      hooks: "钩子",
-      mcp: "MCP 服务器",
-      modules: "服务端模块",
-    },
     otherCategory: "其他",
     /** A plugin's install status: the word beside the status glyph, and the grouping's section titles. */
     status: {
@@ -4895,19 +4883,8 @@ export const zh = {
     /** The search matched nothing in the tab on show, but matches plugins in other tabs. */
     noMatchHere: (n: number) => cjk`当前标签下没有匹配的插件，全部插件中有 ${n} 个匹配。`,
     showAllResults: "在全部中查看",
-    /** A plugin the market's curation selects: the carousel's eyebrow and a card's tag. */
-    selected: "精选",
     /** The first tab of the market: every plugin, whatever the grouping. */
     tabAll: "全部",
-    /** The sort select: its accessible name and its options. */
-    sortLabel: "排序",
-    sort: {
-      featured: "精选优先",
-      recent: "最近更新",
-      used: "本项目在用最多",
-      name: "名称",
-      popular: "热门",
-    },
     /** 版本兼容筛选开关（仅影响列表筛选，关闭后可强制安装）。 */
     compatibleOnly: "仅显示兼容",
     allVersions: "全部版本",
@@ -5089,7 +5066,6 @@ export const zh = {
     uninstalledToast: (plugin: string, agent: string): string => cjk`已从 ${agent} 卸载 ${plugin}`,
     /** The install location's last choice: a new Agent for this plugin, created by the install. */
     blankAgent: "新建空白 Agent",
-    updateOutdated: (n: number): string => cjk`更新 ${n} 个 Agent`,
     /** The same offer in the detail, where there is room to say what is updated. */
     updateOnAgents: (n: number): string => cjk`更新 ${n} 个 Agent 上的副本`,
     updateConfirmTitle: (name: string): string => cjk`更新 ${name}`,
@@ -6833,7 +6809,7 @@ export const zh = {
       cannotShow: (reason: string) => `无法显示此组件：${reason}`,
       /** The one line a card that can't be drawn leaves; it opens what the model wrote. */
       notDrawn: "这张卡片画不出来，查看原文",
-      notDrawnWhy: "内容不符合卡片的格式。可以让智能体重写一次。",
+      notDrawnWhy: "内容不符合卡片的格式。可以让 Agent 重写一次。",
       /** A form's errors: a field that needs an answer, and a form with none at all. */
       fillThis: "请填写这一项",
       fillOne: "至少填写一项",
