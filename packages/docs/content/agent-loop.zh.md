@@ -117,7 +117,7 @@ Task 由若干连续的 Request（轮）组成。每一轮：
 | 场景 | 条件 | 补发内容 |
 | --- | --- | --- |
 | A | 模型输出已完成：该轮的 `tool_call` 已提交 | 工具结果按结构化 `tool_call_output` 补发；运行中被中断的调用自有一条 `aborted` 结果，装着已产出的内容和中断提示。没有结果的调用补上 `[interrupted: tool aborted by user]` 占位，保证 `tool_call` 与输出严格配对。 |
-| B | 模型输出未完成 | 整轮压平为一段 `[turn_aborted]` 用户文本，携带已产生的部分输出。输入中的图片跟在其后；请求因输入无法组装而失败时除外。 |
+| B | 模型输出未完成 | 整轮压平为一段 `[turn_aborted]` 用户文本，携带已产生的部分输出。输入中的图片跟在其后；请求因输入无法组装或被服务商拒绝（`denied`）而失败时除外。 |
 
 中断若发生在 Request 发出之前，输入原样保留为补发内容，不压平，多模态输入因此不会丢失。
 
@@ -476,7 +476,7 @@ interface CompactionSettings {
 
 `[context_summary]` 块内摘要之后空一行，追加一行被压缩上下文的 Trace 指针：`Trace file of the compacted context (JSONL, one record per line): <路径>`；没有 Trace（不写 Trace 的 SDK 嵌入方）时块内只有摘要。指针只给出路径与格式，不写查询方法。怎样精确查询 Trace 由内置插件 `trace-lookup` 的同名 Skill 说明：`default_agent` 初始化时预装，其余 Agent（含插件出现之前就已初始化的 `default_agent`）在创建时选装或经插件库安装才有。没有它，指针照常可用；指针与交接说明都不点名该 Skill，模型切换的 `[model_switch_from]` 块指向它的 Trace 文件时同此。指针属于下一个上下文的开头，从不改变运行中上下文的前缀；恢复时按被重放文件自身的路径重新生成，分叉时连同交接文件路径一起改写为分叉自己的副本。
 
-如果仍有后台命令或子 Agent 在运行，摘要与这一行之间会列出它们及其 `process_id` 或 `subagent_id`，模型因此仍能操作它们。恢复时不列出：它们已随进程结束。
+如果仍有后台命令或子 Agent 在运行，摘要与这一行之间会列出它们及其 `process_id` 或 `subagent_id`，模型因此仍能操作它们。服务器重启后，其中的 id 不再有效：它们已随进程结束。
 
 ### 取不到摘要时
 

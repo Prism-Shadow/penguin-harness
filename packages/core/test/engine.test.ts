@@ -2881,6 +2881,8 @@ describe("ContextEngine LLM timeout / network interruption (PRN-012)", () => {
       outcome: { status: "fatal", errorCode: "invalid_input" },
       kept: false,
     },
+    // How a gateway answers for a model that takes no images: 404.
+    { name: "a denial", outcome: { status: "fatal", errorCode: "denied" }, kept: false },
   ] satisfies { name: string; outcome: LLMOutcome; kept: boolean }[])(
     "after $name before the reply was whole, the next message brings the user's image again: $kept",
     async ({ outcome, kept }) => {

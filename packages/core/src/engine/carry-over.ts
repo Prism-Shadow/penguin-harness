@@ -79,8 +79,9 @@ export function buildCarryOver(attemptInput: AmspRecord[], attempt: Attempt): Am
  * failure's — is dropped: the block ends with this attempt's line alone, or none after a user
  * interruption.
  *
- * The input's images follow the block, whose text names them. Not after `invalid_input`: an image
- * that can't be read would fail every later run the same way.
+ * The input's images follow the block, whose text names them. Not after `invalid_input` or
+ * `denied`: an image that can't be read, or that the model takes none of, would fail every later
+ * run the same way.
  */
 function flatten(attemptInput: AmspRecord[], attempt: Attempt): AmspRecord[] {
   const lines: string[] = [];
@@ -97,7 +98,8 @@ function flatten(attemptInput: AmspRecord[], attempt: Attempt): AmspRecord[] {
   lines.push(...transcribeAttempt(attempt));
   const error = requestErrorLine(attempt.outcome);
   if (error !== null) lines.push(error);
-  const images = attempt.outcome.errorCode === "invalid_input" ? [] : attemptInput.filter(isImage);
+  const code = attempt.outcome.errorCode;
+  const images = code === "invalid_input" || code === "denied" ? [] : attemptInput.filter(isImage);
   return [...attemptInput.filter(isToolOutput), userText(buildTurnAbortedBlock(lines)), ...images];
 }
 
