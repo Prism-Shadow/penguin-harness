@@ -48,6 +48,8 @@
  *   side without the server, a server-half change checks the server side without the web or the
  *   browser smoke, and a root barrel or manifest checks both sides; the server half reaches
  *   behind every non-web subpath export too.
+ * - Given packages to typecheck, when planning CI, then they are checked side by side, and the
+ *   web's generated tables are written before any check that would write them.
  * - Given browser-automation among the tested packages, when planning CI, then its job has a
  *   Chromium and may not skip the tests that need one.
  * - Given a library change, when planning CI, then the library packages run in their own Linux
@@ -1323,6 +1325,16 @@ describe("affected CI", { concurrency: false }, () => {
     );
     assert.equal(shard.shard, "rest");
     assert.equal(shard.must_run, "sandbox-bwrap,sandbox-dsh,browser-automation");
+  });
+
+  it("checks every package's types at once, after the tables two of them would write", () => {
+    const tables = `pnpm --filter '${name("web")}' gen:ifaces --tests && `;
+    const withWeb = changed("packages/web/src/index.js").typecheck_command;
+    assert.ok(withWeb.startsWith(`${tables}pnpm --no-sort --filter `), withWeb);
+    assert.ok(withWeb.endsWith(" typecheck"));
+    git("reset", "--hard", "--quiet", base);
+    const without = changed("packages/landing/src/index.js").typecheck_command;
+    assert.ok(without.startsWith("pnpm --no-sort --filter "), without);
   });
 
   it("the job testing browser-automation gets the Chromium its page scripts run in", () => {

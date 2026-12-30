@@ -1168,6 +1168,13 @@ export function planCI({
     ...halves("sites", sites),
   ].filter((s) => s.packages.length);
   const types = selected.filter((p) => p.scripts.typecheck).map((p) => p.name);
+  // All at once, not one after what it depends on: everything a check reads of another package is
+  // built before it. Except the web's generated tables, which the gallery writes as well: written
+  // first, neither check writes them again while the other reads.
+  const typecheck = types.length
+    ? command(types, "typecheck").replace("pnpm", "pnpm --no-sort")
+    : "";
+  const webTables = [web, `${prefix}ui-gallery`].some((name) => types.includes(name));
   const packaging =
     full ||
     files.some((file) => CI_ONLY.get(file) === "packaging") ||
@@ -1259,7 +1266,9 @@ export function planCI({
     windows: { include: crossOS ? windows : [] },
     typecheck: types.length > 0,
     typecheck_build: typecheckBuild(types),
-    typecheck_command: types.length ? command(types, "typecheck") : "",
+    typecheck_command: webTables
+      ? `${command([web], "gen:ifaces --tests")} && ${typecheck}`
+      : typecheck,
     plugins: full || files.some((file) => file.startsWith("plugins/") && !isCatalogReadme(file)),
     packaging,
     installer,
