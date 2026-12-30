@@ -1608,6 +1608,9 @@ importers:
       '@penguinharness/penguin-support':
         specifier: workspace:*
         version: link:../../plugins/penguin-support
+      '@penguinharness/penguin-testing-electron':
+        specifier: workspace:*
+        version: link:../../plugins/penguin-testing-electron
       '@penguinharness/plan':
         specifier: workspace:*
         version: link:../../plugins/plan
@@ -2389,6 +2392,9 @@ importers:
       '@penguinharness/penguin-support':
         specifier: workspace:*
         version: link:../../plugins/penguin-support
+      '@penguinharness/penguin-testing-electron':
+        specifier: workspace:*
+        version: link:../../plugins/penguin-testing-electron
       '@penguinharness/plan':
         specifier: workspace:*
         version: link:../../plugins/plan
@@ -4721,6 +4727,9 @@ packages:
 
   '@penguinharness/penguin-support@file:plugins/penguin-support':
     resolution: {directory: plugins/penguin-support, type: directory}
+
+  '@penguinharness/penguin-testing-electron@file:plugins/penguin-testing-electron':
+    resolution: {directory: plugins/penguin-testing-electron, type: directory}
 
   '@penguinharness/plan@file:plugins/plan':
     resolution: {directory: plugins/plan, type: directory}
@@ -10250,6 +10259,8 @@ snapshots:
 
   '@penguinharness/penguin-support@file:plugins/penguin-support': {}
 
+  '@penguinharness/penguin-testing-electron@file:plugins/penguin-testing-electron': {}
+
   '@penguinharness/plan@file:plugins/plan': {}
 
   '@penguinharness/reading-desk@https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.23-rc.6/reading-desk-0.2.20-rc.1.tgz': {}
@@ -10348,6 +10359,7 @@ snapshots:
       '@penguinharness/model-development': file:plugins/model-development
       '@penguinharness/multimodal-tools': file:plugins/multimodal-tools
       '@penguinharness/penguin-support': file:plugins/penguin-support
+      '@penguinharness/penguin-testing-electron': file:plugins/penguin-testing-electron
       '@penguinharness/plan': file:plugins/plan
       '@penguinharness/software-development': file:plugins/software-development
       '@penguinharness/storage': file:plugins/storage
@@ -10393,6 +10405,7 @@ snapshots:
       '@penguinharness/model-development': file:plugins/model-development
       '@penguinharness/multimodal-tools': file:plugins/multimodal-tools
       '@penguinharness/penguin-support': file:plugins/penguin-support
+      '@penguinharness/penguin-testing-electron': file:plugins/penguin-testing-electron
       '@penguinharness/plan': file:plugins/plan
       '@penguinharness/software-development': file:plugins/software-development
       '@penguinharness/storage': file:plugins/storage
@@ -12313,6 +12326,7 @@ snapshots:
       '@penguinharness/model-development': file:plugins/model-development
       '@penguinharness/multimodal-tools': file:plugins/multimodal-tools
       '@penguinharness/penguin-support': file:plugins/penguin-support
+      '@penguinharness/penguin-testing-electron': file:plugins/penguin-testing-electron
       '@penguinharness/plan': file:plugins/plan
       '@penguinharness/software-development': file:plugins/software-development
       '@penguinharness/storage': file:plugins/storage
@@ -12379,6 +12393,7 @@ snapshots:
       '@penguinharness/model-development': file:plugins/model-development
       '@penguinharness/multimodal-tools': file:plugins/multimodal-tools
       '@penguinharness/penguin-support': file:plugins/penguin-support
+      '@penguinharness/penguin-testing-electron': file:plugins/penguin-testing-electron
       '@penguinharness/plan': file:plugins/plan
       '@penguinharness/software-development': file:plugins/software-development
       '@penguinharness/storage': file:plugins/storage
@@ -12445,6 +12460,7 @@ snapshots:
       '@penguinharness/model-development': file:plugins/model-development
       '@penguinharness/multimodal-tools': file:plugins/multimodal-tools
       '@penguinharness/penguin-support': file:plugins/penguin-support
+      '@penguinharness/penguin-testing-electron': file:plugins/penguin-testing-electron
       '@penguinharness/plan': file:plugins/plan
       '@penguinharness/software-development': file:plugins/software-development
       '@penguinharness/storage': file:plugins/storage
