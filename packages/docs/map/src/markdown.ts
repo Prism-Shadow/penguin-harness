@@ -28,7 +28,8 @@ const WORDS = {
     reaches: "改动怎样到用户手里",
     read: "先读",
     trees: "四棵树",
-    treesIntro: "数字越大，Agent 要读的越多。仓库这棵树就是上面一节。",
+    treesIntro:
+      "数字越大，Agent 用到它时要读的越多；这些都是用到才读，不常驻上下文。上一级的数字包含它自己和全部下级。仓库这棵树就是上面一节。",
     files: "文件：每个文件夹里由 git 管理的文件数",
     cli: "CLI：每条命令的 `--help` 输出多少字符，含下级命令",
     skills: "Skill：每份 `SKILL.md` 正文多少字符",
@@ -43,8 +44,9 @@ const WORDS = {
     data: "数据",
     elsewhere: "另有一部分在",
     checklist: "每个组件的三份文档",
-    checklistHead: ["组件", "人看的文档", "使用它之前读", "修改它之前读"],
+    checklistHead: ["组件", "人看的文档", "使用它之前读", "修改它之前读", "改完用哪个场景检验"],
     none: "没有",
+    noScenario: "没有场景经过，用上一列那份文件里写的测试",
     scenarios: "场景",
     scenariosIntro:
       "用来检验改动：把 Prompt 交给一个能运行 `penguin` 的 Agent。目标都是质量更好、成本更低、速度更快。",
@@ -79,7 +81,7 @@ const WORDS = {
     read: "Read first",
     trees: "Four trees",
     treesIntro:
-      "The larger the number, the more an Agent has to read. The tree of repositories is the section above.",
+      "The larger the number, the more an Agent reads when it needs that entry; none of it is always in its context. An entry counts itself and all below it. The tree of repositories is the section above.",
     files: "Files: how many git tracks in each folder",
     cli: "CLI: characters each command's `--help` prints, its subcommands included",
     skills: "Skills: characters of each `SKILL.md`, without its head",
@@ -95,8 +97,15 @@ const WORDS = {
     data: "Data",
     elsewhere: "Also in",
     checklist: "The three documents of each component",
-    checklistHead: ["Component", "For people", "Read before using it", "Read before changing it"],
+    checklistHead: [
+      "Component",
+      "For people",
+      "Read before using it",
+      "Read before changing it",
+      "Scenario to check a change with",
+    ],
     none: "none",
+    noScenario: "None passes through it; run the tests its file names",
     scenarios: "Scenarios",
     scenariosIntro:
       "To try a change, hand a prompt to an Agent that can run `penguin`. The aim is always better quality, lower cost and more speed.",
@@ -265,6 +274,7 @@ export function mapMarkdown(atlas: Atlas, locale: MapLocale): string {
     }
   }
 
+  const scenarios = atlas.nodes.filter(({ walk }) => walk !== undefined);
   section(3, words.checklist);
   const row = (cells: readonly string[]) => `| ${cells.join(" | ")} |`;
   out.push(row(words.checklistHead), row(words.checklistHead.map(() => "---")));
@@ -280,6 +290,10 @@ export function mapMarkdown(atlas: Atlas, locale: MapLocale): string {
             ? `\`${href.slice(OWN_FILES.length)}\``
             : `[${say(document.title)}](${href.startsWith("/") ? SITE + href : href})`;
         }),
+        scenarios
+          .filter(({ walk }) => walk!.route.includes(node.id))
+          .map(({ title }) => say(title))
+          .join(words.semicolon) || words.noScenario,
       ]),
     );
 
@@ -291,9 +305,8 @@ export function mapMarkdown(atlas: Atlas, locale: MapLocale): string {
     "",
   );
   const numbers = (measure: Measure) => words.measure(measure, String(measure.usd));
-  for (const node of atlas.nodes) {
-    if (node.walk === undefined) continue;
-    const { path, route, prompt, missing, test, measured } = node.walk;
+  for (const node of scenarios) {
+    const { path, route, prompt, missing, test, measured } = node.walk!;
     out.push(`### ${say(node.title)}`, "", say(path), "");
     const said: [string, string | undefined][] = [
       [words.route, route.map((id) => say(byId.get(id)!.title)).join(" → ")],
