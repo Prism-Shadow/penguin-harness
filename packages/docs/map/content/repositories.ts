@@ -1,5 +1,5 @@
 import type { RepositoryGuide } from "../src/repository";
-import type { MapEdge, MapNodeInput, Text } from "../src/types";
+import type { MapEdge, MapNodeInput, RepositoryRelation, Text } from "../src/types";
 import { setupPrompt } from "./setup-prompt";
 
 /**
@@ -119,6 +119,37 @@ export const edges: MapEdge[] = [
   },
 ];
 
+const relation = (from: string, to: string, label: Text): RepositoryRelation => ({
+  from: `repositories/${from}`,
+  to: `repositories/${to}`,
+  label,
+});
+
+export const repositoryRelations: RepositoryRelation[] = [
+  relation(
+    "model-message-stream-protocol",
+    "penguin-harness",
+    t("负责调用模型", "calls the models"),
+  ),
+  relation("penguin-harness-rsi-platform", "penguin-harness", t("内置工作台", "ships inside")),
+  relation(
+    "penguin-harness-plugins",
+    "penguin-harness",
+    t("供插件市场读取", "feeds the plugin market"),
+  ),
+  relation("penguin-harness-apps", "penguin-harness-plugins", t("登记上架", "listed through")),
+  relation(
+    "penguin-harness-benchmark",
+    "penguin-harness-rsi-platform",
+    t("提供题库", "gives Benchmarks"),
+  ),
+  relation(
+    "penguin-harness-community",
+    "penguin-harness",
+    t("存放图片与视频", "keeps the site's media"),
+  ),
+];
+
 const guide = (
   name: string,
   { start, ...rest }: Omit<RepositoryGuide, "id" | "github" | "prompt"> & { start: Text },
@@ -149,10 +180,12 @@ export const repositoryGuides: RepositoryGuide[] = [
       { path: "plugins/", note: t("内置插件", "Built-in plugins") },
       { path: "rfcs/", note: t("设计决定", "Design decisions") },
     ],
-    accepts: t(
-      "修复和新功能，内置插件，文档，设计提案。",
-      "Fixes and features, built-in plugins, docs, design proposals.",
-    ),
+    accepts: [
+      t("引擎、服务与界面", "Engine, server, interface"),
+      t("内置插件", "Built-in plugins"),
+      t("CLI 与桌面端", "CLI and desktop app"),
+      t("文档与官网", "Docs and this site"),
+    ],
     reaches: t(
       "随版本发布：桌面安装包、npm 包和 Docker 镜像。",
       "With a release: desktop installers, npm packages and the Docker image.",
@@ -204,10 +237,7 @@ export const repositoryGuides: RepositoryGuide[] = [
       },
       { path: "skills/", note: t("提交插件的 Skill", "The Skill for submitting") },
     ],
-    accepts: t(
-      "一次提交一条记录，指向你已经发布的插件包。",
-      "One entry per pull request, for a plugin package you have published.",
-    ),
+    accepts: [t("已发布插件的上架记录", "Entries for released plugins")],
     reaches: t(
       "合并后进入插件索引，出现在每个人的插件市场里。",
       "Merged entries go into the plugin index and show in everybody's plugin market.",
@@ -232,10 +262,10 @@ export const repositoryGuides: RepositoryGuide[] = [
       { path: "arcade/", note: t("几个游戏的源码和构建", "Sources and builds of some games") },
       { path: "scripts/", note: t("打包和检查", "Packing and checks") },
     ],
-    accepts: t(
-      "应用中心里可选安装的应用，也收只带 Skill 的插件。",
-      "Optional apps for the App Center, and plugins that carry only Skills.",
-    ),
+    accepts: [
+      t("应用中心的可选应用", "Optional apps"),
+      t("只带 Skill 的插件", "Plugins of Skills only"),
+    ],
     reaches: t(
       "从这里发布安装包，登记到插件索引后，就能在插件市场里安装。",
       "Released from here as packages, then listed in the plugin index for everybody to install.",
@@ -260,10 +290,10 @@ export const repositoryGuides: RepositoryGuide[] = [
       { path: "src_py/", note: t("Python 版", "The Python library") },
       { path: "design/rfcs/", note: t("协议规范", "The specification") },
     ],
-    accepts: t(
-      "新模型、新的模型服务和协议修正，两种语言一起改。",
-      "New models and providers, and fixes to the protocol, always in both languages.",
-    ),
+    accepts: [
+      t("新模型与新服务商", "New models and providers"),
+      t("模型协议的修正", "Protocol fixes"),
+    ],
     reaches: t(
       "发布到 npm 和 PyPI；PenguinHarness 升级依赖后用上。",
       "Published to npm and PyPI. PenguinHarness gets it when it moves to the new version.",
@@ -299,10 +329,10 @@ export const repositoryGuides: RepositoryGuide[] = [
         note: t("出题和评测的 Skill", "The Skills that design and run Benchmarks"),
       },
     ],
-    accepts: t(
-      "工作台的改进，算法的修复和新算法。",
-      "Improvements to the workbench, fixes to the methods, new methods.",
-    ),
+    accepts: [
+      t("自进化工作台", "Self-Evolution Workbench"),
+      t("自我改进的算法", "Self-improvement methods"),
+    ],
     reaches: t(
       "工作台随 PenguinHarness 内置；算法经插件索引安装。",
       "The workbench ships inside PenguinHarness. Methods are installed through the plugin index.",
@@ -337,10 +367,7 @@ export const repositoryGuides: RepositoryGuide[] = [
       { path: "experiments/", note: t("实验记录", "Records of experiments") },
       { path: "leaderboards/", note: t("排行榜怎么画", "What each leaderboard shows") },
     ],
-    accepts: t(
-      "新的 Benchmark，和可以复现的评测结果。",
-      "New Benchmarks, and results others can reproduce.",
-    ),
+    accepts: [t("评测题库", "Benchmarks"), t("可复现的评测结果", "Reproducible results")],
     reaches: t(
       "出现在官网的 Benchmark 和排行榜页，也能导入自进化工作台。",
       "Shown on this site's Benchmarks and leaderboards, and importable into the workbench.",
@@ -376,10 +403,11 @@ export const repositoryGuides: RepositoryGuide[] = [
       { path: "rfcs/", note: t("社区的规范", "The community's specifications") },
       { path: "site/", note: t("网站源码", "The website") },
     ],
-    accepts: t(
-      "规范、贡献指南、路线图和网站的改进。",
-      "Specifications, guides, the roadmap and the site.",
-    ),
+    accepts: [
+      t("RFC 与贡献规范", "RFCs and guides"),
+      t("活动与任务板", "Events and the task board"),
+      t("官网的图片与视频", "This site's media"),
+    ],
     reaches: t("合并后更新社区网站。", "Merged changes update the community site."),
     skills: [
       {

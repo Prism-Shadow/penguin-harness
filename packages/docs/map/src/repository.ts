@@ -8,8 +8,8 @@ export interface RepositoryGuide {
   github: string;
   /** The folders worth knowing, not all of them. */
   folders: { path: string; note: Text }[];
-  /** What kind of contribution belongs here. */
-  accepts: Text;
+  /** What belongs here: two to four things, a few words each. */
+  accepts: Text[];
   /** How a merged change gets to the people who use it, and through which place on the map. */
   reaches: Text;
   via?: string;

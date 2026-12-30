@@ -1,9 +1,8 @@
 /**
- * The four trees beside the world map, each with one number, and what each component lights in
- * them. An entry has the id of the place that explains it, so the wires of `trees.ts` hold here too.
+ * The four trees below the diagram, each with one number, and what each component lights in them.
+ * An entry has the id of the place that explains it, so the wires of `trees.ts` hold here too.
  */
-import { THIS_REPOSITORY } from "./extract/repositories";
-import type { RepositorySnapshot } from "./extract/repositories";
+import type { DataSnapshot } from "./extract/data-files";
 import { held, owningPath } from "./footprints";
 import type {
   Atlas,
@@ -15,6 +14,7 @@ import type {
   Reach,
   SkillSize,
   Tree,
+  TreeEntry,
   Wire,
 } from "./types";
 
@@ -28,24 +28,23 @@ export interface LegendSources {
   trees: readonly Tree[];
   wires: readonly Wire[];
   footprints: Readonly<Record<string, Footprint>>;
-  /** Lines of source of this repository. */
-  lines: number;
-  snapshot: RepositorySnapshot;
+  /** The files of a new installation. */
+  data: DataSnapshot;
   /** Repository paths, files only. */
   tracked: readonly string[];
   /** A command's words -> the characters its own help prints. */
   help: Readonly<Record<string, number>>;
   /** By a Skill's place. */
   skills: ReadonlyMap<string, SkillSize>;
-  /** A capability -> the names of the other repositories that carry part of it. */
-  repositories: ReadonlyMap<string, readonly string[]>;
 }
 
 const sum = (entries: readonly LegendEntry[]) => entries.reduce((all, { size }) => all + size, 0);
 
+const bySize = (entries: readonly LegendEntry[]): LegendEntry[] =>
+  [...entries].sort((a, b) => b.size - a.size);
 /** The largest first, and nothing of size 0. */
 const ordered = (entries: readonly LegendEntry[]): LegendEntry[] =>
-  entries.filter(({ size }) => size > 0).sort((a, b) => b.size - a.size);
+  bySize(entries.filter(({ size }) => size > 0));
 
 const idsIn = (entries: readonly LegendEntry[]): string[] =>
   entries.flatMap(({ id, children = [] }) => [id, ...idsIn(children)]);
@@ -73,22 +72,10 @@ export function buildLegends(from: LegendSources): {
   reach: Record<string, Reach>;
   omissions: string[];
 } {
-  const { nodes, wires, footprints, snapshot, tracked, help } = from;
+  const { nodes, wires, footprints, data, tracked, help } = from;
   const omissions: string[] = [];
   const treeOf = (id: Tree["id"]) => from.trees.find((tree) => tree.id === id)?.entries ?? [];
   const bySource = new Map(nodes.flatMap(({ id, source }) => (source ? [[source, id]] : [])));
-
-  const repositories = nodes
-    .filter(({ kind }) => kind === "repository")
-    .map(({ id, title }): LegendEntry => {
-      if (id === THIS_REPOSITORY) return { id, name: title.en, size: from.lines };
-      const counted = snapshot.repositories[id.slice(id.lastIndexOf("/") + 1)];
-      if (counted === undefined)
-        omissions.push(
-          `${id} is not counted yet. Run \`pnpm --filter @prismshadow/penguin-docs map:measure-repositories\`.`,
-        );
-      return { id, name: title.en, size: counted?.lines ?? 0 };
-    });
 
   // Where each file is: the root, a folder of it, or a folder one level down in an opened one.
   const placeOf = (file: string): string => {
@@ -162,9 +149,21 @@ export function buildLegends(from: LegendSources): {
     ...(agents === undefined ? [] : [skillEntry(agents, ".agents")]),
   ];
 
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const pathOf = (id: string) => byId.get(id)?.source?.slice("file:".length) ?? "";
+  /** What the server keeps for itself, at weight 3, is left to the drawer. */
+  const kept = (entries: readonly TreeEntry[]) =>
+    entries.filter(({ id }) => (byId.get(id)?.weight ?? 1) < 3);
+  const dataEntry = ({ id, name, children = [] }: TreeEntry): LegendEntry => {
+    const inside = bySize(kept(children).map(dataEntry));
+    const size = (data.files[pathOf(id)] ?? 0) + sum(inside);
+    return { id, name, size, ...(inside.length > 0 && { children: inside }) };
+  };
+  const disk = bySize(kept(treeOf("data")).map(dataEntry));
+
   const legends: Legend[] = [
-    { ...legend("repositories", repositories), measured: snapshot.measured },
     legend("files", files),
+    { id: "data", total: sum(disk), entries: disk, measured: data.measured },
     legend("cli", cli),
     legend("skills", skills),
   ];
@@ -173,6 +172,7 @@ export function buildLegends(from: LegendSources): {
   for (const { feature, entry } of wires) wired.set(entry, [...(wired.get(entry) ?? []), feature]);
   const commands = [...held(treeOf("cli"), wired)];
   const listed = [...held(treeOf("skills"), wired)];
+  const stored = [...held(treeOf("data"), wired)];
   const owners = new Map(
     Object.entries(footprints).flatMap(([id, { code }]) => code.map(({ path }) => [path, id])),
   );
@@ -189,19 +189,20 @@ export function buildLegends(from: LegendSources): {
   const reachOf = ([id, footprint]: [string, Footprint]): [string, Reach] => {
     const files = owned.filter(({ by }) => by === id);
     const typedFor = commands.filter(({ features }) => features.includes(id));
+    const storedFor = stored.filter(({ features }) => features.includes(id));
     const readFor = listed.filter(({ features }) => features.includes(id));
     return [
       id,
       {
-        // Of another repository nothing says which lines are the component's: it is lit, not counted.
-        repositories: lit("repositories", footprint.lines, [
-          THIS_REPOSITORY,
-          ...(from.repositories.get(id) ?? []).map((name) => `repositories/${name}`),
-        ]),
         files: lit(
           "files",
           files.length,
           files.map(({ entry }) => entry),
+        ),
+        data: lit(
+          "data",
+          storedFor.reduce((all, { entry }) => all + (data.files[pathOf(entry.id)] ?? 0), 0),
+          storedFor.map(({ entry }) => entry.id),
         ),
         cli: lit(
           "cli",

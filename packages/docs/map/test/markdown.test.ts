@@ -29,7 +29,6 @@ describe("the map as text for an Agent that explains these repositories", () => 
   );
 
   it("gives the numbers of the four trees, down to what is inside a folder", () => {
-    expect(english).toContain("- **penguin-harness-apps** (134,740 lines)");
     expect(english).toContain("- `./` 27");
     expect(english).toMatch(/^ {2}- `session\/` 422/m);
     expect(english).toMatch(/^- `penguin agent` 3,982 .*create 1,060/m);
@@ -52,7 +51,7 @@ describe("the map as text for an Agent that explains these repositories", () => 
   });
 
   it("names the document of each reader, and says so when there is none", () => {
-    expect(chatIn({})).toBe(
+    expect(chatIn({})).toContain(
       "| Chat | [Chat](https://penguin.ooo/docs/chat/) | `plugins/agent-development/skills/penguin-orchestration/reference/chat.md` | `.agents/skills/penguin-harness-dev/reference/components/chat.md` |",
     );
     const { checklist } = fixtureAtlas;
@@ -62,14 +61,33 @@ describe("the map as text for an Agent that explains these repositories", () => 
     );
   });
 
-  it("gives a scenario with its prompt, its numbers and what is missing", () => {
+  it("names the scenarios that pass through a component, or where its tests are named", () => {
+    expect(chatIn({})!.split(" | ").at(-1)).toContain("Multimodal robots");
+    const unwalked = fixtureAtlas.nodes.map((node) =>
+      node.walk ? { ...node, walk: { ...node.walk, route: [] } } : node,
+    );
+    expect(chatIn({ nodes: unwalked })!.split(" | ").at(-1)).toBe(
+      "none, run the tests that file names |",
+    );
+  });
+
+  it("gives a scenario with its prompt and its numbers in every version", () => {
     const robots = english.slice(english.indexOf("### Multimodal robots"));
     const own = robots.slice(0, robots.indexOf("\n### ", 1));
     expect(own).toContain("Passes: World → Chat → Multimodal");
-    expect(own).toContain("Now: 3 of 3 runs passed every check, $0.12 and 95 seconds a run");
-    expect(own).toContain("Before: 2 of 3 runs");
-    expect(own).toContain("Not possible yet: Some apps take no voice messages");
-    expect(own).toContain("\n> Look at the picture I sent");
-    expect(english).toContain("Now: not measured");
+    expect(own).toContain("0.2.22 78% of the steps worked, $0.19, 140 seconds");
+    expect(own).toContain("next 100% of the steps worked, $0.12, 95 seconds");
+    expect(own).toContain("\n> 1. Open the App Center");
+    expect(english).toContain("Numbers by version: not measured");
+  });
+
+  it("says what to put in which repository, and how they hang together", () => {
+    expect(english).toContain("  - Put here: Self-Evolution Workbench, Methods");
+    expect(english).toContain("model-message-stream-protocol → penguin-harness (calls the models)");
+  });
+
+  it("lists the data folder down to its files, with what fills only with use", () => {
+    expect(english).toMatch(/\n {4}- `agent_state\/` 99/);
+    expect(english).toMatch(/\n {6}- `schedule\/` 0/);
   });
 });
