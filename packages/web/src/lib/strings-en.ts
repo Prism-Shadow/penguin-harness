@@ -6258,7 +6258,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       if (status === "stopped") return `${what} stopped`;
       return status === "completed" ? `${what} finished` : `${what} failed`;
     },
-    emptyGreeting: "Start a new conversation",
     /** Unified step-row titles (same header idiom as workRunning/workDone). */
     mcpConnectTitle: "MCP connect",
     mcpServerList: (servers: string[]): string => servers.join(", "),
@@ -7636,6 +7635,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     sessionList: {
       desks: (n: number): string => `Desks (${n})`,
       deskOf: (name: string): string => `${name}'s desk`,
+      deskTickets: (name: string): string => `${name}'s open tickets`,
+      moreTickets: (n: number): string => `${n} more on the board`,
       running: "Running",
       noEmployees: "This organization has no employees yet",
       untitledSession: "Untitled session",

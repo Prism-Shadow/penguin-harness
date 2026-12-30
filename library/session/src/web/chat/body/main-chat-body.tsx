@@ -41,6 +41,7 @@ import { GoneConversation } from "../gone-conversation";
 import { AFTER_DELETE, pathAfterDelete } from "../../lib/leaving-session";
 import type { MainChatView } from "./main-chat-view";
 import { PaneState } from "./transcript-parts";
+import { EmptyChat } from "../empty-desk";
 
 /** The scroll-up backfill while the conversation's machine is out of reach. */
 const NO_LOAD = () => {};
@@ -217,11 +218,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                           {showCopy && copy.length === 0 ? (
                             <OfflineHistoryNote copy={{ items: copy }} />
                           ) : emptyChat ? (
-                            <div className="flex h-full items-center justify-center px-4">
-                              <p className="text-lg font-medium text-gray-400 dark:text-gray-500">
-                                {S.chat.emptyGreeting}
-                              </p>
-                            </div>
+                            <EmptyChat session={selected} />
                           ) : (
                             // An organization's conversation cites the organization's files
                             // by path; they read as capsules, as they do in its channels, and a

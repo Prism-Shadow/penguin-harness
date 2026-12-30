@@ -6575,7 +6575,6 @@ export const zh = {
       if (status === "stopped") return `${what}已停止`;
       return status === "completed" ? `${what}完成` : `${what}失败`;
     },
-    emptyGreeting: "开始一段新对话",
     /** Unified step-row titles (same header idiom as workRunning/workDone). */
     mcpConnectTitle: "MCP 连接",
     mcpServerList: (servers: string[]): string => servers.join("、"),
@@ -7986,6 +7985,9 @@ export const zh = {
     sessionList: {
       desks: (n: number): string => `工位（${n}）`,
       deskOf: (name: string): string => `${name} 的工位`,
+      /** An empty desk: the tickets its employee has open, and those past the first few. */
+      deskTickets: (name: string): string => `${name} 未完成的工单`,
+      moreTickets: (n: number): string => `还有 ${n} 张，打开工单看板`,
       running: "运行中",
       noEmployees: "这个组织还没有员工",
       untitledSession: "未命名会话",
