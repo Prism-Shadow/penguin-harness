@@ -18,7 +18,7 @@ import { sessionModelPickerDisabled, sessionRowStale, switchContextShape } from 
 import type { useMainChatComposer } from "./main-chat-composer";
 import { useResendOnSwitch } from "./use-resend-on-switch";
 
-/** Exact consecutive main ChatPage statements 148..158; called once, in original order. */
+/** Compaction, and the change of the model or the thinking level of a running conversation. */
 export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer>) {
   const {
     replace,

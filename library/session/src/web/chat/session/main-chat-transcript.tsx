@@ -30,7 +30,7 @@ import { useMachineHold, useOfflineSessionHistory } from "../offline-session-his
 import { useSessionStream } from "../use-session-stream";
 import type { useMainChatRouting } from "./main-chat-routing";
 
-/** Exact consecutive main ChatPage statements 62..75; called once, in original order. */
+/** The conversation's stream, the draft of its message box, and what is read off its messages. */
 export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRouting>) {
   const { projectId, setTitle, routeSessionId, selected } = scope;
 

@@ -15,7 +15,7 @@ import type { useMainChatActions } from "./main-chat-actions";
  */
 export { agentSettingsPath as agentPagePath } from "@prismshadow/penguin-web/internal";
 
-/** Exact consecutive main ChatPage statements 165..170; called once, in original order. */
+/** The conversation's panels at the side and below. */
 export function useMainChatDock(scope: ReturnType<typeof useMainChatActions>) {
   const {
     navigate,
