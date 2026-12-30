@@ -33,10 +33,10 @@ import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import { streamSSE } from "hono/streaming";
 import type { ServerEvent } from "../api/types.js";
+import type { ChannelEvent } from "@prismshadow/penguin-library-session";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type {
   Channel,
-  ChannelEvent,
   ChannelListener,
 } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { StreamImages } from "@prismshadow/penguin-library-session/runtime/stream-images";

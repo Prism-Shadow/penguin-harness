@@ -4,7 +4,7 @@
  * server's; this only stores and reads the rows. Built outside a tree too (`wire`): the one-time
  * listing runs while a generation boots, before its module tree exists.
  */
-import { Component, Use } from "@prismshadow/penguin-core/kernel";
+import { Component, Use } from "@prismshadow/penguin-core/plugin";
 import type { Db } from "@prismshadow/penguin-library-db";
 import type { PluginModulePreinstalls } from "../plugin-module-preinstalls.js";
 
