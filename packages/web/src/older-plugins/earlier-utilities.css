@@ -5,7 +5,7 @@
  * half of them gone a card keeps its ground and loses its ink.
  *
  * Read out of that sheet's utilities layer. Left out are the names with a value in brackets, each
- * made for one place of the app.
+ * made for one place of the app, and `backdrop-blur-md`: nothing in the app blurs what is behind it.
  */
 @source inline("!bg-transparent !border-tone-danger-fg !border-transparent !inline");
 @source inline("!leading-snug !p-4 !px-1 !px-3.5 !py-1 !text-fg !w-auto -bottom-0.5 -bottom-1");
@@ -25,7 +25,7 @@
 @source inline("after:absolute after:bg-line after:w-px after:z-behind align-middle align-top");
 @source inline("animate-pulse animate-spin antialiased appearance-none");
 @source inline("aria-current:bg-accent-muted aria-current:border-accent");
-@source inline("aria-current:text-accent aria-expanded:bg-control-hover backdrop-blur-md");
+@source inline("aria-current:text-accent aria-expanded:bg-control-hover");
 @source inline("basis-0 basis-32 basis-40 basis-60 basis-64 basis-full before:col-start-1");
 @source inline("before:invisible before:row-start-1 bg-accent bg-accent-fg bg-accent-muted");
 @source inline("bg-accent-tint bg-accent/10 bg-amber-100 bg-amber-50 bg-amber-500");
