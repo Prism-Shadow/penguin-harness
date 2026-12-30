@@ -2,6 +2,11 @@
 import type { Footprint, Guide, MapDocument, Reader, Text, Tree, TreeEntry } from "./types";
 
 const t = (zh: string, en: string): Text => ({ zh, en });
+/** The same example for each component. */
+const PRINCIPLE = t(
+  "保存时不覆盖别人刚写的内容",
+  "A save never overwrites what somebody just wrote",
+);
 const REPOSITORY = "https://github.com/Prism-Shadow/penguin-harness/blob/main/";
 
 const page = (slug: string, zh: string, en: string, size: number): MapDocument => ({
@@ -80,6 +85,23 @@ const ROWS: Record<string, Row> = {
         ),
       ],
       agent: [file("plugins/a2ui/skills/a2ui/SKILL.md", "a2ui", 9_870)],
+    },
+  },
+  search: {
+    code: {},
+    commands: ["tools search", "tools fetch"],
+    usage: {
+      person: t("在对话里问", "Ask in a chat"),
+      agent: t("penguin tools search", "penguin tools search"),
+    },
+  },
+  multimodal: {
+    code: { "plugins/multimodal-tools": 3_003 },
+    commands: ["tools i2t", "tools t2i"],
+    skills: [skill("multimodal-tools", "multimodal-tools", 310, 4_727)],
+    usage: {
+      person: t("在对话里说", "Ask in a chat"),
+      agent: t("penguin tools t2i", "penguin tools t2i"),
     },
   },
   machines: {
@@ -273,6 +295,7 @@ export const fixtureFootprints: Record<string, Footprint> = Object.fromEntries(
       skills: skills ?? [],
       data: (data ?? []).map(idOf),
       usage,
+      principle: PRINCIPLE,
       guides: {
         person: {
           href: t(`/map/capabilities/${id}/`, `/map/capabilities/${id}/`),
@@ -298,8 +321,5 @@ const entries = Object.values(ROWS).flatMap(({ data = [] }) =>
 /** The entries the footprints name, side by side. */
 export const fixtureData: Tree = {
   id: "data",
-  root: "~/.penguin/data/",
   entries,
-  count: entries.length,
-  unserved: [],
 };

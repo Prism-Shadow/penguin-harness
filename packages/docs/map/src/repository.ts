@@ -1,13 +1,5 @@
 import type { Text } from "./types";
 
-/** What the tree of repositories draws, one group per purpose, top to bottom. */
-export interface RepositoryGroup {
-  id: string;
-  title: Text;
-  /** Place ids of the repositories in it, the ones with a guide first. */
-  repositories: string[];
-}
-
 /** For somebody who wants to work in a repository: where things are, and how to begin. */
 export interface RepositoryGuide {
   /** The place on the map this belongs to: `repositories/<name>`. */

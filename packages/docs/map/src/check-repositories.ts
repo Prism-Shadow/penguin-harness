@@ -4,8 +4,8 @@
  * site's build has no network: `pnpm --filter @prismshadow/penguin-docs map:check-repositories`.
  * `GITHUB_TOKEN` raises GitHub's limit of requests; it is not needed.
  */
-import { nodes, repositoryGroups, repositoryGuides } from "../content/repositories";
-import { guide, skillPlaces } from "../content/skills";
+import { nodes, repositoryGuides } from "../content/repositories";
+import { skillPlaces } from "../content/skills";
 import { setupPrompt } from "../content/setup-prompt";
 
 const problems: string[] = [];
@@ -43,11 +43,6 @@ for (const node of repositories) {
   else if (found.archived) problems.push(`${name} is archived`);
 }
 
-const grouped = repositoryGroups.flatMap((group) => group.repositories);
-for (const { id } of repositories)
-  if (grouped.filter((other) => other === id).length !== 1)
-    problems.push(`${id} belongs in exactly one group`);
-
 for (const guide of repositoryGuides) {
   const wanted = [
     ...guide.folders.map(({ path }) => ({ path: path.replace(/\/$/, ""), github: undefined })),
@@ -60,10 +55,7 @@ for (const guide of repositoryGuides) {
   }
 }
 
-const links = [
-  ...skillPlaces.flatMap((place) => (place.links ?? []).map((link) => link.href)),
-  ...guide.flatMap((group) => group.skills.flatMap((skill) => skill.href ?? [])),
-];
+const links = skillPlaces.flatMap((place) => (place.links ?? []).map((link) => link.href));
 for (const href of links) {
   const [, repository, path] = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/blob\/main\/(.+)$/.exec(
     href,
