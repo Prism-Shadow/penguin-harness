@@ -32,10 +32,12 @@ There are four approval modes. See [Tools and Approvals](/tools).
 
 | In the picker | Mode | Tool calls |
 | --- | --- | --- |
-| **Approve everything** | `allow-all` | Every call runs without asking |
-| **Deny everything** | `deny-all` | Every call is denied |
-| **Approve read-only** | `read-only` | Read-only tools run; every other call waits for your approval |
-| **Ask every time** | `always-ask` | Every call waits for your approval |
+| **Allow all** | `allow-all` | Every call runs without asking |
+| **Deny all** | `deny-all` | Every call is denied |
+| **Allow reads** | `read-only` | Read-only tools run; every other call waits for your approval |
+| **Always ask** | `always-ask` | Every call waits for your approval |
+
+While the server's sandbox is on, the picker lists the admin's [presets](/settings#sandbox) instead, such as **Workspace write**: each sets an approval mode and what commands may write and reach.
 
 ### Start from an example prompt
 

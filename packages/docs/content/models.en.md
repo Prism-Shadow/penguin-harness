@@ -161,7 +161,7 @@ Changing **Model ID** or **Group** renames the entry; its credential and its rol
 
 1. On the **Models** page, select **Create with AI**. The **Add a model group with AI** dialog opens.
 2. Paste the address of a model listing page or describe the service, or pick an example under **Try an example**.
-3. Select **Edit in a new conversation**. A new conversation with the Project's default agent opens with the prompt filled in.
+3. Select **Open in a new chat**. A new conversation with the Project's default agent opens with the prompt filled in.
 4. Send the prompt.
 
 The fixed instructions tell the agent to use the `penguin-config` Skill and to:

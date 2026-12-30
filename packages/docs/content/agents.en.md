@@ -43,7 +43,7 @@ Describe the agent you want, and an existing agent sets it up for you.
 1. On the **Agents** page, select **Create with AI**. The **Create an agent with AI** dialog opens.
 2. Describe what the agent does, for whom, and what it produces. To start from an example, select one under **Try an example**: **Jotting agent**, **Financial Copilot**, **Document RAG agent**, **Deep research report agent** or **Report-writing agent**.
 3. Optional: expand **Full prompt** to read the instructions that travel with your description, or select **Copy prompt**.
-4. Select **Edit in a new conversation**. A new conversation opens with the prompt filled in. Nothing is sent yet.
+4. Select **Open in a new chat**. A new conversation opens with the prompt filled in. Nothing is sent yet.
 5. Review the prompt and send it.
 
 The dialog shows which agent does the work: "Done by *agent* in a new conversation". It is the Project's `default_agent`, or the first agent when there is no `default_agent`.
@@ -141,7 +141,7 @@ Any Project member can change most settings. These actions are for the Project o
 - deleting the agent, and overwriting or replacing it from a file;
 - the switches on the **Plugins** tab's sub-pages (**Enable skills**, **Enable hooks**, **Enable workbenches** and each workbench's own), the **Skills prompt**, and uninstalling a plugin;
 - editing vault variables, the **Enable vault** switch and the **Vault prompt**;
-- creating, editing, enabling, disabling and deleting scheduled tasks, and editing the **Enable schedules** switch and the **Schedules prompt** (members can still use **Create with AI**);
+- creating, editing, enabling, disabling and deleting scheduled tasks, and editing the **Let the Agent manage schedules** switch and the **Schedules prompt** (members can still use **Create with AI**);
 - importing memories;
 - everything on the **API** tab: the switch, the approval mode, keyless access and the keys.
 
@@ -204,7 +204,7 @@ Under **Available placeholders (click to insert)**, select a placeholder to inse
 | `{{VAULT}}` | The vault section: the **Vault prompt** with the list of vault variable names; empty when **Enable vault** is off |
 | `{{SKILLS}}` | The Skills section: the **Skills prompt** with the installed Skills' metadata; empty when **Enable skills** is off |
 | `{{MEMORY}}` | The memory section: the main memory prompt, plus the workspace addendum in persistent workspaces; empty when memory is off |
-| `{{SCHEDULES}}` | The scheduled tasks section: the **Schedules prompt** with the task names; empty when **Enable schedules** is off |
+| `{{SCHEDULES}}` | The scheduled tasks section: the **Schedules prompt** with the task names; empty when **Let the Agent manage schedules** is off |
 | `{{PLATFORM}}` | The runtime platform |
 | `{{OS_VERSION}}` | The operating system version |
 | `{{SHELL}}` | The shell used to run commands |
@@ -408,7 +408,7 @@ To delete a variable, select **Remove** on its row and confirm. The value cannot
 
 ### Add variables with AI
 
-**Create with AI** opens **Add secrets with AI**. Describe the variables you need, or pick an example: **Find the keys this agent needs**, **Reset an expired token** or **Connect an internal service**. Then select **Edit in a new conversation** and send the prompt. The Project's default agent writes the variables with `penguin config vault set`.
+**Create with AI** opens **Add secrets with AI**. Describe the variables you need, or pick an example: **Find the keys this agent needs**, **Reset an expired token** or **Connect an internal service**. Then select **Open in a new chat** and send the prompt. The Project's default agent writes the variables with `penguin config vault set`.
 
 > [!WARNING]
 > A secret value you type into this dialog is sent to the model provider, recorded in the conversation's Trace, and shown again in the command the agent runs. The safer way is to let AI create only the variable names and explain what each is for, then fill in the values on the **Vault** tab yourself.
@@ -429,29 +429,26 @@ You can also create and manage scheduled tasks from a conversation; see [Schedul
 
 ### Create a scheduled task
 
-Only the Project owner can create a task manually.
+Select **New scheduled task**, then one of two ways:
 
-1. On the **Schedules** tab, select **Create manually**. The **New scheduled task** dialog opens.
-2. In **Name**, enter the task's file name, without `.toml`. You cannot change it later.
-3. In **Period**, enter how often the task runs, such as `30m`, `12h` or `7d`. Leave it empty for a one-off task. The shortest period is 5 minutes.
-4. Set **Start at**, and optionally **End at**. A one-off task needs a **Start at** that is still ahead, and **End at** cannot be in the past.
-5. Under **Target**, choose where the prompt goes:
-   - **New session each time**: every run starts a new Session. Optionally choose a **Model** (the Project default if you choose none) and a **Workspace** (a temporary Workspace if you choose none).
-   - **Bound Session**: every run goes to one existing Session. Choose it in **Session**.
-6. In **Prompt**, enter what to send.
-7. Leave **Enabled** selected to activate the task, then select **Create**.
+- **Let AI create it**: describe what to schedule and when, then select **Open in a new chat** and send the prompt. The Project's default agent creates the task for this agent. Any member can use this way; one who cannot change tasks sees **Let AI create it** directly.
+- **Fill in the form** (Project owner only): what to do, when, and under **Where** one of these:
+  - **New chat each time**: every run starts a new chat. Optionally choose a **Model** (the Project default if you choose none) and a **Workspace** (a temporary Workspace if you choose none).
+  - **An existing chat**: every run posts to the chat you choose in **Chat**.
 
-To create a task by describing it instead, select **Create with AI**, or pick one of the **Suggestions** shown when the list is empty: **Daily brief**, **Weekly review**, **Follow-up reminder** or **Monitor for updates**. Then select **Edit in a new conversation** and send the prompt. The Project's default agent creates the task for this agent. Any member can use **Create with AI**.
+The other fields are described under [Create a task manually](/schedules#create-a-task-manually).
+
+While the agent has no task, the tab offers four ready-made requests: **Daily brief**, **Weekly review**, **Follow-up reminder** and **Monitor for updates**. Select one to open the AI dialog with it filled in.
 
 ### Manage scheduled tasks
 
-The table shows each task's **Name**, **Status**, **Period**, **Target**, **Next / last fired** and **Queue**. The status is **Active**, **Disabled**, **Expired**, **Done**, **Missed** or **Invalid**; point at **Invalid** to see why. Done, missed and expired tasks are archived and soon leave the table; see [Finished tasks are archived](/schedules#finished-tasks-are-archived).
+Each row shows what the task does (the first line of its prompt), its schedule in plain words and where it posts. A state is named only when the task is not active: an **Invalid** task gives the reason. Done, missed and expired tasks are archived and soon leave the list; see [Finished tasks are archived](/schedules#finished-tasks-are-archived).
 
-On each row, the owner can select **Disable** or **Enable**, **Edit**, or **Delete**. Files that cannot be parsed are listed under **Files that failed to parse (skipped by the scheduler)**.
+The owner turns a task on or off with the switch on its row, and finds **Edit** and **Delete** in the row's menu. Files that cannot be parsed are listed under **Files that failed to parse (skipped by the scheduler)**.
 
 ### Schedules prompt
 
-- **Enable schedules** controls whether the scheduled tasks section enters the system prompt. With it off, tasks still run.
+- **Let the Agent manage schedules** controls whether the scheduled tasks section enters the system prompt. With it off, tasks still run.
 - **Schedules prompt** is the text that the `{{SCHEDULES}}` placeholder expands to. It teaches the model to manage scheduled tasks with its file tools, and its `{{SCHEDULE_LIST}}` placeholder lists the task names.
 
 ## API tab

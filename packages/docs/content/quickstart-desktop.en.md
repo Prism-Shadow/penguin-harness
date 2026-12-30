@@ -58,7 +58,7 @@ For an official provider's model with no stored key, the **Models** page shows t
 2. Pick the agent, the Workspace and the approval mode. You choose the Workspace with the server-side directory browser.
 3. Send a first message, for example "Create hello.txt containing Hello, Penguin".
 
-Tool calls appear inline as cards; open one to inspect its arguments and output. With the **Ask every time** (`always-ask`) approval mode, every file write waits for you to click **Allow**. [Tools & Approval](/tools) describes the four approval modes.
+Tool calls appear inline as cards; open one to inspect its arguments and output. With the **Always ask** (`always-ask`) approval mode, every file write waits for you to click **Allow**. [Tools & Approval](/tools) describes the four approval modes.
 
 > [!INFO]- On macOS, the directory browser can't read Desktop, Documents or Downloads
 >

@@ -39,7 +39,7 @@ Any member of the Project can create a task this way. The agent of this conversa
 
 1. Select **New scheduled task**, then **Let AI create it**. A member who cannot change tasks sees **Let AI create it** directly.
 2. Describe what to schedule and when.
-3. Select **Edit in this conversation**. The prompt appears in this conversation's composer.
+3. Select **Edit in this chat**. The prompt appears in this conversation's composer.
 4. Review the prompt, and send it when you are ready.
 
 Nothing is sent until you press Send, and sending works like any message you type. The prompt goes into this conversation rather than a new one because a task created from inside a conversation is bound to that conversation.
