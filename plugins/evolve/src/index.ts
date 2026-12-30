@@ -20,11 +20,11 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
         title: "Self-Evolution Mode",
         titleZh: "自进化模式",
         descriptionZh:
-          "交给 Agent 一件真实的工作。后台子 Agent 先按现在的水平做出初版并打分，再改进、重考：文字放进使用它的新情境里试，程序用新的测试来跑。确认更好的结果归你。有效的做法写成经验，换一道同类题检验，确有帮助，Agent 才升级一个版本，否则保持原样。",
+          "后台子 Agent 给初版打分，再改进，并用新的情况重考；确认更好的结果归你。有效的做法在一道同类题上确有帮助，Agent 才升级一个版本。适合规则多、会反复做的任务，例如客服机器人、小工具、结算。其他任务只快速复核一遍。",
         shortDescription:
-          "Scores the result, improves it and tests it again; the agent upgrades only for a higher score. Much slower than a normal answer, at many times the cost.",
+          "Scores the result, improves it and tests it again; the agent upgrades only for a higher score. Much slower than a normal answer, at many times the cost. Best for work with many rules that comes back: support bots, small tools, settlements. Anything else gets one quick check.",
         shortDescriptionZh:
-          "结果会打分、改进、重考，考得更好 Agent 才升级。比普通回答慢得多，花费高出许多倍。",
+          "结果会打分、改进、重考，考得更好 Agent 才升级。比普通回答慢得多，花费高出许多倍。适合规则多、会反复做的任务，例如客服机器人、小工具、结算。其他任务只快速复核一遍。",
         category: "rsi",
         icon: "icon.svg",
         defaultInstall: true,

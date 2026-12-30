@@ -1,11 +1,15 @@
 ---
 title: Self-Evolution Mode
-description: Give an agent a real task and get a better result than its first one, when there is one to be had. Subagents try the result in situations of its use, work it over, and count on new situations whether that helped; what worked becomes a lesson, and the agent goes up one version.
+description: Best for work with many rules that comes back. Subagents try the result out, improve it, and count on new situations whether that helped; the agent goes up one version only if what worked also helps on a similar task. Anything else gets one quick check.
 ---
 
-With Self-Evolution Mode on, the agent does not stop at its first result. Background subagents try that result out, improve it, and hand you the better one once a comparison nobody could prepare for shows that it is better. What made it better is then written down as a lesson and tried on another task of the same kind. If the results are clearly better with it there, the agent keeps it and goes up one version.
+Best for work with many rules that comes back: support bots, small tools, settlements. Anything else gets one quick check.
+
+On work of that kind, the agent does not stop at its first result. Background subagents try that result out, improve it, and hand you the better one once a comparison nobody could prepare for shows that it is better. What made it better is then written down as a lesson and tried on another task of the same kind. If the results are clearly better with it there, the agent keeps it and goes up one version.
 
 A run takes much longer than a normal answer and costs many times as much: about 15 to 50 subagents work on it, most of them on a small part, often for half an hour or more. It aims to be done within an hour: no new round starts when the time left would not do for the round and everything that follows it. You can keep talking in the same conversation while it works.
+
+A quick check is not a run. The agent corrects what is definitely wrong, or tells you that the result is good. There is no score and no upgrade.
 
 - To start a run, see [Run a task](#run-a-task).
 - To see what happens and in which order, see [What a run does](#what-a-run-does).

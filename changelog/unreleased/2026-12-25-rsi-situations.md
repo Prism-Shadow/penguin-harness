@@ -18,3 +18,4 @@
 - **Add a situation** takes the place of **Add to the standard** in the report on a text: the task is done again, and the result is tried in the situation the user names, too.
 - Programs are measured as before, by tests that are run. A program for which no tests can be agreed on, and a run on a text that had already begun, are still scored by judges. Reports with points stay as they are.
 - A lesson is still tried on another task by two judges, in points.
+- The plugin's description and the docs page say what the mode is for: work with many rules that comes back, such as support bots, small tools and settlements. Anything else gets one quick check.
