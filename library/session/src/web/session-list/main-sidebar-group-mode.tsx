@@ -15,7 +15,6 @@ import { loadGroupOrder } from "./group-order";
 
 import type { useMainSidebarSessions } from "./main-sidebar-sessions";
 
-/** Consecutive live main statements 37..48, called once in original hook order. */
 export function useMainSidebarGroupMode(scope: ReturnType<typeof useMainSidebarSessions>) {
   const { currentProjectId, collapseStoreKey, pinStoreKey } = scope;
 

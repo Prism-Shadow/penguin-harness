@@ -16,7 +16,6 @@ import type { useMainSidebarSetGroupMode } from "./main-sidebar-set-group-mode";
 
 const NO_PLACES: ReadonlyMap<string, string> = new Map();
 
-/** Consecutive live main statements 82..89, called once in original hook order. */
 export function useMainSidebarWorkspaceGroupCounts(
   scope: ReturnType<typeof useMainSidebarSetGroupMode>,
 ) {

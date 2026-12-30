@@ -7,7 +7,6 @@ import { commitGroupOrder, isOrderableGroupMode, saveGroupOrder } from "./group-
 
 import type { useMainSidebarToggleGroup } from "./main-sidebar-toggle-group";
 
-/** Consecutive live main statements 107..110, called once in original hook order. */
 export function useMainSidebarCloseSearch(scope: ReturnType<typeof useMainSidebarToggleGroup>) {
   const {
     currentProjectId,

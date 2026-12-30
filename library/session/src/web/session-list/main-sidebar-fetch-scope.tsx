@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect } from "react";
 import { SIDEBAR_PAGE_SIZE, cutAtWatermark } from "@prismshadow/penguin-web/internal";
 import type { useMainSidebarShownDrafts } from "./main-sidebar-shown-drafts";
 
-/** Consecutive live main statements 113..115, called once in original hook order. */
 export function useMainSidebarFetchScope(scope: ReturnType<typeof useMainSidebarShownDrafts>) {
   const {
     isLoadedFor,

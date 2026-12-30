@@ -40,7 +40,3 @@ export function sendShortcutLabel(value: SendShortcut): string {
   if (value === "enter") return "Enter";
   return currentPlatform() === "mac" ? "⌘Enter" : "Ctrl+Enter";
 }
-
-export function newlineShortcutLabel(value: SendShortcut): string {
-  return value === "enter" ? "Shift+Enter" : "Enter";
-}
