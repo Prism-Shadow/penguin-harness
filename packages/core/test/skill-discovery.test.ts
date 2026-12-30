@@ -14,6 +14,8 @@ import {
   listAvailableSkills,
   loadAgentState,
   modelVisiblePath,
+  parseSkillsMessage,
+  parseUserSteeringText,
   skillsDirFrom,
   tokenUsage,
   userText,
@@ -49,6 +51,7 @@ async function writeSkill(
 
 class ScriptedLLM implements LLMInterface {
   calls: AmspRecord[][] = [];
+  onFirstCall?: () => void;
   private count = 0;
   async *streamGenerate({
     newMessages,
@@ -56,6 +59,7 @@ class ScriptedLLM implements LLMInterface {
     newMessages: AmspRecord[];
   }): AsyncGenerator<AmspRecord, LLMOutcome> {
     this.calls.push(newMessages);
+    if (this.calls.length === 1) this.onFirstCall?.();
     this.count += 1;
     yield assistantText(`ok ${this.count}`);
     yield tokenUsage(
@@ -169,7 +173,7 @@ describe("Skills of a Workspace", () => {
     },
   );
 
-  it("tells the model of its own Workspace's Skills, and of a manual-only one once it is selected", async () => {
+  it("tells the model of its own Workspace's Skills, and of a manual-only one once it is selected, in a Prompt or during a Task", async () => {
     const [wsA, wsB] = [path.join(tmp, "ws-a"), path.join(tmp, "ws-b")];
     await Promise.all([wsA, wsB].map((w) => fs.mkdir(path.join(w, ".git"), { recursive: true })));
     const alphaDir = await writeSkill(path.join(wsA, ".agents", "skills"), "alpha-skill", {
@@ -201,6 +205,8 @@ describe("Skills of a Workspace", () => {
         expect(spB).not.toContain(hidden);
 
       const llm = new ScriptedLLM();
+      llm.onFirstCall = () =>
+        sessionA.steer([userText(buildSkillsMessage(["manual-a"], "now this"))]);
       (sessionA as unknown as { bootstrap: SessionConfig["bootstrap"] }).bootstrap = async () => ({
         llm,
       });
@@ -209,12 +215,20 @@ describe("Skills of a Workspace", () => {
       while (!(await gen.next()).done) {
         /* drain */
       }
-      expect(llm.calls).toHaveLength(1);
+      expect(llm.calls).toHaveLength(2);
       const sentTexts = textsOf(llm.calls[0]!);
       expect(sentTexts).toEqual([prompt, expect.any(String)]);
       for (const dir of [manualADir, manualInstalledDir]) {
         expect(sentTexts[1]).toContain(modelVisiblePath(path.join(dir, "SKILL.md")));
       }
+      // Sent while the Task ran: one message, and what a reader shows of it is what was typed.
+      const [steered, ...more] = textsOf(llm.calls[1]!);
+      expect(more).toEqual([]);
+      expect(steered).toContain(modelVisiblePath(path.join(manualADir, "SKILL.md")));
+      expect(parseSkillsMessage(parseUserSteeringText(steered!)!)).toEqual({
+        skills: ["manual-a"],
+        rest: "now this",
+      });
     } finally {
       sessionA.dispose();
       sessionB.dispose();

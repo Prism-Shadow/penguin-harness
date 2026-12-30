@@ -35,6 +35,7 @@ function carriesInlineImage(record: AmspRecord): boolean {
 export async function steeringMessages(
   input: AmspRecord[],
   fold: ContextEngineDeps["foldInputImages"],
+  annotate?: ContextEngineDeps["annotateSteering"],
 ): Promise<AmspRecord[]> {
   // No images, no fold: an image-free steering message is the same message either way.
   const folded = input.some(isImage) ? await fold?.(input) : null;
@@ -64,5 +65,7 @@ export async function steeringMessages(
   if (folded && (rest.some(carriesInlineImage) || texts.length === 0)) {
     throw new Error("foldInputImages must return the input's images folded into a user text.");
   }
-  return [userText(userSteeringText(texts.join("\n\n")), sender), ...rest];
+  let text = texts.join("\n\n");
+  if (sender === undefined || sender === "user") text = (await annotate?.(text)) ?? text;
+  return [userText(userSteeringText(text), sender), ...rest];
 }

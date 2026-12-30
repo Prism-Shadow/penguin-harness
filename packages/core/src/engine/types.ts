@@ -263,6 +263,11 @@ export interface ContextEngineDeps {
    */
   foldInputImages?: (messages: AmspRecord[]) => Promise<AmspRecord[] | null>;
   /**
+   * The user's steering text with what the model must know about it: where the Skills it selects
+   * are. It goes into the text because a message of its own would start a new Task for readers.
+   */
+  annotateSteering?: (text: string) => Promise<string>;
+  /**
    * Background-task completion notices (harness user messages the Session queues when a
    * `run_in_background` task settles — see Session's notice queue). Pull seam: the engine
    * drains at every input-assembly point — run start included — yielding each message to the

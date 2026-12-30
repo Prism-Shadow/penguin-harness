@@ -30,6 +30,7 @@ import {
 import {
   buildBackgroundTaskDoneMessage,
   buildModelSwitchMessage,
+  buildSkillsMessage,
   parseSkillsMessage,
   stripLeadingMarkerBlocks,
 } from "@prismshadow/amsp/markers";
@@ -555,6 +556,11 @@ export class Session {
       // without it spends the rest of the Task heading further that way. Whether the images
       // stay as references is read when the fold runs — the model can change with the context.
       foldInputImages: (messages) => this.foldImages(messages),
+      annotateSteering: async (text) => {
+        const message = parseSkillsMessage(text);
+        const note = message && (await this.selectedSkillsNote?.(message.skills));
+        return note ? buildSkillsMessage(message.skills, message.rest, note) : text;
+      },
       // Background completion notices: the engine pulls from the Session's queue at every
       // input-assembly boundary (see pendingNotices for the exactly-once contract). This is
       // the steering delivery path — the notice joins a Task that already exists — so the
