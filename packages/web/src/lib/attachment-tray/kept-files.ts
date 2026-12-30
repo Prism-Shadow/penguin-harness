@@ -2,17 +2,20 @@
  * The attachments of unsent messages in this browser's IndexedDB, one record per message, so that
  * they come back with the text after a reload (draft-uploads.ts writes and reads them).
  */
+import type { ImageQuality } from "./image-plan";
 import type { UploadKind } from "./stage-upload";
 
 export interface KeptFile {
-  /** The tray's name for it, which it comes back under; none in what an earlier version kept. */
-  id?: string;
+  /** The same in every tab that has the message open. */
+  id: string;
   kind: UploadKind | "audio";
   name: string;
   /** The server it uploads to. */
   server: string | null;
   /** The bytes to send, or the URL a recalled message came back with. */
   content: Blob | string;
+  /** For a picture as it was picked: how its copy to send is made. */
+  quality?: ImageQuality | undefined;
 }
 
 export interface KeptDraft {
@@ -55,7 +58,16 @@ async function inStore<T>(
 export const readKept = (draft: string) =>
   inStore<KeptDraft | undefined>("readonly", (store) => store.get(draft));
 
-export const putKept = (kept: KeptDraft) => inStore("readwrite", (store) => store.put(kept));
+/** Adds the files to those the message has, which another tab may have changed, or renews them. */
+export const putKept = (kept: KeptDraft) =>
+  inStore("readwrite", (store) => {
+    const read: IDBRequest<KeptDraft | undefined> = store.get(kept.draft);
+    read.onsuccess = () => {
+      const files = new Map([...(read.result?.files ?? []), ...kept.files].map((f) => [f.id, f]));
+      store.put({ ...kept, files: [...files.values()] });
+    };
+    return read;
+  });
 
 export const moveKept = (from: string, to: string) =>
   inStore("readwrite", (store) => {
@@ -77,7 +89,8 @@ export const dropKept = (gone: (kept: KeptDraft, file: KeptFile) => boolean) =>
       const kept = each.result.value as KeptDraft;
       const files = kept.files.filter((file) => !gone(kept, file));
       if (files.length === 0) each.result.delete();
-      else if (files.length < kept.files.length) each.result.update({ ...kept, files });
+      else if (files.length < kept.files.length)
+        each.result.update({ ...kept, files, keptAt: Date.now() });
       each.result.continue();
     };
     return each;
