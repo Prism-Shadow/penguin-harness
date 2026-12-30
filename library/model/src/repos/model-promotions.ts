@@ -8,7 +8,7 @@
  * a reader never sees half of one.
  */
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
-import type { Db } from "@prismshadow/penguin-library-db";
+import { withSavepoint, type Db } from "@prismshadow/penguin-library-db";
 import type { ModelPromotion, ModelPromotions } from "../model.js";
 
 @Component()
@@ -49,8 +49,7 @@ export class ModelPromotionsRepo implements ModelPromotions {
     provider: string | undefined,
     rows: readonly ModelPromotion[],
   ): void {
-    this.db.exec("BEGIN IMMEDIATE");
-    try {
+    withSavepoint(this.db, () => {
       if (provider === undefined) {
         this.db.prepare("DELETE FROM model_promotions WHERE project_id = ?").run(projectId);
       } else {
@@ -72,10 +71,6 @@ export class ModelPromotionsRepo implements ModelPromotions {
         }
         insert.run(projectId, row.provider, row.modelId, row.discount, updatedAt);
       }
-      this.db.exec("COMMIT");
-    } catch (error) {
-      this.db.exec("ROLLBACK");
-      throw error;
-    }
+    });
   }
 }
