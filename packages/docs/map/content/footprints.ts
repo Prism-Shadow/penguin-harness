@@ -598,7 +598,8 @@ export const footprints: Record<string, Footprint> = {
     ),
     guides: guides("search", "plugins/multimodal-tools/skills/multimodal-tools/SKILL.md"),
     documents: documents(
-      ["models#Set the default model"],
+      // No page tells a person how to search with it; choosing its model is all there is.
+      [],
       ["plugins/multimodal-tools/skills/deep-research/SKILL.md"],
       [],
     ),
@@ -616,7 +617,8 @@ export const footprints: Record<string, Footprint> = {
     ),
     guides: guides("multimodal", "plugins/multimodal-tools/skills/multimodal-tools/SKILL.md"),
     documents: documents(
-      ["models#Set the default model", "models#Set the proxy vision model"],
+      // No page tells a person what it can do; choosing its models is all there is.
+      [],
       [],
       ["plugins/multimodal-tools/README.md"],
     ),
@@ -814,7 +816,8 @@ export const footprints: Record<string, Footprint> = {
     ),
     guides: guides("resources", "plugins/task-manager/skills/task-manager/SKILL.md"),
     documents: documents(
-      ["settings#Storage", "cli#penguin storage", "cli#penguin backup"],
+      // The Task Manager has no page. `settings#Storage` is about one of the other two plugins only.
+      [],
       ["plugins/storage/skills/storage/SKILL.md"],
       [],
     ),
