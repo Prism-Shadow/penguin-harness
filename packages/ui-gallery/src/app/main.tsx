@@ -26,6 +26,8 @@ import { dismissOnboarding } from "../../../web/src/lib/model-onboarding";
 import { requestSettings, requestSettingsPage } from "../../../web/src/lib/settings-request";
 import type { HostSettingsSectionKey } from "../../../web/src/lib/settings-sections";
 import "./app.css";
+// The kit's sheet, after the app's own, as in the app's entry.
+import "../../../web/src/kit-beside/sheet.css";
 import { DEMO_TAKEN_OVER, parseFrameParams } from "./frame";
 import { installGuestFrame } from "./guest-frame";
 import { installFetchShim } from "./mock/fetch-shim";
