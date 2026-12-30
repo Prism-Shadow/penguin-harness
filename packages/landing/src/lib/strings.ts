@@ -843,6 +843,9 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       rules: "所有模块共守的原则",
       more: "了解更多",
       inside: (name: string) => `${name} 里面`,
+      /** In place of a component's share of a tree: used by others too, or nothing at all. */
+      shared: "与别的模块共用",
+      none: "没有单独的",
       zoom: { label: "缩放", in: "放大", out: "缩小" },
     },
     /** Whether each component has its three documents. */

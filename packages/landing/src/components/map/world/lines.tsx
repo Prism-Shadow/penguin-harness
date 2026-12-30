@@ -45,21 +45,23 @@ export function Lines({
     const x = from.left + from.width / 2;
     const y = from.top + from.height / 2;
     const chart = boxOf(sheet.querySelector<HTMLElement>(".wm-chart")!, sheet);
-    setPaths(
-      [...entries].flatMap((id) => {
-        const row = sheet.querySelector<HTMLElement>(`[data-entry="${CSS.escape(id)}"]`);
-        if (!row) return [];
-        const to = boxOf(row, sheet);
-        const middle = to.top + to.height / 2;
-        if (to.left + to.width <= chart.left || to.left >= chart.left + chart.width) {
-          const edge = to.left >= x ? to.left : to.left + to.width;
-          const bend = (x + edge) / 2;
-          return `M${x} ${y}C${bend} ${y} ${bend} ${middle} ${edge} ${middle}`;
-        }
-        const edge = to.left - 4;
-        return `M${x} ${y}C${x} ${(y + middle) / 2} ${edge - 24} ${middle} ${edge} ${middle}`;
-      }),
-    );
+    const drawn = [...entries].flatMap((id) => {
+      const row = sheet.querySelector<HTMLElement>(`[data-entry="${CSS.escape(id)}"]`);
+      if (!row) return [];
+      const to = boxOf(row, sheet);
+      const middle = to.top + to.height / 2;
+      if (to.left + to.width <= chart.left || to.left >= chart.left + chart.width) {
+        const edge = to.left >= x ? to.left : to.left + to.width;
+        const bend = (x + edge) / 2;
+        return `M${x} ${y}C${bend} ${y} ${bend} ${middle} ${edge} ${middle}`;
+      }
+      // Below the map a line ends above the entry's column: a way to the row would cross names.
+      const end = boxOf(row.closest<HTMLElement>(".wm-legend > ul")!, sheet).top;
+      const column = to.left + 12;
+      const bend = (y + end) / 2;
+      return `M${x} ${y}C${x} ${bend} ${column} ${bend} ${column} ${end}`;
+    });
+    setPaths([...new Set(drawn)]);
   }, [city, entries]);
   return (
     <svg ref={svg} className="wm-lines" aria-hidden="true">

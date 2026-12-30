@@ -71,7 +71,13 @@ export function LegendTree({
       <h3 id={`wm-${legend.id}`}>
         {words.title}
         <span data-share={share === undefined ? undefined : ""}>
-          <b>{count(share ?? legend.total)}</b> {words.unit}
+          {share === 0 ? (
+            S.map.world[legend.entries.some(({ id }) => lit?.has(id)) ? "shared" : "none"]
+          ) : (
+            <>
+              <b>{count(share ?? legend.total)}</b> {words.unit}
+            </>
+          )}
         </span>
       </h3>
       <ul>{rows(legend.entries)}</ul>

@@ -832,6 +832,8 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       rules: "Principles every component follows",
       more: "Learn more",
       inside: (name) => `Inside ${name}`,
+      shared: "shared with others",
+      none: "none of its own",
       zoom: { label: "Zoom", in: "Zoom in", out: "Zoom out" },
     },
     checklist: {
