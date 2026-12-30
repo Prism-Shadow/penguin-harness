@@ -30,6 +30,11 @@
   [data-base-ui-portal] .z-60 {
     z-index: var(--layer-popover);
   }
+  /* Its notices stand at the top as penguin-ui's do, away from Send: under one of those, and under the
+     desktop window's band, which takes a press as a drag. */
+  [data-base-ui-portal] [data-slot="toast-viewport"][data-position] {
+    top: calc(var(--window-band-height, 0px) + 4rem);
+  }
 }
 
 /* The two colours of the kit's shadows, which penguin-ui's themes don't have yet: without them a

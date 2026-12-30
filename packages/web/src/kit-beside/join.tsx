@@ -43,7 +43,7 @@ export function KitBeside({ children }: { children: ReactNode }) {
     <KitProvider locale={locale}>
       <TooltipProvider>
         {children}
-        <Toaster />
+        <Toaster position="top-center" />
       </TooltipProvider>
     </KitProvider>
   );
