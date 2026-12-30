@@ -171,7 +171,7 @@ function TurnOf({ id, at, stopped, sources }: { id: Ask; at: number; stopped: bo
               {turn.claims.map(([text, source], i) => (at >= from + 5 + i * 9 ? <Claim key={text} text={text} index={sources.indexOf(source) + 1} source={t.sources[source]} /> : null))}
             </ul>
           </div>
-          {!done ? null : id === "why" ? <Figures /> : <Approval id={id} />}
+          {id === "why" ? at >= end(id, turn) - 3 ? <Figures whole={done} /> : null : done ? <Approval id={id} /> : null}
         </div>
       </MessageScrollerItem>
     </>
@@ -279,8 +279,8 @@ const Claim = React.memo(function Claim({ text, index, source }: { text: string;
   )
 })
 
-/** The weeks, and the sizes of the boot that comes back. */
-const Figures = React.memo(function Figures() {
+/** The weeks, and then the sizes of the boot that comes back. */
+const Figures = React.memo(function Figures({ whole }: { whole: boolean }) {
   const t = TEXT[useKitLocale()]
   const locale = useKitLocale()
   const config = { boots: { label: t.boots, color: BLUE }, rest: { label: t.rest, color: "var(--muted-foreground)" } }
@@ -296,7 +296,7 @@ const Figures = React.memo(function Figures() {
         </BarChart>
       </ChartContainer>
       <ChartKey aria-label={t.chart} items={(["boots", "rest"] as const).map((key) => ({ key, ...config[key] }))} />
-      <Rows head={t.table} rows={SIZES.map(([size, sold, back]) => [size, sold, back, `${Math.round((back / sold) * 100)}%`])} />
+      {whole ? <Rows head={t.table} rows={SIZES.map(([size, sold, back]) => [size, sold, back, `${Math.round((back / sold) * 100)}%`])} /> : null}
     </div>
   )
 })
