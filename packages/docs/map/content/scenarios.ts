@@ -1,295 +1,459 @@
 import type { MapEdge, MapNodeInput, Text, Walk } from "../src/types";
 
 /**
- * Scenarios: ways through the product that an Agent can walk. Each has the way in one sentence, the
- * components it passes, and a prompt that makes an Agent walk it, check every step and report the
- * three numbers. The numbers on the page come from scenario-results.json, never from here.
+ * Scenarios: ways through the product, as steps on screen. A step says what to do, by the words on
+ * the buttons, and what is to be seen then. `packages/web/e2e/walks/<id>.mjs` takes the same steps,
+ * one function each: change both. The numbers on the page come from scenario-results.json.
  */
 
-const t = (zh: string, en: string): Text => ({ zh, en });
+interface Scenario extends Omit<Walk, "measured"> {
+  id: string;
+  title: Text;
+  line: Text;
+  /** Capabilities, without `capabilities/`. */
+  route: string[];
+}
 
-const doc = (page: string, zh: string, en: string) => ({
-  label: t(zh, en),
-  href: `/docs/${page}/`,
-});
-
-const route = (...components: string[]) =>
-  components.map((component) => `capabilities/${component}`);
-
-/** The steps in their order, between what every walk begins and ends with; `report` false: a step reports. */
-const prompt = (zh: string[], en: string[], report = true): Text => ({
-  zh: [
-    "请走一遍下面这个 PenguinHarness 场景，并量出三个数。用 `penguin` 命令和你的 Skill 来做。只动你在这里新建的东西，不发布，也不给别人发消息。每一步都先检查再往下走；有一步没通过就记下来，最后的清理照做。",
-    ...zh.map((step, at) => `${at + 1}. ${step}`),
-    ...(report
-      ? [
-          `最后报告：${zh.length} 步里通过了几步、花了多少美元、从头到尾用了多少秒，以及没通过的原因。`,
-        ]
-      : []),
-  ].join("\n"),
-  en: [
-    "Walk this PenguinHarness scenario and measure it. Work with the `penguin` command and your Skills. Touch only what you make here, publish nothing and write to nobody else. Check each step before the next; if one fails, note it and still do the clean-up.",
-    ...en.map((step, at) => `${at + 1}. ${step}`),
-    ...(report
-      ? [
-          `Report at the end: how many of the ${en.length} steps passed, the cost in USD, the seconds from start to finish, and why any step failed.`,
-        ]
-      : []),
-  ].join("\n"),
-});
-
-/** How a walk removes an Agent it made; no command does it. */
-const DELETE_AGENT =
-  '`curl -X DELETE -H "Authorization: Bearer $PENGUIN_API_TOKEN" "$PENGUIN_API_URL/api/projects/$PENGUIN_PROJECT_ID/agents/<id>"`';
-
-const scenario = (
-  id: string,
-  title: Text,
-  line: Text,
-  walk: Walk,
-  more: Text,
-  links: { label: Text; href: string }[],
-): MapNodeInput => ({
-  id: `scenarios/${id}`,
-  parent: "scenarios",
-  kind: "scenario",
-  title,
-  line,
-  status: "shipped",
-  weight: 1,
-  walk,
-  more,
-  links,
-});
+const scenarios: Scenario[] = [
+  {
+    id: "self-improving-agent",
+    title: { zh: "自我改进的 Agent", en: "An Agent that improves itself" },
+    line: {
+      zh: "你出题，它考试、改进、再考，分数更高。",
+      en: "You write the test. It takes it, improves, and scores higher.",
+    },
+    needs: {
+      zh: "已经接好一个模型：在「新建对话」里发一句话，有回复。",
+      en: 'A model that works: a message sent in "New chat" gets an answer.',
+    },
+    steps: [
+      {
+        do: {
+          zh: "点左侧栏的「智能体」，再点「手动创建」。「名称」填 小助手，「Agent id」填 helper，点「创建」。",
+          en: 'Click "Agents" in the left sidebar, then "Create manually". Name: Helper. Agent id: helper. Click "Create".',
+        },
+        see: { zh: "打开了标题是「小助手」的页面。", en: 'A page with the title "Helper" opens.' },
+      },
+      {
+        do: {
+          zh: "点左侧栏的「应用中心」，打开「自进化工作台」，点「手动创建」。「标题」填 顾客回复，「目录名后缀」填 reply，「题目标题」填 写回复。",
+          en: 'Click "App Center" in the left sidebar, open "Self-Evolution Workbench" and click "Create manually". Title: Customer replies. Directory suffix: reply. Case title: A reply.',
+        },
+        see: {
+          zh: "「第 1 题」旁边写着 CASE-001-reply。",
+          en: '"Case 1" has CASE-001-reply beside it.',
+        },
+      },
+      {
+        do: {
+          zh: "「题干」填：顾客留言：耳机没有声音。写一句回复，存成 reply.txt。「评分细则」填：40 分：回复表示会帮忙。60 分：结尾署名是街角小店小雨。点「创建 Benchmark」。",
+          en: 'Statement: "A customer writes: My headphones have no sound. Write a one-sentence reply and save it as reply.txt." Scoring rubric: "40 points: the reply offers help. 60 points: it is signed Maya, Corner Shop." Click "Create Benchmark".',
+        },
+        see: {
+          zh: "打开了「顾客回复」的页面，写着「暂无评估记录」。",
+          en: 'The page "Customer replies" opens and says "No evaluations yet".',
+        },
+      },
+      {
+        do: {
+          zh: "点「使用」，选「评估」，「被测智能体」选「小助手」，点「开始」。",
+          en: 'Click "Use", choose "Evaluate", pick "Helper" as "Tested agent" and click "Start".',
+        },
+        see: {
+          zh: "「任务」下多了一行「评估」。",
+          en: 'There is a line "Evaluate" under "Tasks".',
+        },
+      },
+      {
+        do: {
+          zh: "过几分钟点「返回列表」，再点开「顾客回复」。「评估明细」里还没有分数，就等一会儿再来一次。",
+          en: 'After some minutes, click "Back to list" and open "Customer replies" again. Repeat until there is a score under "Evaluations".',
+        },
+        see: {
+          zh: "「评估明细」里有一行：小助手，v1，分数不到 100。",
+          en: '"Evaluations" has one line: Helper, v1, with a score below 100.',
+        },
+      },
+      {
+        do: {
+          zh: "点「使用」，选「优化」，「被测智能体」选「小助手」，「优化重点」填 回复顾客时，结尾都署名：街角小店小雨。点「开始」。",
+          en: 'Click "Use", choose "Optimize", pick "Helper" as "Tested agent". Focus: "Sign every reply to a customer: Maya, Corner Shop." Click "Start".',
+        },
+        see: {
+          zh: "「任务」下多了一行「优化」。",
+          en: 'There is a line "Optimize" under "Tasks".',
+        },
+      },
+      {
+        do: {
+          zh: "过几分钟点「返回列表」，再点开「顾客回复」。「评估明细」里还是一行，就等一会儿再来一次。",
+          en: 'After some minutes, click "Back to list" and open "Customer replies" again. Repeat until there is a second line under "Evaluations".',
+        },
+        see: {
+          zh: "「评估明细」最上面是新版本，分数比 v1 高。",
+          en: 'The top line of "Evaluations" is a newer version with a higher score than v1.',
+        },
+      },
+      {
+        do: {
+          zh: "点左侧栏的「智能体」，在「小助手」的卡片上点「新建对话」，发送「顾客留言：少发了一根线。写一句回复。」",
+          en: 'Click "Agents" in the left sidebar, then "New chat" on the card of Helper. Send "A customer writes: The cable is missing. Write a one-sentence reply."',
+        },
+        see: {
+          zh: "回复的署名是「街角小店小雨」。",
+          en: 'The reply is signed "Maya, Corner Shop".',
+        },
+      },
+    ],
+    cleanUp: {
+      zh: "「自进化工作台」里点「顾客回复」右边的垃圾桶，选「删除」。「智能体」里点「小助手」卡片上的垃圾桶，选「删除」。",
+      en: 'In "Self-Evolution Workbench", click the bin beside "Customer replies", then "Delete". In "Agents", click the bin on the card of Helper, then "Delete".',
+    },
+    route: ["agent", "session", "cost", "agent", "chat"],
+    test: "packages/web/e2e/journey-rsi.spec.mjs",
+  },
+  {
+    id: "plugin-app",
+    title: { zh: "一句话做出财务应用", en: "One sentence, one finance app" },
+    line: {
+      zh: "一句话做出记账应用，再一句话改它。",
+      en: "One sentence makes a finance app. Another one changes it.",
+    },
+    needs: {
+      zh: "用安装时的第一个账户登录。已经接好一个模型：在「新建对话」里发一句话，有回复。",
+      en: 'Signed in with the first account of this installation. A model that works: a message sent in "New chat" gets an answer.',
+    },
+    steps: [
+      {
+        do: {
+          zh: "点左侧栏的「新建对话」，再点输入框下面的「构建新应用」。",
+          en: 'Click "New chat" in the left sidebar, then "Build New App" under the text box.',
+        },
+        see: {
+          zh: "输入框里有一段写好的话，其中有「<输入你的想法>」。",
+          en: 'The text box holds a prepared text with "<Enter your idea>" in it.',
+        },
+      },
+      {
+        do: {
+          zh: "选中「<输入你的想法>」，换成「记账应用，叫小账本：填金额和说明，点收入或支出记一笔，显示本月收入、支出和结余。」，按 Enter，等它做完。",
+          en: 'Select "<Enter your idea>" and type over it: "A finance app named Money Book: I fill in Amount and Note, then press Income or Expense. Show this month\'s income, expenses and balance." Press Enter. Wait until it is done.',
+        },
+        see: {
+          zh: "Agent 回复：小账本做好了。",
+          en: "The Agent answers that Money Book is ready.",
+        },
+      },
+      {
+        do: {
+          zh: "点左侧栏的「应用中心」，打开「小账本」。",
+          en: 'Click "App Center" in the left sidebar and open "Money Book".',
+        },
+        see: { zh: "收入、支出和结余都是 0。", en: "Income, expenses and balance are all 0." },
+      },
+      {
+        do: {
+          zh: "金额填 5000，说明填 工资，点「收入」。再填 1200 和 房租，点「支出」。",
+          en: 'Amount: 5000. Note: Salary. Click "Income". Then 1200 and Rent, and click "Expense".',
+        },
+        see: {
+          zh: "两笔都在，结余是 3800。",
+          en: "Both entries are there, and the balance is 3800.",
+        },
+      },
+      {
+        do: {
+          zh: "在左侧栏的「工作区」下点刚才那段对话，发送「给小账本加一个每月预算，设为 2000，并显示还剩多少。」，等它做完。",
+          en: 'Under "Workspaces" in the left sidebar, click the same chat. Send "Add a monthly budget of 2000 to Money Book and show how much is left." and wait until it is done.',
+        },
+        see: { zh: "Agent 回复：加好了。", en: "The Agent answers that the budget is there." },
+      },
+      {
+        do: {
+          zh: "在左侧栏的「应用」下点「小账本」。",
+          en: 'Under "Apps" in the left sidebar, click "Money Book".',
+        },
+        see: {
+          zh: "预算还剩 800，工资和房租都还在。",
+          en: "800 of the budget is left, and Salary and Rent are still there.",
+        },
+      },
+    ],
+    cleanUp: {
+      zh: "在「应用中心」里右键点「小账本」，选「从应用中心移除」。",
+      en: 'In the App Center, right-click "Money Book" and choose "Remove from the App Center".',
+    },
+    route: ["chat", "agent", "plugins", "app-center", "chat", "app-center"],
+    test: "packages/web/e2e/journey-one-sentence-app.spec.mjs",
+  },
+  {
+    id: "robots",
+    title: { zh: "多模态机器人", en: "Multimodal robot" },
+    line: {
+      zh: "在飞书里看图、画图，还会主动找你。",
+      en: "It sees pictures, draws, and writes to you first, all in Feishu.",
+    },
+    needs: {
+      zh: "照 penguin.ooo/docs/remote-control 的「连接飞书」建好机器人，备好 App ID 和 App Secret。应用中心「模型库」的「默认模型设置」里选好「图像生成」。",
+      en: 'A Feishu bot made as "Connect Feishu" on penguin.ooo/docs/remote-control says, with its App ID and App Secret at hand. App Center, Models, "Default model settings" has a model for "Image generation".',
+    },
+    steps: [
+      {
+        do: {
+          zh: "点左侧栏的「新建对话」，输入「你是我的画图机器人，我会在飞书里找你。现在先打个招呼。」，点「发送」。",
+          en: 'Click "New chat" in the left sidebar, type "You are my drawing robot. I will write to you from Feishu. Now just say hello." and click "Send".',
+        },
+        see: { zh: "Agent 回了你一句话。", en: "The Agent answers you." },
+      },
+      {
+        do: {
+          zh: "点对话右上角的「右侧栏」图标，选「远程控制」。在「飞书」下填 App ID 和 App Secret，点「保存」，再打开「启用连接」。",
+          en: 'Click the "Right sidebar" icon at the top right of the chat and choose "Remote control". Under "Feishu", fill in App ID and App Secret, click "Save", then turn on "Enable connection".',
+        },
+        see: { zh: "「连接状态」写着「已连接」。", en: '"Connection status" says "Connected".' },
+      },
+      {
+        do: {
+          zh: "打开 penguin.ooo/practice/house.png，复制图片贴给飞书机器人，同一条里写「用图像生成模型，照着这张图画出夜晚的样子，把改动写进 note.md。回复里写上两个文件名。」",
+          en: 'In Feishu, send the bot the picture penguin.ooo/practice/house.png and, in the same message: "Use the image model to draw this place at night, from my picture. Put what you changed in note.md. Name both files in your reply."',
+        },
+        see: {
+          zh: "机器人在飞书里发来一张夜景图和文件 note.md。",
+          en: "In Feishu, the bot sends a picture of the place at night and the file note.md.",
+        },
+      },
+      {
+        do: {
+          zh: "回到 PenguinHarness，看刚才那段对话。",
+          en: "Go back to PenguinHarness and look at the same chat.",
+        },
+        see: {
+          zh: "你在飞书发的图和话都在，下面是 Agent 的回复。",
+          en: "Your picture and words from Feishu are there, with the Agent's reply below them.",
+        },
+      },
+      {
+        do: {
+          zh: "点右侧栏的「+」，选「定时任务」，「手动创建」。名称 daily-picture，周期 1d，Prompt「用图像生成模型画一张海上日出，回复里写上文件名。」，开始时间选三分钟后，点「完成」「创建」。",
+          en: 'Right sidebar: "+", "Scheduled tasks", "Create manually". Name daily-picture, Period 1d, Prompt "Use the image model to draw a sunrise over the sea. Name the file in your reply.", Start at: three minutes from now. Click "Done", "Create".',
+        },
+        see: {
+          zh: "列表里有 daily-picture，写着「每天」和你选的时间。",
+          en: 'The list has daily-picture, with "Every day at" and the time you chose.',
+        },
+      },
+      {
+        do: { zh: "等四分钟，再看飞书。", en: "Wait four minutes, then look at Feishu." },
+        see: {
+          zh: "你没有说话，机器人自己发来了一张日出。",
+          en: "You wrote nothing, and the bot has sent a sunrise by itself.",
+        },
+      },
+    ],
+    cleanUp: {
+      zh: "点 daily-picture 右边的「更多操作」，选「删除」并确认。到右侧栏的「远程控制」标签页关掉「启用连接」。右键点左侧栏里的这段对话，选「归档」。",
+      en: 'Click "More actions" beside daily-picture, choose "Delete" and confirm. In the tab "Remote control", turn off "Enable connection". Right-click the chat in the left sidebar and choose "Archive".',
+    },
+    route: ["chat", "world", "model", "multimodal", "world", "trigger"],
+    test: "packages/web/e2e/journey-chat-robot.spec.mjs",
+  },
+  {
+    id: "browser-operations",
+    title: { zh: "浏览器自动化", en: "Browser automation" },
+    line: {
+      zh: "在你登录好的 Chrome 里，每天替你填表。",
+      en: "It fills in a daily form for you, in the Chrome you are signed in with.",
+    },
+    needs: {
+      zh: "用 Chrome 打开 PenguinHarness，并在同一个 Chrome 里装好应用商店的扩展 PenguinHarness Browser，固定到工具栏，还没有连接过服务器。",
+      en: "PenguinHarness is open in Chrome. The same Chrome has the extension PenguinHarness Browser from the Chrome Web Store, pinned to the toolbar and not connected to PenguinHarness yet.",
+    },
+    steps: [
+      {
+        do: {
+          zh: "点左侧栏最下面自己的名字，选「设置」。在左边的列表里往下找到「浏览器自动化」，点它，再点「连接你的 Chrome」。",
+          en: 'Click your name at the bottom of the left sidebar, choose "Settings". Scroll down the list on the left to "Browser Automation", click it, and click "Connect your Chrome".',
+        },
+        see: {
+          zh: "窗口里有「服务器地址」和「配对码」。",
+          en: 'The window shows a "Server address" and a "Pairing code".',
+        },
+      },
+      {
+        do: {
+          zh: "点 Chrome 工具栏上的 PenguinHarness Browser 图标，选「设置」，会打开一个新标签页。从 PenguinHarness 把「服务器地址」和「配对码」复制过去，点「连接」。",
+          en: 'Click the PenguinHarness Browser icon in Chrome\'s toolbar and choose "Settings": a new tab opens. Copy the "Server address" and the "Pairing code" from PenguinHarness into it and click "Connect".',
+        },
+        see: {
+          zh: "「已配对的服务器」下多了一行，写着「已连接」。",
+          en: 'There is a line under "Paired servers", and it says "Connected".',
+        },
+      },
+      {
+        do: {
+          zh: "新开一个标签页，打开练习商店 https://penguin.ooo/practice/shop/ ，用账号 keeper、密码 open-sesame 登录。",
+          en: "In a new tab, open the practice shop, https://penguin.ooo/practice/shop/ , and sign in with the user keeper and the password open-sesame.",
+        },
+        see: { zh: "「今日订单」下有 3 笔订单。", en: '"Orders today" lists 3 orders.' },
+      },
+      {
+        do: {
+          zh: "回到 PenguinHarness，关掉设置，点「新建对话」，发送「用浏览器打开 https://penguin.ooo/practice/shop/ ，把今日订单的笔数和合计金额填进日报并提交。」",
+          en: 'Go back to PenguinHarness, close Settings, click "New chat", type "Open https://penguin.ooo/practice/shop/ in the browser and submit the daily report with the number of today\'s orders and their total amount." and click "Send".',
+        },
+        see: {
+          zh: "Agent 回复你，日报已经提交。",
+          en: "The Agent answers that the daily report is filed.",
+        },
+      },
+      {
+        do: {
+          zh: "回到练习商店的标签页，点「日报」。",
+          en: 'Go back to the tab of the practice shop and click "Daily report".',
+        },
+        see: {
+          zh: "「已提交的日报」下有一行，写着「3 笔订单，合计 100.00」。",
+          en: 'Under "Reports filed" there is one line, with "3 orders, 100.00 in total".',
+        },
+      },
+      {
+        do: {
+          zh: "在练习商店点「今日订单」，再点「加一笔订单」。",
+          en: 'In the practice shop, click "Orders today", then "Add an order".',
+        },
+        see: { zh: "订单变成 4 笔。", en: "There are 4 orders now." },
+      },
+      {
+        do: {
+          zh: "回到那段对话，点右侧栏顶上的「+」，选「定时任务」，点「手动创建」。名称 daily-report，周期 1d，Prompt 贴上第 4 步那句话。开始时间选三分钟后，点「完成」，再点「创建」。",
+          en: 'Back in the chat, click "+" at the top of the right sidebar, "Scheduled tasks", "Create manually". Name daily-report, Period 1d, Prompt: the sentence of step 4. In "Start at", pick three minutes from now and click "Done". Click "Create".',
+        },
+        see: {
+          zh: "列表里有 daily-report，写着「每天」和你选的时间。",
+          en: 'The list has daily-report, with "Every day at" and the time you chose.',
+        },
+      },
+      {
+        do: {
+          zh: "等四分钟，再看练习商店的「日报」。",
+          en: 'Wait four minutes, then look at "Daily report" in the practice shop.',
+        },
+        see: {
+          zh: "多了一行，写着「4 笔订单，合计 160.00」，你什么都没做。",
+          en: 'There is a second line, "4 orders, 160.00 in total", and you did nothing for it.',
+        },
+      },
+    ],
+    cleanUp: {
+      zh: "练习商店点「清空并退出」。daily-report 右边点「更多操作」，选「删除」并确认。右键点左侧栏里的这段对话，选「归档」。「设置」的「浏览器自动化」里点「撤销」并确认。",
+      en: 'In the shop, click "Sign out and clear". Beside daily-report, "More actions", "Delete", confirm. Right-click the chat in the left sidebar, "Archive". In Settings, "Browser Automation", click "Revoke" and confirm.',
+    },
+    route: ["browser", "chat", "browser", "trigger", "browser"],
+    test: "packages/web/e2e/journey-web-operations.spec.mjs",
+  },
+  {
+    id: "support-agent",
+    title: { zh: "全自动搭成客服 Agent", en: "A support Agent that builds itself" },
+    line: {
+      zh: "一份资料、一句话，它自己出题，自己提高分数。",
+      en: "One guide, one sentence. It writes its own test and raises its own score.",
+    },
+    needs: {
+      zh: "把 penguin.ooo/practice/shop-guide.zh.md 存到电脑上。用安装时的第一个账户登录，已经接好一个模型。",
+      en: "The file penguin.ooo/practice/shop-guide.md, saved on your computer. Signed in with the first account of this installation, with a model that works.",
+    },
+    steps: [
+      {
+        do: {
+          zh: "点左侧栏的「新建对话」。点输入框左下角的「+」，选「上传文件」，选中 shop-guide.zh.md。",
+          en: 'Click "New chat" in the left sidebar. Click "+" at the bottom left of the text box, choose "Upload file" and pick shop-guide.md.',
+        },
+        see: { zh: "输入框里有 shop-guide.zh.md。", en: "The text box shows shop-guide.md." },
+      },
+      {
+        do: {
+          zh: "发送「照这份文件做一个熟悉它的客服 Agent，再在自进化工作台里出一套 Benchmark：3 道难题，评分从严。两个都叫小店客服。先评一次分，再改进到 90 分，最多 3 轮，不用问我。」",
+          en: 'Send "From this file, make a support Agent that knows it and, in the Self-Evolution Workbench, a Benchmark of 3 hard questions with strict rubrics. Name both Shop Helper. Score it, then improve it to 90 in 3 rounds at most. Ask me nothing."',
+        },
+        see: { zh: "Agent 开始工作。", en: "The Agent starts to work." },
+      },
+      {
+        do: {
+          zh: "过几分钟，在「应用中心」打开「自进化工作台」，往下找。还没有「小店客服」，就点左侧栏里「自进化工作台」右边的「×」，过一会儿再打开。",
+          en: 'After some minutes, open "Self-Evolution Workbench" in the App Center and scroll down. If "Shop Helper" is not there yet, click "×" beside the app in the left sidebar and open it again later.',
+        },
+        see: { zh: "列表里有「小店客服」。", en: '"Shop Helper" is in the list.' },
+      },
+      {
+        do: {
+          zh: "点开「小店客服」。每过几分钟，点左侧栏里「自进化工作台」右边的「×」，重新打开它和「小店客服」，直到「评估明细」最上面一行到了 90 分。",
+          en: 'Open "Shop Helper". Every few minutes, click "×" beside the app in the left sidebar, then open the app and "Shop Helper" again, until the top line under "Evaluations" scores 90 or more.',
+        },
+        see: {
+          zh: "至少有两行，版本越新，分数越高。",
+          en: "There are at least two lines, and each newer version scores higher.",
+        },
+      },
+      {
+        do: {
+          zh: "点「评估明细」最上面一行的时间。",
+          en: 'Click the time in the top line of "Evaluations".',
+        },
+        see: {
+          zh: "小窗里 3 道题各有分数。",
+          en: "A small window shows a score for each of the 3 questions.",
+        },
+      },
+      {
+        do: {
+          zh: "刷新网页。点左侧栏的「智能体」，在「小店客服」的卡片上点「新建对话」，发送「音箱拆封用了 20 天，没有坏，还能退吗？」",
+          en: 'Reload the page. Click "Agents" in the left sidebar, then "New chat" on the card of Shop Helper. Send "I opened the speaker and used it for 20 days. It works. Can I return it?"',
+        },
+        see: {
+          zh: "它说不能退：拆封的商品 14 天内才能退。",
+          en: "It says no: an opened product can be returned within 14 days.",
+        },
+      },
+    ],
+    cleanUp: {
+      zh: "「自进化工作台」的列表里点「小店客服」右边的垃圾桶，选「删除」。「智能体」里点「小店客服」卡片上的垃圾桶，选「删除」。",
+      en: 'In the list of "Self-Evolution Workbench", click the bin beside "Shop Helper", then "Delete". In "Agents", click the bin on the card of Shop Helper, then "Delete".',
+    },
+    route: ["chat", "agent", "session", "app-center", "cost", "agent", "chat"],
+    test: "packages/web/e2e/journey-support-agent.spec.mjs",
+  },
+];
 
 export const nodes: MapNodeInput[] = [
   {
     id: "scenarios",
     parent: null,
     kind: "region",
-    title: t("场景", "Scenarios"),
-    line: t("先看需求：谁要用它，要解决什么。", "Start from the need: who wants it, and for what."),
+    title: { zh: "场景", en: "Scenarios" },
+    line: {
+      zh: "用产品走通的几件事，一步步写明。",
+      en: "What the product is for, walked step by step.",
+    },
     status: "shipped",
     weight: 1,
-    stat: { label: t("个需求", "needs"), from: "count:scenarios" },
+    stat: { label: { zh: "个场景", en: "scenarios" }, from: "count:scenarios" },
   },
-  scenario(
-    "many-apps",
-    t("多个 Agent 应用，一处管理", "Many Agent apps, one place"),
-    t("几个应用同时干活，一个窗口看全。", "Several apps at work, seen from one window."),
-    {
-      path: t(
-        "新建两个各带一个应用的 Agent，同时向两边提问，在任务管理器里看到两边都在运行，读到两份回答，再看各花了多少钱。",
-        "Create two Agents with an app each, ask both at once, see both running in the Task Manager, read both answers, then read what each Agent cost.",
-      ),
-      route: route("agent", "plugins", "app-center", "chat", "resources", "cost"),
-      prompt: prompt(
-        [
-          "新建两个 Agent：`walk_support` 装插件 `penguin-support`，`walk_slides` 装插件 `use-bento-slides`。检查：两个应用都在应用中心的列表里，状态是 `ready`。",
-          "同时向两个 Agent 各发一个要花些时间的请求，各开一段对话：请 `walk_support` 用 500 字讲茶的历史，请 `walk_slides` 用 500 字讲咖啡的历史。检查：趁它们在回答，读任务管理器的数据，两段对话都显示正在运行。",
-          "读两份回答。检查：每份都答了自己的题目。",
-          "按 Agent 查看今天的花费。检查：两个 Agent 的金额都大于 0。再用 `penguin cost --days 1 --by session` 把本次对话和它开的对话加起来，就是这一趟的花费。",
-          `清理：用 ${DELETE_AGENT} 删掉这两个 Agent。检查：\`penguin agent ls\` 里不再有它们。`,
-        ],
-        [
-          "Create two Agents: `walk_support` with the plugin `penguin-support`, `walk_slides` with the plugin `use-bento-slides`. Check: both apps are in the App Center's list and `ready`.",
-          "Send both Agents a request that takes a while, at the same time and each in a conversation of its own: `walk_support` writes 500 words on the history of tea, `walk_slides` 500 words on the history of coffee. Check: while they write, the Task Manager's data shows both conversations running.",
-          "Read both answers. Check: each is about its own subject.",
-          "Read today's cost by Agent. Check: both Agents have an amount above 0. Then add up this conversation and those it started from `penguin cost --days 1 --by session`: that is the cost of the walk.",
-          `Clean up: delete both Agents with ${DELETE_AGENT}. Check: \`penguin agent ls\` no longer has them.`,
-        ],
-      ),
-      missing: t("对话没有花费上限", "no spending limit for a conversation"),
-      test: "packages/web/e2e/journey-many-apps.spec.mjs",
-    },
-    t(
-      "**谁需要**：客服、写作、数据各用一个 Agent 应用，不想来回切换的人。\n\n**怎么做到**：应用都在应用中心里打开，共用模型库里的密钥；任务管理器列出正在运行的对话，成本中心按 Agent 和模型算账。",
-      "**Who needs it**: anyone with one Agent app for support, one for writing and one for data, who does not want to jump between them.\n\n**What carries it**: every app opens in the App Center and uses the keys in Models. The Task Manager lists what is running, and the Cost Center adds it up by Agent and by model.",
-    ),
-    [doc("web-app", "应用中心", "App Center")],
-  ),
-  scenario(
-    "self-improving-agent",
-    t("会自我改进的 Agent", "An Agent that improves itself"),
-    t(
-      "用领域任务打分，只留下得分更高的改动。",
-      "Scored on your own tasks; only changes that raise the score stay.",
-    ),
-    {
-      path: t(
-        "新建一个 Agent，写几道有标准答案的题考它，把它不知道的规则写进它的 AGENTS.md，再考一遍，分数更高才保留改动。",
-        "Create an Agent, test it with questions whose answers are known, write the rules it lacks into its AGENTS.md, test it again, and keep the change only if the score rose.",
-      ),
-      route: route("agent", "chat", "session", "agent", "cost"),
-      prompt: prompt(
-        [
-          "新建一个 Agent `walk_sorter`，不装插件。检查：`penguin agent ls` 里有它。",
-          "写六条简短的客户留言，各配一个标准答案。规则是：只回答 `billing`、`bug`、`other` 中的一个小写单词，别的都不写；带订单号的一律是 `billing`，哪怕在说故障；夸奖是 `other`。规则先不告诉这个 Agent。检查：六条留言至少用到两种答案，其中有一条是带订单号的故障。",
-          "考前四条，后两条留着：每条开一段新对话，只问它「这条留言属于 billing、bug 还是 other？」并附上留言。逐字比对答案，记下几条全对。检查：得到四个答案和一个分数。",
-          "把规则写进它的 `agent_state/AGENTS.md`，原文另存一份。用新对话再考同样四条，并加上留着的两条，这两条只考一次：答错也不再改规则重考，照实记下。只有四条的分数更高才保留改动，否则还原。检查：分数提高了，留着的两条也对。",
-          "把结果存成当前文件夹里的 `scores.csv`，每条留言一行：`message,expected,before,after`，没考过的写 `-`。检查：有六行数据。",
-          "用 `penguin cost --days 1 --by session` 把本次对话和它开的对话加起来，就是这一趟的花费。",
-          `清理：用 ${DELETE_AGENT} 删掉这个 Agent。检查：\`penguin agent ls\` 里不再有它。`,
-        ],
-        [
-          "Create an Agent `walk_sorter` without plugins. Check: `penguin agent ls` has it.",
-          "Write six short customer messages, each with its right answer by these rules: answer with one lower-case word, `billing`, `bug` or `other`, and nothing else; a message with an order number is always `billing`, even when it reports a fault; praise is `other`. Do not tell the Agent the rules yet. Check: the six use at least two of the answers, and one is a fault with an order number.",
-          'Test it on the first four and keep two aside: a new conversation for each, asking only "Is this message billing, bug or other?" with the message. Compare the answers letter by letter and count the right ones. Check: you have four answers and a score.',
-          "Write the rules into its `agent_state/AGENTS.md` and keep a copy of the old text. Test the same four again in new conversations, and the two kept aside, those only once: if one is wrong, do not mend the rules and ask again, but report it. Keep the change only if the score of the four rose; else put the old text back. Check: the score rose, and the two kept aside are right.",
-          "Save the result as `scores.csv` in the current folder, a row for each message: `message,expected,before,after`, with `-` where it was not asked. Check: it has six rows of data.",
-          "Add up this conversation and those it started from `penguin cost --days 1 --by session`: that is the cost of the walk.",
-          `Clean up: delete the Agent with ${DELETE_AGENT}. Check: \`penguin agent ls\` no longer has it.`,
-        ],
-      ),
-      missing: t("题目好不好，要懂行的人判断", "a person has to judge the test itself"),
-      test: "packages/web/e2e/journey-rsi.spec.mjs",
-    },
-    t(
-      "**谁需要**：Agent 能用但不够好，又说不清该改哪里的人。\n\n**怎么做到**：自进化工作台把你的任务写成考题，另一个 Agent 负责打分，再由优化方法修改 Agent State。每个版本都有快照，每个分数都能查到对应的 Trace。\n\n**现在还做不到**：题目出得好不好，仍然要懂业务的人来判断。",
-      "**Who needs it**: anyone whose Agent works but not well enough, and who cannot say what to change.\n\n**What carries it**: the Self-Evolution Workbench turns your tasks into a test. A separate Agent does the scoring and a method edits the Agent State. Each version has a snapshot, and each score leads to its Trace.\n\n**Not possible yet**: judging whether the test itself is a good one. That still takes a person who knows the work.",
-    ),
-    [
-      doc("self-improvement", "自我改进", "Self-improvement"),
-      doc("self-evolution-workbench", "自进化工作台", "Self-Evolution Workbench"),
-    ],
-  ),
-  scenario(
-    "plugin-app",
-    t("一句话做出应用", "An app from one sentence"),
-    t(
-      "说出需求，边用边改，满意后发布成插件。",
-      "Describe it, change it while you use it, then publish it as a plugin.",
-    ),
-    {
-      path: t(
-        "新建一个 Agent，用一句话让它做个支出簿，在应用中心找到它，记一笔账，再让它加上每月合计，看到合计而那笔账还在。",
-        "Create an Agent, ask it in one sentence for an expense log, find the app in the App Center, save an entry, ask for a monthly total, and see it with the entry still there.",
-      ),
-      route: route("agent", "chat", "plugins", "app-center", "chat", "app-center"),
-      prompt: prompt(
-        [
-          "新建一个 Agent `walk_builder`，装插件 `agent-development`。检查：`penguin agent ls` 里有它。",
-          "用 `penguin run` 只发给它这一句：「给应用中心做一个支出簿应用，名字叫 walk-expenses，装在你自己身上，可以添加和列出支出（日期、名称、金额），做完告诉我添加和列出的接口地址。」检查：应用出现在应用中心的列表里，状态是 `ready`。",
-          "用它给的接口添加一笔支出：今天，Lunch，12.50。检查：列出的支出里有这一笔。",
-          "在同一段对话里再说一句：「列出支出时，再给出每个月的合计。」检查：应用仍是 `ready`，本月合计是 12.50，Lunch 那笔还在。",
-          "用 `penguin cost --days 1 --by session` 把本次对话和它开的对话加起来，就是这一趟的花费。",
-          `清理：用 ${DELETE_AGENT} 删掉这个 Agent，再用 \`penguin plugin remove walk-expenses\` 把插件从服务器上移除，并删掉文件夹 \`walk-expenses\`。检查：\`penguin agent ls\` 和 \`penguin plugin list\` 里都不再有它们。`,
-        ],
-        [
-          "Create an Agent `walk_builder` with the plugin `agent-development`. Check: `penguin agent ls` has it.",
-          'Send it only this sentence with `penguin run`: "Make an expense log app for the App Center, called walk-expenses and installed on yourself, that adds and lists expenses (date, name, amount), and tell me the addresses for adding and listing." Check: the app is in the App Center\'s list and `ready`.',
-          "Add an expense through the address it gave: today, Lunch, 12.50. Check: the list has it.",
-          'In the same conversation, send one more sentence: "Also give the total of each month when you list the expenses." Check: the app is still `ready`, this month\'s total is 12.50, and Lunch is still there.',
-          "Add up this conversation and those it started from `penguin cost --days 1 --by session`: that is the cost of the walk.",
-          `Clean up: delete the Agent with ${DELETE_AGENT}, then take the plugin off the server with \`penguin plugin remove walk-expenses\` and delete the folder \`walk-expenses\`. Check: \`penguin agent ls\` and \`penguin plugin list\` no longer have them.`,
-        ],
-      ),
-      missing: t("公开发布要提 PR 等审核", "publishing takes a reviewed pull request"),
-      test: "packages/web/e2e/journey-one-sentence-app.spec.mjs",
-    },
-    t(
-      "**谁需要**：想要一个小工具，但不想等排期、也不会写代码的人。\n\n**怎么做到**：Agent 把应用写成工作台，在对话旁直接打开。提一个修改意见，页面当场换新，数据不丢，不满意就退回上一版。\n\n**现在还做不到**：发布到公开市场要向索引仓库提交，由人审核，不是一键完成。",
-      "**Who needs it**: someone who wants a small tool without waiting for a developer or writing code.\n\n**What carries it**: the Agent writes the app as a workbench and it opens beside the chat. Ask for a change and the page is replaced on the spot with your data kept, or go back a version.\n\n**Not possible yet**: publishing in one click. The public market takes a submission to the index repository, and a person reviews it.",
-    ),
-    [doc("skills", "工作台插件", "Workbench plugins"), doc("web-app", "应用中心", "App Center")],
-  ),
-  scenario(
-    "robots",
-    t("多模态机器人", "Multimodal robots"),
-    t(
-      "在聊天软件里看图、做事、回传文件的助手。",
-      "An assistant in your chat app that takes a picture and sends work back.",
-    ),
-    {
-      path: t(
-        "连好聊天机器人后发一张图：Agent 看图，照着画一张新图，连同一份说明发回聊天软件，再由定时任务让它主动开口。",
-        "With a chat bot connected, send it a picture: the Agent looks at it, draws a new one from it, sends the drawing and a note back, and a scheduled task makes it write first.",
-      ),
-      route: route("world", "chat", "multimodal", "world", "trigger", "world"),
-      prompt: prompt(
-        [
-          "这段话要由人在聊天软件里发给机器人，并附一张图。先看这段对话的远程控制状态。检查：机器人已连接。没有连接就停下，告诉我怎样连（在侧栏右键这段对话，选「远程控制」）。",
-          "看我发来的图。检查：你能说出图里有什么。",
-          "用 `penguin tools t2i` 以这张图为参考（`--ref`），画出同一个地方的夜景。检查：新图存在当前文件夹里，而且不是空文件。",
-          "写一份 `walk-note.md`，两句话：原图里有什么，新图改了什么。检查：文件在。",
-          "给这段对话加一个两分钟后只跑一次的定时任务 `walk-report`，内容是：报告前五步通过了几步、没通过的原因、花费（`penguin cost --days 1 --by session` 里本对话的金额）和从开始到现在的秒数，开始时间直接写进内容里。检查：任务状态是 `active`。",
-          "现在就回复，写上新图和 `walk-note.md` 的文件名，它们会随回复发到聊天软件里。最后一项检查由我来做：两分钟后，机器人主动发来报告。",
-        ],
-        [
-          "A person sends this to the bot from the chat app, with a picture. First read the state of Remote control for this conversation. Check: the bot is connected. If not, stop and tell me how to connect one (right-click this conversation in the sidebar, then Remote control).",
-          "Look at the picture I sent. Check: you can say what is in it.",
-          "Draw the same place at night with `penguin tools t2i`, with my picture as the reference (`--ref`). Check: the new picture is in the current folder and is not empty.",
-          "Write `walk-note.md`, two sentences: what my picture shows, and what the new one changes. Check: the file is there.",
-          "Add a scheduled task `walk-report` to this conversation that runs once, two minutes from now. Its text: report how many of steps 1 to 5 passed, why any failed, the cost (this conversation in `penguin cost --days 1 --by session`) and the seconds since the start, with the start time written into it. Check: its status is `active`.",
-          "Reply now, naming the new picture and `walk-note.md`: both go to the chat app with the reply. The last check is mine: in two minutes the bot writes first, with the report.",
-        ],
-        false,
-      ),
-      missing: t("飞书和 Telegram 收不了语音", "no voice messages in Feishu and Telegram"),
-      test: "packages/web/e2e/journey-chat-robot.spec.mjs",
-    },
-    t(
-      "**谁需要**：不想打开新软件的团队，和手边只有手机的人。\n\n**怎么做到**：消息渠道把机器人接到一段对话；模型看图，多模态工具负责画图和配音；定时任务让它主动发消息。\n\n**现在还做不到**：飞书和 Telegram 的语音、所有渠道的视频，以及实时通话。需要审批的操作也不能在聊天软件里点同意。管理员不在其中的 Project 里，Agent 还不能画图。",
-      "**Who needs it**: a team that will not open one more app, and anyone with only a phone at hand.\n\n**What carries it**: World connects a bot to a conversation. The model reads the picture, the multimodal tools make images and speech, and a schedule lets it write first.\n\n**Not possible yet**: voice messages in Feishu and Telegram, watching a video, and live calls. A call that needs approval cannot be approved from the chat app either. In a Project the administrator is not in, the Agent cannot draw yet.",
-    ),
-    [doc("remote-control", "远程控制", "Remote control")],
-  ),
-  scenario(
-    "browser-operations",
-    t("无人值守的网页操作", "Hands-off web operations"),
-    t(
-      "用你登录好的账号，到点完成重复的网页工作。",
-      "Repeated web chores, done on time in the accounts you signed in to.",
-    ),
-    {
-      path: t(
-        "在你登录好的浏览器里读出今天的订单，算出合计，填进日报表单并提交，读回已提交的那一行，再由定时任务自己做一遍。",
-        "In the browser you signed in with, read today's orders, add them up, file the total in the report form, read the filed line back, and let a scheduled task do it again by itself.",
-      ),
-      route: route("browser", "chat", "browser", "trigger", "browser", "cost"),
-      prompt: prompt(
-        [
-          "看浏览器状态。检查：可用。不可用就停下，告诉我要连接什么。",
-          "网站是我写在最后的地址。我没写的话，就在当前文件夹写一个练习网站并启动它：`/orders` 列出三笔订单金额，`/report` 有一个填订单数和合计的表单，并列出已提交的日报。检查：订单页能打开。如果要登录，请我去浏览器里登录，不要自己输密码。",
-          "读出订单，算出笔数和合计，填进日报表单，提交一次。检查：日报页多了一行，数字和你算的一样。",
-          "加一个每天运行、第一次现在就跑的定时任务 `walk-daily`（`--start-at now --period 1d`），在新对话里做同样的事。两段对话共用浏览器，所以先关掉你的标签页，等那段对话做完再看。检查：三分钟内日报页又多了一行，数字和那时的订单一致。",
-          "清理：删掉这个定时任务，关掉你打开的标签页，停掉练习网站。检查：`penguin schedule ls` 里不再有它。",
-          "用 `penguin cost --days 1 --by session` 把本次对话和定时任务的对话加起来，就是这一趟的花费。",
-        ],
-        [
-          "Read the state of the browser. Check: it is available. If not, stop and tell me what to connect.",
-          "The site is the address I give at the end. If I gave none, write a practice site in the current folder and start it: `/orders` lists the totals of three orders, `/report` has a form for the number of orders and their total and lists the reports filed. Check: the orders page opens. If it asks for a sign-in, ask me to sign in in the browser; do not type a password yourself.",
-          "Read the orders, work out their number and total, fill in the report form and send it once. Check: the report page has one new line with your numbers.",
-          "Add a daily scheduled task `walk-daily` whose first run is now (`--start-at now --period 1d`) and which does the same in a new conversation. Both conversations share the browser, so close your tab first and look again only when the other has finished. Check: within three minutes the report page has another line, with the numbers of the orders at that time.",
-          "Clean up: remove the scheduled task, close the tabs you opened and stop the practice site. Check: `penguin schedule ls` no longer has it.",
-          "Add up this conversation and the scheduled one from `penguin cost --days 1 --by session`: that is the cost of the walk.",
-        ],
-      ),
-      missing: t("登录过期要你重新登录", "you renew an expired sign-in yourself"),
-      test: "packages/web/e2e/journey-web-operations.spec.mjs",
-    },
-    t(
-      "**谁需要**：每天在几个后台之间抄数据、发内容、查状态的人。\n\n**怎么做到**：浏览器里你先登录一次，Agent 用同一个账号操作；定时任务每天启动它；结果发回聊天软件。\n\n**现在还做不到**：登录过期或遇到验证码时，Agent 会停下来等你。电脑和服务都要保持运行，错过的时间不会补跑。",
-      "**Who needs it**: anyone who copies numbers, posts updates or checks a status in several back offices every day.\n\n**What carries it**: you sign in once in the browser and the Agent works in that account. A schedule starts it each day and the result goes to your chat app.\n\n**Not possible yet**: getting past an expired sign-in or a captcha; the Agent stops and waits for you. The computer and the server have to be on, and a missed time is not made up.",
-    ),
-    [
-      doc("builtin-browser", "内置浏览器", "Built-in browser"),
-      doc("schedules", "定时任务", "Scheduled tasks"),
-    ],
-  ),
+  ...scenarios.map(({ id, title, line, route, ...walk }): MapNodeInput => ({
+    id: `scenarios/${id}`,
+    parent: "scenarios",
+    kind: "scenario",
+    title,
+    line,
+    status: "shipped",
+    weight: 1,
+    walk: { ...walk, route: route.map((name) => `capabilities/${name}`) },
+  })),
 ];
 
-const uses = (scene: string, ...capabilities: string[]): MapEdge[] =>
-  capabilities.map((to) => ({
-    from: `scenarios/${scene}`,
-    to: `capabilities/${to}`,
+export const edges: MapEdge[] = scenarios.flatMap(({ id, route }) =>
+  [...new Set(route)].map((name) => ({
+    from: `scenarios/${id}`,
+    to: `capabilities/${name}`,
     kind: "uses" as const,
-  }));
-
-export const edges: MapEdge[] = [
-  ...uses("many-apps", "app-center", "model", "resources", "cost"),
-  ...uses("robots", "world", "chat", "model", "multimodal", "trigger"),
-  ...uses("self-improving-agent", "agent", "session", "plugins", "cost"),
-  ...uses("plugin-app", "chat", "plugins", "agent"),
-  ...uses("browser-operations", "browser", "chat", "trigger", "world"),
-];
+  })),
+);
