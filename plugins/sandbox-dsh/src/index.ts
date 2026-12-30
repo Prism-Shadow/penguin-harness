@@ -182,7 +182,7 @@ export function rungLimits(rung: string, enforcement: "full" | "partial"): Sandb
   limits.push({
     text: "Landlock: under Workspace Write the temporary directory is the host's shared /tmp, writable by every confined command; it cannot be closed or made private here.",
     textZh:
-      "Landlock：仅工作区可写下，临时目录就是宿主共享的 /tmp，每条受限命令都可写；本机无法关闭它，也无法让它私有。",
+      "Landlock：仅工作区可写下，临时文件夹就是宿主共享的 /tmp，每条受限命令都可写；本机无法关闭它，也无法让它私有。",
   });
   if (enforcement === "partial") {
     limits.push({

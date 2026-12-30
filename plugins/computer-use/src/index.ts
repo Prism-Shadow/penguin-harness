@@ -111,7 +111,7 @@ const probes = new Map<string, Probe>();
         description:
           "Agents see and operate the apps on this server's desktop with penguin computer, through agent-desktop. It acts as the server's own user, outside the Agent sandbox, and can operate any window on this desktop — a browser tab showing the PenguinHarness Web App included, where an Agent could approve its own requests or change settings; only the desktop app's own windows are protected. By default only administrators and their Agents may use it.",
         descriptionZh:
-          "Agent 用 penguin computer 经 agent-desktop 查看并操作这台服务器桌面上的应用。它以服务端自身的用户身份运行，不受 Agent 沙盒约束，能操作这个桌面上的任何窗口——包括显示 PenguinHarness Web App 的浏览器标签页，Agent 可能在那里批准自己的请求或修改设置；只有桌面应用自己的窗口受到保护。缺省只有管理员及其 Agent 可以使用。",
+          "Agent 用 penguin computer 经 agent-desktop 查看并操作这台服务器桌面上的应用。它以服务端自身的用户身份运行，不受 Agent 沙箱约束，能操作这个桌面上的任何窗口——包括显示 PenguinHarness Web App 的浏览器标签页，Agent 可能在那里批准自己的请求或修改设置；只有桌面应用自己的窗口受到保护。缺省只有管理员及其 Agent 可以使用。",
         switch: "enabled",
         properties: {
           enabled: {
