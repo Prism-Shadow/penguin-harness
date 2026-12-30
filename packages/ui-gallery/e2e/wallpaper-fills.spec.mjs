@@ -201,8 +201,8 @@ test.describe("message fills on a custom background", () => {
 
   test("float a toast on its own opaque surface, outside the shell (Frost)", async ({ page }) => {
     await openChat(page, { theme: "modern", wallpaper: true });
-    await page.locator('aside a[href*="s-publish"], aside [data-session-id="s-publish"]').first().click({ button: "right" });
-    await page.getByRole("menuitem", { name: "Copy Session ID" }).click();
+    await page.locator('aside [data-session-id="s-publish"]').click({ button: "right" });
+    await page.getByText("Copy Session ID", { exact: true }).click();
     const toast = page.locator('section[aria-live="polite"] .ui-notice');
     await expect(toast).toBeVisible();
     const found = await toast.evaluate((el) => ({
