@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `AppTitleRow`.
 
 ## Props
 
-- **AppTitleRow** `title: string`, `status?: string`, `back?: AppTitleRowAction`, `buttons?: readonly AppTitleRowButton[]`, `disabled?: boolean`
+- **AppTitleRow** `title: string`, `status?: string`, `back?: AppTitleRowAction`, `buttons?: readonly AppTitleRowButton[]`, `disabled?: boolean`, `headingLevel?: 1 | 2 | 3 | 4 | 5 | 6`
 
 ## Usage
 

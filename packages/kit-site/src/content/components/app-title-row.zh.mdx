@@ -53,8 +53,9 @@ import { AppTitleRow, toast } from "@prismshadow/penguin-kit"
 | `back` | `{ id, label, onPress, disabled? }` | |
 | `buttons` | `AppTitleRowButton[]` | `[]` |
 | `disabled` | `boolean` | `false` |
+| `headingLevel` | `1`–`6` | `1` |
 
-`status` 是标题旁的一两个词。页面自己的对话框打开时，用 `disabled` 停用整行。
+`status` 是标题旁的一两个词。页面自己的对话框打开时，用 `disabled` 停用整行。应用放在别的页面里展示时，用 `headingLevel` 给标题设成那个位置该有的级别。
 
 ### AppTitleRowButton \{#apptitlerowbutton\}
 
