@@ -2,9 +2,9 @@ import * as React from "react"
 import { Link } from "react-router"
 import { buttonVariants } from "@prismshadow/penguin-kit"
 
-import AlarmApp from "../home/apps/alarm/app"
 import { AlreadyWritten } from "../home/already-written"
-import { AppPlace, useInSight } from "../home/app-place"
+import { AppPlace } from "../home/app-place"
+import { ALARM_PLACE } from "../home/apps/alarm/place"
 import { WithoutSaying } from "../home/without-saying"
 import { Asked, Words } from "../home/words"
 import { Yours } from "../home/yours"
@@ -12,6 +12,7 @@ import { type Lang, usePrefs } from "../site/prefs"
 import { components } from "../site/registry"
 import { DOWNLOAD } from "../site/repository"
 
+const alarm = () => import("../home/apps/alarm/app")
 const florist = () => import("../home/apps/florist/app")
 const lease = () => import("../home/apps/lease/app")
 const returns = () => import("../home/apps/returns/app")
@@ -47,12 +48,20 @@ const copy = {
 /** A page for an Agent has the window's height, so that its talk, its answer and its buttons are in sight together. */
 const WHOLE = "h-[calc(100svh-var(--shell-row))] max-h-240 min-h-128"
 
+/** One thing an Agent built: what was asked for, and the app under it from edge to edge. */
+function Built({ app, load, room, children }: { app: string; load: React.ComponentProps<typeof AppPlace>["load"]; room: string; children: React.ReactNode }) {
+  return (
+    <section className="pt-24 @5xl/page:pt-40" data-app={app}>
+      {children}
+      <AppPlace load={load} headingLevel={3} room={room} className="mt-10 border-y @5xl/page:mt-14" />
+    </section>
+  )
+}
+
 /** A walk past what Agents built with the kit: pages for an Agent at one task, and apps for a trade by turns; the last place is the reader's. */
 export function HomePage() {
   const { lang } = usePrefs()
   const t = copy[lang]
-  const first = React.useRef<HTMLDivElement>(null)
-  const seen = useInSight(first)
   return (
     <div className="@container/page" data-page="home">
       {/* The first screen is the window's height, a low one too: the sentence, the page it made and both buttons are in it. */}
@@ -81,31 +90,25 @@ export function HomePage() {
             </div>
           </div>
         </header>
-        <div ref={first} className={`border-t [contain-intrinsic-height:auto_48rem] [content-visibility:auto] ${WHOLE} @6xl/page:h-auto @6xl/page:min-h-0 @6xl/page:border-s @6xl/page:border-t-0`}>
-          <AlarmApp playing={seen} headingLevel={2} />
-        </div>
+        <AppPlace load={alarm} headingLevel={2} waiting={ALARM_PLACE} room={`${WHOLE} @6xl/page:h-auto @6xl/page:min-h-0`} className="border-t @6xl/page:border-s @6xl/page:border-t-0" />
       </section>
-      <section className="pt-24 @5xl/page:pt-40" data-app="florist">
+      <Built app="florist" load={florist} room="h-290 @2xl/page:h-184">
         <Words title={t.florist} app="florist" wide className="px-(--site-page-px)" />
-        <AppPlace load={florist} headingLevel={3} room="h-290 @2xl/page:h-184" className="mt-10 border-y @5xl/page:mt-14" />
-      </section>
-      <section className="pt-24 @5xl/page:pt-40" data-app="lease">
+      </Built>
+      <Built app="lease" load={lease} room="h-196 @4xl/page:h-[calc(100svh-var(--shell-row))] @4xl/page:max-h-240 @4xl/page:min-h-128">
         <Asked app="lease" className="px-(--site-page-px)">
           {t.lease}
         </Asked>
-        <AppPlace load={lease} headingLevel={3} room="h-196 @4xl/page:h-[calc(100svh-var(--shell-row))] @4xl/page:max-h-240 @4xl/page:min-h-128" className="mt-10 border-y @5xl/page:mt-14" />
-      </section>
+      </Built>
       <AlreadyWritten />
-      <section className="pt-24 @5xl/page:pt-40" data-app="wall">
+      <Built app="wall" load={wall} room="h-182 @4xl/page:h-[calc(100cqw*690/1400+12.2rem)]">
         <Words title={t.wall} app="wall" wide className="px-(--site-page-px)" />
-        <AppPlace load={wall} headingLevel={3} room="h-182 @4xl/page:h-[calc(100cqw*690/1400+12.2rem)]" className="mt-10 border-y @5xl/page:mt-14" />
-      </section>
-      <section className="pt-24 @5xl/page:pt-40" data-app="returns">
+      </Built>
+      <Built app="returns" load={returns} room={WHOLE}>
         <Asked app="returns" className="px-(--site-page-px)">
           {t.returns}
         </Asked>
-        <AppPlace load={returns} headingLevel={3} room={WHOLE} className="mt-10 border-y @5xl/page:mt-14" />
-      </section>
+      </Built>
       <WithoutSaying />
       <Yours />
     </div>

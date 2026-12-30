@@ -1,24 +1,17 @@
 import * as React from "react"
-import { BarChart } from "recharts"
-import { AnimatedNumber, Attachment, BubbleGroup, Card, Citation, Collapsible, Field, FileIcon, IconText, Input, Message, NumberInput, PictureChoice, Plan, Segmented, Slider, Status, StatusIcon, SubagentChip, Table, Textarea, cn } from "@prismshadow/penguin-kit"
+import { cn } from "@prismshadow/penguin-kit"
 
 import { useAsked } from "../site/ask-again"
 import { NotHere } from "../site/not-here"
-
-/**
- * What the apps use of the kit and the page itself does not. Named here, it comes with the page, and an app
- * is one file that can fail: a browser doesn't ask again for a file that several others share.
- */
-const PARTS = [AnimatedNumber, Attachment, BarChart, BubbleGroup, Card, Citation, Collapsible, Field, FileIcon, IconText, Input, Message, NumberInput, PictureChoice, Plan, Segmented, Slider, Status, StatusIcon, SubagentChip, Table, Textarea]
 
 type App = React.ComponentType<{ playing?: boolean; headingLevel?: 1 | 2 | 3 }>
 
 /**
  * The place of one app. The app is loaded when the reader is on the way to it, told whether enough of it
  * is on screen to play, and drawn only while it can be seen. `room` is its height at every width: the app
- * fills it, so that nothing on the page moves when the app comes, or doesn't.
+ * fills it, so that nothing on the page moves when the app comes, or doesn't. `waiting` stands there till then.
  */
-export function AppPlace({ load, headingLevel, room, className }: { load: () => Promise<{ default: App }>; headingLevel: 2 | 3; room: string; className?: string }) {
+export function AppPlace({ load, headingLevel, room, className, waiting }: { load: () => Promise<{ default: App }>; headingLevel: 2 | 3; room: string; className?: string; waiting?: React.ReactNode }) {
   const place = React.useRef<HTMLDivElement>(null)
   const seen = useInSight(place)
   const [near, setNear] = React.useState(false)
@@ -27,10 +20,10 @@ export function AppPlace({ load, headingLevel, room, className }: { load: () => 
     eye.observe(place.current!)
     return () => eye.disconnect()
   }, [])
-  const { value, failed, again } = useAsked(near && PARTS.every(Boolean) ? load : undefined)
+  const { value, failed, again } = useAsked(near ? load : undefined)
   return (
     <div ref={place} className={cn("relative [contain-intrinsic-height:auto_40rem] [content-visibility:auto]", room, className)}>
-      {value ? <value.default playing={seen} headingLevel={headingLevel} /> : !near ? <div className="absolute inset-0 bg-muted/50" /> : <NotHere part="app" failed={failed} again={again} className="absolute inset-0 pb-72" />}
+      {value ? <value.default playing={seen} headingLevel={headingLevel} /> : !failed && (waiting || !near) ? (waiting ?? <div className="absolute inset-0 bg-muted/50" />) : <NotHere part="app" failed={failed} again={again} className="absolute inset-0 pb-72" />}
     </div>
   )
 }

@@ -5,8 +5,11 @@
  * When the reader asks for an app's code, or comes to an app that isn't loaded yet,
  * Then its own place says so and the page stays; and with the line back, it comes.
  *
- * Given the site is built,
- * Then an app further down is one file, since a browser never asks again for a shared one that failed.
+ * Given a file that several apps share fails,
+ * Then "Try again" brings it too, though a browser doesn't ask twice for one it was told to import.
+ *
+ * Given the first app isn't loaded yet,
+ * Then the first words and buttons are there without it, and no chart came with the page.
  *
  * Given one app's file fails alone,
  * Then only its place says so, and "Try again" really asks for it again.
@@ -121,12 +124,34 @@ test("without a line, an app further down says so in its place", async (t) => {
   await stays(page)
 })
 
-test("an app is one file: what it shares with others came with the page", () => {
-  const page = needs(fs.readdirSync(assets).find((f) => /^home-.*\.js$/.test(f) && fs.readFileSync(path.join(assets, f), "utf8").includes("data-without-saying")))
-  for (const text of ["Climb it again", "Collected today", "Before you sign", "Return notes"]) {
-    const file = fileWith(text)
-    assert.deepEqual([...needs(file)].filter((f) => f !== file && !page.has(f)), [], `name what the app with “${text}” uses in src/home/app-place.tsx`)
-  }
+test("a file that several apps share can fail and be asked for again", async (t) => {
+  const { page } = await open(t)
+  const own = fileWith("Return notes")
+  const home = needs(fs.readdirSync(assets).find((f) => /^home-.*\.js$/.test(f) && fs.readFileSync(path.join(assets, f), "utf8").includes("data-without-saying")))
+  const shared = [...needs(own)].filter((f) => f !== own && !home.has(f))
+  assert.ok(shared.some((f) => /^chart/.test(f)), "the page brought the charts along, before anybody comes near one")
+  const names = new RegExp(`/assets/(${shared.join("|").replaceAll(".", "\\.")})`)
+  const refuse = (route) => route.abort()
+  await page.route(names, refuse)
+  await goTo(page, "[data-app=returns]")
+  await page.locator("[data-app=returns] [data-not-here=app]").waitFor()
+  await page.unroute(names, refuse)
+  await page.locator("[data-app=returns]").getByRole("button", { name: "Try again" }).click()
+  await page.locator("[data-app=returns]").getByText("Why did returns go up?").waitFor()
+  await stays(page)
+})
+
+test("the first words and buttons don't wait for the app beside them", async (t) => {
+  const page = await browser.newPage()
+  t.after(() => page.close())
+  let come
+  const held = new Promise((done) => (come = done))
+  await page.route(`**/${fileWith("Checkout alarm")}*`, async (route) => (await held, route.continue()))
+  await page.goto(`${origin}/?lang=en`)
+  await page.getByRole("link", { name: "Download PenguinHarness" }).first().waitFor()
+  assert.equal(await page.locator("[data-first] [data-slot=message-scroller]").count(), 0)
+  come()
+  await page.locator("[data-first] [data-slot=message-scroller]").waitFor()
 })
 
 test("one file that fails takes only its own place, and is asked for again", async (t) => {

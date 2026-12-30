@@ -1,9 +1,8 @@
 // A page for one Agent and one task: the checkout fails at night. It looks for the cause step by step, and asks before it touches the live site.
 import * as React from "react"
 import { CircleDashedIcon } from "lucide-react"
-import { Line, LineChart, ReferenceLine, useXAxisScale, useYAxisScale, XAxis, YAxis } from "recharts"
 import {
-  AnimatedNumber, AppTitleRow, Bubble, BubbleContent, ChartContainer, cn,
+  AnimatedNumber, AppTitleRow, Bubble, BubbleContent, cn,
   Confirmation, ConfirmationAccepted, ConfirmationAction, ConfirmationActions, ConfirmationDescription, ConfirmationRejected, ConfirmationRequest, ConfirmationTitle,
   Diff, DiffContent, DiffHeader, DiffStat, DiffTitle, LogView, LogViewContent, MessageScroller, MessageScrollerButton, MessageScrollerContent, MessageScrollerItem, MessageScrollerProvider, MessageScrollerViewport,
   Progress, PromptInput, PromptInputFooter, PromptInputSubmit, PromptInputTextarea, PromptInputTools, Status, Suggestion, Suggestions,
@@ -71,7 +70,6 @@ const TRIED = ["v481 total 86.00 \u001b[32mcharged\u001b[39m", "v482 total NaN  
 const [V481, V482, V483] = ["item.price", "item.price.amount", "(item.price.amount ?? item.price)"].map((price) => `export function total(cart: Cart) {\n  return cart.items.reduce((sum, item) => sum + ${price}, 0)\n}`)
 const COMMAND = "deploy rollback checkout-api --to v481"
 const TARGETS = ["checkout-api", "v480 … v482", "v481 … v482", "cart from 03:01", COMMAND]
-const AXIS = [{ at: -4, none: 0 }, { at: END, none: 0 }]
 const Now = React.createContext(0)
 const LARGE = "text-2xl font-medium tracking-tight text-pretty [@media(height>=48rem)]:@3xl/app:text-3xl"
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -220,26 +218,24 @@ const Roll = React.memo(function Roll({ t, allowed, onYes, onNo }: { t: Text; al
   )
 })
 
-/** The share of failed checkouts. The chart is drawn once; the line alone goes on with the night. */
+/** The share of failed checkouts, drawn over the minutes from -4 to the end. The line alone goes on with the night. */
 const Rate = React.memo(function Rate({ back, t }: { back: number; t: Text }) {
+  const marks = [LIVE, back].filter((at) => at < END)
   return (
-    <ChartContainer config={{}} className="aspect-auto h-24 w-full text-current @3xl/app:h-full [@media(height<48rem)]:@xl/app:h-32 [@media(height<48rem)]:@xl/app:self-end">
-      <LineChart accessibilityLayer={false} data={AXIS} margin={{ left: 4, right: 4, top: 4, bottom: 4 }}>
-        <XAxis hide dataKey="at" type="number" domain={[-4, END]} />
-        <YAxis hide domain={[0, 50]} />
-        {[LIVE, back].map((at, i) => (at < END ? <ReferenceLine key={at} x={at} stroke="currentColor" strokeDasharray="2 5" label={{ value: i ? t.roll[3] : t.events[0], position: i ? "insideBottomRight" : "insideTopLeft", fill: "currentColor", fontSize: "0.875rem" }} /> : null))}
-        <Line dataKey="none" stroke="none" dot={false} activeDot={false} isAnimationActive={false} />
+    <div aria-hidden className="relative h-24 text-sm @3xl/app:h-full [@media(height<48rem)]:@xl/app:h-32 [@media(height<48rem)]:@xl/app:self-end">
+      <svg viewBox={`-4 0 ${END + 4} 50`} preserveAspectRatio="none" fill="none" stroke="currentColor" className="absolute inset-0 size-full">
+        {marks.map((at) => <path key={at} d={`M${at} 0V50`} strokeDasharray="2 5" vectorEffect="non-scaling-stroke" />)}
         <Failed back={back} />
-      </LineChart>
-    </ChartContainer>
+      </svg>
+      {marks.map((at, i) => <p key={at} className={i ? "absolute bottom-0 pe-1.5" : "absolute top-0 ps-1.5"} style={{ [i ? "right" : "left"]: `${((i ? END - at : at + 4) / (END + 4)) * 100}%` }}>{i ? t.roll[3] : t.events[0]}</p>)}
+    </div>
   )
 })
 
 function Failed({ back }: { back: number }) {
-  const [x, y, now] = [useXAxisScale(), useYAxisScale(), React.use(Now)]
-  if (!x || !y) return null
-  const line = Array.from({ length: Math.floor((now + 4) * 7) + 1 }, (_, i) => i / 7 - 4).map((at) => `${x(at)!.toFixed(1)},${y(failing(at, back))!.toFixed(1)}`)
-  return <polyline points={line.join(" ")} fill="none" stroke="currentColor" strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" />
+  const now = React.use(Now)
+  const line = Array.from({ length: Math.floor((now + 4) * 7) + 1 }, (_, i) => i / 7 - 4).map((at) => `${at.toFixed(2)},${(48 - failing(at, back)).toFixed(1)}`)
+  return <polyline points={line.join(" ")} strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
 }
 
 const Part = ({ id, children }: { id: string; children: React.ReactNode }) => (
