@@ -4,17 +4,21 @@
  * without changing the preference.
  */
 import { RESIZE_HANDLE_PX } from "@prismshadow/penguin-ui";
+import { TEXT_SIZE_PX, type TextSize } from "@prismshadow/penguin-ui/boot";
 import { useStore } from "zustand/react";
 import { createStore } from "zustand/vanilla";
 
 const MIN_WIDTH = 320;
 const MAX_DEFAULT_WIDTH = 720;
-export const MIN_CONVERSATION_WIDTH = 320;
+/** At larger text sizes the composer needs space for its first tool beside the fixed actions. */
+export function conversationWidthFor(textSize: TextSize): number {
+  return Math.max(320, Math.ceil(18.5 * parseFloat(TEXT_SIZE_PX[textSize])));
+}
 const WIDTH_STORAGE_KEY = "penguin.panelWidth";
 
 /** Keep the conversation usable when the navigation column takes a larger share of the window. */
-export function dockWidthFor(preferred: number, hostWidth: number): number {
-  return Math.max(0, Math.min(preferred, hostWidth - MIN_CONVERSATION_WIDTH - RESIZE_HANDLE_PX));
+export function dockWidthLimit(hostWidth: number, textSize: TextSize): number {
+  return Math.max(0, hostWidth - conversationWidthFor(textSize) - RESIZE_HANDLE_PX);
 }
 
 /** Only the initial and reset sizes use the proportional default. */
@@ -63,8 +67,8 @@ export function usePanelWidthValue(): number {
 }
 
 /** The drag already accounts for the space left beside the conversation. */
-export function setPanelWidth(px: number): void {
-  writeWidth(Math.max(MIN_WIDTH, Math.round(px)));
+export function setPanelWidth(px: number, limit: number): void {
+  writeWidth(Math.max(MIN_WIDTH, Math.min(limit, Math.round(px))));
 }
 
 /** Persists the current width; call once at the end of a drag, not per frame. */

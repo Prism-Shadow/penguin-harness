@@ -16,7 +16,6 @@
 import { createPortal } from "react-dom";
 import type { CSSProperties } from "react";
 import { COARSE_POINTER_QUERY } from "@prismshadow/penguin-web/internal";
-import { dockWidthFor, panelWidth } from "./use-panel-width";
 import { bottomDockHeight } from "./bottom-dock-size";
 import { composerHeight } from "./composer-height";
 import { bottomRatio, type DockPosition } from "./dock-state";
@@ -79,7 +78,8 @@ function previewStyle(element: HTMLElement, position: DockPosition): CSSProperti
     return { left: area.left, top: area.bottom - height, width: area.width, height };
   }
   const row = element.querySelector("[data-dock-row]")?.getBoundingClientRect() ?? host;
-  const width = existing?.width ?? dockWidthFor(panelWidth(), row.width);
+  const area = element.querySelector<HTMLElement>("[data-dock-area]");
+  const width = existing?.width ?? Number(area?.dataset.rightDockWidth ?? 0);
   return { left: row.right - width, top: row.top, width, height: row.height };
 }
 

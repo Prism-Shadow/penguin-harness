@@ -11,7 +11,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { RESIZE_HANDLE_PX } from "@prismshadow/penguin-ui";
-import { PageIdentity } from "@prismshadow/penguin-web/internal";
+import { PageIdentity, useTheme } from "@prismshadow/penguin-web/internal";
 import {
   borrowedDockPanel,
   dockTabs,
@@ -19,7 +19,7 @@ import {
   fullscreenDock,
   type DockPosition,
 } from "./dock-state";
-import { dockWidthFor, MIN_CONVERSATION_WIDTH, usePanelWidthValue } from "./use-panel-width";
+import { conversationWidthFor, dockWidthLimit, usePanelWidthValue } from "./use-panel-width";
 import type { DockMount } from "./use-dock-mount";
 
 export interface PanelBodyProps {
@@ -37,10 +37,10 @@ interface PanelContainers {
   nodes: Map<string, HTMLElement>;
   parking: RefObject<HTMLDivElement | null>;
 }
-const AreaWidth = createContext<number | null>(null);
+const WidthLimit = createContext(Number.POSITIVE_INFINITY);
 
-export function useDockAreaWidth() {
-  return useContext(AreaWidth);
+export function useDockWidthLimit() {
+  return useContext(WidthLimit);
 }
 
 const Containers = createContext<PanelContainers | null>(null);
@@ -109,7 +109,9 @@ export function DockPanelArea({
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  const width = hostWidth === null ? preferred : dockWidthFor(preferred, hostWidth);
+  const { textSize } = useTheme();
+  const limit = hostWidth === null ? Number.POSITIVE_INFINITY : dockWidthLimit(hostWidth, textSize);
+  const width = Math.min(preferred, limit);
   const page = useContext(PageIdentity);
   const parking = useRef<HTMLDivElement>(null);
   const pool = useRef<PanelContainers>({ nodes: new Map(), parking }).current;
@@ -155,7 +157,7 @@ export function DockPanelArea({
   }
   return (
     <Containers.Provider value={pool}>
-      <AreaWidth.Provider value={hostWidth}>
+      <WidthLimit.Provider value={limit}>
         <div
           ref={area}
           data-dock-area
@@ -169,7 +171,7 @@ export function DockPanelArea({
             data-dock-row
             className="col-start-1 row-span-2 row-start-1 grid min-h-0 min-w-0 grid-rows-subgrid"
             style={{
-              gridTemplateColumns: `minmax(min(${MIN_CONVERSATION_WIDTH}px, calc(100% - ${RESIZE_HANDLE_PX}px)), 1fr) auto`,
+              gridTemplateColumns: `minmax(min(${conversationWidthFor(textSize)}px, calc(100% - ${RESIZE_HANDLE_PX}px)), 1fr) auto`,
             }}
           >
             <div
@@ -199,7 +201,7 @@ export function DockPanelArea({
             return node ? createPortal(<Body {...props} />, node, props.id) : null;
           })}
         </div>
-      </AreaWidth.Provider>
+      </WidthLimit.Provider>
     </Containers.Provider>
   );
 }

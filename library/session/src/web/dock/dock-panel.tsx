@@ -94,7 +94,7 @@ import {
   DockPanelArea,
   NativePanelSlot,
   useNativePanelSlots,
-  useDockAreaWidth,
+  useDockWidthLimit,
   type PanelBodyProps,
 } from "./dock-panel-bodies";
 import type { ComponentProps } from "react";
@@ -128,7 +128,6 @@ import {
 } from "./dock-state";
 import { useSessionShortcuts, type SessionShortcut } from "./session-shortcuts";
 import {
-  dockWidthFor,
   persistPanelWidth,
   resetPanelWidth,
   setPanelWidth,
@@ -390,8 +389,8 @@ export function DockPanel({
   // ------------------------------------------------------------------------ boundary resize
   const [resizing, setResizing] = useState(false);
   const preferredWidth = usePanelWidthValue();
-  const hostWidth = useDockAreaWidth();
-  const sideWidth = hostWidth === null ? preferredWidth : dockWidthFor(preferredWidth, hostWidth);
+  const widthLimit = useDockWidthLimit();
+  const sideWidth = Math.min(preferredWidth, widthLimit);
   const bottomArea = () =>
     dockHost()?.querySelector<HTMLElement>("[data-dock-bottom-area]") ?? null;
   const coveredElement = () => (horizontal ? bottomArea() : dockHost());
@@ -428,7 +427,7 @@ export function DockPanel({
       setBottomRatio(Math.min(pane.bottom - event.clientY, max) / column.host);
     } else {
       const asked = pane.right - event.clientX;
-      setPanelWidth(hostWidth === null ? asked : dockWidthFor(asked, hostWidth));
+      setPanelWidth(asked, widthLimit);
     }
   };
   const resizeEnd = (committed: boolean): void => {
