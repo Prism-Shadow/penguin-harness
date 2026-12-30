@@ -175,7 +175,7 @@ export const writeFigures = (file, rows) =>
     rows.map((r) => ({ says: "", same: "", ...r, ...(r.who === "you" ? { point: "" } : {}) })),
   );
 
-/** The filled rows, or what is missing; only of an exam can it be that it does not say the figure. */
+/** The filled rows, or what is missing. */
 export function readFigures(file, asked = []) {
   const name = path.basename(file);
   const filled = list(file) ?? [];
@@ -190,7 +190,7 @@ export function readFigures(file, asked = []) {
     const before = filled.some((r) => r?.says);
     return before ? { error: `your own rows in ${name} are empty` } : { rows: [] };
   }
-  const bare = rows.find((r) => !r.says !== !r.same || (!r.says && !/exam/.test(r.who)));
+  const bare = rows.find((r) => !r.says || !r.same);
   if (bare) return { error: `\`says\` or \`same\` is empty for "${bare.who}" in ${name}` };
   const letters = [...filled.filter((r) => r?.says).map((r) => text(r.same).toUpperCase())];
   if (new Set(letters).size > 1 && !rows.at(-1).point)

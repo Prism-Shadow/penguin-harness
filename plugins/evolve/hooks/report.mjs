@@ -36,7 +36,7 @@ const TEXT = {
     declined: "It was not put into your Workspace, because that was not allowed.",
     remains: (n) => `What it still gets wrong${n ? ` (and ${n} more)` : ""}:`,
     dispute: (d) =>
-      `**The main figure or conclusion is in dispute${d.point ? `: ${d.point}` : ""}.** ${d.name} says ${d.mine}; of ${d.of} others who worked it out, ${d.others} came to another: ${d.says.join("; ")}. Nobody here can say for certain who is right, so check this point before you rely on it.${d.exam ? " The hidden exam rests on one of these answers itself, so its score does not decide this." : ""}`,
+      `**The main figure or conclusion is in dispute${d.point ? `: ${d.point}` : ""}.** ${d.name} says ${d.mine}; of ${d.of} others who worked it out, ${d.others} came to another: ${d.says.join("; ")}. Nobody here can say for certain who is right, so check this point before you rely on it.${d.exam ? " The score of the hidden exam does not decide this: whoever wrote it had to settle on one answer himself." : ""}`,
     thrown: ({ left, of }) =>
       `Whether your result is right could not be found out: whoever graded it threw out ${of - left} of the ${of} checks of an exam as mistaken, and that is too many to trust either of the two.`,
     why: "Why the first version lost points:",
@@ -61,7 +61,9 @@ const TEXT = {
       declined: () => "the change to its Skills was not allowed.",
       dispute: (r, p) =>
         p.kind === "harder"
-          ? `the exam of the harder task “${p.title}” was in dispute.`
+          ? p.verdict.thrown
+            ? `the exam of the harder task “${p.title}” was in dispute.`
+            : `on the harder task “${p.title}” not everybody who worked out the main figure came to the same.`
           : p.verdict.gain
             ? "nothing is learned from a result that is in dispute."
             : "",
@@ -114,7 +116,7 @@ const TEXT = {
     declined: "没有放进你的 Workspace，因为这一步没有获得允许。",
     remains: (n) => `它还有这些错${n ? `（另外还有 ${n} 处）` : ""}：`,
     dispute: (d) =>
-      `**主要数字或结论有争议${d.point ? `：${d.point}` : ""}。**${d.name}写的是：${d.mine}；另有 ${d.of} 方核算过，其中 ${d.others} 方得出的不一样：${d.says.join("；")}。这里没有人能断定谁对，请先核实这一点，再据此做决定。${d.exam ? "保密检查题本身也以其中一种答案为准，所以它的分数不能说明谁对。" : ""}`,
+      `**主要数字或结论有争议${d.point ? `：${d.point}` : ""}。**${d.name}写的是：${d.mine}；另有 ${d.of} 方核算过，其中 ${d.others} 方得出的不一样：${d.says.join("；")}。这里没有人能断定谁对，请先核实这一点，再据此做决定。${d.exam ? "保密检查题的分数不能说明谁对：出题的人自己也只能认定其中一种答案。" : ""}`,
     thrown: ({ left, of }) =>
       `没能查清你的结果对不对：评分的一方认为一份 ${of} 道的检查题里有 ${of - left} 道出错了，数量太多，两边都不能轻信。`,
     why: "初版为什么丢分：",
@@ -135,7 +137,9 @@ const TEXT = {
       declined: () => "修改 Skill 没有获得允许。",
       dispute: (r, p) =>
         p.kind === "harder"
-          ? `更难的任务「${p.title}」的检查题本身有争议。`
+          ? p.verdict.thrown
+            ? `更难的任务「${p.title}」的检查题本身有争议。`
+            : `在更难的任务「${p.title}」上，各方算出的主要数字不一致。`
           : p.verdict.gain
             ? "结果有争议，不从中学经验。"
             : "",
@@ -287,7 +291,13 @@ function card(run, p, t, { scores, done }) {
 /** That others came to another main figure than the version the user is left with; empty if nobody. */
 const disputeText = (p, t) =>
   p.dispute
-    ? must(t.dispute({ ...p.dispute, name: p.verdict?.gain ? t.theSecond : t.theFirst }))
+    ? must(
+        t.dispute({
+          ...p.dispute,
+          exam: p.verdict,
+          name: p.verdict?.gain ? t.theSecond : t.theFirst,
+        }),
+      )
     : "";
 
 function betterText(run, p, t) {

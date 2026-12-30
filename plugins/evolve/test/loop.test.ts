@@ -189,20 +189,18 @@ describe("the main figure of a text", () => {
   it("still contradicted by everybody is handed over with both figures", () => {
     on(LETTER, { first: 10, final: 18, wrongFigure: true, wrongUpTo: 19 }).evolve();
     onlyDisputed();
-    expect(stage.said.at(-1)).toMatch(/The second version says Friday; of 6 .* 6 came.*: Monday/);
+    expect(stage.said.at(-1)).toMatch(/The second version says Friday; of 4 .* 4 came.*: Monday/);
     expect(stage.said.at(-1)).toContain(letter(18));
   });
 
   it.each([
     ["a solver", "figures-2"],
-    ["the exam", "the exam"],
     ["the reader who settles", "you"],
-    ["only the hidden exam", "the hidden exam"],
   ])("on which %s differs is told with the version that won", (_, who) => {
     on(LETTER, { first: 10, final: 18, says: { [who]: "Friday" } }).evolve();
     onlyDisputed();
     expect(stage.said.at(-1)).toContain("passes 18 of the 20 checks of a hidden exam");
-    expect(stage.said.at(-1)).toContain("its score does not decide this");
+    expect(stage.said.at(-1)).toContain("The score of the hidden exam does not decide this");
     expect(stage.said.at(-1)).toContain("nothing is learned from a result that is in dispute");
   });
 
@@ -222,7 +220,7 @@ describe("the main figure of a text", () => {
   it("in dispute is told with the first version when no other wins", () => {
     on(LETTER, { first: 18, final: 18.5, says: { "figures-2": "Friday" } }).evolve();
     onlyDisputed();
-    expect(stage.said.at(-1)).toMatch(/The first version says Monday; of 6 .*, 1 came.*: Friday/);
+    expect(stage.said.at(-1)).toMatch(/The first version says Monday; of 4 .*, 1 came.*: Friday/);
     expect(stage.said.at(-1)).toContain("The first version stays");
   });
 

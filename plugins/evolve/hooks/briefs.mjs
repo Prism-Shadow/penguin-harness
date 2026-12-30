@@ -41,7 +41,7 @@ const done = (evolve) =>
 const DONE = " Your last message is one word: done.";
 /** Nobody who grades is asked who is right about the main figure, and nobody can close it. */
 const figures = (who) =>
-  `\`main.json\` is about the one figure or conclusion he decides by. For ${who}, fill in \`says\`: what each comes to, the figure with its unit or a few words, in the language of the task. Give those who come to the same, rounding and wording aside, the same letter in \`same\`. "you" is what you work out yourself. Who differs gets another letter, however sure you are that he is wrong: the user is told that there are two answers, and that is worth more to him than a mistake nobody mentions. If there is more than one letter, \`point\` in your own row names in a few plain words the question on which they part, such as "half the salary or two thirds": that is what he will check. An exam that does not ask for it stays empty, and so does the whole form when nothing in the task is decided by a figure or a conclusion.`;
+  `\`main.json\` is about what he decides by, as far as it has one right answer: an amount, a date, whether a rule holds. Then of two who differ one has made a mistake, and the user has to know that. What somebody may choose has none, however good his reasons are: a scope, a plan, how long or how often to do something. If he decides by nothing else, leave the whole form empty. Otherwise fill in \`says\` for ${who}: what each comes to, the figure with its unit or a few words, in the language of the task. All whose answers can be true together get the same letter in \`same\`, also where one is only rounded or worded another way, or allows several of them. Another letter means that one of the two must be wrong; give it even when you are sure which. "you" is what you work out yourself. If there is more than one letter, \`point\` in your own row names in a few plain words the question on which they part, such as "half the salary or two thirds": that is what he will check.`;
 const LANGUAGE = "Write what the user may read in the language of the task.";
 
 /** What programs are compared on beyond the checks. */
@@ -87,7 +87,7 @@ ${task(request)}
 2. ${
     program
       ? "`disputed.md` has inputs on which it comes to other figures than two programs others wrote for the same task. Settle each by the task, not by who is in the majority. Fill in `cases.json`: `right` says in one line what is right, `first` whether the first version serves the user, `came` what it said instead where it does not. Leave `right` empty where the task leaves it open."
-      : `Two others worked out the main figures and conclusions on their own: \`figures-1.md\`, \`figures-2.md\`, as far as there are any. Compare them with the first version. Where any of the three differ, work it out yourself from the task and its files; two who agree can be wrong together. Write each of them to \`cases.json\`, a list of \`{ "tried": "", "right": "", "first": true, "came": "" }\`: what it is, what is right and why in one line, whether the first version has it right, and what it says instead where it does not.\n3. ${figures(`the first version, the exam on \`sheet.md\`, the others and you`)}`
+      : `Two others worked out the main figures and conclusions on their own: \`figures-1.md\`, \`figures-2.md\`, as far as there are any. Compare them with the first version. Where any of the three differ, work it out yourself from the task and its files; two who agree can be wrong together. Write each of them to \`cases.json\`, a list of \`{ "tried": "", "right": "", "first": true, "came": "" }\`: what it is, what is right and why in one line, whether the first version has it right, and what it says instead where it does not.\n3. ${figures(`the first version, the others and you`)}`
   }
 
 ${done(evolve)}`,
@@ -142,7 +142,7 @@ ${task(request)}
     asked
       ? `
 
-\`figures-1.md\` and \`figures-2.md\` are what two others worked out for the task alone, as far as there are any. ${figures("the two versions, the exam on `sheet.md` and you")} The rows above them were filled in before there was a second version.`
+\`figures-1.md\` and \`figures-2.md\` are what two others worked out for the task alone, as far as there are any. ${figures("the two versions and you")} The rows above them were filled in before there was a second version.`
       : ""
   }
 ${FORM(evolve)}`,
@@ -207,8 +207,7 @@ export function layJob(run, job) {
   if (kind === "settle") {
     facts.program = laySettle(dir, work, at);
     const others = [1, 2].filter((i) => fs.existsSync(path.join(work, `figures-${i}.md`)));
-    if (!facts.program)
-      askFigures(work, job, [FIRST, "the exam", ...others.map((i) => `figures-${i}`), "you"]);
+    if (!facts.program) askFigures(work, job, [FIRST, ...others.map((i) => `figures-${i}`), "you"]);
   }
   if (kind === "sibling") facts.faults = faultsText(readJson(at.open));
   if (kind === "work") {
@@ -230,7 +229,7 @@ export function layJob(run, job) {
         says,
         same,
       }));
-      askFigures(work, job, ["X", "Y", "the hidden exam", "you"], before);
+      askFigures(work, job, ["X", "Y", "you"], before);
     }
   }
   if (kind === "judge") {

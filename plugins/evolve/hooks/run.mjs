@@ -5,8 +5,8 @@
 // more pass follows on a harder task. Each pass is the same:
 //   while the first version is made: open exam, sealed exam, two others who do the task themselves
 //   first version -> settle -> work -> grade -> tries with and without -> judge
-// Where those who worked out the main figure apart come to different ones, the run ends there: no
-// version is called good or better, and the user is told of both.
+// Where somebody who worked out the main figure apart comes to another one than the version the user
+// is left with, he is told of both, nothing is called good or better, and nothing is learned from it.
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -334,8 +334,7 @@ function disputeOf(version, apart) {
   if (others.length === 0) return undefined;
   const says = [...new Map(others.map((r) => [r.same, r.says])).values()];
   const point = apart.findLast((r) => r.point)?.point ?? "";
-  const exam = apart.some((r) => r.who === "the hidden exam");
-  return { mine: version.says, says, others: others.length, of: apart.length, point, exam };
+  return { mine: version.says, says, others: others.length, of: apart.length, point };
 }
 
 /** What was settled beyond the checks: `{ tried, right, first, came }`, for a program with `stdin`. */
