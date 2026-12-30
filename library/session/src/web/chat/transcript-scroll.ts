@@ -75,6 +75,7 @@ const SCROLL_RESTS_MS = 120;
 /** Coming this near to the top asks for older messages. */
 const OLDER_TRIGGER_PX = 300;
 const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
+const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta"]);
 
 function goalOf({ key, metaKey, target }: KeyboardEvent): "top" | "end" | null {
   if (inEditable(target as Node)) return null;
@@ -786,6 +787,9 @@ export class TranscriptScroll {
       (event instanceof KeyboardEvent &&
         (event.key === "Tab" || (event.target === document.body && SCROLL_KEYS.has(event.key))));
     const onInput = (event: Event) => {
+      const isKey = event instanceof KeyboardEvent;
+      // By itself it does nothing: the key after it does.
+      if (isKey && MODIFIERS.has(event.key)) return;
       this.way = null;
       if (!canScroll(event)) {
         if (event.type === "pointerdown") this.pressed = false;
@@ -794,9 +798,11 @@ export class TranscriptScroll {
       }
       // The wheel runs on after it has brought the view to its end.
       if (event instanceof WheelEvent && event.deltaY >= 0 && follow.stick) return;
+      const to = isKey ? goalOf(event) : null;
+      const isThere = to === "top" ? el.scrollTop <= 0 : follow.stick && this.untouched;
+      // The same for End, pressed again.
+      if (to === "end" && isThere) return;
       this.untouched = false;
-      const to = event instanceof KeyboardEvent ? goalOf(event) : null;
-      const isThere = to === "top" ? el.scrollTop <= 0 : follow.stick;
       if (to !== null && !isThere) this.way = { to, from: el.scrollTop };
       if (this.line?.touched === false) this.line.touched = true;
       this.pressed = event.type === "pointerdown" || event.type === "touchstart";

@@ -150,6 +150,9 @@ test("End goes all the way in a slow browser", async ({ page }) => {
       await page.waitForTimeout(700);
     }
     await page.keyboard.press("End");
+    // A key that asks for nothing new, while rows are still measured.
+    await page.waitForTimeout(350);
+    await page.keyboard.press(n % 2 === 0 ? "Shift" : "End");
     await page.waitForTimeout(3000);
     await expectAtEnd(view);
   }
