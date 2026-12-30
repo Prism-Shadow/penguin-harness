@@ -21,6 +21,9 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const site = path.resolve(here, "..")
 const kit = path.resolve(site, "../kit/src")
 
+/** Apps that Agents wrote, each with pictures of its own. */
+const AGENT_APPS = "src/home/apps/"
+
 /** Files allowed to draw inline paths, each with the number of such svgs and why. */
 const drawings = {
   "src/site/brand-mark.tsx": [1, "renders the Simple Icons path it is given"],
@@ -67,7 +70,7 @@ for (const file of files) {
   const src = fs.readFileSync(file, "utf8")
   const lines = drawnSvgs(src)
   const allowed = drawings[r]?.[0] ?? 0
-  if (lines.length > allowed)
+  if (lines.length > allowed && !r.startsWith(AGENT_APPS))
     problems.push(
       `${r}:${lines.join(",")}: an inline <svg> with a <path> (${lines.length}, allowed ${allowed}). ` +
         "A brand mark comes from brandMark() in src/site/brand-mark.tsx; a UI icon from Lucide or, in PenguinHarness's sidebar, Kubai."

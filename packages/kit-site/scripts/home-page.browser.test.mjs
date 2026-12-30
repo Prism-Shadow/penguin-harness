@@ -1,0 +1,186 @@
+/**
+ * The home page in a real browser, as it was built (`dist/`), when something doesn't come.
+ *
+ * Given the page is open and the line drops,
+ * When the reader asks for an app's code, or comes to an app that isn't loaded yet,
+ * Then its own place says so and the page stays; and with the line back, it comes.
+ *
+ * Given the site is built,
+ * Then an app further down is one file, since a browser never asks again for a shared one that failed.
+ *
+ * Given one app's file fails alone,
+ * Then only its place says so, and "Try again" really asks for it again.
+ *
+ * Given a new version of the site went out while the page was open,
+ * Then an app that isn't loaded yet says that the site was updated, and its button loads the page again.
+ *
+ * Given a page of the site doesn't come,
+ * Then the site starts again only if a new version is out.
+ *
+ * Given the Gallery frames the Web App, which is no page of this site,
+ * Then the app is shown once it has drawn something.
+ *
+ * Given somebody wants no motion,
+ * Then the roast's curve is drawn, and falls once the flame is out.
+ *
+ *   node --test scripts/home-page.browser.test.mjs
+ *   SLOWER=12 node --test scripts/home-page.browser.test.mjs   as on a machine 12 times slower
+ */
+import assert from "node:assert/strict"
+import fs from "node:fs"
+import path from "node:path"
+import { after, before, test } from "node:test"
+
+import { chromium } from "@playwright/test"
+import { preview } from "vite"
+
+const SLOWER = Number(process.env.SLOWER ?? 1)
+const site = path.resolve(import.meta.dirname, "..")
+const assets = path.join(site, "dist/assets")
+/** The built app with a text that only one app has; the sheet's copy of its code has the text too, and needs no other file. */
+const fileWith = (text) => fs.readdirSync(assets).find((f) => /^app-.*\.js$/.test(f) && fs.readFileSync(path.join(assets, f), "utf8").includes(text) && needs(f).size > 1)
+
+/** The files a built file can't do without. */
+const needs = (file, all = new Set()) => {
+  if (all.has(file)) return all
+  all.add(file)
+  for (const [, next] of fs.readFileSync(path.join(assets, file), "utf8").matchAll(/(?:from|import)\s?"\.\/([^"]+\.js)"/g)) needs(next, all)
+  return all
+}
+
+let server, browser, origin
+before(async () => {
+  server = await preview({ root: site, logLevel: "silent", preview: { port: 0, host: "127.0.0.1" } })
+  origin = `http://127.0.0.1:${server.httpServer.address().port}`
+  browser = await chromium.launch({ channel: "chromium" })
+})
+after(async () => {
+  await browser?.close()
+  await server?.close()
+})
+
+async function open(t, at = "/?lang=en", options = {}) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...options })
+  t.after(() => context.close())
+  const page = await context.newPage()
+  if (SLOWER > 1) await (await context.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: SLOWER })
+  await page.goto(origin + at)
+  await page.locator("[data-page]").first().waitFor()
+  await page.evaluate(() => (window.first = true))
+  return { context, page }
+}
+const stays = async (page) => assert.ok(await page.evaluate(() => window.first === true), "the page was loaded anew")
+/** Scrolls as a hand does, until the place is on screen. */
+const goTo = (page, selector) =>
+  page.evaluate(async (selector) => {
+    const box = document.querySelector("#site-page")
+    for (let i = 0; i < 80; i++) {
+      const away = document.querySelector(selector).getBoundingClientRect().top - 80
+      if (Math.abs(away) < 4) break
+      box.scrollTop += Math.min(500, away)
+      await new Promise((done) => setTimeout(done, 40))
+    }
+  }, selector)
+
+test("without a line, the code says so in its sheet and comes when the line is back", async (t) => {
+  const { context, page } = await open(t)
+  await context.setOffline(true)
+  await page.getByRole("button", { name: "See the code" }).first().click()
+  await page.getByRole("alert").getByText("The code didn’t load").waitFor()
+  await page.getByRole("button", { name: "Try again" }).click()
+  await page.getByText("It still didn’t load.").waitFor()
+  await stays(page)
+  await context.setOffline(false)
+  await page.locator("[data-slot=sheet-content]").getByText("AppTitleRow").first().waitFor()
+  await stays(page)
+})
+
+test("without a line, an app further down says so in its place", async (t) => {
+  const { context, page } = await open(t)
+  await context.setOffline(true)
+  await goTo(page, "[data-without-saying]")
+  await page.locator("[data-without-saying] [data-not-here=app]").waitFor()
+  assert.ok((await page.locator("[data-not-here=app]").count()) > 1)
+  await stays(page)
+  await context.setOffline(false)
+  await page.frameLocator("[data-without-saying] iframe").getByText("Yirgacheffe").waitFor()
+  assert.equal(await page.locator("[data-not-here]").count(), 0)
+  await stays(page)
+})
+
+test("an app is one file: what it shares with others came with the page", () => {
+  const page = needs(fs.readdirSync(assets).find((f) => /^home-.*\.js$/.test(f) && fs.readFileSync(path.join(assets, f), "utf8").includes("data-without-saying")))
+  for (const text of ["Climb it again", "sea bass", "Developer"]) {
+    const file = fileWith(text)
+    assert.deepEqual([...needs(file)].filter((f) => f !== file && !page.has(f)), [], `name what the app with “${text}” uses in src/home/app-place.tsx`)
+  }
+})
+
+test("one file that fails takes only its own place, and is asked for again", async (t) => {
+  const { page } = await open(t)
+  const file = fileWith("Climb it again")
+  let asked = 0
+  const refuse = (route) => (asked++, route.abort())
+  await page.route(`**/${file}*`, refuse)
+  await goTo(page, "[data-tokens] + section")
+  await page.locator("[data-not-here=app]").waitFor()
+  await page.getByRole("button", { name: "Try again" }).click()
+  await page.getByText("It still didn’t load.").waitFor()
+  assert.ok(asked > 1, "the second try asked for nothing")
+  await page.unroute(`**/${file}*`, refuse)
+  await page.getByRole("button", { name: "Try again" }).click()
+  await page.getByRole("button", { name: "Climb it again" }).waitFor()
+  await stays(page)
+})
+
+/** The site answers as a new version does: another entry script, and no file of the old one. */
+const NEW = { contentType: "text/html", body: "<!doctype html><script type=module src=/assets/another.js></script>" }
+
+test("after a new version, an app that isn't loaded yet says so and loads the page again", async (t) => {
+  const { page } = await open(t)
+  await page.route(`**/${fileWith("Climb it again")}*`, (route) => route.fulfill({ status: 404 }))
+  await page.route(`${origin}/`, (route) => route.fulfill(NEW))
+  await goTo(page, "[data-tokens] + section")
+  await page.getByText("The site was updated").waitFor()
+  const again = page.waitForEvent("load")
+  await page.getByRole("button", { name: "Load the page" }).click()
+  await again
+})
+
+test("the Gallery shows the Web App in its frame", async (t) => {
+  assert.ok(fs.existsSync(path.join(site, "dist/app/index.html")), "the framed app isn't built: node scripts/build-app.mjs")
+  const { page } = await open(t, "/gallery/chat?lang=en", { viewport: { width: 1440, height: 900 } })
+  await page.frameLocator("[data-gallery-frame]").locator("#root textarea, #root [contenteditable]").first().waitFor()
+  const frame = page.locator("[data-gallery-frame]")
+  await page.waitForFunction((el) => getComputedStyle(el).opacity === "1", await frame.elementHandle())
+  assert.equal(await page.locator("[data-not-here]").count(), 0)
+})
+
+test("a page of the site that doesn't come starts the site again only after a new version", async (t) => {
+  for (const isNew of [false, true]) {
+    const { page } = await open(t)
+    await page.route("**/assets/docs-page-*.js", (route) => route.abort())
+    if (isNew) await page.route(`${origin}/`, (route) => route.fulfill(NEW))
+    const again = isNew ? page.waitForEvent("load") : undefined
+    await page.getByRole("link", { name: "Get started" }).click()
+    if (isNew) await again
+    else {
+      await page.getByRole("heading", { name: "This page didn’t load" }).waitFor()
+      await page.waitForTimeout(500)
+      await stays(page)
+    }
+  }
+})
+
+test("without motion the roast's curve is drawn, and falls when the flame is out", async (t) => {
+  const { page } = await open(t, "/?lang=en", { reducedMotion: "reduce" })
+  await goTo(page, "[data-without-saying]")
+  const app = page.frameLocator("[data-without-saying] iframe")
+  await app.locator("[data-batch]").waitFor()
+  const height = () => app.locator("[data-batch]").evaluate((path) => path.getBoundingClientRect().height)
+  assert.ok((await height()) > 50)
+  await goTo(page, "[data-step=error]")
+  await app.getByText("The flame is out").waitFor()
+  assert.match(await app.getByText("° a minute").textContent(), /^−/)
+  assert.ok((await height()) > 50)
+})

@@ -1,0 +1,75 @@
+{
+  "darkroom": {
+    "lines": 126,
+    "drawing": 0,
+    "names": [
+      "AppTitleRow",
+      "Button",
+      "Progress",
+      "useKitLocale"
+    ]
+  },
+  "florist": {
+    "lines": 187,
+    "drawing": 196,
+    "names": [
+      "AnimatedNumber",
+      "AppTitleRow",
+      "Button",
+      "Field",
+      "FieldLabel",
+      "Input",
+      "NumberInput",
+      "PictureChoice",
+      "PictureChoiceLabel",
+      "PictureChoiceMedia",
+      "PictureChoices",
+      "useKitLocale",
+      "cn"
+    ]
+  },
+  "menu": {
+    "lines": 139,
+    "drawing": 0,
+    "names": [
+      "AppTitleRow",
+      "Card",
+      "Field",
+      "FieldLabel",
+      "Input",
+      "Segmented",
+      "SegmentedItem",
+      "Switch",
+      "useKitLocale"
+    ]
+  },
+  "roast": {
+    "lines": 281,
+    "drawing": 0,
+    "names": [
+      "Alert",
+      "AlertAction",
+      "AlertDescription",
+      "AlertTitle",
+      "AppTitleRow",
+      "Button",
+      "ChartContainer",
+      "Slider",
+      "cn",
+      "useKitLocale"
+    ]
+  },
+  "wall": {
+    "lines": 211,
+    "drawing": 169,
+    "names": [
+      "AppTitleRow",
+      "IconText",
+      "Segmented",
+      "SegmentedItem",
+      "Slider",
+      "StatusIcon",
+      "useKitLocale"
+    ]
+  }
+}

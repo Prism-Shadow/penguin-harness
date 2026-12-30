@@ -72,7 +72,7 @@ import { strings } from "./strings"
  */
 export function SiteShell() {
   const [searching, setSearching] = React.useState(false)
-  const [open, setOpen] = useKeptOpen()
+  const [open, setOpen] = useKeptOpen(useLocation().pathname === "/")
   const page = usePageFold(open)
   const search = () => setSearching(true)
   return (
@@ -103,24 +103,27 @@ export function SiteShell() {
   )
 }
 
-/** Whether the sidebar is open, kept for the next visit. */
-function useKeptOpen() {
-  const [open, setOpen] = React.useState(() => {
+/**
+ * Whether the sidebar is open, kept for the next visit. Until the reader has said, it is folded on the
+ * home page, which shows apps in their own size, and open everywhere else.
+ */
+function useKeptOpen(home: boolean) {
+  const [said, setSaid] = React.useState(() => {
     try {
-      return localStorage.getItem("kit-sidebar") !== "folded"
+      return localStorage.getItem("kit-sidebar")
     } catch {
-      return true
+      return null
     }
   })
   const keep = React.useCallback((next: boolean) => {
-    setOpen(next)
+    setSaid(next ? "open" : "folded")
     try {
       localStorage.setItem("kit-sidebar", next ? "open" : "folded")
     } catch {
       /* storage can be unavailable; the choice then lasts for this visit only */
     }
   }, [])
-  return [open, keep] as const
+  return [said ? said === "open" : !home, keep] as const
 }
 
 /** Stays in its place while the sidebar folds. A phone has it in the page's bar. */
@@ -152,7 +155,8 @@ function SiteSidebar({ onSearch }: { onSearch: () => void }) {
   const home = pathname === "/"
   return (
     <>
-      <SidebarHeader className="pb-0 md:pt-0">
+      {/* Folded, the sidebar has its preferences over the foot: in a low window the places scroll above them. */}
+      <SidebarHeader className={cn("pb-0 md:pt-0", folded && "no-scrollbar min-h-0 shrink justify-start overflow-y-auto")}>
         <nav aria-label={t.mainNav}>
           <SidebarMenu compact>
             <SidebarMenuItem>
@@ -200,7 +204,7 @@ function SiteSidebar({ onSearch }: { onSearch: () => void }) {
         </nav>
       </SidebarHeader>
       {/* A list that goes on ends at a plain edge: the kit's fade takes its size from here. */}
-      <SidebarContent className="gap-0 [--scroll-fade-size:0px]">
+      <SidebarContent className={cn("gap-0 [--scroll-fade-size:0px]", folded && "min-h-26")}>
         <SidebarOpenOnly list>
           <nav aria-label={t.nav[shown]}>
             <PageTree key={shown} section={shown} />

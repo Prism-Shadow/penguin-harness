@@ -15,6 +15,8 @@
  * And a button given `pressed` is a switch that says so, here and to the app, with its hint.
  *
  * And the same row is drawn on the page: its buttons run the same actions, and `disabled` holds them.
+ *
+ * And its title is the page's h1, or the heading the place asks for.
  */
 import { act, type ComponentProps } from "react"
 import { createRoot, type Root } from "react-dom/client"
@@ -149,4 +151,12 @@ it("draws the same row on the page", async () => {
   expect(press.present).toHaveBeenCalledOnce()
   await draw({ ...props, disabled: true })
   expect(["decks", "file", "present"].map((id) => button(id).disabled)).toEqual([true, true, true])
+})
+
+it("is the heading its place asks for", async () => {
+  await draw(setup().props)
+  expect(host.querySelector("h1")?.textContent).toBe("Harbour plan")
+  await draw(setup({ headingLevel: 3 }).props)
+  expect(host.querySelector("h1")).toBeNull()
+  expect(host.querySelector("h3")?.textContent).toBe("Harbour plan")
 })

@@ -16,7 +16,7 @@ it("says in its own place that the code didn't come, and leaves the page around 
   const Plot = () => {
     throw new TypeError("Failed to fetch dynamically imported module: /assets/a.js");
   };
-  await mount(<div id="page">Cost <LatePart><Plot /></LatePart></div>); // prettier-ignore
+  await mount(<div id="page">Cost <LatePart room="h-56"><Plot /></LatePart></div>); // prettier-ignore
   const page = document.querySelector("#page")!;
   expect(page.textContent).toContain("Cost");
   expect(page.querySelector("[data-unloaded]")?.textContent).toContain(S.latePart.failed);
@@ -28,6 +28,6 @@ it("leaves a fault in the part itself to the page", async () => {
   const Broken = () => {
     throw new TypeError("no figures");
   };
-  await mount(<ErrorBoundary fallback={String}><LatePart><Broken /></LatePart></ErrorBoundary>); // prettier-ignore
+  await mount(<ErrorBoundary fallback={String}><LatePart room="h-56"><Broken /></LatePart></ErrorBoundary>); // prettier-ignore
   expect(document.body.textContent).toContain("no figures");
 });

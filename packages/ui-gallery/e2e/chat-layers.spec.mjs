@@ -278,9 +278,8 @@ test("a taller chat viewport stays at the end when a late reply block lands", as
   await expect.poll(gap).toBeLessThanOrEqual(1);
 });
 
-test("phone chat tolerates a transient layout clamp only before the reader interacts", async ({
-  page,
-}) => {
+/** Opens the chat on a phone, with an empty block under its last message, and stands at the end. */
+async function openAtEnd(page) {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(chat);
   const stream = page.locator('[data-slot="message-scroller-viewport"]').first();
@@ -288,15 +287,21 @@ test("phone chat tolerates a transient layout clamp only before the reader inter
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   const gap = () => stream.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
   await expect.poll(gap).toBeLessThanOrEqual(1);
-
-  // The browser sees the shorter layout, but a scroll event only arrives
-  // after more content has landed. The viewport's own height stays the same.
   await stream.evaluate((el) => {
     const block = document.createElement("div");
     block.style.height = "21px";
     el.firstElementChild.append(block);
   });
   await expect.poll(gap).toBeLessThanOrEqual(1);
+  return { stream, gap };
+}
+
+test("phone chat tolerates a transient layout clamp before the reader interacts", async ({
+  page,
+}) => {
+  const { stream, gap } = await openAtEnd(page);
+  // The browser sees the shorter layout, but a scroll event only arrives
+  // after more content has landed. The viewport's own height stays the same.
   const clamp = await stream.evaluate((el) => {
     const before = el.scrollTop;
     el.firstElementChild.lastElementChild.style.height = "0px";
@@ -306,17 +311,31 @@ test("phone chat tolerates a transient layout clamp only before the reader inter
   });
   expect(clamp).toBeCloseTo(21, 0);
   await expect.poll(gap).toBeLessThanOrEqual(1);
-
-  await stream.focus();
-  await page.keyboard.press("Shift");
-  await stream.evaluate(async (el) => {
-    el.scrollTop -= 21;
-    el.firstElementChild.lastElementChild.style.height = "161px";
-    await new Promise(requestAnimationFrame);
-    await new Promise(requestAnimationFrame);
-  });
-  await expect.poll(gap).toBeCloseTo(91, 0);
 });
+
+// A modifier key by itself is no act of the reader's: the view goes on following.
+for (const [act, touch] of Object.entries({
+  "a press": (page) => page.mouse.down(),
+  "a turn of the wheel": (page) => page.mouse.wheel(0, -40),
+  "an arrow key": (page) => page.keyboard.press("ArrowUp"),
+})) {
+  test(`phone chat stays where the reader is after ${act}, whatever comes in below`, async ({
+    page,
+  }) => {
+    const { stream, gap } = await openAtEnd(page);
+    await stream.hover();
+    await stream.focus();
+    await touch(page);
+    if (act !== "a press") await expect.poll(gap).toBeCloseTo(40, 0);
+    const before = await gap();
+    await stream.evaluate(async (el) => {
+      el.scrollTop -= 21;
+      el.firstElementChild.lastElementChild.style.height = "91px";
+      for (let frame = 0; frame < 20; frame++) await new Promise(requestAnimationFrame);
+    });
+    expect(await gap()).toBeCloseTo(before + 91, 0);
+  });
+}
 
 /**
  * In the desktop window the page's top row carries the window's own controls: back and forward at
