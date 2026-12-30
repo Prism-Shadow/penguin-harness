@@ -780,21 +780,6 @@ describe("the archive page", () => {
       expect(fetch.requests[0]!.body).toEqual({ sessionIds: ["a-00"], until });
     });
 
-    it("is accounted for as the question counted it, whatever was read while it was open", async () => {
-      const stayed: unknown[] = [];
-      const { store, until } = await pickedThenUsed(undefined, (counts) => stayed.push(counts));
-      store.getState().toggle(groupKey({ projectId: "p", workspace: "/a" }), "a-02");
-      const asked = store.getState().selection;
-      rows = rows.filter((s) => s.sessionId !== "a-02");
-      await store.getState().refresh();
-      expect(selectedCount(store.getState())).toBe(1);
-      fetch.requests.length = 0;
-      expect(await store.getState().remove({ kind: "selection", asked })).toBe(true);
-      expect(fetch.requests[0]!.body).toEqual({ sessionIds: ["a-00"], until });
-      expect(ids(rows)).toEqual(["a-01"]);
-      expect(stayed).toEqual([{ kept: 1, failed: 0, gone: 1 }]);
-    });
-
     it("is stopped only if something ran in it when it was picked and still does", async () => {
       rows = run("a", "/a", 5).map((s, i) =>
         i < 3 ? { ...s, backgroundTasks: { processes: 1, subagents: 0 } } : s,
@@ -820,6 +805,21 @@ describe("the archive page", () => {
         { sessionIds: [server, running], until, stopRunning: true },
         { sessionIds: [ended, quiet, started], until },
       ]);
+    });
+
+    it("is accounted for as the question counted it, whatever was read while it was open", async () => {
+      const stayed: unknown[] = [];
+      const { store, until } = await pickedThenUsed(undefined, (counts) => stayed.push(counts));
+      store.getState().toggle(groupKey({ projectId: "p", workspace: "/a" }), "a-02");
+      const asked = store.getState().selection;
+      rows = rows.filter((s) => s.sessionId !== "a-02");
+      await store.getState().refresh();
+      expect(selectedCount(store.getState())).toBe(1);
+      fetch.requests.length = 0;
+      expect(await store.getState().remove({ kind: "selection", asked })).toBe(true);
+      expect(fetch.requests[0]!.body).toEqual({ sessionIds: ["a-00"], until });
+      expect(ids(rows)).toEqual(["a-01"]);
+      expect(stayed).toEqual([{ kept: 1, failed: 0, gone: 1 }]);
     });
 
     it("goes a few at a time, never with one ticked at another time", async () => {

@@ -85,4 +85,22 @@ describe("the corner column beside a composer that moves", () => {
     await resized(document.getElementById("conversation")!);
     expect(bottom).toBe(768 - 300 + 8);
   });
+
+  it("keeps the kit's notices above it, those that come later too", async () => {
+    vi.stubGlobal("innerWidth", 1024);
+    vi.stubGlobal("innerHeight", 768);
+    const viewport = () => {
+      const element = document.createElement("div");
+      element.dataset.slot = "toast-viewport";
+      element.dataset.position = "bottom-right";
+      return document.body.appendChild(element);
+    };
+    const first = viewport();
+    await mount(h("div", null, h(Page), h(CornerStack)));
+    expect(first.style.bottom).toBe(`${768 - 600 + 8}px`);
+    const later = viewport();
+    await vi.waitFor(() => expect(later.style.bottom).toBe(`${768 - 600 + 8}px`));
+    first.remove();
+    later.remove();
+  });
 });

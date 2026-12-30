@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 /**
- * No Kubai icon is a Tab stop of its own (p4-r1-a11y-001), and none plays its own hover motion
+ * No Kubai icon is a Tab stop of its own, and none plays its own hover motion
  * (the motion audit's ML6: Kubai's tween runs far past the kit's motion tokens). Kubai's default
  * trigger, `hover`, bound focus listeners on the icon's own `<svg>`, and Chromium makes such an
  * svg keyboard-focusable: each icon inside a button took a second, nameless Tab. jsdom has no

@@ -29,6 +29,9 @@
  *   was kept of leaves the arrangement as it was before it came.
  * - Given two conversations with pages, each gets its own back, a machine-qualified window's
  *   too, and coming back a page says so to nobody but the conversation that holds it.
+ * - Given a page that moves to another window's conversation, it goes from the arrangement as that
+ *   window saved it, and nothing else does. An account finds its docks again, another one none of
+ *   the pages in them, also with a window open that still shows the first one's.
  * - Given a stored page that is not one of this app's (another address, kind or key), its tab is
  *   dropped, not the dock.
  * - Each scope's arrangement round-trips across a reload, the terminal's shown shell included
@@ -486,6 +489,98 @@ describe("persistence", () => {
     expect(reloaded.bottomRatio()).toBe(0.5);
     reloaded.setDockScope(b);
     expect(reloaded.dockTabs("bottom").map(reloaded.tabKey)).toEqual(["trace"]);
+  });
+
+  type Dock = typeof dock;
+  type Page = Parameters<Dock["keepDockPage"]>[0];
+  const board: Page = { id: "app:a/board", kind: "window", title: "Board", path: "/apps?app=a" };
+  const center: Page = {
+    id: "catalog",
+    kind: "catalog",
+    title: "App Center",
+    path: "/apps",
+    catalogDock: true,
+  };
+  /** What DockScope does when a page pairs with a conversation. */
+  function pair(d: Dock, conversation: string, page: Page) {
+    d.setDockScope(conversation);
+    d.detachDockPage(":" + page.id, conversation);
+    d.attachDockPage(":" + page.id, null, true);
+    d.keepDockPage(page, "p");
+  }
+  const anotherWindow = (): Promise<Dock> => {
+    vi.resetModules();
+    return import("@prismshadow/penguin-library-session/web/dock/dock-state");
+  };
+  const stored = () => JSON.parse(localStorage.getItem("penguin.dock.layout")!);
+  const right = (d: Dock) => d.dockTabs("right").map(d.tabKey);
+
+  it.each([center, board])(
+    "takes a page out of the arrangement another window saved, and nothing else: $title",
+    async (page) => {
+      localStorage.clear();
+      const one = await anotherWindow();
+      pair(one, "conv-1", page);
+      const two = await anotherWindow();
+      one.openNativePanel("trace", "right");
+      one.openNativePanel("workspace", "right");
+      // A conversation the second window has never read, and a machine's window of it.
+      pair(one, "conv-3", page);
+      one.openNativePanel("memory", "right");
+      one.setDockScope("conv-3", "scoped-chat:conv-3");
+      one.openNativePanel("agents", "right");
+      one.attachDockPage(":" + page.id, null, true);
+      one.keepDockPage(page, "p");
+      one.setDockScope("conv-1");
+      one.attachDockPage(":" + page.id, null, true);
+      one.keepDockPage(page, "p");
+      expect(right(one)).toContain(":" + page.id);
+
+      pair(two, "conv-2", page);
+      const again = await anotherWindow();
+      again.setDockScope("conv-1");
+      expect(right(again)).toEqual(["trace", "workspace"]);
+      again.setDockScope("conv-2");
+      expect(right(again)).toEqual([":" + page.id]);
+      again.setDockScope("conv-3");
+      expect(right(again)).toEqual(["memory"]);
+      expect(stored().scopes["scoped-chat:conv-3"]).toMatchObject({
+        window: "conv-3",
+        right: { tabs: ["agents"] },
+      });
+    },
+  );
+
+  it("gives an account its pages back, and another account none of them", async () => {
+    localStorage.clear();
+    const pages = () => JSON.stringify(stored()).includes("Board");
+    const one = await anotherWindow();
+    one.setDockUser("ana");
+    pair(one, "conv-1", board);
+    one.openNativePanel("trace", "right");
+    const two = await anotherWindow();
+    // Signed out and in again, with or without a reload.
+    one.setDockUser("ana");
+    const reloaded = await anotherWindow();
+    reloaded.setDockUser("ana");
+    for (const d of [one, reloaded]) {
+      d.setDockScope("conv-1");
+      expect(right(d)).toEqual([":" + board.id, "trace"]);
+    }
+
+    two.setDockScope("conv-1");
+    one.setDockUser("bo");
+    expect(pages()).toBe(false);
+    expect(right(one)).toEqual(["trace"]);
+    // A window that still shows the first account's docks brings none of them back.
+    two.openNativePanel("memory", "right");
+    expect(pages()).toBe(false);
+    // What the second account opens is its own, also there.
+    pair(one, "conv-1", { ...board, title: "Bo's own" });
+    two.setDockUser("bo");
+    expect(two.keptDockPage(":" + board.id)?.title).toBe("Bo's own");
+    expect(right(two)).toEqual(["trace", ":" + board.id]);
+    localStorage.clear();
   });
 
   it("keeps nothing of a deleted conversation, on screen as it was deleted or not", () => {

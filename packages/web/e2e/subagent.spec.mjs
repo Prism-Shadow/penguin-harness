@@ -270,6 +270,50 @@ test("subagent renders as a chip; the panel shows the call graph and child conve
   await expect(page.getByTestId("dock").getByText("Subagent report: 3 TODOs")).toBeVisible();
 });
 
+test("the chip, shortcuts and right dock reuse the Agent panel in its own conversation", async ({
+  page,
+}) => {
+  const { sessionId, projectId, agentId } = await provisionSession(page, "oneagentpanel");
+  const other = await page.request.post(
+    BASE + "/api/projects/" + projectId + "/agents/" + agentId + "/sessions",
+    {
+      data: { provider: "custom", modelId: "claude-4-8" },
+    },
+  );
+  expect(other.ok()).toBe(true);
+  const otherId = (await other.json()).session.sessionId;
+  const tab = page.getByRole("tab", { name: "Agent 面板", exact: true });
+  async function fromMenus() {
+    const toggle = page.getByTestId("dock-toggle-right");
+    if ((await toggle.getAttribute("aria-pressed")) === "true") await toggle.click();
+    await page.getByRole("button", { name: "快捷方式", exact: true }).click();
+    await page.getByTestId("dock-launcher-open-agents").click();
+    await expect(tab).toHaveCount(1);
+    await page.getByTestId("dock-add").click();
+    await page.getByTestId("dock-add-agents").click();
+    await expect(tab).toHaveCount(1);
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+  }
+  await page.goto(BASE + "/chat/" + sessionId);
+  const composer = page.locator('[data-slot="composer"]:not([data-testid="dock"] *)').first();
+  await composer.locator("textarea").fill("run a subagent");
+  await composer.getByRole("button", { name: "发送", exact: true }).click();
+  await revealChip(page);
+  await openPanelViaChip(page);
+  await fromMenus();
+  await page.reload();
+  await revealChip(page);
+  await openPanelViaChip(page);
+  await expect(page.getByTestId("dock").getByText("Subagent report: 3 TODOs")).toBeVisible();
+  await page.goto(BASE + "/chat/" + otherId);
+  await fromMenus();
+  await expect(page.getByTestId("dock").getByText("Subagent report: 3 TODOs")).toHaveCount(0);
+  await page.goto(BASE + "/chat/" + sessionId);
+  await revealChip(page);
+  await openPanelViaChip(page);
+  await expect(page.getByTestId("dock").getByText("Subagent report: 3 TODOs")).toBeVisible();
+});
+
 test("auto-open lifecycle: spawn opens the tab, a plain task keeps it, manual close is respected per task", async ({
   page,
 }) => {

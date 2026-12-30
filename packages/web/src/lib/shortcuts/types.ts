@@ -69,7 +69,7 @@ export interface ShortcutCommand {
   id: CommandId;
   scope: ShortcutScope;
   group: ShortcutGroup;
-  /** Allows the recovery palette to run over an open dialog. */
+  /** Allows the recovery palette to run over an open dialog or menu. */
   overDialogs?: true;
   /**
    * Runs only at times and leaves its key alone at others, so it takes nothing over: what the

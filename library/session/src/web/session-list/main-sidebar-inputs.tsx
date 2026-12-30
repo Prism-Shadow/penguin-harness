@@ -18,7 +18,6 @@ import type {
 } from "@prismshadow/penguin-web/internal";
 import { useLocation, useNavigate } from "react-router";
 
-/** Consecutive live main statements 0..18, called once in original hook order. */
 export function useMainSidebarInputs(
   props: MainSidebarProps,
   navPagesOf: SidebarNavSelector,

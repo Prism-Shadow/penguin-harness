@@ -50,7 +50,7 @@ import type { CitedFile } from "./cited-file-preview";
 /** Opens a cited file's preview. */
 export type OpenCitedFile = (file: CitedFile) => void;
 
-const OpenCitedFileContext = createContext<OpenCitedFile | null>(null);
+export const OpenCitedFileContext = createContext<OpenCitedFile | null>(null);
 
 /** Makes every file capsule below open its preview through `open`; null, they copy. */
 export function CitedFileOpenerProvider({
@@ -257,7 +257,7 @@ export function remarkPathCapsules(scope: CapsuleScope) {
     walk(tree, scope, String(file.value ?? ""));
 }
 
-function textOf(children: ReactNode): string {
+export function textOf(children: ReactNode): string {
   if (typeof children === "string") return children;
   if (Array.isArray(children)) return children.map(textOf).join("");
   return "";

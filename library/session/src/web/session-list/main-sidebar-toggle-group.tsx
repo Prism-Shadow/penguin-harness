@@ -10,7 +10,6 @@ import {
 
 import type { useMainSidebarWorkspaceGroupCounts } from "./main-sidebar-workspace-group-counts";
 
-/** Consecutive live main statements 90..106, called once in original hook order. */
 export function useMainSidebarToggleGroup(
   scope: ReturnType<typeof useMainSidebarWorkspaceGroupCounts>,
 ) {

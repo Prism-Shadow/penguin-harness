@@ -6,7 +6,7 @@
 
 [English](2026-12-22-backward-compatibility.md)
 
-[子 Agent 的审批模式](2026-12-22-subagent-approval-mode.zh.md)和[只在一周中某几天运行的定时任务](2026-12-25-schedules-in-words.zh.md)的兼容处理集中记录在这里。
+[子 Agent 的审批模式](2026-12-29-subagent-approval-mode.zh.md)和[只在一周中某几天运行的定时任务](2026-12-25-schedules-in-words.zh.md)的兼容处理集中记录在这里。
 
 ## 没有记录父 Session 的子 Agent Session
 

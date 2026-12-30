@@ -415,8 +415,8 @@ function ShellLayout({ renderRoute }: LayoutProps) {
           </KitSidebar>
         )}
         <ShellGround />
-        {/* Over a wallpaper the kit's shell leaves it clear, and the UI package's wallpaper rules, keyed
-              on `.ui-shell[data-wallpaper]`, the surfaces inside. */}
+        {/* Over a wallpaper the kit's shell leaves it clear; the rules for the surfaces inside are keyed
+              on `.ui-shell[data-wallpaper]` (wallpaper.css). */}
         <SidebarInset
           render={<div />}
           data-has-banner={hasNotice ? "" : undefined}

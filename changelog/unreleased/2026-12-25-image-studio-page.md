@@ -10,6 +10,7 @@ Image Studio was a long form beside an empty grey field. Without an image model 
 
 ## Details
 
+- Colors, corners, font and text size are the app's, and the wallpaper shows behind the page. Before, Image Studio had a purple-grey palette of its own, and some text kept one size.
 - The aspect ratio and the reference images are controls in the message box. Reference images can also be pasted or dropped on the page.
 - While a picture is being made, a sheet in the chosen ratio stands in its place, and the send button cancels it.
 - After ten seconds the sheet also says how long the image has taken so far.

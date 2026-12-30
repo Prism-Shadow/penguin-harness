@@ -11,7 +11,7 @@
  * - A rename survives a reload.
  * - The delete confirmation names all eleven conversations; confirming takes the group off the
  *   sidebar and a toast counts the archived ones, and the other Workspace stays.
- * - Settings › Archived chats lists the eleven under that Workspace.
+ * - Settings › Storage & backup › Archived chats lists the eleven under that Workspace.
  * - Unarchiving one brings the group back under its directory name, with that one conversation.
  *
  * Standalone spec: shares one server with the other specs, so it registers its own user.
@@ -114,11 +114,10 @@ test("a Workspace formed by its conversations is renamed, deleted, and comes bac
   await expect(sidebar.getByText("Alpha 01")).toHaveCount(0);
   await expect(sidebar.getByText("Beta 01")).toBeVisible();
 
-  // Settings › 已归档对话 (the sidebar foot's archive button) lists the eleven under their
-  // Workspace.
+  // Settings › 已归档对话 lists the eleven under their Workspace.
   await sidebar.getByRole("button", { name: "已归档对话", exact: true }).click();
-  await expect(page).toHaveURL(/\/settings\/conversations\/archived/);
-  const settings = page.locator('[data-slot="sidebar-inset"]');
+  await expect(page).toHaveURL(/\/settings\/[a-z]+\/archived/);
+  const settings = page.locator("[data-settings-page]");
   const archivedGroup = settings.locator("section").filter({ hasText: "wsdel-alpha" });
   await expect(archivedGroup.getByText("11 条对话")).toBeVisible();
 

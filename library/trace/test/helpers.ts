@@ -81,7 +81,7 @@ export function makeTraceHarness(
     sessions?: TraceSessionIndex;
     sources?: SessionSources;
     lookupPricing?: PricingLookup;
-    /** The database of an earlier harness, as after a restart. */
+    /** A database that already is: an earlier harness's, as after a restart, or one a hot update has migrated. */
     db?: ReturnType<typeof openDatabase>;
   } = {},
 ): {

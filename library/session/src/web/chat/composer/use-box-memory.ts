@@ -75,8 +75,6 @@ export function useBoxTray(
   isRecording: RefObject<() => boolean>,
 ): BoxTray {
   const [tray, setTray] = useState(() => draftUploads?.tray ?? saved?.tray ?? new AttachmentTray());
-  // Back at a message that waited for a day: its uploads are renewed before anyone presses Send.
-  useEffect(() => tray.renew(), [tray]);
   const given = useRef<AttachmentTray | null>(null);
   const gone = useRef(false);
   const latest = useRef({ ui, idNow, onLeave });
@@ -104,6 +102,8 @@ export function useBoxTray(
     };
   }, [tray, draftUploads, isRecording]);
   useKeptFiles(tray, draftUploads ? undefined : keepFor);
+  // Back at a message that waited for a day: its files are uploaded again before anyone presses Send.
+  useEffect(() => tray.renew(), [tray]);
   return {
     tray,
     give: () => {

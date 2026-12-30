@@ -7,6 +7,7 @@
  * - Given a saved picture, choosing one of the app's or none keeps it; removing it is its own step.
  * - Given the place's nine points, up and down go by a row and stop at the edge.
  * - Given a saved picture, the transcript's pinned heads show it laid as the window's own layer is.
+ * - Given a saved picture, the app's window lies on it; without one it has no such layer.
  * - Given refused storage writes, changing or removing the background preserves the saved state and reports why.
  * - Given damaged settings or unsafe image data, opening Appearance uses safe defaults without writing.
  * - Given blocked storage, Appearance still opens without a custom background.
@@ -14,7 +15,6 @@
  * - Given a decoder failure, choosing a picture releases the temporary URL and keeps the existing background.
  * - Given a valid image, choosing it stores a locally encoded image and reveals the controls.
  */
-import { AppShell } from "@prismshadow/penguin-ui";
 import { act, createElement as h } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BackgroundControls } from "@prismshadow/penguin-library-setting/web/background-controls";
@@ -27,6 +27,7 @@ import {
   useBackground,
 } from "../src/state/background";
 import { S } from "../src/lib/strings";
+import { mountAppWindow } from "./helpers/app-window";
 import { fakeBrowserImage } from "./helpers/browser-image";
 import { button, click, field, mount, pickFile, type, unmountAll, waitFor } from "./helpers/dom";
 import { blockedStorage, stubLocalStorage } from "./helpers/storage";
@@ -35,13 +36,15 @@ const picture = "data:image/png;base64,aW1hZ2U=";
 const nextPicture = "data:image/webp;base64,bmV3aW1hZ2U=";
 function Appearance() {
   const { image, settings, setImage, setSettings } = useBackground();
-  return h(AppShell, {
-    nav: "Navigation",
-    background: image === null ? undefined : backgroundStyle(image, settings),
-    children: h(BackgroundControls, { setImage, setSettings, undone: 0 }),
-  });
+  return h(
+    "div",
+    null,
+    image !== null &&
+      h("div", { "data-wallpaper-layer": "", style: backgroundStyle(image, settings) }),
+    h(BackgroundControls, { setImage, setSettings, undone: 0 }),
+  );
 }
-const wallpaper = () => document.querySelector<HTMLElement>(".ui-shell > [data-wallpaper-layer]");
+const wallpaper = () => document.querySelector<HTMLElement>("[data-wallpaper-layer]");
 const render = () => mount(h(BackgroundProvider, null, h(Appearance)));
 
 function storedPicture(settings?: string) {
@@ -67,6 +70,19 @@ const photoInput = () => document.querySelector<HTMLInputElement>('input[type="f
 afterEach(async () => {
   await unmountAll();
   vi.restoreAllMocks();
+});
+
+it("the app's window lies on the picture, and on none without one", async () => {
+  storedPicture('{"transparency":35}');
+  await mountAppWindow();
+  expect(document.querySelector(".ui-shell[data-wallpaper]")).not.toBeNull();
+  expect(wallpaper()?.style.backgroundImage).toContain(picture);
+  expect(wallpaper()?.style.opacity).toBe("0.65");
+  await unmountAll();
+  localStorage.clear();
+  await mountAppWindow();
+  expect(document.querySelector(".ui-shell")).not.toBeNull();
+  expect(wallpaper()).toBeNull();
 });
 
 describe("background choices", () => {

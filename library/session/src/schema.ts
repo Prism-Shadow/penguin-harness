@@ -1,4 +1,4 @@
-/** Session index and schedule runtime state tables contributed to `DbModule.schemas`. */
+/** Session index, queued message and schedule runtime state tables contributed to `DbModule.schemas`. */
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
 import {
   AddColumn,
@@ -39,10 +39,8 @@ CREATE TABLE IF NOT EXISTS sessions (
   new CreateIndex(
     `CREATE INDEX IF NOT EXISTS idx_sessions_agent_created ON sessions(project_id, agent_id, created_at DESC);`,
   ),
-  // User data: what a person sent and no run has recorded yet. The runtime's queues are the live
-  // copy; these rows are what a stopped server leaves of them.
   new CreateTable(`
-CREATE TABLE IF NOT EXISTS queued_messages (
+CREATE TABLE IF NOT EXISTS queued_messages ( -- user data: what a person sent and no run has recorded yet; the runtime's queues are the live copy, these rows are what a stopped server leaves of them
   seq        INTEGER PRIMARY KEY AUTOINCREMENT,
   id         TEXT NOT NULL UNIQUE,            -- the recall handle, as task_state names it
   session_id TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE ON UPDATE CASCADE,

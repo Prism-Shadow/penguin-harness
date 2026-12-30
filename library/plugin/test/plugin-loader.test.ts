@@ -114,14 +114,14 @@ describe("plugin list", () => {
     expect(await readPluginClosure(root)).toEqual(["a"]);
   });
 
-  it("the log names the place a config stops being TOML, without the lines around it", async () => {
-    await writeProject("broken", 'api_key = "sk-secret" oops\n');
+  it("the log names the place where a config stops being TOML, and not the line", async () => {
+    await writeProject("broken", 'note = "half a word" oops\n');
     const said = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(await readPluginClosure(root)).toEqual([]);
     const log = said.mock.calls.flat().join("\n");
     said.mockRestore();
     expect(log).toContain("line 1");
-    expect(log).not.toContain("sk-secret");
+    expect(log).not.toContain("half a word");
   });
 
   it("a config that exists but cannot be read is skipped like one that will not parse", async () => {

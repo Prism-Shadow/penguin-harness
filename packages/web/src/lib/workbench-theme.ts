@@ -89,8 +89,8 @@ const LEGACY_THEME_VARS = [
 export const WORKBENCH_THEME_VARS: readonly string[] = [...TOKEN_NAMES, ...LEGACY_THEME_VARS];
 
 /**
- * The UI package's tokens a workbench page reads, answered from the kit's tokens when the app
- * renders on the kit (P4). The app's screens are drawn by the kit, but a page compiled from TSX
+ * The UI package's tokens a workbench page reads, answered from the kit's tokens, as the app
+ * renders on the kit. The app's screens are drawn by the kit, but a page compiled from TSX
  * still draws with the UI package's stylesheet, which reads `--ui-*`: left as the UI package
  * resolves them, the page would keep the old look inside the kit app (a 3px grey focus halo
  * instead of the kit's 2px ring, secondary text at 2.8:1 instead of the kit's muted ink, another

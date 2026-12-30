@@ -394,6 +394,11 @@ describe("the rule checks, on known shapes", () => {
     expect(
       tsx('<i className="transition-colors transition-opacity transition-[color,opacity]" />'),
     ).toEqual([]);
+    // What is hidden once it has faded out: the switch rides with the fade, and is nothing alone.
+    expect(tsx('<i className="transition-[opacity,visibility]" />')).toEqual([]);
+    expect(tsx('<i className="transition-[color,visibility]" />')).toEqual([
+      "1:transition-[color,visibility]",
+    ]);
     expect(
       found(
         "x.css",
@@ -423,29 +428,6 @@ describe("the rule checks, on known shapes", () => {
     ]);
     expect(found("theme.css", ".a { transition-property: width, border-radius; }")).toEqual([
       "1:transition-property: border-radius",
-    ]);
-    // The app window's fold is one registered value in a layout-motion home, with the visibility of
-    // what is gone at one end and a header's cut; elsewhere it is refused, and so is visibility on
-    // its own.
-    const fold = ".a { transition-property: --fold, visibility; }";
-    expect(found("theme.css", fold)).toEqual([]);
-    expect(found("x.css", fold)).toEqual(["1:transition-property: --fold, visibility"]);
-    // A panel's header is cut before the window's switches while the panel slides.
-    const header = ".ui-shell .pk-dock .pk-dock-header { transition-property: clip-path; }";
-    expect(found("theme.css", header)).toEqual([]);
-    expect(found("x.css", header)).toEqual(["1:transition-property: clip-path"]);
-    expect(found("theme.css", ".a { transition-property: --switches-share; }")).toEqual([]);
-    expect(found("theme.css", ".a { transition-property: --fold, --other; }")).toEqual([
-      "1:transition-property: --other",
-    ]);
-    expect(found("theme.css", ".a { transition-property: clip-path; }")).toEqual([
-      "1:transition-property: clip-path",
-    ]);
-    expect(found("x.css", ".a { transition-property: --switches-share; }")).toEqual([
-      "1:transition-property: --switches-share",
-    ]);
-    expect(found("theme.css", ".a { transition-property: visibility; }")).toEqual([
-      "1:transition-property: visibility",
     ]);
     // The stream's veil eases its registered strength away; the same property on another hook,
     // another custom property on the stream, or a gradient transition there is refused.

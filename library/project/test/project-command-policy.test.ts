@@ -20,12 +20,12 @@
  * - A block the file states in a way that cannot be read is served as it is enforced, never looser,
  *   and `unread` quotes what was not understood; the next PUT clears it, except for rules without
  *   a pattern.
- * - A key this version does not know is named in `unknownKeys`, and changes nothing.
  * - A stored rule without a pattern outlives every PUT, word for word, whatever list is written and
  *   whichever way the switch goes, also beside a valid rule of its name. A rule of that name
  *   brought in by the PUT takes its place.
  * - A PUT that hands back the revision it was served is refused once the block has changed, by
  *   another PUT or in the file, and writes nothing; one without a revision still writes.
+ * - A key this version does not know is named in `unknownKeys`, and changes nothing.
  * - The write is read-modify-write: the models table survives.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";

@@ -78,8 +78,8 @@ import type {
   TextPayload,
 } from "@prismshadow/penguin-core";
 import type { SessionServerEvent } from "@prismshadow/penguin-library-session";
-import { openDatabase } from "@prismshadow/penguin-library-db";
 import { AUTH_SCHEMA } from "@prismshadow/penguin-library-auth";
+import { openDatabase } from "@prismshadow/penguin-library-db";
 import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
@@ -1323,7 +1323,7 @@ describe("session-manager", () => {
 
     // A runtime that reports no model (test fakes) keeps the row's pair.
     db.close();
-    db = openDatabase(":memory:", [SESSION_SCHEMA]);
+    db = openDatabase(":memory:", [AUTH_SCHEMA, SESSION_SCHEMA]);
     sessions = wire(SessionsRepo, { db });
     sessions.insert({ ...ROW, approvalMode: "allow-all" });
     recordedCtx = [];

@@ -56,12 +56,6 @@ const MOCK = process.env.MOCK_URL;
 const U = "layoutuser";
 const P = "password123";
 
-const docWidths = (page) =>
-  page.evaluate(() => ({
-    scrollWidth: document.documentElement.scrollWidth,
-    clientWidth: document.documentElement.clientWidth,
-  }));
-
 /** The pairs of visible leaf text elements whose rectangles intersect, by their words (2px tolerance; ancestor-descendant pairs excluded). */
 const textOverlaps = (page) =>
   page.evaluate(() => {
@@ -111,6 +105,12 @@ const textOverlaps = (page) =>
     }
     return pairs;
   });
+
+const docWidths = (page) =>
+  page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }));
 
 test("layout: en draft + context gauge + mobile models", async ({ page }) => {
   // English copy is longer, making it the worst case for layout wrapping. The language is the

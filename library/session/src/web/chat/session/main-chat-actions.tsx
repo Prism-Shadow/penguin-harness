@@ -21,9 +21,9 @@ import { sameModelRef, turnPricing } from "@prismshadow/penguin-web/internal-hub
 import type { StreamRenderContext } from "../message-stream";
 import type { ForkTarget } from "../task-stats-line";
 import type { FailurePress, RequestFailure } from "../request-failure-report";
-import { chatDrafts } from "../chat-drafts";
 import { draftKey, loadDraft, saveDraft } from "../draft-cache";
 import { findForkPosition } from "../fork-position";
+import { chatDrafts } from "../chat-drafts";
 import { prepareNewChatDraft, prepareNewChatWithText } from "../new-chat";
 import type { StoppedMessage } from "../stopped-turn";
 import { readStoppedMessage } from "../stopped-turn-content";
@@ -74,8 +74,8 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     onStop,
     onRetry,
     composerRef,
-    goneSessionId,
     keepTyped,
+    goneSessionId,
     leftFiles,
     a2uiActions,
     onApprove,
@@ -269,7 +269,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     (fix, model) => {
       const ref = model ?? actionRefs.current.activeModelRef;
       if (fix === "model") setModelAsked(true);
-      else if (fix === "network") requestSettings({ section: "server" });
+      else if (fix === "network") requestSettings({ section: "proxy" });
       else if (ref !== null)
         requestModelSettings({
           provider: ref.provider,

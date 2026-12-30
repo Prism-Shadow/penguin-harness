@@ -69,8 +69,11 @@ const toasts = () => heard.map(([, text]) => text);
 /** What an avatar element draws: its picture's path and query, or "default". */
 const drawnBy = (el: Element | null): string => {
   if (el === null) return "none";
-  const img = el.querySelector("img");
-  if (img === null) return el.querySelector('[data-slot="agent-mascot"]') ? "default" : "none";
+  const img = el.tagName === "IMG" ? (el as HTMLImageElement) : el.querySelector("img");
+  if (img === null) {
+    const mascot = '.ui-avatar, [data-agent-avatar], [data-slot="agent-mascot"]';
+    return el.matches(mascot) || el.querySelector(mascot) ? "default" : "none";
+  }
   const url = new URL(img.src);
   return url.pathname + url.search;
 };
@@ -311,7 +314,8 @@ describe("which picture an Agent is drawn with", () => {
   }
 
   /** What each avatar in `root` draws, in order. */
-  const drawn = (root: Element) => [...root.querySelectorAll("[data-agent-avatar]")].map(drawnBy);
+  const drawn = (root: Element) =>
+    [...root.querySelectorAll(".ui-avatar, [data-agent-avatar]")].map(drawnBy);
 
   it("is the Agent's own picture outside an organization, else its default", async () => {
     await inProject(

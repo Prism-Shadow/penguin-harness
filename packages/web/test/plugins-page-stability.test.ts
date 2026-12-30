@@ -95,7 +95,7 @@ const GPU_HELPER = {
 } as AgentSummary;
 
 /** The machine's `helper`, as the dialog's buttons name it. */
-const MACHINE_HELPER = en.plugins.onMachine(AGENT_ID, "gpu-box");
+const MACHINE_HELPER = `${AGENT_ID} ${en.chat.machineTag("gpu-box")}`;
 
 // One line of the detail names the Agents that carry the plugin.
 const COUNT = "[data-holders]";

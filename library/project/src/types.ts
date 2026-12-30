@@ -75,13 +75,13 @@ export interface ChatDefaultsDto {
   workspace?: string;
   /**
    * Prefilled approval mode, and the one a Session created without a mode starts with; absent =
-   * the default sandbox preset's, else "allow-all". One the file states in a way that cannot be
-   * read is "always-ask".
+   * the default sandbox preset's, else "allow-all".
    */
   approvalMode?: ApprovalMode;
   /**
    * Read-only: the file's approval mode as written (`approval_mode = "alway-ask"`), when it could
-   * not be read and `approvalMode` stands in for it. PUT ignores it, and writes the block anew.
+   * not be read and `approvalMode` is `always-ask` in its place. PUT ignores it, and writes the
+   * block anew.
    */
   approvalModeUnread?: string;
   /** Read-only: the block's keys this version does not know. They have no effect; a PUT drops them. */

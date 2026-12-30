@@ -15,4 +15,4 @@ A server that ended between creating a Trace file and writing its first record l
 - The same holds for a file whose first line was cut off.
 - When the first record could not be written and the server went on, on a full disk for example, it is written with the next one. The conversation used to answer until the next restart and was refused from then on.
 - The Task that was open is now closed in the last Trace file it wrote to. The server used to write its end into the empty file, which then looked as if the conversation went on there.
-- Conversations with such an empty or cut-off file work again, also when a Task's end is already in it. One whose first record was lost to a full disk before this version, with messages behind it, is still refused.
+- Conversations with such an empty or cut-off file work again, also when a Task's end is already in it. So does one whose first record was lost to a full disk before this version: the messages behind it are still shown, and the Agent goes on from what stands before them.

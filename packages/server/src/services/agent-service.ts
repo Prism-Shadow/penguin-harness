@@ -12,10 +12,10 @@ import type { LibraryPlugin } from "@prismshadow/penguin-core";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import type { Paths } from "../hmr/capabilities.js";
 import type { DocsSync } from "./docs-sync.js";
-import { installsChanged } from "./installs-changed.js";
 import type { AppInitializerFn } from "@prismshadow/penguin-library-platform/app-initializers";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 import type { AgentIndex, ProjectEvents } from "@prismshadow/penguin-library-project";
+import { installsChanged } from "./installs-changed.js";
 import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-module";
 import type { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
 import {
@@ -60,8 +60,8 @@ export class AgentServiceProvider {
   @Use() private readonly pluginModules!: PluginModules;
   @Use() private readonly engines!: AgentStateEngines;
   @Use() private readonly docsSync!: DocsSync;
-  @Use() private readonly projectEvents!: ProjectEvents;
   @Use() private readonly errors!: Errors;
+  @Use() private readonly projectEvents!: ProjectEvents;
   @Provide() AgentLifecycle!: AgentLifecycle;
   @Provide() AgentService!: AgentService;
   @Bind("agents.resume-deletions") resumeDeletions!: AppInitializerFn;

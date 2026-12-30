@@ -1,11 +1,14 @@
-# Right-click menus in the panels
+# A panel’s tab has a menu, and its icon is the same everywhere
 
 - **Date:** 2026-12-23
-- **Type:** feat
-- **Scope:** `web`
+- **Type:** feature
+- **Scope:** `library/session`, `web`
 
 [中文版](2026-12-23-panel-menus.zh.md)
 
-In the Files panel, a file, a folder and the empty space under them have a menu with a letter beside each action: a file opens, downloads, copies its path or goes to the message box, and in the desktop app it shows in its folder; a folder and the empty space take a new file, a new folder and an upload. The folder picker has the same letters.
+A right-click on a panel's tab, or the menu key, opens a menu: full screen, the other side, close, and close the others. Each action has a letter you can press.
 
-A panel's tab can be made full screen, moved to the other side and closed from its menu. On a Mac and on Linux a terminal copies, pastes and selects all from its menu, and opens the link under the pointer or copies its address; on Windows a right-click still copies the selection or pastes. A program that uses the mouse itself keeps the right button. A shell that starts slowly no longer takes the keyboard from a menu or a dialog opened meanwhile.
+- Moving a whole panel to the other side is now the last entry of its "+" menu, where it has a name. It used to be an icon in the panel's top row.
+- Every panel wears the same icon on its tab, in the "+" menu and on the start page. Apps and tools have their full-colour icons there.
+- The start page lays its entries out by the panel's own width and by the text size, and a name with no room for one line takes two. With extra large text the names had been cut to one or two letters.
+- While a panel is at full screen, Tab no longer goes to what it covers.

@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-23
 - **Type:** fix
-- **Scope:** `web`, `ui`
+- **Scope:** `web`
 
 [English](2026-12-23-long-documents-while-dragging.md)
 

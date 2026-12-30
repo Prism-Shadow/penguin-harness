@@ -2,8 +2,7 @@
  * Sync the browser tab title (document.title): "{title} · PenguinHarness" when a page title is
  * set, falling back to the app name otherwise.
  *
- * Two sources, so every page has a title without each one having to call for it
- * (p4-r1-a11y-015):
+ * Two sources, so every page has a title without each one having to call for it:
  *
  * - The router names every shell page that has a name in the page table (`useRouteTitle`, from
  *   its contribution's `title` / `titleZh`): App Center, Task Manager…

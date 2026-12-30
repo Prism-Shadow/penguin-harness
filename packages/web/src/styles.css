@@ -154,19 +154,8 @@
   }
 }
 
-/* ---------- Kit and UI package side by side (P4) ----------
-   The kit's tokens are the app's (bridged onto the active pack's `--ui-*` tokens by
-   `theme-pack.css`). What follows keeps the screens still built on the UI package readable until
-   they are rewritten:
-
-   - `text-xs` and `text-sm` are Tailwind's stock rungs, which the kit is drawn on (the UI
-     package's theme had them read its own rung tokens).
-   - The kit's `--accent` is a quiet hover fill; the UI package's `accent` is the theme's colour,
-     on its primary buttons, checked boxes, switches and markers. An element outside the kit (no
-     `data-slot`, no `pk-` class) whose classes name `accent` but not `accent-foreground` (the
-     kit's pairing) gets the UI package's accent back, for itself and what it holds. So rewritten
-     code writes shadcn's `hover:bg-accent hover:text-accent-foreground`, or puts the class on a
-     kit component. */
+/* The kit's tokens are the app's, on the active pack's `--ui-*` tokens (`theme-pack.css`).
+   `text-xs` and `text-sm` are Tailwind's stock rungs, which the kit is drawn on. */
 @theme inline {
   --text-xs: 0.75rem;
   --text-xs--line-height: calc(1 / 0.75);
@@ -179,9 +168,6 @@
     color: var(--foreground);
     font-family: var(--font-sans);
   }
-  :where([class*="accent"]:not([data-slot], [class*="pk-"], [class*="accent-foreground"])) {
-    --accent: var(--ui-accent);
-  }
 }
 
 /* A page slot's own cross-fade (lib/page-slot.tsx) stands down while the router's view
@@ -193,7 +179,7 @@
 /* Reduced motion: nothing broader than the page's own scrolling. The kit turns its own motion
    into instant changes and keeps its overlay fades; a
    global `transition: none` here beat both and left a dialog's scrim to vanish while its panel
-   still faded (p4-r1-motion-001). */
+   still faded. */
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto !important;

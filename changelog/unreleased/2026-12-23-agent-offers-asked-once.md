@@ -6,7 +6,7 @@
 
 [中文版](2026-12-23-agent-offers-asked-once.zh.md)
 
-Every conversation that opened asked the server again for its Agent's Skills, for its plugins and for the whole plugin library: nine quick clicks asked 27 questions. Conversations of one Agent now share one answer, and it is asked for after the messages.
+Every conversation that opened asked the server again for its Agent's Skills, for its plugins and for the whole plugin library: nine quick clicks asked 27 questions. Conversations of one Agent now share one answer.
 
 ## Details
 

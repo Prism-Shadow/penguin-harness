@@ -1,7 +1,7 @@
 /**
  * Guard: the form-control size scale (the UI package's `sizeTextClass`, in
  * packages/ui/src/components/forms/input/input.tsx). It judges the UI package's controls only: a
- * file's controls imported from the component kit are sized by the kit (P4), and are skipped.
+ * file's controls imported from the component kit are sized by the kit, and are skipped.
  *
  * - No control call site spells a font size in its own className (checked on known shapes too,
  *   so the check itself cannot go blind).
@@ -250,7 +250,7 @@ function findLooseDialogBodyButtons(): string[] {
 }
 
 /**
- * The names a file imports from the component kit (P4). The kit's controls size themselves by
+ * The names a file imports from the component kit. The kit's controls size themselves by
  * the kit's own rules (packages/kit, tested there): this guard holds the UI package's rung
  * contract, so a kit `Button` or `Input` is not one of its call sites.
  */

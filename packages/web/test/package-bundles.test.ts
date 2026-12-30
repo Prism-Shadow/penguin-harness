@@ -1,5 +1,5 @@
 /**
- * The suites read Kubai, Lucide, Base UI and the calendar from bundles (package-bundles.mjs).
+ * The suites read Kubai, Lucide and Base UI from bundles (package-bundles.mjs).
  *
  * - Given a package of another version, or patched, then its bundle is another one.
  * - Given a package's entries, then its bundle has each of them.

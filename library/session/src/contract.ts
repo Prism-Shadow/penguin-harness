@@ -164,6 +164,12 @@ export interface SessionCreateRequest {
    */
   approvalMode?: ApprovalMode;
   /**
+   * The default the creator showed the person, who left it as it was. The defaults can change
+   * between the two: the Session starts with the stricter of this mode and the default it has by
+   * then, so it never asks less than was shown. Ignored when `approvalMode` is named.
+   */
+  shownApprovalMode?: ApprovalMode;
+  /**
    * The Session's sandbox policy; either half omitted takes the server's Sandbox settings.
    * A non-admin may not pick anything looser than those settings (403 `sandbox_forbidden`).
    */
@@ -171,8 +177,7 @@ export interface SessionCreateRequest {
   /**
    * What the sender's page showed of the two: the Session starts with this or stricter, whatever
    * the defaults have become since the page read them. It holds for a value named above too, so
-   * a page leaves out the half the person picked. `main` calls the mode's half
-   * `shownApprovalMode` (#2342): one name is enough, so a merge from there keeps this one only.
+   * a page leaves out the half the person picked.
    */
   noLooserThan?: ShownPermission;
   /**
@@ -535,13 +540,6 @@ export type ApprovalMode = "allow-all" | "deny-all" | "read-only" | "always-ask"
 // so the words live with the contract)
 // ---------------------------------------------------------------------------
 
-/** Why part of a Session is not on disk, and since when (see SessionInfo.unsaved). */
-export interface SessionUnsaved {
-  reason: UnsavedReason;
-  /** ISO time of the first write the disk refused. */
-  since: string;
-}
-
 /** The run state a Session's row flips through. */
 export type SessionStatus = "idle" | "running" | "compacting";
 
@@ -695,6 +693,13 @@ export interface ShownPermission {
  * wrapper hands the approve callback, carried to the card as it is.
  */
 export type ApprovalReason = CoreApprovalReason;
+
+/** Why part of a Session is not on disk, and since when (see SessionInfo.unsaved). */
+export interface SessionUnsaved {
+  reason: UnsavedReason;
+  /** ISO time of the first write the disk refused. */
+  since: string;
+}
 
 /** The background-task counts of one Session (see SessionInfo.backgroundTasks). */
 export interface SessionBackgroundTasks {

@@ -9,11 +9,13 @@
  * - Given a font whose maker forbids passing it on, then it is refused by that name.
  * - Given a choice of own fonts in the preferences, then names, ids and scales are checked, and a
  *   name that could end a style sheet's string is refused.
+ * - Given a database from before the fonts, when the server starts on it, then it keeps fonts too,
+ *   and an account's go with the account.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { brotliCompressSync } from "node:zlib";
 import type { UserFontResponse, UserFontsResponse } from "../src/me-routes.js";
-import { apiClient, provisionUser } from "./helpers.js";
+import { apiClient, makeTempRoot, provisionUser, removeTempRoot } from "./helpers.js";
 import { createAuthTestApp } from "./standalone-app.js";
 import type { AuthTestApp } from "./standalone-app.js";
 
@@ -172,6 +174,27 @@ describe("an account's fonts", () => {
       { name: "a", scale: 100, bold: "</style>" },
     ]) {
       expect((await put({ mono: bad })).status, JSON.stringify(bad)).toBe(400);
+    }
+  });
+
+  it("comes to a database from before it, and an account's fonts go with the account", async () => {
+    const root = await makeTempRoot();
+    try {
+      const before = await createAuthTestApp({ root, durableDatabase: true });
+      before.db.exec("DROP TABLE user_fonts");
+      await before.cleanup();
+      await t.cleanup();
+      t = await createAuthTestApp({ root, durableDatabase: true });
+      for (const id of ["cat", "dan"]) {
+        const { cookie } = await provisionUser(t, id);
+        const api = apiClient(t.app, cookie);
+        cookies.set(api, cookie);
+        expect((await send(api, ttf())).status).toBe(201);
+      }
+      t.db.exec("DELETE FROM users WHERE user_id = 'dan'");
+      expect(t.db.prepare("SELECT user_id FROM user_fonts").all()).toEqual([{ user_id: "cat" }]);
+    } finally {
+      await removeTempRoot(root);
     }
   });
 });

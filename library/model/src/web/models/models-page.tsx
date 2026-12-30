@@ -78,7 +78,7 @@ export function ModelsPage() {
 
 function ProjectModels() {
   useDocumentTitle(S.models.title);
-  const { currentProject } = useProject();
+  const { currentProject, agents } = useProject();
   const projectId = currentProject?.projectId ?? null;
   const isOwner = currentProject?.role === "owner";
   const userId = useAuth().user?.userId ?? null;

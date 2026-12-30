@@ -151,6 +151,7 @@ import {
   waitsForPerson,
   workspaceGroupKey,
 } from "../src/lib/session-grouping";
+import { clearDraftUploads, sessionUploads } from "../src/lib/draft-uploads";
 import {
   isSessionUnread,
   noteProjectSeen,
@@ -1913,6 +1914,24 @@ describe("archive, unarchive and delete", () => {
     expect(rows.filter(isSidebarRow).map((s) => s.sessionId)).toEqual(["w-00"]);
     expect(active(store)).toBe(1);
     expect(store.getState().workspaceCountsByAgent.get("a1")?.["/w"]?.active).toBe(1);
+  });
+
+  it("drops what waited unsent in a deleted Session, and nothing of another", async () => {
+    vi.useFakeTimers();
+    const store = await onScreen();
+    const waiting = (sessionId: string) => sessionUploads("u", sessionId).tray;
+    for (const id of ["kept", "gone-1", "other"]) {
+      waiting(id).restore({ images: ["data:image/png;base64,AA=="], files: [] });
+    }
+    store.getState().remove("kept");
+    applyUserEvent(store, [], deletedEvent("gone-1"), () => undefined);
+    await vi.advanceTimersByTimeAsync(LISTING_CHANGE_DELAY_MS);
+    expect(["kept", "gone-1", "other"].map((id) => waiting(id).isEmpty)).toEqual([
+      true,
+      true,
+      false,
+    ]);
+    clearDraftUploads();
   });
 });
 

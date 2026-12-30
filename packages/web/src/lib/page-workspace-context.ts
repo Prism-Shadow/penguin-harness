@@ -48,7 +48,8 @@ export interface Workspace {
   ): void;
   /**
    * A docked page that came back with its conversation (after a reload) is in front: it opens where
-   * its tab is, beside the conversation on screen, without a step in the history.
+   * its tab is, beside the conversation on screen, without a step in the history. With a page there
+   * already it opens in the other panel, and the address stays with the first.
    */
   resumeDockedPage(page: OpenPage): void;
   focus(page: OpenPage): void;
@@ -64,7 +65,7 @@ export interface Workspace {
   /** The page occupying the full shell, with its original component still mounted. */
   exitFullScreen?: () => void;
   /** Moves an open page right before another one, or right after it. */
-  reorder(id: string, beside: string, after: boolean): void;
+  reorder(id: string, beside: string, after?: boolean): void;
   openAppCenterBesideSession(
     sessionId: string,
     source?: SessionLocation,

@@ -89,9 +89,9 @@ import {
   loadProjectConfig,
   ModelSwitchRefusedError,
   normalizeSessionSource,
-  ProjectConfigSyntaxError,
   parseInPlaceModelSwitch,
   parseUserSteeringText,
+  ProjectConfigSyntaxError,
   projectConfigFromTable,
   serverShutdownAbortReason,
   settleTrace,
@@ -594,11 +594,10 @@ function hasBackgroundWork(runtime: RuntimeSession): boolean {
 /** Active-table idle eviction: same convention as the SSE channel (an idle entry with no activity for 30 minutes releases its memory). */
 const ENTRY_IDLE_MS = 30 * 60 * 1000;
 const ENTRY_SWEEP_INTERVAL_MS = 60 * 1000;
-/** How long after a look into the Trace that failed the next one follows ({@link SessionManager.lookAgain}). */
-const LOOK_AGAIN_MS = 3000;
 /** How long a returned message is the page's that read it last: a page asks again every minute. */
 const TAKING_MS = 3 * 60 * 1000;
-
+/** How long after a look into the Trace that failed the next one follows ({@link SessionManager.lookAgain}). */
+const LOOK_AGAIN_MS = 3000;
 /** How often the rows of subagents that the database's disk refused are written again. */
 const REFUSED_ROWS_RETRY_MS = 3000;
 
@@ -725,7 +724,6 @@ const WAITS_AS_STEERING = "steering";
  * one is known by its exact words, before the lines of its attachments. Each record of steering
  * stands for one message (`claimed`): the same words sent twice and recorded once leave one waiting.
  * A follow-up that waits is never looked up by its words: somebody else may have said the same.
- *
  * `until`: a time by which that run was over. What was recorded later is of another message.
  */
 function recordsMessage(
@@ -1189,6 +1187,16 @@ export class SessionManager {
     if (now) this.takeInLeftBehind(now);
   }
 
+  /**
+   * Whether this server holds the message `id` stands for (`messageId` of startTask and steer),
+   * and no run has recorded it yet: how a sender whose answer got lost with the server before
+   * this one hears that the message arrived.
+   */
+  async holdsMessage(sessionId: string, id: string): Promise<boolean> {
+    await this.settleQueued(sessionId);
+    return this.queuedRows(sessionId).some((m) => m.id === id);
+  }
+
   /** Hands back what a loaded Session does not have yet of the messages its rows hold; answers which. */
   private takeInLeftBehind(entry: RuntimeEntry): PendingSteeringEntry[] {
     const known = idsWith(entry);
@@ -1239,16 +1247,6 @@ export class SessionManager {
   private stopLooks(): void {
     for (const timer of this.looks.values()) clearTimeout(timer);
     this.looks.clear();
-  }
-
-  /**
-   * Whether this server holds the message `id` stands for (`messageId` of startTask and steer),
-   * and no run has recorded it yet: how a sender whose answer got lost with the server before
-   * this one hears that the message arrived.
-   */
-  async holdsMessage(sessionId: string, id: string): Promise<boolean> {
-    await this.settleQueued(sessionId);
-    return this.queuedRows(sessionId).some((m) => m.id === id);
   }
 
   /**
@@ -1331,7 +1329,7 @@ export class SessionManager {
     try {
       // Before the files are read: a record written in between is then in both, not in neither.
       const held = entry.session.unsavedRecords?.() ?? [];
-      // Steering that still waits is handed back with the rest of its queue as the run ends.
+      // Steering the run did not deliver is still in this process's hands (see drive).
       const waiting = new Set(entry.pendingSteering.map((p) => p.info.id));
       const given = this.queuedRows(entry.sessionId).filter(
         (m) => m.takenAt !== null && !waiting.has(m.id),

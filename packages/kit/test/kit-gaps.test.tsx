@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-// P4 kit gaps: InfoPopover, FieldLabel `info` and `optional`, TitleBar `reserveControls`, TitleBarControls
-// `platform`, SidebarResizeHandle reset, Fold.
+// What the help beside a label, the title bar and the sidebar's edge say and take: InfoPopover,
+// FieldLabel `info` and `optional`, TitleBar `reserveControls`, TitleBarControls `platform`,
+// SidebarResizeHandle reset, Fold.
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
@@ -85,13 +86,13 @@ describe("in the DOM", () => {
   const panel = () => document.querySelector('[data-slot="info-popover-content"]')
   const trigger = () => document.querySelector<HTMLButtonElement>('[data-slot="info-popover-trigger"]')!
 
-  it("names its panel, a dialog, after the \"?\" (p4-r1-a11y-012)", () => {
+  it("names its panel, a dialog, after the \"?\"", () => {
     act(() => root.render(<InfoPopover subject="Vault">Where secrets live.</InfoPopover>))
     act(() => trigger().click())
     expect(panel()?.getAttribute("aria-label")).toBe(trigger().getAttribute("aria-label"))
   })
 
-  it("SidebarTrigger says what it opens: a dialog sheet on a phone, expanded or not (p4-r1-a11y-018)", () => {
+  it("SidebarTrigger says what it opens: a dialog sheet on a phone, expanded or not", () => {
     const width = window.innerWidth
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 })
     const mm = window.matchMedia

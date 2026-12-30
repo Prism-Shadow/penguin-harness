@@ -13,8 +13,10 @@ import type {
   CommandPolicyDto,
   CommandPolicyRuleDto,
   ModelsResponse,
+  ModelInfo,
   ProjectSummary,
 } from "@prismshadow/penguin-server/api";
+import type { VoicePolishSettings } from "../../src/api/tool-types";
 import { ADMIN_ME } from "./admin-settings";
 import { apiError, json, stubFetch, type FakeFetch } from "./fetch";
 
@@ -34,6 +36,8 @@ export const FACTORY_RULE: CommandPolicyRuleDto = {
 
 export interface ProjectSettingsServer {
   fetch: FakeFetch;
+  /** The Project's models, the first one the default; none until a test adds some. */
+  models: ModelInfo[];
   /** The policy the server holds now. */
   policy(): CommandPolicyDto;
   /** The bodies of every policy PUT, oldest first, without the revision the server checks. */
@@ -58,6 +62,8 @@ export function projectSettingsServer(
     unknownPolicyKeys?: string[];
     chatDefaults?: ChatDefaultsDto;
     models?: ModelsResponse;
+    /** A Project id the server refuses as taken, though nobody here is told of it. */
+    takenId?: string;
     /** What the signed-in person is in the Project; the owner by default. */
     role?: ProjectSummary["role"];
     /** The factory rules the server names; the one factory rule here by default. */
@@ -79,6 +85,13 @@ export function projectSettingsServer(
     { userId: "admin", role: "owner" },
     { userId: "mia", role: "member" },
   ];
+  const models: ModelInfo[] = [];
+  let polish: VoicePolishSettings = {
+    enabled: false,
+    prompt: "Tidy it.",
+    defaultPrompt: "Tidy it.",
+    model: { provider: "custom", modelId: "first" },
+  };
   const defaultsPuts: unknown[] = [];
   const store = (next: Partial<CommandPolicyDto>) => {
     policy = { ...policy, ...next, revision: String(Number(policy.revision) + 1) };
@@ -102,6 +115,12 @@ export function projectSettingsServer(
       projects = projects.slice(1);
       return json({});
     }
+    if (req.path === "/api/projects" && req.method === "POST") {
+      const made = { ...PROJECT, ...(req.body as { projectId: string }) };
+      if (made.projectId === stored.takenId) return apiError(409, "project_exists");
+      projects = [...projects, made];
+      return json({ project: made });
+    }
     if (req.path === "/api/projects/p1/agents") return json({ agents: [] });
     if (req.path === "/api/projects/p1/members") {
       return json({ members });
@@ -118,7 +137,7 @@ export function projectSettingsServer(
       return json(chatDefaults);
     }
     if (req.path === "/api/projects/p1/models") {
-      return json(stored.models ?? { providers: {}, models: [] });
+      return json(stored.models ?? { providers: {}, models, defaultModel: models[0] });
     }
     if (req.path === "/api/projects/p1/models/default" && req.method === "PUT") {
       return json({ defaultModel: req.body });
@@ -149,10 +168,15 @@ export function projectSettingsServer(
       });
       return json(policy);
     }
+    if (req.path === "/api/projects/p1/multimodal-tools/voice-polish/settings") {
+      polish = { ...polish, ...(req.body as Partial<VoicePolishSettings> | undefined) };
+      return json(polish);
+    }
     return apiError(404, "not_found");
   });
   return {
     fetch,
+    models,
     policy: () => policy,
     policyPuts: () => puts,
     changePolicy: store,

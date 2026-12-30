@@ -53,6 +53,7 @@ export function createMainChatView(
     folder,
     onMoveFolder,
     onDraftTextChange,
+    ownUploads,
     alreadySent,
     sendWaiting,
     sendChecking,
@@ -215,7 +216,6 @@ export function createMainChatView(
       contextNow={stream.model.stats.contextNow}
       contextStale={stream.model.stats.contextStale}
       sessionId={selected.sessionId}
-      onLeaveTray={(tray) => scope.leftFiles.take(selected.sessionId, tray)}
       vision={vision}
       audio={audio}
       approvalMode={selected.approvalMode}
@@ -240,6 +240,8 @@ export function createMainChatView(
       onSkillsChange={onDraftSkillsChange}
       onHandoff={onHandoff}
       initialText={sessionDraft.text ?? ""}
+      {...(ownUploads ? { draftUploads: ownUploads } : {})}
+      onLeaveTray={(tray) => scope.leftFiles.take(selected.sessionId, tray)}
       onTextChange={onDraftTextChange}
       alreadySent={alreadySent}
       sendWaiting={sendWaiting}

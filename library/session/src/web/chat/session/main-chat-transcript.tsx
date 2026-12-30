@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   aggregateMemoryChanges,
   machineForSession,
+  PageIdentity,
   sameMemoryChanges,
   sessionKnownHere,
+  sessionUploads,
 } from "@prismshadow/penguin-web/internal";
 import type { StreamModel } from "@prismshadow/penguin-web/internal";
 
@@ -97,6 +99,17 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
   );
   // The page of a conversation that has gone stays, wherever a message of it may have arrived.
   const unanswered = selected ? lostMessage : null;
+
+  // A page beside a tool has a text of its own (`isolatedDraft`), so it has files of its own too.
+  const ownPage = useContext(PageIdentity)?.id;
+  const userId = scope.user?.userId;
+  const ownUploads = useMemo(
+    () =>
+      scope.scopedHost?.isolatedDraft && userId && sessionId && ownPage
+        ? sessionUploads(userId, sessionId, ownPage)
+        : undefined,
+    [scope.scopedHost?.isolatedDraft, userId, sessionId, ownPage],
+  );
 
   // The older items before the live ones. On the older ones' identity too: they are put in at once
   // and the version moves later, and a render in between must not count them without having them.
@@ -301,20 +314,21 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     discardSessionDraft,
     typedText,
     keepTyped,
-    leftFiles,
-    noteRecalled,
     markDraftSending,
     refuseDraft,
     loseDraftAnswer,
     messageKeyFor,
     isDraftOpen,
     returned,
+    noteRecalled,
+    ownUploads,
     unanswered,
     alreadySent,
     waitingHere,
     handedOn,
     sendWaiting,
     sendChecking,
+    leftFiles,
     allItems,
     inputHistory,
     outline,

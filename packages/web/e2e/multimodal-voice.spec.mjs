@@ -155,7 +155,7 @@ test("a tool model's dialog binds it; its row marks it and Project settings show
   await page.goto(`${BASE}/models`);
   await page.getByRole("searchbox").first().fill("DeepSeek ASR");
   const row = page.locator(`[data-model="${ASR.provider}/${ASR.modelId}"]`);
-  await expect(row.getByText("In use", { exact: true })).toHaveCount(0);
+  await expect(row).not.toContainText("In use");
   await row.getByRole("button", { name: "DeepSeek ASR", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "DeepSeek ASR", exact: true });
   await dialog.getByRole("button", { name: "Use model", exact: true }).click();
@@ -170,8 +170,7 @@ test("a tool model's dialog binds it; its row marks it and Project settings show
     })
     .toEqual(ASR);
   await page.keyboard.press("Escape");
-  await row.getByText("In use", { exact: true }).hover();
-  await expect(page.locator('[data-slot="tooltip-content"]')).toContainText(/Speech recognition/);
+  await expect(row).toContainText("In use, Used for: Speech recognition");
 
   await page.goto(`${BASE}/models?projectSettings=multimodal`);
   const settings = page.getByRole("dialog");
@@ -188,15 +187,12 @@ test("The model library displays chat audio support without an editable switch",
   await page.goto(`${BASE}/models`);
   await page.getByRole("searchbox").first().fill("Gemini 4 Argon");
   const row = page.locator(`[data-model="${ARGON.provider}/${ARGON.modelId}"]`);
-  await expect(row.getByText("Audio", { exact: true })).toBeVisible();
+  await expect(row).toContainText("Audio");
   await row.getByRole("button", { name: "Gemini 4 Argon", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Gemini 4 Argon", exact: true });
-  // Its facts under the name; the folded details have a price for audio, too.
-  const facts = dialog.locator('[data-slot="meta-line-item"]');
-  await expect(facts.filter({ hasText: /^Vision$/ })).toBeVisible();
-  await expect(facts.filter({ hasText: /^Audio$/ })).toBeVisible();
-  await dialog.getByRole("button", { name: "Details" }).click();
-  await expect(dialog.getByText("Max output tokens", { exact: true })).toBeVisible();
+  await expect(dialog).toContainText("Text, Images, Video, Audio");
+  await dialog.getByRole("button", { name: "Key, address and advanced settings" }).click();
+  await expect(dialog.getByRole("textbox").first()).toBeVisible();
   await expect(dialog.getByRole("switch", { name: "Audio input" })).toHaveCount(0);
   await expect(dialog.getByRole("switch", { name: "Vision support" })).toHaveCount(0);
 });
