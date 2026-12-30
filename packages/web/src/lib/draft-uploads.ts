@@ -26,7 +26,7 @@ const uploads = new Map<string, Held>();
 const uploadKey = (user: string, project: string, id?: string) =>
   JSON.stringify([user, project, id ?? "new"]);
 
-/** Without room, or where site data is blocked, a message's files last as long as the page. */
+/** Where site data is blocked, a message's files last as long as the page. */
 const ignored = () => {};
 
 function installId(): string | null {
@@ -95,7 +95,11 @@ function keep(held: Held): void {
     last = files;
     const { key: draft } = held;
     const kept = { draft, install: installId(), keptAt: Date.now(), files };
-    (files.length > 0 ? putKept(kept) : dropKept((k) => k.draft === draft)).catch(ignored);
+    const drop = () => dropKept((k) => k.draft === held.key);
+    // Without room, those of before would come back in place of these; a later change is its own put.
+    (files.length > 0 ? putKept(kept).catch(() => (last === files ? drop() : undefined)) : drop())
+      // Site data is blocked: the files last as long as the page.
+      .catch(ignored);
   });
   held.stop = () => {
     ended = true;

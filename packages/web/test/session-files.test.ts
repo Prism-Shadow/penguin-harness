@@ -8,6 +8,7 @@
  *   attached on a page with a text of its own is not kept.
  * - Given an attachment that was removed or sent, or a discarded draft, it does not come back;
  *   given a sign-out, nothing does.
+ * - Given no room for the files as they are now, none come back, rather than those of before.
  * - Given a new conversation's draft that is parked, its files go along, also when no composer has
  *   it open, and none stay for the one opened in its place.
  * - Given files a month old, or of another data root behind the same address, they are dropped.
@@ -39,7 +40,10 @@ const records = vi.hoisted(() => new Map<string, KeptDraft>());
 // The browser's own storage, which jsdom has none of.
 vi.mock("../src/lib/attachment-tray/kept-files", () => ({
   readKept: async (draft: string) => records.get(draft),
-  putKept: async (kept: KeptDraft) => void records.set(kept.draft, kept),
+  putKept: async (kept: KeptDraft) => {
+    if (kept.files.some(({ name }) => name === "huge.csv")) throw new Error("no room");
+    records.set(kept.draft, kept);
+  },
   moveKept: async (from: string, to: string) => {
     const kept = records.get(from);
     if (kept && records.delete(from)) records.set(to, { ...kept, draft: to });
@@ -146,6 +150,24 @@ it("does not bring back what was removed, sent, discarded or left at sign-out", 
   expect(names(await draft())).toEqual([]);
   discardDraftUploads();
   expect(await kept("s1", "s2", "s3")).toEqual([]);
+});
+
+it("does not bring back files of before when there is no room for the new ones", async () => {
+  const tray = await draft();
+  await addFile(tray, "removed.csv");
+  await addFile(tray, "huge.csv");
+  tray.remove(tray.getSnapshot().files[0]!.id);
+  await settle();
+  reload();
+  expect(names(await draft())).toEqual([]);
+
+  const next = await draft();
+  await addFile(next, "removed.csv");
+  next.addFiles([new File(["a"], "huge.csv")], INTAKE);
+  next.remove(next.getSnapshot().files[1]!.id);
+  await settle();
+  reload();
+  expect(names(await draft())).toEqual(["removed.csv"]);
 });
 
 it.each([
