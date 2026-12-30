@@ -15,11 +15,9 @@ import {
 import {
   WORDS as WORKBENCH,
   deleteBenchmark,
-  openBenchmark,
   openWorkbench,
-  readScores,
   task,
-  taskDone,
+  waitForScores,
 } from "./self-evolution-workbench.mjs";
 
 /** What the person reads and types, word for word as in the steps. */
@@ -127,10 +125,8 @@ export const steps = [
   (ctx) => use(ctx, "evaluate"),
 
   async (ctx) => {
-    await taskDone(ctx, ctx.workbench, "evaluate");
-    await openBenchmark(ctx, ctx.workbench, WORDS[ctx.lang].benchmark);
-    await expect.poll(() => readScores(ctx.workbench)).toHaveLength(1);
-    const [first] = await readScores(ctx.workbench);
+    const { benchmark } = WORDS[ctx.lang];
+    const [first] = await waitForScores(ctx, benchmark, (scores) => scores.length === 1);
     expect(first.version).toBe(1);
     expect(first.score).toBeLessThan(100);
   },
@@ -143,10 +139,9 @@ export const steps = [
     ),
 
   async (ctx) => {
-    await taskDone(ctx, ctx.workbench, "optimize");
-    await openBenchmark(ctx, ctx.workbench, WORDS[ctx.lang].benchmark);
-    await expect.poll(async () => (await readScores(ctx.workbench)).length).toBeGreaterThan(1);
-    const [latest, ...older] = await readScores(ctx.workbench);
+    const { benchmark } = WORDS[ctx.lang];
+    const scores = await waitForScores(ctx, benchmark, ({ length }) => length > 1);
+    const [latest, ...older] = scores;
     expect(latest.version).toBeGreaterThan(1);
     expect(latest.score).toBeGreaterThan(older.at(-1).score);
   },

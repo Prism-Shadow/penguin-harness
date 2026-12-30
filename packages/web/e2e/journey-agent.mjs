@@ -23,7 +23,7 @@
  * `draw` and `file-report` work through `penguin`, as the multimodal-tools and browser-automation Skills say
  * to, and print the sentence the Agent answers with as `reply: …`.
  */
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -296,8 +296,6 @@ async function buildSupport(document, modelId) {
   const [, ...sections] = (await fs.readFile(document, "utf8")).split(/^## /m);
   const lessons = sections.slice(0, 3);
   const heading = (section) => section.slice(0, section.indexOf("\n")).trim();
-  // The person looks in while the Agent is at work, so the work takes a moment.
-  await sleep(8_000);
   await post("/agents", { agentId: SUPPORT.id, name });
   await fs.writeFile(
     path.join(stateOf(SUPPORT.id), "AGENTS.md"),
@@ -393,6 +391,22 @@ async function fileReport(shop) {
   await browser("close");
   return `Filed the daily report: ${filed}.`;
 }
+
+/**
+ * These actions go on in the background after the command has returned, as an Agent's subagents do:
+ * its turn, and the workbench's task with it, is over before there is a score.
+ */
+const BACKGROUND = ["evaluate", "optimize", "build-support"];
+if (BACKGROUND.includes(action) && !process.env.JOURNEY_IN_BACKGROUND) {
+  spawn(process.execPath, process.argv.slice(1), {
+    detached: true,
+    stdio: "ignore",
+    env: { ...process.env, JOURNEY_IN_BACKGROUND: "1" },
+  }).unref();
+  process.exit();
+}
+// Long enough for the person to look before there is anything to see.
+if (BACKGROUND.includes(action)) await sleep(8_000);
 
 if (action === "build-app") {
   await writeApp({ lang: args[0], version: "2026.12.22.1", budget: null });

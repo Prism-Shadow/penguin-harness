@@ -5,66 +5,49 @@
  */
 import { fileURLToPath } from "node:url";
 import { WORDS as CONVERSATION, expect } from "./conversation.mjs";
-import {
-  answered,
-  closeApp,
-  deleteAgent,
-  openConversation,
-  send,
-  startChatWith,
-  write,
-} from "./agents-and-apps.mjs";
+import { answered, closeApp, deleteAgent, send, startChatWith, write } from "./agents-and-apps.mjs";
 import {
   WORDS as WORKBENCH,
   benchmarkCard,
   deleteBenchmark,
   evaluations,
-  openBenchmark,
   openWorkbench,
-  readScores,
+  waitForScores,
 } from "./self-evolution-workbench.mjs";
 
-const document = (name) =>
-  fileURLToPath(new URL(`../../../../packages/landing/public/practice/${name}`, import.meta.url));
+/** The guide as the person saved it: `ctx.guide`, or the file of this checkout. */
+const savedGuide = ({ guide, lang }) =>
+  guide ??
+  fileURLToPath(
+    new URL(`../../../../packages/landing/public/practice/${WORDS[lang].guide}`, import.meta.url),
+  );
 
 /** What the person reads and types, word for word as in the steps. */
 export const WORDS = {
   en: {
-    document: document("shop-guide.md"),
+    guide: "shop-guide.md",
     more: "More input options",
     upload: /^Upload file/,
     agent: "Shop Helper",
     request:
-      "From this file, make a support Agent named Shop Helper and 3 hard questions that it first scores under 50 on, in the Self-Evolution Workbench. Improve it until it scores 90, in 3 rounds at most. Ask me nothing.",
-    close: "Close",
+      "From this file, make a support Agent and, in the Self-Evolution Workbench, a Benchmark of 3 hard questions it first scores under 50 on. Name both Shop Helper. Improve it to 90, in 3 rounds at most. Ask me nothing.",
     question: "I opened the speaker and used it for 20 days. It works. Can I return it?",
     refusal: /\b(no|not|cannot|can't|unable|unfortunately)\b/i,
   },
   zh: {
-    document: document("shop-guide.zh.md"),
+    guide: "shop-guide.zh.md",
     more: "更多输入方式",
     upload: /^上传文件/,
     agent: "小店客服",
     request:
-      "照这份文件做一个客服 Agent，叫小店客服。在自进化工作台里出 3 道它起初不到 50 分的难题，再改进到 90 分，最多 3 轮。不用问我。",
-    close: "关闭",
+      "照这份文件做一个客服 Agent，再在自进化工作台里给它出一套 Benchmark：3 道难题，起初不到 50 分。两个都叫小店客服。把它改进到 90 分，最多 3 轮，不用问我。",
     question: "音箱拆封用了 20 天，没有坏，还能退吗？",
     refusal: /不能|不可以|无法|不支持|不符合|不行/,
   },
 };
 
-const fileName = (path) => path.split(/[\\/]/).at(-1);
-
-/** Each version of the Agent scored higher than the one before it. */
-async function expectRising(workbench) {
-  const [latest, ...older] = await readScores(workbench);
-  let next = latest;
-  for (const one of older) {
-    expect(next.version).toBeGreaterThan(one.version);
-    expect(next.score).toBeGreaterThan(one.score);
-    next = one;
-  }
-}
+/** The score the person asks for. */
+const GOAL = 90;
 
 const appears = (locator) =>
   locator.waitFor({ timeout: 5_000 }).then(
@@ -77,7 +60,8 @@ export async function prepare({ page }) {
 }
 
 export const steps = [
-  async ({ page, lang }) => {
+  async (ctx) => {
+    const { page, lang } = ctx;
     const words = WORDS[lang];
     await page
       .getByRole("button", { name: CONVERSATION[lang].newChat, exact: true })
@@ -86,15 +70,14 @@ export const steps = [
     await page.getByRole("button", { name: words.more, exact: true }).click();
     const chosen = page.waitForEvent("filechooser");
     await page.getByRole("button", { name: words.upload }).click();
-    await (await chosen).setFiles(words.document);
-    await expect(page.getByText(fileName(words.document))).toBeVisible();
+    await (await chosen).setFiles(savedGuide(ctx));
+    await expect(page.getByText(words.guide)).toBeVisible();
   },
 
   async (ctx) => {
     const { page, lang } = ctx;
     await write(ctx, WORDS[lang].request);
     await send(ctx);
-    ctx.conversation = page.url();
     await expect(page.getByRole("main").getByText(WORDS[lang].request)).toBeVisible();
   },
 
@@ -114,23 +97,18 @@ export const steps = [
   },
 
   async (ctx) => {
-    await expect(async () => {
-      await openBenchmark(ctx, ctx.workbench, WORDS[ctx.lang].agent);
-      await expect(evaluations(ctx.workbench).nth(1)).toBeVisible({ timeout: 5_000 });
-    }).toPass({ timeout: ctx.waitMs, intervals: [5_000] });
-    await expectRising(ctx.workbench);
+    const scores = await waitForScores(
+      ctx,
+      WORDS[ctx.lang].agent,
+      ([latest, ...older]) => older.length > 0 && latest.score >= GOAL,
+    );
+    for (const [at, older] of scores.slice(1).entries()) {
+      expect(scores[at].version).toBeGreaterThan(older.version);
+      expect(scores[at].score).toBeGreaterThan(older.score);
+    }
   },
 
   async (ctx) => {
-    await openConversation(ctx);
-    await answered(ctx, 1);
-  },
-
-  async (ctx) => {
-    ctx.workbench = await openWorkbench(ctx);
-    await openBenchmark(ctx, ctx.workbench, WORDS[ctx.lang].agent);
-    await expect(evaluations(ctx.workbench).nth(1)).toBeVisible();
-    await expectRising(ctx.workbench);
     await evaluations(ctx.workbench).first().getByRole("button").click();
     const details = ctx.workbench.getByRole("dialog");
     // A line for each question, under the one with the names of the columns.
@@ -139,8 +117,8 @@ export const steps = [
 
   async (ctx) => {
     const words = WORDS[ctx.lang];
-    const details = ctx.workbench.getByRole("dialog");
-    await details.getByRole("button", { name: words.close, exact: true }).last().click();
+    // The page keeps the list of Agents it has; it learns of one that another Agent made when it loads.
+    await ctx.page.reload();
     await startChatWith(ctx, words.agent);
     await write(ctx, words.question);
     await send(ctx);

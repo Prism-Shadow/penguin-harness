@@ -1,6 +1,6 @@
 /**
  * What the walks do in the Self-Evolution Workbench, in both languages, by the words a person
- * reads on screen: open a Benchmark, read its scores, wait for a task, and delete the Benchmark.
+ * reads on screen: open a Benchmark, read its scores, wait for them, and delete the Benchmark.
  */
 import { expect } from "./conversation.mjs";
 import { openApp } from "./agents-and-apps.mjs";
@@ -12,7 +12,6 @@ export const WORDS = {
     backToList: "Back to list",
     evaluate: "Evaluate",
     optimize: "Optimize",
-    done: "Done",
     deleteBenchmark: "Delete Benchmark",
     delete: "Delete",
   },
@@ -22,7 +21,6 @@ export const WORDS = {
     backToList: "返回列表",
     evaluate: "评估",
     optimize: "优化",
-    done: "已结束",
     deleteBenchmark: "删除 Benchmark",
     delete: "删除",
   },
@@ -61,15 +59,27 @@ export async function readScores(workbench) {
   );
 }
 
+/**
+ * Goes back to the list and opens the Benchmark again until `enough` holds for its scores, newest
+ * first. A task that is "Done" is no sign: its Agent may have left the work to one in the background.
+ */
+export async function waitForScores(ctx, title, enough) {
+  let scores;
+  await expect(async () => {
+    await openBenchmark(ctx, ctx.workbench, title);
+    await expect(evaluations(ctx.workbench).first()).toBeVisible({ timeout: 5_000 });
+    scores = await readScores(ctx.workbench);
+    expect(enough(scores), JSON.stringify(scores)).toBe(true);
+  }).toPass({ timeout: ctx.waitMs, intervals: [5_000] });
+  return scores;
+}
+
 /** The newest task of its kind under "Tasks" on a Benchmark's page. */
 export const task = ({ lang }, workbench, kind) =>
   workbench
     .getByRole("listitem")
     .filter({ hasText: new RegExp(`^${WORDS[lang][kind]}`) })
     .first();
-
-export const taskDone = async (ctx, workbench, kind) =>
-  expect(task(ctx, workbench, kind)).toContainText(WORDS[ctx.lang].done, { timeout: ctx.waitMs });
 
 export async function deleteBenchmark(ctx, title) {
   const { lang } = ctx;

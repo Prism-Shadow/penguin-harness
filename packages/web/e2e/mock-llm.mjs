@@ -157,7 +157,7 @@ function journeyTurn({ messages, system, model }) {
         "evaluate",
         ...["BENCHMARK_DIR", "model_id", "test_agent_id"].map((n) => field(text, n)),
       ];
-      reply = say("Recorded one evaluation.", "记下了一次评估。");
+      reply = say("The evaluation runs in the background.", "评估在后台进行。");
     } else if (/the Test Agent against its frozen|已冻结的 Benchmark 优化/.test(text)) {
       // The person's own words, the Focus, come before the workbench's part of the prompt.
       const rule = text.replace(/^\[use_skills\][^]*?\[\/use_skills\]\s*/, "").split("\n\n")[0];
@@ -166,10 +166,10 @@ function journeyTurn({ messages, system, model }) {
         ...["BENCHMARK_DIR", "model_id", "test_agent_id"].map((n) => field(text, n)),
         rule,
       ];
-      reply = say("Kept version 2: its score is higher.", "保留了第 2 版：分数更高。");
+      reply = say("The next version is on trial in the background.", "新版本正在后台试跑。");
     } else if (/Shop Helper|小店客服/.test(text)) {
       args = ["build-support", /\[attached file: ([^\]]+)\]/.exec(text)?.[1] ?? "", model];
-      reply = say("Shop Helper went from 30 to 100.", "小店客服从 30 分到了 100 分。");
+      reply = say("Shop Helper is in the making, in the background.", "小店客服正在后台搭建。");
     } else if (/order B52|订单 B52/i.test(text)) {
       const colleague = taught(/order number go to (\w+)|订单号的留言都交给([^。\s]+)/);
       return { cmd: null, reply: colleague ?? say("I do not know.", "我不知道。") };

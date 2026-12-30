@@ -2,8 +2,7 @@
  * The scenario "An Agent that improves itself" (walks/self-improving-agent.mjs), with a scripted
  * model, in both languages, for a member who is no administrator.
  *
- * Beyond the walk: the conversation behind the Optimize task is one press away and says what
- * was kept.
+ * Beyond the walk: the conversation behind the Optimize task is one press away.
  */
 import { expect, test } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
@@ -17,8 +16,8 @@ import * as walk from "./walks/self-improving-agent.mjs";
 test.use({ actionTimeout: 20_000, viewport: { width: 1440, height: 900 } });
 
 const SPEC = {
-  en: { openChat: "Open chat", kept: "Kept version 2: its score is higher." },
-  zh: { openChat: "打开对话", kept: "保留了第 2 版：分数更高。" },
+  en: { openChat: "Open chat", said: "The next version is on trial in the background." },
+  zh: { openChat: "打开对话", said: "新版本正在后台试跑。" },
 };
 
 for (const lang of ["en", "zh"])
@@ -41,7 +40,7 @@ for (const lang of ["en", "zh"])
             await task(ctx, workbench, "optimize")
               .getByRole("button", { name: SPEC[lang].openChat })
               .click();
-            await expect(page.getByText(SPEC[lang].kept)).toBeVisible();
+            await expect(page.getByText(SPEC[lang].said)).toBeVisible();
             await walk.cleanUp(ctx);
           },
         },
