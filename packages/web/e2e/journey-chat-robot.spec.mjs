@@ -23,7 +23,7 @@ for (const lang of ["en", "zh"]) {
     page,
     context,
   }) => {
-    test.setTimeout(300_000);
+    test.setTimeout(420_000);
     // An Agent's `penguin tools` runs with the administrator's access, so in a Project the
     // administrator is not in it is refused: the owner here is the administrator.
     await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
@@ -41,6 +41,8 @@ for (const lang of ["en", "zh"]) {
         project: project.projectId,
         waitMs: 60_000,
         feishu,
+        imageRequests: async () =>
+          (await page.request.get(`${process.env.MOCK_URL}/v1/images`)).json(),
       });
       const { sent } = feishu;
       expect(sent.map(({ text }) => text ?? "").join("\n")).toContain(

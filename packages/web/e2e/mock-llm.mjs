@@ -38,7 +38,7 @@
  *  - otherwise (first user turn) -> thinking + text + tool_use(exec_command)
  *
  * It is the image model too: POST /v1/images/generations and /v1/images/edits, the OpenAI Images
- * API, answer with the pictures of journey-pictures.mjs.
+ * API, answer with the pictures of journey-pictures.mjs, and GET /v1/images says how many it drew.
  */
 import http from "node:http";
 import { fileURLToPath } from "node:url";
@@ -111,6 +111,8 @@ function block(res, index, start, deltas, extra) {
   sse(res, "content_block_stop", { type: "content_block_stop", index });
 }
 
+let imagesDrawn = 0;
+
 /** Replies a journey spec holds open: each entry finishes one of them. */
 const heldReplies = [];
 
@@ -141,7 +143,7 @@ function journeyTurn({ messages, system, model }) {
   for (let at = messages.length - 1; at >= 0; at--) {
     if (messages[at].role !== "user") continue;
     const text = textOf(messages[at]);
-    const shop = /http:\/\/[\w.:]+\/practice\/shop\//.exec(text)?.[0] ?? "";
+    const shop = /https?:\/\/[\w.:]+\/practice\/shop\//.exec(text)?.[0] ?? "";
     let args = null;
     let reply = "";
     const lang = /\p{Script=Han}/u.test(text) ? "zh" : "en";
@@ -208,6 +210,10 @@ function journeyTurn({ messages, system, model }) {
 }
 
 const server = http.createServer((req, res) => {
+  if (req.method === "GET" && req.url === "/v1/images") {
+    res.writeHead(200, { "content-type": "application/json" }).end(String(imagesDrawn));
+    return;
+  }
   if (req.method === "GET" && req.url === "/journey/release") {
     for (const finish of heldReplies.splice(0)) finish();
     res.writeHead(204).end();
@@ -231,6 +237,7 @@ const server = http.createServer((req, res) => {
         res.end(JSON.stringify({ error: { message: "edits take images, generations take none" } }));
         return;
       }
+      imagesDrawn += 1;
       res.writeHead(200, { "content-type": "application/json" });
       res.end(
         JSON.stringify({
