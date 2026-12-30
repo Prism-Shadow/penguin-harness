@@ -72,6 +72,7 @@ import {
   orgKey,
   useDocumentTitle,
   useAuth,
+  apiErrorText,
   toastApiError,
   ReadFailed,
 } from "@prismshadow/penguin-web/internal";
@@ -222,7 +223,7 @@ export function TicketsPage() {
     currentOrg,
   ]);
 
-  /** Puts the card into its new column at once; a write that fails puts it back and says why. */
+  /** Puts the card into its new column at once; a write that fails puts it back and throws. */
   const moveNow = async (ticket: OrgTicketItem, to: OrgTicketStatus, reason?: string) => {
     let written = () => {};
     try {
@@ -247,8 +248,8 @@ export function TicketsPage() {
       });
     } catch (e) {
       written();
-      toastApiError(e);
       void load();
+      throw e;
     }
   };
   /** The ticket a card on the page stands for. */
@@ -258,7 +259,13 @@ export function TicketsPage() {
   };
   /** A refusal asks for its reason first; every other move happens and can be undone. */
   const askMove = (ticket: OrgTicketItem, to: OrgTicketStatus) =>
-    moveNeedsReason(to) ? setMove({ ticket, to }) : void moveNow(ticket, to);
+    moveNeedsReason(to)
+      ? setMove({ ticket, to })
+      : void moveNow(ticket, to).catch((e: unknown) =>
+          toastApiError(e, {
+            text: S.company.tickets.notMoved(ticket.title, apiErrorText(e)),
+          }),
+        );
   const [lifted, setLifted] = useState<OrgTicketItem | null>(null);
   const [dropOver, setDropOver] = useState<OrgTicketStatus | null>(null);
   /** The column under the pointer, when the ticket may go there. */
@@ -615,10 +622,8 @@ export function TicketsPage() {
       <RejectTicketDialog
         title={move?.ticket.title ?? null}
         onClose={() => setMove(null)}
-        onConfirm={(reason) => {
-          if (move === null) return;
-          setMove(null);
-          void moveNow(move.ticket, move.to, reason);
+        onConfirm={async (reason) => {
+          if (move !== null) await moveNow(move.ticket, move.to, reason);
         }}
       />
 

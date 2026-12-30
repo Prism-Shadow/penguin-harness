@@ -8357,6 +8357,9 @@ export const zh = {
       /** The opened ticket's column, a choice that moves it. */
       columnLabel: "所在的列",
       rejectReason: "拒绝理由",
+      /** Said when the server refused a move, or didn't answer. */
+      notMoved: (title: string, reason: string): string => `「${title}」没有移动：${reason}`,
+      notRejected: (title: string, reason: string): string => `「${title}」没有拒绝成功：${reason}`,
       rejectReasonHint: "一句话说明为什么拒绝，记入工单的结果",
       invalid: "该工单无效：状态与所在列不符，或 id 重复",
       invalidFiles: "无法解析的工单文件",

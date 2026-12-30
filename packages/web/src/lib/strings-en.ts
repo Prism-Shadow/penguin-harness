@@ -7978,6 +7978,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
       /** The opened ticket's column, a choice that moves it. */
       columnLabel: "Column",
       rejectReason: "Rejection reason",
+      /** Said when the server refused a move, or didn't answer. */
+      notMoved: (title: string, reason: string): string => `“${title}” was not moved: ${reason}`,
+      notRejected: (title: string, reason: string): string =>
+        `“${title}” was not rejected: ${reason}`,
       rejectReasonHint: "One line on why, recorded under the ticket's result",
       invalid:
         "This ticket is invalid: its status disagrees with its column, or its id is duplicated",
