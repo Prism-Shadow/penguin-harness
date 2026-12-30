@@ -75,17 +75,7 @@ describe("the files of a conversation that has gone", () => {
 
   it("go into the new chat, beside those waiting there", async () => {
     draftUploads(USER, PROJECT_ID).tray.bringBack([
-      {
-        id: "t",
-        kind: "file",
-        name: "tides.csv",
-        size: 3,
-        type: "",
-        server: null,
-        blob: null,
-        url: "data:,a",
-        upload: null,
-      },
+      { id: "t", kind: "file", name: "tides.csv", server: null, content: "data:,a" },
     ]);
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:bells");
     draftUploads(USER, PROJECT_ID).tray.addAudio(new File(["RIFF"], "bells.wav"), "audio/wav");
@@ -109,17 +99,7 @@ describe("the files of a conversation that has gone", () => {
     await run(() => goes("session-1"));
     const tray = left.tray!;
     tray.bringBack([
-      {
-        id: "l",
-        kind: "file",
-        name: "lamps.csv",
-        size: 3,
-        type: "",
-        server: null,
-        blob: null,
-        url: "data:,a",
-        upload: null,
-      },
+      { id: "l", kind: "file", name: "lamps.csv", server: null, content: "data:,a" },
     ]);
     await run(() => goes("session-2"));
     expect(names(tray)).toEqual([]);

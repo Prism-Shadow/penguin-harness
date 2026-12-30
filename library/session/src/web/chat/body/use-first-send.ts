@@ -116,8 +116,6 @@ export function useFirstSend({
    */
   const goOn = (sent: SentDraft, id: string, dockScope: string) => {
     const follows = adoptDockScope(dockScope, id, isOpen.current);
-    // The pending save would write the message back.
-    kept.cancel();
     const now = written.current;
     now.sending = null;
     now.id = randomHex(16);

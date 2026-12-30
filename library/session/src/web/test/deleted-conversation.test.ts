@@ -142,19 +142,7 @@ async function open(sessionId: string) {
 function goneWithAFile() {
   let stored = TYPED;
   const tray = new AttachmentTray();
-  tray.bringBack([
-    {
-      kind: "file",
-      id: "f",
-      name: "tides.csv",
-      size: 3,
-      type: "text/csv",
-      blob: null,
-      url: null,
-      server: null,
-      upload: null,
-    },
-  ]);
+  tray.bringBack([{ kind: "file", name: "tides.csv", server: null, content: "data:text/csv,a" }]);
   const page = (shown: boolean, times: number) =>
     h(PageArrival.Provider, {
       value: times,

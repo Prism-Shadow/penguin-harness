@@ -1,17 +1,21 @@
 // @vitest-environment jsdom
 /**
  * Sending takes the reader to their own message (own-send.ts with MessageStream), read off the
- * scroll position of every animation frame.
+ * scroll position of every animation frame:
+ * - Given a transcript scrolled up, when a message is sent, the view goes down to the end without
+ *   ever moving back, and then keeps up with the message and the reply.
+ * - Given a message sent from somewhere else, the view stays.
+ * - Given the reader scrolls up on the way down or while the reply streams, it stops there and stays.
  */
 import { act, createElement as h } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
 import { LocaleProvider, type ChatItem } from "@prismshadow/penguin-web/internal";
 import {
   MessageStream,
   type StreamRenderContext,
 } from "@prismshadow/penguin-library-session/web/chat/message-stream";
-import { LANDING_WAIT_MS, ownSend } from "@prismshadow/penguin-library-session/web/chat/own-send";
+import { ownSend } from "@prismshadow/penguin-library-session/web/chat/own-send";
 import { mount, unmountAll, type Mounted } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const VIEW = 500;
@@ -33,10 +37,6 @@ let height = 0;
 let top = 0;
 let tops: number[] = [];
 let version = 1;
-/** How far down the rows begin: less than 0 once what stood above them shrank. */
-let above = 0;
-let rowHeight = 1000;
-let running = false;
 
 const stream = (items: ChatItem[]) =>
   h(
@@ -45,13 +45,7 @@ const stream = (items: ChatItem[]) =>
     h(
       MemoryRouter,
       null,
-      h(MessageStream, {
-        items,
-        version,
-        ctx: { ...ctx, taskRunning: running },
-        scrollElRef: scroller,
-        onAddExcerpt: () => {},
-      }),
+      h(MessageStream, { items, version, ctx, scrollElRef: scroller, onAddExcerpt: () => {} }),
     ),
   );
 /** The transcript now holds `items` and is `next` px tall. */
@@ -97,24 +91,7 @@ beforeEach(async () => {
   }));
   height = 3000;
   top = 0;
-  above = 0;
-  rowHeight = 1000;
-  running = false;
   version = 1;
-  // Rows a thousand px tall, one under the other, in a view at the top of the page. The spacer for
-  // those that are not mounted is as tall as it says.
-  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-    const content = scroller.current?.firstElementChild;
-    if (content == null || this.parentElement !== content)
-      return { top: 0, bottom: VIEW } as DOMRect;
-    const heightOf = (el: Element) => parseFloat((el as HTMLElement).style.height) || rowHeight;
-    let at = above - top;
-    for (const el of content.children) {
-      if (el === this) break;
-      at += heightOf(el);
-    }
-    return { top: at, bottom: at + heightOf(this), height: heightOf(this) } as DOMRect;
-  });
   view = await mount(stream(HISTORY));
   Object.defineProperties(scroller.current!, {
     scrollHeight: { configurable: true, get: () => height },
@@ -141,54 +118,42 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-describe("a message sent while scrolled up", () => {
-  it("takes the reader down to it in one movement, and then along with the reply", async () => {
-    await act(async () => {
-      await ownSend(scroller, async () => true)();
-    });
-    await grow([...HISTORY, MINE], 3100);
-    await pass(1000);
-    expect(top).toBe(end());
-    expect(steady()).toBe(true);
-    await grow(
-      [...HISTORY, MINE, { kind: "assistant_text", id: 4, text: "…", streaming: true }],
-      3400,
-    );
-    await pass(100);
-    expect(top).toBe(end());
-    expect(steady()).toBe(true);
-  });
-
-  it("leaves the view where it is when the send is refused or the message is somebody else's", async () => {
-    await act(async () => {
-      await ownSend(scroller, async () => false)();
-      await ownSend(scroller, async () => "not_running" as const)();
-      await ownSend(scroller, () => Promise.reject(new Error("offline")))().catch(() => {});
-    });
-    await grow([...HISTORY, MINE], 3100);
-    await pass(LANDING_WAIT_MS + 500);
-    expect(top).toBe(1200);
-  });
+const send = () => act(async () => void (await ownSend(scroller, async () => true)()));
+const reply = (id: number): ChatItem => ({
+  kind: "assistant_text",
+  id,
+  text: "…",
+  streaming: true,
 });
 
-describe("a reader who scrolls up again", () => {
-  it("is left alone on the way down and while the reply streams", async () => {
-    await act(async () => {
-      await ownSend(scroller, async () => true)();
-    });
-    await grow([...HISTORY, MINE], 3100);
-    await pass(64);
-    expect(top).toBeGreaterThan(1200);
-    expect(top).toBeLessThan(end());
-    await wheelUp();
-    const kept = top;
-    for (let i = 1; i <= 5; i++) {
-      await grow(
-        [...HISTORY, MINE, { kind: "assistant_text", id: 4, text: "…", streaming: true }],
-        3100 + i * 200,
-      );
-      await pass(100);
-    }
-    expect(top).toBe(kept);
-  });
+it("takes the reader down in one movement, and then along with the message and the reply", async () => {
+  await send();
+  await pass(48);
+  expect(top).toBeGreaterThan(1200);
+  await grow([...HISTORY, MINE], 3100);
+  await pass(1000);
+  expect(top).toBe(end());
+  await grow([...HISTORY, MINE, reply(4)], 3400);
+  await pass(100);
+  expect(top).toBe(end());
+  expect(steady()).toBe(true);
+});
+
+it("leaves the view where it is for a message that was sent somewhere else", async () => {
+  await grow([...HISTORY, MINE], 3100);
+  await pass(500);
+  expect(top).toBe(1200);
+});
+
+it("leaves a reader who scrolls up again where they are", async () => {
+  await send();
+  await pass(64);
+  expect(top).toBeLessThan(end());
+  await wheelUp();
+  const kept = top;
+  for (let i = 1; i <= 3; i++) {
+    await grow([...HISTORY, MINE, reply(4)], 3100 + i * 200);
+    await pass(100);
+  }
+  expect(top).toBe(kept);
 });

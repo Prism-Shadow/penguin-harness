@@ -577,9 +577,9 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "family",
-    key: "penguin.draftMarks.",
+    key: "penguin.newChatBrowser.",
     scope: "install",
-    why: "The marks of the New chat words one user wrote in this browser, beside that journal: they judge the drafts of the account on this root, and a new root's account holds none.",
+    why: "This browser's name in the New chat drafts of one user's account on this root.",
   },
   {
     kind: "exact",

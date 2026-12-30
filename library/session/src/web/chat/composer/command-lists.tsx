@@ -101,8 +101,7 @@ export function SlashList({
   matches,
   active,
   setActive,
-  awaited,
-}: Pick<ReturnType<typeof useCommands>, "matches" | "active" | "setActive" | "awaited">) {
+}: Pick<ReturnType<typeof useCommands>, "matches" | "active" | "setActive">) {
   const lit = matches[active]?.cmd ?? "";
   const listRef = useRef<HTMLDivElement>(null);
   const pointedRef = useRef("");
@@ -135,20 +134,19 @@ export function SlashList({
             // Keep focus in the text body.
             onMouseDown={(e) => e.preventDefault()}
             onSelect={run}
-            aria-busy={(list === "loading" && cmd === awaited) || undefined}
+            aria-busy={list === "loading" || undefined}
             indicator={false}
           >
             <span className="shrink-0 font-mono text-xs">{cmd}</span>
             {list === "failed" && <TriangleAlertIcon aria-hidden="true" />}
+            {list === "loading" && <Spinner aria-hidden="true" />}
             <Truncate className="min-w-0 flex-1 text-xs text-muted-foreground">
-              {list === "failed" ? S.chat.commandListFailed : desc}
+              {list === "failed"
+                ? S.chat.commandListFailed
+                : list === "loading"
+                  ? S.common.loading
+                  : desc}
             </Truncate>
-            {list === "loading" && cmd === awaited && (
-              <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-                <Spinner aria-hidden="true" />
-                {S.common.loading}
-              </span>
-            )}
           </CommandItem>
         ))}
       </CommandList>

@@ -1,7 +1,7 @@
 /**
  * A new conversation's draft in this browser, by person and Project: the one behind New chat, or
- * one parked in the sidebar. A pick is written at once, the text a moment after the last key, and
- * at once when the page goes or is about to be parked.
+ * one parked in the sidebar. All of it is written at once, a key as well as a pick; a parked one's
+ * text waits for a pause in the typing (draft-sessions.ts).
  *
  * A prompt that "Create with AI" composed is nobody's words: left unedited and unsent, it goes with
  * the page.
@@ -18,11 +18,8 @@ import {
   type DraftGoal,
   type SendingMark,
 } from "../draft-cache";
-import { DRAFT_FLUSH_EVENT, saveDraftSession } from "../draft-sessions";
-import { onPageLeave } from "../on-page-leave";
+import { saveDraftSession } from "../draft-sessions";
 import { latestMark, markAfterEdit } from "../sent-draft";
-
-const SAVE_DEBOUNCE_MS = 300;
 
 /** What the person writes, as it is now; the page isn't drawn again for it. */
 export interface Written {
@@ -54,7 +51,6 @@ export function useKeptDraft(
     sending: cached.sending ?? null,
     aiPrefill: cached.aiPrefill === true,
   };
-  const timer = useRef<number | null>(null);
   const latest = useRef<{ save: () => void; modelRef: ModelRefDto | undefined }>(null!);
   latest.current = {
     modelRef: picks.modelRef,
@@ -76,21 +72,9 @@ export function useKeptDraft(
   };
 
   const kept = useMemo(() => {
-    /** The text's pending write is not needed any more. */
-    const cancel = () => {
-      if (timer.current !== null) window.clearTimeout(timer.current);
-      timer.current = null;
-    };
-    const save = () => {
-      cancel();
-      latest.current.save();
-    };
+    const save = () => latest.current.save();
     return {
-      cancel,
       save,
-      flush: () => {
-        if (timer.current !== null) save();
-      },
       onTextChange: (text: string, editedAt?: number) => {
         const now = written.current;
         now.text = text;
@@ -98,8 +82,7 @@ export function useKeptDraft(
         // What is written from here on is another draft than the one other windows may show.
         if (text === "") now.id = randomHex(16);
         now.aiPrefill = false;
-        cancel();
-        timer.current = window.setTimeout(save, SAVE_DEBOUNCE_MS);
+        save();
       },
       onSkillsChange: (skills: string[]) => {
         written.current.skills = skills;
@@ -115,26 +98,15 @@ export function useKeptDraft(
 
   const picked = JSON.stringify(picks);
   useEffect(kept.save, [kept, picked, userId, projectId, draftId]);
-  // `parkActiveDraft` reads the stored draft right after its event: the last keys must be in it, and
-  // nothing left for this page to write back afterwards.
-  useEffect(() => {
-    window.addEventListener(DRAFT_FLUSH_EVENT, kept.flush);
-    const stop = onPageLeave(kept.flush);
-    return () => {
-      window.removeEventListener(DRAFT_FLUSH_EVENT, kept.flush);
-      stop();
-    };
-  }, [kept]);
   useEffect(
     () => () => {
-      if (!written.current.aiPrefill) return kept.flush();
-      if (!userId) return;
+      if (!written.current.aiPrefill || !userId) return;
       // As after a send: the next new chat has the model, and nothing else.
       const { modelRef } = latest.current;
       if (modelRef) saveDraft(draftKey(userId, projectId), { modelRef });
       else clearDraft(draftKey(userId, projectId));
     },
-    [kept, userId, projectId],
+    [userId, projectId],
   );
   return { written, ...kept };
 }

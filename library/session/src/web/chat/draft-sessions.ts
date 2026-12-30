@@ -43,9 +43,6 @@ export const parkedDraftIdOf = (routeSessionId: string | null): string | null =>
 
 const MAX_DRAFTS = 50;
 
-/** Sent before the draft behind New chat is read: its page writes the last keys down on it. */
-export const DRAFT_FLUSH_EVENT = "penguin:draft-flush";
-
 function parseEntries(raw: string | null): DraftSessionEntry[] {
   const parsed: unknown = JSON.parse(raw ?? "[]");
   if (!Array.isArray(parsed)) return [];
@@ -64,7 +61,10 @@ const draftsStore = createStore<{ cache: Map<string, DraftSessionEntry[]> }>(() 
 const EMPTY: DraftSessionEntry[] = [];
 
 // The account's drafts were written into the cache: every list is read from it again.
-subscribeAccountApplied(() => draftsStore.setState({ cache: new Map() }));
+subscribeAccountApplied(() => {
+  saveTyped();
+  draftsStore.setState({ cache: new Map() });
+});
 
 function readEntries(key: string, storage: DraftStorage = syncedStorage): DraftSessionEntry[] {
   const { cache } = draftsStore.getState();
@@ -80,7 +80,7 @@ function readEntries(key: string, storage: DraftStorage = syncedStorage): DraftS
   return entries;
 }
 
-function writeEntries(
+function storeEntries(
   key: string,
   entries: DraftSessionEntry[],
   storage: DraftStorage = syncedStorage,
@@ -91,7 +91,32 @@ function writeEntries(
   } catch {
     // Full, or refused: the list in memory still serves this tab.
   }
+}
+
+function writeEntries(key: string, entries: DraftSessionEntry[], storage?: DraftStorage): void {
+  storeEntries(key, entries, storage);
   draftsStore.setState((prev) => ({ cache: new Map(prev.cache).set(key, entries) }));
+}
+
+/**
+ * Lists with typed text not stored yet. All of a Project's parked drafts are one value, too long to
+ * write with each key, so it waits for a pause in the typing, or for the page to go.
+ */
+const unsaved = new Map<string, { storage: DraftStorage | undefined; titled: boolean }>();
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+
+function saveTyped(): void {
+  clearTimeout(saveTimer);
+  const lists = [...unsaved];
+  unsaved.clear();
+  // The sidebar shows only the titles.
+  for (const [key, { storage, titled }] of lists)
+    (titled ? writeEntries : storeEntries)(key, readEntries(key, storage), storage);
+}
+
+if (typeof window !== "undefined") {
+  // Out of sight, a page can be ended without a word.
+  for (const leave of ["pagehide", "visibilitychange"]) window.addEventListener(leave, saveTyped);
 }
 
 /** The parked drafts, newest first. */
@@ -115,9 +140,6 @@ export function parkActiveDraft(
   storage?: DraftStorage,
   { files = false }: { files?: boolean } = {},
 ): string | null {
-  if (!storage && typeof window !== "undefined") {
-    window.dispatchEvent(new Event(DRAFT_FLUSH_EVENT));
-  }
   const activeKey = draftKey(userId, projectId);
   const draft = loadDraft(activeKey, storage);
   if (!draft.text?.trim() && !files) return null;
@@ -165,7 +187,10 @@ export function getDraftSession(
   return findDraftSession(userId, projectId, (e) => e.id === id, storage);
 }
 
-/** Writes a parked draft; one that has been deleted stays deleted. */
+/**
+ * Writes a parked draft: text with the next pause in the typing, anything else at once. One that
+ * has been deleted stays deleted.
+ */
 export function saveDraftSession(
   userId: string,
   projectId: string,
@@ -175,12 +200,16 @@ export function saveDraftSession(
 ): void {
   const key = draftSessionsKey(userId, projectId);
   const entries = readEntries(key, storage);
-  if (!entries.some((e) => e.id === id)) return;
-  writeEntries(
-    key,
-    entries.map((e) => (e.id === id ? { ...e, draft } : e)),
-    storage,
-  );
+  const old = entries.find((e) => e.id === id);
+  if (!old) return;
+  const entry = { ...old, draft };
+  const next = entries.map((e) => (e === old ? entry : e));
+  if (draft.text === old.draft.text) return writeEntries(key, next, storage);
+  draftsStore.getState().cache.set(key, next);
+  const titled = draftSessionTitle(entry) !== draftSessionTitle(old);
+  unsaved.set(key, { storage, titled: titled || unsaved.get(key)?.titled === true });
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveTyped, 300);
 }
 
 /** It was sent or deleted. */

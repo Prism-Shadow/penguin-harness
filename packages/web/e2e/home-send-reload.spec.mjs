@@ -299,10 +299,10 @@ const keptFiles = (page) =>
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
       });
-    const database = await done(indexedDB.open("penguin.keptFiles"));
-    const rows = await done(database.transaction("files").objectStore("files").getAll());
+    const database = await done(indexedDB.open("penguin.draftFiles"));
+    const drafts = await done(database.transaction("drafts").objectStore("drafts").getAll());
     database.close();
-    return rows.filter((row) => row.blob !== null && row.upload !== null).map((row) => row.name);
+    return drafts.flatMap(({ files }) => files.map(({ name }) => name));
   });
 
 for (const [what, file, text, conversation] of [

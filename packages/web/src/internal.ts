@@ -272,10 +272,6 @@ export {
   parkDraftUploads,
   passOnDraftUploads,
   takeUpDraftUploads,
-} from "./lib/draft-uploads";
-export type { DraftUploads } from "./lib/draft-uploads";
-export {
-  AttachmentTray,
   forgetKeptFiles,
   forgetSentFiles,
   filesSettled,
@@ -283,7 +279,9 @@ export {
   keepFiles,
   leftFilesDraft,
   sessionFilesDraft,
-} from "./lib/attachment-tray";
+} from "./lib/draft-uploads";
+export type { DraftUploads } from "./lib/draft-uploads";
+export { AttachmentTray } from "./lib/attachment-tray";
 export type {
   IntakeContext,
   IntakeRefusal,

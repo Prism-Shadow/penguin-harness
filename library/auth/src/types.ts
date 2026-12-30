@@ -95,15 +95,18 @@ export interface DraftsResponse {
 export interface DraftsPatchRequest {
   drafts: Record<string, unknown>;
   /**
-   * By key, the marks (draftMark) of the words a draft may be written over. While the account holds
-   * other words under that key, from another device, they stay and this draft is not written.
+   * The browser that writes. A New chat draft (`chat:<projectId>`) is stored with it and with a
+   * revision, `rev`; while the account holds another browser's words there, they stay, unless
+   * `read` names their revision.
    */
-  over?: Record<string, string[]>;
+  browser?: string;
+  /** By key, the revision of another browser's draft that this one has read. */
+  read?: Record<string, string>;
 }
 
 /** PATCH /api/me/drafts's answer. */
 export interface DraftsPatchResponse {
-  /** The keys that kept the words the account holds (see {@link DraftsPatchRequest.over}). */
+  /** The drafts not written, since another browser's words stand there. */
   kept: string[];
 }
 

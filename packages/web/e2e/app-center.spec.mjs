@@ -12,11 +12,7 @@
  *   reload; restoring the default order asks first and then clears it. After several pages of
  *   navigation inside a grouped app, its close button still returns directly to its tile.
  * - With long Apps and Workspaces lists, the desktop wheel and phone swipe scroll both groups
-<<<<<<< 
  *   from end to end. Keyboard navigation and folding stay reachable.
-=======
- *   from end to end. Keyboard navigation, search, folding and workspace paging stay reachable.
->>>>>>> 
  * - The header's New group makes a folder of the apps checked in its dialog, under the name
  *   typed there, at the first checked app's place.
  * - An old folder containing the built-in Files tile still opens a separately installed Files app.
