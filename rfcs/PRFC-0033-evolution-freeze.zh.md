@@ -81,21 +81,25 @@ PenguinHarness 的安全模型建立在一条坦诚公理之上：**能够读取
     │   ├── memory/**                (用户/工作区记忆索引、主题与主题脚本)
     │   ├── hooks/**                 (已安装钩子包)
     │   ├── schedule/**              (定时任务定义)
-    │   └── workbenches/<id>/**      (工作台源码与静态资产；运行时 `.build/**` 与 `state.json` 排除出封签并重定向写入)
+    │   └── workbenches/<id>/**      (工作台源码与静态资产；宿主运行时 `.build/**`、`.harness/**`、`state.json`、`state.json.penguin-tmp<随机串>` 排除出封签)
     ├── evolution_freeze.json        [冻结封签 —— 禁止 Agent/工具写入；仅人类管理员管理]
     ├── evolution_freeze_audit.jsonl [只追加审计日志 —— 禁止 Agent/工具写入]
+    ├── runtime_cache/               [仅可信宿主可写 —— 工作台编译 JS、`.harness/` 类型与 `status.json`；禁止 Agent 与沙箱写入]
     ├── traces/                      [可写 —— 会话执行审计轨迹]
     ├── scratchpad/                  [可写 —— 会话级草稿与交接文件]
-    ├── app/                         [可写 —— 工作台运行数据、缓存及冻结态重定向的工作台状态/编译缓存]
+    ├── app/                         [可写 —— 仅非可执行的工作台业务数据、缓存及 Tier 2 唯一权威 `state.json`]
     ├── workspaces/                  [可写 —— 受 PRFC-0009 沙箱预设约束]
     └── snapshots/                   [可写 —— 运维快照]
 ```
 
-除 `host.dataPaths()` 已存放在 `<agentDir>/app/` 下的工作台运行数据与缓存（`app/data/<workbenchId>`、`app/cache/<workbenchId>`、`app/state/<workbenchId>`）之外，PenguinHarness 现有可变态工作台加载器还会在 `agent_state/workbenches/<id>/` 内写入两类运行时产物：每次加载都会经 `writeLoadStatus` 更新的 `.build/` 编译目录与 `.build/status.json`，以及工作台调用 `WorkbenchHost.setState` 写入的业务状态文件 `state.json`。在 Evolution Freeze 下，这两类运行时产物与封签锁定的工作台源码严格分离，确保正常重载与业务状态写入不会破坏封签清单：
+除 `host.dataPaths()` 已存放在 `<agentDir>/app/` 下的工作台业务数据与缓存（`app/data/<workbenchId>`、`app/cache/<workbenchId>`、`app/state/<workbenchId>`）之外，PenguinHarness 现有可变态工作台加载器还会在 `agent_state/workbenches/<id>/` 内写入三类宿主运行时产物：每次加载经 `writeLoadStatus` 更新的 `.build/` 编译目录与 `.build/status.json`、首次加载与 TSX 页面编译经 `installHarnessTypes` / `compileWorkbenchUi` 生成更新的 `.harness/`（含 `.harness/ui/`），以及工作台调用 `WorkbenchHost.setState` 写入的 `state.json` 及其原子暂存文件 `state.json.penguin-tmp<随机串>`（`library/workbench/src/store.ts`）。在 Evolution Freeze 下，上述宿主运行时产物与封签锁定的工作台源码严格分离，确保安装后首次加载、重载、业务状态更新以及冻结/解冻往返切换均不会误报篡改或发生双写分裂：
 
-- **封签锁定范围**：仅将工作台源码、静态资产与启停标记（`package.json`、`index.ts`、`ui/**` 等）纳入 `entries` 清单并只读锁定（控制面写接口返回 `423 Locked` `evolution_frozen`，Agent 文件工具抛出 `EvolutionFreezeWriteDeniedError`）。
-- **清单排除规则**：`workbenches/<id>/.build/**`、`workbenches/<id>/state.json` 与 `workbenches/<id>/state.json.tmp` 排除出规范化 `entries` 清单（但整个 `agent_state/` 目录——含上述排除路径——仍严格执行零符号链接规则，任何位置出现软链均判定为篡改；Agent 文件工具仍禁止写入 `agent_state/` 下任何路径）。
-- **冻结态工作台加载与运行时写入重定向**：当 Agent 处于冻结态时，`WorkbenchService` 严格从已校验的封签源码修订加载工作台，将编译输出与加载状态（`status.json`）重定向写入 `<agentDir>/app/cache/workbenches/<id>/`（按封签源码修订哈希复用或按需重新编译，不向 `agent_state/` 写入），并将 `WorkbenchHost.getState` / `setState` 的业务状态持久化重定向至 `<agentDir>/app/state/workbenches/<id>/state.json`（若重定向文件尚不存在，首次读取时仅以只读方式继承冻结前的 `agent_state/workbenches/<id>/state.json` 作为初始种子）。由此，无论在 Tier 1（Harness 强制）还是 Tier 2（操作系统只读挂载 `agent_state/`）部署下，重启后再次加载工作台及持续调用 `setState` 更新业务状态均不会改变 `surface_root_digest`。
+- **封签锁定范围**：工作台源码、静态资产、启停标记及任意源码文件（`package.json`、`index.ts`、`ui/**` 等，**包括固定文件名 `state.json.tmp`**）均纳入 `entries` 清单并只读锁定（控制面写接口返回 `423 Locked` `evolution_frozen`，Agent 文件工具抛出 `EvolutionFreezeWriteDeniedError`）。
+- **清单排除规则（与 `store.ts` 严格对齐）**：仅排除宿主管理的运行时路径——`workbenches/<id>/.build/**`、`workbenches/<id>/.harness/**`、`workbenches/<id>/state.json` 及 `workbenches/<id>/state.json.penguin-tmp<随机串>`（匹配 `TMP_SUFFIX = ".penguin-tmp"` 加随机后缀；**绝不排除固定名 `state.json.tmp`**）。整个 `agent_state/` 目录树（含上述排除路径）仍严格执行零符号链接规则，任何位置出现软链均在冻结时拒绝、验签时判为篡改；Agent 文件工具仍禁止写入 `agent_state/` 下任何路径。
+- **首次加载与可信宿主独占编译缓存（与 Agent 可写的 `app/` 隔离）**：工作台安装后尚未加载过即可直接冻结，无需提前在 `agent_state/` 内预生成文件。当 Agent 处于冻结态时，`WorkbenchService` 严格从已校验的封签源码加载工作台，并将首次加载生成的 `.harness/`（含 TSX 的 `.harness/ui/`）、编译 JS 产物与加载状态（`status.json`）统一写入位于 `agent_state/` 与 Agent 可写 `app/` 之外的**可信宿主独占目录**（`<agentDir>/runtime_cache/workbenches/<id>/`，对 Agent 文件工具与操作系统沙箱预设均为不可写）。每次复用已缓存的可执行产物前，宿主必须核验其 SHA-256 摘要及绑定的封签源码修订哈希；若缓存缺失、无法确认完整性或摘要不匹配，必须立即丢弃缓存并从 `agent_state/workbenches/<id>/` 中的已校验封签源码重新编译。（在宿主机可写 `agent_state/` 的 Tier 1 部署下，既有 `.build/` 与 `.harness/` 同样排除出 `entries`，但加载可执行产物前仍执行同等完整性核验或从封签源码重建。）
+- **冻结与解冻往返的 `state.json` 单一权威源衔接**：
+  - **Tier 1（宿主文件系统可写 `agent_state/`）**：`WorkbenchHost.getState` / `setState` 在冻结态与可变态下始终读写同一份唯一权威文件 `agent_state/workbenches/<id>/state.json`（经 `state.json.penguin-tmp<随机串>` 原子替换；排除出封签清单且禁止 Agent 文件工具写入），彻底消除双份分裂（`41 -> 冻结改写 42 -> 解冻读到 42 -> 改写 43 -> 再次冻结仍读到 43`）。
+  - **Tier 2（操作系统只读挂载 `agent_state/`）**：以 `<agentDir>/app/state/workbenches/<id>/state.json` 作为冻结与解冻全生命周期的唯一权威状态路径：仅在首次访问且该文件不存在时以只读方式从冻结前 `agent_state/workbenches/<id>/state.json` 初始化拷贝一次；一旦建立，冻结与解冻后均统一读写 `<agentDir>/app/state/workbenches/<id>/state.json`（或由管理员 `unfreeze` 流程在解除只读挂载前将其原子同步回 `agent_state/workbenches/<id>/state.json` 并移除副本），确保解冻重启绝不会回退到旧值 `41`，且解冻写入 `43` 后再次冻结仍稳定读到 `43`。
 
 ### 企业生命周期：训练、冻结、服务、受控再发布
 
@@ -171,10 +175,11 @@ Evolution Freeze 将生产治理收敛为清晰的四步工作流：
    - 管理员以 `policy: { memory_mode: "disabled", hooks_policy: "disabled", require_sandbox: true, allow_vault_updates: false }` 冻结 `prod-support`，`<projectDir>/evolution_freeze_registry.json` 同步持久记录 `surface_root_digest` 与 `policy` / `policy_digest`。
    - 重启前，`agent_state/` 内所有文件保持逐字节不变（`surface_root_digest` 仍与目录一致），但 `<agentDir>/evolution_freeze.json` 被改写为 `memory_mode: "read_only"` 或 `hooks_policy: "read_only_verified"`。
    - **重启后验收预期**：校验器重新计算规范化 `policy_digest` 并将 `seal.policy` 与 `<projectDir>/evolution_freeze_registry.json` 比对，在文件清单未变的情况下仍识别出策略不一致，直接**默认拒绝**抛出 `EvolutionFreezeInvalidSealError`，向 `evolution_freeze_audit.jsonl` 追加 `verify_failed`，并拒绝打开模型上下文及启动/恢复任何 Session。
-5. **示例五：重启后重载工作台并更新业务状态仍通过校验（带 `ops-board` 工作台的 `prod-support`）**
-   - 管理员冻结携带 `agent_state/workbenches/ops-board/` 工作台的 `prod-support`（`package.json`、`index.ts`、`ui/**` 计入 `entries` 封签，`.build/**` 与 `state.json` 排除出清单）。
-   - 服务端重启后，`WorkbenchService` 先校验冻结封签，再从已封签源码重新加载 `ops-board`（将编译产物与加载状态 `status.json` 写入 `<agentDir>/app/cache/workbenches/ops-board/` 而非 `agent_state/`），随后用户在界面操作触发 `host.setState({ ticketCount: 42 })`（写入 `<agentDir>/app/state/workbenches/ops-board/state.json`）。
-   - **校验预期**：后续 `verify` 与打开新 Session 时重新计算 `agent_state/` 清单，`surface_root_digest` 与 `policy_digest` 保持完全一致，仍以 **`Frozen (Verified)`** 通过校验；而若修改 `agent_state/workbenches/ops-board/index.ts` 或在 `agent_state/workbenches/ops-board/state.json` 放置符号链接，则立即抛出 `EvolutionFreezeTamperedError` 默认拒绝。
+5. **示例五：工作台首次加载/重载及冻结—解冻—再冻结往返的数据衔接（带 `ops-board` 工作台的 `prod-support`）**
+   - 管理员安装 `agent_state/workbenches/ops-board/`（包含初始 `state.json = { ticketCount: 41 }`、`package.json`、`index.ts`、`ui/App.tsx` 以及一个普通源码文件 `state.json.tmp`，此时尚未加载过该工作台）并直接执行冻结（`package.json`、`index.ts`、`ui/App.tsx` 与 `state.json.tmp` 均纳入 `entries` 封签；`.build/**`、`.harness/**`、`state.json` 与 `state.json.penguin-tmp<随机串>` 排除出清单）。
+   - 服务端重启后，`WorkbenchService` 先校验冻结封签，再从已封签源码首次加载 `ops-board`（在宿主独占目录 `<agentDir>/runtime_cache/workbenches/ops-board/` 生成 `.harness/`、`.harness/ui/`、编译 JS 与 `status.json`），读到初始值 `41`，随后业务操作调用 `host.setState({ ticketCount: 42 })`。再次执行 `verify` 与打开新 Session 仍以 **`Frozen (Verified)`** 通过。
+   - 随后经授权人类管理员执行 `unfreeze` 并重启服务：`ops-board` 读到 **`42`**（不会回退到 `41`），业务操作继续调用 `host.setState({ ticketCount: 43 })`；管理员再次冻结并重启后，`ops-board` 读到 **`43`** 且 `verify` 仍返回 **`Frozen (Verified)`**。
+   - 相对地，若修改 `agent_state/workbenches/ops-board/index.ts`、修改固定名源码文件 `agent_state/workbenches/ops-board/state.json.tmp`，或在 `agent_state/workbenches/ops-board/state.json` / `.build/` 下放置符号链接，则立即抛出 `EvolutionFreezeTamperedError` 默认拒绝。
 
 ### 规范化冻结封签格式
 
@@ -195,14 +200,14 @@ v1 封签字段包括：
   - `allow_vault_updates`：`false`（默认将 `.vault.toml` 纳入封签；设为 `true` 时将其排除出清单以支持免解冻轮换凭据，但仍对 Agent 运行时保持写拒绝）
 - `hash_algorithm`：`"sha256"`
 - `surface_root_digest`：对按规范排序后的文件条目序列化文本（`<posix_rel_path>\0<entry_kind>\0<size>\0<sha256>\n`）计算得到的 SHA-256 十六进制摘要
-- `entries`：按路径排序的 `agent_state/` 下全部常规文件列表 `{ path, sha256, size }`，排除工作台运行时产物（`workbenches/<id>/.build/**`、`workbenches/<id>/state.json`、`workbenches/<id>/state.json.tmp`）以及当 `policy.allow_vault_updates` 为 `true` 时的 `.vault.toml`
+- `entries`：按路径排序的 `agent_state/` 下全部常规文件列表 `{ path, sha256, size }`，排除宿主管理的工作台运行时产物（`workbenches/<id>/.build/**`、`workbenches/<id>/.harness/**`、`workbenches/<id>/state.json`、`workbenches/<id>/state.json.penguin-tmp<随机串>`——绝不排除固定名 `state.json.tmp`）以及当 `policy.allow_vault_updates` 为 `true` 时的 `.vault.toml`
 - `signature`：可选的分离式企业签名信封（`{ key_id, algorithm, value }`），覆盖去除 `signature` 字段后的规范化载荷，用于 CI/KMS 签名背书
 
 #### 规范化与符号链接规则
 
 - 相对路径统一规范为 POSIX `/` 分隔符，并按 UTF-8 码点字典序排序，确保 Linux、macOS 与 Windows 生成完全一致的封签。
 - **`agent_state/` 内任何位置的符号链接在冻结时一律拒绝，在验签时一律判定为篡改**。若允许冻结目录包含软链，外部可写文件便可绕过封签静默改变 Agent 行为。
-- 空目录与工作台运行时产物（`workbenches/<id>/.build/**`、`workbenches/<id>/state.json`、`workbenches/<id>/state.json.tmp`）不计入 `entries`；仅封签常规文件参与 `surface_root_digest` 计算，但零符号链接规则仍覆盖整个 `agent_state/` 目录树（含上述排除路径）。
+- 空目录与宿主管理的工作台运行时产物（`workbenches/<id>/.build/**`、`workbenches/<id>/.harness/**`、`workbenches/<id>/state.json`、`workbenches/<id>/state.json.penguin-tmp<随机串>`）不计入 `entries`；固定名 `state.json.tmp` 作为潜在工作台源码仍纳入封签保护。仅封签常规文件参与 `surface_root_digest` 计算，但零符号链接规则仍覆盖整个 `agent_state/` 目录树（含上述排除路径）。
 - `.vault.toml` 纳入清单时仅对其原始字节做哈希，**封签文件、错误消息与审计日志绝不得包含任何文件内容或密钥明文**。
 
 ### 校验时机与独立具名错误
@@ -240,6 +245,12 @@ v1 封签字段包括：
 2. 先用本地 `api-token` 换取派生会话（例如调用 `POST /api/remote/session` 或 `penguin auth token`）再调用 `freeze`、`unfreeze` 或应急解冻，同样必须返回 **`403` `human_required`**，封签与登记表均不得变更。
 3. 使用独立于本地令牌的管理员本人授权（无法由本地令牌派生）并填写非空原因调用 `freeze`、`unfreeze` 或应急解冻时，操作成功并在 `evolution_freeze_audit.jsonl` 中记录经核验的管理员身份。
 
+- **冻结生效时已有会话、运行中任务与后台进程的切换流程**：由于 `SessionManager.invalidateAgentRuntimes`（`library/platform/src/session-manager.ts`）会让运行中的任务沿用启动时的原权限，且空闲会话可能仍保留后台进程或终端，执行 `freeze` 必须遵循“先静默排空、再计算封签、最后按冻结权限恢复服务”的四步切换：
+  1. **暂停新任务准入**：控制面原子将目标 Agent 置入 `freezing` 门禁，拒绝新建 Session、向已有 Session 提交新 Task、触发定时任务及所有 Agent State 写操作，统一返回 `423 Locked`（`evolution_freezing`）。
+  2. **排空或中止已有任务并清理后台进程**：对目标 Agent 当前运行中的可变态 Task，在有限宽限时间内等待其结束，或在管理员指定强制切换时立即中止（若宽限期届满仍有未结束任务且未指定强制中止，则 `freeze` 干净失败并解除 `freezing` 门禁，不写入封签）；同时终止并回收该 Agent 下所有活跃及空闲冻结前会话遗留的后台进程、子代理运行与持久终端，并驱逐内存中全部缓存的可变态 `Agent`/`Session` 运行时（调用 `invalidateAgentRuntimes` 并立即释放空闲条目），避免任何旧句柄继续沿用冻结前权限。
+  3. **计算封签并持久提交**：仅当目标 Agent 零可变态在途任务且零冻结前后台进程残留后，才计算 `surface_root_digest`、原子写入 `evolution_freeze.json`、追加 `freeze` 审计记录并提交 `<projectDir>/evolution_freeze_registry.json`。
+  4. **按冻结权限恢复服务**：封签与登记表提交完成后解除 `freezing` 门禁；此后新建 Session 及恢复既有 Session 均从头经过冻结验签检查点（强制 PRFC-0009 沙箱、控制凭据隔离、刷新只读系统提示词与 ToolFs 写前拦截），同时从轨迹文件完整保留既有对话历史。
+
 #### 第二层：上下文打开期只读塑形
 
 已验签的冻结态 Agent 打开模型上下文时：
@@ -263,7 +274,7 @@ v1 封签字段包括：
   - **环境变量隔离**：冻结态工具、命令与 stdio MCP 子进程绝不得继承 `PENGUIN_API_TOKEN` 或任何管理员/控制面凭据。
   - **文件系统/OS 隔离**：激活的沙箱后端必须支持并启用 `mask-paths`（如 Linux 的 `sandbox-bwrap`、macOS 的 `sandbox-seatbelt`、Windows 的 `sandbox-wsl`）以遮蔽 `<root>/api-token`、`<root>/web.db` 及控制凭据路径；**或者**部署环境提供等效的操作系统级隔离（如 Tier 2 独立 OS UID / 容器 / 挂载命名空间，使控制凭据在冻结工作进程视图中不存在或归属不可访问的控制面 UID `0600`）。
   - **无法保证时默认拒绝运行**：若宿主机关闭沙箱、缺少可用后端，或当前后端无法保证控制凭据不可读（例如按 [PRFC-0009](./PRFC-0009-sandbox.zh.md) 不支持 `mask-paths` 的 `sandbox-dsh`）且缺乏经声明的等效 OS/命名空间凭据隔离，则**启动新 Session 与恢复既有 Session 均必须默认拒绝**，抛出 `EvolutionFreezeUnconfinedSessionError` 并追加 `unconfined_refused` 审计事件。
-- 沙箱策略明确确保 `<agentDir>/agent_state`、`<agentDir>/evolution_freeze.json`、`<agentDir>/evolution_freeze_audit.jsonl`、`<projectDir>/evolution_freeze_registry.json` 以及 `<projectDir>/.project_config.toml` 对受限命令与 `fs-worker` 不可写，同时保持 `scratchpad/`、`traces/`、`app/` 及任务 Workspace 按策略可写。
+- 沙箱策略明确确保 `<agentDir>/agent_state`、`<agentDir>/runtime_cache`、`<agentDir>/evolution_freeze.json`、`<agentDir>/evolution_freeze_audit.jsonl`、`<projectDir>/evolution_freeze_registry.json` 以及 `<projectDir>/.project_config.toml` 对受限命令与 `fs-worker` 不可写，同时保持 `scratchpad/`、`traces/`、`app/`（仅存放非可执行的工作台业务数据与状态，绝不作为宿主可执行代码加载）及任务 Workspace 按策略可写。
 - 冻结态 Agent 的命令策略默认禁止提权、关闭沙箱隔离或放宽凭据遮蔽的豁免规则。
 
 **验收预期（第四层控制凭据隔离）：**
