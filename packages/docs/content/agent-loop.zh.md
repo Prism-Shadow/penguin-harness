@@ -194,7 +194,7 @@ stdout  nothing = no opinion; otherwise
 
 ### Tool-result hook
 
-`tool_result` 命令可以在模型读取之前，把冗长的工具结果改短，或补一句说明。一轮里的工具每返回一份结果，引擎就咨询一次，失败的结果也在内。子进程契约不变：
+`tool_result` 命令可以在模型读取之前，把冗长的工具结果改短，或补一句说明。一轮里的工具每返回一份结果，引擎就咨询一次，失败的结果也在内。Subagent 的 Session 不运行 hook，其中的工具结果保持原样。子进程契约不变：
 
 ```text
 stdin   { "hook": "tool_result", "session_id", "trace_path",

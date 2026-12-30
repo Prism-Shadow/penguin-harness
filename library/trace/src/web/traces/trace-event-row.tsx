@@ -168,6 +168,7 @@ export function summarizeEvent(msg: AmspRecord): string {
           ? Object.entries(output as Record<string, unknown>)
               .map(([k, v]) => `${k}=${String(v)}`)
               .join(" ")
+              .slice(0, 120)
           : "";
       return [
         p["name"] != null ? String(p["name"]) : "",

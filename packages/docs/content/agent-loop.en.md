@@ -194,7 +194,7 @@ No built-in plugin ships one. The point exists for custom guards: a project-spec
 
 ### Tool-result hooks
 
-`tool_result` commands can shorten a noisy result, or add a note to it, before the model reads it. The engine consults them once for each result a turn's tool returned, a failed one included. The subprocess contract is the same:
+`tool_result` commands can shorten a noisy result, or add a note to it, before the model reads it. The engine consults them once for each result a turn's tool returned, a failed one included. A subagent's Session runs no hooks, so its tools' results stay as they are. The subprocess contract is the same:
 
 ```text
 stdin   { "hook": "tool_result", "session_id", "trace_path",
