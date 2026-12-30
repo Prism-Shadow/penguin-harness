@@ -76,6 +76,17 @@ const SCROLL_RESTS_MS = 120;
 const OLDER_TRIGGER_PX = 300;
 const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
 
+/** Where a scrollbar that lies over the content can be pressed (px from the edge). */
+const OVERLAID_BAR_PX = 16;
+/** Whether a press is on the view's own scrollbar, beside the content or over it. */
+function isOnScrollbar(el: HTMLElement, { target, clientX }: PointerEvent): boolean {
+  if (target !== el) return false;
+  const { left, width } = el.getBoundingClientRect();
+  const x = clientX - left;
+  const isBeside = x < el.clientLeft || x >= el.clientLeft + el.clientWidth;
+  return isBeside || Math.min(x, width - x) < OVERLAID_BAR_PX;
+}
+
 const topIn = (scroller: HTMLElement, el: Element): number =>
   el.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
 
@@ -142,6 +153,8 @@ export class TranscriptScroll {
   /** The button back to the latest message is wanted; and it would cover an approval's answers. */
   readonly jump = createFlag();
   readonly covers = createFlag();
+  /** The scrollbar is held: the view is where the hand has it, and the browser is not to correct that. */
+  readonly bar = createFlag();
   shown!: Shown;
   /** Set by the rows: makes up for the part of a pixel that a scroll position can't have. */
   readonly evenOutRef: { current: (() => void) | null } = { current: null };
@@ -749,17 +762,24 @@ export class TranscriptScroll {
       this.untouched = false;
       if (this.line?.touched === false) this.line.touched = true;
       this.pressed = event.type === "pointerdown" || event.type === "touchstart";
+      this.bar.set(event instanceof PointerEvent && isOnScrollbar(el, event));
       if (event.type !== "keydown") this.grabbed = true;
       if (this.pressed) cancelHandOff();
       else letGoSoon();
     };
     const onRelease = () => {
       this.pressed = false;
+      this.bar.set(false);
       letGoSoon();
     };
     const early = { capture: true, passive: true, signal };
     for (const type of ["pointerdown", "keydown", "wheel", "touchstart", READER_JUMP])
       document.addEventListener(type, onInput, early);
+    // A scrollbar may be let go of in silence: then the next move has no button down.
+    const onMove = ({ buttons }: PointerEvent) => {
+      if (buttons === 0 && this.bar.get()) onRelease();
+    };
+    document.addEventListener("pointermove", onMove, early);
     // A drag out of the transcript ends without a pointerup.
     for (const type of ["pointerup", "touchend", "touchcancel", "dragend"])
       document.addEventListener(type, onRelease, early);
