@@ -12,7 +12,9 @@ import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
 import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { createWorkbenchPlatformTable } from "@prismshadow/penguin-library-workbench/harness-types";
-import type { WorkbenchPlatformTable } from "@prismshadow/penguin-library-workbench/ports";
+import type { Config } from "@prismshadow/penguin-library-http/host-ports";
+import { localSites } from "../published-sites.js";
+import type { SitePublisher, WorkbenchPlatformTable } from "@prismshadow/penguin-library-workbench/ports";
 import {
   HOST_IFACE,
   MAIN_IFACE,
@@ -97,6 +99,15 @@ async function manifestThroughMachine(deps: {
 
 const rawTable = table as unknown as IfaceTable;
 
+@Component()
+export class LocalSites implements SitePublisher {
+  @Use() private readonly config!: Config;
+
+  async publishSite(directory: string, title: string): Promise<string> {
+    return (await localSites(this.config.root, this.config.port).deploy(directory, title)).href;
+  }
+}
+
 /** Provides the 3-key closed slice of this server's `ifaces.json` to `WorkbenchService`, expanding lazily on demand. */
 @Component()
 export class WorkbenchPlatformTableProvider implements WorkbenchPlatformTable {
@@ -133,6 +144,7 @@ export class WorkbenchPlatformTableProvider implements WorkbenchPlatformTable {
   },
 })
 export class WorkbenchRoutes {
+  @Use() private readonly publisher!: SitePublisher;
   @Use() private readonly access!: Access;
   @Use() private readonly workbenches!: Workbenches;
   @Use() private readonly engines!: AgentStateEngines;
@@ -147,6 +159,7 @@ export class WorkbenchRoutes {
   @Bind("WorkbenchManifestModule.routes") manifestRoutes!: Hono<AppEnv>;
   setup() {
     this.routes = workbenchRoutes({
+      publisher: this.publisher,
       access: this.access,
       workbenches: this.workbenches,
       root: this.paths.root,

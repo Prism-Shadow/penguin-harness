@@ -52,6 +52,8 @@ import path from "node:path";
 import { zipSync } from "fflate";
 import { Hono } from "hono";
 import type { Context } from "hono";
+import { realDirs } from "./data-dirs.js";
+import type { SitePublisher } from "./ports.js";
 import { agentDir } from "@prismshadow/penguin-core";
 import type {
   AppCenterLayoutResponse,
@@ -288,6 +290,7 @@ function streamOf(chunks: AsyncIterable<Uint8Array | string>): ReadableStream<Ui
 }
 
 export interface WorkbenchRouteDeps {
+  publisher?: SitePublisher;
   access: WorkbenchAccess;
   workbenches: Workbenches;
   /** The archive routes write and read the folders themselves, under this data root. */
@@ -478,6 +481,21 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
     const enabled = await deps.workbenches.agentEnabled(projectId, agentId);
     return c.json({ workbenches, enabled } satisfies WorkbenchesResponse);
   });
+
+  const publisher = deps.publisher;
+  if (publisher) {
+    app.post("/publish/:folder", async (c) => {
+      const { projectId, agentId } = scope(c);
+      deps.access.requireProjectOwner(c.var.user.userId, projectId);
+      await deps.agentConfig.requireExists(projectId, agentId);
+      const folder = requireValidId(c as never, "folder");
+      const base = agentDir(deps.root, projectId, agentId);
+      const parts = ["app", "cache", "publish", folder];
+      if (!(await realDirs(base, parts, "publish"))) throw badRequest("Missing site directory");
+      const url = await publisher.publishSite(path.join(base, ...parts), folder);
+      return c.json({ url });
+    });
+  }
 
   /** A switch is the owner's, like the Agent's other settings switches. */
   const switchRequest = async (c: Context<AppEnv>) => {

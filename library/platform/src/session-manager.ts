@@ -69,6 +69,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
+  agentAppDir,
   agentDir,
   assertValidId,
   ensureDataRootLayout,
@@ -4876,6 +4877,7 @@ export class SessionsModule {
         const token = authState.apiToken;
         const orgId = orgCache.ownerOfSession(ctx.sessionId)?.orgId ?? null;
         return {
+          PENGUIN_SITE_DIR: path.join(agentAppDir(config.root, ctx.projectId, ctx.agentId), "cache", "publish"),
           PENGUIN_API_URL: `http://${host}:${config.port}`,
           ...(token !== null ? { PENGUIN_API_TOKEN: token } : {}),
           PENGUIN_PROJECT_ID: ctx.projectId,

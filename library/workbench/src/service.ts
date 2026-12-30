@@ -101,6 +101,7 @@ import {
   WorkbenchMembers,
   WorkbenchProjects,
   WorkbenchServerEvent,
+  SitePublisher,
   WorkbenchPlatformTable,
   WorkbenchSessionCreator,
   WorkbenchTaskRunner,
@@ -405,6 +406,7 @@ export class WorkbenchService implements Workbenches {
   @Use() private readonly traces!: Traces;
   @Use() private readonly runner!: WorkbenchTaskRunner;
   @Use() private readonly sessions!: WorkbenchSessionCreator;
+  @Use() private readonly publisher!: SitePublisher;
   @Use() private readonly platformTable!: WorkbenchPlatformTable;
   @Use() private readonly engines!: AgentStateEngines;
   @Use() private readonly scopeIds!: ScopeIds;
@@ -1862,6 +1864,17 @@ export class WorkbenchService implements Workbenches {
         ensureDir(bases.cacheDir, paths.cacheDir, "dataPaths");
         ensureDir(bases.stateDir, paths.stateDir, "dataPaths");
         return paths;
+      },
+      async publishSite(directory: string, title: string) {
+        const { paths, bases } = levelFolders(undefined, place, "dataPaths");
+        ensureDir(bases.cacheDir, paths.cacheDir, "dataPaths");
+        const cache = fs.realpathSync(paths.cacheDir);
+        const source = fs.realpathSync(directory);
+        const relative = path.relative(cache, source);
+        if (!path.isAbsolute(directory) || !relative || path.isAbsolute(relative) || relative.split(path.sep)[0] === "..") {
+          throw new Error("Publish a directory inside this App's cache");
+        }
+        return service.publisher.publishSite(source, title);
       },
       socketPath: (name: string, level?: WorkbenchDataLevel) => {
         const { paths, bases } = levelFolders(level, place, "socketPath");

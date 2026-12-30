@@ -22,6 +22,11 @@ export abstract class WorkbenchPlatformTable {
   abstract table(extraIfaces?: readonly string[]): IfaceTable;
 }
 
+@Interface()
+export abstract class SitePublisher {
+  abstract publishSite(directory: string, title: string): Promise<string>;
+}
+
 // ---------------------------------------------------------------------------
 // Structural ports the module tree satisfies
 // ---------------------------------------------------------------------------

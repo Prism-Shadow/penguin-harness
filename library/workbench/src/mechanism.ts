@@ -142,6 +142,8 @@ export abstract class WorkbenchHost {
    * app installed from a plugin, and throw for a workbench made in place.
    */
   abstract dataPaths(level?: WorkbenchDataLevel): WorkbenchDataPaths;
+  /** Publish a finished site beneath this App's agent cache and return its local URL. */
+  abstract publishSite(directory: string, title: string): Promise<string>;
   /**
    * What to `listen` on for a local socket called `name` at `level` (`agent` when left out):
    * `<stateDir>/<name>`, or on Windows a named pipe (`\\.\pipe\penguin-…-<name>`), which is no

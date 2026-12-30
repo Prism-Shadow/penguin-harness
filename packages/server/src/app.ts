@@ -18,6 +18,7 @@ import zlib from "node:zlib";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
+import { publishedHost } from "./published-host.js";
 import { fileURLToPath } from "node:url";
 import { Hono } from "hono";
 import type { Context, MiddlewareHandler } from "hono";
@@ -473,6 +474,7 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
       : legacyOwnOrigin(path);
   };
   const app = new Hono<AppEnv>();
+  app.use("*", publishedHost(boot.config.root));
 
   // Outer shell errors run before platform auth and routing (no user or :projectId route param),
   // so they always record unattributed; HttpModule owns Project-attributed error recording.

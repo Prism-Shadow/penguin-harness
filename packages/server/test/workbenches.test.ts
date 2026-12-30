@@ -80,6 +80,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import {
   agentDir,
+  agentAppDir,
   agentStateDir,
   createAgent,
   runDir,
@@ -225,6 +226,12 @@ export default {
                   releaseEvents?.();
                   return { body: null };
                 }
+                if (req.path === "/publish") {
+                  const dir = path.join(host.dataPaths().cacheDir, "finished");
+                  await mkdir(dir, { recursive: true });
+                  await writeFile(path.join(dir, "index.html"), "first");
+                  return { body: { url: await host.publishSite(dir, "Spring Review") } };
+                }
                 if (req.path === "/moved") {
                   const headers: Record<string, string> = { location: "page" };
                   return { status: 302, headers };
@@ -362,6 +369,27 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
   }, PRESET_WORKBENCH_HOOK_MS);
   afterAll(async () => {
     await t.cleanup();
+  });
+
+  it("publishes App and Agent sites on isolated hosts without a Harness session", async () => {
+    const first = await owner.post(`${BASE}/demo/api/publish`, {});
+    expect(first.status).toBe(200);
+    const url = new URL((await first.json()).url);
+    expect(url.hostname).toMatch(/^spring-review-[a-z0-9-]+\.app\.localhost$/);
+    const folder = path.join(agentAppDir(t.root, PROJECT, AGENT), "cache", "publish", "spring");
+    await fs.mkdir(folder, { recursive: true });
+    await fs.writeFile(path.join(folder, "index.html"), "second");
+    const second = await owner.post(`${BASE}/publish/spring`, {});
+    expect(second.status).toBe(200);
+    const other = new URL((await second.json()).url);
+    expect(other.origin).not.toBe(url.origin);
+    expect(await (await t.app.request(url.href)).text()).toBe("first");
+    expect(await (await t.app.request(other.href)).text()).toBe("second");
+    const denied = await t.app.request(new URL("/api/projects", url).href, {
+      headers: { cookie: ownerCookie },
+    });
+    expect(denied.status).toBe(404);
+    expect(denied.headers.has("set-cookie")).toBe(false);
   });
 
   /** The count after one more POST: the handler's state as it now stands. */
