@@ -35,6 +35,7 @@ import {
   THEME_PACKS_DIR,
 } from "../ui/src/vite-plugin";
 import { WEB_APP_CSP } from "../../library/http/src/page-csp";
+import { drawnIcons } from "./scripts/drawn-icons";
 import { penguinManifest } from "./scripts/penguin-manifest";
 import { penguinSharedRuntime } from "./scripts/plugin-shared-runtime";
 
@@ -322,6 +323,7 @@ export default defineConfig({
     dedupe: ["react", "react-dom", "@prismshadow/penguin-ui", "@prismshadow/penguin-web-plugin"],
   },
   plugins: [
+    drawnIcons(),
     penguinManifest(),
     penguinThemes(),
     workbenchRuntime(),
