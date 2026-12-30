@@ -2,6 +2,7 @@
  * - Workspace conversations keep their own drafts and staged files while switching full pages, and
  *   over a reload.
  * - A conversation and a running app share the screen; dock actions preserve the actual iframe.
+ * - App Center in one panel and an app in the other are both drawn again after a restart.
  * - A phone selects the other conversation from the Workspace in its drawer.
  * - Returning to an unsent conversation restores its staged upload and text.
  * - Account settings and repeated New chat shortcuts leave a fresh sidebar empty; sending
@@ -250,6 +251,32 @@ test("a workbench shares the session viewport and its iframe survives changing p
   await expect(frame).toBeVisible();
   expect(await original.evaluate(() => window.workspaceContinuity)).toBe("initial frame");
   await expect(chat.locator(composer)).toHaveValue("Keep the support conversation");
+});
+
+test("App Center below and the app opened from it are both there after a restart", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const [id] = await start(page, ADMIN_ID);
+  const chat = slot(page, id);
+  const center = slot(page, "catalog");
+  const app = slot(page, "app:penguin_support/support");
+  await (await shortcutsButton(chat)).click();
+  await page.getByRole("menuitem", { name: "Open App Center", exact: true }).click();
+  await center.locator('li[data-app="penguin_support/support"] > button').first().click();
+  // The first opening builds the app.
+  await expect(app.locator("iframe").first()).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("tab", { name: "App Center", exact: true }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Move to the bottom", exact: true }).click();
+  await expect(center).toHaveAttribute("data-pane", "right");
+  const [below, beside] = [await center.boundingBox(), await app.boundingBox()];
+
+  await page.goto("/" + id.replace(":", "/"));
+  await expect(app.locator("iframe").first()).toBeVisible();
+  await expect(center.locator('li[data-app="penguin_support/support"]').first()).toBeVisible();
+  expect([await center.boundingBox(), await app.boundingBox()]).toEqual([below, beside]);
+  // The address can name only one of the two: it stays the conversation's.
+  expect(new URL(page.url()).pathname).toBe("/" + id.replace(":", "/"));
 });
 
 test("dragging a running app previews the right dock that receives it", async ({ page }, info) => {

@@ -193,10 +193,14 @@ export function PageArea({
   }, [wholePage]);
   // An app's window offers its own way out in the palette (app-center-window.tsx).
   usePaletteActions(useFullPageExit(current?.kind === "system" ? exitFullScreen : undefined));
+  // An app has its page here until its window is up: that page starts it, also in a panel that the
+  // address does not name. Out of sight it is idle, and starts nothing. An app still in the layout
+  // that the address has left was closed just now, and its page would start it again.
   const visibleCandidates = layout.pages.filter(
     (page) =>
       page.kind !== "window" ||
-      (current?.id === page.id && !apps.some((app) => "app:" + app.key === page.id)),
+      ((page.id === current?.id || !layout.visible.includes(page.id)) &&
+        !apps.some((app) => "app:" + app.key === page.id)),
   );
   // A conversation left stays mounted while it stands in for one that loads (page-switch.ts), and
   // until the page arriving is settled, so that unmounting its transcript does not land in that
