@@ -97,6 +97,8 @@ export class Stage {
   private readonly program: boolean;
   /** What the user got to read, and the host's record of the finished run. */
   readonly said: string[] = [];
+  /** What the main Agent was told to pass on, and in which words. */
+  readonly news: { order: string; text: string }[] = [];
   event: Record<string, unknown> | null = null;
   /** The subagents started so far by step, and those the main Agent was told to stop. */
   readonly started: string[] = [];
@@ -281,8 +283,15 @@ export class Stage {
     else if (/evolve(?:\.cmd)?"? take`/.test(input)) {
       if (this.forbids)
         return this.call("exec_command", { cmd: "take" }, "Tool call denied by user");
-      this.pass_on(this.tool("take").trim());
-    } else this.pass_on(input.slice(input.indexOf("\n\n") + 2));
+      this.hear(input, this.tool("take").trim());
+    } else {
+      const at = input.indexOf("\n\n");
+      this.hear(input.slice(0, at), input.slice(at + 2));
+    }
+  }
+  private hear(order: string, text: string) {
+    this.news.push({ order, text });
+    this.pass_on(text);
   }
   /** A message to the user, whole or without its end. */
   private pass_on(text: string) {

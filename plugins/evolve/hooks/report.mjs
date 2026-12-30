@@ -337,6 +337,16 @@ function keptText(run, p, t) {
   return [...doubt, t.noGain(v), faults];
 }
 
+/** Where the exam or the main figure is in dispute there is no score to show. */
+const hasScore = ({ verdict, dispute }) => Boolean(verdict) && !dispute && !verdict.thrown;
+
+/** Whether the news holds a card. A main Agent who hears of a card where there is none makes one up. */
+export function tellsCard(run) {
+  // An upgrade that is still to be carried out ends a run well, even one the model had failed.
+  const well = run.status !== "failed" || run.pending === "upgrade";
+  return run.tell.includes("better") || (run.tell.includes("end") && well && hasScore(passOf(run)));
+}
+
 function endText(run, t) {
   const p = passOf(run);
   if (run.status === "failed") {
@@ -362,8 +372,7 @@ function endText(run, t) {
   first.push(
     must(run.outcome === "improved" ? why : `${stays}${why ? `${t.because}${why}` : t.end}`),
   );
-  // Where the exam or the main figure is in dispute there is no score to show.
-  if (v && !p.dispute && !v.thrown)
+  if (hasScore(p))
     first.push(must(card(run, p, t, { scores: !run.told?.includes("better"), done: true })));
   if (run.agent)
     first.push(

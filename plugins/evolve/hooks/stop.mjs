@@ -10,7 +10,7 @@ import path from "node:path";
 import { callFor } from "./briefs.mjs";
 import { readInput } from "./files.mjs";
 import { enter } from "./lock.mjs";
-import { leftOut, takeNews, untell } from "./report.mjs";
+import { leftOut, takeNews, tellsCard, untell } from "./report.mjs";
 import {
   advance,
   collect,
@@ -42,7 +42,9 @@ import { changedFiles } from "./work.mjs";
 const LOOK_S = 180;
 const SOON_S = 30;
 const WORDS =
-  "make it your message to him, word for word to its last line, with nothing before or after it. A block like `<Evolution … />` is part of it: the app draws it as the card on which he sees the result";
+  "make it your message to him, word for word to its last line, with nothing before or after it";
+const CARD =
+  ". The block `<Evolution … />` is part of it: the app draws it as the card on which he sees the result";
 /** More words than a main Agent has for ending its turn: then it did the task at once. */
 const WORDY = 300;
 /** So often is the main Agent asked for the same thing before the run goes on without it. */
@@ -191,9 +193,10 @@ if (!asked) {
 if (!asked && ours && !run.pending && run.must) {
   run.must = leftOut(run, lastSaid(task));
   run.repeats = (run.repeats ?? 0) + 1;
+  const card = run.must.some((part) => part.startsWith("<Evolution"));
   if (run.must.length > 0 && run.repeats <= ASKS)
     goOn(
-      `your message left out the part below, so he does not see it. Send it to him now, word for word, with nothing before or after it. The app draws a block like \`<Evolution … />\` as a card.\n\n${run.must.join("\n\n")}`,
+      `your message left out the part below, so he does not see it. Send it to him now, word for word, with nothing before or after it${card ? CARD : ""}.\n\n${run.must.join("\n\n")}`,
     );
   delete run.must;
   delete run.repeats;
@@ -224,15 +227,18 @@ if (run.pending) {
   run.asked_for = run.pending;
   // What changes his files or the Agent goes through the main Agent's command, and so by his approval.
   if (run.asks <= ASKS)
-    goOn(`there is news for the user. Run \`${run.command} take\`; what it prints, ${WORDS}.`);
+    goOn(
+      `there is news for the user. Run \`${run.command} take\`; what it prints, ${WORDS}${tellsCard(run) ? CARD : ""}.`,
+    );
   if (run.pending === "deliver") passOf(run).delivered = { declined: true };
   else endRun(run, "done", "declined", "rolled_back");
   delete run.pending;
   run.tell = [...new Set(run.tell)];
 }
 if (run.tell.length > 0) {
+  const words = `${WORDS}${tellsCard(run) ? CARD : ""}`;
   const text = takeNews(run);
-  goOn(`there is news for the user. It stands below; ${WORDS}.\n\n${text}`);
+  goOn(`there is news for the user. It stands below; ${words}.\n\n${text}`);
 }
 if (!over() || run.reported) answer();
 run.reported = true;

@@ -7,7 +7,12 @@ vi.setConfig({ testTimeout: 60_000 });
 
 let stage: Stage;
 const on = (request: string, script: Script) => (stage = new Stage(request, script));
-afterEach(() => stage.dispose());
+afterEach(() => {
+  // Whatever a test plays: told of a card where there is none, a main Agent makes one up.
+  for (const { order, text } of stage.news)
+    expect(order.includes("<Evolution"), text).toBe(text.includes("<Evolution"));
+  stage.dispose();
+});
 
 const GAIN: Script = { first: 10, final: 18 };
 
