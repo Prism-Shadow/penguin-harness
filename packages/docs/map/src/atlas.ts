@@ -26,6 +26,8 @@ import { readPinnedPlugins, readWorkspaces, runsOn } from "./extract/workspaces"
 import type { Workspace } from "./extract/workspaces";
 import { HELP_FILE, trackedFiles } from "./extract/tracked";
 import { buildChecklist } from "./checklist";
+import { checkDownloads } from "./downloads";
+import type { DownloadsContent } from "./downloads";
 import { buildFootprints, columns, measureSkills } from "./footprints";
 import { buildLegends } from "./legends";
 import { checkScenarios, RESULTS_FILE, withResults } from "./scenarios";
@@ -50,6 +52,7 @@ export interface MapContent {
   nodes: MapNodeInput[];
   edges: MapEdge[];
   repositories?: Repositories;
+  downloads?: DownloadsContent;
   /** Missing until the scenarios are measured. */
   results?: ScenarioResults;
 }
@@ -80,7 +83,7 @@ type Extras = {
   repositoryGuides?: Repositories["guides"];
   repositoryRelations?: Repositories["relations"];
   setupPrompt?: Text;
-};
+} & Partial<DownloadsContent>;
 
 /** Reads `content/`: one module per region, the prompt and the measured scenarios. */
 export async function loadContent(dir: string): Promise<MapContent> {
@@ -92,12 +95,14 @@ export async function loadContent(dir: string): Promise<MapContent> {
   const { repositoryGuides: guides, repositoryRelations: relations = [] } =
     await read("repositories");
   const { setupPrompt } = await read("setup-prompt");
+  const { downloads, noDownloads = {} } = await read("downloads");
   const results = path.join(dir, RESULTS_FILE);
   return {
     regions: REGION_IDS.filter((_, index) => regions[index]!.nodes !== undefined),
     nodes: regions.flatMap((module) => module.nodes ?? []),
     edges: regions.flatMap((module) => module.edges ?? []),
     ...(guides && setupPrompt && { repositories: { guides, relations, setupPrompt } }),
+    ...(downloads && { downloads: { downloads, noDownloads } }),
     ...(fs.existsSync(results) && {
       results: JSON.parse(fs.readFileSync(results, "utf8")) as ScenarioResults,
     }),
@@ -326,17 +331,22 @@ export function buildAtlas(
     { trees, wires, skills: skillSizes },
     errors,
   );
+  const tracked = trackedFiles(repo);
   const { legends, reach, ...unplaced } = buildLegends({
     nodes,
     trees,
     wires,
     footprints,
     data: readDataSnapshot(repo),
-    source: linesOf(repo, trackedFiles(repo)),
+    source: linesOf(repo, tracked),
     help,
     skills: skillSizes,
   });
   omissions.push(...unplaced.omissions);
+
+  const downloads = content.downloads && checkDownloads(repo, tracked, content.downloads);
+  errors.push(...(downloads?.errors ?? []));
+  omissions.push(...(downloads?.omissions ?? []));
 
   checkDecisions(repo, nodes, footprints, errors);
   for (const id of content.repositories?.guides
@@ -363,6 +373,7 @@ export function buildAtlas(
       ),
       footprints,
       checklist: buildChecklist(footprints),
+      downloads: downloads?.checked ?? [],
       ...(content.results && {
         measurement: { model: content.results.model },
       }),
