@@ -81,8 +81,8 @@ import type {
 import type {
   AppCenterShortcut,
   AppCenterUnavailable,
-  KnownWorkbench,
   WorkbenchTabIcon,
+  KnownWorkbench,
   WorkbenchInfo,
   WorkbenchInput,
   WorkbenchRecord,
@@ -424,6 +424,10 @@ export class WorkbenchService implements Workbenches {
   private readonly loadToken = new Map<string, { retired: boolean }>();
   /** Workbenches whose folder is being deleted: the watcher schedules no reload for them. */
   private readonly removing = new Set<string>();
+  /** Loaded revisions whose version commit has not yet succeeded (e.g. engine started later). */
+  private readonly unrecorded = new Map<string, { revision: string; by?: VersionAuthor }>();
+  /** Single per-workbench queue serializing both loads and deferred history retries. */
+  private readonly queue = new Map<string, Promise<unknown>>();
   /** The compiled output, kept from one start to the next (./builds.ts). */
   private readonly builds = new WorkbenchBuilds({
     assets: () => this.hmr.assetsDir(),
@@ -434,10 +438,6 @@ export class WorkbenchService implements Workbenches {
     log: (line) => this.log.warn(line),
     packing: packingFromEnv(process.env),
   });
-  /** Loaded revisions whose version commit has not yet succeeded (e.g. engine started later). */
-  private readonly unrecorded = new Map<string, { revision: string; by?: VersionAuthor }>();
-  /** Single per-workbench queue serializing both loads and deferred history retries. */
-  private readonly queue = new Map<string, Promise<unknown>>();
   private resources: ClassCtx["resources"] | null = null;
   private disposed = false;
   /**
@@ -1582,17 +1582,19 @@ export class WorkbenchService implements Workbenches {
         if (this.disposed) throw new Error("workbench service disposed");
         if (token.retired || this.removing.has(k)) throw new WorkbenchNotFound("no such workbench");
         const read = await readSettledSource(folder.dir, folder.id);
-        if (read === null) {
+        // Removed since it was asked for, folder and all; one that lost its package.json only is below.
+        if (read === null && !fs.existsSync(folder.dir)) {
           this.detachIfMissing(projectId, agentId, folder.id);
           throw new WorkbenchNotFound("no such workbench");
         }
-        const current = read.folder;
+        // Gone since it was asked for: a failed load, whose error the caller is told.
+        const current = read?.folder ?? folder;
         // Checked in the queue, after the loads before it: a switch turned off since this was
         // asked for is what wins (setEnabled waits for every load queued before its marker).
         if (!(await this.runs(projectId, agentId, current))) throw new WorkbenchDisabled(folder.id);
         if (token.retired) throw new WorkbenchNotFound("no such workbench");
         if (this.loading.get(k) === run) this.loadingRevision.set(k, current.revision);
-        return this.loadNow(projectId, agentId, current, read.source, fresh, by, token);
+        return this.loadNow(projectId, agentId, current, read?.source ?? null, fresh, by, token);
       });
     this.queue.set(k, run);
     this.loading.set(k, run);
@@ -1623,7 +1625,7 @@ export class WorkbenchService implements Workbenches {
     projectId: string,
     agentId: string,
     folder: WorkbenchFolder,
-    source: readonly SourceFile[],
+    source: readonly SourceFile[] | null,
     fresh: boolean,
     by: VersionAuthor | undefined,
     token: { retired: boolean },
@@ -1644,6 +1646,8 @@ export class WorkbenchService implements Workbenches {
     const appCenter = await readAppCenterManifest(folder.dir, folder.id);
     try {
       const manifests = await readManifests(folder);
+      // Back again only now: `folder` is an older reading, and nothing may be made of it.
+      if (source === null) throw new Error("package.json could not be read; reload to try again");
       const tabs = contributedTabs(manifests, uiBase(projectId, agentId, folder.id));
       const extraKeys = extraManifestIfaceKeys(manifests);
       const platform = this.platformTable.table(extraKeys);
@@ -1756,14 +1760,18 @@ export class WorkbenchService implements Workbenches {
         uiBuild: previous?.uiBuild ?? null,
         appCenter,
       };
-      writeLoadStatus(folder.dir, {
-        revision: folder.revision,
-        checkedAt: loadedAt,
-        error: next.error,
-        tabs: next.tabs.map((tab) => tab.key),
-        hints: hintsOf(next),
-      });
-      this.loaded.set(k, next);
+      // Not for a folder that is gone: writing there would bring it back.
+      if (source !== null || fs.existsSync(folder.dir)) {
+        writeLoadStatus(folder.dir, {
+          revision: folder.revision,
+          checkedAt: loadedAt,
+          error: next.error,
+          tabs: next.tabs.map((tab) => tab.key),
+          hints: hintsOf(next),
+        });
+      }
+      // A folder that was away says nothing of its revision: whoever asks next loads it again.
+      if (source !== null) this.loaded.set(k, next);
       const errInfo = await this.info(projectId, agentId, folder.id, next);
       if (this.disposed) throw new Error("workbench service disposed");
       if (token.retired) throw new WorkbenchNotFound("no such workbench");
@@ -1793,8 +1801,8 @@ export class WorkbenchService implements Workbenches {
         ...(next.pageHints === undefined ? {} : { pageHints: next.pageHints }),
       });
     writeStatus();
-    if (this.builds.cameWithTheApp(folder.revision)) void this.expectAnother(projectId);
     pruneBuilds(folder.dir, folder.revision);
+    if (this.builds.cameWithTheApp(folder.revision)) void this.expectAnother(projectId);
     if (folder.refused.length > 0) {
       this.log.warn(
         `${k}@${folder.revision}: not in its versions, git refuses the name: ${folder.refused.join(", ")}`,
