@@ -37,6 +37,8 @@
  *   add up to its height; the event is the wheel's, so nothing behind it scrolls.
  * - Given a scroll, the wheel writes the row in the band only once it has been still.
  * - Given a value typed while the wheel is still coming to rest from opening, the value stays.
+ * - Given the hour it already holds typed again, digit by digit, the wheel does not end on the
+ *   first digit's row.
  *
  * Date and time
  * - Given an empty field, a day pressed is written with the clock now on the minute step and the
@@ -484,6 +486,34 @@ describe("a time field", () => {
       vi.advanceTimersByTime(200);
     });
     expect(field.writes.at(-1)).toEqual(["09:45"]);
+  });
+
+  it("keeps the hour it holds when that hour is typed again", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: NOW });
+    const field = timeField("13:05", { hourCycle: "h23" });
+    await mount(field.element);
+    await press(trigger());
+    const hour = wheel(EN.hour)!;
+    // A browser glides there over the next moments, unless another scroll comes in between.
+    let at = hour.scrollTop;
+    let glide: number | null = null;
+    hour.scrollTo = ((to: ScrollToOptions) => {
+      glide = to.top!;
+    }) as typeof hour.scrollTo;
+    Object.defineProperty(hour, "scrollTop", {
+      get: () => at,
+      set: (top: number) => {
+        at = top;
+        glide = null;
+      },
+    });
+    await type(hour, "13");
+    if (glide !== null) at = glide;
+    await fire(hour, new Event("scroll"));
+    await act(async () => {
+      vi.advanceTimersByTime(200);
+    });
+    expect(field.writes.at(-1)).toEqual(["13:05"]);
   });
 });
 
