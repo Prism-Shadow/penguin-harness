@@ -36,8 +36,12 @@ describe("the map as text for an Agent that explains these repositories", () => 
     expect(english).toMatch(/^ {2}- `penguin-plugin` 74,876/m);
   });
 
-  it("gives the principles that hold everywhere", () => {
-    expect(english).toContain("- **Files are the truth**: What shapes a run is in files");
+  it("gives the principles for every change in full, and of the others their line", () => {
+    const lines = english.split("\n");
+    expect(lines).toContain(
+      "- **Files are the truth**: What shapes a run is in files you can read. When torn, write it into the file.",
+    );
+    expect(lines).toContain("- **Record a fact once**: What is written down is not stored again.");
   });
 
   it("says of a component its rule and where its code is", () => {

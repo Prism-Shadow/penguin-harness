@@ -34,6 +34,17 @@ describe("the document each reader has", () => {
     });
   });
 
+  it("shows a section by its own title, without the page's", () => {
+    const print = footprint(["chat"], "use/a2ui.md");
+    const section = { ...page("Chat: Rich output"), section: text("Rich output") };
+    const documents = { ...print.documents, person: [section] };
+    expect(buildChecklist({ a2ui: { ...print, documents } }).a2ui!.person).toEqual({
+      title: text("Rich output"),
+      href: section.href,
+      size: 3,
+    });
+  });
+
   it("names a Skill by its folder", () => {
     expect(checklist.search!.agent!.title.en).toBe("search");
   });
