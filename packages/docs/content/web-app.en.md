@@ -152,19 +152,19 @@ Select a tile to open the workbench in a window over the grid. The sidebar stays
 
 While a workbench is still being built, its tile is dimmed under a turning ring, and it opens once the build is done; the tile turns live on its own. A tile whose last build failed is dimmed and marked with a warning icon. It still opens, and **Show error** in its menu shows what went wrong.
 
-You arrange the tiles yourself. Drag a tile between two others to move it, or drop it onto another tile to make a folder of the two, called **New folder** until you rename it; drop a tile onto a folder to add it. While you drag, a line marks where the tile would go, and a ring marks the tile or folder it would join. Select a folder to open it over the grid, and drag a tile out of it to take it out.
+You arrange the tiles yourself. Drag a tile between two others to move it, or drop it onto another tile to make a folder of the two, called **New group** until you rename it; drop a tile onto a folder to add it. While you drag, a line marks where the tile would go, and a ring marks the tile or folder it would join. Select a folder to open it over the grid, and drag a tile out of it to take it out.
 
-To make a folder without dragging, select **New folder** at the top of the page. Name the folder and check the apps to put in it; an app that is already in a folder says which one, and leaves it when you check it. The new folder takes the place of the first app you checked.
+To make a folder without dragging, select **New group** at the top of the page. Name the folder and check the apps to put in it; an app that is already in a folder says which one, and leaves it when you check it. The new folder takes the place of the first app you checked.
 
 Your arrangement is kept with your account, for each Project, so it follows you to other browsers. A workbench added later goes at the end. A folder stays as long as it holds an app, even just one, and goes away once it is empty.
 
-Every tile has a menu: right-click it, focus it and press Shift+F10 or the menu key, or press and hold it on a touch screen. Besides opening the workbench, it moves the tile forward or backward, moves it into a new folder, into an existing one or into a new one with another app (**Move to…**), takes it out of its folder, removes it from the App Center, and opens the agent's settings on the Workbenches sub-page of its Plugins tab. A folder's menu opens, renames and ungroups it. The menu of the grid's empty space has **New folder…** and **Restore default order**, which clears your arrangement after asking. Every entry shows a key that runs it while the menu is open.
+Every tile has a menu: right-click it, focus it and press Shift+F10 or the menu key, or press and hold it on a touch screen. Besides opening the workbench, it moves the tile forward or backward, moves it into a new folder, into an existing one or into a new one with another app (**Move to…**), takes it out of its folder, hides it from the App Center, and opens the agent's settings on the Workbenches sub-page of its Plugins tab. A folder's menu opens, renames and ungroups it. The menu of the grid's empty space has **New group…** and **Restore default order**, which clears your arrangement after asking. Every entry shows a key that runs it while the menu is open.
 
 On a focused tile, Delete hides the app from the App Center for the whole Project, or ungroups the folder, and F2 renames a folder. After each change a line offers **Undo** for ten seconds, and Ctrl+Z (⌘Z on a Mac) does the same; undo again for the change before it.
 
-Every workbench appears here unless its own `package.json` sets `penguin.appCenter.show` to `false`. To take one off or bring it back, use the **Show in the App Center** switch on its row on the agent's [Workbenches](/agents#workbenches) sub-page, or the same item in the row's **More** menu. A workbench that is turned off there has no tile. With nothing to show yet, the page explains what a workbench is and offers **Create with AI**, which asks an agent to build one and put it here.
+Every workbench appears here unless its own `package.json` sets `penguin.appCenter.show` to `false`. To take one off, select **Hide from the App Center** in its tile's menu. To bring it back, select **Hidden apps** in the page's **…** menu, then **Show in App Center**. A workbench that is turned off on the agent's [Workbenches](/agents#workbenches) sub-page has no tile. With nothing to show yet, the page explains what a workbench is and offers **Create with AI**, which asks an agent to build one and put it here.
 
-The App Center lists the agents of the server you are signed in to. Workbenches of agents on connected machines open from those agents' settings instead.
+The grid holds the workbenches of the server you are signed in to. When the Project uses other machines, admins find the workbenches there in the **Remote machine apps** group at the end of the grid.
 
 ## Projects and members
 
@@ -214,20 +214,20 @@ Members can still create agents and conversations, and delete conversations, Ski
 
 ## Create with AI or manually
 
-Many things the Web App creates from a form can also be described to an agent instead. Those places offer two buttons side by side: **Create with AI**, with the magic wand, and **Create manually**, with the hand.
+Many things the Web App creates from a form can also be described to an agent instead. Those places offer both ways in one menu, such as **Have AI create it** and **Fill it in yourself** under **New Agent**, or as two buttons side by side, **Create with AI** and **Create manually**.
 
 | What you can create | Where |
 | --- | --- |
-| An agent | The Agents page. Its **Import agent** dialog pairs the two paths for an agent from elsewhere: migrate another framework's agent in a conversation, or import an exported file |
+| An agent | The Agents page. Its **Import Agent** dialog pairs the two paths for an agent from elsewhere: migrate another framework's agent in a conversation, or import an exported file |
 | A model group | The Models page |
 | A Benchmark | The Self-Evolution Workbench |
-| A vault secret | An agent's Vault tab |
+| A key in the vault | An agent's Keys tab |
 | A scheduled task | An agent's Schedules tab, or a conversation's Scheduled tasks panel |
 
 Some of these are for Project owners only:
 
-- The Models page and the Vault tab: both buttons are for owners only.
-- Scheduled tasks: **Create manually** is for owners only.
+- The Models page and the Keys tab: both ways are for owners only.
+- Scheduled tasks: filling in the form is for owners only.
 
 The prompt box comes with clickable examples that fill the draft. When the page adds fixed instructions to what you type, a folded **Full prompt** preview shows them, with **Copy prompt**.
 

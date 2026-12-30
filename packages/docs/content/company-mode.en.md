@@ -97,7 +97,7 @@ Ticket sessions open on the model the employee's desk runs on at that moment. Ed
 
 ### Employees are agents
 
-An employee is an ordinary agent of the Project, so development mode can still chat with it and change its settings. The **Agents** page lists employees in a section of their own, **Company employees**, each card naming its organization and title; the new-chat agent pickers list them last, and the sidebar groups an employee only once it has a conversation of its own there.
+An employee is an ordinary agent of the Project, so development mode can still chat with it and change its settings. The **Agents** page lists employees in a section of their own, **Company employees**, each row naming its organization and title; the new-chat agent pickers list them last, and the sidebar groups an employee only once it has a conversation of its own there.
 
 **An employee's agent cannot be deleted.** Its delete button stays off until the employee leaves, and deleting it through the API answers `409 agent_employed`, naming each organization and title. Every organization of the Project counts, paused ones included; for an organization whose `org_chart.yaml` does not parse, only the CEO is protected. Deleting the organization can take its employees' agents with it; see [Switches and lifecycle](#switches-and-lifecycle).
 

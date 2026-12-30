@@ -53,7 +53,7 @@ The whole plugin is installed: all of its Skills, its hook package and its MCP s
 
 A plugin with a stdio MCP server asks before it installs on an agent that does not have it yet: the dialog shows the command that the PenguinHarness server will run whenever a session of the agent starts. An update's confirmation shows the command as well, and so does creating an agent, or hiring an employee, with such a plugin picked.
 
-An MCP server may need values before it can connect, such as an API token. The plugin names them, and they live in the agent's [vault](/agents#vault-tab), never in the plugin or in the agent's configuration. While one is missing, the agent's row shows a key icon; point at it for the missing keys. The Project owner selects **Set up** on that row and fills in one field per key; a key the vault already holds shows as set and asks for nothing. Other members see which keys are missing and that the owner sets them. The keys can also be added on the agent's **Vault** tab. A server that signs in with OAuth shows a sign-in icon instead: this version cannot sign in yet, so the server stays unconnected. Either way the plugin counts as installed, and the server is skipped when a conversation connects.
+An MCP server may need values before it can connect, such as an API token. The plugin names them, and they live in the agent's [vault](/agents#keys-tab), never in the plugin or in the agent's configuration. While one is missing, the agent's row shows a key icon; point at it for the missing keys. The Project owner selects **Set up** on that row and fills in one field per key; a key the vault already holds shows as set and asks for nothing. Other members see which keys are missing and that the owner sets them. The keys can also be added on the agent's **Keys** tab. A server that signs in with OAuth shows a sign-in icon instead: this version cannot sign in yet, so the server stays unconnected. Either way the plugin counts as installed, and the server is skipped when a conversation connects.
 
 When the agent already has an MCP server of the same name that this plugin did not install, the install is refused with the server's name and nothing is written. Rename or remove that server on the agent's **Tools** tab first.
 
@@ -102,10 +102,10 @@ The **Skills** menu lists only the Skills installed on the current agent, and it
 
 ## Manage an agent's Skills
 
-To see the Skills installed on one agent, open **Agents**, select the agent, and open the **Skills** sub-page of the **Plugins** tab. Every Skill is listed there; select one to read its files read-only. One from a plugin shows a puzzle icon after its name, which names the plugin and highlights its row on the **Plugins** sub-page.
+To see the Skills installed on one agent, open **Agents**, select the agent, and open the **Skills** sub-page of the **Plugins** tab. Every Skill is listed there; select one to read its files read-only. One from a plugin names that plugin after its own name; selecting the plugin highlights its row on the **Plugins** sub-page.
 
-- Each row shows a Skill's name, short description and version, with two actions: **Export** downloads the Skill as a zip file, and **Uninstall** deletes its directory.
-- **Enable skills** controls whether the agent's system prompt lists the installed Skills. With it off, the agent is not told which Skills exist, but Skills you select in a chat still work. Only the Project owner can change it and the **Skills prompt**.
+- Each row shows a Skill's name, short description and version, with two actions in its **…** menu: **Export** downloads the Skill as a zip file, and **Uninstall** deletes its directory.
+- **Show installed skills to the Agent** controls whether the agent's system prompt lists the installed Skills. With it off, the agent is not told which Skills exist, but Skills you select in a chat still work. Only the Project owner can change it and the **Skills prompt**.
 - **Skills prompt** is the text that introduces the Skill list in the system prompt. Its `{{SKILL_METADATA}}` placeholder becomes one line per installed Skill.
 
 To update a plugin's Skills, select **Update** on the plugin's row on the **Plugins** sub-page, or update it on the **Plugins** page. Install plugins from the library on either of them.
@@ -124,7 +124,7 @@ To import it through a chat:
 To upload a zip file:
 
 1. On the **Skills** sub-page of the **Plugins** tab, select **Import skill**.
-2. Under **Upload a skill zip**, select **Choose zip file**. The zip must hold `SKILL.md` at its root, or exactly one top-level directory that contains `SKILL.md`.
+2. Under **Upload a zip**, select **Choose zip file**. The zip must hold `SKILL.md` at its root, or exactly one top-level directory that contains `SKILL.md`.
 3. If a Skill with the same name is already installed, confirm with **Overwrite**. Overwriting replaces all of its files.
 
 A zip file can be up to 14 MB, with at most 200 files, 5 MB per file and 20 MB in total after unpacking.
@@ -137,10 +137,10 @@ Hook packages usually come with a plugin from the library, but any directory und
 
 A conversation reads the installed packages each time it opens a model context: when it starts, after each compaction, and when it resumes. A package written into the directory therefore runs in new conversations at once, and in a conversation already open from its next compaction. An install, zip import or uninstall through the Web App or the API reaches open conversations sooner, from their next turn, because the server rebuilds the agent's runtimes once they are idle.
 
-To manage one agent's hook packages, open **Agents**, select the agent, and open the **Hooks** sub-page of the **Plugins** tab. Every hook package is listed there; one from a plugin shows a puzzle icon after its name.
+To manage one agent's hook packages, open **Agents**, select the agent, and open the **Hooks** sub-page of the **Plugins** tab. Every hook package is listed there; one from a plugin names that plugin after its own name.
 
 - **Enable hooks** turns hooks on or off for the whole agent, not one package at a time. With it on, every Session the agent starts runs all installed hook packages. With it off, no Session runs hooks, and the packages stay installed. The change takes effect from the next turn, in open conversations too; a Task that is already running keeps its hooks unless a compaction opens a new context before the Task ends. Only the Project owner can change this switch.
-- Each row shows a package's name, the hook points it runs at, its description and version, with **Export** and **Uninstall**.
+- Each row shows a package's name, the hook points it runs at, its description and version, with **Export** and **Uninstall** in its **…** menu.
 
 ### Import a hook package
 
@@ -154,7 +154,7 @@ To import it through a chat:
 To upload a zip file:
 
 1. On the **Hooks** sub-page of the **Plugins** tab, select **Import hook**.
-2. Under **Upload a hook package zip**, select **Choose zip file**. The zip must hold `hooks.json` and the scripts at its root, or in exactly one top-level directory. Every command in `hooks.json` must name a file inside the zip.
+2. Under **Upload a zip**, select **Choose zip file**. The zip must hold `hooks.json` and the scripts at its root, or in exactly one top-level directory. Every command in `hooks.json` must name a file inside the zip.
 3. If a package with the same name is already installed, confirm with **Overwrite**.
 
 > [!WARNING]
@@ -484,7 +484,7 @@ A package is not only what an installer writes, so a manifest is read tolerantly
 
 Skills load in two steps: the index first, the body on demand.
 
-- The system prompt's `{{SKILLS}}` placeholder expands to the **Skills prompt**, whose `{{SKILL_METADATA}}` placeholder lists each installed Skill's name and description. Nothing is injected when **Enable skills** is off or the template has no `{{SKILLS}}` placeholder.
+- The system prompt's `{{SKILLS}}` placeholder expands to the **Skills prompt**, whose `{{SKILL_METADATA}}` placeholder lists each installed Skill's name and description. Nothing is injected when **Show installed skills to the Agent** is off or the template has no `{{SKILLS}}` placeholder.
 - The prompt tells the model to read the matching `SKILL.md` in full before it follows the Skill. There is no dedicated Skill tool: reading the body is one `read_file` or shell call; see [Tools & Approval](/tools).
 - When you select Skills in a chat, the message starts with a `[use_skills]` block that lists their names. The earlier `<use_skills>` form is still recognized when old Traces are displayed.
 

@@ -70,7 +70,7 @@ PenguinHarness is a Harness OS: your agent apps run on one base that shares mode
 | Company mode | A Project's agents run as a company for weeks, on a calendar, a ticket board and channels, with you on its board. | [Company Mode](https://penguin.ooo/docs/company-mode) |
 | Remote machines | Connect other machines; their agents and conversations sit beside the local ones and run there. | [Agents on machines](https://penguin.ooo/docs/agents#agents-on-machines) |
 | Memory | Agents keep what they learn across conversations; you can view, edit, export and import it. | [Memory](https://penguin.ooo/docs/agents#memory-tab) |
-| Vault | API keys and other variables reach an agent's commands; the model sees only their names. | [Vault](https://penguin.ooo/docs/agents#vault-tab) |
+| Vault | API keys and other variables reach an agent's commands; the model sees only their names. | [Vault](https://penguin.ooo/docs/agents#keys-tab) |
 | Tools and MCP | A deliberately small built-in toolset, approval modes and MCP servers. | [Tools & Approval](https://penguin.ooo/docs/tools) |
 | Agent Sandbox | Confines an agent's commands, hooks, MCP servers and file tools to a file and network policy. | [Sandbox](https://penguin.ooo/docs/settings#sandbox) |
 | Scheduled tasks | Send a prompt to an agent at a set time, once or on a repeating period. | [Scheduled tasks](https://penguin.ooo/docs/schedules) |

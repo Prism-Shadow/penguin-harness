@@ -25,8 +25,8 @@ Where to go:
 
 1. Open the agent's settings (see [Agent settings](/agents#agent-settings)) and select the **API** tab, at `/agents/<agentId>?tab=api`.
 2. Turn on **Enable API access**.
-3. Under **New session settings**, choose the model, thinking level and workspace. Each choice saves immediately and applies to new API conversations. Leave them unset to use the Project default model, the Agent/Project thinking configuration and a temporary workspace. Choose the **Approval mode for API conversations** below; see [Approval mode](#approval-mode).
-4. Under **Run settings**, enter a positive **Maximum concurrent runs** and select **Save**. The default is 4.
+3. Under **New chat settings**, choose the model, thinking level and workspace. Each choice saves immediately and applies to new API conversations. Leave them unset to use the Project default model, the Agent/Project thinking configuration and a temporary workspace. Choose the **Approval mode** under **Run settings**; see [Approval mode](#approval-mode).
+4. There too, enter a positive **Maximum concurrent runs** and select **Save**. The default is 4.
 5. Under **Keys**, select **New key**, name it and copy the key. It is shown once.
 6. Copy the **Base URL** and the **Agent ID** under **Connection**. **Examples** holds a curl command and a TypeScript snippet with both filled in and `$PENGUIN_AGENT_KEY` in place of the key.
 
