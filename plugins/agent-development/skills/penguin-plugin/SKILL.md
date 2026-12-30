@@ -1,7 +1,7 @@
 ---
 name: penguin-plugin
 description: Use whenever the user wants an app, tool, page or other UI inside PenguinHarness, the web-design Skill's Workbench answer included — by default built as a plugin package with a workbench (the tabs and pages beside the chat, with server code behind them), installed on an Agent and shown on the App Center — and to change it, show it as the whole app, restore an earlier version, or remove it when the user wants it gone. Also covers what a plugin package is and how to build, test, share and submit one, and a bare workbench kept in one Agent's State when the user asks for only that.
-version: 2026.12.30.2
+version: 2026.12.30.3
 ---
 
 # Penguin Plugins
@@ -57,7 +57,7 @@ This page and [design.md](reference/design.md) are all you need before you write
    // open.js
    [...document.querySelectorAll("button")].find((b) => /Add|新建/.test(b.textContent)).click();
    ```
-    What it opened is `dialog.png`, and `dialog-phone.png` on a phone. **What people do is tried once, in one script**: in the last round of this step `<open.js>` presses its way through all of it, add, change, mark, and writes `throw new Error("…")` where the page doesn't show what it should; the run prints that. Don't give each button a run of its own, and use no other browser.
+   What it opened is `dialog.png`, and `dialog-phone.png` on a phone. **What people do is tried once, in one script**: in the last round of this step `<open.js>` presses its way through all of it, add, change, mark, and writes `throw new Error("…")` where the page doesn't show what it should; the run prints that. Don't give each button a run of its own, and use no other browser.
    **A round is three messages**: all repairs together, that command, the pictures together. Each message sends the whole conversation again, so ten small ones cost more than the app itself. A finding names its place and its repair. If the picture shows nothing wrong there, leave it; never read the scripts. Two rounds for the faults, two for the second pass, then hand over and name what is left.
 7. **Go over it a second time, as the person who asked.** Fill the app with what that person would have in it after a month: some of it over or late, one as long as a real one gets (a letter has fifteen lines), and take the pictures anew with the main thing opened. Open them all. Write down the three weakest things of the page in that person's words ("I can't tell these two apart"), each with the place in the picture; the five questions at the end of design.md help to find them. Repair those three, also if the page has to be laid out anew for it. Take new pictures, open them, and check the three. The last run takes your trial records out again: its `<fill.js>` reads them and sends the deletes. An example that belongs to the app stays.
 8. **Hand it over** right after that run. If it named no fault, the app is installed, loads and is on the App Center: list no files, plugins or records to see it again. Say its title, that it is under **Apps** in the sidebar, its full page `/app/<project>/<agent_id>/<name>`, and that the package is in `<Workspace>/<name>/`.

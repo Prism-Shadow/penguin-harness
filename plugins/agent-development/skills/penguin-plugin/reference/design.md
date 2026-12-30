@@ -107,7 +107,7 @@ Everything that is no control is yours: areas, fills, large type, drawings. Clas
 2. People look for it by a day, a number or a place: that, large. A day only where the days differ and the day is what one looks for; else the date is a word in the line under the name.
 3. Neither, for no row: no mark. The name begins the row, and the kind is a small colored icon or a word. A letter or the same block on several rows says nothing.
 
-A mark is 40 to 56 px high, a plain fill or none, its words `text-lg` or `text-xl font-semibold tabular-nums leading-none` and `text-xs`.
+A mark is 40 to 56 px high, a plain fill or none, its words `text-lg` or `text-xl font-medium tabular-nums leading-none` and `text-xs`.
 
 **A drawing of the thing** is a component in `ui/art.tsx` that takes the record and draws it: small in the list, larger, about 160 px, where the record is open. `compositions/list-and-detail.tsx` holds one. Name the fields first that make two of them look different at 56 px: other colors, another shape, other parts, not another detail. If only a detail changes, it is no drawing of this record.
 

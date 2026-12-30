@@ -62,7 +62,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /** A limit for something else: it doesn't keep the process up once that has come first. */
 const limit = (ms, value) => new Promise((resolve) => setTimeout(resolve, ms, value).unref());
 
-/** An installed browser that understands the pipe: the user's own, else one a tool downloaded. */
+/** An installed browser that understands the pipe: the one PENGUIN_LOOK_BROWSER names, else the user's own. */
 function findBrowser() {
   const home = os.homedir();
   const mac = ["Google Chrome", "Microsoft Edge", "Chromium", "Brave Browser"].flatMap((name) =>
@@ -479,7 +479,7 @@ async function open(trial = false) {
   });
   const { sessionId } = await browser.send("Target.attachToTarget", { targetId, flatten: true });
   const page = (method, params) => browser.send(method, params, sessionId);
-  const errors = [];
+  const errors = trial ? [] : pageErrors;
   let refused;
   let sealed = false;
   let heldBack = 0;
@@ -826,7 +826,6 @@ async function look() {
         `${spot.who} looks the same with and without the keyboard's focus. Give it a visible ring: \`:focus-visible { outline: 2px solid; outline-offset: 2px }\`.${plainUrl ? "" : " (\`--ui-focus-ring\` holds the whole line, not a colour: \`outline: var(--ui-focus-ring)\`.)"}`,
       );
   }
-  if (errors.length) add("wide", "error", `The page throws an error: ${errors[0].slice(0, 200)}`);
   const fields = await inFrame("__look.fields().length");
   let inForm = 0;
   // What a press opens comes last: nothing has to close it again.
@@ -835,8 +834,7 @@ async function look() {
       await run(dialogScript);
       await inFrame("__look.still()");
       if (!(await inFrame("__look.dialogOpen()")))
-        note =
-          'What was opened was looked at as a part of the page, for it is no dialog. That is right for a record, a step or a view. If it covers the page, open it with `<dialog>` and `showModal()`, or give it `role="dialog"` and `aria-modal="true"`; else Tab goes on behind it.';
+        note = `What was opened was looked at as a part of the page, for it is no dialog. That is right for a record, a step or a view. If it covers the page, make it the kit's \`Dialog\`, or its \`Sheet\` at the side; else Tab goes on behind it.`;
       await save("dialog", 1440, 900);
       for (const { key, text } of await inFrame('__look.layout("dialog")'))
         add("dialog", key, text);
@@ -854,6 +852,7 @@ async function look() {
       noDialog = `${dialogScript} opened none (${e.message.split("\n")[0]})`;
     }
   }
+  if (errors.length) add("wide", "error", `The page throws an error: ${errors[0].slice(0, 200)}`);
   await tryTyping(fields);
   if (dialogScript && !noDialog) await tryTyping(inForm, dialogScript);
 }
@@ -942,6 +941,8 @@ async function tryTyping(known, opener) {
 }
 
 const saved = [];
+/** What the page itself threw while it was looked at; its trial for typing keeps its own. */
+const pageErrors = [];
 let note = "";
 const typing = { tried: 0, fields: 0, notes: [] };
 let noDialog = dialogScript
@@ -1002,7 +1003,9 @@ try {
   code = found.length === 0 ? 0 : 1;
 } catch (e) {
   const said = e instanceof Error ? e.message : String(e);
-  console.error(`Not looked at: ${token ? said.replaceAll(token, "[redacted]") : said}`);
+  const own = pageErrors[0] ? ` The page threw an error: ${pageErrors[0].slice(0, 200)}` : "";
+  const all = `Not looked at: ${said}${own}`;
+  console.error(token ? all.replaceAll(token, "[redacted]") : all);
 } finally {
   await browser.close();
 }
