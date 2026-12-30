@@ -20,8 +20,8 @@
  * account (which stays pending, and so stays in the one browser it was typed in).
  *
  * NEW CHAT IS ONE DRAFT FOR EVERY DEVICE, and another device's unsent words in it are never written
- * over unread: each write says which browser this is and which revisions of the others' it has read
- * ({@link newChatReadKey}), and the server keeps a newer one. Words typed here then stay pending, in
+ * over unread: each write says which browser this is ({@link newChatBrowserKey}) and which revisions
+ * of the others' this window has read, and the server keeps a newer one. Words typed here then stay pending, in
  * this browser, and are offered again every {@link KEPT_RETRY_MS}; sending them empties only this
  * browser's copy.
  *
@@ -75,8 +75,8 @@ export const PREFS_IMPORTED_KEY = "penguin.prefsImported";
 export const draftsImportedKey = (userId: string): string => `penguin.draftsImported.${userId}`;
 /** `userId`'s edits the account has not acknowledged yet. */
 export const syncPendingKey = (userId: string): string => `penguin.syncPending.${userId}`;
-/** This browser's name in `userId`'s New chat drafts, and the revisions of others' it has read. */
-export const newChatReadKey = (userId: string): string => `penguin.newChatRead.${userId}`;
+/** This browser's name in `userId`'s New chat drafts, the same in all its windows. */
+export const newChatBrowserKey = (userId: string): string => `penguin.newChatBrowser.${userId}`;
 
 interface SyncState {
   userId: string;
@@ -85,6 +85,11 @@ interface SyncState {
   drafts: Set<string>;
   /** Edits per name, so a send only clears what it carried (an edit during the send stays pending). */
   edits: Map<string, number>;
+  /**
+   * By account key, the revision of the New chat draft this window opened with. Not shared: what
+   * another window has read is not on screen in this one.
+   */
+  read: Record<string, string>;
   /** Whether drafts that arrive now may still be written into the cache (before the app renders). */
   draftsOpen: boolean;
   timer: ReturnType<typeof setTimeout> | null;
@@ -180,24 +185,11 @@ function writeJournal(s: SyncState, done: readonly string[] = []): void {
   );
 }
 
-// ------------------------------------------------------------------ New chat's revisions
-
-interface NewChatRead {
-  browser: string;
-  /** By account key. */
-  read: Record<string, string>;
-}
-
-/** Shared by all tabs, which so count as one device. */
-function newChatRead(userId: string): NewChatRead {
-  try {
-    const known = JSON.parse(rawGet(newChatReadKey(userId)) ?? "null") as NewChatRead | null;
-    if (known !== null) return known;
-  } catch {
-    // Garbled: this browser starts over under a new name.
-  }
-  const fresh = { browser: randomHex(16), read: {} };
-  rawSet(newChatReadKey(userId), JSON.stringify(fresh));
+function newChatBrowser(userId: string): string {
+  const known = rawGet(newChatBrowserKey(userId));
+  if (known !== null) return known;
+  const fresh = randomHex(16);
+  rawSet(newChatBrowserKey(userId), fresh);
   return fresh;
 }
 
@@ -323,7 +315,8 @@ async function sendDrafts(s: SyncState): Promise<void> {
     try {
       const { kept } = await api.patchDrafts({
         drafts: Object.fromEntries(chunk),
-        ...newChatRead(s.userId),
+        browser: newChatBrowser(s.userId),
+        read: s.read,
       });
       for (const [key, value] of chunk) {
         // Another device's words stand there. Words typed here wait; an emptied draft has none.
@@ -441,15 +434,13 @@ function applyDrafts(s: SyncState, account: Record<string, unknown>, asked: Aske
     pending: unsent,
   });
   adopt(asked, plan.cache);
-  const seen = newChatRead(s.userId);
   for (const [key, value] of Object.entries(account)) {
     // Words that newer ones here kept out were never read here, and may not be written over.
     const { rev } = (value ?? {}) as { rev?: unknown };
     const cacheKey = cacheKeyOf(key, s.userId);
     if (typeof rev !== "string" || unsent.has(key) || cacheKey === null) continue;
-    if (rawGet(cacheKey) === JSON.stringify(value)) seen.read[key] = rev;
+    if (rawGet(cacheKey) === JSON.stringify(value)) s.read[key] = rev;
   }
-  rawSet(newChatReadKey(s.userId), JSON.stringify(seen));
   for (const key of plan.upload) {
     // Another window's edit: that window sends it.
     if (unsent.has(key) && !s.drafts.has(key)) continue;
@@ -477,6 +468,7 @@ export async function startAccountSync(userId: string): Promise<boolean> {
     prefs: new Set([...journal.prefs, ...signedOutEdits]),
     drafts: new Set(journal.drafts),
     edits: new Map(),
+    read: {},
     draftsOpen: true,
     timer: null,
     dueAt: 0,

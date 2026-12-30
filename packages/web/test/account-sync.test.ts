@@ -413,6 +413,20 @@ describe("New chat's draft on two devices", () => {
     tab.stop();
   });
 
+  it("keeps the other device's words in a window that has not read them, though another has", async () => {
+    await signIn();
+    await type("hello");
+    elsewhere("hello from the phone");
+    const tab = await openTab();
+    expect(inBrowser()).toBe("hello from the phone");
+    await type("hello!");
+    expect(inAccount()).toBe("hello from the phone");
+    expect(inBrowser()).toBe("hello!");
+    await tab.write({ text: "hello from the phone, read" });
+    expect(inAccount()).toBe("hello from the phone, read");
+    tab.stop();
+  });
+
   it("takes a sent message out of the account whatever the network did", async () => {
     await signIn();
     fault = "answer";
