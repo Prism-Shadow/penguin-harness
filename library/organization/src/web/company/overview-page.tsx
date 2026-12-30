@@ -1,8 +1,9 @@
 /**
- * The organization's overview: the mission as a quiet line under the page's title, one line of
- * figures that each open the page they count, a budget that is near its end or used up, then what
- * waits for the reader (what names them, what is stuck), today's schedule and what was finished this
- * period. What there is nothing of is left out.
+ * The organization's overview: under the page's title the mission as a quiet line, who created the
+ * organization and the period the figures count; one line of figures that each open the page they
+ * count, a budget that is near its end or used up, then what waits for the reader (what names them,
+ * what is stuck), today's schedule and what was finished this period. What there is nothing of is
+ * left out.
  *
  * A ticket opens as the detail dialog over this page; what was said in a channel opens the
  * channel.
@@ -411,7 +412,15 @@ export function OverviewPage() {
     >
       <div ref={box} tabIndex={-1} className="flex flex-col gap-6 outline-none">
         {above}
-        {mission}
+        {known !== null && (
+          <div className="flex flex-col gap-2">
+            {mission}
+            <MetaLine className="text-xs text-muted-foreground">
+              <MetaLineItem>{S.company.overview.createdBy(known.createdBy)}</MetaLineItem>
+              <MetaLineItem>{S.company.overview.period(known.spend.period)}</MetaLineItem>
+            </MetaLine>
+          </div>
+        )}
         <div
           ref={rest}
           className="flex min-w-0 flex-col gap-6"
@@ -475,6 +484,7 @@ export function OverviewPage() {
   const { spend } = detail;
   // A budget of nothing is none.
   const spendLimit = spend.budget === 0 ? undefined : spend.budget;
+  const left = spendLimit === undefined ? undefined : spendLimit - spend.cost;
   const steps = firstSteps({
     employeeCount: chart.employees.length,
     boardTotal: board.total,
@@ -581,12 +591,16 @@ export function OverviewPage() {
             <Figure to={orgPagePath(projectId, orgId, "calendar")} page={S.nav.org.calendar}>
               {S.company.overview.todayCount(today.length)}
             </Figure>
-            {spend.cost > 0 && (
+            {(spend.cost > 0 || left !== undefined) && (
               <Figure to={orgPagePath(projectId, orgId, "finance")} page={S.nav.org.finance}>
                 {S.company.overview.spent(
                   formatOrgMoney(spend.cost, currency),
                   spendLimit === undefined ? undefined : formatOrgMoney(spendLimit, currency),
                 )}
+                {left !== undefined &&
+                  ` · ${(left < 0 ? S.company.overview.overBudget : S.company.overview.budgetLeft)(
+                    formatOrgMoney(Math.abs(left), currency),
+                  )}`}
               </Figure>
             )}
           </Figures>

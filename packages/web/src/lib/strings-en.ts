@@ -7279,6 +7279,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
         budget === undefined
           ? `${cost} spent this period`
           : `${cost} of ${budget} spent this period`,
+      budgetLeft: (amount: string): string => `${amount} left`,
+      overBudget: (amount: string): string => `${amount} over`,
+      createdBy: (user: string): string => `Created by ${user}`,
+      period: (period: string): string => `Period ${period}`,
       finished: "Finished this period",
       upcoming: "Upcoming",
       /** The three first steps of a new organization (replaces the empty sections). */

@@ -7598,6 +7598,12 @@ export const zh = {
       todayCount: (n: number): string => (n === 0 ? "今天没有日程" : `今天 ${n} 项日程`),
       spent: (cost: string, budget?: string): string =>
         budget === undefined ? `本周期支出 ${cost}` : `本周期支出 ${cost} / ${budget}`,
+      /** Beside the spend, against a budget. */
+      budgetLeft: (amount: string): string => `剩余 ${amount}`,
+      overBudget: (amount: string): string => `超支 ${amount}`,
+      /** The quiet line under the mission. */
+      createdBy: (user: string): string => `由 ${user} 创建`,
+      period: (period: string): string => `${period} 周期`,
       finished: "本周期已完成",
       upcoming: "待触发",
       /** The three first steps of a new organization (replaces the empty sections). */
