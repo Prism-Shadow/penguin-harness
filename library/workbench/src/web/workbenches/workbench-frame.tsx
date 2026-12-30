@@ -23,7 +23,7 @@
  * (lib/frame-unsaved.ts), and an Agent's edit doesn't take them: the page stays as it is, with a line
  * at its foot that offers the new version, until the words are saved or the person takes it.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { RefreshCwIcon } from "lucide-react";
 import {
   AlertAction,
@@ -38,11 +38,13 @@ import {
   PAGE_FRAME_SANDBOX,
   readDocumentTheme,
   themeWorkbenchFrame,
+  followAppearance,
   FILL_APP_MESSAGE,
   workbenchUiUrl,
   type WorkbenchTab,
   documentLangFor,
   useLocale,
+  useWallpaper,
   useTheme,
   stampFrameContext,
   useFrameLocation,
@@ -91,7 +93,18 @@ export function WorkbenchFrame({
     focusPage.current = true;
     setTab(offered.current);
   };
-  const { dark, appliedTheme, accent, textSize, fontLatin, fontCjk } = useTheme();
+  const {
+    dark,
+    appliedTheme,
+    accent,
+    textSize,
+    fontLatin,
+    fontCjk,
+    fontMono,
+    ownFonts,
+    themePaint,
+  } = useTheme();
+  const wallpaper = useWallpaper() !== null;
   const lang = documentLangFor(useLocale().locale);
   const src = useFrameLocation(frameRef, workbenchUiUrl(tab), location);
   // The page says whether it sounds and hears the app's mute (lib/frame-audio.ts).
@@ -104,9 +117,9 @@ export function WorkbenchFrame({
   const context = useRef({ lang, projectId });
   context.current = { lang, projectId };
   const applyTheme = useCallback(() => {
-    themeWorkbenchFrame(frameRef.current, readDocumentTheme(document));
+    themeWorkbenchFrame(frameRef.current, readDocumentTheme(document, wallpaper));
     stampFrameContext(frameRef.current, context.current);
-  }, []);
+  }, [wallpaper]);
   useEffect(() => {
     const id = requestAnimationFrame(applyTheme);
     return () => cancelAnimationFrame(id);
@@ -118,10 +131,14 @@ export function WorkbenchFrame({
     textSize,
     fontLatin,
     fontCjk,
+    fontMono,
+    ownFonts,
+    themePaint,
     lang,
     projectId,
     tab.uiRev,
   ]);
+  useLayoutEffect(() => followAppearance(frameRef.current, applyTheme), [applyTheme]);
 
   // Until it has loaded and been themed the page paints the browser's white canvas, then its own
   // unstyled markup: it stays invisible over the app's background until the theme is on it, and
@@ -159,18 +176,15 @@ export function WorkbenchFrame({
   // (exit-ball.tsx) and would lie on the button.
   const side = guard === undefined ? "top" : "bottom";
   const offer = outdated && (
-    // On the kit: its styles hold inside this class (kit-beside/scope.ts).
-    <div className="style-penguin contents">
-      <AlertBanner side={side}>
-        <RefreshCwIcon />
-        <AlertDescription>{S.workbenches.newPageVersion}</AlertDescription>
-        <AlertAction>
-          <Button variant="outline" size="sm" onClick={() => void takeLatest()}>
-            {S.workbenches.reload}
-          </Button>
-        </AlertAction>
-      </AlertBanner>
-    </div>
+    <AlertBanner side={side}>
+      <RefreshCwIcon />
+      <AlertDescription>{S.workbenches.newPageVersion}</AlertDescription>
+      <AlertAction>
+        <Button variant="outline" size="sm" onClick={() => void takeLatest()}>
+          {S.workbenches.reload}
+        </Button>
+      </AlertAction>
+    </AlertBanner>
   );
 
   return (
@@ -184,7 +198,7 @@ export function WorkbenchFrame({
         onLoad={onFrameLoad}
         title={tab.title}
         src={src}
-        className={`min-h-0 flex-1 border-0 transition-opacity duration-150 motion-reduce:transition-none ${
+        className={`min-h-0 flex-1 border-0 transition-opacity motion-reduce:transition-none ${
           shownKey === frameKey ? "opacity-100" : "opacity-0"
         }`}
         sandbox={
