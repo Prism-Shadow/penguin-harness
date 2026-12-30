@@ -2,8 +2,7 @@
 /**
  * The look of the old library's parts, for plugins from elsewhere (older-plugins/styles.ts):
  *
- * - A page without a plugin that draws with the old library never loads it; it goes again with the
- *   last such plugin.
+ * - A page without a plugin that draws never loads it; it goes again with the last such plugin.
  * - It stands before every other sheet, so the app's rule wins where both name a thing.
  * - It is asked for once, however many plugins run; one that could not be read is asked for again.
  * - It names the layers in the order the app's sheet does: the first sheet of a page decides.
@@ -74,7 +73,7 @@ describe("the old library's styles", () => {
     },
   );
 
-  it("are in the page only while a plugin that draws with the old library runs", async () => {
+  it("are in the page only while a plugin that draws runs", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     let modules: RuntimePluginManifestEntry[] = [];
     vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
@@ -94,17 +93,17 @@ describe("the old library's styles", () => {
     await settle();
     expect(older()).toBe(0);
 
-    modules = [plugin("with-the-kit")];
-    await mounted.rerender(h(Host, { at: "kit" }));
+    modules = [plugin("draws-nothing")];
+    await mounted.rerender(h(Host, { at: "nothing" }));
     await settle();
     expect(older()).toBe(0);
 
-    modules = [plugin("with-the-kit"), { ...plugin("older"), oldLibrary: true }];
+    modules = [plugin("draws-nothing"), { ...plugin("older"), olderStyles: true }];
     await mounted.rerender(h(Host, { at: "older" }));
     await settle();
     expect(older()).toBe(2);
 
-    modules = [plugin("with-the-kit")];
+    modules = [plugin("draws-nothing")];
     await mounted.rerender(h(Host, { at: "gone" }));
     await settle();
     expect(older()).toBe(0);

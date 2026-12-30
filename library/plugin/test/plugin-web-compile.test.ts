@@ -162,8 +162,8 @@ export default { modules: [ValidPetWebModule] } as const;
     );
     expect(entry.ifacesUrl).toBe(`/assets/modules/@example/valid-pet/${entry.hash}/ifaces.json`);
     expect(entry.browser).toEqual({ entry: "./src/web/index.ts", modules: [], replaces: [] });
-    // Its view draws with the old library, so the page is told to bring that library's styles.
-    expect(entry.oldLibrary).toBe(true);
+    // It draws, so the page is told to bring the styles for it.
+    expect(entry.olderStyles).toBe(true);
 
     const outDir = state.compiledDirs.get(`${entry.specifier}\0${entry.hash}`)!;
     const emittedIndex = fs.readFileSync(path.join(outDir, "web", "index.js"), "utf8");
@@ -180,7 +180,7 @@ export default { modules: [ValidPetWebModule] } as const;
     // Warm cache hit via latest.json (same hash, zero recompilation)
     const state2 = await buildPluginWebState(host, { kind: "dir", dir: WEB_DIST }, cacheRoot);
     expect(state2.manifest.modules[0]?.hash).toBe(entry.hash);
-    expect(state2.manifest.modules[0]?.oldLibrary).toBe(true);
+    expect(state2.manifest.modules[0]?.olderStyles).toBe(true);
   });
 
   it("emits relative submodules and JSON assets when the plugin is installed under node_modules/", async () => {
@@ -482,6 +482,28 @@ export default { modules: [InstalledPetWebModule] } as const;
     expect(fs.existsSync(path.join(outDir, "web", "index.js"))).toBe(true);
   });
 
+  it("asks for the older styles for a plugin that draws only with elements of its own", async () => {
+    const tmp = mkTmp("pweb-own-elements-");
+    const { entryFile } = writePluginFixture(tmp, "@example/own-elements", {
+      "src/web/view.tsx": `export const Card = () => <div className="bg-surface text-fg">A card</div>;`,
+      "src/web/index.ts": `
+import { Bind, Module } from "@prismshadow/penguin-core/kernel";
+import { Card } from "./view.js";
+@Module({ contributes: { "WebAppModule.layers": [{ id: "own-elements.layer", order: 30 }] } })
+export class OwnElementsWebModule {
+  @Bind("own-elements.layer") layer = Card;
+}
+export default { modules: [OwnElementsWebModule] } as const;
+`,
+    });
+    const host = new PluginHost();
+    host.use({ specifier: "@example/own-elements", file: entryFile, modules: [], replaces: [] });
+    const web = { kind: "dir", dir: WEB_DIST } as const;
+    const state = await buildPluginWebState(host, web, path.join(tmp, "cache"));
+    expect(state.manifest.unsatisfied).toEqual([]);
+    expect(state.manifest.modules[0]?.olderStyles).toBe(true);
+  });
+
   it("emits every imported module when the plugin is loaded through a symlinked/linked package directory", async () => {
     const tmp = mkTmp("pweb-link-");
     const realRoot = path.join(tmp, "real");
@@ -571,8 +593,8 @@ export default { modules: [O1PetWebModule] } as const;
     const state = await buildPluginWebState(host, { kind: "dir", dir: WEB_DIST }, cacheRoot);
     expect(state.manifest.unsatisfied).toEqual([]);
     const mod = state.manifest.modules[0]!;
-    // It takes a toast from the old library and draws none of its parts: no styles for it.
-    expect(mod.oldLibrary).toBeUndefined();
+    // It takes a toast from the old library and draws nothing: no styles for it.
+    expect(mod.olderStyles).toBeUndefined();
     const resolvedJs = await resolveStaticModuleFile(
       host,
       { kind: "dir", dir: WEB_DIST },
