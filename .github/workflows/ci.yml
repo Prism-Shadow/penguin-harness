@@ -142,6 +142,7 @@ jobs:
             scripts/test/table-runs.test.mjs
             scripts/test/named-entries.test.mjs
             scripts/test/plugin-packs.test.mjs
+            scripts/test/check-agent-guides.test.mjs
             scripts/test/check-native-glibc.test.mjs
             scripts/test/stage-linux-pty.test.mjs
             scripts/test/ripgrep-payload.test.mjs

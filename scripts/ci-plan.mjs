@@ -120,6 +120,9 @@ const CI_ONLY = new Map([
   ["scripts/lib/kit-use.mjs", null],
   ["scripts/test/table-runs.test.mjs", null],
   ["scripts/test/plugin-packs.test.mjs", null],
+  // style runs them in every run (ci.yml, "CI and packaging script regressions").
+  ["scripts/check-agent-guides.mjs", null],
+  ["scripts/test/check-agent-guides.test.mjs", null],
   // The npm job's steps: npm packaging walks `stamp` and `test-smoke`; release.yml runs the rest.
   ["scripts/release-npm.sh", "packaging"],
   // node-pty's portable Linux bindings: built (linux-pty.yml), staged and checked by npm
