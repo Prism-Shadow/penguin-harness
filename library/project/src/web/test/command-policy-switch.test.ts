@@ -8,6 +8,9 @@
  *   still waiting for Save.
  * - A refused write puts the switch back as it was.
  * - The rule list's Save waits until the list differs from what is stored.
+ * - The built-in deletion check shares the rule draft, survives a master switch
+ *   change, and is the only check enabled after restoring the factory defaults.
+ * - With the plugin stopped, its saved setting survives edits to other rules.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
@@ -27,6 +30,7 @@ import {
 import {
   button,
   click,
+  dialogs,
   field,
   hasButton,
   mount,
@@ -36,8 +40,8 @@ import {
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
 
-async function openSecurityPage() {
-  const server = projectSettingsServer();
+async function openSecurityPage(dryRunAvailable = true) {
+  const server = projectSettingsServer(undefined, { dryRunAvailable });
   await mount(
     h(
       AuthProvider,
@@ -57,6 +61,8 @@ async function openSecurityPage() {
 }
 
 const masterSwitch = () => switchNamed(en.project.commandPolicyEnable);
+const checkSwitch = (name = en.project.commandPolicyDryRun) =>
+  switchNamed(en.project.commandPolicyRuleSwitch(name));
 const listShows = (text: string) =>
   document.querySelector('[role="dialog"]')!.textContent!.includes(text);
 
@@ -78,7 +84,7 @@ describe("the command policy's master switch", () => {
 
     await click(masterSwitch());
     await waitFor(() => server.policyPuts().length === 1);
-    expect(server.policyPuts()[0]).toEqual({ enabled: false, rules: [FACTORY_RULE] });
+    expect(server.policyPuts()[0]).toEqual({ enabled: false, dryRun: true, rules: [FACTORY_RULE] });
     expect(masterSwitch().getAttribute("aria-checked")).toBe("false");
     expect(listShows("no-curl")).toBe(true);
     expect(button(en.common.save).disabled).toBe(false);
@@ -91,5 +97,52 @@ describe("the command policy's master switch", () => {
     await waitFor(() => server.policyPuts().length === 1);
     await waitFor(() => masterSwitch().getAttribute("aria-checked") === "true");
     expect(server.policy().enabled).toBe(true);
+  });
+
+  it("saves the deletion check with the rule list and restores it as the only enabled rule", async () => {
+    const server = await openSecurityPage();
+    expect(hasButton(en.project.commandPolicyEditRuleNamed(en.project.commandPolicyDryRun))).toBe(
+      false,
+    );
+    expect(hasButton(en.project.commandPolicyDeleteRuleNamed(en.project.commandPolicyDryRun))).toBe(
+      false,
+    );
+    await click(checkSwitch());
+    expect(server.policyPuts()).toHaveLength(0);
+    await click(masterSwitch());
+    await waitFor(() => !masterSwitch().disabled);
+    expect(server.policy().dryRun).toBe(true);
+    expect(checkSwitch().disabled).toBe(true);
+    await click(masterSwitch());
+    await waitFor(() => !masterSwitch().disabled);
+    expect(checkSwitch().getAttribute("aria-checked")).toBe("false");
+    await click(button(en.common.save));
+    await waitFor(() => server.policy().dryRun === false);
+
+    await click(button(en.project.commandPolicyRestore));
+    const confirm = [...dialogs().at(-1)!.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === en.project.commandPolicyRestore,
+    )!;
+    await click(confirm);
+    expect(server.policy().dryRun).toBe(false);
+    expect(checkSwitch().getAttribute("aria-checked")).toBe("true");
+    expect(checkSwitch(FACTORY_RULE.name).getAttribute("aria-checked")).toBe("false");
+    await click(button(en.common.save));
+    await waitFor(() => server.policy().dryRun);
+    expect(server.policy().rules).toEqual([{ ...FACTORY_RULE, enabled: false }]);
+  });
+
+  it("keeps the saved deletion check while the plugin is unavailable", async () => {
+    const server = await openSecurityPage(false);
+    expect(listShows(en.project.commandPolicyDryRunUnavailable)).toBe(true);
+    expect(checkSwitch().disabled).toBe(true);
+    await click(checkSwitch(FACTORY_RULE.name));
+    await click(button(en.common.save));
+    await waitFor(() => server.policyPuts().length === 1);
+    expect(server.policyPuts()[0]).toEqual({
+      enabled: true,
+      dryRun: true,
+      rules: [{ ...FACTORY_RULE, enabled: false }],
+    });
   });
 });

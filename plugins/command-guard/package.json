@@ -1,0 +1,57 @@
+{
+  "name": "@penguinharness/command-guard",
+  "version": "0.2.23",
+  "type": "module",
+  "description": "Add the dryrun rule to Project security policy. It checks recursive deletions before execution and flags unclear targets, the entire workspace and paths outside it.",
+  "keywords": [
+    "penguin-plugin",
+    "penguinharness",
+    "command-guard",
+    "approval",
+    "security",
+    "command-policy",
+    "dryrun"
+  ],
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Prism-Shadow",
+    "url": "https://github.com/Prism-Shadow"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prism-Shadow/penguin-harness.git",
+    "directory": "plugins/command-guard"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "main": "./dist/index.js",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist/index.js",
+    "icon.svg",
+    "ifaces.json",
+    "LICENSE",
+    "README.md",
+    "README.zh.md",
+    "docs"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.json --sources src --out ifaces.json && tsup && node ../../scripts/penguin-kit.mjs docs --project tsconfig.json --sources src --out docs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@prismshadow/penguin-core": "workspace:*",
+    "tsup": "^8.3.0",
+    "vitest": "^4.1.12"
+  }
+}

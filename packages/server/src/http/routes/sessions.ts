@@ -119,6 +119,7 @@ import type {
   SessionManager,
   RecallStore,
   Sessions as ManagerIface,
+  SessionEnv,
   SessionServiceIface,
 } from "@prismshadow/penguin-library-platform/session-manager";
 import type { PreviewTokenSigner } from "@prismshadow/penguin-library-platform/preview-token";
@@ -2113,6 +2114,7 @@ export class SessionApiRoutes {
   @Use() private readonly config!: Config;
   @Use() private readonly channels!: Channels;
   @Use() private readonly manager!: ManagerIface;
+  @Use() private readonly sessionEnv!: SessionEnv;
   @Use() private readonly machines!: Machines;
   @Use() private readonly sessionService!: SessionServiceIface;
   @Use() private readonly agentConfig!: AgentConfig;
@@ -2241,6 +2243,7 @@ export class SessionApiRoutes {
       machines: this.machines,
     });
     this.commandPolicyRoutes = commandPolicyRoutes({
+      hasDryRun: () => this.sessionEnv.hasDryRun(),
       projectConfigService,
       access,
       machines: this.machines,

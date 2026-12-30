@@ -2074,11 +2074,14 @@ export const zh = {
     deleteProjectDesc: "项目目录将被递归删除，不可恢复。",
     /** Security-policy page (Project settings): disclosed by the "?" beside the tab heading. */
     commandPolicyInfo:
-      "命令文本经空白与引号归一化后逐条匹配已启用规则的正则表达式。命中「拒绝」规则即拒绝执行，命中「需确认」规则则等人同意后才执行，都不受审批模式影响；两种规则同时命中时以拒绝为准。这是防事故的护栏：运行期才拼出的命令不在覆盖范围内。",
+      "默认仅启用递归删除预检。其他规则用正则表达式匹配命令文本。「拒绝」优先于「需确认」，即使允许完全访问也一样。要限制脚本的写入范围，请启用沙盒。",
     commandPolicyEnable: "启用策略",
-    /** Off unless the Project's config turns it on: what on and off mean, behind the switch's "?". */
-    commandPolicyEnableInfo:
-      "开启后，命中下方规则的命令会被拒绝，或等人同意后才运行；关闭时只按审批模式处理。",
+    commandPolicyEnableInfo: "关闭策略会暂停下方所有检查，保留各条规则的设置。",
+    commandPolicyDryRun: "递归删除预检",
+    commandPolicyDryRunPaths: "目标路径",
+    commandPolicyDryRunInfo:
+      "「项目安全策略」插件会检查递归删除的目标，不执行命令。路径不明确、覆盖整个工作区或越出工作区时，插件会请求人工审批。",
+    commandPolicyDryRunUnavailable: "预检不可用。请在插件市场启用「项目安全策略」。",
     /** What the Project's config file states and nobody can read; `setting` is the line as written there. */
     commandPolicySwitchUnread: (setting: string): string =>
       `Project 配置文件没有写清策略是否启用（${setting}），按启用处理。`,
@@ -2089,12 +2092,10 @@ export const zh = {
     commandPolicyRules: "规则",
     commandPolicyRestore: "恢复默认",
     /** Buffered like every edit (Save writes it), but it replaces the whole list in one click. */
-    commandPolicyRestoreConfirm:
-      "恢复为默认规则？列表中的所有规则（包括自定义规则）都会被替换，保存后生效。",
+    commandPolicyRestoreConfirm: "恢复默认规则？保存后会移除自定义规则，仅启用递归删除预检。",
     commandPolicyAddRule: "添加规则",
     commandPolicyEditRule: "编辑",
     commandPolicyApplyRule: "确定",
-    commandPolicyEmpty: "没有规则。",
     commandPolicyOn: "已启用",
     commandPolicyOff: "已停用",
     commandPolicyRuleName: "名称",
@@ -2107,7 +2108,7 @@ export const zh = {
     commandPolicyAskPillHint: "命中的命令要等人允许后才运行，不受审批模式影响。",
     commandPolicyInvalidPattern: "正则表达式无效",
     /** The rule table's column titles where the editor's field labels would not fit. */
-    commandPolicyColPattern: "正则表达式",
+    commandPolicyColPattern: "检查内容",
     commandPolicyColEnabled: "启用",
     commandPolicyRuleSwitch: (name: string) => `启用规则 ${name}`,
     commandPolicyEditRuleNamed: (name: string) => `编辑规则 ${name}`,

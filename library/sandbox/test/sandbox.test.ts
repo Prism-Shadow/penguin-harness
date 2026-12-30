@@ -54,6 +54,37 @@ async function service(entries: Array<[string, SandboxProviderSource]>): Promise
   return svc;
 }
 
+describe("sandbox setup advice", () => {
+  it("suggests installation only when the policy needs a backend for this host", async () => {
+    const svc = await service([["other-platform", Promise.resolve(null)]]);
+    const launch = () => svc.confiner()([...ARGV], OPTS);
+    expect(launch()).toEqual({ argv: ARGV });
+    svc.configure({ mode: "workspace-write" });
+    expect(launch).toThrow(/not for this host.*install the recommended backend/);
+  });
+
+  it("waits for a pending check and recommends repair until the backend works", async () => {
+    let ready = false;
+    const svc = new SandboxService([
+      [
+        "native",
+        async () => {
+          if (!ready) throw new Error("probe diagnostics");
+          return fake("native").provider;
+        },
+      ],
+    ]);
+    svc.configure({ mode: "read-only" });
+    const launch = () => svc.confiner()([...ARGV], OPTS);
+    expect(launch).toThrow(/Wait for the sandbox backend checks/);
+    await svc.whenReady();
+    expect(launch).toThrow(/probe diagnostics.*fix the failed backend.*Check again/);
+    ready = true;
+    await svc.retryFailed();
+    expect(launch().argv[0]).toBe("native");
+  });
+});
+
 describe("sandbox service — the built-in interface and its optional dimensions", () => {
   it("default settings are danger-full-access: argv passes through, no backend is consulted", async () => {
     const dsh = fake("dsh");
@@ -66,6 +97,9 @@ describe("sandbox service — the built-in interface and its optional dimensions
     const svc = await service([]);
     svc.configure({ mode: "workspace-write" });
     expect(() => svc.confiner()([...ARGV], OPTS)).toThrow(/no sandbox backend is mounted/);
+    expect(() => svc.confiner()([...ARGV], OPTS)).toThrow(
+      /Settings > Plugins > Agent Sandbox.*install the recommended backend/,
+    );
   });
 
   it("a backend that fails to load is named in the fail-closed message", async () => {
@@ -304,6 +338,7 @@ describe("sandbox service — the built-in interface and its optional dimensions
       /requires fs-write \+ network, but no mounted sandbox backend implements all of it \(dsh-local: fs-write\)/,
     );
     // Never silently dropped: the backend was not consulted at all.
+    expect(() => svc.confiner()([...ARGV], OPTS)).toThrow(/one backend that supports all/);
     expect(dsh.calls).toHaveLength(0);
   });
 });

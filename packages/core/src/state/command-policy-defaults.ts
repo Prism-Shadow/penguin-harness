@@ -1,10 +1,7 @@
 /**
- * Factory command-policy rules — the seed data for a new project's `[command_policy]`
- * block, kept next to the other seeded data (default-config.ts):
- * `defaultProjectConfig` copies them into every new project, and the enforcement side
- * reads the same constant as its "absent = factory set" fallback. Data only, no
- * matching — so nothing here can drag the tool chain into the state module. They guard
- * only a Project whose policy is switched on (`enabled = true`); a new Project's is off.
+ * The original regular expressions remain the fallback for a policy with no rules
+ * field. New Projects and Restore defaults use the same patterns with every regex
+ * disabled, so only the plugin's deletion check is active out of the box.
  *
  * Kept deliberately small, and every entry asks: a hit is put to a person, whatever the
  * approval mode, rather than refused. The first entries are commands whose verbatim
@@ -211,3 +208,7 @@ export const DEFAULT_COMMAND_POLICY_RULES: readonly CommandPolicyRule[] = [
     action: "ask",
   },
 ];
+
+/** Rules written at creation and offered by Restore defaults. */
+export const DEFAULT_PROJECT_COMMAND_POLICY_RULES: readonly CommandPolicyRule[] =
+  DEFAULT_COMMAND_POLICY_RULES.map((rule) => ({ ...rule, enabled: false }));

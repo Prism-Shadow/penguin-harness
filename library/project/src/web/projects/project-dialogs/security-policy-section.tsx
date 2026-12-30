@@ -197,23 +197,34 @@ export function SecurityPolicySection({
   /** The list's Save is in flight, which holds the dialog's close (the switch's write does not). */
   const [busy, setBusy] = useState(false);
   useSaving(busy, PROJECT_SETTINGS_SCOPE);
-  const form = useFormDraft<CommandPolicyRuleDto[]>(saved?.rules ?? [], {
-    scope: PROJECT_SETTINGS_SCOPE,
-    normalize: (list) =>
-      list.map((r) => ({
-        name: r.name,
-        pattern: r.pattern,
-        description: r.description ?? "",
-        enabled: r.enabled,
-        action: r.action ?? "deny",
-      })),
-  });
-  const rules = form.draft;
-  const setRules = form.setDraft;
+  const form = useFormDraft(
+    { dryRun: saved?.dryRun ?? false, rules: saved?.rules ?? [] },
+    {
+      scope: PROJECT_SETTINGS_SCOPE,
+      normalize: ({ dryRun, rules }) => ({
+        dryRun,
+        rules: rules.map((r) => ({
+          name: r.name,
+          pattern: r.pattern,
+          description: r.description ?? "",
+          enabled: r.enabled,
+          action: r.action ?? "deny",
+        })),
+      }),
+    },
+  );
+  const { rules, dryRun } = form.draft;
+  const setRules = (next: CommandPolicyRuleDto[]) => form.patch({ rules: next });
   /** The master switch: written alone, with the stored rules, and adopted as the new stored policy. */
   const policySwitch = useInstantSetting(saved?.enabled ?? false, async (next) => {
     if (saved === null) return;
-    setSaved(await api.putCommandPolicy(projectId, { enabled: next, rules: saved.rules }));
+    setSaved(
+      await api.putCommandPolicy(projectId, {
+        enabled: next,
+        dryRun: saved.dryRun,
+        rules: saved.rules,
+      }),
+    );
   });
   const enabled = policySwitch.value;
   /** Index being edited inline, "new" for the add form, null when idle. */
@@ -253,13 +264,14 @@ export function SecurityPolicySection({
 
   const restoreDefaults = () => {
     if (saved === null) return;
-    setRules(saved.defaultRules.map((r) => ({ ...r })));
+    form.setDraft({ dryRun: true, rules: saved.defaultRules.map((r) => ({ ...r })) });
     setPage(0);
     setConfirmRestore(false);
   };
   /** Already the factory set: there is nothing to restore, so the button rests disabled. */
   const atDefaults =
     saved !== null &&
+    dryRun &&
     rules.length === saved.defaultRules.length &&
     rules.every((r, i) => sameRule(r, saved.defaultRules[i]!));
 
@@ -271,9 +283,13 @@ export function SecurityPolicySection({
     if (busy || !savable || saved === null) return;
     setBusy(true);
     try {
-      const stored = await api.putCommandPolicy(projectId, { enabled: saved.enabled, rules });
+      const stored = await api.putCommandPolicy(projectId, {
+        enabled: saved.enabled,
+        dryRun,
+        rules,
+      });
       setSaved(stored);
-      form.adopt(stored.rules);
+      form.adopt({ dryRun: stored.dryRun, rules: stored.rules });
       setRejected(null);
       toastSuccess(S.common.saved);
     } catch (e) {
@@ -329,7 +345,8 @@ export function SecurityPolicySection({
           <div className={enabled ? "" : "opacity-50"}>
             <div className="flex items-center justify-between gap-2 border-t border-gray-100 py-1.5 dark:border-gray-800/60">
               <p className="text-xs font-medium text-gray-500">
-                {S.project.commandPolicyRules} <span className="font-semibold">{rules.length}</span>
+                {S.project.commandPolicyRules}{" "}
+                <span className="font-semibold">{rules.length + 1}</span>
               </p>
               {isOwner && (
                 <div className="flex items-center gap-1">
@@ -376,39 +393,36 @@ export function SecurityPolicySection({
                 onCancel={() => setEditing(null)}
               />
             )}
-            {rules.length === 0 && editing !== "new" ? (
-              <p className="border-t border-line-muted py-3 text-xs text-fg-muted">
-                {S.project.commandPolicyEmpty}
-              </p>
-            ) : (
-              <RuleTable
-                rules={rules}
-                page={shownPage}
-                isOwner={isOwner}
-                locked={busy || !enabled}
-                editing={editing}
-                rejected={rejected}
-                editor={(i) => (
-                  <RuleEditor
-                    initial={rules[i]!}
-                    scope={PROJECT_SETTINGS_SCOPE}
-                    onApply={(nr) => {
-                      setRules(rules.map((x, j) => (j === i ? nr : x)));
-                      setEditing(null);
-                    }}
-                    onCancel={() => setEditing(null)}
-                  />
-                )}
-                onToggle={(i, v) =>
-                  setRules(rules.map((x, j) => (j === i ? { ...x, enabled: v } : x)))
-                }
-                onEdit={setEditing}
-                onDelete={(i) => {
-                  setRules(rules.filter((_, j) => j !== i));
-                  setPage(Math.min(shownPage, pageCountOf(rules.length - 1) - 1));
-                }}
-              />
-            )}
+            <RuleTable
+              dryRun={dryRun}
+              dryRunAvailable={saved.dryRunAvailable !== false}
+              onDryRunChange={(next) => form.patch({ dryRun: next })}
+              rules={rules}
+              page={shownPage}
+              isOwner={isOwner}
+              locked={busy || !enabled}
+              editing={editing}
+              rejected={rejected}
+              editor={(i) => (
+                <RuleEditor
+                  initial={rules[i]!}
+                  scope={PROJECT_SETTINGS_SCOPE}
+                  onApply={(nr) => {
+                    setRules(rules.map((x, j) => (j === i ? nr : x)));
+                    setEditing(null);
+                  }}
+                  onCancel={() => setEditing(null)}
+                />
+              )}
+              onToggle={(i, v) =>
+                setRules(rules.map((x, j) => (j === i ? { ...x, enabled: v } : x)))
+              }
+              onEdit={setEditing}
+              onDelete={(i) => {
+                setRules(rules.filter((_, j) => j !== i));
+                setPage(Math.min(shownPage, pageCountOf(rules.length - 1) - 1));
+              }}
+            />
           </div>
           {/* Under the table, held to the dialog's bottom edge while the rows scroll beneath it,
               so Save is in reach however many rules the page shows. The page steps rest while a

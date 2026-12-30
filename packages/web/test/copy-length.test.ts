@@ -54,8 +54,6 @@ const PRECISE: ReadonlySet<string> = new Set([
   "messaging.troubleOnePoller",
   "messaging.troubleWeChatReplyWindow",
   "messaging.machineHelp",
-  // How a command is matched against the policy, and what it does not cover.
-  "project.commandPolicyInfo",
   // Server-wide switches an admin sets: what turning them off stops, and what it leaves alone.
   "settings.companyModeServerInfo",
   "settings.moduleRequests.info",

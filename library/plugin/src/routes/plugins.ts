@@ -110,6 +110,7 @@ import {
   discoverBuiltinPlugins,
   PACKAGE_NAME,
   resolvePluginPackage,
+  resolvesAsBuiltin,
   type PluginBase,
 } from "../loader.js";
 import { isBuiltinArchiveSpec, installedPackageDir, prefixDependencies } from "../install.js";
@@ -558,7 +559,7 @@ async function shippedEntries(
   for (const name of await discoverBuiltinPlugins(bases)) {
     if (listed.has(name) || !PACKAGE_NAME.test(name)) continue;
     const found = resolvePluginPackage(name, bases);
-    if (found === null || !found.base.builtin) continue;
+    if (found === null || !(await resolvesAsBuiltin(found.base, name))) continue;
     const parts = libraryParts(found.dir);
     if (!parts.modules || parts.skills || parts.hooks || parts.mcp || parts.workbenches) continue;
     const entry = ownEntry(name, found.dir);

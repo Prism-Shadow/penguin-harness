@@ -96,7 +96,7 @@ A new Project writes no `base_url` for these seven first-party groups, so their 
 | `vision_model` | pair | — | The vision model that reads images for text-only models (`read_file` hands images to it); a paired reference |
 | `[tools]` | table | — | The models bound to the tools plugins offer, one `key = { provider = "…", model_id = "…" }` line per binding; the keys are the plugins'. Set in Project settings; removing a model unbinds it |
 | `[default_chat]` | table | — | Prefilled defaults for new chats; see [New chat defaults](#new-chat-defaults) |
-| `[command_policy]` | table | Off, with the factory set | Ask and deny rules for shell commands, applied ahead of the approval mode once switched on; see [Command policy](#command-policy) |
+| `[command_policy]` | table | On, dry run only | Ask and deny rules for shell commands, applied ahead of the approval mode once switched on; see [Command policy](#command-policy) |
 | `[plugins]` | table | — | The server plugins the Project asks for; see [Plugins](#plugins) |
 | `[providers.<id>]` | table | — | A group's connection, which its models follow; see [Group connections](#group-connections) |
 | `[[models]]` | array of tables | — | The available model entries |
@@ -245,14 +245,17 @@ The Plugins page does not offer package-global Delete plugin, which would remove
 
 ## Command policy
 
-The `[command_policy]` block is the Project's guardrail for shell commands: a list of rules applied at the approval boundary itself. A rule either refuses a matching command (`deny`) or holds it until a person allows it (`ask`).
+New Projects enable the security policy with only the **deletion dry run** active. For example, an empty `dir` in `rm -rf "$dir"/*` could target every entry under `/`. The dry run checks command text without executing it. A match requires human approval even under allow-all.
 
-The policy applies only while the block says `enabled = true`. A block without the key, or no block at all, is off. What the file states in a way that cannot be read never loosens the policy: see [Values that cannot be read](#values-that-cannot-be-read). A new Project starts with the factory rules in place and the policy off.
+The preinstalled **Project Security Policy** plugin provides the dry run. Reinstall it from the plugin market if needed. Disabling the plugin leaves enabled regex rules in effect. Turning off the policy stops both checks. Use a sandbox to enforce filesystem limits.
 
-| Key | Type | Default | Description |
+| Key | Type | Default | Purpose |
 | --- | --- | --- | --- |
-| `enabled` | boolean | Off | Master switch. Only `enabled = true` turns the policy on; every save writes it as `true` or `false` |
-| `[[command_policy.rules]]` | array of tables | The factory set | The rules. A stored empty list means no rules; an absent list means the factory set |
+| `enabled` | boolean | On | Master switch |
+| `dry_run` | boolean | On | Deletion dry run |
+| `[[command_policy.rules]]` | array of tables | All off | Regex rules |
+
+An empty `rules` list disables regex matching. Omitting the list uses the original factory rules.
 
 Each rule has these keys:
 
@@ -267,15 +270,18 @@ Each rule has these keys:
 ```toml
 [command_policy]
 enabled = true
+dry_run = true
 
 [[command_policy.rules]]
 name = "rm-recursive-force"
+enabled = false
 pattern = "…" # seeded from the factory set
 description = "rm with recursive + force flags in one command (rm -rf and friends)"
 action = "ask"
 
 [[command_policy.rules]]
 name = "gh-pr-merge-close"
+enabled = false
 pattern = "…" # seeded from the factory set
 description = "gh pr merge / close — a pull request is merged or closed only with a person's go-ahead"
 action = "ask"
@@ -286,7 +292,7 @@ pattern = "git push [^;|&]*--force"
 enabled = false
 ```
 
-Manage the policy on the **Security policy** tab of **Project settings** in the Web App, and turn on **Enable policy** there to put the rules into effect. Only the Project owner can edit it; members see the effective policy.
+The Project owner can edit the policy under **Project settings** → **Security policy**. Other members can view it.
 
 ### Values that cannot be read
 
@@ -315,9 +321,7 @@ A value that is misspelled or of the wrong type takes the stricter reading. The 
 
 ### Factory rules
 
-The rules are **plain data with no special tiers**. The factory set is seeded into each new Project exactly like the model presets: copied in at creation and never rewritten afterward. Every rule can then be edited, disabled or deleted, and you can add your own. A Project created before the seeding (no stored `rules` list) behaves as the factory set until its first saved edit writes the list. On the settings page, **Restore defaults** loads the factory set back into the editor, and saving writes it.
-
-Because seeded rules are never rewritten, a change to the factory set in a later release does not reach a Project that already stores its list. A Project whose stored list came from an earlier factory set keeps it as stored, `deny` rules included, until **Restore defaults** replaces the whole list (custom rules included) once you save. A Project that never saved its list reads as the current factory set.
+You can toggle the deletion dry run and add, edit, disable or delete regex rules. **Restore defaults** turns the dry run on and replaces the entire regex list, including custom rules, with the disabled factory rules when you save.
 
 The factory set is deliberately small, and every rule in it asks: a hit waits for a person's go-ahead, whatever the approval mode, instead of being refused. A rule added on the settings page starts on **Ask** too. To refuse a command outright, switch its rule to **Deny**. A host whose approval callback ignores the policy reason, such as an SDK callback that answers by mode alone, decides these hits like any other call; the server puts them to a person. The first rules cover commands whose verbatim execution is destructive with no undo:
 

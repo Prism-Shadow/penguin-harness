@@ -5,7 +5,7 @@
  * and lowered the way its build would lower it, so the fixture exercises the same
  * decorators the host reads.
  */
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import ts from "typescript";
 import { usePushedPluginLibrary } from "@prismshadow/penguin-core";
@@ -275,4 +275,27 @@ export async function shipHybrids(t: TestApp, ...packages: HybridPackage[]): Pro
   }
   (t.deps.hmr as { assetsDir(): string | null }).assetsDir = () => assets;
   usePushedPluginLibrary(path.join(assets, "library"));
+}
+
+/** Stage the built command policy plugin for the next boot, including its generated table. */
+export async function shipCommandGuard(t: TestApp): Promise<string> {
+  const source = path.resolve(import.meta.dirname, "../../../plugins/command-guard");
+  const pkg = JSON.parse(await readFile(path.join(source, "package.json"), "utf8")) as {
+    name: string;
+    version: string;
+    files: string[];
+  };
+  const assets = path.join(t.root, "pushed-assets");
+  const prefix = path.join(assets, "plugins");
+  const dir = path.join(prefix, "node_modules", pkg.name);
+  await mkdir(dir, { recursive: true });
+  for (const file of ["package.json", ...pkg.files]) {
+    await cp(path.join(source, file), path.join(dir, file), { recursive: true });
+  }
+  await writeFile(
+    path.join(prefix, "package.json"),
+    JSON.stringify({ dependencies: { [pkg.name]: pkg.version } }),
+  );
+  (t.deps.hmr as { assetsDir(): string | null }).assetsDir = () => assets;
+  return pkg.name;
 }

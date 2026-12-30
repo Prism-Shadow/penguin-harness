@@ -484,6 +484,48 @@ describe("deny and ask rules together", () => {
   });
 });
 
+describe("host command checks", () => {
+  const workspaceDir = path.resolve("project");
+  it("checks the exact command and working directory that the tool receives", () => {
+    const check = vi.fn(() => undefined);
+    const policy = { enabled: true, dry_run: true, rules: [], review: { workspaceDir, check } };
+    const screen = (tool: string, args: object) =>
+      vetoForToolCall(tool, JSON.stringify(args), policy);
+    screen("exec_command", { cmd: "first", command: "ignored", workdir: "../other" });
+    screen("exec_command", { command: "second" });
+    screen("input_command", { chars: "third\n" });
+    screen("input_command", { chars: "\u0003" });
+    screen("write_file", { cmd: "ignored" });
+    expect(check.mock.calls).toEqual([
+      ["first", workspaceDir, path.resolve(workspaceDir, "../other")],
+      ["second", workspaceDir, workspaceDir],
+      ["third\n", workspaceDir, ""],
+    ]);
+  });
+
+  it("requires both switches and the plugin, with Project denials taking precedence", () => {
+    const args = JSON.stringify({ cmd: "rm -rf /tmp/x" });
+    const check = vi.fn(() => "review deletion");
+    const policy = { enabled: true, dry_run: true, rules: [], review: { workspaceDir, check } };
+    for (const off of [{ enabled: false }, { dry_run: false }, { review: undefined }]) {
+      expect(vetoForToolCall("exec_command", args, { ...policy, ...off })).toBeNull();
+    }
+    expect(vetoForToolCall("exec_command", args, { ...policy, ...DENY_RM })?.action).toBe("deny");
+    expect(check).not.toHaveBeenCalled();
+    expect(vetoForToolCall("exec_command", args, policy)).toEqual({
+      action: "ask",
+      rule: "review deletion",
+    });
+    check.mockImplementation(() => {
+      throw new Error("unavailable");
+    });
+    expect(vetoForToolCall("exec_command", args, policy)).toEqual({
+      action: "ask",
+      rule: "Command check failed",
+    });
+  });
+});
+
 describe("withCommandPolicy (the approval-boundary wrapper)", () => {
   const call = (cmd: string, name = "exec_command"): AmspRecord =>
     toolCall({ name, arguments: JSON.stringify({ cmd }), toolCallId: "c1" });

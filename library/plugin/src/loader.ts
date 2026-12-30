@@ -402,6 +402,11 @@ export async function discoverBuiltinPlugins(bases: readonly PluginBase[]): Prom
   return names.sort();
 }
 
+/** A shipped module may resolve to the copy staged in the server's plugin prefix. */
+export async function resolvesAsBuiltin(base: PluginBase, name: string): Promise<boolean> {
+  return base.builtin || isBuiltinStagedInPrefix(path.dirname(base.file), name);
+}
+
 /**
  * The entry file's modification time, the part of its identity a path alone misses: a
  * package updated in place keeps its path, and Node's module cache would keep serving the
@@ -597,9 +602,7 @@ export async function readPluginDeclaration(
   return {
     modules: [...read.plugin.modules],
     replaces: [...read.plugin.replaces],
-    builtin:
-      resolved.base.builtin ||
-      (await isBuiltinStagedInPrefix(path.dirname(resolved.base.file), specifier)),
+    builtin: await resolvesAsBuiltin(resolved.base, specifier),
   };
 }
 

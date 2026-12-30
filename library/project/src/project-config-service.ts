@@ -80,7 +80,7 @@ import path from "node:path";
 import {
   atomicWriteFile,
   DEFAULT_CHAT_THINKING_LEVELS,
-  DEFAULT_COMMAND_POLICY_RULES,
+  DEFAULT_PROJECT_COMMAND_POLICY_RULES,
   commandPolicyPatternError,
   effectiveCommandPolicyRules,
   readChatApprovalMode,
@@ -174,6 +174,7 @@ import {
 import { migratePenguinGoRoutes } from "./project-config-migrations.js";
 import { migrateSeededPricesOnce } from "./seeded-price-migration.js";
 import { migrateImageInputFlagsOnce } from "./image-input-migration.js";
+import { migrateCommandPolicyOnce } from "./command-policy-migration.js";
 import { platformStatesModalityPrices, withLocalModalityTables } from "./platform-price-guard.js";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 import { presetProjectConfig } from "./project-config-seed.js";
@@ -920,8 +921,7 @@ export class ProjectConfigService implements ProjectConfigStore {
   /** Optional for narrow service tests; OAuth refresh metadata lives in web.db, not TOML. */
   @Use() private readonly providerAuthTokens?: ModelProviderAuthTokens;
   /**
-   * The one-time migrations ledger, for the migrations migrateStoredConfigs runs
-   * (seeded-price-migration.ts, image-input-migration.ts, max-output-tokens-migration.ts).
+   * The one-time migrations ledger for migrateStoredConfigs.
    * Optional for narrow service tests, which then run none.
    */
   @Use() private readonly dataMigrations?: ProjectDataMigrations;
@@ -1005,7 +1005,8 @@ export class ProjectConfigService implements ProjectConfigStore {
    * Each file read is then given the one-time migrations, each once per Project as the ledger
    * records it and all kept until 1.0, in this order: the seeded prices
    * (seeded-price-migration.ts), the image-input flags (image-input-migration.ts), the output
-   * limits (max-output-tokens-migration.ts) and, for a Project connected to Penguin Go, its
+   * limits (max-output-tokens-migration.ts), the legacy command policy
+   * (command-policy-migration.ts) and, for a Project connected to Penguin Go, its
    * DeepSeek rows' off-peak schedules (penguin-go-off-peak-migration.ts). An unparseable file is
    * given none, and is tried again at the next start, as is one whose write fails. Each migration
    * reads the file again, since the one before it may have rewritten it, and fails on its own.
@@ -1020,6 +1021,7 @@ export class ProjectConfigService implements ProjectConfigStore {
       { log: "seeded-prices", what: "prices", run: migrateSeededPricesOnce },
       { log: "image-input", what: "image-input flags", run: migrateImageInputFlagsOnce },
       { log: "max-output-tokens", what: "output limits", run: migrateMaxOutputTokensOnce },
+      { log: "command-policy", what: "command policy", run: migrateCommandPolicyOnce },
       // The schedules live in web.db, so the file is read and never written.
       ...(schedules === undefined
         ? []
@@ -1165,8 +1167,7 @@ export class ProjectConfigService implements ProjectConfigStore {
     const preset = presetProjectConfig();
     return {
       name,
-      // The factory command-policy rules are seeded exactly like the model presets:
-      // copied in at creation, owned by the project from then on — with the policy off.
+      // New Projects start with only the dry run enabled. Subsequent edits belong to the Project.
       ...(preset.command_policy !== undefined ? { command_policy: preset.command_policy } : {}),
       ...(preset.providers !== undefined ? { providers: preset.providers } : {}),
       models: preset.models,
@@ -1182,7 +1183,8 @@ export class ProjectConfigService implements ProjectConfigStore {
    * unrelated settings. Never replace models supplied by its owner.
    */
   async ensurePresetModels(projectId: string): Promise<void> {
-    const raw = await this.readRaw(projectId);
+    // The first administrator starts here too. Seed the policy only when creating the file.
+    const raw = (await this.readTable(projectId)) ?? { ...defaultProjectConfig() };
     if (asArray(raw.models).length === 0) {
       const { providers, added } = presetAdditions(raw);
       // Stale pointers into an empty table cannot name a valid model.
@@ -1437,8 +1439,8 @@ export class ProjectConfigService implements ProjectConfigStore {
    * loadProjectConfig tolerance — an absent switch is off and one that is no boolean is on, a
    * rule without a pattern is left out, and an absent (or non-array) `rules` value serves the
    * factory set: a project from before the block was seeded reads as the defaults until its
-   * first saved edit materializes them. `unread` names what could not be read. The factory set
-   * also rides along as `defaultRules` for the settings UI's "restore defaults".
+   * first saved edit materializes them. `unread` names what could not be read. "Restore defaults"
+   * uses the regex switches from a new Project, even when the file predates seeding.
    */
   async getCommandPolicy(projectId: string): Promise<CommandPolicyDto> {
     const raw = await this.readRaw(projectId);
@@ -1447,8 +1449,9 @@ export class ProjectConfigService implements ProjectConfigStore {
     const { policy, unread } = readCommandPolicy(raw.command_policy);
     return {
       enabled: policy?.enabled === true,
+      dryRun: policy?.dry_run === true,
       rules: toCommandPolicyRuleDtos(effectiveCommandPolicyRules(policy)),
-      defaultRules: toCommandPolicyRuleDtos(DEFAULT_COMMAND_POLICY_RULES),
+      defaultRules: toCommandPolicyRuleDtos(DEFAULT_PROJECT_COMMAND_POLICY_RULES),
       ...(Object.keys(unread).length > 0 ? { unread } : {}),
     };
   }
@@ -1458,7 +1461,8 @@ export class ProjectConfigService implements ProjectConfigStore {
    * always materializes the full rule list into the file — model-presets style: once
    * written, later factory changes never rewrite it — and always writes the master switch,
    * `enabled = true` or `false` (an omitted one is off), so a policy switched on stays on
-   * whatever the rules are. Per rule it stores only what departs from the defaults (a rule's
+   * whatever the rules are. An omitted dry-run switch preserves the stored value.
+   * Per rule it stores only what departs from the defaults (a rule's
    * `enabled = false`, a non-empty description, a rule's `action = "ask"`). Read-modify-write
    * like setChatDefaults, preserving every other key. Returns the block as re-read.
    */
@@ -1466,6 +1470,7 @@ export class ProjectConfigService implements ProjectConfigStore {
     projectId: string,
     req: {
       enabled?: boolean;
+      dryRun?: boolean;
       rules: {
         name: string;
         pattern: string;
@@ -1477,6 +1482,8 @@ export class ProjectConfigService implements ProjectConfigStore {
   ): Promise<CommandPolicyDto> {
     const raw = await this.readRaw(projectId);
     const block: RawTable = { enabled: req.enabled === true };
+    const dryRun = req.dryRun ?? readCommandPolicy(raw.command_policy).policy?.dry_run;
+    if (dryRun !== undefined) block.dry_run = dryRun;
     block.rules = req.rules.map((r) => ({
       name: r.name,
       pattern: r.pattern,

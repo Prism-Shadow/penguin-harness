@@ -34,6 +34,7 @@
     "@penguinharness/agent-state-gix": "workspace:*",
     "@penguinharness/backup": "workspace:*",
     "@penguinharness/browser-automation": "workspace:*",
+    "@penguinharness/command-guard": "workspace:*",
     "@penguinharness/computer-use": "workspace:*",
     "@penguinharness/data-analysis": "workspace:*",
     "@penguinharness/goal": "workspace:*",

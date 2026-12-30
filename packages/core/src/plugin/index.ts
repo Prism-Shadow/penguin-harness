@@ -46,6 +46,17 @@
  */
 import type { ModuleClass } from "../kernel/decorators.js";
 
+/**
+ * A synchronous, side-effect-free check before shell execution. Return an approval
+ * reason to request human review, otherwise undefined. A hook may trigger a second
+ * check. The cwd is empty for input sent to an existing process.
+ */
+export type CommandCheck = (
+  command: string,
+  workspaceDir: string,
+  cwd: string,
+) => string | undefined;
+
 export type { ClassCtx } from "../kernel/module.js";
 export type { ComponentMeta, ModuleClass, ModuleMeta } from "../kernel/decorators.js";
 export { Bind, Component, Module, Provide, Use } from "../kernel/decorators.js";

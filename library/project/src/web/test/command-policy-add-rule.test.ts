@@ -34,6 +34,7 @@ import {
   field,
   hasButton,
   mount,
+  switchNamed,
   type,
   unmountAll,
   waitFor,
@@ -86,14 +87,15 @@ describe("command policy: what a new rule does on a hit", () => {
     await click(button(en.project.commandPolicyApplyRule));
   }
 
-  const dialogText = () => document.querySelector('[role="dialog"]')!.textContent!;
+  const ruleText = (name: string) =>
+    switchNamed(en.project.commandPolicyRuleSwitch(name)).closest('[role="group"]')!.textContent!;
 
   it("a rule added as the editor opens is saved asking, and its row says it asks first", async () => {
     const server = await openSecurityPage();
-    expect(dialogText()).not.toContain(en.project.commandPolicyAskPill);
+    expect(ruleText(FACTORY_RULE.name)).not.toContain(en.project.commandPolicyAskPill);
 
     await addRule("ask-deploy", "fly deploy", false);
-    expect(dialogText()).toContain(en.project.commandPolicyAskPill);
+    expect(ruleText("ask-deploy")).toContain(en.project.commandPolicyAskPill);
     await click(button(en.common.save));
     await waitFor(() => server.policyPuts().length === 1);
 
@@ -109,7 +111,7 @@ describe("command policy: what a new rule does on a hit", () => {
   it("a rule switched to Deny is saved refusing, with no action stored", async () => {
     const server = await openSecurityPage();
     await addRule("no-curl", "curl ", true);
-    expect(dialogText()).not.toContain(en.project.commandPolicyAskPill);
+    expect(ruleText("no-curl")).not.toContain(en.project.commandPolicyAskPill);
     await click(button(en.common.save));
     await waitFor(() => server.policyPuts().length === 1);
 
@@ -122,7 +124,7 @@ describe("command policy: what a new rule does on a hit", () => {
     await click(button(en.project.commandPolicyEditRuleNamed(FACTORY_RULE.name)));
     await type(field(en.project.commandPolicyRuleDesc), "Wipes the disk");
     await click(button(en.project.commandPolicyApplyRule));
-    expect(dialogText()).not.toContain(en.project.commandPolicyAskPill);
+    expect(ruleText(FACTORY_RULE.name)).not.toContain(en.project.commandPolicyAskPill);
     await click(button(en.common.save));
     await waitFor(() => server.policyPuts().length === 1);
 

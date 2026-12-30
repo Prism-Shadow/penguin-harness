@@ -113,7 +113,7 @@ describe("a permission the Project's config file misspells", () => {
 
     await click(button(en.common.save));
     await waitFor(() => server.policyPuts().length === 1);
-    expect(server.policyPuts()[0]).toEqual({ enabled: true, rules: [FACTORY_RULE] });
+    expect(server.policyPuts()[0]).toEqual({ enabled: true, dryRun: true, rules: [FACTORY_RULE] });
     await waitFor(() => !notices.some(shows));
     expect(button(en.common.save).disabled).toBe(true);
   });

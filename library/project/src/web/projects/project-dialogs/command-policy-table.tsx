@@ -1,7 +1,7 @@
 /**
- * The security page's rule table: one page of the rule list at a time, in one column grid the
- * header and every row share — the name, the regular expression, what a hit does, whether the
- * rule is on, and the owner's edit and delete — one line per rule. The pattern truncates to its
+ * The security page's rule table keeps the deletion dry run above each page of regular
+ * expressions. The header and rows share one grid for the name, the check, what a hit does,
+ * whether the rule is on, and the owner's edit and delete. The pattern truncates to its
  * column with the whole of it in the tooltip, and the name's tooltip adds the description. At
  * phone width a row becomes a two-line card (the name and its controls, then the pattern) and
  * the header steps aside, so nothing scrolls sideways.
@@ -27,8 +27,8 @@ import {
   Switch,
 } from "@prismshadow/penguin-ui";
 import { S, toneInk } from "@prismshadow/penguin-web/internal";
-/** Rules on one page of the table. */
-export const RULES_PER_PAGE = 10;
+/** The pinned dry run takes the first of ten rows on every page. */
+export const RULES_PER_PAGE = 9;
 
 /** How many pages `count` rules take; an empty list is one (empty) page. */
 export function pageCountOf(count: number): number {
@@ -59,6 +59,9 @@ const COLUMNS = {
 } as const;
 
 export function RuleTable({
+  dryRun,
+  dryRunAvailable,
+  onDryRunChange,
   rules,
   page,
   isOwner,
@@ -70,6 +73,9 @@ export function RuleTable({
   onEdit,
   onDelete,
 }: {
+  dryRun: boolean;
+  dryRunAvailable: boolean;
+  onDryRunChange: (enabled: boolean) => void;
   /** The whole draft list; the table shows `page` of it. */
   rules: CommandPolicyRuleDto[];
   page: number;
@@ -87,7 +93,16 @@ export function RuleTable({
 }) {
   const columns = isOwner ? COLUMNS.owner : COLUMNS.member;
   const start = page * RULES_PER_PAGE;
-  const shown = rules.slice(start, start + RULES_PER_PAGE);
+  // Always show the built-in check first. Only regular expressions have editable
+  // indices, including the indices returned by the server on a rejected save.
+  const preview: CommandPolicyRuleDto = {
+    name: S.project.commandPolicyDryRun,
+    pattern: S.project.commandPolicyDryRunPaths,
+    description: S.project.commandPolicyDryRunInfo,
+    action: "ask",
+    enabled: dryRun,
+  };
+  const shown = [preview, ...rules.slice(start, start + RULES_PER_PAGE)];
   return (
     <div>
       {/* The column titles are for the eye: each control names its rule and column itself. */}
@@ -102,21 +117,24 @@ export function RuleTable({
       </div>
       <div className="divide-y divide-line-muted">
         {shown.map((r, k) => {
-          const i = start + k;
-          if (editing === i) return <div key={`edit-${i}`}>{editor(i)}</div>;
-          // What is wrong with the row's pattern, if anything: the reason the last save was
-          // refused over this draft rule, or the server's own read of a stored one it cannot
-          // compile (which matching skips). Either way the row says so in a line of its own.
-          const problem =
-            rejected?.rule === r
+          const builtin = r === preview;
+          const unavailable = builtin && !dryRunAvailable;
+          const i = start + k - 1;
+          if (!builtin && editing === i) return <div key={`edit-${i}`}>{editor(i)}</div>;
+          // A check that cannot run explains why on the affected row.
+          const problem = unavailable
+            ? S.project.commandPolicyDryRunUnavailable
+            : rejected?.rule === r
               ? S.project.commandPolicyPatternRejectedHint(rejected.reason)
               : r.patternError !== undefined
                 ? S.project.commandPolicyRuleSkipped(r.patternError)
                 : null;
           return (
             <div
-              key={`${r.name}-${i}`}
-              className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2 ${columns} ${r.enabled ? "" : "opacity-60"}`}
+              key={builtin ? "dry-run" : `${r.name}-${i}`}
+              role="group"
+              aria-label={r.name}
+              className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2 sm:py-1.5 ${columns} ${r.enabled || unavailable ? "" : "opacity-60"}`}
             >
               <div className={`flex min-w-0 items-center ${ICON_GAP.row}`}>
                 {/* The tooltip leads with the name, which a narrow column may cut short. */}
@@ -132,16 +150,20 @@ export function RuleTable({
                   <span
                     role="img"
                     className={`shrink-0 ${toneInk.attention}`}
-                    aria-label={S.project.commandPolicyPatternMark}
+                    aria-label={
+                      unavailable
+                        ? S.project.commandPolicyDryRunUnavailable
+                        : S.project.commandPolicyPatternMark
+                    }
                   >
                     <GlyphIcon d={ICONS.triangleAlert} size={ICON_SIZE.rowLead} />
                   </span>
                 )}
               </div>
               <p
-                className="col-span-2 row-start-2 truncate font-mono text-xs text-fg-muted sm:col-span-1 sm:row-start-auto"
-                data-tooltip={r.pattern}
-                data-tooltip-content="code"
+                className={`col-span-2 row-start-2 truncate text-xs text-fg-muted sm:col-span-1 sm:row-start-auto ${builtin ? "" : "font-mono"}`}
+                data-tooltip={builtin ? r.description : r.pattern}
+                data-tooltip-content={builtin ? undefined : "code"}
               >
                 {r.pattern}
               </p>
@@ -165,8 +187,8 @@ export function RuleTable({
                     <Switch
                       checked={r.enabled}
                       aria-label={S.project.commandPolicyRuleSwitch(r.name)}
-                      disabled={locked}
-                      onChange={(v) => onToggle(i, v)}
+                      disabled={locked || unavailable}
+                      onChange={builtin ? onDryRunChange : (v) => onToggle(i, v)}
                     />
                   </span>
                 ) : (
@@ -174,7 +196,7 @@ export function RuleTable({
                     {r.enabled ? S.project.commandPolicyOn : S.project.commandPolicyOff}
                   </span>
                 )}
-                {isOwner && (
+                {isOwner && !builtin && (
                   <span className="flex items-center justify-end gap-1">
                     <IconButton
                       variant="ghost"

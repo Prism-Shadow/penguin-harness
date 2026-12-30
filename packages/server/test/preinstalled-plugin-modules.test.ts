@@ -5,7 +5,7 @@
  * real routes, the real loader and the platform's own boots.
  *
  * Built in is what the running build ships: the packages a hot push carried, as the runtime
- * reports them (shipHybrids, the one stand-in). A boot is the App's own re-assembly, which boots
+ * reports them. A boot is the App's own re-assembly, which boots
  * a generation the way a push does.
  *
  * - The first boot of a build that ships it lists it in this server's own table of every existing
@@ -14,6 +14,9 @@
  *   `preinstall: false`, is listed nowhere.
  * - A Project created afterwards lists it with no re-assembly, and so does a new user's own Project.
  * - The administrator removes it from a Project: later boots leave it out there.
+ * - The market still lists the built command policy plugin when one Project disables it.
+ *   Reinstalling there needs no download and leaves the other Project active.
+ * - An administrator can stop and restart the command policy plugin for all Projects.
  * - Removed from every Project it stops; the next Project created lists it and it runs again.
  * - Installing it on an Agent after the listing changes nothing.
  * - The administrator sees it enabled, built in, by nobody, as every Project's; stopping it keeps
@@ -32,12 +35,14 @@ import {
 } from "@prismshadow/penguin-core";
 import type {
   AgentPluginsInstallResponse,
+  CommandPolicyDto,
   InstalledPluginsResponse,
+  PluginIndexResponse,
   PluginModuleRequestsResponse,
   ServerEvent,
 } from "../src/api/types.js";
 import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
-import { shipHybrids, type HybridPackage } from "./plugin-fixtures.js";
+import { shipCommandGuard, shipHybrids, type HybridPackage } from "./plugin-fixtures.js";
 import { apiClient, createTestApp, loginAdmin, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -200,6 +205,60 @@ describe("a preinstalled built-in module, listed in Project config", () => {
 
     expect(await stored("default_project")).toEqual({ all: {}, machines: {} });
     expect(await own(MEMBER_PROJECT)).toEqual({ [PRE.name]: {} });
+  });
+
+  it("offers the preinstalled command policy plugin in the market after one Project disables it", async () => {
+    const pkg = await shipCommandGuard(t);
+    expect(await boot()).toBe(true);
+    const policy = (await (
+      await admin.get("/api/projects/default_project/command-policy")
+    ).json()) as CommandPolicyDto;
+    expect(policy).toMatchObject({ enabled: true, dryRun: true, dryRunAvailable: true });
+    expect(policy.rules.every((r) => !r.enabled)).toBe(true);
+    await createProject("later");
+    const entry = async (project: string) =>
+      (await view(admin, project)).plugins.find((p) => p.specifier === pkg);
+    expect(await entry("default_project")).toMatchObject({ builtin: true, active: true });
+    const url = "/api/projects/default_project/plugins/installed";
+    const removed = await admin.delete(
+      `${url}?specifier=${encodeURIComponent(pkg)}&machineId=${machineId}`,
+    );
+    expect(removed.status).toBe(200);
+    expect(await entry("default_project")).toBeUndefined();
+    expect(await entry("later")).toMatchObject({ active: true });
+
+    const market = (await (
+      await admin.get("/api/plugins/registry?browse=1")
+    ).json()) as PluginIndexResponse;
+    const rows = market.plugins.filter((p) => p.name === pkg);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      listedBy: "builtin",
+      title: expect.any(String),
+      titleZh: expect.any(String),
+      icon: { url: expect.any(String) },
+    });
+    // The test server rejects any attempt to fetch a package.
+    const installed = await admin.post(url, { specifier: pkg, machineId });
+    expect(installed.status).toBe(200);
+    expect(await entry("default_project")).toMatchObject({ builtin: true, active: true });
+    expect(await entry("later")).toMatchObject({ active: true });
+  });
+
+  it("stops and restarts the command policy plugin across Projects by administrator decision", async () => {
+    const pkg = await shipCommandGuard(t);
+    expect(await boot()).toBe(true);
+    await createProject("later");
+    expect((await decide(pkg, "decline")).status).toBe(200);
+    expect((await ledger()).requests).toContainEqual(
+      expect.objectContaining({ package: pkg, preinstalled: true, state: "off" }),
+    );
+    expect((await decide(pkg, "enable")).status).toBe(200);
+    for (const project of ["default_project", "later"]) {
+      expect((await view(admin, project)).plugins).toContainEqual(
+        expect.objectContaining({ specifier: pkg, builtin: true, active: true }),
+      );
+    }
   });
 
   it("taken out of every Project it stops, and the next Project created lists it and runs it again", async () => {

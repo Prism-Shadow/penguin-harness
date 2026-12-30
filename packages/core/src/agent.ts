@@ -82,6 +82,8 @@ import {
 } from "./trace/index.js";
 import { ModelSwitchRefusedError, Session } from "./session.js";
 import { scriptPreToolUseHook, scriptStopHook, scriptUserPromptHook } from "./hooks/script-hook.js";
+import type { CommandCheck } from "./plugin/index.js";
+import type { RuntimeCommandPolicy } from "./internal/command-policy.js";
 import type { ScriptHookOptions } from "./hooks/script-hook.js";
 import type { HookSubagentRequest, SessionHooks } from "./hooks/stop-hook.js";
 import { predatesEveryPromptHooks, userPromptTrigger } from "./plugin/versions.js";
@@ -122,7 +124,6 @@ import { INPUT_SUBAGENT_NAME } from "./environment/tools/input-subagent.js";
 import type { CompactionSettings, OpenContextOptions } from "./engine/context-engine.js";
 import type {
   ApproveFn,
-  CommandPolicyConfig,
   GenerativeModelConfig,
   ProxyEnvPolicy,
   SpawnConfiner,
@@ -199,6 +200,8 @@ export interface CreateAgentOptions {
  * in its config; this is what the HOSTING PROCESS adds on top, for every Agent.
  */
 export interface AgentAssembly {
+  /** The plugin implementation of the Project policy’s deletion check. */
+  dryRun?: CommandCheck;
   /**
    * Sections appended to the assembled system prompt, in order, each as `# <title>` +
    * text. Empty = the prompt is exactly the Agent's own.
@@ -392,7 +395,7 @@ interface SessionRuntime {
    */
   openNextContext: (opts: SessionOpenContextOptions) => Promise<SessionOpenedContext>;
   /** The running context's command policy — follows the rotation (see SessionConfig.commandPolicy). */
-  commandPolicy: () => CommandPolicyConfig | undefined;
+  commandPolicy: () => RuntimeCommandPolicy | undefined;
   /** The running context's model window — follows the rotation, so the live compaction reader caps the threshold against the model that is running (see `compactionReader`). */
   contextWindow: () => number | undefined;
   /** The composition layer's half of an in-session model switch (see SessionConfig.modelSwitch). */
@@ -419,7 +422,7 @@ interface AssembledContext {
   vault: Record<string, string>;
   toolConfig: ToolConfig;
   /** The Project's command policy as read when this context opened (`[command_policy]` of `.project_config.toml`) — Project-owned rather than Agent State, rotated on the same strict-tier schedule. */
-  commandPolicy: CommandPolicyConfig | undefined;
+  commandPolicy: RuntimeCommandPolicy | undefined;
   /** The context's effective thinking level: the Session's pin, or the config default read now. */
   thinkingLevel: ThinkingLevelName | undefined;
   maxTokens: number | undefined;
@@ -811,7 +814,10 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
     // Strict-tier alongside the Agent State even though it is Project-owned: reuse the
     // per-create/per-resume config when supplied, otherwise re-read fresh for context refresh.
     const projectConfig = opts.projectConfig ?? (await this.loadFreshProjectConfig());
-    const commandPolicy = projectConfig.command_policy;
+    const policy = projectConfig.command_policy;
+    const check = this.assembly?.dryRun;
+    const commandPolicy =
+      policy && check ? { ...policy, review: { check, workspaceDir: spec.workspaceDir } } : policy;
     // Hook packages are not part of the request prefix, and are read on the same schedule
     // all the same: a package the model wrote during one context is consulted from the next.
     const child = spec.subagentDepth > 0 || spec.source === "subagent";

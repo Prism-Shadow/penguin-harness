@@ -311,15 +311,29 @@ export class SandboxService {
       return required.every((dimension) => implemented.includes(dimension));
     });
     if (match !== undefined) return match.provider;
+    const missing = this.mounted.length === 0;
+    const reason = missing
+      ? `sandbox mode "${mode}" is configured but no sandbox backend is mounted`
+      : `sandbox policy requires ${required.join(" + ")}, but no mounted sandbox backend implements all of it (${this.mounted
+          .map(({ name, provider }) => `${name}: ${providerDimensions(provider).join(", ")}`)
+          .join("; ")})`;
     throw new Error(
-      this.mounted.length === 0
-        ? `sandbox mode "${mode}" is configured but no sandbox backend is mounted${this.failedSuffix()}; ` +
-            "refusing to run the command unconfined."
-        : `sandbox policy requires ${required.join(" + ")}, but no mounted sandbox backend ` +
-            `implements all of it (${this.mounted
-              .map(({ name, provider }) => `${name}: ${providerDimensions(provider).join(", ")}`)
-              .join("; ")})${this.failedSuffix()}; refusing to run the command unconfined.`,
+      `${reason}${this.failedSuffix()}; refusing to run the command unconfined. ${this.refusalAdvice()}`,
     );
+  }
+
+  private refusalAdvice(): string {
+    if (this.registrations.some((entry) => entry.outcome === undefined)) {
+      return "Wait for the sandbox backend checks to finish before trying again.";
+    }
+    const settings = "Settings > Plugins > Agent Sandbox";
+    if (this.mounted.length > 0) {
+      return `An administrator can configure one backend that supports all required capabilities in ${settings}.`;
+    }
+    if (this.loadErrors.size > 0) {
+      return `An administrator can fix the failed backend and select Check again in ${settings}.`;
+    }
+    return `In ${settings}, an administrator can enable the sandbox and install the recommended backend for this machine.`;
   }
 
   private failedSuffix(): string {

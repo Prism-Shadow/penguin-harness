@@ -2,12 +2,10 @@
  * A Project's sandbox command policy (GET|PUT /api/projects/:p/command-policy, the
  * `[command_policy]` block of .project_config.toml).
  *
- * - A new Project is seeded with the factory rules, every one of which asks, and the policy
- *   switched off: its file says nothing of `enabled`, and only `enabled = true` is on. One from
- *   before seeding (no stored block) still serves the factory rules as its set, switched off
- *   too.
- * - Switching the policy on writes `enabled = true` into the file, the untouched factory rules
- *   with it, and reads back on; switching it off writes `enabled = false`.
+ * - New Projects start with the policy on, only the dry run enabled and all regex rules off.
+ * - A Project without a stored policy keeps its policy off and its original regex defaults.
+ * - Switching the policy off and back on preserves the dry run and each regex switch.
+ * - Owners can turn off the dry run, enable a regex and restore the original settings.
  * - Any member reads; only the owner writes, and a non-member cannot tell the Project exists.
  * - The rules are plain data: edit, disable, delete and add all round-trip, as do an empty
  *   list and a disabled policy, and a PUT materializes the full list.
@@ -68,22 +66,20 @@ describe("project command policy", () => {
     (
       parseToml(
         await fs.readFile(path.join(t.root, "projects", projectId, ".project_config.toml"), "utf8"),
-      ) as { command_policy?: { enabled?: unknown; rules?: unknown[] } }
+      ) as { command_policy?: { enabled?: unknown; dry_run?: unknown; rules?: unknown[] } }
     ).command_policy;
 
-  it("a new project is seeded with the factory rules, all asking, and the policy off; any member reads; a non-member gets 404", async () => {
-    // Seeded at creation, model-presets style: the file itself carries the rules, and nothing
-    // that switches them on.
+  it("members see only the dry run enabled on a new Project and non-members get 404", async () => {
     const block = await storedBlock();
     expect(block?.rules?.length).toBeGreaterThan(0);
-    expect(block?.enabled).toBeUndefined();
+    expect(block).toMatchObject({ enabled: true, dry_run: true });
 
     const res = await member.get(url);
     expect(res.status).toBe(200);
     const dto = (await res.json()) as CommandPolicyDto;
-    expect(dto.enabled).toBe(false);
+    expect(dto).toMatchObject({ enabled: true, dryRun: true });
     expect(dto.rules.map((r) => r.name)).toContain("rm-recursive-force");
-    expect(dto.rules.every((r) => r.enabled)).toBe(true);
+    expect(dto.rules.every((r) => !r.enabled)).toBe(true);
     // A hit on any of them waits for a person; none refuses on its own.
     expect(dto.rules.every((r) => r.action === "ask")).toBe(true);
     expect(dto.defaultRules).toEqual(dto.rules);
@@ -101,22 +97,19 @@ describe("project command policy", () => {
     await fs.writeFile(file, [...lines.slice(0, start), ...lines.slice(end)].join("\n"), "utf8");
 
     const dto = (await (await owner.get(url)).json()) as CommandPolicyDto;
-    expect(dto.enabled).toBe(false);
+    expect(dto).toMatchObject({ enabled: false, dryRun: false });
     expect(dto.rules.map((r) => r.name)).toContain("rm-recursive-force");
+    expect(dto.rules.every((r) => r.enabled)).toBe(true);
+    expect(dto.defaultRules.every((r) => !r.enabled)).toBe(true);
     expect(dto.rules.every((r) => r.action === "ask")).toBe(true);
   });
 
-  it("switching the policy on writes enabled = true with the untouched factory rules, and it stays on", async () => {
+  it("a master switch edit that omits dryRun keeps the dry run and regex settings", async () => {
     const seeded = (await (await owner.get(url)).json()) as CommandPolicyDto;
-    // What the settings page's switch sends: the stored rules as served, the flag flipped.
+    expect((await owner.put(url, { enabled: false, rules: seeded.rules })).status).toBe(200);
+    expect(await storedBlock()).toMatchObject({ enabled: false, dry_run: true });
     expect((await owner.put(url, { enabled: true, rules: seeded.rules })).status).toBe(200);
-    expect((await storedBlock())?.enabled).toBe(true);
-    const on = (await (await member.get(url)).json()) as CommandPolicyDto;
-    expect(on.enabled).toBe(true);
-    expect(on.rules).toEqual(seeded.rules);
-
-    expect((await owner.put(url, { enabled: false, rules: on.rules })).status).toBe(200);
-    expect((await storedBlock())?.enabled).toBe(false);
+    expect(await (await member.get(url)).json()).toEqual(seeded);
   });
 
   it("serves what it cannot read as it is enforced, quoted as written, until a PUT replaces it", async () => {
@@ -146,13 +139,13 @@ describe("project command policy", () => {
     expect((await storedBlock())?.enabled).toBe(true);
   });
 
-  it("rules are editable data: edit, disable, delete and add all round-trip", async () => {
+  it("dry run and regex edits round-trip independently and can be reset together", async () => {
     const before = (await (await owner.get(url)).json()) as CommandPolicyDto;
     const edited = before.rules
       .filter((r) => r.name !== "fork-bomb") // delete one (its Windows counterpart stays)
       .map((r) =>
         r.name === "rm-recursive-force"
-          ? { ...r, enabled: false } // disable one (the rm -rf node_modules escape hatch)
+          ? { ...r, enabled: true }
           : r.name === "mkfs"
             ? { ...r, name: "no-mkfs", description: "renamed by the owner" } // edit one
             : r,
@@ -160,10 +153,12 @@ describe("project command policy", () => {
     edited.push({ name: "no-curl", pattern: "\\bcurl\\b", enabled: true });
 
     t.syncedProjects.length = 0;
-    const put = await owner.put(url, { enabled: true, rules: edited });
+    const put = await owner.put(url, { enabled: true, dryRun: false, rules: edited });
     expect(put.status).toBe(200);
     expect(t.syncedProjects).toContain(projectId);
     const stored = (await put.json()) as CommandPolicyDto;
+    expect(stored.dryRun).toBe(false);
+    expect((await storedBlock())?.dry_run).toBe(false);
     expect(stored.rules).toEqual(edited);
     // The factory reference is unaffected by edits.
     expect(stored.defaultRules).toEqual(before.defaultRules);
@@ -176,9 +171,12 @@ describe("project command policy", () => {
     // Keyed on the exact stored line: "fork-bomb" is also a substring of windows-fork-bomb.
     expect(toml).not.toContain('name = "fork-bomb"');
 
-    // Restore defaults = PUT the served factory set back.
-    const restore = await owner.put(url, { enabled: true, rules: stored.defaultRules });
-    expect(((await restore.json()) as CommandPolicyDto).rules).toEqual(before.defaultRules);
+    const restore = await owner.put(url, {
+      enabled: true,
+      dryRun: true,
+      rules: stored.defaultRules,
+    });
+    expect(await restore.json()).toEqual(before);
   });
 
   it("a rule's action round-trips, stored only when it asks", async () => {
@@ -278,6 +276,8 @@ describe("project command policy", () => {
       expect(res.status, JSON.stringify(rules)).toBe(400);
     }
     expect((await owner.put(url, { enabled: "yes", rules: [] })).status).toBe(400);
+    expect((await owner.put(url, { dryRun: "false", rules: [] })).status).toBe(400);
+    expect(await storedBlock()).toMatchObject({ enabled: true, dry_run: true });
   });
 
   it("a policy write is a read-modify-write: the models table survives", async () => {

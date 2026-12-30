@@ -483,7 +483,7 @@ export const getCommandPolicy = (projectId: string) =>
 /** Whole-block replace (owner): the full rule list is required and gets materialized into the config. */
 export const putCommandPolicy = (
   projectId: string,
-  body: { enabled: boolean; rules: CommandPolicyRuleDto[] },
+  body: { enabled: boolean; dryRun?: boolean; rules: CommandPolicyRuleDto[] },
 ) =>
   apiFetch<CommandPolicyDto>(`/api/projects/${encodeURIComponent(projectId)}/command-policy`, {
     method: "PUT",
