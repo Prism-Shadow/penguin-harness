@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { WORDS as CONVERSATION, expect } from "./conversation.mjs";
 import {
   answered,
+  closeApp,
   deleteAgent,
   openConversation,
   send,
@@ -14,6 +15,7 @@ import {
   write,
 } from "./agents-and-apps.mjs";
 import {
+  WORDS as WORKBENCH,
   benchmarkCard,
   deleteBenchmark,
   evaluations,
@@ -33,7 +35,7 @@ export const WORDS = {
     upload: /^Upload file/,
     agent: "Shop Helper",
     request:
-      'From this file, make a support Agent "Shop Helper" and 3 hard questions that it first scores under 50 on, in the Self-Evolution Workbench. Improve it until it scores 90, in 3 rounds at most. Ask me nothing.',
+      "From this file, make a support Agent named Shop Helper and 3 hard questions that it first scores under 50 on, in the Self-Evolution Workbench. Improve it until it scores 90, in 3 rounds at most. Ask me nothing.",
     close: "Close",
     question: "I opened the speaker and used it for 20 days. It works. Can I return it?",
     refusal: /\b(no|not|cannot|can't|unable|unfortunately)\b/i,
@@ -44,7 +46,7 @@ export const WORDS = {
     upload: /^上传文件/,
     agent: "小店客服",
     request:
-      "照这份文件做一个客服 Agent「小店客服」，在自进化工作台里出 3 道它起初不到 50 分的难题，再改进到 90 分，最多 3 轮。不用问我。",
+      "照这份文件做一个客服 Agent，叫小店客服。在自进化工作台里出 3 道它起初不到 50 分的难题，再改进到 90 分，最多 3 轮。不用问我。",
     close: "关闭",
     question: "音箱拆封用了 20 天，没有坏，还能退吗？",
     refusal: /不能|不可以|无法|不支持|不符合|不行/,
@@ -52,6 +54,23 @@ export const WORDS = {
 };
 
 const fileName = (path) => path.split(/[\\/]/).at(-1);
+
+/** Each version of the Agent scored higher than the one before it. */
+async function expectRising(workbench) {
+  const [latest, ...older] = await readScores(workbench);
+  let next = latest;
+  for (const one of older) {
+    expect(next.version).toBeGreaterThan(one.version);
+    expect(next.score).toBeGreaterThan(one.score);
+    next = one;
+  }
+}
+
+const appears = (locator) =>
+  locator.waitFor({ timeout: 5_000 }).then(
+    () => true,
+    () => false,
+  );
 
 export async function prepare({ page }) {
   await page.goto("/chat/new");
@@ -81,11 +100,25 @@ export const steps = [
 
   async (ctx) => {
     const { agent } = WORDS[ctx.lang];
-    // The list is read when the workbench opens: a person who does not see it yet looks again.
+    const { title } = WORKBENCH[ctx.lang];
+    ctx.workbench = await openWorkbench(ctx);
+    // The list is read when the app opens, so a person closes it and opens it again.
     await expect(async () => {
-      const workbench = await openWorkbench(ctx);
-      await expect(benchmarkCard(workbench, agent)).toBeVisible({ timeout: 5_000 });
-    }).toPass({ timeout: ctx.waitMs, intervals: [5_000, 15_000] });
+      const card = benchmarkCard(ctx.workbench, agent);
+      if (!(await appears(card))) {
+        await closeApp(ctx, title);
+        ctx.workbench = await openWorkbench(ctx);
+      }
+      await card.scrollIntoViewIfNeeded({ timeout: 5_000 });
+    }).toPass({ timeout: ctx.waitMs, intervals: [5_000] });
+  },
+
+  async (ctx) => {
+    await expect(async () => {
+      await openBenchmark(ctx, ctx.workbench, WORDS[ctx.lang].agent);
+      await expect(evaluations(ctx.workbench).nth(1)).toBeVisible({ timeout: 5_000 });
+    }).toPass({ timeout: ctx.waitMs, intervals: [5_000] });
+    await expectRising(ctx.workbench);
   },
 
   async (ctx) => {
@@ -96,16 +129,8 @@ export const steps = [
   async (ctx) => {
     ctx.workbench = await openWorkbench(ctx);
     await openBenchmark(ctx, ctx.workbench, WORDS[ctx.lang].agent);
-    await expect.poll(async () => (await readScores(ctx.workbench)).length).toBeGreaterThan(1);
-    const scores = (await readScores(ctx.workbench)).reverse();
-    for (const [at, { version, score }] of scores.entries()) {
-      if (at === 0) continue;
-      expect(version).toBeGreaterThan(scores[at - 1].version);
-      expect(score).toBeGreaterThan(scores[at - 1].score);
-    }
-  },
-
-  async (ctx) => {
+    await expect(evaluations(ctx.workbench).nth(1)).toBeVisible();
+    await expectRising(ctx.workbench);
     await evaluations(ctx.workbench).first().getByRole("button").click();
     const details = ctx.workbench.getByRole("dialog");
     // A line for each question, under the one with the names of the columns.

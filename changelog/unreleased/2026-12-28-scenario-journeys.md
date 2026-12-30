@@ -1,4 +1,4 @@
-# Browser tests walk the chat robot and the web chores
+# Browser tests walk five scenarios step by step
 
 - **Date:** 2026-12-28
 - **Type:** process

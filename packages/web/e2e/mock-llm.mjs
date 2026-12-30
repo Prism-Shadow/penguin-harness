@@ -124,8 +124,6 @@ const says = (text, what) => Object.values(SAY).some((say) => text.includes(say[
  * command has run; what it printed as `reply: …` is then part of what the Agent says.
  */
 function journeyTurn({ messages, system, model }) {
-  // What an Agent was taught stands in its AGENTS.md, which comes with the system prompt.
-  const taught = (pattern) => pattern.exec(JSON.stringify(system))?.slice(1).find(Boolean);
   const textOf = (message) =>
     typeof message.content === "string"
       ? message.content
@@ -133,6 +131,12 @@ function journeyTurn({ messages, system, model }) {
           .filter((part) => part.type === "text")
           .map((part) => part.text)
           .join("\n");
+  // What an Agent was taught stands in its AGENTS.md, which comes with the system prompt.
+  const taught = (pattern) =>
+    pattern
+      .exec(textOf({ content: system ?? "" }))
+      ?.slice(1)
+      .find(Boolean);
   const field = (text, name) => new RegExp(`- ${name}[:：] ?\`([^\`]+)\``).exec(text)?.[1] ?? "";
   for (let at = messages.length - 1; at >= 0; at--) {
     if (messages[at].role !== "user") continue;
@@ -167,10 +171,10 @@ function journeyTurn({ messages, system, model }) {
       args = ["build-support", /\[attached file: ([^\]]+)\]/.exec(text)?.[1] ?? "", model];
       reply = say("Shop Helper went from 30 to 100.", "小店客服从 30 分到了 100 分。");
     } else if (/order B52|订单 B52/i.test(text)) {
-      const colleague = taught(/order number go to (\w+)|订单号的留言都交给([^。\s"\\]+)/);
+      const colleague = taught(/order number go to (\w+)|订单号的留言都交给([^。\s]+)/);
       return { cmd: null, reply: colleague ?? say("I do not know.", "我不知道。") };
     } else if (/for 20 days|20 天/.test(text)) {
-      const rule = taught(/([^"\\]*(?:within 14 days|14 天内)[^"\\]*)/);
+      const rule = taught(/^- (.*(?:within 14 days|14 天内).*)$/m);
       const reply = rule === undefined ? say("I do not know.", "我不知道。") : say("No", "不能退");
       return { cmd: null, reply: rule === undefined ? reply : `${reply}: ${rule}` };
     } else if (says(text, "first")) {

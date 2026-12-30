@@ -26,6 +26,7 @@
 import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 
 const APP = "money-book";
@@ -295,6 +296,8 @@ async function buildSupport(document, modelId) {
   const [, ...sections] = (await fs.readFile(document, "utf8")).split(/^## /m);
   const lessons = sections.slice(0, 3);
   const heading = (section) => section.slice(0, section.indexOf("\n")).trim();
+  // The person looks in while the Agent is at work, so the work takes a moment.
+  await sleep(8_000);
   await post("/agents", { agentId: SUPPORT.id, name });
   await fs.writeFile(
     path.join(stateOf(SUPPORT.id), "AGENTS.md"),
@@ -328,7 +331,10 @@ async function buildSupport(document, modelId) {
   // A round teaches one section of the document, and a case is right once its section is known.
   for (let known = 0; known <= lessons.length; known++) {
     const lesson = lessons[known - 1];
-    if (lesson !== undefined) await teach(SUPPORT.id, `## ${lesson}`, known + 1);
+    if (lesson !== undefined) {
+      await sleep(3_000);
+      await teach(SUPPORT.id, `## ${lesson}`, known + 1);
+    }
     await appendEvaluation(benchmark, {
       tested: SUPPORT.id,
       modelId,

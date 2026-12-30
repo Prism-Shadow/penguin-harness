@@ -10,6 +10,7 @@ export const WORDS = {
     agents: "Agents",
     appCenter: "App Center",
     apps: "Apps",
+    close: "Close",
     newChat: "New chat",
     createManually: "Create manually",
     createAgent: "Create agent",
@@ -24,6 +25,7 @@ export const WORDS = {
     agents: "智能体",
     appCenter: "应用中心",
     apps: "应用",
+    close: "关闭",
     newChat: "新建对话",
     createManually: "手动创建",
     createAgent: "创建 Agent",
@@ -128,15 +130,17 @@ export async function openConversation({ page, conversation }) {
   await expect(page).toHaveURL(conversation);
 }
 
-/** Goes back to an app that is open, with its row under Apps in the sidebar. */
-export async function switchToApp(ctx, title) {
-  const { page, lang } = ctx;
-  await page
+/** The row of an app that is open, under Apps in the sidebar. */
+const appRow = ({ page, lang }, title) =>
+  page
     .getByRole("navigation", { name: WORDS[lang].apps, exact: true })
     .getByRole("listitem")
-    .filter({ hasText: title })
-    .getByRole("button")
-    .first()
-    .click();
+    .filter({ hasText: title });
+
+export async function switchToApp(ctx, title) {
+  await appRow(ctx, title).getByRole("button").first().click();
   return appWindow(ctx, title);
 }
+
+export const closeApp = (ctx, title) =>
+  appRow(ctx, title).getByRole("button", { name: WORDS[ctx.lang].close, exact: true }).click();

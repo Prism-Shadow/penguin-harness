@@ -34,7 +34,7 @@ export const WORDS = {
     caseName: "Who takes it",
     statement: "Statement",
     question:
-      'A customer writes: "Order A17: no sound." Which colleague takes it? Write only the name to answer.txt.',
+      "A customer writes: Order A17, no sound. Which colleague takes it? Write only the name to answer.txt.",
     rubric: "Scoring rubric",
     marks: "40 points: answer.txt holds one name only. 60 points: the name is Maya.",
     createBenchmark: "Create Benchmark",
