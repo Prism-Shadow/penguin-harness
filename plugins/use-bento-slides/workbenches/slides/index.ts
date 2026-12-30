@@ -396,7 +396,7 @@ export default {
                 const text = await readDeck(id);
                 if (text === null || location.searchParams.get("rev") !== (await revisionOf(text)))
                   throw new Error("The presentation changed. Review the saved version first.");
-                const data = publicDeck(JSON.parse(text.trimStart()));
+                const data = publicDeck(text);
                 return { title: data.title || "slides", data };
               },
               async handle(req): Promise<WorkbenchResponse> {

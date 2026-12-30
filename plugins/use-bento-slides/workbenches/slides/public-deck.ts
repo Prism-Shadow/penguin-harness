@@ -2,16 +2,21 @@ import validate from "./validate.generated.js";
 
 // Bento's prop-option is an unconstrained object. Limit what a chart may disclose;
 // the document validator cannot remove private payloads inside this one field.
+const series = ["type", "name", "data", "itemStyle"];
 const axis = ["type", "data", "min", "max", "name", "axisLabel", "axisLine", "splitLine"];
 const textStyle = ["color", "fontFamily", "fontSize", "fontWeight", "formatter"];
 // prettier-ignore
 const chartFields: Record<string, readonly string[]> = {
   option: ["color", "series", "xAxis", "yAxis", "legend", "grid", "tooltip", "textStyle", "dataZoom"],
   dataZoom: ["type", "start", "end"],
-  series: ["type", "name", "data", "yAxisIndex", "barWidth", "smooth", "symbol", "symbolSize", "radius", "itemStyle", "lineStyle", "areaStyle", "label"],
+  series,
+  "series.bar": [...series, "yAxisIndex", "barWidth"],
+  "series.line": [...series, "yAxisIndex", "smooth", "symbol", "symbolSize", "lineStyle", "areaStyle"],
+  "series.scatter": [...series, "yAxisIndex", "symbol", "symbolSize"],
+  "series.pie": [...series, "radius", "label"],
   data: ["name", "value", "itemStyle"],
   xAxis: axis, yAxis: axis,
-  legend: ["show", "top", "bottom", "left", "right", "data", "textStyle"],
+  legend: ["show", "top", "bottom", "textStyle"],
   grid: ["top", "right", "bottom", "left", "containLabel"],
   tooltip: ["show", "trigger", "formatter"],
   textStyle, axisLabel: textStyle,
@@ -26,8 +31,10 @@ const chartFields: Record<string, readonly string[]> = {
 function checkChart(value: unknown, key = "option"): void {
   if (!value || typeof value !== "object") return;
   if (Array.isArray(value)) return value.forEach((v) => checkChart(v, key));
+  // A label formatter is public on a pie, but ignored on a bar.
+  const fields = chartFields[key === "series" && "type" in value ? "series." + value.type : key];
   for (const [name, v] of Object.entries(value)) {
-    if (!chartFields[key]?.includes(name))
+    if (!fields?.includes(name))
       throw new Error(
         "This chart cannot be shared without losing data. Simplify it before publishing.",
       );
@@ -56,7 +63,9 @@ interface Deck {
   slides: Slide[];
 }
 
-export function publicDeck(doc: Deck) {
+// The saved revision is immutable. Project the parsed document in place.
+export function publicDeck(text: string) {
+  const doc: Deck = JSON.parse(text.trimStart());
   if (doc.format !== "bento/slides") throw new Error("Open a Bento Slides document.");
   const byId = new Map(doc.slides.map((s) => [s.id, s]));
   const visible = new Set(doc.slides.filter((s) => !s.hidden && !s.stateOf));
@@ -70,29 +79,8 @@ export function publicDeck(doc: Deck) {
       if (parent && visible.has(parent)) visible.add(target);
     }
   }
-  // Only these top-level values are public. Omit assets, metadata, history and notes
-  // before copying; the vendored schema handles the drawing fields themselves.
-  const pick = (value: object, keys: string[]) =>
-    Object.fromEntries(Object.entries(value).filter(([key]) => keys.includes(key)));
-  const deck = structuredClone({
-    ...pick(doc, ["format", "version", "title", "size", "theme", "present"]),
-    slides: doc.slides
-      .filter((s) => visible.has(s))
-      .map((s) =>
-        pick(s, [
-          "id",
-          "name",
-          "background",
-          "themeRefs",
-          "transition",
-          "stateOf",
-          "hover",
-          "unnumbered",
-          "elements",
-        ]),
-      ),
-  }) as unknown as Deck;
-  for (const slide of deck.slides) {
+  doc.slides = doc.slides.filter((slide) => visible.has(slide));
+  for (const slide of doc.slides) {
     const tables = new Set(slide.elements.filter((el) => el.type === "table").map((el) => el.id));
     for (const el of slide.elements) {
       if (!["text", "shape", "table", "chart"].includes(el.type))
@@ -108,6 +96,6 @@ export function publicDeck(doc: Deck) {
       if (!target || !visible.has(target)) delete el.link;
     }
   }
-  if (!validate(deck)) throw new Error("The public slides do not match the Bento schema.");
-  return deck;
+  if (!validate(doc)) throw new Error("The public slides do not match the Bento schema.");
+  return doc;
 }
