@@ -88,6 +88,7 @@ export const dataFolder: MapNodeInput[] = [
     "desktop-window.json",
     t("桌面端窗口的位置和大小。", "Where the desktop window was."),
   ),
+  own("plugins-lock", "plugins.lock", t("下次启动要加载的插件。", "Plugins the next start loads.")),
   own("hmr", "hmr/", t("当前和以前的程序版本。", "This build and earlier ones.")),
   own("docs", "docs/", t("给 Agent 离线查的文档。", "The docs, for Agents to read offline.")),
   own("bin", "bin/", t("Agent 和终端用的 penguin 命令。", "penguin, for Agents and terminals.")),
