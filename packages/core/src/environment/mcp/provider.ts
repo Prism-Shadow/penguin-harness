@@ -34,12 +34,7 @@
  * Docs: /docs/tools § "MCP servers".
  */
 import type { McpServerConnectResult } from "@prismshadow/amsp/records";
-import type {
-  ApprovalTarget,
-  MCPServerConfig,
-  ToolDefinition,
-  ToolPermission,
-} from "../../interfaces/index.js";
+import type { MCPServerConfig, ToolDefinition, ToolPermission } from "../../interfaces/index.js";
 import type { BuiltinTool } from "../tools/types.js";
 import type { McpAuthResolver } from "./auth.js";
 import { mcpSkipMessage, resolveMCPServers, type SkippedMCPServer } from "./config.js";
@@ -63,7 +58,7 @@ export interface McpToolProviderOptions extends McpSpawnOptions {
 /** A tool of the running context's list, and where it comes from. */
 interface ListedTool {
   tool: BuiltinTool;
-  target: ApprovalTarget;
+  target: { server: string; tool: string };
 }
 
 export class McpToolProvider {
@@ -180,11 +175,6 @@ export class McpToolProvider {
   /** Permission of a discovered MCP tool (undefined before discovery or for unknown names). */
   toolPermission(name: string): ToolPermission | undefined {
     return this.byName.get(name)?.tool.definition.permission;
-  }
-
-  /** The server and tool behind a full tool name (undefined before discovery or for unknown names). */
-  toolTarget(name: string): ApprovalTarget | undefined {
-    return this.byName.get(name)?.target;
   }
 
   /** Closes every client (stdio child processes included), for good. Idempotent. */

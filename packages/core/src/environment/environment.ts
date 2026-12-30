@@ -31,7 +31,6 @@ import path from "node:path";
 import { partialToolCallOutput, toolCallOutput, userText } from "@prismshadow/amsp/records";
 import type { McpServerConnectResult, AmspRecord, ToolStatus } from "@prismshadow/amsp/records";
 import type {
-  ApprovalTarget,
   ApproveFn,
   BackgroundCommandInfo,
   BackgroundSubagentInfo,
@@ -705,15 +704,6 @@ export class Environment implements EnvironmentInterface {
       this.toolConfig.customTools.find((t) => t.name === name)?.permission ??
       this.mcp?.toolPermission(name)
     );
-  }
-
-  /** What the Human boundary is told about one call (see EnvironmentInterface.callFacts). */
-  callFacts({ name }: { name: string }): { permission: ToolPermission; target?: ApprovalTarget } {
-    const target = this.mcp?.toolTarget(name);
-    return {
-      permission: this.toolPermission(name) ?? "rw",
-      ...(target !== undefined ? { target } : {}),
-    };
   }
 
   /**

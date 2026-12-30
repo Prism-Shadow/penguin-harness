@@ -58,12 +58,6 @@ export interface ApprovalReason {
   rule: string;
 }
 
-/** The MCP server and tool a call runs, by the names the server's entry and the server itself use. */
-export interface ApprovalTarget {
-  server: string;
-  tool: string;
-}
-
 /**
  * What `Session` tells an {@link ApproveFn} besides the call itself. Plain data: it crosses from
  * the Session plugin to a host that has its own copy of these types.
@@ -76,8 +70,6 @@ export interface ApprovalContext {
    * up itself. Absent = the Session is older than this field.
    */
   permission?: ToolPermission;
-  /** The server and tool behind the call, when it is an MCP one. */
-  target?: ApprovalTarget;
   /** Present when the Project's security policy asks for a person (see {@link ApprovalReason}). */
   reason?: ApprovalReason;
 }

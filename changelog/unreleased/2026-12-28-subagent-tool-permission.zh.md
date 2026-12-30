@@ -11,5 +11,4 @@
 
 ## 细节
 
-- `ApprovalContext` 新增 `permission`；MCP 调用另有 `target`，包含 Server 名和工具名。Web App 的服务端和 CLI 都按 `permission` 决定。
-- `EnvironmentInterface` 新增可选的 `callFacts`。
+- `ApprovalContext` 新增 `permission`。Web App 的服务端和 CLI 都按 `permission` 决定。
