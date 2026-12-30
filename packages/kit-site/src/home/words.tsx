@@ -19,7 +19,7 @@ export function Title({ children, className }: { children: string; className?: s
 }
 
 /** What is said of one app: for whom, what it shows of the kit, and what it is made of. */
-export function Words({ title, text, app, wide, className }: { title: string; text: string; app: AppName; wide?: boolean; className?: string }) {
+export const Words = React.memo(function Words({ title, text, app, wide, className }: { title: string; text: string; app: AppName; wide?: boolean; className?: string }) {
   return (
     <div className={cn("grid items-end gap-x-12 gap-y-5", wide && "@5xl/page:grid-cols-[1fr_auto]", className)}>
       <Title>{title}</Title>
@@ -29,4 +29,4 @@ export function Words({ title, text, app, wide, className }: { title: string; te
       </div>
     </div>
   )
-}
+})

@@ -1,7 +1,7 @@
 // A coffee roaster's batch as it runs: the side has the color of the beans, the chart follows the last good batch, the slider is the gas.
 import * as React from "react"
 import { FlameKindlingIcon } from "lucide-react"
-import { CartesianGrid, Line, LineChart, ReferenceLine, useXAxisScale, useYAxisScale, XAxis, YAxis, ZIndexLayer } from "recharts"
+import { CartesianGrid, Line, LineChart, ReferenceLine, usePlotArea, useXAxisScale, useYAxisScale, XAxis, YAxis, ZIndexLayer } from "recharts"
 import { Alert, AlertAction, AlertDescription, AlertTitle, AppTitleRow, Button, ChartContainer, Slider, cn, useKitLocale, type ChartConfig, type KitLocale } from "@prismshadow/penguin-kit"
 
 const en = {
@@ -15,7 +15,6 @@ const en = {
   gas: "Gas",
   drop: "Drop the beans",
   again: "Next batch",
-  last: "Last good batch",
   crack: "First crack",
   outNow: "The flame is out",
   outThen: "The beans are cooling. Light it now and this batch can still be saved.",
@@ -35,7 +34,6 @@ const TEXT: Record<KitLocale, typeof en> = {
     gas: "火力",
     drop: "下豆",
     again: "再烘一锅",
-    last: "上次烘得好的",
     crack: "一爆",
     outNow: "火灭了",
     outThen: "豆子正在凉下来。现在点火，这一锅还有救。",
@@ -136,7 +134,7 @@ export default function RoastApp({ playing = true, trouble = false, headingLevel
             <Figure name={t.after} value={after ? clock(after) : "—"} />
             <p className="ms-auto text-sm text-muted-foreground @max-2xl/app:hidden">{t.fast}</p>
           </div>
-          <Chart draw={curve} crack={t.crack} last={t.last} />
+          <Chart draw={curve} />
           {/* One place for both, as high as the higher one: nothing moves when the flame goes out. */}
           <div className="grid border-t pt-3 @2xl/app:pt-5">
             <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-3 @2xl/app:gap-x-6 [grid-area:1/1]", out && "invisible")}>
@@ -172,15 +170,29 @@ export default function RoastApp({ playing = true, trouble = false, headingLevel
 type DrawCurve = (temps: number[], color: string) => void
 const AXIS = Array.from({ length: END / STEP + 1 }, (_, i) => ({ at: i * STEP, last: GOOD[i] }))
 
+const CHART = { last: { color: "var(--muted-foreground)" } } satisfies ChartConfig
+/** The one word of the chart, so that another language is no other chart. */
+function CrackLabel() {
+  const t = TEXT[useKitLocale()]
+  const [x, y] = [useXAxisScale(), useYAxisScale()]
+  const room = usePlotArea()
+  return x && y && room && room.height > 120 ? (
+    <text x={x(0)! + 6} y={y(CRACK)! + 18} className="fill-muted-foreground text-sm">
+      {t.crack} {CRACK}°
+    </text>
+  ) : null
+}
+
 /** Everything of the chart that stands still. Only its curve is drawn again as the batch goes on. */
-const Chart = React.memo(function Chart({ draw, crack, last }: { draw: React.Ref<DrawCurve>; crack: string; last: string }) {
+const Chart = React.memo(function Chart({ draw }: { draw: React.Ref<DrawCurve> }) {
   return (
-    <ChartContainer config={{ last: { label: last, color: "var(--muted-foreground)" } } satisfies ChartConfig} className="aspect-auto min-h-0 w-full flex-1">
+    <ChartContainer config={CHART} className="aspect-auto min-h-0 w-full flex-1">
       <LineChart data={AXIS} margin={{ left: 0, right: 12, top: 12 }}>
         <CartesianGrid vertical={false} />
         <XAxis dataKey="at" type="number" domain={[0, END]} ticks={[0, 120, 240, 360, 480, 600, 720]} tickFormatter={(s: number) => clock(s)} tickLine={false} axisLine={false} tickMargin={8} />
         <YAxis domain={[80, 230]} ticks={[90, 130, 170, 210]} tickFormatter={(n: number) => `${n}°`} tickLine={false} axisLine={false} width={44} />
-        <ReferenceLine y={CRACK} stroke="var(--border)" label={{ value: `${crack} ${CRACK}°`, position: "insideTopLeft", fill: "var(--muted-foreground)", fontSize: 13 }} />
+        <ReferenceLine y={CRACK} stroke="var(--border)" />
+        <CrackLabel />
         <Line isAnimationActive={false} dataKey="last" type="monotone" stroke="var(--color-last)" strokeWidth={2} strokeDasharray="3 6" strokeLinecap="round" dot={false} />
         {/* Over the good batch, whose line has 400. */}
         <ZIndexLayer zIndex={500}>

@@ -64,7 +64,7 @@ export function WithoutSaying() {
     <section className="mt-24 grid border-y @5xl/page:mt-40 @6xl/page:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]" data-without-saying>
       <Words title={t.title} text={t.text} app="roast" className="content-end px-(--site-page-px) py-10 @6xl/page:col-start-2 @6xl/page:min-h-[calc(100svh-var(--shell-row))]" />
       {/* ui-allow hand-size: the app and the words under it share the window's height */}
-      <div className="sticky top-0 z-raised h-[min(60svh,34rem)] self-start border-y bg-background @6xl/page:col-start-1 @6xl/page:row-span-2 @6xl/page:row-start-1 @6xl/page:h-[calc(100svh-var(--shell-row))] @6xl/page:border-y-0 @6xl/page:border-e">
+      <div className="sticky top-0 z-raised h-[min(67svh,38rem)] self-start border-y bg-background @6xl/page:col-start-1 @6xl/page:row-span-2 @6xl/page:row-start-1 @6xl/page:h-[calc(100svh-var(--shell-row))] @6xl/page:border-y-0 @6xl/page:border-e">
         <RoastFrame shown={shown} title={t.frame} />
       </div>
       <div className="px-(--site-page-px) @6xl/page:col-start-2">
@@ -73,7 +73,7 @@ export function WithoutSaying() {
           const [say, note] = t.asked[s]
           return (
             // ui-allow hand-size: one wish to less than half a window
-            <div key={s} ref={at(s)} data-step={s} className="flex min-h-[36svh] flex-col justify-center gap-3 last:mb-[20svh]">
+            <div key={s} ref={at(s)} data-step={s} className="flex min-h-[36svh] flex-col gap-3 pt-6 last:mb-[20svh] @6xl/page:justify-center @6xl/page:pt-0">
               <h3 className={cn("text-3xl leading-tight font-medium tracking-tight text-balance transition-colors duration-(--duration-spring-effects-slow)", step !== s && "text-muted-foreground", lang === "zh" && "-ms-[0.5em]")}>{s === "dark" && dark ? t.byDay : say}</h3>
               <p className="max-w-sm text-lg text-pretty">
                 {s === "phone" ? <span className="sm:hidden">{t.inHand}</span> : null}
@@ -104,14 +104,15 @@ function RoastFrame({ shown, title }: { shown: Omit<RoastShown, "playing">; titl
     now.current = { ...shown, playing: seen && !matchMedia("(prefers-reduced-motion: reduce)").matches }
     tell()
   }, [shown, seen, tell])
+  const app = React.useMemo(() => <SiteFrame ref={frame} title={title} src={src} inTurn waiting={null} onReady={tell} />, [title, src, tell])
   return (
     <div ref={place} className="size-full">
-      <SiteFrame ref={frame} title={title} src={src} inTurn waiting={null} onReady={tell} />
+      {app}
     </div>
   )
 }
 
-/** The wish that has come past the middle of the page's box, or past the app over it where the page is narrow. */
+/** The wish that has come past the middle of the page's box; where the app stands over the words, the one that comes in under it. */
 function useStep() {
   const [step, setStep] = React.useState<Step>()
   const boxes = React.useRef(new Map<Step, HTMLElement>())
@@ -122,7 +123,7 @@ function useStep() {
     const look = () => {
       asked = 0
       const view = page.getBoundingClientRect()
-      const line = view.top + view.height * (view.width < 1152 ? 0.72 : 0.56)
+      const line = view.top + view.height * (view.width < 1152 ? 0.94 : 0.56)
       setStep(steps.findLast((s) => (boxes.current.get(s)?.getBoundingClientRect().top ?? Infinity) <= line))
     }
     const onScroll = () => {

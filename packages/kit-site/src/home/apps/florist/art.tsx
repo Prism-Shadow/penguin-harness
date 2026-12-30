@@ -3,34 +3,40 @@ import { cn } from "@prismshadow/penguin-kit"
 
 /**
  * The flowers, each a head of plain shapes about 100 wide round its own middle, and the paper they
- * are wrapped in. A petal is one shape turned round the middle.
+ * are wrapped in. A ring of petals is one shape turned round the middle and drawn as a single path, so
+ * a full bunch is some hundred paths and not a thousand.
  */
-const turn = (n: number, of: (i: number) => React.ReactNode, from = 0) =>
-  Array.from({ length: n }, (_, i) => (
-    <g key={i} transform={`rotate(${from + (i * 360) / n})`}>
-      {of(i)}
-    </g>
-  ))
+const ring = (n: number, petal: (turn: (x: number, y: number) => string, degrees: number) => string, from = 0) =>
+  Array.from({ length: n }, (_, i) => {
+    const degrees = from + (i * 360) / n
+    const [sin, cos] = [Math.sin((degrees * Math.PI) / 180), Math.cos((degrees * Math.PI) / 180)]
+    return petal((x, y) => `${(x * cos - y * sin).toFixed(2)} ${(x * sin + y * cos).toFixed(2)}`, degrees)
+  }).join("")
 
-const Peony = () => (
+/** Petals with an outline of their own: every point of it is turned. */
+const petals = (n: number, d: string, from = 0) => ring(n, (turn) => d.replace(/(-?[\d.]+) (-?[\d.]+)/g, (_, x, y) => turn(+x, +y)), from)
+/** Round ones, `up` from the middle. */
+const rounds = (n: number, up: number, rx: number, ry: number, from = 0) => ring(n, (turn, degrees) => `M${turn(-rx, -up)}A${rx} ${ry} ${degrees} 1 1 ${turn(rx, -up)}A${rx} ${ry} ${degrees} 1 1 ${turn(-rx, -up)}Z`, from)
+
+const peony = (
   <>
-    {turn(9, () => <circle cy={-31} r={19} fill="#f7a8c4" />)}
-    {turn(8, () => <circle cy={-24} r={17} fill="#f07fa8" />, 20)}
-    {turn(7, () => <circle cy={-15} r={14} fill="#e45f90" />, 5)}
-    {turn(5, () => <circle cy={-8} r={10} fill="#cf4378" />, 30)}
+    <path d={rounds(9, 31, 19, 19)} fill="#f7a8c4" />
+    <path d={rounds(8, 24, 17, 17, 20)} fill="#f07fa8" />
+    <path d={rounds(7, 15, 14, 14, 5)} fill="#e45f90" />
+    <path d={rounds(5, 8, 10, 10, 30)} fill="#cf4378" />
     <circle r={6} fill="#a92c5d" />
   </>
 )
-const Ranunculus = () => (
+const ranunculus = (
   <>
-    {turn(7, () => <ellipse cy={-22} rx={23} ry={21} fill="#ff8a5c" />)}
-    {turn(6, () => <ellipse cy={-15} rx={18} ry={16} fill="#f86a3f" />, 25)}
-    {turn(5, () => <ellipse cy={-9} rx={14} ry={12} fill="#e5502a" />, 10)}
-    {turn(4, () => <ellipse cy={-5} rx={9} ry={7} fill="#c83d1c" />, 40)}
+    <path d={rounds(7, 22, 23, 21)} fill="#ff8a5c" />
+    <path d={rounds(6, 15, 18, 16, 25)} fill="#f86a3f" />
+    <path d={rounds(5, 9, 14, 12, 10)} fill="#e5502a" />
+    <path d={rounds(4, 5, 9, 7, 40)} fill="#c83d1c" />
     <circle r={4} fill="#6d7a2b" />
   </>
 )
-const Tulip = () => (
+const tulip = (
   <>
     <path d="M-25 -18C-32 12 -22 34 0 36C22 34 32 12 25 -18C20 -34 12 -40 9 -44C4 -36 2 -32 0 -28C-2 -32 -4 -36 -9 -44C-12 -40 -20 -34 -25 -18Z" fill="#c81f2f" />
     <path d="M-25 -20C-34 10 -22 34 0 36C-12 14 -14 -8 -25 -20Z" fill="#e63946" />
@@ -38,34 +44,34 @@ const Tulip = () => (
     <path d="M0 -36C-17 -12 -15 24 0 36C15 24 17 -12 0 -36Z" fill="#f2545f" />
   </>
 )
-const Cornflower = () => (
+const cornflower = (
   <>
-    {turn(11, () => <path d="M-3 0L-12 -34L-6 -39L-3 -34L0 -46L3 -34L6 -39L12 -34L3 0Z" fill="#3558d4" />)}
-    {turn(9, () => <path d="M-3 0L-6 -24L0 -29L6 -24L3 0Z" fill="#1f3aa6" />, 17)}
-    {turn(8, () => <circle cy={-9} r={3} fill="#8e5bd6" />, 8)}
+    <path d={petals(11, "M-3 0L-12 -34L-6 -39L-3 -34L0 -46L3 -34L6 -39L12 -34L3 0Z")} fill="#3558d4" />
+    <path d={petals(9, "M-3 0L-6 -24L0 -29L6 -24L3 0Z", 17)} fill="#1f3aa6" />
+    <path d={rounds(8, 9, 3, 3, 8)} fill="#8e5bd6" />
     <circle r={6} fill="#5a2fa0" />
   </>
 )
-const Anemone = () => (
+const anemone = (
   <>
-    {turn(7, () => <path d="M0 4C-25 -10 -23 -46 -4 -48L0 -45L5 -49C24 -44 24 -10 0 4Z" fill="#fff" />)}
-    {turn(7, () => <path d="M0 0C-13 -12 -12 -32 0 -37C12 -32 13 -12 0 0Z" fill="#e8e6f4" />, 26)}
-    {turn(18, () => <circle cy={-17} r={2.2} fill="#2b2440" />)}
+    <path d={petals(7, "M0 4C-25 -10 -23 -46 -4 -48L0 -45L5 -49C24 -44 24 -10 0 4Z")} fill="#fff" />
+    <path d={petals(7, "M0 0C-13 -12 -12 -32 0 -37C12 -32 13 -12 0 0Z", 26)} fill="#e8e6f4" />
+    <path d={rounds(18, 17, 2.2, 2.2)} fill="#2b2440" />
     <circle r={10} fill="#2b2440" />
     <circle r={5} fill="#4c4270" />
   </>
 )
-const Scabiosa = () => (
+const scabiosa = (
   <>
-    {turn(13, () => <path d="M0 0L-10 -40L-5 -45L0 -40L5 -45L10 -40Z" fill="#a987ea" />)}
-    {turn(11, () => <path d="M0 0L-8 -30L0 -34L8 -30Z" fill="#8a62d8" />, 14)}
+    <path d={petals(13, "M0 0L-10 -40L-5 -45L0 -40L5 -45L10 -40Z")} fill="#a987ea" />
+    <path d={petals(11, "M0 0L-8 -30L0 -34L8 -30Z", 14)} fill="#8a62d8" />
     <circle r={17} fill="#6f47c0" />
-    {turn(9, () => <circle cy={-11} r={2.6} fill="#e4d7fb" />)}
-    {turn(5, () => <circle cy={-5} r={2.4} fill="#e4d7fb" />, 20)}
+    <path d={rounds(9, 11, 2.6, 2.6)} fill="#e4d7fb" />
+    <path d={rounds(5, 5, 2.4, 2.4, 20)} fill="#e4d7fb" />
   </>
 )
 /** A branch, drawn upward from its foot at the middle of the bunch. */
-const Eucalyptus = () => (
+const eucalyptus = (
   <>
     <path d="M0 60C4 20 -4 -20 0 -58" fill="none" stroke="#55786a" strokeWidth={4} strokeLinecap="round" />
     {[44, 24, 4, -16, -35].map((y, i) => (
@@ -78,17 +84,16 @@ const Eucalyptus = () => (
   </>
 )
 
-const heads = { peony: Peony, ranunculus: Ranunculus, tulip: Tulip, cornflower: Cornflower, anemone: Anemone, scabiosa: Scabiosa, eucalyptus: Eucalyptus }
+const heads = { peony, ranunculus, tulip, cornflower, anemone, scabiosa, eucalyptus }
 export type Kind = keyof typeof heads
 const size: Record<Kind, number> = { peony: 1.42, ranunculus: 1.12, tulip: 1.12, cornflower: 0.98, anemone: 1.16, scabiosa: 1.02, eucalyptus: 1.75 }
 
 /** One flower by itself, for the list. */
 export function Flower({ kind, className }: { kind: Kind; className?: string }) {
-  const Head = heads[kind]
   return (
     <svg viewBox="-54 -54 108 108" className={className} aria-hidden>
       <g transform={kind === "eucalyptus" ? "scale(0.74)" : undefined}>
-        <Head />
+        {heads[kind]}
       </g>
     </svg>
   )
@@ -138,13 +143,13 @@ export const Bouquet = React.memo(function Bouquet({ stems, paper, tied, onTake,
       <path className={fill} d="M330 622L570 208L592 392Z" fill={fold} />
       {branches.map((s) => {
         const at = branchOf(s.slot)
-        return <Put key={s.id} kind={s.kind} x={at.x} y={at.y} turned={at.turn} onTake={() => onTake(s.id)} />
+        return <Put key={s.id} kind={s.kind} x={at.x} y={at.y} turned={at.turn} id={s.id} onTake={onTake} />
       })}
       {/* Leaves close the dome, so no paper shows between two flowers. */}
       {turnedLeaves}
       {flowers.map((s) => {
         const at = placeOf(s.slot)
-        return <Put key={s.id} kind={s.kind} x={at.x} y={at.y} turned={s.kind === "tulip" ? (at.x - MIDDLE.x) * 0.22 : s.slot * 47} onTake={() => onTake(s.id)} />
+        return <Put key={s.id} kind={s.kind} x={at.x} y={at.y} turned={s.kind === "tulip" ? (at.x - MIDDLE.x) * 0.22 : s.slot * 47} id={s.id} onTake={onTake} />
       })}
       <path className={fill} d="M330 640L70 392L176 452L300 520Z" fill={front} />
       <path className={fill} d="M330 640L592 392L470 446L262 508Z" fill={fold} />
@@ -175,19 +180,18 @@ const turnedLeaves = Array.from({ length: 13 }, (_, i) => {
   )
 })
 
-function Put({ kind, x, y, turned, onTake }: { kind: Kind; x: number; y: number; turned: number; onTake: () => void }) {
-  const Head = heads[kind]
+const Put = React.memo(function Put({ id, kind, x, y, turned, onTake }: { id: number; kind: Kind; x: number; y: number; turned: number; onTake: (id: number) => void }) {
   const s = size[kind]
   return (
     // ui-allow clickable-box: a second way; the keyboard has the number beside each flower
-    <g transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`} onClick={onTake} className="cursor-pointer">
+    <g transform={`translate(${x.toFixed(1)} ${y.toFixed(1)})`} onClick={() => onTake(id)} className="cursor-pointer">
       {/* It grows into its place, and nods under the pointer. */}
       <g className="transition-[scale,rotate] duration-(--duration-spring-expressive-default) ease-(--ease-spring-expressive-default) hover:scale-108 hover:rotate-8 motion-reduce:transition-none starting:scale-0">
         <g transform={`scale(${s}) rotate(${turned.toFixed(1)})`}>
           {kind === "eucalyptus" ? null : <circle cx={0} cy={0} r={43} transform={`rotate(${-turned.toFixed(1)}) translate(3 7)`} fill="#1c1400" opacity={0.16} />}
-          <Head />
+          {heads[kind]}
         </g>
       </g>
     </g>
   )
-}
+})

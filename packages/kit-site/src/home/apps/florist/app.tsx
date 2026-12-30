@@ -84,16 +84,19 @@ export default function FloristApp({ headingLevel }: { headingLevel?: 1 | 2 | 3 
   }, [mine, next, stems])
 
   const count = (kind: Kind) => stems.filter((s) => s.kind === kind).length
-  const set = (kind: Kind, to: number) =>
-    setStems((was) => {
-      let now = was
-      while (now.filter((s) => s.kind === kind).length < to) now = put(now, kind)
-      while (now.filter((s) => s.kind === kind).length > to) {
-        const last = now.findLast((s) => s.kind === kind)
-        now = now.filter((s) => s !== last)
-      }
-      return now
-    })
+  const set = React.useCallback(
+    (kind: Kind, to: number) =>
+      setStems((was) => {
+        let now = was
+        while (now.length < MOST && now.filter((s) => s.kind === kind).length < to) now = put(now, kind)
+        while (now.filter((s) => s.kind === kind).length > to) {
+          const last = now.findLast((s) => s.kind === kind)
+          now = now.filter((s) => s !== last)
+        }
+        return now
+      }),
+    []
+  )
   const take = React.useCallback((id: number) => setStems((was) => was.filter((s) => s.id !== id)), [])
   const total = KINDS.reduce((sum, k) => sum + k.price * count(k.kind), stems.length ? 18 : 0)
 
@@ -117,14 +120,7 @@ export default function FloristApp({ headingLevel }: { headingLevel?: 1 | 2 | 3 
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 @2xl/app:p-5">
           <ul className="flex flex-col divide-y">
             {KINDS.map(({ kind, price }) => (
-              <li key={kind} className="flex items-center gap-3 py-1.5 first:pt-0">
-                <Flower kind={kind} className="size-10 shrink-0" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium">{t.flowers[kind]}</p>
-                  <p className="text-sm text-muted-foreground">{t.money}{price}</p>
-                </div>
-                <NumberInput aria-label={t.flowers[kind]} className="w-28" min={0} max={count(kind) + MOST - stems.length} value={count(kind)} onValueChange={(to) => set(kind, to ?? 0)} />
-              </li>
+              <Row key={kind} kind={kind} name={t.flowers[kind]} price={`${t.money}${price}`} count={count(kind)} full={stems.length >= MOST} onSet={set} />
             ))}
           </ul>
           <div>
@@ -162,3 +158,17 @@ export default function FloristApp({ headingLevel }: { headingLevel?: 1 | 2 | 3 
     </div>
   )
 }
+
+/** One kind of flower. Only the row whose number changes is drawn again. */
+const Row = React.memo(function Row({ kind, name, price, count, full, onSet }: { kind: Kind; name: string; price: string; count: number; full: boolean; onSet: (kind: Kind, to: number) => void }) {
+  return (
+    <li className="flex items-center gap-3 py-1.5 first:pt-0">
+      <Flower kind={kind} className="size-10 shrink-0" />
+      <div className="min-w-0 flex-1">
+        <p className="truncate font-medium">{name}</p>
+        <p className="text-sm text-muted-foreground">{price}</p>
+      </div>
+      <NumberInput aria-label={name} className="w-28" min={0} max={full ? count : MOST} value={count} onValueChange={(to) => onSet(kind, to ?? 0)} />
+    </li>
+  )
+})

@@ -64,7 +64,7 @@ export function HomePage() {
           </div>
           <MadeOf app="florist" className="mt-auto pt-3 max-sm:pt-6" />
         </header>
-        <div className="border-t @6xl/page:min-h-0 @6xl/page:border-s @6xl/page:border-t-0">
+        <div className="border-t [contain-intrinsic-height:auto_80rem] [content-visibility:auto] @6xl/page:min-h-0 @6xl/page:border-s @6xl/page:border-t-0">
           <FloristApp headingLevel={2} />
         </div>
       </section>
@@ -76,7 +76,7 @@ export function HomePage() {
       {/* Two shops side by side, of another size and not on one line. */}
       <div className="grid gap-x-16 gap-y-24 px-(--site-page-px) pt-24 @5xl/page:grid-cols-[23rem_minmax(0,1fr)] @5xl/page:pt-40">
         <section className="flex flex-col gap-10">
-          <Playing className="h-176 max-w-sm">{(playing) => <DarkroomApp playing={playing} headingLevel={3} />}</Playing>
+          <Playing className="h-176 max-w-sm">{(playing) => <DarkroomApp playing={playing} headingLevel={2} />}</Playing>
           <Words title={t.darkroom[0]} text={t.darkroom[1]} app="darkroom" />
         </section>
         <section className="flex flex-col gap-10 @5xl/page:pt-24">

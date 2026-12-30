@@ -1,4 +1,5 @@
 import * as React from "react"
+import { cn } from "@prismshadow/penguin-kit"
 
 /** Draws what is in it when the reader is on the way to it. Its room is kept from the start. */
 export function WhenNear({ className, children }: { className?: string; children: React.ReactNode }) {
@@ -10,7 +11,7 @@ export function WhenNear({ className, children }: { className?: string; children
     return () => eye.disconnect()
   }, [])
   return (
-    <div ref={place} className={className}>
+    <div ref={place} className={cn("[contain-intrinsic-height:auto_40rem] [content-visibility:auto]", className)}>
       {near ? <React.Suspense>{children}</React.Suspense> : null}
     </div>
   )
