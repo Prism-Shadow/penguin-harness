@@ -69,7 +69,8 @@
  *   own usage is counted.
  * - A cancelled goal, and one whose run is gone, stay ended: nothing wakes them. The model learns
  *   of it once, from the next Task; an ending of its own is not told. If the context has been
- *   compacted since, it is given the objective, the updates and the work that runs with it.
+ *   compacted or the model switched since, it is given the objective, the updates and the work
+ *   that runs with it.
  *
  * Goals that are not persistent:
  * - `resting` stays outside their protocol and ends them as `blocked`, as any unknown status does,
@@ -200,6 +201,11 @@ const usage = (total: number) => ({
 const compacted = (status = "completed") => ({
   type: "event_msg",
   payload: { type: "compaction_end", status },
+});
+/** The end of a switch to another model, whose context opens without what the records before it say. */
+const switched = (update: object = { provider: "custom", model_id: "next" }) => ({
+  type: "event_msg",
+  payload: { type: "session_update", ...update },
 });
 const requestEnd = (status = "completed") => ({
   type: "event_msg",
@@ -843,7 +849,10 @@ describe("re-entry of a resting goal", () => {
     expect(tell("ended")).toEqual({});
   });
 
-  it("a goal that is over is told in full when the context was compacted since", async () => {
+  it.each([
+    ["the context was compacted", compacted()],
+    ["the model was switched", switched()],
+  ])("a goal that is over is told in full when %s since", async (_, replaced) => {
     const round = harness(start().context!);
     await ask("blocked");
     const asked = [round, usage(10), steering("use fewer tokens"), toolCall(), requestEnd()];
@@ -851,13 +860,14 @@ describe("re-entry of a resting goal", () => {
     stop();
     const ended = await readGoal();
     const work = { background_work: JSON.stringify([{ ...reviewer, reports: false }]) };
+    await task([...asked, compacted("aborted"), switched({})]);
     const { context: short } = tell("ended", work);
     expect(short).not.toMatch(/improve validation accuracy|use fewer tokens|sub-1/);
     await fs.writeFile(recordFile, JSON.stringify(ended), "utf8");
-    await task([...asked, compacted()]);
+    await task([...asked, replaced]);
     const { context } = tell("ended", work);
     expect(context).toContain("Go on with the objective once the user has answered");
-    expect(context).toMatch(/has been compacted\. [^\n]*\n\nimprove validation accuracy\n/);
+    expect(context).toMatch(/no longer in the context\. [^\n]*\n\nimprove validation accuracy\n/);
     expect(context).toContain("\n1. use fewer tokens\n");
     expect(context).toMatch(/no longer reports[^]*Still running:\n- subagent sub-1: /);
   });

@@ -32,8 +32,8 @@
  *   that does not revive it.
  * - Given a goal that ended as `blocked`, the user's answer runs as an ordinary Task that is told
  *   so. Whatever status the model writes from then on, the goal stays ended, and the evaluation it
- *   starts then still reports. If the context was compacted as the goal ended, the Task is given
- *   the objective, the updates and the work that runs with it.
+ *   starts then still reports. If the context was compacted as the goal ended, or the model
+ *   switched since, the Task is given the objective, the updates and the work that runs with it.
  * - Given a resting goal whose context the user compacts by hand, the wrap-up once its time has
  *   run out carries the updates and names the evaluation that runs.
  * - Given a Session that asks before every tool call, a persistent goal's tool call waits for
@@ -361,27 +361,34 @@ describe("persistent goals between runs", { timeout: 30_000 }, () => {
     expect(await goal.record()).toMatchObject({ status: "blocked", round: 1 });
   });
 
-  it("the answer to a blocked goal whose context was compacted meanwhile comes with what the goal was after", async () => {
-    await goal.close();
-    goal = await GoalSession.open({ compactAfterTurns: 3 });
-    goal.script.push(
-      { reply: command(EVALUATION) },
-      { reply: command("sleep 30", { run_in_background: true }) },
-      { reply: "May I use the GPU?", status: "blocked" },
-      { reply: "On it." },
-    );
-    await goal.startAndSay([CONSTRAINT]);
-    await goal.ended();
-    expect(goal.compactions).toBe(1);
-    await goal.say("Yes.");
-    await goal.idle();
-    expect(goal.requests).toHaveLength(4);
-    const answer = goal.requests[3]!;
-    expect(answer).toContain("The persistent goal has ended as");
-    expect(answer).toContain(OBJECTIVE);
-    expect(answer).toContain(`1. ${CONSTRAINT}`);
-    expect(answer).toMatch(/Still running:\\n- command proc-\w+: sleep 30/);
-  });
+  it.each([
+    { replaced: "compacted", compactAfterTurns: 3 },
+    { replaced: "handed over to another model", compactAfterTurns: undefined },
+  ])(
+    "the answer to a blocked goal whose context was $replaced meanwhile comes with what the goal was after",
+    async ({ compactAfterTurns }) => {
+      await goal.close();
+      goal = await GoalSession.open({ compactAfterTurns });
+      goal.script.push(
+        { reply: command(EVALUATION) },
+        { reply: command("sleep 30", { run_in_background: true }) },
+        { reply: "May I use the GPU?", status: "blocked" },
+        { reply: "On it." },
+      );
+      await goal.startAndSay([CONSTRAINT]);
+      await goal.ended();
+      if (!compactAfterTurns) await goal.switchModel();
+      expect(goal.compactions).toBe(compactAfterTurns ? 1 : 0);
+      await goal.say("Yes.");
+      await goal.idle();
+      expect(goal.requests).toHaveLength(4);
+      const answer = goal.requests[3]!;
+      expect(answer).toContain("The persistent goal has ended as");
+      expect(answer).toContain(OBJECTIVE);
+      expect(answer).toContain(`1. ${CONSTRAINT}`);
+      expect(answer).toMatch(/Still running:\\n- command proc-\w+: sleep 30/);
+    },
+  );
 
   it("a rest whose context the user compacts by hand still wraps up with everything", async () => {
     await goal.rest(command("sleep 30", { run_in_background: true }));

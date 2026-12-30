@@ -1,8 +1,8 @@
 // What a persistent goal (PRFC-0032) tells the model: the message of each round, the one behind
 // a user's message at rest, the ones a running Task is told — that a limit was reached, and the
 // goal again after a compaction — and that the goal is over. Text only: the decisions are
-// persistent.mjs's. A message that is the first since a compaction has to say everything the
-// goal needs, for the model has nothing else to go by.
+// persistent.mjs's. The first message in a new context has to say everything the goal needs, for
+// the model has nothing else to go by.
 import { visiblePath } from "./lib.mjs";
 import { modelView } from "./record.mjs";
 
@@ -262,8 +262,8 @@ const HOW_IT_ENDED = {
 /**
  * What the first Task after a goal that ended short of `complete` carries behind its own input. A
  * model that is asked to go on would otherwise take the goal for live, and count on a round that
- * never comes. When a compaction has taken the goal out of the context since (`forgotten`), it
- * could not go on either: what the goal was after, and what is `running`, is said again then.
+ * never comes. When the goal has dropped out of the context since (`forgotten`), it could not go
+ * on either: what the goal was after, and what is `running`, is said again then.
  */
 export function endedMessage(goal, { forgotten = false, running = [] } = {}) {
   return [
@@ -284,7 +284,7 @@ export function endedMessage(goal, { forgotten = false, running = [] } = {}) {
     ...(forgotten
       ? [
           "",
-          "The context has been compacted. The objective, for when you are to go on with it:",
+          "The goal is no longer in the context. Its objective, for when you are to go on with it:",
           "",
           goal.objective,
           ...updateLines(goal),

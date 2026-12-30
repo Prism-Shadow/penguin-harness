@@ -81,8 +81,9 @@ export const readTaskRecords = (file, sessionId, records) =>
   );
 
 /**
- * Whether the model has lost sight of the goal: a compaction has replaced its context, and no
- * message of the goal's has followed. `records` are the Session's latest, from its Trace.
+ * Whether the model has lost sight of the goal: its context has been replaced, by a compaction or
+ * by a switch to another model, and no message of the goal's has followed. `records` are the
+ * Session's latest, from its Trace.
  */
 export function forgotten(records) {
   const last = records.findLast(
@@ -90,7 +91,9 @@ export function forgotten(records) {
       isMainRecord(r) &&
       (r.payload?.type === "compaction_end"
         ? r.payload.status === "completed"
-        : r.payload?.sender === "harness" && isGoalMessage(r.payload.text)),
+        : r.payload?.type === "session_update"
+          ? r.payload.model_id !== undefined
+          : r.payload?.sender === "harness" && isGoalMessage(r.payload.text)),
   );
   return last?.payload.type !== "text";
 }

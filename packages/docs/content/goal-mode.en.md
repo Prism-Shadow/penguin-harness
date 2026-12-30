@@ -202,7 +202,7 @@ If the deadline passes while a Task runs, every tool call that is waiting for yo
 
 The goal line then shows the ending and how long the goal ran. It stays there, after a page reload too, until you send the next message.
 
-Nothing resumes a goal that has ended. You can still ask the model to go on, as an answer to a `blocked` goal does. It then works as in any conversation, with no further rounds and outside the goal's limits. Unless the goal ended as `complete`, a note with your next message, or with the next report, tells the model so. If the context was compacted before that, the note repeats the objective and the updates. To have the rest done as a goal, start a new one.
+Nothing resumes a goal that has ended. You can still ask the model to go on, as an answer to a `blocked` goal does. It then works as in any conversation, with no further rounds and outside the goal's limits. Unless the goal ended as `complete`, a note with your next message, or with the next report, tells the model so. If the context was compacted or the model switched before that, the note repeats the objective and the updates. To have the rest done as a goal, start a new one.
 
 To stop a persistent goal, use the stop button on the goal line. It works while the goal rests too, and makes no model request. The composer's regular stop interrupts a running round, and the goal ends as `cancelled` as well. So does [**Interrupt**](/chat#steer-queue-or-interrupt): your message then runs as an ordinary Task. Starting another goal on the Session stops a persistent goal that is resting there, also as `cancelled`.
 

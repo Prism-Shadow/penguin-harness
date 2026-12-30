@@ -62,6 +62,21 @@ export const EVALUATION =
 /** A requirement the user adds while the goal is live. */
 export const CONSTRAINT = "The candidate must use no more tokens than the baseline.";
 
+/** Has the Project offer one model alone, which the scripted one answers for. */
+const configureModel = (root: string, url: string, modelId: string): Promise<void> =>
+  saveProjectConfig(root, PROJECT, {
+    default_model: { provider: "custom", model_id: modelId },
+    models: [
+      {
+        provider: "custom",
+        model_id: modelId,
+        context_window: 200_000,
+        api_key: "sk-mock",
+        base_url: url,
+      },
+    ],
+  });
+
 export class GoalSession {
   /** What the model answers the goal's Session, request by request; past the end, plain text. */
   readonly script: Step[] = [];
@@ -99,18 +114,7 @@ export class GoalSession {
       },
       (n) => holds.get(n),
     );
-    await saveProjectConfig(root, PROJECT, {
-      default_model: { provider: "custom", model_id: MOCK_MODEL_ID },
-      models: [
-        {
-          provider: "custom",
-          model_id: MOCK_MODEL_ID,
-          context_window: 200_000,
-          api_key: "sk-mock",
-          base_url: mock.url,
-        },
-      ],
-    });
+    await configureModel(root, mock.url, MOCK_MODEL_ID);
     const agent = await createAgent({ root, projectId: PROJECT, agentId: AGENT });
     await installPlugin(root, PROJECT, AGENT, libraryPlugin("goal")!);
     if (opts.compactAfterTurns !== undefined) {
@@ -272,6 +276,13 @@ export class GoalSession {
   async expire(): Promise<void> {
     const record = { ...(await this.record()), deadline: new Date().toISOString() };
     await fs.writeFile(this.scratchpadFile("GOAL.record.json"), JSON.stringify(record));
+  }
+  /** The user switches the model once the one in use is no longer configured: it is asked for no summary, so no compaction marks the new context. */
+  async switchModel(): Promise<void> {
+    const next = `${MOCK_MODEL_ID}-next`;
+    await configureModel(this.root, this.mock.url, next);
+    await this.manager.startSwitch(this.row.sessionId, { provider: "custom", modelId: next });
+    await this.idle();
   }
   /** Waits until the goal's deadline has passed. */
   pastDeadline(): Promise<void> {
