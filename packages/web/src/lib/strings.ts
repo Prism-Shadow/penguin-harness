@@ -2886,7 +2886,7 @@ export const zh = {
     /** The Schedules tab's list: a task's on/off switch and row menu, named with the task, and its last run. */
     scheduleSwitch: (name: string): string => `按计划运行 ${name}`,
     scheduleRowActions: (name: string): string => `${name} 的更多操作`,
-    scheduleLastFired: (when: string): string => `上次触发 ${when}`,
+    scheduleLastFired: (when: string): string => `上次运行 ${when}`,
     tabApi: "API",
     agentsMd: "AGENTS.md",
     systemPrompt: "系统提示词",

@@ -1,8 +1,10 @@
 /**
- * One scheduled task in a list: what it does, when it runs, and at the end its switch and menu.
+ * One scheduled task in a list: what it does, when it runs and last ran, and at the end its switch
+ * and menu.
  * The chat dock's panel and the Agent settings' Schedule tab draw their tasks with it.
  */
 import type { ScheduleItem } from "@prismshadow/penguin-library-session/schedules";
+import { Fragment } from "react";
 import { MessageSquareIcon } from "lucide-react";
 import { useNavigate } from "react-router";
 import {
@@ -25,7 +27,6 @@ import {
   ThingMenu,
   ThingMenuButton,
   deleteEntry,
-  describeInstant,
   editEntry,
   useLocale,
   useProject,
@@ -66,10 +67,8 @@ export function ScheduleRow({
     chat === undefined ? undefined : chat ? S.schedule.targetFact(chat) : S.schedule.targetOther;
   const target = item.sessionId === undefined ? S.schedule.targetNew : named;
   const title = taskTitle(item);
-  const lastRun =
-    item.lastFiredAt === undefined
-      ? ""
-      : S.agent.scheduleLastFired(describeInstant(item.lastFiredAt, locale, new Date()));
+  const facts =
+    item.invalidReason !== undefined ? [item.invalidReason] : describeSchedule(item, locale);
   const getItems = () => [
     ...(elsewhere === undefined
       ? []
@@ -89,12 +88,10 @@ export function ScheduleRow({
     <ThingMenu getItems={getItems} render={<Item />}>
       <ItemContent>
         <ItemTitle className="w-full min-w-0">
-          {/* The whole prompt and its last run are not on screen. */}
+          {/* The whole prompt is not on screen. */}
           <Tooltip>
             <TooltipTrigger render={<span className="truncate" />}>{title}</TooltipTrigger>
-            <TooltipContent className="max-w-80 whitespace-pre-line">
-              {[item.prompt, lastRun].filter((line) => line !== "").join("\n")}
-            </TooltipContent>
+            <TooltipContent className="max-w-80 whitespace-pre-line">{item.prompt}</TooltipContent>
           </Tooltip>
           {item.queued && <Badge variant="secondary">{S.schedule.queued}</Badge>}
         </ItemTitle>
@@ -105,9 +102,16 @@ export function ScheduleRow({
               {S.schedule.statusNames[item.status] ?? item.status}
             </Status>
           )}
-          <ItemDescription>
+          <ItemDescription className="line-clamp-none">
             {item.status !== "active" && "· "}
-            {item.invalidReason ?? describeSchedule(item, locale)}
+            {/* A narrow row breaks between two facts, not within one. */}
+            {facts.map((fact, i) => (
+              <Fragment key={i}>
+                <span className="inline-block">
+                  {i < facts.length - 1 ? `${fact} ·` : fact}
+                </span>{" "}
+              </Fragment>
+            ))}
           </ItemDescription>
         </span>
         {(group !== undefined && elsewhere === undefined) ||
