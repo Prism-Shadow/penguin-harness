@@ -33,14 +33,16 @@ it("shares the visible deck and linked states without the working file's private
 it("keeps a gradient-only shape and the elements an arrow follows", () => {
   const doc = templateDeck("en", "brief", "Flow");
   const items = doc.slides[0].elements;
-  const fillGradient = {
-    angle: 80,
-    stops: [
-      { at: 0, color: "#487eca" },
-      { at: 1, color: "#2b595b" },
-    ],
-  };
-  Object.assign(items[0], { fill: "transparent", fillGradient, blur: 2, blend: "multiply" });
+  const stops = [
+    { at: 0, color: "#487eca" },
+    { at: 1, color: "#2b595b" },
+  ];
+  Object.assign(items[0], {
+    fill: "transparent",
+    fillGradient: { angle: 80, stops },
+    blur: 2,
+    blend: "multiply",
+  });
   const from = { el: items[1].id, side: "right" };
   const to = { el: items[2].id, side: "left" };
   items.push({
@@ -53,8 +55,8 @@ it("keeps a gradient-only shape and the elements an arrow follows", () => {
     lineEnd: "arrow",
   });
   const published = publicDeck(doc).slides[0].elements;
-  expect(published[0]).toMatchObject({ fillGradient, blur: 2, blend: "multiply" });
-  expect(published.at(-1)).toMatchObject({ from, to, lineEnd: "arrow" });
+  expect(published[0]).toEqual(items[0]);
+  expect(published.at(-1)).toEqual(items.at(-1));
 });
 
 it("does not publish an empty site or quietly drop an unsupported drawing", () => {
@@ -68,9 +70,10 @@ it("does not publish an empty site or quietly drop an unsupported drawing", () =
 
 it("keeps only a chart's link to a public table on the same slide", () => {
   const doc = templateDeck("en", "brief", "Agenda");
+  const option = { dataZoom: [{ type: "inside", start: 1, end: 60 }] };
   const chart = (tableId: string) => ({
     type: "chart",
-    option: {},
+    option,
     id: "chart-" + tableId,
     source: { tableId, path: "PRIVATE" },
   });
@@ -83,7 +86,10 @@ it("keeps only a chart's link to a public table on the same slide", () => {
   ];
   doc.slides[1].elements = [{ id: "other", type: "table", columns: [], rows: [] }];
   const [linked, other, text] = publicDeck(doc).slides[0].elements;
+  expect(linked.option).toEqual(option);
   expect(linked.source).toEqual({ tableId: "local" });
   expect(other.source).toBeUndefined();
   expect(text.source).toBeUndefined();
+  Object.assign(option, { other: "PRIVATE" });
+  expect(() => publicDeck(doc)).toThrow("This chart cannot be shared");
 });

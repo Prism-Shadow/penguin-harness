@@ -10,10 +10,12 @@ import native from "fs-native-extensions";
 
 export function localSites(home: string, port: number, owner: string) {
   const store = path.join(home, "sites");
-  const address = (id: string, entry: string) =>
-    new URL(
-      `http://${id}.app.localhost:${port}/` + entry.split("/").map(encodeURIComponent).join("/"),
-    );
+  const address = (id: string, entry: string) => {
+    const url = new URL(`http://${id}.app.localhost:${port}/`);
+    if (entry !== "ui/index.html" && entry !== "index.html")
+      url.pathname = entry.split("/").map(encodeURIComponent).join("/");
+    return url;
+  };
   const root = path.join(store, "public");
   const work = path.join(store, ".published-sites");
   const objects = path.join(work, "objects");
@@ -51,6 +53,13 @@ export function localSites(home: string, port: number, owner: string) {
     }
   }
 
+  // Existing links point at the origin, and older receipts hold just the object list.
+  function readReceipt(id: string): { entry: string; objects: string[] | null } {
+    const text = fs.readFileSync(path.join(reserved, id), "utf8");
+    const record = text ? JSON.parse(text) : null;
+    return record && !Array.isArray(record) ? record : { entry: "", objects: record };
+  }
+
   function list() {
     if (!fs.existsSync(receipts)) return [];
     return fs
@@ -58,12 +67,10 @@ export function localSites(home: string, port: number, owner: string) {
       .flatMap((id) => {
         const receipt = fs.statSync(path.join(receipts, id), { throwIfNoEntry: false });
         if (!receipt || !fs.existsSync(path.join(root, id))) return [];
-        const record = fs.readFileSync(path.join(reserved, id), "utf8");
-        if (!record) return [];
         return [
           {
             id,
-            url: address(id, JSON.parse(record).entry).href,
+            url: address(id, readReceipt(id).entry).href,
             publishedAt: receipt.mtime.toISOString(),
           },
         ];
@@ -130,8 +137,8 @@ export function localSites(home: string, port: number, owner: string) {
         )
           return false;
         const receipt = path.join(receipts, id);
-        const { objects: digests } = JSON.parse(fs.readFileSync(receipt, "utf8"));
-        for (const digest of digests) touched.add(digest);
+        for (const digest of readReceipt(id).objects ?? fs.readdirSync(objects))
+          touched.add(digest);
         fs.renameSync(path.join(root, id), pending);
         fs.unlinkSync(receipt);
         fs.truncateSync(path.join(reserved, id));

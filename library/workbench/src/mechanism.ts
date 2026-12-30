@@ -240,7 +240,12 @@ export abstract class Workbenches {
     agentId: string,
     enabled: boolean,
   ): Promise<{ workbenches: WorkbenchInfo[]; enabled: boolean }>;
-  abstract canonicalAgentId(projectId: string, agentId: string): Promise<string>;
+  /** The installation's stable key, including when its editor is off. */
+  abstract installationKey(
+    projectId: string,
+    agentId: string,
+    workbenchId: string,
+  ): Promise<string>;
   abstract publicPage(
     projectId: string,
     agentId: string,

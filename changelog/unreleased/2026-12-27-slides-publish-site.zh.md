@@ -3,6 +3,7 @@
 - **Date:** 2026-12-27
 - **Type:** feature
 - **Scope:** `plugins/use-bento-slides`
+- **PR:** [#2601](https://github.com/Prism-Shadow/penguin-harness/pull/2601)
 
 [English](2026-12-27-slides-publish-site.md)
 

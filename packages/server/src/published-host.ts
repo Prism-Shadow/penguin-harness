@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
 import type { MiddlewareHandler } from "hono";
@@ -34,7 +35,11 @@ export function publishedHost(root: string): MiddlewareHandler {
     const site = path.join(root, "sites", "public", slug);
     const serve = serveStatic({ root: site });
     return serve(c, async () => {
-      c.res = c.body(null, 404);
+      // Keep the short origin usable without moving the page away from its relative assets.
+      c.res =
+        c.req.path === "/" && existsSync(path.join(site, "ui/index.html"))
+          ? c.redirect("/ui/")
+          : c.body(null, 404);
     });
   };
 }

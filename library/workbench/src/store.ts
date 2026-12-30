@@ -160,6 +160,18 @@ function revisionOf(files: readonly SourceFile[]): string {
   return treeId(files.map((f) => ({ rel: f.rel, oid: blobOid(f.body) })));
 }
 
+/** Relative file names under a mounted directory, whether on disk or from a hot push. */
+export async function filesIn(
+  source: { dir: string } | { files: Map<string, Buffer> },
+  dir: string,
+) {
+  if ("dir" in source) return walk(path.join(source.dir, dir), []);
+  const prefix = dir + "/";
+  return Array.from(source.files.keys())
+    .filter((name) => name.startsWith(prefix))
+    .map((name) => name.slice(prefix.length));
+}
+
 /** Reads one workbench folder; null when it is not a workbench (no package.json). */
 export async function readFolder(dir: string, id: string): Promise<WorkbenchFolder | null> {
   let raw: string;

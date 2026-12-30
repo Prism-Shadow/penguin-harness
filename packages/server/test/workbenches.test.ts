@@ -427,6 +427,20 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
     });
   });
 
+  it("lets an administrator but not an ordinary project member manage published versions", async () => {
+    for (const { cookie, user } of [
+      await loginAdmin(t.app),
+      await provisionUser(t.app, "reader_wf"),
+    ]) {
+      const added = await owner.post(`/api/projects/${PROJECT}/members`, { userId: user.userId });
+      expect(added.status).toBe(201);
+      const client = apiClient(t.app, cookie);
+      const listed = await client.get(`${BASE}/demo/publications`);
+      expect(listed.status).toBe(user.isAdmin ? 200 : 403);
+      expect((await client.post(`${BASE}/demo/publish`, {})).status).toBe(user.isAdmin ? 409 : 403);
+    }
+  });
+
   it("lists both workbenches and scopes each history and rollback to its installed id", async () => {
     const installed = await listOf(owner);
     const preset = installed.find((workbench) => workbench.id === "benchmark");

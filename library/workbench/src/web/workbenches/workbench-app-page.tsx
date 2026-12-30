@@ -88,7 +88,7 @@ export function WorkbenchAppPage() {
   useInstallManifest(projectId, agentId, workbenchId, tabKey, machineId);
 
   // Registered ahead of the exit, which the palette therefore lists first.
-  const { menu, modals } = useWorkbenchPaletteActions(
+  const actions = useWorkbenchPaletteActions(
     { projectId, agentId, machineId, place, canManagePublications },
     safe ? null : workbench,
     tab?.title ?? workbench?.name ?? "",
@@ -142,12 +142,7 @@ export function WorkbenchAppPage() {
     // palette and every other overlay in the portal root. The theme's canvas shows through a
     // page that paints no background of its own.
     <div className="relative isolate flex h-full w-full flex-col bg-canvas pt-[var(--window-band-height,0px)]">
-      {menu && (
-        <div className="absolute bottom-3 left-3 z-window-overlay rounded-full bg-canvas">
-          {menu}
-        </div>
-      )}
-      {modals}
+      {actions}
       {/* A list request that fails after the page is up says so over it, rather than leaving
           a frame that quietly stopped following the workbench. */}
       {tab && failure !== null && (

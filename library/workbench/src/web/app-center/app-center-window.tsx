@@ -120,7 +120,7 @@ function AgentWorkbenchWindow(props: WindowProps) {
   // The window's address keeps where the page is, per page of the workbench.
   const { at, onLocation, onNavigate, place } = useWindowFrameAddress(props.appKey, shown?.key);
   const front = windowInFront(useLocation());
-  const { menu, modals } = useWorkbenchPaletteActions(
+  const actions = useWorkbenchPaletteActions(
     { projectId, agentId: shortcut.agentId, machineId, place, canManagePublications },
     props.exitFullScreen || front === props.appKey ? workbench : null,
     shown?.title ?? props.title,
@@ -137,12 +137,7 @@ function AgentWorkbenchWindow(props: WindowProps) {
           <InstallManifest projectId={projectId} shortcut={shortcut} tab={shown?.key} />
         </>
       )}
-      {menu && (
-        <div className="absolute bottom-3 left-3 z-window-overlay rounded-full bg-canvas">
-          {menu}
-        </div>
-      )}
-      {modals}
+      {actions}
       {/* Only a workbench of several pages draws anything above its content: the switch between
           them. The app's own actions are in its sidebar row's menu. */}
       {!props.exitFullScreen && pages.length >= 2 && shown && (

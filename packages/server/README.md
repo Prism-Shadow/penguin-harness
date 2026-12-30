@@ -39,7 +39,7 @@ pnpm --filter @prismshadow/penguin-server start   # node dist/index.js
 ## Publish a Workbench site
 
 Use **Publish site** in the Workbench, then **Published versions** to open or withdraw a link.
-The same project-owner operations are available under
+Project owners and administrators with access to the project can use the same operations under
 `/api/projects/:projectId/agents/:agentId/workbenches/:id`:
 
 - `POST /publish` with `{}` or `{"at":"/saved-page"}` returns a new `url`.

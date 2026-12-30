@@ -3,6 +3,7 @@
 - **Date:** 2026-12-27
 - **Type:** feature
 - **Scope:** `server`
+- **PR:** [#2601](https://github.com/Prism-Shadow/penguin-harness/pull/2601)
 
 [中文版](2026-12-27-published-sites.zh.md)
 

@@ -212,8 +212,9 @@ export function useWorkbenchActions(
         title={sites?.url ? S.workbenches.siteReady : S.workbenches.publications}
         onClose={() => setSites(null)}
       >
+        {sites && <p className="mb-3 text-sm text-fg-muted">{S.workbenches.localSite}</p>}
         {sites?.url && (
-          <>
+          <div className="grid justify-items-start gap-3">
             <SiteLink url={sites.url} />
             <Button
               variant="secondary"
@@ -222,9 +223,8 @@ export function useWorkbenchActions(
             >
               {S.workbenches.publications}
             </Button>
-          </>
+          </div>
         )}
-        {sites && <p>{S.workbenches.localSite}</p>}
         {sites?.items.length === 0 && !sites.url && <p>{S.workbenches.noPublications}</p>}
         {sites && !sites.url && (
           <ul className="grid max-h-[60vh] gap-3 overflow-auto">
@@ -361,8 +361,8 @@ export function useWorkbenchActions(
 }
 
 /**
- * A full page has no sidebar row to carry the app's menu, so the command palette offers reload,
- * version history and the download while the page is shown. Returns the dialogs they open.
+ * A page without a sidebar row exposes the same actions in the palette. Publishable pages
+ * also need the menu in reach of the document the person is publishing.
  */
 export function useWorkbenchPaletteActions(
   scope: WorkbenchScope,
@@ -390,20 +390,23 @@ export function useWorkbenchPaletteActions(
     [listed, title],
   );
   usePaletteActions(palette);
-  return {
-    modals,
-    menu:
-      scope.canManagePublications && workbench?.publishable && running ? (
-        <WorkbenchRowMenu title={title} disabled={busy} rows={rows} />
-      ) : null,
-  };
+  return (
+    <>
+      {rows.some((row) => row.id === "publish") && (
+        <div className="absolute bottom-3 left-3 z-window-overlay rounded-full bg-canvas">
+          <WorkbenchRowMenu title={title} disabled={busy} rows={rows} />
+        </div>
+      )}
+      {modals}
+    </>
+  );
 }
 
 function SiteLink({ url }: { url: string }) {
   return (
     <div className="flex items-center gap-2">
       <a
-        className="break-all select-all underline"
+        className="min-w-0 select-all break-words underline"
         href={url}
         target="_blank"
         rel="noopener noreferrer"

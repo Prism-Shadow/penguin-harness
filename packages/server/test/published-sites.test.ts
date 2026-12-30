@@ -20,16 +20,14 @@ describe("independent static sites", () => {
     const rng: { randomInt(max: number): number } = crypto;
     const draw = vi.spyOn(rng, "randomInt");
     try {
-      for (const suffix of ["k7m3p8", "k7m3p8", "second", "k7m3p8", "third0"]) {
-        draw.mockReturnValueOnce(parseInt(suffix, 36));
-      }
+      // Two collisions: once with a live site and again after it has been withdrawn.
+      for (const n of [1, 1, 2, 1, 3]) draw.mockReturnValueOnce(n);
       const first = await sites.deploy(source, "Agenda", "index.html");
-      expect(first.href).toBe("http://agenda-k7m3p8.app.localhost:7364/index.html");
+      expect(first.pathname).toBe("/");
       const second = await sites.deploy(source, "Agenda", "index.html");
-      expect(second.hostname).toBe("agenda-second.app.localhost");
       await sites.withdraw(id(first));
       const third = await sitesAt(store).deploy(source, "Agenda", "index.html");
-      expect(third.hostname).toBe("agenda-third0.app.localhost");
+      expect(new Set([first.origin, second.origin, third.origin]).size).toBe(3);
       await sites.withdraw(id(second));
       await sites.withdraw(id(third));
     } finally {
@@ -55,7 +53,7 @@ describe("independent static sites", () => {
     const second = await sites.deploy(assets, "Agenda", "editor.html");
     fs.writeFileSync(renamed, "overwritten");
 
-    expect(first.href).not.toBe(second.href);
+    expect(first.pathname).toBe("/editor.html");
     const file = (url: URL, name: string) => {
       return path.join(store, "sites", "public", id(url), name);
     };
@@ -77,7 +75,7 @@ describe("independent static sites", () => {
     expect(fs.existsSync(cover)).toBe(false);
     expect(fs.readFileSync(title, "utf8")).toBe("original");
     await sites.withdraw(id(second));
-    expect(fs.readdirSync(path.join(store, "sites", "public"))).toEqual([]);
+    expect(sites.list()).toEqual([]);
     expect(fs.readdirSync(path.join(store, "sites", ".published-sites", "objects"))).toEqual([]);
     expect(fs.readFileSync(renamed, "utf8")).toBe("overwritten");
   });

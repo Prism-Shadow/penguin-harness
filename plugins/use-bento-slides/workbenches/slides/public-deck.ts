@@ -1,21 +1,20 @@
 import validate from "./validate.generated.js";
 
+// Bento's prop-option is an unconstrained object. Limit what a chart may disclose;
+// the document validator cannot remove private payloads inside this one field.
+const axis = ["type", "data", "min", "max", "name", "axisLabel", "axisLine", "splitLine"];
+const textStyle = ["color", "fontFamily", "fontSize", "fontWeight", "formatter"];
 // prettier-ignore
-const policy: Record<string, readonly string[]> = {
-  // Explicit release policy. Exclude document properties, assets, collaboration and notes.
-  deck: ["format", "version", "title", "size", "theme", "present", "slides"],
-  slides: ["id", "name", "background", "themeRefs", "transition", "stateOf", "hover", "unnumbered", "elements"],
-  // Bento accepts arbitrary JSON here. Refuse unknown fields rather than sharing private payloads.
-  option: ["color", "series", "xAxis", "yAxis", "legend", "grid", "tooltip", "textStyle"],
+const chartFields: Record<string, readonly string[]> = {
+  option: ["color", "series", "xAxis", "yAxis", "legend", "grid", "tooltip", "textStyle", "dataZoom"],
+  dataZoom: ["type", "start", "end"],
   series: ["type", "name", "data", "yAxisIndex", "barWidth", "smooth", "symbol", "symbolSize", "radius", "itemStyle", "lineStyle", "areaStyle", "label"],
   data: ["name", "value", "itemStyle"],
-  xAxis: ["type", "data", "min", "max", "name", "axisLabel", "axisLine", "splitLine"],
-  yAxis: ["type", "data", "min", "max", "name", "axisLabel", "axisLine", "splitLine"],
+  xAxis: axis, yAxis: axis,
   legend: ["show", "top", "bottom", "left", "right", "data", "textStyle"],
   grid: ["top", "right", "bottom", "left", "containLabel"],
   tooltip: ["show", "trigger", "formatter"],
-  textStyle: ["color", "fontFamily", "fontSize", "fontWeight", "formatter"],
-  axisLabel: ["color", "fontFamily", "fontSize", "fontWeight", "formatter"],
+  textStyle, axisLabel: textStyle,
   axisLine: ["show", "lineStyle"],
   splitLine: ["show", "lineStyle"],
   itemStyle: ["color", "borderRadius", "borderColor", "borderWidth", "opacity"],
@@ -24,14 +23,11 @@ const policy: Record<string, readonly string[]> = {
   label: ["color", "show", "position", "formatter", "fontSize"],
 };
 
-function pick(value: object, key: string) {
-  return Object.fromEntries(Object.entries(value).filter(([name]) => policy[key]?.includes(name)));
-}
 function checkChart(value: unknown, key = "option"): void {
   if (!value || typeof value !== "object") return;
   if (Array.isArray(value)) return value.forEach((v) => checkChart(v, key));
   for (const [name, v] of Object.entries(value)) {
-    if (!policy[key]?.includes(name))
+    if (!chartFields[key]?.includes(name))
       throw new Error(
         "This chart cannot be shared without losing data. Simplify it before publishing.",
       );
@@ -74,9 +70,27 @@ export function publicDeck(doc: Deck) {
       if (parent && visible.has(parent)) visible.add(target);
     }
   }
+  // Only these top-level values are public. Omit assets, metadata, history and notes
+  // before copying; the vendored schema handles the drawing fields themselves.
+  const pick = (value: object, keys: string[]) =>
+    Object.fromEntries(Object.entries(value).filter(([key]) => keys.includes(key)));
   const deck = structuredClone({
-    ...pick(doc, "deck"),
-    slides: doc.slides.filter((s) => visible.has(s)).map((s) => pick(s, "slides")),
+    ...pick(doc, ["format", "version", "title", "size", "theme", "present"]),
+    slides: doc.slides
+      .filter((s) => visible.has(s))
+      .map((s) =>
+        pick(s, [
+          "id",
+          "name",
+          "background",
+          "themeRefs",
+          "transition",
+          "stateOf",
+          "hover",
+          "unnumbered",
+          "elements",
+        ]),
+      ),
   }) as unknown as Deck;
   for (const slide of deck.slides) {
     const tables = new Set(slide.elements.filter((el) => el.type === "table").map((el) => el.id));
