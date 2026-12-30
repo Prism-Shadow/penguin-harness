@@ -55,14 +55,12 @@ async function service(entries: Array<[string, SandboxProviderSource]>): Promise
 }
 
 describe("sandbox setup advice", () => {
-  it("warns before risky work even when Full Access would never produce a refusal", async () => {
+  it("suggests installation only when the policy needs a backend for this host", async () => {
     const svc = await service([["other-platform", Promise.resolve(null)]]);
-    const advice = svc.promptSections()[0]!.text;
-    expect(advice).toContain("unattended evaluations or recursive cleanup");
-    expect(advice).toContain("relay the warning to your caller");
-    expect(advice).toContain("install the recommended backend");
-    expect(advice).toContain("Read Only or Workspace Write");
-    expect(svc.confiner()([...ARGV], OPTS)).toEqual({ argv: ARGV });
+    const launch = () => svc.confiner()([...ARGV], OPTS);
+    expect(launch()).toEqual({ argv: ARGV });
+    svc.configure({ mode: "workspace-write" });
+    expect(launch).toThrow(/not for this host.*install the recommended backend/);
   });
 
   it("waits for a pending check and recommends repair until the backend works", async () => {
@@ -78,16 +76,11 @@ describe("sandbox setup advice", () => {
     ]);
     svc.configure({ mode: "read-only" });
     const launch = () => svc.confiner()([...ARGV], OPTS);
-    expect(svc.promptSections()).toEqual([]);
     expect(launch).toThrow(/Wait for the sandbox backend checks/);
     await svc.whenReady();
-    expect(launch).toThrow(/probe diagnostics.*fix the failed backend/);
-    const advice = svc.promptSections()[0]!.text;
-    expect(advice).toContain("Check again");
-    expect(advice).not.toMatch(/probe diagnostics|install the recommended/);
+    expect(launch).toThrow(/probe diagnostics.*fix the failed backend.*Check again/);
     ready = true;
     await svc.retryFailed();
-    expect(svc.promptSections()).toEqual([]);
     expect(launch().argv[0]).toBe("native");
   });
 });
@@ -102,7 +95,6 @@ describe("sandbox service — the built-in interface and its optional dimensions
 
   it("a confining mode with no backend mounted fails closed", async () => {
     const svc = await service([]);
-    expect(svc.promptSections()[0]!.text).toContain("install the recommended backend");
     svc.configure({ mode: "workspace-write" });
     expect(() => svc.confiner()([...ARGV], OPTS)).toThrow(/no sandbox backend is mounted/);
     expect(() => svc.confiner()([...ARGV], OPTS)).toThrow(
