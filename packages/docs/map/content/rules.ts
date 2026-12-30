@@ -652,15 +652,11 @@ const defaults: MapNodeInput[] = [
     ),
     {
       more: t(
-        "对你意味着什么：1.0 之前，隔多少个版本升级都行，数据会在启动时自动搬到新格式。少数过渡代码标明在 0.3.0 移除。多数迁移不能反向，回到旧版本前先备份。\n\n每次改动的影响都写在更新日志里，标题是「向后兼容」。",
-        "What it means: before 1.0 you may skip any number of versions, and your data moves to the new format at the next start. A few transition paths are marked for removal in 0.3.0. Most migrations do not run backwards, so back up before you go back to an older version.\n\nEach change's effect is in the changelog, in the entries named backward compatibility.",
+        "对你意味着什么：1.0 之前，隔多少个版本升级都行，数据会在启动时自动搬到新格式。少数过渡代码标明在 0.3.0 移除。数据库只往前改，回到旧版本前先备份。\n\n每次改动的影响都写在更新日志里，标题是「向后兼容」。",
+        "What it means: before 1.0 you may skip any number of versions, and your data moves to the new format at the next start. A few transition paths are marked for removal in 0.3.0. The database only moves forward, so back up before you go back to an older version.\n\nEach change's effect is in the changelog, in the entries named backward compatibility.",
       ),
       facts: [
-        fact(
-          "count:files:library/db/src/migrations/steps/*.ts",
-          "数据库迁移步骤",
-          "Database migration steps",
-        ),
+        fact("count:files:library/*/src/schema.ts", "自带数据表的库", "Libraries that own tables"),
         fact(
           "count:files:library/project/src/*-migration.ts",
           "Project 配置的一次性迁移",
@@ -668,7 +664,7 @@ const defaults: MapNodeInput[] = [
         ),
       ],
       code: [
-        at("library/db/src/migrations", "数据库迁移", "Database migrations"),
+        at("library/db/src/migrations.ts", "数据库迁移", "Database migrations"),
         at(
           "packages/core/src/state/layout-migration",
           "数据目录布局的迁移",
@@ -912,9 +908,9 @@ const versions: MapNodeInput[] = [
       ],
       code: [
         at(
-          "library/db/src/migrations/steps",
-          "数据库按日期命名的步骤前进",
-          "The database moves by steps named with a date",
+          "library/db/src/migrations.ts",
+          "数据库按名字登记每次改动，只往前走",
+          "The database records each change by name and only moves forward",
         ),
       ],
     },
