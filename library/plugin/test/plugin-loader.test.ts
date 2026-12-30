@@ -114,6 +114,16 @@ describe("plugin list", () => {
     expect(await readPluginClosure(root)).toEqual(["a"]);
   });
 
+  it("the log names the place where a config stops being TOML, and not the line", async () => {
+    await writeProject("broken", 'note = "half a word" oops\n');
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await readPluginClosure(root)).toEqual([]);
+    const log = said.mock.calls.flat().join("\n");
+    said.mockRestore();
+    expect(log).toContain("line 1");
+    expect(log).not.toContain("half a word");
+  });
+
   it("a config that exists but cannot be read is skipped like one that will not parse", async () => {
     // A directory in its place stands in for every non-ENOENT read failure (EACCES,
     // EPERM, EISDIR, an I/O fault). It is that Project's fault to report (its list view
