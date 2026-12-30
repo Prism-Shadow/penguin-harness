@@ -653,8 +653,6 @@ export const zh = {
     kept: (name: string): string => `这组键要留给「${name}」，不能用作快捷键`,
     desktopMenuReserved: "会覆盖桌面应用菜单里使用同一组合的快捷键",
     saveFailed: "快捷键未能保存到账户",
-
-    conflictSame: (other: string): string => `与「${other}」使用同一个快捷键，只有排在前面的生效`,
   },
 
   /** Server-side terminal (the in-app dock and the standalone /terminal page). */
@@ -2104,7 +2102,6 @@ export const zh = {
   },
   /** The App info dialog, opened from the avatar menu: identity, links, update, release notes, credits. */
   appInfo: {
-    title: "应用信息",
     /** The avatar-menu row. */
     menuEntry: "应用信息",
     /** The muted labels before the two addresses the identity block links to. */
@@ -2198,8 +2195,6 @@ export const zh = {
     restartNow: "重启并更新",
     /** The desktop window's restart step: the shell installs the downloaded build, then reopens. */
     installAndRestart: "安装并重启",
-    /** The update dialog's title once a release waits for its restart. */
-    readyTitle: (v: string | null) => (v !== null ? `新版本 v${v} 已准备就绪` : "新版本已准备就绪"),
     // —— the one-time notice after the app runs a newer version ——
     noticeTitle: (v: string) => `已更新到 v${v}`,
     noticeBody: "新版本已安装完成。",
@@ -2257,8 +2252,6 @@ export const zh = {
     /** The Agents page's notice: how many of this server's Agents are behind. */
     agentsOutdated: (n: number): string => `${n} 个 Agent 的默认配置有新版本`,
     agentsUpdate: "更新",
-    /** Updates every object the notice counts, behind the page's own confirmation. */
-    updateNow: "现在升级",
     /** Heading of the confirmation's list of exactly what the batch would write to. */
     willTouch: "将影响以下对象：",
     /** Bulk kernel update confirmation; the body reuses agent.kernelUpdateConfirmBody verbatim. */
@@ -2430,9 +2423,6 @@ export const zh = {
     saving: "保存中…",
     /** Clicking save with nothing changed: an info toast instead of a silent no-op. */
     noChangesToSave: "当前没有需要保存的修改",
-    /** Confirm-before-save dialog shared by the settings forms (writes go to server-side config files). */
-    confirmSaveTitle: "保存修改",
-    confirmSaveBody: "确定保存这些修改吗？修改将写入服务器上的配置文件。",
     /**
      * The one prompt every way of leaving a form with unsaved edits shows (lib/unsaved/
      * unsaved-prompt.tsx): its title, which asks, the line under it saying what is lost, the
@@ -2579,7 +2569,6 @@ export const zh = {
     avatarUnreadable: "无法读取这张图片，请换一个文件。",
     /** Nickname row: the field, and its length and blank-clears rule, disclosed by the "?" (user decision, 2026-10-03). */
     displayName: "昵称",
-    displayNameInfo: "1–32 个字符，留空即清除",
   },
   account: {
     changePassword: "修改密码",
@@ -2795,8 +2784,6 @@ export const zh = {
     idHint: "2~64 位，小写字母开头，仅小写字母、数字和下划线；创建后不可改",
     /** Under an empty name, after Create, while no id is typed either. */
     nameRequired: "请填写 Agent 名称。",
-    /** The id field's generation clause: the create dialog's name field is labelled Name, not display name. */
-    nameHint: "留空则使用 Agent id 作为名称",
     description: "描述",
     /** Create dialog's skill picker: the library skills installed into the new Agent. */
     createPlugins: "插件",
@@ -2879,15 +2866,10 @@ export const zh = {
     /** The list's call to action while the Project has no agent beyond the built-in default. */
     firstAgentTitle: "还没有自己的 Agent",
     firstAgentDesc: "描述你想要的 Agent，让 AI 帮你创建；也可以手动配置。",
-    sessionCount: (n: number): string => `${n} 个 Session`,
     toolCount: (n: number): string => `${n} 个工具`,
-    vaultKeyCount: (n: number): string => `${n} 个密钥`,
-    scheduleCount: (n: number): string => `${n} 个定时任务`,
-    memoryCount: (n: number): string => `${n} 条记忆`,
     updatedAt: "最后修改",
     activity: (days: number): string => `近 ${days} 天 Session 活跃度`,
     settings: "Agent 设置",
-    backToList: "返回 Agents",
     /** The settings page of an Agent it could not read: the title over the failure. */
     notFoundTitle: "找不到这个 Agent",
     openFailedTitle: "无法打开这个 Agent",
@@ -2904,10 +2886,8 @@ export const zh = {
     scheduleRowActions: (name: string): string => `${name} 的更多操作`,
     scheduleLastFired: (when: string): string => `上次运行 ${when}`,
     tabApi: "API",
-    stateDir: "State 路径",
     agentsMd: "AGENTS.md",
     systemPrompt: "系统提示词",
-    insertPlaceholder: "插入到系统提示词光标处",
     /** Order must match the default system prompt (core default-config.ts DEFAULT_SYSTEM_PROMPT). Inner tokens ({{VAULT_KEYS}} 等) live in each feature tab's promptPlaceholders instead. */
     placeholders: [
       ["{{AGENTS_MD}}", "注入 AGENTS.md 内容"],
@@ -3278,7 +3258,6 @@ export const zh = {
     resetConfigDone: "配置已还原为当前默认值",
     kernelOutdatedHint: "默认配置有新版本",
     kernelUpdateTitle: "更新默认配置",
-    kernelLatest: "最新",
     kernelUpdateAction: "更新",
     kernelUpdateConfirmBody:
       "你没有改过的部分会更新到当前的默认值；改过的部分保持不变，并在结果中列出。名称、描述、作者、版本号与 MCP Server 不受影响。",
@@ -4035,8 +4014,6 @@ export const zh = {
      * which is what identifies the key to the reader.
      */
     readFromEnv: "读取自环境变量",
-    /** Model picker's footer toggle: lists the models hidden by the configured-key filter. */
-    showModelsWithoutKey: (n: number): string => `显示未配置密钥 的模型（${n} 个）`,
     modelIdExists: "该模型 id 已存在",
     /** Under an empty model id, after Add or Save: what to put there. */
     modelIdRequired: "请填写服务商使用的模型 id，例如 deepseek-chat。",
@@ -4446,8 +4423,6 @@ export const zh = {
     onMachine: (name: string, machine: string) => `${name}（${machine}）`,
     builtin: "内置",
     builtinHint: "随本次构建自带，安装不需要下载。移除时会保留内置文件。",
-    installedRestart: "待重启",
-    stateFailed: "加载失败",
     /** A module plugin the running build cannot run at all: it needs a module or interface this build lacks. */
     stateDisabled: "此构建上已停用",
     /** The admin's notice while members' requests to run a plugin's server module wait. */
@@ -4480,10 +4455,8 @@ export const zh = {
       installedOn: (names: string, count: number) =>
         count > 3 ? cjk`已安装到 ${names} 等 ${count} 个 Agent` : cjk`已安装到 ${names}`,
       installOnAnother: "安装到其他 Agent",
-      more: "更多",
       showIncompatible: (n: number) => `显示不兼容的插件（${n}）`,
       installed: "已安装",
-      updatable: "可更新",
       /** A row whose server module this build cannot fully run; the reason is in its detail. */
       cannotRunHere: "当前版本无法完整运行",
       installNamed: (title: string) => `安装 ${title}`,
@@ -4622,29 +4595,16 @@ export const zh = {
       installAgent: "安装到 Agent",
       /** The install flow: the server first, then the Agents. */
       flowTitle: (name: string) => cjk`安装 ${name}`,
-      backToServer: "返回服务端步骤",
-      toAgents: "继续选择 Agent",
       ready: "服务端已准备好",
       /** Where the plugin installs, under its name, when no machine is selected. */
       thisServer: "本机",
-      installDetails: "对服务端的影响",
       chooseAgent: "选择 Agent",
-      chooseAgentHelp: "选择要使用这款插件的智能体。你可以依次添加给多个智能体。",
-      /** The same step right after this sheet installed the plugin. */
-      chooseAfterInstall: "插件已经装好。选一个智能体来使用它；添加之前，没有智能体会用到它。",
-      chooseLater: "以后再选",
-      addAnother: "添加给其他智能体",
       projectServiceOff: "当前 Project 尚未启用这项服务。你仍可将插件安装到 Agent。",
       projectReady: "当前项目已启用这款插件的服务。",
       add: "添加",
-      addToAgent: (name: string) => cjk`添加给 ${name}`,
-      addedToAgent: "已添加",
-      serverDone: (name: string) => cjk`${name} 已在服务端，所有 Project 共用。`,
-      askTitle: "需要管理员来安装",
       askBody:
         "这款插件还没有装到本服务端，只有管理员能安装。点下面的按钮告诉管理员，装好后再回来选择 Agent。",
       askAdmin: "请管理员安装",
-      askedTitle: "已经告诉管理员",
       asked: "管理员装好之后，回到这里选择要使用它的 Agent。",
       finish: "完成",
       /** The install sheet while the server works: one sentence per stage. */
@@ -4692,8 +4652,6 @@ export const zh = {
         headerReview: (count: number) => cjk`下载 ${count} 个插件`,
         headerRunning: (current: number, total: number) =>
           cjk`正在下载 ${current}/${total} 个插件…`,
-        headerDone: (done: number, total: number) => cjk`已安装 ${done}/${total} 个插件`,
-        headerQueued: (queued: number, total: number) => cjk`已派发 ${queued}/${total} 个插件`,
         headerCompleted: (installed: number, queued: number, loading: number, total: number) => {
           if (queued === 0 && loading === 0) return cjk`已安装 ${installed}/${total} 个插件`;
           if (installed === 0 && loading === 0) return cjk`已派发 ${queued}/${total} 个插件`;
@@ -4722,7 +4680,6 @@ export const zh = {
         foldedReview: (count: number) => cjk`待下载 ${count} 个插件`,
         foldedRunning: (current: number, total: number) =>
           cjk`正在下载 ${current}/${total} 个插件…`,
-        foldedDone: (done: number, total: number) => cjk`已安装 ${done}/${total} 个插件`,
         foldedCompleted: (installed: number, queued: number, loading: number, total: number) => {
           if (queued === 0 && loading === 0) return cjk`已安装 ${installed}/${total} 个插件`;
           if (installed === 0 && loading === 0) return cjk`已派发 ${queued}/${total} 个插件`;
@@ -4779,9 +4736,6 @@ export const zh = {
           : cjk`已从服务端卸载 ${name}，并从 ${agents} 个 Agent 卸载`,
       uninstalledPartly: (name: string, parts: string) =>
         cjk`已从服务端卸载 ${name}；以下部件未能删除：${parts}`,
-      /** A machine too old for the cascade: its Agents keep their copies. */
-      machineKeepsCopies: (machine: string) =>
-        cjk`${machine} 的服务端版本较旧，那里的 Agent 保留了各自的副本。`,
       /** The failure note under the card, with what to do next. */
       failedNote: (reason: string) => cjk`安装失败：${reason}`,
       sourcesSettings: "插件源设置",
@@ -4820,7 +4774,6 @@ export const zh = {
         "请查明这份构建与插件为什么对不上，然后修复。已安装的插件在服务器数据根目录的 `plugins/node_modules/` 下；随构建自带的插件在构建自己的 `plugins/` 目录下。常见的修法是安装与这份构建匹配的插件版本，或修改插件，使它不再依赖这份构建没有的东西。如果只有更新服务器的构建才能解决，请直接说明，不要改动任何东西。",
         "改动已安装的插件之前，先告诉我你打算改什么。",
       ].join("\n\n"),
-    replacesLabel: "替换",
     restartPending: "有已列出但未运行的插件，且本服务器无法免重启应用：重启服务器后加载。",
     install: "安装",
     installing: "安装中…",
@@ -4854,8 +4807,6 @@ export const zh = {
     thisServer: "本机",
     /** The machine picker's first choice: every machine's cards at once (the default). */
     allMachines: "所有机器",
-    /** A row the Project lists for a machine that has not reported it running yet. */
-    notSynced: "尚未同步到该机器",
     /** The tag on a row the shared table lists, and its tooltip (Remove is unavailable on it). */
     sharedTag: "所有机器共用",
     sharedHint: "在 Project 配置中对所有机器统一管理，不能在这里移除。",
@@ -4880,15 +4831,6 @@ export const zh = {
       none: "不分组",
     },
     /** What a plugin carries: the section titles of the grouping by content. */
-    kindLabel: {
-      workbenches: "Workbenches",
-      skills: "技能",
-      hooks: "钩子",
-      mcp: "MCP 服务器",
-      modules: "服务端模块",
-    },
-    /** The category of the sandbox backends, and of a plugin whose category the page does not know. */
-    sandboxCategory: "Agent 运行沙箱",
     otherCategory: "其他",
     /** A plugin's install status: the word beside the status glyph, and the grouping's section titles. */
     status: {
@@ -4927,20 +4869,8 @@ export const zh = {
     /** The search matched nothing in the tab on show, but matches plugins in other tabs. */
     noMatchHere: (n: number) => cjk`当前标签下没有匹配的插件，全部插件中有 ${n} 个匹配。`,
     showAllResults: "在全部中查看",
-    /** A plugin the market's curation selects: the carousel's eyebrow and a card's tag. */
-    selected: "精选",
     /** The first tab of the market: every plugin, whatever the grouping. */
     tabAll: "全部",
-    scrollCategories: { previous: "向左查看更多分类", next: "向右查看更多分类" },
-    /** The sort select: its accessible name and its options. */
-    sortLabel: "排序",
-    sort: {
-      featured: "精选优先",
-      recent: "最近更新",
-      used: "本项目在用最多",
-      name: "名称",
-      popular: "热门",
-    },
     /** 版本兼容筛选开关（仅影响列表筛选，关闭后可强制安装）。 */
     compatibleOnly: "仅显示兼容",
     allVersions: "全部版本",
@@ -4988,7 +4918,6 @@ export const zh = {
     detailOverview: "概览",
     /** The detail's section of the package's own facts. */
     detailDetails: "基本信息",
-    detailSkills: "技能",
     uninstallWorkbenchRecords:
       "其工作台也会删除；工作台的数据保留在 Agent 目录中，重新安装即可找回。",
     detailHooks: "钩子",
@@ -5009,11 +4938,6 @@ export const zh = {
     linkedDirectory: "链接目录",
     /** The detail dialog's export (any member) and delete (admin, a package installed on the server). */
     exportPlugin: "导出为 zip",
-    deletePlugin: "删除",
-    deleteConfirmTitle: (name: string) => cjk`从服务端删除 ${name}`,
-    deleteConfirmBody: (name: string) =>
-      cjk`将从服务端删除 ${name}，插件库不再列出它；各 Agent 已安装的技能与钩子副本不受影响。`,
-    deletedToast: (name: string) => cjk`已从服务端删除 ${name}`,
     /** The import dialog (admin): a tab for each way in — npm, a link, a package file, or an Agent in a chat. */
     importDestination: "服务端插件库",
     /** The heading when the Plugins page views a machine: the install goes into that machine's library. */
@@ -5117,9 +5041,6 @@ export const zh = {
       partly: (why: string) => `此构建上有一部分未生效：${why}。`,
     },
     reasonDetails: "详情",
-    marketAgentInstalls: (n: number): string => cjk`${n} 个 Agent 已装`,
-    quickAction: "快速调用",
-    noQuickAction: "这个插件没有快速调用示例。",
     packageUpdateBody: (name: string, from: string, to: string) =>
       cjk`将插件库中的 ${name} 从 v${from} 更新到 v${to}。完成后，可将新版本应用到使用它的 Agent。`,
     quickStartInstallTitle: (plugin: string, agent: string) =>
@@ -5131,7 +5052,6 @@ export const zh = {
     /** The install location's last choice: a new Agent for this plugin, created by the install. */
     blankAgent: "新建空白 Agent",
     updateOnAgents: (n: number): string => cjk`更新 ${n} 个 Agent 上的副本`,
-    updateOutdated: (n: number): string => cjk`有新版本：更新 ${n} 个 Agent 的安装`,
     updateConfirmTitle: (name: string): string => cjk`更新 ${name}`,
     updateConfirmWarning: (name: string): string =>
       cjk`更新 ${name} 会把库内当前副本重装到各 Agent，覆盖其已安装的技能与钩子文件——本地改动会丢失，如有需要请先导出备份。`,
@@ -5195,7 +5115,6 @@ export const zh = {
       workbenches: "「启用工作台」和每个工作台的开关只有 Project 所有者可以修改。",
     },
     addFromMarket: "从插件市场添加",
-    openMarket: "打开插件市场",
     /** The Plugins sub-page's two sections. */
     installedSection: "已安装",
     availableSection: "可安装",
@@ -5395,8 +5314,6 @@ export const zh = {
 
   pluginRegistry: {
     empty: "暂无插件",
-    /** Card metadata: the entry's package specifier doubles as the install string. */
-    specifierHint: "包名，即 Project 插件列表里写的那串",
     /**
      * Shown above the list when a source answered with nothing, so a short list is not read as a
      * complete one. "Could not be read", not "unreachable": a source that answered a document the
@@ -5546,9 +5463,6 @@ export const zh = {
     modelSwitchInSessionDirectConfirm: "切换",
     modelSwitchInSessionBody: (from: string, to: string): string =>
       `将先用当前模型「${from}」压缩上下文，成功后以「${to}」继续本对话；压缩失败则改为把本对话的 Trace 文件路径交给「${to}」。`,
-    /** Body when the current model is unavailable (not configured, or no key): nothing is summarized, and the target gets the Trace path. */
-    modelSwitchInSessionHandoverBody: (from: string, to: string): string =>
-      `「${from}」当前不可用，不做摘要：将把本对话的 Trace 文件路径交给「${to}」，由它按需读取此前的历史。`,
     /** Body when the transcript is empty: there is no context to compact, so the switch is immediate. */
     modelSwitchInSessionDirectBody: (to: string): string =>
       `当前上下文没有内容，将直接切换到「${to}」。`,
@@ -5631,7 +5545,6 @@ export const zh = {
       /** Accessible name of the breadcrumb trail. */
       path: "当前路径",
       columnName: "名称",
-      columnModified: "修改日期",
       /** Tooltip on a file row: files are listed for context but cannot be picked. */
       fileNotSelectable: "只能选择文件夹",
       /** The new-folder row's field: what an empty field asks for. */
@@ -5739,7 +5652,6 @@ export const zh = {
     onMachine: (name: string, machine: string) => `${name}（${machine}）`,
     /** The same mark on its own, for a row that is attributed to a machine rather than named after one. */
     machineTag: (machine: string) => `在 ${machine} 上`,
-    newSessionInWorkspace: "在此工作区新建对话",
     /** The start page's dashboard (features/chat/start-dashboard.tsx): three counts beside the brand, and the examples block under the composer. */
     start: {
       tagline: "创建你的第一个自进化 Harness OS",
@@ -6080,11 +5992,6 @@ export const zh = {
     denied: "已拒绝",
     deniedByYou: "你已拒绝",
     deniedByRule: "被规则拒绝",
-    decisionAllow: "已批准",
-    decisionDeny: "已拒绝",
-    decisionManual: "手动",
-    decisionAuto: "自动",
-    decisionPolicy: "策略",
     thinking: "思考",
     subagent: "子会话",
     subagentRunning: "运行中",
@@ -6295,8 +6202,6 @@ export const zh = {
     /** Toast when Retry finds nothing held: the unfinished turn's input already went out with a later message. */
     retryNothing: "没有可重试的内容：那一轮的输入已随后续消息发出。",
     imageAlt: "用户上传的图片",
-    /** The hint on a sent image that did not load (its file was removed, or its machine is out of reach). */
-    imageUnavailable: "图片无法加载",
     toolImageAlt: "工具输出的图片",
     /** At the end of "Upload image" in the "+" menu, on a model that can't see pictures. */
     imagesAsFileNote: "模型看不了图，作为文件发送",
@@ -6557,7 +6462,6 @@ export const zh = {
     audioInMessage: (n: number) => `${n} 段音频`,
     imagesInMessage: (n: number) => `${n} 张图片`,
     openPreview: "点击预览",
-    showMoreFiles: (n: number) => `显示其余 ${n} 个文件`,
     showLess: "收起",
     /** Memory-change card below the file summary and the Memory side panel: titles, scope/op tooltips, collapsed row. */
     memoryChangesTitle: (n: number) => `${n} 条记忆更新`,
@@ -6575,10 +6479,6 @@ export const zh = {
     memoryEmptyHow: "在对话里说「记住……」，Agent 就会保存",
     /** Visible label on the Memory panel's header link (not a tooltip-only glyph): says what the click does and where it lands. */
     openAgentMemory: "在 Agent 设置中管理",
-    memoryShowMore: (n: number) => `显示其余 ${n} 条`,
-    /** Sidebar group pagination (#139): the pager's step buttons and the "2/5" readout's accessible name. */
-    prevGroupPage: "上一页分组",
-    nextGroupPage: "下一页分组",
     groupPagePosition: (page: number, total: number) => `第 ${page} 页，共 ${total} 页`,
     contextUsage: "上下文占用",
     contextUnknown: "上下文占用：压缩后待下次请求回报",
@@ -7177,7 +7077,6 @@ export const zh = {
     platformName: { feishu: "飞书", lark: "Lark", own: "其他地址" },
     baseDomain: "API 地址",
     baseDomainRequired: "请填写平台的 API 地址，以 https:// 开头。",
-    baseDomainHint: "飞书为 https://open.feishu.cn，Lark 为 https://open.larksuite.com",
     invalidDomain: "域名需为 http(s):// 地址",
     /** Why "send test message" is disabled before the bot has ever been messaged. */
     testMessageNoChat: "先在飞书中给机器人发一条消息，机器人才知道要发到哪个会话",
@@ -7251,8 +7150,6 @@ export const zh = {
     /** Scan-to-connect: the button, and the states it moves through. */
     scanStart: "扫码连接",
     scanStarting: "生成二维码…",
-    /** In the setup fold: what scanning saves the user, in one line. */
-    scanHint: "也可以扫码连接：用 QQ 扫码授权，无需手动填写 App ID 与 App Secret。",
     scanQrLabel: "QQ 机器人授权二维码",
     scanWaiting: "等待在 QQ 中扫码…",
     scanSteps: "用手机 QQ 扫描二维码，在打开的页面里选择要授权的机器人并确认。",
@@ -7290,8 +7187,6 @@ export const zh = {
       "绑定后，在微信中发给机器人的消息会进入本对话，AI 的回复会发回微信。用微信扫码授权即可完成绑定，无需公网地址，也无需在任何后台申请凭据。",
     /** The stored-token row's clear checkbox (the models-page clear idiom). */
     clearToken: "清除已存 Bot Token",
-    /** Why this channel's form has no credential fields at all. */
-    scanOnly: "微信机器人的凭据只能通过扫码授权获得，没有可手动填写的 App ID 或密钥。",
     /** Why "send test message" is disabled before the bot has ever been messaged. */
     testMessageNoChat: "先在微信中给机器人发一条消息，机器人才知道要发到哪个会话",
     /**
@@ -7560,10 +7455,6 @@ export const zh = {
     nextTurn: "下一轮",
     latestTurn: "最新一轮",
     topologyLabel: "调用关系",
-    zoom: "缩放",
-    zoomIn: "放大",
-    zoomOut: "缩小",
-    zoomFit: "适应窗口",
     mainSessionNote: "主对话请在对话区查看",
     empty: "这个对话还没有子 Agent",
     nodeRunning: "运行中",
@@ -7576,8 +7467,6 @@ export const zh = {
     showWaiting: "查看子 Agent 的审批请求",
     /** The menu that names the subagents where the panel is too low for the call graph. */
     chooseAgent: "子 Agent",
-    /** The child's session record no longer exists and could not be revived. */
-    subagentGone: "该子会话已不存在，无法恢复",
   },
 
   files: {
@@ -7844,7 +7733,6 @@ export const zh = {
     kindToolGen: "工具调用生成",
     legendToolExec: "工具调用执行",
     legendOther: "其他",
-    toolParams: "参数 Schema",
     /** Spoken form of the red "*" in the schema table, where no control carries `aria-required`. */
     requiredParam: "必填",
     legendApprovalWait: "审批等待",
@@ -7935,7 +7823,6 @@ export const zh = {
     nameRequired: "请填写组织名称。",
     missionRequired: "请写下组织的使命：它要做成什么。",
     timezoneRequired: "请填写 IANA 时区名，例如 Asia/Shanghai。",
-    modeCompany: "公司",
     modeDev: "开发",
     workMode: "工作模式",
     /**
@@ -8152,8 +8039,6 @@ export const zh = {
       loadFailed: "员工列表加载失败",
       /** The group below the desks listing the ticket sessions opened from a ticket, each kept until removed. */
       temporary: "临时",
-      /** A Temporary entry's name on the collapsed rail, where no group header says where it belongs. */
-      temporaryEntry: (title: string): string => `临时 · ${title}`,
       closeTemporary: "从「临时」中移除",
       /** The Temporary group header's action: removes every entry at once; the sessions themselves are kept. */
       closeAllTemporary: "全部关闭",
