@@ -70,7 +70,7 @@ export function RsiLoop() {
         </div>
       </div>
 
-      <div className="mx-auto mt-5 max-w-3xl text-center text-sm leading-6 text-gray-600 dark:text-gray-400">
+      <div className="mx-auto mt-5 max-w-4xl text-center text-sm leading-6 text-gray-600 dark:text-gray-400">
         <p className="flex flex-wrap justify-center gap-x-6 gap-y-1">
           {recorded && (
             <Link to="/#evolution-cases" className={LINK}>
