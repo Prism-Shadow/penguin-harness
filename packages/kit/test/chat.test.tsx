@@ -11,6 +11,19 @@ import {
   ConfirmationTitle,
 } from "../src/components/confirmation"
 import {
+  ModelSelector,
+  ModelSelectorContent,
+  ModelSelectorInput,
+  ModelSelectorList,
+  ModelSelectorName,
+  ModelSelectorTrigger,
+} from "../src/components/model-selector"
+import {
+  PromptInput,
+  PromptInputAttachments,
+  PromptInputTextarea,
+} from "../src/components/prompt-input"
+import {
   Tool,
   ToolContent,
   ToolHeader,
@@ -18,8 +31,7 @@ import {
   ToolOutput,
 } from "../src/components/tool"
 
-// review round f1: the chat parts take AI SDK Elements' anatomy (F1-api-001/002/004/005/006/007/018)
-// and name, focus and announce what they show (F1-a11y-006/008/011/021).
+// The chat parts take AI SDK Elements' anatomy, and name, focus and announce what they show.
 
 declare global {
   // eslint-disable-next-line no-var
@@ -59,7 +71,7 @@ function rerender(node: React.ReactNode) {
   act(() => root!.render(node))
 }
 
-describe("Confirmation focus (F1-a11y-006)", () => {
+describe("Confirmation focus", () => {
   function Approval({ state, onAllow }: { state: "approval-requested" | "approval-responded"; onAllow?: () => unknown }) {
     return (
       <Confirmation state={state} approval={{ approved: state === "approval-responded" ? true : undefined }}>
@@ -94,7 +106,7 @@ describe("Confirmation focus (F1-a11y-006)", () => {
   })
 })
 
-describe("Tool (F1-api-004, F1-api-005)", () => {
+describe("Tool", () => {
   it("names the call from `type` and takes `state` on the header", () => {
     const el = render(
       <Tool>
@@ -159,5 +171,54 @@ describe("Tool (F1-api-004, F1-api-005)", () => {
     expect(el.querySelector('img[alt="chart"]')).not.toBeNull()
     expect(el.textContent).not.toContain('"props"')
     expect(el.textContent).toContain('"hits": 2')
+  })
+})
+
+describe("PromptInput", () => {
+  it("takes a pasted file it accepts, and leaves the paste to the field when it refuses the file", () => {
+    const refused: string[] = []
+    const el = render(
+      <PromptInput accept="text/csv" onFilesRejected={(files) => refused.push(...files.map((f) => f.name))}>
+        <PromptInputAttachments />
+        <PromptInputTextarea />
+      </PromptInput>
+    )
+    const paste = (file: File, text = "") => {
+      const event = new Event("paste", { bubbles: true, cancelable: true })
+      Object.defineProperty(event, "clipboardData", { value: { files: [file], getData: () => text } })
+      act(() => void el.querySelector("textarea")!.dispatchEvent(event))
+      return event.defaultPrevented ? "taken" : "left to the field"
+    }
+    // Cells copied in a spreadsheet: their text, and a picture of them.
+    expect(paste(new File(["x"], "image.png", { type: "image/png" }), "North\t120")).toBe("left to the field")
+    expect(refused).toEqual([])
+    // A picture alone is reported, not lost without a word.
+    paste(new File(["x"], "photo.png", { type: "image/png" }))
+    expect(refused).toEqual(["photo.png"])
+    expect(paste(new File(["a,b"], "sales.csv", { type: "text/csv" }))).toBe("taken")
+    expect(el.textContent).toContain("sales.csv")
+    expect(el.textContent).not.toMatch(/image\.png|photo\.png/)
+  })
+})
+
+describe("ModelSelector", () => {
+  it("names the popup and the search box, and starts the trigger's name with what it shows", () => {
+    render(
+      <ModelSelector defaultOpen>
+        <ModelSelectorTrigger>
+          <ModelSelectorName>GPT-5</ModelSelectorName>
+        </ModelSelectorTrigger>
+        <ModelSelectorContent>
+          <ModelSelectorInput placeholder="Find" />
+          <ModelSelectorList />
+        </ModelSelectorContent>
+      </ModelSelector>
+    )
+    const popup = document.querySelector('[data-slot="model-selector-content"]')!
+    expect(popup.getAttribute("aria-label")).toBe("Choose a model")
+    expect(document.querySelector('[data-slot="model-selector-input"]')!.getAttribute("aria-label")).toBe("Search models")
+    const trigger = document.querySelector('[data-slot="model-selector-trigger"]')!
+    expect(trigger.hasAttribute("aria-label")).toBe(false)
+    expect(trigger.textContent).toBe("GPT-5, model")
   })
 })
