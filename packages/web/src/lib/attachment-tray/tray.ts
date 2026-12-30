@@ -22,9 +22,7 @@
  * the excess at intake, and a refused upload says why.
  */
 import type { UploadLimits } from "@prismshadow/penguin-server/api";
-import { randomHex } from "../random-id";
 import { MB_BYTES } from "../upload-limits";
-import type { KeptFile, TrayKeep } from "./kept-files";
 import { IMAGE_SOURCE_MAX_MB } from "./image-plan";
 import type { ImageQuality } from "./image-plan";
 import { UnreadableImage } from "./image-process";
@@ -38,10 +36,9 @@ export type TrayItemState = "processing" | "uploading" | "ready" | "error";
  * Why an item stopped: `unreadable` (the browser could not decode the image — not retryable),
  * `heic` (the same, for a HEIC photo, which most browsers cannot decode: the tile says how to get
  * a JPEG instead), `too_large` (over a per-file ceiling the server named), `refused` (another
- * reason the server named, in `message`), `network` (no answer, after the automatic retries),
- * `lost` (kept with the draft, but its bytes are not here any more: only its name is left).
+ * reason the server named, in `message`), `network` (no answer, after the automatic retries).
  */
-export type TrayErrorReason = "unreadable" | "heic" | "too_large" | "refused" | "network" | "lost";
+export type TrayErrorReason = "unreadable" | "heic" | "too_large" | "refused" | "network";
 
 interface TrayItemBase {
   /** This tray's key for the item (stable across state changes). */
@@ -88,20 +85,6 @@ interface TrayAudio {
   readonly blob: Blob | null;
 }
 
-/** A clip as it is kept with its draft (kept-files.ts): bytes that go inline, never uploaded. */
-export interface KeptClip {
-  readonly kind: "audio";
-  readonly id: string;
-  readonly name: string;
-  readonly size: number;
-  readonly type: string;
-  readonly blob: Blob | null;
-  readonly url: string | null;
-  readonly upload: null;
-  readonly server: null;
-  readonly error: null;
-}
-
 export interface TraySnapshot {
   readonly audio: readonly TrayAudio[];
   readonly images: readonly TrayImage[];
@@ -112,7 +95,7 @@ export interface TraySnapshot {
 export interface IntakeContext {
   /** The server the conversation runs on (null: this one). */
   server: string | null;
-  limits: UploadLimits;
+  limits: Pick<UploadLimits, "imageMaxCount" | "attachmentMaxCount" | "attachmentMaxMb">;
   /** Says why some of a batch was not taken; called once per kind of refusal. */
   refuse: (refusal: IntakeRefusal) => void;
   /**
@@ -191,11 +174,11 @@ function dataUrlType(dataUrl: string): string {
   return m?.[1] ?? "";
 }
 
-/** Unique beyond this page: a kept item (kept-files.ts) comes back under its id. */
-const nextId = () => `att-${randomHex(16)}`;
+let sequence = 0;
+const nextId = () => `att-${++sequence}`;
 
 /** An hour less than the server keeps an unused upload for (STAGED_UPLOAD_TTL_MS in upload-staging.ts). */
-export const UPLOAD_KEPT_MS = 23 * 60 * 60 * 1000;
+const UPLOAD_KEPT_MS = 23 * 60 * 60 * 1000;
 
 /** Progress is drawn in whole steps: a repaint per percent of a fast upload is wasted work. */
 const PROGRESS_STEP = 0.05;
@@ -207,7 +190,6 @@ export class AttachmentTray {
   #snapshot: TraySnapshot = { images: [], audio: [], files: [] };
   readonly #listeners = new Set<() => void>();
   readonly #aborts = new Map<string, AbortController>();
-  #keep: TrayKeep | null = null;
 
   constructor(private readonly ports: TrayPorts = browserPorts()) {}
 
@@ -237,36 +219,7 @@ export class AttachmentTray {
     return [...this.#images, ...this.#files];
   }
 
-  /** Where the draft's files are kept across a reload (kept-files.ts); null: nowhere. */
-  get keep(): TrayKeep | null {
-    return this.#keep;
-  }
-
-  /** Reports every change to `keep` from now on, except `dispose`, which drops the tray, not the draft. */
-  keepIn(keep: TrayKeep | null): void {
-    this.#keep = keep;
-    keep?.changed(this.#kept());
-  }
-
-  /** Everything staged, as it is kept: the clips too, which no upload or state belongs to. */
-  #kept(): (TrayItem | KeptClip)[] {
-    const clips = this.#audio.map(({ id, name, size, src, blob }): KeptClip => ({
-      kind: "audio",
-      id,
-      name,
-      size,
-      type: blob?.type ?? dataUrlType(src),
-      blob,
-      url: blob ? null : src,
-      upload: null,
-      server: null,
-      error: null,
-    }));
-    return [...this.#all(), ...clips];
-  }
-
   #emit(): void {
-    this.#keep?.changed(this.#kept());
     this.#snapshot = { images: this.#images, audio: this.#audio, files: this.#files };
     for (const listener of this.#listeners) listener();
   }
@@ -446,52 +399,6 @@ export class AttachmentTray {
     this.#emit();
   }
 
-  /**
-   * Puts back what a draft had before a reload (kept-files.ts), in front of what was staged
-   * since. A file whose staged copy still counts is ready at once and one without uploads again;
-   * one whose bytes are gone stays as a failed item under its name, to be attached again.
-   */
-  bringBack(
-    kept: readonly Pick<
-      KeptFile,
-      "id" | "kind" | "name" | "size" | "type" | "server" | "blob" | "url" | "upload"
-    >[],
-  ): void {
-    const images: TrayImage[] = [];
-    const audio: TrayAudio[] = [];
-    const files: TrayFile[] = [];
-    for (const { id, kind, name, size, type, server, blob, url, upload } of kept) {
-      const item = { id, name, progress: 0, error: null, server, blob, url, upload };
-      if (blob === null && url === null) {
-        files.push({
-          ...item,
-          kind: "file",
-          size,
-          type,
-          state: "error",
-          error: { reason: "lost" },
-        });
-      } else if (kind === "audio") {
-        audio.push({ id, name, size, src: blob ? URL.createObjectURL(blob) : url!, blob });
-      } else if (kind === "file") {
-        const state = upload || blob === null ? "ready" : "uploading";
-        files.push({ ...item, kind, size, type, state });
-      } else {
-        const state = blob === null ? "ready" : "processing";
-        images.push({ ...item, kind, thumbUrl: url, fullUrl: url, state });
-      }
-    }
-    this.#audio = [...audio, ...this.#audio];
-    this.#images = [...images, ...this.#images];
-    this.#files = [...files, ...this.#files];
-    this.#emit();
-    for (const { id, blob, state } of images) {
-      // The bytes are the copy to send already: this only makes the tile's pictures.
-      if (state === "processing" && blob) void this.#prepareThenUpload(id, blob, "original");
-    }
-    for (const { id, state } of files) if (state === "uploading") void this.#upload(id);
-  }
-
   /** Takes one item back: its work stops, its staged copy is dropped, its pictures released. */
   remove(id: string): void {
     const clip = this.#audio.find((a) => a.id === id);
@@ -534,19 +441,9 @@ export class AttachmentTray {
     this.#emit();
   }
 
-  /**
-   * Throws everything away (a discarded draft, a deleted conversation, a sign-out). The staged
-   * copies go too, unless the message is kept (`keepIn`) and may name them again.
-   */
+  /** Throws everything away, staged copies included (a discarded draft, a deleted conversation, a sign-out). */
   dispose(): void {
-    const kept = this.#keep !== null;
-    this.#keep = null;
-    for (const item of this.#all()) this.#release(item, !kept);
-    for (const clip of this.#audio) if (clip.blob) this.ports.revoke(clip.src);
-    this.#audio = [];
-    this.#images = [];
-    this.#files = [];
-    this.#emit();
+    this.clear(null);
   }
 
   /** Retries a failed upload (an image that could not be decoded has nothing to retry). */
@@ -580,7 +477,7 @@ export class AttachmentTray {
 
   async #prepareThenUpload(
     id: string,
-    source: Blob,
+    source: File,
     quality: ImageQuality,
     unreadable?: (heic: boolean) => void,
   ): Promise<void> {
@@ -595,21 +492,20 @@ export class AttachmentTray {
       }
       return;
     }
-    const item = this.#find(id);
-    if (!item) {
+    if (!this.#find(id)) {
       // Removed while it was being prepared.
       this.ports.revoke(prepared.thumbUrl);
       this.ports.revoke(prepared.fullUrl);
       return;
     }
     this.#patch(id, {
-      blob: item.blob ?? prepared.blob,
+      blob: prepared.blob,
       thumbUrl: prepared.thumbUrl,
       fullUrl: prepared.fullUrl,
-      state: item.upload ? "ready" : "uploading",
+      state: "uploading",
       progress: 0,
     });
-    if (!item.upload) await this.#upload(id);
+    await this.#upload(id);
   }
 
   async #upload(id: string): Promise<void> {
