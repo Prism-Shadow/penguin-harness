@@ -17,7 +17,7 @@ const en = {
   work: { reading: "Reading the lease", read: "Read the lease", marked: "4 of 8 marked", looking: "Looking up", looked: "Looked up" },
   drop: "Leave it as it is",
   take: "Change it after all",
-  verdict: (n: number) => (n ? `Don’t sign yet. ${n === 1 ? "One clause has" : `${["Two", "Three", "Four"][n - 2]} clauses have`} to change.` : "Then sign it as it is."),
+  verdict: (n: number) => (n ? `Don’t sign yet. ${n === 1 ? "One clause has" : `${["Two", "Three", "Four"][n - 2]} clauses have`} to change.` : "Nothing changes. These four stay against you."),
   gain: "The deposit alone comes down by £1,016.",
   tones: ["Friendly", "Plain"],
   open: ["Dear Mr Hale, I like the flat and would love to move in on 10 January. Before I sign, could we change this:", "Mr Hale, before I sign, the lease has to change here:"],
@@ -52,7 +52,7 @@ const TEXT: Record<KitLocale, typeof en> = {
     work: { reading: "在读合同", read: "读完合同", marked: "8 条标出 4 条", looking: "在查", looked: "查到" },
     drop: "这条不改",
     take: "还是改",
-    verdict: (n) => (n ? `先别签，${["", "一", "两", "三", "四"][n]}条要改。` : "那就照原样签。"),
+    verdict: (n) => (n ? `先别签，${["", "一", "两", "三", "四"][n]}条要改。` : "一条都没改，这四条还是对你不利。"),
     gain: "光押金就少压 6,400 元。",
     tones: ["客气些", "直接些"],
     open: ["周先生您好，房子我很喜欢，想 1 月 10 日就搬进来。签字之前，想和您商量改几处：", "周先生，签字之前，合同这几处要改："],
@@ -127,6 +127,8 @@ function Lease({ playing = true, headingLevel }: { playing?: boolean; headingLev
   const changed = React.useMemo(() => when.bad.slice(0, found).filter((i) => !dropped.includes(i)), [when, found, dropped])
   const drop = React.useCallback((i: number) => setDropped((was) => (was.includes(i) ? was.filter((d) => d !== i) : [...was, i])), [])
   const goTo = React.useCallback((i: number) => void scrollToMessage(`find-${i}`, { behavior: "smooth" }), [scrollToMessage])
+  // With nothing to change there is no letter, and the work ends with the third step.
+  const none = clock >= when.verdict && !changes.length
   const letter = [t.open[+tone], ...changes.map((i) => `${t.clause(i + 1)}: ${t.clauses[i].ask}`), ...lines, t.close[+tone]]
   // The plan lies open while it is worked on, where there is room for it, unless somebody folds it.
   const phone = useIsMobile()
@@ -140,7 +142,7 @@ function Lease({ playing = true, headingLevel }: { playing?: boolean; headingLev
       <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] @4xl/app:grid-cols-[minmax(0,1fr)_minmax(0,31rem)] @4xl/app:grid-rows-[minmax(0,1fr)]">
         <Paper words={t.paper} clauses={t.clauses} read={read} now={now} changed={changed} nameOf={t.clause} onOpen={goTo} />
         <section className="flex min-h-0 flex-col">
-          <Steps t={t} step={step} stopped={stopped} open={open} onOpen={setPlan} />
+          <Steps t={t} steps={none ? t.steps.slice(0, 3) : t.steps} step={step} stopped={stopped} open={open} onOpen={setPlan} />
           <MessageScroller className="flex-1">
             <MessageScrollerViewport className="overscroll-auto">
               <MessageScrollerContent className="gap-7 p-5 @4xl/app:px-8">
@@ -162,13 +164,13 @@ function Lease({ playing = true, headingLevel }: { playing?: boolean; headingLev
                     {changes.includes(3) ? <span className="mt-2 block">{t.gain}</span> : null}
                   </Said>
                 )}
-                {lines.map((line, i) => (
+                {none ? null : lines.map((line, i) => (
                   <React.Fragment key={i}>
                     <Said id={`line-${i}`} mine>{line}</Said>
                     <Said id={`added-${i}`}>{t.added}</Said>
                   </React.Fragment>
                 ))}
-                {clock < when.letter || !changes.length ? null : (
+                {clock < when.letter || none ? null : (
                   <MessageScrollerItem messageId="letter">
                     <Confirmation state={sent === undefined ? "approval-requested" : sent ? "output-available" : "output-denied"} approval={sent === undefined ? undefined : { id: "letter", approved: sent }}>
                       <ConfirmationTitle>{t.letter.ask}</ConfirmationTitle>
@@ -194,8 +196,8 @@ function Lease({ playing = true, headingLevel }: { playing?: boolean; headingLev
           </MessageScroller>
           <div className="flex items-center gap-2 px-5 pb-5 @4xl/app:px-8">
             {stopped && !done ? <Button size="lg" onClick={() => setStopped(false)}>{t.goOn}</Button> : null}
-            {sent === false ? <Button size="lg" variant="outline" onClick={() => setSent(undefined)}>{t.letter.reopen}</Button> : null}
-            {sent !== undefined ? null : (
+            {sent === false && !none ? <Button size="lg" variant="outline" onClick={() => setSent(undefined)}>{t.letter.reopen}</Button> : null}
+            {sent !== undefined || (done && none) ? null : (
               <PromptInput inline variant="raised" className="flex-1" onSubmit={({ text }) => (text.trim() ? setLines([...lines, text.trim()]) : false)}>
                 <PromptInputTextarea aria-label={t.more} placeholder={t.more} />
                 <PromptInputFooter>
@@ -228,17 +230,17 @@ function Said({ id, mine, children }: { id: string; mine?: boolean; children: Re
 type Text = typeof en
 
 /** The plan, ticked off as the work goes on. */
-const Steps = React.memo(function Steps({ t, step, stopped, open, onOpen }: { t: Text; step: number; stopped: boolean; open: boolean; onOpen: (open: boolean) => void }) {
+const Steps = React.memo(function Steps({ t, steps, step, stopped, open, onOpen }: { t: Text; steps: string[]; step: number; stopped: boolean; open: boolean; onOpen: (open: boolean) => void }) {
   return (
     <div className="border-b px-5 py-3 @4xl/app:px-8">
       <Plan open={open} onOpenChange={onOpen}>
         <PlanHeader>
-          <PlanTitle>{open ? t.plan : t.steps[Math.min(step, 3)]}</PlanTitle>
-          <PlanProgress done={step} total={4} />
+          <PlanTitle>{open ? t.plan : steps[Math.min(step, steps.length - 1)]}</PlanTitle>
+          <PlanProgress done={step} total={steps.length} />
         </PlanHeader>
         <PlanContent>
           <PlanSteps>
-            {t.steps.map((name, i) => (
+            {steps.map((name, i) => (
               <PlanStep key={name} status={i < step ? "done" : i === step && !stopped ? "running" : "pending"}><PlanStepTitle>{name}</PlanStepTitle></PlanStep>
             ))}
           </PlanSteps>
