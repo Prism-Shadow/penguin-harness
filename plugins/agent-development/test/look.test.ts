@@ -632,6 +632,9 @@ describe.skipIf(browser === undefined)("the look at a served page", SIDE_BY_SIDE
       // A moment later, and with another field that has had its character by then.
       late: `<div id="root"><h1>Quote</h1><label>One <input id="one" value="Li"></label><label>Two <input id="two" value="Li"></label></div>
         <script>one.oninput = () => setTimeout(() => { root.remove(); throw new TypeError("late one"); }, 500);</script>`,
+      // Between two fields: the error is there before the second one is typed into.
+      between: `<div id="root"><h1>Quote</h1><label>One <input id="one"></label><label>Two <input id="two"></label></div>
+        <script>one.oninput = (e) => { if (e.inputType === "deleteContentBackward") { root.remove(); throw new TypeError("between two"); } };</script>`,
       many: `<h1>Quote</h1><div id="root"></div><script>
         for (let i = 0; i < 300; i++) root.insertAdjacentHTML("beforeend", "<label>Field " + i + " <input value='Li'></label>");</script>`,
       // A field that sends its form leads elsewhere; what was found before is kept.
@@ -697,7 +700,9 @@ describe.skipIf(browser === undefined)("the look at a served page", SIDE_BY_SIDE
       /\[typing\] <textarea#note>.*empties the whole page.*value of null/,
     );
     expect(said.late).toMatch(/\[typing\] <input#one> or <input#two>.*late one/);
-    for (const part of Object.keys(parts).filter((name) => name !== "emptied" && name !== "late"))
+    expect(said.between).toMatch(/\[typing\] <input#one> or <input#two>.*between two/);
+    const falls = ["emptied", "late", "between"];
+    for (const part of Object.keys(parts).filter((name) => !falls.includes(name)))
       expect(`${part}: ${said[part]}`).not.toContain("[typing]");
     expect(said.leaves).toMatch(/<p> “Pale” is hard to read[^]*went to another address.*<input#q>/);
     expect(said.many).toMatch(/not every field was tried[^]*Typed into \d+ of 300 fields/);
