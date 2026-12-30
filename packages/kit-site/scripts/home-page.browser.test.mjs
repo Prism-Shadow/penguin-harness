@@ -30,6 +30,9 @@
  * When the reader scrolls on, down or up,
  * Then the page goes on.
  *
+ * Given any width and the largest texts,
+ * Then the lease's page is no higher than the window, however long its talk gets.
+ *
  *   node --test scripts/home-page.browser.test.mjs
  *   SLOWER=12 node --test scripts/home-page.browser.test.mjs   as on a machine 12 times slower
  */
@@ -236,3 +239,17 @@ for (const [how, viewport] of [["mouse", { width: 1440, height: 900 }], ["touch"
       }
     }
   })
+
+test("the lease's page has a height at every width and text size", async (t) => {
+  for (const [width, text] of [[390, 16], [800, 16], [943, 16], [1000, 16], [1071, 16], [1152, 16], [1280, 20], [1440, 24], [1440, 16]]) {
+    const { context, page } = await open(t, "/?lang=en", { viewport: { width, height: 900 }, reducedMotion: "reduce" })
+    await page.evaluate((text) => (document.documentElement.style.fontSize = `${text}px`), text)
+    const place = page.locator(TALKS[1])
+    await goTo(page, TALKS[1])
+    await place.locator(TALK).waitFor()
+    // On a phone and in a tablet the paper stands over the talk, each with its own height.
+    const { height } = await place.boundingBox()
+    assert.ok(height < 66 * text, `${width} px, text ${text}: ${height} px high`)
+    await context.close()
+  }
+})

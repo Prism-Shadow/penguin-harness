@@ -137,9 +137,9 @@ function Lease({ playing = true, headingLevel }: { playing?: boolean; headingLev
   return (
     <div className="@container/app flex h-full flex-col [--control-on:#ff86bf] [--primary-foreground:#2b0a1c] [--primary:#ff86bf]">
       <AppTitleRow title={t.name} headingLevel={headingLevel} buttons={[{ id: "again", label: t.again, disabled: clock === 0, onPress: restart }]} />
-      <div className="grid min-h-0 flex-1 grid-cols-1 @4xl/app:grid-cols-[minmax(0,1fr)_minmax(0,31rem)] @4xl/app:grid-rows-[minmax(0,1fr)]">
+      <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] @4xl/app:grid-cols-[minmax(0,1fr)_minmax(0,31rem)] @4xl/app:grid-rows-[minmax(0,1fr)]">
         <Paper words={t.paper} clauses={t.clauses} read={read} now={now} changed={changed} nameOf={t.clause} onOpen={goTo} />
-        <section className="flex min-h-0 flex-col @max-4xl/app:h-120">
+        <section className="flex min-h-0 flex-col">
           <Steps t={t} step={step} stopped={stopped} open={open} onOpen={setPlan} />
           <MessageScroller className="flex-1">
             <MessageScrollerViewport className="overscroll-auto">

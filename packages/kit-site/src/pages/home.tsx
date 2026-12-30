@@ -93,7 +93,7 @@ export function HomePage() {
         <Asked app="lease" className="px-(--site-page-px)">
           {t.lease}
         </Asked>
-        <AppPlace load={lease} headingLevel={3} className="mt-10 border-y @5xl/page:mt-14 @5xl/page:h-[calc(100svh-var(--shell-row))] @5xl/page:max-h-240 @5xl/page:min-h-128" />
+        <AppPlace load={lease} headingLevel={3} className="mt-10 h-196 border-y @4xl/page:h-[calc(100svh-var(--shell-row))] @4xl/page:max-h-240 @4xl/page:min-h-128 @5xl/page:mt-14" />
       </section>
       <AlreadyWritten />
       <section className="pt-24 @5xl/page:pt-40" data-app="wall">
