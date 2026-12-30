@@ -115,7 +115,6 @@ import {
   ScheduleSessionCreator,
   ScheduleTaskRunner,
 } from "@prismshadow/penguin-library-platform/scheduler";
-import { McpCatalogs, McpCatalogsProvider } from "@prismshadow/penguin-library-platform";
 import { AgentRoutes } from "./services/agent-routes.js";
 import { AgentServiceProvider } from "./services/agent-service.js";
 import { DeletingFoldersService } from "./services/deleting-folders.js";
@@ -449,10 +448,10 @@ export class TracesModule {}
 })
 export class AgentsModule {}
 
-/** What Agents are signed in to: the credentials of their MCP servers, the sign-in itself, and what the servers offer those accounts. */
+/** What Agents are signed in to: the credentials of their MCP servers, and the sign-in itself. */
 @Module({
-  children: [McpCatalogsProvider, McpOAuthProvider, McpOAuthRoutes],
-  exports: [McpCatalogs, McpCredentials, McpSignIn],
+  children: [McpOAuthProvider, McpOAuthRoutes],
+  exports: [McpCredentials, McpSignIn],
 })
 export class McpOAuthModule {}
 

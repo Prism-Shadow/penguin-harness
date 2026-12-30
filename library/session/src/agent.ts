@@ -92,6 +92,19 @@ export interface AgentOpenOptions {
     promptSections?: () => readonly PromptSection[];
     supportsChatAudio?: (modelId: string, clientType?: string, baseUrl?: string) => boolean;
     resolveModelApiKey?: (context: ModelRequestContext) => Promise<string | undefined>;
+    /**
+     * See core's `AgentAssembly.mcpAuth`. Spelled out: the host compares this interface with the
+     * plugin's own copy by its members, and can't look into a named type that holds functions.
+     */
+    mcpAuth?: (
+      agent: { projectId: string; agentId: string },
+      server: { name: string; url: string; issuer?: string },
+    ) => {
+      identity: string;
+      token: () => Promise<string | undefined>;
+      onUnauthorized: (refused: string | undefined) => Promise<void>;
+      onInsufficientScope: (scope: string | undefined) => void;
+    };
   };
 }
 

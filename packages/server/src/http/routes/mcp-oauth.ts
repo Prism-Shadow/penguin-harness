@@ -2,11 +2,8 @@
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { McpSignIn } from "@prismshadow/penguin-library-mcp";
-import {
-  mcpClientDocumentRoutes,
-  mcpOAuthCallbackRoutes,
-  mcpOAuthRoutes,
-} from "@prismshadow/penguin-library-mcp/routes";
+import { mcpOAuthCallbackRoutes, mcpOAuthRoutes } from "@prismshadow/penguin-library-mcp/routes";
+import { resultPage } from "@prismshadow/penguin-library-model/model-oauth-routes";
 import type { Access } from "@prismshadow/penguin-library-project";
 import type { Hono } from "hono";
 import type { Config } from "../../hmr/capabilities.js";
@@ -19,12 +16,6 @@ import type { Config } from "../../hmr/capabilities.js";
         prefix: "/api/mcp-oauth/callback",
         auth: "none",
         order: 7,
-      },
-      {
-        id: "mcp-oauth.client",
-        prefix: "/api/mcp-oauth/client.json",
-        auth: "none",
-        order: 8,
       },
       {
         id: "mcp-oauth.agent",
@@ -40,13 +31,11 @@ export class McpOAuthRoutes {
   @Use() private readonly access!: Access;
   @Use() private readonly signIn!: McpSignIn;
   @Bind("mcp-oauth.callback") callbackRoutes!: Hono<AppEnv>;
-  @Bind("mcp-oauth.client") clientRoutes!: Hono<AppEnv>;
   @Bind("mcp-oauth.agent") agentRoutes!: Hono<AppEnv>;
 
   setup() {
     const deps = { config: this.config, access: this.access, signIn: this.signIn };
-    this.callbackRoutes = mcpOAuthCallbackRoutes(deps);
-    this.clientRoutes = mcpClientDocumentRoutes(deps);
+    this.callbackRoutes = mcpOAuthCallbackRoutes({ ...deps, page: resultPage });
     this.agentRoutes = mcpOAuthRoutes(deps);
   }
 }

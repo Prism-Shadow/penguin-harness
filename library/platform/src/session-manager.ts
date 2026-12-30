@@ -188,6 +188,7 @@ import {
   type SessionService as SessionServiceImpl,
 } from "@prismshadow/penguin-library-session/session-service";
 import type { ModelScopeAuth } from "@prismshadow/penguin-library-model/modelscope-auth-service";
+import type { McpCredentials } from "@prismshadow/penguin-library-mcp";
 import { TitleGenerator } from "@prismshadow/penguin-library-session/runtime/title-generator";
 import { loopbackHostRoles } from "./preview-token.js";
 import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
@@ -4810,6 +4811,7 @@ export class SessionsModule {
   @Use() private readonly recorder!: UsageRecording;
   @Use() private readonly errors!: Errors;
   @Use() private readonly modelScopeAuth!: ModelScopeAuth;
+  @Use() private readonly mcpCredentials!: McpCredentials;
   @Use() private readonly projectConfig!: ProjectConfigStore;
   @Use() private readonly traceIndex!: TraceIndex;
   @Use() private readonly traces!: Traces;
@@ -4857,6 +4859,7 @@ export class SessionsModule {
         if (apiKey === undefined) throw modelCredentialMissing(modelId);
         return apiKey;
       },
+      mcpAuth: (agent, server) => this.mcpCredentials.authFor(agent, server),
     };
     projectConfig.setModelApiKeyResolver(assembly.resolveModelApiKey!);
 

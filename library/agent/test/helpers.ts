@@ -413,7 +413,15 @@ export class AgentWorld {
     };
     const configDeps: AgentConfigRouteDeps = {
       agentConfigService: this.agentConfig,
-      mcpAuth: () => null,
+      mcpCredentials: {
+        authFor: () => ({
+          identity: "nobody",
+          token: async () => undefined,
+          onUnauthorized: async () => undefined,
+          onInsufficientScope: () => undefined,
+        }),
+        prune: async () => undefined,
+      },
       manager,
       access: this.access,
       config: { root: this.root },
