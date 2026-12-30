@@ -45,22 +45,31 @@ const fileOf = (load: Load<unknown>) => (import.meta.env.PROD ? /import\("(\.\/[
  * another address, since the same one isn't asked for again.
  */
 async function ask<T>(load: Load<T>): Promise<T> {
-  const at = failedAt.get(load)
-  try {
-    const file = fileOf(load)
-    if (file) await bring(new URL(file, import.meta.url).href)
-    const value = at ? ((await import(/* @vite-ignore */ `${at}${at.includes("?") ? "&" : "?"}again=${++time}`)) as T) : await load()
-    here.set(load, value)
-    return value
-  } catch (error) {
-    const address = /https?:\/\/\S+/.exec(String(error))?.[0].replace(/[?&]again=\d+$/, "")
-    if (address) failedAt.set(load, address)
-    throw error
+  const file = fileOf(load)
+  if (file) await bring(new URL(file, import.meta.url).href)
+  for (let tried = false; ; tried = true) {
+    const at = failedAt.get(load)
+    try {
+      const value = at ? ((await import(/* @vite-ignore */ `${at}${at.includes("?") ? "&" : "?"}again=${++time}`)) as T) : await load()
+      here.set(load, value)
+      return value
+    } catch (error) {
+      const address = /https?:\/\/\S+/.exec(String(error))?.[0].replace(/[?&]again=\d+$/, "")
+      if (address) failedAt.set(load, address)
+      if (!file || tried) throw file ? new Stuck(String(error)) : error
+    }
   }
 }
 
-/** Why a part didn't come. "new": the site has a new version, which has no such file. */
-export type Failed = "new" | "other"
+/** All its files are here, and still the browser won't import them: it holds on to a failure, until the page is loaded anew. */
+class Stuck extends Error {}
+
+/** How often the line came back. */
+let back = 0
+if (typeof window !== "undefined") window.addEventListener("online", () => back++)
+
+/** Why a part didn't come. "new": the site has a new version, which has no such file. "stuck": it can come only to a page loaded anew. */
+export type Failed = "new" | "stuck" | "other"
 
 /** A part of a page that comes in a file of its own: what is in it, or that it didn't come and why, and a way to ask again. */
 export function useAsked<T>(load: Load<T> | undefined) {
@@ -68,10 +77,17 @@ export function useAsked<T>(load: Load<T> | undefined) {
   const failed = React.useRef<{ load: Load<T>; why: Failed }>(undefined)
   const again = React.useCallback(async () => {
     if (!load) return
-    await ask(load).then(
-      () => (failed.current = undefined),
-      async () => (failed.current = { load, why: (await askSite()) === "new" ? "new" : "other" })
-    )
+    // The line can come back while a try still fails: nobody would hear of it later, so it is tried again.
+    for (let before = -1; before !== back; ) {
+      before = back
+      await ask(load).then(
+        () => ((failed.current = undefined), (before = back)),
+        async (error) => {
+          const site = await askSite()
+          failed.current = { load, why: site === "new" ? "new" : site === "same" && error instanceof Stuck ? "stuck" : "other" }
+        }
+      )
+    }
     told()
   }, [load])
   React.useEffect(() => {

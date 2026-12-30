@@ -8,6 +8,9 @@
  * Given a file that several apps share fails,
  * Then "Try again" brings it too, though a browser doesn't ask twice for one it was told to import.
  *
+ * Given the line drops just as an app's files, already fetched, are imported,
+ * Then no second try can help in this page, and the button loads the page again.
+ *
  * Given the first app isn't loaded yet,
  * Then the first words and buttons are there without it, and no chart came with the page.
  *
@@ -68,9 +71,23 @@ const needs = (file, all = new Set()) => {
   return all
 }
 
+/**
+ * The built files are kept by the browser, as public/_headers has it on the site; Vite's own server says otherwise.
+ * Not the entry: without a line a frame's page fails as a whole, but Playwright still lets its document through.
+ */
+const kept = {
+  name: "kept",
+  configurePreviewServer: ({ middlewares }) =>
+    void middlewares.use((req, res, next) => {
+      const write = res.writeHead
+      if (/^\/assets\/(?!index-)/.test(req.url)) res.writeHead = (code, headers) => write.call(res, code, { ...headers, "Cache-Control": "public, max-age=31536000, immutable" })
+      next()
+    }),
+}
+
 let server, browser, origin
 before(async () => {
-  server = await preview({ root: site, logLevel: "silent", preview: { port: 0, host: "127.0.0.1" } })
+  server = await preview({ root: site, logLevel: "silent", plugins: [kept], preview: { port: 0, host: "127.0.0.1" } })
   origin = `http://127.0.0.1:${server.httpServer.address().port}`
   browser = await chromium.launch({ channel: "chromium" })
 })
@@ -117,6 +134,7 @@ test("without a line, the code says so in its sheet and comes when the line is b
 
 test("without a line, an app further down says so in its place", async (t) => {
   const { context, page } = await open(t)
+  await page.locator("[data-first] [data-slot=message-scroller]").waitFor()
   await context.setOffline(true)
   await goTo(page, "[data-without-saying]")
   await page.locator("[data-without-saying] [data-not-here=app]").waitFor()
@@ -124,12 +142,14 @@ test("without a line, an app further down says so in its place", async (t) => {
   await stays(page)
   await context.setOffline(false)
   await page.frameLocator("[data-without-saying] iframe").getByText("Yirgacheffe").waitFor()
-  assert.equal(await page.locator("[data-not-here]").count(), 0)
+  // Each place asks for its own app, and they come one after the other.
+  await page.waitForFunction(() => !document.querySelector("[data-not-here]"))
   await stays(page)
 })
 
 test("a file that several apps share can fail and be asked for again", async (t) => {
   const { page } = await open(t)
+  await page.locator("[data-first] [data-slot=message-scroller]").waitFor()
   const own = fileWith("Return notes")
   const home = needs(fs.readdirSync(assets).find((f) => /^home-.*\.js$/.test(f) && fs.readFileSync(path.join(assets, f), "utf8").includes("data-without-saying")))
   const shared = [...needs(own)].filter((f) => f !== own && !home.has(f))
@@ -143,6 +163,21 @@ test("a file that several apps share can fail and be asked for again", async (t)
   await page.locator("[data-app=returns]").getByRole("button", { name: "Try again" }).click()
   await page.locator("[data-app=returns]").getByText("Why did returns go up?").waitFor()
   await stays(page)
+})
+
+test("an app the browser won't import any more comes with the page loaded anew", async (t) => {
+  const { page } = await open(t)
+  await page.locator("[data-first] [data-slot=message-scroller]").waitFor()
+  // The line drops for a moment after the files were fetched, just as they are imported.
+  const refuse = (route) => (route.request().resourceType() === "script" ? route.abort() : route.continue())
+  await page.route("**/assets/chart*", refuse)
+  await goTo(page, "[data-app=returns]")
+  const again = page.waitForEvent("load")
+  await page.locator("[data-app=returns]").getByRole("button", { name: "Load the page" }).click()
+  await page.unroute("**/assets/chart*", refuse)
+  await again
+  await goTo(page, "[data-app=returns]")
+  await page.locator("[data-app=returns]").getByText("Why did returns go up?").waitFor()
 })
 
 test("the first words and buttons don't wait for the app beside them", async (t) => {
@@ -195,7 +230,8 @@ test("the Gallery shows the Web App in its frame", async (t) => {
   await page.frameLocator("[data-gallery-frame]").locator("#root textarea, #root [contenteditable]").first().waitFor()
   const frame = page.locator("[data-gallery-frame]")
   await page.waitForFunction((el) => getComputedStyle(el).opacity === "1", await frame.elementHandle())
-  assert.equal(await page.locator("[data-not-here]").count(), 0)
+  // Each place asks for its own app, and they come one after the other.
+  await page.waitForFunction(() => !document.querySelector("[data-not-here]"))
 })
 
 test("a page of the site that doesn't come starts the site again only after a new version", async (t) => {

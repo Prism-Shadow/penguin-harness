@@ -9,7 +9,7 @@ export type Part = "app" | "code" | "page"
 
 /**
  * Stands where a part of a page will be: it is on its way, or it didn't come and can be asked for
- * again. After a new version of the site it can't: then the page is loaded anew.
+ * again. After a new version of the site it can't, nor where the browser holds on to a failure: then the page is loaded anew.
  */
 export function NotHere({ part, failed, again, className }: { part: Part; failed?: Failed; again: () => Promise<unknown>; className?: string }) {
   const { lang } = usePrefs()
@@ -41,10 +41,10 @@ export function NotHere({ part, failed, again, className }: { part: Part; failed
     <Empty variant="muted" role="alert" className={cn("size-full", className)} data-not-here={part}>
       <EmptyHeader>
         <EmptyTitle>{isNew ? words.updated : t.failed}</EmptyTitle>
-        <EmptyDescription>{isNew ? words.old : tries && !asking ? words.still : strings[lang].notLoaded.body}</EmptyDescription>
+        <EmptyDescription>{isNew ? words.old : (tries && !asking) || failed === "stuck" ? words.still : strings[lang].notLoaded.body}</EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
-        {isNew ? (
+        {failed !== "other" ? (
           <Button variant="outline" onClick={() => location.reload()}>
             {words.reload}
           </Button>
