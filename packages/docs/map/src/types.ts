@@ -29,7 +29,6 @@ export const REGION_IDS = [
   "rules",
   "repositories",
 ] as const;
-export type RegionId = (typeof REGION_IDS)[number];
 
 /** The groups of the components, in the order of the page. */
 export const COMPONENT_GROUPS = [
@@ -360,22 +359,6 @@ export interface ScenarioResults {
   scenarios: Record<string, Record<string, { of: number; runs: WalkRun[] } | { skipped: string }>>;
 }
 
-export interface JourneyStep {
-  /** The place on the map this step happens at. */
-  node: string;
-  do: Text;
-  see: Text;
-}
-
-export interface Journey {
-  id: string;
-  title: Text;
-  line: Text;
-  steps: JourneyStep[];
-  /** The end-to-end spec that walks it, a repository path. */
-  test?: string;
-}
-
 /** One line of a tree. Entries stand in the order the content files write them. */
 export interface TreeEntry {
   /** Unique across the trees; the id of the place it shows, or that and the words of a subcommand. */
@@ -478,7 +461,6 @@ export interface Atlas {
   version: string;
   nodes: MapNode[];
   edges: MapEdge[];
-  journeys: Journey[];
   trees: Tree[];
   wires: Wire[];
   legends: Legend[];
@@ -496,26 +478,21 @@ export interface Atlas {
   repositories?: Repositories;
 }
 
-/** A node without what only the detail panel shows. */
+/** A node without what only the Markdown text tells. */
 export type NodeSummary = Omit<
   MapNode,
   "note" | "more" | "caution" | "begin" | "facts" | "code" | "links"
 >;
 
-/** In the page's own chunk: the diagram, the trees below it, the repositories and the scenarios. */
+/** All the page needs: the diagram, the trees below it, the repositories and the scenarios. */
 export interface AtlasWorld extends Pick<
   Atlas,
   "commit" | "date" | "version" | "legends" | "reach" | "checklist" | "measurement"
 > {
   /** Every region and the nodes named on it. */
   nodes: NodeSummary[];
-  /** By a capability's id. The rest of a footprint is in the index. */
+  /** By a capability's id. */
   footprints: Record<string, Pick<Footprint, "principle">>;
   /** What belongs in each repository, by its id, and what one does for another. */
   repositories?: { accepts: Record<string, Text[]>; relations: RepositoryRelation[] };
-}
-
-/** Loaded after the first paint: every place by name, how they connect, and what each is made of. */
-export interface AtlasIndex extends Pick<Atlas, "edges" | "footprints"> {
-  nodes: NodeSummary[];
 }
