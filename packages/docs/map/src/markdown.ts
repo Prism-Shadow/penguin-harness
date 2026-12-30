@@ -46,7 +46,7 @@ const WORDS = {
     checklist: "每个组件的三份文档",
     checklistHead: ["组件", "人看的文档", "使用它之前读", "修改它之前读", "改完用哪个场景检验"],
     none: "没有",
-    noScenario: "没有场景经过，用上一列那份文件里写的测试",
+    noScenario: "没有，跑上一列文件里写的测试",
     scenarios: "场景",
     scenariosIntro:
       "用来检验改动：把 Prompt 交给一个能运行 `penguin` 的 Agent。目标都是质量更好、成本更低、速度更快。",
@@ -105,7 +105,7 @@ const WORDS = {
       "Scenario to check a change with",
     ],
     none: "none",
-    noScenario: "None passes through it; run the tests its file names",
+    noScenario: "none, run the tests that file names",
     scenarios: "Scenarios",
     scenariosIntro:
       "To try a change, hand a prompt to an Agent that can run `penguin`. The aim is always better quality, lower cost and more speed.",

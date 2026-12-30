@@ -52,13 +52,23 @@ describe("the map as text for an Agent that explains these repositories", () => 
   });
 
   it("names the document of each reader, and says so when there is none", () => {
-    expect(chatIn({})).toBe(
+    expect(chatIn({})).toContain(
       "| Chat | [Chat](https://penguin.ooo/docs/chat/) | `plugins/agent-development/skills/penguin-orchestration/reference/chat.md` | `.agents/skills/penguin-harness-dev/reference/components/chat.md` |",
     );
     const { checklist } = fixtureAtlas;
     const without = { ...checklist["capabilities/chat"]!, person: null };
     expect(chatIn({ checklist: { ...checklist, "capabilities/chat": without } })).toMatch(
       /^\| Chat \| none \|/,
+    );
+  });
+
+  it("names the scenarios that pass through a component, or where its tests are named", () => {
+    expect(chatIn({}).split(" | ").at(-1)).toContain("Multimodal robots");
+    const unwalked = fixtureAtlas.nodes.map((node) =>
+      node.walk ? { ...node, walk: { ...node.walk, route: [] } } : node,
+    );
+    expect(chatIn({ nodes: unwalked }).split(" | ").at(-1)).toBe(
+      "none, run the tests that file names |",
     );
   });
 
