@@ -14,7 +14,6 @@
  *   nothing is asked of this server.
  * - Given the page moving between a Session here and one on a machine, the Skills shown are
  *   cleared at once, and an answer for the Session left behind is dropped.
- * - Given another Workspace, the Skills are read again for it.
  * - Given the Skills read failing, the composer offers none and the read counts as settled.
  * - Given a page acting on a connected machine, the machine's models are offered; a page acting
  *   on this server asks the machine nothing.
@@ -196,10 +195,8 @@ describe("a Session's Skills on a machine", () => {
       const where = request.machine ?? "here";
       if (holding) await new Promise<void>((resolve) => waiting.set(where, resolve));
       if (failing) return apiError(500, "internal_error");
-      const ws = request.query.get("workspace");
-      const name = `${where}${ws ? `:${ws}` : ""}-skill`;
       return request.path === SKILLS
-        ? json({ skills: [{ name, description: "", version: "" }] })
+        ? json({ skills: [{ name: `${where}-skill`, description: "", version: "" }] })
         : apiError(404, "not_found");
     });
     return {
@@ -219,21 +216,21 @@ describe("a Session's Skills on a machine", () => {
   }
 
   /** A composer on `sessionId`'s Agent, printing the Skills it offers and whether the read settled. */
-  async function visit(sessionId: string, workspace?: string) {
-    function Probe({ session, ws }: { session: string; ws?: string }) {
-      const { skills, loaded } = useAgentSkills(PROJECT, AGENT, machineForSession(session), ws);
+  async function visit(sessionId: string) {
+    function Probe({ session }: { session: string }) {
+      const { skills, loaded } = useAgentSkills(PROJECT, AGENT, machineForSession(session));
       return h(
         "p",
         null,
         `${skills.map((s) => s.name).join(",")}|${loaded ? "settled" : "reading"}`,
       );
     }
-    const mounted = await mount(h(Probe, { session: sessionId, ws: workspace }));
+    const mounted = await mount(h(Probe, { session: sessionId }));
     await settle();
     return {
       text: () => mounted.container.textContent,
-      open: async (session: string, ws?: string) => {
-        await mounted.rerender(h(Probe, { session, ws }));
+      open: async (session: string) => {
+        await mounted.rerender(h(Probe, { session }));
         await settle();
       },
     };
@@ -273,14 +270,6 @@ describe("a Session's Skills on a machine", () => {
     rememberSessionMachine("s-far", MACHINE);
     const page = await visit("s-far");
     expect(page.text()).toBe("|settled");
-  });
-
-  it("reads the Skills again when the Workspace changes", async () => {
-    skillsServer();
-    const page = await visit("s-here", "/repo/a");
-    expect(page.text()).toBe("here:/repo/a-skill|settled");
-    await page.open("s-here", "/repo/b");
-    expect(page.text()).toBe("here:/repo/b-skill|settled");
   });
 });
 

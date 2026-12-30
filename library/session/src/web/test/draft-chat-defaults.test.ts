@@ -20,6 +20,8 @@
  * - Given defaults still on their way, the Agent's Skills are not read for the Workspace that is
  *   about to be replaced, only for the Project's; given defaults that cannot be read, the Agent's
  *   Skills are offered all the same.
+ * - Given a Skill selected and another Workspace picked, the Skills are read again for it, and the
+ *   selected one, which is there too, goes out with the message.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
@@ -86,8 +88,8 @@ function late() {
 }
 
 /** The draft page as a returning person finds it: its Agent known at once, its text in the box. */
-async function draftReady() {
-  saveDraft(DRAFT_KEY, { agentId: AGENT_ID, text: TEXT });
+async function draftReady(more: { workspace?: string; skills?: string[] } = {}) {
+  saveDraft(DRAFT_KEY, { agentId: AGENT_ID, text: TEXT, ...more });
   const router = await mountDraft();
   await waitFor(() => hasButton(S.chat.send) && !button(S.chat.send).disabled, 40);
   return router;
@@ -253,5 +255,18 @@ describe("a new conversation and its Project's defaults", () => {
     await draftReady();
     await pass(12_000);
     expect(skillReads(world)).toHaveLength(1);
+  });
+
+  it("keeps a selected Skill when another Workspace is picked that has it too", async () => {
+    const world = draftWorld({ skills: ["pdf"] });
+    const router = await draftReady({ workspace: "/srv/a", skills: ["pdf"] });
+    await settle();
+    await run(() => void router.navigate("/chat/new", { state: { workspace: "/srv/b" } }));
+    await settle();
+    expect(new Set(skillReads(world))).toEqual(new Set(["/srv/a", "/srv/b"]));
+
+    await click(button(S.chat.send));
+    await waitFor(() => world.tasks().length > 0, 40);
+    expect(JSON.stringify(world.tasks()[0]!.body)).toContain("skills: pdf");
   });
 });
