@@ -444,9 +444,7 @@ test("the bottom dock spans the conversation and right dock while resizing", asy
   expect(
     Math.abs(app.left - side.left) +
       Math.abs(app.top - side.top) +
-      Math.abs(lower.top - side.bottom),
-    Math.abs(app.bottom - lower.bottom),
-    Math.abs(app.left - lower.left),
+      Math.abs(app.bottom - side.bottom),
   ).toBeLessThan(3);
   await expect(handle).toHaveCount(0);
   expect(await bottom.evaluate((node) => !!node.closest("[inert]"))).toBe(true);

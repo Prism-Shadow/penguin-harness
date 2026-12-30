@@ -42,6 +42,7 @@ interface DockOperations {
   clearDockPages(): void;
   closeDockPage(key: string): void;
   dockActiveKey(position: "right" | "bottom"): string | null;
+  isTabShown(key: string): boolean;
   panelDock(key: string): "right" | "bottom" | null;
   openPanel(key: string, position?: "right"): void;
   /** The user asked for this page: its pairing brings the dock forward even if put away. */
@@ -49,8 +50,15 @@ interface DockOperations {
 }
 
 export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: DockOperations }) {
-  const { clearDockPages, closeDockPage, dockActiveKey, panelDock, openPanel, revealDockPage } =
-    dock;
+  const {
+    clearDockPages,
+    closeDockPage,
+    dockActiveKey,
+    isTabShown,
+    panelDock,
+    openPanel,
+    revealDockPage,
+  } = dock;
   const userId = useAuth().user?.userId ?? null;
   const projectId = useProject().currentProject?.projectId ?? null;
   const location = useLocation();
@@ -549,9 +557,10 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
         if (attached.id === id) bySession.current.delete(sid);
     }
     if (pair && pair.app.id === id) {
+      const other = dockActiveKey(edge === "right" ? "bottom" : "right");
       const active =
         dockPageId(dockActiveKey(edge) ?? "") ??
-        dockPageId(dockActiveKey(edge === "right" ? "bottom" : "right") ?? "");
+        (other && isTabShown(other) ? dockPageId(other) : null);
       const found = next.pages.find((p) => p.id === active);
       const prior =
         found &&

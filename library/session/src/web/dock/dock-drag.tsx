@@ -37,6 +37,11 @@ export function dockDropCandidate(
 
   const rect = host?.getBoundingClientRect();
   if (!rect || x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) return null;
+  // The bottom dock owns the entire lower edge, including the corner below the right dock.
+  const bottom = host?.querySelector(
+    '[data-testid="dock"][data-position="bottom"][data-open="true"]',
+  );
+  if (bottom && y >= bottom.getBoundingClientRect().top) return "bottom";
   const fractions: Array<[DockPosition, number]> = [
     ["right", (rect.right - x) / rect.width],
     ["bottom", (rect.bottom - y) / rect.height],
