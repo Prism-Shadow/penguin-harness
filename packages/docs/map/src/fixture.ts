@@ -663,35 +663,6 @@ export const fixtureAtlas: Atlas = {
     { from: "extensions/plugins/goal", to: "capabilities/chat", kind: "serves" },
     { from: "repositories/penguin-harness", to: "extensions/plugins/goal", kind: "ships" },
   ],
-  journeys: [
-    {
-      id: "app-from-a-sentence",
-      title: t("一句话做出一个应用", "An app from one sentence"),
-      line: t("从一句话到市场上的插件。", "From a sentence to a plugin in the market."),
-      steps: [
-        {
-          node: "entrances/web",
-          do: t("打开 Web 界面。", "Open the web app."),
-          see: t("一个空的输入框。", "An empty message box."),
-        },
-        {
-          node: "capabilities/chat",
-          do: t("说出想要的应用。", "Say which app you want."),
-          see: t("Agent 开始写代码。", "The Agent starts writing code."),
-        },
-        {
-          node: "capabilities/chat/steering",
-          do: t("提一个修改意见。", "Ask for a change."),
-          see: t("应用当场更新。", "The app updates in place."),
-        },
-        {
-          node: "capabilities/plugins",
-          do: t("发布到市场。", "Publish it to the market."),
-          see: t("别人可以安装它。", "Others can install it."),
-        },
-      ],
-    },
-  ],
   trees: [fixtureData],
   wires: [],
   footprints: fixtureFootprints,
