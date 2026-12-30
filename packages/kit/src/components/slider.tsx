@@ -2,6 +2,7 @@ import type * as React from "react"
 import { Slider as SliderPrimitive } from "@base-ui/react/slider"
 import { useFollowed } from "../lib/controlled"
 import { focusMark } from "../lib/focus-mark"
+import { keepTouch } from "../lib/keep-touch"
 import { cn } from "../lib/utils"
 
 /**
@@ -79,7 +80,10 @@ function Slider(given: SliderPrimitive.Root.Props & {
       {...props}
     >
       <SliderPrimitive.Control
-        {...pressHandlers}
+        onPointerDown={(event) => {
+          pressHandlers.onPointerDown(event)
+          if (!scrollsPage) keepTouch(event.currentTarget, event.pointerId)
+        }}
         {...focusMark}
         className={cn(
           "pk-slider relative flex w-full items-center select-none data-disabled:opacity-50 data-vertical:h-full data-vertical:w-auto data-vertical:flex-col",

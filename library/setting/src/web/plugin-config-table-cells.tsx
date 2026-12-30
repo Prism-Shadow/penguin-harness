@@ -11,6 +11,7 @@ import {
   TooltipContent,
   TooltipTrigger,
   cn,
+  keepTouch,
 } from "@prismshadow/penguin-kit";
 import { GripVerticalIcon, PinIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
@@ -160,6 +161,7 @@ export function RowGrip({
               if (disabled || e.button !== 0) return;
               e.preventDefault();
               e.currentTarget.setPointerCapture(e.pointerId);
+              keepTouch(e.currentTarget, e.pointerId);
               dragging.current = true;
               onDragStart(e.clientY);
             }}
