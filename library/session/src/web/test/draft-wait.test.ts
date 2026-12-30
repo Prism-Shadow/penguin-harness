@@ -22,6 +22,7 @@
  * - Given Enter pressed on text not saved yet, the draft holds it at once.
  * - Given an answer that was lost, a notice says that this is being found out; it closes by itself
  *   once it is known, and only then another says that the message did not arrive.
+ * - Given a file the server has lost, the message goes to the Session once it is uploaded again.
  * - Given the page left while a message waits, nothing is created, and one notice says it was not
  *   sent and where the text is; a prompt an AI surface composed is kept too, once it was sent.
  */
@@ -50,13 +51,14 @@ import {
   click,
   hasButton,
   pasteOver,
+  pickFile,
   run,
   settle,
   type,
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
-import { json, apiError } from "@prismshadow/penguin-web/test-helpers/fetch";
+import { json, apiError, routeXhrToFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import {
   AGENT_ID,
   MODELS,
@@ -379,4 +381,28 @@ describe("the page left while a message waits", () => {
     await settle();
     expect(toasts()).toEqual([S.chat.notSentInDrafts]);
   });
+});
+
+it("sends a first message whose file the server has lost, once it is uploaded again", async () => {
+  let staged = 0;
+  const world = draftWorld({
+    extra: ({ path }) =>
+      path === "/api/me/uploads" ? json({ uploadId: `up-${++staged}` }, 201) : undefined,
+  });
+  routeXhrToFetch();
+  const router = await typed();
+  await pickFile(
+    document.querySelector<HTMLInputElement>('input[type="file"]:not([accept])')!,
+    new File(["notes"], "notes.txt", { type: "text/plain" }),
+  );
+  await waitFor(() => staged === 1);
+  world.refuseNext("task", { status: 400, code: "upload_missing" });
+  await click(button(S.chat.send));
+  await waitFor(() => whereIs(router) === "/chat/session-1", 40);
+  const named = world
+    .tasks()
+    .map((r) => (r.body as { input: { uploadId?: string }[] }).input.at(-1)?.uploadId);
+  expect(named).toEqual(["up-1", "up-2"]);
+  expect(world.creates()).toHaveLength(1);
+  expect(toasts()).toEqual([]);
 });

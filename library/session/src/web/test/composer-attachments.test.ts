@@ -17,6 +17,7 @@
  *   again, then the file is uploaded again, and the message names that copy.
  * - Given files attached while a message goes to a run that has just ended, then its second try takes
  *   only its own file, and theirs stay in the box, uploaded or not.
+ * - Given a message whose file the server has lost, it can have the box upload it again.
  */
 import { Activity, createElement as h, type ComponentProps } from "react";
 import { MemoryRouter } from "react-router";
@@ -149,6 +150,12 @@ const attach = (name: string) =>
     document.querySelector<HTMLInputElement>('input[type="file"]:not([accept])')!,
     new File(["notes"], name, { type: "text/plain" }),
   );
+const enter = (box: HTMLElement) =>
+  run(() =>
+    box.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    ),
+  );
 /** The attached files, by the button that removes each. */
 const attached = () =>
   [...document.querySelectorAll("button")]
@@ -267,6 +274,23 @@ describe("the attachments of an unsent message", () => {
     expect(dropped()).toEqual(["up-1"]);
   });
 
+  it("are uploaded again for the message on its way when the server has lost them", async () => {
+    let renewed: unknown;
+    await open("a", {
+      box: {
+        onSend: async (_input, _goal, { uploadAgain }) => {
+          renewed = await uploadAgain!(["up-1"]);
+          return true;
+        },
+      },
+    });
+    await attach("lost.txt");
+    await waitFor(() => staged === 1);
+    await click(button(S.chat.send));
+    await waitFor(() => renewed !== undefined);
+    expect(renewed).toEqual(new Map([["up-1", "up-2"]]));
+  });
+
   it("stay behind when the message before them goes a second time, its run just over", async () => {
     let answer!: (answer: "not_running") => void;
     await open("a", {
@@ -283,11 +307,7 @@ describe("the attachments of an unsent message", () => {
     await waitFor(() => staged === 1);
     const words = document.querySelector("textarea")!;
     await type(words, "Read it");
-    await run(() =>
-      words.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
-      ),
-    );
+    await enter(words);
     await attach("uploaded.txt");
     await waitFor(() => staged === 2);
     stage = () => new Promise(() => {});

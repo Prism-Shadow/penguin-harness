@@ -18,8 +18,8 @@
  *   inline.
  * Given an upload that waited until the server is about to drop it, when it is renewed, then it is
  *   uploaded again and the message names the new copy; before that, the first one is kept.
- * Given an upload that waited until the server is about to drop it, when it is renewed, then it is
- *   uploaded again and the message names the new copy; before that, the first one is kept.
+ * Given an upload the server has lost, then it is uploaded again from the tray's own bytes, and only
+ *   that one; one the tray has no bytes for is not.
  * Given an upload the server refuses as too large, then the tile stops on that reason at once.
  * Given an upload that loses its connection, then it is tried again by itself — the tile still
  *   uploading meanwhile — and lands when the link comes back; only after every automatic try
@@ -288,28 +288,22 @@ describe("attachment tray", () => {
     expect(await tray.fileParts(null)).toEqual([{ fileName: "notes.txt", uploadId: "up-new" }]);
   });
 
-  it("uploads again what waited until the server is about to drop it", async () => {
+  it("uploads again from its own copy what the server has lost", async () => {
     const fake = fakePorts();
     const tray = new AttachmentTray(fake.ports);
-    tray.addFiles([new File(["notes"], "notes.txt")], context().ctx);
-    fake.stages[0]!.done.resolve({ uploadId: "up-old" });
+    tray.addFiles([new File(["notes"], "notes.txt"), new File(["b"], "other.txt")], context().ctx);
+    fake.stages.forEach(({ done }, i) => done.resolve({ uploadId: `up-${i}` }));
     await flush();
-    const uploaded = Date.now();
-
-    const clock = vi.spyOn(Date, "now").mockReturnValue(uploaded + 22 * 60 * 60 * 1000);
-    tray.renew();
-    expect(tray.busy).toBe(0);
-    expect(await tray.fileParts(null)).toEqual([{ fileName: "notes.txt", uploadId: "up-old" }]);
-
-    clock.mockReturnValue(uploaded + 25 * 60 * 60 * 1000);
-    tray.renew();
-    tray.renew();
-    expect(tray.busy).toBe(1);
-    expect(fake.stages).toHaveLength(2);
-    expect(fake.unstaged).toEqual(["up-old"]);
-    fake.stages[1]!.done.resolve({ uploadId: "up-new" });
-    await flush();
-    expect(await tray.fileParts(null)).toEqual([{ fileName: "notes.txt", uploadId: "up-new" }]);
+    const again = tray.uploadAgain(["up-0", "somebody else's"]);
+    fake.stages[2]!.done.resolve({ uploadId: "up-new" });
+    expect(await again).toEqual(new Map([["up-0", "up-new"]]));
+    expect(await tray.fileParts(null)).toEqual([
+      { fileName: "notes.txt", uploadId: "up-new" },
+      { fileName: "other.txt", uploadId: "up-1" },
+    ]);
+    // Nothing here is a copy of it.
+    expect(await tray.uploadAgain(["up-0"])).toBeNull();
+    expect(fake.stages).toHaveLength(3);
   });
 
   it("stops a refused upload on its reason at once", async () => {

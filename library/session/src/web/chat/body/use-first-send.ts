@@ -34,6 +34,7 @@ import {
   messageKey,
   notePosted,
   passOn,
+  postWithFiles,
   postedText,
   sendUnderWay,
   sendingMark,
@@ -242,11 +243,11 @@ export function useFirstSend({
         written.current.sending = sendingMark(sent, at);
         notePosted(userId, projectId, draftId, written.current.sending);
       }
-      const { sessionId: id } = await api.postTask(sessionId, {
-        input,
-        messageKey: key,
-        ...(goal ? { goal } : promptHooksField(modesOn)),
-      });
+      const { sessionId: id } = await postWithFiles(
+        sent,
+        { input, messageKey: key, ...(goal ? { goal } : promptHooksField(modesOn)) },
+        (body) => api.postTask(sessionId, body),
+      );
       await handOverSession(sessionId, id);
       if (userId) saveSessionPromptModes(userId, id, modesOn);
       // The server names another Session when it restarted in between, or when another window sent

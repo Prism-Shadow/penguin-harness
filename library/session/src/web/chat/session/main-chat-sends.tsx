@@ -27,6 +27,7 @@ import {
   answerLost,
   before,
   passOn,
+  postWithFiles,
   postedText,
   sendUnderWay,
   sendingMark,
@@ -216,12 +217,11 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
       if (!selected) return false;
       try {
         const res = await sendHere(selected.sessionId, sent, postedText(input), (messageKey) =>
-          api.postTask(selected.sessionId, {
-            input,
-            messageKey,
-            ...how,
-            noLooserThan: shownPermission(selected),
-          }),
+          postWithFiles(
+            sent,
+            { input, messageKey, ...how, noLooserThan: shownPermission(selected) },
+            (body) => api.postTask(selected.sessionId, body),
+          ),
         );
         await syncHealedSessionId(selected.sessionId, res.sessionId);
         // Under a history that could not be read, what was sent shows once it is read again.
@@ -296,7 +296,9 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         const id = deskId ?? created!.sessionId;
         const on = created && machineId !== null ? { machineId } : {};
         markDraftSending(sendingMark(sent, { to: id, key: messageKey, ...on }));
-        const res = await api.postTask(id, { input: [first, ...input], messageKey });
+        const res = await postWithFiles(sent, { input: [first, ...input], messageKey }, (body) =>
+          api.postTask(id, body),
+        );
         if (created) keepCreated(created, res.sessionId, messageKey);
         else reloadCompany();
         await goOnTo(res.sessionId, sent, sending);
@@ -446,14 +448,18 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
       if (!selected) return "failed";
       try {
         await sendHere(selected.sessionId, sent, text, (messageKey) =>
-          api.postSteer(selected.sessionId, {
-            text,
-            messageKey,
-            ...(images.length > 0 ? { images } : {}),
-            ...(files.length > 0 ? { files } : {}),
-            ...(audio.length > 0 ? { audio } : {}),
-            noLooserThan: shownPermission(selected),
-          }),
+          postWithFiles(
+            sent,
+            {
+              text,
+              messageKey,
+              ...(images.length > 0 ? { images } : {}),
+              ...(files.length > 0 ? { files } : {}),
+              ...(audio.length > 0 ? { audio } : {}),
+              noLooserThan: shownPermission(selected),
+            },
+            (body) => api.postSteer(selected.sessionId, body),
+          ),
         );
         return "queued";
       } catch (e) {
