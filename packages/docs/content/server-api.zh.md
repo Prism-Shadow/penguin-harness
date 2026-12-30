@@ -658,7 +658,7 @@ interface AgentApiKeyInfo {
 - `maxConcurrentRuns` 为正的安全整数，默认 4。保存后作用于后续 API 运行请求（含试一试），不停止已有运行。正在运行的 Agent 会话和正在启动的 API 请求都计入上限；达到上限时返回 `429` `too_many_runs` 及 `Retry-After: 2`。
 - `POST …/api/keys` 接受 `{name}`，返回 201 `{key, secret}`。`secret` 形如 `penguin_` 加 43 个字符，只出现在这一次响应里：服务器只保存它的 SHA-256，列表中以 `prefix` 区分密钥。
 - `DELETE …/api/keys/:keyId` 返回 204，该密钥从下一个请求起即被拒绝。密钥不存在时返回 `404` `key_not_found`。
-- `GET /agents` 给每个 Agent 标上 `apiEnabled`，即同一个开关，智能体页面据此显示 API 图标。删除 Agent 会一并删除它的 API 设置和密钥；删除 Project 会删除其下所有 Agent 的这些数据。
+- `GET /agents` 给每个 Agent 标上 `apiEnabled`，即同一个开关，Agent 页面据此显示 API 图标。删除 Agent 会一并删除它的 API 设置和密钥；删除 Project 会删除其下所有 Agent 的这些数据。
 - 程序凭密钥能做什么，见 [Agent API](/agent-api)；它读取的事件流见 [AMSP](/amsp)。
 
 ## 插件注册表与 Project 插件
@@ -1583,7 +1583,7 @@ export type ServerEvent =
 - `approval_request` 覆盖 `always-ask` 模式下的每个调用，以及 `read-only` 模式下带 `rw` 或未知权限的调用。待处理的审批会在重连时重新发送。
 - `approval_closed` 结束一个没有得到回答的 `approval_request`：提问的运行已停止。改变审批模式不会回答已经打开的问题。得到回答的审批则以 `approval_decision` 记录结束。子 Agent 的调用在它自己的流上也会收到这两个事件，不带它的 `origin`。
 - `task_state` 还携带排队的后续消息数量（`queued`）、仍在等待投递的插话消息（`pendingSteering`）、不会再有运行投递的消息（`returnedSteering`，最早的在前）、排队的后续消息本身（`pendingFollowUps`）以及活跃的子 Agent（`subagents`）。字段缺失表示没有。
-- `idle` 状态的 `task_state` 另带 `quiescent`：Session 不再欠任何后台回报时为 `true`；Agent 在后台启动的命令或子智能体还会回报时为 `false`。为 `false` 时，回报会开启 Session 的下一个 Task；若最后一份欠着的工作不经回报就落定，随后补发一条 `quiescent: true` 的 `idle` `task_state`。`penguin run` 与 `penguin session input` 在 `quiescent: true` 的空闲时退出。子 Agent 的 `task_state` 与早于该字段的服务器不带它，此时客户端以第一次空闲为结束。
+- `idle` 状态的 `task_state` 另带 `quiescent`：Session 不再欠任何后台回报时为 `true`；Agent 在后台启动的命令或子 Agent 还会回报时为 `false`。为 `false` 时，回报会开启 Session 的下一个 Task；若最后一份欠着的工作不经回报就落定，随后补发一条 `quiescent: true` 的 `idle` `task_state`。`penguin run` 与 `penguin session input` 在 `quiescent: true` 的空闲时退出。子 Agent 的 `task_state` 与早于该字段的服务器不带它，此时客户端以第一次空闲为结束。
 - 用户发给对话的消息，不论是启动 Task、插话还是作为后续消息排队，都在请求得到响应之前写入数据库，直到某次运行把它写入 Trace。`returnedSteering` 里是运行结束时没能投递的插话；服务端停止过之后，还包括当时没有被任何运行记录下来的全部消息，它们都不会自动启动。停止前刚交给某次运行的消息，先在 Trace 里核对，Trace 中没有才退回。退回的消息只属于发送它的人：其他人读取或删除时返回 409 `not_pending`。用本机 API token 发送的消息没有对应的用户，会退给打开这个对话的任意成员。发给在父 Session 内运行的子 Agent 的消息，以及服务端自己发送的输入（例如定时任务的），不保留。
 - `session_title` 发送到 Session 的通道，以及 Project 所有者和成员的用户通道。
 - `session_state` 用 `sessionId` 指明是哪个 Session、用 `projectId` 指明所属 Project，因此 Session 列表的每一行都能保持实时，而不只是客户端当前打开的那个会话；列表还能据此认出本 Project 中自己尚未持有的 Session，再按 id 单独拉取；Web App 的侧边栏只在该 Session 为活跃时才显示这一行。事件携带重绘这一行所需的字段，无需重新拉取：刚写入的 `lastActiveAt`，以及 `hasTrace`。状态为 `running` 或 `compacting` 时 `hasTrace` 必为 true，因为正在运行的 Session 必然已经启动过 Task。它发送到 Project 所有者和成员的用户通道。

@@ -2527,7 +2527,7 @@ export const zh = {
     /** Login footer: the offline rescue for a forgotten admin password; the command follows on a line of its own. */
     forgotAdminNote: "忘记管理员密码？停止服务后执行：",
     /** Login footer, after the command: the way back in for everyone but the admin. */
-    forgotOtherAccounts: "其他账号请联系管理员重置密码。",
+    forgotOtherAccounts: "其他账户请联系管理员重置密码。",
     /** Login footer: the link to the docs' first sign-in steps (the first-login link the server prints). */
     firstLoginHelp: "首次登录说明",
     /** The same footer in the desktop shell's window: it prints no link, and a relaunch signs the window in again. */
@@ -4498,7 +4498,7 @@ export const zh = {
       change: "更改",
       newAgentHint: (name: string) => `名为「${name}」，随安装一起创建`,
       alreadyInstalled: "已安装",
-      noAgents: "当前项目还没有可用的智能体。",
+      noAgents: "当前项目还没有可用的 Agent。",
       installingTitle: (name: string) => `正在安装 ${name}`,
       /** Where a running install stands, beside its title. */
       stepOf: (step: number, total: number) => `第 ${step} 步，共 ${total} 步`,
@@ -4531,8 +4531,8 @@ export const zh = {
         waitLibrary: "等待插件库读到它…",
         libraryRead: "插件库已读到它。",
         agentStart: (name: string) => `正在安装到「${name}」…`,
-        agentCreating: (name: string) => `正在新建智能体「${name}」…`,
-        agentCreated: (name: string) => `已新建智能体「${name}」，并装上了它。`,
+        agentCreating: (name: string) => `正在新建 Agent「${name}」…`,
+        agentCreated: (name: string) => `已新建 Agent「${name}」，并装上了它。`,
         agentDone: (name: string) => `已安装到「${name}」。`,
         agentFailed: (name: string, why: string) => `安装到「${name}」失败：${why}`,
         appReady: (app: string, agent: string) => cjk`应用 ${app}（${agent}）已就绪。`,
@@ -4546,8 +4546,8 @@ export const zh = {
         agentUndone: (name: string) => `已从「${name}」移除插件。`,
         agentUndoFailed: (name: string, why: string) => `未能从「${name}」移除插件：${why}`,
         dataKept: (path: string) => cjk`保留数据文件夹：${path}`,
-        newAgentUndone: (name: string) => `已删除随安装新建的智能体「${name}」。`,
-        newAgentUndoFailed: (name: string, why: string) => `未能删除智能体「${name}」：${why}`,
+        newAgentUndone: (name: string) => `已删除随安装新建的 Agent「${name}」。`,
+        newAgentUndoFailed: (name: string, why: string) => `未能删除 Agent「${name}」：${why}`,
         libraryUndone: "已把插件从插件库移除。",
         libraryUndoFailed: (why: string) => `未能把插件从插件库移除：${why}`,
         cancelled: "已取消",
@@ -4602,7 +4602,7 @@ export const zh = {
     /** The detail's section of the Agents that carry the plugin. */
     installedOn: {
       title: "已安装到",
-      empty: "还没有智能体装有它。",
+      empty: "还没有 Agent 装有它。",
     },
     installModel: {
       enableBody: (name: string) =>
@@ -6833,7 +6833,7 @@ export const zh = {
       cannotShow: (reason: string) => `无法显示此组件：${reason}`,
       /** The one line a card that can't be drawn leaves; it opens what the model wrote. */
       notDrawn: "这张卡片画不出来，查看原文",
-      notDrawnWhy: "内容不符合卡片的格式。可以让智能体重写一次。",
+      notDrawnWhy: "内容不符合卡片的格式。可以让 Agent 重写一次。",
       /** A form's errors: a field that needs an answer, and a form with none at all. */
       fillThis: "请填写这一项",
       fillOne: "至少填写一项",
