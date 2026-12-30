@@ -5527,6 +5527,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "Send this call to the background; the conversation carries on, and its completion arrives as a background notice.",
     pendingApprovals: (n: number) => `${n} pending approval${n > 1 ? "s" : ""}`,
     jumpToLatest: "Jump to latest",
+    /** The transcript's scroll region, for screen readers and the Tab key. */
+    transcriptLabel: "Conversation",
     /** The toolbar's run state while a tool call waits for the person's approval. */
     runWaiting: "Waiting for you",
     /** Top-of-stream affordance while the previous history window is being fetched (scroll-up backfill). */
@@ -6368,6 +6370,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
     copyReply: "Copy reply",
     /** A table in a reply, as the region its sideways scroll box is named. */
     replyTable: "Table",
+    /** Spoken (politely) when a reply finishes, and when a tool call waits for the person. */
+    announceReplyDone: "Reply finished",
+    announceReplyCut: "Reply interrupted",
+    announceApproval: (tool: string): string => `${tool} is waiting for approval`,
     a2ui: {
       lang: "en",
       fill: "Fill in",

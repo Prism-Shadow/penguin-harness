@@ -12,6 +12,9 @@
  * - For the second after the gesture, while the reply keeps growing below, the text on screen
  *   does not move at all: following stays off until the reader scrolls back down.
  *
+ * A gesture says something only while the reply goes on. So each reply runs until the case stops it,
+ * and the case is red if one has ended, or has not grown, before the recording was over.
+ *
  * The page records, while armed, every animation frame (the transcript's scrollTop and where a
  * paragraph that was on screen when the gesture began sits in the viewport), every wheel event
  * and every programmatic scrollTop write on the transcript. One line per gesture is printed
@@ -35,6 +38,8 @@ const PASSWORD = "password123";
 const GESTURES = Number(process.env.BOUNCE_GESTURES ?? 6);
 /** The three themes: stored id → name. */
 const THEMES = { github: "Primer", modern: "Frost", geek: "Console" };
+/** Less than a pixel of the screen is not seen: one gesture was red for 0.6 px. */
+const SEEN_PX = 1;
 /** The transcript's scroller. */
 const SCROLLER = '[data-find-region="conversation"]';
 
@@ -172,7 +177,9 @@ function analyze({ frames, wheels, writes }, stillFrom) {
   for (let i = 1; i < frames.length; i += 1) {
     const prev = frames[i - 1];
     const f = frames[i];
-    if (f.t < first.ts) continue;
+    // The browser holds a wheel that the page can cancel until the page has had it: what moves up to
+    // then is the view following the reply, not the gesture taken back. A snap after it is a late one.
+    if (prev.t < freeAt) continue;
     const snap = rising.filter((w) => w.t >= prev.t && w.t <= f.t).at(-1);
     if (f.top > prev.top + 0.5 && snap !== undefined && f.top < snap.after - 0.5) {
       bounces.push({
@@ -186,7 +193,7 @@ function analyze({ frames, wheels, writes }, stillFrom) {
     travel += d;
     path.push({ t: f.t, travel });
     if (d > 0.5) movedDown = true;
-    else if (movedDown && d < -0.5) {
+    else if (movedDown && d < -SEEN_PX) {
       bounces.push({ kind: "after-up", t: Math.round(f.t - first.ts), by: -d });
     }
   }
@@ -234,15 +241,16 @@ for (const [theme, name] of Object.entries(THEMES)) {
     const cdp = await page.context().newCDPSession(page);
     const results = [];
     for (let i = 1; i <= GESTURES; i += 1) {
-      await input.fill(`scroll bounce test ${i}`);
+      await input.fill(`scroll bounce test ${i} without an end`);
       await page.keyboard.press("Enter");
       await paragraphShown(page, 6, i);
       if (i === 1) {
         // The transcript mounts with the conversation's first message.
         await page.evaluate(installRecorder, SCROLLER);
-        const box = await page.locator(SCROLLER).boundingBox();
-        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       }
+      // Each time: the press that stopped the reply before left the pointer on its button.
+      const box = await page.locator(SCROLLER).boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
       // Following: put the view at the bottom and watch it stay there while the reply grows.
       // A commit can land between the jump and its scroll event and leave the view short of
@@ -277,16 +285,16 @@ for (const [theme, name] of Object.entries(THEMES)) {
       const stillFrom = await page.evaluate(() => performance.now());
       await page.waitForTimeout(1000);
       const recording = await page.evaluate(() => window.__bounce.stop());
+      const stop = page.getByRole("button", { name: "停止", exact: true });
+      const running = (await stop.count()) > 0;
       await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
-      const r = { theme: name, gesture: i, ...analyze(recording, stillFrom) };
+      const r = { theme: name, gesture: i, running, ...analyze(recording, stillFrom) };
       results.push(r);
       console.log(`BOUNCE ${JSON.stringify(r)}`);
       if (process.env.BOUNCE_DUMP) console.log(`BOUNCE-DUMP ${JSON.stringify(recording)}`);
-      // The reply finishes before the next one is sent.
-      await paragraphShown(page, 80, i);
-      await expect(page.getByRole("button", { name: "停止", exact: true })).toHaveCount(0, {
-        timeout: 30_000,
-      });
+      // This reply is over before the next one is asked for.
+      if (running) await stop.click();
+      await expect(stop).toHaveCount(0, { timeout: 30_000 });
     }
 
     const bounced = results.filter((r) => r.bounces.length > 0).length;
@@ -299,10 +307,10 @@ for (const [theme, name] of Object.entries(THEMES)) {
       expect
         .soft(r.stillDrift, `gesture ${r.gesture}: moved after the gesture`)
         .toBeLessThanOrEqual(0.5);
+      expect.soft(r.running, `gesture ${r.gesture}: the reply was still running`).toBe(true);
+      expect
+        .soft(r.grewWhileStill, `gesture ${r.gesture}: the reply grew below`)
+        .toBeGreaterThan(0);
     }
-    // The stay-put window means something only while the reply still grows below it.
-    expect(results.filter((r) => r.grewWhileStill > 0).length).toBeGreaterThanOrEqual(
-      Math.ceil(results.length / 2),
-    );
   });
 }

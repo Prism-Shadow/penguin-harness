@@ -292,7 +292,7 @@ export function OfflineSessionHistory(view: OfflineSessionView) {
   const items = offlineItems(view);
   return (
     <>
-      <div className="relative min-h-0 flex-1">
+      <div className="style-penguin relative min-h-0 flex-1">
         {items !== null && items.length > 0 ? (
           <MessageStream items={items} version={items.length} ctx={OFFLINE_CONTEXT} />
         ) : (

@@ -5760,6 +5760,8 @@ export const zh = {
     sendToBackgroundHint: "把这次调用转入后台执行，对话继续进行；它结束时会以后台任务通知送回。",
     pendingApprovals: (n: number) => `${n} 个待审批`,
     jumpToLatest: "回到最新消息",
+    /** The transcript's scroll region, for screen readers and the Tab key. */
+    transcriptLabel: "对话",
     /** The toolbar's run state while a tool call waits for the person's approval. */
     runWaiting: "等你审批",
     /** Top-of-stream affordance while the previous history window is being fetched (scroll-up backfill). */
@@ -6695,6 +6697,11 @@ export const zh = {
     copyReply: "复制回复",
     /** A table in a reply, as the region its sideways scroll box is named. */
     replyTable: "表格",
+    /** Spoken (politely) when a reply finishes, and when a tool call waits for the person. */
+    announceReplyDone: "回复已完成",
+    /** Spoken instead when it was stopped or cut off before its end. */
+    announceReplyCut: "回复中断了",
+    announceApproval: (tool: string): string => `${tool} 等待审批`,
     /**
      * The words around a reply's A2UI blocks (a choice, a form, steps, a callout, a diagram, a
      * chart, and the weather, clock, countdown, metrics and resources widgets), handed to the UI

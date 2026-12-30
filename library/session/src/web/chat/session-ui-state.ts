@@ -8,6 +8,9 @@
  * one asks {@link resolveHealedSessionUiId}.
  */
 import type { RecalledMessageResponse } from "@prismshadow/penguin-server/api";
+import type { SavedLine } from "./reading-line";
+import type { ReplyRooms } from "./reply-parts";
+import type { Edges } from "./stream-follow";
 import { createContext, createElement, useContext, useMemo, type Key, type ReactNode } from "react";
 import {
   onSessionForgotten,
@@ -25,23 +28,6 @@ import {
 } from "../lib/session-cache-release";
 
 export { getSessionReleaseGen };
-
-// The conversation's own files bring these three types; each goes from here with its file.
-interface Edges {
-  top: number;
-  bottom: number;
-}
-interface SavedLine {
-  path: readonly number[];
-  top: number;
-  groups: readonly number[];
-}
-interface ReplyRooms {
-  look: string;
-  rooms: (number | undefined)[];
-  roots: number[];
-  top: number;
-}
 
 const MAX_STORED_SESSIONS_PER_SCOPE = 40;
 const MAX_STORED_SCOPES = 2;

@@ -1,10 +1,13 @@
 /**
- * Where the reader is in a transcript, kept across a commit that changes what stands above: the
- * elements on screen and how far below the top of the scroll container each one is. A transcript
- * read again keeps the elements of everything it had (its items keep their ids), so one of them
- * says how far the text went.
+ * Where the reader is, kept across a commit that changes what stands above: elements on screen and
+ * how far each is below the top. A transcript read again keeps its elements, so one of them says
+ * how far the text went.
  */
-export type ReadingPlace = readonly { el: HTMLElement; top: number }[];
+export interface ReadingPlace {
+  marks: readonly { el: HTMLElement; top: number }[];
+  /** Of the whole transcript. */
+  height: number;
+}
 
 const topIn = (scroller: HTMLElement, el: Element): number =>
   el.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
@@ -13,17 +16,19 @@ const topIn = (scroller: HTMLElement, el: Element): number =>
 const inFlow = (el: Element): boolean =>
   !["sticky", "absolute", "fixed"].includes(getComputedStyle(el).position);
 
-/**
- * The marks of the place, the best first: the innermost element at the top of the screen, those it
- * is in, then the other rows, from the nearest below to the furthest above.
- */
 export function readingPlace(scroller: HTMLElement): ReadingPlace {
+  return { marks: marksOf(scroller), height: scroller.scrollHeight };
+}
+
+/** The best first: the innermost element at the top, those it is in, then the other rows. */
+function marksOf(scroller: HTMLElement): ReadingPlace["marks"] {
   const mark = (el: Element) => ({ el: el as HTMLElement, top: topIn(scroller, el) });
   const reaches = (el: Element) => {
     const { height, bottom } = el.getBoundingClientRect();
     return height > 0 && bottom > scroller.getBoundingClientRect().top + 1 && inFlow(el);
   };
-  const rows = [...(scroller.firstElementChild?.children ?? [])];
+  // Of the messages alone: the line over them, and the room of those not drawn, stay at the top.
+  const rows = [...scroller.querySelectorAll("[data-stream-block]")];
   const first = rows.findIndex(reaches);
   if (first < 0) return rows.reverse().map(mark);
   const inner: Element[] = [];
@@ -36,8 +41,10 @@ export function readingPlace(scroller: HTMLElement): ReadingPlace {
   return [...inner, ...rows.slice(first + 1), ...rows.slice(0, first).reverse()].map(mark);
 }
 
-/** How far the text went down the screen since; 0 where nothing of it is left. */
+/** How far the text went down the screen since. Where no mark is left, as far as it is from its end. */
 export function movedSince(scroller: HTMLElement, place: ReadingPlace): number {
-  const mark = place.find(({ el }) => scroller.contains(el));
-  return mark === undefined ? 0 : topIn(scroller, mark.el) - mark.top;
+  const mark = place.marks.find(({ el }) => scroller.contains(el));
+  return mark === undefined
+    ? scroller.scrollHeight - place.height
+    : topIn(scroller, mark.el) - mark.top;
 }

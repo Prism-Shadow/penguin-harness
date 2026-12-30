@@ -215,7 +215,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                             transcript's right edge, so a Compact work group's head
                             (ActivityGroup) ends its pager short of it through
                             --activity-head-reserve. */}
-                        <div className="relative min-h-0 flex-1 max-sm:[--activity-head-reserve:62px]">
+                        <div className="style-penguin relative min-h-0 flex-1 max-sm:[--activity-head-reserve:62px]">
                           {showCopy && copy.length === 0 ? (
                             <OfflineHistoryNote copy={{ items: copy }} />
                           ) : emptyChat ? (

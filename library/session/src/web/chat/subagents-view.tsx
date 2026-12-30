@@ -403,7 +403,7 @@ export function SubagentsView({
               <GlyphIcon d={ICONS.boxArrowOut} size={ICON_SIZE.rowLead} />
             </button>
           </div>
-          <div className="min-h-0 flex-1">
+          <div className="style-penguin min-h-0 flex-1">
             {/* Keyed by child: switching nodes resets scroll-follow instead of carrying the old position over. */}
             {activeModel && childCtx ? (
               <MessageStream

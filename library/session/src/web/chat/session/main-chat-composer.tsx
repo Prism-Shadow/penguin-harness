@@ -8,9 +8,12 @@ import {
   toastApiError,
   useLocale,
 } from "@prismshadow/penguin-web/internal";
-import type { ComposerReference, PermissionPick } from "@prismshadow/penguin-web/internal";
+import type {
+  A2uiActions,
+  ComposerReference,
+  PermissionPick,
+} from "@prismshadow/penguin-web/internal";
 
-import type { A2uiActions } from "../message-stream";
 import type { ComposerControl } from "../chat-input";
 import { sentFromStored } from "../sent-draft";
 

@@ -321,31 +321,3 @@
   max-height: var(--dock-composer-max-height);
   min-height: min(60px, var(--dock-composer-max-height));
 }
-
-/* The head of an open step stays in view under that of its group, as it does in the kit's scroller:
-   until the conversation has that, its own scroller is told here. The offset is its padding. Not over
-   a picture of the person's own, which a pinned row would hide. */
-:is([data-find-region="conversation"], [data-find-region="subagent"]) {
-  --stream-top: calc(var(--spacing) * 4);
-}
-.ui-shell:not([data-wallpaper])
-  :is([data-find-region="conversation"], [data-find-region="subagent"])
-  .pk-trace-collapsible[data-open]
-  > [data-sticky-head] {
-  position: sticky;
-  top: calc(var(--trace-sticky-inset, 0px) - var(--stream-top));
-  z-index: 1;
-  margin-block: -0.375rem;
-  padding-block: 0.375rem;
-  background: var(--ui-canvas);
-}
-.ui-shell:not([data-wallpaper])
-  :is([data-find-region="conversation"], [data-find-region="subagent"])
-  .pk-trace-collapsible[data-variant="group"] {
-  > [data-sticky-head] {
-    z-index: 2;
-  }
-  > .pk-trace-collapsible-content {
-    --trace-sticky-inset: calc(var(--text-sm, 0.875rem) * calc(1.25 / 0.875) + 0.75rem);
-  }
-}

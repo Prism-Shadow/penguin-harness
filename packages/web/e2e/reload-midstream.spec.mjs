@@ -88,7 +88,7 @@ async function startSlowToolRun(page, sessionId) {
   await ta.fill("slow stream test");
   await page.getByRole("button", { name: "发送" }).click();
   await expect(page.locator('[data-slot="confirmation-title"]')).toHaveText("允许运行这条命令？");
-  await answer(page.getByRole("button", { name: "仅本次允许", exact: true }));
+  await answer(page.getByRole("button", { name: "允许" }));
   const outputPre = await openToolOutput(page);
   await expect(outputPre).toContainText("line 3");
   return outputPre;

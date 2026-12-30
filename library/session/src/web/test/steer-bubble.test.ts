@@ -63,17 +63,15 @@ async function showStream(items: ChatItem[], ctx: StreamRenderContext = CTX): Pr
 }
 
 /**
- * What the stream drew for one message: its rows, without the outline's anchor around a prompt or
- * the line that waits for the answer.
+ * What the stream drew for one message: its rows, without the top-level block around them (a
+ * prompt's outline anchor, a steer's entrance box).
  */
 async function drawn(items: ChatItem[]): Promise<string> {
   const container = await showStream(items);
   const column = container.querySelector(".max-w-3xl")!;
-  const anchor = column.querySelector("[data-outline-anchor]");
-  const rows = (anchor ?? column).cloneNode(true) as HTMLElement;
-  rows.querySelector("[data-slot=waiting-row]")?.parentElement?.remove();
+  const block = column.querySelector("[data-outline-anchor]") ?? column.firstElementChild;
   // The kit's generated element ids differ per mount; the markup around them is what compares.
-  return rows.innerHTML.replace(/ id="base-ui-[^"]*"/g, "");
+  return (block ?? column).innerHTML.replace(/ id="base-ui-[^"]*"/g, "");
 }
 
 describe("a delivered steer is the person's message", () => {
