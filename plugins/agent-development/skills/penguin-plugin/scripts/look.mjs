@@ -526,13 +526,18 @@ async function open(trial = false) {
   let refused;
   let sealed = false;
   let heldBack = 0;
+  /** The page has asked for another address, or for its own again, and is still there. */
+  let leaving = false;
+  let framed = targetId;
   /** What was sent to be saved, and which of it the server refused. */
   const sent = new Map();
   const refusals = [];
   const home = new URL(plainUrl ?? base).origin;
   browser.listen((message) => {
     if (message.sessionId !== sessionId) return;
-    if (message.method === "Runtime.exceptionThrown") {
+    if (message.method === "Page.frameRequestedNavigation") {
+      leaving ||= message.params.frameId === framed;
+    } else if (message.method === "Runtime.exceptionThrown") {
       const thrown = message.params.exceptionDetails;
       errors.push((thrown.exception?.description ?? thrown.text).split("\n")[0]);
     } else if (message.method === "Network.requestWillBeSent") {
@@ -652,14 +657,38 @@ async function open(trial = false) {
     await evaluate(
       `document.head.append(Object.assign(document.createElement("style"), { textContent: "button{visibility:hidden!important}" })), 0`,
     );
-  await wait(800);
-  await inFrame(`(${inPage})(), 0`);
+  if (!plainUrl)
+    framed = (await page("Page.getFrameTree")).frameTree.childFrames?.[0]?.frame.id ?? targetId;
+  const begin = async () => {
+    leaving = false;
+    await wait(800);
+    await inFrame(`(${inPage})(), 0`);
+  };
+  await begin();
+  /** The page that was looked at is no longer there. */
+  const gone = () =>
+    evaluate(
+      `(() => { try { return typeof ${frame}.__look === "undefined"; } catch { return true; } })()`,
+    ).catch(() => true);
+  /**
+   * Waits by the page's own clock: what the page put off for a shorter time has happened by then,
+   * however slow the machine is. A page that is leaving is waited for until it has left.
+   */
+  const rest = async (ms) => {
+    let over = false;
+    const left = async () => {
+      do await wait(ms);
+      while (!over && !(await gone()));
+    };
+    await Promise.race([
+      inFrame(`new Promise((done) => setTimeout(done, ${ms}))`).catch(() => {}),
+      left(),
+    ]);
+    over = true;
+    for (let i = 0; leaving && i < 50 && !(await gone()); i++) await wait(200);
+  };
   const run = async (file) => {
     // A script that filled the app through its handler loads the page again to show it.
-    const gone = () =>
-      evaluate(
-        `(() => { try { return typeof ${frame}.__look === "undefined"; } catch { return true; } })()`,
-      ).catch(() => true);
     let over = false;
     const reloads = async () => {
       while (!over && !(await gone())) await wait(200);
@@ -674,21 +703,23 @@ async function open(trial = false) {
     ]);
     over = true;
     if (ran === "stuck") throw new Error(`${file} didn't finish within 30 seconds`);
-    await wait(800);
+    await rest(800);
     if (!(await gone())) return;
     for (let i = 0; (await evaluate(readiness).catch(() => "no")) !== "shown"; i++) {
       if (i > 60) throw new Error(`the page shows nothing after ${file} loaded it again`);
       await wait(500);
     }
-    await wait(800);
-    await inFrame(`(${inPage})(), 0`);
+    await begin();
   };
   const seal = async () => {
     sealed = true;
     await page("Page.addScriptToEvaluateOnNewDocument", { source: "__seal()" });
     await evaluate("__seal()");
   };
-  return { page, size, evaluate, inFrame, run, errors, refusals, heldBack: () => heldBack, seal };
+  return {
+    ...{ page, size, evaluate, inFrame, run, rest, errors, refusals, seal },
+    heldBack: () => heldBack,
+  };
 }
 
 async function look() {
@@ -924,7 +955,7 @@ async function tryTyping(known, opener) {
     // Its own saves are refused here; what it leaves on the screen is enough to type into.
     if (script) await trial.run(script).catch(() => {});
     if (opener) await trial.run(opener);
-    const { page, inFrame, errors } = trial;
+    const { page, inFrame, rest, errors } = trial;
     const fields = await inFrame("__look.fields()");
     typing.fields += Math.max(0, fields.length - known);
     let held = 0;
@@ -935,7 +966,7 @@ async function tryTyping(known, opener) {
     const emptied = async () => {
       const gone = () => inFrame(`__look.emptied(${errors.length > thrown})`);
       if (!(await gone())) return false;
-      await wait(1000);
+      await rest(1000);
       return (await gone()) && trial.heldBack() === held;
     };
     const blame = (which) => {
@@ -962,7 +993,7 @@ async function tryTyping(known, opener) {
       const typed = await inFrame(`__look.typeInto(${field.n})`);
       if (typed) {
         await page("Input.insertText", { text: typed });
-        await wait(200);
+        await rest(200);
         if (await inFrame("__look.landed()")) typing.tried++;
         // On a slow machine the field before may only now have had its effect.
         if (await emptied()) return blame([...last.slice(-1), who].join(" or "));
@@ -973,7 +1004,7 @@ async function tryTyping(known, opener) {
     }
     // A page may fall a moment after the key.
     if (last.length === 0) return;
-    await wait(800);
+    await rest(800);
     if (await emptied()) blame(last.join(" or "));
   } catch (e) {
     const left =
