@@ -20,7 +20,8 @@ import type {
   Projects,
   MemberInfo,
 } from "./project.js";
-import type { Users, UserDraftsStore } from "@prismshadow/penguin-library-auth";
+import type { UserDraftsStore } from "@prismshadow/penguin-library-auth";
+import type { UserRow, Users } from "@prismshadow/penguin-library-principal";
 import fs from "node:fs/promises";
 import {
   DEFAULT_PROJECT_ID,
@@ -33,7 +34,6 @@ import {
 } from "@prismshadow/penguin-core";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { ProjectRow } from "./repos/projects.js";
-import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
 import { removeBelow } from "@prismshadow/penguin-library-http/data-dirs";
 import {
   isNewSemanticId,
@@ -221,10 +221,7 @@ export class ProjectService implements ProjectLifecycle {
     // Made by this build, so already in the Self-Evolution Workbench's shape: the startup migration
     // never acts on it, so a removal of the workbench stands.
     this.dataMigrations.recordMigrated(projectId, createdAt);
-    await this.pluginModules.preinstall(projectId);
-    // Last, with the Project in place and its preinstalled modules listed: never a reason to roll
-    // it back (the app seeds).
-    await this.appSeeds.seedProject(projectId);
+    await this.seedProjectApps(projectId);
     return {
       projectId,
       name: displayName,
@@ -263,6 +260,14 @@ export class ProjectService implements ProjectLifecycle {
       return;
     }
     const projectId = DEFAULT_PROJECT_ID;
+    // The row reserves the id, not completion. A restart may still owe the
+    // model configuration or the first app files. Never delete a resumed row.
+    const existing = this.projects.findById(projectId);
+    if (existing) {
+      if (existing.ownerUserId !== user.userId) throw new Error("Initial Project owner mismatch");
+      await this.projectConfig.ensurePresetModels(projectId);
+      return this.seedProjectApps(projectId);
+    }
     const adopted = await dirExists(projectDir(this.root, projectId));
     // Initialize the built-in Agent (loaded without overwriting if it already exists); this also
     // ensures the directory exists.
@@ -271,21 +276,25 @@ export class ProjectService implements ProjectLifecycle {
     // A directory made just now is in the Self-Evolution Workbench's shape; an adopted one may be
     // older, and the startup migration looks at it.
     if (!adopted) this.dataMigrations.recordMigrated(projectId, new Date().toISOString());
-    // Adopting an existing directory doesn't go through writeInitialConfig: preset
-    // models and the default model are backfilled instead (only when there are no
-    // models at all; a default_project already configured via the CLI is left
-    // as-is).
-    const seeded = await this.projectConfig.ensurePresetModels(projectId);
     this.projects.insert({
       projectId,
       ownerUserId: user.userId,
       createdAt: new Date().toISOString(),
     });
-    // Presets written just now bring their promotions, once the row they reference exists; a
-    // Project that kept its own models keeps its own pricing.
-    if (seeded) await this.projectConfig.seedPresetPromotions(projectId);
+    // As in createProject, reserve the row before seeding. An adopted directory is not
+    // ours to remove if initialization fails.
+    try {
+      await this.projectConfig.ensurePresetModels(projectId);
+    } catch (err) {
+      this.projects.delete(projectId);
+      throw err;
+    }
     // Adopted, it is a new Project here: it lists the preinstalled modules (PRFC-0030), then gets
     // the system apps' seeds of the built-in packages its table lists, where their names are free.
+    await this.seedProjectApps(projectId);
+  }
+
+  private async seedProjectApps(projectId: string): Promise<void> {
     await this.pluginModules.preinstall(projectId);
     await this.appSeeds.seedProject(projectId);
   }

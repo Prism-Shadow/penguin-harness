@@ -7,7 +7,7 @@
  * alongside the route-level agent/session ports.
  */
 import { Interface } from "@prismshadow/penguin-core/kernel";
-import type { AgentConfigView } from "@prismshadow/penguin-library-agent/types";
+import type { AgentConfigView } from "@prismshadow/penguin-library-agent/contract";
 
 export {
   bindOwnTableListing,
@@ -16,9 +16,7 @@ export {
   pluginPlatformPorts,
   PluginChannel,
   PluginChannels,
-  PluginClock,
   PluginHmr,
-  PluginLog,
   PluginProcessConfig,
   PluginUninstallWorkbenches,
 } from "@prismshadow/penguin-library-http/plugin-ports";

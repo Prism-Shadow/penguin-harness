@@ -73,16 +73,18 @@ import type {
   ModelPromotions,
 } from "@prismshadow/penguin-library-model";
 import { sameOffPeakSchedule } from "@prismshadow/penguin-library-model/off-peak-schedule";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
-  CHAT_APPROVAL_MODES,
   atomicWriteFile,
   DEFAULT_CHAT_THINKING_LEVELS,
   DEFAULT_COMMAND_POLICY_RULES,
   commandPolicyPatternError,
   effectiveCommandPolicyRules,
-  parseCommandPolicy,
+  readChatApprovalMode,
+  readCommandPolicy,
+  reportUnreadApprovalMode,
   parsePluginTables,
   pluginTablesToToml,
   GenerativeModel,
@@ -916,6 +918,7 @@ export class ProjectConfigService implements ProjectConfigStore {
    * Optional for narrow service tests, which then run none.
    */
   @Use() private readonly dataMigrations?: ProjectDataMigrations;
+  @Use() private readonly clock?: Clock;
   private get root(): string {
     return this.paths.root;
   }
@@ -1017,8 +1020,8 @@ export class ProjectConfigService implements ProjectConfigStore {
             {
               log: "penguin-go-off-peak",
               what: "off-peak schedules",
-              run: ({ ledger, projectId, table, now }: MaxOutputTokensMigrationDeps) =>
-                migratePenguinGoOffPeakOnce({ ledger, schedules, projectId, table, now }),
+              run: ({ ledger, projectId, table, clock }: MaxOutputTokensMigrationDeps) =>
+                migratePenguinGoOffPeakOnce({ ledger, schedules, projectId, table, clock }),
             },
           ]),
     ];
@@ -1038,7 +1041,7 @@ export class ProjectConfigService implements ProjectConfigStore {
             // Read again: the migration before this one may have rewritten the file.
             table: await this.readTable(id),
             write: (next) => this.writeRaw(id, next),
-            now: () => new Date().toISOString(),
+            clock: this.clock ?? systemClock,
           });
         } catch (err) {
           console.error(
@@ -1166,8 +1169,7 @@ export class ProjectConfigService implements ProjectConfigStore {
    * other fields (name, etc.) are preserved too — existing config is never
    * overwritten. The built-in groups' tables come with the rows, as at init, except that a
    * table the file already holds is kept as it is and the rows are stored against it
-   * (presetAdditions). Returns whether it wrote the presets, which is when their promotions
-   * are to be seeded too (seedPresetPromotions).
+   * (presetAdditions). Returns whether it wrote the presets.
    */
   async ensurePresetModels(projectId: string): Promise<boolean> {
     const raw = await this.readRaw(projectId);
@@ -1176,6 +1178,9 @@ export class ProjectConfigService implements ProjectConfigStore {
     // A table with no rows can name no valid default (nor vision model): the stale pointers go,
     // and the Project starts with no default model, as a new one does.
     const { default_model: _default, vision_model: _vision, ...rest } = raw;
+    // The file tells a retry whether this Project already has models. Write it last,
+    // after the discounts that roll back with the Project row.
+    await this.seedPresetPromotions(projectId);
     await this.writeRaw(projectId, { ...rest, providers, models: added });
     return true;
   }
@@ -1361,22 +1366,24 @@ export class ProjectConfigService implements ProjectConfigStore {
 
   /**
    * New-chat defaults (`[default_chat]`): read leniently — same tolerance as core's
-   * loadProjectConfig (an invalid value drops that key; a missing/malformed block reads as
-   * empty). Members may read; only the fields present in the file appear in the DTO.
+   * loadProjectConfig (an invalid value drops that key; a missing block reads as empty). An
+   * approval mode that cannot be read is served as `always-ask`, with the setting as written in
+   * `approvalModeUnread`, and said in the log. Members may read; only the fields present in the
+   * file appear in the DTO.
    */
   async getChatDefaults(projectId: string): Promise<ChatDefaultsDto> {
     const raw = await this.readRaw(projectId);
     const t = asTable(raw.default_chat);
     const agentId = optStr(t.agent_id);
     const workspace = optStr(t.workspace);
-    const approval = optStr(t.approval_mode);
+    const approval = readChatApprovalMode(raw.default_chat);
+    reportUnreadApprovalMode(this.filePath(projectId), approval.unread);
     const thinking = optStr(t.thinking_level);
     return {
       ...(agentId !== undefined ? { agentId } : {}),
       ...(workspace !== undefined ? { workspace } : {}),
-      ...(approval !== undefined && (CHAT_APPROVAL_MODES as readonly string[]).includes(approval)
-        ? { approvalMode: approval as ChatDefaultsDto["approvalMode"] }
-        : {}),
+      ...(approval.mode !== undefined ? { approvalMode: approval.mode } : {}),
+      ...(approval.unread !== undefined ? { approvalModeUnread: approval.unread } : {}),
       ...(thinking !== undefined &&
       (DEFAULT_CHAT_THINKING_LEVELS as readonly string[]).includes(thinking)
         ? { thinkingLevel: thinking as ChatDefaultsDto["thinkingLevel"] }
@@ -1408,21 +1415,22 @@ export class ProjectConfigService implements ProjectConfigStore {
 
   /**
    * Sandbox command policy (`[command_policy]`): read leniently, mirroring core's
-   * loadProjectConfig tolerance — the switch is on only for a stored `enabled = true` (absent,
-   * or a non-boolean, reads as off), a rule missing name or pattern is dropped, and an absent
-   * (or non-array) `rules` value serves the factory set: a project from before the block was
-   * seeded reads as the defaults until its first saved edit materializes them. The factory set
+   * loadProjectConfig tolerance — an absent switch is off and one that is no boolean is on, a
+   * rule without a pattern is left out, and an absent (or non-array) `rules` value serves the
+   * factory set: a project from before the block was seeded reads as the defaults until its
+   * first saved edit materializes them. `unread` names what could not be read. The factory set
    * also rides along as `defaultRules` for the settings UI's "restore defaults".
    */
   async getCommandPolicy(projectId: string): Promise<CommandPolicyDto> {
     const raw = await this.readRaw(projectId);
     // Core's shared narrowing + the single "absent = factory set" fallback: this GET can
     // never disagree with what the Environment snapshot will enforce.
-    const policy = parseCommandPolicy(raw.command_policy);
+    const { policy, unread } = readCommandPolicy(raw.command_policy);
     return {
       enabled: policy?.enabled === true,
       rules: toCommandPolicyRuleDtos(effectiveCommandPolicyRules(policy)),
       defaultRules: toCommandPolicyRuleDtos(DEFAULT_COMMAND_POLICY_RULES),
+      ...(Object.keys(unread).length > 0 ? { unread } : {}),
     };
   }
 

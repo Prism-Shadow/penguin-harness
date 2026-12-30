@@ -29,7 +29,7 @@ describe("main.ts window-open handling", () => {
     const openWindowFor = /function openWindowFor\([\s\S]*?\n\}/.exec(source)?.[0];
     expect(openWindowFor).toBeDefined();
     expect(openWindowFor).toMatch(/action:\s*"allow"/);
-    expect(openWindowFor).toMatch(/classifyWindowOpen\(target, appOrigin\)/);
+    expect(openWindowFor).toMatch(/classifyWindowOpen\(target, appOrigin, opener\)/);
   });
 
   it("answers every window's requests through openWindowFor — the main window's too", () => {
@@ -37,7 +37,9 @@ describe("main.ts window-open handling", () => {
     // Both delegate; neither decides anything of its own first.
     expect(count(/setWindowOpenHandler\(/)).toBe(2);
     expect(
-      count(/setWindowOpenHandler\(\(\{ url: target \}\) => openWindowFor\(target, iconPath\)\)/),
+      count(
+        /setWindowOpenHandler\(\(\{ url: target \}\) =>\s*openWindowFor\(target, contents\.getURL\(\), iconPath\),\s*\)/,
+      ),
     ).toBe(2);
   });
 

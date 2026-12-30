@@ -59,7 +59,12 @@ import { checkoutFacts, originUrl } from "./build-git-stamp.mjs";
 import { compilePushBundle, pushBundleOptions } from "./push-bundle.mjs";
 import { FAR_SIDE_SCRIPTS } from "./far-side-scripts.mjs";
 import { DOCS_BUNDLE_NAME, DOCS_BUNDLE_SOURCE, ensureDocsBundle } from "./docs-bundle.mjs";
-import { APP_PLUGINS_DIR, libraryPluginPackages, stageAppPlugins } from "./lib/app-plugins.mjs";
+import {
+  APP_PLUGINS_DIR,
+  buildAppPluginsDefine,
+  libraryPluginPackages,
+  stageAppPlugins,
+} from "./lib/app-plugins.mjs";
 import { buildBuiltinPlugins } from "./build-plugins.mjs";
 import { shippedCliPackages } from "./gen-cli-modules.mjs";
 import { archiveName, packArchive, packStagedArchive, prefixPackages } from "./asset-archives.mjs";
@@ -327,7 +332,9 @@ async function compileEntry(entry, outfile) {
       args.push("--components-out", path.join(ROOT, "packages/cli/src/cli-commands.gen.ts"));
     execFileSync(process.execPath, args, { stdio: "inherit" });
   }
-  await compilePushBundle(pushBundleOptions(entry, outfile));
+  const options = pushBundleOptions(entry, outfile);
+  Object.assign(options.define, buildAppPluginsDefine(ROOT));
+  await compilePushBundle(options);
 }
 
 /** The built web dist as a { relPath: base64 } manifest. */

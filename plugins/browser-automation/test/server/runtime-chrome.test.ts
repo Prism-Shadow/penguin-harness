@@ -44,7 +44,7 @@ import { openDatabase } from "@prismshadow/penguin-library-db";
 import { AUTH_SCHEMA } from "@prismshadow/penguin-library-auth";
 import { MACHINE_SCHEMA } from "@prismshadow/penguin-library-machine";
 import { BrowserExtensionsRepo } from "@prismshadow/penguin-library-machine/browser-extensions";
-import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
+import type { UserRow } from "@prismshadow/penguin-library-principal";
 import { handleError } from "./host.js";
 import { FakeChrome } from "./fake-chrome.js";
 import { evaluated, expressionOf } from "./fake-shell.js";

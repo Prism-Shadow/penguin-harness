@@ -136,7 +136,7 @@ describe("the output-limit migration", () => {
         projectId: P,
         table,
         write: () => Promise.reject(new Error("disk full")),
-        now: () => "2026-12-11T00:00:00.000Z",
+        clock: { now: () => new Date("2026-12-11T00:00:00.000Z") },
       }),
     ).rejects.toThrow("disk full");
     expect(ledger.get(MAX_OUTPUT_TOKENS_MIGRATION, P)).toEqual({

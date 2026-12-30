@@ -7,7 +7,9 @@
       "@prismshadow/amsp/records": ["../../packages/amsp/dist/records"],
       "@prismshadow/penguin-core": ["../../packages/core/src/index.ts"],
       "@prismshadow/penguin-core/*": ["../../packages/core/src/*"],
-      "@prismshadow/penguin-core/atomic-write": ["../../packages/core/src/internal/atomic-write.ts"],
+      "@prismshadow/penguin-core/atomic-write": [
+        "../../packages/core/src/internal/atomic-write.ts"
+      ],
       "@prismshadow/penguin-core/context-limits": ["../../packages/core/src/llm/context-limits.ts"],
       "@prismshadow/penguin-core/interfaces": ["../../packages/core/src/interfaces/index.ts"],
       "@prismshadow/penguin-core/kernel": ["../../packages/core/src/kernel/index.ts"],
@@ -19,7 +21,9 @@
         "../../packages/core/src/plugin/category-manifest.ts"
       ],
       "@prismshadow/penguin-core/plugin-host": ["../../packages/core/src/plugin/host.ts"],
-      "@prismshadow/penguin-core/plugin-index": ["../../packages/core/src/plugin/index-document.ts"],
+      "@prismshadow/penguin-core/plugin-index": [
+        "../../packages/core/src/plugin/index-document.ts"
+      ],
       "@prismshadow/penguin-core/pricing-table": ["../../packages/core/src/state/pricing-table.ts"],
       "@prismshadow/penguin-core/usage-cost": ["../../packages/core/src/state/usage-cost.ts"],
       "@prismshadow/penguin-core/version": ["../../packages/core/src/internal/version.ts"],

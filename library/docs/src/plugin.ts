@@ -27,7 +27,7 @@ export abstract class DocsPluginHmr {
 /** Host log port (`Log` in `RuntimeModule` satisfies this structurally). */
 @Interface()
 export abstract class DocsPluginLog {
-  abstract line(text: string): void;
+  abstract info(text: string): void;
 }
 
 /**

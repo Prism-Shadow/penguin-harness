@@ -17,7 +17,13 @@
  */
 import { Hono } from "hono";
 import type { IconImage } from "@prismshadow/penguin-core";
-import type { PluginConfigActionResponse, PluginConfigEntry } from "../types.js";
+import type {
+  PluginConfigActionResponse,
+  PluginConfigEntry,
+  PluginConfigResponse,
+  PluginConfigUpdateRequest,
+} from "../types.js";
+export type { PluginConfigResponse, PluginConfigUpdateRequest };
 import { requireHuman } from "@prismshadow/penguin-library-auth/middleware";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { PluginConfigError } from "../config.js";
@@ -25,23 +31,6 @@ import type { PluginConfigAdmin } from "../config-page.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { iconResponse } from "@prismshadow/penguin-library-http/icon-response";
 import { badRequest, readJson, requireString } from "@prismshadow/penguin-library-http/validate";
-
-/** GET / PUT /api/admin/plugin-config's answer: every declared group as it stands. */
-export interface PluginConfigResponse {
-  plugins: PluginConfigEntry[];
-}
-
-/**
- * PUT /api/admin/plugin-config — one group's update. Every named field is validated
- * against its type; an omitted field keeps its stored value; a secret sent as the masked
- * value keeps the stored one, and `null` or `""` clears any field. 400 `plugin_config_invalid`
- * (with `field`) on a value that does not fit or a required field left empty; 404
- * `plugin_config_unknown` for a name no group answers to.
- */
-export interface PluginConfigUpdateRequest {
-  name: string;
-  values: Record<string, unknown>;
-}
 
 export interface PluginConfigRouteDeps {
   /** A loaded plugin's icon by its specifier; undefined when it is not loaded or has none. */

@@ -14,25 +14,16 @@ import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { readJson, requireString } from "@prismshadow/penguin-library-http/validate";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { Config } from "@prismshadow/penguin-library-http/host-ports";
-import type { Auth, UserInfo } from "./auth.js";
+import type { Auth } from "./auth.js";
 import type { Authenticator } from "./authenticator.js";
-import { toUserInfo } from "./service.js";
+import type { AuthLoginRequest, AuthResponse } from "./types.js";
 
-/** POST /api/auth/login's body. */
-export interface AuthLoginRequest {
-  userId: string;
-  password: string;
-}
-
-/** POST /api/auth/login response. */
-export interface AuthResponse {
-  user: UserInfo;
-}
+export type { AuthLoginRequest, AuthResponse };
 
 /** What the group reaches: authenticator, first-login claim, and cookie settings. */
 export interface AuthRouteDeps {
   authenticator: Authenticator;
-  authService: Pick<Auth, "redeemFirstLogin" | "sessionTtlMs">;
+  authService: Pick<Auth, "login" | "redeemFirstLogin" | "sessionTtlMs">;
   config: Pick<Config, "trustProxy">;
 }
 
@@ -43,17 +34,14 @@ export function authRoutes(deps: AuthRouteDeps): Hono<AppEnv> {
     const body = await readJson(c);
     const userId = requireString(body, "userId", { label: "userId" });
     const password = requireString(body, "password", { label: "password" });
-    const outcome = await deps.authenticator.authenticate({
-      factor: "password",
-      payload: { userId, password },
-    });
+    const { user, token } = await deps.authService.login(userId, password);
     setCookie(
       c,
       sessionCookieName(c.req.url, c.req.header("origin") !== undefined),
-      outcome.token,
-      cookieOptions(c, outcome.ttlMs, deps.config.trustProxy),
+      token,
+      cookieOptions(c, deps.authService.sessionTtlMs, deps.config.trustProxy),
     );
-    return c.json({ user: toUserInfo(outcome.user) } satisfies AuthResponse);
+    return c.json({ user } satisfies AuthResponse);
   });
 
   app.post("/logout", (c) => {

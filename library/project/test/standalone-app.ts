@@ -23,7 +23,7 @@ import { SETTINGS_SCHEMA } from "@prismshadow/penguin-library-setting";
 import { PROJECTS_SCHEMA } from "../src/schema.js";
 import { createAgent } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
-import { UsersRepo, type UserRow } from "@prismshadow/penguin-library-auth/repos/users";
+import { UsersRepo, type UserRow } from "@prismshadow/penguin-library-principal";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import { ErrorRecorder } from "@prismshadow/penguin-library-observability/error-recorder";
 import { ServerSettingsRepo } from "@prismshadow/penguin-library-setting/repos/server-settings";
@@ -182,6 +182,7 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
     library: {
       list: () => [],
       get: () => null,
+      current: async () => [],
       defaultInstalled: () => [],
       resolve: () => [],
       seed: () => [],

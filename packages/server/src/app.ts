@@ -13,7 +13,6 @@
  * version rather than with this build. Swap semantics for anything the platform holds that
  * is not parked is a HARD STOP: approvals deny, runs abort, the scheduler dies with its App.
  */
-import type { Access } from "@prismshadow/penguin-library-project";
 import { createHash } from "node:crypto";
 import zlib from "node:zlib";
 import fs from "node:fs";
@@ -63,7 +62,7 @@ import { openBareDatabase } from "@prismshadow/penguin-library-db";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import { SchedulesRepo } from "@prismshadow/penguin-library-session/repos/schedules";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
-import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
+import type { UserRow } from "@prismshadow/penguin-library-principal";
 import { jsonOnlyWrites, sameOriginWrites } from "@prismshadow/penguin-library-auth/middleware";
 import type { Http } from "./http/app.js";
 import { legacyOwnOrigin } from "./hmr/legacy-browser.js";
@@ -89,7 +88,6 @@ import { newAuthRuntimeState } from "@prismshadow/penguin-library-auth/runtime-s
 import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
 import { ensureInstallId } from "@prismshadow/penguin-library-setting/install-id";
 import { handleError, HttpError, errorBody } from "@prismshadow/penguin-library-http/errors";
-import { attributedProjectId } from "@prismshadow/penguin-library-http/attribution";
 import { STREAM_IDLE_MS } from "./http/sse.js";
 import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import {
@@ -101,7 +99,6 @@ import {
   TitleGenerator,
   TitleNotifier,
 } from "@prismshadow/penguin-library-session/runtime/title-generator";
-import { AdminService } from "@prismshadow/penguin-library-auth/admin-service";
 import { DesktopService } from "@prismshadow/penguin-library-setting/desktop-service";
 import { DesktopLink, publishDesktopLink } from "@prismshadow/penguin-library-setting/desktop-link";
 import { wireShellUpdatePort } from "@prismshadow/penguin-library-setting/desktop-update-port";
@@ -120,6 +117,7 @@ import {
   APP_PLUGINS_DIR_RESOURCE_ID,
   packagedPlatform,
   readAppPluginNames,
+  tryTreeApi,
 } from "./hmr/platform.js";
 import { serverPackageDir } from "./plugin/library-host.js";
 import { platformHttpSeam } from "./hmr/http-seam.js";
@@ -133,7 +131,6 @@ import type { PreviewTokenSigner } from "@prismshadow/penguin-library-platform/p
 
 import type { ControlEnvContext, ProxyEnvPolicy, SpawnConfiner } from "@prismshadow/penguin-core";
 import { declined } from "./hmr/hono-seam.js";
-import { adminUsersRoutes } from "./http/routes/admin.js";
 import { meRoutes } from "./http/routes/me.js";
 import { eventsRoutes, userChannelKey } from "./http/routes/events.js";
 import { projectsRoutes } from "@prismshadow/penguin-library-project/projects-routes";
@@ -295,7 +292,7 @@ export async function bootAppDeps(
     // Pre-boot, so the Log mechanism is not up yet: a ConsoleLog replacement (the double a
     // test hands the tree) is honoured here too, and the process's own console otherwise.
     const logDouble = replacements.find(([cls]) => cls === ConsoleLog)?.[1] as Log | undefined;
-    const shimLog = (line: string): void => (logDouble ?? new ConsoleLog()).line(line);
+    const shimLog = (line: string): void => (logDouble ?? new ConsoleLog()).info(line);
     // Which entry `penguin` is, answered once by the shared procedure rather than privately
     // here: this server's own entry — the record decides only whether a pushed bundle rides
     // with it. Asked pre-boot for the same reason the shim is written pre-boot — it describes
@@ -464,20 +461,9 @@ export function platformLog(hmr: ServerHmrHost): (line: string) => void {
 
 /** Assembles the Hono app (does not listen on a port). */
 export function createApp(boot: ServerBoot): Hono<AppEnv> {
-  // Optional modules can disappear during a swap. Resolve them on use, not at boot.
-  const optionalCurrent =
-    <T>(resolve: () => T) =>
-    () => {
-      try {
-        return resolve();
-      } catch {
-        return undefined;
-      }
-    };
-  const errors = optionalCurrent(() => boot.tree.api<Errors>("ObservabilityModule", "Errors"));
+  const errors = () => tryTreeApi<Errors>(boot.tree, "ObservabilityModule", "Errors");
   const log = platformLog(boot.hmr);
-  const settings = optionalCurrent(() => boot.tree.api<Settings>("SettingsModule", "Settings"));
-  const access = optionalCurrent(() => boot.tree.api<Access>("ProjectsModule", "Access"));
+  const settings = () => tryTreeApi<Settings>(boot.tree, "SettingsModule", "Settings");
   // Keep the origin rule across swaps, not the HTTP surface and all its routes.
   const surface = () => lookupHttpSurface<Partial<Pick<Http, "ownOrigin">>>(boot.tree);
   const initial = surface();
@@ -490,21 +476,10 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
   };
   const app = new Hono<AppEnv>();
 
-  // Error recording is layered in a lambda wrapping onError: handleError stays a
-  // pure function with unchanged behavior (HttpError is mapped as-is, unknown
-  // exceptions are logged with a stack trace and collapsed to 500), and recording
-  // to the DB is just a side-effect layered on top.
+  // Outer shell errors run before platform auth and routing (no user or :projectId route param),
+  // so they always record unattributed; HttpModule owns Project-attributed error recording.
   app.onError((err, c) => {
-    const errRecorder = errors();
-    if (errRecorder) {
-      const acc = access();
-      const projectId = acc ? attributedProjectId(c, { access: acc }) : undefined;
-      errRecorder.record({
-        source: "http",
-        err,
-        ...(projectId !== undefined ? { ctx: { projectId } } : {}),
-      });
-    }
+    errors()?.record({ source: "http", err });
     return handleError(err, c);
   });
   app.notFound((c) => c.json(errorBody("not_found", "Endpoint does not exist."), 404));
