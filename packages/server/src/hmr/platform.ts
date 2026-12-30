@@ -143,7 +143,7 @@ import {
   finishInitialProject,
   pendingInitialProjectOwner,
   type UserRow,
-} from "@prismshadow/penguin-library-auth/repos/users";
+} from "@prismshadow/penguin-library-principal";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 
 /**
@@ -164,7 +164,7 @@ export interface AppPluginsRoot {
   readonly allowCoreBoot?: boolean;
   /** Caller-owned selector choosing `CorePlatformModule` vs full `PlatformModule` on each boot/reassembly. */
   readonly coreOnly?: () => boolean;
-  /** Optional plugins mounted only while `coreOnly` is active; dropped automatically on promotion. */
+  /** Required in-process plugins mounted only while `coreOnly` is active; dropped automatically on promotion. */
   readonly onboardingPlugins?: readonly LoadedPlugin[];
 }
 
@@ -500,26 +500,19 @@ async function listProjectPlugins(resources: PlatformResources, tree: ModuleTree
   const { caps } = claim;
   const { required, coreOnly } = resolveAppPluginsSelection(resources, caps.hmr.assetsDir());
   if (coreOnly || !hasTable(caps.db, "machines")) return null;
-  let ledger: PluginModuleRequests | null = null;
-  let preinstalls: PluginModulePreinstalls | null = null;
-  if (tree !== null) {
-    ledger = tryTreeApi<PluginModuleRequests>(
-      tree,
-      "PluginModuleRequestsRepo",
-      "PluginModuleRequests",
-    );
-    preinstalls = tryTreeApi<PluginModulePreinstalls>(
-      tree,
-      "PluginModulePreinstallsRepo",
-      "PluginModulePreinstalls",
-    );
-    if (ledger === null || preinstalls === null) return null;
-  }
   const requiredSet = new Set(required);
   const machineId = new MachinesRepo(caps.db).ownId();
   const bases = pluginBases(caps.config.root, caps.hmr.assetsDir());
-  if (ledger !== null && preinstalls !== null) {
-    const now = () => new Date().toISOString();
+  // Recovery can start after the previous tree has already released its repositories.
+  if (tree?.has("PluginModuleRequestsRepo")) {
+    const ledger = tree.api<PluginModuleRequests>(
+      "PluginModuleRequestsRepo",
+      "PluginModuleRequests",
+    );
+    const preinstalls = tree.api<PluginModulePreinstalls>(
+      "PluginModulePreinstallsRepo",
+      "PluginModulePreinstalls",
+    );
     const log = (line: string) => console.log(line);
     await listPreinstalledOnce({
       preinstalls,
@@ -527,10 +520,9 @@ async function listProjectPlugins(resources: PlatformResources, tree: ModuleTree
       root: caps.config.root,
       bases,
       machineId,
-      now,
       log,
     });
-    await relistSystemAppModules({ ledger, root: caps.config.root, bases, machineId, now, log });
+    await relistSystemAppModules({ ledger, root: caps.config.root, bases, machineId, log });
   }
   const desired = (await readPluginClosure(caps.config.root, machineId)).filter(
     (name) => !requiredSet.has(name),
@@ -678,7 +670,7 @@ async function createInner(
     const selection = resolveAppPluginsSelection(ctx.resources, assetsDir);
     const requiredAppPlugins = selection.required;
     coreOnly = selection.coreOnly;
-    onboardingPlugins = selection.onboardingPlugins;
+    if (coreOnly) onboardingPlugins = selection.onboardingPlugins;
     if (requiredAppPlugins.length === 0) {
       throw new Error("App plugin manifest declares no required plugins");
     }
@@ -755,13 +747,12 @@ async function createInner(
           caps.config.root,
           requestedSpecifiers,
           caps.hmr.assetsDir(),
-          { required: toLoad, dependencies: PLATFORM_HOST_SHARED_MODULES },
+          {
+            required: toLoad,
+            requiredEntries: onboardingPlugins,
+            dependencies: PLATFORM_HOST_SHARED_MODULES,
+          },
         );
-  if (coreOnly && onboardingPlugins.length > 0) {
-    for (const entry of onboardingPlugins) {
-      plugins.use(entry.required === true ? entry : { ...entry, required: true });
-    }
-  }
   // Plus whatever a test stood up in process, which no closure could name (see the id).
   const injected = ctx.resources.claim<PluginHost | null>(HMR_TEST_PLUGINS_RESOURCE_ID);
   if (injected != null && typeof injected.entries === "function") {
@@ -1020,7 +1011,7 @@ async function createInner(
   const http = httpApi !== undefined ? seamHttp(httpApi) : seamHttp(bareApp(terminals, identity));
   const logNode = business?.api<Log>("RuntimeModule", "Log") ?? null;
   return {
-    log: (line) => (logNode !== null ? logNode.line(line) : console.log(line)),
+    log: (line) => (logNode !== null ? logNode.info(line) : console.log(line)),
     park: () => {
       const modules = tree.park();
       // The top-level fields are written for every platform that reads them: a bare
@@ -1057,10 +1048,11 @@ async function createInner(
       bindTerminalStream(ws, ref, url, log);
     },
     business: () => business,
-    // Process exit wants the manager's graceful ≤5s drain, which a synchronous dispose
-    // effect cannot await — exposed for index.ts's shutdown to call before disposing.
+    // Process exit wants the manager's graceful ≤5s drain, and the shells' own end, which a
+    // synchronous dispose effect cannot await — exposed for index.ts's shutdown to call before
+    // disposing.
     shutdown: async () => {
-      if (manager !== null) await manager.shutdown(DRAIN_GRACE_MS);
+      await Promise.all([manager?.shutdown(DRAIN_GRACE_MS), terminals.hangUpAll()]);
     },
     drained: () => undefined,
   };

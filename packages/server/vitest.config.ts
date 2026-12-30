@@ -5,7 +5,8 @@
  * SQLite files and Agent State trees, and the Windows CI runners' I/O variance (Defender
  * first-touch scans, slow handle release) pushes individually fast tests and cleanup hooks
  * past the 5s/10s defaults — a different file on each run. Larger deadlines change nothing
- * for passing tests; POSIX keeps the defaults to fail fast during local development. The
+ * for passing tests. Linux CI also boots packaged libraries under coverage; repeated boots
+ * cross five seconds in different suites from run to run. Local POSIX keeps the defaults. The
  * hook timeout matters here specifically: `cleanup()` removes the whole test root, and on
  * win32 that rm can legitimately take retries (see helpers.ts). POSIX is deliberately left
  * at the default: a hook that blows this deadline on macOS has so far meant a test leaking
@@ -162,6 +163,10 @@ export default defineConfig({
         replacement: fileURLToPath(new URL("../../library/http/src", import.meta.url)),
       },
       {
+        find: "@prismshadow/penguin-library-log",
+        replacement: fileURLToPath(new URL("../../library/log/src", import.meta.url)),
+      },
+      {
         find: "@prismshadow/penguin-library-machine",
         replacement: fileURLToPath(new URL("../../library/machine/src", import.meta.url)),
       },
@@ -186,6 +191,12 @@ export default defineConfig({
         replacement: fileURLToPath(new URL("../../library/plugin/src", import.meta.url)),
       },
       {
+        find: /^@prismshadow\/penguin-library-principal$/,
+        replacement: fileURLToPath(
+          new URL("../../library/principal/src/index.ts", import.meta.url),
+        ),
+      },
+      {
         find: "@prismshadow/penguin-library-project",
         replacement: fileURLToPath(new URL("../../library/project/src", import.meta.url)),
       },
@@ -200,6 +211,10 @@ export default defineConfig({
       {
         find: "@prismshadow/penguin-library-setting",
         replacement: fileURLToPath(new URL("../../library/setting/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-sys",
+        replacement: fileURLToPath(new URL("../../library/sys/src", import.meta.url)),
       },
       {
         find: "@prismshadow/penguin-library-trace",
@@ -255,7 +270,12 @@ export default defineConfig({
     sequence: { sequencer: WeightedShards },
     isolate: false,
     restoreMocks: true,
-    testTimeout: process.platform === "win32" ? 30_000 : 5_000,
+    testTimeout:
+      process.platform === "win32"
+        ? 30_000
+        : process.platform === "linux" && process.env.CI
+          ? 10_000
+          : 5_000,
     hookTimeout: process.platform === "win32" ? 30_000 : 10_000,
     retry: process.platform === "win32" ? 2 : process.platform === "darwin" ? 1 : 0,
     // Everything a run writes under the OS temp directory stays in one directory of its own,

@@ -25,7 +25,6 @@ export type {
   ErrorRecordArgs,
   ErrorSink,
 } from "./observability.js";
-export type { UsageClock } from "./observability.js";
 export type {
   UsageGroupBy,
   UsageQuery,

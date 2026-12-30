@@ -18,15 +18,10 @@
  * Read from the package's `ifaces.json` alone: nothing is imported, so the rule holds for a module
  * that is not loaded, yet or any more.
  */
-import {
-  isValidId,
-  readPluginTable,
-  slotEntries,
-  type PluginTable,
-} from "@prismshadow/penguin-core";
+import { isValidId, slotEntries, type PluginTable } from "@prismshadow/penguin-core";
 import { Interface, Module, Provide, type ClassCtx } from "@prismshadow/penguin-core/kernel";
-import { resolvePluginPackage, type PluginBase } from "./loader.js";
-import { isPreinstalled, preinstalledModules, type PreinstalledModule } from "./preinstall.js";
+import type { PluginBase } from "./loader.js";
+import { preinstalledModules, preinstalledTable, type PreinstalledModule } from "./preinstall.js";
 
 /** One system app a server module provides. */
 export interface SystemAppData {
@@ -76,16 +71,8 @@ export async function isSystemAppModule(
   pkg: string,
   bases: readonly PluginBase[],
 ): Promise<boolean> {
-  if (!(await isPreinstalled(pkg, bases))) return false;
-  const found = resolvePluginPackage(pkg, bases);
-  if (found === null) return false;
-  try {
-    const table = readPluginTable(found.dir);
-    return table !== null && declaredSystemApps(table).length > 0;
-  } catch {
-    // A table that will not read declares nothing; the loader says why when it loads it.
-    return false;
-  }
+  const table = await preinstalledTable(pkg, bases);
+  return table !== null && declaredSystemApps(table).length > 0;
 }
 
 /** Every module behind a system app this server's build ships. */

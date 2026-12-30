@@ -36,6 +36,7 @@ export type {
   ModuleDef,
   ModuleInstance,
   ModuleTree,
+  UseConsumer,
   UseOf,
   ApiOf,
   IfaceRegistry,

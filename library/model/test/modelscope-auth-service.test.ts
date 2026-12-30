@@ -245,7 +245,7 @@ describe("ModelScope key authorization service", () => {
     let polls = 0;
     const service = new ModelScopeAuthService({
       bridgeUrl: BRIDGE,
-      now: () => now,
+      clock: { now: () => new Date(now) },
       applyCredential: async () => 1,
       fetchImpl: fakeFetch(async ({ url: input }) => {
         if (pathOf(input).endsWith("/start")) {
@@ -281,7 +281,7 @@ describe("ModelScope key authorization service", () => {
     const applied: string[] = [];
     const service = new ModelScopeAuthService({
       bridgeUrl: BRIDGE,
-      now: () => now,
+      clock: { now: () => new Date(now) },
       readStoredCredential: () => ({
         provider: "modelscope",
         refreshToken: "old-refresh",
@@ -315,7 +315,7 @@ describe("ModelScope key authorization service", () => {
     let now = 1_000;
     const service = new ModelScopeAuthService({
       bridgeUrl: BRIDGE,
-      now: () => now,
+      clock: { now: () => new Date(now) },
       readStoredCredential: () => ({
         provider: "modelscope",
         refreshToken: "old-refresh",
@@ -346,7 +346,7 @@ describe("ModelScope key authorization service", () => {
     let now = 1_000;
     const service = new ModelScopeAuthService({
       bridgeUrl: BRIDGE,
-      now: () => now,
+      clock: { now: () => new Date(now) },
       readStoredCredential: () => ({
         provider: "modelscope",
         refreshToken: "old-refresh",
@@ -367,7 +367,7 @@ describe("ModelScope key authorization service", () => {
     let now = 1_000;
     const service = new ModelScopeAuthService({
       bridgeUrl: BRIDGE,
-      now: () => now,
+      clock: { now: () => new Date(now) },
       readStoredCredential: () => ({
         provider: "modelscope",
         refreshToken: "old-refresh",
@@ -387,7 +387,7 @@ describe("ModelScope key authorization service", () => {
     let attempts = 0;
     const service = new ModelScopeAuthService({
       bridgeUrl: BRIDGE,
-      now: () => now,
+      clock: { now: () => new Date(now) },
       readStoredCredential: () => ({
         provider: "modelscope",
         refreshToken: "old-refresh",
@@ -424,7 +424,7 @@ describe("ModelScope key authorization service", () => {
     let attempts = 0;
     const service = new ModelScopeAuthService({
       bridgeUrl: BRIDGE,
-      now: () => now,
+      clock: { now: () => new Date(now) },
       readStoredCredential: () => ({
         provider: "modelscope",
         refreshToken,
@@ -492,7 +492,7 @@ describe("ModelScope key authorization service", () => {
     let now = 1_000;
     const service = new ModelScopeAuthService({
       bridgeUrl: BRIDGE,
-      now: () => now,
+      clock: { now: () => new Date(now) },
       applyCredential: async () => 1,
       fetchImpl: fakeFetch(async () => started(600_000)).fetch,
     });

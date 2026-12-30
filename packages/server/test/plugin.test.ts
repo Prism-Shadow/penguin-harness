@@ -62,8 +62,8 @@ describe("plugin host", () => {
     expect(() => host.use({ specifier: "b", modules: [backend("x")], replaces: [] })).toThrow(
       /plugin 'b': module 'ext-x' is already loaded/,
     );
-    const mixed = new PluginHost();
-    mixed.use({ specifier: "req-a", modules: [backend("x")], replaces: [], required: true });
+    const mixed = new PluginHost(new Set(["req-a"]));
+    mixed.use({ specifier: "req-a", modules: [backend("x")], replaces: [] });
     expect(() =>
       mixed.use({ specifier: "opt-b", modules: [backend("x")], replaces: [] }),
     ).not.toThrow();

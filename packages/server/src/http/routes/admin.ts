@@ -1,10 +1,8 @@
 /**
- * Admin routes: the users group moved to the auth domain library
- * (@prismshadow/penguin-library-auth/admin-routes, services+routes restack S14); the
- * settings and plugin-config groups stay in the server (they reach the server's proxy and
- * plugin-host capabilities). This file keeps the @Component that composes the three groups
- * into the platform tree and re-exports the moved users group for the server's own import
- * paths.
+ * Admin routes: user management (`GET|POST /api/admin/users`,
+ * `POST /api/admin/users/:userId/password`, `DELETE /api/admin/users/:userId`) composed
+ * beside the settings and plugin-config groups under `/api/admin`. Only the built-in admin
+ * can use these (403 for non-admins), on every server — the desktop app's included.
  */
 import { Hono } from "hono";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
@@ -20,17 +18,49 @@ import {
   probeProxyReachabilityOf,
   proxyProbeTarget,
 } from "../../services/proxy-probe.js";
-import type { Admin } from "@prismshadow/penguin-library-auth";
+import type { Admin } from "@prismshadow/penguin-library-principal";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { pathParam, readJson, requireString } from "@prismshadow/penguin-library-http/validate";
 import type { Settings } from "@prismshadow/penguin-library-setting";
-import { adminUsersRoutes } from "@prismshadow/penguin-library-auth/admin-routes";
+import type { AdminUserCreateResponse, AdminUsersResponse } from "../../api/types.js";
 
-export {
-  adminUsersRoutes,
-  type AdminUsersResponse,
-  type AdminUserCreateResponse,
-  type AdminRouteDeps,
-} from "@prismshadow/penguin-library-auth/admin-routes";
+function adminUsersRoutes(adminService: Admin): Hono<AppEnv> {
+  const app = new Hono<AppEnv>();
+
+  app.use("*", async (c, next) => {
+    if (!c.var.user.isAdmin) {
+      throw new HttpError(403, "admin_required", "Only an admin can perform this operation.");
+    }
+    await next();
+  });
+
+  app.get("/", (c) => {
+    return c.json({ users: adminService.listUsers() } satisfies AdminUsersResponse);
+  });
+
+  app.post("/", async (c) => {
+    const body = await readJson(c);
+    const userId = requireString(body, "userId", { label: "userId" });
+    const password = requireString(body, "password", { label: "password" });
+    const user = await adminService.createUser(userId, password);
+    return c.json({ user } satisfies AdminUserCreateResponse, 201);
+  });
+
+  app.post("/:userId/password", async (c) => {
+    const body = await readJson(c);
+    const password = requireString(body, "password", { label: "password" });
+    await adminService.resetPassword(pathParam(c, "userId"), password);
+    return c.body(null, 204);
+  });
+
+  app.delete("/:userId", async (c) => {
+    await adminService.deleteUser(pathParam(c, "userId"));
+    return c.body(null, 204);
+  });
+
+  return app;
+}
 
 @Component({
   contributes: {
@@ -69,7 +99,7 @@ export class AdminRoutes {
       // The host is claimed per request: the plugins of this generation are recorded after setup.
       icon: (plugin) => pluginPackageDisplayOf(pluginHostFrom(resources), plugin).icon,
     });
-    this.usersRoutes = adminUsersRoutes({ adminService: this.admin });
+    this.usersRoutes = adminUsersRoutes(this.admin);
     this.settingsRoutes = adminSettingsRoutes({
       proxyControl: (settings) => this.proxy.apply(settings),
       serverSettingsRepo: this.settings,

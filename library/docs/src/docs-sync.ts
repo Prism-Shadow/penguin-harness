@@ -512,7 +512,7 @@ export function createDocsSync(ports: DocsSyncPorts): DocsSync {
           isDisposed: ports.isDisposed,
         });
         if (last.updated) {
-          ports.log.line(
+          ports.log.info(
             `[docs] updated ${last.outDir} (${last.fileCount} files, ${last.activePlugins.length} active plugins)`,
           );
         }

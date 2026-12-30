@@ -69,7 +69,7 @@ export class DeletingFoldersService implements DeletingFolders {
         limiter: this.limiter,
         signal: this.stopping.signal,
       }).catch((err: unknown) => ({ failed: 1, error: (err as Error).message }));
-      if (failure !== null) this.log.line(`[deleting] ${folder}: ${failure.error}`);
+      if (failure !== null) this.log.warn(`[deleting] ${folder}: ${failure.error}`);
     }
   }
 

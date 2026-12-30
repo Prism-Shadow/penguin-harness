@@ -21,6 +21,7 @@
  * default export, whose manifests the package's generated `ifaces.json` carries.
  */
 import fs from "node:fs/promises";
+import { unscopedPackageName } from "@prismshadow/penguin-core";
 import { atomicWriteFile } from "@prismshadow/penguin-core/atomic-write";
 import { parse as parseToml, stringify as stringifyToml } from "smol-toml";
 import {
@@ -636,6 +637,17 @@ async function readPackageTable(file: string | null): Promise<{
   }
 }
 
+/** Walks root definitions and all nested child definitions to collect every manifest for interface checks. */
+function collectManifests(defs: readonly ModuleDef[]): ModuleDef["manifest"][] {
+  const out: ModuleDef["manifest"][] = [];
+  const visit = (def: ModuleDef) => {
+    out.push(def.manifest);
+    for (const child of def.children ?? []) visit(child);
+  };
+  for (const def of defs) visit(def);
+  return out;
+}
+
 /**
  * Whether the host interfaces this package compiled against — its own table copies them —
  * still fit this platform's, both for what its modules require and for what they provide.
@@ -660,7 +672,7 @@ async function interfaceMisfits(
   /** The package's own name: an interface it declares itself is no host interface to compare. */
   ownPackage: string | null,
 ): Promise<string[]> {
-  const questions = ifaceQuestions(defs.map((d) => d.manifest)).filter(
+  const questions = ifaceQuestions(collectManifests(defs)).filter(
     (q) => ownPackage === null || packageOf(q.key) !== ownPackage,
   );
   if (questions.length === 0) return [];
@@ -682,11 +694,11 @@ async function interfaceMisfits(
   return fit.problems;
 }
 
-/** The `name` in a package.json, or null when it has none or cannot be read. */
+/** The non-empty `name` in a package.json, or null when it has none or cannot be read. */
 function packageNameOf(manifest: string): string | null {
   try {
     const name = (JSON.parse(readFileSync(manifest, "utf8")) as { name?: unknown }).name;
-    return typeof name === "string" ? name : null;
+    return typeof name === "string" && name.trim() !== "" ? name.trim() : null;
   } catch {
     return null;
   }
@@ -773,7 +785,29 @@ export async function loadPluginSpecifiers(
       previous?.table === currentTable &&
       previous.dependencies === options.dependencies
     ) {
-      loaded.push(held);
+      try {
+        const defs = [...held.modules, ...held.replaces];
+        if (held.ifaces !== undefined) {
+          const misfits = await interfaceMisfits(
+            specifier,
+            held.ifaces,
+            defs,
+            pushedAssets,
+            held.packageName ?? null,
+          );
+          if (misfits.length > 0) throw new Error(misfits.join("\n"));
+        }
+        if (defs.some((d) => d.plugin === undefined)) {
+          const pluginName = unscopedPackageName(held.packageName ?? specifier);
+          const tag = (list: readonly ModuleDef[]): ModuleDef[] =>
+            list.map((d) => (d.plugin !== undefined ? d : { ...d, plugin: pluginName }));
+          loaded.push({ ...held, modules: tag(held.modules), replaces: tag(held.replaces) });
+        } else {
+          loaded.push(held);
+        }
+      } catch (err) {
+        failed.set(specifier, err instanceof Error ? err.message : String(err));
+      }
       continue;
     }
     try {
@@ -806,9 +840,11 @@ export async function loadPluginSpecifiers(
       // Each class is checked against its generated manifest here (a stale table is a
       // named error); the manifest is checked against the tree at boot.
       const seen = new Set<string>();
+      const pkgName = packageNameOf(read.where);
+      const pluginName = unscopedPackageName(pkgName ?? specifier);
       const pair = (classes: readonly ModuleClass[] | undefined): ModuleDef[] =>
         (classes ?? []).map((cls) => {
-          const def = moduleDefOf(cls, { manifests: read.manifests });
+          const def = moduleDefOf(cls, { manifests: read.manifests, plugin: pluginName });
           if (seen.has(def.manifest.name)) {
             throw new Error(`the default export lists '${def.manifest.name}' twice`);
           }
@@ -822,7 +858,7 @@ export async function loadPluginSpecifiers(
         read.ifaces,
         [...modules, ...replaces],
         pushedAssets,
-        packageNameOf(read.where),
+        pkgName,
       );
       if (misfits.length > 0) throw new Error(misfits.join("\n"));
       const entry: LoadedPlugin = {
@@ -830,6 +866,7 @@ export async function loadPluginSpecifiers(
         file,
         stamp,
         builtinSpec,
+        packageName: pkgName,
         modules,
         replaces,
         ifaces: read.ifaces,
@@ -913,21 +950,27 @@ export async function loadPluginHost(
  * Loads required platform library plugins and optional active plugins into ONE unified
  * `PluginHost` strictly from `<root>/plugins/node_modules/`, sharing one cross-generation `reuse`
  * map from `resources`. Required and optional plugins differ by policy only: required plugins
- * fail closed on any load error, may not declare `replaces`, and are marked `required: true`.
+ * fail closed on any load error and may not declare `replaces`.
  */
 export async function loadRootPluginHost(
   resources: Resources,
   root: string,
   specifiers: readonly string[],
   assetsDir?: string | null,
-  options: { required?: readonly string[]; dependencies?: object } = {},
+  options: {
+    required?: readonly string[];
+    requiredEntries?: readonly LoadedPlugin[];
+    dependencies?: object;
+  } = {},
 ): Promise<PluginHost> {
   const reuse = reuseMapFrom(resources);
   const pushedAssets = assetsDir === undefined ? await committedAssetsDir(root) : assetsDir;
   const rootBase = rootPluginBase(root);
-  const host = new PluginHost();
   const required = options.required ?? [];
-  if (required.length > 0) {
+  const supplied = options.requiredEntries ?? [];
+  const requiredSet = new Set([...required, ...supplied.map((entry) => entry.specifier)]);
+  const host = new PluginHost(requiredSet);
+  if (requiredSet.size > 0) {
     const requiredResult = await loadPluginSpecifiers(required, [rootBase], {
       dependencies: options.dependencies,
       assetsDir: pushedAssets,
@@ -940,17 +983,15 @@ export async function loadRootPluginHost(
         .join("; ");
       throw new Error(`App plugin failed to load: ${details}`);
     }
-    for (const entry of requiredResult.loaded) {
+    for (const entry of [...requiredResult.loaded, ...supplied]) {
       if (entry.replaces.length > 0) {
         throw new Error(
           `App plugin '${entry.specifier}' must provide modules directly, not replacements`,
         );
       }
-      const reqEntry: LoadedPlugin = entry.required === true ? entry : { ...entry, required: true };
-      host.use(reqEntry);
+      host.use(entry);
     }
   }
-  const requiredSet = new Set(required);
   const optionalSpecifiers = specifiers.filter((s) => !requiredSet.has(s));
   const optionalResult = await loadPluginSpecifiers(optionalSpecifiers, [rootBase], {
     assetsDir: pushedAssets,
@@ -962,16 +1003,9 @@ export async function loadRootPluginHost(
 
 function populatePluginHost(host: PluginHost, result: PluginLoadResult): PluginHost {
   for (const entry of result.loaded) {
-    // Strip any carried `required` policy flag when reusing an entry on the optional path,
-    // while keeping object identity when already optional.
-    let optionalEntry = entry;
-    if (entry.required === true) {
-      const { required: _drop, ...rest } = entry;
-      optionalEntry = rest;
-    }
     // A module name clash is a LOAD failure, isolated per entry like an import failure.
     try {
-      host.use(optionalEntry);
+      host.use(entry);
     } catch (err) {
       result.failed.set(entry.specifier, err instanceof Error ? err.message : String(err));
     }

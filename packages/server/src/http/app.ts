@@ -35,7 +35,8 @@ import {
 } from "@prismshadow/penguin-library-setting/attachment-limits";
 import { isAgentImport, MAX_PACKAGE_BYTES } from "@prismshadow/penguin-library-agent/agent-zip";
 import { declined } from "../hmr/hono-seam.js";
-import type { Authenticator, Users } from "@prismshadow/penguin-library-auth";
+import type { Authenticator } from "@prismshadow/penguin-library-auth";
+import type { Users } from "@prismshadow/penguin-library-principal";
 import type { ProjectAccessProbe } from "@prismshadow/penguin-library-http/attribution";
 
 /**
@@ -170,7 +171,7 @@ export class HttpModule {
       {
         authenticator: this.authenticator,
         rule: originRule(this.config),
-        log: (line) => this.log.line(line),
+        log: (line) => this.log.info(line),
       },
     );
 
@@ -257,7 +258,7 @@ export class HttpModule {
     app.use("*", async (c, next) => {
       const start = performance.now();
       await next();
-      this.log.line(
+      this.log.info(
         `${c.req.method} ${c.req.path} ${c.res.status} ${Math.round(performance.now() - start)}ms`,
       );
     });

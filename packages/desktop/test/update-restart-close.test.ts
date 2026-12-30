@@ -7,21 +7,34 @@
  *   updater announces it, and on macOS no `before-quit` comes until every window is gone —
  *   then the window's close goes through, so the restart can happen.
  * - Given the same window, when the app quits the ordinary way, then the close goes through.
+ * - Given a quit that is held back (quit-question.ts), Electron is told not to quit and nothing is
+ *   announced: closing the window still only hides it. An update's restart is not held.
  * - Given nothing announced a departure, closing the window still only hides it.
  */
 import { EventEmitter } from "node:events";
 import { describe, expect, it } from "vitest";
 import { hidesOnClose, onLeaving } from "../src/util.js";
 
-function shell() {
+function shell(mayLeave = true) {
   const app = new EventEmitter();
   const updater = new EventEmitter();
   let quitting = false;
-  onLeaving(app, updater, () => {
-    quitting = true;
-  });
+  onLeaving(
+    app,
+    updater,
+    () => mayLeave,
+    () => {
+      quitting = true;
+    },
+  );
   const closeHides = () => hidesOnClose({ quitting, trayShown: true, closeToTray: true });
-  return { app, updater, closeHides };
+  /** Electron's quit: announced first, and off when a listener prevents it. */
+  const quit = () => {
+    let prevented = false;
+    app.emit("before-quit", { preventDefault: () => (prevented = true) });
+    return !prevented;
+  };
+  return { quit, updater, closeHides };
 }
 
 describe("closing the window while the app leaves", () => {
@@ -32,8 +45,16 @@ describe("closing the window while the app leaves", () => {
   });
 
   it("an ordinary quit closes the window too", () => {
-    const { app, closeHides } = shell();
-    app.emit("before-quit");
+    const { quit, closeHides } = shell();
+    expect(quit()).toBe(true);
+    expect(closeHides()).toBe(false);
+  });
+
+  it("a quit that is held back leaves the app as it was; an update's restart is not held", () => {
+    const { quit, updater, closeHides } = shell(false);
+    expect(quit()).toBe(false);
+    expect(closeHides()).toBe(true);
+    updater.emit("before-quit-for-update");
     expect(closeHides()).toBe(false);
   });
 
