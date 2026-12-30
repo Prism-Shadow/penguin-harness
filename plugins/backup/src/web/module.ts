@@ -1,6 +1,6 @@
 /**
- * Backup & move's web half: its page of the Settings dialog (Server › Backup & move, last in the
- * group), contributed through the app's slot. Its copy is its own (strings.ts).
+ * The backup's web half: its card on Settings › Storage & backup, contributed through the app's slot.
+ * Its copy is its own (strings.ts).
  *
  * It is the backup plugin's, and drawn only while the plugin's server module (`BackupModule` on
  * the server, src/server/module.ts) runs (`WebAppModule.serverModules`).

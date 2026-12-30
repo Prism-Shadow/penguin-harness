@@ -19,7 +19,7 @@ import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { UploadsSection } from "@prismshadow/penguin-library-setting/web/uploads-section";
 import { AuthProvider } from "../src/state/auth";
-import { adminSettingsServer } from "./helpers/admin-settings";
+import { adminSettingsServer, readSettings } from "./helpers/admin-settings";
 import { button, click, field, mount, run, type, unmountAll, waitFor } from "./helpers/dom";
 
 const MAX = "Max attachment size (MB)";
@@ -27,7 +27,7 @@ const TOTAL = "Max total per message (MB)";
 
 async function openPage() {
   const server = adminSettingsServer();
-  await mount(h(AuthProvider, null, h(UploadsSection)));
+  await mount(h(AuthProvider, null, h(UploadsSection, { read: readSettings })));
   await waitFor(() => document.querySelector("input:enabled") !== null);
   return server;
 }

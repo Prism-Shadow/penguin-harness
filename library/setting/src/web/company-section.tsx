@@ -6,8 +6,9 @@
 import type { ReactNode } from "react";
 import { S, useAuth, useCompany } from "@prismshadow/penguin-web/internal";
 import { BuildingIcon } from "kubai-icons-react/line";
+import { ServerSettingsRead } from "./server-settings";
 import { ServerSwitchCard } from "./server-switch";
-import { SettingsSwitchRow } from "./settings-kit";
+import { SettingsCard, SettingsSwitchRow } from "./settings-kit";
 
 /** The person's own switch: whether company mode is in their Project menu. */
 export function CompanyPersonalRow({ label, description }: { label: string; description: string }) {
@@ -36,25 +37,32 @@ export function CompanySection({
   // The window decides from /api/me whether to draw the mode's switch: it follows at once.
   const { refresh } = useAuth();
   return (
-    <ServerSwitchCard
-      setting="companyMode"
-      failed="company mode could not be switched"
-      onStored={refresh}
-      title={words.companyModeTitle}
-      row={{
-        anchor: "company",
-        icon: BuildingIcon,
-        label,
-        description: words.companyModeServerInfo,
-        status: S.company.betaNotice,
-      }}
-      off={{
-        title: words.companyModeOffTitle,
-        body: words.companyModeOffBody,
-        confirm: words.companyModeOff,
-      }}
+    <ServerSettingsRead
+      otherwise={personal && <SettingsCard title={words.companyModeTitle}>{personal}</SettingsCard>}
     >
-      {personal}
-    </ServerSwitchCard>
+      {(read) => (
+        <ServerSwitchCard
+          read={read}
+          setting="companyMode"
+          failed="company mode could not be switched"
+          onStored={refresh}
+          title={words.companyModeTitle}
+          row={{
+            anchor: "company",
+            icon: BuildingIcon,
+            label,
+            description: words.companyModeServerInfo,
+            status: S.company.betaNotice,
+          }}
+          off={{
+            title: words.companyModeOffTitle,
+            body: words.companyModeOffBody,
+            confirm: words.companyModeOff,
+          }}
+        >
+          {personal}
+        </ServerSwitchCard>
+      )}
+    </ServerSettingsRead>
   );
 }

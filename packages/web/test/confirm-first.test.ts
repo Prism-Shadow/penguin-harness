@@ -5,8 +5,8 @@
  * the package's fake server.
  *
  * - On an Agent's API tab: turning the API off, opening it to keyless callers, and deleting a key.
- * - In Settings, today's and the next: giving one's own Chrome to one's Agents, and turning Chrome
- *   connections on for every user.
+ * - In Settings: giving one's own Chrome to one's Agents, and turning Chrome connections on for
+ *   every user.
  * - In the server's Settings: turning the Agent API, Chrome connections and company mode off for
  *   every user.
  *
@@ -21,7 +21,6 @@ import "../src/web-app/plugin-host";
 import { ApiTab } from "@prismshadow/penguin-library-agent/web/agents/api-tab";
 import { AgentApiSection } from "@prismshadow/penguin-library-setting/web/agent-api-section";
 import { BrowserAccessSection } from "../../../plugins/browser-automation/src/web/browser-access-section";
-import { BrowserBackendSection } from "../../../plugins/browser-automation/src/web/browser-backend-section";
 import { ChromeExtensionSection } from "../../../plugins/browser-automation/src/web/chrome-extension-section";
 import { CompanySection } from "@prismshadow/penguin-library-setting/web/company-section";
 import { AuthProvider } from "../src/state/auth";
@@ -36,7 +35,7 @@ import {
   mountAgentApp,
   topDialog,
 } from "./helpers/agent-app";
-import { STORED_SETTINGS, adminSettingsServer } from "./helpers/admin-settings";
+import { STORED_SETTINGS, adminSettingsServer, readSettings } from "./helpers/admin-settings";
 import { button, click, menuItem, mount, switchNamed, unmountAll, waitFor } from "./helpers/dom";
 import { apiError, json, stubFetch, type FetchRequest } from "./helpers/fetch";
 
@@ -118,7 +117,10 @@ const ACTIONS: Action[] = [
   },
   {
     name: "turning the Agent API off for every user",
-    open: settingsSection(() => h(AgentApiSection), en.settings.agentApiToggle),
+    open: settingsSection(
+      () => h(AgentApiSection, { read: readSettings }),
+      en.settings.agentApiToggle,
+    ),
     press: () => click(switchNamed(en.settings.agentApiToggle)),
     confirm: en.settings.agentApiOff,
     write: { method: "PUT", path: "/api/admin/settings", body: { agentApiEnabled: false } },
@@ -149,22 +151,22 @@ const ACTIONS: Action[] = [
     confirm: browserEn.browserSettings.on,
     write: { method: "PUT", path: "/api/admin/settings", body: { browserExtensionsEnabled: true } },
   },
-  ...[BrowserAccessSection, BrowserBackendSection].map((section): Action => ({
-    name: `giving one's own Chrome to one's Agents (${section.name})`,
+  {
+    name: "giving one's own Chrome to one's Agents",
     open: async () => {
       const server = stubFetch((request) =>
         request.path === BACKEND
           ? json({ backend: "builtin", choices: ["builtin", "chrome"] })
           : apiError(404, "not_found"),
       );
-      await mount(h(section));
+      await mount(h(BrowserAccessSection));
       await waitFor(() => ownChrome() !== undefined);
       return () => server.requests.filter((r) => r.method !== "GET");
     },
     press: () => click(ownChrome()!),
     confirm: browserEn.browserSettings.ownYes,
     write: { method: "PUT", path: BACKEND, body: { backend: "chrome" } },
-  })),
+  },
   {
     name: "turning company mode off for every user",
     open: settingsSection(() => h(CompanySection), en.settings.companyModeServer),

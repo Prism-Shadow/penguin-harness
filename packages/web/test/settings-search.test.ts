@@ -69,7 +69,7 @@ describe("settings search", () => {
     ["网络与限制", "/settings/server"],
     ["币种", "/usage#currency"],
     ["模型库", "/models"],
-    ["清理临时文件", "/settings/storage/storage/temporary-files"],
+    ["清理临时文件", "/settings/storage/temporary-files"],
     ["Chrome 扩展", "/settings/access#chrome-extension"],
     ["采集", `/settings/plugins/${COMPUTER}#field:computer-use.capture`],
   ])("opens %s where it is", (query, to) => {

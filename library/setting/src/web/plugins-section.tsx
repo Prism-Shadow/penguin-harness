@@ -177,7 +177,7 @@ export function PluginsSection({
   host?: "sources" | "sandbox";
   /** Navigates to the Plugin Sources settings page for the target machine; returns false if cancelled by unsaved-changes guard. */
   onOpenSources?: (targetMachine: string | null) => boolean | void | Promise<boolean | void>;
-  /** Guarded close of the parent Settings dialog; returns false if cancelled by unsaved-changes guard. */
+  /** Leaves Settings through its guard; false when the reader stays with unsaved changes. */
   onCloseDialog?: () => boolean | void | Promise<boolean | void>;
   /** The settings that could not be read are asked for again: what the page read beside them too. */
   onRetry?: (() => Promise<unknown>) | undefined;

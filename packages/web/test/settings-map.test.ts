@@ -46,7 +46,8 @@ describe("the table of what moved", () => {
     "conversations#storage": "/settings/storage#storage",
     "conversations#import-trace": "/settings/storage#import-trace",
     "conversations/archived": "/settings/storage/archived",
-    "conversations/storage/temporary-files": "/settings/storage/storage/temporary-files",
+    "conversations/storage/temporary-files": "/settings/storage/temporary-files",
+    "storage/storage/all-chats": "/settings/storage/all-chats",
     general: "/settings/general",
     "general#language": "/settings/general#language",
     "general#send-shortcut": "/settings/chat#send-shortcut",
@@ -94,7 +95,7 @@ describe("the table of what moved", () => {
     for (const category of SETTINGS_CATEGORIES) expect(expected).toHaveProperty(category);
   });
 
-  it("sends every key of the old dialog, and what plugins ever linked to, to its new place", () => {
+  it("sends every old key, and what plugins ever linked to, to its new place", () => {
     const keys: Record<string, string> = {
       profile: "/settings/account",
       account: "/settings/account#password",
@@ -113,11 +114,12 @@ describe("the table of what moved", () => {
       users: "/settings/account#users",
       storage: "/settings/storage#storage",
       backup: "/settings/storage#backup",
+      browser: "/settings/access#browser",
     };
     expect(Object.keys(LEGACY_SETTINGS_KEYS).sort()).toEqual(Object.keys(keys).sort());
     const others = {
       "plugin:@penguinharness/computer-use": "/settings/plugins/@penguinharness/computer-use",
-      browser: "/settings?section=browser",
+      unknown: "/settings?section=unknown",
       "": "/settings",
     };
     for (const [key, path] of Object.entries({ ...keys, ...others })) {

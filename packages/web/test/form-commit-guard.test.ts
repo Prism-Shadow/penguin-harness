@@ -440,7 +440,7 @@ describe("the settings commit model in the source", () => {
     expect(found).toEqual([]);
   });
 
-  it("holds the Settings and Project settings dialogs' close while a page's Save is in flight", () => {
+  it("holds the leave of Settings and the close of Project settings while a page's Save is in flight", () => {
     const saves = SCAN.files
       .filter(inReach)
       .filter((file) => !listed(SAVED_AT_ONCE, appKey(file)))

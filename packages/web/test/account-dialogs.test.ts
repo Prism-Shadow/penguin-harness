@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The account forms reached from the Settings dialog — changing one's password
+ * The account forms reached from Settings — changing one's password
  * (components/account/change-password-dialog.tsx) and adding a user
  * (library/auth/src/web/admin-users-page.tsx) — under the settings commit model.
  *
@@ -12,6 +12,7 @@
  *   not complete is named there too, with 「[报告问题]」 after it, which opens its report.
  * - Add user's Create is always pressable: pressed empty it names the username and the password
  *   and sends nothing; a broken id is named under its box on Create.
+ * - A list of users that can't be read says so in one notice, and Retry brings it.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
@@ -212,5 +213,28 @@ describe("adding a user", () => {
     expect(field("Username").getAttribute("aria-invalid")).toBe("true");
     await type(field("Username"), "alice");
     expect(field("Username").getAttribute("aria-invalid")).toBeNull();
+  });
+});
+
+describe("the list of users", () => {
+  beforeAll(() => setActiveStrings(en));
+  afterAll(() => setActiveStrings(zh));
+  afterEach(unmountAll);
+
+  it("says that it can't be read, and Retry brings it", async () => {
+    let down = true;
+    stubFetch((request) => {
+      if (request.path === "/api/me") return json(ADMIN_ME);
+      if (request.path !== "/api/admin/users") return apiError(404, "not_found");
+      return down ? apiError(500, "internal") : json({ users: [ADMIN_ME.user] });
+    });
+    const failed = () => document.querySelectorAll("[data-read-failed]").length;
+    await mount(h(AuthProvider, null, h(AdminUsersSection)));
+    await waitFor(() => failed() === 1);
+    expect(document.body.textContent).toContain(en.readFailed.users);
+    down = false;
+    await click(button(en.common.retry));
+    await waitFor(() => failed() === 0);
+    expect(hasButton(en.admin.rowActions("admin"))).toBe(true);
   });
 });

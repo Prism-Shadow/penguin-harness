@@ -190,7 +190,6 @@ const DIALOG_BODY_MODULES = new Set([
   "library/setting/src/web/desktop-rows.tsx",
   "library/setting/src/web/plugins-pages.tsx",
   "library/setting/src/web/about-page.tsx",
-  "plugins/browser-automation/src/web/browser-backend-section.tsx",
   "library/setting/src/web/agent-api-section.tsx",
   "library/setting/src/web/archived-sessions-section.tsx",
   "library/setting/src/web/appearance-page.tsx",
