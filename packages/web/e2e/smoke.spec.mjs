@@ -228,7 +228,13 @@ test("compact activity follows two approvals while preserving the first reader's
   await expect(rows.first()).not.toContainText("I will check");
 
   const total = group.locator("[data-step-elapsed] [data-slot=elapsed-time]");
-  // While it waits, work of a few milliseconds has no figure.
+  // While it waits, work of a few milliseconds has no figure. One that stood before the question fades
+  // out as the question comes: read once it is gone.
+  await group
+    .locator("[data-step-elapsed]")
+    .evaluateAll((figures) =>
+      Promise.allSettled(figures.flatMap((el) => el.getAnimations()).map((fade) => fade.finished)),
+    );
   const waitingTime = await total.allInnerTexts();
   const reviewer = await context.newPage();
   await reviewer.goto(`/chat/${sessionId}`);
