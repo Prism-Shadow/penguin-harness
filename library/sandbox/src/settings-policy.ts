@@ -3,7 +3,7 @@
  * parameterized with the plugin config table resolver (`@prismshadow/penguin-library-plugin/config`),
  * with no module-global state or import-order coupling.
  */
-import { resolveTable } from "@prismshadow/penguin-library-plugin/config";
+import { resolveTable } from "@prismshadow/penguin-library-plugin/config-table";
 import type { SandboxConfiguration } from "./policy.js";
 import {
   prePresetNotice as libraryPrePresetNotice,

@@ -37,6 +37,10 @@ export default defineConfig([
       "src/runtime-env.ts",
       // Narrow Node-only plugin host / library discovery surface (shares singleton state with root).
       "src/plugin/host.ts",
+      // Agent state, config, vault, and directory layout helpers without Agent/Session/MCP runtime.
+      "src/state/index.ts",
+      // Model capability registry helpers over MMSP without full LLM client/MCP runtime.
+      "src/llm/model-registry.ts",
       // Zero-SDK atomic file/stream replacement writer.
       "src/internal/atomic-write.ts",
       // Zero-import SDK version identity and User-Agent helper.

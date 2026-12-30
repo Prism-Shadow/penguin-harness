@@ -84,6 +84,7 @@ describe("the system Agent", () => {
   });
 
   it("lists the other Agents while it cannot be written, and writes it once it can", async () => {
+    await list();
     // A plain file where its folder would go: nothing can be written under it.
     await fs.rm(agentDir(t.root, P, SYSTEM_AGENT_ID), { recursive: true, force: true });
     await fs.writeFile(agentDir(t.root, P, SYSTEM_AGENT_ID), "");
@@ -107,6 +108,7 @@ describe("the system Agent", () => {
   it.each([["name"], ["description"], ["author"]])(
     "refuses a change of its %s and writes nothing",
     async (field) => {
+      await list();
       const before = await configOnDisk();
       const res = await owner.put(`${system}/config`, {
         config: { [field]: field === "author" ? "agent" : "Changed" },
@@ -129,7 +131,7 @@ describe("the system Agent", () => {
     // Its API switch cannot be turned on through the API tab, so the row is written underneath,
     // as a state the AMSP gate would let through.
     t.deps.tree
-      .api<AgentApi>("AgentApiModule", "AgentApi")
+      .api<AgentApi>("AgentApiStoreModule", "AgentApi")
       .set(P, SYSTEM_AGENT_ID, { enabled: true, open: true }, new Date().toISOString());
     const run = await t.app.request(`/api/amsp/v1/agents/${P}/${SYSTEM_AGENT_ID}/runs`, {
       method: "POST",

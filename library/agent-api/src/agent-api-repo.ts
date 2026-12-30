@@ -4,7 +4,7 @@
  * hashes — the caller alone holds a key. Neither table is rebuildable from files: dropping them
  * turns every exposed Agent off and invalidates every key.
  */
-import { Component, Use } from "@prismshadow/penguin-core/kernel";
+import { Component, Use } from "@prismshadow/penguin-core/plugin";
 import type { ApprovalMode } from "@prismshadow/penguin-library-session";
 import { DEFAULT_API_CONCURRENT_RUNS } from "./agent-api.js";
 import type { Db } from "@prismshadow/penguin-library-db";
