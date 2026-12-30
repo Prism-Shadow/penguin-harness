@@ -201,6 +201,40 @@ describe("the approval keys", () => {
     expect(onApprove.mock.calls.at(-1)).toEqual(["b", "allow", [], "question-b"]);
   });
 
+  it("answer nothing more while they are held down, however long the next card has stood", async () => {
+    const page = await mount(h(Page, { waits: ["a", "b"] }));
+    await pass(700);
+    // As an app's page beside the conversation hands them on: nothing marks a repeat there.
+    const down = () =>
+      act(async () => {
+        document.activeElement!.dispatchEvent(keyEvent("keydown", "KeyY", { altKey: true }));
+      });
+    await down();
+    await page.rerender(h(Page, { waits: ["b"] }));
+    await pass(1000);
+    expect(keysOf(1).length).toBe(2);
+    await down();
+    expect(onApprove.mock.calls).toEqual([["a", "allow", [], "question-a"]]);
+    await act(async () => void window.dispatchEvent(keyEvent("keyup", "KeyY", {})));
+    await press("KeyY");
+    expect(onApprove.mock.calls.at(-1)).toEqual(["b", "allow", [], "question-b"]);
+  });
+
+  it("wait again on a card they come back to, which had been seen whole", async () => {
+    await mount(h(Page, { waits: ["a", "b"] }));
+    await pass(700);
+    expect(keysOf(0).length).toBe(2);
+    await act(async () => card(1).querySelector<HTMLElement>("[data-decision]")!.focus());
+    await pass(700);
+    expect([keysOf(0).length, keysOf(1).length]).toEqual([0, 2]);
+    await act(async () => box().focus());
+    await press("KeyY");
+    expect(onApprove).not.toHaveBeenCalled();
+    await pass(700);
+    await press("KeyY");
+    expect(onApprove.mock.calls).toEqual([["a", "allow", [], "question-a"]]);
+  });
+
   it.each(["KeyY", "KeyN"])("do not answer the same call asked again (%s)", async (key) => {
     const page = await mount(h(Page, { waits: ["a"] }));
     await pass(2000);

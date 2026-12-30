@@ -37,6 +37,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import type { ChatItem, ComposerReference } from "@prismshadow/penguin-web/internal";
 
+import { useForkQuestion } from "./fork-question";
 import { useLinkActionRows } from "./link-actions";
 import type { StreamRenderContext } from "./message-stream";
 import { REPLY_READ } from "./reply-parts";
@@ -335,12 +336,13 @@ export function useStreamSelectionMenu(
   const selectedBefore = useRef<Range | null>(null);
 
   const { onOpenFile, fileActs, onFork, origin } = ctx;
+  const fork = useForkQuestion(onFork);
   const acts: Omit<StreamActs, "desktopShell" | "linkRows"> = {
     ...(onOpenFile ? { onOpenFile } : {}),
     ...(fileActs ? { fileUrl: fileActs.url, revealFile: fileActs.reveal } : {}),
     ...(onAddExcerpt ? { onQuote: onAddExcerpt } : {}),
     // A subagent's conversation is the parent's to fork, as its replies' footers have it.
-    ...(onFork && origin.length === 0 ? { onFork: (to) => void onFork(to) } : {}),
+    ...(onFork && origin.length === 0 ? { onFork: fork.ask } : {}),
   };
 
   /** Opens the menu on what the gesture met; whether it did. */
@@ -462,26 +464,29 @@ export function useStreamSelectionMenu(
   }, [anchor]);
 
   const panel = (
-    <DropdownMenu
-      open={menu.open && captured !== null}
-      onOpenChange={(open) => {
-        if (!open) menu.close();
-      }}
-    >
-      <DropdownMenuContent
-        anchor={virtualAnchor}
-        fromKey={captured?.byKey}
-        className={ROW_MENU_WIDTH}
+    <>
+      <DropdownMenu
+        open={menu.open && captured !== null}
+        onOpenChange={(open) => {
+          if (!open) menu.close();
+        }}
       >
-        {captured !== null && (
-          <StreamMenuRows
-            target={captured.target}
-            acts={acts}
-            onDone={() => done(captured.selection)}
-          />
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+        <DropdownMenuContent
+          anchor={virtualAnchor}
+          fromKey={captured?.byKey}
+          className={ROW_MENU_WIDTH}
+        >
+          {captured !== null && (
+            <StreamMenuRows
+              target={captured.target}
+              acts={acts}
+              onDone={() => done(captured.selection)}
+            />
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {fork.question}
+    </>
   );
 
   return { open: menu.open && captured !== null, hostRef, hostProps, panel };
