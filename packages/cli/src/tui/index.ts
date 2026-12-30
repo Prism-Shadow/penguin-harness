@@ -156,14 +156,15 @@ export async function runTui(
       },
       turnEnded: () => {
         turn = false;
-        // A message the server didn't take comes back, unless another is being written.
-        if (opened?.kept != null && editor.getText() === "") {
-          editor.setText(opened.kept);
-          opened.kept = null;
-        }
         followOn();
       },
       cleared: () => transcript.reset(),
+      unsent: (text) => {
+        // Another message is being written: the one that failed is in the box's history.
+        if (editor.getText() !== "") return say(words.unsent(text), dim);
+        question.giveBack(text);
+        say(t.chatMessageKept(), dim);
+      },
     },
   });
   if (opened === null) return false;

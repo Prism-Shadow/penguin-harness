@@ -69,6 +69,11 @@ export interface ChatScreen {
   turnEnded: (failed: boolean) => void;
   /** `/clear`: the next run belongs to another Session. */
   cleared: () => void;
+  /**
+   * A message or command whose request failed. A screen without it gets `kept`, and that only
+   * where the first message found no Session.
+   */
+  unsent?: (text: string) => void;
   /** See SessionViewOptions. */
   whileIdle?: boolean;
 }
@@ -335,7 +340,10 @@ export class ChatSession {
         // message is kept for the next one, the way a failed create keeps it. A network error
         // or a 5xx keeps the Session: the request may have reached it, and a resend goes there.
         const refused = err instanceof ApiError && err.status >= 400 && err.status < 500;
-        if (!first || this.session === null || !refused) throw err;
+        if (!first || this.session === null || !refused) {
+          this.screen.unsent?.(message);
+          throw err;
+        }
         this.writeError(err);
         await this.discard(this.session);
         this.keep(message);
@@ -358,6 +366,7 @@ export class ChatSession {
   steer(text: string): void {
     this.postMessage(text).catch((err: unknown) => {
       for (const line of this.errorLines(err)) this.screen.renderer().printSubmissionResult(line);
+      this.screen.unsent?.(text);
     });
   }
 
@@ -562,6 +571,7 @@ export class ChatSession {
   }
 
   private keep(message: string): void {
+    if (this.screen.unsent) return this.screen.unsent(message);
     this.kept = message;
     this.say(dim(this.t.chatMessageKept()));
   }

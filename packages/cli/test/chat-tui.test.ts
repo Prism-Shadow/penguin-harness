@@ -121,7 +121,7 @@ function open(options: { resume?: string; approvalMode?: string } = {}, cols = 8
     raw: () => raw,
     text,
     type: (keys: string) => {
-      for (const key of keys.match(/\x1b\[\d*~|[^]/gu) ?? []) onInput(key);
+      for (const key of keys.match(/\x1b\[(?:\d*~|A)|[^]/gu) ?? []) onInput(key);
     },
     shows: (...parts: string[]) =>
       vi.waitFor(() => {
@@ -205,6 +205,23 @@ describe("messages", () => {
     ui.type("!\r");
     await vi.waitFor(() =>
       expect(JSON.stringify([...server.sessions.values()].at(-1)?.tasks)).toContain("hello there!"),
+    );
+  });
+
+  it("a message comes back when the server is away, or goes behind the one being written", async () => {
+    const { session } = await running();
+    server.vanish();
+    ui.type("lost\r");
+    await ui.shows(t.chatMessageKept());
+    ui.type("\r");
+    ui.type("newer");
+    await ui.shows(words.unsent("lost").slice(0, 40), "newer");
+    ui.type("\x03\x1b[A");
+    await vi.waitFor(() => expect(ui.text().split("\n").at(-3)).toContain("lost"));
+    server.comeBack();
+    ui.type("\r");
+    await vi.waitFor(() =>
+      expect(JSON.stringify([session.tasks, steers(session)])).toContain("lost"),
     );
   });
 
