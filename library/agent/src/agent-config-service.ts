@@ -10,6 +10,13 @@
 import fs from "node:fs/promises";
 import { isMap, isScalar, parseDocument, parse as parseYaml } from "yaml";
 import type { Document } from "yaml";
+import { atomicWriteFile } from "@prismshadow/penguin-core/atomic-write";
+import { THINKING_LEVEL_NAMES } from "@prismshadow/penguin-core/interfaces";
+import type {
+  MCPServerConfig,
+  ThinkingLevelName,
+  ToolDefinitionConfig,
+} from "@prismshadow/penguin-core/interfaces";
 import {
   DEFAULT_AGENT_ID,
   SYSTEM_AGENT_ID,
@@ -28,7 +35,6 @@ import {
   LEGACY_VAULT_SECTION,
   agentsMdPath,
   applyKernelUpdate,
-  atomicWriteFile,
   isKernelOutdated,
   agentStateDir,
   agentStateVersion,
@@ -48,14 +54,8 @@ import {
   resolveMCPServer,
   saveAgentVault,
   systemConfigPath,
-  THINKING_LEVEL_NAMES,
-} from "@prismshadow/penguin-core";
-import type {
-  AgentAuthor,
-  MCPServerConfig,
-  ThinkingLevelName,
-  ToolDefinitionConfig,
-} from "@prismshadow/penguin-core";
+} from "@prismshadow/penguin-core/state";
+import type { AgentAuthor } from "@prismshadow/penguin-core/state";
 import type {
   AgentConfigDto,
   AgentConfigUpdateRequest,

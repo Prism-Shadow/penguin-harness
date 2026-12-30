@@ -20,3 +20,5 @@
  * - `./connect-default-offer`, `./protocol-detect`, `./vision-detect` - the connect/protocol/vision helpers.
  */
 export * from "./project.js";
+export { PROJECTS_SCHEMA, ProjectsSchema } from "./schema.js";
+export { default } from "./plugin.js";
