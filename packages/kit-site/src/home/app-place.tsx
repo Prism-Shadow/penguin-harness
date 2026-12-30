@@ -28,7 +28,7 @@ export function AppPlace({ load, headingLevel, className }: { load: () => Promis
   const { value, failed, again } = useAsked(near && PARTS.every(Boolean) ? load : undefined)
   return (
     <div ref={place} className={cn("relative [contain-intrinsic-height:auto_40rem] [content-visibility:auto]", className)}>
-      {value ? <value.default playing={seen} headingLevel={headingLevel} /> : <NotHere part="app" failed={failed} again={again} className="absolute inset-0 pb-72" />}
+      {value ? <value.default playing={seen} headingLevel={headingLevel} /> : !near ? <div className="absolute inset-0 bg-muted/50" /> : <NotHere part="app" failed={failed} again={again} className="absolute inset-0 pb-72" />}
     </div>
   )
 }

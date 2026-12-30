@@ -135,7 +135,8 @@ export default function RoastApp({ playing = true, trouble = false, headingLevel
 
   const cracked = temps.findIndex((n) => n >= CRACK)
   const after = cracked < 0 ? 0 : at - cracked * STEP
-  const rise = ((temp - (temps.at(-6) ?? temp)) * 60) / (5 * STEP)
+  const back = Math.min(5, temps.length - 1)
+  const rise = ((temp - temps.at(-1 - back)!) * 60) / (back * STEP)
 
   return (
     <div className="@container/app flex h-full flex-col">
@@ -145,7 +146,7 @@ export default function RoastApp({ playing = true, trouble = false, headingLevel
           <Beans temp={temp} className={cn("absolute -end-14 -bottom-16 w-72 @2xl/app:w-88", LOW.beans)} />
           <p className="relative text-lg whitespace-nowrap">{lost ? t.cold : over ? t.result[cracked < 0 ? 0 : temp < 204 ? 1 : temp < 212 ? 2 : 3] : t.phases[temp < 150 ? 0 : temp < CRACK ? 1 : temp < TOO_FAR ? 2 : 3]}</p>
           <p className={cn("relative text-7xl leading-none font-medium tracking-tighter tabular-nums @2xl/app:text-8xl", LOW.number)}>{Math.round(temp)}°</p>
-          <p className="relative mt-2 whitespace-nowrap tabular-nums">{t.rise(`${rise < 0 ? "−" : "+"}${Math.abs(rise).toFixed(1)}`)}</p>
+          <p className="relative mt-2 whitespace-nowrap tabular-nums">{back ? t.rise(`${rise < 0 ? "−" : "+"}${Math.abs(rise).toFixed(1)}`) : "\u00a0"}</p>
         </div>
         <div className="flex min-h-0 min-w-0 flex-col gap-3 p-4 @2xl/app:gap-5 @2xl/app:p-6">
           <div className={cn("flex flex-wrap items-end gap-x-10 gap-y-3", LOW.figures)}>

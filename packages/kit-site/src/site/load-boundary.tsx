@@ -3,13 +3,21 @@ import { useLocation } from "react-router"
 import { Button, cn } from "@prismshadow/penguin-kit"
 
 import { askSite } from "./ask-again"
+import { forgetFailed } from "./keep"
 import { usePrefs } from "./prefs"
 import { strings } from "./strings"
 
 /** Where a page's file could not be loaded: says so in its place, with the sidebar still there. `whole`: there is no sidebar, the page is the window. */
 export function LoadBoundary({ whole = false, children }: { whole?: boolean; children: React.ReactNode }) {
+  const at = useLocation().pathname
+  // Somebody who goes to a page asks for it, also where it failed as the pointer came near its link.
+  const before = React.useRef(at)
+  if (before.current !== at) {
+    before.current = at
+    forgetFailed()
+  }
   return (
-    <Boundary whole={whole} at={useLocation().pathname}>
+    <Boundary whole={whole} at={at}>
       {children}
     </Boundary>
   )

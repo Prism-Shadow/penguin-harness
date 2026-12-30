@@ -11,13 +11,20 @@
  * Given one app's file fails alone,
  * Then only its place says so, and "Try again" really asks for it again.
  *
+ * Given a new version of the site went out while the page was open,
+ * Then an app that isn't loaded yet says that the site was updated, and its button loads the page again.
+ *
  * Given a page of the site doesn't come,
  * Then the site starts again only if a new version is out.
+ *
+ * Given the Gallery frames the Web App, which is no page of this site,
+ * Then the app is shown once it has drawn something.
  *
  * Given somebody wants no motion,
  * Then the roast's curve is drawn, and falls once the flame is out.
  *
  *   node --test scripts/home-page.browser.test.mjs
+ *   SLOWER=12 node --test scripts/home-page.browser.test.mjs   as on a machine 12 times slower
  */
 import assert from "node:assert/strict"
 import fs from "node:fs"
@@ -27,6 +34,7 @@ import { after, before, test } from "node:test"
 import { chromium } from "@playwright/test"
 import { preview } from "vite"
 
+const SLOWER = Number(process.env.SLOWER ?? 1)
 const site = path.resolve(import.meta.dirname, "..")
 const assets = path.join(site, "dist/assets")
 /** The built app with a text that only one app has; the sheet's copy of its code has the text too, and needs no other file. */
@@ -55,6 +63,7 @@ async function open(t, at = "/?lang=en", options = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...options })
   t.after(() => context.close())
   const page = await context.newPage()
+  if (SLOWER > 1) await (await context.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: SLOWER })
   await page.goto(origin + at)
   await page.locator("[data-page]").first().waitFor()
   await page.evaluate(() => (window.first = true))
@@ -79,7 +88,7 @@ test("without a line, the code says so in its sheet and comes when the line is b
   await page.getByRole("button", { name: "See the code" }).first().click()
   await page.getByRole("alert").getByText("The code didn’t load").waitFor()
   await page.getByRole("button", { name: "Try again" }).click()
-  await page.getByText("Still no connection.").waitFor()
+  await page.getByText("It still didn’t load.").waitFor()
   await stays(page)
   await context.setOffline(false)
   await page.locator("[data-slot=sheet-content]").getByText("AppTitleRow").first().waitFor()
@@ -116,7 +125,7 @@ test("one file that fails takes only its own place, and is asked for again", asy
   await goTo(page, "[data-tokens] + section")
   await page.locator("[data-not-here=app]").waitFor()
   await page.getByRole("button", { name: "Try again" }).click()
-  await page.getByText("Still no connection.").waitFor()
+  await page.getByText("It still didn’t load.").waitFor()
   assert.ok(asked > 1, "the second try asked for nothing")
   await page.unroute(`**/${file}*`, refuse)
   await page.getByRole("button", { name: "Try again" }).click()
@@ -124,11 +133,34 @@ test("one file that fails takes only its own place, and is asked for again", asy
   await stays(page)
 })
 
+/** The site answers as a new version does: another entry script, and no file of the old one. */
+const NEW = { contentType: "text/html", body: "<!doctype html><script type=module src=/assets/another.js></script>" }
+
+test("after a new version, an app that isn't loaded yet says so and loads the page again", async (t) => {
+  const { page } = await open(t)
+  await page.route(`**/${fileWith("Climb it again")}*`, (route) => route.fulfill({ status: 404 }))
+  await page.route(`${origin}/`, (route) => route.fulfill(NEW))
+  await goTo(page, "[data-tokens] + section")
+  await page.getByText("The site was updated").waitFor()
+  const again = page.waitForEvent("load")
+  await page.getByRole("button", { name: "Load the page" }).click()
+  await again
+})
+
+test("the Gallery shows the Web App in its frame", async (t) => {
+  assert.ok(fs.existsSync(path.join(site, "dist/app/index.html")), "the framed app isn't built: node scripts/build-app.mjs")
+  const { page } = await open(t, "/gallery/chat?lang=en", { viewport: { width: 1440, height: 900 } })
+  await page.frameLocator("[data-gallery-frame]").locator("#root textarea, #root [contenteditable]").first().waitFor()
+  const frame = page.locator("[data-gallery-frame]")
+  await page.waitForFunction((el) => getComputedStyle(el).opacity === "1", await frame.elementHandle())
+  assert.equal(await page.locator("[data-not-here]").count(), 0)
+})
+
 test("a page of the site that doesn't come starts the site again only after a new version", async (t) => {
   for (const isNew of [false, true]) {
     const { page } = await open(t)
     await page.route("**/assets/docs-page-*.js", (route) => route.abort())
-    if (isNew) await page.route(`${origin}/`, (route) => route.fulfill({ contentType: "text/html", body: "<!doctype html><script type=module src=/assets/another.js></script>" }))
+    if (isNew) await page.route(`${origin}/`, (route) => route.fulfill(NEW))
     const again = isNew ? page.waitForEvent("load") : undefined
     await page.getByRole("link", { name: "Get started" }).click()
     if (isNew) await again

@@ -107,7 +107,7 @@ function RoastFrame({ shown, title }: { shown: Omit<RoastShown, "playing">; titl
     now.current = { ...shown, playing: seen && !matchMedia("(prefers-reduced-motion: reduce)").matches }
     tell()
   }, [shown, seen, tell])
-  const app = React.useMemo(() => <SiteFrame ref={frame} title={title} src={src} inTurn part="app" waiting={<NotHere part="app" failed={false} again={never} />} onReady={tell} />, [title, src, tell])
+  const app = React.useMemo(() => <SiteFrame ref={frame} title={title} src={src} inTurn part="app" waiting={<NotHere part="app" again={never} />} onReady={tell} />, [title, src, tell])
   return (
     <div ref={place} className="size-full">
       {app}

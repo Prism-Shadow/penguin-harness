@@ -68,8 +68,9 @@ export function SiteFrame({
     // The empty document a frame has before its turn.
     if (!started) return
     const doc = frame.contentDocument
-    // Every page in a frame is ours: one that can't be read is the browser's own, and one that hasn't started has no scripts.
-    if (doc?.documentElement.dataset.started === undefined) return setFailed(true)
+    // One that can't be read is the browser's own. A page of this site says when its scripts came
+    // (src/main.tsx); any other, such as the Web App, is there once it has drawn something.
+    if (!doc?.body || (doc.getElementById("shape") && doc.documentElement.dataset.started === undefined)) return setFailed(true)
     const through = doc.createElement("style")
     // The kit's boxes keep a scroll to themselves, which is right in a window and wrong in a picture of one.
     through.textContent = "*, ::before, ::after { overscroll-behavior: auto !important }"
@@ -92,7 +93,7 @@ export function SiteFrame({
   }
   return (
     <div ref={place} className={cn("relative size-full", className)} style={style}>
-      {here ? null : <div className={cn("absolute inset-0", failed && "z-raised")}>{failed ? <NotHere part={part} failed again={again} className="bg-background" /> : waiting}</div>}
+      {here ? null : <div aria-hidden={!started || undefined} className={cn("absolute inset-0", failed && "z-raised")}>{failed ? <NotHere part={part} failed="other" again={again} className="bg-background" /> : waiting}</div>}
       <iframe
         key={time}
         ref={ref}
