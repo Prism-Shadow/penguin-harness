@@ -23,6 +23,7 @@ import {
   transcribeToolCallOutput,
   transcribeUserInput,
 } from "@prismshadow/amsp/markers";
+import type { EnvironmentInterface } from "../interfaces/index.js";
 
 /** User messages quoted after the context's first one, and the characters each is cut to. */
 const LAST_USER_MESSAGES = 3;
@@ -105,6 +106,23 @@ export function buildCompactionHandoff(
   return buildContextSummaryText(
     template.replace(PLACEHOLDERS, (_, key: string) => values[key] || NOT_RECORDED),
   );
+}
+
+/**
+ * The background work still running as a summary's context closes, "" for none: a summary often
+ * leaves the ids out, and without them the model can neither read, steer nor stop it.
+ */
+export function runningWork(environment: EnvironmentInterface): string {
+  const commands = (environment.listBackgroundCommands?.() ?? [])
+    .filter((command) => command.running)
+    .map((c) => `- command, process_id "${c.processId}": ${headOf(c.cmd, QUOTE_CHARS)}`);
+  // A nested child answers to its own parent, not to this Session.
+  const subagents = (environment.listBackgroundSubagents?.() ?? [])
+    .filter((child) => child.running && child.subagentId !== null && !child.nested)
+    .map((child) => `- subagent, subagent_id "${child.subagentId}"`);
+  const lines = [...commands, ...subagents];
+  if (lines.length === 0) return "";
+  return ["\n\nStill running in the background as this was written:", ...lines].join("\n");
 }
 
 /** The `[request_error]` line of the span's own `compaction_end`, "" when it has no error pair. */

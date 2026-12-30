@@ -474,6 +474,8 @@ interface CompactionSettings {
 
 `[context_summary]` 块内摘要之后空一行，追加一行被压缩上下文的 Trace 指针：`Trace file of the compacted context (JSONL, one record per line): <路径>`；没有 Trace（不写 Trace 的 SDK 嵌入方）时块内只有摘要。指针只给出路径与格式，不写查询方法。怎样精确查询 Trace 由内置插件 `trace-lookup` 的同名 Skill 说明：`default_agent` 初始化时预装，其余 Agent（含插件出现之前就已初始化的 `default_agent`）在创建时选装或经插件库安装才有。没有它，指针照常可用；指针与交接说明都不点名该 Skill，模型切换的 `[model_switch_from]` 块指向它的 Trace 文件时同此。指针属于下一个上下文的开头，从不改变运行中上下文的前缀；恢复时按被重放文件自身的路径重新生成，分叉时连同交接文件路径一起改写为分叉自己的副本。
 
+如果仍有后台命令或子 Agent 在运行，摘要与这一行之间会列出它们及其 `process_id` 或 `subagent_id`，模型因此仍能操作它们。恢复时不列出：它们已随进程结束。
+
 ### 取不到摘要时
 
 一次已经开始的 summarize 压缩只有三种结局：新上下文已开启（`completed`）、用户中断了它（`aborted`），或者根本无法开启新的上下文（`fatal`）。「放弃摘要、保留旧上下文」不在其中：轮数用尽后响应仍不是摘要，或请求最终失败——被拒（不论状态码，压缩所用的模型不可用亦然）、停在输出上限（一次即转入，已写出的文字不被采用）、传输重试阶梯耗尽之后仍失败——时，新上下文以 harness 手头最好的文本开头，依次取以下两级中的第一级：

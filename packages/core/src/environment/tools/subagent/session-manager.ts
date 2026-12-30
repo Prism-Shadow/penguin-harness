@@ -126,7 +126,7 @@ export class SubagentSessionManager {
       for (const nested of session.listNestedSubagents()) {
         if (!seen.has(nested.sessionId)) {
           seen.add(nested.sessionId);
-          out.push(nested);
+          out.push({ ...nested, nested: true });
         }
       }
     }
