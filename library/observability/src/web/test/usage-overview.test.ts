@@ -201,6 +201,27 @@ describe("what it went to", () => {
   });
 });
 
+describe("the requests no conversation asked for", () => {
+  it("have a row of their own by Agent, so that the rows add up to the answer", async () => {
+    const usage = answer([model("priced", 12, 1000), model("image", 3, 0)]);
+    const [scout] = usage.byAgentSeries;
+    const root = await page({
+      ...usage,
+      byAgentSeries: [{ ...scout!, requests: [0, 4, 0], cost: [null, 12, null] }],
+    });
+    expect(text(root, "stat-value")).toEqual(["$15.00"]);
+    expect(rows(root)).toEqual([
+      ["scout", "$12.00"],
+      [S.usage.outsideConversations, "$3.00"],
+    ]);
+    await press(root, S.usage.requests);
+    expect(rows(root)).toEqual([
+      ["scout", "4"],
+      [S.usage.outsideConversations, "4"],
+    ]);
+  });
+});
+
 describe("what is not there", () => {
   const drawsNothing = (root: Element) => {
     expect(root.querySelector("table")).toBeNull();

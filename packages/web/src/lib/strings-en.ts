@@ -6880,6 +6880,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       n === 1 ? `Without ${name}, which has no price` : `Without ${n} models that have no price`,
     setPrice: "Set it",
     noPrice: "No price",
+    /** The row of the tool requests that no conversation asked for, among the Agents. */
+    outsideConversations: "Outside conversations",
     measureLabel: "Chart shows",
     splitLabel: "Split by",
     byAgent: "Agent",
