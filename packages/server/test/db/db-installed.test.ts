@@ -6,7 +6,8 @@
  * its rows.
  *
  * - Given any of the three, the App starts on it; every table, column and index is what a new
- *   database has, and every row is as it was. A second start changes nothing.
+ *   database has, and every row is as it was. A second start changes nothing. One column of a preview
+ *   build is left over, `trace_files.marks`: nothing reads it, and it stays.
  * - Given a ledger that names our four migrations, it keeps them, each once.
  * - Given a server that runs, a hot update brings its open database up to date, with its rows.
  */
@@ -56,6 +57,9 @@ const OUR_STEPS: Record<string, string> = {
   "2026-12-29-trace-files-marks": "ALTER TABLE trace_files ADD COLUMN marks TEXT",
 };
 
+/** The one column of a preview build that a new database doesn't have. */
+const LEFT_OVER = "trace_files.marks";
+
 const PEOPLE = `
   INSERT INTO users (user_id, password_hash, is_admin, display_name, created_at)
     VALUES ('admin', 'x', 1, 'Ada', '${AT}'), ('ben', 'x', 0, NULL, '${AT}');
@@ -92,8 +96,8 @@ function form(file: string, ledger: readonly string[], ours: boolean): void {
   }
 }
 
-/** Every table, column and index that is declared. A column added later stands last, so their order is left out. */
-function shape(db: DatabaseSync): unknown {
+/** Every table, column and index that is declared. A column added later stands last, so their order is left out, and so is `leftOver`. */
+function shape(db: DatabaseSync, leftOver?: string): unknown {
   const objects = db
     .prepare(
       "SELECT type, name, tbl_name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND tbl_name NOT IN ('schema_migrations', 'user_fonts') ORDER BY type, name",
@@ -107,7 +111,8 @@ function shape(db: DatabaseSync): unknown {
           ? `SELECT name, type, "notnull", dflt_value, pk FROM pragma_table_info('${o.name}') ORDER BY name`
           : `SELECT name, seqno FROM pragma_index_info('${o.name}') ORDER BY seqno`,
       )
-      .all(),
+      .all()
+      .filter((part) => `${o.name}.${String(part.name)}` !== leftOver),
     references: db
       .prepare(
         `SELECT "table", "from", "to", on_update, on_delete FROM pragma_foreign_key_list('${o.name}') ORDER BY "from"`,
@@ -175,7 +180,8 @@ describe("a database that is there already", () => {
       const expected = await fresh();
       for (let start = 1; start <= 2; start++) {
         const { db } = app.deps;
-        expect(shape(db)).toEqual(expected);
+        expect(shape(db, ours ? LEFT_OVER : undefined)).toEqual(expected);
+        if (ours) expect(shape(db)).not.toEqual(expected);
         expect(rows(db, before)).toEqual(rows(before));
         expect(ledger(db).slice(0, ledger(before).length)).toEqual(ledger(before));
         expect(ledger(db).filter((name) => name in OUR_STEPS)).toEqual(
@@ -196,8 +202,7 @@ describe("a database that is there already", () => {
     const [now, kept] = [shape(db), rows(db)];
     db.exec(`
       DROP TABLE queued_messages;
-      ALTER TABLE sessions DROP COLUMN parent_session_id;
-      ALTER TABLE trace_files DROP COLUMN marks;`);
+      ALTER TABLE sessions DROP COLUMN parent_session_id;`);
     expect(await app.reload()).toBe(true);
     expect(shape(db)).toEqual(now);
     expect(rows(db)).toEqual(kept);
