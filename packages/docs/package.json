@@ -14,7 +14,7 @@
     "references:build": "tsx references/src/build.ts",
     "build:references": "pnpm run references:verify-samples && pnpm run references:build",
     "build:markdown": "tsx references/src/build-markdown.ts",
-    "map:measure-repositories": "tsx map/src/measure-repositories.ts"
+    "map:measure-data": "tsx map/src/measure-data.ts"
   },
   "dependencies": {
     "@prismshadow/penguin-ui": "workspace:*",

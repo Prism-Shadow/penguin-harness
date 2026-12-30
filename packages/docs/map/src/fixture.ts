@@ -5,10 +5,46 @@
  */
 import { buildChecklist } from "./checklist";
 import { fixtureData, fixtureFootprints, fixtureLines } from "./fixture-footprints";
-import { fixtureLegends, fixtureReach, OTHER_REPOSITORIES } from "./fixture-legends";
+import { fixtureLegends, fixtureReach } from "./fixture-legends";
 import type { Atlas, MapNode, Measure, NodeKind, Text } from "./types";
 
 const t = (zh: string, en: string): Text => ({ zh, en });
+
+const HERE = "penguin-harness";
+/** What belongs in each repository, and the word on its arrow to or from this one. */
+const REPOSITORIES: Record<string, { accepts: Text[]; from?: Text; to?: Text }> = {
+  [HERE]: {
+    accepts: [
+      t("引擎与界面", "Engine and interface"),
+      t("内置插件", "Built-in plugins"),
+      t("文档", "Docs"),
+    ],
+  },
+  "penguin-harness-plugins": {
+    accepts: [t("插件上架的记录", "Entries of listed plugins")],
+    to: t("供插件市场读取", "read by the market"),
+  },
+  "penguin-harness-rsi-platform": {
+    accepts: [t("自进化工作台", "Self-Evolution Workbench"), t("进化算法", "Methods")],
+    to: t("以插件安装", "installed as plugins"),
+  },
+  "penguin-harness-apps": {
+    accepts: [t("可选的应用", "Optional apps")],
+    to: t("以插件安装", "installed as plugins"),
+  },
+  "penguin-harness-community": {
+    accepts: [t("活动与任务板", "Events and tasks")],
+    from: t("链接到", "links to"),
+  },
+  "penguin-harness-benchmark": {
+    accepts: [t("评测题库", "Benchmarks"), t("实验记录", "Experiments")],
+    to: t("提供榜单", "gives the leaderboards"),
+  },
+  "model-message-stream-protocol": {
+    accepts: [t("调用模型的协议", "The model protocol")],
+    to: t("供引擎调用模型", "calls the models"),
+  },
+};
 
 function node(
   id: string,
@@ -550,17 +586,21 @@ const nodes: MapNode[] = [
       stat: count(7, "仓库", "repositories"),
     },
   ),
-  ...Object.keys(OTHER_REPOSITORIES).map((name) =>
-    node(
-      `repositories/${name}`,
-      "repository",
-      t(name, name),
-      t("这个仓库放什么。", "What this repository holds."),
-      {
-        links: [{ label: t("GitHub", "GitHub"), href: `https://github.com/Prism-Shadow/${name}` }],
-      },
+  ...Object.keys(REPOSITORIES)
+    .filter((name) => name !== HERE)
+    .map((name) =>
+      node(
+        `repositories/${name}`,
+        "repository",
+        t(name, name),
+        t("这个仓库放什么。", "What this repository holds."),
+        {
+          links: [
+            { label: t("GitHub", "GitHub"), href: `https://github.com/Prism-Shadow/${name}` },
+          ],
+        },
+      ),
     ),
-  ),
   node(
     "repositories/penguin-harness",
     "repository",
@@ -658,6 +698,27 @@ export const fixtureAtlas: Atlas = {
   lines: fixtureLines,
   legends: fixtureLegends,
   reach: fixtureReach,
+  elsewhere: {
+    "capabilities/model": ["repositories/model-message-stream-protocol"],
+    "capabilities/app-center": ["repositories/penguin-harness-apps"],
+  },
   checklist: buildChecklist(fixtureFootprints),
   measurement: { model: "example-model" },
+  repositories: {
+    guides: Object.entries(REPOSITORIES).map(([name, { accepts }]) => ({
+      id: `repositories/${name}`,
+      github: `Prism-Shadow/${name}`,
+      folders: [{ path: "docs/", note: t("文档", "Docs") }],
+      accepts,
+      reaches: t("随版本发布。", "With a release."),
+      skills: [],
+      docs: [{ path: "README.md", note: t("怎样开始", "How to start") }],
+      prompt: t(`参与 ${name}。`, `Work on ${name}.`),
+    })),
+    relations: Object.entries(REPOSITORIES).flatMap(([name, { from, to }]) => [
+      ...(to ? [{ from: `repositories/${name}`, to: `repositories/${HERE}`, label: to }] : []),
+      ...(from ? [{ from: `repositories/${HERE}`, to: `repositories/${name}`, label: from }] : []),
+    ]),
+    setupPrompt: t("克隆仓库，安装依赖。", "Clone the repository and install it."),
+  },
 };
