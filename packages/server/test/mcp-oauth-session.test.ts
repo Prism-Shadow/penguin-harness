@@ -148,9 +148,7 @@ it("a Session works with a signed-in server and never shows its credential", asy
   expect(sent.includes("ok, you are [access token]")).toBe(true);
   expect(sent.includes("PENGUIN_SESSION_ID=")).toBe(true);
   expect(sent.includes("Refusing to read")).toBe(true);
-  const row = t.deps.db
-    .prepare("SELECT access_token, refresh_token FROM mcp_sign_ins")
-    .get() as {
+  const row = t.deps.db.prepare("SELECT access_token, refresh_token FROM mcp_sign_ins").get() as {
     access_token: string;
     refresh_token: string;
   };
@@ -228,9 +226,10 @@ it("an on-demand server serves the running Session from the next call after the 
   };
   expect(servers).toMatchObject([{ name: "mail", signedIn: true, missingScopes: ["mail.send"] }]);
 
-  const row = t.deps.db
-    .prepare("SELECT access_token, refresh_token FROM mcp_sign_ins")
-    .get() as { access_token: string; refresh_token: string };
+  const row = t.deps.db.prepare("SELECT access_token, refresh_token FROM mcp_sign_ins").get() as {
+    access_token: string;
+    refresh_token: string;
+  };
   expect(after.asked.length).toBeGreaterThan(0);
   for (const secret of [row.access_token, row.refresh_token]) {
     expect(after.asked.some((card) => card.includes(secret))).toBe(false);
