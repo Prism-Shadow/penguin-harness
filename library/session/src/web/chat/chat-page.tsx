@@ -89,7 +89,7 @@ function ChatPageBody({
       <div
         data-wallpaper-surface="canvas"
         data-page-top=""
-        className="flex h-full flex-col bg-canvas"
+        className="flex h-full flex-col bg-background"
       >
         <div className="relative min-h-0 flex-1">
           {/* The Chat window, the page's only one: its own stacking context, so a dock lifted to
