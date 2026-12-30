@@ -95,7 +95,7 @@ async function openList(page, { theme, grouping, drawer = false }) {
   await setAccountPrefs(page.request, { lang: "zh", themeId: theme });
   await page.addInitScript((g) => localStorage.setItem("penguin.sidebarGroupMode", g), grouping);
   await page.goto(`${BASE}/chat`);
-  if (drawer) await page.getByRole("button", { name: /^Session( ·|$)/ }).click();
+  if (drawer) await page.getByRole("button", { name: /^对话/ }).click();
   // Below md the pinned column is still in the document, hidden; the drawer holds the list.
   const rows = page.locator('[data-testid="session-row"]').filter({ visible: true });
   await expect(rows.filter({ hasText: REPORTED })).toBeVisible();

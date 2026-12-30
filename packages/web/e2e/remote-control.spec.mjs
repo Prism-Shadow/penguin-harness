@@ -39,8 +39,7 @@ test("remote control: steps first, then switches that store themselves", async (
   await page.goto(`${BASE}/chat`);
   const row = page.locator("aside").first().locator(`[data-session-id="${sessionId}"]`);
   await row.click({ button: "right" });
-  // The entries of a row's menu have no role of their own until the list is drawn with the kit.
-  await page.getByText("远程控制", { exact: true }).last().click();
+  await page.getByRole("menuitem", { name: "远程控制", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "远程控制" });
   const save = dialog.getByRole("button", { name: "保存", exact: true });
 

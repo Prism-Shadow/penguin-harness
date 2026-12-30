@@ -120,10 +120,7 @@ test("fork from reply: button order + confirm gate + clean fork deletion", async
   expect(forkId).not.toBe(sourceId);
   expect(forks(), "the fork went over a way this spec watches").toHaveLength(1);
   // The fork carries the copied transcript.
-  // The page it was forked from is kept, hidden.
-  await expect(
-    page.getByText("Command finished; the result looks as expected.").filter({ visible: true }),
-  ).toBeVisible();
+  await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible();
 
   // Let the fork page settle (its per-session fetches all done) so the baseline below counts a
   // quiet system, and any record that appears afterwards is attributable to the delete.
