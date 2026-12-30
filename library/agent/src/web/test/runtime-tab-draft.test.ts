@@ -5,7 +5,7 @@
  * - A cleared number and one the server would refuse are named on Save and not sent.
  * - Save sends what changed in its card alone; the other card's typing stays.
  * - The thinking level shows the Project's until one is chosen, and a choice waits for Save.
- * - What is typed while a save is on its way stays, and so does a refused edit.
+ * - A refused edit stays, unsaved.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
@@ -174,28 +174,6 @@ describe("the Runtime tab", () => {
     await waitFor(() => server.writes("/config").length === 2);
     expect(server.writes("/config")[1]!.body).toEqual({ config: { compaction: { maxRounds: 3 } } });
     await waitFor(() => !hasUnsaved());
-  });
-
-  it.each([
-    ["a new number", "81"],
-    ["the number stored before", "50"],
-  ])("keeps %s typed while a save is on its way, and sends it with the next", async (_, typed) => {
-    const { server } = await openRuntime();
-    expect(maxTurns().value).toBe("50");
-    await type(maxTurns(), "80");
-    server.hold();
-    await click(save());
-    await type(maxTurns(), typed);
-    await run(() => server.release());
-    await waitFor(() => server.writes("/config").length === 1 && !save().disabled);
-    expect(maxTurns().value).toBe(typed);
-    expect(hasUnsaved()).toBe(true);
-    await click(save());
-    await waitFor(() => !hasUnsaved());
-    expect(server.writes("/config").map((write) => write.body)).toEqual([
-      { config: { maxTurns: 80 } },
-      { config: { maxTurns: Number(typed) } },
-    ]);
   });
 
   it("keeps a refused edit, still unsaved", async () => {

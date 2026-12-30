@@ -132,38 +132,36 @@ export function ChatDefaultsSection({
     if (busy || (!blockDirty && !modelDirty)) return;
     setBusy(true);
     // Told in `finally`: when the second write fails, the first has still happened.
-    let changed = null as ChatDefaultsChangedDetail | null;
+    let changed: ChatDefaultsChangedDetail | null = null;
     let landed = stored;
     try {
-      await form.save(async () => {
-        if (blockDirty) {
-          const body: ChatDefaultsDto = {
-            ...(agentId ? { agentId } : {}),
-            ...(workspace.trim() ? { workspace: workspace.trim() } : {}),
-            ...(approval ? { approvalMode: approval as ApprovalMode } : {}),
-            ...(shownThinking
-              ? { thinkingLevel: shownThinking as ChatDefaultsDto["thinkingLevel"] }
-              : {}),
-          };
-          const block = await api.putChatDefaults(projectId, body);
-          defaults.setValue(block);
-          landed = chatDefaultsDraft(block, landed.modelRef);
-          // Not the draft's model: that one goes only with a new default model, below.
-          if (user) clearDraftChatDefaults(user.userId, projectId);
-          changed = { projectId, defaults: block };
-        }
-        if (modelDirty && modelRef) {
-          const res = await api.putDefaultModel(projectId, {
-            provider: modelRef.provider,
-            modelId: modelRef.modelId,
-          });
-          catalog.setValue((m) => m && { ...m, defaultModel: res.defaultModel });
-          landed = { ...landed, modelRef: res.defaultModel ?? null };
-          if (user) clearDraftModelRef(user.userId, projectId);
-          changed = { ...(changed ?? { projectId }), defaultModel: res.defaultModel };
-        }
-        return landed;
-      });
+      if (blockDirty) {
+        const body: ChatDefaultsDto = {
+          ...(agentId ? { agentId } : {}),
+          ...(workspace.trim() ? { workspace: workspace.trim() } : {}),
+          ...(approval ? { approvalMode: approval as ApprovalMode } : {}),
+          ...(shownThinking
+            ? { thinkingLevel: shownThinking as ChatDefaultsDto["thinkingLevel"] }
+            : {}),
+        };
+        const block = await api.putChatDefaults(projectId, body);
+        defaults.setValue(block);
+        landed = chatDefaultsDraft(block, landed.modelRef);
+        // Not the draft's model: that one goes only with a new default model, below.
+        if (user) clearDraftChatDefaults(user.userId, projectId);
+        changed = { projectId, defaults: block };
+      }
+      if (modelDirty && modelRef) {
+        const res = await api.putDefaultModel(projectId, {
+          provider: modelRef.provider,
+          modelId: modelRef.modelId,
+        });
+        catalog.setValue((m) => m && { ...m, defaultModel: res.defaultModel });
+        landed = { ...landed, modelRef: res.defaultModel ?? null };
+        if (user) clearDraftModelRef(user.userId, projectId);
+        changed = { ...(changed ?? { projectId }), defaultModel: res.defaultModel };
+      }
+      form.adopt(landed);
       toast.success(S.common.saved);
     } catch (e) {
       toastApiError(e);
@@ -275,6 +273,7 @@ export function ChatDefaultsSection({
                 value={agentId}
                 options={agentOptions}
                 onChange={(next) => form.patch({ agentId: next })}
+                disabled={busy}
               />
             </Field>
             <Field>
@@ -301,6 +300,7 @@ export function ChatDefaultsSection({
               projectId={projectId}
               workspace={workspace}
               onChange={(next) => form.patch({ workspace: next })}
+              disabled={busy}
               {...(agentId ? { agentId } : {})}
               variant="form"
             />
@@ -315,6 +315,7 @@ export function ChatDefaultsSection({
                 value={approval}
                 options={approvalOptions}
                 onChange={(next) => form.patch({ approval: next })}
+                disabled={busy}
                 {...(unreadApproval !== undefined && {
                   "aria-describedby": `${ids}-approval-unread`,
                 })}
@@ -335,6 +336,7 @@ export function ChatDefaultsSection({
                   value={shownThinking}
                   options={thinkingOptions}
                   onChange={(next) => form.patch({ thinking: next })}
+                  disabled={busy}
                 />
               </Field>
             )}

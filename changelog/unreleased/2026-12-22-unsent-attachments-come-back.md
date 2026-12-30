@@ -11,7 +11,8 @@ Reloading the page or restarting the app kept the text of an unsent message but 
 
 ## Details
 
-- The files are kept in this browser, not in the account, so they are not on your other devices. They are kept for 30 days and up to 512 MB in all, the oldest going first.
+- The files are kept in this browser, not in the account, so they are not on your other devices. They are kept for 30 days after the last change to the message's attachments.
+- They are uploaded again after a reload.
 - A file that another window with the same draft has already sent, or that the server has dropped since, is uploaded again when you send the message. It used to be refused as no longer on the server.
-- A file that can't be brought back stays in the message under its name, with a note to attach it again.
+- Without room in the browser, a message's files last until the page is reloaded.
 - They are deleted when the message is sent, when you remove them, when the draft or the conversation is deleted, and when you sign out.

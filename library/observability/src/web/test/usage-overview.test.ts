@@ -5,7 +5,7 @@
  * it, the list under the chart puts what cost most first, and filters that hide everything can be
  * cleared from where it says so.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
 import { MemoryRouter } from "react-router";
 import type {
@@ -14,6 +14,7 @@ import type {
   UsageModelSeries,
   UsageResponse,
 } from "@prismshadow/penguin-server/api";
+import { chartsSoon } from "@prismshadow/penguin-library-observability/web";
 import { UsagePage } from "@prismshadow/penguin-library-observability/web/usage/usage-page";
 import {
   LocaleProvider,
@@ -155,6 +156,11 @@ const press = (root: Element, name: string) =>
       (option) => option.textContent === name,
     )!,
   );
+
+beforeAll(async () => {
+  chartsSoon();
+  await vi.dynamicImportSettled();
+});
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 10, 12, 14, 37) });

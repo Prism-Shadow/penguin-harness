@@ -109,15 +109,11 @@ export function useProxySettings(read: ReadServerSettings) {
     }
     setBusy(true);
     setAddressError(null);
-    const sentPassword = lastPassword.current;
     try {
-      await address.save(async () => {
-        const res = await api.adminPutSettings({ proxyUrl });
-        adopt(res.settings);
-        // The box takes keys meanwhile: a password typed since then is newer than the saved one.
-        if (lastPassword.current === sentPassword) lastPassword.current = "";
-        return typedAddress(res.settings.proxyUrl ?? "");
-      });
+      const res = await api.adminPutSettings({ proxyUrl });
+      adopt(res.settings);
+      lastPassword.current = "";
+      address.adopt(typedAddress(res.settings.proxyUrl ?? ""));
       toast.success(S.common.saved);
     } catch (e) {
       // The address is the only validated field: its rejection renders inline;

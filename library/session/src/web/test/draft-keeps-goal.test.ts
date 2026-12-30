@@ -16,7 +16,6 @@ import { afterEach, expect, it } from "vitest";
 import {
   draftKey,
   loadDraft,
-  parseDraft,
   saveDraft,
 } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
 import {

@@ -16,6 +16,7 @@ export function PromptArea({
   value,
   onChange,
   readOnly = false,
+  disabled = false,
 }: {
   label: string;
   info?: string;
@@ -26,6 +27,7 @@ export function PromptArea({
   onChange: (value: string) => void;
   /** For a reader who may not write it: the text stays selectable, the chips go. */
   readOnly?: boolean;
+  disabled?: boolean;
 }) {
   const id = useId();
   const box = useRef<HTMLTextAreaElement>(null);
@@ -56,6 +58,7 @@ export function PromptArea({
         id={id}
         rows={rows}
         readOnly={readOnly}
+        disabled={disabled}
         variant="code"
         value={value}
         {...(hint !== undefined ? { "aria-describedby": `${id}-hint` } : {})}
@@ -73,6 +76,7 @@ export function PromptArea({
                 variant="outline"
                 size="xs"
                 className="font-mono"
+                disabled={disabled}
                 onClick={() => insert(token)}
               >
                 {token}

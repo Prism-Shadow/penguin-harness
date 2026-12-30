@@ -267,6 +267,20 @@ describe("dragging an edge", () => {
       }
     })
 
+    // Left to the browser they end in a coast, and Chrome takes the next tap for the one that stops it.
+    it("takes a finger's moves for itself until it is over", () => {
+      const { handle, at } = edge(which)
+      const taken = () => {
+        const event = new Event("touchmove", { bubbles: true, cancelable: true })
+        handle.dispatchEvent(event)
+        return event.defaultPrevented
+      }
+      pointer(handle, "pointerdown", at(400))
+      expect(taken()).toBe(true)
+      pointer(handle, "pointerup", at(440))
+      expect(taken()).toBe(false)
+    })
+
     it("ends when the pointer is lost without a release, at the size it reached", () => {
       const committed = vi.fn()
       const { handle, root, size, at } = edge(which, { onValueCommitted: committed })

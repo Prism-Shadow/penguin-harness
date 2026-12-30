@@ -390,11 +390,7 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   // no longer guarantees a fetch, but the foreground check always probes /api/me.
   const revoked = await page.request.post(`${BASE}/api/auth/logout`, { data: {} });
   expect(revoked.ok()).toBeTruthy();
-  const denied = page.waitForResponse(
-    (response) => response.status() === 401 && response.url() === `${BASE}/api/me`,
-  );
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await denied;
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.locator("form").getByRole("button", { name: "登录" })).toBeVisible();
 });

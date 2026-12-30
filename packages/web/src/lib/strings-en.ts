@@ -1543,6 +1543,10 @@ export const en: Strings = {
     projectOnGitHub: "Project on GitHub",
     newWindow: "New Window",
   },
+  latePart: {
+    failed: "This part could not be loaded",
+    body: "The connection may have dropped, or the app has a new version. Reload and try again.",
+  },
   rescue: {
     title: "Something broke the page",
     desc: "A page failed while rendering. Reload, reload without server contributions such as plugin pages, or roll back in the harness history.",
@@ -2265,6 +2269,7 @@ export const en: Strings = {
     /** A menu row that copies what it acts on (the conversation's selection menu); the confirmation is `copied`. */
     copy: "Copy",
     copied: "Copied",
+    copying: "Copying…",
     copyFailed: "Couldn't copy it.",
     /** Accessible name of the circled "?" that discloses a section or field explanation. */
     moreInfo: "More info",
@@ -6603,7 +6608,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     attachmentHeic:
       "This browser can't read HEIC photos. Set the camera to save JPEG (Most Compatible), or share the photo as a JPEG.",
     attachmentUploadFailed: "Upload failed; click to retry",
-    attachmentLost: "Gone; attach it again",
     attachmentRefused: (reason: string): string => `Upload refused: ${reason}`,
     retryUpload: "Retry upload",
     goalMode: "Goal mode",

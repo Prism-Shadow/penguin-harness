@@ -75,6 +75,7 @@ export { keepReadingPlace, type KeptPlace, type ReadingPlace } from "./lib/readi
 export * from "./lib/desktop-renderer";
 export * from "./lib/dock-panel-empty";
 export * from "./lib/failure";
+export * from "./lib/late-part";
 export * from "./lib/report";
 export { redactSecrets } from "./lib/report/redact";
 export * from "./lib/format";
@@ -272,10 +273,6 @@ export {
   parkDraftUploads,
   passOnDraftUploads,
   takeUpDraftUploads,
-} from "./lib/draft-uploads";
-export type { DraftUploads } from "./lib/draft-uploads";
-export {
-  AttachmentTray,
   forgetKeptFiles,
   forgetSentFiles,
   filesSettled,
@@ -283,7 +280,9 @@ export {
   keepFiles,
   leftFilesDraft,
   sessionFilesDraft,
-} from "./lib/attachment-tray";
+} from "./lib/draft-uploads";
+export type { DraftUploads } from "./lib/draft-uploads";
+export { AttachmentTray } from "./lib/attachment-tray";
 export type {
   IntakeContext,
   IntakeRefusal,

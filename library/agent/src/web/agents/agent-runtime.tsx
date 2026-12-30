@@ -109,7 +109,7 @@ function useRuntimeForm(
       }}
     />
   );
-  return { form, card, errorOf, footer };
+  return { form, busy: at.busy, card, errorOf, footer };
 }
 
 type RuntimeForm = ReturnType<typeof useRuntimeForm>;
@@ -138,6 +138,7 @@ function NumberRow({
             value={at.form.draft[field]}
             aria-describedby={describedBy}
             aria-invalid={error !== undefined || undefined}
+            disabled={at.busy}
             onChange={(e) => at.form.patch({ [field]: e.target.value } as Partial<RuntimeDraft>)}
           />
         </div>
@@ -198,7 +199,7 @@ export function AgentRuntime({
               variant="form"
               value={task.form.draft.thinkingLevel || projectThinking}
               onChange={(thinkingLevel) => task.form.patch({ thinkingLevel })}
-              disabled={false}
+              disabled={task.busy}
               {...(model?.thinkingLevel !== undefined ? { storedLevel: model.thinkingLevel } : {})}
             />
           </SettingsRow>
@@ -235,6 +236,7 @@ export function AgentRuntime({
                 label: S.agent.compactionModeNames[value] ?? value,
               }))}
               onChange={(mode) => context.form.patch({ mode })}
+              disabled={context.busy}
             />
           </SettingsRow>
           {/* A machine on an older server reports none of the three below: an edit would be dropped. */}
@@ -252,6 +254,7 @@ export function AgentRuntime({
               rows={4}
               value={context.form.draft.prompt}
               onChange={(prompt) => context.form.patch({ prompt })}
+              disabled={context.busy}
             />
           </SettingsBlock>
           {compaction?.reminder !== undefined && (
@@ -264,6 +267,7 @@ export function AgentRuntime({
                 rows={2}
                 value={context.form.draft.reminder}
                 onChange={(reminder) => context.form.patch({ reminder })}
+                disabled={context.busy}
               />
             </SettingsBlock>
           )}
@@ -277,6 +281,7 @@ export function AgentRuntime({
                 rows={4}
                 value={context.form.draft.handoffNote}
                 onChange={(handoffNote) => context.form.patch({ handoffNote })}
+                disabled={context.busy}
               />
             </SettingsBlock>
           )}

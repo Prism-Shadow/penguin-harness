@@ -49,6 +49,7 @@ function TextCard({
           rows={rows}
           value={at.form.draft}
           onChange={at.form.setDraft}
+          disabled={at.busy}
           {...(tokens !== undefined ? { tokens } : {})}
         />
       </SettingsBlock>

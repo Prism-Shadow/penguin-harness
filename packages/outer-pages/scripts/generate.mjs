@@ -99,10 +99,7 @@ const files = {
     WINDOW_FAILED_BODY: html.windowFailed,
   }),
   "packages/server/src/hmr/starting-page.generated.ts": consts({
-    STARTING_STYLE: sheet([html.serverStarting], {
-      dark: "class",
-      themes: ["modern", "github", "geek", "doodle"],
-    }),
+    STARTING_STYLE: sheet([html.serverStarting], { dark: "system" }),
     STARTING_BODY: html.serverStarting,
   }),
   "library/model/src/sign-in-page.generated.ts": consts({

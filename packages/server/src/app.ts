@@ -119,7 +119,6 @@ import {
 } from "./hmr/platform.js";
 import { serverPackageDir } from "./plugin/library-host.js";
 import { platformHttpSeam } from "./hmr/http-seam.js";
-import { OWN_503_HEADER } from "./hmr/starting-page.js";
 import {
   createPreviewTokenSigner,
   hostOnly,
@@ -492,12 +491,6 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
     log(`${c.req.method} ${c.req.path} ${c.res.status} ${ms}ms`);
   });
 
-  // A starting page that asks for its address tells the App's own 503 from a proxy's by this.
-  app.use("*", async (c, next) => {
-    await next();
-    if (c.res.status === 503) c.header(OWN_503_HEADER, "1");
-  });
-
   // An event stream's socket that sends nothing for STREAM_IDLE_MS is destroyed (Node lets the
   // first expiry pass while a write is pending, so a stuck write is cut within two). A live
   // stream pings every 20 s; it goes that quiet only when its peer stopped reading and a write
@@ -655,6 +648,17 @@ export type WebSource = { kind: "mem"; files: Map<string, Buffer> } | { kind: "d
 function cacheControlFor(servedPath: string): string {
   if (servedPath === "assets/modules.json") return "no-cache";
   return servedPath.startsWith("assets/") ? "public, max-age=31536000, immutable" : "no-cache";
+}
+
+/**
+ * A file of the build that isn't there is no page of the app: 404, and never the page. A window that runs
+ * the build before this one asks for such files, and learns from the answer that it is outdated.
+ */
+const isAsset = (rel: string): boolean => rel.startsWith("assets/");
+
+function missingAsset(c: Context): Response {
+  c.header("Cache-Control", "no-store");
+  return c.json(errorBody("not_found", "Resource does not exist."), 404);
 }
 
 /** Content ETags for the in-memory dist, computed once per Buffer (pushes swap the Buffers). */
@@ -927,6 +931,7 @@ function registerStaticRoutes(
     if (source.kind === "mem") {
       // No filesystem involved, so no traversal guard is needed: an unknown
       // key simply isn't in the map, same as a missing file on disk.
+      if (!source.files.has(rel) && isAsset(rel)) return missingAsset(c);
       const servedPath = source.files.has(rel) ? rel : "index.html"; // SPA fallback
       const content = source.files.get(servedPath);
       if (content === undefined) {
@@ -956,6 +961,7 @@ function registerStaticRoutes(
       if (stat.isDirectory()) file = path.join(file, "index.html");
       await fsp.access(file);
     } catch {
+      if (isAsset(rel)) return missingAsset(c);
       file = path.join(base, "index.html"); // SPA fallback
     }
     let content: Buffer;

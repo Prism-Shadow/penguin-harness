@@ -35,6 +35,11 @@ export function lineIconMarkup(icon, opts) {
   const sw = opts?.strokeWidth;
   const v = opts?.variant;
   if (sw == null && (v == null || v === "outline")) return icon.markup;
+  // The build has neither (scripts/drawn-icons.ts); without a word the icon would be another one there.
+  if (v != null && v !== "outline")
+    throw new Error(`Kubai "${v}": keep it in drawn-icons.ts first.`);
+  if (sw > 2.25)
+    throw new Error(`Kubai stroke ${sw}: keep the weight 2.5 in drawn-icons.ts first.`);
   let byOpts = lineMarkupCache.get(icon);
   if (!byOpts) {
     byOpts = new Map();
@@ -70,6 +75,8 @@ export function animate(svg, icon, opts) {
   let destroyed = false;
   const ensure = () => {
     if (!real && !destroyed) {
+      if (icon.style === "line")
+        throw new Error("A Kubai line icon has no motion: keep it in drawn-icons.ts first.");
       real = upstreamAnimate(svg, icon, opts);
     }
     return real;

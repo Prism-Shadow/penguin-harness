@@ -10,8 +10,7 @@
  * is still pending first, then stops carrying edits.
  */
 import { forgetTyping } from "@prismshadow/penguin-library-session/web/chat/type-ahead";
-import { clearDraftUploads, discardDraftUploads } from "../lib/draft-uploads";
-import { sweepKeptFiles } from "../lib/attachment-tray/kept-files";
+import { clearDraftUploads, discardDraftUploads, sweepKeptFiles } from "../lib/draft-uploads";
 import { clearDownloads } from "../lib/downloads";
 import { dropKeptDrafts } from "../lib/kept-drafts";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
@@ -133,7 +132,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
   const userId = user?.userId;
   useEffect(() => forgetTyping, [userId]);
-  // The files of unsent messages, within their limits on age and size.
   useEffect(sweepKeptFiles, []);
 
   useEffect(() => {

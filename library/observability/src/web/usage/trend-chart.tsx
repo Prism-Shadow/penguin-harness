@@ -25,9 +25,9 @@ import {
   useLocale,
   type Currency,
 } from "@prismshadow/penguin-web/internal";
-import { Empty, SettledWidth, TooltipItem, axisBreaks, closeOnEscape } from "./chart-parts";
+import { CHART_CLASS, Empty, SettledWidth, TooltipItem, closeOnEscape } from "./chart-parts";
+import { axisBreaks, bucketAxis } from "./chart-axes";
 import { PointedLine } from "./chart-marks";
-import { CHART_CLASS, bucketAxis } from "./usage-charts";
 
 const COST_COLOR = "var(--chart-1)";
 

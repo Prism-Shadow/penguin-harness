@@ -667,7 +667,7 @@ Gemini Nano Banana 3 是图像模型，Google 分组以 `gemini-nano-banana-3`�
 
   Gemini 4 Argon 的首发 5 折已于 2026-11-30 结束。Google、OpenRouter 和 Penguin Go 分组的条目都记录标准价：每百万 Token 输入 4 美元、输出 20 美元、缓存命中 0.20 美元；Penguin Go 的促销由平台在连接或**同步模型**时下发。优惠期间加入 Google 条目的 Project 仍保留这 5 折，费用会按一半计算：把该条目的任一价格改掉并保存，再改回来，或者使用**恢复默认**。
 
-  Gemini 3.8 Flash 和 3.6 Flash 也打 5 折，google 分组和 OpenRouter 上（`google/gemini-3.8-flash`、`google/gemini-3.6-flash`）都是如此，因为 Google 在 2026-12-31 之前对它们一律减半。Atlas Cloud 的 `qwen/qwen3.6-35b-a3b` 打 7.5 折。Project 预置的是**牌价**：折扣率由服务端另行保存，存在它自己的数据库里，而不写入 `.project_config.toml`，计算成本时再从牌价中扣除，因此成本中心按卖家实际收取的价格计费。模型所在的行用标签标出当前实际计费的费率，模型弹窗则写明**此处为牌价，当前促销在此基础上省 N%；修改价格会取消促销**。
+  Gemini 3.8 Flash 和 3.6 Flash 在 2026-12-31 及之前打 5 折，google 分组和 OpenRouter 上（`google/gemini-3.8-flash`、`google/gemini-3.6-flash`）都是如此。此后新建的 Project 按原价开始；已带有这 5 折的 Project 会一直保留它，直到你修改价格或使用**恢复默认**。Atlas Cloud 的 `qwen/qwen3.6-35b-a3b` 打 7.5 折。Project 预置的是**牌价**：折扣率由服务端另行保存，存在它自己的数据库里，而不写入 `.project_config.toml`，计算成本时再从牌价中扣除，因此成本中心按卖家实际收取的价格计费。模型卡片用标签标出当前实际计费的费率，模型弹窗则写明**此处为牌价，当前促销在此基础上省 N%；修改价格会取消促销**。
 - **你自己的价格。** 修改条目的价格会取消它的促销，行里的折扣标签也随之消失：此后这个数字由你自己定，不再代表卖家。
 
 ## Project 模型表

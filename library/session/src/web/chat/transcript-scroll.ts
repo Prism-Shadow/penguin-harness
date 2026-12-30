@@ -6,7 +6,7 @@
  * What changes the height is answered in one place, `resized`: a ResizeObserver runs after the layout
  * and before the frame is painted, so the reader never sees the text elsewhere.
  */
-import { HOLD_PLACE, READER_JUMP } from "@prismshadow/penguin-web/internal";
+import { HOLD_PLACE, READER_JUMP, inEditable } from "@prismshadow/penguin-web/internal";
 import type { ChatItem, HistoryTransfer } from "@prismshadow/penguin-web/internal";
 import { createFlag } from "./flag-store";
 import {
@@ -75,6 +75,13 @@ const SCROLL_RESTS_MS = 120;
 /** Coming this near to the top asks for older messages. */
 const OLDER_TRIGGER_PX = 300;
 const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
+const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta"]);
+
+function goalOf({ key, metaKey, target }: KeyboardEvent): "top" | "end" | null {
+  if (inEditable(target as Node)) return null;
+  if (key === "Home" || (key === "ArrowUp" && metaKey)) return "top";
+  return key === "End" || (key === "ArrowDown" && metaKey) ? "end" : null;
+}
 
 /** Where a scrollbar that lies over the content can be pressed (px from the edge). */
 const OVERLAID_BAR_PX = 16;
@@ -176,6 +183,12 @@ export class TranscriptScroll {
   /** The word a reader who has scrolled up is at, held when the width changes. */
   private resting: (ReadingLine & { edges: Edges; inPassing: boolean }) | null = null;
   private restTimer = 0;
+  /**
+   * The way to the first or the last text that a key began, and where. Rows that get their height
+   * bring the view to rest short of it, and it goes on from there. Over with the next input, with a
+   * key that moves nothing, and once something else has the view.
+   */
+  private way: { to: "top" | "end"; from: number } | null = null;
   private noteFrame = 0;
   private syncFrame = 0;
   /** The width the transcript was last laid out at. */
@@ -291,8 +304,23 @@ export class TranscriptScroll {
     this.restTimer = window.setTimeout(() => {
       this.restTimer = 0;
       const el = this.ref.current;
+      if (el) this.goOn(el);
       if (el && el.scrollHeight > 0 && !this.follow.stick && this.line === null) this.note(el);
     }, SCROLL_RESTS_MS);
+  }
+
+  /** The view rests: short of where a key sent it, it goes on. */
+  private goOn(el: HTMLElement): void {
+    const { way } = this;
+    // Whatever else moved it meanwhile has it follow, or glide.
+    const isShort = way !== null && !this.follow.stick && !this.isGliding;
+    if (isShort && way.to === "top" && el.scrollTop > 0) {
+      // The scroll event of this has it rest here again, and by then more rows may have a height.
+      el.scrollTop = 0;
+      return;
+    }
+    this.way = null;
+    if (isShort && way.to === "end") this.toLatest();
   }
 
   private noteSoon(): void {
@@ -578,6 +606,8 @@ export class TranscriptScroll {
     if (!this.untouched && lastTop !== null && el.scrollTop < lastTop - 1) this.stopGlide();
     const followed = follow.stick;
     follow.scrolled(metricsOf(el));
+    // As after a glide: the browser may still pull it up, while rows are measured.
+    if (!followed && follow.stick && this.way?.to === "end") this.landedAt = performance.now();
     // Back at the end and let go: what moves the view from here on is layout.
     if (!followed && follow.stick && !this.pressed) this.untouched = true;
     if (this.settling && !this.isGliding) followToBottom(el, follow);
@@ -590,7 +620,10 @@ export class TranscriptScroll {
 
   private loadOlder(): void {
     const { older } = this.shown;
-    if (older?.hasMore && !older.loading) older.onLoad();
+    if (!older?.hasMore || older.loading) return;
+    // What joins holds the text, or one press of Home would load the whole history page by page.
+    this.way = null;
+    older.onLoad();
   }
 
   /** The reader's hand is on the view. */
@@ -708,6 +741,7 @@ export class TranscriptScroll {
       cancelAnimationFrame(this.noteFrame);
       window.clearTimeout(this.restTimer);
       this.noteFrame = this.restTimer = 0;
+      this.way = null;
       if (ui !== null && !isGone()) this.save(ui);
       const follows = this.follow.stick;
       // One that follows is put at its end again: reading its place would lay out a page that goes. One
@@ -726,6 +760,7 @@ export class TranscriptScroll {
     let handOffFrame = 0;
     // The view still follows, so the reader's last act has moved nothing.
     const letGo = () => {
+      if (this.way?.from === el.scrollTop) this.way = null;
       if (follow.stick && !this.pressed) this.untouched = true;
     };
     const cancelHandOff = () => {
@@ -752,6 +787,10 @@ export class TranscriptScroll {
       (event instanceof KeyboardEvent &&
         (event.key === "Tab" || (event.target === document.body && SCROLL_KEYS.has(event.key))));
     const onInput = (event: Event) => {
+      const isKey = event instanceof KeyboardEvent;
+      // By itself it does nothing: the key after it does.
+      if (isKey && MODIFIERS.has(event.key)) return;
+      this.way = null;
       if (!canScroll(event)) {
         if (event.type === "pointerdown") this.pressed = false;
         letGo();
@@ -759,7 +798,12 @@ export class TranscriptScroll {
       }
       // The wheel runs on after it has brought the view to its end.
       if (event instanceof WheelEvent && event.deltaY >= 0 && follow.stick) return;
+      const to = isKey ? goalOf(event) : null;
+      const isThere = to === "top" ? el.scrollTop <= 0 : follow.stick && this.untouched;
+      // The same for End, pressed again.
+      if (to === "end" && isThere) return;
       this.untouched = false;
+      if (to !== null && !isThere) this.way = { to, from: el.scrollTop };
       if (this.line?.touched === false) this.line.touched = true;
       this.pressed = event.type === "pointerdown" || event.type === "touchstart";
       this.bar.set(event instanceof PointerEvent && isOnScrollbar(el, event));

@@ -1699,6 +1699,11 @@ export const zh = {
     projectOnGitHub: "在 GitHub 上查看项目",
     newWindow: "新建窗口",
   },
+  /** A part of a page whose code didn't come (lib/late-part.tsx): the line was cut, or the app updated. */
+  latePart: {
+    failed: "这部分没能加载",
+    body: "可能是连接中断，也可能是应用有了新版本。重新加载后再试。",
+  },
   /** The rescue surface (src/rescue/): the panel a render error leaves, and safe mode. */
   rescue: {
     title: "界面出错了",
@@ -2440,6 +2445,8 @@ export const zh = {
     /** A menu row that copies what it acts on (the conversation's selection menu); the confirmation is `copied`. */
     copy: "复制",
     copied: "已复制",
+    /** A long selection is being put together: what is on the clipboard is still the last copy. */
+    copying: "正在复制…",
     copyFailed: "没能复制。",
     /** Accessible name of the circled "?" that discloses a section or field explanation. */
     moreInfo: "说明",
@@ -7012,7 +7019,6 @@ export const zh = {
     attachmentHeic:
       "此浏览器无法读取 HEIC 照片。请把相机格式设为 JPEG（兼容性优先），或将照片以 JPEG 分享后再添加。",
     attachmentUploadFailed: "上传失败，点击重试",
-    attachmentLost: "文件已不在，请重新添加",
     attachmentRefused: (reason: string): string => `上传被拒绝：${reason}`,
     retryUpload: "重试上传",
     goalMode: "目标模式",

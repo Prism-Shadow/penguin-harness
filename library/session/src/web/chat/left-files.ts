@@ -2,7 +2,7 @@
  * What was attached in a conversation that has gone, for the page that says so
  * (gone-conversation.tsx): the tray of its composer, uploads in flight included, or after a reload
  * what this browser kept of it. Everything kept for the conversation itself is dropped with it, so
- * the page keeps the files under a name of its own (kept-files.ts `leftFilesDraft`).
+ * the page keeps the files under a name of its own (draft-uploads.ts `leftFilesDraft`).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -42,7 +42,7 @@ export function useLeftFiles(goneSessionId: string | null): {
     }
     const mine = held.current;
     setTray(mine.tray);
-    // The deletion drops the conversation's files by their ids, which stay the same here.
+    // Only once the deletion has dropped what was kept for the conversation.
     void forgetSessionFiles(goneSessionId).then(() => {
       if (held.current === mine) keepFiles(mine.tray, leftFilesDraft(userId, goneSessionId));
     });

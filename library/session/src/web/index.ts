@@ -49,7 +49,6 @@ export {
   draftKey,
   loadDraft,
   machineAway,
-  onPageLeave,
   parkActiveDraft,
   prepareNewChatDraft,
   saveDraft,

@@ -204,12 +204,12 @@ export function UploadsSection({ read }: { read: ReadServerSettings }) {
     setBusy(true);
     setRangeError(null);
     try {
-      const { max: attachmentMaxMb, total: attachmentTotalMb } = limits;
-      await form.save(async () => {
-        const res = await api.adminPutSettings({ attachmentMaxMb, attachmentTotalMb });
-        setSettings(res.settings);
-        return stored(res.settings);
+      const res = await api.adminPutSettings({
+        attachmentMaxMb: limits.max,
+        attachmentTotalMb: limits.total,
       });
+      setSettings(res.settings);
+      form.adopt(stored(res.settings));
       setSubmitted(false);
       // The composer reads the limits from /api/me, so re-pull them: without this the tab that
       // just raised the cap would keep refusing files at the old number until the next reload.
@@ -263,7 +263,7 @@ export function UploadsSection({ read }: { read: ReadServerSettings }) {
           uploadLimits.attachmentLimitMaxMb,
         )}
         value={form.draft.max}
-        disabled={!hydrated}
+        disabled={!hydrated || busy}
         error={shown.max}
         onChange={(value) => {
           form.patch({ max: value });
@@ -282,7 +282,7 @@ export function UploadsSection({ read }: { read: ReadServerSettings }) {
           uploadLimits.attachmentLimitMaxMb,
         )}
         value={form.draft.total}
-        disabled={!hydrated}
+        disabled={!hydrated || busy}
         // The server's refusal is said once, under the first box; the second is marked.
         error={shown.total}
         invalid={shown.totalMarked === true}

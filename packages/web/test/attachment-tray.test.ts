@@ -33,7 +33,7 @@
  *   photo says it is one, so the tile can say how to get a JPEG instead.
  * Given a tile removed after its upload, then its staged copy is dropped on the server.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { AttachmentTray, StageError } from "../src/lib/attachment-tray";
 import { UnreadableImage } from "../src/lib/attachment-tray/image-process";
 import type {
@@ -168,8 +168,6 @@ async function decodeAll(fake: ReturnType<typeof fakePorts>): Promise<void> {
     }
   }
 }
-
-afterEach(() => vi.restoreAllMocks());
 
 describe("attachment tray", () => {
   it("tiles a whole batch at once and decodes at most two images at a time", async () => {

@@ -1,4 +1,4 @@
-# `/agent` and `/model` wait for their lists
+# `/agent` and `/model` are no longer sent as messages
 
 - **Date:** 2026-12-23
 - **Type:** fix
@@ -7,4 +7,4 @@
 
 [中文版](2026-12-23-command-before-its-list.zh.md)
 
-Fixed `/agent` and `/model` being sent to the model as a message, or picking a Skill with a similar name, when you pressed Enter right after a conversation opened. The command now waits and opens its list as soon as the list has loaded. If loading fails, the command's row says so, and choosing it tries again.
+Fixed `/agent` and `/model` being sent to the model as a message, or picking a Skill with a similar name, when you pressed Enter right after a conversation opened. While the list is loading, the command's row says so; press Enter again once it is there. If loading fails, the row says that too, and choosing it tries again.

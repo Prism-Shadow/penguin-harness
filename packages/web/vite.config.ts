@@ -35,6 +35,7 @@ import {
   THEME_PACKS_DIR,
 } from "../ui/src/vite-plugin";
 import { WEB_APP_CSP } from "../../library/http/src/page-csp";
+import { drawnIcons } from "./scripts/drawn-icons";
 import { penguinManifest } from "./scripts/penguin-manifest";
 import { penguinSharedRuntime } from "./scripts/plugin-shared-runtime";
 
@@ -313,6 +314,22 @@ function workbenchRuntime(): ReturnType<typeof penguinUi> {
   };
 }
 
+/**
+ * The app's first file is cut in three: the browser fetches, unpacks and compiles files beside each
+ * other, and waits for the largest. The packages the whole app is drawn with are one, the words of both
+ * languages another. Neither may import the app, which would tie the files into a circle. A package that
+ * serves a later part only stays out, or its modules would come at the start.
+ */
+const START_FILES: Readonly<Record<string, RegExp>> = {
+  "start-packages":
+    /\/node_modules\/(react-dom|react-router|motion|motion-dom|motion-utils|framer-motion|katex|@base-ui|@floating-ui|tailwind-merge|react-resizable-panels|micromark[\w-]*|mdast-util-[\w-]+|hast-util-[\w-]+|unist-util-[\w-]+|unified|vfile[\w-]*|property-information|remark-[\w-]+|rehype-[\w-]+|react-markdown|kubai-icons|kubai-icons-react)\//,
+  "start-words": /\/packages\/web\/src\/lib\/strings(-en)?\.ts$/,
+};
+
+function startChunk(id: string): string | undefined {
+  return Object.keys(START_FILES).find((chunk) => START_FILES[chunk]!.test(id));
+}
+
 export default defineConfig({
   resolve: {
     alias: libraryWebAliases,
@@ -322,6 +339,7 @@ export default defineConfig({
     dedupe: ["react", "react-dom", "@prismshadow/penguin-ui", "@prismshadow/penguin-web-plugin"],
   },
   plugins: [
+    drawnIcons(),
     penguinManifest(),
     penguinThemes(),
     workbenchRuntime(),
@@ -343,6 +361,7 @@ export default defineConfig({
     assetsInlineLimit: (file) => (file.endsWith(".woff2") ? false : undefined),
     // Compressing some three thousand files only to print their sizes takes seconds of every build.
     reportCompressedSize: false,
+    rollupOptions: { output: { manualChunks: startChunk } },
   },
   // The highlighting worker loads its themes and each grammar with a dynamic import, so its
   // bundle has to be code-split — and Vite's default worker format, IIFE, cannot be. Without this

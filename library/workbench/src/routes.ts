@@ -480,27 +480,33 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
     return c.json({ workbenches, enabled } satisfies WorkbenchesResponse);
   });
 
-  /** A switch is the owner's, like the Agent's other settings switches. */
-  const switchRequest = async (c: Context<AppEnv>) => {
+  /**
+   * A switch is the owner's, like the Agent's other settings switches. It takes its place among
+   * the Agent's writes before anything is read from the disk, so the last one asked for wins.
+   */
+  const switched = async <T>(
+    c: Context<AppEnv>,
+    run: (projectId: string, agentId: string, enabled: boolean) => Promise<T>,
+  ): Promise<T> => {
     const { projectId, agentId } = scope(c);
     deps.access.requireProjectOwner(c.var.user.userId, projectId);
-    await deps.agentConfig.requireExists(projectId, agentId);
-    const body = await readJson(c);
-    if (typeof body.enabled !== "boolean") throw badRequest("enabled must be a boolean.");
-    return { projectId, agentId, enabled: body.enabled };
+    const { enabled } = await readJson(c);
+    return oneAtATime(projectId, agentId, async () => {
+      await deps.agentConfig.requireExists(projectId, agentId);
+      if (typeof enabled !== "boolean") throw badRequest("enabled must be a boolean.");
+      return run(projectId, agentId, enabled);
+    });
   };
 
   app.put("/enabled", async (c) => {
-    const { projectId, agentId, enabled } = await switchRequest(c);
-    const listing = await deps.workbenches.setAgentEnabled(projectId, agentId, enabled);
+    const listing = await switched(c, (...at) => deps.workbenches.setAgentEnabled(...at));
     return c.json(listing satisfies WorkbenchesResponse);
   });
 
   app.put("/:id/enabled", async (c) => {
-    const { projectId, agentId, enabled } = await switchRequest(c);
-    const workbench = await deps.workbenches
-      .setEnabled(projectId, agentId, c.req.param("id"), enabled, by(c))
-      .catch(notFound);
+    const workbench = await switched(c, (projectId, agentId, enabled) =>
+      deps.workbenches.setEnabled(projectId, agentId, c.req.param("id"), enabled, by(c)),
+    ).catch(notFound);
     return c.json({ workbench });
   });
 

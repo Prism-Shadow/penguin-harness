@@ -24,6 +24,8 @@
  * and PDF frames — never reaches this one's listener at all.
  */
 
+import { watchClipboard } from "./clipboard";
+
 /** What the copy rule needs to know about a selection. */
 export interface SelectionCopyRequest {
   /** The document's selected text (`Selection.toString()`); "" when nothing is selected. */
@@ -88,6 +90,10 @@ export function installSelectionCopy(doc: Document): () => void {
   const onCopy = (event: ClipboardEvent): void => {
     copySelectionAsText(event, doc);
   };
+  const unwatch = watchClipboard(doc);
   doc.addEventListener("copy", onCopy);
-  return () => doc.removeEventListener("copy", onCopy);
+  return () => {
+    unwatch();
+    doc.removeEventListener("copy", onCopy);
+  };
 }
