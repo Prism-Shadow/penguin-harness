@@ -39,7 +39,7 @@ import type { ChatItem, ComposerReference } from "@prismshadow/penguin-web/inter
 
 import { useLinkActionRows } from "./link-actions";
 import type { StreamRenderContext } from "./message-stream";
-import { REPLY_READ } from "./reply-parts";
+import { REPLY_READ } from "./picked-rows";
 import { replyOfBlock, streamMenu } from "./stream-menu";
 import type { StreamActs, StreamTarget } from "./stream-menu";
 
