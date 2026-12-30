@@ -211,7 +211,10 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
       `<div class="card cut" style="position:relative"><p style="margin:0">${LONG}</p><div style="position:absolute;inset:auto 0 0;height:40px;background:linear-gradient(transparent,#fff)"></div></div>`,
       `<div class="card scroll" style="font-family:monospace;white-space:nowrap"><div>2026-12-25 10:00 server request finished path=/api/orders status=200</div></div>`,
       `<div style="display:grid;grid-template-columns:repeat(12,1fr);max-width:320px"><div style="grid-column:3/5;height:24px;background:#cde;white-space:nowrap">Design of the pier</div></div>`,
-      `<div style="width:300px;max-width:100%;box-sizing:border-box;height:28px;padding:3px;background:#eee"><div style="width:64px;height:22px;background:#9cf;white-space:nowrap">Storage, 12 of 64 GB</div></div>`,
+      // Letters of the same height in a lower line, as in the usual font of a Linux server.
+        `<style>@font-face{font-family:flat;src:local("Liberation Sans"),local("Arial");ascent-override:88%;descent-override:19%;line-gap-override:0%}</style>
+       <div style="width:80px;height:24px;background:#cde;font-family:flat">Design</div>`,
+        `<div style="width:300px;max-width:100%;box-sizing:border-box;height:28px;padding:3px;background:#eee"><div style="width:64px;height:22px;background:#9cf;white-space:nowrap">Storage, 12 of 64 GB</div></div>`,
       `<div style="position:relative;height:60px;width:140px"><div style="position:absolute;inset:4px 0 auto;height:28px;overflow:hidden;background:#cde">Meeting with the harbour master about the pier</div></div>`,
       `<div class="scroll"><table><tr>${wide}<tr>${wide}<tr>${wide}</table></div>`,
       order("Chair with a headrest", "$1,608.70"),
