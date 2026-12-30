@@ -66,5 +66,5 @@ Other Skills: `penguin-config` (models, keys, secrets), `storage` (disk space), 
 - **Any time**: list, read, cost.
 - **When the request asks for it**: start a chat, create an Agent, add a schedule, rename. Each run costs the user money.
 - **After a clear yes to exactly that**: delete, overwrite, install a package on the server, write into a chat the user did not name, start many runs.
-- **Never**: get past `403 human_required` or `policy`. Those answers belong to a person: do not sign in, reset a password or make a session for it. Say what to click, with the path from the reference.
+- **Never**: get past `403 human_required` or `policy`. Those answers belong to a person: do not act as one or look for another way. Say what to click, with the path from the reference.
 - **No endless loops**: an Agent that writes to itself, or a schedule without an end, spends until someone stops it. Set an end, or say that there is none.
