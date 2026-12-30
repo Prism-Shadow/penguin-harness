@@ -29,7 +29,7 @@ import { DRAFT_SESSION_ID } from "../draft-sessions";
 import type { ListRead } from "../chat-input";
 import { lastModels, lastUsage } from "./last-read";
 
-/** Exact consecutive main ChatPage statements 0..25; called once, in original order. */
+/** What the page begins with: its address, Project and Agent, the lists of conversations and machines, and the state its later parts share. */
 export function useMainChatInputs() {
   const navigate = useNavigate();
   const location = useLocation();

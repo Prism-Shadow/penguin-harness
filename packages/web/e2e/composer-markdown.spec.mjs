@@ -6,12 +6,8 @@ import { provisionAndLogin } from "./auth.mjs";
  * keyboard, pasted, or composed through an IME, the message that lands in the conversation is the
  * draft character for character.
  *
- * The conversation composer is the kit's PromptInput, whose text body is a plain
- * textarea: the Markdown highlight drawn over it (`[data-slot="composer-highlight"]`, the old
- * Composer's composer-text.tsx) was not carried over. What this spec still guards is the half of
- * that design every composer must keep, the verbatim send. The highlight's own cases (the caret
- * over inline code, the layer wrapping and scrolling with the text, emphasis slanting in faces
- * without an italic) went with the layer; they come back with it if the kit composer gets one.
+ * The message box is the kit's PromptInput, a plain textarea: Markdown is not highlighted in it, so
+ * only the half of that design that every box must keep is tested here, the verbatim send.
  */
 
 const BASE = process.env.BASE_URL;

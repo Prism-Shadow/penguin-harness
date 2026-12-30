@@ -58,7 +58,7 @@ import { asksAgain, useHistoryFailure } from "./use-history-failure";
 import { lastModels, lastUsage } from "./last-read";
 import type { useMainChatTranscript } from "./main-chat-transcript";
 
-/** Exact consecutive main ChatPage statements 76..128; called once, in original order. */
+/** What is read for the open conversation and kept current: models, Agent settings, usage, background processes. */
 export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscript>) {
   const {
     navigate,

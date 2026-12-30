@@ -53,7 +53,7 @@ import {
 import { cameAfterDelete, isLeaving, leftSession } from "../../lib/leaving-session";
 import type { useMainChatInputs } from "./main-chat-inputs";
 
-/** Exact consecutive main ChatPage statements 26..61; called once, in original order. */
+/** Which conversation or draft the address means, and what the page knows of one that is deleted, missing or on a machine that is offline. */
 export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) {
   const {
     location,

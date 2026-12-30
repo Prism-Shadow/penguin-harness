@@ -41,7 +41,7 @@ import type { useMainChatControls } from "./main-chat-controls";
 
 const EMPTY_ORIGIN: string[] = [];
 
-/** Exact consecutive main ChatPage statements 159..164; called once, in original order. */
+/** What can be done from the transcript, and the context that its rows are drawn with. */
 export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>) {
   // The request-failure dialog's subject: set by the stream's ctx.onShowFailure (message-item
   // renders the entry point), cleared on close. Lives here with the other turn controls.
