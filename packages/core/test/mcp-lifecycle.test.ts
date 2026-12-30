@@ -144,13 +144,18 @@ describe("MCP servers over the life of a Session", () => {
     const servers = [odd({}, vars)];
     open(servers);
     const before = JSON.stringify(await env!.listTools());
-    expect((await call("mcp__odd__grow")).status).toBe("completed");
-    expect(JSON.stringify(await env!.listTools())).toBe(before);
-    await vi.waitFor(async () => {
-      env!.reconfigure({ toolConfig: { customTools: [], mcpServers: servers }, vault: {} });
-      expect(env!.pendingMcpServerNames()).toEqual([]);
-      expect((await env!.listTools())[0]!.name).toBe("mcp__odd__grown");
-    });
+    // Announced again: a server of the new revision only tells who already listens. The pause is
+    // longer than the one the SDK waits for further changes.
+    await vi.waitFor(
+      async () => {
+        expect((await call("mcp__odd__grow")).status).toBe("completed");
+        expect(JSON.stringify(await env!.listTools())).toBe(before);
+        env!.reconfigure({ toolConfig: { customTools: [], mcpServers: servers }, vault: {} });
+        expect(env!.pendingMcpServerNames()).toEqual([]);
+        expect((await env!.listTools())[0]!.name).toBe("mcp__odd__grown");
+      },
+      { interval: 600, timeout: 15_000 },
+    );
     expect(await logged("start")).toBe(1);
   });
 

@@ -9,17 +9,16 @@
 import { Client } from "@modelcontextprotocol/client";
 import type { Tool, Transport } from "@modelcontextprotocol/client";
 import { VERSION } from "../../internal/version.js";
-import { initializeRefused, mayPass } from "./errors.js";
+import { initializeRefused } from "./errors.js";
 import { StdioTransport, type OpenedTransport } from "./transport.js";
-
-/** Pause before the one retry of `tools/list` after an answer that may pass. */
-const LIST_RETRY_DELAY_MS = 250;
 
 export interface McpConnection {
   client: Client;
   transport: Transport;
   /** As of the connect, or of the server's last `tools/list_changed`. */
   tools: Tool[];
+  /** How many calls are on their way over it. */
+  calls: number;
 }
 
 export interface OpenConnectionOptions {
@@ -55,10 +54,14 @@ export async function openConnection(options: OpenConnectionOptions): Promise<Mc
         },
       },
     );
-    const connection: McpConnection = { client, transport, tools: [] };
+    const connection: McpConnection = { client, transport, tools: [], calls: 0 };
+    // The SDK would hold the connect until the server confirms the subscription to its list
+    // changes, and one that never does would not connect at all.
+    const listen = client.listen.bind(client);
+    client.listen = async (...args) => void listen(...args).catch(() => {}) as never;
     try {
       await client.connect(transport, request());
-      connection.tools = await listTools(client, request);
+      connection.tools = (await client.listTools(undefined, request())).tools;
       return connection;
     } catch (err) {
       await client.close().catch(() => {});
@@ -90,18 +93,4 @@ export async function openConnection(options: OpenConnectionOptions): Promise<Mc
     // Not a matter of the revision, then: the first answer is the one that says what is wrong.
     throw refused;
   });
-}
-
-/** The server's tools; asked once more after an answer that may pass, since a list changes nothing. */
-async function listTools(
-  client: Client,
-  request: () => { timeout: number; signal: AbortSignal },
-): Promise<Tool[]> {
-  try {
-    return (await client.listTools(undefined, request())).tools;
-  } catch (err) {
-    if (!mayPass(err)) throw err;
-    await new Promise((resolve) => setTimeout(resolve, LIST_RETRY_DELAY_MS));
-    return (await client.listTools(undefined, request())).tools;
-  }
 }

@@ -51,13 +51,6 @@ export function connectionClosed(err: unknown): boolean {
   return err instanceof SdkError && err.code === SdkErrorCode.ConnectionClosed;
 }
 
-/** An HTTP answer that may be different a moment later; only asked for requests that change nothing. */
-export function mayPass(err: unknown): boolean {
-  const status = httpStatus(err);
-  if (status === undefined) return false;
-  return status === 408 || status === 429 || (status >= 500 && status !== 501);
-}
-
 /**
  * The server answered `initialize` and refused it, as one does that speaks only revision
  * 2026-07-28. Not a credential, an outage or a server that never answered: asking such a one a
