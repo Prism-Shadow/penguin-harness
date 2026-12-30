@@ -123,9 +123,6 @@ export function remarkChannelMessage(options?: { names?: ReadonlyMap<string, str
   return (tree: MdParent): void => walk(tree, names);
 }
 
-/** What a channel body adds to the shared remark stage — the pass above, and nothing else. */
-export const CHANNEL_REMARK_PLUGINS: NonNullable<Options["remarkPlugins"]> = [remarkChannelMessage];
-
 /** Who is reading, which is what decides whether a mention is highlighted. */
 export interface ChannelReader {
   /** Employee id to display name. */

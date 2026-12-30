@@ -1,21 +1,16 @@
 /**
  * The overview page's shaping (library/organization/src/web/company/overview-summary.ts).
  *
- * - Employees are counted by desk, running and budget-paused, live states overriding the
- *   snapshot where known; no employees count zero.
- * - The board lists every column in lifecycle order with its share; a missing column is zero
- *   and an empty board has no shares.
- * - Today's timeline orders instances by time (the last firing over the next), marks the
- *   unevaluated ones upcoming, and buckets the outcomes.
- * - Spend derives ratio and remainder from a budget (the server's ratio winning, overspend a
- *   negative remainder), and neither without a budget.
+ * - Employees are counted, and those who work now, live states overriding the snapshot where known.
+ * - The board says how many tickets there are and how many are open; a missing column is zero.
+ * - Today's timeline orders instances by time (the last firing over the next) and marks the
+ *   unevaluated ones upcoming.
  * - The inbox orders rows newest first (undated last, ties by mention, blocked, done), says
  *   what each row is about and where it leads, dates a ticket by its close then its id's day,
  *   keeps the newest rows under the cap, and is empty for an older server.
  * - The filter chips count and admit rows by category.
  * - First steps: fresh while only the CEO is employed and the board is empty, the CEO first
  *   while the desk was never opened, and no next step once all three are done.
- * - The mission fold is offered for a mission with a line break or longer than a line.
  */
 import { describe, expect, it } from "vitest";
 import type {
@@ -30,11 +25,8 @@ import {
   employeeCounts,
   firstSteps,
   inboxRows,
-  missionClampedGuess,
-  spendSummary,
-  todaySummary,
+  todayEntries,
 } from "@prismshadow/penguin-library-organization/web/company/overview-summary";
-import { TICKET_COLUMNS } from "@prismshadow/penguin-library-organization/web/company/ticket-board";
 
 const ticket = (ticketId: string, extra: Partial<OrgTicketItem> = {}): OrgTicketItem => ({
   ticketId,
@@ -50,140 +42,56 @@ const ticket = (ticketId: string, extra: Partial<OrgTicketItem> = {}): OrgTicket
 });
 
 const roster = [
-  { agentId: "a", state: "running", desk: { sessionId: "s1", workspace: "/w", openedAt: "t" } },
-  { agentId: "b", state: "idle", desk: { sessionId: "s2", workspace: "/w", openedAt: "t" } },
-  { agentId: "c", state: "paused" },
-  { agentId: "d", state: "idle" },
+  { agentId: "a", state: "running" },
+  { agentId: "b", state: "paused" },
+  { agentId: "c", state: "idle" },
 ] as const;
 
 describe("employeeCounts", () => {
-  it("counts desks, running and budget-paused employees", () => {
-    expect(employeeCounts(roster)).toEqual({ total: 4, onDesk: 2, running: 1, paused: 1 });
-  });
-
   it("counts the live states where they are known, and the snapshot's for the rest", () => {
-    // "a" finished (the chart still says running), "d" started, "c" stays budget-paused.
+    expect(employeeCounts(roster)).toEqual({ total: 3, running: 1 });
+    // "a" finished (the chart still says running), "c" started.
     const live = new Map<string, OrgEmployeeState>([
       ["a", "idle"],
-      ["d", "running"],
+      ["c", "running"],
     ]);
-    expect(employeeCounts(roster, live)).toEqual({ total: 4, onDesk: 2, running: 1, paused: 1 });
-    expect(employeeCounts(roster, new Map([["a", "idle"]]))).toMatchObject({
-      running: 0,
-      paused: 1,
-    });
-  });
-
-  it("is all zeros for no employees", () => {
-    expect(employeeCounts([])).toEqual({ total: 0, onDesk: 0, running: 0, paused: 0 });
+    expect(employeeCounts(roster, live)).toEqual({ total: 3, running: 1 });
+    expect(employeeCounts(roster, new Map([["a", "idle"]]))).toEqual({ total: 3, running: 0 });
   });
 });
 
 describe("boardSummary", () => {
-  it("lists every column in lifecycle order with its share of the whole board", () => {
-    const b = boardSummary({ proposed: 1, in_progress: 2, review: 1, done: 4, rejected: 0 });
-    expect(b.total).toBe(8);
-    expect(b.open).toBe(4);
-    expect(b.segments.map((s) => s.status)).toEqual([...TICKET_COLUMNS]);
-    expect(b.segments.map((s) => s.count)).toEqual([1, 2, 1, 4, 0]);
-    expect(b.segments.reduce((n, s) => n + s.share, 0)).toBeCloseTo(1);
-    expect(b.segments[4]?.share).toBe(0);
-  });
-
-  it("treats a missing column as zero and an empty board as no shares", () => {
-    const b = boardSummary({});
-    expect(b.total).toBe(0);
-    expect(b.open).toBe(0);
-    expect(b.segments.every((s) => s.count === 0 && s.share === 0)).toBe(true);
+  it("counts every ticket, and those still moving", () => {
+    const b = { proposed: 1, in_progress: 2, review: 1, done: 4, rejected: 1 };
+    expect(boardSummary(b)).toEqual({ total: 9, open: 4 });
+    expect(boardSummary({})).toEqual({ total: 0, open: 0 });
   });
 });
 
-describe("todaySummary", () => {
-  it("orders instances by time, marks unevaluated ones upcoming, and buckets the outcomes", () => {
-    const t = todaySummary([
+describe("todayEntries", () => {
+  it("orders instances by time, and marks unevaluated ones upcoming", () => {
+    const t = todayEntries([
       { agentId: "a", name: "later", nextFireAt: "2026-09-02T15:00:00Z" },
       {
         agentId: "b",
         name: "fired",
         title: "Board review",
+        // The last firing counts, not the next one.
         lastFiredAt: "2026-09-02T08:00:00Z",
         nextFireAt: "2026-09-03T08:00:00Z",
         lastOutcome: "fired",
       },
       { agentId: "c", name: "missed", lastFiredAt: "2026-09-02T09:00:00Z", lastOutcome: "missed" },
-      { agentId: "d", name: "errored", lastFiredAt: "2026-09-02T10:00:00Z", lastOutcome: "error" },
-      { agentId: "e", name: "queued", lastFiredAt: "2026-09-02T11:00:00Z", lastOutcome: "queued" },
-      { agentId: "f", name: "paused", lastFiredAt: "2026-09-02T12:00:00Z", lastOutcome: "paused" },
       { agentId: "g", name: "untimed" },
     ]);
-    expect(t.total).toBe(7);
-    expect(t.entries.map((e) => e.key)).toEqual([
-      "b/fired",
-      "c/missed",
-      "d/errored",
-      "e/queued",
-      "f/paused",
-      "a/later",
-      "g/untimed",
+    expect(t.map((e) => [e.key, e.title, e.mark])).toEqual([
+      ["b/fired", "Board review", "fired"],
+      ["c/missed", "missed", "missed"],
+      ["a/later", "later", "upcoming"],
+      ["g/untimed", "untimed", "upcoming"],
     ]);
-    expect(t.entries[0]).toMatchObject({ title: "Board review", mark: "fired" });
-    expect(t.entries[5]).toMatchObject({ title: "later", mark: "upcoming" });
-    expect(t.entries[6]).toMatchObject({ at: null, mark: "upcoming" });
-    expect({
-      fired: t.fired,
-      queued: t.queued,
-      failed: t.failed,
-      paused: t.paused,
-      upcoming: t.upcoming,
-    }).toEqual({ fired: 1, queued: 1, failed: 2, paused: 1, upcoming: 2 });
-  });
-
-  it("prefers the last firing's time over the next one", () => {
-    const t = todaySummary([
-      {
-        agentId: "a",
-        name: "x",
-        lastFiredAt: "2026-09-02T08:00:00Z",
-        nextFireAt: "2026-09-03T08:00:00Z",
-        lastOutcome: "fired",
-      },
-    ]);
-    expect(t.entries[0]?.at).toBe(Date.parse("2026-09-02T08:00:00Z"));
-  });
-});
-
-describe("spendSummary", () => {
-  it("derives the ratio and the remainder from a budget", () => {
-    expect(spendSummary({ cost: 25, budget: 100 })).toEqual({
-      cost: 25,
-      budget: 100,
-      ratio: 0.25,
-      remaining: 75,
-    });
-  });
-
-  it("keeps the server's ratio when it sends one and reports overspend as a negative remainder", () => {
-    expect(spendSummary({ cost: 120, budget: 100, ratio: 1.2 })).toEqual({
-      cost: 120,
-      budget: 100,
-      ratio: 1.2,
-      remaining: -20,
-    });
-  });
-
-  it("has no ratio or remainder without a budget", () => {
-    expect(spendSummary({ cost: 3 })).toEqual({
-      cost: 3,
-      budget: null,
-      ratio: null,
-      remaining: null,
-    });
-    expect(spendSummary({ cost: 3, budget: 0 })).toEqual({
-      cost: 3,
-      budget: null,
-      ratio: null,
-      remaining: null,
-    });
+    expect(t[0]?.at).toBe(Date.parse("2026-09-02T08:00:00Z"));
+    expect(t[3]?.at).toBeNull();
   });
 });
 
@@ -259,7 +167,6 @@ describe("inboxRows", () => {
       category: "mention",
       title: "@agent:alice ping",
       detail: "agent:bob",
-      tone: "attention",
       target: { kind: "channel", channelId: "default_channel" },
     });
     // A blocked ticket says why it is stuck, then who it waits on.
@@ -267,14 +174,12 @@ describe("inboxRows", () => {
       category: "blocked",
       title: "ticket-2026-09-06-blocked",
       detail: "waiting on legal · agent:carol",
-      tone: "attention",
       target: { kind: "ticket", ticketId: "ticket-2026-09-06-blocked" },
     });
     // A done ticket asks nothing of the reader: its owner as the aside, and a muted mark.
     expect(rows.find((r) => r.key === "done/2026-09-05-done")).toMatchObject({
       category: "done",
       detail: "agent:carol",
-      tone: "muted",
       target: { kind: "ticket", ticketId: "2026-09-05-done" },
     });
   });
@@ -395,13 +300,5 @@ describe("firstSteps", () => {
     });
     expect(s.done).toEqual({ ceo: true, hire: true, schedule: true });
     expect(s.next).toBeNull();
-  });
-});
-
-describe("missionClampedGuess", () => {
-  it("offers the fold for a mission with a line break or one longer than a line", () => {
-    expect(missionClampedGuess("Ship the marketplace.")).toBe(false);
-    expect(missionClampedGuess("Ship it.\nThen tell everyone.")).toBe(true);
-    expect(missionClampedGuess("x".repeat(200))).toBe(true);
   });
 });
