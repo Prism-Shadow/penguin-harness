@@ -85,7 +85,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
     addComposerReference,
     newChat,
     ctx,
-    anySubagentPending,
+    subagentQuestions,
     rightMount,
     bottomMount,
     chatDock,
@@ -122,7 +122,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                 view={rightMount.view}
                 open={rightMount.open}
                 animateEntrance={rightMount.animateEntrance}
-                panelBadges={{ agents: anySubagentPending }}
+                panelBadges={{ agents: subagentQuestions !== null }}
               />
             )
           }
@@ -291,7 +291,9 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                           </div>
                           {/* The right dock's floating launcher: rides this body's right edge
                               while that dock is hidden, and opens its panels in one click. */}
-                          {scope.paneFocused && <DockLauncher agentsPending={anySubagentPending} />}
+                          {scope.paneFocused && (
+                            <DockLauncher agentsPending={subagentQuestions !== null} />
+                          )}
                           <RequestFailureDialog
                             failure={failureShown?.failure ?? null}
                             press={failureShown?.press ?? null}
@@ -409,7 +411,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                 view={bottomMount.view}
                 open={bottomMount.open}
                 animateEntrance={bottomMount.animateEntrance}
-                panelBadges={{ agents: anySubagentPending }}
+                panelBadges={{ agents: subagentQuestions !== null }}
               />
             )}
           </div>

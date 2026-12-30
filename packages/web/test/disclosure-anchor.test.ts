@@ -46,11 +46,7 @@ const TITLE_ELEMENTS = new Set([
  * checked where it is placed; its own body, the bare InfoPopover it wraps, is not.
  */
 const READING_HINT = "StatHint";
-const READING_HINT_HOMES = [
-  "packages/web/src/components/ui/stat-hint.tsx",
-  // The chat draws with penguin-ui until its own turn, and keeps the "?" it has.
-  "library/session/src/web/chat/stat-hint.tsx",
-];
+const READING_HINT_HOME = "packages/web/src/components/ui/stat-hint.tsx";
 
 const jsxTag = (node: ts.Node): string | null => {
   if (ts.isJsxSelfClosingElement(node)) return node.tagName.getText();
@@ -136,7 +132,7 @@ function findOrphans(
     };
     const visit = (node: ts.Node): void => {
       const tag = jsxTag(node);
-      if (tag === "InfoPopover" && !READING_HINT_HOMES.includes(file.id)) {
+      if (tag === "InfoPopover" && file.id !== READING_HINT_HOME) {
         const here = slotIn(node);
         const anchored =
           here !== null &&

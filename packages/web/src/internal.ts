@@ -233,6 +233,7 @@ export type {
   StreamModel,
   SubagentItem,
   ThinkingItem,
+  TaskStatsItem,
   ToolCallItem,
 } from "./lib/amsp/stream-model";
 export {

@@ -14,6 +14,7 @@ import { approvalModeChoices } from "../approval-mode";
 
 import { advanceCostStat } from "../header-stats";
 
+import { lastUsage } from "../session/last-read";
 import { headerStats } from "../session/main-chat-helpers";
 import type { useChatController } from "../session/use-chat-controller";
 import { agentPagePath } from "../session/main-chat-dock";
@@ -36,6 +37,8 @@ export function createMainChatView(
     agents,
     projectId,
     costHoldRef,
+    historyReadRef,
+    user,
     modeSaving,
     models,
     modelsRead,
@@ -118,9 +121,16 @@ export function createMainChatView(
       taskOpen: stream.model.taskOpen,
       loading: stream.loading,
       liveUsd: liveTaskUsd,
+      known: lastUsage.get(user?.userId, selected?.sessionId ?? null),
       currency,
     }),
+    { counting: !stream.loading, scope: selected?.sessionId ?? null },
   );
+  // Read once it stays read: history read again mid-run keeps the header's figures on screen.
+  if (selected && (!stream.loading || stream.error || offlineHistory)) {
+    historyReadRef.current = selected.sessionId;
+  }
+  const historyRead = historyReadRef.current === (selected?.sessionId ?? null);
   // Cache hit rate over the recorded input buckets (cacheRead = hits, cacheWrite =
   // uncached input) — the details card's tokens-line parenthetical. Null until a usage
   // row with any input has applied, so a fresh session shows no "0%" out of thin air.
@@ -281,6 +291,7 @@ export function createMainChatView(
     ...scope,
     liveTaskUsd,
     hs,
+    historyRead,
     recordedInput,
     cacheHitRate,
     sessionAgent,

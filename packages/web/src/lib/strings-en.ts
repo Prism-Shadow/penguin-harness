@@ -1411,6 +1411,7 @@ export const en: Strings = {
     title: "Command Palette",
     placeholder: "Type to filter commands…",
     noResults: "No matching commands",
+    openAgentPage: "Open Agent page",
     /** Footer of the palette; `toggle` is the formatted palette.toggle chord, null while unbound. */
     hint: (toggle: string | null): string =>
       toggle === null
@@ -5556,6 +5557,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     outlineAnswering: "Answering…",
     inputPlaceholder: "Type a message, / for commands",
     resizeDraft: "Alt+Shift+Up shortens the input. Alt+Shift+Down makes it taller.",
+    openFolderFiles: "Open this folder's files",
     inputPlaceholderShort: "Type a message",
     /** The last hint, for a box too narrow for the one above (a small phone with the largest text). */
     inputPlaceholderShortest: "Message",
@@ -5899,7 +5901,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     infoPanel: "Session info",
     sessionStats: "Stats",
     /** Info-dropdown Session id row: the id itself is a click-to-copy button. */
-    sessionIdLabel: "Session id",
+    sessionIdLabel: "Session ID",
     copySessionId: "Copy session ID",
     copyId: "Copy ID",
     /** Info-dropdown list of background processes the conversation started, and its per-row actions (Stop on running rows, Remove on exited ones). */
@@ -5925,7 +5927,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     clearTypedTitle: "Clear composer text",
     clearTyped: "Clear",
     clearTypedBody: "Clear what you typed to write your own answer?",
-    statTokens: "Total Tokens",
+    statTokens: "Total Tokens (Token)",
     /** Info-dropdown stats list: the tokens bullet's label and its cache-hit-rate parenthetical (rate = cacheRead ÷ all input, e.g. "68%"). */
     statTotalTokens: "Total Tokens",
     statCacheHit: (pct: string) => `cache hit rate ${pct}`,

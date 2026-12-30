@@ -89,4 +89,5 @@
 @source "../components/find";
 @source "../reply-cards";
 @source "../../../../library/session/src/web/chat";
+@source "../../../../library/session/src/web/lib/conversation-title.tsx";
 @source "../../../../library/session/src/web/schedules";

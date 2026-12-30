@@ -1547,6 +1547,7 @@ export const zh = {
     title: "命令面板",
     placeholder: "输入以筛选命令…",
     noResults: "没有匹配的命令",
+    openAgentPage: "打开 Agent 页面",
     /** Footer of the palette; `toggle` is the formatted palette.toggle chord, null while unbound. */
     hint: (toggle: string | null): string =>
       toggle === null ? "↑↓ 选择 · Enter 执行" : `${toggle} 切换 · ↑↓ 选择 · Enter 执行`,
@@ -5659,7 +5660,7 @@ export const zh = {
     sessionListByMode: { workspace: "工作区", agent: "智能体", time: "最近" },
     defaultSessionTitle: "新对话",
     agent: "Agent",
-    model: "Model",
+    model: "模型",
     workspace: "工作区",
     approvalMode: "审批模式",
     /** The composer's permission button: one colored shield for the level, a menu of Fs / Network / More. */
@@ -5788,6 +5789,8 @@ export const zh = {
     outlineAnswering: "回答生成中…",
     inputPlaceholder: "输入消息，/ 使用命令",
     resizeDraft: "按 Alt+Shift+上方向键调低输入框，按 Alt+Shift+下方向键调高。",
+    /** The folder in the row under the message box: a press opens its files. */
+    openFolderFiles: "打开这个文件夹的文件",
     inputPlaceholderShort: "输入消息",
     /** The last hint, for a box too narrow for the one above (a small phone with the largest text). */
     inputPlaceholderShortest: "消息",
@@ -6166,10 +6169,10 @@ export const zh = {
     pauseAudio: "暂停",
     /** On an attached recording that cannot be played: its file was removed, or its machine is out of reach. */
     audioUnplayable: "无法在此播放",
-    infoPanel: "Session 信息",
+    infoPanel: "会话信息",
     sessionStats: "统计",
     /** Info-dropdown Session id row: the id itself is a click-to-copy button. */
-    sessionIdLabel: "Session id",
+    sessionIdLabel: "会话 ID",
     copySessionId: "复制会话 ID",
     /** In a conversation's own menu, which has said what the ID is of. */
     copyId: "复制 ID",
@@ -6193,7 +6196,8 @@ export const zh = {
     clearTypedTitle: "清空输入框内容",
     clearTyped: "清空",
     clearTypedBody: "清空输入框里已输入的文字，另写自己的回答？",
-    statTokens: "Token 累计",
+    /** With its unit, as the cost beside it names its currency. */
+    statTokens: "Token 累计（Token）",
     /** Info-dropdown stats list: the tokens bullet's label and its cache-hit-rate parenthetical (rate = cacheRead ÷ all input, e.g. "68%"). */
     statTotalTokens: "总 Token",
     statCacheHit: (pct: string) => `缓存命中率 ${pct}`,
