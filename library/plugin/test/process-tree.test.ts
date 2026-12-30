@@ -19,7 +19,10 @@ import { InstallCancelled, withInstallSignal } from "../src/install-cancel.js";
 import { runChild } from "../src/process-tree.js";
 
 const dirs: string[] = [];
+/** Stops what a test started, also when it failed halfway. */
+const stops: Array<() => Promise<unknown>> = [];
 afterEach(async () => {
+  await Promise.all(stops.splice(0).map((stop) => stop()));
   await Promise.all(dirs.splice(0).map((d) => fs.rm(d, { recursive: true, force: true })));
 });
 
@@ -42,10 +45,10 @@ function alive(pid: number): boolean {
 }
 
 /**
- * A script that starts a grandchild — as npm starts an install script — writes both pids to
- * `pids`, then waits for ever, as does the grandchild.
+ * Runs a script that starts a grandchild, as npm starts an install script, and waits until both
+ * run. They end by themselves after a minute, should nothing stop them.
  */
-async function parentScript(): Promise<{ script: string; pids: string }> {
+async function startTree(run: (script: string, signal: AbortSignal) => Promise<unknown>) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-process-tree-"));
   dirs.push(dir);
   const pids = path.join(dir, "pids");
@@ -55,56 +58,50 @@ async function parentScript(): Promise<{ script: string; pids: string }> {
     [
       'const { spawn } = require("node:child_process");',
       'const fs = require("node:fs");',
-      'const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });',
-      `fs.writeFileSync(${JSON.stringify(pids)}, process.pid + " " + child.pid);`,
-      "setInterval(() => {}, 1000);",
+      'const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60_000)"], { stdio: "ignore" });',
+      `fs.writeFileSync(${JSON.stringify(pids)}, process.pid + " " + child.pid + "\\n");`,
+      "setTimeout(() => {}, 60_000);",
     ].join("\n"),
   );
-  return { script, pids };
+  const cancel = new AbortController();
+  const settled = run(script, cancel.signal).then(
+    () => "resolved",
+    (err: unknown) => err,
+  );
+  stops.push(() => {
+    cancel.abort();
+    return settled;
+  });
+  // The file is there before its text is.
+  const written = () => (existsSync(pids) ? readFileSync(pids, "utf8") : "");
+  await expect.poll(written, { timeout: 10_000 }).toMatch(/^\d+ \d+\n$/);
+  const [parent, grandchild] = written().trim().split(" ").map(Number);
+  return { parent: parent!, grandchild: grandchild!, cancel, settled };
 }
-
-const readPids = (file: string) =>
-  readFileSync(file, "utf8")
-    .trim()
-    .split(" ")
-    .map((n) => Number(n));
 
 describe("a cancelled install's child process", () => {
   it("is stopped with the process it started, and the run settles as cancelled", async () => {
-    const { script, pids } = await parentScript();
-    const cancel = new AbortController();
-    const run = runChild(process.execPath, [script], { signal: cancel.signal });
-    const settled = run.then(
-      () => "resolved",
-      (err: unknown) => err,
+    const { parent, grandchild, cancel, settled } = await startTree((script, signal) =>
+      runChild(process.execPath, [script], { signal }),
     );
-    await expect.poll(() => existsSync(pids), { timeout: 10_000 }).toBe(true);
-    const [parent, grandchild] = readPids(pids);
-    expect(alive(parent!)).toBe(true);
-    expect(alive(grandchild!)).toBe(true);
+    expect(alive(parent)).toBe(true);
+    expect(alive(grandchild)).toBe(true);
 
     cancel.abort();
     expect(await settled).toBeInstanceOf(InstallCancelled);
     // The parent has exited by the time the run settles; the grandchild follows its tree.
-    expect(alive(parent!)).toBe(false);
-    await expect.poll(() => alive(grandchild!), { timeout: 10_000 }).toBe(false);
+    expect(alive(parent)).toBe(false);
+    await expect.poll(() => alive(grandchild), { timeout: 10_000 }).toBe(false);
   }, 30_000);
 
   it("is stopped by the install's own signal when the run names none", async () => {
-    const { script, pids } = await parentScript();
-    const cancel = new AbortController();
-    const settled = withInstallSignal(cancel.signal, () =>
-      runChild(process.execPath, [script]),
-    ).then(
-      () => "resolved",
-      (err: unknown) => err,
+    const { parent, grandchild, cancel, settled } = await startTree((script, signal) =>
+      withInstallSignal(signal, () => runChild(process.execPath, [script])),
     );
-    await expect.poll(() => existsSync(pids), { timeout: 10_000 }).toBe(true);
-    const [parent, grandchild] = readPids(pids);
     cancel.abort();
     expect(await settled).toBeInstanceOf(InstallCancelled);
-    expect(alive(parent!)).toBe(false);
-    await expect.poll(() => alive(grandchild!), { timeout: 10_000 }).toBe(false);
+    expect(alive(parent)).toBe(false);
+    await expect.poll(() => alive(grandchild), { timeout: 10_000 }).toBe(false);
   }, 30_000);
 });
 
