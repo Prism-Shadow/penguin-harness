@@ -14,7 +14,7 @@
     "gen": "node scripts/generate.mjs",
     "check": "node scripts/generate.mjs --check",
     "typecheck": "node ../web/scripts/gen-kit-types.mjs && tsc --noEmit -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run && node scripts/generate.mjs --check"
   },
   "devDependencies": {
     "@tailwindcss/node": "^4.1.0",
