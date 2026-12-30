@@ -14,14 +14,15 @@
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
+import { composer, sentMessages } from "./home-send.mjs";
 import { watchSocket } from "./api-socket.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 
 const isTask = (call) => call.method === "POST" && /\/sessions\/[^/]+\/tasks$/.test(call.path);
 
-const box = (page) => page.locator('[data-slot="composer"] textarea').filter({ visible: true });
+const box = composer;
 const row = (page, id) => page.locator(`button[data-session-id="${id}"]:visible`);
-const said = (page, words) => page.locator(".bg-accent-tint p").getByText(words, { exact: true });
+const said = (page, words) => sentMessages(page).filter({ hasText: new RegExp(`^${words}$`) });
 const newChat = (page) => page.keyboard.press("ControlOrMeta+Alt+n");
 
 /** New chat with `text` typed, once it knows its model and Agent. */
@@ -75,10 +76,14 @@ async function sendHeld(page, frames) {
 
 /** Picks the Project `to` in the switcher, whose button reads `from`; retried while it renders. */
 async function switchProject(page, from, to) {
+  const switcher = (name) =>
+    page.locator('aside [data-sidebar="header"] button[aria-haspopup="menu"]').filter({
+      hasText: name,
+    });
   await expect(async () => {
-    const choice = page.getByRole("button", { name: new RegExp(`^${to}`) }).first();
-    if (!(await choice.isVisible()))
-      await page.getByRole("button", { name: from, exact: true }).click({ timeout: 2_000 });
+    if (await switcher(to).isVisible()) return;
+    const choice = page.getByRole("menuitemradio", { name: new RegExp(`^${to}`) });
+    if (!(await choice.isVisible())) await switcher(from).click({ timeout: 2_000 });
     await choice.click({ timeout: 2_000 });
   }).toPass({ timeout: 20_000 });
 }
