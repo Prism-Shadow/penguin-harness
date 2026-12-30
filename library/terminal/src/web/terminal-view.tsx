@@ -23,7 +23,7 @@ import type { ITheme, Terminal as XTerminal } from "@xterm/xterm";
 import { TerminalOpcode, encodeFrame, encodeResize } from "./terminal-frames";
 import { TerminalConnection } from "./terminal-connection";
 import { openTerminalStream } from "./terminal-stream";
-import { programCopies } from "./terminal-clipboard";
+import { copyFromProgram } from "./terminal-clipboard";
 import { LinkClickTracker, openTerminalLink, positionFromPointer } from "./terminal-links";
 import { terminalUrlProvider } from "./terminal-url-provider";
 import {
@@ -57,11 +57,7 @@ export { fetchJson, probeJson, HttpStatusError } from "@prismshadow/penguin-web/
  * import the toolbar, the toolbar imports the dock…).
  */
 function loadXterm() {
-  return Promise.all([
-    import("@xterm/xterm"),
-    import("@xterm/addon-fit"),
-    import("@xterm/addon-clipboard"),
-  ]);
+  return Promise.all([import("@xterm/xterm"), import("@xterm/addon-fit")]);
 }
 
 export interface TerminalInfo {
@@ -255,7 +251,7 @@ export function TerminalView({
     };
 
     async function startTerminal(container: HTMLDivElement): Promise<() => void> {
-      const [{ Terminal }, { FitAddon }, { ClipboardAddon }] = await loadXterm();
+      const [{ Terminal }, { FitAddon }] = await loadXterm();
       let disposed = false;
       let exited = false;
 
@@ -289,7 +285,7 @@ export function TerminalView({
       const fit = new FitAddon();
       term.loadAddon(fit);
       term.registerLinkProvider(terminalUrlProvider(term, links));
-      term.loadAddon(programCopies(ClipboardAddon, writeClipboard));
+      term.parser.registerOscHandler(52, (data) => copyFromProgram(data, writeClipboard));
       termRef.current = term;
       term.open(container);
       fit.fit();
