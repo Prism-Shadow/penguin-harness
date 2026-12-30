@@ -2,7 +2,8 @@
 /**
  * The look of the old library's parts, for plugins from elsewhere (older-plugins/styles.ts):
  *
- * - A page without a plugin that draws never loads it; it goes again with the last such plugin.
+ * - A page without a plugin that draws never loads it; it goes again with the last such plugin. The
+ *   plugins are shown when it is there, or their first paint would be bare.
  * - It stands before every other sheet, so the app's rule wins where both name a thing.
  * - It is asked for once, however many plugins run; one that could not be read is asked for again.
  * - It names the layers in the order the app's sheet does: the first sheet of a page decides.
@@ -74,7 +75,7 @@ describe("the old library's styles", () => {
   );
 
   it("are in the page only while a plugin that draws runs", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
     let modules: RuntimePluginManifestEntry[] = [];
     vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
       Response.json({ imports: {}, modules, unsatisfied: [] }),
@@ -85,8 +86,9 @@ describe("the old library's styles", () => {
       entry: `/assets/modules/${specifier}/0/index.js`,
       ifacesUrl: `/assets/modules/${specifier}/0/ifaces.json`,
     });
+    let shown = false;
     function Host({ at }: { at: string }) {
-      useRuntimeWebPlugins(true, at);
+      shown = !useRuntimeWebPlugins(true, at).loading;
       return null;
     }
     const mounted = await mount(h(Host, { at: "none" }));
@@ -100,8 +102,13 @@ describe("the old library's styles", () => {
 
     modules = [plugin("draws-nothing"), { ...plugin("older"), olderStyles: true }];
     await mounted.rerender(h(Host, { at: "older" }));
+    // Its module has been asked for, and there is none here: only the sheets are waited for now.
+    await vi.waitFor(() => expect(said.mock.calls.flat().join()).toContain('module "older"'));
     await settle();
-    expect(older()).toBe(2);
+    expect([older(), shown]).toEqual([2, false]);
+    for (const link of sheets().slice(0, 2)) link.dispatchEvent(new Event("load"));
+    await settle();
+    expect(shown).toBe(true);
 
     modules = [plugin("draws-nothing")];
     await mounted.rerender(h(Host, { at: "gone" }));
