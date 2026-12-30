@@ -144,6 +144,7 @@ import {
   ApiError,
   S,
   copyAndSay,
+  useCloseOutsidePages,
   isElectronRenderer,
   formatDateTime,
   machineLabel,
@@ -320,6 +321,7 @@ export function WorkspaceFinder({
   clearTitle?: string;
 }) {
   const f = S.chat.finder;
+  const finalFocus = useCloseOutsidePages(open, onClose);
   // The finder stays drawn from the moment it opens until its close has played out: the dialog's
   // root is always there, so it opens and closes with the kit's modal motion.
   const [present, setPresent] = useState(open);
@@ -1989,6 +1991,7 @@ export function WorkspaceFinder({
       <DialogContent
         showCloseButton={false}
         initialFocus={filterRef}
+        finalFocus={finalFocus}
         // Full screen on a phone; a fixed-height window from sm up, so a long folder scrolls
         // inside the list instead of growing the dialog.
         className="flex h-dvh max-w-full max-sm:max-h-dvh flex-col gap-0 overflow-hidden rounded-none p-0 after:hidden sm:h-142 sm:max-w-4xl sm:rounded-xl"
