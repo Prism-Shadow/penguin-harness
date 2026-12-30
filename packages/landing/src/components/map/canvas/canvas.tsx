@@ -14,10 +14,13 @@ import "./canvas.css";
 
 export function Canvas({
   label,
+  hint,
   onEscape,
   children,
 }: {
   label: string;
+  /** In the corner, whatever the sheet shows. */
+  hint: ReactNode;
   /** What Esc does before it leaves the full screen; null while there is nothing. */
   onEscape: (() => void) | null;
   children: ReactNode;
@@ -66,6 +69,7 @@ export function Canvas({
           </div>
         </div>
       </div>
+      {hint && <div className="cv-hint">{hint}</div>}
       <div className="cv-tools" role="group" aria-label={label}>
         {button(words.out, zoomOut, "minus")}
         <button

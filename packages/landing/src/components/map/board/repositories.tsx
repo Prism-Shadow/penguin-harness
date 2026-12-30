@@ -1,9 +1,9 @@
 /**
- * Which repository a thing goes to: the one the trees are of below them, and the others below it,
- * each with what belongs in it. The columns are those of the trees, so every line is straight.
+ * Which repository a thing goes to: the one the trees are of as a bar below them, and under it the
+ * others in one row, each with what belongs in it. What works with the hub stands under it, and
+ * what works with that one beside it, so every line is straight.
  */
 import { useCallback } from "react";
-import type { CSSProperties } from "react";
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
 import type {
   LegendId,
@@ -15,6 +15,7 @@ import { nodes, world } from "../../../lib/map/data";
 import type { Point } from "../../../lib/map/route";
 import { S } from "../../../lib/strings";
 import { boxOf, CLEAR } from "../canvas/box";
+import type { Box } from "../canvas/box";
 import { ArrowHead, CardHead } from "../canvas/card";
 import { NodeIcon } from "../map-icon";
 import { useDrawn } from "./use-drawn";
@@ -41,17 +42,16 @@ function linkedWith(to: NodeSummary, unused: Set<RepositoryRelation>): Link[] {
   });
 }
 
-/** A column to each that works with the hub, and below it what works with that one. */
-function columnsOf(hub: NodeSummary): Link[][] {
+/** The row: what works with the hub, and at its ends what works with those, away from the middle. */
+function rowOf(hub: NodeSummary): Link[] {
   const unused = new Set(world.repositories?.relations);
-  const columns = linkedWith(hub, unused).map((link) => [link, ...linkedWith(link.node, unused)]);
-  // The longest stand at the two sides.
-  const [first, last, ...middle] = columns.sort((a, b) => b.length - a.length);
-  return [first, ...middle, last].filter((column) => column !== undefined);
+  const all = linkedWith(hub, unused).map((link) => [link, ...linkedWith(link.node, unused)]);
+  const [first = [], last = [], ...middle] = all.sort((a, b) => b.length - a.length);
+  return [...first.reverse(), ...middle.flat(), ...last];
 }
 
 const hub = nodes.get(HUB);
-const columns = hub ? columnsOf(hub) : [];
+const row = hub ? rowOf(hub) : [];
 
 interface Line {
   id: string;
@@ -59,52 +59,65 @@ interface Line {
   label?: Text;
   /** Where its word stands. */
   at: Point;
+  /** It lies, and its word has little room. */
+  across?: true;
 }
 
-/** A line from card to card, straight up or down; its head at the second. */
-function between(id: string, x: number, from: number, to: number, label?: Text): Line {
-  const end = to + (to < from ? CLEAR : -CLEAR);
-  return { id, label, path: `M${x} ${from}V${end}`, at: [x, (from + to) / 2] };
+/** A line from the edge of one card to the edge of another, along the way they stand. */
+function between(id: string, from: Box, to: Box, label?: Text): Line {
+  const across = from.top < to.bottom && to.top < from.bottom;
+  if (across) {
+    const right = from.x < to.x;
+    const [start, end] = right ? [from.right, to.left] : [from.left, to.right];
+    const y = to.y;
+    return {
+      id,
+      label,
+      path: `M${start} ${y}H${end + (right ? -CLEAR : CLEAR)}`,
+      at: [(start + end) / 2, y],
+      across,
+    };
+  }
+  // The hub is as wide as the board: the line stands on the other one's middle.
+  const x = from.right - from.left < to.right - to.left ? from.x : to.x;
+  const up = from.y > to.y;
+  const [start, end] = up ? [from.top, to.bottom] : [from.bottom, to.top];
+  return {
+    id,
+    label,
+    path: `M${x} ${start}V${end + (up ? CLEAR : -CLEAR)}`,
+    at: [x, (start + end) / 2],
+  };
 }
 
 function draw(sheet: HTMLElement): Line[] {
-  const card = (id: string) =>
-    boxOf(sheet.querySelector<HTMLElement>(`[data-repository="${id}"]`)!, sheet);
-  const trees = FROM_HUB.map((id) => ({
-    id,
-    box: boxOf(sheet.querySelector<HTMLElement>(`[data-tree="${id}"]`)!, sheet),
-  }));
-  const middle = card(HUB);
+  const find = (selector: string) => boxOf(sheet.querySelector<HTMLElement>(selector)!, sheet);
+  const card = (id: string) => find(`[data-repository="${id}"]`);
   return [
-    ...trees.map(({ id, box }) => between(id, box.x, middle.top, box.bottom)),
-    ...columns.flat().map(({ node, next, from, label }) => {
-      const below = card(node.id);
-      const above = card(next.id);
-      return from === node.id
-        ? between(node.id, below.x, below.top, above.bottom, label)
-        : between(node.id, below.x, above.bottom, below.top, label);
-    }),
+    ...FROM_HUB.map((id) => between(id, card(HUB), find(`[data-tree="${id}"]`))),
+    ...row.map(({ node, from, to, label }) => between(node.id, card(from), card(to), label)),
   ];
 }
 
 function Repository({
   node,
   relation,
-  style,
+  beside = false,
 }: {
   node: NodeSummary;
   relation?: string;
-  style?: CSSProperties;
+  /** Works with the one next to it, not with the hub. */
+  beside?: boolean;
 }) {
   const { locale } = useSiteLocale();
   return (
     <a
       className="cv-card rp-card"
       data-repository={node.id}
+      data-beside={beside ? "" : undefined}
       href={`https://github.com/Prism-Shadow/${node.title.en}`}
       target="_blank"
       rel="noreferrer"
-      style={style}
     >
       <CardHead icon={<NodeIcon node={node} />} title={node.title[locale]} />
       {/* On a phone, where there are no lines. */}
@@ -129,18 +142,18 @@ export function Repositories() {
   const words = S.map.board;
   return (
     <>
-      <p className="bd-says rp-label">{words.repositories}</p>
+      <p className="rp-label">{words.repositories}</p>
       {hub && <Repository node={hub} />}
-      {columns.map((column, at) =>
-        column.map(({ node, next, from, label }, row) => (
+      <div className="rp-row">
+        {row.map(({ node, next, from, label }) => (
           <Repository
             key={node.id}
             node={node}
             relation={(from === node.id ? words.to : words.from)(label[locale], next.title[locale])}
-            style={{ "--column": at + 1, "--row": row } as CSSProperties}
+            beside={next !== hub}
           />
-        )),
-      )}
+        ))}
+      </div>
       <svg ref={svg} className="cv-lines rp-lines" aria-hidden="true">
         <defs>
           <ArrowHead id="rp-head" />
@@ -150,9 +163,15 @@ export function Repositories() {
         ))}
       </svg>
       {lines.map(
-        ({ id, label, at: [left, top] }) =>
+        ({ id, label, across, at: [left, top] }) =>
           label && (
-            <span key={id} className="cv-word rp-word" aria-hidden="true" style={{ left, top }}>
+            <span
+              key={id}
+              className="cv-word rp-word"
+              data-across={across ? "" : undefined}
+              aria-hidden="true"
+              style={{ left, top }}
+            >
               {label[locale]}
             </span>
           ),

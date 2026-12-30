@@ -1,0 +1,44 @@
+/** The rows that a tree of the Harness Map shows. */
+import { describe, expect, it } from "vitest";
+import type { Legend, LegendEntry } from "../../docs/map/src/types";
+import { folded } from "../src/lib/map/folded";
+
+const entry = (name: string, size: number, children?: LegendEntry[]): LegendEntry => ({
+  id: name,
+  name,
+  size,
+  ...(children && { children }),
+});
+const tree = (id: Legend["id"], entries: LegendEntry[]): Legend => ({
+  id,
+  total: entries.reduce((sum, { size }) => sum + size, 0),
+  entries,
+});
+
+describe("the rows of a tree", () => {
+  it("have the smallest entries of each level in a last one, with their sum", () => {
+    const inner = [entry("big/a", 895), entry("big/b", 3), entry("big/c", 2)];
+    const { entries } = folded(
+      tree("files", [entry("big", 900, inner), entry("x", 4), entry("mid", 93), entry("y", 3)]),
+    );
+    expect(entries.map(({ name, size }) => [name, size])).toEqual([
+      ["big", 900],
+      ["mid", 93],
+      ["", 7],
+    ]);
+    expect(entries[2]).toMatchObject({ rest: true, children: [{ name: "x" }, { name: "y" }] });
+    expect(entries[0]!.children).toMatchObject([{ name: "big/a" }, { rest: true, size: 5 }]);
+  });
+
+  it("show an entry that would be alone in such a row", () => {
+    const { entries } = folded(tree("cli", [entry("a", 980), entry("b", 20), entry("c", 1)]));
+    expect(entries.map(({ name }) => name)).toEqual(["a", "b", "c"]);
+  });
+
+  it("put away only what is empty in the data folder", () => {
+    const { entries } = folded(
+      tree("data", [entry("a", 5000), entry("b", 1), entry("c", 0), entry("d", 0)]),
+    );
+    expect(entries.map(({ name }) => name)).toEqual(["a", "b", ""]);
+  });
+});

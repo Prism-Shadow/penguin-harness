@@ -2,7 +2,7 @@
 import { Fragment } from "react";
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
 import { diskSpace } from "../../../../../docs/map/src/disk-space";
-import type { Legend, LegendEntry } from "../../../../../docs/map/src/types";
+import type { Folded, Row } from "../../../lib/map/folded";
 import { S } from "../../../lib/strings";
 import { MapIcon } from "../map-icon";
 
@@ -33,7 +33,7 @@ export function Tree({
   onPoint,
   onChoose,
 }: Pointing & {
-  legend: Legend;
+  legend: Folded;
   /** The entries that stand out; null when nothing is chosen. */
   lit: ReadonlySet<string> | null;
   /** Those a line leads to. */
@@ -58,8 +58,9 @@ export function Tree({
     : legend.id === "data"
       ? words.later
       : words.shared;
-  const rows = (entries: readonly LegendEntry[]) =>
-    entries.map(({ id, name, size, children }) => {
+  const rows = (entries: readonly Row[]) =>
+    entries.map(({ id, name: own, size, children, rest }) => {
+      const name = rest ? words.rest(children!.length) : own;
       const unfolded = open.has(id);
       return (
         <li key={id}>
@@ -67,6 +68,7 @@ export function Tree({
             className="bd-row"
             data-entry={id}
             data-lit={lit?.has(id) ? "" : undefined}
+            data-rest={rest ? "" : undefined}
             data-end={ends?.has(id) ? "" : undefined}
           >
             {children && (
@@ -80,23 +82,24 @@ export function Tree({
                 <MapIcon name="chevronRight" />
               </button>
             )}
+            {/* What stands for others opens; an entry is held lit. */}
             <button
               type="button"
               className="bd-entry"
-              aria-pressed={chosen === id}
+              {...(rest ? { "aria-expanded": unfolded } : { "aria-pressed": chosen === id })}
               aria-describedby={active === id ? "bd-used" : undefined}
               onPointerEnter={() => onPoint(id)}
               onPointerLeave={() => onPoint(null)}
               onFocus={() => onPoint(id)}
               onBlur={() => onPoint(null)}
-              onClick={() => onChoose(id)}
+              onClick={() => (rest ? onOpen(id) : onChoose(id))}
             >
               {size > 0 && <i style={{ width: `${(100 * size) / largest}%` }} aria-hidden="true" />}
               <span>{breakable(name)}</span>
               <b>{count(size)}</b>
             </button>
           </div>
-          {children && unfolded && <ul>{rows(children)}</ul>}
+          {children && unfolded && <ul data-rest={rest ? "" : undefined}>{rows(children)}</ul>}
         </li>
       );
     });

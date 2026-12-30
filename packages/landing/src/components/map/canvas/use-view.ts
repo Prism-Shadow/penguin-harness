@@ -15,8 +15,9 @@ const STILL = 4;
 const GLIDE_MS = 240;
 /** A wheel that rests this long begins anew. */
 const PAUSE_MS = 200;
-/** The width of a scrollbar, as in canvas.css. */
+/** The width of a scrollbar, and the strip below the sheet for what lies in the corners: as in canvas.css. */
 const BAR = 10;
+const FOOT = 48;
 /** As in canvas.css: narrower, the areas are stacked and only the page scrolls. */
 const NARROW = 860;
 
@@ -61,7 +62,7 @@ export function useView(
   const whole = useCallback(() => {
     const { offsetWidth: width, offsetHeight: height } = frame.current!;
     const { offsetWidth, offsetHeight } = sheet.current!;
-    return Math.min(LARGEST, (width - BAR) / offsetWidth, height / offsetHeight);
+    return Math.min(LARGEST, (width - BAR) / offsetWidth, (height - FOOT) / offsetHeight);
   }, [frame, sheet]);
 
   /** Shows the sheet at a scale; what was at `from` is then at `to`, as far as there is a way. */

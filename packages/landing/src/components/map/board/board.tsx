@@ -5,9 +5,9 @@
  */
 import { useCallback, useMemo, useState } from "react";
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
-import type { LegendEntry } from "../../../../../docs/map/src/types";
-import { nodes, world } from "../../../lib/map/data";
+import { nodes, trees } from "../../../lib/map/data";
 import { ENGINE, isModule } from "../../../lib/map/layers";
+import type { Row } from "../../../lib/map/folded";
 import { links } from "../../../lib/map/links";
 import type { Lit } from "../../../lib/map/lit";
 import { S } from "../../../lib/strings";
@@ -19,19 +19,19 @@ import { Tree } from "./tree";
 import { TreeLines } from "./tree-lines";
 import "./board.css";
 
-const names = new Map<string, string>();
-const addNames = (entries: readonly LegendEntry[]): void => {
-  for (const { id, name, children } of entries) {
-    names.set(id, name);
-    addNames(children ?? []);
+const rows = new Map<string, Row>();
+const add = (entries: readonly Row[]): void => {
+  for (const row of entries) {
+    rows.set(row.id, row);
+    add(row.children ?? []);
   }
 };
-for (const { entries } of world.legends) addNames(entries);
+for (const { entries } of trees) add(entries);
 
 /** Unfolded from the start: the ways to the engine, to an Agent's own state, and to `chosen`. */
 function unfolded(chosen: string | null): ReadonlySet<string> {
   const open = new Set<string>();
-  const state = [...names].find(([, name]) => name === "agent_state/")?.[0];
+  const state = [...rows].find(([, { name }]) => name === "agent_state/")?.[0];
   for (const id of [ENGINE, state, chosen])
     for (let at = links.parents.get(id ?? ""); at; at = links.parents.get(at)) open.add(at);
   return open;
@@ -55,6 +55,8 @@ export function Board({
   const [pointed, setPointed] = useState<string | null>(null);
   const [open, setOpen] = useState(() => unfolded(chosen));
   const active = chosen ?? pointed;
+  const [told, setTold] = useState(false);
+  if (!told && chosen !== null && isModule(chosen)) setTold(true);
   const lit = useMemo(() => (active === null ? null : links.lit(active)), [active]);
   /** What a line leads to: of a lit entry that is open, its own entries rather than itself. */
   const ends = useMemo(
@@ -71,17 +73,26 @@ export function Board({
     const titles = [...modules].map((id) => nodes.get(id)?.title[locale] ?? words.engine.title);
     return titles.length > 0 ? words.usedBy(titles.join(words.and)) : words.unowned;
   };
+  /** The entry that is lit. */
+  const used = active === null || isModule(active) ? undefined : rows.get(active);
   return (
-    <Canvas label={S.map.canvas.label} onEscape={chosen === null ? null : () => onChoose(null)}>
-      <div className="bd" data-lit={lit ? "" : undefined} style={moduleStyle(active)} key={locale}>
-        <p className="bd-says">{words.how}</p>
-        <Diagram active={active} lit={lit} chosen={chosen} onPoint={setPointed} onChoose={choose} />
-        {active !== null && lit && !isModule(active) && (
-          <p id="bd-used" className="bd-says bd-used">
-            <strong>{names.get(active)}</strong> {users(lit)}
+    <Canvas
+      label={S.map.canvas.label}
+      hint={
+        used ? (
+          <p id="bd-used">
+            <strong>{used.rest ? words.rest(used.children!.length) : used.name}</strong>{" "}
+            {users(lit!)}
           </p>
-        )}
-        {world.legends.map((legend) => (
+        ) : (
+          !told && <p>{words.how}</p>
+        )
+      }
+      onEscape={chosen === null ? null : () => onChoose(null)}
+    >
+      <div className="bd" data-lit={lit ? "" : undefined} style={moduleStyle(active)} key={locale}>
+        <Diagram active={active} lit={lit} chosen={chosen} onPoint={setPointed} onChoose={choose} />
+        {trees.map((legend) => (
           <Tree
             key={legend.id}
             legend={legend}

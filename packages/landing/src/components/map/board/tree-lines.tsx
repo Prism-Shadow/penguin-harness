@@ -52,7 +52,7 @@ function wayDown(module: string, sheet: HTMLElement, along: number): Point[] {
     getComputedStyle(sheet.querySelector('[data-layer="extensions"] .bd-cards')!).rowGap,
   );
   // Another row stands below this card: down beside it.
-  const above = card.bottom + gap * 1.5 < area.bottom;
+  const above = card.bottom + gap * 3 < area.bottom;
   const beside = card.x > middle + 1 ? card.left - gap / 2 : card.right + gap / 2;
   return [
     [card.x, card.bottom],
