@@ -6222,7 +6222,7 @@ export const zh = {
     /** Copied-stats-line parenthesis wrappers around the cached amount (fullwidth for zh typography). */
     statParenOpen: "（",
     statParenClose: "）",
-    noSessions: "还没有 Session",
+    noSessions: "还没有对话",
     /**
      * The routed conversation is on a machine with no connection held: what stands in the
      * transcript's place when the hub's copy of it has nothing to show. The machine's own state is
@@ -6887,6 +6887,8 @@ export const zh = {
     /** An archived conversation opened by its URL: what the stub in place of the transcript says. */
     archivedStub: {
       note: "这个对话已归档。取消归档后可以查看内容，它会回到左侧列表。",
+      running: "它仍在运行。",
+      waiting: "它在等你确认。",
     },
     /** The skills note's fixed phrase (the count picks the en plural); the skill names follow it as `nameList`. */
     skillsLabel: (_count: number): string => "使用技能",

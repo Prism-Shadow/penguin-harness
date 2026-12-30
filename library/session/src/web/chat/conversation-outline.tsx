@@ -246,9 +246,7 @@ let flash: Animation | null = null;
 function washLanded(anchor: HTMLElement): void {
   if (typeof anchor.animate !== "function") return;
   flash?.cancel();
-  // The kit's accent, from a part drawn with it: the message itself isn't one yet.
-  const kit = document.querySelector(".style-penguin") ?? anchor;
-  const accent = getComputedStyle(kit).getPropertyValue("--accent").trim();
+  const accent = getComputedStyle(anchor).getPropertyValue("--accent").trim();
   const beat = tokenMs("--duration-spring-effects-slow");
   if (accent === "" || beat === 0) return;
   flash = anchor.animate(
@@ -464,7 +462,7 @@ export const ConversationOutline = memo(function ConversationOutline({
     <nav
       aria-label={S.chat.outlineTitle}
       data-outline-rail
-      className="style-penguin pointer-events-none absolute inset-y-0 left-0 z-raised flex flex-col items-start justify-center"
+      className="pointer-events-none absolute inset-y-0 left-0 z-raised flex flex-col items-start justify-center"
     >
       {/* If the height was mismeasured, no tick lies over the header or the message box. */}
       <div className="max-h-full overflow-hidden">
@@ -503,11 +501,7 @@ export function OutlineMenuButton({
   fit,
   ...menu
 }: Parameters<typeof OutlineMenu>[0] & { fit: OutlineRailFit }) {
-  return useRailShown(fit) ? null : (
-    <span className="style-penguin contents">
-      <OutlineMenu {...menu} />
-    </span>
-  );
+  return useRailShown(fit) ? null : <OutlineMenu {...menu} />;
 }
 
 function OutlineMenu({

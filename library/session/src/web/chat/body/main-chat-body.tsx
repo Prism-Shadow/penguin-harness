@@ -1,5 +1,6 @@
 import { Activity, type ReactNode } from "react";
-import { WallpaperSurface, Button, EmptyState, Skeleton } from "@prismshadow/penguin-ui";
+import { Button } from "@prismshadow/penguin-kit";
+import { MessagesSquareIcon } from "lucide-react";
 import { ListFailedState, S, apiErrorText } from "@prismshadow/penguin-web/internal";
 import { MessageStream } from "../message-stream";
 import { ChatDropRegion } from "../drop-zone";
@@ -16,7 +17,7 @@ import {
   offlineItems,
 } from "../offline-session-history";
 import { HistoryLoadFailed } from "../history-load-failed";
-import { HistoryLoading } from "../history-loading";
+import { HistoryBars, HistoryLoading } from "../history-loading";
 import { HistoryUnread } from "../history-unread";
 import { RequestFailureDialog } from "../request-failure-dialog";
 import { MachineRestartNotice } from "../machine-restart-notice";
@@ -39,6 +40,7 @@ import { ArchivedSessionStub } from "../archived-session-stub";
 import { GoneConversation } from "../gone-conversation";
 import { AFTER_DELETE, pathAfterDelete } from "../../lib/leaving-session";
 import type { MainChatView } from "./main-chat-view";
+import { PaneState } from "./transcript-parts";
 
 /** The scroll-up backfill while the conversation's machine is out of reach. */
 const NO_LOAD = () => {};
@@ -159,7 +161,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                 <div
                   key={routed?.sessionId ?? "empty"}
                   data-prompt-input-room=""
-                  className="relative anim-fade flex min-h-0 flex-1 flex-col"
+                  className="style-penguin relative anim-fade flex min-h-0 flex-1 flex-col"
                 >
                   {archivedRow ? (
                     <ArchivedSessionStub
@@ -183,26 +185,22 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                         // History failed to load: say why and offer the way on, instead of staying on
                         // a misleading empty state — for a conversation on a machine out of reach,
                         // the machine's state rather than the transport's error.
-                        <div className="style-penguin contents">
-                          <HistoryLoadFailed
-                            projectId={projectId}
-                            sessionId={selected.sessionId}
-                            error={stream.error}
-                            cause={stream.errorCause}
-                            onRetry={stream.retry}
-                          />
-                        </div>
+                        <HistoryLoadFailed
+                          projectId={projectId}
+                          sessionId={selected.sessionId}
+                          error={stream.error}
+                          cause={stream.errorCause}
+                          onRetry={stream.retry}
+                        />
                       ) : stream.loading ? (
                         // The skeleton, and past a second, for a conversation on a machine, how far
                         // its newest messages have come over and how the link stands.
-                        <div className="style-penguin contents">
-                          <HistoryLoading
-                            projectId={projectId}
-                            sessionId={selected.sessionId}
-                            progress={stream.transfer.window}
-                            onRetryNow={stream.retryNow}
-                          />
-                        </div>
+                        <HistoryLoading
+                          projectId={projectId}
+                          sessionId={selected.sessionId}
+                          progress={stream.transfer.window}
+                          onRetryNow={stream.retryNow}
+                        />
                       ) : null}
                       {/* A resumed pane reopens its stream. Keep the composer mounted while
                           history loads so its unsent text, files and selection survive. */}
@@ -215,7 +213,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                             transcript's right edge, so a Compact work group's head
                             (ActivityGroup) ends its pager short of it through
                             --activity-head-reserve. */}
-                        <div className="style-penguin relative min-h-0 flex-1 max-sm:[--activity-head-reserve:62px]">
+                        <div className="relative min-h-0 flex-1 max-sm:[--activity-head-reserve:62px]">
                           {showCopy && copy.length === 0 ? (
                             <OfflineHistoryNote copy={{ items: copy }} />
                           ) : emptyChat ? (
@@ -283,12 +281,10 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                             </PathCapsulesProvider>
                           )}
                           {/* Not under a copy, whose own cover says where the machine stands. */}
-                          <div className="style-penguin contents">
-                            <HistoryUnread
-                              unread={showCopy ? null : stream.unread}
-                              onRetry={stream.retry}
-                            />
-                          </div>
+                          <HistoryUnread
+                            unread={showCopy ? null : stream.unread}
+                            onRetry={stream.retry}
+                          />
                           {/* The right dock's floating launcher: rides this body's right edge
                               while that dock is hidden, and opens its panels in one click. */}
                           {scope.paneFocused && (
@@ -329,7 +325,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                               ? measureMergedComposer
                               : measureComposer
                           }
-                          className="style-penguin shrink-0"
+                          className="shrink-0"
                         >
                           {/* The page's foot (ComposerFooter): the goal bar, notices and composer on
                               the transcript's centred column. */}
@@ -393,14 +389,11 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                     // No conversation is named, and which one was last isn't known.
                     <ListFailedState failure={listFailure} />
                   ) : sessionsLoading || routeSessionPending ? (
-                    <div className="space-y-3 p-6">
-                      <Skeleton className="h-5 w-1/2" />
-                    </div>
+                    <HistoryBars />
                   ) : (
-                    <EmptyState
-                      title={S.chat.noSessions}
-                      action={<Button onClick={newChat}>{S.nav.newChat}</Button>}
-                    />
+                    <PaneState icon={<MessagesSquareIcon />} title={S.chat.noSessions}>
+                      <Button onClick={newChat}>{S.nav.newChat}</Button>
+                    </PaneState>
                   )}
                 </div>
               )}

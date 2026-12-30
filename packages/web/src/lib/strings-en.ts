@@ -5946,7 +5946,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Copied-stats-line parenthesis wrappers around the cached amount (ASCII with a leading space for en). */
     statParenOpen: " (",
     statParenClose: ")",
-    noSessions: "No Sessions yet",
+    noSessions: "No chats yet",
     /** The routed conversation is on a machine with no connection held: not gone, just out of reach from here. */
     offlineHistory: {
       miss: "No cached history is available. The conversation will open when the machine reconnects.",
@@ -6515,6 +6515,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     },
     archivedStub: {
       note: "This chat is archived. Unarchive it to read it; it returns to the sidebar.",
+      running: "It is still running.",
+      waiting: "It is waiting for your approval.",
     },
     /** The skills note's fixed phrase (the count picks the plural); the skill names follow it as `nameList`. */
     skillsLabel: (count: number): string => `Using skill${count === 1 ? "" : "s"}`,
