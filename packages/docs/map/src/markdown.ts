@@ -8,6 +8,7 @@ import { PRINCIPLE_GROUP } from "./decisions";
 import { THIS_REPOSITORY } from "./extract/repositories";
 import { COMPONENT_GROUPS, READERS } from "./types";
 import type { Atlas, LegendEntry, LegendId, MapNode, Measure, Text, Tree } from "./types";
+import { walkPrompt } from "./walk-prompt";
 
 export type MapLocale = keyof Text;
 
@@ -28,7 +29,8 @@ const WORDS = {
     reaches: "改动怎样到用户手里",
     read: "先读",
     trees: "四棵树",
-    treesIntro: "数字越大，Agent 要读的越多。仓库这棵树就是上面一节。",
+    treesIntro:
+      "数字越大，Agent 用到它时要读的越多；这些都是用到才读，不常驻上下文。上一级的数字包含它自己和全部下级。仓库这棵树就是上面一节。",
     files: "文件：每个文件夹里由 git 管理的文件数",
     cli: "CLI：每条命令的 `--help` 输出多少字符，含下级命令",
     skills: "Skill：每份 `SKILL.md` 正文多少字符",
@@ -43,21 +45,20 @@ const WORDS = {
     data: "数据",
     elsewhere: "另有一部分在",
     checklist: "每个组件的三份文档",
-    checklistHead: ["组件", "人看的文档", "使用它之前读", "修改它之前读"],
+    checklistHead: ["组件", "人看的文档", "使用它之前读", "修改它之前读", "改完用哪个场景检验"],
     none: "没有",
+    noScenario: "没有，跑上一列文件里写的测试",
     scenarios: "场景",
     scenariosIntro:
-      "用来检验改动：把 Prompt 交给一个能运行 `penguin` 的 Agent。目标都是质量更好、成本更低、速度更快。",
+      "用来检验改动：把 Prompt 交给一个能操作浏览器的 Agent，它像用户一样在界面上走完。目标都是质量更好、成本更低、速度更快。",
     route: "经过",
     prompt: "Prompt",
-    missing: "还做不到",
     test: "每晚的测试",
-    now: "现在",
-    before: "改动前",
+    numbers: "各版本的数字",
     unmeasured: "未测",
-    measure: (m: Measure, usd: string) =>
-      `${m.runs} 次里 ${m.right} 次全部通过，每次 ${usd} 美元、${m.seconds} 秒`,
-    measured: (day: string, model: string) => `数字由 ${model} 在 ${day} 跑出，花费按标价计。`,
+    measure: (m: Measure, percent: number, usd: string) =>
+      `${m.version} 走通 ${percent}%、${usd} 美元、${Math.round(m.seconds)} 秒`,
+    measured: (model: string) => `数字由 ${model} 跑出，取每个版本各次的中间值，花费按标价计。`,
     setup: "搭建开发环境",
     setupIntro: "用户想动手时，照这段做：",
     rules: "默认值、版本与发布",
@@ -79,7 +80,7 @@ const WORDS = {
     read: "Read first",
     trees: "Four trees",
     treesIntro:
-      "The larger the number, the more an Agent has to read. The tree of repositories is the section above.",
+      "The larger the number, the more an Agent reads when it needs that entry; none of it is always in its context. An entry counts itself and all below it. The tree of repositories is the section above.",
     files: "Files: how many git tracks in each folder",
     cli: "CLI: characters each command's `--help` prints, its subcommands included",
     skills: "Skills: characters of each `SKILL.md`, without its head",
@@ -95,22 +96,27 @@ const WORDS = {
     data: "Data",
     elsewhere: "Also in",
     checklist: "The three documents of each component",
-    checklistHead: ["Component", "For people", "Read before using it", "Read before changing it"],
+    checklistHead: [
+      "Component",
+      "For people",
+      "Read before using it",
+      "Read before changing it",
+      "Scenario to check a change with",
+    ],
     none: "none",
+    noScenario: "none, run the tests that file names",
     scenarios: "Scenarios",
     scenariosIntro:
-      "To try a change, hand a prompt to an Agent that can run `penguin`. The aim is always better quality, lower cost and more speed.",
+      "To try a change, hand a prompt to an Agent that can work a browser; it walks the scenario on screen as a user would. The aim is always better quality, lower cost and more speed.",
     route: "Passes",
     prompt: "Prompt",
-    missing: "Not possible yet",
     test: "Nightly test",
-    now: "Now",
-    before: "Before",
+    numbers: "Numbers by version",
     unmeasured: "not measured",
-    measure: (m: Measure, usd: string) =>
-      `${m.right} of ${m.runs} runs passed every check, $${usd} and ${m.seconds} seconds a run`,
-    measured: (day: string, model: string) =>
-      `Measured with ${model} on ${day}, at the list price.`,
+    measure: (m: Measure, percent: number, usd: string) =>
+      `${m.version} ${percent}% of the steps worked, $${usd}, ${Math.round(m.seconds)} seconds`,
+    measured: (model: string) =>
+      `Measured with ${model}, the middle run of each version, at the list price.`,
     setup: "Set up a development environment",
     setupIntro: "When the user wants to start, follow this:",
     rules: "Defaults, versions and releases",
@@ -265,6 +271,7 @@ export function mapMarkdown(atlas: Atlas, locale: MapLocale): string {
     }
   }
 
+  const scenarios = atlas.nodes.filter(({ walk }) => walk !== undefined);
   section(3, words.checklist);
   const row = (cells: readonly string[]) => `| ${cells.join(" | ")} |`;
   out.push(row(words.checklistHead), row(words.checklistHead.map(() => "---")));
@@ -280,6 +287,10 @@ export function mapMarkdown(atlas: Atlas, locale: MapLocale): string {
             ? `\`${href.slice(OWN_FILES.length)}\``
             : `[${say(document.title)}](${href.startsWith("/") ? SITE + href : href})`;
         }),
+        scenarios
+          .filter(({ walk }) => walk!.route.includes(node.id))
+          .map(({ title }) => say(title))
+          .join(words.semicolon) || words.noScenario,
       ]),
     );
 
@@ -287,23 +298,26 @@ export function mapMarkdown(atlas: Atlas, locale: MapLocale): string {
   section(
     2,
     words.scenarios,
-    `${words.scenariosIntro}${measurement ? ` ${words.measured(measurement.date, measurement.model)}` : ""}`,
+    `${words.scenariosIntro}${measurement ? ` ${words.measured(measurement.model)}` : ""}`,
     "",
   );
-  const numbers = (measure: Measure) => words.measure(measure, String(measure.usd));
-  for (const node of atlas.nodes) {
-    if (node.walk === undefined) continue;
-    const { path, route, prompt, missing, test, measured } = node.walk;
-    out.push(`### ${say(node.title)}`, "", say(path), "");
-    const said: [string, string | undefined][] = [
+  const numbers = (measure: Measure) =>
+    words.measure(
+      measure,
+      Math.round(100 * measure.quality),
+      String(Number(measure.usd.toFixed(4))),
+    );
+  for (const node of scenarios) {
+    const { route, test, measured } = node.walk!;
+    out.push(`### ${say(node.title)}`, "", say(node.line), "");
+    const said: [string, string][] = [
       [words.route, route.map((id) => say(byId.get(id)!.title)).join(" → ")],
-      [words.now, measured ? numbers(measured.now) : words.unmeasured],
-      [words.before, measured?.before && numbers(measured.before)],
-      [words.missing, missing && say(missing)],
-      [words.test, test && `\`${test}\``],
+      [words.numbers, measured?.map(numbers).join(words.semicolon) ?? words.unmeasured],
+      [words.test, `\`${test}\``],
     ];
-    for (const [label, value] of said) if (value) out.push(`- ${label}${words.colon}${value}`);
-    out.push(`- ${words.prompt}${words.colon}`.trimEnd(), "", quote(say(prompt)), "");
+    for (const [label, value] of said) out.push(`- ${label}${words.colon}${value}`);
+    out.push(`- ${words.prompt}${words.colon}`.trimEnd(), "");
+    out.push(quote(walkPrompt(node.title, node.walk!, locale)), "");
   }
 
   if (atlas.repositories)
