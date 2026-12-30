@@ -30,7 +30,7 @@ const characters = (text: string) => [...text].length;
 
 type Written = Pick<
   Extract<MapNodeInput, { source?: undefined }>,
-  "owns" | "usage" | "goal" | "guides" | "documents"
+  "owns" | "usage" | "principle" | "guides" | "documents"
 >;
 
 /** Where the reference of each component for the coding agents that change it is. */
@@ -55,7 +55,7 @@ export function readingSize({ line, more, caution, begin }: MapNode): Record<key
 }
 
 /** The capabilities at the nearest wire at or above each entry, and the names that lead to it. */
-function* held(
+export function* held(
   entries: readonly TreeEntry[],
   wires: ReadonlyMap<string, string[]>,
   above: readonly string[] = [],
@@ -69,9 +69,12 @@ function* held(
   }
 }
 
-/** Where a plugin's Skill is: a plugin from another repository is read where it is installed. */
-const skillFolder = (repo: string, plugin: string, name: string): string | undefined =>
-  [`plugins/${plugin}`, `packages/server/node_modules/@penguinharness/${plugin}`]
+/** Where a Skill is: a plugin from another repository is read where it is installed. */
+const skillFolder = (repo: string, owner: string, name: string): string | undefined =>
+  (owner === ".agents"
+    ? [owner]
+    : [`plugins/${owner}`, `packages/server/node_modules/@penguinharness/${owner}`]
+  )
     .map((root) => path.join(repo, root, "skills", name))
     .find((at) => fs.existsSync(path.join(at, "SKILL.md")));
 
@@ -80,29 +83,42 @@ const skillFolder = (repo: string, plugin: string, name: string): string | undef
  * `skillMetadataSection` (packages/core/src/state/agent-state.ts) writes it, then what is read when
  * needed. A script beside it is run, not read.
  */
-function measureSkill(repo: string, node: MapNode, errors: string[]): SkillSize[] {
-  const [plugin, name] = (node.source ?? node.id).split(/[/:]/).slice(-2) as [string, string];
-  const dir = skillFolder(repo, plugin, name);
+function measureSkill(repo: string, node: MapNode, errors: string[]): SkillSize | undefined {
+  const [owner, name] = (node.source ?? node.id).split(/[/:]/).slice(-2) as [string, string];
+  const dir = skillFolder(repo, owner, name);
   if (dir === undefined) {
     errors.push(`${node.id}: its SKILL.md is not in plugins/ nor installed. Run \`pnpm install\`.`);
-    return [];
+    return undefined;
   }
   const read = (file: string) => fs.readFileSync(file, "utf8");
   const text = read(path.join(dir, "SKILL.md"));
   const { data, content } = parseSkill(text);
-  return [
-    {
-      id: node.id,
-      name,
-      always: characters(`- \`${name}\` — ${data.description}\n`),
-      used: characters(content),
-      further: fs
-        .globSync("**/*.md", { cwd: dir })
-        .filter((file) => file !== "SKILL.md")
-        .reduce((all, file) => all + characters(read(path.join(dir, file))), 0),
-    },
-  ];
+  return {
+    id: node.id,
+    name,
+    always: characters(`- \`${name}\` — ${data.description}\n`),
+    used: characters(content),
+    further: fs
+      .globSync("**/*.md", { cwd: dir })
+      .filter((file) => file !== "SKILL.md")
+      .reduce((all, file) => all + characters(read(path.join(dir, file))), 0),
+  };
 }
+
+/** Every Skill on the map, by its place. */
+export const measureSkills = (
+  repo: string,
+  nodes: readonly MapNode[],
+  errors: string[],
+): Map<string, SkillSize> =>
+  new Map(
+    nodes
+      .filter(({ kind }) => kind === "skill")
+      .flatMap((node) => {
+        const size = measureSkill(repo, node, errors);
+        return size ? [[node.id, size] as const] : [];
+      }),
+  );
 
 interface Heading {
   depth: number;
@@ -189,6 +205,16 @@ export function readDocument(repo: string, ref: string): MapDocument | string {
   };
 }
 
+/** The longest of these paths that covers a file. */
+export function owningPath(
+  file: string,
+  owned: { has(path: string): boolean },
+): string | undefined {
+  let owner = file;
+  while (owner !== "." && !owned.has(owner)) owner = path.posix.dirname(owner);
+  return owner === "." ? undefined : owner;
+}
+
 /** Lines by the longest path that covers a file; what no path covers is shared. */
 export function countLines(
   sources: Iterable<readonly [file: string, lines: number]>,
@@ -199,9 +225,8 @@ export function countLines(
   let all = 0;
   for (const [file, lines] of sources) {
     all += lines;
-    let owner = file;
-    while (owner !== "." && !owned.has(owner)) owner = path.posix.dirname(owner);
-    if (owner === ".") shared += lines;
+    const owner = owningPath(file, owned);
+    if (owner === undefined) shared += lines;
     else byPath.set(owner, byPath.get(owner)! + lines);
   }
   return { byPath, shared, all };
@@ -212,7 +237,16 @@ export function buildFootprints(
   written: ReadonlyMap<string, Written>,
   nodes: readonly MapNode[],
   workspaces: readonly Workspace[],
-  { trees, wires }: { trees: readonly Tree[]; wires: readonly Wire[] },
+  {
+    trees,
+    wires,
+    skills,
+  }: {
+    trees: readonly Tree[];
+    wires: readonly Wire[];
+    /** By a Skill's place. */
+    skills: ReadonlyMap<string, SkillSize>;
+  },
   errors: string[],
 ): Pick<Atlas, "footprints" | "lines"> {
   const owners = new Map<string, string>();
@@ -240,7 +274,7 @@ export function buildFootprints(
       .filter(({ features }) => features.includes(feature));
 
   const footprintOf = (id: string): Footprint => {
-    const { usage, goal, guides, documents } = written.get(id) ?? {};
+    const { usage, principle, guides, documents } = written.get(id) ?? {};
     if (usage === undefined) errors.push(`${id}: \`usage\` is missing`);
     if (guides === undefined) errors.push(`${id}: \`guides\` is missing`);
     if (documents === undefined) errors.push(`${id}: \`documents\` is missing`);
@@ -313,10 +347,10 @@ export function buildFootprints(
             (node) => node.kind === "skill" && [node.id, node.parent].includes(entry.id),
           ),
         )
-        .flatMap((node) => measureSkill(repo, node, errors)),
+        .flatMap((node) => skills.get(node.id) ?? []),
       data: inTree("data", id).map(({ entry }) => entry.id),
       usage: usage ?? { person: none, agent: null },
-      ...(goal && { goal }),
+      ...(principle && { principle }),
       guides: {
         person: guideForPerson(),
         agent: guideFor("agent"),

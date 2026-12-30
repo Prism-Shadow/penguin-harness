@@ -7,7 +7,7 @@
  * into the code, and the type without the suffix is the same record with them resolved.
  */
 
-import type { RepositoryGroup, RepositoryGuide } from "./repository";
+import type { RepositoryGuide } from "./repository";
 
 /** One text in both languages, each written for its reader. */
 export interface Text {
@@ -30,6 +30,14 @@ export const REGION_IDS = [
   "repositories",
 ] as const;
 export type RegionId = (typeof REGION_IDS)[number];
+
+/** The groups of the components, in the order of the page. */
+export const COMPONENT_GROUPS = [
+  "capabilities/manage",
+  "capabilities/talk",
+  "capabilities/tools",
+  "capabilities/extensions",
+] as const;
 
 export type NodeKind =
   | "region"
@@ -117,10 +125,7 @@ interface NodeBase {
    * takes two), 24 in en.
    */
   line: Text;
-  /**
-   * What a tree writes behind the name, a Chinese character taking two columns: at most 36 for a
-   * command, a file or a folder of the data folder, 24 for the rest. Default: `line`.
-   */
+  /** A few words, where `line` is too long: in the text for Agents. Default: `line`. */
   note?: Text;
   status: Status;
   /** 1 stands in a view of the map, 2 may stand in one, 3 is told of in the detail panel. */
@@ -139,7 +144,7 @@ interface NodeBase {
    */
   begin?: Text[];
   links?: MapLink[];
-  /** A scenario: what it is like when it fully works, and how far a user gets today. */
+  /** A scenario: the way an Agent takes through it, and how well it goes. */
   walk?: Walk;
   /**
    * In a tree: shared by every capability, or needed to make the product at all, so it gets no
@@ -157,7 +162,8 @@ export interface WrittenNode extends NodeBase {
   code?: CodeRef[];
   /**
    * A capability or a part of one: the tree entries made for it that its `code` does not show, by
-   * source (`command:config model`, `file:web.db`, `skill:goal/x`). See `Wire`.
+   * source (`command:config model`, `file:web.db`, `skill:goal/x`). See `Wire`. On a capability
+   * also `repository:<name>`: another public repository that carries part of it.
    */
   wires?: string[];
   /**
@@ -174,14 +180,18 @@ export interface WrittenNode extends NodeBase {
    * of a person is the place itself: `line`, `more`, `caution` and `begin`.
    */
   guides?: Record<Exclude<Reader, "person">, DocumentRef>;
-  /** A capability: what it is like when it succeeds, as in the Skill `project-goals`. */
-  goal?: Text;
+  /**
+   * A capability: the rule that decides most when it is changed, in one line: at most 40 columns
+   * in zh, a Chinese character taking two, and 60 in en.
+   */
+  principle?: Text;
   /** A capability: what else is written about it, by who reads it. */
   documents?: Record<Reader, DocumentRef[]>;
 }
 
 /** `person` uses PenguinHarness, `agent` runs in it, `developer` is a coding agent changing it. */
-export type Reader = "person" | "agent" | "developer";
+export const READERS = ["person", "agent", "developer"] as const;
+export type Reader = (typeof READERS)[number];
 
 /**
  * A page of `packages/docs/content` (by its slug), a `SKILL.md` or another file of the repository.
@@ -210,6 +220,19 @@ export interface Guide {
   path?: string;
 }
 
+/** What a reader begins with, and its characters. */
+export interface CheckedDocument {
+  title: Text;
+  href: Text;
+  size?: number;
+}
+
+/**
+ * By a capability's id: the document each reader has. `null`: there is none, and the page says so.
+ * A person's is a page or a section of the documentation; the place on the map does not count.
+ */
+export type Checklist = Record<string, Record<Reader, CheckedDocument | null>>;
+
 /** What a capability consists of, counted in the code. */
 export interface Footprint {
   /** Lines of source as in `MapNode.size`: the sum of `code`. */
@@ -225,13 +248,10 @@ export interface Footprint {
   /** Entries of the data folder's tree, by id. */
   data: string[];
   usage: { person: Text; agent: Text | null };
-  goal?: Text;
+  principle?: Text;
   guides: Record<Reader, Guide>;
   documents: Record<Reader, MapDocument[]>;
 }
-
-/** A footprint in the page's own chunk: what else is written comes later. */
-export type FootprintSummary = Omit<Footprint, "documents">;
 
 /** In characters, as they go into the model's context; without the line numbers of `read_file`. */
 export interface SkillSize {
@@ -284,21 +304,43 @@ export interface MapEdge {
   kind: "uses" | "serves" | "ships";
 }
 
-/** A scenario as a long-term goal, walked through the components. */
+/** A scenario: a way an Agent can take. */
 export interface Walk {
-  goal: Text;
-  steps: {
-    /** The component it happens in. */
-    node: string;
-    /** A phrase: at most 24 columns in zh, 24 in en. */
-    do: Text;
-    /** What does not work yet; without it the step works. */
-    missing?: Text;
-    /** `test` walks this step. A step that works without it was judged from the code. */
-    tested?: true;
-  }[];
-  /** The end-to-end spec that walks the steps marked `tested`. */
+  /** The way in one sentence, a clause a step: at most 110 characters in zh, 200 in en. */
+  path: Text;
+  /** The components it passes, in order: its route on the map. */
+  route: string[];
+  /** What to hand to an Agent so that it walks the way and reports the three numbers. */
+  prompt: Text;
+  /** What does not work yet, a phrase. */
+  missing?: Text;
+  /** The nightly spec that walks it. */
   test?: string;
+  /** Filled by the build from `content/scenario-results.json`; absent: not measured. */
+  measured?: { now: Measure; before?: Measure };
+}
+
+/** Quality, cost and speed of a scenario, from runs with a real model. */
+export interface Measure {
+  /** Runs in which every check passed, out of `runs`. */
+  right: number;
+  runs: number;
+  /** US dollars a run, at the list price. */
+  usd: number;
+  /** Seconds until a run is done. */
+  seconds: number;
+}
+
+/** `content/scenario-results.json`. */
+export interface ScenarioResults {
+  /** The day of the runs, `YYYY-MM-DD`, and the model they used. */
+  date: string;
+  model: string;
+  /** The commits measured. */
+  now: string;
+  before: string;
+  /** By the last part of a scenario's id. */
+  scenarios: Record<string, { now: Measure; before?: Measure }>;
 }
 
 export interface JourneyStep {
@@ -319,37 +361,19 @@ export interface Journey {
 
 /** One line of a tree. Entries stand in the order the content files write them. */
 export interface TreeEntry {
-  /** Unique across the trees; the id of the place it shows, unless `place` names that. */
+  /** Unique across the trees; the id of the place it shows, or that and the words of a subcommand. */
   id: string;
   /** The name as it is typed or listed: `session`, `traces/`, `penguin-plugin`. */
   name: string;
-  /** A few words behind the name. A subcommand has none: its name says it. */
-  note?: Text;
   children?: TreeEntry[];
-  /**
-   * `cli`: how many commands can be typed below it. `repo` and `skills`: lines of source, tests left
-   * out; a plugin that is only text has none. `data`: never.
-   */
-  size?: number;
   /** Shared by every capability: it has no wire, and that is right. */
   base?: true;
-  /** The place that explains it, where it has none of its own (a subcommand: its command). */
-  place?: string;
-  /** For a folder with a limit of its own: how many it holds, and how many it may. */
-  count?: number;
-  limit?: number;
 }
 
+/** What the wires hang from: the page shows the numbers of three of them as a `Legend`. */
 export interface Tree {
   id: "cli" | "repo" | "data" | "skills";
-  /** What the entries hang from: `penguin`, `~/.penguin/data/`. */
-  root: string;
   entries: TreeEntry[];
-  /** Commands that can be typed; libraries and packages; files and folders; Skills. */
-  count: number;
-  limit?: number;
-  /** Ids of the entries that serve no feature: no wire at, above or below them, and not `base`. */
-  unserved: string[];
 }
 
 /**
@@ -363,33 +387,45 @@ export interface Wire {
   entry: string;
 }
 
-/** Which Skill for what, by who reads it. */
-export interface SkillGuide {
-  reader: Text;
-  skills: GuideSkill[];
-}
+/** The trees beside the world map, in this order. */
+export const LEGEND_IDS = ["repositories", "files", "cli", "skills"] as const;
+export type LegendId = (typeof LEGEND_IDS)[number];
 
-export interface GuideSkill {
-  /** The Skill's place; missing for one that neither is in this repository nor ships with it. */
-  id?: string;
+/** What one tree says of an entry: its name and the tree's one number. */
+export interface LegendEntry {
+  /** Unique in its tree; the id of the place that explains it, where it has one. */
+  id: string;
   name: string;
-  href?: string;
-  /** When to use it. */
-  use: Text;
-  /** Skills it is easily taken for, and what tells them apart. */
-  unlike?: { name: string; how: Text }[];
+  /** Of an entry with children: all of it, the children included. */
+  size: number;
+  children?: LegendEntry[];
 }
 
-/** What a content file writes: a Skill with a place needs no `name` and `use`, the place says both. */
-export interface GuideInput extends Omit<SkillGuide, "skills"> {
-  skills: (Omit<GuideSkill, "name" | "use"> & Partial<Pick<GuideSkill, "name" | "use">>)[];
+/**
+ * A tree beside the world map. It shows one number and nothing else: lines of source of a
+ * repository, tracked files of a folder, characters a command's `--help` prints, characters of a
+ * `SKILL.md` without its head. An entry of size 0 is left out.
+ */
+export interface Legend {
+  id: LegendId;
+  /** The sum of the entries. */
+  total: number;
+  entries: LegendEntry[];
+  /** `repositories` only: the day the other repositories were counted, `YYYY-MM-DD`. */
+  measured?: string;
 }
+
+/**
+ * What a component lights in each tree: the ids of all its entries, at any depth, and its own share
+ * of the number. A folder is not named for what is lit inside it: the page looks there when the
+ * folder is folded.
+ */
+export type Reach = Record<LegendId, { size: number; entries: string[] }>;
 
 /** How somebody starts working on the code, in this repository or one of the others. */
 export interface Repositories {
-  groups: RepositoryGroup[];
   guides: RepositoryGuide[];
-  /** What the button beside the title copies: from an empty folder to a running copy. */
+  /** From an empty folder to a running copy, for any coding agent. */
   setupPrompt: Text;
 }
 
@@ -417,39 +453,39 @@ export interface Atlas {
   nodes: MapNode[];
   edges: MapEdge[];
   journeys: Journey[];
-  budgets: (Budget & { value: number })[];
   trees: Tree[];
   wires: Wire[];
-  /** By a capability's id. */
+  legends: Legend[];
+  /** By a capability's id, as `footprints`. */
+  reach: Record<string, Reach>;
   footprints: Record<string, Footprint>;
+  checklist: Checklist;
+  /** Of the scenarios' numbers. Missing until something is measured. */
+  measurement?: Pick<ScenarioResults, "date" | "model">;
   /** Lines of source no capability owns, and all lines: the footprints and `shared` add up to it. */
   lines: { shared: number; all: number };
-  guide: SkillGuide[];
   /** Missing until the content has it. */
   repositories?: Repositories;
 }
 
 /** A node without what only the detail panel shows. */
-export type NodeSummary = Omit<MapNode, "more" | "caution" | "begin" | "facts" | "code" | "links">;
+export type NodeSummary = Omit<
+  MapNode,
+  "note" | "more" | "caution" | "begin" | "facts" | "code" | "links"
+>;
 
-/**
- * In the page's own chunk: the trees and their wires, what each capability consists of, every
- * region, the nodes named on it, and the parts a capability's tile shows.
- */
+/** In the page's own chunk: the world map, the trees beside it, and the scenarios. */
 export interface AtlasWorld extends Pick<
   Atlas,
-  "commit" | "date" | "version" | "budgets" | "trees" | "wires" | "lines"
+  "commit" | "date" | "version" | "legends" | "reach" | "checklist" | "measurement"
 > {
+  /** Every region and the nodes named on it. */
   nodes: NodeSummary[];
-  /** By capability. */
-  footprints: Record<string, FootprintSummary>;
+  /** By a capability's id. The rest of a footprint is in the index. */
+  footprints: Record<string, Pick<Footprint, "principle">>;
 }
 
-/**
- * Loaded after the first paint: every place by name, how they connect, and the documents about
- * each capability.
- */
-export interface AtlasIndex extends Pick<Atlas, "edges" | "guide" | "repositories"> {
+/** Loaded after the first paint: every place by name, how they connect, and what each is made of. */
+export interface AtlasIndex extends Pick<Atlas, "edges" | "footprints"> {
   nodes: NodeSummary[];
-  documents: Record<string, Footprint["documents"]>;
 }

@@ -3,7 +3,9 @@
  * the repository. It shows every shape the page meets, and is not a source of facts: the numbers
  * and the sentences are examples.
  */
+import { buildChecklist } from "./checklist";
 import { fixtureData, fixtureFootprints, fixtureLines } from "./fixture-footprints";
+import { fixtureLegends, fixtureReach, OTHER_REPOSITORIES } from "./fixture-legends";
 import type { Atlas, MapNode, NodeKind, Text } from "./types";
 
 const t = (zh: string, en: string): Text => ({ zh, en });
@@ -35,15 +37,6 @@ const count = (value: number, zh: string, en: string) => ({
 
 const CAPABILITY_GROUPS: [string, Text, Text, [string, Text, Text][]][] = [
   [
-    "talk",
-    t("对话", "Talk"),
-    t("你怎样把事情交给 AI。", "How you hand work to an AI."),
-    [
-      ["chat", t("Chat", "Chat"), t("说一句话，AI 就动手做", "Say it, and the AI does it")],
-      ["a2ui", t("A2UI", "A2UI"), t("用界面回答，而不只是文字", "Answers with an interface")],
-    ],
-  ],
-  [
     "manage",
     t("管理", "Manage"),
     t("东西放在哪里，由谁来做。", "Where things are, and who does the work."),
@@ -68,9 +61,27 @@ const CAPABILITY_GROUPS: [string, Text, Text, [string, Text, Text][]][] = [
     ],
   ],
   [
-    "core",
-    t("核心组件", "Core"),
-    t("模型、插件、应用和花费。", "Models, plugins, apps and what they cost."),
+    "talk",
+    t("对话", "Conversation"),
+    t("你怎样把事情交给 AI。", "How you hand work to an AI."),
+    [
+      ["chat", t("Chat", "Chat"), t("说一句话，AI 就动手做", "Say it, and the AI does it")],
+      ["a2ui", t("A2UI", "A2UI"), t("用界面回答，而不只是文字", "Answers with an interface")],
+    ],
+  ],
+  [
+    "tools",
+    t("工具", "Tools"),
+    t("能搜，也能看、画、说。", "It can search, see, draw and speak."),
+    [
+      ["search", t("搜索", "Search"), t("带来源的答案", "Answers with sources")],
+      ["multimodal", t("多模态", "Multimodal"), t("看图、画图、说话", "Images, video, speech")],
+    ],
+  ],
+  [
+    "extensions",
+    t("插件", "Plugins"),
+    t("模型、应用、花费，和对话旁的工具。", "Models, apps, costs, and tools beside a chat."),
     [
       [
         "model",
@@ -89,13 +100,6 @@ const CAPABILITY_GROUPS: [string, Text, Text, [string, Text, Text][]][] = [
         t("任务管理器", "Resources"),
         t("看 CPU、内存和进程", "CPU, memory and processes"),
       ],
-    ],
-  ],
-  [
-    "sidebar",
-    t("侧边栏", "Side panel"),
-    t("对话旁边随手打开的工具。", "Tools that open beside a chat."),
-    [
       [
         "file-browser",
         t("文件浏览", "File Browser"),
@@ -130,18 +134,20 @@ const nodes: MapNode[] = [
     t("看得见、听得懂，在群里回话。", "Sees, hears and answers in a group chat."),
     {
       walk: {
-        goal: t(
-          "手机上发一张图，就能拿到结果。",
-          "Send a picture from a phone and get the result.",
+        path: t(
+          "在群里发一张图，Agent 看图，再把画好的新图发回来。",
+          "Send a picture to a group; the Agent looks at it and sends a new one back.",
         ),
-        steps: [
-          { node: "capabilities/world", do: t("在群里发一张图", "Send a picture") },
-          {
-            node: "capabilities/chat",
-            do: t("语音回答", "Hear the answer"),
-            missing: t("有的渠道不收语音", "Some apps take no voice"),
-          },
-        ],
+        route: ["capabilities/world", "capabilities/chat", "capabilities/multimodal"],
+        prompt: t(
+          "看一下我发的图，照着画一张夜晚的，再发回来。",
+          "Look at the picture I sent, draw the same place at night, and send it back.",
+        ),
+        missing: t("有的渠道不收语音", "Some apps take no voice messages"),
+        measured: {
+          now: { usd: 0.12, seconds: 95, right: 3, runs: 3 },
+          before: { usd: 0.19, seconds: 140, right: 2, runs: 3 },
+        },
       },
     },
   ),
@@ -150,18 +156,45 @@ const nodes: MapNode[] = [
     "scenario",
     t("自我改进的 Agent", "Agents that improve themselves"),
     t("在领域任务上越用越好。", "Gets better at a domain by working in it."),
+    {
+      walk: {
+        path: t(
+          "做一次测试，写下缺的规则，再测一次，分数高了才留下。",
+          "Test it, write the rule it lacks, test again, and keep the rule if the score rose.",
+        ),
+        route: ["capabilities/agent", "capabilities/chat", "capabilities/cost"],
+        prompt: t("测试这个 Agent，再改进它。", "Test this Agent, then improve it."),
+        test: "packages/docs/map/test/fixture.test.ts",
+      },
+    },
   ),
   node(
     "scenarios/plugin-app",
     "scenario",
     t("一句话做插件应用", "An app from one sentence"),
     t("构建、调优并发布到市场。", "Build it, tune it, publish it."),
+    {
+      walk: {
+        path: t("说一句话，看它做完。", "Say one sentence and watch it done."),
+        route: ["capabilities/chat"],
+        prompt: t("做一个记账应用。", "Make an expense log."),
+        missing: t("还要人来审核", "A person still reviews it"),
+      },
+    },
   ),
   node(
     "scenarios/browser-operations",
     "scenario",
     t("无人值守的网页操作", "Hands-off web operations"),
     t("重复的网页工作交给 Agent。", "Leave repetitive web work to an Agent."),
+    {
+      walk: {
+        path: t("说一句话，看它做完。", "Say one sentence and watch it done."),
+        route: ["capabilities/chat"],
+        prompt: t("把今天的订单加起来，填进报表。", "Add up today's orders and file the total."),
+        missing: t("还要人来审核", "A person still reviews it"),
+      },
+    },
   ),
 
   node(
@@ -191,16 +224,17 @@ const nodes: MapNode[] = [
     t("CLI", "CLI"),
     t("在终端里完成同样的事。", "The same work from a terminal."),
   ),
-  node(
-    "entrances/cli/agent",
-    "command",
-    t("penguin agent", "penguin agent"),
-    t("创建、配置和导出 Agent。", "Create, configure and export Agents."),
-    {
-      weight: 2,
-      source: "command:agent",
-    },
-  ),
+  ...fixtureLegends
+    .find(({ id }) => id === "cli")!
+    .entries.map(({ id, name }) =>
+      node(
+        id,
+        "command",
+        t(`penguin ${name}`, `penguin ${name}`),
+        t("这条命令做的事。", "What this command does."),
+        { weight: 2, source: `command:${name}` },
+      ),
+    ),
   node(
     "entrances/messaging",
     "entrance",
@@ -215,7 +249,7 @@ const nodes: MapNode[] = [
   ),
 
   node("capabilities", "region", t("能力", "Capabilities"), t("它能做的事。", "What it can do."), {
-    stat: count(17, "能力", "capabilities"),
+    stat: count(19, "能力", "capabilities"),
   }),
   ...CAPABILITY_GROUPS.flatMap(([group, title, line, items]) => [
     node(`capabilities/${group}`, "group", title, line),
@@ -388,6 +422,18 @@ const nodes: MapNode[] = [
     },
   ),
   node(
+    "rules/principles",
+    "group",
+    t("原则", "Principles"),
+    t("拿不准时按它决定。", "What decides when you are not sure."),
+  ),
+  node(
+    "rules/principles/files-are-the-truth",
+    "principle",
+    t("文件为准", "Files are the truth"),
+    t("决定运行的东西都写在文件里。", "What shapes a run is in files you can read."),
+  ),
+  node(
     "rules/versions",
     "standard",
     t("版本规范", "Versions"),
@@ -412,8 +458,19 @@ const nodes: MapNode[] = [
     t("仓库", "Repositories"),
     t("公开的代码放在哪里。", "Where the public code lives."),
     {
-      stat: count(2, "仓库", "repositories"),
+      stat: count(7, "仓库", "repositories"),
     },
+  ),
+  ...Object.keys(OTHER_REPOSITORIES).map((name) =>
+    node(
+      `repositories/${name}`,
+      "repository",
+      t(name, name),
+      t("这个仓库放什么。", "What this repository holds."),
+      {
+        links: [{ label: t("GitHub", "GitHub"), href: `https://github.com/Prism-Shadow/${name}` }],
+      },
+    ),
   ),
   node(
     "repositories/penguin-harness",
@@ -510,11 +567,8 @@ export const fixtureAtlas: Atlas = {
   wires: [],
   footprints: fixtureFootprints,
   lines: fixtureLines,
-  guide: [],
-  budgets: [
-    { key: "libraries", limit: 24, value: 24, reason: "example" },
-    { key: "packages", limit: 16, value: 16, reason: "example" },
-    { key: "commands", limit: 40, value: 38, reason: "example" },
-    { key: "dependencies", limit: 120, value: 120, reason: "example" },
-  ],
+  legends: fixtureLegends,
+  reach: fixtureReach,
+  checklist: buildChecklist(fixtureFootprints),
+  measurement: { date: "2026-12-22", model: "example-model" },
 };

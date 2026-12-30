@@ -1,12 +1,10 @@
 /**
- * The page's four trees and the wires from the capabilities to their entries. An entry's place and
- * order come from the map's nodes; what hangs from what comes from the code: a command's own words,
- * a path's folders, a plugin's Skills.
+ * Four trees and the wires from the capabilities to their entries. An entry's place and order come
+ * from the map's nodes; what hangs from what comes from the code: a command's own words, a path's
+ * folders, a plugin's Skills.
  */
 import type { FoundPlace } from "./extract/found";
-import type { Budget, MapNode, Text, Tree, TreeEntry, Wire } from "./types";
-
-type Budgets = readonly (Budget & { value: number })[];
+import type { MapNode, Tree, TreeEntry, Wire } from "./types";
 
 export interface TreeResult {
   trees: Tree[];
@@ -17,21 +15,13 @@ export interface TreeResult {
 /** More features than this, and an entry is not made for any of them. */
 const MAX_FEATURES = 5;
 
-export const noteOf = (node: MapNode): Text =>
-  node.note ?? { zh: node.line.zh.replace(/。$/, ""), en: node.line.en.replace(/\.$/, "") };
-
 const entryOf = (node: MapNode, name: string): TreeEntry => ({
   id: node.id,
   name,
-  note: noteOf(node),
-  ...(node.size !== undefined && { size: node.size }),
   ...(node.base && { base: true }),
 });
 
 const argumentOf = (node: MapNode) => node.source!.slice(node.source!.indexOf(":") + 1);
-
-const leaves = (entry: TreeEntry): number =>
-  entry.children?.reduce((all, child) => all + leaves(child), 0) ?? 1;
 
 /** `config`, with `config model add` typed under it, holds `model`, which holds `add`. */
 function commandEntry(node: MapNode, commands: readonly string[]): TreeEntry {
@@ -44,13 +34,12 @@ function commandEntry(node: MapNode, commands: readonly string[]): TreeEntry {
     for (const next of words.slice(1)) {
       let child = at.children?.find((entry) => entry.name === next);
       if (child === undefined) {
-        child = { id: `${at.id}/${next}`, name: next, place: node.id };
+        child = { id: `${at.id}/${next}`, name: next };
         (at.children ??= []).push(child);
       }
       at = child;
     }
   }
-  if (root.children !== undefined) root.size = leaves(root);
   return root;
 }
 
@@ -82,19 +71,16 @@ export function buildTrees(
   found: ReadonlyMap<string, FoundPlace>,
   written: ReadonlyMap<string, readonly string[]>,
   commands: readonly string[],
-  budgets: Budgets,
 ): TreeResult {
   const errors: string[] = [];
   const of = (kind: string) => nodes.filter((node) => node.source?.startsWith(`${kind}:`));
   const byId = new Map(nodes.map((node) => [node.id, node]));
-  const budget = (key: Budget["key"]) => budgets.find((item) => item.key === key)!;
   /** A folder of code, shown by the place that groups what is in it. */
-  const holding = (name: string, inside: readonly MapNode[], key: Budget["key"]): TreeEntry[] => {
-    const { value, limit } = budget(key);
+  const holding = (name: string, inside: readonly MapNode[]): TreeEntry[] => {
     const group = byId.get(inside[0]?.parent ?? "");
     if (group === undefined) return [];
     const children = inside.map((node) => entryOf(node, `${argumentOf(node)}/`));
-    return [{ ...entryOf(group, name), children, count: value, limit }];
+    return [{ ...entryOf(group, name), children }];
   };
   const skillsIn = (id: string) =>
     nodes
@@ -106,7 +92,7 @@ export function buildTrees(
     const inside = skills.length > 0 ? "/skills" : "";
     return {
       ...entryOf(node, `${argumentOf(node)}${inside}/`),
-      ...(skills.length > 0 && { children: skills, count: skills.length }),
+      ...(skills.length > 0 && { children: skills }),
     };
   });
   const plugins = of("plugin");
@@ -114,32 +100,21 @@ export function buildTrees(
   const data = fileEntries(of("file"));
   // A plugin with one Skill is that Skill: one line for both.
   const skills = plugins.map((node): TreeEntry => {
-    const { size, ...entry } = entryOf(node, `${argumentOf(node)}/`);
     const children = skillsIn(node.id);
-    const files = found.get(node.source ?? "")?.workspace?.files ?? 0;
     return {
-      ...entry,
-      // One source file is the plugin's list of contents, not code.
-      ...(files > 1 && size !== undefined && { size }),
+      ...entryOf(node, `${argumentOf(node)}/`),
       ...(children.length > 1 && { children }),
     };
   });
   const ownPlugins = plugins.filter((node) => found.get(node.source ?? "")?.workspace);
   const pluginGroup = byId.get(ownPlugins[0]?.parent ?? "");
   const repo: TreeEntry[] = [
-    ...holding("packages/", of("package"), "packages"),
-    ...holding("library/", of("library"), "libraries"),
+    ...holding("packages/", of("package")),
+    ...holding("library/", of("library")),
     // The Skill tree lists them one by one.
     ...(pluginGroup === undefined
       ? []
-      : [
-          {
-            ...entryOf(pluginGroup, "plugins/"),
-            size: ownPlugins.reduce((all, node) => all + (node.size ?? 0), 0),
-            count: ownPlugins.length,
-            base: true as const,
-          },
-        ]),
+      : [{ ...entryOf(pluginGroup, "plugins/"), base: true as const }]),
     ...folders,
   ];
 
@@ -210,57 +185,22 @@ export function buildTrees(
   }
 
   // Once on a branch: what is wired higher up holds for what lies below.
-  const unserved = new Set<string>();
   const wires: Wire[] = [];
-  const settle = (entry: TreeEntry, above: ReadonlySet<string>, covered: boolean): boolean => {
+  const settle = (entry: TreeEntry, above: ReadonlySet<string>): void => {
     const own = [...(features.get(entry.id) ?? [])].filter((feature) => !above.has(feature));
-    const here = new Set([...above, ...own]);
     if (own.length > MAX_FEATURES)
       errors.push(
         `${entry.id}: ${own.length} capabilities name it. Mark it \`base\`, or leave out those it is not made for.`,
       );
     wires.push(...own.map((feature) => ({ feature, entry: entry.id })));
-    const held = covered || entry.base === true || own.length > 0;
-    const below = (entry.children ?? []).map((child) => settle(child, here, held));
-    const serves = held || below.some(Boolean);
-    if (!serves) {
-      for (const child of entry.children ?? []) unserved.delete(child.id);
-      unserved.add(entry.id);
-    }
-    return serves;
+    for (const child of entry.children ?? []) settle(child, new Set([...above, ...own]));
   };
-  const tree = (
-    id: Tree["id"],
-    root: string,
-    entries: TreeEntry[],
-    count: number,
-    limit?: number,
-  ): Tree => {
-    unserved.clear();
-    for (const entry of entries) settle(entry, new Set(), false);
-    return {
-      id,
-      root,
-      entries,
-      count,
-      ...(limit !== undefined && { limit }),
-      unserved: [...unserved],
-    };
-  };
-  const [ofCommands, ofLibraries, ofPackages, ofSkills] = (
-    ["commands", "libraries", "packages", "skills"] as const
-  ).map(budget);
-  const trees = [
-    tree("cli", "penguin", cli, ofCommands!.value, ofCommands!.limit),
-    tree(
-      "repo",
-      "penguin-harness/",
-      repo,
-      ofLibraries!.value + ofPackages!.value,
-      ofLibraries!.limit + ofPackages!.limit,
-    ),
-    tree("data", "~/.penguin/data/", data, [...walk(data)].length),
-    tree("skills", "Skill", skills, ofSkills!.value, ofSkills!.limit),
+  const trees: Tree[] = [
+    { id: "cli", entries: cli },
+    { id: "repo", entries: repo },
+    { id: "data", entries: data },
+    { id: "skills", entries: skills },
   ];
+  for (const tree of trees) for (const entry of tree.entries) settle(entry, new Set());
   return { trees, wires, errors };
 }
