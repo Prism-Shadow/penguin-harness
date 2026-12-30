@@ -68,7 +68,7 @@ describe("settings search", () => {
   it.each([
     ["网络与限制", "/settings/server"],
     ["币种", "/usage#currency"],
-    ["模型库", "/models"],
+    ["模型配置", "/models"],
     ["清理临时文件", "/settings/storage/temporary-files"],
     ["Chrome 扩展", "/settings/access#chrome-extension"],
     ["采集", `/settings/plugins/${COMPUTER}#field:computer-use.capture`],

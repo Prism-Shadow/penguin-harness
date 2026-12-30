@@ -5,20 +5,34 @@
  * - Given the folder is there, or nobody can say whether it is, no line.
  * - Given it is gone, a line names it as soon as the conversation is open, before anything is
  *   sent, and its one button leads to another folder.
+ * - Given an organization's desk, whose folder is set in its chart, the line has no button.
+ * - Given it may not be read, or its drive isn't connected, the line says that and not that it is
+ *   gone, and turns to what is true when that changes.
  * - Given a run deleted it, the line is there when the run ends.
  * - Given it comes back, the line goes by itself.
+ * - Given an answer that takes long, no second question is asked beside it; what happened
+ *   meanwhile is asked about after it.
  * - Given a message was refused for the folder, no toast says it a second time: the focus moves
  *   to the button, also when the line came with that refusal. Any other refusal is not the line's to say.
+ * - Given another conversation, what was known of the first is not said of it.
+ * - Given the box hands over what is in it, its files outlive the box and it keeps none of it.
  */
 import {
   act,
   createElement as h,
+  createRef,
+  type ComponentProps,
   type FunctionComponent,
   type ReactElement,
   type ReactNode,
 } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router";
 import { FolderGoneLine } from "@prismshadow/penguin-library-session/web/chat/body/folder-gone-line";
+import {
+  ChatInput,
+  type ComposerControl,
+} from "@prismshadow/penguin-library-session/web/chat/chat-input";
 import { useFolderGone } from "@prismshadow/penguin-library-session/web/chat/session/use-folder-gone";
 import type { WorkspaceTrouble } from "@prismshadow/penguin-server/api";
 import {
@@ -49,6 +63,12 @@ beforeEach(() => {
   wrong = {};
   looks = 0;
   held = null;
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
   vi.stubGlobal(
     "EventSource",
     class {
@@ -146,6 +166,25 @@ describe("the line over the message box", () => {
     expect(line()).toBeNull();
   });
 
+  it("offers no other folder to an organization's desk", async () => {
+    wrong = { desk: "missing" };
+    await mount(chat("desk"));
+    await wait(100);
+    expect(line()!.textContent).toContain("“old-prototype”");
+    expect(line()!.querySelector("button")).toBeNull();
+  });
+
+  it("says that it may not be read, or that its drive isn't connected, instead of gone", async () => {
+    wrong = { "s-1": "locked" };
+    await mount(chat());
+    await wait(100);
+    expect(line()!.textContent).toContain("no permission to read the folder");
+    wrong = { "s-1": "unplugged" };
+    await wait(6_000);
+    expect(line()!.textContent).toContain("on a drive that isn’t connected");
+    expect(line()!.textContent).not.toContain("exist");
+  });
+
   it("is there when the run that deleted the folder ends", async () => {
     const view = await mount(chat("s-1", true));
     await wait(100);
@@ -155,6 +194,28 @@ describe("the line over the message box", () => {
     await view.rerender(chat("s-1", false));
     await wait(100);
     expect(line()).not.toBeNull();
+  });
+
+  it("asks one question at a time, and once more for what happened meanwhile", async () => {
+    wrong = { "s-1": "missing" };
+    const view = await mount(chat("s-1", true));
+    await wait(100);
+    expect(looks).toBe(1);
+    let answer = () => {};
+    held = new Promise((resolve) => (answer = resolve));
+    await wait(60_000);
+    expect(looks).toBe(2);
+    // The run ends and the window comes to the front while that answer, of before, is on its way.
+    wrong = {};
+    await view.rerender(chat("s-1", false));
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    await wait(100);
+    expect(looks).toBe(2);
+    held = null;
+    await act(async () => answer());
+    await wait(100);
+    expect(looks).toBe(3);
+    expect(line()).toBeNull();
   });
 
   it("points at the way on when a message is refused for the folder, and for nothing else", async () => {
@@ -191,4 +252,72 @@ describe("the line over the message box", () => {
     box.remove();
     expect(document.activeElement).toBe(way);
   });
+
+  it("is said of the conversation it is true of", async () => {
+    wrong = { "s-1": "missing" };
+    const view = await mount(chat("s-1"));
+    await wait(100);
+    expect(line()).not.toBeNull();
+    await view.rerender(chat("s-2"));
+    expect(line()).toBeNull();
+  });
+});
+
+it("hands what is in the box over to another conversation, and keeps none", async () => {
+  const control = createRef<ComposerControl>();
+  const typed: string[] = [];
+  const picked: string[][] = [];
+  const QUOTE = { kind: "excerpt", excerpt: "said before", text: "> said before" } as const;
+  const composer = h(ChatInput, {
+    status: "idle",
+    sessionId: "s-1",
+    agents: [],
+    skills: [{ name: "review", description: "Reviews" }],
+    initialSkills: ["review"],
+    onSkillsChange: (names: string[]) => picked.push(names),
+    approvalMode: "always-ask",
+    approvalModes: ["always-ask"],
+    modelRef: { provider: "p", modelId: "m" },
+    contextNow: 0,
+    onSend: async () => true,
+    onStop: async () => {},
+    onTextChange: (text: string) => typed.push(text),
+    controlRef: control,
+  } as unknown as ComponentProps<typeof ChatInput>);
+  const view = await mount(
+    h(
+      MemoryRouter,
+      null,
+      h(AuthProvider, null, h(SignedIn, null, h(LocaleProvider, null, composer))),
+    ),
+  );
+  await wait(100);
+  await act(async () => {
+    control.current!.restoreMessage({
+      text: "Carry on elsewhere",
+      images: [],
+      files: [{ fileName: "plan.txt", dataUrl: "data:text/plain;base64,Ym9keQ==" }],
+      skills: ["review"],
+    });
+    control.current!.addReference(QUOTE);
+  });
+  expect(document.body.textContent).toContain(QUOTE.excerpt);
+  let given: ReturnType<ComposerControl["handOver"]> | null = null;
+  await act(async () => {
+    given = control.current!.handOver();
+  });
+  // The page may stay mounted behind the next one: nothing of it stands in the box any more.
+  expect(document.querySelector("textarea")!.value).toBe("");
+  expect(document.body.textContent).not.toContain("plan.txt");
+  expect(document.body.textContent).not.toContain(QUOTE.excerpt);
+  await view.unmount();
+  const { text, references, skills, tray } = given!;
+  expect(text).toBe("Carry on elsewhere");
+  expect(tray!.getSnapshot().files.map((file) => file.name)).toEqual(["plan.txt"]);
+  expect(references).toEqual([QUOTE]);
+  expect(skills).toEqual(["review"]);
+  // The stored draft of this conversation keeps none of it either.
+  expect(typed.at(-1)).toBe("");
+  expect(picked.at(-1)).toEqual([]);
+  tray!.dispose();
 });

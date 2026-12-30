@@ -132,15 +132,18 @@ export function WorkspaceSelect({
    * The trigger's tooltip, only while the label leaves out part of the path: the field and its
    * whole value.
    */
-  const withPath = (button: ReactElement) =>
-    pathHidden ? (
-      <Tooltip>
-        <TooltipTrigger render={button} />
-        <TooltipContent className="max-w-96 font-mono wrap-anywhere">{title}</TooltipContent>
-      </Tooltip>
-    ) : (
-      button
-    );
+  const withPath = (button: ReactElement) => (
+    <span className="contents">
+      {pathHidden ? (
+        <Tooltip>
+          <TooltipTrigger render={button} />
+          <TooltipContent className="max-w-96 font-mono wrap-anywhere">{title}</TooltipContent>
+        </Tooltip>
+      ) : (
+        button
+      )}
+    </span>
+  );
 
   // Form: a full-width trigger with a select's look (its label goes mono once a real path is set):
   // the kit's field button, the same surface, edge, insets and type as the Select and the Model

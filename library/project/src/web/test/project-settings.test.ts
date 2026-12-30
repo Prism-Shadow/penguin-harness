@@ -12,6 +12,7 @@
  */
 import { createElement as h } from "react";
 import { hasUnsaved } from "@prismshadow/penguin-kit";
+import type { ModelInfo } from "@prismshadow/penguin-server/api";
 import { en, setActiveStrings, zh } from "@prismshadow/penguin-web/internal";
 import {
   button,
@@ -22,6 +23,7 @@ import {
   pressEscape,
   pressScrim,
   run,
+  switchNamed,
   type,
   unmountAll,
   waitFor,
@@ -30,6 +32,7 @@ import { projectSettingsServer } from "@prismshadow/penguin-web/test-helpers/pro
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { ChatDefaultsSection } from "../projects/project-dialogs/chat-defaults-section";
 import { CreateProjectDialog } from "../projects/project-dialogs/create-project-dialog";
+import { DictationPolishSettings } from "../projects/project-dialogs/dictation-polish-settings";
 import { mountInApp, openProjectSettings } from "./open-project-settings";
 
 const nameField = () => field(en.project.displayName);
@@ -123,6 +126,21 @@ it("names a misspelled approval mode, and Save writes the one that stands in for
   expect(button(en.common.save).disabled).toBe(true);
 });
 
+it("writes dictation's switch at once, and its instructions with Save", async () => {
+  const server = projectSettingsServer();
+  const labelOf = (model: { modelId: string }) => model.modelId;
+  await mountInApp(h(DictationPolishSettings, { projectId: "p1", owner: true, labelOf }));
+  await waitFor(() => document.querySelector('[role="switch"]') !== null);
+  const written = () =>
+    server.fetch.requests.filter((r) => r.method === "PATCH").map(({ body }) => body);
+  await click(switchNamed(en.voice.polish));
+  await waitFor(() => written().length === 1);
+  await type(field(en.voice.prompt), "Keep the names.");
+  await save();
+  await waitFor(() => written().length === 2);
+  expect(written()).toEqual([{ enabled: true }, { prompt: "Keep the names." }]);
+});
+
 it("asks before it deletes the Project or removes a member", async () => {
   const { server, onClose } = await openGeneral();
   const deletes = () => server.fetch.requests.filter((r) => r.method === "DELETE");
@@ -145,6 +163,36 @@ it("asks before it deletes the Project or removes a member", async () => {
   await click(inQuestion(en.common.delete));
   await waitFor(() => onClose.mock.calls.length === 1);
   expect(deletes()[1]!.path).toBe("/api/projects/p1");
+});
+
+it("writes a new default model, and nothing beside it", async () => {
+  const model = (modelId: string): ModelInfo => ({
+    provider: "custom",
+    modelId,
+    credential: { apiKeyMasked: "***" },
+    isDefault: false,
+    effective: { apiKeySource: "model", baseUrlSource: "none", clientTypeSource: "none" },
+    thinking: { derived: [], levels: [], appliesAs: {} },
+  });
+  const server = projectSettingsServer();
+  server.models.push(model("first"), model("second"));
+  await openProjectSettings("defaults");
+  await waitFor(() => shows("first"));
+  await click(
+    [...document.querySelectorAll("button")].find((b) => b.textContent!.includes("first"))!,
+  );
+  const second = () =>
+    [...document.querySelectorAll('[role="option"]')].find((o) =>
+      o.textContent!.includes("second"),
+    );
+  await waitFor(() => second() !== undefined);
+  await click(second()!);
+  await save();
+  const puts = () => server.fetch.requests.filter((r) => r.method === "PUT");
+  await waitFor(() => puts().length > 0);
+  expect(puts().map(({ path, body }) => [path, body])).toEqual([
+    ["/api/projects/p1/models/default", { provider: "custom", modelId: "second" }],
+  ]);
 });
 
 it("keeps every stored default that wasn't touched, and takes out keys nobody knows", async () => {
@@ -182,4 +230,36 @@ it("creates no Project from an empty name or a broken id, and asks before Cancel
   expect(asked()).toBe(true);
   await click(button(en.common.discard));
   expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+it("creates a Project from its name, under the next id where the first is taken", async () => {
+  const server = projectSettingsServer(undefined, { takenId: "research_lab" });
+  const onCreated = vi.fn();
+  await mountInApp(h(CreateProjectDialog, { onClose: () => {}, onCreated }));
+  await waitFor(() => dialogs().length === 1);
+  await type(nameField(), "Research lab");
+  await click(button(en.common.create));
+  await waitFor(() => onCreated.mock.calls.length === 1);
+  expect(onCreated).toHaveBeenCalledWith("research_lab_2", false);
+  const sent = server.fetch.requests.filter((r) => r.method === "POST").map(({ body }) => body);
+  expect(sent).toEqual([
+    { projectId: "research_lab", name: "Research lab" },
+    { projectId: "research_lab_2", name: "Research lab" },
+  ]);
+});
+
+it("lets go of a Project on its way, and takes nobody there when it comes", async () => {
+  const server = projectSettingsServer();
+  const [onClose, onCreated] = [vi.fn(), vi.fn()];
+  await mountInApp(h(CreateProjectDialog, { onClose, onCreated }));
+  await waitFor(() => dialogs().length === 1);
+  await type(nameField(), "Research lab");
+  server.hold();
+  await click(button(en.common.create));
+  await pressEscape();
+  expect(asked()).toBe(false);
+  expect(onClose).toHaveBeenCalledTimes(1);
+  await run(server.release);
+  await waitFor(() => onCreated.mock.calls.length === 1);
+  expect(onCreated).toHaveBeenCalledWith("research_lab", true);
 });

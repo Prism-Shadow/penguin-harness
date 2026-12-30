@@ -2,15 +2,12 @@
 
 - **Date:** 2026-12-23
 - **Type:** fix
-- **Scope:** `web`
+- **Scope:** `library/session`, `web`
 
 [中文版](2026-12-23-low-window-steady.zh.md)
 
-In a window narrower than 1024 px, the bottom panel's edge could jump up and down without end while the window was low, and the message box could be cut to less than one line. How tall the two were also depended on how the window had been resized. Now each window size has one arrangement, and it is there in the first frame.
+In a low window with the bottom panel open, Send stays in view. A long message gives way first: its text scrolls inside the box, and the row under the box and the notices above it keep their place. Before, this held only in a window narrower than 1024 px, where the panel's edge could also jump up and down.
 
-## Details
-
-- A long message gives way first: its text scrolls inside the box, and Send, the row under the box and the notices above it stay in view. This holds at every window width while the bottom panel is open.
-- Opening the panel no longer covers the lower part of a one-line box.
-- The text field keeps the same greatest height in a low window as in a tall one. Before, it could grow past it.
-- When the window changes how much room the message box has, the panel follows at once, without its opening motion.
+- Each window size has one arrangement, whichever way the window was resized to it.
+- The right panel has a least width that grows with the text size, and the conversation beside it keeps its reading width.
+- The bottom panel's least height on a touch screen leaves room for a row under the panel's own bars.

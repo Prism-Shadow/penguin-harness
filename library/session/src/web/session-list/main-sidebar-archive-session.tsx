@@ -9,7 +9,6 @@ import { afterLeaving, rowElement } from "./leaving-row";
 import type { useMainSidebarFetchScope } from "./main-sidebar-fetch-scope";
 import { startNewChat } from "./start-new-chat";
 
-/** Consecutive live main statements 116..122, called once in original hook order. */
 export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSidebarFetchScope>) {
   const pages = usePageWorkspace();
   const {

@@ -11,19 +11,22 @@
  * - nothing can be deleted from the change of a filter until its list has landed, so the question
  *   never changes under the reader's eyes;
  * - a chat pinned in the sidebar says so, and the one press over the list leaves it out;
- * - while many go, the dialog counts them and can stop.
+ * - while many go, the dialog counts them and can stop;
+ * - an answer is waited for far longer than any other call's: giving up would report a failure while
+ *   the server goes on deleting.
  *
  * What the server kept, and why, is storage-sessions-state.test.ts's.
  */
 // The face's host first: the page calls the app's `apiFetch` and toasts through it.
 import "@prismshadow/penguin-web/test/plugin-host";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, createElement as h } from "react";
 import type { StorageSessionRow } from "../../src/types";
 import { formatSize } from "../../src/web/storage-format";
 import { StorageOldChatsReview } from "../../src/web/storage-sessions-dialog";
 import { LocaleProvider } from "@prismshadow/penguin-web/internal";
 import { S } from "../../src/web/strings";
+import { apiSocket } from "@prismshadow/penguin-web/test/socket-stand-in";
 import {
   button,
   click,
@@ -265,5 +268,16 @@ describe("clean up old chats", () => {
     // The words stay until the next question, and no toast says them again.
     expect(notice()).toBeUndefined();
     expect(toasts).toEqual([]);
+  });
+
+  it("waits half an hour for the answer to a delete", async () => {
+    const call = vi.spyOn(apiSocket, "call");
+    await open(many);
+    await deleteAll(30);
+    await waitFor(() => notice() !== undefined);
+    const options = call.mock.calls.filter(([, path]) => path.endsWith("/delete")).map((c) => c[2]);
+    expect(options).toHaveLength(3);
+    for (const one of options) expect(one).toMatchObject({ answerTimeoutMs: 30 * 60_000 });
+    call.mockRestore();
   });
 });

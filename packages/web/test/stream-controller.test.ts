@@ -728,6 +728,19 @@ describe("approval re-delivery (origin composite key + missing-card backfill)", 
     expect(h.controller.pendingApprovals.size).toBe(0);
   });
 
+  it("keeps the question's id for its answer, and drops a question that is closed without one", async () => {
+    const h = createHarness();
+    const p = h.controller.load();
+    h.resolveLoad([]);
+    await p;
+    const tc = withOrigin(toolCall({ name: "x", arguments: "{}", toolCallId: "t1" }), "c1");
+    const origin = ["c1"];
+    h.controller.handleServer({ type: "approval_request", id: "q1", toolCall: tc, origin });
+    expect([...h.controller.pendingApprovals.values()].map((a) => a.id)).toEqual(["q1"]);
+    h.controller.handleServer({ type: "approval_closed", id: "q1", toolCallId: "t1", origin });
+    expect(h.controller.pendingApprovals.size).toBe(0);
+  });
+
   it("approval_closed takes back the question of a stopped subagent, and no other under the same id", async () => {
     const tc = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "t1" });
     const h = createHarness();
@@ -786,6 +799,51 @@ describe("approval re-delivery (origin composite key + missing-card backfill)", 
     h.controller.handleRecord(approvalDecision("deny", "t1"));
     const card = findToolCard(h.controller.model, undefined, "t1") as ToolCallItem;
     expect(card.decisionSource).toBe("remote");
+  });
+});
+
+describe("a record the stream delivers after the window that holds it was built", () => {
+  const [question, answer] = HISTORY_TASK as [AmspRecord, AmspRecord];
+  const load = async (records: AmspRecord[]) => {
+    const h = createHarness();
+    h.controller.handleServer({ type: "task_state", state: "running" });
+    const done = h.controller.load();
+    h.resolveLoad(records);
+    await done;
+    return h;
+  };
+  const kinds = (h: Harness) => h.controller.model.items.map((i) => i.kind);
+
+  // The server writes a record before it publishes it, and a window can be read in between.
+  it("is drawn once", async () => {
+    const h = await load([question]);
+    h.controller.handleRecord(question, "e1-1");
+    h.controller.handleRecord(answer, "e1-2");
+    expect(kinds(h)).toEqual(["user_text", "assistant_text"]);
+  });
+
+  it("is drawn once when a subagent's record comes first", async () => {
+    const h = await load([question, answer]);
+    h.controller.handleRecord(withOrigin(at(assistantText("child"), LATER), "c1"), "e1-1");
+    h.controller.handleRecord(question, "e1-2");
+    h.controller.handleRecord(answer, "e1-3");
+    expect(kinds(h).filter((kind) => kind !== "subagent")).toEqual(["user_text", "assistant_text"]);
+  });
+
+  // The window can hold a message its run has not written yet; the run announces its start first.
+  it("is drawn once when the run's own start is announced before it", async () => {
+    const h = await load([...turns(2), question]);
+    h.controller.handleRecord(at(taskBegin(), LATER), "e1-1");
+    h.controller.handleRecord(question, "e1-2");
+    h.controller.handleRecord(at(assistantText("answer"), LATER), "e1-3");
+    expect(kinds(h).filter((kind) => kind === "user_text")).toHaveLength(3);
+  });
+
+  it("does not swallow the same words sent again", async () => {
+    const h = await load([question]);
+    h.controller.handleRecord(question, "e1-1");
+    h.controller.handleRecord(at(userText("question"), LATER), "e1-2");
+    expect(kinds(h)).toEqual(["user_text", "user_text"]);
   });
 });
 

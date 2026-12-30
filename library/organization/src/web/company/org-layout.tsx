@@ -90,7 +90,11 @@ export function useOrg(): OrgContextValue {
  */
 function OrgCenteredFrame({ children }: { children: ReactNode }) {
   return (
-    <PageFrame width="full" contentClassName="flex min-h-full flex-col justify-center">
+    <PageFrame
+      width="full"
+
+      contentClassName="flex min-h-full flex-col justify-center"
+    >
       {children}
     </PageFrame>
   );

@@ -70,7 +70,7 @@ describe("buildAiDraft", () => {
   });
 
   it("starts without goal mode and its budget, which nobody chose for this prompt", () => {
-    const draft = buildAiDraft({ goal: { budget: "500k" } }, { agentId: "a", text: "t" });
+    const draft = buildAiDraft({ goal: true }, { agentId: "a", text: "t" });
     expect("goal" in draft).toBe(false);
   });
 

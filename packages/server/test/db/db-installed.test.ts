@@ -1,8 +1,9 @@
 /**
  * The databases people have when they get this build: of the last release, of main since each
- * package declares its own tables (#2506), and of the builds of ui-rewrite, which ran four
- * migrations of their own. What those made is declared like the rest now (auth, session and trace
- * `schema.ts`).
+ * package declares its own tables (#2506), and of the preview builds, which ran four
+ * migrations of their own. What those made is declared like the rest now (session and trace
+ * `schema.ts`), but for the table of the users' fonts: a table that nothing declares stays, with
+ * its rows.
  *
  * - Given any of the three, the App starts on it; every table, column and index is what a new
  *   database has, and every row is as it was. A second start changes nothing. One column of a preview
@@ -26,7 +27,7 @@ const AT = "2026-12-20T08:00:00.000Z";
 const RELEASE_LEDGER = ["2026-09-02-drop-goal-state", "2026-12-09-usage-records-modalities"];
 const MAIN_LEDGER = ["2026-09-02-drop-goal-state", "2026-09-16-company-mode-channels"];
 
-/** What the builds of ui-rewrite ran, by the names they left in the ledger. FROZEN. */
+/** What the preview builds ran, by the names they left in the ledger. FROZEN. */
 const OUR_STEPS: Record<string, string> = {
   "2026-12-22-sessions-parent": "ALTER TABLE sessions ADD COLUMN parent_session_id TEXT",
   "2026-12-22-queued-messages": `
@@ -68,7 +69,7 @@ const PEOPLE = `
   INSERT INTO user_drafts (user_id, draft_key, session_id, value_json, updated_at)
     VALUES ('ben', 'session:s1', 's1', '{"text":"half a sentence"}', '${AT}');`;
 
-/** What only the builds of ui-rewrite could hold. */
+/** What only the preview builds could hold. */
 const OUR_ROWS = `
   UPDATE sessions SET parent_session_id = 's1' WHERE session_id = 's2';
   INSERT INTO queued_messages (id, session_id, sender, recall, sent_at)
@@ -99,7 +100,7 @@ function form(file: string, ledger: readonly string[], ours: boolean): void {
 function shape(db: DatabaseSync, leftOver?: string): unknown {
   const objects = db
     .prepare(
-      "SELECT type, name, tbl_name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND tbl_name <> 'schema_migrations' ORDER BY type, name",
+      "SELECT type, name, tbl_name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND tbl_name NOT IN ('schema_migrations', 'user_fonts') ORDER BY type, name",
     )
     .all() as { type: string; name: string; tbl_name: string }[];
   return objects.map((o) => ({
@@ -163,7 +164,7 @@ describe("a database that is there already", () => {
   it.each([
     ["the last release, 0.2.23", RELEASE_LEDGER, false],
     ["main since #2506", MAIN_LEDGER, false],
-    ["a build of ui-rewrite", RELEASE_LEDGER, true],
+    ["a preview build", RELEASE_LEDGER, true],
   ])(
     "opens after %s with its rows, as a new one is",
     async (_from, names, ours) => {
@@ -201,7 +202,6 @@ describe("a database that is there already", () => {
     const [now, kept] = [shape(db), rows(db)];
     db.exec(`
       DROP TABLE queued_messages;
-      DROP TABLE user_fonts;
       ALTER TABLE sessions DROP COLUMN parent_session_id;`);
     expect(await app.reload()).toBe(true);
     expect(shape(db)).toEqual(now);

@@ -61,7 +61,7 @@ async function refuse(page, socket, { read, http }) {
 async function start(page, { of, path }) {
   await page.setViewportSize({ width: 1440, height: 900 });
   const entry = (await shellPages(page, ADMIN_ID, ADMIN_PASSWORD)).find((one) => one.name === of);
-  await setAccountPrefs(page.request, { workMode: entry?.mode ?? "dev" });
+  await setAccountPrefs(page.request, { lang: "zh", workMode: entry?.mode ?? "dev" });
   return { socket: await watchSocket(page), path: entry?.path ?? path };
 }
 

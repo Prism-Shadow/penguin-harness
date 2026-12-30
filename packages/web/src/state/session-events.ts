@@ -1,5 +1,5 @@
 import type { ServerEvent } from "@prismshadow/penguin-server/api";
-import { forgetSessionFiles } from "../lib/draft-uploads";
+import { forgetSessionUploads } from "../lib/draft-uploads";
 import { WORKBENCH_BUILDING_EVENT, WORKBENCH_UPDATED_EVENT } from "../lib/workbench-tabs";
 import { publishMachinesChanged } from "./machines";
 import type { SessionsStore } from "./sessions-store";
@@ -44,7 +44,7 @@ export function applyUserEvent(
       else list.addCreated(ev.session, source);
       return;
     case "session_deleted":
-      void forgetSessionFiles(ev.sessionId);
+      forgetSessionUploads(ev.sessionId);
       list.noteListingChange({ ...idsOf(ev), kind: "deleted" });
       return;
     case "session_archived":

@@ -1,7 +1,7 @@
 /**
  * Guard: the field-marker contract. The UI package's forms (forms/field/field.tsx) draw the red
  * "*" on a required field and nothing on an optional one; the screens rewritten on the kit follow
- * its Forms pattern instead (packages/kit-site patterns/forms.mdx): no mark on a required field,
+ * its Forms pattern instead (the penguin-plugin Skill's kit/flows/forms.md): no mark on a required field,
  * and "(optional)" on an optional one through the kit's `FieldLabel optional`, whose words are the
  * kit's. **Either way, no app file hand-rolls a red "*", and no app dictionary writes the word
  * "optional" in a label.** How RequiredMark and a required Input render is the UI package's to
@@ -184,7 +184,7 @@ describe("required mark", () => {
   ] as const) {
     it(`never says "optional" in a ${locale} label`, () => {
       // A form on the kit marks an optional field with the kit's own `FieldLabel optional`,
-      // whose words are the kit's (packages/kit-site patterns/forms.mdx), never the app's.
+      // whose words are the kit's (its Forms pattern), never the app's.
       const said = optionalWording(dict).filter((p) => !PROSE_EXCEPTIONS[locale].has(p));
       expect(
         said,

@@ -28,7 +28,7 @@
  * Agent.
  */
 import type { OrganizationDeleteResponse } from "./types.js";
-import { isHttpError } from "@prismshadow/penguin-library-http/errors";
+import { HttpError, isHttpError } from "@prismshadow/penguin-library-http/errors";
 import type { OrgService } from "./runtime/service.js";
 
 /**

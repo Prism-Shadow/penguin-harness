@@ -9,11 +9,11 @@
  * a consumer's `workspace:*` dependency is linked to this directory.
  *
  * With `workbenchRuntime: true` (the Web App's config, and only it) it also copies the package's
- * built runtime, `dist/workbench/`, and the component kit's half of it into the dist as `workbench-runtime/`. The server reads it from
- * wherever it reads the Web App's files, so every form of the server carries the runtime that
- * answers its Workbench pages. That directory is the one output of this package anything in the
- * repository reads, so a build without it fails rather than shipping a server whose TSX pages
- * cannot load.
+ * built runtime, `dist/workbench/`, and the component kit's half of it into the dist as
+ * `workbench-runtime/`. The server reads it from wherever it reads the Web App's files, so every
+ * form of the server carries the runtime that answers its Workbench pages. That directory is the
+ * one output of this package anything in the repository reads, so a build without it fails rather
+ * than shipping a server whose TSX pages cannot load.
  *
  * Every build also carries the built-in theme packs' sources (PRFC-0026 「导出」), so a server can
  * export a built-in pack — the way a person starts a pack of their own — from the very build it

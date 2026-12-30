@@ -12,6 +12,10 @@
  *   page has it.
  * - Given a page that went away after it had it and before the server heard so, the next page shows
  *   it once and tells the server.
+ * - Given one whose words were sent on before the server heard that they were taken, the next page
+ *   tells the server and leaves the box empty.
+ * - Given a page opened again while the message it shows is on its way, one that comes back waits
+ *   until that has gone, and the box holds it alone.
  * - Given one that is refused (another person's, or gone), the box stays as it is, without a word.
  * - Given one that could not be read, or whose removal the server did not hear, the page asks again
  *   when it is offered again, and does not put it into the box a second time.
@@ -69,6 +73,10 @@ const sent = () =>
     attachments: [],
     left: () => ({ text: "", references: [], skills: [] }),
   });
+/** What the page knows of a message that is on its way out of the box. */
+type OnItsWay = Pick<Props, "sendWaiting" | "alreadySent" | "onAlreadySent">;
+let onItsWay: OnItsWay = {};
+let goOn: (next: OnItsWay) => void;
 /** Whether the page stores its draft; one beside a tool does not. */
 let stores = true;
 /** Locks as a browser has them, asked for with `ifAvailable`. */
@@ -96,6 +104,8 @@ function Composer({ offered }: { offered: readonly string[] }) {
   const [list, setList] = useState(() => listOf(offered));
   offer = setList;
   const [isStored] = useState(stores);
+  const [sending, setSending] = useState(onItsWay);
+  goOn = setSending;
   draft = useSessionDraft(isStored ? SESSION : null);
   const props = {
     status: "idle",
@@ -108,6 +118,7 @@ function Composer({ offered }: { offered: readonly string[] }) {
     contextNow: 0,
     onSend: async () => true,
     onStop: async () => {},
+    ...sending,
     initialText: draft.initial.text,
     onTextChange: draft.onTextChange,
     returnedSteering: list,
@@ -143,6 +154,7 @@ const asked = () =>
 beforeEach(() => {
   stubLocalStorage(memoryStorage());
   stores = true;
+  onItsWay = {};
   vi.stubGlobal("matchMedia", () => ({
     matches: false,
     addEventListener() {},
@@ -263,6 +275,26 @@ it("shows a message once whose page went before the server heard that it was tak
   await waitFor(() => stored().tookBack === undefined);
   expect(box()).toBe("the words");
   expect(stored().text).toBe("the words");
+});
+
+it("leaves words alone that were sent before the server heard that they were taken", async () => {
+  const taken = answer;
+  answer = (request, id) => {
+    if (request.method === "GET") return taken(request, id);
+    throw new TypeError("the line is dead");
+  };
+  await open("the words");
+  await waitFor(() => asked().length === 2);
+  await run(sent);
+  await unmountAll();
+
+  answer = taken;
+  await open("the words");
+  await waitFor(() => asked().length === 3);
+  await waitFor(
+    () => localStorage.getItem(sessionDraftKey(ADMIN_ME.user.userId, SESSION)) === null,
+  );
+  expect(box()).toBe("");
 });
 
 it("says nothing about a message that is not this person's", async () => {
@@ -448,6 +480,24 @@ it("lets the other windows have a message once it was sent from an unstored box"
   await waitFor(() => asked().at(-1) === "DELETE the words");
   await settle();
   expect(await free()).toBe(true);
+});
+
+it("waits for the message that the box was opened with", async () => {
+  const mark = { sentAt: "2026-12-23T10:00:00.000Z", text: "on its way", body: "on its way" };
+  localStorage.setItem(
+    sessionDraftKey(ADMIN_ME.user.userId, SESSION),
+    JSON.stringify({ text: "on its way", sending: mark }),
+  );
+  onItsWay = { sendWaiting: true };
+  await open("came back");
+  await waitFor(() => box() === "on its way");
+  await settle();
+  expect(asked()).toEqual([]);
+  // The transcript has it now: it leaves the box, and the other one comes.
+  await run(() => goOn({ alreadySent: mark, onAlreadySent: (gone) => draft.discard(gone) }));
+  await waitFor(() => asked().length === 2);
+  expect(box()).toBe("came back");
+  expect(stored().text).toBe("came back");
 });
 
 it("puts a file into the box once", async () => {

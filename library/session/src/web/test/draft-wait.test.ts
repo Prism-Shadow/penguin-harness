@@ -231,6 +231,36 @@ describe("a message sent before the page knows all it needs", () => {
     ).toEqual(["m-1"]);
   });
 
+  it("goes out by itself when the models come after a read that failed", async () => {
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout", "performance"],
+      shouldAdvanceTime: true,
+    });
+    let down = true;
+    let failAll = () => {};
+    const broken = new Promise<void>((resolve) => (failAll = resolve));
+    const world = draftWorld({
+      readModels: async () => {
+        if (!down) return MODELS;
+        await broken;
+        throw new Error("offline");
+      },
+    });
+    const router = await typed();
+    await click(button(S.chat.send));
+    await run(() => failAll());
+    await settle();
+    expect(world.creates()).toEqual([]);
+    expect(hasButton(S.chat.sendWaiting)).toBe(true);
+    expect(composer().value).toBe(MESSAGE);
+
+    // The page asks again by itself, a second later.
+    down = false;
+    await run(() => vi.advanceTimersByTimeAsync(1_100));
+    await waitFor(() => whereIs(router) === "/chat/session-1", 40);
+    expect(world.creates()).toHaveLength(1);
+  });
+
   it("is not refused in the moment between the models and the choice of the default one", async () => {
     const world = draftWorld({ models: null });
     await typed();

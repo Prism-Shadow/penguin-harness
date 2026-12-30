@@ -6,6 +6,7 @@
  * - Returning to an unsent conversation restores its staged upload and text.
  * - Account settings and repeated New chat shortcuts leave a fresh sidebar empty; sending
  *   creates one real conversation in its Workspace.
+ * - A conversation deleted elsewhere takes the upload that waited in it off the server.
  */
 import { test, expect } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login, provisionAndLogin } from "./auth.mjs";
@@ -101,6 +102,31 @@ test("two Sessions keep their own drafts and attachments without splitting the p
   await sessionRow(page, first).click();
   await expect(one.locator(composer)).toHaveValue("First conversation draft");
   await expect(one.getByText("workspace-notes.txt", { exact: true })).toBeVisible();
+});
+
+test("a Session deleted elsewhere drops the upload that waited in it", async ({ page }) => {
+  const socket = await watchSocket(page);
+  const [first, second] = await start(page, "switchdeleted");
+  const one = slot(page, first);
+  const answered = page.waitForResponse(
+    (r) => r.request().method() === "POST" && r.url().includes("/api/me/uploads"),
+  );
+  await one.locator('input[type="file"]:not([accept])').setInputFiles({
+    name: "waiting.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Never sent"),
+  });
+  const { uploadId } = await (await answered).json();
+  await sessionRow(page, second).click();
+  await expect(one).not.toBeVisible();
+  const dropped = socket.nextCall(
+    (call) => call.method === "DELETE" && call.path.endsWith(`/api/me/uploads/${uploadId}`),
+  );
+  await expect(await page.request.delete("/api/sessions/" + first.slice(5))).toBeOK();
+  await dropped;
+  // While the pointer is on the list, the row stays in its place, dimmed.
+  await page.mouse.move(900, 300);
+  await expect(sessionRow(page, first)).toHaveCount(0);
 });
 
 for (const width of [1280, 375]) {

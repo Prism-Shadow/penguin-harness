@@ -40,6 +40,7 @@ import { DEFAULT_COMMAND_POLICY_RULES } from "./command-policy-defaults.js";
 import { canonicalClientType, sameClientType } from "./client-type.js";
 import { groupKeyReaches, sameEndpoint } from "./model-connection.js";
 import { projectConfigPath } from "./paths.js";
+import { reportUnreadSetting, settingAsWritten, unknownKeysOf } from "./unread-setting.js";
 import {
   PLUGIN_MACHINE_ID,
   effectivePluginTable,
@@ -52,7 +53,6 @@ import {
   type PluginTable,
   type PluginTables,
 } from "./plugin-tables.js";
-import { reportUnreadSetting, settingAsWritten, unknownKeysOf } from "./unread-setting.js";
 
 export {
   PLUGIN_MACHINE_ID,

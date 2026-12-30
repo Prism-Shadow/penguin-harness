@@ -180,14 +180,26 @@ describe("promptApproval", () => {
     expect(decision).toBe("deny");
   });
 
-  it('returns "deny" for every later call of a run whose input has ended', async () => {
+  it('returns "deny" immediately on subsequent calls after EOF without writing a prompt', async () => {
     const input = Readable.from([]);
-    const { stream } = collector();
-    const decisions = [];
-    for (let call = 0; call < 3; call++) {
-      decisions.push(await promptApproval({ input, output: stream, t }));
-    }
-    expect(decisions).toEqual(["deny", "deny", "deny"]);
+    const first = collector();
+    expect(await promptApproval({ input, output: first.stream, t })).toBe("deny");
+
+    const second = collector();
+    expect(await promptApproval({ input, output: second.stream, t })).toBe("deny");
+    expect(second.text()).toBe("");
+  });
+
+  it('returns "deny" when the input stream is destroyed mid-prompt or already destroyed', async () => {
+    const input = new PassThrough();
+    const first = collector();
+    const pending = promptApproval({ input, output: first.stream, t });
+    input.destroy();
+    expect(await pending).toBe("deny");
+
+    const second = collector();
+    expect(await promptApproval({ input, output: second.stream, t })).toBe("deny");
+    expect(second.text()).toBe("");
   });
 });
 
@@ -262,6 +274,17 @@ describe("promptApproval on a terminal", () => {
     look();
     input.write("y\n");
     expect(await decision).toBe("allow");
+  });
+
+  it("denies when the terminal goes away under the question, and every later call", async () => {
+    const input = terminal();
+    const { stream, text } = collector();
+    const decision = promptApproval({ input, output: stream, t });
+    await vi.waitFor(() => expect(text()).toContain(t.approvePrompt()));
+    input.destroy();
+    expect(await decision).toBe("deny");
+    expect(await promptApproval({ input, output: stream, t })).toBe("deny");
+    expect(text()).toBe(t.approvePrompt());
   });
 
   it("denies on a Ctrl-C pressed as the question was about to come", async () => {

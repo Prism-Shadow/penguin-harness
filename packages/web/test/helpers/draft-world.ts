@@ -21,7 +21,7 @@
  * draft lands.
  */
 import { vi } from "vitest";
-import { createElement as h, useSyncExternalStore } from "react";
+import { createElement as h, useEffect, useState, useSyncExternalStore } from "react";
 import { Outlet, RouterProvider, createMemoryRouter } from "react-router";
 import type {
   ChatDefaultsDto,
@@ -39,6 +39,7 @@ import { LocaleProvider } from "../../src/state/locale";
 import { ProjectProvider, useProject } from "../../src/state/project";
 import { MachinesProvider } from "../../src/state/machines";
 import { SessionsProvider, useSessions } from "../../src/state/sessions";
+import { readUntilAnswered } from "@prismshadow/penguin-library-session/web/chat/session/main-chat-helpers";
 import { DraftView } from "@prismshadow/penguin-library-session/web/chat/body/draft-view";
 import { ADMIN_ME } from "./admin-settings";
 import { socketWorld } from "./api-socket-world";
@@ -103,6 +104,12 @@ export interface DraftWorld {
   fetch: FakeFetch;
   /** The Sessions each server holds now, by id: this server's under null. */
   sessionsOn(machine: string | null): string[];
+  /** The page has read the model table (a world made with `modelsLate`). */
+  modelsRead(): void;
+  /** The model table the page holds from now on (null: not read, or not readable); the caller settles it. */
+  giveModels(models: ModelsResponse | null): void;
+  /** Times the page asked for the model table again. */
+  modelAsks(): number;
   /** Creates (POST …/sessions), on any server, so far. */
   creates(): FetchRequest[];
   /** Tasks (POST /api/sessions/:id/tasks), on any server, so far. */
@@ -117,10 +124,6 @@ export interface DraftWorld {
   hold(what: "create" | "task"): void;
   /** Lets every held request go on (and holds no more); the caller settles the page. */
   release(): void;
-  /** The model table the page holds from now on (null: not read, or not readable); the caller settles it. */
-  giveModels(models: ModelsResponse | null): void;
-  /** Times the page asked for the model table again. */
-  modelAsks(): number;
   /** The next task answers with a new id, the way a Session with no Trace self-heals. */
   healNext(): void;
   /**
@@ -133,22 +136,25 @@ export interface DraftWorld {
 
 /** The model table the current world's Project answers with, and the draft is handed. */
 let projectModels: ModelsResponse | null = MODELS;
+/** Times the page asked for it again. */
 let modelAsks = 0;
-const modelListeners = new Set<() => void>();
-const giveModels = (models: ModelsResponse | null) => {
-  projectModels = models;
-  for (const listener of modelListeners) listener();
-};
+/** Whether the page has read that table yet, and the drafts that wait to be told. */
+let modelsKnown = true;
+const modelReaders = new Set<() => void>();
+/** How the page reads it for the draft, when the test decides that. */
+let readModels: (() => Promise<ModelsResponse>) | undefined;
 
 /**
  * `chatDefaults` is the Project's `[default_chat]` block the server answers with (none by
  * default), or what each server answers (null for this one: a block, a refusal, or a promise
- * the test settles); `models` its model table ({@link MODELS} by default, null until
- * {@link DraftWorld.giveModels}); `agents` and `readModels` stand in for this server's answer to its
- * Agent list and its model table while they return one; `role` the signed-in
+ * the test settles); `models` its model table ({@link MODELS} by default), which with
+ * `modelsLate` the draft is handed only once {@link DraftWorld.modelsRead} says so; `readModels` the
+ * page's own read of it, which may take its time or fail; `beforeAgents` runs before its Agents are
+ * listed, and an answer it gives goes out instead; `role` the signed-in
  * user's role in it (owner by default). `plugins` is the plugin library and the hook packages the
  * Agent starts with; without it the plugin routes are not there. `account` is the signed-in
- * user's preferences as GET /api/me/prefs answers them (none by default). `extra` answers what
+ * user's preferences as GET /api/me/prefs answers them (none by default). `agents` answers the list
+ * of Agents in this world's place, or passes with undefined. `extra` answers what
  * this world does not (another surface's routes, on any server), or passes with undefined.
  */
 export function draftWorld(
@@ -157,17 +163,21 @@ export function draftWorld(
       | ChatDefaultsDto
       | ((machine: string | null) => ChatDefaultsDto | Response | Promise<ChatDefaultsDto>);
     models?: ModelsResponse | null;
-    readModels?: () => Response | undefined;
-    agents?: () => Response | Promise<Response> | undefined;
+    modelsLate?: boolean;
+    readModels?: () => Promise<ModelsResponse>;
+    beforeAgents?: () => Promise<Response | void>;
     role?: ProjectRole;
     plugins?: { library: PluginItem[]; hooks: string[] };
     account?: UiPrefs;
+    agents?: () => Response | Promise<Response> | undefined;
     extra?: (request: FetchRequest) => Response | Promise<Response> | undefined;
   } = {},
 ): DraftWorld {
   socketWorld.reset();
   projectModels = options.models === undefined ? MODELS : options.models;
   modelAsks = 0;
+  modelsKnown = options.modelsLate !== true;
+  readModels = options.readModels;
   /** Every Session by id, with the server that holds it (null = this one). */
   const sessions = new Map<string, { info: SessionInfo; machine: string | null }>();
   let seq = 0;
@@ -253,10 +263,12 @@ export function draftWorld(
       const answered = await defaults(machine);
       return answered instanceof Response ? answered : json(answered);
     }
-    if (path === `${project}/models`) return options.readModels?.() ?? json(projectModels);
+    if (path === `${project}/models`) return json(projectModels);
     if (path === `${project}/agents` && method === "GET") {
       const answered = machine === null ? await options.agents?.() : undefined;
       if (answered !== undefined) return answered;
+      const instead = await options.beforeAgents?.();
+      if (instead) return instead;
       return json({
         agents: [
           {
@@ -269,6 +281,7 @@ export function draftWorld(
         ],
       });
     }
+    if (path === `${project}/agents/${AGENT_ID}/skills`) return json({ skills: [] });
     if (options.plugins !== undefined && path === "/api/plugins") {
       return json({ groups: [{ id: "other", title: "Other", plugins: options.plugins.library }] });
     }
@@ -358,6 +371,15 @@ export function draftWorld(
     fetch,
     sessionsOn: (machine) =>
       [...sessions].filter(([, s]) => s.machine === machine).map(([id]) => id),
+    modelsRead: () => {
+      modelsKnown = true;
+      for (const tell of [...modelReaders]) tell();
+    },
+    giveModels: (models) => {
+      projectModels = models;
+      for (const tell of [...modelReaders]) tell();
+    },
+    modelAsks: () => modelAsks,
     creates: ofKind((r) => r.method === "POST" && r.path.endsWith(`/agents/${AGENT_ID}/sessions`)),
     tasks: ofKind((r) => r.method === "POST" && /^\/api\/sessions\/[^/]+\/tasks$/.test(r.path)),
     deletes: ofKind((r) => r.method === "DELETE" && r.path.startsWith("/api/sessions/")),
@@ -375,8 +397,6 @@ export function draftWorld(
       waiting = [];
       for (const go of resume) go();
     },
-    giveModels,
-    modelAsks: () => modelAsks,
     healNext: () => {
       heal = true;
     },
@@ -400,20 +420,39 @@ function Rows() {
 /** The draft, once the Project is known (the chat page renders it the same way). */
 function Draft() {
   const { currentProject } = useProject();
-  const models = useSyncExternalStore(
-    (listener) => {
-      modelListeners.add(listener);
-      return () => modelListeners.delete(listener);
+  const known = useSyncExternalStore(
+    (tell) => {
+      modelReaders.add(tell);
+      return () => void modelReaders.delete(tell);
     },
-    () => projectModels,
+    () => (modelsKnown ? projectModels : null),
   );
+  const [read, setRead] = useState<ModelsResponse | null>(null);
+  const [state, setState] = useState<"loading" | "failed">("loading");
+  const again = () => {
+    setState("loading");
+    readModels?.().then(setRead, () => setState("failed"));
+  };
+  // As the page reads them: until they come (main-chat-lifecycle.tsx).
+  useEffect(() => {
+    if (!readModels) return;
+    let ended = false;
+    const failed = () => setState("failed");
+    void readUntilAnswered(readModels, () => ended, failed).then((res) => res && setRead(res));
+    return () => {
+      ended = true;
+    };
+  }, []);
   if (currentProject === null) return null;
+  const models = readModels ? read : known;
   return h(DraftView, {
     projectId: currentProject.projectId,
     models,
     onModelsNeeded: () => {
       modelAsks += 1;
+      again();
     },
+    modelsRead: readModels && models === null ? { state, again } : undefined,
     ownsDocks: true,
   });
 }
@@ -459,14 +498,15 @@ export async function mountDraft() {
 
 /**
  * Mounts `element` inside the same frame — the Project, machines and Session-list providers, under
- * the sign-in gate — for a surface that reads the Project's connected machines.
+ * the sign-in gate — for a surface that reads the Project's connected machines. At `address`; any
+ * path matches.
  */
-/** Mounts `element` in the signed-in world, at `/`, or at `at` (any path then matches). */
-export async function mountInWorld(element: ReturnType<typeof h>, at?: string) {
+/** Mounts `element` in the signed-in world, at `address`; any path matches. */
+export async function mountInWorld(element: ReturnType<typeof h>, address = "/") {
   const router = createMemoryRouter(
     [
       {
-        path: at === undefined ? "/" : "*",
+        path: "*",
         element: h(
           SignedIn,
           null,
@@ -474,7 +514,7 @@ export async function mountInWorld(element: ReturnType<typeof h>, at?: string) {
         ),
       },
     ],
-    { initialEntries: [at ?? "/"] },
+    { initialEntries: [address] },
   );
   vi.stubGlobal("matchMedia", unmatchedQuery);
   await mount(h(LocaleProvider, null, h(AuthProvider, null, h(RouterProvider, { router }))));

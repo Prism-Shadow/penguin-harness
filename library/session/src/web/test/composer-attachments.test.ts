@@ -1,17 +1,17 @@
 // @vitest-environment jsdom
 /**
- * What a conversation's composer has attached waits with its unsent text (use-box-memory.ts). The page is what the app builds: the composer inside an `<Activity>`, which
- * hides it while another conversation is on screen or its history is read again.
+ * What a conversation's composer has attached waits with its unsent text (chat-input.tsx over
+ * session-ui-state.ts). The page is what the app builds: the composer inside an `<Activity>`, which
+ * hides it while its history is read again; another conversation takes it off the page.
  *
  * - Given attached files, when the page is hidden and shown again, then all of them are there and
  *   none was taken back from the server.
  * - Given an upload still running, when the page is hidden, then it carries on and the message can
  *   be sent once the page is back; one that failed is back as failed, with its retry.
  * - Given a page that was closed, when the conversation is opened again, then its files are there;
- *   another conversation and another account show none of them.
+ *   another conversation, another account and a page with a text of its own show none of them.
  * - Given a message that was sent, or a file that was removed, then neither comes back.
- * - Given a deleted conversation, then its files are gone. The server drops the uploads by itself: the
- *   page that says so may still pass them on to a new chat (left-files.ts).
+ * - Given a deleted conversation, then its uploads are taken back from the server.
  * - Given an upload that is still running in one conversation, then another one's does not wait.
  * - Given a message that waited for longer than the server keeps an upload, when its page is shown
  *   again, then the file is uploaded again, and the message names that copy.
@@ -25,16 +25,22 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TaskInputPart } from "@prismshadow/penguin-server/api";
 import { ChatInput } from "@prismshadow/penguin-library-session/web/chat/chat-input";
-import { AuthProvider, LocaleProvider, S } from "@prismshadow/penguin-web/internal";
 import {
   SessionUiStateProvider,
-  deleteSessionUiSnapshotEverywhere,
   resetAllSessionUiSnapshots,
 } from "@prismshadow/penguin-library-session/web/chat/session-ui-state";
+import {
+  AuthProvider,
+  LocaleProvider,
+  S,
+  forgetSessionUploads,
+  sessionUploads,
+} from "@prismshadow/penguin-web/internal";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import {
   button,
   click,
+  hasButton,
   mount,
   pickFile,
   run,
@@ -59,6 +65,8 @@ let server: FakeFetch;
 let stage: () => Response | Promise<Response>;
 let staged = 0;
 const sent: TaskInputPart[][] = [];
+/** Conversations the test opened, so that nothing of one reaches the next. */
+const opened = new Set<string>();
 
 beforeEach(() => {
   staged = 0;
@@ -82,6 +90,8 @@ beforeEach(() => {
 afterEach(async () => {
   await unmountAll();
   resetAllSessionUiSnapshots();
+  opened.forEach(forgetSessionUploads);
+  opened.clear();
   vi.restoreAllMocks();
   localStorage.clear();
 });
@@ -89,12 +99,15 @@ afterEach(async () => {
 /** A conversation's page: shown, or hidden behind another one. */
 function page(
   sessionId: string,
-  {
-    hidden = false,
-    scope = "admin",
-    box = {},
-  }: { hidden?: boolean; scope?: string; box?: Partial<ComponentProps<typeof ChatInput>> } = {},
+  options: {
+    hidden?: boolean;
+    user?: string;
+    own?: string;
+    box?: Partial<ComponentProps<typeof ChatInput>>;
+  } = {},
 ) {
+  const { hidden = false, user = "admin", own, box = {} } = options;
+  opened.add(sessionId);
   return h(
     MemoryRouter,
     null,
@@ -107,14 +120,16 @@ function page(
         h(
           SignedIn,
           null,
-          h(Activity, {
-            mode: hidden ? "hidden" : "visible",
-            children: h(SessionUiStateProvider, {
-              scopeKey: scope,
-              sessionId,
+          h(SessionUiStateProvider, {
+            scopeKey: own ? null : user,
+            sessionId,
+            children: h(Activity, {
+              mode: hidden ? "hidden" : "visible",
               children: h(ChatInput, {
                 status: "idle",
                 sessionId,
+                // A page beside a tool has a text of its own, and files of its own.
+                ...(own ? { draftUploads: sessionUploads(user, sessionId, own) } : {}),
                 onSend: async (input: TaskInputPart[]) => {
                   sent.push(input);
                   return true;
@@ -200,17 +215,17 @@ describe("the attachments of an unsent message", () => {
   it("are back as failed, to be tried again, when the server refused them", async () => {
     const accepts = stage;
     stage = () => apiError(400, "upload_refused");
-    const refused = () =>
-      document.body.textContent!.includes(S.chat.attachmentRefused("upload_refused"));
+    const retry = S.chat.retryUpload;
     const view = await open("a");
     await attach("refused.txt");
-    await waitFor(refused);
+    await waitFor(() => hasButton(retry));
+    expect(document.body.textContent).toContain(S.chat.attachmentRefused("upload_refused"));
     await view.rerender(page("a", { hidden: true }));
     await view.rerender(page("a"));
     expect(attached()).toEqual(["refused.txt"]);
     stage = accepts;
-    await click(button(S.chat.retryUpload));
-    await waitFor(() => !refused() && staged === 1);
+    await click(button(retry));
+    await waitFor(() => !hasButton(retry) && staged === 1);
     expect(attached()).toEqual(["refused.txt"]);
   });
 
@@ -219,7 +234,11 @@ describe("the attachments of an unsent message", () => {
     await attach("mine.txt");
     await waitFor(() => staged === 1);
     await first.unmount();
-    for (const other of [page("b"), page("a", { scope: "someone-else" })]) {
+    for (const other of [
+      page("b"),
+      page("a", { user: "someone-else" }),
+      page("a", { own: "a page with its own text" }),
+    ]) {
       const view = await mount(other);
       await waitFor(() => document.querySelector("textarea") !== null);
       expect(attached()).toEqual([]);
@@ -336,12 +355,13 @@ describe("the attachments of an unsent message", () => {
     expect(dropped()).toEqual([]);
   });
 
-  it("go with a deleted conversation", async () => {
+  it("go with a deleted conversation, off the server too", async () => {
     const view = await open("a");
     await attach("gone.txt");
     await waitFor(() => staged === 1);
     await view.unmount();
-    deleteSessionUiSnapshotEverywhere("a");
+    forgetSessionUploads("a");
+    expect(dropped()).toEqual(["up-1"]);
     await open("a");
     expect(attached()).toEqual([]);
   });

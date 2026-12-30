@@ -455,7 +455,7 @@ describe("pages over a Project switch", () => {
     const router = await mountAgentApp(h(Fragment, null, h(SwitchProject), h(AgentSettingsPage)), {
       at: `/agents/${AGENT_ID}`,
     });
-    await waitFor(() => document.querySelector('[data-slot="settings-hero"]') !== null);
+    await waitFor(() => document.querySelector("input, textarea") !== null);
 
     await click(button("switch"));
     await waitFor(() => whereIs(router) === "/agents");

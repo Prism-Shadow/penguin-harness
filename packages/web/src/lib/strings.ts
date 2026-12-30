@@ -27,7 +27,6 @@ import { cjk } from "./zh-spacing";
  */
 const waitOf = (s: number): string =>
   s >= 7200 ? `${Math.ceil(s / 3600)} 小时` : s >= 120 ? `${Math.ceil(s / 60)} 分钟` : `${s} 秒`;
-
 /** What the text of a theme stands on. */
 const groundNames = { main: "主区", sidebar: "侧栏", card: "卡片" };
 
@@ -135,7 +134,7 @@ export const zh = {
     plugins: "插件市场",
     usage: "成本中心",
     traces: "Trace 观测",
-    /** The work-mode choice at the end of the switcher's menu, and its default option (the other options are the contributed modes' own). */
+    /** The work-mode switch above the switcher row, and its default option (the other options are the contributed modes' own). */
     workMode: "工作模式",
     modeDev: "开发",
     collapseSidebar: "收起侧栏",
@@ -145,6 +144,7 @@ export const zh = {
     mainNav: "主导航",
     /** The column's Search row: opens the search palette. */
     search: "搜索",
+    resizeSidebar: "调整侧栏宽度",
     /** The rows of the account menu, whose Help opens the documentation, and of the foot's help menu; the role beside the account's name. */
     docs: "使用文档",
     help: "帮助",
@@ -156,11 +156,10 @@ export const zh = {
     account: "账户",
     /** The same button where it opens no menu, as in the desktop app: where a press leads. */
     accountSettings: "账户设置",
-    resizeSidebar: "调整侧栏宽度",
     /** The desktop window's title band: back and forward through the pages visited. */
     back: "后退",
     forward: "前进",
-    /** A fold's toggle: the UI package's words for every fold it draws (older-plugins/strings.ts). */
+    /** A fold's toggle: the UI package's words for every fold it draws (lib/ui-strings.ts). */
     collapseGroup: "折叠",
     expandGroup: "展开",
     /** Company mode's page entries (S.nav.org.<key>, the COMPANY_NAV_KEYS manifest). */
@@ -584,13 +583,12 @@ export const zh = {
       sshSaid: (words: string) => `ssh：${words}`,
     },
   },
-
   /** Keyboard shortcuts: the registry's command and group labels (lib/shortcuts/registry.ts). */
   shortcuts: {
     commands: {
       "palette.toggle": "命令面板",
-      "search.open": "搜索",
       "sessions.search": "搜索对话",
+      "search.open": "搜索",
       "chat.new": "新建对话",
       "find.open": "页内查找",
       "find.all": "在所有区域查找",
@@ -663,7 +661,7 @@ export const zh = {
     newShell: "新建终端",
     /** The terminal panel with no shell open yet, above its New terminal button. */
     noShells: "还没有打开的终端",
-    /** The same place when the shell it showed ended while the app was closed or restarted. */
+    /** The terminal panel when the shell it showed ended while the app was closed or restarted. */
     shellEnded: "之前打开的终端已经结束",
     /** The terminal panel's name: its dock tab, its "+" menu row, picker row and launcher entry. */
     shellEntry: "命令行终端",
@@ -785,18 +783,16 @@ export const zh = {
     killConfirmTitle: "关闭此终端？",
     killConfirmBody: (name: string): string => `将结束 Shell「${name}」的进程，无法恢复。`,
     /**
-     * The floating launcher on the chat body's right edge while the right dock is hidden.
-     * `launcherCaption` is printed under the ball at rest — the same words as the ball's
-     * accessible name — gives way to `launcherOpen` while the ball itself is pointed at, and
-     * to the pointed-at entry's name while the fan is open.
+     * The round button over the conversation while the right dock is hidden: its name, and its
+     * hint.
      */
     launcher: "快捷方式",
-    /** Appended to the launcher's accessible name while its amber dot shows. */
+    /** Appended to that name while a subagent waits for the person. */
     launcherPending: "子 Agent 有待审批",
-    /** The fan of entries the launcher opens (its accessible group name). */
+    /** Its menu's accessible name. */
     launcherPanels: "快捷方式",
-    /** The fan's last entry: puts the launcher away until Appearance settings bring it back. */
     openAppCenter: "打开应用中心",
+    /** The menu's last entry puts the button away until Settings bring it back. */
     launcherShow: "显示快捷方式",
     launcherHide: "隐藏悬浮球",
     launcherHiddenToast: "悬浮球已隐藏，可在 设置 › 对话与通知 中重新开启",
@@ -809,7 +805,6 @@ export const zh = {
     /** The tab of a docked page whose record is not at hand: its key is an address, never a name. */
     appTab: "应用",
   },
-
   /** Settings › Personal › Archived chats (features/settings/archived-sessions-section.tsx). */
   archivedSessions: {
     search: "搜索已归档对话",
@@ -877,7 +872,6 @@ export const zh = {
     emptyHint: "该会话还没有产生 Trace 文件",
     loadFailed: "Trace 加载失败",
   },
-
   /** Settings as a route (`/settings/<category>`): its sidebar, its pages' heroes, its search. */
   settingsPage: {
     /** The sidebar's name, and the page title while no category is chosen (a phone). */
@@ -912,8 +906,6 @@ export const zh = {
     configure: "设置",
     back: "后退",
     forward: "前进",
-    /** The account row's second line. */
-    account: "账户",
     searchPlaceholder: "搜索",
     searchLabel: "搜索设置",
     searchResults: "搜索结果",
@@ -1030,7 +1022,6 @@ export const zh = {
       },
     },
   },
-
   settings: {
     language: "语言",
     /** The account menu's row that opens Settings, and the title there. */
@@ -2241,7 +2232,7 @@ export const zh = {
   /**
    * The four DISMISSIBLE badge trails (Agents / Skill library / model library / cost center),
    * the controls that clear them and the control that acts on all of one at once. The tooltip
-   * sentences below are what each count stands for; the page notice restates the same count in its own
+   * sentences below are what each dot says; the page notice restates the same count in its own
    * `changes*` wording, since a block that can act needs to say what it would act on.
    */
   todo: {
@@ -2260,7 +2251,6 @@ export const zh = {
     dismiss: "忽略",
     /** The cost center's wording: nothing is being updated there, the errors are simply read. */
     markRead: "标记为已读",
-
     // —— The page notice's own line and its bulk action (the UI package's TodoNotice) ——
 
     /** The Agents page's notice: how many of this server's Agents are behind. */
@@ -2373,7 +2363,7 @@ export const zh = {
 
   /**
    * The date and time pickers' own words (the shared UI package's DateField, TimeField,
-   * DateTimeField and DateRangeField), handed to it by older-plugins/strings.ts. `locale` is what the
+   * DateTimeField and DateRangeField), handed to it by lib/ui-strings.ts. `locale` is what the
    * pickers write dates and times in and whose week and clock they follow.
    */
   datePicker: {
@@ -2409,6 +2399,12 @@ export const zh = {
     done: "完成",
   },
 
+  /** A list the page cannot do without could not be read: said in its place, with Retry. */
+  listFailed: {
+    projects: "无法加载 Project 列表",
+    agents: "无法加载 Agent 列表",
+    chats: "无法加载对话列表",
+  },
   common: {
     save: "保存",
     open: "打开",
@@ -2487,7 +2483,10 @@ export const zh = {
     notCreated: (name: string): string => `「${name}」没有创建成功，填写的内容已保留。`,
     /** Above the fields of a create dialog that opened with it. */
     draftRestored: "已恢复上次填写的内容",
-    /** The button beside the box: who proposes the id; its tooltip says from what. */
+    /**
+     * The id field's generate button: its label says who proposes the id, its tooltip says what
+     * the proposal is derived from.
+     */
     generateIdLabel: "用 AI 生成",
     generateId: "从名称生成 ID",
     /** What the field says about the id a proposal just filled in (see id-suggest-notice.ts). */
@@ -2545,7 +2544,6 @@ export const zh = {
     claimFailedServer:
       "首次登录链接在服务端设置密码后即失效，重启服务端也会换发新的链接。请在下方用用户名和密码登录，或向管理员索取新的登录链接。",
   },
-
   /**
    * The Profile page of Settings, and the avatar/nickname it writes. Visible in every
    * session, the desktop shell's own window included: a profile needs no password to change.
@@ -2578,7 +2576,6 @@ export const zh = {
     /** Nickname row: the field, and its length and blank-clears rule, disclosed by the "?" (user decision, 2026-10-03). */
     displayName: "昵称",
   },
-
   account: {
     changePassword: "修改密码",
     /** The Account page's row: what the button beside it changes. */
@@ -2641,7 +2638,6 @@ export const zh = {
       role === "owner" ? "所有者" : role === "member" ? "成员" : role,
     removeMemberConfirm: (user: string): string =>
       `将 ${user} 移出该 Project？对方会立即失去访问权限，之后可以重新添加。`,
-    /** New-conversation defaults section (Project settings): prefills each new conversation's agent / working directory / approval mode / thinking level / default model. */
     chatDefaultsHint: "新建对话时预填的默认值：Agent、工作目录、审批模式、思考等级与默认模型。",
     chatDefaultsAgent: "Agent",
     chatDefaultsNotSet: "未设置",
@@ -2679,6 +2675,8 @@ export const zh = {
     /** A Save refused because the policy is no longer the one this page read. */
     commandPolicyChanged:
       "策略已在别处修改，因此没有保存。你的修改还在这里：再次保存会用它们替换现有策略，关闭设置则放弃这些修改。",
+    /** The same where no edit waits. */
+    commandPolicyReread: "策略已在别处修改，因此没有保存。现在显示的是最新的策略。",
     /** The rules' cards: the person's own, then the factory ones by subject. */
     commandPolicyOwnRules: "自己的规则",
     commandPolicyGroups: { files: "文件和磁盘", publish: "推送和发布", windows: "Windows" },
@@ -2719,7 +2717,6 @@ export const zh = {
     commandPolicyInvalidPattern: "正则表达式无效",
     commandPolicyRuleSwitch: (name: string) => `启用规则 ${name}`,
     commandPolicyEditRuleNamed: (name: string) => `编辑规则 ${name}`,
-    /** On the rule a write was refused over; `reason` is the engine's own words. */
     commandPolicyPatternRejectedHint: (reason: string) =>
       `没有保存：服务器无法编译这条规则的正则表达式（${reason}）。请编辑或删除它，然后保存。`,
     /** A stored rule the server cannot compile: matching skips it. `reason` is the engine's own words. */
@@ -2781,7 +2778,7 @@ export const zh = {
     } satisfies Record<AgentAuthor, string>,
     /** A group header's count. */
     agentCount: (n: number): string => `${n} 个 Agent`,
-    /** The author select under Advanced: its label, its options and what the "?" beside it says. */
+    /** The Overview tab's author select: its label, its options and what the "?" beside it says. */
     authorLabel: "作者",
     authors: { user: "用户", agent: "Agent", company: "公司模式" } satisfies Record<
       AgentAuthor,
@@ -2975,6 +2972,9 @@ export const zh = {
     mcpRemove: "删除",
     mcpName: "名称",
     mcpNameHint: "工具名前缀：mcp__<name>__<tool>；限字母、数字、_ 和 -",
+    mcpNameRequired: "请填写名称，例如 filesystem。",
+    mcpCommandRequired: "请填写启动 Server 的命令，例如 npx。",
+    mcpUrlRequired: "请填写服务地址，例如 https://example.com/mcp。",
     mcpTransport: "连接方式",
     mcpTransportStdio: "本地进程：运行启动命令，经 stdin/stdout 通信",
     mcpTransportHttp: "Streamable HTTP：当前规范的远程传输方式",
@@ -3007,10 +3007,6 @@ export const zh = {
     mcpBudgetsHint:
       "留空使用默认值。连接超时也用于发现工具（默认 10000）；超时和最大输出作用于该 Server 的全部工具。",
     mcpNameInvalid: "限字母、数字、_ 和 -，且以字母或数字开头",
-    /** Under an empty required field, after Save: what to type there. */
-    mcpNameRequired: "请填写名称，例如 filesystem。",
-    mcpCommandRequired: "请填写启动 Server 的命令，例如 npx。",
-    mcpUrlRequired: "请填写服务地址，例如 https://example.com/mcp。",
     mcpUrlInvalid: "必须是合法的 http(s) URL",
     mcpLineInvalid: (line: number): string => `第 ${line} 行格式无效`,
     mcpNumberInvalid: "必须是 > 0 的整数",
@@ -3107,7 +3103,6 @@ export const zh = {
     /** A removal that stopped short: the operating system's reason, and when the rest goes. */
     deleteRetryOnRestart: (error: string): string =>
       `${error}。其余文件会在服务端下次启动时再删除。`,
-    /** The Agent's own page: a row a part, each with how it stands. */
     home: {
       edit: "编辑资料",
       updateTitle: "默认配置有新版本",
@@ -4079,8 +4074,6 @@ export const zh = {
       workspace: "请把下面的内容整理成记忆，存入这个工作区的记忆：",
     },
     view: "查看",
-    /** The menu of a memory or file row, or of a group's head, named with what it acts on. */
-    rowActions: (name: string): string => `${name} 的更多操作`,
     edit: "编辑",
     editTitle: "编辑记忆",
     editWhy:
@@ -4150,7 +4143,6 @@ export const zh = {
     value: "值",
     valueMasked: "值（掩码）",
     add: "添加",
-    /** The two ways to add a key, in the menu of the add button. */
     create: {
       own: "自己填写",
       ownHint: "键名和值只保存在这里",
@@ -4237,9 +4229,6 @@ export const zh = {
   schedule: {
     desc: "每个任务到点把提示词发到它的目标对话。修改立即生效。",
     readOnlyHint: "member 只读；定时任务修改仅 owner 可执行",
-    colStatus: "状态",
-    colPeriod: "周期",
-    colTarget: "目标",
     statusNames: {
       active: "生效",
       disabled: "停用",
@@ -4249,13 +4238,9 @@ export const zh = {
       invalid: "无效",
     } as Record<string, string>,
     queued: "排队中",
-    once: "一次性",
-    newSession: "新建对话",
     targetFact: (chatTitle: string): string => `发往对话「${chatTitle}」`,
     invalidFiles: "解析失败的文件（已跳过调度）",
     empty: "尚未配置定时任务",
-    enable: "启用",
-    disable: "停用",
     addTitle: "新建定时任务",
     create: {
       ai: "让 AI 创建",
@@ -4348,13 +4333,13 @@ export const zh = {
         end: "结束的日期要在第一次运行之后。",
       },
     },
-    /** The human schedule line under a task's name (lib/schedule-when.ts). */
+    /** The human schedule line under a task's name (schedule-describe.ts). */
     human: {
       everyDay: (time: string): string => `每天 ${time}`,
       everyWorkday: (time: string): string => `每个工作日 ${time}`,
       /** Several days of a week as one list, for `everyWeek`. */
       weekdays: (names: string[]): string => names.join("、"),
-      /** `weekday` is the locale's short weekday name (周一 / Monday), or a list of them. */
+      /** `weekday` is the locale's short weekday name (周一 / Monday). */
       everyWeek: (weekday: string, time: string): string => `每${weekday} ${time}`,
       everyDays: (n: number, time: string): string => `每 ${n} 天 ${time}`,
       everyHours: (n: number): string => (n === 1 ? "每小时" : `每 ${n} 小时`),
@@ -4459,7 +4444,6 @@ export const zh = {
      */
     /** The market's list (2026-12-08): one action per row, the rest behind the header's overflow menu. */
     market: {
-      /** The page's groups, in their order. */
       groups: {
         updates: "有更新",
         featured: "精选",
@@ -4569,10 +4553,10 @@ export const zh = {
         scope === "server" ? cjk`${name} 已从服务端卸载` : cjk`${name} 已从 Agent 移除`,
       failedTitle: (name: string, scope: "agent" | "server") =>
         scope === "server" ? cjk`${name} 未能从服务端完全卸载` : cjk`${name} 未能从 Agent 完全移除`,
+      removing: "正在移除…",
       stepsLabel: "卸载进度",
       logLabel: "卸载日志",
       running: "正在卸载…",
-      removing: "正在移除…",
       agent: (name: string) => `从「${name}」移除`,
       library: "从服务端卸载",
       machineList: (machine: string) => cjk`从 ${machine} 的插件列表移除`,
@@ -4852,6 +4836,7 @@ export const zh = {
       kind: "按内容分组",
       none: "不分组",
     },
+    /** What a plugin carries: the section titles of the grouping by content. */
     otherCategory: "其他",
     /** A plugin's install status: the word beside the status glyph, and the grouping's section titles. */
     status: {
@@ -5052,7 +5037,6 @@ export const zh = {
     detailFilesEmpty: "这个插件没有可查看的文件",
     /** The preview of a listed file whose text did not come back. */
     filePreviewUnavailable: "无法预览这个文件",
-    /** Why this build cannot (fully) run a server module, in words; the loader's own text sits under `reasonDetails`. */
     reason: {
       needsModule: (module: string) => `需要 ${module} 模块，本次构建没有`,
       needsInterface: (iface: string) => `需要 ${iface} 接口，本次构建没有`,
@@ -5073,7 +5057,6 @@ export const zh = {
     uninstalledToast: (plugin: string, agent: string): string => cjk`已从 ${agent} 卸载 ${plugin}`,
     /** The install location's last choice: a new Agent for this plugin, created by the install. */
     blankAgent: "新建空白 Agent",
-    /** The same offer in the detail, where there is room to say what is updated. */
     updateOnAgents: (n: number): string => cjk`更新 ${n} 个 Agent 上的副本`,
     updateConfirmTitle: (name: string): string => cjk`更新 ${name}`,
     updateConfirmWarning: (name: string): string =>
@@ -5477,9 +5460,9 @@ export const zh = {
     thinkingSwitchApplied: (to: string): string => `上下文已压缩，思考等级已切换为「${to}」。`,
     /** Compaction ended without completing — the switch still applies, so say both. */
     thinkingSwitchCompactFailed: "压缩未成功完成，思考等级已照常切换。",
-    /** In-conversation model switch (the session toolbar's model picker). Title is the confirm dialog's accessible name only. Unlike the thinking level there is no "switch anyway": a switch compacts on the current model first while that model is available; a failed compaction, or a current model that is unavailable, hands the history over by Trace path instead. */
     /** Over the models in the row's menu while a Task or a compaction runs; the thinking levels work. */
     modelSwitchInSessionHeld: "会话正在运行，空闲后才能换模型。",
+    /** In-conversation model switch (the session toolbar's model picker). Title is the confirm dialog's accessible name only. Unlike the thinking level there is no "switch anyway": a switch compacts on the current model first while that model is available; a failed compaction, or a current model that is unavailable, hands the history over by Trace path instead. */
     modelSwitchInSessionTitle: "切换模型",
     modelSwitchInSessionConfirm: "压缩并切换",
     /** Confirm label when the transcript is empty: nothing to compact, so it only switches. */
@@ -5677,22 +5660,21 @@ export const zh = {
     machineTag: (machine: string) => `在 ${machine} 上`,
     /** The start page's dashboard (features/chat/start-dashboard.tsx): three counts beside the brand, and the examples block under the composer. */
     start: {
-      examplesTitle: "示例与快捷指令",
-      appsSearchPlaceholder: "搜索应用…",
-      appsEmptyHint: "还没有应用，先点「构建新应用」做一个",
-      appsNoMatch: "没有匹配的应用",
-      /** The line under the product's name, on the start page and in an empty conversation. */
       tagline: "创建你的第一个自进化 Harness OS",
-      /** The machine picker under the message box: this server, and the picker's name. */
-      thisMachine: "本机",
-      machine: "机器",
-      machinePill: (machine: string) => `${machine}，选择机器`,
       /** The one row under the quick starts while a conversation waits on an approval. */
       waiting: "等你确认",
       waitingCount: (count: number) => `${count} 项等你确认`,
       review: "去确认",
+      /** The machine picker under the message box: this server, and the picker's name. */
+      thisMachine: "本机",
+      machine: "机器",
+      machinePill: (machine: string) => `${machine}，选择机器`,
       /** The composer's notice once the Project's new-chat defaults could not be read. */
       defaultsNotRead: "没能读取这个 Project 的新对话默认值，暂时发不出消息",
+      examplesTitle: "示例与快捷指令",
+      appsSearchPlaceholder: "搜索应用…",
+      appsEmptyHint: "还没有应用，先点「构建新应用」做一个",
+      appsNoMatch: "没有匹配的应用",
     },
     shortcuts: {
       retry: "重新加载我的快捷指令",
@@ -5855,13 +5837,6 @@ export const zh = {
     transcriptLabel: "对话",
     /** The toolbar's run state while a tool call waits for the person's approval. */
     runWaiting: "等你审批",
-    /** A table in a reply, as the region its sideways scroll box is named. */
-    replyTable: "表格",
-    /** Spoken (politely) when a reply finishes, and when a tool call waits for the person. */
-    announceReplyDone: "回复已完成",
-    /** Spoken instead when it was stopped or cut off before its end. */
-    announceReplyCut: "回复中断了",
-    announceApproval: (question: string): string => `等待审批：${question}`,
     /** Top-of-stream affordance while the previous history window is being fetched (scroll-up backfill). */
     loadingEarlier: "正在加载更早的对话…",
     /** Top-of-stream notice after a backfill failure, the error in parentheses; its Retry fetches the previous window again. */
@@ -5880,10 +5855,10 @@ export const zh = {
     outlineNoText: "（图片或附件）",
     /** Answer-preview placeholder while the latest turn is still running with no reply text yet. */
     outlineAnswering: "回答生成中…",
+    inputPlaceholder: "输入消息，/ 使用命令",
     resizeDraft: "按 Alt+Shift+上方向键调低输入框，按 Alt+Shift+下方向键调高。",
     /** The folder in the row under the message box: a press opens its files. */
     openFolderFiles: "打开这个文件夹的文件",
-    inputPlaceholder: "输入消息，/ 使用命令",
     inputPlaceholderShort: "输入消息",
     /** The last hint, for a box too narrow for the one above (a small phone with the largest text). */
     inputPlaceholderShortest: "消息",
@@ -5897,7 +5872,7 @@ export const zh = {
     steerQueued: "排队中",
     /** Accessible name of the queued tray: the steering messages waiting for the agent's next turn. */
     steerQueuedList: "排队中的引导",
-    /** Settings › Chat: where a message goes during a run, and what the chosen way does: steer (delivered mid-run), follow-up (queued until the run ends) or interrupt (stop, then send). */
+    /** Mid-run send-mode setting: steer (delivered mid-run), follow-up (queued until the run ends) or interrupt (stop, then send). */
     steerModeLabel: "运行中发送方式",
     steerModeSteer: "引导",
     steerModeSteerHint: "随下一轮对话送达运行中的 Agent。",
@@ -5905,7 +5880,7 @@ export const zh = {
     steerModeFollowUpHint: "等本轮运行结束后自动发送。",
     steerModeInterrupt: "打断",
     steerModeInterruptHint: "停止本轮运行，立即发送。",
-    /** Settings › Chat: whether pictures go as they were picked, and what that means. */
+    /** "Upload original images" switch in the "+" menu's settings rows, and what it changes, behind its "?". */
     uploadOriginal: "上传原图",
     uploadOriginalInfo:
       "照片保持原尺寸和画质，更耗流量；超过 3.75MB 或 8000 像素时仍会压缩，以便模型接收。",
@@ -6240,7 +6215,6 @@ export const zh = {
       "当前模型不支持直接查看图片：发送时图片将保存到会话临时目录，以文件路径转交（模型经 read_file 查看）",
     /** Shown while an audio file is attached on a model without audio input (PRFC-0041). */
     audioAsFileHint: "当前模型不支持音频输入。音频将作为文件交给 Agent。",
-    /** The "+" menu's record entry (PRFC-0041), and why it is off when the model cannot hear audio. */
     recordAudio: "录音",
     recordAudioUnsupported: "当前模型不支持",
     /** At the end of "Upload file" there, on a model that hears audio. */
@@ -6360,8 +6334,8 @@ export const zh = {
     typedBefore: "你写好但没有发送的内容",
     newChatWithTyped: "用这段内容新建对话",
     emptyStream: "发送一条消息开始对话",
-    historyLoadFailed: "历史消息加载失败",
     /** Under it, for an answer whose code has no words of its own. */
+    historyLoadFailed: "历史消息加载失败",
     historyRefused: "服务器拒绝了这次读取。",
     historyTooOften: "请求过于频繁，请稍后重试。",
     /** Over a conversation on screen whose newest state could not be read. */
@@ -6511,7 +6485,6 @@ export const zh = {
     memoryEmptyHow: "在对话里说「记住……」，Agent 就会保存",
     /** Visible label on the Memory panel's header link (not a tooltip-only glyph): says what the click does and where it lands. */
     openAgentMemory: "在 Agent 设置中管理",
-    /** A pager's "2/5" readout, as its accessible name. */
     groupPagePosition: (page: number, total: number) => `第 ${page} 页，共 ${total} 页`,
     contextUsage: "上下文占用",
     contextUnknown: "上下文占用：压缩后待下次请求回报",
@@ -6546,7 +6519,7 @@ export const zh = {
     contextThresholdMax: "模型上限",
     contextThresholdOther: "其他值…",
     contextWindow: "最大上下文",
-    /** Confirmation for a threshold picked in the menu: dialog name, body (agent name + the threshold being replaced), the editable field and its rejection, the note when the model window will cut the typed value down, and the toast on success. */
+    /** Confirmation for a dragged (or arrowed) threshold: dialog name, body (agent name + the threshold being replaced), the editable field and its rejection, the note when the model window will cut the typed value down, and the toast on success. */
     contextThresholdTitle: "修改压缩阈值",
     contextThresholdBody: (agentName: string, old: string): string =>
       `把 ${agentName} 的压缩阈值从 ${old} 改为下面的值？立即生效，包括正在进行的对话。`,
@@ -6790,10 +6763,17 @@ export const zh = {
     copyImage: "复制图片",
     copyImageFailed: "没能复制这张图片。",
     quote: "引用",
+    /** A table in a reply, as the region its sideways scroll box is named. */
+    replyTable: "表格",
+    /** Spoken (politely) when a reply finishes, and when a tool call waits for the person. */
+    announceReplyDone: "回复已完成",
+    /** Spoken instead when it was stopped or cut off before its end. */
+    announceReplyCut: "回复中断了",
+    announceApproval: (question: string): string => `等待审批：${question}`,
     /**
      * The words around a reply's A2UI blocks (a choice, a form, steps, a callout, a diagram, a
      * chart, and the weather, clock, countdown, metrics and resources widgets), handed to the UI
-     * package that draws them (older-plugins/strings.ts). Of the four tone names, a warning is about
+     * package that draws them (lib/ui-strings.ts). Of the four tone names, a warning is about
      * loss or harm and a caution about something recoverable breaking, so the two must not read
      * as the same level.
      */
@@ -7014,7 +6994,6 @@ export const zh = {
     sendWaiting: "等待发送",
     /** Toast: a message that waited for the models, which never came. */
     sendModelsNotReady: "还没取到这个 Project 的模型，消息还在输入框里，稍后再发送。",
-    /** Toasts: the page was left while a message waited, so it was not sent; where its text is. */
     /** Send, and a toast: the connection ended before the server's answer. */
     sendChecking: "正在确认消息是否送达",
     answerLost: "连接中断，正在确认消息是否送达。",
@@ -7022,6 +7001,7 @@ export const zh = {
     notArrived: "消息没有送达，还在输入框里。",
     /** Toast: the same in a subagent's box, where nothing is checked. */
     answerLostSubagent: "连接中断，消息可能已经送达。可以再发一次，不会重复。",
+    /** Toasts: the page was left while a message waited, so it was not sent; where its text is. */
     notSentInNewChat: "消息没有发出，还在「新建对话」里。",
     notSentInDrafts: "消息没有发出，已存为侧栏里的草稿。",
     /** Toast: a message sent before the new conversation's Agent was known, which never came. */
@@ -7837,7 +7817,7 @@ export const zh = {
     jumpToRoundPlaceholder: "轮次编号或提问",
     /** The navigator's list when nothing answers its field. */
     noRoundMatch: "没有匹配的轮次",
-    /** The accessible name of a round's numbers, or the file's. */
+    /** The panel a round's ring opens, and the name of the button standing in for a ring on a round with no context snapshot. */
     roundReadings: "本轮读数",
   },
 
@@ -8071,10 +8051,12 @@ export const zh = {
       agentMissing: "Agent 已删除，无法打开工位",
     },
     overview: {
+      today: "今日日程",
       /** The figures under the mission, each of which opens its page. */
       employeesCount: (n: number, running = 0): string =>
         running === 0 ? `${n} 位员工` : `${n} 位员工，${running} 位运行中`,
       ticketsCount: (n: number): string => (n === 0 ? "没有未完成的工单" : `${n} 张未完成工单`),
+      openCeoDesk: "打开 CEO 工位",
       todayCount: (n: number): string => (n === 0 ? "今天没有日程" : `今天 ${n} 项日程`),
       spent: (cost: string, budget?: string): string =>
         budget === undefined ? `本周期支出 ${cost}` : `本周期支出 ${cost} / ${budget}`,
@@ -8085,8 +8067,6 @@ export const zh = {
       createdBy: (user: string): string => `由 ${user} 创建`,
       period: (period: string): string => `${period} 周期`,
       finished: "本周期已完成",
-      today: "今日日程",
-      openCeoDesk: "打开 CEO 工位",
       upcoming: "待触发",
       /** The three first steps of a new organization (replaces the empty sections). */
       firstStepsTitle: "三步上手",
@@ -8185,7 +8165,6 @@ export const zh = {
       /** Hired, but the thinking level picked in the same form was not written. */
       hiredWithoutLevel: (name: string, reason: string): string =>
         `已招募 ${name}，但思考等级没有保存：${reason}`,
-      /** Budget / reporting line / desk renewal / leave dialogs. */
       reportsToCycle: "不能汇报给自己或自己的下属",
       renewDeskTitle: (name: string): string => `为 ${name} 换工位`,
       renewDeskExplain: "换工位会开一个新的工位会话并重置上下文；改了工作区就写入员工树。",
@@ -8198,18 +8177,15 @@ export const zh = {
         `让 ${name} 离任？它会移出组织图，其下属改为汇报给它的上级；Agent 本身与所有会话保留。`,
       left: (name: string): string => `${name} 已离任`,
       saved: "组织图已更新",
-      /** The page: the canvas and its zoom control, the legend, counts, a failed refresh, the detached row. */
       spend: "本周期支出",
       detached: "上级不在组织图中",
       detachedNotice: (n: number): string =>
         `${n} 位员工的汇报线接不到 CEO：上级已离开组织，或汇报线成环。编辑这些员工，重新选择上级。`,
-      /** Hire and edit dialogs: the field hints. */
       agentHint: "只列出本 Project 中尚未加入组织的 Agent",
       clearBudget: "设为不限",
       manager: "上级",
       chooseManager: "选择上级",
       reportsToHint: "只列出不在其下属范围内的员工；其下属随之一起移动",
-      /** The thinking-level edit: it writes the employee's Agent config, the place a desk reads it from. */
       thinkingLevelInfo:
         "写入该员工 Agent 的配置，与开发模式里这个 Agent 的设置是同一处。工位会话自下一个模型上下文起使用它，新开的工单会话直接使用；在工位会话里选的思考等级只固定那一个会话。",
       /** No level of the Agent's own: the Project default applies, and this is what it resolves to. */
@@ -8280,16 +8256,13 @@ export const zh = {
         rejected: "已拒绝",
       } as Record<string, string>,
       show: "显示哪些工单",
-      shows: { all: "全部", blocked: "被阻塞", overdue: "已逾期", mine: "我负责的" } as Record<
-        string,
-        string
-      >,
+      shows: { all: "全部", blocked: "被阻塞", overdue: "已逾期", mine: "我负责的" },
       noneShown: {
         all: "没有工单",
         blocked: "没有被阻塞的工单",
         overdue: "没有逾期的工单",
         mine: "没有你负责的未完成工单",
-      } as Record<string, string>,
+      },
       waitsOn: (name: string): string => `等 ${name}`,
       waitsForYou: "等你处理",
       daysLate: (n: number): string => `逾期 ${n} 天`,
@@ -8407,9 +8380,9 @@ export const zh = {
       invalidTickets: "无效的工单",
     },
     finance: {
+      title: "财务",
       /** The page title's "?": the one fact the page does not show. */
       info: "每份预算涵盖该员工及其全部下属，按自然月计算。",
-      title: "财务",
       period: "周期",
       thisPeriod: "本周期",
       prevPeriod: "上周期",
@@ -8435,7 +8408,7 @@ export const zh = {
       childCount: (n: number): string => `${n} 张子工单`,
       trend: "趋势",
       alertsHint: "解除方式：调高该员工的预算，或清空预算；下一次巡检自动恢复。",
-      /** The page's one figure. */
+      /** The KPI row under the title. */
       kpiTotal: "合计支出",
       ofBudget: (budget: string, used?: string): string =>
         used === undefined ? `预算 ${budget}` : `预算 ${budget} · 已用 ${used}`,
@@ -8459,7 +8432,6 @@ export const zh = {
       /** When; with the name where the sentence above it names several. */
       alertSince: (at: string, who?: string): string =>
         who === undefined ? `自 ${at} 起` : `${who}自 ${at} 起`,
-      /** A refetch failed while the last good data is still on screen. */
     },
     /**
      * Channels — company mode's home surface. The sidebar lists them where development mode
@@ -8615,7 +8587,7 @@ export const zh = {
     },
   },
   /**
-   * The problem report (lib/report): 「[报告问题]」 after a failure, the
+   * The problem report (the UI package's `ReportStrings`): 「[报告问题]」 after a failure, the
    * report dialog it opens, and the notice a crashed part of the page shows.
    */
   report: {
@@ -8649,27 +8621,13 @@ export const zh = {
     copyFailed: "没能复制，请选中路径手动复制",
     close: "知道了",
   },
-  /** A list the page cannot do without could not be read: said in its place, with Retry. */
-  listFailed: {
-    projects: "无法加载 Project 列表",
-    agents: "无法加载 Agent 列表",
-    chats: "无法加载对话列表",
-  },
   /** A part of a page could not be read: the alert's title, in the part's place (ReadFailed). */
   readFailed: {
     /** A later read failed: what the last one brought is still on screen. */
     stale: "刷新失败，显示的是上次读取的数据",
     usage: "无法加载成本数据",
-    machines: "无法加载机器列表",
     serverSettings: "无法加载服务器设置",
     users: "无法加载用户列表",
-    dictation: "无法加载语音输入设置",
-    vault: "无法加载密钥",
-    memory: "无法加载记忆",
-    memoryScope: "无法加载这一组记忆",
-    schedules: "无法加载定时任务",
-    agentApi: "无法加载 API 设置",
-    agentPlugins: "无法加载这个 Agent 的插件",
     orgFinance: "无法加载财务数据",
     orgChart: "无法加载组织图",
     orgBoard: "无法加载工单看板",
@@ -8678,6 +8636,14 @@ export const zh = {
     orgTicket: "无法加载这个工单",
     channelMessages: "无法加载这个频道的消息",
     channel: "无法加载这个频道的信息",
+    machines: "无法加载机器列表",
+    dictation: "无法加载语音输入设置",
+    vault: "无法加载密钥",
+    memory: "无法加载记忆",
+    memoryScope: "无法加载这一组记忆",
+    schedules: "无法加载定时任务",
+    agentApi: "无法加载 API 设置",
+    agentPlugins: "无法加载这个 Agent 的插件",
   },
   /** The banner while the page cannot reach the server it came from. */
   serverAway: {
@@ -8699,14 +8665,13 @@ export const zh = {
     /** A settings field's address that is none (a plugin index, say), under its box; `value` is the one refused. */
     invalidHttpUrl: (value: string) =>
       `「${value}」不是有效的地址：要以 http:// 或 https:// 开头，中间不能有空格。`,
-    /** The strip is one line high: which file and line is behind its "?" (below). */
     projectConfigTitle: "Project 的配置文件读不出来",
+    projectConfigUnreadable: (file: string, line: string) =>
+      `这个 Project 的配置文件第 ${line} 行有语法错误，读不出来：${file}。改好后请重试。`,
     /**
      * An answer that is not the server's: no JSON came back. Something between the page and the
      * server answered in its place, and the generic failure would blame the server.
      */
-    projectConfigUnreadable: (file: string, line: string) =>
-      `这个 Project 的配置文件第 ${line} 行有语法错误，读不出来：${file}。改好后请重试。`,
     notTheServer: {
       /** A web page came back: a dev server or reverse proxy in front did not forward the request. */
       page: (status: number) =>

@@ -510,6 +510,8 @@ describe("the terminal panel of a conversation being left", () => {
 
     expect(tabs().map((tab) => tab.getAttribute("data-tab-id"))).toEqual(["a"]);
     expect(screenId()).toBe("a");
+    // Its view is still in it: the page is drawn until it has faded.
+    expect(document.querySelector('[data-testid="dock-terminal-body"]')!.children).toHaveLength(1);
     expect(fake.requests).toHaveLength(sent);
   });
 

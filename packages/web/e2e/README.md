@@ -39,6 +39,9 @@ it does not have, and on any `agent_not_found` answer.
 PR CI also runs `page-switch.spec.mjs`: a change of conversation read on every painted frame, never
 empty, never two pages through each other, and what is typed or sent on the way in the new one.
 
+PR CI also runs `sidebar-fold.spec.mjs`: the sidebar's slide to its icons and back read on every
+frame, with nothing that jumps, and a reader who is on their line after it.
+
 PR CI also runs `model-picker.spec.mjs`: the `/model` dialog and the message box's picker have the
 same four edges on every painted frame while a search is typed and emptied and another provider is
 chosen; a low window opens on the current model, and a small phone's sheet fits the window.
@@ -49,8 +52,8 @@ another), a new shell starts in the conversation's Workspace, a failed shell cre
 a toast and a later attempt recovers, and a shell keeps its screen across a reload.
 
 ```sh
-pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs page-switch.spec.mjs model-picker.spec.mjs sticky-rows.spec.mjs dock.spec.mjs terminal.spec.mjs
-SKIP_BUILD=1 pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs page-switch.spec.mjs model-picker.spec.mjs sticky-rows.spec.mjs dock.spec.mjs terminal.spec.mjs
+pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs page-switch.spec.mjs sidebar-fold.spec.mjs model-picker.spec.mjs sticky-rows.spec.mjs dock.spec.mjs terminal.spec.mjs
+SKIP_BUILD=1 pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs page-switch.spec.mjs sidebar-fold.spec.mjs model-picker.spec.mjs sticky-rows.spec.mjs dock.spec.mjs terminal.spec.mjs
 ```
 
 `copy-style.spec.mjs` is run on demand, not in CI: copying selected text in the dark theme —

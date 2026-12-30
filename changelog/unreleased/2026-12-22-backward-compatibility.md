@@ -6,7 +6,7 @@
 
 [中文版](2026-12-22-backward-compatibility.zh.md)
 
-The compatibility of [the subagent approval mode](2026-12-22-subagent-approval-mode.md) and of [scheduled tasks kept to days of the week](2026-12-25-schedules-in-words.md) is recorded here once.
+The compatibility of [the subagent approval mode](2026-12-29-subagent-approval-mode.md) and of [scheduled tasks kept to days of the week](2026-12-25-schedules-in-words.md) is recorded here once.
 
 ## Subagent Sessions stored without their parent
 

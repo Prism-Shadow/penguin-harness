@@ -109,6 +109,7 @@ export interface FilesStatResponse {
 
 /** Core's (workspace-access.ts): deleted, not to be read, or on a drive that isn't connected. */
 export type WorkspaceTrouble = "missing" | "locked" | "unplugged";
+
 /**
  * One Skill found in a picked directory: structurally matches `SkillMetadataItem` (from
  * `@prismshadow/penguin-library-plugin/types`) plus which layout it came from, declared locally

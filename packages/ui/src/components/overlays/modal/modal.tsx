@@ -16,8 +16,8 @@
  * {@link useDialogLayer}, shared with the overlays that own their layout.
  */
 import { useId, useRef } from "react";
-import { createPortal } from "react-dom";
 import type { ReactNode } from "react";
+import { bodyPortal } from "../body-portal/body-portal";
 import { ICON_GAP } from "../../../icon-scale";
 import { CloseButton } from "../../actions/close-button/close-button";
 import { useDialogLayer } from "../esc-layers/esc-layers";
@@ -67,7 +67,7 @@ export function Modal({
   const { onKeyDown: onPanelKeyDown } = useDialogLayer(open, panelRef, onClose);
 
   if (!open) return null;
-  return createPortal(
+  return bodyPortal(
     <div
       // ui-scrim: the dimmed layer between the page and the dialog; a theme may blur the page
       // through it. The overlay is the scrim itself, with the dialog inside it.
@@ -129,6 +129,5 @@ export function Modal({
         )}
       </div>
     </div>,
-    document.body,
   );
 }

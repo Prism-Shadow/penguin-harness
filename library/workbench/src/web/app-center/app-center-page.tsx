@@ -128,7 +128,6 @@ import {
   panelHost,
   returnToHostEntry,
   serializeChord,
-  sessionAppPair,
   takeListedShortcuts,
   toastApiError,
   useAgentAvatarSrc,
@@ -320,8 +319,8 @@ export function AppCenterPage() {
   const { locale } = useLocale();
   const navigate = useNavigate();
   const workspace = usePageWorkspace();
-  const pair = workspace && sessionAppPair(workspace.layout);
-  const docked = workspace != null && panelHost(workspace.layout) !== null;
+  const host = workspace && panelHost(workspace.layout);
+  const docked = host !== null;
   const gridRoot = useRef<HTMLDivElement>(null);
   const [params, setParams] = useSearchParams();
   /** The Agent list as a value: a new array with the same Agents does not read again. */
@@ -989,11 +988,15 @@ export function AppCenterPage() {
     finding &&
     (grid === null ||
       (machine ? machine.state === "loading" : isRemoteAppKey(openKey) && awaitedApp(openKey)));
-  if (finding && workspace && pair?.app.kind === "window") {
+  if (finding && workspace && host) {
     return (
       <DockedAppStatus
         gone={windowApp === null && !asking}
-        onAppCenter={() => workspace.openAppCenterBesideSession(pageSessionId(pair.session))}
+        onAppCenter={() =>
+          workspace.openAppCenterBesideSession(pageSessionId(host), undefined, {
+            from: "app:" + openKey,
+          })
+        }
       />
     );
   }

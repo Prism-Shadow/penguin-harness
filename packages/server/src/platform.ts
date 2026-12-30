@@ -166,7 +166,6 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { pluginsPrefix } from "@prismshadow/penguin-library-plugin/install";
 import { SystemAppModule } from "@prismshadow/penguin-library-plugin/system-app-modules";
-import { ThinkingLevelMigration } from "./services/thinking-level-migration.js";
 import { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
 import { PluginModulesServiceProvider } from "./services/plugin-modules.js";
 import { PluginModuleRoutes } from "@prismshadow/penguin-library-plugin/routes/plugin-modules";
@@ -661,7 +660,6 @@ export class PluginModulesModule {}
   children: [
     RuntimeModule,
     AppInitializersHostModule,
-    ThinkingLevelMigration,
     PluginConfigModule,
     PluginSourceSettingsModule,
     IdentityModule,

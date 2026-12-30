@@ -1,5 +1,5 @@
 /**
- * The page's end of the application menu, as the preload hands it over: `window.penguinMenu`.
+ * The page's end of the application menu, as the preloads hand it over: `window.penguinMenu`.
  *
  * - `setKeys(keys, idle)`: the page's commands, each with the key that runs it as an Electron
  *   accelerator, or null when it has none, and those of them that would do nothing now. The menu

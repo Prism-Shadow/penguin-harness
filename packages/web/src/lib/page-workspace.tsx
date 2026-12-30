@@ -88,8 +88,8 @@ interface DockOperations {
 }
 
 export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: DockOperations }) {
-  const { closeDockPage, dockActiveKey, isDockVisible } = dock;
-  const { keptDockPage, revealDockPage, showDockPage, tabHome } = dock;
+  const { closeDockPage, dockActiveKey, isDockVisible, keptDockPage } = dock;
+  const { revealDockPage, showDockPage, tabHome } = dock;
   const userId = useAuth().user?.userId ?? null;
   const projectId = useProject().currentProject?.projectId ?? null;
   const location = useLocation();
@@ -520,12 +520,17 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     byApp.current.get(page.id)?.app ??
     (page.kind === "catalog" ? { ...page, catalogDock: true } : page);
   function resumeDockedPage(page: OpenPage) {
-    const host = panelHost(layout);
-    if (!host) return;
-    const next = paired(ref.current, host, page);
+    if (pair) {
+      // It stands in the conversation's other panel: the address and the focus stay where they are.
+      if (page.kind !== "catalog") byApp.current.set(page.id, { session: pair.session, app: page });
+      publish({ ...ref.current, pages: visitPage(ref.current, page).pages });
+      return;
+    }
+    if (current?.kind !== "session") return;
+    const next = paired(ref.current, current, page);
     // An app starts from its window's address; the other pages are drawn where they are.
     if (page.kind === "window") go(next, true);
-    else publish(pair ? { ...ref.current, pages: next.pages } : next);
+    else publish(next);
   }
   const focus = (page: OpenPage) => {
     // Alone on screen, it only comes before the conversation it is beside: an address of the two

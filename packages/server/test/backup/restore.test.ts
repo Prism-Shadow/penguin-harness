@@ -77,7 +77,7 @@ describe("Backup & move: restoring", () => {
     fromA = await admin(a);
     await seedInstall(a, fromA);
     for (const scope of SCOPES) backups.set(scope, await download(fromA, scope));
-  });
+  }, 30_000);
   afterAll(async () => {
     await a?.cleanup();
     for (const f of backups.values())

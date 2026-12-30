@@ -208,8 +208,10 @@ function readPiped(
   prompt: string,
   signal: AbortSignal | undefined,
 ): Promise<Typed<{ line: string }>> {
-  output.write(prompt);
   let text = unread.get(input) ?? "";
+  // A stream that ended or closed says so once: waiting for it again would never end.
+  if (text === "" && !input.readable) return Promise.resolve({ decision: "deny" });
+  output.write(prompt);
   // Node reads a pipe on after `pause()`, and one that its writer keeps open would hold the process
   // past the end of the command: it counts only while a question is open.
   const hold = input as Partial<Pick<ReadStream, "ref" | "unref">>;
@@ -244,7 +246,7 @@ function readPiped(
     const deny = (): void => finish({ decision: "deny" });
     const gone = (): void => finish({ decision: null });
     if (next()) return;
-    if (hasEnded(input)) return end();
+    if (!input.readable) return end();
     activePromptDeny = deny;
     signal?.addEventListener("abort", gone);
     hold.ref?.();
@@ -274,6 +276,7 @@ function readTyped(
       // this; this is a defensive check), don't clobber someone else's deny hook.
       if (activePromptDeny === deny) activePromptDeny = null;
       signal?.removeEventListener("abort", gone);
+      input.off("close", deny);
       resolve(typed);
       rl.close();
     };
@@ -285,6 +288,7 @@ function readTyped(
     activePromptDeny = deny;
     signal?.addEventListener("abort", gone);
     rl.on("close", deny);
+    input.once("close", deny);
     const shownAt = Date.now();
     rl.question(prompt, (line) => {
       const early = Date.now() - shownAt < SETTLE_MS;
@@ -335,14 +339,14 @@ export async function promptApproval(
     let settle = opts.swapped === true ? SETTLE_MS : TYPE_AHEAD_MS;
     let bareEnter: BareEnter = opts.swapped === true ? "ask" : bareEnterOn(input);
     for (let first = true; ; first = false) {
-      if (!hasEnded(input) && (await dropTypeAhead(input as ReadStream, settle, signal))) {
+      if (input.readable && (await dropTypeAhead(input as ReadStream, settle, signal))) {
         return "deny";
       }
       if (signal?.aborted) return null;
       if (first) opts.show?.();
       // A stream that ended under an earlier question says so only once: a new readline on it
       // would wait for an end that has already been.
-      if (hasEnded(input)) return "deny";
+      if (!input.readable) return "deny";
       const typed = await readTyped(input, output, t.approvePrompt(bareEnter), signal);
       if ("decision" in typed) return typed.decision;
       const decision = typed.pasted ? null : answerFrom(input, typed.line, bareEnter);
@@ -355,10 +359,4 @@ export async function promptApproval(
   } finally {
     terminal?.release();
   }
-}
-
-/** Whether nothing more can come from `input`. */
-function hasEnded(input: NodeJS.ReadableStream): boolean {
-  const { readableEnded, destroyed } = input as { readableEnded?: boolean; destroyed?: boolean };
-  return readableEnded === true || destroyed === true;
 }

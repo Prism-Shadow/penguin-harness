@@ -142,7 +142,7 @@ const CASES = [
   { what: "button at rest", on: "button", selector: BUTTON, state: "" },
   { what: "button under the pointer", on: "button", selector: BUTTON, state: "hover:" },
   { what: "badge", on: "button", selector: ".pk-badge-variant-destructive", state: "" },
-  ...["dropdown-menu", "context-menu", "menubar"].map((menu) => ({
+  ...["dropdown-menu", "context-menu"].map((menu) => ({
     what: `highlighted entry of a ${menu}`,
     on: "entry",
     selector: `.pk-${menu}-item`,

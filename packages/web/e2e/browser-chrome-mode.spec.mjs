@@ -17,6 +17,7 @@
  * link's frames (desktop-browser-command / -reply / -event).
  */
 import { test, expect, request as playwrightRequest } from "@playwright/test";
+import { setAccountPrefs } from "./account-prefs.mjs";
 import { watchSocket } from "./api-socket.mjs";
 import { ADMIN_ID, ADMIN_PASSWORD, login, provisionAndLogin } from "./auth.mjs";
 import { shortcutsButton } from "./shortcuts.mjs";
@@ -115,6 +116,7 @@ function fakeExtension(token) {
 
 test("reloading a Session's Browser shortcut waits for desktop availability", async ({ page }) => {
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
+  await setAccountPrefs(page.request, { lang: "en" });
   const projectId = await configureProjectModel(page.request);
   const sessionId = await createSession(page.request, projectId);
   await page.goto(`${BASE}/chat/${sessionId}`);

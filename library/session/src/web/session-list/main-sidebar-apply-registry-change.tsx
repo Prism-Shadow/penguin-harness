@@ -24,7 +24,6 @@ import type { useMainSidebarNewEntity } from "./main-sidebar-new-entity";
 /** How long a question may wait for its numbers before it opens with their place kept. */
 const COUNT_WAIT_MS = 1000;
 
-/** Consecutive live main statements 125..131, called once in original hook order. */
 export function useMainSidebarApplyRegistryChange(
   scope: ReturnType<typeof useMainSidebarNewEntity>,
 ) {

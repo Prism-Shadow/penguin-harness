@@ -32,8 +32,7 @@ const MEMBER_PROJECT = "member-default_project";
 
 type Client = ReturnType<typeof apiClient>;
 
-// Each case boots the App several times in its body.
-describe("a module behind a system app", { timeout: 30_000 }, () => {
+describe("a module behind a system app", () => {
   let t: TestApp;
   let admin: Client;
   let machineId: string;

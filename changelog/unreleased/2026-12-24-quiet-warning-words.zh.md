@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-24
 - **Type:** fix
-- **Scope:** `web`, `plugins`
+- **Scope:** `web`, `library/plugin`, `library/organization`, `library/workspace`, `library/model`, `library/machine`
 
 [English](2026-12-24-quiet-warning-words.md)
 
@@ -12,5 +12,4 @@
 
 - 包括插件下载或安装失败、文件未保存或已被改动、频道里的“新消息”分隔线、等待批准的数量、机器的连接状态，以及没有检测出来的协议。
 - 模型卡片上的速度也改成灰色，快慢由旁边的时钟和闪电图标表示。
-- 密码输入框恢复了焦点框；从链接打开的侧边面板不再在四周画一圈蓝线。
-- 工单面板和 harness 历史的标题下面不再有线，滚动后才出现。
+- 工单面板的标题下面不再有线，滚动后才出现。

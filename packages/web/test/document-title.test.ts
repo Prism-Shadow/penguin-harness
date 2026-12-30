@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 /**
- * Every shell page names the tab (p4-r1-a11y-015): the router gives it the page table's name
+ * Every shell page names the tab: the router gives it the page table's name
  * (`useRouteTitle`), and a page's own title (`useDocumentTitle`) wins over it while set, whichever
  * effect runs first.
  */

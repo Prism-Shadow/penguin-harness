@@ -4,7 +4,6 @@ import {
   ListFailedState,
   NoProjectState,
   publishPageAgent,
-  usePageWorkspace,
   usePaneFocus,
   useProject,
 } from "@prismshadow/penguin-web/internal";
@@ -72,12 +71,10 @@ function ChatPageBody({
   projectId: string;
   focused: boolean;
 }) {
-  const workspace = usePageWorkspace();
-  const uiScopeKey = workspace ? `${workspace.accountScope}:${workspace.scope}` : null;
   const uiSessionId = controller.draft
     ? null
     : (controller.selected?.sessionId ?? controller.routeSessionId);
-  const { pageAgentId, pageMachineId } = controller;
+  const { uiScopeKey, pageAgentId, pageMachineId } = controller;
   const view = createMainChatView({
     ...controller,
     projectId,

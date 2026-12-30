@@ -21,7 +21,6 @@ import type {
   ToolCallListing,
   ToolCallPayload,
   ToolDetachResult,
-  UnsavedReason,
   UnsavedTrace,
 } from "@prismshadow/penguin-core";
 import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
@@ -619,9 +618,10 @@ export interface RuntimeEntry {
    */
   returnedSteering: PendingSteeringEntry[];
   /**
-   * Ids of the messages (QueuedMessages rows) given to a run that has not recorded them yet; the
-   * rows go once it has. A run cut off before its first request leaves them here, its input
-   * carried into the next one.
+   * Ids of the messages (QueuedMessages rows) given to a run that has not recorded them yet, or
+   * whose records the disk refuses; the rows go once they are in the Trace. A run cut off before
+   * its first request leaves them here, its input carried into the next one. One that threw does
+   * not: what it had not recorded is in `returnedSteering`.
    */
   takenMessages: string[];
   /** Timestamp of last activity (refreshed on load / status flip / drive completion / background-task change), used for idle-eviction checks. */

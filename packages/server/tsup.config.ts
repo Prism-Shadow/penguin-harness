@@ -3,8 +3,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "esbuild";
 import { defineConfig } from "tsup";
-import { FAR_SIDE_SCRIPTS } from "../../scripts/far-side-scripts.mjs";
 import { JS_ONLY, declarations } from "../../scripts/declarations.mjs";
+import { FAR_SIDE_SCRIPTS } from "../../scripts/far-side-scripts.mjs";
 import { copyDocsBundle } from "../../scripts/docs-bundle.mjs";
 import { buildWorkbenchCompiler } from "../../scripts/workbench-compiler.mjs";
 import {

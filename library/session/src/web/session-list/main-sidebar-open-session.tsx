@@ -14,7 +14,6 @@ import {
 import { typeInto } from "../chat";
 import type { useMainSidebarApplyRegistryChange } from "./main-sidebar-apply-registry-change";
 
-/** Consecutive live main statements 132..133, called once in original hook order. */
 export function useMainSidebarOpenSession(
   scope: ReturnType<typeof useMainSidebarApplyRegistryChange>,
 ) {

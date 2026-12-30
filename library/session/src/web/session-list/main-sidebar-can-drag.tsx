@@ -11,7 +11,6 @@ import { useArrivedDrafts, useDraftSessions, type DraftSessionEntry } from "../c
 
 import type { useMainSidebarSearch } from "./main-sidebar-search";
 
-/** Consecutive live main statements 58..76, called once in original hook order. */
 export function useMainSidebarCanDrag(scope: ReturnType<typeof useMainSidebarSearch>) {
   const {
     user,

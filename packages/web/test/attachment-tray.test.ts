@@ -16,6 +16,8 @@
  * Given images that upload, when the message is built for the server they were uploaded to, then
  *   it names them by upload id; for another server (a hand-off, a moved draft), it carries them
  *   inline.
+ * Given a message on its way, when more is staged before it is accepted, then only what the message
+ *   carried leaves the tray, and a copy it sent inline is dropped on the server.
  * Given an upload that waited until the server is about to drop it, when it is renewed, then it is
  *   uploaded again and the message names the new copy; before that, the first one is kept.
  * Given an upload the server has lost, then it is uploaded again from the tray's own bytes, and only
@@ -30,10 +32,8 @@
  * Given an image the browser cannot decode, then its tile says so and nothing is uploaded; a HEIC
  *   photo says it is one, so the tile can say how to get a JPEG instead.
  * Given a tile removed after its upload, then its staged copy is dropped on the server.
- * Given a message on its way, when more is staged before it is accepted, then only what the message
- *   carried leaves the tray, and a copy it sent inline is dropped on the server.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { AttachmentTray, StageError } from "../src/lib/attachment-tray";
 import { UnreadableImage } from "../src/lib/attachment-tray/image-process";
 import type {
@@ -169,8 +169,6 @@ async function decodeAll(fake: ReturnType<typeof fakePorts>): Promise<void> {
   }
 }
 
-afterEach(() => vi.restoreAllMocks());
-
 describe("attachment tray", () => {
   it("tiles a whole batch at once and decodes at most two images at a time", async () => {
     const fake = fakePorts();
@@ -284,6 +282,30 @@ describe("attachment tray", () => {
     fake.stages[1]!.done.resolve({ uploadId: "up-new" });
     await flush();
     expect(await tray.fileParts(null)).toEqual([{ fileName: "notes.txt", uploadId: "up-new" }]);
+  });
+
+  it("gives up only what an accepted message carried", async () => {
+    const fake = fakePorts();
+    const tray = new AttachmentTray(fake.ports);
+    const stage = async (name: string, uploadId: string) => {
+      tray.addImages([photo(name)], context().ctx);
+      await decodeAll(fake);
+      await flush();
+      fake.stages.at(-1)!.done.resolve({ uploadId });
+      await flush();
+    };
+    await stage("sent.jpg", "up-sent");
+    const sent = tray.ids;
+    await stage("next.jpg", "up-next");
+
+    tray.clearSent(sent, null);
+    expect(tray.getSnapshot().images.map((i) => i.name)).toEqual(["next.jpg"]);
+    expect(fake.unstaged).toEqual([]);
+
+    // Sent to another server than the one that staged it: it went inline, so its copy is dropped.
+    tray.clearSent(tray.ids, "elsewhere");
+    expect(tray.isEmpty).toBe(true);
+    expect(fake.unstaged).toEqual(["up-next"]);
   });
 
   it("uploads again from its own copy what the server has lost", async () => {
@@ -465,30 +487,6 @@ describe("attachment tray", () => {
     expect(fake.unstaged).toEqual(["up-gone"]);
     expect(tray.isEmpty).toBe(true);
   });
-
-  it("gives up only what an accepted message carried", async () => {
-    const fake = fakePorts();
-    const tray = new AttachmentTray(fake.ports);
-    const stage = async (name: string, uploadId: string) => {
-      tray.addImages([photo(name)], context().ctx);
-      await decodeAll(fake);
-      await flush();
-      fake.stages.at(-1)!.done.resolve({ uploadId });
-      await flush();
-    };
-    await stage("sent.jpg", "up-sent");
-    const sent = tray.ids;
-    await stage("next.jpg", "up-next");
-
-    tray.clearSent(sent, null);
-    expect(tray.getSnapshot().images.map((i) => i.name)).toEqual(["next.jpg"]);
-    expect(fake.unstaged).toEqual([]);
-
-    // Sent to another server than the one that staged it: it went inline, so its copy is dropped.
-    tray.clearSent(tray.ids, "elsewhere");
-    expect(tray.isEmpty).toBe(true);
-    expect(fake.unstaged).toEqual(["up-next"]);
-  });
 });
 
 describe("audio in the attachment tray", () => {
@@ -536,8 +534,7 @@ describe("audio in the attachment tray", () => {
     ]);
     expect(await tray.audioParts()).toEqual([earlier, "data:audio/wav;base64,UklGRg=="]);
     const src = tray.getSnapshot().audio[1]!.src;
-    const sent = tray.getSnapshot().audio.map((clip) => clip.id);
-    tray.clearSent(sent, null);
+    tray.clearSent(tray.ids, null);
     expect(released).toEqual([src]);
     expect(tray.isEmpty).toBe(true);
   });

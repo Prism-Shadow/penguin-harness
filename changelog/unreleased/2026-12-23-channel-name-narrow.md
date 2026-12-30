@@ -6,4 +6,4 @@
 
 [中文版](2026-12-23-channel-name-narrow.zh.md)
 
-With large text in a narrow window, the channel's name disappeared from its header and the question mark lay over the number of members. The buttons now take less room there: the member count is a number and the button for inviting is an icon.
+With large text in a narrow window, the channel's name disappeared from its header and the question mark lay over the number of members. The buttons now take less room there: the member count is a number and the button for inviting is an icon. Where even that doesn't fit, both are in the channel's menu.

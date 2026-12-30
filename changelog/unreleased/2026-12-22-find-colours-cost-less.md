@@ -1,4 +1,4 @@
-# Find's highlight colours no longer slow down every other change on screen
+# A closed find bar no longer slows the page down
 
 - **Date:** 2026-12-22
 - **Type:** fix
@@ -6,7 +6,7 @@
 
 [中文版](2026-12-22-find-colours-cost-less.zh.md)
 
-Any change that restyles part of the page, such as a drag, a hover or a scroll, costs up to a quarter less time in the browser's style step. The colours of find results had been worked out again for every element, with no search open.
+Any change that restyles part of the page, such as a drag, a hover or a scroll, costs up to a quarter less time in the browser's style step. The colours of find results had been worked out again for every element, with no search open. The find bar itself was drawn again whenever a conversation came on screen or left it, even while it was closed; now only an open one follows.
 
 ## Details
 

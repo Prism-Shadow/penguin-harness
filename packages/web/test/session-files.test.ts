@@ -4,7 +4,8 @@
  * back with it after a reload.
  *
  * - Given a picture, a file and an audio clip attached in a conversation, when the page is
- *   reloaded, then all are back there and nowhere else, and the file is uploaded again.
+ *   reloaded, then all are back there and nowhere else, and the file is uploaded again; what is
+ *   attached on a page with a text of its own is not kept.
  * - Given an attachment that was removed or sent, or a discarded draft, it does not come back;
  *   given a sign-out, nothing does.
  * - Given two tabs with the same message, what either attached comes back, and what either
@@ -15,21 +16,19 @@
  * - Given a new conversation's draft that is parked, its files go along, also when no composer has
  *   it open, and none stay for the one opened in its place.
  * - Given files a month old, or of another data root behind the same address, they are dropped.
- * - Given a deleted conversation, wherever and by whomever it was deleted, the browser loses its
- *   files; other conversations and one that is archived keep theirs.
+ * - Given a deleted conversation, wherever and by whomever it was deleted, both an open composer
+ *   and the browser lose its files; other conversations and one that is archived keep theirs.
  */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ServerEvent, UploadLimits } from "@prismshadow/penguin-server/api";
-import { AttachmentTray } from "../src/lib/attachment-tray";
 import type { KeptDraft, KeptFile } from "../src/lib/attachment-tray/kept-files";
 import {
   clearDraftUploads,
   discardDraftUploads,
   draftUploads,
   forgetDraftUploads,
-  keepFiles,
   parkDraftUploads,
-  sessionFilesDraft,
+  sessionUploads,
   sweepKeptFiles,
 } from "../src/lib/draft-uploads";
 import { INSTALL_ID_KEY } from "../src/lib/install-scope";
@@ -124,11 +123,8 @@ const INTAKE = {
 let server: FakeFetch;
 const settle = () => vi.advanceTimersByTimeAsync(LISTING_CHANGE_DELAY_MS);
 /** The conversation's composer as a page opens it, with what the browser kept. */
-const composers: AttachmentTray[] = [];
-const composer = async (sessionId: string, user = "me") => {
-  const tray = new AttachmentTray();
-  composers.push(tray);
-  keepFiles(tray, sessionFilesDraft(user, sessionId));
+const composer = async (sessionId: string, options: { user?: string; ownPage?: string } = {}) => {
+  const { tray } = sessionUploads(options.user ?? "me", sessionId, options.ownPage);
   await settle();
   return tray;
 };
@@ -149,10 +145,7 @@ const names = (tray: Awaited<ReturnType<typeof draft>>) => {
   return [...images, ...files, ...audio].map(({ name }) => name);
 };
 /** Ends every composer, as a reload does: what the browser kept stays. */
-const reload = () => {
-  clearDraftUploads();
-  for (const tray of composers.splice(0)) tray.dispose();
-};
+const reload = clearDraftUploads;
 /** Which of the conversations have their picture after a reload. */
 const kept = async (...sessionIds: string[]) => {
   reload();
@@ -191,6 +184,7 @@ it("brings everything back after a reload, and uploads the file again", async ()
   const tray = await composer("s1");
   await addFile(tray, "sales.csv");
   tray.addAudio(new File(["riff"], "note.wav"), "audio/wav");
+  await attach("s4", { ownPage: "page-2" });
   reload();
   const uploads = () => server.requests.filter((r) => r.method === "POST").length;
   const before = uploads();
@@ -198,6 +192,7 @@ it("brings everything back after a reload, and uploads the file again", async ()
   expect(names(back)).toEqual(["image", "sales.csv", "note.wav"]);
   expect(uploads()).toBe(before + 1);
   expect(await back.fileParts(null)).toEqual([{ fileName: "sales.csv", uploadId: "up" }]);
+  expect(await kept("s1", "s4")).toEqual(["s1"]);
 });
 
 it("does not bring back what was removed, sent, discarded or left at sign-out", async () => {
@@ -330,11 +325,18 @@ it("drops what is a month old, and what belongs to another data root", async () 
 });
 
 it("forgets the files of an archived conversation deleted on its own page", async () => {
-  await attach("s1", "someone else");
+  await attach("s1", { user: "someone else" });
   reload();
   await hear(deleted("s1"));
   expect(await kept("s1", "s2", "s3")).toEqual(["s2", "s3"]);
-  expect((await composer("s1", "someone else")).isEmpty).toBe(true);
+  expect((await composer("s1", { user: "someone else" })).isEmpty).toBe(true);
+});
+
+it("takes them from a composer that still has them", async () => {
+  const open = await composer("s1");
+  await hear(deleted("s1"));
+  expect(open.isEmpty).toBe(true);
+  expect(await kept("s1")).toEqual([]);
 });
 
 it("forgets the files of one deleted on a machine, and keeps those of one archived", async () => {

@@ -12,6 +12,8 @@
  *   card wears the tool's full-colour icon by its kind, as the App Center draws it, and so do its
  *   "+" row and its tab; a choice with no drawing of ours wears one glyph, white on one tile, in
  *   all three.
+ * - Given a dock at full screen, the keyboard does not go to what it covers; back in its place, it
+ *   does again.
  */
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { createElement as h, useSyncExternalStore } from "react";
@@ -161,4 +163,17 @@ it("a tab closed from elsewhere leaves the focus where the person was typing", a
   await waitFor(() => document.querySelector('[data-testid="dock-picker"]') !== null);
   expect(rightDockOpen()).toBe(true);
   expect(document.activeElement).toBe(composer);
+});
+
+it("a dock at full screen keeps the keyboard out of what it covers", async () => {
+  dock.openPanel("test-notes", "right");
+  await mount(h("div", { "data-dock-row": "" }, h("main", null, h("button")), h(RightDock)));
+  const covered = document.querySelector<HTMLElement>("main")!;
+  const press = () => click(document.querySelector('[data-testid="dock-fullscreen"]')!);
+  await press();
+  await waitFor(() => covered.inert);
+  const row = document.querySelector("[data-dock-row]")!;
+  expect([...row.children].filter((one) => (one as HTMLElement).inert)).toEqual([covered]);
+  await press();
+  await waitFor(() => !covered.inert);
 });

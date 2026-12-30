@@ -12,16 +12,18 @@ import type { SavedLine } from "./reading-line";
 import type { ReplyRooms } from "./reply-parts";
 import type { Edges } from "./stream-follow";
 import { createContext, createElement, useContext, useMemo, type Key, type ReactNode } from "react";
-import type {
-  AttachmentTray,
-  ComposerReference,
-  MemoryChangeRow,
-  MemoryLocateTarget,
+import {
+  onSessionForgotten,
+  type AttachmentTray,
+  type ComposerReference,
+  type MemoryChangeRow,
+  type MemoryLocateTarget,
 } from "@prismshadow/penguin-web/internal";
 import type { ActivityDisplayMode } from "./body/activity-card";
 import {
   getSessionReleaseGen,
   onSessionCacheRelease,
+  releaseSessionCache,
   resetSessionReleaseGens,
 } from "../lib/session-cache-release";
 
@@ -236,6 +238,11 @@ export function resetAllSessionUiSnapshots(): void {
 }
 
 onSessionCacheRelease(deleteSessionUiSnapshotEverywhere);
+// A deleted conversation's files go from the server too; what an evicted one had is kept in the browser.
+onSessionForgotten((sessionId) => {
+  for (const scope of scopes.values()) scope.get(sessionId)?.composer.tray?.keepIn(null);
+  releaseSessionCache(sessionId);
+});
 
 export function SessionUiStateProvider({
   scopeKey,

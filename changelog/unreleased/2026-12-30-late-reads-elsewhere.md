@@ -3,7 +3,6 @@
 - **Date:** 2026-12-30
 - **Type:** fix
 - **Scope:** `library/session`, `library/agent`, `library/project`, `web`
-- **PR:** [#2088](https://github.com/Prism-Shadow/penguin-harness/pull/2088)
 
 [中文版](2026-12-30-late-reads-elsewhere.zh.md)
 

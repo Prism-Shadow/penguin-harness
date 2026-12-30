@@ -1,7 +1,7 @@
 ---
 name: penguin-testing-electron
 description: "Drive a real harness desktop shell (Electron) end to end from the shell: launch the current checkout or a given build, set the instance up from the current harness's config and vault, install the plugin under test, run its test-unit modules inside the shell, and remove them afterwards. Use it to verify that a plugin's UI contributions and registered capabilities actually work in a real shell."
-version: 2026.12.25.1
+version: 2026.12.30.1
 ---
 
 # Penguin testing (Electron)

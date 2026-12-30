@@ -95,17 +95,12 @@ export default defineConfig({
   plugins: [socketStandInPlugin],
   test: {
     environment: "node",
-    // Kubai's React binding stays a Node dependency; a module hook points its
-    // `kubai-icons/runtime` import at the app's shim (src/lib/kubai-runtime.js), as the app's
-    // alias does (test/module-hooks.mjs). The same hook reads it, Lucide, Base UI and the kit's
-    // calendar, some 13,000 modules, from bundles that the global setup makes before the first suite.
-    // Another version of one has another store path, so another bundle; `vi.mock` answers before the
-    // hook is asked, so a mocked one stays mocked (test/package-bundles.test.ts).
+    // Kubai, Lucide and Base UI, some 13,000 modules, are read from bundles that the global setup
+    // makes before the first suite (test/package-bundles.mjs); the hook in each worker finds them.
     globalSetup: [fileURLToPath(new URL("./test/package-bundles.mjs", import.meta.url))],
-    // Node 25 and later define their own `localStorage` global, which is `undefined` without
-    // `--localstorage-file`; vitest's jsdom environment leaves a global Node already has alone,
-    // so every jsdom suite would read that one instead of jsdom's. Turned off, the name is
-    // jsdom's again (the flag exists from Node 22.4, so the CI's Node 24 takes it too).
+    // Node 25 and later define a `localStorage` of their own, which is `undefined` without
+    // `--localstorage-file`, and vitest's jsdom leaves a global alone that Node has. Turned off, the
+    // name is jsdom's again. Node 24 knows the flag too.
     execArgv: [
       "--no-experimental-webstorage",
       "--import",

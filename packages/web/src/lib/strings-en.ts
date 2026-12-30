@@ -17,7 +17,6 @@ import type { Strings } from "./strings";
  */
 const waitOf = (s: number): string =>
   s >= 7200 ? `${Math.ceil(s / 3600)} h` : s >= 120 ? `${Math.ceil(s / 60)} min` : `${s} s`;
-
 /** What the text of a theme stands on. */
 const groundNames = { main: "the main area", sidebar: "the sidebar", card: "cards" };
 
@@ -119,15 +118,16 @@ export const en: Strings = {
     plugins: "Plugins",
     usage: "Cost Center",
     traces: "Trace",
-    /** The work-mode choice at the end of the switcher's menu, and its default option (the other options are the contributed modes' own). */
+    /** The work-mode switch above the switcher row, and its default option (the other options are the contributed modes' own). */
     workMode: "Work mode",
     modeDev: "Development",
     collapseSidebar: "Collapse sidebar",
     expandSidebar: "Expand sidebar",
-    /** The pinned sidebar's fixed block and company mode's page rows, as a landmark. */
-    mainNav: "Main navigation",
     /** The column's Search row: opens the search palette. */
     search: "Search",
+    /** The pinned sidebar's fixed block and company mode's page rows, as a landmark. */
+    mainNav: "Main navigation",
+    resizeSidebar: "Resize sidebar",
     /** The rows of the account menu, whose Help opens the documentation, and of the foot's help menu; the role beside the account's name. */
     docs: "Documentation",
     help: "Help",
@@ -138,10 +138,9 @@ export const en: Strings = {
     /** The account button's tooltip: what the control does; who is signed in stays in its accessible name. */
     account: "Account",
     accountSettings: "Account settings",
-    resizeSidebar: "Resize sidebar",
     back: "Back",
     forward: "Forward",
-    /** A fold's toggle: the UI package's words for every fold it draws (older-plugins/strings.ts). */
+    /** A fold's toggle: the UI package's words for every fold it draws (lib/ui-strings.ts). */
     collapseGroup: "Collapse",
     expandGroup: "Expand",
     /** Company mode's page entries (S.nav.org.<key>, the COMPANY_NAV_KEYS manifest). */
@@ -497,13 +496,12 @@ export const en: Strings = {
       sshSaid: (words: string) => `ssh: ${words}`,
     },
   },
-
   /** Keyboard shortcuts: the registry's command and group labels (lib/shortcuts/registry.ts). */
   shortcuts: {
     commands: {
       "palette.toggle": "Command palette",
-      "search.open": "Search",
       "sessions.search": "Search chats",
+      "search.open": "Search",
       "chat.new": "New chat",
       "find.open": "Find in page",
       "find.all": "Find in all areas",
@@ -694,7 +692,6 @@ export const en: Strings = {
     panelUnavailable: "This panel isn't available",
     appTab: "App",
   },
-
   archivedSessions: {
     search: "Search archived chats",
     sourceFilter: "Source",
@@ -756,7 +753,6 @@ export const en: Strings = {
     emptyHint: "This session has not produced a Trace file yet",
     loadFailed: "Failed to load traces",
   },
-
   settingsPage: {
     title: "Settings",
     nav: "Settings categories",
@@ -783,7 +779,6 @@ export const en: Strings = {
     configure: "Configure",
     back: "Back",
     forward: "Forward",
-    account: "Account",
     searchPlaceholder: "Search",
     searchLabel: "Search settings",
     searchResults: "Search results",
@@ -893,7 +888,6 @@ export const en: Strings = {
       },
     },
   },
-
   settings: {
     language: "Language",
     /** The account menu's row that opens Settings, and the title there. */
@@ -2080,7 +2074,7 @@ export const en: Strings = {
   /**
    * The four DISMISSIBLE badge trails (Agents / Skill library / model library / cost center),
    * the controls that clear them and the control that acts on all of one at once. The tooltip
-   * sentences below are what each count stands for; the page notice restates the same count in its own
+   * sentences below are what each dot says; the page notice restates the same count in its own
    * `changes*` wording, since a block that can act needs to say what it would act on.
    */
   todo: {
@@ -2100,7 +2094,6 @@ export const en: Strings = {
     dismiss: "Dismiss",
     /** The cost center's wording: nothing is being updated there, the errors are simply read. */
     markRead: "Mark as read",
-
     // —— The page notice's own line and its bulk action (the UI package's TodoNotice) ——
 
     /** The notice line on the trails whose objects are updated in place (Agents, Plugins). */
@@ -2231,6 +2224,12 @@ export const en: Strings = {
     done: "Done",
   },
 
+  /** A list the page cannot do without could not be read: said in its place, with Retry. */
+  listFailed: {
+    projects: "Couldn’t load your Projects",
+    agents: "Couldn’t load the Agents",
+    chats: "Couldn’t load the chats",
+  },
   common: {
     save: "Save",
     open: "Open",
@@ -2306,7 +2305,10 @@ export const en: Strings = {
     notCreated: (name: string): string => `“${name}” was not created. What you typed is kept.`,
     /** Above the fields of a create dialog that opened with it. */
     draftRestored: "What you typed last time is back",
-    /** The button beside the box: who proposes the id; its tooltip says from what. */
+    /**
+     * The id field's generate button: its label says who proposes the id, its tooltip says what
+     * the proposal is derived from.
+     */
     generateIdLabel: "Generate with AI",
     generateId: "Generate an id from the name",
     /** What the field says about the id a proposal just filled in (see id-suggest-notice.ts). */
@@ -2361,7 +2363,6 @@ export const en: Strings = {
     claimFailedServer:
       "The first-login link stops working once the server has a password, and a restart replaces it with a new one. Sign in with your username and password below, or ask your administrator for a new sign-in link.",
   },
-
   /**
    * The Profile page of Settings, and the avatar/nickname it writes. Visible in every
    * session, the desktop shell's own window included: a profile needs no password to change.
@@ -2394,7 +2395,6 @@ export const en: Strings = {
     /** Nickname row: the field, and its length and blank-clears rule, disclosed by the "?" (user decision, 2026-10-03). */
     displayName: "Nickname",
   },
-
   account: {
     changePassword: "Change password",
     password: "Password",
@@ -2457,7 +2457,6 @@ export const en: Strings = {
       role === "owner" ? "Owner" : role === "member" ? "Member" : role,
     removeMemberConfirm: (user: string): string =>
       `Remove ${user} from this Project? They lose access at once; you can add them back later.`,
-    /** New-chat defaults section (Project settings): prefill for every new chat. */
     chatDefaultsHint:
       "Prefilled defaults for every new chat: agent, working directory, approval mode, thinking level and default model.",
     chatDefaultsAgent: "Agent",
@@ -2496,6 +2495,9 @@ export const en: Strings = {
     /** A Save refused because the policy is no longer the one this page read. */
     commandPolicyChanged:
       "The policy was changed somewhere else in the meantime, so nothing was saved. Your edits are still here: saving them again puts them in its place, closing the settings drops them.",
+    /** The same where no edit waits. */
+    commandPolicyReread:
+      "The policy was changed elsewhere, so nothing was saved. This is how it is now.",
     /** The rules' cards: the person's own, then the factory ones by subject. */
     commandPolicyOwnRules: "Your rules",
     commandPolicyGroups: {
@@ -2540,7 +2542,6 @@ export const en: Strings = {
     commandPolicyInvalidPattern: "Invalid regular expression",
     commandPolicyRuleSwitch: (name: string) => `Enable rule ${name}`,
     commandPolicyEditRuleNamed: (name: string) => `Edit rule ${name}`,
-    /** On the rule a write was refused over; `reason` is the engine's own words. */
     commandPolicyPatternRejectedHint: (reason: string) =>
       `Nothing was saved: the server cannot compile this rule's regular expression (${reason}). Edit or delete it, then save.`,
     /** A stored rule the server cannot compile: matching skips it. `reason` is the engine's own words. */
@@ -2794,6 +2795,9 @@ export const en: Strings = {
     mcpRemove: "Remove",
     mcpName: "Name",
     mcpNameHint: "Tool-name prefix: mcp__<name>__<tool>; letters, digits, _ and - only",
+    mcpNameRequired: "Enter a name, such as filesystem.",
+    mcpCommandRequired: "Enter the command that starts the server, such as npx.",
+    mcpUrlRequired: "Enter the server's URL, such as https://example.com/mcp.",
     mcpTransport: "Connection type",
     mcpTransportStdio: "Local process: runs its launch command and talks over stdin/stdout",
     mcpTransportHttp: "Streamable HTTP: the current spec's remote connection",
@@ -2827,10 +2831,6 @@ export const en: Strings = {
     mcpBudgetsHint:
       "Leave empty for defaults. Connect timeout also covers tool discovery (default 10000); Timeout and Max output apply to every tool of this server.",
     mcpNameInvalid: "Letters, digits, _ and - only, starting with a letter or digit",
-    /** Under an empty required field, after Save: what to type there. */
-    mcpNameRequired: "Enter a name, such as filesystem.",
-    mcpCommandRequired: "Enter the command that starts the server, such as npx.",
-    mcpUrlRequired: "Enter the server's URL, such as https://example.com/mcp.",
     mcpUrlInvalid: "Must be a valid http(s) URL",
     mcpLineInvalid: (line: number): string => `Line ${line} is not valid`,
     mcpNumberInvalid: "Must be an integer > 0",
@@ -2869,7 +2869,6 @@ export const en: Strings = {
     deleteConfirmOnMachine: (name: string, machine: string): string =>
       `Delete Agent "${name}" on ${machine}? Its directory there (including all Traces) will be removed recursively and cannot be recovered.`,
     deleteAgent: "Delete Agent",
-    /** The Agent's own page: a row a part, each with how it stands. */
     home: {
       edit: "Edit profile",
       updateTitle: "New default configuration",
@@ -3786,8 +3785,6 @@ export const en: Strings = {
       workspace: "Please turn the following into memories in this workspace's memory:",
     },
     view: "View",
-    /** The menu of a memory or file row, or of a group's head, named with what it acts on. */
-    rowActions: (name: string): string => `More actions for ${name}`,
     edit: "Edit",
     editTitle: "Edit memory",
     editWhy:
@@ -3941,9 +3938,6 @@ export const en: Strings = {
   schedule: {
     desc: "Each task sends its prompt to its target chat on schedule. Changes apply at once.",
     readOnlyHint: "Members are read-only; only the owner can modify schedules",
-    colStatus: "Status",
-    colPeriod: "Period",
-    colTarget: "Target",
     statusNames: {
       active: "Active",
       disabled: "Disabled",
@@ -3953,13 +3947,9 @@ export const en: Strings = {
       invalid: "Invalid",
     } as Record<string, string>,
     queued: "Queued",
-    once: "One-off",
-    newSession: "New chat",
     targetFact: (chatTitle: string): string => `Into the chat “${chatTitle}”`,
     invalidFiles: "Files that failed to parse (skipped by the scheduler)",
     empty: "No scheduled tasks yet",
-    enable: "Enable",
-    disable: "Disable",
     addTitle: "New scheduled task",
     create: {
       ai: "Let AI create it",
@@ -4052,7 +4042,7 @@ export const en: Strings = {
         end: "Choose an end after the first run.",
       },
     },
-    /** The human schedule line under a task's name (lib/schedule-when.ts). */
+    /** The human schedule line under a task's name (schedule-describe.ts). */
     human: {
       everyDay: (time: string): string => `Every day at ${time}`,
       everyWorkday: (time: string): string => `Every weekday at ${time}`,
@@ -4176,7 +4166,6 @@ export const en: Strings = {
      */
     /** The market's list (2026-12-08): one action per row, the rest behind the header's overflow menu. */
     market: {
-      /** The page's groups, in their order. */
       groups: {
         updates: "Updates",
         featured: "Featured",
@@ -4290,10 +4279,10 @@ export const en: Strings = {
         scope === "server"
           ? `${name} was not fully uninstalled from the server`
           : `${name} was not fully removed from this Agent`,
+      removing: "Removing…",
       stepsLabel: "Uninstall progress",
       logLabel: "Uninstall log",
       running: "Uninstalling…",
-      removing: "Removing…",
       agent: (name: string) => `Remove from ${name}`,
       library: "Uninstall from the server",
       machineList: (machine: string) => `Remove from ${machine}'s plugin list`,
@@ -4578,6 +4567,7 @@ export const en: Strings = {
       kind: "Group by content",
       none: "No grouping",
     },
+    /** What a plugin carries: the section titles of the grouping by content. */
     otherCategory: "Other",
     /** A plugin's install status: the word beside the status glyph, and the grouping's section titles. */
     status: {
@@ -4795,7 +4785,6 @@ export const en: Strings = {
     detailFilesEmpty: "This plugin has no files to show",
     /** The preview of a listed file whose text did not come back. */
     filePreviewUnavailable: "This file cannot be previewed",
-    /** Why this build cannot (fully) run a server module, in words; the loader's own text sits under `reasonDetails`. */
     reason: {
       needsModule: (module: string) => `needs the ${module} module, which this build does not have`,
       needsInterface: (iface: string) =>
@@ -4868,7 +4857,7 @@ export const en: Strings = {
       workbenches:
         "Turning a workbench off keeps its data. Show in the App Center adds it there as an app.",
     },
-    /** The notice a member reads above a sub-page: what only the owner can do there. */
+    /** The fold's second paragraph for a member: what only the owner can do on that sub-page. */
     readOnly: {
       plugins: "Only the Project owner can uninstall a plugin.",
       skills: "Only the Project owner can change Enable skills and the skills prompt.",
@@ -5399,20 +5388,20 @@ export const en: Strings = {
     onMachine: (name: string, machine: string) => `${name} on ${machine}`,
     machineTag: (machine: string) => `on ${machine}`,
     start: {
+      tagline: "Create your first self-evolving Harness OS.",
+      waiting: "Waiting for you",
+      waitingCount: (count: number) => `${count} waiting for you`,
+      review: "Review",
+      thisMachine: "This machine",
+      machine: "Machine",
+      machinePill: (machine: string) => `${machine}, choose machine`,
+      /** The composer's notice once the Project's new-chat defaults could not be read. */
+      defaultsNotRead:
+        "This Project's new-chat defaults couldn't be read, so messages can't be sent yet.",
       examplesTitle: "Examples and shortcuts",
       appsSearchPlaceholder: "Search apps…",
       appsEmptyHint: "No apps yet. Click Build new app to make one.",
       appsNoMatch: "No matching apps",
-      tagline: "Create your first self-evolving Harness OS.",
-      thisMachine: "This machine",
-      machine: "Machine",
-      machinePill: (machine: string) => `${machine}, choose machine`,
-      waiting: "Waiting for you",
-      waitingCount: (count: number) => `${count} waiting for you`,
-      review: "Review",
-      /** The composer's notice once the Project's new-chat defaults could not be read. */
-      defaultsNotRead:
-        "This Project's new-chat defaults couldn't be read, so messages can't be sent yet.",
     },
     shortcuts: {
       retry: "Reload my shortcuts",
@@ -5581,12 +5570,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     transcriptLabel: "Conversation",
     /** The toolbar's run state while a tool call waits for the person's approval. */
     runWaiting: "Waiting for you",
-    /** A table in a reply, as the region its sideways scroll box is named. */
-    replyTable: "Table",
-    /** Spoken (politely) when a reply finishes, and when a tool call waits for the person. */
-    announceReplyDone: "Reply finished",
-    announceReplyCut: "Reply interrupted",
-    announceApproval: (question: string): string => `Waiting for approval: ${question}`,
     /** Top-of-stream affordance while the previous history window is being fetched (scroll-up backfill). */
     loadingEarlier: "Loading earlier messages…",
     /** Top-of-stream notice after a backfill failure, the error in parentheses; its Retry fetches the previous window again. */
@@ -5606,9 +5589,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     outlineNoText: "(image or attachment)",
     /** Answer-preview placeholder while the latest turn is still running with no reply text yet. */
     outlineAnswering: "Answering…",
+    inputPlaceholder: "Type a message, / for commands",
     resizeDraft: "Alt+Shift+Up shortens the input. Alt+Shift+Down makes it taller.",
     openFolderFiles: "Open this folder's files",
-    inputPlaceholder: "Type a message, / for commands",
     inputPlaceholderShort: "Type a message",
     /** The last hint, for a box too narrow for the one above (a small phone with the largest text). */
     inputPlaceholderShortest: "Message",
@@ -5622,7 +5605,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     steerQueued: "Queued",
     /** Accessible name of the queued tray: the steering messages waiting for the agent's next turn. */
     steerQueuedList: "Queued steering",
-    /** Settings › Chat: where a message goes during a run, and what the chosen way does: steer (delivered mid-run), follow-up (queued until the run ends) or interrupt (stop, then send). */
+    /** Mid-run send-mode setting: steer (delivered mid-run), follow-up (queued until the run ends) or interrupt (stop, then send). */
     steerModeLabel: "Mid-run send mode",
     steerModeSteer: "Steer",
     steerModeSteerHint: "Goes into the run with the agent’s next turn.",
@@ -6168,7 +6151,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     memoryEmptyHow: "Say “remember …” in a chat and the Agent saves it",
     /** Visible label on the Memory panel's header link (not a tooltip-only glyph): says what the click does and where it lands. */
     openAgentMemory: "Manage in Agent settings",
-    /** A pager's "2/5" readout, as its accessible name. */
     groupPagePosition: (page: number, total: number) => `Page ${page} of ${total}`,
     contextUsage: "Context usage",
     contextUnknown: "Context usage: unknown until the next request reports it",
@@ -6414,6 +6396,12 @@ Example: Optimize the current app's interface so complete beginners with no tech
     copyImage: "Copy picture",
     copyImageFailed: "Couldn't copy this picture.",
     quote: "Quote",
+    /** A table in a reply, as the region its sideways scroll box is named. */
+    replyTable: "Table",
+    /** Spoken (politely) when a reply finishes, and when a tool call waits for the person. */
+    announceReplyDone: "Reply finished",
+    announceReplyCut: "Reply interrupted",
+    announceApproval: (question: string): string => `Waiting for approval: ${question}`,
     a2ui: {
       lang: "en",
       fill: "Fill in",
@@ -6592,7 +6580,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Toast: a message that waited for the models, which never came. */
     sendModelsNotReady:
       "This Project's models haven't loaded; your message is still in the box. Send it again in a moment.",
-    /** Toasts: the page was left while a message waited, so it was not sent; where its text is. */
     /** Send, and a toast: the connection ended before the server's answer. */
     sendChecking: "Checking whether your message arrived",
     answerLost: "Connection lost. Checking whether your message arrived.",
@@ -6601,6 +6588,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Toast: the same in a subagent's box, where nothing is checked. */
     answerLostSubagent:
       "Connection lost, so your message may have arrived. You can send it again: it will not go twice.",
+    /** Toasts: the page was left while a message waited, so it was not sent; where its text is. */
     notSentInNewChat: "Your message was not sent. It is still in New chat.",
     notSentInDrafts: "Your message was not sent. It is in the drafts in the sidebar.",
     /** Toast: a message sent before the new conversation's Agent was known, which never came. */
@@ -7433,7 +7421,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     jumpToRoundPlaceholder: "Turn number or prompt",
     /** The navigator's list when nothing answers its field. */
     noRoundMatch: "No turn matches",
-    /** The accessible name of a round's numbers, or the file's. */
+    /** The panel a round's ring opens, and the name of the button standing in for a ring on a round with no context snapshot. */
     roundReadings: "Turn readings",
   },
 
@@ -7647,7 +7635,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       unsupported: "This kind of file has no preview. Download it to read it.",
       failed: (detail: string): string => `The file did not open: ${detail}`,
     },
-    /** Spend against a budget, and the case without a limit. */
+    /** Spend against a budget, and the unbounded case. */
     spendOfBudget: (spend: string, budget: string): string => `${spend} / ${budget}`,
     noBudget: "No limit",
     budgetUnit: (symbol: string): string => `${symbol} / month`,
@@ -7668,10 +7656,12 @@ Example: Optimize the current app's interface so complete beginners with no tech
       agentMissing: "Agent deleted; its desk cannot be opened",
     },
     overview: {
+      today: "Today's calendar",
       employeesCount: (n: number, running = 0): string =>
         `${n} ${n === 1 ? "employee" : "employees"}${running === 0 ? "" : `, ${running} running`}`,
       ticketsCount: (n: number): string =>
         n === 0 ? "No open tickets" : `${n} open ${n === 1 ? "ticket" : "tickets"}`,
+      openCeoDesk: "Open the CEO's desk",
       todayCount: (n: number): string =>
         n === 0 ? "Nothing scheduled today" : `${n} scheduled today`,
       spent: (cost: string, budget?: string): string =>
@@ -7683,8 +7673,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       createdBy: (user: string): string => `Created by ${user}`,
       period: (period: string): string => `Period ${period}`,
       finished: "Finished this period",
-      today: "Today's calendar",
-      openCeoDesk: "Open the CEO's desk",
       upcoming: "Upcoming",
       /** The three first steps of a new organization (replaces the empty sections). */
       firstStepsTitle: "First steps",
@@ -7781,7 +7769,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       hired: (name: string): string => `Hired ${name}`,
       hiredWithoutLevel: (name: string, reason: string): string =>
         `Hired ${name}, but the thinking level was not saved: ${reason}`,
-      /** Budget / reporting line / desk renewal / leave dialogs. */
       reportsToCycle: "Cannot report to itself or to one of its own subordinates",
       renewDeskTitle: (name: string): string => `A new desk session for ${name}`,
       renewDeskExplain:
@@ -7796,12 +7783,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
         `Have ${name} leave? It is removed from the chart and its subordinates report to its manager instead; the Agent and every session are kept.`,
       left: (name: string): string => `${name} has left`,
       saved: "Chart updated",
-      /** The page: the canvas and its zoom control, the legend, counts, a failed refresh, the detached row. */
       spend: "This period's spend",
       detached: "Manager not in the chart",
       detachedNotice: (n: number): string =>
         `${n} employee${n === 1 ? "" : "s"} cannot reach the CEO along the reporting line: the manager left the organization, or the line loops. Edit them and pick a manager.`,
-      /** Hire and edit dialogs: the field hints. */
       agentHint: "Only Agents of this Project not yet in the organization",
       clearBudget: "Set unbounded",
       manager: "Manager",
@@ -7900,13 +7885,13 @@ Example: Optimize the current app's interface so complete beginners with no tech
         blocked: "Blocked",
         overdue: "Overdue",
         mine: "Yours",
-      } as Record<string, string>,
+      },
       noneShown: {
         all: "No tickets",
         blocked: "No blocked tickets",
         overdue: "No overdue tickets",
         mine: "You own no open ticket",
-      } as Record<string, string>,
+      },
       waitsOn: (name: string): string => `Waiting on ${name}`,
       waitsForYou: "Waiting for you",
       daysLate: (n: number): string => `${n} ${n === 1 ? "day" : "days"} late`,
@@ -8022,9 +8007,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       invalidTickets: "Invalid tickets",
     },
     finance: {
+      title: "Finance",
       /** The page title's "?": the one fact the page does not show. */
       info: "Each budget covers the employee and everyone under them, per calendar month.",
-      title: "Finance",
       period: "Period",
       thisPeriod: "This period",
       prevPeriod: "Previous period",
@@ -8052,7 +8037,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       trend: "Trend",
       alertsHint:
         "To lift a pause, raise the employee's budget or clear it; the next check resumes it automatically.",
-      /** The page's one figure. */
+      /** The KPI row under the title. */
       kpiTotal: "Total spend",
       ofBudget: (budget: string, used?: string): string =>
         used === undefined ? `Budget ${budget}` : `Budget ${budget} · ${used} used`,
@@ -8080,7 +8065,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       /** When; with the name where the sentence above it names several. */
       alertSince: (at: string, who?: string): string =>
         who === undefined ? `Since ${at}` : `${who} since ${at}`,
-      /** A refetch failed while the last good data is still on screen. */
     },
     channels: {
       listTitle: "Channels",
@@ -8246,27 +8230,13 @@ Example: Optimize the current app's interface so complete beginners with no tech
     copyFailed: "Could not copy; select the paths and copy them by hand",
     close: "OK",
   },
-  /** A list the page cannot do without could not be read: said in its place, with Retry. */
-  listFailed: {
-    projects: "Couldn’t load your Projects",
-    agents: "Couldn’t load the Agents",
-    chats: "Couldn’t load the chats",
-  },
   /** A part of a page could not be read: the alert's title, in the part's place (ReadFailed). */
   readFailed: {
     /** A later read failed: what the last one brought is still on screen. */
     stale: "The refresh failed; this is the last data read",
     usage: "Couldn't load the costs",
-    machines: "Couldn't load the machines",
     serverSettings: "Couldn't load the server's settings",
     users: "Couldn't load the users",
-    dictation: "Couldn't load the dictation settings",
-    vault: "Couldn't load the keys",
-    memory: "Couldn't load the memory",
-    memoryScope: "Couldn't load this group of memories",
-    schedules: "Couldn't load the scheduled tasks",
-    agentApi: "Couldn't load the API settings",
-    agentPlugins: "Couldn't load this Agent's plugins",
     orgFinance: "Couldn't load the finances",
     orgChart: "Couldn't load the org chart",
     orgBoard: "Couldn't load the ticket board",
@@ -8275,6 +8245,14 @@ Example: Optimize the current app's interface so complete beginners with no tech
     orgTicket: "Couldn't load this ticket",
     channelMessages: "Couldn't load this channel's messages",
     channel: "Couldn't load this channel's details",
+    machines: "Couldn't load the machines",
+    dictation: "Couldn't load the dictation settings",
+    vault: "Couldn't load the keys",
+    memory: "Couldn't load the memory",
+    memoryScope: "Couldn't load this group of memories",
+    schedules: "Couldn't load the scheduled tasks",
+    agentApi: "Couldn't load the API settings",
+    agentPlugins: "Couldn't load this Agent's plugins",
   },
   /** The banner while the page cannot reach the server it came from. */
   serverAway: {

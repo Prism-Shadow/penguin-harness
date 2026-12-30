@@ -15,6 +15,7 @@ import { createStore } from "zustand/vanilla";
 import { ApiError } from "../api/client";
 import * as api from "../api/endpoints";
 import { cachedMachineSessions, rememberMachineSessions } from "../lib/machine-cache";
+import { forgetSessionUploads } from "../lib/draft-uploads";
 import { isCurrentProject, ofProject } from "../lib/project-scope";
 import { AWAY_GRACE_MS, unlessServerAway } from "../lib/server-reach";
 import {
@@ -664,6 +665,7 @@ export function createSessionsStore() {
         gen += 1;
         const row = heldRow(sessionId);
         if (row) adjustCount(row, sessionCategory(row), -1);
+        forgetSessionUploads(sessionId);
         // In one update: a page that sees its row go must know at once that the id is dead.
         set({
           deletedSessionIds: withDeleted([sessionId]),

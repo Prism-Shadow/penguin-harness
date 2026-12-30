@@ -12,7 +12,7 @@
  *   reload; restoring the default order asks first and then clears it. After several pages of
  *   navigation inside a grouped app, its close button still returns directly to its tile.
  * - With long Apps and Workspaces lists, the desktop wheel and phone swipe scroll both groups
- *   from end to end. Keyboard navigation, search, folding and workspace paging stay reachable.
+ *   from end to end. Keyboard navigation and folding stay reachable.
  * - The header's New group makes a folder of the apps checked in its dialog, under the name
  *   typed there, at the first checked app's place.
  * - An old folder containing the built-in Files tile still opens a separately installed Files app.
@@ -342,9 +342,9 @@ test("tiles drag into a folder, step through the menu, keep their order, and res
   // Gamma dragged by the pointer onto the middle of Alpha: while it hovers, Alpha wears the ring
   // of a drop into it; on release, a folder of the two, in Alpha's place.
   const item = (id) => grid.locator(`li[data-app="default_agent/${id}"]`);
-  const from = await item("gamma").boundingBox();
   const to = await item("alpha").boundingBox();
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  // The page takes a press a moment after it is drawn: the hover waits until it reaches the tile.
+  await item("gamma").hover();
   await page.mouse.down();
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 });
   await expect(item("alpha")).toHaveAttribute("data-drop", "into");
@@ -572,7 +572,7 @@ test("searching, sorting and folding the sidebar's apps keeps the open page and 
     .click();
   const palette = page.getByRole("dialog").getByRole("combobox");
   await palette.fill("gamma");
-  await expect(page.getByRole("option", { name: /^Gamma/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /^Gamma/ })).toHaveCount(1);
   await palette.press("Escape");
   await expect(palette).toHaveCount(0);
   // As they were opened, so that the choice of Name has something to change.
@@ -749,6 +749,19 @@ test("Apps and Workspaces share the desktop and phone sidebar scroll area", asyn
       await expect(page.getByRole("button", { name })).toBeInViewport();
     await expect.poll(() => scroll(-1), { intervals: [100] }).toBe(0);
     if (cdp) await cdp.detach();
+    // The finger's last push still coasts in the browser, unseen while the list stands at its top, and
+    // would carry it off the focused button below. It is over once the list stays where it is put.
+    await expect
+      .poll(() =>
+        region.evaluate(async (el) => {
+          el.scrollTop = el.scrollHeight;
+          const put = el.scrollTop;
+          for (let frame = 0; frame < 6; frame++) await new Promise(requestAnimationFrame);
+          return put - el.scrollTop;
+        }),
+      )
+      .toBe(0);
+    await region.evaluate((el) => el.scrollTo(0, 0));
 
     // Tabbing from an offscreen control brings the next one into the shared viewport.
     await region

@@ -123,16 +123,10 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
     [recall, forgetSteering],
   );
 
-  // An interrupting message goes to the head of the follow-ups, whose line takes over from its own.
-  const { onInterruptSteering: interruptSteering } = scope;
-  const onInterruptSteering = useCallback(
-    async (steerId: string) => {
-      const ok = await interruptSteering(steerId);
-      if (ok) forgetSteering(steerId);
-      return ok;
-    },
-    [interruptSteering, forgetSteering],
-  );
+  // Interrupt on a queued steer's row: the server moves it to the head of the follow-up queue as an
+  // interrupt. Its row changes queues with the event that says so (pending-steering.ts), never with
+  // the answer to the click: that one can come first, and the message would be nowhere.
+  const { onInterruptSteering } = scope;
 
   // By the functions and not by `stream`, which is a new object on every render: the messages take
   // this with their context, and a new one draws them all again.

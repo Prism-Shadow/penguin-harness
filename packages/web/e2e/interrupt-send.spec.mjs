@@ -64,7 +64,10 @@ async function startSlowRun(page, sessionId) {
 const inConversation = (page, text) =>
   page.locator('[data-slot="bubble-content"]').getByText(text, { exact: true });
 
-/** Looks at every painted frame from here on; the function returned counts the ones without `text` on screen. */
+/**
+ * Looks at every painted frame from the first one that shows `text` (its row fades in); the function
+ * returned counts the ones without it after that.
+ */
 async function watchFrames(page, text) {
   await page.evaluate((words) => {
     const shows = (el) => {
@@ -80,8 +83,8 @@ async function watchFrames(page, text) {
       let there = false;
       while (!there && texts.nextNode())
         there = texts.currentNode.data.includes(words) && shows(texts.currentNode.parentElement);
-      seen.frames += 1;
-      if (!there) seen.without += 1;
+      if (there || seen.frames > 0) seen.frames += 1;
+      if (!there && seen.frames > 0) seen.without += 1;
       requestAnimationFrame(look);
     };
     look();

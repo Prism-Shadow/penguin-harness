@@ -16,6 +16,7 @@
  * - Given a Session the caller cannot see, then the stream's one event says
  *   `session_not_found`, and a malformed query is a `bad_request` the same way; an admin its
  *   Project refuses is told `session_forbidden` instead (the rule every Session route reads by).
+ * - Given a refusal thrown by another library's own copy of HttpError, then its code reaches the reader.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
@@ -32,8 +33,10 @@ import {
   HELD_BYTES_PER_USER,
   HELD_WINDOWS_PER_USER,
   HeldWindows,
+  sendError,
 } from "../src/history-stream.js";
 import type { HistoryWindow } from "../src/history-stream.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { FRAME_TEXT_BUDGET } from "@prismshadow/penguin-library-http/socket-line-frames";
 import { eventReader, waitFor, windowRecords } from "./fixtures/history-stream.js";
 import type { StreamEvent } from "./fixtures/history-stream.js";
@@ -267,4 +270,18 @@ describe("the windows held for a re-issued stream", () => {
     expect(held.find("u2", owner("u2"))).not.toBeNull();
     expect(held.find("u5", owner("u5"))).not.toBeNull();
   });
+});
+
+it("sends the code of a refusal that another library's copy of HttpError carries", async () => {
+  vi.resetModules();
+  const copy = await import("../../http/src/errors.js");
+  expect(new copy.HttpError(400, "x", "y")).not.toBeInstanceOf(HttpError);
+  const sent: string[] = [];
+  const out = {
+    signal: new AbortController().signal,
+    send: async (_event: string, _id: string | null, data: string) => void sent.push(data),
+    end: () => undefined,
+  };
+  await sendError(out, new copy.HttpError(404, "machine_gone", "It is gone."));
+  expect(JSON.parse(sent[0]!)).toEqual({ code: "machine_gone", message: "It is gone." });
 });

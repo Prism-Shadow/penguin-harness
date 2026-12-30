@@ -10,7 +10,6 @@ import type {
   ProjectModelRequest,
   ThinkingLevelName,
 } from "@prismshadow/penguin-core";
-import type { OutsidePath } from "@prismshadow/penguin-core/interfaces";
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { SkippedPath } from "@prismshadow/penguin-library-http/remove-tree";
 import type { AccessibleProjectRow, ProjectRow } from "./repos/projects.js";

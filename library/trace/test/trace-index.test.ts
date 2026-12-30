@@ -19,7 +19,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { wire } from "@prismshadow/penguin-core/kernel";
 import {
   Writer,
   formatTraceFileName,
@@ -27,6 +26,7 @@ import {
   traceCopyFileName,
   userText,
 } from "@prismshadow/penguin-core";
+import { wire } from "@prismshadow/penguin-core/kernel";
 import { applySchemas } from "@prismshadow/penguin-library-db";
 import type { SessionMetaPayload, SessionSource } from "@prismshadow/penguin-core";
 import { TRACE_SCHEMA } from "../src/schema.js";

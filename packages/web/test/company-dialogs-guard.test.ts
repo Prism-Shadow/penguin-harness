@@ -403,12 +403,12 @@ describe("the calendar event dialog", () => {
   });
 
   it("takes nothing more while it is written: a save that lands closes the form", async () => {
-    for (const busy of [false, true]) {
-      await open({ busy });
-      const prompt = field(en.company.calendar.prompt);
-      expect(prompt.closest("[inert]") !== null).toBe(busy);
-      await unmountAll();
-    }
+    const isHeld = () => field(en.company.calendar.prompt).closest("[inert]") !== null;
+    await open({ busy: false });
+    expect(isHeld()).toBe(false);
+    await unmountAll();
+    await open({ busy: true });
+    expect(isHeld()).toBe(true);
   });
 });
 

@@ -86,7 +86,12 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
   // Keeps the terminal list fresh while a conversation is on screen — which is also how the
   // page learns whether this server serves terminals at all (the terminal panel's `offered`).
   useSyncExternalStore(subscribeTerminals, terminalApiSupported);
-  const uiScopeKey = workspace ? `${workspace.accountScope}:${workspace.scope}` : null;
+  /**
+   * Where this page's memory of a conversation is kept while others are read (session-ui-state.ts).
+   * None for a page beside a tool: it has a text of its own, and its files (main-chat-transcript.tsx).
+   */
+  const uiScopeKey =
+    workspace && !scopedHost?.isolatedDraft ? `${workspace.accountScope}:${workspace.scope}` : null;
   const savedPanels =
     uiScopeKey && routeSessionId
       ? readSessionUiSnapshot(uiScopeKey, routeSessionId)?.panels

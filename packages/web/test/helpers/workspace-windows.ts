@@ -1,10 +1,10 @@
 import { createElement as h, type ReactNode } from "react";
 import * as dock from "@prismshadow/penguin-library-session/web";
 import { PageWorkspace } from "../../src/lib/page-workspace";
-import { addedPaletteActions } from "../../src/lib/palette-actions";
 import { MainSidebarApps } from "@prismshadow/penguin-library-session/web/session-list/main-sidebar-apps";
 import { AppCenterWindows } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-windows";
 import { SidebarProvider } from "@prismshadow/penguin-kit";
+import { addedPaletteActions } from "../../src/lib/palette-actions";
 import { click, entryWords, run } from "./dom";
 
 export function WorkspaceWindows({ children }: { children?: ReactNode }): ReactNode {

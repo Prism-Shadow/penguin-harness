@@ -40,8 +40,7 @@ const SCAN = scanSourceRoots(
 const TOGGLE_ROW_HOMES = new Set([
   "packages/ui/src/components/forms/toggle-row/toggle-row.tsx",
   "packages/ui/src/components/chat/menu-select/menu-toggle-row.tsx",
-  // The browser plugin's copy of that row (SwitchRow), which a plugin cannot import: on the
-  // Settings route a row's meaning is its description under the name (owner, 2026-12-22).
+  // The browser plugin's own row (SwitchRow): in Settings a row says under its name what it does.
   "plugins/browser-automation/src/web/browser-kit.tsx",
 ]);
 
@@ -54,18 +53,22 @@ const TITLED_BY_HAND: Readonly<Record<string, readonly string[]>> = {
   "library/agent/src/web/agents/agent-tools.tsx": [
     "a tool's call-description switch in its form's field style: FieldLabel, its '?', the switch",
   ],
-  "library/session/src/web/schedules/schedule-form-modal.tsx": [
-    "the task form's Enabled switch: a name only, in the form's field style",
+  "library/messaging/src/web/messaging-binding-editor.tsx": [
+    "a delivery switch in the binding form's field style: FieldLabel, its '?', the switch",
+    "the binding's Enabled switch in the status line; the line under it is the gate's reason",
   ],
-  "library/model/src/web/models/model-dialog-fields.tsx": [
+  "library/model/src/web/models/models-page.tsx": [
     "the add dialog pairs each input switch with its own Detect button",
     "Fast mode in the model dialog: FieldLabel and its '?' beside the switch",
   ],
-  "library/project/src/web/projects/project-dialogs/command-policy-table.tsx": [
-    "a rule's switch beside what the rule does (Ask or Deny): the row's name is the rule, its '?' the pattern",
-  ],
   "library/organization/src/web/company/calendar-event-dialog.tsx": [
     "the event form's Enabled switch: a name only, in the form's field style",
+  ],
+  "library/organization/src/web/company/tickets-page.tsx": [
+    "a toolbar filter (blocked only) beside the search box: a name only",
+  ],
+  "library/project/src/web/projects/project-dialogs/command-policy-table.tsx": [
+    "a rule's switch beside what the rule does (Ask or Deny): the row's name is the rule, its '?' the rule's name and pattern",
   ],
   "packages/ui/src/components/content/a2ui/form-fields.tsx": [
     "a form an Agent asks the user to fill: the hint is the Agent's own words to the user",

@@ -14,7 +14,7 @@ import {
 import { MemoryRouter } from "react-router";
 import { SidebarProvider, TooltipProvider } from "@prismshadow/penguin-kit";
 import { OrgSessionGroups } from "@prismshadow/penguin-library-organization/web/company/org-session-groups";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { CompanyContext, type CompanyContextValue } from "../src/lib/company-context";
 import { AuthProvider } from "../src/state/auth";
 import { LocaleProvider } from "../src/state/locale";
@@ -23,7 +23,6 @@ import { SessionsProvider } from "../src/state/sessions";
 import { ADMIN_ME } from "./helpers/admin-settings";
 import { mount, unmountAll, waitFor } from "./helpers/dom";
 import { apiError, json, stubFetch } from "./helpers/fetch";
-import { stubMatchMedia } from "./helpers/settings-tree";
 
 const employee = (name: string, sessionId: string | null) => ({
   agentId: name.toLowerCase().replace(" ", "_"),
@@ -41,7 +40,13 @@ const COMPANY = {
 afterEach(unmountAll);
 
 it("opens the desk's menu on a right-click", async () => {
-  stubMatchMedia();
+  // jsdom has no `matchMedia`; the theme asks it for the system's mode.
+  vi.stubGlobal("matchMedia", (media: string) => ({
+    media,
+    matches: false,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
   stubFetch(({ path }) =>
     path === "/api/me"
       ? json(ADMIN_ME)

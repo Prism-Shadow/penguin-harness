@@ -6,4 +6,4 @@
 
 [中文版](2026-12-23-call-ids-after-reload.zh.md)
 
-Some models, Gemini among them, give a tool call the function's name as its id, and PenguinHarness numbers the repeats. After a restart, or when a stopped subagent got a new message, a call that had been stopped at its approval question was not counted. The next call got the same id, and a late "Allow" for the old call could run the new one. Every recorded call is now counted.
+Some models, Gemini among them, give a tool call the function's name as its id, and PenguinHarness numbers the repeats. After a restart, or when a stopped subagent got a new message, a call that had been stopped at its approval question was not counted. The next call got the same id. Every recorded call is now counted.

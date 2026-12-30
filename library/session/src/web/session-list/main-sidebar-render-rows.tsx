@@ -138,7 +138,6 @@ const rowIdOf = (row: HTMLElement) =>
   row.querySelector<HTMLElement>("[data-session-id]")?.dataset.sessionId ?? "";
 const groupKeyOf = (group: HTMLElement) => group.dataset.groupKey ?? "";
 
-/** Consecutive live main statements 135..135, called once in original hook order. */
 export function useMainSidebarRenderRows(scope: ReturnType<typeof useMainSidebarAgentNameById>) {
   const {
     activeSessionStore,

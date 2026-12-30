@@ -18,7 +18,6 @@ import {
   type useMainSidebarShowMore,
 } from "./main-sidebar-show-more";
 
-/** Consecutive live main statements 138..138, called once in original hook order. */
 export function useMainSidebarRenderGroupBody(scope: ReturnType<typeof useMainSidebarShowMore>) {
   const {
     hasMoreFor,

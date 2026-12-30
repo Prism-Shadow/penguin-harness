@@ -191,7 +191,7 @@ const libraryFactAliases = [
 });
 
 /**
- * The component kit and the two icon sets the rewritten UI draws with (P4), resolved once, from
+ * The component kit and the two icon sets the app draws with, resolved once, from
  * this package, for every file the app compiles: the library halves import them too, and they sit
  * outside this package's dependency graph. The kit is no dependency of this package at all: it
  * resolves to its TypeScript source (as the library faces do), so an edit to packages/kit reaches

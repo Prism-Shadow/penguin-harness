@@ -4,7 +4,6 @@ import { loadGroupOrder } from "./group-order";
 
 import type { useMainSidebarCanDrag } from "./main-sidebar-can-drag";
 
-/** Consecutive live main statements 77..81, called once in original hook order. */
 export function useMainSidebarSetGroupMode(scope: ReturnType<typeof useMainSidebarCanDrag>) {
   const {
     currentProjectId,

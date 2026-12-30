@@ -35,12 +35,12 @@
   },
   "files": [
     "dist",
+    "!dist/metafile-*.json",
     "README.md",
     "icon.svg",
     "ifaces.json",
     "LICENSE",
-    "CHANGELOG.md",
-    "!dist/metafile-*.json"
+    "CHANGELOG.md"
   ],
   "publishConfig": {
     "access": "public"
