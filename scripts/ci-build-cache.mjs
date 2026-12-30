@@ -10,7 +10,7 @@
 //   - every file of its own directory and of the packages it depends on, through every dependency
 //     field and transitively, plus those a build reads with no package.json edge (READS);
 //   - what every build runs with: the files at the root of the repository (the lockfile and the
-//     shared configs among them), scripts/, Node's version, the platform, and the environment
+//     shared configs among them), scripts/, Node's version, the system, and the environment
 //     variables builds read (ENVIRONMENT);
 //   - the git identity a build stamps into its output, unless the stamp is off.
 // Too much in a key costs a build that was not needed; too little would test an old build. So a
@@ -203,7 +203,10 @@ export function buildKeys({ graph, dirs, files, salt }) {
 export function buildSalt(env = process.env) {
   return {
     node: process.version,
-    platform: `${process.platform}-${process.arch}`,
+    // Not the processor: the builds are JavaScript. ARM and x64 runners wrote the same 8,256 files,
+    // and without declarations differed no more than two x64 builds do, in how core is cut into
+    // chunks (2026-12-30). A build that compiles for its host belongs in its own workflow.
+    platform: process.platform,
     env: Object.keys(env)
       .filter((name) => ENVIRONMENT.test(name) && !OWN_VARIABLES.has(name))
       .sort()

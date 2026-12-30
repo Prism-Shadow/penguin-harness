@@ -363,7 +363,9 @@ jobs:
   build:
     needs: plan
     if: needs.plan.outputs.shared == 'true'
-    runs-on: ubuntu-latest
+    # The ARM runner builds in about three quarters of the x64 one's time; the builds are JavaScript,
+    # the same from either (scripts/ci-build-cache.mjs, buildSalt).
+    runs-on: ubuntu-24.04-arm
     env:
       PENGUIN_BUILD_JS_ONLY: "1"
       PENGUIN_BUILD_GIT_STAMP: "0"
@@ -398,7 +400,7 @@ jobs:
   typecheck:
     needs: plan
     if: needs.plan.outputs.typecheck == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     env:
       PENGUIN_BUILD_GIT_STAMP: "0"
     steps:
