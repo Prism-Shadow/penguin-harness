@@ -294,6 +294,9 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
       mcpServers: servers.map(toAgentMcpServerItem),
       workbenches,
       ...(await modulesOf(projectId, actorOf(c))),
+      ...(deps.modules !== undefined
+        ? { newerPlugins: deps.modules.newerThanAgent(projectId, agentId) }
+        : {}),
     } satisfies AgentPluginsInstallResponse);
   });
 

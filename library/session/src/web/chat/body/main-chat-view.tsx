@@ -20,6 +20,7 @@ import { agentPagePath } from "../session/main-chat-dock";
 
 import { handoffFailure } from "../request-notice";
 import { MachineCover } from "../machine-cover";
+import { PluginOfferNotice } from "../plugin-offer";
 import { offlineCover } from "../offline-session-history";
 
 export function createMainChatView(
@@ -198,6 +199,21 @@ export function createMainChatView(
         ? { initialSkills: sessionDraft.skills }
         : {})}
       goalPlugin={goalPlugin}
+      // A goal's banner stands in the same place, and a machine out of reach has nothing to add to.
+      offer={
+        !stream.goal &&
+        !offlineHistory && (
+          <PluginOfferNotice
+            target={{
+              projectId,
+              agentId: selected.agentId,
+              machineId: machineForSession(selected.sessionId),
+            }}
+            agentName={sessionAgent ? agentDisplayName(sessionAgent) : selected.agentId}
+            begun
+          />
+        )
+      }
       switches={switches}
       initialSteeringSkills={sessionDraft.steeringSkills}
       onSkillsChange={onDraftSkillsChange}

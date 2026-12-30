@@ -10,6 +10,7 @@ import type {
   DockScopeChange,
   DockScopeListener,
   LinkAction,
+  PluginOffer,
   ReplyBlocks,
   SessionHandover,
   SettingsSectionCode,
@@ -40,6 +41,7 @@ const blocks: ReplyBlocks = {
   Body: ({ text }) => createElement("p", null, `drawn: ${text}`),
   plain: (text) => text.replace(/<\/?Fixture>/g, ""),
 };
+const offer: PluginOffer = { title: () => "Board", promise: () => "Pins links to a board." };
 const handover: SessionHandover = async (from, to) => {
   seen.handovers.push([from, to]);
 };
@@ -80,6 +82,9 @@ const onLayout: DockLayoutListener = () => {
     "ChatModule.sessionHandovers": [{ id: "fixture.handover", order: 20 }],
     "ChatModule.linkActions": [{ id: "fixture.link", order: 20 }],
     "ChatModule.replyBlocks": [{ id: "fixture.blocks", order: 20 }],
+    "ChatModule.pluginOffers": [
+      { id: "fixture.offer", order: 20, plugin: "fixture", skill: "fixture" },
+    ],
   },
 })
 export class FixtureWebModule {
@@ -91,4 +96,5 @@ export class FixtureWebModule {
   @Bind("fixture.handover") handover = handover;
   @Bind("fixture.link") link = link;
   @Bind("fixture.blocks") blocks = blocks;
+  @Bind("fixture.offer") offer = offer;
 }

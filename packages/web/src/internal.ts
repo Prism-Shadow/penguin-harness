@@ -54,6 +54,7 @@ export * from "./lib/default-models-request";
 export * from "./lib/desktop-renderer";
 export * from "./lib/dock-panel-empty";
 export * from "./lib/failure";
+export * from "./lib/first-run-guide";
 export * from "./lib/format";
 export * from "./lib/history/history-read";
 export * from "./lib/instant-setting";
@@ -410,6 +411,7 @@ export * from "./state/theme-prefs";
 // Additional leaf bindings consumed by library/{machine,sandbox,terminal,workspace}:
 export * from "./api/workspace-files";
 export * from "./lib/notice-dismissals";
+export * from "./lib/plugin-offers";
 export * from "./lib/text-preview";
 export * from "./lib/shortcuts/match";
 export { adminGetSettings, adminPutSettings, getSession, getWorkbenches } from "./api/endpoints";

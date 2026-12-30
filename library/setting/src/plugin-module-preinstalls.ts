@@ -12,6 +12,8 @@ import { Interface } from "@prismshadow/penguin-core/kernel";
 export abstract class PluginModulePreinstalls {
   /** The Projects already handled for `pkg`. */
   abstract projectsOf(pkg: string): string[];
+  /** When the Project got `pkg`: the time its pair was recorded with; null when it has none. */
+  abstract listedAt(pkg: string, projectId: string): string | null;
   /** Records `projectIds` as handled for `pkg`; a pair already recorded keeps its time. */
   abstract record(pkg: string, projectIds: readonly string[], at: string): void;
 }
