@@ -11,8 +11,12 @@
  *   and --disable, the command is refused before any request, naming the flags that collide.
  * - A log tail starting inside a compaction hides its draft in text and retains all raw JSON records.
  * - Given session log --timeout without -f, it is refused before any request, naming -f/--follow.
+ * - Given `penguin run --json` or `penguin session input -m ... --json` on an EOF stdin, when two
+ *   `approval_request` events arrive in one turn, both are denied without hanging, stdout stays
+ *   valid JSON, and the prompt goes to stderr; without `--json`, the prompt stays on stdout.
  */
 import path from "node:path";
+import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   abortEvent,
@@ -26,6 +30,7 @@ import {
   requestEnd,
   taskBegin,
   taskEnd,
+  toolCall,
   userText,
   type AmspRecord,
 } from "@prismshadow/penguin-core";
@@ -1397,5 +1402,112 @@ describe("refusals that name the fix", () => {
     expect(await cli(["session", "log", "--timeout", "5s"])).toBe(1);
     expect(stderr.join("")).toContain("--follow");
     expect(server.requests).toHaveLength(0);
+  });
+});
+
+describe("approval prompts under --json and non-interactive EOF stdin", () => {
+  /** Replaces `process.stdin` for the duration of `fn` with a `PassThrough` stream. */
+  async function withStdin<T>(fn: (stdin: PassThrough) => Promise<T>): Promise<T> {
+    const stdin = new PassThrough();
+    const realStdin = process.stdin;
+    Object.defineProperty(process, "stdin", { value: stdin, configurable: true });
+    try {
+      return await fn(stdin);
+    } finally {
+      Object.defineProperty(process, "stdin", { value: realStdin, configurable: true });
+    }
+  }
+
+  /** Drives two sequential `approval_request` events on one turn and finishes once both are answered. */
+  function driveTwoApprovals(): Array<{ id: string; decision: unknown }> {
+    const decisions: Array<{ id: string; decision: unknown }> = [];
+    server.hangTasks = true;
+    server.onTask = (session) => {
+      server.emitServerEvent(session.sessionId, {
+        type: "approval_request",
+        toolCall: toolCall({ name: "exec_command", arguments: '{"cmd":"rm a"}', toolCallId: "c1" }),
+      });
+      return [];
+    };
+    server.onApproval = (session, toolCallId, body) => {
+      decisions.push({ id: toolCallId, decision: body?.decision });
+      if (toolCallId === "c1") {
+        server.emitServerEvent(session.sessionId, {
+          type: "approval_request",
+          toolCall: toolCall({
+            name: "exec_command",
+            arguments: '{"cmd":"rm b"}',
+            toolCallId: "c2",
+          }),
+        });
+      } else {
+        server.finishRun(session.sessionId, [assistantText("finished after denials")]);
+      }
+    };
+    return decisions;
+  }
+
+  it("run --json on EOF stdin denies repeated approval requests without hanging and keeps stdout valid JSON", async () => {
+    const decisions = driveTwoApprovals();
+    await withStdin(async (stdin) => {
+      stdin.end();
+      const code = await cli(["run", "-m", "try tools", "--json"]);
+      expect(code).toBe(0);
+    });
+    expect(decisions).toEqual([
+      { id: "c1", decision: "deny" },
+      { id: "c2", decision: "deny" },
+    ]);
+    const parsed = JSON.parse(out()) as { sessionId: string; status: string; text: string };
+    expect(parsed.status).toBe("completed");
+    expect(parsed.text).toBe("finished after denials");
+    expect(out()).not.toContain(t.approvePrompt());
+    expect(err()).toContain(t.approvePrompt());
+  });
+
+  it("session input -m --json on EOF stdin denies repeated approval requests and keeps stdout valid JSON", async () => {
+    const decisions = driveTwoApprovals();
+    const existing = server.addSession({ sessionId: "session-2026-08-25-10-00-00-a9900001" });
+    await withStdin(async (stdin) => {
+      stdin.end();
+      const code = await cli(["session", "input", "a9900001", "-m", "continue", "--json"]);
+      expect(code).toBe(0);
+    });
+    expect(decisions).toEqual([
+      { id: "c1", decision: "deny" },
+      { id: "c2", decision: "deny" },
+    ]);
+    const parsed = JSON.parse(out()) as { sessionId: string; status: string; text: string };
+    expect(parsed).toEqual({
+      sessionId: existing.sessionId,
+      status: "completed",
+      text: "finished after denials",
+    });
+    expect(out()).not.toContain(t.approvePrompt());
+    expect(err()).toContain(t.approvePrompt());
+  });
+
+  it("non-json run writes the approval prompt to stdout and sends the typed decision", async () => {
+    const decisions: Array<{ id: string; decision: unknown }> = [];
+    server.hangTasks = true;
+    server.onTask = (session) => {
+      server.emitServerEvent(session.sessionId, {
+        type: "approval_request",
+        toolCall: toolCall({ name: "exec_command", arguments: '{"cmd":"ls"}', toolCallId: "c1" }),
+      });
+      return [];
+    };
+    server.onApproval = (session, toolCallId, body) => {
+      decisions.push({ id: toolCallId, decision: body?.decision });
+      server.finishRun(session.sessionId, [assistantText("approved")]);
+    };
+    await withStdin(async (stdin) => {
+      stdin.end("y\n");
+      const code = await cli(["run", "-m", "list files"]);
+      expect(code).toBe(0);
+    });
+    expect(decisions).toEqual([{ id: "c1", decision: "allow" }]);
+    expect(out()).toContain(t.approvePrompt());
+    expect(err()).not.toContain(t.approvePrompt());
   });
 });

@@ -14,6 +14,7 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { buffer } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -34,24 +35,20 @@ export async function packArchive(entries) {
       await fsp.copyFile(abs, target);
       await fsp.chmod(target, exec ? 0o755 : 0o644);
     }
-    const out = path.join(stage, "..", `${path.basename(stage)}.tgz`);
-    await tar.c(
-      {
-        gzip: true,
-        file: out,
-        cwd: stage,
-        portable: true,
-        mtime: new Date(0),
-        noDirRecurse: true,
-      },
+    return await packStagedArchive(
+      stage,
       rels.map((e) => e.rel),
     );
-    const bytes = await fsp.readFile(out);
-    await fsp.rm(out, { force: true });
-    return bytes;
   } finally {
     await fsp.rm(stage, { recursive: true, force: true });
   }
+}
+
+/** Already staged files keep their modes. The caller supplies sorted paths relative to cwd. */
+export function packStagedArchive(cwd, files) {
+  return buffer(
+    tar.c({ gzip: true, cwd, portable: true, mtime: new Date(0), noDirRecurse: true }, files),
+  );
 }
 
 /** An archive's file name for a package: `@scope/name` → `scope__name`. */

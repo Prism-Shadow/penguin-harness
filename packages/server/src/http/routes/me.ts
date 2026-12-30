@@ -32,10 +32,10 @@ import { validateDraftShortcuts } from "@prismshadow/penguin-library-workspace/d
 import { resolvePreviewTarget } from "@prismshadow/penguin-library-platform/preview-token";
 import type {
   Auth,
-  Users,
   BackgroundImageStore,
   UserDraftsStore,
 } from "@prismshadow/penguin-library-auth";
+import type { Users } from "@prismshadow/penguin-library-principal";
 import type { Settings, UiPrefsStore } from "@prismshadow/penguin-library-setting";
 import { meRoutes } from "@prismshadow/penguin-library-auth/me-routes";
 import type { OwnedPref } from "@prismshadow/penguin-library-auth/me-routes";
