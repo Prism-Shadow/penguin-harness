@@ -39,6 +39,7 @@ import {
   builtinPack,
 } from "../src/tokens";
 import type { ThemeId, ThemePackManifest } from "../src/tokens";
+import { TOKEN_NAMES as KIT_TOKEN_NAMES } from "../../kit/src/themes/tokens";
 import {
   THEMES_DIR,
   accentProblems,
@@ -557,7 +558,7 @@ describe("the theme-identities revision of the contract (2026-09-19)", () => {
     const layout = /\[data-layout-motion\]\s*\{([^}]*)\}/.exec(sheet)?.[1] ?? "";
     expect(layout).toMatch(/transition-duration:\s*var\(--ui-dur-layout\)/);
     expect(layout).toMatch(/transition-timing-function:\s*var\(--ui-ease-layout\)/);
-    const reveal = /\[data-reveal\]\s*\{([^}]*)\}/.exec(sheet)?.[1] ?? "";
+    const reveal = /\[data-reveal\]:not\(\.pk-markdown\)\s*\{([^}]*)\}/.exec(sheet)?.[1] ?? "";
     expect(reveal).toMatch(/var\(--ui-dur-reveal\)/);
     const animated = [
       "--ui-enter-shift",
@@ -925,6 +926,7 @@ describe("theme import order", () => {
   // Every entry stylesheet compiles every built-in pack into its one sheet: a pack left out is a
   // theme the picker offers and nothing paints. The cascade layers, not the import order, decide
   // which pack's rules win. Nothing is fetched at run time for a built-in.
+  // The Web App takes them from the kit's folder, everybody else from this package's.
   const GALLERY = join(REPO_ROOT, "packages", "ui-gallery");
   const entries: Record<string, string> = {
     web: join(WEB_DIR, "src", "styles.css"),
@@ -932,7 +934,7 @@ describe("theme import order", () => {
     ...(existsSync(GALLERY) ? { gallery: join(GALLERY, "src", "styles.css") } : {}),
   };
   const IMPORT =
-    /@import\s+["'](?:@prismshadow\/penguin-ui|\.\.\/src)\/themes\/([\w-]+)\/index\.css["']/g;
+    /@import\s+["'](?:@prismshadow\/penguin-ui|\.\.\/src|\.\.\/\.\.\/kit\/src)\/themes\/([\w-]+)\/index\.css["']/g;
 
   for (const [name, file] of Object.entries(entries)) {
     it(`${name}: imports every built-in pack once`, () => {
@@ -961,10 +963,9 @@ describe("token reads", () => {
   };
   const scan = scanSourceRoots(roots, { repoRoot: REPO_ROOT });
   const contract = new Set<string>(TOKEN_NAMES);
+  /** The Web App wears the kit's themes, which set two names more. */
+  const appContract = new Set<string>([...TOKEN_NAMES, ...KIT_TOKEN_NAMES]);
   const NAME = /--ui-[a-z0-9]+(?:-[a-z0-9]+)*/g;
-  /** The Web App draws with the kit too, and sets for it what the kit's own theme sheet reads. */
-  const KIT_SHEET = join(REPO_ROOT, "packages", "kit", "src", "styles", "theme-pack.css");
-  const kitReads = new Set(stripCssComments(readFileSync(KIT_SHEET, "utf8")).match(NAME));
 
   /**
    * The whole names in one piece of text. A name that goes on past what the pattern reads is only a
@@ -1004,8 +1005,7 @@ describe("token reads", () => {
   const strays = (file: SourceFile) =>
     spelled(file).filter(
       (found) =>
-        !contract.has(found.name) &&
-        !(file.root === "web" && kitReads.has(found.name)) &&
+        !(file.root === "web" ? appContract : contract).has(found.name) &&
         !TOKEN_NAMES.some((t) => t.startsWith(`${found.name}-`)),
     );
 

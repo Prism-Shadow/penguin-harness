@@ -158,7 +158,7 @@ const HOSTS: Readonly<Record<(typeof HOOKS)[number], readonly string[]>> = {
   // The page tab bar, and a dock's tab strip (W7).
   "ui-underline-nav": ["Tabs", "TabsList", "DockTabs"],
   // The app window (W7: the package's shell; the web's layout route renders it).
-  "ui-shell": ["AppShell"],
+  "ui-shell": ["AppShell", "FoldingShell"],
   "ui-icon-decor": [
     "GlyphIcon",
     "NavRow",
@@ -245,7 +245,7 @@ const HOSTS: Readonly<Record<(typeof HOOKS)[number], readonly string[]>> = {
   // The section hooks (2026-11-05): the start page, the model library, a ledger of figures (the
   // usage summary card, the company KPI tile), an empty state and the chat toolbar's run
   // indicator.
-  "ui-start": ["StartDashboard"],
+  "ui-start": ["StartDashboard", "EmptyChatBrand"],
   "ui-library": ["ModelsPage"],
   "ui-ledger": ["StatTile"],
   "ui-empty": ["EmptyState"],
