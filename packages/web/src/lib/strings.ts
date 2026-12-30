@@ -4092,13 +4092,8 @@ export const zh = {
   },
 
   schedule: {
-    desc: "定时任务（agent_state/schedule/*.toml）：到点自动向目标 Session 发送 prompt；文件亦可手工编辑，Web 端修改后即时生效。",
+    desc: "每个任务到点把提示词发到它的目标对话。修改立即生效。",
     readOnlyHint: "member 只读；定时任务修改仅 owner 可执行",
-    colStatus: "状态",
-    colPeriod: "周期",
-    colTarget: "目标",
-    colFireTimes: "下次 / 最近触发",
-    colQueued: "排队",
     statusNames: {
       active: "生效",
       disabled: "停用",
@@ -4108,13 +4103,9 @@ export const zh = {
       invalid: "无效",
     } as Record<string, string>,
     queued: "排队中",
-    once: "一次性",
-    newSession: "新建会话",
     targetFact: (chatTitle: string): string => `发往对话「${chatTitle}」`,
     invalidFiles: "解析失败的文件（已跳过调度）",
     empty: "尚未配置定时任务",
-    enable: "启用",
-    disable: "停用",
     addTitle: "新建定时任务",
     create: {
       ai: "让 AI 创建",
@@ -4126,13 +4117,8 @@ export const zh = {
     /** Under an empty required field, after Create or Save: what to put there. */
     promptRequired: "请写下每次要 Agent 做什么。",
     sessionRequired: "请选择要绑定的对话。",
-    nameHint: "即文件名（不含 .toml），创建后不可改",
     prompt: "做什么",
     promptPlaceholder: "例如：看看昨天的构建结果，把失败的列出来",
-    enabled: "启用",
-    startAt: "开始时间",
-    endAt: "结束时间",
-    period: "周期",
     target: "发到哪里",
     targetNew: "每次新建对话",
     targetSession: "绑定已有对话",
@@ -4236,7 +4222,7 @@ export const zh = {
     /** The "Create with AI" surfaces: the dock panel prefills this conversation's composer, the settings tab a new conversation's. */
     aiCreateTitle: "用 AI 创建定时任务",
     aiCreateInSessionDesc: "描述要安排的事，Agent 会在这段对话里创建它，并确认设定的时间。",
-    aiCreateDesc: "描述要安排的事，智能体会在新对话里为该 Agent 创建它，并确认设定的时间。",
+    aiCreateDesc: "描述要安排的事，Agent 会在新对话里为该 Agent 创建它，并确认设定的时间。",
     /** The in-Session dialog's lead line (replaces the kit's "in a new conversation" wording). */
     byAgentInSession: (name: string): string => `将由「${name}」在本对话中完成`,
     /** The in-Session dialog's one exit (the kit's aiCreate.editInChat opens a NEW conversation; this one fills the composer already on screen). */
@@ -4288,7 +4274,8 @@ export const zh = {
     },
     /** Prompt-injection controls (toggle card / template alert / prompt editor), mirroring the memory tab's set. */
     injection: {
-      enable: "启用定时任务",
+      enable: "让 Agent 自己管理定时任务",
+      enableHint: "关闭后，不再告诉 Agent 怎样新建和修改定时任务；已有的任务照常运行。",
       templateMissing: "提示词模板中没有 {{SCHEDULES}} 占位符，定时任务小节不会进入上下文。",
       insertPlaceholder: "插入 {{SCHEDULES}} 占位符",
       promptSection: "定时任务提示词",
@@ -8424,6 +8411,7 @@ export const zh = {
     vault: "无法加载密钥",
     memory: "无法加载记忆",
     memoryScope: "无法加载这一组记忆",
+    schedules: "无法加载定时任务",
     agentApi: "无法加载 API 设置",
     agentPlugins: "无法加载这个 Agent 的插件",
   },

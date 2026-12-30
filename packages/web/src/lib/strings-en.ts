@@ -3835,13 +3835,8 @@ export const en: Strings = {
   },
 
   schedule: {
-    desc: "Scheduled tasks (agent_state/schedule/*.toml): the prompt is sent to the target Session on schedule; files can also be edited by hand, and changes made here take effect immediately.",
+    desc: "Each task sends its prompt to its target chat on schedule. Changes apply at once.",
     readOnlyHint: "Members are read-only; only the owner can modify schedules",
-    colStatus: "Status",
-    colPeriod: "Period",
-    colTarget: "Target",
-    colFireTimes: "Next / last fired",
-    colQueued: "Queue",
     statusNames: {
       active: "Active",
       disabled: "Disabled",
@@ -3851,13 +3846,9 @@ export const en: Strings = {
       invalid: "Invalid",
     } as Record<string, string>,
     queued: "Queued",
-    once: "One-off",
-    newSession: "New session",
     targetFact: (chatTitle: string): string => `Into the chat “${chatTitle}”`,
     invalidFiles: "Files that failed to parse (skipped by the scheduler)",
     empty: "No scheduled tasks yet",
-    enable: "Enable",
-    disable: "Disable",
     addTitle: "New scheduled task",
     create: {
       ai: "Let AI create it",
@@ -3869,13 +3860,8 @@ export const en: Strings = {
     /** Under an empty required field, after Create or Save: what to put there. */
     promptRequired: "Write what the Agent does on each run.",
     sessionRequired: "Choose the chat to bind the task to.",
-    nameHint: "The file name (without .toml); cannot be changed later",
     prompt: "What to do",
     promptPlaceholder: "For example: check yesterday’s builds and list the failures",
-    enabled: "Enabled",
-    startAt: "Start at",
-    endAt: "End at",
-    period: "Period",
     target: "Where",
     targetNew: "New chat each time",
     targetSession: "An existing chat",
@@ -3981,7 +3967,7 @@ export const en: Strings = {
     aiCreateInSessionDesc:
       "Describe what to schedule; the Agent creates it in this chat and confirms the time it set.",
     aiCreateDesc:
-      "Describe what to schedule; the agent creates it for this agent in a new conversation and confirms the time it set.",
+      "Describe what to schedule; the Agent creates it for this Agent in a new chat and confirms the time it set.",
     /** The in-Session dialog's lead line (replaces the kit's "in a new conversation" wording). */
     byAgentInSession: (name: string): string => `Done by "${name}" in this chat`,
     /** The in-Session dialog's one exit (the kit's aiCreate.editInChat opens a NEW conversation; this one fills the composer already on screen). */
@@ -4035,7 +4021,9 @@ export const en: Strings = {
     },
     /** Prompt-injection controls (toggle card / template alert / prompt editor), mirroring the memory tab's set. */
     injection: {
-      enable: "Enable schedules",
+      enable: "Let the Agent manage schedules",
+      enableHint:
+        "When off, the Agent isn't told how to create or change schedules. Those you have still run.",
       templateMissing:
         "The prompt template has no {{SCHEDULES}} placeholder, so the scheduled-tasks section never enters the context.",
       insertPlaceholder: "Insert the {{SCHEDULES}} placeholder",
@@ -8086,6 +8074,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     vault: "Couldn't load the keys",
     memory: "Couldn't load the memory",
     memoryScope: "Couldn't load this group of memories",
+    schedules: "Couldn't load the scheduled tasks",
     agentApi: "Couldn't load the API settings",
     agentPlugins: "Couldn't load this Agent's plugins",
   },

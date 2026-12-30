@@ -141,7 +141,7 @@ Any Project member can change most settings. These actions are for the Project o
 - deleting the agent, and overwriting or replacing it from a file;
 - the switches on the **Plugins** tab's sub-pages (**Enable skills**, **Enable hooks**, **Enable workbenches** and each workbench's own), the **Skills prompt**, and uninstalling a plugin;
 - editing vault variables, the **Enable vault** switch and the **Vault prompt**;
-- creating, editing, enabling, disabling and deleting scheduled tasks, and editing the **Enable schedules** switch and the **Schedules prompt** (members can still use **Create with AI**);
+- creating, editing, enabling, disabling and deleting scheduled tasks, and editing the **Let the Agent manage schedules** switch and the **Schedules prompt** (members can still use **Create with AI**);
 - importing memories;
 - everything on the **API** tab: the switch, the approval mode, keyless access and the keys.
 
@@ -204,7 +204,7 @@ Under **Available placeholders (click to insert)**, select a placeholder to inse
 | `{{VAULT}}` | The vault section: the **Vault prompt** with the list of vault variable names; empty when **Enable vault** is off |
 | `{{SKILLS}}` | The Skills section: the **Skills prompt** with the installed Skills' metadata; empty when **Enable skills** is off |
 | `{{MEMORY}}` | The memory section: the main memory prompt, plus the workspace addendum in persistent workspaces; empty when memory is off |
-| `{{SCHEDULES}}` | The scheduled tasks section: the **Schedules prompt** with the task names; empty when **Enable schedules** is off |
+| `{{SCHEDULES}}` | The scheduled tasks section: the **Schedules prompt** with the task names; empty when **Let the Agent manage schedules** is off |
 | `{{PLATFORM}}` | The runtime platform |
 | `{{OS_VERSION}}` | The operating system version |
 | `{{SHELL}}` | The shell used to run commands |
@@ -451,7 +451,7 @@ On each row, the owner can select **Disable** or **Enable**, **Edit**, or **Dele
 
 ### Schedules prompt
 
-- **Enable schedules** controls whether the scheduled tasks section enters the system prompt. With it off, tasks still run.
+- **Let the Agent manage schedules** controls whether the scheduled tasks section enters the system prompt. With it off, tasks still run.
 - **Schedules prompt** is the text that the `{{SCHEDULES}}` placeholder expands to. It teaches the model to manage scheduled tasks with its file tools, and its `{{SCHEDULE_LIST}}` placeholder lists the task names.
 
 ## API tab
