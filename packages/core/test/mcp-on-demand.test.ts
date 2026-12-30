@@ -389,7 +389,6 @@ describe("on-demand MCP servers", () => {
     it.each([
       { server: "github", tool: "list_issues", arguments: { repo: "a/b" } },
       { server: "github", tool: "mcp__github__list_issues", arguments: { repo: "a/b" } },
-      { tool: "mcp__github__list_issues", arguments: { repo: "a/b" } },
       { server: "github", tool: "list_issues", arguments: '{"repo":"a/b"}' },
     ])("runs %j", async (input) => {
       const env = session([onDemand("github", web)]);
@@ -403,8 +402,8 @@ describe("on-demand MCP servers", () => {
 
     it("tells servers apart whose names begin alike", async () => {
       const env = session([onDemand("git", web), onDemand("git__hub", mail)]);
-      await run(env, "mcp_call", { tool: "mcp__git__hub__send_mail", arguments: {} });
-      expect(mail.count("tools/call")).toBe(1);
+      const told = await run(env, "mcp__git__hub__send_mail", {});
+      expect(told.output).toContain('{"server":"git__hub","tool":"send_mail","arguments":{}}');
       expect(web.seen).toEqual([]);
     });
 
@@ -448,7 +447,7 @@ describe("on-demand MCP servers", () => {
       [{ server: "github", tool: "zzz" }, /mcp_search \{"server":"github"\}/],
       [{ server: "gitlab", tool: "x" }, /no MCP server "gitlab"\. Servers: github/],
       [{ server: "github" }, /"tool" is missing/],
-      [{ tool: "list_issues" }, /"server" is missing/],
+      [{ tool: "mcp__github__list_issues" }, /"server" is missing/],
       [{ server: "github", tool: "list_issues", arguments: "repo=a" }, /must be a JSON object/],
       [{ server: "github", tool: "list_issues", arguments: ["a"] }, /must be a JSON object/],
     ])("answers %j in words, and the server never sees it", async (input, words) => {
@@ -507,7 +506,7 @@ describe("on-demand MCP servers", () => {
     it("goes by what the connected server says about the tool, and counts an unknown one as writing", async () => {
       const env = session([onDemand("github", web)]);
       expect(await permission(env, { server: "github", tool: "list_issues" })).toBe("r");
-      expect(await permission(env, { tool: "mcp__github__create_issue" })).toBe("rw");
+      expect(await permission(env, { server: "github", tool: "create_issue" })).toBe("rw");
       expect(await permission(env, { server: "github", tool: "nope" })).toBe("rw");
       expect(await permission(env, null)).toBe("rw");
       expect(env.toolPermission("mcp_search")).toBe("r");
@@ -553,7 +552,9 @@ describe("on-demand MCP servers", () => {
       expect(judged({ server: "github", tool: "create_issue", arguments: { title: "t" } })).toEqual(
         direct,
       );
-      expect(judged({ tool: direct.name, arguments: direct.arguments })).toEqual(direct);
+      expect(judged({ server: "github", tool: direct.name, arguments: direct.arguments })).toEqual(
+        direct,
+      );
       expect(judged({ tool: "?" })).toMatchObject({ name: "mcp_call" });
       const other = callOf("read_file", {}).payload;
       expect(env.judgedCall(other)).toBe(other);

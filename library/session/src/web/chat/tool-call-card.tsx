@@ -250,12 +250,7 @@ export function showsBackgroundAction(
 export function pendingPayload(name: string, argsJson: string): string | null {
   if (name === MCP_CALL_NAME) {
     const text = readMcpCall(argsJson)?.argumentsText;
-    if (!text) return null;
-    try {
-      return JSON.stringify(JSON.parse(text), null, 2);
-    } catch {
-      return text;
-    }
+    return text === undefined ? null : JSON.stringify(JSON.parse(text), null, 2);
   }
   if (!FILE_TOOLS.has(name)) return null;
   let parsed: unknown;
