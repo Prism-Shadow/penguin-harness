@@ -215,19 +215,8 @@ export async function runTui(
     description,
   }));
   editor.setAutocompleteProvider(new CombinedAutocompleteProvider(commands, process.cwd()));
-  /** The list of commands was moved through: Enter takes what is selected in it. */
+  /** The key before was an arrow: Enter takes what is selected in the list of commands. */
   let picked = false;
-  /**
-   * The library's list comes a moment after the keys, and Enter completes with whatever it had
-   * selected then: `/exi` typed fast would become `/compact`. So the text alone says which
-   * command Enter means, the one the list would show first.
-   */
-  const completeCommand = (): void => {
-    const typed = /^\/([\w-]+)$/.exec(editor.getText())?.[1];
-    if (typed === undefined || picked) return;
-    const command = commands.find((c) => c.name === typed || c.name.startsWith(typed));
-    editor.setText(`/${command?.name ?? typed}`);
-  };
 
   const submit = (text: string): void => {
     submitting = true;
@@ -256,11 +245,15 @@ export async function runTui(
     if (isKeyRelease(data)) return undefined;
     question.beforeKey();
     const enter = matchesKey(data, "enter");
-    if (enter && (sending() || editor.getText().trim() === "/")) return { consume: true };
-    if (enter) completeCommand();
-    picked =
-      editor.isShowingAutocomplete() &&
-      (matchesKey(data, "up") || matchesKey(data, "down") || (picked && enter));
+    const text = editor.getText().trim();
+    if (enter && (sending() || text === "/")) return { consume: true };
+    // The library's list comes a moment after the keys, and Enter completes with whatever it had
+    // selected then: `/exi` typed fast would become `/compact`. So the text alone says which.
+    if (enter && !picked && /^\/[\w-]+$/.test(text)) {
+      const command = commands.find(({ name }) => `/${name}`.startsWith(text));
+      editor.setText(command ? `/${command.name}` : text);
+    }
+    picked = matchesKey(data, "up") || matchesKey(data, "down");
     const interrupt = matchesKey(data, "ctrl+c");
     if (leaving && !interrupt) {
       leaving = false;
