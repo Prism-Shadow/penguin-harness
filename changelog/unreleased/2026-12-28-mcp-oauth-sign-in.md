@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-28
 - **Type:** feature
-- **Scope:** `library/mcp`, `library/agent`, `packages/core`, `packages/server`, `packages/web`
+- **Scope:** `library/mcp`, `library/agent`, `library/db`, `packages/core`, `packages/server`, `packages/web`
 - **PR:** [#2572](https://github.com/Prism-Shadow/penguin-harness/pull/2572)
 
 [中文版](2026-12-28-mcp-oauth-sign-in.zh.md)
@@ -22,4 +22,5 @@ An agent can sign in to `http` and `sse` MCP servers that require OAuth. The Pro
 - `penguin agent mcp ls` and `logout` list the sign-ins and end one.
 - Changing a server's URL, or removing the server, signs the agent out of it.
 - Tokens are kept in the server's database. They are not in exports, API answers, Traces or tool results.
+- The server's database file is now readable by its own account only (mode 0600).
 - `read_file` refuses the server's database, `web.db`. An agent's shell can still read it, also under the sandbox presets.

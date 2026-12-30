@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-28
 - **Type:** feature
-- **Scope:** `library/mcp`, `library/agent`, `packages/core`, `packages/server`, `packages/web`
+- **Scope:** `library/mcp`, `library/agent`, `library/db`, `packages/core`, `packages/server`, `packages/web`
 - **PR:** [#2572](https://github.com/Prism-Shadow/penguin-harness/pull/2572)
 
 [English](2026-12-28-mcp-oauth-sign-in.md)
@@ -22,4 +22,5 @@ Agent 可以登录需要 OAuth 的 `http` 与 `sse` MCP Server。Project owner �
 - `penguin agent mcp ls` 与 `logout` 列出登录状态和退出登录。
 - 修改 Server 的 URL 或移除 Server，会让 Agent 退出登录。
 - token 保存在服务器的数据库中，不出现在导出文件、API 响应、Trace 或工具结果里。
+- 服务器的数据库文件现在只有它自己的账户可读（权限 0600）。
 - `read_file` 拒绝读取服务器的数据库 `web.db`。Agent 的 shell 仍能读到它，使用沙盒预设时也一样。
