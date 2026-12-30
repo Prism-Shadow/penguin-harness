@@ -6,6 +6,7 @@
  * - Leaving asks while anything is typed; after a create nothing is unsaved.
  * - A plugin that starts a program on the server is asked about first, with its command.
  * - On a machine the Agent is made there, from that machine's library, and this server is not written.
+ *   What was picked from the other library is left out.
  * - An unticked default plugin stays out.
  * - Closed while the request runs, it goes nowhere. A failure is still said, and the next opening has
  *   what was typed.
@@ -280,6 +281,22 @@ describe("creating an Agent", () => {
       ],
     ]);
     expect(server.machineAgents("gpu1")).toContain("trainer");
+  });
+
+  it("drops the plugins picked for the old location when the location changes", async () => {
+    const { server } = await openCreate([MAIL], [GPU_CHOICE]);
+    await typeId("writer");
+    await pickPlugin("mail");
+    expect(topDialog().textContent).toContain(en.agent.createPluginsPicked(1));
+    await pickLocation("gpu-box");
+    await waitFor(() =>
+      server.fetch.requests.some((r) => r.machine === "gpu1" && r.path === "/api/plugins"),
+    );
+    await click(create());
+    await waitFor(() => server.writes(`/api/projects/${PROJECT_ID}/agents`).length === 1);
+    const { machine, body } = server.writes(`/api/projects/${PROJECT_ID}/agents`)[0]!;
+    expect(machine).toBe("gpu1");
+    expect(body).not.toHaveProperty("plugins");
   });
 
   it("leaves out a default the user unticks, and ticking it back leaves nothing unsaved", async () => {

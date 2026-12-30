@@ -6,10 +6,12 @@
  * - Given a preset (the page opens on the last 7 days), no range picker is on the page; choosing
  *   Custom shows one holding the dates the preset had, the dashboard is read again for the two
  *   days picked and confirmed in it, and choosing a preset again takes the picker away.
+ * - Given the page stands already, a link that says 30 days reads it for 30 days, once; one that
+ *   says no range leaves the range that was chosen.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useNavigate } from "react-router";
 import type { ProjectSummary, UsageBucket, UsageResponse } from "@prismshadow/penguin-server/api";
 import { UsagePage } from "@prismshadow/penguin-library-observability/web/usage/usage-page";
 import { setActiveStrings } from "../src/lib/strings";
@@ -145,5 +147,43 @@ describe("the Cost Center's date range", () => {
     await chooseRange(en.usage.range30d);
     await waitFor(() => api.spans().at(-1) === "2026-10-14..2026-11-12");
     expect(rangePicker()).toBeNull();
+  });
+
+  it("follows a link's range while the page stands, and keeps a chosen one when a link has none", async () => {
+    const api = server();
+    const links = [
+      "/usage?agentId=scout&range=30d",
+      "/usage?agentId=scout",
+      "/usage?agentId=other",
+    ];
+    const Links = () => {
+      const navigate = useNavigate();
+      return links.map((to) => h("button", { key: to, onClick: () => navigate(to) }, to));
+    };
+    await mount(
+      h(
+        LocaleProvider,
+        null,
+        h(
+          MemoryRouter,
+          { initialEntries: ["/usage"] },
+          h(Links),
+          h(ThemeProvider, null, h(ProjectProvider, null, h(UsagePage))),
+        ),
+      ),
+    );
+    await waitFor(() => api.spans().length === 1);
+    await click(button(links[0]!));
+    await waitFor(() => api.spans().length > 1);
+    expect(api.spans().slice(1)).toEqual(["2026-10-14..2026-11-12"]);
+
+    await click(button(links[1]!));
+    await waitFor(() => api.spans().at(-1) === "2026-11-06..2026-11-12");
+    await chooseRange(en.usage.range90d);
+    await waitFor(() => api.spans().at(-1) === "2026-08-15..2026-11-12");
+    const before = api.spans().length;
+    await click(button(links[2]!));
+    await waitFor(() => api.spans().length > before);
+    expect(api.spans().at(-1)).toBe("2026-08-15..2026-11-12");
   });
 });

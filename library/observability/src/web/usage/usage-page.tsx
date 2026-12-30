@@ -49,7 +49,7 @@ import {
   SegmentedItem,
   Skeleton,
 } from "@prismshadow/penguin-kit";
-import { ChartColumnIcon, CircleAlertIcon } from "lucide-react";
+import { ChartColumnIcon, CircleAlertIcon, WrenchIcon } from "lucide-react";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   useUpdateBadges,
@@ -97,6 +97,7 @@ import {
 } from "./usage-charts";
 import { CostAnswer } from "./cost-answer";
 import { CostRanking, type RankedRow } from "./cost-ranking";
+import { outsideConversations } from "./outside-conversations";
 import { ErrorsPanel } from "./errors-panel";
 import { SettledHeight, formatRate } from "./chart-parts";
 import { ToolRequests } from "./tool-requests";
@@ -194,15 +195,22 @@ function UsageOverview() {
   // precision. A range change keeps the precision when the new preset still
   // offers it, otherwise snaps to the preset's default.
   // A link says how far back its own figure counts (`?range=30d`), and the page opens there.
-  const opened = searchParams.get("range") === "30d" ? "30d" : "7d";
-  const [preset, setPreset] = useState<RangePreset>(opened);
-  const [from, setFrom] = useState(() => presetRange(opened, new Date()).from);
-  const [to, setTo] = useState(() => presetRange(opened, new Date()).to);
+  const linked = searchParams.get("range") === "30d" ? "30d" : "7d";
+  const [preset, setPreset] = useState<RangePreset>(linked);
+  const [from, setFrom] = useState(() => presetRange(linked, new Date()).from);
+  const [to, setTo] = useState(() => presetRange(linked, new Date()).to);
   const applyRange = (nextPreset: RangePreset, nextFrom: string, nextTo: string) => {
     setPreset(nextPreset);
     setFrom(nextFrom);
     setTo(nextTo);
   };
+  // The page stays while others are on screen, so another link can reach it: as for the Agent.
+  const [rangeSeen, setRangeSeen] = useState(linked);
+  if (rangeSeen !== linked) {
+    setRangeSeen(linked);
+    const next = presetRange(linked, new Date());
+    applyRange(linked, next.from, next.to);
+  }
   /** The dashboard's answer, tagged with the Project it was read for. */
   const [dataRead, setData] = useState<Scoped<UsageResponse> | null>(null);
   const data = scopedValue(dataRead, projectId);
@@ -326,6 +334,8 @@ function UsageOverview() {
     (s) => agentFilter === "" || s.agentId === agentFilter,
   );
   const modelSeries = (data?.byModelSeries ?? []).filter(isFiltered);
+  const outside =
+    agentFilter === "" ? outsideConversations(data?.series ?? [], data?.byAgentSeries ?? []) : null;
   const unpriced = modelSeries
     .filter((s) => s.hasUncosted)
     .map(({ provider, modelId }) => ({
@@ -344,12 +354,24 @@ function UsageOverview() {
           mark: <ModelMark provider={s.provider} modelId={s.modelId} name={modelName(s)} />,
           series: s,
         }))
-      : agentSeries.map((s) => ({
-          key: s.agentId,
-          label: agentName(s.agentId),
-          mark: <AgentAvatar id={s.agentId} src={avatarSrc(s.agentId)} size={16} />,
-          series: s,
-        }))
+      : [
+          ...agentSeries.map((s) => ({
+            key: s.agentId,
+            label: agentName(s.agentId),
+            mark: <AgentAvatar id={s.agentId} src={avatarSrc(s.agentId)} size={16} />,
+            series: s,
+          })),
+          ...(outside === null
+            ? []
+            : [
+                {
+                  key: "",
+                  label: S.usage.outsideConversations,
+                  mark: <WrenchIcon aria-hidden size={16} className="text-muted-foreground" />,
+                  series: outside,
+                },
+              ]),
+        ]
   )
     .map((e) => ({ ...e, amount: total(e.series[measure]) }))
     .sort((a, b) => (b.amount ?? -1) - (a.amount ?? -1));

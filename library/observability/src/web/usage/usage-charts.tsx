@@ -271,7 +271,7 @@ export function RequestsChart({
   /** Per-entity counts, aligned with `series`; `values` holds the Tokens or the cost when `measure` asks for them. */
   entities: EntityCounts[];
   granularity: UsageGranularity;
-  /** Indices after which the series skipped at least one empty bucket (see compactSeries). */
+  /** Indices after which the series skipped at least one empty bucket. */
   breaks?: number[];
   measure?: UsageMeasure;
   /** The currency a cost reads in; amounts are USD. */
@@ -417,7 +417,7 @@ export function TokenBarChart({
   label: string;
   series: UsageSeriesPoint[];
   granularity: UsageGranularity;
-  /** Indices after which the series skipped at least one empty bucket (see compactSeries). */
+  /** Indices after which the series skipped at least one empty bucket. */
   breaks?: number[];
 }) {
   const chartData = useMemo(() => {

@@ -7701,6 +7701,8 @@ export const zh = {
       n === 1 ? `未计入 ${name}，它没有价格` : `未计入 ${n} 个没有价格的模型`,
     setPrice: "去填写",
     noPrice: "没有价格",
+    /** 按 Agent 拆分时，不属于任何对话的工具请求自成一行。 */
+    outsideConversations: "对话之外",
     /** The chart's two switches: what its bars count, and what they are split by. */
     measureLabel: "图表显示",
     splitLabel: "拆分方式",
