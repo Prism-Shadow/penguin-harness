@@ -286,6 +286,8 @@ describe("the CLI's prompts in a terminal", () => {
   );
 
   it.skipIf(windows).each([
+    ["SIGINT", ""],
+    ["SIGQUIT", ""],
     ["SIGTERM", ""],
     ["SIGHUP", ""],
     ["SIGUSR2", "nobody catches this"],
@@ -302,6 +304,23 @@ describe("the CLI's prompts in a terminal", () => {
       givenBack(chat);
       // The error is read on the main screen, not lost with the other one.
       expect(chat.raw().slice(chat.raw().lastIndexOf("\x1b[?1049l"))).toContain(message);
+    },
+    PROCESS_TIMEOUT,
+  );
+
+  it.skipIf(windows).each(["Ctrl+Z", "SIGTSTP"])(
+    "chat --tui gives the terminal back for %s, and takes it again",
+    async (by) => {
+      // No shell here that could stop it: it goes on by itself.
+      const chat = start(NODE, ["chat", "--tui", "--server", url]);
+      await chat.shows(t.tui.ready);
+      if (by === "Ctrl+Z") chat.type("\x1a");
+      else process.kill(chat.pid, "SIGTSTP");
+      await vi.waitFor(() => expect(chat.raw()).toContain("\x1b[?1049l"), 5000);
+      await vi.waitFor(() => expect(chat.raw().split("\x1b[?1049h")).toHaveLength(3), 5000);
+      chat.type("/exit\r");
+      expect(await chat.exited).toBe(0);
+      givenBack(chat);
     },
     PROCESS_TIMEOUT,
   );

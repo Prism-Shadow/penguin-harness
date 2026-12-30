@@ -244,6 +244,15 @@ export async function runTui(
     question.giveBack(text);
   };
 
+  /** Ctrl+Z: the shell has the terminal until `fg`. */
+  const suspend = (): void => {
+    tui.stop({ preserveScreen: true });
+    process.kill(process.pid, "SIGTSTP");
+    // Runs once the process goes on, or at once where nothing could stop it (no job control).
+    setTimeout(() => tui.start(), 50);
+  };
+  tui.setSuspendSignalHandler(suspend);
+
   tui.addInputListener((data) => {
     if (isKeyRelease(data)) return undefined;
     question.beforeKey();
@@ -279,6 +288,10 @@ export async function runTui(
       toggleAll();
       return { consume: true };
     }
+    if (matchesKey(data, "ctrl+z") && process.platform !== "win32") {
+      suspend();
+      return { consume: true };
+    }
     const page = matchesKey(data, "pageUp") ? -5 : matchesKey(data, "pageDown") ? 5 : 0;
     if (page === 0 || !question.scrolls) return undefined;
     question.scroll(page);
@@ -286,8 +299,9 @@ export async function runTui(
   });
 
   // The library puts the terminal back when the process exits; a signal must lead there.
-  const stop = (): never => process.exit(143);
-  process.once("SIGTERM", stop).once("SIGHUP", stop);
+  const stop = (_signal: string, number: number): never => process.exit(128 + number);
+  const signals = ["SIGINT", "SIGQUIT", "SIGTERM", "SIGHUP"] as const;
+  for (const signal of signals) process.once(signal, stop);
   // The main screen comes back first, so that Node prints the error where it can be read.
   const crashed = (): void => tui.stop({ preserveScreen: true });
   process.once("uncaughtExceptionMonitor", crashed);
@@ -312,7 +326,8 @@ export async function runTui(
     await left;
   } finally {
     clearInterval(tick);
-    process.off("SIGTERM", stop).off("SIGHUP", stop).off("uncaughtExceptionMonitor", crashed);
+    for (const signal of signals) process.off(signal, stop);
+    process.off("uncaughtExceptionMonitor", crashed);
     session.leave();
     session.close();
     tui.stop({ preserveScreen: true });
