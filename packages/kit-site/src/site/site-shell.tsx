@@ -72,7 +72,7 @@ import { strings } from "./strings"
  */
 export function SiteShell() {
   const [searching, setSearching] = React.useState(false)
-  const [open, setOpen] = useKeptOpen()
+  const [open, setOpen] = useKeptOpen(useLocation().pathname === "/")
   const page = usePageFold(open)
   const search = () => setSearching(true)
   return (
@@ -103,24 +103,27 @@ export function SiteShell() {
   )
 }
 
-/** Whether the sidebar is open, kept for the next visit. */
-function useKeptOpen() {
-  const [open, setOpen] = React.useState(() => {
+/**
+ * Whether the sidebar is open, kept for the next visit. Until the reader has said, it is folded on the
+ * home page, which shows apps in their own size, and open everywhere else.
+ */
+function useKeptOpen(home: boolean) {
+  const [said, setSaid] = React.useState(() => {
     try {
-      return localStorage.getItem("kit-sidebar") !== "folded"
+      return localStorage.getItem("kit-sidebar")
     } catch {
-      return true
+      return null
     }
   })
   const keep = React.useCallback((next: boolean) => {
-    setOpen(next)
+    setSaid(next ? "open" : "folded")
     try {
       localStorage.setItem("kit-sidebar", next ? "open" : "folded")
     } catch {
       /* storage can be unavailable; the choice then lasts for this visit only */
     }
   }, [])
-  return [open, keep] as const
+  return [said ? said === "open" : !home, keep] as const
 }
 
 /** Stays in its place while the sidebar folds. A phone has it in the page's bar. */

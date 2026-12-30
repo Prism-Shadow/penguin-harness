@@ -1,60 +1,57 @@
 import * as React from "react"
 import { Link } from "react-router"
-import { CopyButton, buttonVariants } from "@prismshadow/penguin-kit"
+import { CopyButton, buttonVariants, cn } from "@prismshadow/penguin-kit"
 
-import { Principles } from "../home/principles"
-import { Stage } from "../home/stage"
-import { UsageScreen } from "../home/usage-screen"
+import { MadeOf, WhenNear } from "../home/shop"
+import { FloristApp } from "../home/shops/florist"
+import { Yours } from "../home/yours"
 import { type Lang, usePrefs } from "../site/prefs"
 import { components } from "../site/registry"
 
+const DarkroomApp = React.lazy(() => import("../home/shops/darkroom"))
+const MenuApp = React.lazy(() => import("../home/shops/menu"))
+const RoastApp = React.lazy(() => import("../home/shops/roast"))
+const WallApp = React.lazy(() => import("../home/shops/wall"))
+
 const copy = {
   en: {
-    title: ["The interface kit", "for agent tools"],
-    lead: `PenguinHarness draws its own app with it: chats, tool calls, approvals, diffs, settings. ${components.length} React components in English and Chinese, with the API of shadcn/ui’s Base UI version wherever it has the component too.`,
+    title: ["An app for", "a florist,", "by an Agent."],
+    lead: `Penguin Kit is ${components.length} React components for the apps Agents write. This one works: put in a peony.`,
     start: "Get started",
     browse: "Browse components",
-    tell: "Tell your coding agent",
-    line: ["Read ", " and build this page with Penguin Kit."],
-    copyLine: "Copy this line",
-    npm: "Not on npm yet.",
-    install: "Install it from the repository",
-    screen: "This screen works. Try it.",
-    screenLead: "Press a day in the chart, pick an Agent, move the limit, search. Every part follows the others.",
-    rules: "Three of its rules",
+    wall: ["One for a climbing gym.", "Color says what a thing is. Here it is the route, on the wall and in the row above it."],
+    darkroom: ["One for a darkroom.", "Quiet while the paper lies in its tray. It speaks up when a hand is needed."],
+    menu: ["One for a kitchen.", "Each language has a layout of its own. Turn the sheet into Chinese."],
+    roast: ["One for a coffee roastery.", "The chart, the slider and the side with the beans say one and the same thing. Take the gas and try to stay on the line."],
   },
   zh: {
-    title: ["Agent 工具的", "界面组件库"],
-    lead: `PenguinHarness 用它画自己的应用：对话、工具调用、审批、Diff、设置。${components.length} 个 React 组件，中英文都支持；shadcn/ui 也有的组件，API 与它的 Base UI 版相同。`,
+    title: ["给花店的", "应用，", "Agent 写的。"],
+    lead: `Penguin Kit 是 ${components.length} 个 React 组件，Agent 拿它写应用。这一个就能用，加一枝芍药试试。`,
     start: "开始使用",
     browse: "浏览组件",
-    tell: "对你的编程 Agent 说",
-    line: ["读一下 ", "，用 Penguin Kit 写这个页面。"],
-    copyLine: "复制这句话",
-    npm: "还没有发布到 npm，",
-    install: "从仓库安装",
-    screen: "这一屏是能用的，点点看",
-    screenLead: "点图里的一天、选一个 Agent、拖动上限、搜索，每一处都会跟着变。",
-    rules: "三条设计原则",
+    wall: ["给岩馆的。", "颜色说明这是什么。在这里，一种颜色就是一条线，墙上和上面那一排都是。"],
+    darkroom: ["给暗房的。", "相纸泡着的时候它不出声，要你动手了才亮起来。"],
+    menu: ["给饭馆的。", "中文和英文各有各的排法。把菜单换成 English 看看。"],
+    roast: ["给咖啡|烘焙师的。", "图表、滑块和豆子那一侧，说的是同一件事。火力交给你，试着跟上那条线。"],
   },
 } satisfies Record<Lang, unknown>
 
-/** The kit at work, inside the app's own window: scenes that play, a screen that works, three rules. */
+/** A walk past apps that Agents wrote with the kit, each for another trade; the last place is the reader's. */
 export function HomePage() {
   const { lang } = usePrefs()
   const t = copy[lang]
-  const origin = new URL(import.meta.env.BASE_URL, location.origin).href
-  const skill = `${origin}skills.md`
   return (
-    <div className="px-(--site-page-px)" data-page="home">
-      {/* Laid out by the room beside the sidebar, not by the window. */}
-      <div className="@container/page mx-auto flex w-full max-w-[76rem] flex-col">
-        <header className="pt-10 pb-10 @2xl/page:pt-14 @2xl/page:pb-11">
-          <h1 className="font-heading text-4xl leading-[1.08] font-semibold tracking-tighter @xs/page:text-5xl @2xl/page:text-6xl @3xl/page:text-7xl @3xl/page:leading-[1.05]">
-            <span className="block">{t.title[0]}</span>
-            <span className="block">{t.title[1]}</span>
+    <div className="@container/page" data-page="home">
+      <section data-first className="grid @5xl/page:h-[calc(100svh-var(--shell-row))] @5xl/page:max-h-240 @5xl/page:min-h-168 @5xl/page:grid-cols-[minmax(0,28rem)_minmax(0,1fr)]">
+        <header className="flex flex-col items-start px-(--site-page-px) pt-10 pb-8 @5xl/page:pt-14">
+          <h1 className="font-heading text-5xl leading-[1.1] font-semibold tracking-tighter @5xl/page:text-6xl">
+            {t.title.map((line) => (
+              <span key={line} className="block">
+                {line}
+              </span>
+            ))}
           </h1>
-          <p className="mt-5 max-w-2xl text-base text-pretty @2xl/page:text-lg">{t.lead}</p>
+          <p className="mt-6 text-lg text-pretty">{t.lead}</p>
           <div className="mt-6 flex flex-wrap items-center gap-2">
             <Link to="/docs" className={buttonVariants({ size: "lg" })}>
               {t.start}
@@ -63,52 +60,57 @@ export function HomePage() {
               {t.browse}
             </Link>
           </div>
+          <MadeOf file="florist" className="mt-auto @max-5xl/page:hidden" />
         </header>
-        <Stage />
-        <Part title={t.screen} lead={t.screenLead}>
-          <UsageScreen />
-        </Part>
-        <Part title={t.rules}>
-          <Principles />
-        </Part>
-        <section className="flex flex-col items-start gap-4 pt-24 pb-6 @2xl/page:pt-36">
-          <h2 className="text-muted-foreground">{t.tell}</h2>
-          <p className="font-heading max-w-4xl text-xl leading-snug font-medium @2xl/page:text-4xl @2xl/page:leading-snug">
-            {t.line[0]}
-            <span className="wrap-anywhere">
-              {origin}
-              <wbr />
-              skills.md
-            </span>
-            {t.line[1]}
-          </p>
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-            <CopyButton value={t.line.join(skill)} variant="outline">
-              {t.copyLine}
-            </CopyButton>
-            <p className="text-sm text-muted-foreground">
-              {t.npm}
-              {lang === "en" ? " " : null}
-              <Link to="/docs/installation" className="kit-link">
-                {t.install}
-              </Link>
-            </p>
-          </div>
+        <div className="border-t @5xl/page:min-h-0 @5xl/page:border-s @5xl/page:border-t-0">
+          <FloristApp />
+        </div>
+      </section>
+      <section className="pt-24 @5xl/page:pt-40">
+        <Words title={t.wall[0]} text={t.wall[1]} file="wall" wide className="px-(--site-page-px)" />
+        <WhenNear className="mt-10 min-h-160 border-y @5xl/page:mt-14">
+          <WallApp />
+        </WhenNear>
+      </section>
+      {/* Two shops side by side, of another size and not on one line. */}
+      <div className="grid gap-x-16 gap-y-24 px-(--site-page-px) pt-24 @5xl/page:grid-cols-[23rem_minmax(0,1fr)] @5xl/page:pt-40">
+        <section className="flex flex-col gap-10">
+          <WhenNear className="h-176 max-w-sm">
+            <DarkroomApp />
+          </WhenNear>
+          <Words title={t.darkroom[0]} text={t.darkroom[1]} file="darkroom" />
+        </section>
+        <section className="flex flex-col gap-10 @5xl/page:pt-24">
+          <Words title={t.menu[0]} text={t.menu[1]} file="menu" wide />
+          <WhenNear className="min-h-176 @5xl/page:h-176">
+            <MenuApp />
+          </WhenNear>
         </section>
       </div>
+      {/* The first screen the other way round. */}
+      <section className="mt-24 grid border-y @5xl/page:mt-40 @5xl/page:h-184 @5xl/page:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
+        <WhenNear className="min-h-160 @5xl/page:min-h-0 @5xl/page:border-e @max-5xl/page:order-2 @max-5xl/page:border-t">
+          <RoastApp />
+        </WhenNear>
+        <Words title={t.roast[0]} text={t.roast[1]} file="roast" className="content-end px-(--site-page-px) py-10" />
+      </section>
+      <Yours />
     </div>
   )
 }
 
-function Part({ title, lead, children }: { title: string; lead?: string; children: React.ReactNode }) {
-  const id = React.useId()
+/** A line of display type breaks where a phrase ends ("|"), never inside a word. */
+const phrases = (text: string) => text.split("|").map((part, i) => [i ? <wbr key={i} /> : null, part])
+
+/** What is said of one app: for whom, what it shows of the kit, and what it is made of. */
+function Words({ title, text, file, wide, className }: { title: string; text: string; file: string; wide?: boolean; className?: string }) {
   return (
-    <section aria-labelledby={id} className="pt-24 @2xl/page:pt-36">
-      <h2 id={id} className="font-heading text-3xl leading-tight font-semibold tracking-tight text-balance @2xl/page:text-5xl @2xl/page:tracking-tighter">
-        {title}
-      </h2>
-      {lead ? <p className="mt-3 max-w-2xl text-base text-pretty text-muted-foreground @2xl/page:text-lg">{lead}</p> : null}
-      <div className="mt-10 @2xl/page:mt-14">{children}</div>
-    </section>
+    <div className={cn("grid items-end gap-x-12 gap-y-5", wide && "@5xl/page:grid-cols-[1fr_auto]", className)}>
+      <h2 className="font-heading text-5xl leading-[1.1] font-semibold tracking-tighter text-balance wrap-break-word break-keep @3xl/page:text-7xl">{phrases(title)}</h2>
+      <div className={cn("grid gap-x-12 gap-y-4", wide && "@5xl/page:max-w-md")}>
+        <p className="text-lg text-pretty">{text}</p>
+        <MadeOf file={file} />
+      </div>
+    </div>
   )
 }
