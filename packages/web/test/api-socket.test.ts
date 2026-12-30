@@ -849,6 +849,30 @@ describe("robustness", () => {
     clock.mockRestore();
   });
 
+  it("leaves a call to a slow server alone when the page comes back", async () => {
+    const page = Object.assign(new EventTarget(), { visibilityState: "visible" });
+    vi.stubGlobal("document", page);
+    vi.stubGlobal("window", new EventTarget());
+    const resumed = new ApiSocket(
+      (userId) => `ws://test/socket/${userId}`,
+      async () => "admin",
+    );
+    resumed.onAway(() => undefined);
+    void resumed.ready();
+    await settle(2);
+    last().open();
+    const made = resumed.call("POST", "/api/sessions", { body: {} });
+    vi.advanceTimersByTime(8_000);
+    expect(resumed.awaySince()).not.toBeNull(); // nothing came, and the page says so
+    page.dispatchEvent(new Event("visibilitychange"));
+    vi.advanceTimersByTime(2_000);
+    await settle();
+    expect(FakeSocket.instances).toHaveLength(1);
+    last().receive({ id: 1, status: 201, headers: {}, body: { sessionId: "s1" } });
+    await expect(made).resolves.toMatchObject({ status: 201 });
+    expect(resumed.awaySince()).toBeNull();
+  });
+
   it("keeps a socket that still speaks when the page comes back", async () => {
     const page = Object.assign(new EventTarget(), { visibilityState: "visible" });
     vi.stubGlobal("document", page);
