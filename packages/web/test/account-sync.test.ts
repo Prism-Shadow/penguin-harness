@@ -638,6 +638,37 @@ describe("two windows of one browser", () => {
     },
   );
 
+  it.each([
+    ["words", DRAFT, text("hello"), text("hello world")],
+    ["theme", "penguin.themeId", "geek", "console"],
+  ])("keeps one window's %s while the other's older ones were on their way", async (...edit) => {
+    const [, key, older, newer] = edit;
+    vi.useFakeTimers();
+    const store = stubLocalStorage(memoryStorage(signedInBefore));
+    const server = account({ prefs: { themeId: "modern" } });
+    const first = await openWindow();
+    await first.startAccountSync("ann");
+    const second = await openWindow();
+    await second.startAccountSync("ann");
+
+    const answer = server.hold("P");
+    first.writeCached(key, older);
+    const sent = first.flushAccountSync();
+    await vi.advanceTimersByTimeAsync(0);
+    second.writeCached(key, newer);
+    second.stopAccountSync();
+    answer();
+    await sent;
+
+    await (await openWindow()).startAccountSync("ann");
+    expect(store.getItem(key)).toBe(newer);
+    await vi.advanceTimersByTimeAsync(DRAFT_FLUSH_MS);
+    expect(server.drafts["chat:p"] ?? server.prefs.themeId).toEqual(
+      key === DRAFT ? { text: "hello world" } : newer,
+    );
+    expect(pending(store)).toBeNull();
+  });
+
   it("takes only its own edits off the list of unsent ones", async () => {
     vi.useFakeTimers();
     const store = stubLocalStorage(memoryStorage(signedInBefore));

@@ -28,7 +28,8 @@
  * SEVERAL WINDOWS SHARE ONE CACHE AND ONE JOURNAL, and each has its own state. So when the
  * account's answer arrives, a window leaves alone what the journal names by then (not sent yet)
  * and what the cache holds differently from when it asked (perhaps sent already): both can be
- * newer than the answer. It takes off the journal only what it sent itself.
+ * newer than the answer. It takes off the journal only what it sent itself, and only while the
+ * cache still holds that: another window's newer edit has the same name there.
  *
  * THE ONE-TIME IMPORT. Before this, preferences and drafts lived only in the browser. The first
  * sign-in on a browser after the upgrade hands them to the account: its preferences when the
@@ -249,12 +250,25 @@ function refusedForGood(err: unknown): boolean {
   );
 }
 
+/** What a send carries under `name`: how often it was edited here, and what the cache holds. */
+function carried(s: SyncState, name: string): { edits: number; cached: string | null } {
+  const pref = name.slice(2);
+  const key = name.startsWith("d:")
+    ? cacheKeyOf(pref, s.userId)
+    : pref === BACKGROUND_IMAGE
+      ? BACKGROUND_IMAGE_KEY
+      : SYNCED_PREFS.find((p) => p.field === pref)!.key;
+  return { edits: s.edits.get(name) ?? 0, cached: key === null ? null : rawGet(key) };
+}
+
 /** Clears the names a successful send carried, unless they were edited again meanwhile. */
-function settle(s: SyncState, sent: ReadonlyMap<string, number>): void {
+function settle(s: SyncState, sent: ReadonlyMap<string, ReturnType<typeof carried>>): void {
   const done: string[] = [];
-  for (const [name, edits] of sent) {
-    if ((s.edits.get(name) ?? 0) !== edits) continue;
-    done.push(name);
+  for (const [name, { edits, cached }] of sent) {
+    const now = carried(s, name);
+    if (now.edits !== edits) continue;
+    // Another window's newer edit stays in the journal: that window sends it, or the next sign-in.
+    if (now.cached === cached) done.push(name);
     if (name.startsWith("p:")) s.prefs.delete(name.slice(2) as PendingPref);
     else s.drafts.delete(name.slice(2));
   }
@@ -264,7 +278,7 @@ function settle(s: SyncState, sent: ReadonlyMap<string, number>): void {
 async function sendPrefs(s: SyncState): Promise<void> {
   const fields = [...s.prefs].filter((f) => f !== BACKGROUND_IMAGE);
   if (fields.length > 0) {
-    const sent = new Map(fields.map((f) => [`p:${f}`, s.edits.get(`p:${f}`) ?? 0]));
+    const sent = new Map(fields.map((f) => [`p:${f}`, carried(s, `p:${f}`)]));
     const patch: Record<string, unknown> = {};
     for (const pref of SYNCED_PREFS) {
       if (!fields.includes(pref.field)) continue;
@@ -281,7 +295,7 @@ async function sendPrefs(s: SyncState): Promise<void> {
     }
   }
   if (s.prefs.has(BACKGROUND_IMAGE)) {
-    const sent = new Map([[`p:${BACKGROUND_IMAGE}`, s.edits.get(`p:${BACKGROUND_IMAGE}`) ?? 0]]);
+    const sent = new Map([[`p:${BACKGROUND_IMAGE}`, carried(s, `p:${BACKGROUND_IMAGE}`)]]);
     const image = rawGet(BACKGROUND_IMAGE_KEY);
     try {
       const { imageId } = await api.putBackgroundImage({ image });
@@ -296,14 +310,14 @@ async function sendPrefs(s: SyncState): Promise<void> {
 
 async function sendDrafts(s: SyncState): Promise<void> {
   const writes: Array<[key: string, value: unknown]> = [];
-  const sent = new Map<string, number>();
+  const sent = new Map<string, ReturnType<typeof carried>>();
   for (const key of s.drafts) {
     const cacheKey = cacheKeyOf(key, s.userId);
     const cached = cacheKey === null ? null : rawGet(cacheKey);
     // Too large for the account: it stays pending, and so stays in this browser.
     if (cached !== null && cached.length > DRAFT_VALUE_MAX_CHARS) continue;
     const value = cached === null ? null : accountValueOf(cached);
-    sent.set(`d:${key}`, s.edits.get(`d:${key}`) ?? 0);
+    sent.set(`d:${key}`, carried(s, `d:${key}`));
     // Not JSON: nothing any browser could restore. Forgotten rather than sent.
     if (value === undefined) continue;
     writes.push([key, value]);
