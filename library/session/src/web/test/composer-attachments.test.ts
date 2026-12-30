@@ -15,8 +15,10 @@
  * - Given an upload that is still running in one conversation, then another one's does not wait.
  * - Given a message that waited for longer than the server keeps an upload, when its page is shown
  *   again, then the file is uploaded again, and the message names that copy.
+ * - Given files attached while a message goes to a run that has just ended, then its second try takes
+ *   only its own file, and theirs stay in the box, uploaded or not.
  */
-import { Activity, createElement as h } from "react";
+import { Activity, createElement as h, type ComponentProps } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TaskInputPart } from "@prismshadow/penguin-server/api";
@@ -33,9 +35,12 @@ import {
   click,
   mount,
   pickFile,
+  run,
   settle,
+  type,
   unmountAll,
   waitFor,
+  waitForMotion,
 } from "@prismshadow/penguin-web/test-helpers/dom";
 import {
   apiError,
@@ -81,7 +86,11 @@ afterEach(async () => {
 /** A conversation's page: shown, or hidden behind another one. */
 function page(
   sessionId: string,
-  { hidden = false, scope = "admin" }: { hidden?: boolean; scope?: string } = {},
+  {
+    hidden = false,
+    scope = "admin",
+    box = {},
+  }: { hidden?: boolean; scope?: string; box?: Partial<ComponentProps<typeof ChatInput>> } = {},
 ) {
   return h(
     MemoryRouter,
@@ -119,6 +128,7 @@ function page(
                 agents: [],
                 skills: [],
                 machineId: null,
+                ...box,
               }),
             }),
           }),
@@ -255,6 +265,39 @@ describe("the attachments of an unsent message", () => {
     await click(button(S.chat.send));
     expect(files(sent[0])).toEqual([{ type: "file", fileName: "old.txt", uploadId: "up-2" }]);
     expect(dropped()).toEqual(["up-1"]);
+  });
+
+  it("stay behind when the message before them goes a second time, its run just over", async () => {
+    let answer!: (answer: "not_running") => void;
+    await open("a", {
+      box: {
+        status: "running",
+        onSteer: () => new Promise((resolve) => (answer = resolve)),
+        onQueueFollowUp: async (input) => {
+          sent.push(input);
+          return true;
+        },
+      },
+    });
+    await attach("mine.txt");
+    await waitFor(() => staged === 1);
+    const words = document.querySelector("textarea")!;
+    await type(words, "Read it");
+    await run(() =>
+      words.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+      ),
+    );
+    await attach("uploaded.txt");
+    await waitFor(() => staged === 2);
+    stage = () => new Promise(() => {});
+    await attach("uploading.txt");
+    await run(() => answer("not_running"));
+    await waitFor(() => sent.length === 1);
+    expect(files(sent[0])).toEqual([{ type: "file", fileName: "mine.txt", uploadId: "up-1" }]);
+    await waitForMotion(() => !attached().includes("mine.txt"));
+    expect(attached()).toEqual(["uploaded.txt", "uploading.txt"]);
+    expect(dropped()).toEqual([]);
   });
 
   it("go with a deleted conversation", async () => {

@@ -380,10 +380,12 @@ export class AttachmentTray {
     };
   }
 
-  /** The clips as a message carries them: whole, whatever server it goes to. */
-  async audioParts(): Promise<string[]> {
+  /** The clips `ids` names as a message carries them: whole, whatever server it goes to. */
+  async audioParts(ids: readonly string[] = this.ids): Promise<string[]> {
     return Promise.all(
-      this.#audio.map((clip) => (clip.blob ? this.ports.readDataUrl(clip.blob) : clip.src)),
+      this.#audio
+        .filter((clip) => ids.includes(clip.id))
+        .map((clip) => (clip.blob ? this.ports.readDataUrl(clip.blob) : clip.src)),
     );
   }
 
@@ -686,13 +688,13 @@ export class AttachmentTray {
   }
 
   /**
-   * The images as a message to `target` names them: by upload id where they are staged on that
-   * server, inline otherwise. Only ready items; call when `busy` and `failed` are both zero.
+   * The images `ids` names (by default all) as a message to `target` carries them: by upload id
+   * where they are staged on that server, inline otherwise. Only ready items: what it names has to be.
    */
-  async imageParts(target: string | null): Promise<ImagePart[]> {
+  async imageParts(target: string | null, ids: readonly string[] = this.ids): Promise<ImagePart[]> {
     const parts: ImagePart[] = [];
     for (const item of this.#images) {
-      if (item.state !== "ready") continue;
+      if (item.state !== "ready" || !ids.includes(item.id)) continue;
       if (item.upload && item.upload.server === target)
         parts.push({ uploadId: item.upload.uploadId });
       else if (item.blob) parts.push({ imageUrl: await this.ports.readDataUrl(item.blob) });
@@ -702,10 +704,10 @@ export class AttachmentTray {
   }
 
   /** The files as a message to `target` names them (see imageParts). */
-  async fileParts(target: string | null): Promise<FilePart[]> {
+  async fileParts(target: string | null, ids: readonly string[] = this.ids): Promise<FilePart[]> {
     const parts: FilePart[] = [];
     for (const item of this.#files) {
-      if (item.state !== "ready") continue;
+      if (item.state !== "ready" || !ids.includes(item.id)) continue;
       if (item.upload && item.upload.server === target) {
         parts.push({ fileName: item.name, uploadId: item.upload.uploadId });
       } else if (item.blob) {

@@ -159,9 +159,12 @@ export function useSend({
       },
     };
   };
-  const takeDraft = (skills: readonly string[]): SentDraft => {
+  const takeDraft = (
+    skills: readonly string[],
+    attachments: readonly string[] = tray.ids,
+  ): SentDraft => {
     const sentAt = new Date().toISOString();
-    const took = { text, skills, sentAt, attachments: tray.ids };
+    const took = { text, skills, sentAt, attachments };
     lastSent.current = sentDraft({ ...took, ...(goal.on && { goal: true as const }) }, references);
     return lastSent.current;
   };
@@ -235,21 +238,22 @@ export function useSend({
 
   /**
    * The whole draft as one message: its Skills, quotations, words and files. A staged `/agent` or
-   * `/model` takes it to a new conversation; everything else goes where `post` says.
+   * `/model` takes it to a new conversation; everything else goes where `post` says. As the second
+   * try of `first` it takes that one's files: what was attached since stays in the box.
    */
   const sendWhole = async (
     post: NonNullable<ChatInputProps["onQueueFollowUp"]> = props.onSend,
     first?: SentDraft,
   ) => {
     const typed = text.trim();
-    const sent = takeDraft(selectedSkills);
+    const sent = takeDraft(selectedSkills, first?.attachments);
     if (first !== undefined) noteResent(first, sent);
     const input: TaskInputPart[] = [];
     if (goal.on) {
       // Only the first round has the Skills and pictures; the later ones get the objective alone.
       input.push({ type: "text", text: buildSkillsMessage(selectedSkills, typed) });
       const go = async () => {
-        await appendAttachmentParts(input, tray, machineId);
+        await appendAttachmentParts(input, tray, machineId, sent.attachments);
         goal.settle();
         return props.onSend(input, { budget: goal.value! }, sent);
       };
@@ -276,7 +280,7 @@ export function useSend({
     const { agent } = pick;
     const destination = agent ? null : machineId;
     const go = async () => {
-      await appendAttachmentParts(input, tray, destination);
+      await appendAttachmentParts(input, tray, destination, sent.attachments);
       if (agent) return props.onHandoff!(agent, input, sent);
       if (!newModel) return post(input, null, sent);
       const { provider, modelId } = newModel;
