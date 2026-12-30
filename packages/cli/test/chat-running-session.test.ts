@@ -28,6 +28,9 @@
  *   typed on without a pause goes to the message, a `y` too.
  * - Given a line and its Enter on their way when the question comes, then they are the message
  *   they were typed as, not the answer.
+ * - Given an approval question, when text is pasted at it, then neither the paste nor the Enter
+ *   behind it answers, also where the terminal hands the paste over line by line and its first line
+ *   is a yes: the chat asks again, and the text is the message once the question is answered.
  * - Given an approval question with no message waiting, then Enter alone does what the keys say,
  *   but not before there was time to read it: sooner it answers nothing.
  * - Given the input ends at the question, then the call is denied.
@@ -608,6 +611,39 @@ describe("chat --resume on a Session that is still running", () => {
       await endAndExit(chat, session, "\r");
     },
   );
+
+  it.each([
+    { what: "one line", keys: "\x1b[200~do not do that\x1b[201~", sent: "do not do that" },
+    { what: "two lines", keys: "\x1b[200~not that\rsee\x1b[201~", sent: "not that\nsee" },
+    { what: "a line behind a typed y", keys: "y\x1b[200~ but\x1b[201~", sent: "y but" },
+    { what: "lines without brackets", keys: "y\rbut not this\r", sent: "y\nbut not this" },
+    { what: "a last line without a break", keys: "y\rbut not", sent: "y\nbut not" },
+  ])("takes $what pasted at the question for a message, not for a yes", async ({ keys, sent }) => {
+    const session = runningSession();
+    const chat = await resumeRunning(true);
+    const question = chat.next(t.approvePrompt());
+    askApproval();
+    await question();
+    pause();
+    const again = chat.next(t.approvePrompt("ask"));
+    // A key before the paste is on the line when the paste comes, as from a hand.
+    if (keys.startsWith("y\x1b")) chat.type("y");
+    await new Promise((resolve) => setImmediate(resolve));
+    chat.type(keys.replace(/^y(?=\x1b)/, ""));
+    await again();
+    expect(chat.printed()).toContain(t.approveUnclear());
+    pause();
+    const enter = chat.next(t.approvePrompt("ask"));
+    chat.type("\r");
+    await enter();
+    expect(decisions()).toEqual([]);
+    chat.type("n\r");
+    await vi.waitFor(() => expect(decisions()).toEqual(["deny"]));
+    expect(steerTexts(session)).toEqual([]);
+    chat.type("\r");
+    await vi.waitFor(() => expect(steerTexts(session)).toEqual([sent]));
+    await endAndExit(chat, session, "\r");
+  });
 
   it("keeps a message being typed when Ctrl-C denies the question over it", async () => {
     const session = runningSession();
