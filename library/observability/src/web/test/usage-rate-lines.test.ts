@@ -7,15 +7,17 @@
  * - A rate reads against the right-hand axis at its value, a line joins only neighbouring rates, and
  *   an entity whose every request was aborted has no line at all.
  * - A bucket with no cache traffic breaks the cache hit-rate curve instead of drawing it at the top.
+ * - Until the plot's code is there, its room is kept over the legend.
  * - From the keyboard, the Token chart opens a whole bucket's bubble, with a dash where there is
  *   nothing to rate.
  */
 import { createElement, type ComponentType } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UsageSeriesPoint } from "@prismshadow/penguin-server/api";
 import {
   RequestsChart,
   TokenBarChart,
+  chartsSoon,
 } from "@prismshadow/penguin-library-observability/web/usage/usage-charts";
 import { bucketFullLabel, LocaleProvider, S } from "@prismshadow/penguin-web/internal";
 import { mount, run, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
@@ -134,7 +136,24 @@ function nearestRightTick(root: Element, y: number): string | undefined {
     .sort((a, b) => a.d - b.d)[0]?.label;
 }
 
+it("keeps the plot's room over the legend until its code is there", async () => {
+  const { container: root } = await mount(
+    inLocale(TokenBarChart, { label: "Tokens", series: [point(0)], granularity: "day" }),
+  );
+  expect(root.querySelector("[data-settled-width] .h-56")).not.toBeNull();
+  expect(root.querySelector('[data-slot="chart-key"]')?.children).toHaveLength(4);
+  expect(root.querySelector("svg")).toBeNull();
+});
+
+/** Has the plot's code there before the charts are drawn. */
+async function plotIsThere() {
+  chartsSoon();
+  await vi.dynamicImportSettled();
+}
+
 describe("the success-rate lines", () => {
+  beforeAll(plotIsThere);
+
   it.each([
     [0, "0%"],
     [1, "50%"],
@@ -164,6 +183,8 @@ describe("the success-rate lines", () => {
 });
 
 describe("the cache hit-rate curve", () => {
+  beforeAll(plotIsThere);
+
   const series = [
     point(0),
     point(1),
