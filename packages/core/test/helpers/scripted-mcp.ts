@@ -1,6 +1,6 @@
 /**
  * An MCP server over HTTP that answers from a script, for what a well-behaved server library
- * won't do: forget a session, refuse a token, send too much, break its stream. It speaks the
+ * won't do: forget a session, refuse a request, break its stream. It speaks the
  * `initialize` handshake unless `answer` says otherwise, and serves both Streamable HTTP
  * (`/mcp`) and the older HTTP+SSE transport (`/sse`).
  */

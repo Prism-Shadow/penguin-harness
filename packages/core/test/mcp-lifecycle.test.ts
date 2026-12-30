@@ -9,17 +9,15 @@
  *   process and applies the new values.
  * - Given a server that announces another tool list, the running context keeps the list it was
  *   given and the next one takes the new list, without a new process.
- * - Given two callers waiting for one server, it is started once, and one giving up leaves the
- *   other its connection.
- * - Given a connect phase that is cancelled, somebody else waiting for the same server gets it.
+ * - Given a connect phase that is cancelled, the next one goes on with the process it started.
  * - Given a provider that was closed, servers configured later are never started.
  * - Given several calls after a server died, they share one new process.
  * - Given a result that repeats a vault value — in text, an embedded resource, a link, the
  *   structured content or a tool error — the model reads its `${KEY}` reference instead.
  * - Given a server that speaks only protocol revision 2026-07-28, over stdio or HTTP, its tools
- *   are listed and called.
+ *   are listed and called; over stdio by the process that refused the handshake.
  * - Given a result that breaks the tool's output schema, or leaves out the structured content the
- *   schema promises, the model reads the result with a warning.
+ *   schema promises, the model reads the result.
  * - Given a tool that asks for input during the call, the call fails and says why.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -146,48 +144,21 @@ describe("MCP servers over the life of a Session", () => {
     const servers = [odd({}, vars)];
     open(servers);
     const before = JSON.stringify(await env!.listTools());
-    // Announced again and again: a server of the new revision only tells who already listens.
+    expect((await call("mcp__odd__grow")).status).toBe("completed");
+    expect(JSON.stringify(await env!.listTools())).toBe(before);
     await vi.waitFor(async () => {
-      expect((await call("mcp__odd__grow")).status).toBe("completed");
-      expect(JSON.stringify(await env!.listTools())).toBe(before);
       env!.reconfigure({ toolConfig: { customTools: [], mcpServers: servers }, vault: {} });
       expect(env!.pendingMcpServerNames()).toEqual([]);
       expect((await env!.listTools())[0]!.name).toBe("mcp__odd__grown");
     });
-    // A server of the new revision was first asked for the handshake, by a process of its own.
-    expect(await logged("start")).toBe("ODD_ERA" in vars ? 2 : 1);
-  });
-
-  it("starts a server once for everybody waiting, and one giving up leaves the others theirs", async () => {
-    provider = new McpToolProvider([odd()], { warn: () => {} });
-    const server = provider.server("odd")!;
-    const impatient = new AbortController();
-    const first = server.connect(impatient.signal);
-    const second = server.connect();
-    impatient.abort(new Error("never mind"));
-    await expect(first).rejects.toThrow("never mind");
-    await second;
-    expect(server.connected).toBe(true);
     expect(await logged("start")).toBe(1);
-
-    // Nobody is left waiting: the attempt ends, and the next one starts over.
-    server.disconnect();
-    const alone = new AbortController();
-    const given = server.connect(alone.signal);
-    alone.abort(new Error("never mind"));
-    await expect(given).rejects.toThrow("never mind");
-    expect(server.connected).toBe(false);
-    await server.connect();
-    expect(server.tools.length).toBeGreaterThan(0);
   });
 
-  it("leaves a server to whoever else waits for it when the connect phase is cancelled", async () => {
+  it("goes on with the process of a connect phase that was cancelled", async () => {
     provider = new McpToolProvider([odd()], { warn: () => {} });
-    const elsewhere = provider.server("odd")!.call("pid", {});
     const phase = provider.listTools();
     provider.cancelConnect();
     await expect(phase).rejects.toThrow("cancelled");
-    expect((await elsewhere).result.isError).not.toBe(true);
     expect(await provider.listTools()).not.toEqual([]);
     expect(await logged("start")).toBe(1);
   });
@@ -220,13 +191,12 @@ describe("MCP servers over the life of a Session", () => {
   );
 
   it.each(["bad_schema", "no_structured"])(
-    "shows the result of %s with a warning although it breaks the output schema",
+    "shows the result of %s although it breaks the output schema",
     async (tool) => {
       open([odd()]);
       const final = await call(`mcp__odd__${tool}`);
       expect(final.status).toBe("completed");
-      expect(final.output).toMatch(/^saved as \d/);
-      expect(final.output).toMatch(/output schema/);
+      expect(final.output).toMatch(/^saved as \d$/);
     },
   );
 

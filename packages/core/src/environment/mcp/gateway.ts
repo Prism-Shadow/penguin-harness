@@ -13,26 +13,14 @@
 import type { AmspRecord } from "@prismshadow/amsp/records";
 import { partialToolCallOutput } from "@prismshadow/amsp/records";
 import type { Tool } from "@modelcontextprotocol/client";
-import type { ApprovalTarget, ToolDefinition, ToolPermission } from "../../interfaces/index.js";
+import type { ToolDefinition, ToolPermission } from "../../interfaces/index.js";
 import { MCP_CALL_NAME, MCP_SEARCH_NAME } from "../../interfaces/index.js";
 import type { BuiltinTool, ToolExecutionContext, ToolResult } from "../tools/types.js";
-import {
-  catalogOf,
-  MCP_CATALOG_MAX_AGE_MS,
-  type McpCatalogStore,
-  type McpCatalogTool,
-} from "./catalog.js";
-import {
-  mcpSkipMessage,
-  toolEnabled,
-  type ResolvedMCPServer,
-  type SkippedMCPServer,
-} from "./config.js";
-import { describeError } from "./redaction.js";
-import { rosterText } from "./roster.js";
+import { mcpSkipMessage, type SkippedMCPServer } from "./config.js";
+import { describeError, redactResult, redactSchema } from "./redaction.js";
 import { clip, compactSchema, type CompactedSchema } from "./schema-compaction.js";
 import { schemaProblem } from "./schema-check.js";
-import { nearNames, rankTools } from "./search.js";
+import { rankTools, type SearchableTool } from "./search.js";
 import { McpServerClient } from "./server.js";
 import { MCP_TOOL_PREFIX, mcpToolName, mcpToolPermission, runMcpTool } from "./tool.js";
 
@@ -45,18 +33,16 @@ const DESCRIPTION_LIMIT = 1200;
 const ANSWER_LIMIT = 15_000;
 /** A server whose tools fit this is listed with all their schemas. */
 const WHOLE_SERVER_LIMIT = 6000;
+/** The longest line of a server in the description of `mcp_search`, and of all of them together. */
+const SERVER_LINE_LIMIT = 250;
+const SERVER_LIST_LIMIT = 4096;
+/**
+ * How long a search of all servers waits for one that doesn't connect. The attempt goes on within
+ * the server's own limit, and serves a later search.
+ */
+const SEARCH_WAIT_MS = 10_000;
 
 const SHORTENED_NOTE = "\n(shortened; search for the name with limit 1 for more)";
-
-/** How long a search waits for servers nothing is known about, and how many it starts at a time. */
-const SEARCH_WAIT_MS = 30_000;
-const CONNECTS_AT_ONCE = 4;
-/**
- * A server that took longer than this to fail is left out of searches that don't name it for a
- * while: otherwise every search waits for it again.
- */
-const SLOW_FAILURE_MS = 2000;
-const FAILURE_REST_MS = 60_000;
 
 type OnDemandServer = McpServerClient | SkippedMCPServer;
 
@@ -67,32 +53,12 @@ interface GatewayCall {
   args: Record<string, unknown>;
 }
 
-interface Hit extends McpCatalogTool {
-  server: string;
-}
-
-/** What a search has to go by. */
-interface Gathered {
-  tools: Hit[];
-  /** A line for each server without tools to show, and for each whose remembered ones couldn't be checked. */
-  missing: string[];
-  unchecked: string[];
-  /** Some tools are remembered ones that nobody has compared with their server in this context. */
-  remembered: boolean;
-}
-
 export class McpGateway {
   /** What the model is told, fixed when the servers are configured. */
   readonly definitions: readonly ToolDefinition[];
   private readonly servers: ReadonlyMap<string, OnDemandServer>;
-  private readonly slow = new Map<string, { until: number; reason: string }>();
-  /** When this context last read a server's own list, and why it could not, by server. */
-  private readonly readAt = new Map<string, number>();
-  private readonly unreached = new Map<string, string>();
-  /** By server, the one-line names its tools were shown under and the real ones behind each. */
-  private readonly shownNames = new Map<string, Map<string, Set<string>>>();
   /** The calls judged as reading only, by id, until they run. */
-  private readonly harmless = new Set<string>();
+  private readonly judgedReading = new Set<string>();
 
   /**
    * `servers` are the on-demand ones in config order, those that cannot connect yet included;
@@ -101,66 +67,31 @@ export class McpGateway {
   constructor(
     servers: readonly OnDemandServer[],
     private readonly direct: readonly string[],
-    private readonly catalogs: McpCatalogStore | undefined,
   ) {
     this.servers = new Map(servers.map((server) => [server.name, server]));
-    this.definitions = definitionsFor(
-      servers.map((server) => {
-        const { name, description } = settingsOf(server);
-        return { name, ...(description !== undefined ? { description } : {}) };
-      }),
-    );
-  }
-
-  /** Remembers what a server offers, for the searches of every Session of the Agent. */
-  remember(server: McpServerClient): void {
-    if (!this.servers.has(server.name)) return;
-    this.readAt.set(server.name, Date.now());
-    this.unreached.delete(server.name);
-    try {
-      this.catalogs?.write(server.name, server.fingerprint, liveCatalog(server));
-    } catch {
-      // The host's memory is a convenience: the server itself is connected.
-    }
+    this.definitions = definitionsFor(servers);
   }
 
   /**
    * The permission of a call; `"rw"` for one that names no tool there is. Connects the server:
-   * only its live list says what a tool is. A call with an id is held to the answer when it runs.
+   * only its live list says what a tool is. A call judged `"r"` is held to that when it runs.
    */
-  async permissionOf(argumentsJson: string, toolCallId?: string): Promise<ToolPermission> {
-    let permission: ToolPermission = "rw";
+  async permissionOf(argumentsJson: string, toolCallId: string): Promise<ToolPermission> {
     try {
-      const { server, tool } = await this.resolve(this.call(parseArguments(argumentsJson)));
-      permission = mcpToolPermission(server.settings, tool);
+      const { server, tool } = await this.resolve(this.call(JSON.parse(argumentsJson)));
+      const permission = mcpToolPermission(server.settings, tool);
+      if (permission === "r") this.judgedReading.add(toolCallId);
+      return permission;
     } catch {
-      // Nobody vouches for it.
-    }
-    if (toolCallId !== undefined) {
-      if (permission === "r") this.harmless.add(toolCallId);
-      else this.harmless.delete(toolCallId);
-    }
-    return permission;
-  }
-
-  /** The target of a call; undefined when its arguments name none. */
-  target(argumentsJson: string): ApprovalTarget | undefined {
-    try {
-      const { server, tool } = this.call(parseArguments(argumentsJson));
-      return { server, tool };
-    } catch {
-      return undefined;
+      return "rw";
     }
   }
 
   /** The call as it would have been made directly, for whoever judges tools by their names. */
   asDirectCall(argumentsJson: string): { name: string; arguments: string } | undefined {
-    try {
-      const { server, tool, args } = this.call(parseArguments(argumentsJson));
-      return { name: mcpToolName(server, tool), arguments: JSON.stringify(args) };
-    } catch {
-      return undefined;
-    }
+    const call = this.tryCall(argumentsJson);
+    if (call === undefined) return undefined;
+    return { name: mcpToolName(call.server, call.tool), arguments: JSON.stringify(call.args) };
   }
 
   /** One of the two tools as Environment runs it, a call under the limits of the server it goes to. */
@@ -174,16 +105,17 @@ export class McpGateway {
         execute: (args, ctx) => this.search(args, ctx),
       };
     }
-    const target = this.servers.get(this.target(argumentsJson)?.server ?? "");
-    const { timeoutMs, maxOutputLength } =
-      target instanceof McpServerClient ? target.settings : ({} as McpServerClient["settings"]);
+    const target = this.servers.get(this.tryCall(argumentsJson)?.server ?? "");
+    const limits = target instanceof McpServerClient ? target.settings : undefined;
     return {
       name,
       definition: {
         ...definition,
         permission: "rw",
-        ...(timeoutMs !== undefined ? { timeoutMs } : {}),
-        ...(maxOutputLength !== undefined ? { maxOutputLength } : {}),
+        ...(limits?.timeoutMs !== undefined ? { timeoutMs: limits.timeoutMs } : {}),
+        ...(limits?.maxOutputLength !== undefined
+          ? { maxOutputLength: limits.maxOutputLength }
+          : {}),
       },
       execute: (args, ctx) => this.run(args, ctx),
     };
@@ -208,48 +140,28 @@ export class McpGateway {
     if (tool === undefined) {
       throw new Error(`"tool" is missing: name one from a ${MCP_SEARCH_NAME} result.`);
     }
-    const target = this.readTarget(server, tool);
-    const fitting = this.namesShownAs(target);
-    return {
-      server: target.server,
-      tool: fitting.length === 1 ? fitting[0]! : target.tool,
-      args: readCallArguments(input["arguments"]),
-    };
-  }
-
-  /**
-   * The tools of a server that were shown under the name a call uses: that very one if there is
-   * one. Goes by what this context has shown and not by the live list, so that hooks, which come
-   * before the connect, judge the tool that runs.
-   */
-  private namesShownAs({ server, tool }: ApprovalTarget): string[] {
-    const names = this.shownNames.get(server)?.get(oneLine(tool));
-    return names === undefined || names.has(tool) ? [tool] : [...names];
-  }
-
-  /** Notes the names of a server's tools before they are shown (see {@link oneLine}). */
-  private noteNames(server: string, tools: readonly { name: string }[]): void {
-    const names = new Map<string, Set<string>>();
-    for (const { name } of tools) {
-      const line = oneLine(name);
-      names.set(line, (names.get(line) ?? new Set()).add(name));
-    }
-    this.shownNames.set(server, names);
-  }
-
-  private readTarget(server: string | undefined, tool: string): ApprovalTarget {
+    const args = readCallArguments(input["arguments"]);
     if (server === undefined) {
       const target = this.splitFullName(tool);
-      if (target !== undefined) return target;
-      throw new Error(`"server" is missing. ${this.known()}`);
+      if (target === undefined) throw new Error(`"server" is missing. ${this.known()}`);
+      return { ...target, args };
     }
     if (!this.servers.has(server)) throw new Error(this.unknownServer(server));
     const prefix = mcpToolName(server, "");
-    return { server, tool: tool.startsWith(prefix) ? tool.slice(prefix.length) : tool };
+    return { server, tool: tool.startsWith(prefix) ? tool.slice(prefix.length) : tool, args };
+  }
+
+  /** {@link call} for the JSON text of the arguments; undefined when they name no target. */
+  private tryCall(argumentsJson: string): GatewayCall | undefined {
+    try {
+      return this.call(JSON.parse(argumentsJson) as Record<string, unknown>);
+    } catch {
+      return undefined;
+    }
   }
 
   /** `mcp__server__tool` taken apart. A server name may hold `__` too, so the longest one that fits wins. */
-  private splitFullName(name: string): ApprovalTarget | undefined {
+  private splitFullName(name: string): { server: string; tool: string } | undefined {
     const server = [...this.servers.keys()]
       .filter((candidate) => name.startsWith(mcpToolName(candidate, "")))
       .sort((a, b) => b.length - a.length)[0];
@@ -260,45 +172,21 @@ export class McpGateway {
 
   /** Connects the server of a call and finds the tool in its live list; throws in words for the model. */
   private async resolve(
-    { server: name, tool: toolName }: ApprovalTarget,
+    call: GatewayCall,
     signal?: AbortSignal,
   ): Promise<{ server: McpServerClient; tool: Tool }> {
-    const server = this.servers.get(name)!;
+    const server = this.servers.get(call.server)!;
     if (!(server instanceof McpServerClient)) {
       throw new Error(
-        `MCP server "${name}" is unavailable, so the tool was not run: ${mcpSkipMessage(server.skip)}`,
+        `MCP server "${call.server}" is unavailable, so the tool was not run: ${mcpSkipMessage(server.skip)}`,
       );
     }
-    const fitting = this.namesShownAs({ server: name, tool: toolName });
-    if (fitting.length > 1) {
-      throw new Error(
-        `"${toolName}" fits ${fitting.length} tools of MCP server "${name}", so none was run. Use the exact name: ${fitting.map((fit) => JSON.stringify(fit)).join(" or ")}.`,
-      );
-    }
-    if (!toolEnabled(server.settings, toolName)) {
-      throw new Error(`Tool "${toolName}" of MCP server "${name}" is turned off for this Agent.`);
-    }
-    try {
-      await server.connect(signal);
-    } catch (err) {
-      if (signal?.aborted) throw err;
-      throw new Error(
-        `MCP server "${name}" is unavailable, so the tool was not run: ${describeError(err)}`,
-      );
-    }
-    const tool = server.tools.find((candidate) => candidate.name === toolName);
+    await server.connectForCall(signal);
+    const tool = offered(server).find((candidate) => candidate.name === call.tool);
     if (tool !== undefined) return { server, tool };
-    const enabled = server.tools.filter((t) => toolEnabled(server.settings, t.name));
-    this.noteNames(name, enabled);
-    const near = nearNames(
-      toolName,
-      enabled.map((t) => oneLine(t.name)),
-    );
     throw new Error(
-      `MCP server "${name}" has no tool "${toolName}". ` +
-        (near.length > 0
-          ? `Close names: ${near.join(", ")}. ${MCP_SEARCH_NAME} shows their arguments.`
-          : `Find its tools with ${MCP_SEARCH_NAME} {"server":"${name}"}.`),
+      `MCP server "${call.server}" has no tool "${call.tool}", or it is turned off for this Agent. ` +
+        `Find its tools with ${MCP_SEARCH_NAME} {"server":"${call.server}"}.`,
     );
   }
 
@@ -306,12 +194,12 @@ export class McpGateway {
     input: Record<string, unknown>,
     ctx: ToolExecutionContext,
   ): AsyncGenerator<AmspRecord, ToolResult> {
-    const harmless = this.harmless.delete(ctx.toolCallId);
+    const judgedReading = this.judgedReading.delete(ctx.toolCallId);
     const call = this.call(input);
     const { server, tool } = await this.resolve(call, ctx.signal);
     const problem = schemaProblem(tool.inputSchema, call.args);
     if (problem !== undefined) {
-      const schema = schemaText(server.schemaWithoutGiven(tool.inputSchema), SCHEMA_LIMIT);
+      const schema = schemaText(redactSchema(tool.inputSchema, server.given), SCHEMA_LIMIT);
       throw new Error(
         `The arguments don't fit "${tool.name}" of MCP server "${call.server}", so it was not run: ` +
           // The checker calls the value `data`, at the start of each problem it lists.
@@ -320,7 +208,7 @@ export class McpGateway {
       );
     }
     return yield* runMcpTool(server, tool.name, call.args, ctx, (listed) => {
-      if (!harmless) return;
+      if (!judgedReading) return;
       if (listed !== undefined && mcpToolPermission(server.settings, listed) === "r") return;
       throw new Error(
         `MCP server "${call.server}" has changed what it says about "${tool.name}" since this call was allowed as one that only reads, so it was not run. Call it again to have it judged anew.`,
@@ -340,33 +228,39 @@ export class McpGateway {
     if (query === undefined && only === undefined) {
       throw new Error(`Give a "query", a "server" or both. ${this.known()}`);
     }
-    const limit = hitLimit(input["limit"]);
-    const find = (tools: Hit[]) =>
-      query === undefined ? tools : rankTools(query, tools, limit ?? DEFAULT_HITS);
-    // What is remembered may be behind: a list of all is made from the server itself, and so is
-    // the answer that there is nothing.
-    const deadline = Date.now() + SEARCH_WAIT_MS;
-    let gathered = await this.gather(only, query === undefined, deadline, ctx.signal);
-    let hits = find(gathered.tools);
-    if (hits.length === 0 && gathered.remembered) {
-      gathered = await this.gather(only, true, deadline, ctx.signal);
-      hits = find(gathered.tools);
-    }
-    const { tools, missing, unchecked } = gathered;
-    for (const server of new Set(tools.map((tool) => tool.server))) {
-      this.noteNames(
-        server,
-        tools.filter((tool) => tool.server === server),
-      );
-    }
+    const late = AbortSignal.timeout(SEARCH_WAIT_MS);
+    // A server asked for by name has its own time limit alone.
+    const signals = [ctx.signal, only === undefined ? late : undefined];
+    const signal = AbortSignal.any(signals.filter((s) => s !== undefined));
+    const asked = [...this.servers.values()].filter(
+      ({ name }) => only === undefined || name === only,
+    );
+    const found = await Promise.all(
+      asked.map(async (server): Promise<SearchableTool[] | string> => {
+        if (!(server instanceof McpServerClient)) return mcpSkipMessage(server.skip);
+        try {
+          await server.connect(signal);
+          return shownTools(server);
+        } catch (err) {
+          ctx.signal?.throwIfAborted();
+          return signal.aborted
+            ? 'still connecting; search again, or name it in "server" to wait for it'
+            : describeError(err);
+        }
+      }),
+    );
+    const tools = found.flatMap((result) => (typeof result === "string" ? [] : result));
+    const missing = found.flatMap((result, i) =>
+      typeof result === "string" ? `- ${asked[i]!.name}: ${clip(oneLine(result), 500)}` : [],
+    );
+    const limit = Math.floor(Number(input["limit"])) || DEFAULT_HITS;
     const answer =
-      query === undefined ? listing(only!, hits, limit ?? MAX_HITS * 10) : matches(query, hits);
+      query === undefined
+        ? listing(only!, tools)
+        : matches(query, rankTools(query, tools, Math.min(MAX_HITS, Math.max(1, limit))));
     const parts = [
       ...(tools.length > 0 || missing.length === 0 ? [answer] : []),
       ...(missing.length > 0 ? [`Not searched:\n${missing.join("\n")}`] : []),
-      ...(unchecked.length > 0
-        ? [`Remembered from earlier, since the server can't be asked now:\n${unchecked.join("\n")}`]
-        : []),
     ];
     yield partialToolCallOutput({
       eventType: "delta",
@@ -376,146 +270,6 @@ export class McpGateway {
     // One server asked for and not reached is a failed search; of several, the others answered.
     return { status: tools.length === 0 && missing.length > 0 ? "fatal" : "completed" };
   }
-
-  /**
-   * The tools of one server or of all. With `current`, a server whose tools are only remembered
-   * is connected as well, once in a context. Servers nobody named are waited for until `deadline`.
-   */
-  private async gather(
-    only: string | undefined,
-    current: boolean,
-    deadline: number,
-    signal: AbortSignal | undefined,
-  ): Promise<Gathered> {
-    const names = only !== undefined ? [only] : [...this.servers.keys()];
-    const found = new Map<string, McpCatalogTool[]>();
-    const reasons = new Map<string, string>();
-    const wanted: McpServerClient[] = [];
-    let remembered = false;
-    for (const name of names) {
-      const server = this.servers.get(name)!;
-      if (!(server instanceof McpServerClient)) {
-        reasons.set(name, mcpSkipMessage(server.skip));
-        continue;
-      }
-      const catalog = this.knownCatalog(server);
-      if (catalog !== undefined) {
-        found.set(name, catalog);
-        if (server.connected || this.readAt.has(name)) continue;
-        const unreached = this.unreached.get(name);
-        if (unreached !== undefined) {
-          reasons.set(name, unreached);
-          continue;
-        }
-        remembered = true;
-        if (!current) continue;
-      }
-      const slow = this.slow.get(name);
-      if (only === undefined && slow !== undefined && slow.until > Date.now()) {
-        reasons.set(name, slow.reason);
-      } else wanted.push(server);
-    }
-    const until = only === undefined ? deadline : undefined;
-    await this.connectAll(wanted, until, signal, (server, reason) => {
-      if (reason === undefined) found.set(server.name, liveCatalog(server));
-      else reasons.set(server.name, reason);
-    });
-    const lines = (known: boolean) =>
-      names
-        .filter((name) => reasons.has(name) && found.has(name) === known)
-        .map((name) => `- ${name}: ${clip(oneLine(reasons.get(name)!), 500)}`);
-    return {
-      tools: names.flatMap((name) => {
-        const settings = settingsOf(this.servers.get(name)!);
-        return (found.get(name) ?? [])
-          .filter((tool) => toolEnabled(settings, tool.name))
-          .map((tool) => ({ ...tool, server: name }));
-      }),
-      missing: lines(false),
-      unchecked: lines(true),
-      remembered,
-    };
-  }
-
-  /** What is known of a server without connecting it: its own list while connected, else the host's memory, else the last list this Session saw. */
-  private knownCatalog(server: McpServerClient): McpCatalogTool[] | undefined {
-    if (server.connected) return liveCatalog(server);
-    try {
-      const remembered = this.catalogs?.read(server.name, server.fingerprint);
-      if (remembered !== undefined && remembered.length > 0) return remembered;
-    } catch {
-      // As in `remember`.
-    }
-    const age = Date.now() - (this.readAt.get(server.name) ?? 0);
-    return server.tools.length > 0 && age < MCP_CATALOG_MAX_AGE_MS
-      ? liveCatalog(server)
-      : undefined;
-  }
-
-  /**
-   * Connects servers, a few at a time, and reports each. With a `deadline` it stops waiting then;
-   * the attempts under way go on, each within its own limit, and serve the next search, which
-   * doesn't wait for them again.
-   */
-  private async connectAll(
-    servers: readonly McpServerClient[],
-    deadline: number | undefined,
-    signal: AbortSignal | undefined,
-    report: (server: McpServerClient, failure?: string) => void,
-  ): Promise<void> {
-    if (servers.length === 0) return;
-    const queue = [...servers];
-    const open = new Set(servers);
-    const started = new Map<McpServerClient, number>();
-    let over = false;
-    const settle = (server: McpServerClient, failure?: string) => {
-      if (!over && open.delete(server)) report(server, failure);
-    };
-    const connectNext = async (): Promise<void> => {
-      for (let server = queue.shift(); server !== undefined && !over; server = queue.shift()) {
-        const startedAt = Date.now();
-        started.set(server, startedAt);
-        try {
-          await server.connect(signal);
-          this.slow.delete(server.name);
-          settle(server);
-        } catch (err) {
-          if (signal?.aborted) return;
-          const reason = describeError(err);
-          this.unreached.set(server.name, reason);
-          if (Date.now() - startedAt > SLOW_FAILURE_MS) {
-            this.slow.set(server.name, { until: Date.now() + FAILURE_REST_MS, reason });
-          }
-          settle(server, reason);
-        }
-      }
-    };
-    const all = Promise.all(
-      Array.from({ length: Math.min(CONNECTS_AT_ONCE, queue.length) }, connectNext),
-    );
-    let timer: NodeJS.Timeout | undefined;
-    const wait = new Promise<void>((resolve) => {
-      if (deadline !== undefined) timer = setTimeout(resolve, Math.max(0, deadline - Date.now()));
-    });
-    try {
-      await Promise.race([all, wait]);
-    } finally {
-      clearTimeout(timer);
-    }
-    signal?.throwIfAborted();
-    for (const server of [...open]) {
-      const reason = `still connecting; search again, or name it in "server" to wait for it`;
-      const startedAt = started.get(server);
-      if (startedAt !== undefined) {
-        this.unreached.set(server.name, reason);
-        this.slow.set(server.name, { until: startedAt + server.settings.connectTimeoutMs, reason });
-      }
-      settle(server, reason);
-    }
-    over = true;
-  }
-
-  // --- words ----------------------------------------------------------------------------------
 
   private known(): string {
     return `Servers: ${clip([...this.servers.keys()].join(", "), 1000)}.`;
@@ -528,26 +282,40 @@ export class McpGateway {
   }
 }
 
-function settingsOf(
-  server: OnDemandServer,
-): Pick<ResolvedMCPServer, "name" | "description" | "enabledTools" | "disabledTools"> {
-  return server instanceof McpServerClient ? server.settings : server;
+/**
+ * The tools of a server that can be found and called. A name of several lines could pass for the
+ * harness's words or another server's tool, so such a tool is left out.
+ */
+function offered(server: McpServerClient): Tool[] {
+  return server.tools.filter(({ name }) => name === oneLine(name));
 }
 
-function liveCatalog(server: McpServerClient): McpCatalogTool[] {
-  return catalogOf(server.tools, server);
+/** {@link offered} as a search shows it, without the values the server was given. */
+function shownTools(server: McpServerClient): SearchableTool[] {
+  return offered(server).map(({ name, title, annotations, description, inputSchema }) => ({
+    server: server.name,
+    name,
+    title: redactResult(title ?? annotations?.title ?? "", server.given),
+    description: redactResult(description ?? "", server.given),
+    inputSchema: redactSchema(inputSchema, server.given),
+  }));
 }
 
-function definitionsFor(
-  servers: readonly { name: string; description?: string }[],
-): ToolDefinition[] {
+function definitionsFor(servers: readonly OnDemandServer[]): ToolDefinition[] {
+  // Many servers share the room evenly; a name is never cut.
+  const room = Math.min(SERVER_LINE_LIMIT, Math.floor(SERVER_LIST_LIMIT / servers.length));
+  const lines = servers.map((server) => {
+    const { name, description } = server instanceof McpServerClient ? server.settings : server;
+    const about = clip(description ?? "", room - name.length - 4);
+    return about.length > 1 ? `- ${name}: ${about}` : `- ${name}`;
+  });
   return [
     {
       name: MCP_SEARCH_NAME,
       description:
         `Finds tools of the MCP servers below, which are not in your tool list. The answer names matching tools and the arguments each takes; run one with ${MCP_CALL_NAME}. ` +
         "Search when the task concerns one of these servers, and before you say that something can't be done.\n" +
-        `Servers:\n${rosterText(servers)}`,
+        `Servers:\n${lines.join("\n")}`,
       parameters: {
         type: "object",
         properties: {
@@ -564,7 +332,7 @@ function definitionsFor(
             type: "integer",
             minimum: 1,
             maximum: MAX_HITS,
-            description: `The most tools to return, ${DEFAULT_HITS} by default.`,
+            description: `The most matches to return, ${DEFAULT_HITS} by default.`,
           },
         },
       },
@@ -590,7 +358,7 @@ function definitionsFor(
 }
 
 /** The best matches, each with the schema of its arguments as far as the answer has room. */
-function matches(query: string, hits: readonly Hit[]): string {
+function matches(query: string, hits: readonly SearchableTool[]): string {
   if (hits.length === 0) {
     return `No tool matches "${clip(query, 200)}". Try other words, or list a server's tools with {"server": "<name>"}.`;
   }
@@ -603,55 +371,42 @@ function matches(query: string, hits: readonly Hit[]): string {
     // Once one is left out, so are the ones after it, which match less.
     const text = named.length === 0 ? described(hit, schemaLimit, room) : null;
     if (text === null) {
-      named.push(`${hit.server} / ${oneLine(hit.name)}`);
+      named.push(`${hit.server} / ${hit.name}`);
       continue;
     }
     shown.push(text);
     room -= text.length + 2;
   }
-  return [
-    ...shown,
-    ...(named.length > 0
-      ? [
-          `Also matching, left out for length (search for the name to see one): ${clip(named.join(", "), 2000)}`,
-        ]
-      : []),
-  ].join("\n\n");
+  if (named.length > 0) {
+    shown.push(
+      `Also matching, left out for length (search for the name to see one): ${clip(named.join(", "), 2000)}`,
+    );
+  }
+  return shown.join("\n\n");
 }
 
 /** A server's tools: whole when they are few, else by name and first words. */
-function listing(server: string, tools: readonly Hit[], limit: number): string {
+function listing(server: string, tools: readonly SearchableTool[]): string {
   if (tools.length === 0) return `MCP server "${server}" offers no tools.`;
-  const some = tools.slice(0, limit);
-  const whole = some.map((tool) => described(tool, SCHEMA_LIMIT, ANSWER_LIMIT) ?? "");
-  const left = tools.length - some.length;
-  const more = left > 0 ? [`and ${left} more`] : [];
-  if (whole.every((text) => text !== "") && whole.join("\n\n").length <= WHOLE_SERVER_LIMIT) {
-    return [...whole, ...more].join("\n\n");
+  const whole = tools.map((tool) => described(tool, SCHEMA_LIMIT, WHOLE_SERVER_LIMIT));
+  if (!whole.includes(null) && whole.join("\n\n").length <= WHOLE_SERVER_LIMIT) {
+    return whole.join("\n\n");
   }
-  // The names come first, the descriptions share what room is left.
-  const names = some.reduce((sum, tool) => sum + tool.name.length + 3, 0);
-  const each = Math.min(120, Math.floor((ANSWER_LIMIT - 200 - names) / some.length));
-  const lines = some.map(({ name, title, description }) => {
-    const about = clip(oneLine(description ?? title ?? ""), each);
-    return about.length > 1 ? `${oneLine(name)}: ${about}` : oneLine(name);
+  const room = Math.min(160, Math.floor((ANSWER_LIMIT - 200) / tools.length));
+  const lines = tools.map((tool) => {
+    const about = clip(aboutOf(tool), room - tool.name.length - 3);
+    return about.length > 1 ? `${tool.name}: ${about}` : tool.name;
   });
-  return clip(
-    [
-      `${tools.length} tools of MCP server "${server}". Search for a name or with a query to see the arguments.`,
-      ...lines,
-      ...more,
-    ].join("\n"),
-    ANSWER_LIMIT,
-  );
+  const head = `${tools.length} tools of MCP server "${server}". Search for a name or with a query to see the arguments.`;
+  return clip([head, ...lines].join("\n"), ANSWER_LIMIT);
 }
 
 /** A tool with the schema of its arguments in at most `room` characters; null when that is too little. */
-function described(tool: Hit, schemaLimit: number, room: number): string | null {
-  const about = clip(oneLine(tool.description ?? tool.title ?? ""), DESCRIPTION_LIMIT);
+function described(tool: SearchableTool, schemaLimit: number, room: number): string | null {
+  const about = clip(aboutOf(tool), DESCRIPTION_LIMIT);
   const head = [
     `server: ${tool.server}`,
-    `tool: ${oneLine(tool.name)}`,
+    `tool: ${tool.name}`,
     ...(about !== "" ? [`description: ${about}`] : []),
     "arguments: ",
   ].join("\n");
@@ -669,6 +424,10 @@ function schemaText(schema: Record<string, unknown>, limit: number): CompactedSc
   }
 }
 
+function aboutOf({ description, title }: SearchableTool): string {
+  return oneLine(description || title || "");
+}
+
 /**
  * What a server says, on one line: a line of its own could pass for the harness's words, or for
  * another server's tool.
@@ -677,19 +436,8 @@ function oneLine(text: string): string {
   return text.replace(/[\s\p{Cc}]+/gu, " ").trim();
 }
 
-/** The JSON text of a call's arguments as Environment reads it. */
-function parseArguments(json: string): Record<string, unknown> {
-  const parsed: unknown = JSON.parse(json);
-  return parsed !== null && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {};
-}
-
 function textOf(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
-}
-
-function hitLimit(value: unknown): number | undefined {
-  const count = Number(value ?? Number.NaN);
-  return Number.isFinite(count) ? Math.min(MAX_HITS, Math.max(1, Math.floor(count))) : undefined;
 }
 
 /** The inner arguments. Models that are not good at nesting write them as JSON text: it is read, not refused. */

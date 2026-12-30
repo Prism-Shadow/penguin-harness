@@ -29,9 +29,13 @@
  */
 import path from "node:path";
 import { partialToolCallOutput, toolCallOutput, userText } from "@prismshadow/amsp/records";
-import type { McpServerConnectResult, AmspRecord, ToolStatus } from "@prismshadow/amsp/records";
 import type {
-  ApprovalTarget,
+  AmspRecord,
+  McpServerConnectResult,
+  ToolCallPayload,
+  ToolStatus,
+} from "@prismshadow/amsp/records";
+import type {
   ApproveFn,
   BackgroundCommandInfo,
   BackgroundSubagentInfo,
@@ -47,7 +51,6 @@ import type {
   ToolConfig,
   ToolDefinition,
   ToolDetachResult,
-  ToolCallFacts,
   ToolCallListing,
   ToolExecutionRequest,
   ToolPermission,
@@ -58,7 +61,7 @@ import { BUILTIN_TOOL_FACTORIES } from "./tools/registry.js";
 import { SandboxedFsHost, fsWorkerArgv } from "./tools/fs-worker.js";
 import { lazyToolFs, localFsPort } from "./tools/fs-port.js";
 import type { ToolFs } from "./tools/fs-port.js";
-import { MCP_CALL_NAME } from "../interfaces/index.js";
+import { MCP_CALL_NAME, readMcpCall } from "../interfaces/index.js";
 import { McpToolProvider } from "./mcp/provider.js";
 import { CommandSessionManager } from "./tools/command/index.js";
 import { SubagentSessionManager } from "./tools/subagent/index.js";
@@ -109,9 +112,7 @@ function extractToolCallMeta(
       break;
     }
   }
-  if (name === MCP_CALL_NAME) {
-    detail = [args["server"], args["tool"]].filter((part) => typeof part === "string").join(" / ");
-  }
+  if (name === MCP_CALL_NAME) detail = readMcpCall(JSON.stringify(args))?.target;
   const rawDesc = args["description"];
   const description =
     typeof rawDesc === "string" && rawDesc.trim().length > 0 ? rawDesc.trim() : undefined;
@@ -211,8 +212,6 @@ export class Environment implements EnvironmentInterface {
   private readonly sessionScratchpadDir: string | null;
   /** The Session's confiner getter (see EnvironmentConfig.confineSpawn), for the stdio MCP servers and the file helper this Environment starts; commands take it through their session manager. */
   private readonly confineSpawn: (() => SpawnConfiner | null) | undefined;
-  /** See EnvironmentConfig.mcpCatalogs. */
-  private readonly mcpCatalogs: EnvironmentConfig["mcpCatalogs"];
   /** The file tools' sandboxed helper (see tools/fs-worker.ts): started at the first confined file operation, kept for the Session, restarted when the confiner's answer changes. */
   private readonly fsHost = new SandboxedFsHost();
 
@@ -240,7 +239,6 @@ export class Environment implements EnvironmentInterface {
     });
     this.sessionScratchpadDir = config.sessionScratchpadDir ?? null;
     this.confineSpawn = config.confineSpawn;
-    this.mcpCatalogs = config.mcpCatalogs;
     this.subagentSessions = new SubagentSessionManager();
     // Background-task liveness fans in from both registries and from the subagent run-state
     // pings: the host's background-state listener hears every change of "what is still
@@ -303,7 +301,6 @@ export class Environment implements EnvironmentInterface {
           ...(this.sessionScratchpadDir !== null
             ? { scratchpadDir: this.sessionScratchpadDir }
             : {}),
-          ...(this.mcpCatalogs !== undefined ? { catalogs: this.mcpCatalogs } : {}),
         })
       : null;
   }
@@ -372,7 +369,7 @@ export class Environment implements EnvironmentInterface {
     this.commandSessions.setVault(config.vault);
   }
 
-  /** Configured direct MCP servers the next listTools() will contact — those without a live connection (never connected, failed, or changed by `reconfigure`); empty once every configured server is connected. Concrete-class surface for the composition layer's connect events. */
+  /** Configured MCP servers the next listTools() will contact — those without a live connection (never connected, failed, or changed by `reconfigure`); empty once every configured server is connected. Concrete-class surface for the composition layer's connect events. */
   pendingMcpServerNames(): string[] {
     return this.mcp?.pendingServerNames() ?? [];
   }
@@ -720,28 +717,14 @@ export class Environment implements EnvironmentInterface {
     );
   }
 
-  /** What the Human boundary is told about one call (see EnvironmentInterface.callFacts). */
-  callFacts({
-    name,
-    arguments: args,
-    tool_call_id: toolCallId,
-  }: {
-    name: string;
-    arguments: string;
-    tool_call_id?: string;
-  }): ToolCallFacts | Promise<ToolCallFacts> {
-    const gatewayCall = this.mcp?.gatewayCallFacts(name, args, toolCallId);
-    if (gatewayCall) return gatewayCall;
-    const target = this.mcp?.toolTarget(name);
-    return {
-      permission: this.toolPermission(name) ?? "rw",
-      ...(target !== undefined ? { target } : {}),
-    };
+  /** See EnvironmentInterface.callPermission. */
+  callPermission(call: ToolCallPayload): ToolPermission | Promise<ToolPermission> {
+    return this.mcp?.callPermission(call) ?? this.toolPermission(call.name) ?? "rw";
   }
 
-  /** The call as tool hooks judge it (see EnvironmentInterface.judgedCall). */
-  judgedCall(call: { name: string; arguments: string }): { name: string; arguments: string } {
-    return this.mcp?.asDirectCall(call.name, call.arguments) ?? call;
+  /** See EnvironmentInterface.judgedCall. */
+  judgedCall(call: ToolCallPayload): { name: string; arguments: string } {
+    return this.mcp?.asDirectCall(call) ?? call;
   }
 
   /**

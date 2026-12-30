@@ -110,6 +110,7 @@ describe("Benchmarks in the old Evaluation Center's data folder", () => {
       201,
     );
     // The Agent holding the id carries no `system: true`: it is the user's own (compat C1).
+    expect((await admin.get("/api/projects/mine/agents")).status).toBe(200);
     const config = systemConfigPath(t.root, "mine", "system_agent");
     const own = parseYaml(await fs.readFile(config, "utf8")) as Record<string, unknown>;
     delete own.system;

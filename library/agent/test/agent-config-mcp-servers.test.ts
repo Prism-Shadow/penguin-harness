@@ -84,7 +84,6 @@ describe("agent config: mcpServers", () => {
           url: "https://b.example/mcp",
           exposure: "on-demand",
           description: "Issues; ${KEY} is no reference here",
-          enabledTools: ["list", "get"],
           disabledTools: ["get"],
         },
       },
@@ -93,7 +92,7 @@ describe("agent config: mcpServers", () => {
     expect(put.status).toBe(200);
     expect(((await put.json()) as AgentConfigResponse).config.mcpServers).toEqual(servers);
 
-    for (const wrong of [{ exposure: "lazy" }, { enabledTools: "list" }, { description: 3 }]) {
+    for (const wrong of [{ exposure: "lazy" }, { disabledTools: "list" }, { description: 3 }]) {
       const res = await owner.put(configPath, {
         config: { mcpServers: [{ name: "x", config: { url: "https://a.example/mcp", ...wrong } }] },
       });
@@ -155,23 +154,10 @@ describe("agent config: mcpServers", () => {
       const onDemand = await measure({ exposure: "on-demand", description: "Fixtures" });
       expect(onDemand.tools).toEqual(direct.tools);
       expect(onDemand.definitionBytes).toBe(direct.definitionBytes);
-      const one = await measure({ enabledTools: ["echo"] });
-      expect(one.tools).toEqual(["mcp__fx__echo"]);
-      expect(one.definitionBytes).toBeGreaterThan(20);
-      expect(one.definitionBytes).toBeLessThan(direct.definitionBytes);
-    });
-
-    it("has what is remembered of a saved server forgotten, and of no other", async () => {
-      const saved = { name: "fx", config: { command: process.execPath, args: [FIXTURE] } };
-      await owner.put(configPath, { config: { mcpServers: [saved] } });
-      world.forgottenMcp.length = 0;
-      await owner.post(`${configPath}/mcp-test`, {
-        ...saved,
-        config: { ...saved.config, description: "Not saved" },
-      });
-      expect(world.forgottenMcp).toEqual([]);
-      await owner.post(`${configPath}/mcp-test`, saved);
-      expect(world.forgottenMcp).toEqual([`${projectId} default_agent fx`]);
+      const fewer = await measure({ disabledTools: ["echo"] });
+      expect(fewer.tools).toEqual(direct.tools.filter((tool) => tool !== "mcp__fx__echo"));
+      expect(fewer.definitionBytes).toBeGreaterThan(20);
+      expect(fewer.definitionBytes).toBeLessThan(direct.definitionBytes);
     });
 
     it("starts a local server confined as the Agent's, and not at all when that is refused", async () => {

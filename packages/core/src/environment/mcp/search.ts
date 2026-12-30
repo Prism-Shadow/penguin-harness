@@ -70,17 +70,6 @@ export function rankTools<T extends SearchableTool>(
     .map(({ doc }) => doc.tool);
 }
 
-/** Up to `limit` names spelled much like `name`, the closest first: what a wrong name may have meant. */
-export function nearNames(name: string, names: readonly string[], limit = 3): string[] {
-  const wanted = pairs(name);
-  return names
-    .map((candidate) => ({ candidate, score: similarity(wanted, pairs(candidate)) }))
-    .filter(({ score }) => score >= 0.4)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, limit)
-    .map(({ candidate }) => candidate);
-}
-
 interface Indexed<T> {
   tool: T;
   name: ReadonlySet<string>;
@@ -174,24 +163,4 @@ function spelling(text: string): string {
 
 function fullName({ tool }: Indexed<SearchableTool>): string {
   return `mcp ${tool.server} ${tool.name}`;
-}
-
-/** The pairs of neighbouring letters of a name. */
-function pairs(name: string): string[] {
-  const letters = spelling(name);
-  return Array.from({ length: Math.max(0, letters.length - 1) }, (_, i) => letters.slice(i, i + 2));
-}
-
-/** The share of pairs two names have in common, 0 to 1. */
-function similarity(a: readonly string[], b: readonly string[]): number {
-  if (a.length + b.length === 0) return 0;
-  const rest = [...b];
-  let shared = 0;
-  for (const pair of a) {
-    const at = rest.indexOf(pair);
-    if (at === -1) continue;
-    rest.splice(at, 1);
-    shared += 1;
-  }
-  return (2 * shared) / (a.length + b.length);
 }

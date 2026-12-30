@@ -9,7 +9,6 @@ import type {
   AmspRecord,
   ControlEnvContext,
   CreateSessionOptions,
-  McpCatalogStore,
   ModelRequestContext,
   ProjectConfig,
   PromptSection,
@@ -89,8 +88,6 @@ export interface AgentOpenOptions {
   controlEnv?: (ctx: ControlEnvContext) => Record<string, string>;
   pathPrepend?: () => string[];
   confineSpawn?: (ctx: ControlEnvContext) => SpawnConfiner | null;
-  /** The host's memory of the Agent's on-demand MCP servers; it must live in the host, since the plugin's own copy of core remembers nothing between Sessions. */
-  mcpCatalogs?: (ctx: ControlEnvContext) => McpCatalogStore;
   assembly?: {
     promptSections?: () => readonly PromptSection[];
     supportsChatAudio?: (modelId: string, clientType?: string, baseUrl?: string) => boolean;

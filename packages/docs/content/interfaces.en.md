@@ -196,11 +196,10 @@ interface GenerativeModelConfig {
 type ApprovalDecision = "allow" | "deny" | "forbidden"; // "forbidden" = the command policy's veto
 type ApproveFn = (
   toolCall: AmspRecord<ToolCallPayload>,
-  context?: ApprovalContext, // what the call is, and why it needs a person when the command policy says so
+  context?: ApprovalContext, // the call's permission level, and why it needs a person when the command policy says so
 ) => Promise<ApprovalDecision>;
 interface ApprovalContext {
-  permission?: "r" | "rw";                    // the tool's level in the Session that makes the call
-  target?: { server: string; tool: string }; // set for an MCP call
+  permission?: "r" | "rw"; // the tool's level in the Session that makes the call
   reason?: ApprovalReason;
 }
 type ApprovalReason = { kind: "policy"; rule: string }; // a command-policy `ask` rule matched
@@ -215,9 +214,9 @@ type ApprovalReason = { kind: "policy"; rule: string }; // a command-policy `ask
 
 `"forbidden"` is never a host's answer. `Session.run` wraps the injected callback with the [Project command policy](/configuration#command-policy), so while that policy is switched on, a command a `deny` rule matches gets `"forbidden"` before the host is asked at all. A command an `ask` rule matches reaches the callback with a `reason`, `{ kind: "policy", rule }`: the host must not answer it by approval mode alone, and puts it to a person (the server does so under every mode but `deny-all`). The engine itself always calls with the call alone and never reads the context.
 
-The Session adds `permission` to every call, and `target` to an MCP call. A call through `mcp_call` arrives under that name, with the permission and target of the tool it names. Decide by `context.permission`, not by looking the tool's name up in the parent: a subagent has its own toolset, and the parent may have another tool of the same name.
+The Session adds `permission` to every call. A call through `mcp_call` arrives under that name, with the permission of the tool it names. Decide by `context.permission`, not by looking the tool's name up in the parent: a subagent has its own toolset, and the parent may have another tool of the same name.
 
-The second argument is optional, so a callback written for the one-argument signature still compiles; it then decides an `ask` hit like any other call. A child Session forwards nothing extra: the callback it inherits is the parent's policy wrapper, and the child's reason, permission and target travel with the call through it.
+The second argument is optional, so a callback written for the one-argument signature still compiles; it then decides an `ask` hit like any other call. A child Session forwards nothing extra: the callback it inherits is the parent's policy wrapper, and the child's reason and permission travel with the call through it.
 
 Either denial produces one fixed `aborted` output line: "Tool call denied by user." for `"deny"`, and "Tool call denied by policy." for `"forbidden"`. The decision value itself rides the `approval_decision` event, so the Trace names the decider without an extra field. An existing callback that returns only `"allow"` or `"deny"` needs no change.
 
@@ -230,7 +229,6 @@ interface EnvironmentInterface {
   listTools(): Promise<ToolDefinition[]>;
   executeTool(request: ToolExecutionRequest): AsyncGenerator<AmspRecord>;
   toolPermission(name: string): "r" | "rw" | undefined;   // for frontend approval-mode decisions
-  callFacts?(call): { permission; target? };              // what the approval callback is told about one call
   dispose?(): void | Promise<void>;                        // release runtime resources; resolves once subagent children have finished writing; idempotent
 }
 ```
@@ -238,7 +236,7 @@ interface EnvironmentInterface {
 The interface carries two planes, and only the first belongs to the agent loop:
 
 - **The message plane** is `executeTool`, the only method `context_engine` calls here. A `tool_call` record goes in; a stream of records comes out.
-- **The management plane** is `listTools`, `toolPermission`, `callFacts`, `dispose` and the optional members below. None of them pass through the engine. They serve Session assembly and a host's own UI, such as the Web App's process and subagents panels or an approval mode's permission lookup. They are ordinary method calls that return ordinary data, which is why they are not message-shaped: making them messages would not make the engine's boundary any purer.
+- **The management plane** is `listTools`, `toolPermission`, `dispose` and the optional members below. None of them pass through the engine. They serve Session assembly and a host's own UI, such as the Web App's process and subagents panels or an approval mode's permission lookup. They are ordinary method calls that return ordinary data, which is why they are not message-shaped: making them messages would not make the engine's boundary any purer.
 
 | Optional management member | Purpose |
 | --- | --- |
@@ -281,8 +279,6 @@ interface EnvironmentConfig {
   confineSpawn?: () => SpawnConfiner | null; // sandbox confinement for everything spawned for the Session: command
                                             // subprocesses, stdio MCP Servers and the file tools' helper; re-read per
                                             // spawn, absent or null = everything spawns unconfined
-  mcpCatalogs?: McpCatalogStore;            // the host's memory of what on-demand MCP Servers offer, read and written by
-                                            // server name and identity; absent = each Session asks the Servers itself
 }
 
 // "strip" removes HTTP(S)_PROXY/ALL_PROXY (NO_PROXY kept); "inject" forces the explicit
