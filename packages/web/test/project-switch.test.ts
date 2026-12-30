@@ -19,6 +19,8 @@
  *   shown in its place.
  * - Given an Agent's settings page under one Project: a switch to another asks it nothing about
  *   that Agent and leaves for the Agents list.
+ * - Given a page in the panel beside a conversation, such as Files: a switch leaves for the next
+ *   Project's chat.
  * - Given a machine's Agents read under one Project: no render under the next Project is handed
  *   them, not even the one before the lists hear of the switch.
  * - Given the cost center filtered to A's Agent by its deep link, with A's answer late: after the
@@ -60,6 +62,8 @@ import {
 } from "./helpers/agent-app";
 import type { FakeMachine } from "./helpers/agent-app";
 import { button, click, mount, run, settle, unmountAll, waitFor } from "./helpers/dom";
+import { WorkspaceWindows } from "./helpers/workspace-windows";
+import { sessionWorkbenchPage } from "../src/lib/session-workbenches";
 import { LocaleProvider } from "../src/state/locale";
 import { apiError, json, stubFetch } from "./helpers/fetch";
 import type { FetchRequest } from "./helpers/fetch";
@@ -460,6 +464,29 @@ describe("pages over a Project switch", () => {
         r.path.startsWith(`/api/projects/${OTHER_PROJECT_ID}/agents/${AGENT_ID}`),
       ),
     ).toEqual([]);
+  });
+
+  it("a page in the panel beside a conversation leaves for the next Project's chat", async () => {
+    agentServer(undefined, { otherProject: true });
+    function SwitchProject() {
+      const { setCurrentProjectId } = useProject();
+      return h("button", { onClick: () => setCurrentProjectId(OTHER_PROJECT_ID) }, "switch");
+    }
+    const here = { projectId: PROJECT_ID, machineId: null, sessionId: "here" };
+    for (const at of [sessionWorkbenchPage("workspace", here, "Files").path, "/apps?beside=here"]) {
+      const router = await mountAgentApp(h("p"), {
+        route: "/*",
+        at,
+        layers: [h(ThemeProvider, null, h(WorkspaceWindows, null, h(SwitchProject)))],
+      });
+      await settle();
+      expect(whereIs(router)).toBe(at);
+
+      await click(button("switch"));
+      await waitFor(() => whereIs(router) === "/chat");
+      await unmountAll();
+      localStorage.clear();
+    }
   });
 
   it("a machine's Agents read under one Project are never handed to a render under the next", async () => {

@@ -47,6 +47,7 @@ import { returnToHostEntry } from "./host-history";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import { getSession } from "../api/endpoints";
 import { focusSessionMachine, machineForSession } from "./session-machines";
+import { parseSessionWorkbenchPage } from "./session-workbenches";
 import { readsSession } from "./session-page";
 import { toastApiError } from "./toast-api-error";
 import {
@@ -175,6 +176,11 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
   // Reset the page records when identity changes without remounting the application shell.
   // Shell dialogs and non-workspace routes own their focus and Project-scoped URL filters.
   const [lifetime, setLifetime] = useState({ userId, projectId, scope: 0, accountScope: 0 });
+  // A page in a panel names the conversation it stands beside. One of another Project has neither
+  // here: the change of Project ends at this one's chat, as it does from a conversation alone.
+  const addressProject =
+    dockProject ?? parseSessionWorkbenchPage({ path: contentPath })?.address.projectId;
+  const strays = beside !== null && beside !== undefined && addressProject !== projectId;
   if (lifetime.userId !== userId || lifetime.projectId !== projectId) {
     const accountChanged = lifetime.userId !== null && lifetime.userId !== userId;
     const changed =
@@ -192,7 +198,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       hosts.current.clear();
       resourceOwners.current.clear();
       readNumber.current++;
-      ref.current = current ? visitPage(emptyLayout, current) : emptyLayout;
+      ref.current = current && !strays ? visitPage(emptyLayout, current) : emptyLayout;
       setLayout(ref.current);
     }
   }
@@ -200,7 +206,9 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
   // The tabs in the docks are the dock's own: another Project leaves each conversation its tabs,
   // and another account finds none of the pages in them (`setDockUser`).
   useLayoutEffect(() => {
+    const changed = lastScope.current !== lifetime.scope;
     lastScope.current = lifetime.scope;
+    if (changed && strays) void navigate("/chat", { replace: true });
   }, [lifetime.scope]);
   const currentId = current?.id;
   const title = current?.title;
