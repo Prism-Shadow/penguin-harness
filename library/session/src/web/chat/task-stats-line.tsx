@@ -7,14 +7,6 @@
 import { useState, type ReactNode } from "react";
 import type { TracePosition } from "@prismshadow/penguin-server/api";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   Button,
   IconText,
   MessageFooter,
@@ -51,6 +43,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import type { TaskStats } from "@prismshadow/penguin-web/internal";
 
+import { useForkQuestion } from "./fork-question";
 import { ReadReply } from "./voice/voice-scope";
 
 // A figure that loses its room closes its width as it fades, so the next ones glide. While the
@@ -125,10 +118,7 @@ export function TaskStatsLine({
 }) {
   const { currency } = useTheme();
   const { locale } = useLocale();
-  const [forking, setForking] = useState(false);
-  // A fork copies the whole conversation, so it is asked about first.
-  const [confirmingFork, setConfirmingFork] = useState(false);
-  const [forkDialogMounted, setForkDialogMounted] = useState(false);
+  const fork = useForkQuestion(onFork);
   const [moreOpen, setMoreOpen] = useState(false);
   const [moreContentMounted, setMoreContentMounted] = useState(false);
 
@@ -186,53 +176,24 @@ export function TaskStatsLine({
                   type="button"
                   variant="ghost"
                   size="icon-xs"
-                  disabled={forking}
+                  disabled={fork.forking}
                   aria-label={S.chat.forkSession}
-                  onClick={() => {
-                    setForkDialogMounted(true);
-                    setConfirmingFork(true);
-                  }}
+                  onClick={() =>
+                    fork.ask({
+                      assistantText,
+                      ...(atMs !== undefined ? { atMs } : {}),
+                      ...(forkPosition !== undefined ? { position: forkPosition } : {}),
+                    })
+                  }
                   className="shrink-0"
                 />
               }
             >
-              {forking ? <Spinner /> : <GitBranchIcon />}
+              {fork.forking ? <Spinner /> : <GitBranchIcon />}
             </TooltipTrigger>
             <TooltipContent>{S.chat.forkSession}</TooltipContent>
           </Tooltip>
-          {forkDialogMounted && (
-            <AlertDialog
-              open={confirmingFork}
-              onOpenChange={setConfirmingFork}
-              onOpenChangeComplete={(open) => {
-                if (!open) setForkDialogMounted(false);
-              }}
-            >
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>{S.chat.forkSession}</AlertDialogTitle>
-                  <AlertDialogDescription>{S.chat.forkSessionConfirmBody}</AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>{S.common.cancel}</AlertDialogCancel>
-                  <AlertDialogAction
-                    disabled={forking}
-                    onClick={() => {
-                      setConfirmingFork(false);
-                      setForking(true);
-                      void onFork({
-                        assistantText,
-                        ...(atMs !== undefined ? { atMs } : {}),
-                        ...(forkPosition !== undefined ? { position: forkPosition } : {}),
-                      }).finally(() => setForking(false));
-                    }}
-                  >
-                    {S.chat.forkSessionConfirmAction}
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-          )}
+          {fork.question}
         </>
       )}
       <span className="ms-1 flex min-w-0 items-center gap-x-2 sm:gap-x-3">

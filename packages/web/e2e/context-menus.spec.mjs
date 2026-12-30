@@ -470,6 +470,14 @@ test("in a conversation the menu is about what is under the pointer", async ({ p
   expect(plain).not.toMatch(/`|\]\(|Copy/);
   expect(await page.evaluate(() => getSelection().toString())).toBe("");
 
+  // A fork is asked about first, as from the button under the reply.
+  await entries(words);
+  await page.keyboard.press("f");
+  const question = page.getByRole("alertdialog", { name: "Fork chat from here" });
+  await expect(question).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(question).toHaveCount(0);
+
   // Its code block: the same letter copies the code alone.
   const code = reply.locator('[data-slot="code-block-code"]');
   expect(read(await entries(code))[0]).toBe("Copy code C");
