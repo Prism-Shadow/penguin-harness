@@ -132,8 +132,12 @@ export function TreePane({
 
   return (
     <div className="@container/file-tree flex h-full min-h-0 flex-1 flex-col">
+      {/* A panel with room for a row or two, as over a phone's keyboard, keeps it for the files. */}
       {path && (
-        <DockSubBar {...(compact ? { size: "sm" as const } : {})} className={FILES_GUTTER}>
+        <DockSubBar
+          {...(compact ? { size: "sm" as const } : {})}
+          className={cn("[@container_(max-height:7rem)]:hidden", FILES_GUTTER)}
+        >
           {path}
         </DockSubBar>
       )}
@@ -141,7 +145,12 @@ export function TreePane({
           column the box would fall below its readable 9rem beside every action, so the actions
           fold into their one menu (when the caller gives one); under 11.25rem the box itself
           waits as a button and, opened, has the row to itself. */}
-      <div className={cn("flex shrink-0 items-center gap-1 border-b py-2", FILES_GUTTER)}>
+      <div
+        className={cn(
+          "flex shrink-0 items-center gap-1 border-b py-2 [@container_(max-height:7rem)]:py-1",
+          FILES_GUTTER,
+        )}
+      >
         <SearchInput
           ref={searchRef}
           size="sm"
