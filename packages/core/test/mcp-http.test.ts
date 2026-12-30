@@ -9,7 +9,8 @@
  *   a call that is still running then keeps its connection until it has its answer.
  * - Given a call whose event stream ends before the result, the call fails at once, as one that
  *   may have taken effect.
- * - Given a passing failure of `tools/list`, the list is asked for once more.
+ * - Given a server that keeps forgetting the session, only the newest connection stays open.
+ * - Given a server that never confirms the subscription to its list changes, its tools are there.
  * - Given a 401 and an entry without a credential of its own, the server is reported as waiting
  *   for a sign-in; an entry with an `Authorization` header failed to connect.
  * - Given the older transport's stream breaking, the next call opens a new one.
@@ -140,11 +141,15 @@ describe("MCP servers over HTTP that refuse or forget", () => {
     expect(server.count("tools/call")).toBe(1);
   });
 
-  it("asks for the tool list once more after an answer that may pass", async () => {
+  it("closes the connection of a forgotten session", async () => {
     open();
     server.answer = ({ method }) =>
-      method === "tools/list" && server.count(method) === 1 ? refuse(503) : undefined;
-    expect((await provider.listTools()).map((tool) => tool.name)).toEqual(["mcp__web__act"]);
+      method === "tools/call" && server.count(method) % 2 === 1 ? refuse(404) : undefined;
+    for (let session = 1; session <= 5; session += 1) {
+      expect(await call()).toBe("acted");
+      await vi.waitFor(() => expect(server.streams.size).toBe(1));
+    }
+    expect(server.count("initialize")).toBe(6);
   });
 
   it("reports a 401 as a sign-in to do, unless the entry has a credential of its own", async () => {
@@ -168,14 +173,15 @@ describe("MCP servers over HTTP that refuse or forget", () => {
     expect(server.count("initialize")).toBe(2);
   });
 
-  it("says why a call fails whose result asks for input", async () => {
+  /** Answers as a server that speaks only revision 2026-07-28; `last` is for what comes after the tool list. */
+  const modern = (last: Record<string, unknown> | ((res: ServerResponse) => void)) => {
     server.answer = ({ method }) => {
       if (method === "initialize") return refuse(400);
       if (method === "server/discover") {
         return {
           resultType: "complete",
           supportedVersions: ["2026-07-28"],
-          capabilities: { tools: {} },
+          capabilities: { tools: { listChanged: true } },
           ttlMs: 0,
           cacheScope: "private",
         };
@@ -183,8 +189,18 @@ describe("MCP servers over HTTP that refuse or forget", () => {
       if (method === "tools/list") {
         return { resultType: "complete", tools: server.tools, ttlMs: 0, cacheScope: "private" };
       }
-      return { resultType: "input_required", requestState: "s" };
+      return last;
     };
+  };
+
+  it("lists the tools of a server that never confirms the subscription to its list changes", async () => {
+    modern(() => {});
+    open();
+    expect((await provider.listTools()).map((tool) => tool.name)).toEqual(["mcp__web__act"]);
+  });
+
+  it("says why a call fails whose result asks for input", async () => {
+    modern({ resultType: "input_required", requestState: "s" });
     open();
     expect(await call()).toMatch(/asks for input/);
     expect(server.count("tools/call")).toBe(1);

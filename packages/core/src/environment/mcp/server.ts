@@ -50,10 +50,7 @@ export class McpConnectError extends Error {
 export class McpServerClient {
   private live: McpConnection | null = null;
   private attempt: Promise<McpConnection> | null = null;
-  /**
-   * Every client not closed yet. One whose session the server forgot is no longer `live` but
-   * stays open: other calls may still be on their way over it.
-   */
+  /** Every client not closed yet. One whose session the server forgot closes after its last call. */
   private readonly open = new Set<Client>();
   private readonly ended = new AbortController();
   /** The vault values the server was given, for cleaning its answers. */
@@ -171,6 +168,7 @@ export class McpServerClient {
       const again = signal?.aborted !== true && wasNotRun(err, sessionId);
       const gone = again || refusedSession(err, sessionId);
       if (gone && this.live === connection) this.live = null;
+      this.closeIfDone(connection);
       if (!again) throw this.callError(err, signal);
     }
     const next = await this.connectForCall(signal);
@@ -190,23 +188,34 @@ export class McpServerClient {
     }
   }
 
-  private send(
-    { client, tools }: McpConnection,
+  private closeIfDone(connection: McpConnection): void {
+    if (this.live === connection || connection.calls > 0) return;
+    void connection.client.close().catch(() => {});
+  }
+
+  private async send(
+    connection: McpConnection,
     name: string,
     args: Record<string, unknown>,
     signal: AbortSignal | undefined,
   ): Promise<CallToolResult> {
-    const tool = tools.find((listed) => listed.name === name);
-    return client.callTool(
-      { name, arguments: args },
-      {
-        timeout: MAX_SDK_TIMEOUT_MS,
-        ...(signal ? { signal } : {}),
-        // Without the output schema the SDK returns every result: it would throw away one that
-        // breaks the schema, although the tool has run.
-        ...(tool ? { toolDefinition: { ...tool, outputSchema: undefined } } : {}),
-      },
-    );
+    const tool = connection.tools.find((listed) => listed.name === name);
+    connection.calls += 1;
+    try {
+      return await connection.client.callTool(
+        { name, arguments: args },
+        {
+          timeout: MAX_SDK_TIMEOUT_MS,
+          ...(signal ? { signal } : {}),
+          // Without the output schema the SDK returns every result: it would throw away one that
+          // breaks the schema, although the tool has run.
+          ...(tool ? { toolDefinition: { ...tool, outputSchema: undefined } } : {}),
+        },
+      );
+    } finally {
+      connection.calls -= 1;
+      this.closeIfDone(connection);
+    }
   }
 
   private callError(err: unknown, signal: AbortSignal | undefined): unknown {
