@@ -98,17 +98,20 @@ async function openBrowserSettings({ page, lang, account }) {
   return settings;
 }
 
-/** The page behind the extension's icon: its little window, whose "Settings" opens this. */
+/**
+ * The page behind the extension's icon: its little window, whose "Settings" opens this, or goes
+ * back to it where Chrome still has it open from installing the extension.
+ */
 async function openPairingPage({ context }) {
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
   const popup = await context.newPage();
   await popup.goto(new URL("/pages/popup.html", worker.url()).href);
   const words = EXTENSION[await popup.locator("html").getAttribute("lang")];
-  const opened = context.waitForEvent("page");
   await popup.getByRole("button", { name: words.settings, exact: true }).click();
-  const pairing = await opened;
+  const open = () => context.pages().find((tab) => tab.url().endsWith("/pages/pair.html"));
+  await expect.poll(() => open() !== undefined).toBe(true);
   if (!popup.isClosed()) await popup.close();
-  return { pairing, words };
+  return { pairing: open(), words };
 }
 
 /** The shop's tab, on the page behind `link`. */
@@ -193,6 +196,11 @@ export const steps = [
     await expect(ctx.shopTab.getByRole("listitem").nth(1)).toContainText(
       SHOP[ctx.lang].line(4, "160.00"),
     );
+    // The Agent closes its tab and answers after that: cleaning up meanwhile would strand the tab.
+    await finishedReplies(ctx)
+      .nth(1)
+      .waitFor({ timeout: ctx.waitMs })
+      .catch(() => {});
   },
 ];
 

@@ -3,7 +3,9 @@
  *
  * `ctx.feishu` is the person's Feishu: `{ appId, appSecret, origin?, sent, say(text, picture) }`,
  * where `sent` lists what the bot sent as `{ type, text?, name?, data? }`. An `origin` is for a
- * stand-in, which the bot reaches by its "API domain". The rest of `ctx` is every walk's.
+ * stand-in, which the bot reaches by its "API domain". `ctx.imageRequests()`, where the caller can
+ * tell, is how many pictures the Project's image model was asked for so far: an Agent can also paint
+ * with a script, and nothing on screen says so. The rest of `ctx` is every walk's.
  */
 import { readFileSync } from "node:fs";
 import {
@@ -27,13 +29,13 @@ export const SAY = {
   en: {
     first: "You are my drawing robot. I will write to you from Feishu. Now just say hello.",
     picture:
-      "Draw this place at night, from my picture. Put what you changed in note.md. Name both files in your reply.",
-    daily: "Draw a sunrise over the sea. Name the file in your reply.",
+      "Use the image model to draw this place at night, from my picture. Put what you changed in note.md. Name both files in your reply.",
+    daily: "Use the image model to draw a sunrise over the sea. Name the file in your reply.",
   },
   zh: {
     first: "你是我的画图机器人，我会在飞书里找你。现在先打个招呼。",
-    picture: "照着这张图，画出这里夜晚的样子，把改了什么写进 note.md。回复里写上两个文件名。",
-    daily: "画一张海上日出，回复里写上文件名。",
+    picture: "用图像生成模型，照着这张图画出夜晚的样子，把改动写进 note.md。回复里写上两个文件名。",
+    daily: "用图像生成模型画一张海上日出，回复里写上文件名。",
   },
 };
 
@@ -62,6 +64,13 @@ const FEISHU = {
 const sentSince = ({ feishu }, from, type) =>
   feishu.sent.slice(from).filter((message) => message.type === type);
 
+/** Runs `step` and throws unless the image model was asked for a picture meanwhile. */
+async function drawnByImageModel({ imageRequests }, step) {
+  const before = await imageRequests?.();
+  await step();
+  if (imageRequests !== undefined) expect(await imageRequests()).toBeGreaterThan(before);
+}
+
 export async function prepare({ page }) {
   await page.goto("/chat/new");
 }
@@ -87,14 +96,16 @@ export const steps = [
   },
 
   async (ctx) => {
-    const from = ctx.feishu.sent.length;
-    ctx.feishu.say(SAY[ctx.lang].picture, PICTURE);
-    await expect
-      .poll(() => sentSince(ctx, from, "image").length, { timeout: ctx.waitMs })
-      .toBeGreaterThan(0);
-    await expect
-      .poll(() => sentSince(ctx, from, "file").map(({ name }) => name), { timeout: ctx.waitMs })
-      .toContain("note.md");
+    await drawnByImageModel(ctx, async () => {
+      const from = ctx.feishu.sent.length;
+      ctx.feishu.say(SAY[ctx.lang].picture, PICTURE);
+      await expect
+        .poll(() => sentSince(ctx, from, "image").length, { timeout: ctx.waitMs })
+        .toBeGreaterThan(0);
+      await expect
+        .poll(() => sentSince(ctx, from, "file").map(({ name }) => name), { timeout: ctx.waitMs })
+        .toContain("note.md");
+    });
   },
 
   async (ctx) => {
@@ -108,12 +119,14 @@ export const steps = [
   },
 
   async (ctx) => {
-    await expect
-      .poll(() => sentSince(ctx, ctx.sentBeforeTask, "image").length, {
-        timeout: FIRST_RUN_MS + ctx.waitMs,
-        intervals: [500],
-      })
-      .toBeGreaterThan(0);
+    await drawnByImageModel(ctx, async () => {
+      await expect
+        .poll(() => sentSince(ctx, ctx.sentBeforeTask, "image").length, {
+          timeout: FIRST_RUN_MS + ctx.waitMs,
+          intervals: [500],
+        })
+        .toBeGreaterThan(0);
+    });
   },
 ];
 

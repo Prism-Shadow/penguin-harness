@@ -68,13 +68,16 @@ export async function startConversation({ page, lang }, text) {
   const words = WORDS[lang];
   await page.getByRole("button", { name: words.newChat, exact: true }).first().click();
   const send = page.getByRole("button", { name: words.send, exact: true });
-  // The new page takes a moment to settle, and what a script types into it before then is gone.
+  const started = /\/chat\/(?!new)/;
+  // The new page takes a moment to settle: what a script types into it before then is gone, and
+  // Send does nothing until the page knows its Agent. A person would press again, and so does this.
   await expect(async () => {
+    if (started.test(page.url())) return;
     await page.getByRole("textbox", { name: words.message }).fill(text);
     await expect(send).toBeEnabled({ timeout: 1_000 });
-  }).toPass({ timeout: 20_000 });
-  await send.click();
-  await expect(page).toHaveURL(/\/chat\/(?!new)/);
+    await send.click();
+    await expect(page).toHaveURL(started, { timeout: 5_000 });
+  }).toPass({ timeout: 30_000 });
 }
 
 /** The mark of a reply that is complete: its "Copy reply" button. One per message sent. */
@@ -116,6 +119,7 @@ export async function createDailyTask({ page, lang }, { name, prompt }) {
   const start = new Date(Date.now() + 2 * 60_000);
   const turn = async (wheel, value, keys) => {
     const spin = picker.getByRole("spinbutton", { name: wheel, exact: true });
+    if ((await spin.getAttribute("aria-valuenow")) === String(value)) return;
     await spin.focus();
     await page.keyboard.type(keys);
     await expect(spin).toHaveAttribute("aria-valuenow", String(value));
@@ -155,6 +159,8 @@ export async function archiveConversation({ page, lang }) {
   const [id] = /session-\d[\w-]+/.exec(page.url());
   const row = page.locator(`[data-session-id="${id}"]`);
   await row.click({ button: "right" });
-  await page.getByRole("menuitem", { name: WORDS[lang].archive, exact: true }).click();
+  // The row has a button of the same name while the mouse is over it; the menu stands after it.
+  await expect(page.getByRole("button", { name: WORDS[lang].archive, exact: true })).toHaveCount(2);
+  await page.getByRole("button", { name: WORDS[lang].archive, exact: true }).last().click();
   await expect(row).toHaveCount(0);
 }
