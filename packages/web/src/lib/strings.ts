@@ -7,8 +7,8 @@
  * language (module-level constants do not update on switch — keep reads inside components).
  * Keep domain terms capitalized in English — Workspace, Token, Task, Session, Project, Trace.
  * "agent" is a common noun: lowercase mid-sentence, capitalized only at the start of a
- * label/sentence or in a proper name (Agent State). zh says "Agent" too, spaced from Chinese
- * (docs/ui-rewrite/glossary.md, D1), on every surface: never 「智能体」.
+ * label/sentence or in a proper name (Agent State). zh says "Agent" too, spaced from Chinese,
+ * on every surface: never 「智能体」.
  */
 import type { AccentChoice } from "@prismshadow/penguin-kit/boot";
 import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
