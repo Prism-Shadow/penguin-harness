@@ -5,7 +5,7 @@
  * pool; WAL mode and foreign key constraints are enabled. Domain tables live in each
  * owning library (`*Schema` on `DbModule.schemas`) and are applied via `applySchemas`.
  */
-import { mkdirSync } from "node:fs";
+import { chmodSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { applySchemas, type DbSchema } from "./schema-sql.js";
@@ -45,6 +45,20 @@ export function openDatabaseReadOnly(dbPath: string): DatabaseSync {
   return db;
 }
 
+/**
+ * Lets no other account of this machine read the database: it holds tokens of sign-ins as they are,
+ * so it has the mode of the other secret files. Where a file system keeps no modes, it stays as it is.
+ */
+function keepToThisAccount(dbPath: string): void {
+  for (const file of [dbPath, `${dbPath}-wal`, `${dbPath}-shm`]) {
+    try {
+      chmodSync(file, 0o600);
+    } catch {
+      // Not there, or not ours to change.
+    }
+  }
+}
+
 /** Open the database and configure the connection without creating tables or running migrations. */
 export function openBareDatabase(dbPath: string): DatabaseSync {
   if (dbPath !== ":memory:") {
@@ -52,6 +66,7 @@ export function openBareDatabase(dbPath: string): DatabaseSync {
   }
   const db = new sqlite.DatabaseSync(dbPath);
   db.exec("PRAGMA journal_mode = WAL;");
+  if (dbPath !== ":memory:") keepToThisAccount(dbPath);
   // A second connection (the CLI minting a token while the server runs) waits for the write
   // lock rather than failing SQLITE_BUSY at once.
   db.exec("PRAGMA busy_timeout = 5000;");
