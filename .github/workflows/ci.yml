@@ -256,6 +256,9 @@ jobs:
         with:
           ref: ${{ inputs.ref || '' }}
       - uses: ./.github/actions/setup
+        with:
+          # Packing the carried store builds every library again (scripts/deploy.mjs).
+          cache: job
       # The install compiled node-pty's Linux binding against this runner's glibc; the carried
       # store packed below ships the portable bindings instead, as the release's does.
       - uses: actions/download-artifact@v4
@@ -696,6 +699,8 @@ jobs:
           # leaves it unbuilt — and the mapping then silently packs nothing. The web's build
           # copies in the UI package's Workbench runtime, so that package builds first.
           build: "@prismshadow/penguin-desktop...,@prismshadow/penguin-ui,@prismshadow/penguin-web"
+          # Packing the install image builds every library again (scripts/deploy.mjs).
+          cache: job
 
       - name: Stage desktop ripgrep targets
         run: node scripts/ripgrep-payload.mjs --stage-desktop-pack packages/desktop/dist/node_modules
