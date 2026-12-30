@@ -178,8 +178,8 @@ export abstract class ProjectConfigStore {
   abstract loadConfig(projectId: string): Promise<ProjectConfig>;
   abstract writeRaw(projectId: string, data: RawTable): Promise<void>;
   abstract writeInitialConfig(projectId: string, name: string): Promise<void>;
-  abstract ensurePresetModels(projectId: string): Promise<boolean>;
-  abstract seedPresetPromotions(projectId: string): Promise<void>;
+  abstract ensurePresetModels(projectId: string): Promise<void>;
+  abstract seedPresetPromotions(projectId: string): void;
   abstract getName(projectId: string): Promise<string | undefined>;
   abstract setName(projectId: string, name: string): Promise<void>;
   abstract getDefaultModelRef(projectId: string): Promise<ModelRef | undefined>;

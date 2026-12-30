@@ -85,7 +85,11 @@ const said = (err: unknown): string => {
 };
 
 /** A rename, tried again while Windows answers that something holds the file (see the header). */
-async function renameEventually(from: string, to: string, ops: PrefixOps): Promise<void> {
+export async function renameEventually(
+  from: string,
+  to: string,
+  ops: PrefixOps = SYSTEM_OPS,
+): Promise<void> {
   const deadline = ops.clock.now().getTime() + RENAME_RETRY_MS;
   let wait = 10;
   for (;;) {
@@ -313,7 +317,10 @@ export async function placePackage(
     } finally {
       // The old version and anything left of the staging; a held file stays for the sweep, and
       // a kept old version stays until someone moves it back.
-      if (!kept) await fs.rm(work, { recursive: true, force: true }).catch(() => undefined);
+      if (!kept) {
+        await fs.rm(work, { recursive: true, force: true }).catch(() => undefined);
+        await fs.rmdir(path.join(prefix, STAGING_DIR)).catch(() => undefined);
+      }
     }
   });
 }
