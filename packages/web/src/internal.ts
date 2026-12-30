@@ -118,20 +118,20 @@ export {
   compactionSummaryAsked,
   compactionSummaryText,
   refusalHandoff,
-} from "./lib/amsp/compaction-summary";
-export { handoverNoteText } from "./lib/amsp/context-opening";
+} from "@prismshadow/penguin-library-session/transcript/compaction-summary";
+export { handoverNoteText } from "@prismshadow/penguin-library-session/transcript/context-opening";
 export {
   aggregateMemoryChanges,
   isFolderFilePath,
   memoryRowKey,
   orderUnderTopics,
   sameMemoryChanges,
-} from "./lib/amsp/memory-changes";
+} from "@prismshadow/penguin-library-session/transcript/memory-changes";
 export type {
   MemoryChangeOp,
   MemoryChangeRow,
   MemoryLocateTarget,
-} from "./lib/amsp/memory-changes";
+} from "@prismshadow/penguin-library-session/transcript/memory-changes";
 export {
   FIRST_PAINT_BYTES,
   TAIL_UNITS,
@@ -159,7 +159,7 @@ export {
   pushMessages,
   seedHistoryWindow,
   sessionRunning,
-} from "./lib/amsp/stream-model";
+} from "@prismshadow/penguin-library-session/transcript/stream-model";
 export type {
   ChatItem,
   CompactionHandover,
@@ -174,16 +174,20 @@ export type {
   SubagentItem,
   ThinkingItem,
   ToolCallItem,
-} from "./lib/amsp/stream-model";
+} from "@prismshadow/penguin-library-session/transcript/stream-model";
 export {
   bucketCostUsd,
+  computeTps,
   createTaskStatsTracker,
-  formatTaskStats,
   liveSessionElapsedMs,
   mergedIntervalMs,
   sessionElapsedBreakdown,
-} from "./lib/amsp/task-stats";
-export type { BucketPricing, TaskStats, TaskStatsTracker } from "./lib/amsp/task-stats";
+} from "@prismshadow/penguin-library-session/transcript/task-stats";
+export type {
+  BucketPricing,
+  TaskStats,
+  TaskStatsTracker,
+} from "@prismshadow/penguin-library-session/transcript/task-stats";
 export {
   attachedFileUrl,
   attachmentFileName,

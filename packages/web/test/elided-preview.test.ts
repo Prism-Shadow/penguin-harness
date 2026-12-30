@@ -14,7 +14,7 @@ import { toolCall } from "@prismshadow/amsp";
 import type { ToolCallPayload } from "@prismshadow/amsp";
 import { ELIDE_PREVIEW, elideHistoryRecord } from "@prismshadow/penguin-core/interfaces";
 import { elidedArgumentsPreview } from "../src/lib/history/elided-preview";
-import type { ElidedRecord } from "../src/lib/amsp/stream-model";
+import type { ElidedRecord } from "@prismshadow/penguin-library-session/transcript/stream-model";
 
 const SOURCE = { agentId: "a1", sessionId: "s1", fileIndex: 1, ordinal: 4 };
 const GAP = "\n…\n";

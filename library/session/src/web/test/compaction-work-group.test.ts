@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * A compaction is a work group, the same group as the run's 运行中 / 运行完毕: the records go
- * through the stream model (lib/amsp/stream-model.ts) into the transcript's list renderer
+ * through the stream model (src/transcript/stream-model.ts) into the transcript's list renderer
  * (features/chat/message-stream.tsx), which draws the run group and the compaction row with one
  * component (features/chat/step-group.tsx).
  *

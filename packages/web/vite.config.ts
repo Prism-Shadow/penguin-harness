@@ -127,6 +127,15 @@ const LIBRARY_WEB_DOMAINS = [
 const LEGACY_WEB_FEATURES = ["semantic-id"] as const;
 
 /**
+ * The transcript's reducer, from its source like the web halves: a library's build is made for Node
+ * and puts `node:` imports at the head of every file.
+ */
+const transcriptAlias = {
+  find: /^@prismshadow\/penguin-library-session\/transcript\/(.*)$/,
+  replacement: fileURLToPath(new URL("../../library/session/src/transcript/$1", import.meta.url)),
+};
+
+/**
  * The server's `model-catalog` subpath is a re-export of the model domain's catalog, so the two
  * names must land on one module: the library files read the catalog's source and the app's own
  * code reads the server subpath, and two copies of the provider table would disagree the moment
@@ -152,6 +161,7 @@ export const libraryWebAliases = [
     find: /^@prismshadow\/penguin-web\/internal-hub$/,
     replacement: fileURLToPath(new URL("./src/internal-hub.ts", import.meta.url)),
   },
+  transcriptAlias,
   ...LIBRARY_WEB_DOMAINS.flatMap((domain) => [
     {
       find: new RegExp(`^@prismshadow/penguin-library-${domain}/web$`),

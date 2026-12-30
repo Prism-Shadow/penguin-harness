@@ -1,5 +1,5 @@
 /**
- * What a compaction row shows (lib/amsp/compaction-summary.ts, and the row's title in
+ * What a compaction row shows (src/transcript/compaction-summary.ts, and the row's title in
  * features/chat/compaction-banner.tsx). The section timings are stream-model.test.ts's.
  *
  * - The result section reads the summary as prose: tags stripped, an unclosed block shown as

@@ -27,8 +27,8 @@ import {
   createStreamModel,
   finalizeHistory,
   pushMessages,
-} from "../../web/src/lib/amsp/stream-model";
-import { refusalHandoff } from "../../web/src/lib/amsp/compaction-summary";
+} from "@prismshadow/penguin-library-session/transcript/stream-model";
+import { refusalHandoff } from "@prismshadow/penguin-library-session/transcript/compaction-summary";
 import { getSidebarApps } from "../../web/src/api/endpoints";
 import { buildFixtures } from "../src/app/mock/fixtures";
 import { ALL_SESSION_IDS, IDS } from "../src/app/mock/ids";
