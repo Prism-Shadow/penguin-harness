@@ -9,6 +9,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildAtlas, loadContent, readCommit } from "./atlas";
 import type { AtlasResult } from "./atlas";
+import { gapsOf } from "./checklist";
+import { trackedFiles } from "./extract/tracked";
 
 const MAP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REPO = process.env.PENGUIN_REFS_REPO || path.resolve(MAP_ROOT, "../../..");
@@ -20,6 +22,8 @@ export type AtlasFile = Pick<AtlasResult, "atlas" | "owners"> & { key: string };
 /** Changes whenever a file the map is read from does: its path, size or time of change. */
 function inputsKey(repo: string): string {
   const hash = createHash("sha256").update(readCommit(repo).commit);
+  // Some files are only counted, so a name is all that matters of them.
+  hash.update(trackedFiles(repo).join("\0"));
   const inputs = [
     "package.json",
     ...fs.globSync(
@@ -51,6 +55,7 @@ if (fs.existsSync(OUT) && (JSON.parse(fs.readFileSync(OUT, "utf8")) as AtlasFile
 } else {
   const content = await loadContent(path.join(MAP_ROOT, "content"));
   const { atlas, owners, errors, omissions } = buildAtlas(REPO, content);
+  for (const line of gapsOf(atlas.checklist)) console.log(`[harness-map] ${line}`);
   for (const line of omissions) console.warn(`[harness-map] ${line}`);
   for (const line of errors) console.error(`[harness-map] error: ${line}`);
   if (errors.length > 0 && process.argv.includes("--strict")) process.exit(1);
