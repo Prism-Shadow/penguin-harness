@@ -31,9 +31,9 @@ const zh = {
       description: "示例已经写好，也可以换成你的问题。",
       action: "打开新对话",
     },
-    // Time and cost get figures only from runs of the version that ships.
+    // Word for word what the mode's own row in the composer says.
     evolve: {
-      description: "考得更好才升级，否则不变。可能要半小时以上，花费是普通回答的许多倍。",
+      description: "适合规则多、会反复做的任务，例如客服机器人、小工具、结算。其他任务只快速复核一遍。",
       action: "打开示例",
     },
     evolveRunning: {
@@ -108,7 +108,7 @@ const en: typeof zh = {
     },
     evolve: {
       description:
-        "Upgrades only on a higher score. May take over half an hour, at many times the cost of a normal answer.",
+        "Best for work with many rules that comes back: support bots, small tools, settlements. Anything else gets one quick check.",
       action: "Open the example",
     },
     evolveRunning: {
