@@ -56,6 +56,7 @@
     "./web/models/provider-pane": "./src/web/models/provider-pane.tsx",
     "./web/models/provider-settings-dialog": "./src/web/models/provider-settings-dialog.tsx",
     "./web/models/speed-test": "./src/web/models/speed-test.ts",
+    "./web/models/use-models-table": "./src/web/models/use-models-table.ts",
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
