@@ -3,6 +3,7 @@
 - **Date:** 2026-12-30
 - **Type:** refactor
 - **Scope:** `plugins/agent-development`, `plugins/browser-automation`, `plugins/multimodal-tools`, `plugins/storage`, `plugins/task-manager`
+- **PR:** [#2602](https://github.com/Prism-Shadow/penguin-harness/pull/2602)
 
 [English](2026-12-30-component-use-references.md)
 
