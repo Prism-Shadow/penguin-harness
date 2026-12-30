@@ -69,6 +69,14 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   });
   expect(created.ok(), "create helper agent").toBeTruthy();
 
+  // A new Agent takes its level from the default model. The Agent's own is another one here, so the
+  // button can only have it from the Agent.
+  const level = await page.request.put(
+    `${BASE}/api/projects/${projectId}/agents/default_agent/config`,
+    { data: { config: { model: { thinkingLevel: "medium" } } } },
+  );
+  expect(level.ok(), "put the thinking level").toBeTruthy();
+
   // No Session exists yet: entering the site lands on the draft page (its title marks the draft page).
   const frames = await watchSocket(page);
   await page.goto(`${BASE}/chat`);
@@ -89,7 +97,7 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   await ta.fill("Draft body must not be lost");
 
   // Model and thinking level share one button left of Send. The level is the Agent's setting: the
-  // button shows the seeded default (中), its panel offers the tiers by name, and a pick writes
+  // button shows it (中), its panel offers the tiers by name, and a pick writes
   // straight through to the Agent config, so the session created on send runs with it.
   const modelBtn = page.getByRole("button", { name: /选择模型$/ });
   await expect(modelBtn).toContainText("claude-4-8中");
