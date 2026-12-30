@@ -201,28 +201,37 @@ for (const lang of ["en", "zh"]) {
     await page.mouse.down();
     await page.mouse.move(box.x + 245, box.y + 40, { steps: 10 });
     await page.mouse.up();
-    const bounds = await catalog.evaluate((root) => {
-      const scroller = root.querySelector("[data-app-center-scroll]");
-      const first = root.querySelector("li[data-app] > button");
-      return {
-        w: scroller.clientWidth,
-        overflow: scroller.scrollWidth - scroller.clientWidth,
-        first: first.getBoundingClientRect().top - scroller.getBoundingClientRect().top,
-      };
-    });
-    expect(bounds.w).toBeLessThan(380);
-    expect(bounds.overflow).toBeLessThanOrEqual(1);
-    expect(bounds.first).toBeLessThan(100);
+    const scroller = catalog.locator("[data-app-center-scroll]");
+    await expect.poll(() => scroller.evaluate((el) => el.clientWidth)).toBeLessThan(380);
+    expect(await scroller.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await expect(models).toBeInViewport({ ratio: 1 });
     const actions = catalog.getByRole("button", {
       name: lang === "en" ? "More actions" : "更多操作",
       exact: true,
     });
     await actions.focus();
     await page.keyboard.press("Enter");
+    const more = page.getByRole("dialog", {
+      name: lang === "en" ? "More actions" : "更多操作",
+    });
+    await expect(more).toBeVisible();
+    // On the header's row while its word fits there, in the menu otherwise: in one of the two.
+    const group = {
+      name: lang === "en" ? "New group" : "新建分组",
+      exact: true,
+    };
     await expect(
-      page.getByRole("menuitem", { name: lang === "en" ? "New folder" : "新建分组", exact: true }),
-    ).toBeVisible();
+      catalog
+        .getByRole("button", { ...group, includeHidden: true })
+        .filter({ visible: true })
+        .or(more.getByRole("button", group)),
+    ).toHaveCount(1);
+    const starts = await more
+      .getByRole("button")
+      .evaluateAll((rows) => rows.map((row) => row.firstElementChild.getBoundingClientRect().left));
+    expect(new Set(starts.map(Math.round)).size, "the menu's rows start at one line").toBe(1);
     await page.keyboard.press("Escape");
+    await expect(more).toHaveCount(0);
     const add = chat.getByTestId("dock-add").filter({ visible: true }).first();
     await add.click();
     const rows = page.getByRole("menu").locator('[data-testid^="dock-add-"]');

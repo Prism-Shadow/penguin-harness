@@ -200,10 +200,9 @@ test.describe("message fills on a custom background", () => {
   });
 
   test("float a toast on its own opaque surface, outside the shell (Frost)", async ({ page }) => {
-    await openChat(page, { theme: "modern", wallpaper: true, open: "settings.profile" });
-    const dialog = page.getByRole("dialog");
-    await dialog.locator('input[maxlength="32"]').fill("Demo Admin 2");
-    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await openChat(page, { theme: "modern", wallpaper: true });
+    await page.locator('aside [data-session-id="s-publish"]').click({ button: "right" });
+    await page.getByText("Copy Session ID", { exact: true }).click();
     const toast = page.locator('section[aria-live="polite"] .ui-notice');
     await expect(toast).toBeVisible();
     const found = await toast.evaluate((el) => ({

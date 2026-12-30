@@ -1,0 +1,15 @@
+# Warnings are readable in light mode
+
+- **Date:** 2026-12-24
+- **Type:** fix
+- **Scope:** `web`, `library/plugin`, `library/organization`, `library/workspace`, `library/model`, `library/machine`
+
+[中文版](2026-12-24-quiet-warning-words.zh.md)
+
+Warning texts such as "Request failed, please try again later" were orange on white and hard to read. The words are now quiet grey, and only the icon beside them keeps the orange.
+
+## Details
+
+- This covers a failed plugin download or install, unsaved and changed files, the "new messages" line in a channel, the number of waiting approvals, a machine's connection and a protocol that could not be detected.
+- On a model's card the speed is grey too; the clock and the lightning bolt show whether it is fast or slow.
+- The ticket panel has no line under its title until you scroll.

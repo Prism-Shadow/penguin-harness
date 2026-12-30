@@ -4,17 +4,18 @@ PenguinHarness itself is licensed under Apache-2.0 (see [LICENSE](LICENSE)). Som
 release artifacts** additionally bundle third-party programs and files, which keep their own
 licenses. This file records those, and how to obtain their source.
 
-The MiSans font files committed to this repository under `packages/ui/src/fonts/misans/` are not
-covered by its Apache-2.0 license; like every other work listed here, they keep their own. The
-programs below are downloaded by the release workflow (`.github/workflows/release.yml`) and placed
-alongside the application inside the release archives. The fonts are part of the built web assets:
-the build takes the MiSans files from this repository and copies every other font out of an npm
-dependency. The web assets ship wherever the Web App does, and that includes npm:
-`@prismshadow/penguin-cli` depends on `@prismshadow/penguin-server`, whose package carries them as
-`web-dist/`. Installing from npm therefore bundles the fonts, but none of those programs. The UI
-package, `@prismshadow/penguin-ui`, carries the same font files on npm too: KaTeX's in
-`dist/assets/` beside its stylesheet, the others in `dist/fonts/` for its optional `fonts.css`,
-each with its licence text in a `LICENSES/` directory beside it.
+The font files committed to this repository, MiSans under `packages/ui/src/fonts/misans/` and LXGW
+WenKai GB Screen under `packages/ui/src/themes/doodle/fonts/`, are not covered by its Apache-2.0
+license; like every other work listed here, they keep their own. The programs below are downloaded
+by the release workflow (`.github/workflows/release.yml`) and placed alongside the application
+inside the release archives. The fonts are part of the built web assets: the build takes the MiSans
+and LXGW WenKai files from this repository and copies every other font out of an npm dependency. The
+web assets ship wherever the Web App does, and that includes npm: `@prismshadow/penguin-cli` depends
+on `@prismshadow/penguin-server`, whose package carries them as `web-dist/`. Installing from npm
+therefore bundles the fonts, but none of those programs. The UI package, `@prismshadow/penguin-ui`,
+carries the same font files on npm too: KaTeX's in `dist/assets/` beside its stylesheet, the others
+in `dist/fonts/` for its optional `fonts.css`, each with its licence text in a `LICENSES/` directory
+beside it.
 
 What earns an entry is a third-party work redistributed **as its own file**, or third-party code
 **adapted into this repository's own source**, whose license asks for its notice to go with every
@@ -199,6 +200,38 @@ build copies the files unmodified out of the `@fontsource-variable/noto-sans-sc`
 
 Source: <https://fontsource.org/fonts/noto-sans-sc> — the `@fontsource-variable/noto-sans-sc`
 version resolved in `pnpm-lock.yaml`.
+
+## Shantell Sans fonts — `shantell-sans-*.woff2` in the web assets
+
+Present wherever the Web App ships: every release archive, the desktop application, the assets the
+server serves, and the npm server package's `web-dist/`.
+
+Shantell Sans Variable, latin and latin-ext. The web build copies the files unmodified out of the
+`@fontsource-variable/shantell-sans` npm package.
+
+**License: SIL Open Font License 1.1.** The full text ships in every build as
+`fonts-licenses/shantell-sans.txt`, mirrored from the package's `LICENSE` into
+`packages/ui/src/fonts/LICENSES/shantell-sans.txt`.
+
+Source: <https://fontsource.org/fonts/shantell-sans> — the `@fontsource-variable/shantell-sans`
+version resolved in `pnpm-lock.yaml`.
+
+## LXGW WenKai GB Screen fonts — `<number>-*.woff2` in the web assets
+
+Present wherever the Web App ships: every release archive, the desktop application, the assets the
+server serves, and the npm server package's `web-dist/`. The files are also committed to this
+repository, under `packages/ui/src/themes/doodle/fonts/`.
+
+LXGW WenKai GB Screen, the 48 `unicode-range` slices that hold the GB2312 characters.
+`packages/ui/scripts/vendor-wenkai.mjs` copies them unmodified out of the `lxgw-wenkai-screen-web`
+npm package at the version `packages/ui/src/fonts/vendored-fonts.json` pins.
+
+**License: SIL Open Font License 1.1**, with the author's additional permission for subsets made for
+web font delivery to keep the reserved font names. The full text, with the copyright notices of LXGW
+and of The Klee Project Authors, ships in every build as `fonts-licenses/lxgw-wenkai-gb-screen.txt`;
+its copy here is `packages/ui/src/fonts/LICENSES/lxgw-wenkai-gb-screen.txt`.
+
+Source: <https://github.com/lxgw/LxgwWenKai-Screen>
 
 ## MiSans fonts — `misans-*.woff2` in the web assets
 

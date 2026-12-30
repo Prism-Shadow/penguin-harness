@@ -130,6 +130,23 @@ describe("a kept place", () => {
     expect(box.scrollTop).toBe(160);
   });
 
+  it("is read at once when the page is left right after a scroll, and not from a box out of view", () => {
+    const { box, widen } = build();
+    const rested: number[] = [];
+    const onRest = (place: { top: number }) => void rested.push(place.top);
+    const left = keepReadingPlace(box, { onRest });
+    widen(401);
+    scrollTo(box, 160);
+    left.release();
+    expect(rested.at(-1)).toBe(160);
+
+    const gone = keepReadingPlace(box, { onRest });
+    scrollTo(box, 200);
+    widen(0);
+    gone.release();
+    expect(rested.at(-1)).toBe(160);
+  });
+
   it("leaves the blocks far from the view out while the width goes on changing", () => {
     const box = document.createElement("div");
     box.innerHTML = `<div data-slot="document-reader-content"><div>${"<p><a href='#'></a></p>".repeat(40)}</div></div>`;

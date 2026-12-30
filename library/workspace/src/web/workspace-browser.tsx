@@ -2965,7 +2965,7 @@ export function WorkspaceBrowser({
     <CoveredPane cover={machineCover} className="style-penguin h-full min-h-0">
       <div
         ref={rootRef}
-        className="relative flex h-full min-h-0 flex-col"
+        className="relative flex h-full min-h-0 flex-col [container-type:size]"
         onDragOver={onDragOver}
         onDragLeave={onDragLeave}
         onDrop={onDrop}

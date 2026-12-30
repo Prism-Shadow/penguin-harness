@@ -25,6 +25,9 @@ import { bootWeb } from "../../../web/src/web-root";
 import { dismissOnboarding } from "../../../web/src/lib/model-onboarding";
 import { requestSettings } from "../../../web/src/lib/settings-request";
 import "./app.css";
+// The kit's sheets, after the app's own, as in the app's entry.
+import "../../../web/src/kit-beside/sheet.css";
+import "../../../web/src/kit-beside/theme.css";
 import { DEMO_TAKEN_OVER, parseFrameParams } from "./frame";
 import { installGuestFrame } from "./guest-frame";
 import { installFetchShim } from "./mock/fetch-shim";

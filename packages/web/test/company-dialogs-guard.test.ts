@@ -742,6 +742,33 @@ describe("hiring", () => {
         o.textContent?.trim(),
       );
     expect(options()).toEqual(["Scout (scout)"]);
+
+    // The organization may call them by another name than the Agent's own.
+    await click(document.querySelector('[role="listbox"] [role="option"]')!);
+    await click(button(en.semanticId.details));
+    await type(field(en.company.chart.nameHere), "Harbour scout");
+    await click(button(en.company.chart.hire));
+    await waitFor(() => hires(network).length === 1);
+    expect(hires(network)[0]!.body).toEqual({
+      agentId: "scout",
+      name: "Harbour scout",
+      title: en.company.chart.defaultTitle,
+      reportsTo: "ceo",
+    });
+  });
+
+  it("describes a new employee's Agent apart from their duties", async () => {
+    const { network } = await openHire();
+    await type(field(en.company.chart.employeeName), "Wren");
+    await click(button(en.semanticId.details));
+    await type(field(en.company.chart.duties), "Keeps the guide true");
+    await type(field(en.company.chart.agentDescription), "Writes and checks guides");
+    await click(button(en.company.chart.hire));
+    await waitFor(() => hires(network).length === 1);
+    expect(hires(network)[0]!.body).toMatchObject({
+      duties: "Keeps the guide true",
+      newAgent: { description: "Writes and checks guides" },
+    });
   });
 
   it("asks on Hire for the name alone, and hires nothing without it", async () => {

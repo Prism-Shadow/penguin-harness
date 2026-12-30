@@ -17,7 +17,7 @@ import {
   slotDomId,
   contextualDockPage,
 } from "./session-app-dock";
-import { PaneFocus, PageIdentity } from "./page-focus";
+import { PaneFocus, PageArrival, PageIdentity } from "./page-focus";
 import { usePageWorkspace } from "./page-workspace-context";
 import { windowBridge } from "./window-bridge";
 
@@ -106,28 +106,70 @@ export function PageSlot({
     >
       <PageIdentity.Provider value={page}>
         <PaneFocus.Provider value={focused}>
-          <PageOverlaysProvider value={overlays}>
-            {keepRunning ? (
-              children
-            ) : (
-              <Activity mode={shown ? "visible" : "hidden"}>{children}</Activity>
-            )}
-          </PageOverlaysProvider>
-          <OverlaysPlace overlays={overlays} shown={shown} />
+          <ComingAndGoing overlays={overlays} shown={shown} keepRunning={keepRunning}>
+            {children}
+          </ComingAndGoing>
         </PaneFocus.Provider>
       </PageIdentity.Provider>
     </div>
   );
 }
 
+/** Draws the page while it is shown, counts its returns, and has its overlays go with it. */
+function ComingAndGoing({
+  overlays,
+  shown,
+  keepRunning,
+  children,
+}: {
+  overlays: PageOverlays;
+  shown: boolean;
+  keepRunning: boolean;
+  children: ReactNode;
+}) {
+  const [wasShown, setWasShown] = useState(shown);
+  const [arrival, setArrival] = useState(0);
+  // A page with something open over it stays drawn until that has closed: hidden first, the menu or
+  // the group of apps would not hear that its page is left, and stand in the window's corner after.
+  const [closing, setClosing] = useState(false);
+  if (wasShown !== shown) {
+    setWasShown(shown);
+    setClosing(!shown && !overlays.isEmpty);
+    if (shown) setArrival((n) => n + 1);
+  }
+  return (
+    <PageArrival.Provider value={arrival}>
+      <PageOverlaysProvider value={overlays}>
+        {keepRunning ? (
+          children
+        ) : (
+          <Activity mode={shown || closing ? "visible" : "hidden"}>{children}</Activity>
+        )}
+      </PageOverlaysProvider>
+      <OverlaysPlace overlays={overlays} shown={shown} onMoved={() => setClosing(false)} />
+    </PageArrival.Provider>
+  );
+}
+
 /** Has the page's overlays go and come back in the frame in which the page does. */
-function OverlaysPlace({ overlays, shown }: { overlays: PageOverlays; shown: boolean }) {
+function OverlaysPlace({
+  overlays,
+  shown,
+  onMoved,
+}: {
+  overlays: PageOverlays;
+  shown: boolean;
+  onMoved: () => void;
+}) {
   const isNew = useRef(true);
   useLayoutEffect(() => {
     // Nobody left a page that has not been on screen yet, so nothing of the window closes.
     const closing = isNew.current ? [] : PageOverlays.ofWindow();
     isNew.current = false;
-    const move = () => overlays.move(shown ? "here" : "away", closing);
+    const move = () => {
+      overlays.move(shown ? "here" : "away", closing);
+      onMoved();
+    };
     // After the commit and before the frame: a dialog lets go of the keyboard and the scroll in it.
     queueMicrotask(() => (overlays.isEmpty ? move() : flushSync(move)));
   }, [overlays, shown]);
