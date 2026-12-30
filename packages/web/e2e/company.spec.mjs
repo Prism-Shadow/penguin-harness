@@ -467,12 +467,9 @@ test("company mode: create the organization, meet the CEO, see the board and the
   const line = grab.y + grab.height / 2;
   await page.mouse.move(grab.x + grab.width / 2, line);
   await page.mouse.down();
-  // A Mac takes a press on selected text for a drag only after a short hold.
-  await page.waitForTimeout(400);
   await page.mouse.move(field.x + 4, line, { steps: 8 });
   await page.mouse.up();
-  // A Mac takes the space beside a moved word along with it.
-  await expect(input).toHaveValue(new RegExp(`^${NAME}${LEAD.trimEnd()} ?$`));
+  await expect(input).toHaveValue(`${NAME}${LEAD}`);
   await expect(tint).toHaveText(NAME);
   await input.press("Enter");
   await expect(input).toHaveValue("");

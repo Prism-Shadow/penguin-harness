@@ -111,7 +111,7 @@ test("archived chats live on the Settings page, and an archived URL shows its st
   // Settings › 已归档对话, from the archive button at the sidebar's foot.
   await sidebar.getByRole("button", { name: "已归档对话", exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/storage\/archived/);
-  const dialog = page.locator("[data-settings-page]");
+  const dialog = page.locator('[data-slot="sidebar-inset"]');
   for (const title of [
     "Quarterly report",
     "Scratch notes",
@@ -276,7 +276,7 @@ test("archived chats live on the Settings page, and an archived URL shows its st
 
   // An archived Session's URL: the stub, then the conversation once unarchived.
   await page.goto(`${BASE}/chat/${digest}`);
-  await expect(page.getByRole("heading", { name: "Weekly digest", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Weekly digest", level: 1 })).toBeVisible();
   await expect(
     page.getByText("这个对话已归档。取消归档后可以查看内容，它会回到左侧列表。"),
   ).toBeVisible();

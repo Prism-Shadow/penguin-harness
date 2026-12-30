@@ -19,7 +19,8 @@
  *   onto the drop targets;
  * - after configuring a model and sending the first message, Files can move to the bottom
  *   and enter fullscreen immediately, even when the original draft page is still mounted;
- * - the Memory tool opened from the Shortcuts menu lists the Session's memory in one request, and a listing
+ * - the Memory tool opened from the Shortcuts menu lists the Session's memory in one request; an
+ *   opened memory says its sentence once and is deleted from there; and a listing
  *   that cannot be read shows its failure and report instead of waiting forever (reopened from
  *   the start page its closed tab left);
  * - an explicit button expands the right dock across the Session, or the bottom dock up to its
@@ -398,8 +399,11 @@ test("the Session toolbar and bottom dock share the middle column; resizing neve
   await page.goto(`${BASE}/chat/${sessionId}`);
   const composer = page.getByPlaceholder(/输入消息/);
   await composer.fill("Draft kept while resizing");
-  const host = page.locator("[data-dock-row]:visible");
+  const host = page.locator("[data-window][data-dock-host]:visible");
+  const middle = host.locator("[data-session-column]");
   const toolbar = host.locator("[data-session-toolbar]");
+  const heading = toolbar.locator("[data-fold-title]");
+  const search = page.locator('[data-slot="window-nav"] button').last();
   const handle = host.locator('[data-testid="dock-resizer"][aria-orientation="vertical"]');
   const right = dockAt(page, "right");
   const bottom = dockAt(page, "bottom");
@@ -415,7 +419,7 @@ test("the Session toolbar and bottom dock share the middle column; resizing neve
     });
   // Measure every presented width, including frames between the viewport change and
   // the next pointer press while the previous dock size is still transitioning.
-  const observed = await toolbar.evaluateHandle((element) => {
+  const observed = await middle.evaluateHandle((element) => {
     let minimum = element.getBoundingClientRect().width;
     const observer = new ResizeObserver(() => {
       minimum = Math.min(minimum, element.getBoundingClientRect().width);
@@ -430,15 +434,22 @@ test("the Session toolbar and bottom dock share the middle column; resizing neve
     await page.setViewportSize({ width, height: 900 });
     await expect
       .poll(async () => {
-        const [app, title, side, lower] = await Promise.all(
-          [host, toolbar, right, bottom].map(edges),
+        const [app, column, bar, title, side, divider, lower, nav] = await Promise.all(
+          [host, middle, toolbar, heading, right, handle, bottom, search].map(edges),
         );
         return Math.max(
           Math.abs(app.top - side.top),
           Math.abs(app.bottom - side.bottom),
-          Math.abs(title.right - side.left),
+          Math.abs(column.right - side.left),
+          Math.abs(bar.right - side.left),
           Math.abs(lower.right - side.left),
-          Math.abs(title.left - app.left),
+          Math.abs(column.left - app.left),
+          // The title starts with the column, or after the window's buttons with the sidebar hidden.
+          app.left - title.left,
+          title.left - Math.max(app.left, nav.right) - 24,
+          // The divider lies over the edge: one grabs the line one sees.
+          divider.left - side.left,
+          side.left - divider.right,
         );
       })
       .toBeLessThan(2);
@@ -448,13 +459,13 @@ test("the Session toolbar and bottom dock share the middle column; resizing neve
     await page.mouse.move(1, 300, { steps: 10 });
     await page.mouse.up();
     await expect(right).not.toHaveAttribute("data-fullscreen");
-    expect((await edges(toolbar)).width).toBeGreaterThanOrEqual(320);
+    expect((await edges(middle)).width).toBeGreaterThanOrEqual(320);
     await expect(composer).toHaveValue("Draft kept while resizing");
     expect(page.url()).toBe(location);
   }
   expect(await observed.evaluate((finish) => finish())).toBeGreaterThanOrEqual(320);
   await page.setViewportSize({ width: 1280, height: 900 });
-  const info = toolbar.getByRole("button", { name: "Session 信息", exact: true });
+  const info = toolbar.getByRole("button", { name: /会话信息$/ });
   await info.focus();
   await page.keyboard.press("Enter");
   await expect(info).toHaveAttribute("aria-expanded", "true");
@@ -475,15 +486,19 @@ test("the Session toolbar and bottom dock share the middle column; resizing neve
   await expect(handle).toHaveCount(0);
   // Backward tabbing from the dock reaches the navigation without visiting the
   // covered Session toolbar, composer or bottom dock.
-  const column = host.locator("[data-session-column]");
   const nav = page.locator('[data-slot="sidebar-container"]:visible');
   for (let step = 0; step < 30; step++) {
     await page.keyboard.press("Shift+Tab");
-    expect(await column.evaluate((el) => el.contains(document.activeElement))).toBe(false);
+    expect(await middle.evaluate((el) => el.contains(document.activeElement))).toBe(false);
     if (await nav.evaluate((el) => el.contains(document.activeElement))) break;
   }
   expect(await nav.evaluate((el) => el.contains(document.activeElement))).toBe(true);
-  await right.getByTestId("dock-fullscreen").click();
+  // The switches stand over it and still answer: its own puts it away, and brings it back docked.
+  const own = page.getByTestId("dock-toggle-right");
+  await own.click();
+  await expect(right).toHaveCount(0);
+  await own.click();
+  await expect(right).toHaveAttribute("data-state", "open");
   await expect(right).not.toHaveAttribute("data-fullscreen");
   await info.focus();
   await page.keyboard.press("Enter");
@@ -493,12 +508,15 @@ test("the Session toolbar and bottom dock share the middle column; resizing neve
   await bottom.getByTestId("dock-fullscreen").click();
   await expect(bottom).toHaveAttribute("data-fullscreen", "full");
   const lower = await edges(bottom.locator("[data-dock-content]"));
+  // It fills the column under the title and the App's own notice (the initial password's).
   const title = await edges(toolbar);
-  expect(Math.abs(title.bottom - lower.top) + Math.abs(title.right - lower.right)).toBeLessThan(3);
+  const notice = await edges(page.locator("[data-shell-notices]"));
+  expect(notice.top).toBeGreaterThanOrEqual(title.bottom - 1);
+  expect(Math.abs(notice.bottom - lower.top) + Math.abs(title.right - lower.right)).toBeLessThan(3);
   await bottom.getByTestId("dock-fullscreen").click();
   await page.getByTestId("dock-toggle-right").click();
   await expect
-    .poll(async () => Math.abs((await edges(host)).width - (await edges(toolbar)).width))
+    .poll(async () => Math.abs((await edges(host)).width - (await edges(middle)).width))
     .toBeLessThan(2);
   await expect(composer).toHaveValue("Draft kept while resizing");
 });
@@ -534,7 +552,7 @@ test("tabs of every kind share a dock: switch, close a panel tab, terminals numb
   // Tab click switches; the terminal's view survives being covered (still attached below).
   await toolTab(right, "workspace").click();
   await expect(toolTab(right, "workspace")).toHaveAttribute("aria-selected", "true");
-  await expect(right.getByPlaceholder("搜索", { exact: true })).toBeVisible();
+  await expect(right.getByRole("button", { name: "刷新" })).toBeVisible();
   await terminalTab.click();
   await expect.poll(() => screenText(page), { timeout: 20000 }).toContain("MIXED_DOCK");
 
@@ -594,7 +612,10 @@ test("the Memory tool opened from Shortcuts lists the Agent's memory; a listing 
   page,
 }) => {
   await provisionAndLogin(page.request, "dockmemory", P);
-  await setAccountPrefs(page.request, { lang: "en", initialPasswordBannerDismissed: true });
+  await setAccountPrefs(page.request, {
+    lang: "en",
+    initialPasswordBannerDismissed: true,
+  });
   const projectId = await configureProjectModel(page.request);
   // One topic in the Agent's own scope, written the way a user uploads one: the scope import.
   const memory = `${BASE}/api/projects/${projectId}/agents/default_agent/memory`;
@@ -611,7 +632,16 @@ test("the Memory tool opened from Shortcuts lists the Agent's memory; a listing 
           exportedAt: "2026-11-26T00:00:00.000Z",
           index: "- [Tea](tea.md) — prefers green tea\n",
           files: [
-            { name: "tea.md", content: "---\nname: tea\ndescription: Prefers green tea\n---\n" },
+            {
+              name: "tea.md",
+              content: "---\nname: tea\ndescription: Prefers green tea\n---\n",
+            },
+            {
+              name: "cups.md",
+              content:
+                "---\nname: cups\ndescription: Counts cups in twos\n---\n\nCounts cups in twos.\n\n" +
+                "**Why:** The tray holds pairs.\n**How to apply:** Round up.\n",
+            },
           ],
         },
       },
@@ -631,12 +661,29 @@ test("the Memory tool opened from Shortcuts lists the Agent's memory; a listing 
   await page.goto(`${BASE}/chat/${sessionId}`);
   await openFromShortcuts();
   await expect(panel.getByText("Prefers green tea", { exact: true })).toBeVisible();
-  await expect(panel.locator(".ui-waiting")).toHaveCount(0);
+  await expect(panel.locator('[data-slot="skeleton"], [data-slot="spinner"]')).toHaveCount(0);
 
   const listing = `/api/projects/${projectId}/agents/default_agent/memory/sessions/${sessionId}`;
   expect(
     socket.calls.filter((call) => call.path.includes("/memory")).map((call) => call.path),
   ).toEqual([listing]);
+
+  // Opened, a memory says its sentence once, with the reason and the use apart, and goes from here.
+  const sentence = panel.getByText("Counts cups in twos", { exact: true });
+  // A row is a button, and a button centres its words: a sentence over two lines starts at the left.
+  await expect(sentence).toHaveCSS("text-align", "start");
+  await sentence.click();
+  await expect(panel.getByRole("heading", { name: "Counts cups in twos" })).toBeVisible();
+  await expect(panel.getByText(/Counts cups in twos/)).toHaveCount(1);
+  await expect(panel.locator("dt").filter({ hasText: "Why" })).toBeVisible();
+  await expect(panel.locator("dd").filter({ hasText: "The tray holds pairs." })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Edit", exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "Delete", exact: true }).click();
+  const question = page.getByRole("alertdialog");
+  await expect(question).toContainText("Counts cups in twos");
+  await question.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(panel.getByText("Prefers green tea", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Counts cups in twos", { exact: true })).toHaveCount(0);
 
   // The same tool, reopened from the start page its closed tab left while the Agent's memory
   // cannot be read: the failure and its report take the list's place, and nothing is left
@@ -651,7 +698,7 @@ test("the Memory tool opened from Shortcuts lists the Agent's memory; a listing 
   await expect(tool).toBeVisible();
   await expect(panel.locator("[data-report-issue]")).toBeVisible();
   await expect(panel.getByText("Prefers green tea", { exact: true })).toHaveCount(0);
-  await expect(panel.locator(".ui-waiting")).toHaveCount(0);
+  await expect(panel.locator('[data-slot="skeleton"], [data-slot="spinner"]')).toHaveCount(0);
 });
 
 test("a whole dock moves to the other edge; a single tab moves by drag, onto the place drawn for it", async ({

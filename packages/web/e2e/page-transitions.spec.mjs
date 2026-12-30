@@ -4,7 +4,7 @@
 //   pack that gives a page motion of its own (its three page tokens) does start one.
 // - Given a transition under way, a second sidebar click and Back still reach the requested page,
 //   and the shell stays the same live elements. With reduced motion (the system's or the app's) the
-//   page changes at once, whatever motion the pack gives it.
+//   page only fades, whatever motion the pack gives it.
 // - Given a draft, sending its first message and opening a new chat stay on the chat page, so
 //   neither starts a transition; leaving for another page does.
 // - Given a pack that moves a page, opening the parts of an Agent's page and the sub-pages of its
@@ -46,12 +46,11 @@ async function watchTransitions(page) {
         () => {
           window.transitions.plays = document
             .getAnimations()
-            .filter(
-              (a) =>
-                [
-                  "::view-transition-old(penguin-page)",
-                  "::view-transition-new(penguin-page)",
-                ].includes(a.effect?.pseudoElement) && a.effect.getTiming().duration > 0,
+            .filter((a) =>
+              [
+                "::view-transition-old(penguin-page)",
+                "::view-transition-new(penguin-page)",
+              ].includes(a.effect?.pseudoElement),
             )
             .map((a) => a.animationName)
             .sort();
@@ -68,7 +67,7 @@ async function watchTransitions(page) {
   };
 }
 
-test("page transitions leave the navigation live, and move nothing with reduced motion", async ({
+test("page transitions leave the navigation live, and only fade with reduced motion", async ({
   page,
 }) => {
   await provisionAndLogin(page.request, "navmotion", "password123");
@@ -105,22 +104,18 @@ test("page transitions leave the navigation live, and move nothing with reduced 
   await expect.poll(moving).toBe(false);
 
   await page.emulateMedia({ reducedMotion: "reduce" });
-  /** A change of page that starts a transition, which has ended and has moved nothing. */
-  const changesAtOnce = async (link) => {
-    const before = await transitions.started();
-    await link.click();
-    await expect(link).toHaveAttribute("aria-current", "page");
-    await expect.poll(transitions.started).toBe(before + 1);
-    await expect.poll(moving).toBe(false);
-    expect(await transitions.plays()).toEqual([]);
-  };
-  await changesAtOnce(apps);
+  await apps.click();
+  await expect(apps).toHaveAttribute("aria-current", "page");
+  await expect.poll(transitions.plays).toEqual(["ui-page-fade-in", "ui-page-fade-out"]);
+  await expect.poll(moving).toBe(false);
 
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.evaluate(() => {
     document.documentElement.dataset.motion = "reduced";
   });
-  await changesAtOnce(agents);
+  await agents.click();
+  await expect(agents).toHaveAttribute("aria-current", "page");
+  await expect.poll(transitions.plays).toEqual(["ui-page-fade-in", "ui-page-fade-out"]);
 });
 
 test("sending from a draft and opening a new chat stay on one page, so nothing transitions", async ({

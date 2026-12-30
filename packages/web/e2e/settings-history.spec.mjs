@@ -14,14 +14,9 @@ const BASE = process.env.BASE_URL;
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
-/** Opens Settings the way a person does: by the account menu. */
+/** Opens Settings the way a person does: the gear at the sidebar's foot. */
 async function openSettings(page) {
-  await page
-    .getByRole("complementary")
-    .getByRole("button", { name: /^admin/, expanded: false })
-    .last()
-    .click();
-  await page.getByRole("menuitem", { name: "设置", exact: true }).click();
+  await page.getByRole("complementary").getByRole("button", { name: "设置", exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/appearance$/);
 }
 

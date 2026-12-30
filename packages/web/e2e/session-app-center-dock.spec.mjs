@@ -1,8 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { watchSocket } from "./api-socket.mjs";
+import { openTwice } from "./revisit.mjs";
 import { ADMIN_ID, ADMIN_PASSWORD, login, provisionAndLogin } from "./auth.mjs";
-import { shortcutsButton } from "./shortcuts.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
+import { shortcutsButton } from "./shortcuts.mjs";
 
 async function seed(page, user, lang) {
   if (user === ADMIN_ID) await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
@@ -34,8 +35,9 @@ async function seed(page, user, lang) {
   return session;
 }
 
-// A delayed Agent configuration adds a notice above the composer while Shortcuts is open.
-// The first click must still open the catalog alongside the original draft.
+// The Agent's configuration arrives while Shortcuts is open, with a threshold a notice is due for.
+// It raises none behind the page's first frame, so nothing moves under the pointer, and the first
+// click opens the catalog alongside the original draft.
 test("the catalog in a conversation opens a native app beside its original draft and returns", async ({
   page,
 }) => {
@@ -59,19 +61,30 @@ test("the catalog in a conversation opens a native app beside its original draft
     buffer: Buffer.from("Keep this attachment"),
   });
   await chat.getByRole("button", { name: "Shortcuts", exact: true }).click();
-  const openCatalog = page.getByRole("menuitem", { name: "Open App Center", exact: true });
-  await expect(openCatalog).toBeVisible();
+  const openCatalog = page.getByRole("menuitem", {
+    name: "Open App Center",
+    exact: true,
+  });
+  // At rest: the menu grows into its place.
+  const menu = page.getByTestId("dock-launcher-fan");
+  await expect(menu).toBeVisible();
+  await expect(menu).not.toHaveAttribute("data-starting-style");
+  await menu.evaluate((el) => Promise.allSettled(el.getAnimations().map((a) => a.finished)));
+  const before = await openCatalog.boundingBox();
+  const configured = socket.nextAnswer(
+    (call) => call.method === "GET" && call.path.endsWith("/agents/default_agent/config"),
+  );
   config.resolve();
-  await expect(chat.getByRole("button", { name: "Change to 175k", exact: true })).toBeVisible();
+  await configured;
+  await expect(chat.getByText("Change to 175k", { exact: true })).toHaveCount(0);
+  const after = await openCatalog.boundingBox();
+  expect(Math.abs(after.x - before.x)).toBeLessThan(1);
+  expect(Math.abs(after.y - before.y)).toBeLessThan(1);
   await openCatalog.click();
   const catalog = page.locator('[data-workspace-page="catalog"]');
   const modelsTile = catalog.locator('li[data-app="system_agent/models"] > button').first();
   await expect(catalog).toHaveAttribute("data-pane", "right");
-  // The page is there before it is shown, and takes the keyboard only then.
-  await expect(async () => {
-    await modelsTile.focus();
-    await expect(modelsTile).toBeFocused({ timeout: 500 });
-  }).toPass();
+  await modelsTile.focus();
   await page.keyboard.press("Enter");
   const models = page.locator('[data-workspace-page="app:system_agent/models"]');
   await expect(models).toHaveAttribute("data-pane", "right");
@@ -98,7 +111,7 @@ test("the focused Session shortcut follows the available space", async ({ page }
   const session = await seed(page, "resizedshortcuts", "en");
   await page.setViewportSize({ width: 390, height: 1100 });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/chat/" + session.sessionId);
+  await openTwice(page, "/chat/" + session.sessionId);
   const chat = page.locator('[data-workspace-page="chat:' + session.sessionId + '"]');
   await expect(chat.getByRole("button", { name: "Change to 175k" })).toBeVisible();
   const shortcuts = await shortcutsButton(chat);
@@ -126,19 +139,21 @@ test("the focused Session shortcut follows the available space", async ({ page }
 // entirely. A real tap on the last row must work both after rotation and on a fresh open.
 test.describe("Shortcuts in a short Session", () => {
   test.use({ hasTouch: true });
-  for (const startHeight of [1100, 360]) {
+  for (const startHeight of [1100, 300]) {
     test(`a tap chooses the last shortcut after opening at ${startHeight}px`, async ({ page }) => {
       const session = await seed(page, "touchshortcuts" + startHeight, "en");
-      await setAccountPrefs(page.request, { initialPasswordBannerDismissed: true });
+      await setAccountPrefs(page.request, {
+        initialPasswordBannerDismissed: true,
+      });
       await page.setViewportSize({ width: 390, height: startHeight });
       await page.emulateMedia({ reducedMotion: "reduce" });
-      await page.goto("/chat/" + session.sessionId);
+      await openTwice(page, "/chat/" + session.sessionId);
       const chat = page.locator('[data-workspace-page="chat:' + session.sessionId + '"]');
       const notice = chat.getByRole("button", { name: "Change to 175k" });
       await expect(notice).toBeVisible();
       const composer = chat.locator('[data-slot="composer"] textarea').first();
       await composer.fill("Keep this draft");
-      if (startHeight === 360) {
+      if (startHeight === 300) {
         // The notice and the draft leave no room for the button. It steps aside, and is back once
         // the notice is put away.
         const ball = chat.locator(
@@ -151,9 +166,12 @@ test.describe("Shortcuts in a short Session", () => {
       const shortcuts = await shortcutsButton(chat);
       await shortcuts.tap();
       const list = page.getByTestId("dock-launcher-fan");
-      const last = list.getByRole("menuitem", { name: "Hide launcher", exact: true });
+      const last = list.getByRole("menuitem", {
+        name: "Hide launcher",
+        exact: true,
+      });
       await expect(last).toBeVisible();
-      if (startHeight === 360) {
+      if (startHeight === 300) {
         // Too low for all of its rows: the list scrolls under a finger.
         const box = await list.boundingBox();
         const x = box.x + box.width / 2;
@@ -166,12 +184,15 @@ test.describe("Shortcuts in a short Session", () => {
           type: "touchMove",
           touchPoints: [{ x, y: box.y + box.height * 0.2 }],
         });
-        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: "touchEnd",
+          touchPoints: [],
+        });
         await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
         await cdp.detach();
       }
       await page.keyboard.press("End");
-      await page.setViewportSize({ width: 390, height: 360 });
+      await page.setViewportSize({ width: 390, height: 300 });
       await expect(last).toHaveText("Hide launcher");
       await expect(last).toBeFocused();
       await expect(last).toBeInViewport({ ratio: 0.99 });
@@ -195,7 +216,10 @@ for (const lang of ["en", "zh"]) {
     const composer = chat.locator('[data-slot="composer"] textarea').first();
     await composer.fill("Draft from the original Session");
     await chat
-      .getByRole("button", { name: lang === "en" ? "Shortcuts" : "快捷方式", exact: true })
+      .getByRole("button", {
+        name: lang === "en" ? "Shortcuts" : "快捷方式",
+        exact: true,
+      })
       .click();
     const fan = page.locator(
       '[data-testid^="dock-launcher-open-"],[data-testid="dock-launcher-hide"]',
@@ -215,7 +239,8 @@ for (const lang of ["en", "zh"]) {
     const models = catalog.locator('li[data-app="system_agent/models"] > button').first();
     await expect(models).toBeVisible();
     const handle = chat.getByTestId("dock-resizer").filter({ visible: true }).first();
-    // The dock is still opening: its divider stands once two frames find it in one place.
+    // The dock is still opening: its divider stands once two frames find it in one place. (The
+    // strip that takes the pointer there is the page's own, `data-dock-edge`, over the divider.)
     let box = null;
     await expect
       .poll(async () => {
@@ -224,10 +249,9 @@ for (const lang of ["en", "zh"]) {
         return box?.x === before;
       })
       .toBe(true);
-    // Halfway down, under the notice a new account has over the page's top, and at the outer side:
-    // the page in the dock lies over the inner half of its edge.
+    // Halfway down, under the notice a new account has over the page's top.
     const middle = box.y + box.height / 2;
-    await page.mouse.move(box.x + 1, middle);
+    await page.mouse.move(box.x + box.width / 2, middle);
     await page.mouse.down();
     await page.mouse.move(box.x + 245, middle, { steps: 10 });
     await page.mouse.up();
@@ -265,6 +289,7 @@ for (const lang of ["en", "zh"]) {
     const add = chat.getByTestId("dock-add").filter({ visible: true }).first();
     await add.click();
     const rows = page.getByRole("menu").locator('[data-testid^="dock-add-"]');
+    await expect(rows.first()).toBeVisible();
     expect(await labels(rows)).toEqual(choices);
     await expect(page.getByTestId("dock-add-hide")).toHaveCount(0);
     await rows.first().focus();
@@ -284,9 +309,14 @@ for (const lang of ["en", "zh"]) {
     const location = page.url();
     const divider = chat.locator('[data-testid="dock-resizer"][aria-orientation="vertical"]');
     const dividerBox = await divider.boundingBox();
-    await page.mouse.move(dividerBox.x + 1, dividerBox.y + dividerBox.height / 2);
+    await page.mouse.move(
+      dividerBox.x + dividerBox.width / 2,
+      dividerBox.y + dividerBox.height / 2,
+    );
     await page.mouse.down();
-    await page.mouse.move(1, dividerBox.y + dividerBox.height / 2, { steps: 6 });
+    await page.mouse.move(1, dividerBox.y + dividerBox.height / 2, {
+      steps: 6,
+    });
     await page.mouse.move(dividerBox.x + 32, dividerBox.y + dividerBox.height / 2, { steps: 6 });
     await page.mouse.up();
     await expect(appBody).toHaveAttribute("data-resize-check", "kept");
@@ -327,7 +357,10 @@ test("only an opened resource directory appears in Apps when two Sessions use Br
     );
   const sessionRow = (session) =>
     page.locator('button[data-session-id="' + session.sessionId + '"]:visible');
-  const shortcuts = page.getByRole("button", { name: "Shortcuts", exact: true });
+  const shortcuts = page.getByRole("button", {
+    name: "Shortcuts",
+    exact: true,
+  });
   await shortcuts.click();
   await page.getByTestId("dock-launcher-open-" + browser).click();
   await expect(tab(first)).toBeVisible();

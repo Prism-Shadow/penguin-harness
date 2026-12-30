@@ -576,7 +576,7 @@ test("searching, sorting and folding the sidebar's apps keeps the open page and 
     .click();
   const palette = page.getByRole("dialog").getByRole("combobox");
   await palette.fill("gamma");
-  await expect(page.getByRole("option", { name: /^Gamma/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /^Gamma/ })).toHaveCount(1);
   await palette.press("Escape");
   await expect(palette).toHaveCount(0);
   // As they were opened, so that the choice of Name has something to change.

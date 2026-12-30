@@ -1,18 +1,18 @@
 /**
  * - Workspace conversations keep their own drafts and staged files while switching full pages, and
  *   over a reload.
- * - A conversation deleted elsewhere takes the upload that waited in it off the server.
  * - A conversation and a running app share the screen; dock actions preserve the actual iframe.
  * - A phone selects the other conversation from the Workspace in its drawer.
  * - Returning to an unsent conversation restores its staged upload and text.
  * - Account settings and repeated New chat shortcuts leave a fresh sidebar empty; sending
  *   creates one real conversation in its Workspace.
+ * - A conversation deleted elsewhere takes the upload that waited in it off the server.
  */
 import { test, expect } from "@playwright/test";
-import { shortcutsButton } from "./shortcuts.mjs";
 import { ADMIN_ID, ADMIN_PASSWORD, login, provisionAndLogin } from "./auth.mjs";
-import { watchSocket } from "./api-socket.mjs";
+import { watchApi, watchSocket } from "./api-socket.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
+import { shortcutsButton } from "./shortcuts.mjs";
 
 const composer = '[data-slot="composer"] textarea';
 const slot = (page, id) => page.locator(`[data-workspace-page="${id}"]`);
@@ -136,7 +136,7 @@ for (const width of [1280, 375]) {
     const chat = slot(page, owner);
     const draft = chat.locator(composer);
     await draft.fill("Return to this conversation");
-    const drawer = page.getByRole("banner").getByRole("button", { name: /^Sessions/ });
+    const drawer = page.getByRole("banner").getByRole("button", { name: /^Chats/ });
     async function showSidebar() {
       if (width < 768) await drawer.click();
     }
@@ -235,7 +235,8 @@ test("a workbench shares the session viewport and its iframe survives changing p
   const dockTab = page.getByRole("tab", { name: /Support/ });
   await expect(dockTab).toBeVisible();
   const frame = app.locator("iframe").first();
-  await expect(frame).toBeVisible();
+  // The first opening builds the app.
+  await expect(frame).toBeVisible({ timeout: 60_000 });
   const node = await frame.elementHandle();
   const original = await node.contentFrame();
   await original.evaluate(() => (window.workspaceContinuity = "initial frame"));
@@ -298,8 +299,9 @@ test("dragging a running app previews the right dock that receives it", async ({
   await expect(app).toHaveAttribute("data-pane", "right");
   await expect(chat.locator(composer)).toHaveValue("Preserve this draft across the drop");
   expect(await document.evaluate(() => window.dropContinuity)).toBe("running");
+  // The panel opens to the width the preview showed.
+  await expect.poll(async () => Math.round((await dock.boundingBox()).width)).toBe(410);
   const after = await dock.boundingBox();
-  expect(Math.round(after.width)).toBe(410);
   await info.attach("after-drop", { body: await page.screenshot(), contentType: "image/png" });
   for (const key of ["x", "y", "width", "height"]) {
     expect(
@@ -315,18 +317,8 @@ test.describe("on a touch phone", () => {
   test("the Session shortcut opens the App Center without starting an app or terminal", async ({
     page,
   }) => {
+    const { sent } = await watchApi(page);
     const [first] = await start(page, "mobileappshortcuts");
-    const written = [];
-    page.on("request", (request) => {
-      const url = new URL(request.url());
-      if (
-        request.method() === "POST" &&
-        (url.pathname === "/api/terminals" ||
-          url.pathname.endsWith("/windows") ||
-          url.pathname.endsWith("/tabs"))
-      )
-        written.push(url.pathname);
-    });
     const chat = slot(page, first);
     await (await shortcutsButton(chat)).tap();
     const openCenter = page.getByRole("menuitem", { name: "Open App Center", exact: true });
@@ -336,7 +328,7 @@ test.describe("on a touch phone", () => {
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(320);
     await openCenter.tap();
     await expect(page.getByRole("list", { name: "App Center", exact: true })).toBeVisible();
-    expect(written).toEqual([]);
+    expect(sent("POST", /^\/api\/terminals$|\/(windows|tabs)$/)).toEqual([]);
   });
 });
 
@@ -350,7 +342,7 @@ test("a phone switches between full conversations in the drawer", async ({ page 
   await expect(slot(page, second)).not.toBeVisible();
   await page
     .getByRole("banner")
-    .getByRole("button", { name: /^Sessions/ })
+    .getByRole("button", { name: /^Chats/ })
     .click();
   await sessionRow(page, second).click();
   await expect(slot(page, second)).toBeVisible();
@@ -405,15 +397,10 @@ test("a fresh sidebar gains its first conversation only after sending", async ({
   await expect(sessions).toHaveCount(0);
   await page.keyboard.press("ControlOrMeta+Alt+n");
   await page.keyboard.press("ControlOrMeta+Alt+n");
-  await side
-    .getByRole("button", { name: new RegExp("^" + user) })
-    .last()
-    .click();
-  await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
-  const settings = page.getByRole("navigation", { name: "Settings categories" });
-  await expect(settings).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(settings).toHaveCount(0);
+  await side.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(page.getByRole("navigation", { name: "Settings categories" })).toBeVisible();
+  await page.getByRole("button", { name: "Back to app", exact: true }).click();
+  await expect(draft.locator(composer)).toBeVisible();
   await expect(apps(page)).toHaveCount(0);
   await expect(sessions).toHaveCount(0);
   await draft.locator(composer).fill("Record this navigation check");

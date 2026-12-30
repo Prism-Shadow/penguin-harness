@@ -42,7 +42,7 @@ test("the keys held appear one by one, the chord is taken, and Undo changes take
   page,
 }) => {
   await open(page);
-  await row(page, "New chat: ⌥⌘N").click();
+  await row(page, "Search: ⌘K").click();
   const recording = page.locator("[data-settings-page] button[aria-pressed=true]");
   await page.keyboard.down("Alt");
   await expect(recording.locator("[data-slot=kbd]")).toHaveText(["⌥"]);
@@ -51,10 +51,10 @@ test("the keys held appear one by one, the chord is taken, and Undo changes take
   await page.keyboard.press("KeyL");
   await page.keyboard.up("Meta");
   await page.keyboard.up("Alt");
-  await expect(row(page, "New chat: ⌥⌘L")).toBeVisible();
+  await expect(row(page, "Search: ⌥⌘L")).toBeVisible();
 
   await page.getByRole("button", { name: "Undo changes" }).click();
-  await expect(row(page, "New chat: ⌥⌘N")).toBeVisible();
+  await expect(row(page, "Search: ⌘K")).toBeVisible();
   await expect(page.getByRole("button", { name: "Undo changes" })).toBeDisabled();
 });
 
@@ -86,5 +86,5 @@ test("on a phone a row is as high as its words", async ({ page }) => {
   const rows = page.locator("[data-settings-anchor^=shortcut-]");
   // A name and up to two lines under it, once the page has its own font.
   await expect.poll(async () => (await rows.first().boundingBox()).height).toBeLessThan(90);
-  await expect(row(page, "New chat: ⌥⌘N")).toBeVisible();
+  await expect(row(page, "Search: ⌘K")).toBeVisible();
 });

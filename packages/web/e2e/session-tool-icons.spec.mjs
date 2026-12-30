@@ -1,6 +1,7 @@
 /**
  * One thing has one icon, as a browser draws it: a dock tool wears one drawing in the launcher's
- * menu, in the "+" menu and on its tab, and the docked App Center's tab wears the App Center's.
+ * menu, in the "+" menu, on its tab and on its row in the sidebar, and the docked App Center's tab
+ * wears the App Center's.
  */
 import { expect, test } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
@@ -11,9 +12,13 @@ const catalogKinds = ["terminal", "builtin-browser"];
 const kinds = ["workspace", ...catalogKinds, "agents", "trace", "memory"];
 /** A row's or a tab's drawing: one file at every size, so the same address. */
 const drawing = (root) => root.locator(".pk-app-icon > img").first().getAttribute("src");
-// An app's own picture, on its card.
+// An app's own picture, on its card and on its row in the sidebar.
 const mark = (root, kind) =>
-  root.locator('[data-app="system_agent/session-tools-' + kind + '"] img');
+  root.locator(
+    ["data-app", "data-app-row"]
+      .map((name) => "[" + name + '="system_agent/session-tools-' + kind + '"] img')
+      .join(", "),
+  );
 const picture = (root, kind) => mark(root, kind).first().getAttribute("src");
 
 for (const [name, width, themeId, themeMode] of [
@@ -23,7 +28,9 @@ for (const [name, width, themeId, themeMode] of [
   test.describe(name, () => {
     test.use({ viewport: { width, height: 800 }, hasTouch: name === "phone" });
 
-    test("a dock tool wears one drawing in the menus and on its tab", async ({ page }) => {
+    test("a dock tool wears one drawing in the menus, on its tab and in the sidebar", async ({
+      page,
+    }) => {
       await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
       await setAccountPrefs(page.request, { lang: "en", themeId, themeMode });
       const { projects } = await (await page.request.get("/api/projects")).json();
@@ -51,7 +58,7 @@ for (const [name, width, themeId, themeMode] of [
       const filesTile = catalog.locator('li[data-app="system_agent/session-tools-workspace"]');
       await expect(filesTile).toHaveCount(0);
       const ids = [];
-      const drawer = page.getByRole("banner").getByRole("button", { name: /^Sessions/ });
+      const drawer = page.getByRole("banner").getByRole("button", { name: /^Chats/ });
       for (let i = 0; i < 2; i++) {
         const created = await page.request.post(project + "/agents/default_agent/sessions", {
           data: {},
@@ -72,16 +79,14 @@ for (const [name, width, themeId, themeMode] of [
         const shortcuts = await shortcutsButton(page);
         await shortcuts.click();
         for (const kind of kinds) {
-          const entry = page.getByTestId("dock-launcher-open-" + kind).filter({ visible: true });
+          const entry = page.getByTestId("dock-launcher-open-" + kind);
           const glyph = await drawing(entry);
           if (shortcutsByKind.has(kind)) expect(glyph).toBe(shortcutsByKind.get(kind));
           else shortcutsByKind.set(kind, glyph);
         }
         expect(new Set(shortcutsByKind.values()).size).toBe(kinds.length);
         if (id === ids[0]) {
-          const appCenter = page
-            .getByTestId("dock-launcher-open-app-center")
-            .filter({ visible: true });
+          const appCenter = page.getByTestId("dock-launcher-open-app-center");
           const catalogIcon = await drawing(appCenter);
           await appCenter.click();
           for (const kind of catalogKinds) {
@@ -107,7 +112,7 @@ for (const [name, width, themeId, themeMode] of [
           await page.locator('[data-testid^="dock-toggle-"][aria-pressed="true"]').click();
           await (await shortcutsButton(page)).click();
         }
-        const terminal = page.getByTestId("dock-launcher-open-terminal").filter({ visible: true });
+        const terminal = page.getByTestId("dock-launcher-open-terminal");
         if (name === "phone") await terminal.tap();
         else await terminal.click();
         const tab = page.locator(
@@ -118,8 +123,7 @@ for (const [name, width, themeId, themeMode] of [
       }
       if (name === "phone") await drawer.click();
       const running = page.getByRole("navigation", { name: "Apps", exact: true });
-      const row = running.locator('[data-app-row="system_agent/session-tools-terminal"]');
-      await expect(row).toHaveCount(0);
+      await expect(mark(running, "terminal")).toHaveCount(0);
       await page.getByRole("link", { name: /^App Center(?: ·|$)/ }).click();
       await catalog
         .locator('li[data-app="system_agent/session-tools-terminal"] > button')
@@ -129,7 +133,8 @@ for (const [name, width, themeId, themeMode] of [
         page.getByRole("searchbox", { name: "Search Sessions with open terminals" }),
       ).toBeVisible();
       if (name === "phone") await drawer.click();
-      await expect(row).toBeVisible();
+      await expect(mark(running, "terminal")).toBeVisible();
+      expect(await picture(running, "terminal")).toBe(shortcutsByKind.get("terminal"));
     });
   });
 }

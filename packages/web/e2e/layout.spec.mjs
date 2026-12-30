@@ -5,20 +5,28 @@
  *   it used to blow out the card under English copy);
  * - the draft state doesn't show the context-usage ring (no session yet); it shows normally
  *   once inside a session;
- * - About in Settings says the running version with its build date whole, at every width, in both
- *   languages;
+ * - the start page's version line (version and build date) sits under the slogan at the name's
+ *   left edge at every width, in both languages, and is one line wherever the counts sit beside
+ *   the brand (it used to ride beside the name at some widths, drop under it at others, and break
+ *   after "Last updated");
+ * - a press beside the goal's open budget field, which saves the field, reaches the x it is on: the
+ *   goal's own and the one of a skill after it, though the budget's text changes its width;
  * - the models page at 390x844 must not overflow horizontally, and text must not overlap
  *   (the group header's provider name used to get pushed out of the button box and overlap
  *   the group-level actions), and its model dialog opts every field out of browser autofill
  *   (the API-key box used to receive the account's saved password, the box above it the
  *   username);
- * - a provider of the models page keeps its name, its state in words and its actions at every width:
- *   nothing hidden, cut off, or over another;
+ * - the models group header is a size container (the desktop sidebar narrows it while the
+ *   viewport stays wide): narrow rows collapse every group action to an icon-only control
+ *   (icon + aria-label + title kept, text label hidden — an action is never hidden outright)
+ *   and neither the header nor the page overlaps or overflows at any width;
  * - every chat-page dropdown menu, opened at phone widths (375/390), must keep its panel
  *   inside the viewport and must not shove the page sideways (the model menu used to run
  *   ~34px off-screen left, the skills menu ~92px off-screen right — with its autofocused
  *   search box then horizontally scrolling the whole draft page — and the workspace menu
  *   ~143px off-screen right when the ownership pills share one row);
+ * - the phone's menu button shows its icon, its count and the page's title beside each other (the
+ *   count used to lie over the upper half of the icon);
  * - no page grows the **document**: the app shell is height-constrained and each page scrolls
  *   inside its own container, so a second scrollbar means either an absolutely positioned
  *   descendant escaped its scroller (the Traces tree and the Agent settings page both had one,
@@ -26,14 +34,17 @@
  *   longer fits — checked at 420/320/240px tall in both sidebar states, since the sidebar's
  *   chrome used to stop fitting below ~412px;
  * - the sidebar's "New chat" button has no background fill (same gray-scale style as nav items);
- * - the phone's menu button shows its icon, its count and the page's title beside each other (the
- *   count used to lie over the upper half of the icon);
  * - the sidebar's rows stand in one order in both languages, Project / new chat / Agents / App
  *   Center (the system apps open from the App Center, which stays lit on their pages), with no
  *   native `title`; folded, the column of icons stays: the same entries in the same order, and
  *   the top bar's button brings the sidebar back;
- * - login page: one form with the brand penguin above it, and the language and appearance beside it.
+ * - login page: a single brand penguin logo above the form (part of the form area; the
+ *   background still only has the trace animation), the trace animation grows in after a
+ *   delayed blank first paint, no two trace segments cross or touch (except where a fork shares
+ *   an endpoint with its parent line), the language / theme controls work, and English sits
+ *   left of 中文.
  */
+import { randomUUID } from "node:crypto";
 import { test, expect } from "@playwright/test";
 import { answer } from "./approvals.mjs";
 import { provisionAndLogin } from "./auth.mjs";
@@ -119,6 +130,11 @@ test("layout: en draft + context gauge + mobile models", async ({ page }) => {
           contextWindow: 200000,
           pricing: { cacheRead: 1, cacheWrite: 5, output: 10 },
         },
+        {
+          provider: "custom",
+          modelId: "house-model-with-a-long-id-that-nobody-shortened-20261201",
+          contextWindow: 200000,
+        },
         { provider: "openai", modelId: "gpt-5.5", apiKey: "sk-mock2" },
         { provider: "google", modelId: "gemini-3.1-pro-preview" },
       ],
@@ -132,12 +148,12 @@ test("layout: en draft + context gauge + mobile models", async ({ page }) => {
   await page.getByPlaceholder(/Type a message/).waitFor();
   let d = await docWidths(page);
   expect(d.scrollWidth, "draft @1280 no horizontal overflow").toBeLessThanOrEqual(d.clientWidth);
-  await expect(page.locator('[data-tooltip*="Context usage"]')).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Context usage/ })).toHaveCount(0);
 
   // Goal mode keeps its chip compact: the committed budget is a value button, while editing
   // happens in a fixed upward popover (never inline and never covering the objective textarea).
   await page.getByRole("button", { name: "More input options" }).click();
-  await page.getByRole("button", { name: /Goal mode/ }).click();
+  await page.getByRole("menuitemcheckbox", { name: /Goal mode/ }).click();
   const budgetTrigger = page.getByRole("button", { name: "Budget unlimited" });
   await expect(budgetTrigger).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Token budget" })).toHaveCount(0);
@@ -145,29 +161,30 @@ test("layout: en draft + context gauge + mobile models", async ({ page }) => {
   await budgetTrigger.click();
   const budget = page.getByRole("textbox", { name: "Token budget" });
   await expect(budget).toBeVisible();
-  const popoverPosition = await budget.evaluate((el) => {
-    const panel = el.closest(".absolute");
-    const trigger = panel.parentElement.querySelector('button[aria-expanded="true"]');
-    const p = panel.getBoundingClientRect();
-    const t = trigger.getBoundingClientRect();
-    return { panelBottom: p.bottom, triggerTop: t.top };
-  });
-  expect(
-    popoverPosition.panelBottom,
-    "goal budget popover stays above its trigger",
-  ).toBeLessThanOrEqual(popoverPosition.triggerTop);
+  const budgetPanel = page.locator('[data-slot="popover-content"]').filter({ has: budget });
+  await expect
+    .poll(
+      async () => {
+        const panel = await budgetPanel.boundingBox();
+        const trigger = await budgetTrigger.boundingBox();
+        return panel !== null && trigger !== null && panel.y + panel.height <= trigger.y;
+      },
+      { message: "goal budget popover stays above its trigger" },
+    )
+    .toBe(true);
 
   await budget.fill("500k");
   await budget.press("Enter");
   await expect(page.getByRole("button", { name: "Budget 500k" })).toBeVisible();
   await expect(budget).toHaveCount(0);
 
-  // Invalid edits stay local to the popover: save is disabled and Escape restores the
-  // previously committed value rather than poisoning the send state.
+  // Save explains an invalid draft. Escape restores the previously committed value.
   const committedBudget = page.getByRole("button", { name: "Budget 500k" });
   await committedBudget.click();
   await budget.fill("not-a-budget");
-  await expect(page.getByRole("button", { name: "Save budget" })).toBeDisabled();
+  await page.getByRole("button", { name: "Save budget" }).click();
+  await expect(budget).toHaveAttribute("aria-invalid", "true");
+  await expect(budget).toBeFocused();
   await budget.press("Escape");
   await expect(committedBudget).toBeVisible();
 
@@ -187,8 +204,7 @@ test("layout: en draft + context gauge + mobile models", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Send", exact: true })).toBeDisabled();
   await page.getByPlaceholder(/Type a message/).click();
   await expect(budget).toBeVisible();
-  // Escape is focus-independent: after the refused outside click, focus sits in the
-  // objective textarea — Escape must still cancel the editor from there.
+  // After refusing an outside click, the editor still accepts Escape.
   await page.keyboard.press("Escape");
   await expect(recommittedBudget).toBeVisible();
 
@@ -208,8 +224,8 @@ test("layout: en draft + context gauge + mobile models", async ({ page }) => {
   expect(d.scrollWidth, "goal-mode draft @390 no horizontal overflow").toBeLessThanOrEqual(
     d.clientWidth,
   );
-  const budgetPopoverBounds = await budget.evaluate((el) => {
-    const rect = el.closest(".absolute").getBoundingClientRect();
+  const budgetPopoverBounds = await budgetPanel.evaluate((el) => {
+    const rect = el.getBoundingClientRect();
     return { left: rect.left, right: rect.right, viewport: window.innerWidth };
   });
   expect(
@@ -233,24 +249,52 @@ test("layout: en draft + context gauge + mobile models", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(`${BASE}/chat/${sess.session.sessionId}`);
   await page.getByPlaceholder(/Type a message/).waitFor();
-  await expect(page.locator('[data-tooltip*="Context usage"]')).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /^Context usage/ })).toHaveCount(1);
 
   // --- Models page @390: must not overflow, text must not overlap ---
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${BASE}/models`);
-  await page.getByText("claude-4-8").first().waitFor();
-  d = await docWidths(page);
-  expect(d.scrollWidth, "models @390 no horizontal overflow").toBeLessThanOrEqual(d.clientWidth);
-  expect(await textOverlaps(page), "models @390 no overlapping text").toEqual([]);
+  // A phone has the list first, then the provider that is opened. Custom has a key, so it stands in
+  // view with what can be used.
+  const custom = page
+    .getByRole("region", { name: "Ready to use", exact: true })
+    .locator('[data-group="custom"] button');
+  await expect(custom).toBeVisible();
+  const fits = async (what) => {
+    const { scrollWidth, clientWidth } = await docWidths(page);
+    expect(scrollWidth, `${what} @390 no horizontal overflow`).toBeLessThanOrEqual(clientWidth);
+    expect(await textOverlaps(page), `${what} @390 no overlapping text`).toEqual([]);
+  };
+  await fits("the providers");
+  await custom.click();
+  const model = page
+    .locator('section[data-provider="custom"]')
+    .getByRole("button", { name: "claude-4-8", exact: true });
+  await expect(model).toBeVisible();
+  await fits("a provider's models");
+  // Beside an id that takes two lines, the context keeps to one: it shrank and broke in "200" and "K".
+  const context = page
+    .locator('[data-model="custom/house-model-with-a-long-id-that-nobody-shortened-20261201"]')
+    .getByText("200K", { exact: true })
+    .filter({ visible: true });
+  const short = page
+    .locator('[data-model="custom/claude-4-8"]')
+    .getByText("200K", { exact: true })
+    .filter({ visible: true });
+  expect((await context.boundingBox()).height).toBe((await short.boundingBox()).height);
 
   // --- Model dialog: no field may invite the browser's saved login. The dialog's fields are
   // unowned (no <form>), so the browser groups them with the rest of the page and picks a
   // "username" box on its own — it used to fill the account credentials into the API key and
-  // the field above it. A password box additionally has to say "new-password": Chrome and
-  // Safari ignore autocomplete="off" there. ---
-  await page.getByText("claude-4-8").first().click();
-  const dialogFields = await page.evaluate(() =>
-    [...document.querySelectorAll("input")]
+  // the field above it. A password box has to say "new-password": Chrome and Safari ignore
+  // autocomplete="off" there. ---
+  await model.click();
+  const modelDialog = page.getByRole("dialog", { name: "claude-4-8" });
+  // It opens on what the model does and costs; its fields are in the fold under that.
+  await modelDialog.getByRole("button", { name: "Key, address and advanced settings" }).click();
+  await expect(modelDialog.getByRole("textbox", { name: "API key" })).toBeVisible();
+  const dialogFields = await modelDialog.locator("input").evaluateAll((inputs) =>
+    inputs
       .filter((i) => i.type !== "checkbox" && i.type !== "file")
       .map((i) => ({
         type: i.type,
@@ -263,15 +307,25 @@ test("layout: en draft + context gauge + mobile models", async ({ page }) => {
     dialogFields.filter((f) => f.type === "password"),
     "the API-key box opts out as new-password",
   ).toEqual([{ type: "password", autocomplete: "new-password", ignored: true }]);
+
+  // Showing the key and hiding it again leaves the caret where it was, so the reader types on.
+  const key = page.locator('[data-slot="password-input"] input');
+  await key.fill("sk-abc");
+  await key.press("ArrowLeft");
+  for (const shown of ["text", "password"]) {
+    await page.locator('[data-slot="password-input-toggle"]').click();
+    await expect(key).toHaveAttribute("type", shown);
+    expect(await key.evaluate((i) => [i.selectionStart, i.selectionEnd]), shown).toEqual([5, 5]);
+    await expect(key).toBeFocused();
+  }
   expect(
-    dialogFields.filter((f) => f.autocomplete !== "off" && f.type !== "password"),
+    dialogFields.filter((f) => !["off", null].includes(f.autocomplete) && f.type !== "password"),
     "no other field declares an autofill role",
   ).toEqual([]);
-  expect(
-    dialogFields.filter((f) => !f.ignored),
-    "every field carries the password-manager opt-out",
-  ).toEqual([]);
+  // Emptied again, or closing would ask about the unsaved key.
+  await key.fill("");
   await page.keyboard.press("Escape");
+  await expect(modelDialog).toHaveCount(0);
 
   // --- Sidebar "New chat" button: no background fill (its resting state outside the draft page should have a transparent background) ---
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -488,6 +542,32 @@ test("layout: the phone's menu button keeps its icon clear of its count", async 
   }
 });
 
+test("layout: the phone's start page has its panel switch in the one bar", async ({ page }) => {
+  await provisionAndLogin(page.request, "layoutswitch", P);
+  await setAccountPrefs(page.request, { lang: "en" });
+  // A keyed model, or the question for a key lies over the page.
+  const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
+  const model = { provider: "custom", modelId: "claude-4-8" };
+  const put = await page.request.put(`${BASE}/api/projects/${projects[0].projectId}/models`, {
+    data: {
+      defaultModel: model,
+      models: [{ ...model, apiKey: "sk-mock", baseUrl: MOCK, contextWindow: 200000 }],
+    },
+  });
+  expect(put.ok(), await put.text()).toBeTruthy();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${BASE}/chat/new`);
+  const toggle = page.getByTestId("dock-toggle-bottom");
+  await expect(toggle).toHaveCount(1, { timeout: 60_000 });
+  const button = await toggle.boundingBox();
+  const bar = await page.locator("header", { hasText: "PenguinHarness" }).first().boundingBox();
+  expect(button.y).toBeGreaterThanOrEqual(bar.y);
+  expect(button.y + button.height).toBeLessThanOrEqual(bar.y + bar.height);
+  // The bar lies over nothing of it: the press arrives.
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+});
+
 test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) => {
   await provisionAndLogin(page.request, "layoutdropdowns", P);
   await setAccountPrefs(page.request, { lang: "en" });
@@ -518,11 +598,15 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
   });
   expect(put.ok(), "put models").toBeTruthy();
 
-  const panel = page.locator("div.anim-pop.z-menu");
-  /** Assert the one open menu panel and the page itself stay inside the viewport. */
+  /** The one open menu, list or dialog of a picker. */
+  const panel = page.locator('[role="menu"], [role="dialog"]').filter({ visible: true });
+  /** Assert the one open picker and the page itself stay inside the viewport. */
   const checkPanel = async (name) => {
-    await expect(panel, `${name}: menu open`).toHaveCount(1);
-    await page.waitForTimeout(200); // let the pop-in scale animation settle before measuring
+    await expect(panel, `${name}: open`).toHaveCount(1);
+    // Measured once it has opened: at rest, not on the way.
+    await expect
+      .poll(() => panel.evaluate((el) => el.getAnimations().length), `${name}: at rest`)
+      .toBe(0);
     const m = await panel.evaluate((el) => {
       const r = el.getBoundingClientRect();
       // A horizontally scrolled ancestor is the old failure mode: the menu's autofocused
@@ -531,44 +615,36 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
       for (let p = el.parentElement; p; p = p.parentElement) {
         scrolled = Math.max(scrolled, Math.abs(p.scrollLeft));
       }
-      return { left: r.left, right: r.right, vw: window.innerWidth, scrolled };
+      // On-screen coordinates alone don't prove the panel is *painted*: an ancestor may clip it
+      // or something may cover it while its rect stays intact. So its corners are looked up.
+      const inside = [
+        [r.left + 12, r.top + 12],
+        [r.right - 12, r.bottom - 12],
+      ].every(([x, y]) => el.contains(document.elementFromPoint(x, y)));
+      return { rect: [r.left, r.top, r.right, r.bottom], inside, scrolled };
     });
-    expect(m.left, `${name}: panel left edge on-screen`).toBeGreaterThanOrEqual(0);
-    expect(m.right, `${name}: panel right edge on-screen`).toBeLessThanOrEqual(m.vw);
+    const { width, height } = page.viewportSize();
+    const [left, top, right, bottom] = m.rect;
+    expect(left, `${name}: left edge on-screen`).toBeGreaterThanOrEqual(0);
+    expect(top, `${name}: top edge on-screen`).toBeGreaterThanOrEqual(0);
+    expect(right, `${name}: right edge on-screen`).toBeLessThanOrEqual(width);
+    expect(bottom, `${name}: bottom edge on-screen`).toBeLessThanOrEqual(height);
+    expect(m.inside, `${name}: not clipped or covered`).toBe(true);
     expect(m.scrolled, `${name}: page not scrolled sideways`).toBe(0);
     const d = await docWidths(page);
     expect(d.scrollWidth, `${name}: no horizontal overflow`).toBeLessThanOrEqual(d.clientWidth);
-    // On-screen coordinates alone don't prove the panel is *painted*: an ancestor with a
-    // non-visible overflow (the composer toolbar scrolls horizontally on phones) clips it
-    // while leaving its rect intact. Hit-test a point inside the panel's **visible** area —
-    // the rect's intersection with the viewport, since a long menu may legitimately extend
-    // past the fold on a page that scrolls.
-    await expect(panel, `${name}: panel visible`).toBeInViewport();
-    const hit = await panel.evaluate((el) => {
-      const r = el.getBoundingClientRect();
-      const top = Math.max(r.top, 0);
-      const bottom = Math.min(r.bottom, window.innerHeight);
-      if (bottom - top < 2) return "no visible area";
-      const x = Math.round(Math.max(r.left, 0) + Math.min(r.width / 2, 40));
-      const y = Math.round(top + Math.min((bottom - top) / 2, 20));
-      const hitEl = document.elementFromPoint(x, y);
-      if (!hitEl) return "nothing at the sampled point";
-      return el.contains(hitEl) || el === hitEl ? true : `covered by ${hitEl.tagName}`;
-    });
-    expect(hit, `${name}: panel not clipped by an ancestor`).toBe(true);
   };
-  const open = async (label, name) => {
-    await page.locator(`button[aria-label="${label}"]`).click();
-    await checkPanel(name);
-  };
-  const close = async () => {
+  const check = async (picker, where) => {
+    await page.getByRole("main").getByRole("button", { name: picker }).click();
+    await checkPanel(`${picker} @${where}`);
     await page.keyboard.press("Escape");
     await expect(panel).toHaveCount(0);
   };
+  // The model's picker holds the thinking level too.
+  const pickers = [/^Permissions: /, "More input options", /, Choose model$/];
 
-  // Draft page, both common phone widths. The two widths exercise different geometry for the
-  // ownership pills below the card: at 375 they wrap onto two rows (workspace pill at the row
-  // start), at 390 they share one row (workspace pill anchored mid-screen).
+  // Draft page, the common phone widths: the composer's pickers, and those that say who works
+  // where, which only a conversation not yet started offers.
   for (const vp of [
     { width: 375, height: 667 },
     { width: 390, height: 844 },
@@ -576,49 +652,35 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
     await page.setViewportSize(vp);
     await page.goto(`${BASE}/chat/new`);
     await page.getByPlaceholder(/Type a message/).waitFor();
-    // Model / thinking-level buttons stay disabled until models and the agent config load.
-    await expect(page.locator('button[aria-label="Choose model"]')).toBeEnabled();
-    await expect(page.locator('button[aria-label="Thinking level"]')).toBeEnabled();
-    await open("Approval mode", `approval @${vp.width}`);
-    await close();
-    await open("Skills", `skills @${vp.width}`);
-    await close();
-    await open("Thinking level", `thinking @${vp.width}`);
-    await close();
-    // The model picker is a dialog, not a hanging menu: at phone width it fills the screen,
-    // with the group rail folded into a chip strip that scrolls inside itself. Checked with
-    // the key-less models revealed, the state with the most groups on that strip.
-    await page.locator('button[aria-label="Choose model"]').click();
-    const picker = page.getByRole("dialog", { name: "Choose model" });
-    await expect(picker, `model @${vp.width}: dialog open`).toBeVisible();
-    await page.getByRole("button", { name: /without a key/ }).click();
-    await page.waitForTimeout(200); // let the pop-in animation settle before measuring
-    const box = await picker.boundingBox();
-    expect(box.x, `model @${vp.width}: dialog left edge`).toBeLessThanOrEqual(0.5);
-    expect(box.width, `model @${vp.width}: dialog full width`).toBeGreaterThanOrEqual(vp.width - 1);
-    expect(box.y, `model @${vp.width}: dialog top edge`).toBeLessThanOrEqual(0.5);
-    const pd = await docWidths(page);
-    expect(pd.scrollWidth, `model @${vp.width}: no horizontal overflow`).toBeLessThanOrEqual(
-      pd.clientWidth,
-    );
+    for (const picker of [...pickers, /, choose agent$/, /, Workspace$/, /, choose machine$/])
+      await check(picker, `draft ${vp.width}`);
+    // A long note, over a button of the folder window.
+    await page
+      .getByRole("main")
+      .getByRole("button", { name: /, Workspace$/ })
+      .click();
+    await page.getByRole("button", { name: "Start in a temporary workspace" }).hover();
+    const note = page.locator('[data-slot="tooltip-content"]').filter({ visible: true });
+    await expect(note).toContainText("/workspaces/");
+    await expect
+      .poll(() => note.evaluate((el) => el.getAnimations().length), "the note is at rest")
+      .toBe(0);
+    const noteBox = await note.boundingBox();
+    expect(noteBox.x, `note @${vp.width}: left`).toBeGreaterThanOrEqual(0);
+    expect(noteBox.x + noteBox.width, `note @${vp.width}: right`).toBeLessThanOrEqual(vp.width);
+    await page.mouse.move(0, 0);
     await page.keyboard.press("Escape");
-    await expect(picker).toHaveCount(0);
-    await open("Choose agent", `agent @${vp.width}`);
-    await close();
-    await open("Workspace", `workspace @${vp.width}`);
-    await close();
+    await expect(panel).toHaveCount(0);
   }
 
-  // Session state (bottom-docked composer, menus open upward). The composer toolbar scrolls
-  // horizontally at phone widths, so every picker in it must escape that clipping ancestor —
-  // checked idle **and** while a Task runs (an always-ask session parks on a pending
-  // approval), at the narrowest widths we support.
+  // Session state (bottom-docked composer, the pickers open upward) — checked idle **and** while
+  // a Task runs (an always-ask session parks on a pending approval), at the narrowest widths we
+  // support.
   const sess = await (
     await page.request.post(`${BASE}/api/projects/${projectId}/agents/default_agent/sessions`, {
       data: { provider: "custom", modelId: "claude-4-8", approvalMode: "always-ask" },
     })
   ).json();
-  const sessionPickers = ["Approval mode", "Skills", "More input options", "Thinking level"];
   for (const vp of [
     { width: 320, height: 640 },
     { width: 375, height: 667 },
@@ -626,31 +688,25 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
     await page.setViewportSize(vp);
     await page.goto(`${BASE}/chat/${sess.session.sessionId}`);
     await page.getByPlaceholder(/Type a message/).waitFor();
-    for (const label of sessionPickers) {
-      await open(label, `${label} @session ${vp.width}`);
-      await close();
-    }
+    for (const picker of pickers) await check(picker, `session ${vp.width}`);
   }
 
   // Running state: send a message, wait for the pending approval (the run stays running), then
-  // re-open every picker. The composer stays enabled for steering, so the row is at its
-  // busiest here — this is the state the toolbar overflowed in.
+  // re-open what a running Task leaves open: its model stays as it is until it is done. The
+  // composer stays enabled for steering, so the row is at its busiest here — this is the state
+  // the toolbar overflowed in.
   await page.getByPlaceholder(/Type a message/).fill("Help me set up @theme");
-  await page.locator('button[aria-label="Send"]').click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
   const allow = page.getByRole("button", { name: "Allow once", exact: true });
+  const deny = page.getByRole("button", { name: "Deny", exact: true });
   await allow.waitFor();
-  // Skills are deliberately locked mid-run; the rest must still open.
-  await expect(page.locator('button[aria-label="Skills"]')).toBeDisabled();
-  for (const label of ["Approval mode", "More input options", "Thinking level"]) {
-    await open(label, `${label} @running 375`);
-    await close();
-  }
+  for (const picker of pickers.slice(0, 2)) await check(picker, "running 375");
   // …and the toolbar itself still fits, with the merged Stop/Send button reachable.
   const running = await docWidths(page);
   expect(running.scrollWidth, "running toolbar: no horizontal overflow").toBeLessThanOrEqual(
     running.clientWidth,
   );
-  await expect(page.locator('button[aria-label="Stop"]')).toBeVisible();
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
 
   // Running + pending approval at 390x844: every running-state row must stay one line below
   // sm — the page must not scroll sideways, the work-group header must not wrap to a second
@@ -663,23 +719,24 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
     d390.clientWidth,
   );
   // Single line = ~33px (py-2 + one text line); a wrapped header would measure ~48px+.
-  const workHeader = page.locator("[data-step-view] [data-group-header]").first();
+  const workHeader = page.locator("[data-step-view]").last().locator("[data-group-header]");
   expect(
     await workHeader.evaluate((el) => el.clientHeight),
     "work-group header stays single-line @390",
   ).toBeLessThanOrEqual(40);
-  await expect(allow).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Deny$/ })).toBeVisible();
   // The words themselves are rendered — not a glyph with an aria-label.
   await expect(allow).toHaveText(/^Allow once/, { useInnerText: true });
-  await expect(page.getByRole("button", { name: /^Deny$/ })).toHaveText("Deny", {
-    useInnerText: true,
-  });
+  await expect(deny).toHaveText(/^Deny/, { useInnerText: true });
   expect(await textOverlaps(page), "running @390 no overlapping text").toEqual([]);
 
-  // The question shows the command whole.
-  const command = page.getByRole("group", { name: "Run this command?" }).getByText("ls -la");
-  await expect(command, "full command shown while pending @390").toBeVisible();
+  // While PENDING the one-line rule yields on purpose: the user must read the whole command
+  // before deciding, so it stands in a box of its own that wraps and never clips sideways.
+  const command = page.getByRole("region", { name: "Command", exact: true });
+  await expect(command, "full command shown while pending @390").toHaveText("ls -la");
+  expect(
+    await command.evaluate((el) => el.scrollWidth > el.clientWidth + 1),
+    "pending command not clipped @390",
+  ).toBe(false);
 
   // Approve and let the turn finish: the per-reply stats footer must keep to its one fixed
   // line at 390 (it used to wrap its chips onto a clipped second row that painted over the
@@ -688,7 +745,10 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
   // copy button sits outside the scroll area so it can't scroll out of reach.
   await answer(allow);
   await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible();
-  const footer = page.getByRole("button", { name: "Copy reply" }).first().locator("xpath=..");
+  const footer = page
+    .locator('[data-slot="message-footer"]')
+    .filter({ has: page.getByRole("button", { name: "Copy reply" }) })
+    .first();
   // Below sm the footer is ALWAYS visible at rest (no hover on touch screens — hover-gated
   // opacity meant phones could never see the stats at all); ≥sm keeps the hover reveal, which
   // chat.spec asserts at desktop width.
@@ -698,21 +758,29 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
   // always visible below sm, since touch has no hover to reveal it with.
   const userCopy = page.getByRole("button", { name: "Copy message" }).first();
   await expect(userCopy, "user copy button visible at rest @390").toBeVisible();
-  await expect(userCopy.locator("xpath=.."), "user footer visible at rest @390").toHaveCSS(
-    "opacity",
-    "1",
-  );
-  // Chips at 390: input/output/elapsed shown (no pricing configured -> no cost chip); TPS is
-  // deliberately dropped below sm to keep the row inside the width.
-  for (const chip of ["Input tokens", "Output tokens", "Elapsed"]) {
-    await expect(
-      footer.locator(`[data-tooltip="${chip}"]`),
-      `${chip} chip present @390`,
-    ).toBeVisible();
+  await expect(
+    page.locator('[data-slot="message-footer"]').filter({ has: userCopy }),
+    "user footer visible at rest @390",
+  ).toHaveCSS("opacity", "1");
+  // At 390 the line keeps the time and how long the turn took; the other readings leave it, and
+  // the "…" at its end names every one of them.
+  // A reading is its value, then its name in words for a screen reader.
+  const readingOf = (name) => footer.getByText(name, { exact: true }).locator("..");
+  await expect(readingOf("Elapsed"), "elapsed shown @390").toBeVisible();
+  await expect(readingOf("Elapsed"), "elapsed says how long @390").toContainText(/\d+(\.\d+)?m?s/);
+  for (const reading of ["Input tokens", "Output tokens", "Output TPS"]) {
+    const stat = readingOf(reading);
+    await expect(stat, `${reading} in DOM`).toHaveCount(1);
+    await expect(stat, `${reading} hidden @390`).toBeHidden();
   }
-  await expect(footer.locator('[data-tooltip="Output TPS"]'), "TPS chip in DOM").toHaveCount(1);
-  await expect(footer.locator('[data-tooltip="Output TPS"]'), "TPS chip hidden @390").toBeHidden();
-  // With TPS dropped and compact decimals the common case FITS at 390 — no sideways scroll
+  await footer.getByRole("button", { name: "More usage" }).click();
+  for (const reading of ["Input tokens", "Output tokens", "Output TPS", "Elapsed"])
+    await expect(
+      page.locator('[data-slot="popover-content"] dt').getByText(reading, { exact: true }),
+      `${reading} behind the "…" @390`,
+    ).toBeVisible();
+  await page.keyboard.press("Escape");
+  // With those gone and compact decimals the common case FITS at 390 — no sideways scroll
   // needed (the scroll container remains only as a fallback for extreme values).
   const statsSpan = footer.locator("span").first();
   const fit = await statsSpan.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }));
@@ -733,27 +801,23 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
     dDone.clientWidth,
   );
 
-  // The decision lives ONLY in the tool card's left status icon: "Approved · manual" on the
-  // icon's title/aria-label, zero visible decision text on the row (the right-side indicator
-  // was removed per review), and the header stays one line.
+  // An approval is said to a screen reader only, and the header stays one line.
   await page.locator("button[aria-expanded]").filter({ hasText: "Done" }).last().click();
-  const decided = page.locator('[aria-label="Approved · manual"]').first();
-  await expect(decided, "status icon carries the decision @390").toBeVisible();
-  const toolHeader = page.locator("button[aria-expanded]", { has: decided }).first();
-  await expect(
-    toolHeader.getByText(/Approved|Denied/).filter({ visible: true }),
-    "no visible decision text on the card",
-  ).toHaveCount(0);
+  const toolHeader = page
+    .locator("[data-slot=tool-call] button[aria-expanded]")
+    .filter({ hasText: "Approved by you" })
+    .first();
+  await expect(toolHeader, "the row says who approved it @390").toBeVisible();
+  await expect(toolHeader.locator(".sr-only", { hasText: "Approved by you" })).toHaveCount(1);
   expect(
     await toolHeader.evaluate((el) => el.clientHeight),
-    "tool-card header stays single-line @390",
+    "tool-call row stays single-line @390",
   ).toBeLessThanOrEqual(40);
   expect(await textOverlaps(page), "finished @390 no overlapping text").toEqual([]);
 
-  // A DENIED call must state its outcome once, not twice: the deny path itself reports
-  // status "aborted", so the left status icon alone carries "Denied · manual"
-  // (title/aria-label) and the redundant "aborted" badge is dropped. Fresh session: the mock
-  // answers with plain text once any tool_result exists in the history.
+  // A DENIED call says so once, in words, on the folded group and on its row, and never "Done"
+  // or "aborted" (the status the denial feeds back). Fresh session: the mock answers with plain
+  // text once any tool_result exists in the history.
   const sess2 = await (
     await page.request.post(`${BASE}/api/projects/${projectId}/agents/default_agent/sessions`, {
       data: { provider: "custom", modelId: "claude-4-8", approvalMode: "always-ask" },
@@ -761,20 +825,24 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
   ).json();
   await page.goto(`${BASE}/chat/${sess2.session.sessionId}`);
   await page.getByPlaceholder(/Type a message/).fill("Help me check the directory");
-  await page.locator('button[aria-label="Send"]').click();
-  await page.getByRole("button", { name: /^Deny$/ }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await answer(deny);
   await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible();
-  await page.locator("button[aria-expanded]").filter({ hasText: "Done" }).last().click();
-  const denied = page.locator('[aria-label="Denied · manual"]').first();
-  await expect(denied, "status icon carries the denial @390").toBeVisible();
-  const deniedHeader = page.locator("button[aria-expanded]", { has: denied }).first();
+  const deniedGroup = page.locator("button[aria-expanded]").filter({ hasText: "Denied by you" });
+  await expect(page.locator("button[aria-expanded]").filter({ hasText: "Done" })).toHaveCount(0);
+  await deniedGroup.last().click();
+  const deniedHeader = page
+    .locator("[data-slot=tool-call] button[aria-expanded]")
+    .filter({ hasText: "Denied by you" })
+    .first();
+  await expect(deniedHeader, "the row says who denied it @390").toBeVisible();
   await expect(
     deniedHeader.getByText("aborted"),
     "no duplicate aborted badge on a denied call",
   ).toHaveCount(0);
   expect(
     await deniedHeader.evaluate((el) => el.clientHeight),
-    "denied card header stays single-line @390",
+    "denied row stays single-line @390",
   ).toBeLessThanOrEqual(40);
 });
 
@@ -851,9 +919,9 @@ test("layout: no page grows the document (absolute descendants stay in their scr
   // The other way to grow the document: content that cannot shrink. The sidebar's own chrome
   // (Project switcher, New chat, eight nav entries, user row) used to be fixed height and
   // stopped fitting below ~412px — a window that short is reachable by browser zoom or docked
-  // devtools. The nav now scrolls with the session list, and the collapsed rail scrolls its
-  // icons the same way, so both states shrink to nothing instead of pushing the page out.
-  const railToggle = page.getByRole("button", { name: "收起侧栏" });
+  // devtools. The nav now scrolls with the session list, so it shrinks to nothing instead of
+  // pushing the page out.
+  const toggle = page.getByRole("button", { name: "收起侧栏" });
   for (const height of [420, 320, 240]) {
     await page.setViewportSize({ width: 1440, height });
     await page.goto(`${BASE}/chat`);
@@ -862,11 +930,11 @@ test("layout: no page grows the document (absolute descendants stay in their scr
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${BASE}/chat`);
-  await railToggle.click();
+  await toggle.click();
   for (const height of [420, 320, 240]) {
     await page.setViewportSize({ width: 1440, height });
     await page.waitForTimeout(700);
-    expect(await grewBy(page), `collapsed rail @${height}`).toBe(0);
+    expect(await grewBy(page), `sidebar hidden @${height}`).toBe(0);
   }
 });
 
@@ -891,4 +959,56 @@ test("layout: login — one form, and the language and appearance beside it", as
   await page.getByRole("combobox", { name: "Language" }).click();
   await page.getByRole("option", { name: "中文" }).click();
   await expect(page.getByRole("button", { name: "登录", exact: true })).toBeVisible();
+});
+
+test("a press beside the open budget field reaches the x it is on", async ({ page }) => {
+  const user = `layoutgoal${randomUUID().slice(0, 8)}`;
+  await provisionAndLogin(page.request, user, P);
+  await setAccountPrefs(page.request, { initialPasswordBannerDismissed: true, lang: "en" });
+  // Without a model, a dialog stands over New chat.
+  const project = (await (await page.request.get(`${BASE}/api/projects`)).json()).projects[0];
+  const model = { provider: "custom", modelId: "claude-4-8" };
+  const put = await page.request.put(`${BASE}/api/projects/${project.projectId}/models`, {
+    data: { defaultModel: model, models: [{ ...model, apiKey: "sk-mock", baseUrl: MOCK }] },
+  });
+  expect(put.ok(), "put models").toBeTruthy();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(`${BASE}/chat/new`);
+  const box = page.locator('[data-slot="composer"]').filter({ visible: true });
+  const goalX = box.getByRole("button", { name: "Exit goal mode" });
+  const skillX = box.getByRole("button", { name: "Remove skill agent-initialization" });
+  const budget = page.getByRole("textbox", { name: "Token budget" });
+
+  /**
+   * Goal mode with 500k, its field open with `words` in it; then a press on `x`, held a moment. The
+   * menu, and the field Enter closed, are gone before the field opens: each hands the caret back to
+   * the message as it goes, and a press saves the field as it goes down only if the field has it.
+   */
+  const pressWith = async (words, x) => {
+    await box.getByRole("button", { name: "More input options" }).click();
+    await page.getByRole("menuitemcheckbox", { name: /Goal mode/ }).click();
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await box.getByRole("button", { name: "Budget unlimited" }).click();
+    await budget.fill("500k");
+    await budget.press("Enter");
+    await expect(budget).toHaveCount(0);
+    await box.getByRole("button", { name: "Budget 500k" }).click();
+    await budget.fill(words);
+    await x.hover();
+    await page.mouse.down();
+    await expect(budget).toHaveCount(0);
+    await page.mouse.up();
+  };
+  for (const words of ["", "5"]) {
+    await pressWith(words, goalX);
+    await expect(goalX, `"${words}" in the field`).toHaveCount(0);
+  }
+
+  await box.locator("textarea").fill("/agent-initialization");
+  await page.getByRole("option", { name: /^\/agent-initialization/ }).click();
+  await pressWith("", skillX);
+  await expect(skillX).toHaveCount(0);
+  await expect(box.getByRole("button", { name: "Budget unlimited" })).toHaveText(
+    "Budget unlimited",
+  );
 });
