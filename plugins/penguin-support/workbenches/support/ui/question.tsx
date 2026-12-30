@@ -200,7 +200,7 @@ export function Question({
                     footer={
                       <>
                         <time dateTime={at} className="text-xs text-muted-foreground">
-                          {when(at, language)}
+                          {when(at, language, true)}
                         </time>
                         <CopyButton
                           value={text}
