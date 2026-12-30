@@ -30,6 +30,19 @@ import type { StreamRenderer } from "./render.js";
 import { dim } from "./render.js";
 import { TaskOutcome, type TaskEnd } from "./task-outcome.js";
 
+/** What a followed run is shown on: the line renderer's part that `watchTask` and `SessionView` use. */
+export type RunOutput = Pick<
+  StreamRenderer,
+  | "handle"
+  | "followSession"
+  | "setContextWindow"
+  | "beginUserPrompt"
+  | "endUserPrompt"
+  | "noteApprovalDecision"
+  | "printAboveInput"
+  | "endTask"
+>;
+
 /** Server events the watcher understands (structural subset of the server's ServerEvent union). */
 interface ServerEventFrame {
   type: string;
@@ -216,7 +229,7 @@ export interface WatchTaskOptions {
   sessionId: string;
   t: Messages;
   /** Renders the stream; omit for `--json` runs (messages are still parsed for text collection). */
-  renderer?: StreamRenderer;
+  renderer?: RunOutput;
   /**
    * Answers an `approval_request` (the [y/n] prompt); the decision is POSTed back.
    * Absent = the request is left pending untouched — a passive watcher (the poll form,

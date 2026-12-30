@@ -23,8 +23,8 @@ import { isPartialPayload } from "@prismshadow/penguin-core";
 import type { MessagesResponse, SessionStatus } from "@prismshadow/penguin-server/api";
 import type { ServerClient, Messages } from "@prismshadow/penguin-server/cli";
 
-import { dim, type StreamRenderer } from "./render.js";
-import { SessionStream, watchTask, type ApprovalPrompt } from "./server-task.js";
+import { dim } from "./render.js";
+import { SessionStream, watchTask, type ApprovalPrompt, type RunOutput } from "./server-task.js";
 
 /** What a join found: the history to print, and how the run under way (if any) came back. */
 export interface SessionJoin {
@@ -45,7 +45,7 @@ export interface SessionViewOptions {
   sessionId: string;
   t: Messages;
   /** The renderer runs are drawn with. */
-  renderer: () => StreamRenderer;
+  renderer: () => RunOutput;
   /** Asks an approval a followed run waits on. */
   approvalPrompt: ApprovalPrompt;
   /** Where a goal's round lines go. */
