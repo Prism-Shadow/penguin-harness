@@ -110,7 +110,7 @@ test("without a line, an app further down says so in its place", async (t) => {
 
 test("an app is one file: what it shares with others came with the page", () => {
   const page = needs(fs.readdirSync(assets).find((f) => /^home-.*\.js$/.test(f) && fs.readFileSync(path.join(assets, f), "utf8").includes("data-without-saying")))
-  for (const text of ["Climb it again", "sea bass", "Developer"]) {
+  for (const text of ["Climb it again", "sea bass", "Developer", "Collected today"]) {
     const file = fileWith(text)
     assert.deepEqual([...needs(file)].filter((f) => f !== file && !page.has(f)), [], `name what the app with “${text}” uses in src/home/app-place.tsx`)
   }

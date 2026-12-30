@@ -15,6 +15,7 @@ const files = import.meta.glob<{ default: string }>("./apps/*/*.tsx", { query: "
 const copy = {
   en: {
     wrote: (lines: number) => `The Agent wrote ${lines} lines. `,
+    took: (lines: number, parts: number) => `${lines} lines by the Agent, ${parts} parts from the kit.`,
     comma: ", ",
     and: " and ",
     came: " came from Penguin Kit.",
@@ -24,6 +25,7 @@ const copy = {
   },
   zh: {
     wrote: (lines: number) => `Agent 写了 ${lines} 行。`,
+    took: (lines: number, parts: number) => `Agent 写了 ${lines} 行，用了 ${parts} 个现成的组件。`,
     comma: "、",
     and: "、",
     came: " 来自 Penguin Kit。",
@@ -34,24 +36,28 @@ const copy = {
 } satisfies Record<Lang, unknown>
 
 /** What an app cost to write: its lines, the kit's parts that weren't written, each a way to its page, and the code. */
-export function MadeOf({ app, className }: { app: AppName; className?: string }) {
+export function MadeOf({ app, short, className }: { app: AppName; short?: boolean; className?: string }) {
   const { lang } = usePrefs()
   const t = copy[lang]
   const { lines, parts } = linesOf(app)
   return (
     <div className={cn("flex flex-col items-start gap-3", className)}>
-      <p className="max-w-md text-pretty">
-        {t.wrote(lines)}
-        {parts.map((part, i) => (
-          <React.Fragment key={part.slug}>
-            {i === 0 ? null : i === parts.length - 1 ? t.and : t.comma}
-            <Link to={`/docs/components/${part.slug}`} className="kit-link">
-              {part.title}
-            </Link>
-          </React.Fragment>
-        ))}
-        {t.came}
-      </p>
+      {short ? (
+        <p className="text-pretty">{t.took(lines, parts.length)}</p>
+      ) : (
+        <p className="max-w-md text-pretty">
+          {t.wrote(lines)}
+          {parts.map((part, i) => (
+            <React.Fragment key={part.slug}>
+              {i === 0 ? null : i === parts.length - 1 ? t.and : t.comma}
+              <Link to={`/docs/components/${part.slug}`} className="kit-link">
+                {part.title}
+              </Link>
+            </React.Fragment>
+          ))}
+          {t.came}
+        </p>
+      )}
       <Sheet>
         <SheetTrigger render={<Button variant="outline" size="sm" />}>
           <CodeXmlIcon />

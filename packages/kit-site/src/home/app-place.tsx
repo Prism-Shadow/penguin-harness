@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Card, cn, IconText, Segmented, Slider, StatusIcon, Switch } from "@prismshadow/penguin-kit"
+import { AnimatedNumber, Card, cn, FieldLabel, IconText, NumberInput, PictureChoice, Segmented, Slider, StatusIcon, Switch } from "@prismshadow/penguin-kit"
 
 import { useAsked } from "../site/ask-again"
 import { NotHere } from "../site/not-here"
@@ -8,7 +8,7 @@ import { NotHere } from "../site/not-here"
  * What the apps use of the kit and the page itself does not. Named here, it comes with the page, and an app
  * is one file that can fail: a browser doesn't ask again for a file that several others share.
  */
-const PARTS = [Card, IconText, Segmented, Slider, StatusIcon, Switch]
+const PARTS = [AnimatedNumber, Card, FieldLabel, IconText, NumberInput, PictureChoice, Segmented, Slider, StatusIcon, Switch]
 
 type App = React.ComponentType<{ playing?: boolean; headingLevel?: 1 | 2 | 3 }>
 

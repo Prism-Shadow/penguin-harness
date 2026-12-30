@@ -25,7 +25,7 @@ test("what is said of an app is counted from its files", () => {
   const { kit, ...own } = count(app, "// a leaf\nexport const Leaf = null\n")
   assert.deepEqual(own, { lines: 6, names: ["Button"] })
   assert.equal(kit, kitLines(["Button"]))
-  assert.deepEqual(Object.keys(countAll()), ["darkroom", "florist", "menu", "roast", "wall"])
+  assert.deepEqual(Object.keys(countAll()), ["alarm", "darkroom", "florist", "menu", "roast", "wall"])
 })
 
 test("the kit's lines are the code behind the names", () => {

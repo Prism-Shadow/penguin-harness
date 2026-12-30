@@ -1,7 +1,7 @@
 import { Link } from "react-router"
-import { buttonVariants } from "@prismshadow/penguin-kit"
+import { Bubble, BubbleContent, buttonVariants } from "@prismshadow/penguin-kit"
 
-import FloristApp from "../home/apps/florist/app"
+import AlarmApp from "../home/apps/alarm/app"
 import { AlreadyWritten } from "../home/already-written"
 import { AppPlace } from "../home/app-place"
 import { MadeOf } from "../home/made-of"
@@ -12,27 +12,32 @@ import { type Lang, usePrefs } from "../site/prefs"
 import { components } from "../site/registry"
 import { DOWNLOAD } from "../site/repository"
 
+const florist = () => import("../home/apps/florist/app")
 const darkroom = () => import("../home/apps/darkroom/app")
 const menu = () => import("../home/apps/menu/app")
 const wall = () => import("../home/apps/wall/app")
 
 const copy = {
   en: {
-    title: ["An app for", "a florist,", "by an Agent."],
+    title: ["One sentence,", "one page for", "an Agent."],
+    asked: "Build me a page: the site breaks at night, the Agent finds the cause, and asks me before it rolls back.",
     saves: "Penguin Kit saves tokens.",
-    lead: `The component library of PenguinHarness: ${components.length} React parts are there already. The Agent writes only what is the shop’s own.`,
+    lead: `${components.length} React parts, made for PenguinHarness.`,
     start: "Download PenguinHarness",
     browse: "Browse components",
+    florist: "An app for a florist.",
     wall: "One for a climbing gym.",
     darkroom: ["One for a darkroom.", "Quiet while the paper lies in its tray. It speaks up when a hand is needed."],
     menu: ["One for a kitchen.", "Turn the sheet into Chinese."],
   },
   zh: {
-    title: ["给花店的", "应用，", "Agent 写的。"],
+    title: ["说一句话，", "搓一个 Agent", "页面。"],
+    asked: "搓一个页面：线上报警了，Agent 查日志、找原因，回滚之前先问我。",
     saves: "Penguin Kit 让 Agent 省 token。",
-    lead: `它是 PenguinHarness 的组件库，${components.length} 个 React 组件都是现成的，Agent 只写这家店自己的东西。`,
+    lead: `PenguinHarness 的组件库，${components.length} 个组件。`,
     start: "下载 PenguinHarness",
     browse: "浏览组件",
+    florist: "给花店的应用。",
     wall: "给岩馆的。",
     darkroom: ["给暗房的。", "相纸泡着的时候它不出声，要你动手了才亮起来。"],
     menu: ["给饭馆的。", "把菜单换成 English 看看。"],
@@ -55,6 +60,9 @@ export function HomePage() {
               </span>
             ))}
           </h1>
+          <Bubble variant="muted" className="mt-4 max-w-full">
+            <BubbleContent className="text-lg">{t.asked}</BubbleContent>
+          </Bubble>
           <p className="mt-4 font-heading text-2xl font-semibold tracking-tight">{t.saves}</p>
           <p className="mt-2 max-w-2xl text-lg text-pretty">{t.lead}</p>
           <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -65,11 +73,15 @@ export function HomePage() {
               {t.browse}
             </Link>
           </div>
-          <MadeOf app="florist" className="mt-auto pt-3 max-sm:pt-6" />
+          <MadeOf app="alarm" short className="mt-auto pt-3 max-sm:pt-6" />
         </header>
-        <div className="border-t [contain-intrinsic-height:auto_80rem] [content-visibility:auto] @6xl/page:min-h-0 @6xl/page:border-s @6xl/page:border-t-0">
-          <FloristApp headingLevel={2} />
+        <div className="border-t [contain-intrinsic-height:auto_80rem] [content-visibility:auto] @3xl/page:h-184 @6xl/page:h-auto @6xl/page:min-h-0 @6xl/page:border-s @6xl/page:border-t-0">
+          <AlarmApp headingLevel={2} />
         </div>
+      </section>
+      <section className="pt-24 @5xl/page:pt-40">
+        <Words title={t.florist} app="florist" wide className="px-(--site-page-px)" />
+        <AppPlace load={florist} headingLevel={3} className="mt-10 border-y @5xl/page:mt-14 @5xl/page:h-184" />
       </section>
       <AlreadyWritten />
       <section className="pt-24 @5xl/page:pt-40">
