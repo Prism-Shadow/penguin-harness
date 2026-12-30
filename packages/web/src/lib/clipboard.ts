@@ -35,23 +35,9 @@ export function writeClipboard(text: string): Promise<boolean> {
   return copy(text, { format: "text/plain" });
 }
 
-/** Whether this page can start a copy now and give what is copied later. */
-export const canCopyLater = (): boolean =>
-  typeof ClipboardItem !== "undefined" && navigator.clipboard?.write !== undefined;
-
-/** Copies text that isn't there yet, for a call in the gesture's own task (`canCopyLater`). */
-export const writeClipboardLater = (text: Promise<string>): Promise<boolean> =>
-  navigator.clipboard
-    .write([
-      new ClipboardItem({ "text/plain": text.then((t) => new Blob([t], { type: "text/plain" })) }),
-    ])
-    .then(
-      () => true,
-      () => false,
-    );
-
 /** Whether this page can put a picture on the clipboard: the copy command has no way to. */
-export const canCopyImage = canCopyLater;
+export const canCopyImage = (): boolean =>
+  typeof ClipboardItem !== "undefined" && navigator.clipboard?.write !== undefined;
 
 /**
  * Copies the picture at `src`, resolving to whether it reached the clipboard. It goes as a PNG,

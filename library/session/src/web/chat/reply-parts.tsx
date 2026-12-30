@@ -29,7 +29,6 @@ import {
   topsOf,
   type Gap,
 } from "./reply-rooms";
-import { READS, REPLY_READ } from "./picked-rows";
 import { scrollToFraction } from "./stream-follow";
 import { transcriptViewport } from "./transcript-rows";
 
@@ -69,6 +68,10 @@ const STEP_CHARS = 400;
 const RUSH_MS = 100;
 /** How long Ctrl or Command going down asks for the rest: it can be meant for something else. */
 const KEY_MS = 1000;
+/** What takes the text of a selection out of the page. */
+const READS = ["copy", "cut", "dragstart", "contextmenu"] as const;
+/** Raised on a reply by what is about to read its whole text from the page. */
+export const REPLY_READ = "penguin:reply-read";
 /** The marks of Markdown that are not in the text once it is drawn, a link's address among them. */
 const MARKS = /^#{1,6} |^\|[-:| ]+\|$|\]\([^()\s]*\)|[*`]+|~~|[[|]/gm;
 /** How often it is asked whether the menu that holds the view has closed. */
