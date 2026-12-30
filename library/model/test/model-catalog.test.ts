@@ -247,20 +247,27 @@ describe("model-catalog", () => {
     ["openrouter", "anthropic/claude-opus-5.6", "openrouter.ai/api/v1/responses"],
     ["openrouter", "anthropic/claude-sonnet-5.6", "openrouter.ai/api/v1/responses"],
     ["openrouter", "google/gemini-helium", "openrouter.ai/api/v1/responses"],
+    ["tokendance", "kimi-k3.2-flash", "tokendance.space/gateway/v1/chat/completions"],
+    ["tokendance", "glm-5.4", "tokendance.space/gateway/v1/chat/completions"],
+    ["tokendance", "minimax-m4", "tokendance.space/gateway/v1/responses"],
+    ["tokendance", "hy4.1-flash", "tokendance.space/gateway/v1/responses"],
+    ["openrouter", "moonshotai/kimi-k3.2-flash", "openrouter.ai/api/v1/chat/completions"],
+    ["openrouter", "tencent/hy4.1-flash", "openrouter.ai/api/v1/responses"],
   ])("sends a screenshot through %s with the %s preset", async (provider, modelId, endpoint) => {
     const entry = presetModelEntries().find(
       (row) => row.provider === provider && row.model_id === modelId,
     )!;
     expect(entry).toBeDefined();
     expect(entry.vision).not.toBe(false);
+    const providers = presetProviderTable();
+    providers[provider]!.api_key = "group-key";
     const fake = stubFetch(() =>
       Response.json({ error: { message: "Access required" } }, { status: 403 }),
     );
     try {
       const model = new GenerativeModel({
-        ...storedConnection(entry),
+        ...storedConnection(entry, providers),
         modelId: entry.model_id,
-        apiKey: "test-key",
         tools: [],
       });
       const stream = model.streamGenerate({
@@ -276,44 +283,11 @@ describe("model-catalog", () => {
       const request = fake.calls[0]!;
       const url = new URL(request.url);
       expect(url.origin + url.pathname).toBe(`https://${endpoint}`);
+      if (provider === "tokendance" || provider === "openrouter") {
+        expect(request.headers.get("authorization")).toBe("Bearer group-key");
+      }
       expect(JSON.parse(request.body).model).toBe(modelId);
       expect(request.body).toContain(PNG_BASE64);
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
-
-  it.each([
-    ["tokendance", "kimi-k3.2-flash", "chat/completions"],
-    ["tokendance", "glm-5.4", "chat/completions"],
-    ["tokendance", "minimax-m4", "responses"],
-    ["tokendance", "hy4.1-flash", "responses"],
-    ["openrouter", "moonshotai/kimi-k3.2-flash", "chat/completions"],
-    ["openrouter", "tencent/hy4.1-flash", "responses"],
-  ] as const)("%s sends %s through %s with the gateway key", async (provider, modelId, path) => {
-    const entry = presetModelEntries().find(
-      (row) => row.provider === provider && row.model_id === modelId,
-    )!;
-    const providers = presetProviderTable();
-    providers[provider]!.api_key = "group-key";
-    const connection = storedConnection(entry, providers);
-    const fake = stubFetch(() =>
-      Response.json({ error: { message: "test-reject" } }, { status: 400 }),
-    );
-    try {
-      await runOnce(
-        new GenerativeModel({
-          modelId: entry.model_id,
-          apiKey: connection.apiKey!,
-          baseUrl: connection.baseUrl!,
-          clientType: connection.clientType!,
-        }),
-      );
-      expect(fake.calls).toHaveLength(1);
-      const request = fake.calls[0]!;
-      expect(request.url).toBe(`${providers[provider]!.base_url}/${path}`);
-      expect(request.headers.get("authorization")).toBe("Bearer group-key");
-      expect(JSON.parse(request.body)).toMatchObject({ model: modelId, stream: true });
     } finally {
       vi.unstubAllGlobals();
     }
