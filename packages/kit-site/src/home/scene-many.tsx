@@ -1,6 +1,5 @@
 import * as React from "react"
 import {
-  AgentAvatar,
   Button,
   Card,
   StatusIcon,
@@ -22,7 +21,6 @@ export const manyScript: Script = [
 ]
 
 interface Chat {
-  agent: string
   machine: string
   title: Record<Lang, string>
   /** The lines it writes, and the ticks they come on. */
@@ -38,7 +36,6 @@ interface Chat {
 
 const chats: Chat[] = [
   {
-    agent: "agent_coder",
     machine: "build-box-02",
     title: { en: "Move settings to Field", zh: "设置表单迁移到 Field" },
     every: 2,
@@ -49,7 +46,6 @@ const chats: Chat[] = [
     },
   },
   {
-    agent: "agent_reviewer",
     machine: "this-mac",
     title: { en: "Review pull request #408", zh: "审查拉取请求 #408" },
     every: 3,
@@ -61,7 +57,6 @@ const chats: Chat[] = [
     },
   },
   {
-    agent: "agent_release",
     machine: "this-mac",
     title: { en: "Publish version 0.3", zh: "发布 0.3 版本" },
     every: 2,
@@ -74,7 +69,6 @@ const chats: Chat[] = [
     },
   },
   {
-    agent: "agent_research",
     machine: "gpu-runner",
     title: { en: "Compare three speech models", zh: "比较三个语音模型" },
     every: 4,
@@ -85,7 +79,6 @@ const chats: Chat[] = [
     },
   },
   {
-    agent: "agent_docs",
     machine: "this-mac",
     title: { en: "Translate the install guide", zh: "翻译安装指南" },
     every: 3,
@@ -96,7 +89,6 @@ const chats: Chat[] = [
     },
   },
   {
-    agent: "agent_watch",
     machine: "build-box-02",
     title: { en: "Watch last night’s build", zh: "盯着昨晚的构建" },
     every: 5,
@@ -148,7 +140,7 @@ export function ManyScene({ step, go, lang }: { step: number; go: (step: number)
       <ul className="grid min-h-0 flex-1 gap-3 @max-xl/stage:grid-rows-3 @xl/stage:grid-cols-3 @xl/stage:grid-rows-2">
         {list.map((c, i) => (
           <ChatPane
-            key={c.agent}
+            key={c.title.en}
             chat={c}
             lang={lang}
             shown={linesAt(c, tick)}
@@ -203,7 +195,6 @@ const ChatPane = React.memo(function ChatPane({
     <li className={cn("min-h-0", className)}>
       <Card flush className="h-full gap-0">
       <div className="flex items-center gap-2.5 px-3 pt-3 pb-2">
-        <AgentAvatar id={chat.agent} size="sm" />
         <div className="min-w-0 flex-1">
           <p className="truncate font-medium">{chat.title[lang]}</p>
         </div>
