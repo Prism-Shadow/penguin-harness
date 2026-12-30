@@ -3,7 +3,7 @@
 - **Date:** 2026-12-30
 - **Type:** refactor
 - **Scope:** `library/session`, `packages/web`
-- **PR:** [#0](https://github.com/Prism-Shadow/penguin-harness/pull/0)
+- **PR:** [#2599](https://github.com/Prism-Shadow/penguin-harness/pull/2599)
 
 [English](2026-12-30-shared-transcript-reducer.md)
 
