@@ -4,6 +4,7 @@
  *
  * - A cleared number and one the server would refuse are named on Save and not sent.
  * - Save sends what changed in its card alone; the other card's typing stays.
+ * - The thinking level shows the Project's until one is chosen, and a choice waits for Save.
  * - What is typed while a save is on its way stays, and so does a refused edit.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -25,6 +26,7 @@ import {
   agentServer,
   mountAgentApp,
 } from "@prismshadow/penguin-web/test-helpers/agent-app";
+import { pressOption } from "@prismshadow/penguin-web/test-helpers/agent-card";
 import {
   button,
   click,
@@ -139,6 +141,24 @@ describe("the Runtime tab", () => {
     await waitFor(() => save().disabled);
     expect(maxTurns().value).toBe("80");
     expect(hasUnsaved()).toBe(false);
+  });
+
+  it("shows the Project's thinking level, and sends a chosen one only on Save", async () => {
+    const { server } = await openRuntime(agentConfig(), "low");
+    const level = () => button(en.chat.thinkingLevel);
+    expect(level().textContent).toContain("low");
+    expect(hasUnsaved()).toBe(false);
+    await click(level());
+    const high = [...document.querySelectorAll<HTMLElement>('button, [role="option"]')].find(
+      (row) => row.textContent?.trim() === "high",
+    );
+    await pressOption(high!);
+    expect(server.writes()).toEqual([]);
+    await click(save());
+    await waitFor(() => !hasUnsaved());
+    expect(server.writes("/config").map((write) => write.body)).toEqual([
+      { config: { model: { thinkingLevel: "high" } } },
+    ]);
   });
 
   it("saves one card and leaves what is typed in the other", async () => {

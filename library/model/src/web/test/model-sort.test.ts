@@ -1,7 +1,7 @@
 /**
  * The order of a provider's models, and where the choice is kept.
  *
- * - By the price billed now; a free model leads low to high, one without a price ends either way.
+ * - By the price billed now, weighted as Agents use a model; a free model leads low to high, one without a price ends either way.
  * - By name as the card shows it, digit runs as numbers.
  * - Newest first by the version in the name.
  * - A choice belongs to one provider, also one named like an Object method.
@@ -50,6 +50,18 @@ describe("sorting a group's models", () => {
     const sorts = withModelGroupSort({}, "openrouter", "price-asc");
     const [group] = sortModelGroups(groupModelRows([mid, dear, cheap, tiny], ""), sorts, NOW, "en");
     expect(ids(group!.rows)).toEqual(["tiny", "cheap", "mid", "dear"]);
+  });
+
+  it("price orders use 85% cache hits, 10% cache misses and 5% output", () => {
+    // Cheap uncached input loses to cheap cache reads.
+    const inputCheap = row("input-cheap", ["1", "0.1", "0.1"]);
+    const cacheCheap = row("cache-cheap", ["0.01", "2", "6"]);
+    const evenlyPriced = row("evenly-priced", ["0.6", "0.6", "0.6"]);
+    expect(blendedPrice(cacheCheap, NOW)).toBeCloseTo(0.5085, 9);
+    const rows = [inputCheap, evenlyPriced, cacheCheap];
+    const lowFirst = ["cache-cheap", "evenly-priced", "input-cheap"];
+    expect(ids(sortGroupRows(rows, "price-asc", NOW, "en"))).toEqual(lowFirst);
+    expect(ids(sortGroupRows(rows, "price-desc", NOW, "en"))).toEqual(lowFirst.toReversed());
   });
 
   it.each(["en", "zh"])(
