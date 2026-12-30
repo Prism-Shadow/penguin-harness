@@ -31,9 +31,9 @@ const WORDS = {
     trees: "四棵树",
     treesIntro:
       "数字越大，Agent 用到它时要读的越多；这些都是用到才读，不常驻上下文。上一级的数字包含它自己和全部下级。",
-    files: "项目文件：每个文件夹里由 git 管理的文件数",
+    files: "项目代码：每个文件夹的代码行数，不算空行和测试",
     disk: (day: string) =>
-      `数据文件：\`~/.penguin/data\` 里的文件数，在 ${day} 用一份只聊过一次的新安装数出；0 表示用到才会有`,
+      `数据文件：\`~/.penguin/data\` 占用的磁盘空间，在 ${day} 用一份只聊过一次的新安装量出；0 表示用到才会有`,
     cli: "CLI：每条命令的 `--help` 输出多少字符，含下级命令",
     skills: "Skill：每份 `SKILL.md` 正文多少字符",
     principles: "原则",
@@ -83,9 +83,9 @@ const WORDS = {
     trees: "Four trees",
     treesIntro:
       "The larger the number, the more an Agent reads when it needs that entry; none of it is always in its context. An entry counts itself and all below it.",
-    files: "Project files: how many git tracks in each folder",
+    files: "Project code: lines of each folder, without blank lines and tests",
     disk: (day: string) =>
-      `Data files: how many are in \`~/.penguin/data\`, counted on ${day} in a new installation after one conversation; 0 fills with use`,
+      `Data files: disk space of \`~/.penguin/data\`, measured on ${day} in a new installation after one conversation; 0 fills with use`,
     cli: "CLI: characters each command's `--help` prints, its subcommands included",
     skills: "Skills: characters of each `SKILL.md`, without its head",
     principles: "Principles",
@@ -142,6 +142,13 @@ const quote = (text: string) =>
     .split("\n")
     .map((line) => (line === "" ? ">" : `> ${line}`))
     .join("\n");
+
+/** `0`, `640 B`, `12.3 KB`, `1.2 MB`. */
+export function diskSpace(bytes: number): string {
+  if (bytes < 1_000) return bytes === 0 ? "0" : `${bytes} B`;
+  const [value, unit] = bytes < 999_500 ? [bytes / 1_000, "KB"] : [bytes / 1_000_000, "MB"];
+  return `${value < 99.95 ? value.toFixed(1).replace(/\.0$/, "") : Math.round(value)} ${unit}`;
+}
 
 export function mapMarkdown(atlas: Atlas, locale: MapLocale): string {
   const words = WORDS[locale];
@@ -221,11 +228,16 @@ export function mapMarkdown(atlas: Atlas, locale: MapLocale): string {
   const total = (id: LegendId) => words.behind(grouped(legend(id).total));
   section(3, `${words.files}${total("files")}`);
   listed("files", ({ name }) => name, true);
-  section(3, `${words.disk(legend("data").measured!)}${total("data")}`);
+  section(
+    3,
+    `${words.disk(legend("data").measured!)}${words.behind(diskSpace(legend("data").total))}`,
+  );
   const stored = (entries: readonly LegendEntry[], depth: string) => {
     for (const { id, name, size, children = [] } of entries) {
       const place = byId.get(id);
-      out.push(`${depth}- \`${name}\` ${grouped(size)}${place ? words.behind(brief(place)) : ""}`);
+      out.push(
+        `${depth}- \`${name}\` ${diskSpace(size)}${place ? words.behind(brief(place)) : ""}`,
+      );
       stored(children, `${depth}  `);
     }
   };
