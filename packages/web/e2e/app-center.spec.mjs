@@ -346,9 +346,9 @@ test("tiles drag into a folder, step through the menu, keep their order, and res
   // Gamma dragged by the pointer onto the middle of Alpha: while it hovers, Alpha wears the ring
   // of a drop into it; on release, a folder of the two, in Alpha's place.
   const item = (id) => grid.locator(`li[data-app="default_agent/${id}"]`);
-  const from = await item("gamma").boundingBox();
   const to = await item("alpha").boundingBox();
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  // The page takes a press a moment after it is drawn: the hover waits until it reaches the tile.
+  await item("gamma").hover();
   await page.mouse.down();
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 });
   await expect(item("alpha")).toHaveAttribute("data-drop", "into");
