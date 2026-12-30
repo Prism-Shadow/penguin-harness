@@ -82,6 +82,7 @@ import {
 } from "./trace/index.js";
 import { ModelSwitchRefusedError, Session } from "./session.js";
 import { scriptPreToolUseHook, scriptStopHook, scriptUserPromptHook } from "./hooks/script-hook.js";
+import type { CommandCheck } from "./plugin/index.js";
 import type { ScriptHookOptions } from "./hooks/script-hook.js";
 import type { HookSubagentRequest, SessionHooks } from "./hooks/stop-hook.js";
 import { predatesEveryPromptHooks, userPromptTrigger } from "./plugin/versions.js";
@@ -199,6 +200,8 @@ export interface CreateAgentOptions {
  * in its config; this is what the HOSTING PROCESS adds on top, for every Agent.
  */
 export interface AgentAssembly {
+  /** Host checks run independently of the Project command policy. */
+  commandChecks?: readonly CommandCheck[];
   /**
    * Sections appended to the assembled system prompt, in order, each as `# <title>` +
    * text. Empty = the prompt is exactly the Agent's own.
@@ -1433,6 +1436,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
       // set, on. Tool permissions need no seam of their own: Session.toolPermission
       // answers from the Environment's toolset, which each rotation re-equips.
       commandPolicy: rt.commandPolicy,
+      ...(this.assembly?.commandChecks ? { commandChecks: this.assembly.commandChecks } : {}),
       ...extras,
     });
   }

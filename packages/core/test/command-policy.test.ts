@@ -484,6 +484,43 @@ describe("deny and ask rules together", () => {
   });
 });
 
+describe("host command checks", () => {
+  const workspaceDir = path.resolve("project");
+  it("checks the exact command and working directory that the tool receives", () => {
+    const check = vi.fn(() => undefined);
+    const review = { workspaceDir, checks: [check] };
+    const screen = (tool: string, args: object) =>
+      vetoForToolCall(tool, JSON.stringify(args), undefined, review);
+    screen("exec_command", { cmd: "first", command: "ignored", workdir: "../other" });
+    screen("exec_command", { command: "second" });
+    screen("input_command", { chars: "third\n" });
+    screen("input_command", { chars: "\u0003" });
+    screen("write_file", { cmd: "ignored" });
+    expect(check.mock.calls).toEqual([
+      ["first", workspaceDir, path.resolve(workspaceDir, "../other")],
+      ["second", workspaceDir, workspaceDir],
+      ["third\n", workspaceDir, ""],
+    ]);
+  });
+
+  it("keeps Project denials and asks for review if a check fails", () => {
+    const args = JSON.stringify({ cmd: "rm -rf /tmp/x" });
+    const review = {
+      workspaceDir,
+      checks: [
+        () => {
+          throw new Error("unavailable");
+        },
+      ],
+    };
+    expect(vetoForToolCall("exec_command", args, DENY_RM, review)?.action).toBe("deny");
+    expect(vetoForToolCall("exec_command", args, undefined, review)).toEqual({
+      action: "ask",
+      rule: "Command check failed",
+    });
+  });
+});
+
 describe("withCommandPolicy (the approval-boundary wrapper)", () => {
   const call = (cmd: string, name = "exec_command"): AmspRecord =>
     toolCall({ name, arguments: JSON.stringify({ cmd }), toolCallId: "c1" });

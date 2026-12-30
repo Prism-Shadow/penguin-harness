@@ -13,6 +13,8 @@
  * - The children's fallback approval sink is the same callback, so a child's call that
  *   arrives there with a policy reason reaches a person too.
  */
+import fs from "node:fs/promises";
+import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { approvalDecision, assistantText, toolCall, userText } from "@prismshadow/penguin-core";
 import type {
@@ -73,6 +75,91 @@ function requests(t: TestApp, sessionId: string) {
   });
   return seen;
 }
+
+it(
+  "preinstalls Command Guard for an existing Project and asks even with allow-all and no command policy",
+  { timeout: 30_000 },
+  async () => {
+    // The deletion is unreachable even if approval regresses.
+    const mock = await startMockLLM((n) =>
+      n === 1
+        ? {
+            toolUse: {
+              id: "toolu_cleanup",
+              name: "exec_command",
+              input: { cmd: 'false && rm -rf "$case_dir"/cache' },
+            },
+          }
+        : "Stopped.",
+    );
+    const t = await createTestApp({ titles: { maybeGenerate: () => {} } });
+    try {
+      const { cookie, user } = await provisionUser(t.app, "cleanup_user");
+      const project = user.userId + "-default_project";
+      // Simulate an upgrade with the shipped package and its generated manifest.
+      const assets = path.join(t.root, "pushed-assets");
+      const prefix = path.join(assets, "plugins");
+      const pkg = "@penguinharness/command-guard";
+      const dir = path.join(prefix, "node_modules", pkg);
+      await fs.mkdir(dir, { recursive: true });
+      const source = path.resolve(import.meta.dirname, "../../../plugins/command-guard");
+      for (const file of ["package.json", "ifaces.json", "dist", "icon.svg", "docs"]) {
+        await fs.cp(path.join(source, file), path.join(dir, file), { recursive: true });
+      }
+      await fs.writeFile(
+        path.join(prefix, "package.json"),
+        JSON.stringify({ dependencies: { [pkg]: "*" } }),
+      );
+      (t.deps.hmr as { assetsDir(): string | null }).assetsDir = () => assets;
+      expect(await t.reload()).toBe(true);
+      const api = apiClient(t.app, cookie);
+      const base = "/api/projects/" + project;
+      expect(await (await api.get(base + "/command-policy")).json()).toMatchObject({
+        enabled: false,
+      });
+      expect(
+        (
+          await api.put(base + "/models", {
+            defaultModel: { provider: "custom", modelId: MOCK_MODEL_ID },
+            models: [
+              {
+                provider: "custom",
+                modelId: MOCK_MODEL_ID,
+                apiKey: "sk-mock",
+                baseUrl: mock.url,
+                contextWindow: 200_000,
+              },
+            ],
+          })
+        ).status,
+      ).toBe(200);
+      const res = await api.post(base + "/agents/default_agent/sessions", {
+        approvalMode: "allow-all",
+      });
+      expect(res.status).toBe(201);
+      const { session } = (await res.json()) as SessionCreateResponse;
+      const seen = requests(t, session.sessionId);
+      const url = "/api/sessions/" + session.sessionId;
+      expect(
+        (await api.post(url + "/tasks", { input: [{ type: "text", text: "clean the cache" }] }))
+          .status,
+      ).toBe(202);
+      await waitFor(() => seen.length > 0 || mock.requests.length > 1, 15_000);
+      expect(seen[0]?.reason).toEqual({
+        kind: "policy",
+        rule: expect.stringContaining("Recursive deletion"),
+      });
+      expect((await api.post(url + "/approvals/toolu_cleanup", { decision: "deny" })).status).toBe(
+        204,
+      );
+      await waitFor(() => mock.requests.length > 1, 5_000);
+      expect(JSON.stringify(mock.requests[1]?.messages)).toContain("Tool call denied by user.");
+    } finally {
+      await t.cleanup();
+      await mock.close();
+    }
+  },
+);
 
 describe("a command-policy ask hit in a real conversation", { timeout: 30_000 }, () => {
   let t: TestApp;

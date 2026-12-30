@@ -163,6 +163,7 @@ import {
   type ClassCtx,
   type Json,
   type Opaque,
+  type Slot,
 } from "@prismshadow/penguin-core/kernel";
 import type { Sandbox, SandboxService } from "@prismshadow/penguin-library-sandbox/service";
 import { agentWritableRoots } from "@prismshadow/penguin-library-http/data-dirs";
@@ -190,7 +191,7 @@ import {
 import type { ModelScopeAuth } from "@prismshadow/penguin-library-model/modelscope-auth-service";
 import { TitleGenerator } from "@prismshadow/penguin-library-session/runtime/title-generator";
 import { loopbackHostRoles } from "./preview-token.js";
-import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
+import type { CommandCheck, SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import type { SessionSource } from "@prismshadow/amsp";
 import type { ListingView } from "@prismshadow/penguin-library-trace/listing";
 import type { AuthState } from "./ports.js";
@@ -4783,6 +4784,10 @@ export abstract class SessionEnv {
   abstract confineSpawn(ctx: ControlEnvContext): SpawnConfiner | null;
 }
 
+export interface SessionsSlots {
+  commandChecks: Slot<{}, Opaque<"CommandCheck", CommandCheck>>;
+}
+
 @Module({
   context: {
     version: 1,
@@ -4827,7 +4832,7 @@ export class SessionsModule {
   @Provide() env!: SessionEnv;
   @Provide() activity!: SessionActivity;
   @Bind("sessions.adopt-traces") adoptTraces!: AppInitializerFn;
-  setup() {
+  setup({ contributions }: ClassCtx) {
     const { config, settings, authState } = this;
     const log = (line: string) => this.log.info(line);
     const channels = this.channels as ChannelHub;
@@ -4842,6 +4847,7 @@ export class SessionsModule {
     const modelScopeAuth = this.modelScopeAuth;
 
     const assembly: AgentAssembly = {
+      commandChecks: (contributions.commandChecks ?? []).map((entry) => entry.code as CommandCheck),
       supportsChatAudio,
       // ModelScope's group key is an access token the bridge refreshes, so each request reads
       // it fresh. A model with a key of its own keeps that key (undefined = the credential

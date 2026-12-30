@@ -1587,6 +1587,9 @@ importers:
       '@penguinharness/browser-automation':
         specifier: workspace:*
         version: link:../../plugins/browser-automation
+      '@penguinharness/command-guard':
+        specifier: workspace:*
+        version: link:../../plugins/command-guard
       '@penguinharness/computer-use':
         specifier: workspace:*
         version: link:../../plugins/computer-use
@@ -1790,6 +1793,9 @@ importers:
       '@penguinharness/browser-automation':
         specifier: workspace:*
         version: link:../../plugins/browser-automation
+      '@penguinharness/command-guard':
+        specifier: workspace:*
+        version: link:../../plugins/command-guard
       '@penguinharness/computer-use':
         specifier: workspace:*
         version: link:../../plugins/computer-use
@@ -2034,6 +2040,9 @@ importers:
       '@penguinharness/browser-automation':
         specifier: workspace:*
         version: link:../../plugins/browser-automation
+      '@penguinharness/command-guard':
+        specifier: workspace:*
+        version: link:../../plugins/command-guard
       '@penguinharness/computer-use':
         specifier: workspace:*
         version: link:../../plugins/computer-use
@@ -2181,6 +2190,9 @@ importers:
       '@penguinharness/browser-automation':
         specifier: workspace:*
         version: link:../../plugins/browser-automation
+      '@penguinharness/command-guard':
+        specifier: workspace:*
+        version: link:../../plugins/command-guard
       '@penguinharness/computer-use':
         specifier: workspace:*
         version: link:../../plugins/computer-use
@@ -3093,6 +3105,18 @@ importers:
       ws:
         specifier: ^8.23.1
         version: 8.23.1
+
+  plugins/command-guard:
+    devDependencies:
+      '@prismshadow/penguin-core':
+        specifier: workspace:*
+        version: file:packages/core(supports-color@10.2.2)(ws@8.23.1)
+      tsup:
+        specifier: ^8.3.0
+        version: 8.5.1(jiti@2.7.0)(postcss@8.5.23)(supports-color@10.2.2)(tsx@4.22.4)(typescript@5.9.3)(yaml@2.9.0)
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@types/node@24.13.3)(@vitest/coverage-v8@4.1.12)(jsdom@30.1.2(@noble/hashes@1.8.0))(vite@7.3.7(@types/node@24.13.3)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.22.4)(yaml@2.9.0))
 
   plugins/computer-use:
     devDependencies:
@@ -4398,6 +4422,10 @@ packages:
 
   '@penguinharness/browser-automation@file:plugins/browser-automation':
     resolution: {directory: plugins/browser-automation, type: directory}
+    engines: {node: '>=24'}
+
+  '@penguinharness/command-guard@file:plugins/command-guard':
+    resolution: {directory: plugins/command-guard, type: directory}
     engines: {node: '>=24'}
 
   '@penguinharness/computer-use@file:plugins/computer-use':
@@ -9412,6 +9440,8 @@ snapshots:
 
   '@penguinharness/browser-automation@file:plugins/browser-automation': {}
 
+  '@penguinharness/command-guard@file:plugins/command-guard': {}
+
   '@penguinharness/computer-use@file:plugins/computer-use': {}
 
   '@penguinharness/continual-learning@https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.26/continual-learning-0.2.20.tgz': {}
@@ -9526,6 +9556,7 @@ snapshots:
       '@penguinharness/agent-state-gix': file:plugins/agent-state-gix
       '@penguinharness/backup': file:plugins/backup
       '@penguinharness/browser-automation': file:plugins/browser-automation
+      '@penguinharness/command-guard': file:plugins/command-guard
       '@penguinharness/computer-use': file:plugins/computer-use
       '@penguinharness/data-analysis': file:plugins/data-analysis
       '@penguinharness/goal': file:plugins/goal
@@ -9571,6 +9602,7 @@ snapshots:
       '@penguinharness/agent-state-gix': file:plugins/agent-state-gix
       '@penguinharness/backup': file:plugins/backup
       '@penguinharness/browser-automation': file:plugins/browser-automation
+      '@penguinharness/command-guard': file:plugins/command-guard
       '@penguinharness/computer-use': file:plugins/computer-use
       '@penguinharness/data-analysis': file:plugins/data-analysis
       '@penguinharness/goal': file:plugins/goal
@@ -12249,6 +12281,7 @@ snapshots:
       '@penguinharness/agent-state-gix': file:plugins/agent-state-gix
       '@penguinharness/backup': file:plugins/backup
       '@penguinharness/browser-automation': file:plugins/browser-automation
+      '@penguinharness/command-guard': file:plugins/command-guard
       '@penguinharness/computer-use': file:plugins/computer-use
       '@penguinharness/data-analysis': file:plugins/data-analysis
       '@penguinharness/goal': file:plugins/goal
@@ -12315,6 +12348,7 @@ snapshots:
       '@penguinharness/agent-state-gix': file:plugins/agent-state-gix
       '@penguinharness/backup': file:plugins/backup
       '@penguinharness/browser-automation': file:plugins/browser-automation
+      '@penguinharness/command-guard': file:plugins/command-guard
       '@penguinharness/computer-use': file:plugins/computer-use
       '@penguinharness/data-analysis': file:plugins/data-analysis
       '@penguinharness/goal': file:plugins/goal
@@ -12381,6 +12415,7 @@ snapshots:
       '@penguinharness/agent-state-gix': file:plugins/agent-state-gix
       '@penguinharness/backup': file:plugins/backup
       '@penguinharness/browser-automation': file:plugins/browser-automation
+      '@penguinharness/command-guard': file:plugins/command-guard
       '@penguinharness/computer-use': file:plugins/computer-use
       '@penguinharness/data-analysis': file:plugins/data-analysis
       '@penguinharness/goal': file:plugins/goal

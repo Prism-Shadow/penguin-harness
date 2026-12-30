@@ -32,6 +32,7 @@ import {
   buildModelSwitchMessage,
   stripLeadingMarkerBlocks,
 } from "@prismshadow/amsp/markers";
+import type { CommandCheck } from "./plugin/index.js";
 import type {
   AmspRecord,
   SessionMetaMessage,
@@ -69,7 +70,7 @@ import type {
   ToolPermission,
 } from "./interfaces/index.js";
 import { vetoForToolCall, withCommandPolicy } from "./internal/command-policy.js";
-import type { CommandPolicySource } from "./internal/command-policy.js";
+import type { CommandPolicySource, CommandReview } from "./internal/command-policy.js";
 import { generateTitleWithLLM } from "./internal/session-title.js";
 import type { SessionTitleResult } from "./internal/session-title.js";
 import { readTraceTolerant } from "./trace/resume.js";
@@ -212,6 +213,7 @@ export interface SessionConfig {
    * policy without the key applies no rule. Docs: /docs/configuration § "Command policy".
    */
   commandPolicy?: CommandPolicySource;
+  commandChecks?: readonly CommandCheck[];
 }
 
 /** `Session.run` options: the engine's per-call options. */
@@ -457,6 +459,7 @@ export class Session {
   private userPromptHooks: readonly UserPromptHook[] = [];
   private spawnSubagent: HookSubagentSpawner | undefined;
   private readonly commandPolicy?: CommandPolicySource;
+  private readonly commandReview?: CommandReview;
   private metaWritten = false;
   /**
    * The image fold, bound to this Session's scratchpad — Session is the layer that knows both
@@ -513,6 +516,9 @@ export class Session {
     this.modelSwitch = config.modelSwitch;
     if (config.hooks) this.adoptHooks(config.hooks);
     if (config.commandPolicy) this.commandPolicy = config.commandPolicy;
+    if (config.commandChecks?.length) {
+      this.commandReview = { checks: config.commandChecks, workspaceDir: this.workspaceDir };
+    }
     this.bootstrap = config.bootstrap;
     this.cancelBootstrap = config.cancelBootstrap;
     // The engine itself is built by ensureReady() on the first run, once the bootstrap has
@@ -700,7 +706,10 @@ export class Session {
     // with its reason and is matched once more (see internal/command-policy.ts). With no
     // callback at all the engine denies everything anyway, so there is nothing to guard.
     if (opts?.approve) {
-      opts = { ...opts, approve: withCommandPolicy(opts.approve, this.commandPolicy) };
+      opts = {
+        ...opts,
+        approve: withCommandPolicy(opts.approve, this.commandPolicy, this.commandReview),
+      };
     }
     // Pre-tool-use hooks ride the engine's consult seam (RunOptions.preToolUse): the
     // engine records their events in stream order and applies the first decision before
@@ -730,7 +739,8 @@ export class Session {
           });
           if (
             outcome.decision === "allow" &&
-            vetoForToolCall(p.name, p.arguments, this.commandPolicy?.()) !== null
+            vetoForToolCall(p.name, p.arguments, this.commandPolicy?.(), this.commandReview) !==
+              null
           ) {
             return { ...outcome, decision: null };
           }
@@ -1376,7 +1386,7 @@ export class Session {
    * approval the Session forwards follows one rule.
    */
   private compactionApprove(approve: ApproveFn | undefined): ApproveFn | undefined {
-    return approve ? withCommandPolicy(approve, this.commandPolicy) : undefined;
+    return approve ? withCommandPolicy(approve, this.commandPolicy, this.commandReview) : undefined;
   }
 
   /**
@@ -1667,7 +1677,9 @@ export class Session {
    * `ask` hit through: wrapped, that hit reaches the host's callback with its policy reason.
    */
   setSubagentApprovalFallback(approve: ApproveFn): void {
-    this.environment.setSubagentApprovalFallback?.(withCommandPolicy(approve, this.commandPolicy));
+    this.environment.setSubagentApprovalFallback?.(
+      withCommandPolicy(approve, this.commandPolicy, this.commandReview),
+    );
   }
 
   /** Attaches the single listener for subagent run-state changes; the host re-reads `listBackgroundSubagents` on each ping (see EnvironmentInterface.setSubagentStateListener). */

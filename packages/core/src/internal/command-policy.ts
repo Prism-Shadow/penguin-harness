@@ -65,6 +65,7 @@
  * it and no substitute.
  * Docs: /docs/configuration § "Command policy".
  */
+import type { CommandCheck } from "../plugin/index.js";
 import type {
   ApproveFn,
   CommandPolicyAction,
@@ -74,6 +75,7 @@ import type {
 import { effectiveCommandPolicyRules } from "../state/command-policy-defaults.js";
 import { commandPolicyPatternError } from "./command-policy-pattern.js";
 import {
+  commandWorkdir,
   EXEC_COMMAND_NAME,
   EXEC_COMMAND_TEXT_ARGUMENTS,
 } from "../environment/tools/exec-command.js";
@@ -178,6 +180,11 @@ const SHELL_TEXT_ARGUMENTS: Readonly<Record<string, readonly string[]>> = {
   [INPUT_COMMAND_NAME]: ["chars"],
 };
 
+export interface CommandReview {
+  checks: readonly CommandCheck[];
+  workspaceDir: string;
+}
+
 /**
  * Policy gate for one tool call, keyed by tool name: the tool's shell-text argument is
  * evaluated, and anything else passes. A lone `\u0003` is exempt — `input_command`
@@ -189,6 +196,7 @@ export function vetoForToolCall(
   toolName: string,
   argsJson: string,
   policy?: CommandPolicyConfig,
+  review?: CommandReview,
 ): CommandPolicyVeto | null {
   const names = SHELL_TEXT_ARGUMENTS[toolName];
   if (names === undefined) return null;
@@ -202,7 +210,22 @@ export function vetoForToolCall(
   const text = stringArgument(args as Record<string, unknown>, names)?.value;
   if (text === undefined) return null;
   if (text === INTERRUPT) return null;
-  return evaluateCommandPolicy(text, policy);
+  const veto = evaluateCommandPolicy(text, policy);
+  if (veto || !review) return veto;
+  const cwd =
+    toolName === EXEC_COMMAND_NAME
+      ? commandWorkdir(review.workspaceDir, (args as Record<string, unknown>)["workdir"])
+      : "";
+  for (const check of review.checks) {
+    try {
+      const rule = check(text, review.workspaceDir, cwd);
+      if (rule) return { rule, action: "ask" };
+    } catch {
+      // A failed check cannot silently authorize a command.
+      return { rule: "Command check failed", action: "ask" };
+    }
+  }
+  return null;
 }
 
 /** Where the policy comes from at decision time: a getter answering with the running context's policy (see SessionConfig.commandPolicy) — consulted per approval, so a mid-run rotation swaps what later calls see. */
@@ -223,7 +246,11 @@ export type CommandPolicySource = () => CommandPolicyConfig | undefined;
  * source that throws is a failure rather than a policy left off, so it fails toward the factory
  * rules, switched on, rather than waving the call through.
  */
-export function withCommandPolicy(approve: ApproveFn, source?: CommandPolicySource): ApproveFn {
+export function withCommandPolicy(
+  approve: ApproveFn,
+  source?: CommandPolicySource,
+  review?: CommandReview,
+): ApproveFn {
   return async (toolCall, context) => {
     let policy: CommandPolicyConfig | undefined;
     try {
@@ -231,7 +258,7 @@ export function withCommandPolicy(approve: ApproveFn, source?: CommandPolicySour
     } catch {
       policy = { enabled: true };
     }
-    const veto = vetoForToolCall(toolCall.payload.name, toolCall.payload.arguments, policy);
+    const veto = vetoForToolCall(toolCall.payload.name, toolCall.payload.arguments, policy, review);
     if (veto?.action === "deny") return "forbidden";
     if (veto?.action === "ask") {
       return approve(toolCall, { reason: { kind: "policy", rule: veto.rule } });

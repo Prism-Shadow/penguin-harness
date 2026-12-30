@@ -32,6 +32,11 @@ import { describeArgumentError, stringArgument } from "./tool-arguments.js";
 /** Tool name constant (used only inside this tool module, not exposed to Environment). */
 export const EXEC_COMMAND_NAME = "exec_command";
 
+/** Approval checks and execution must resolve relative working directories identically. */
+export function commandWorkdir(workspaceDir: string, raw: unknown): string {
+  return typeof raw === "string" && raw.length > 0 ? path.resolve(workspaceDir, raw) : workspaceDir;
+}
+
 /**
  * The argument names that carry the shell text, in the order the tool reads them: `cmd`, the
  * schema's name, then `command`, accepted as an alias. Models trained on harnesses whose
@@ -94,12 +99,7 @@ export function createExecCommandTool(
         return { status: "fatal" };
       }
       const cmd = text.value;
-      // workdir defaults to workspaceDir; relative paths are resolved against workspaceDir.
-      const rawWorkdir = args["workdir"];
-      const workdir =
-        typeof rawWorkdir === "string" && rawWorkdir.length > 0
-          ? path.resolve(ctx.workspaceDir, rawWorkdir)
-          : ctx.workspaceDir;
+      const workdir = commandWorkdir(ctx.workspaceDir, args["workdir"]);
       const background = args["run_in_background"] === true;
       const yieldMs = clampYield(
         args["yield_time_ms"],

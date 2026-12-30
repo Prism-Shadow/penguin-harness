@@ -245,6 +245,8 @@ The Plugins page does not offer package-global Delete plugin, which would remove
 
 ## Command policy
 
+**Command Guard** runs independently of the Project policy. This preinstalled plugin asks for approval when a recursive deletion could clear the workspace or reach outside it, even under allow-all. For example, an empty `dir` in `rm -rf "$dir"/*` can expose the contents of `/`. The plugin checks the text without running it. Use a sandbox to limit writes by scripts and other programs.
+
 The `[command_policy]` block is the Project's guardrail for shell commands: a list of rules applied at the approval boundary itself. A rule either refuses a matching command (`deny`) or holds it until a person allows it (`ask`).
 
 The policy applies only while the block says `enabled = true`. A block without the key, or no block at all, is off. What the file states in a way that cannot be read never loosens the policy: see [Values that cannot be read](#values-that-cannot-be-read). A new Project starts with the factory rules in place and the policy off.
