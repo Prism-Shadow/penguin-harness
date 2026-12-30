@@ -11,7 +11,12 @@ import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
 import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
-import type { WorkbenchPlatformTable } from "@prismshadow/penguin-library-workbench/ports";
+import type { Config } from "@prismshadow/penguin-library-http/host-ports";
+import { localSites } from "../published-sites.js";
+import type {
+  SitePublisher,
+  WorkbenchPlatformTable,
+} from "@prismshadow/penguin-library-workbench/ports";
 import {
   appCenterRoutes,
   manifestRoutes,
@@ -126,6 +131,24 @@ function isTypeExpr(value: unknown): boolean {
     );
   }
   return false;
+}
+
+@Component()
+export class LocalSites implements SitePublisher {
+  @Use() private readonly config!: Config;
+
+  private sites(owner: string) {
+    return localSites(this.config.root, this.config.port, owner);
+  }
+  listSites(owner: string) {
+    return this.sites(owner).list();
+  }
+  withdrawSite(owner: string, id: string) {
+    return this.sites(owner).withdraw(id);
+  }
+  async publishSite(owner: string, title: string, assets: ReadonlyMap<string, Blob>) {
+    return (await this.sites(owner).deploy(assets, title)).href;
+  }
 }
 
 function isSig(value: unknown): boolean {

@@ -95,7 +95,7 @@ import {
 } from "./archive.js";
 import { migrateWorkbenches, serializeAgentWorkbenches } from "./migrate.js";
 import type { AgentStateEngines } from "./engines.js";
-import { withUiRuntime } from "./page-html.js";
+import { readPage } from "./page-html.js";
 import { etagMatches, isPageSdkName, PAGE_SDK_CONTENT_TYPE, pageSdkFile } from "./page-sdk.js";
 import { contributedAppIcon, WorkbenchNotFound } from "./service.js";
 import { workbenchManifest } from "./manifest.js";
@@ -473,8 +473,8 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
   }) => {
     const projectId = requireValidId(c as never, "projectId");
     const agentId = requireValidId(c as never, "agentId");
-    deps.access.requireProjectAccess(c.var.user.userId, projectId);
-    return { projectId, agentId };
+    const project = deps.access.requireProjectAccess(c.var.user.userId, projectId);
+    return { projectId, agentId, owner: project?.role === "owner" };
   };
   /**
    * The member a version a request records is by: their display name, when they set one.
@@ -485,7 +485,7 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
     return name ? { name } : undefined;
   };
   app.get("/", async (c) => {
-    const { projectId, agentId } = scope(c);
+    const { projectId, agentId, owner } = scope(c);
     if (c.req.query("view") === "sidebar") {
       const apps = await deps.workbenches.sidebar(projectId, agentId);
       return c.json({ apps } satisfies WorkbenchSidebarResponse);
@@ -497,11 +497,47 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
       return c.json({
         workbenches: workbench === null ? [] : [workbench],
         enabled,
+        canManagePublications: owner,
       } satisfies WorkbenchesResponse);
     }
     const workbenches = await deps.workbenches.list(projectId, agentId);
     const enabled = await deps.workbenches.agentEnabled(projectId, agentId);
     return c.json({ workbenches, enabled } satisfies WorkbenchesResponse);
+  });
+
+  app.get("/:id/publications", async (c) => {
+    const { projectId, agentId } = scope(c);
+    deps.access.requireProjectOwner(c.var.user.userId, projectId);
+    return c.json({
+      publications: await deps.workbenches.listSites(projectId, agentId, c.req.param("id")),
+    });
+  });
+
+  app.delete("/:id/publications/:site", async (c) => {
+    const { projectId, agentId } = scope(c);
+    deps.access.requireProjectOwner(c.var.user.userId, projectId);
+    if (
+      !(await deps.workbenches.withdrawSite(
+        projectId,
+        agentId,
+        c.req.param("id"),
+        c.req.param("site"),
+      ))
+    ) {
+      throw new HttpError(404, "not_found", "No such publication.");
+    }
+    return c.json({ ok: true });
+  });
+
+  app.post("/:id/publish", async (c) => {
+    const { projectId, agentId } = scope(c);
+    deps.access.requireProjectOwner(c.var.user.userId, projectId);
+    const { at = "/" } = await readJson(c);
+    if (typeof at !== "string" || !at.startsWith("/")) throw badRequest("Invalid page location");
+    const url = await deps.workbenches
+      .publishWorkbench(projectId, agentId, c.req.param("id"), at)
+      .catch(notFound);
+    return c.json({ url });
   });
 
   /** A switch is the owner's, like the Agent's other settings switches. */
@@ -708,19 +744,12 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
       decoded === null ? null : await deps.workbenches.uiFile(projectId, agentId, id, decoded);
     if (file === null)
       throw new HttpError(404, "not_found", "No such file in the workbench's ui/.");
-    const body = await fs.readFile(file.path);
     const headers = {
       "content-type": MIME[path.extname(file.path).toLowerCase()] ?? "application/octet-stream",
       "cache-control": "no-cache",
     };
-    if (!isHtmlFile(file.path)) return c.body(body, 200, headers);
-    // Every page, and every frame inside one, carries the audio script first, ahead of the
-    // page's own scripts: what lets the app show its sound and mute it (page-audio.ts).
-    let html = body.toString("utf8");
-    // The page's own folder depth as the browser sees it: the path segments it was asked by.
-    const depth = rel.split("/").length - 1;
-    if (file.compiled !== null) html = withUiRuntime(html, depth, file.compiled);
-    return c.body(withPageAudio(html), 200, headers);
+    if (!isHtmlFile(file.path)) return c.body(await fs.readFile(file.path), 200, headers);
+    return c.body(withPageAudio(await readPage(file, rel)), 200, headers);
   });
 
   // This server's page runtime, under a workbench that exists — what a compiled page's import

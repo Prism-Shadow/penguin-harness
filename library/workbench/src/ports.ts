@@ -11,7 +11,7 @@ import type { SessionStatus } from "@prismshadow/penguin-library-session";
 import type { IfaceTable, Opaque } from "@prismshadow/penguin-core/kernel";
 import type { PageSource } from "@prismshadow/amsp/records";
 import type { ChannelEvent } from "@prismshadow/penguin-library-http/host-ports";
-import type { WorkbenchInfo } from "./workbench.js";
+import type { WorkbenchInfo, WorkbenchPublication } from "./workbench.js";
 
 /**
  * The platform's own interface table (`packages/server`'s `ifaces.json`), injected per
@@ -20,6 +20,17 @@ import type { WorkbenchInfo } from "./workbench.js";
 @Interface()
 export abstract class WorkbenchPlatformTable {
   abstract table(): IfaceTable;
+}
+
+@Interface()
+export abstract class SitePublisher {
+  abstract publishSite(
+    owner: string,
+    title: string,
+    assets: ReadonlyMap<string, Blob>,
+  ): Promise<string>;
+  abstract listSites(owner: string): WorkbenchPublication[];
+  abstract withdrawSite(owner: string, id: string): Promise<boolean>;
 }
 
 // ---------------------------------------------------------------------------

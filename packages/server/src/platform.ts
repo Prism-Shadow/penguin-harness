@@ -201,7 +201,11 @@ import {
   AgentStateHistorySettings,
   AgentStateHistorySettingsStatus,
 } from "./workbenches/settings.js";
-import { WorkbenchPlatformTableProvider, WorkbenchRoutes } from "./workbenches/routes.js";
+import {
+  LocalSites,
+  WorkbenchPlatformTableProvider,
+  WorkbenchRoutes,
+} from "./workbenches/routes.js";
 import { ThemeRoutes } from "./http/routes/themes.js";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 import { TraceIndex, Traces } from "@prismshadow/penguin-library-trace/trace";
@@ -619,7 +623,7 @@ export class RsiWorkbenchMigrationInitializer {
 
 /** Agent-owned Workbenches runtime and workbench HTTP routes over the Workbench plugin's AgentStateHistoryModule engines. */
 @Module({
-  children: [RsiWorkbenchMigrationInitializer, WorkbenchService, WorkbenchRoutes],
+  children: [RsiWorkbenchMigrationInitializer, LocalSites, WorkbenchService, WorkbenchRoutes],
   exports: [Workbenches],
 })
 export class WorkbenchesModule {}

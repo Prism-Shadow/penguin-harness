@@ -42,6 +42,7 @@ import type {
   WorkbenchUiFile,
   WorkbenchUiRuntime,
   WorkbenchUiRuntimeFile,
+  WorkbenchPublication,
   WorkbenchVersion,
   WorkbenchInput,
   WorkbenchAppCenter,
@@ -240,6 +241,23 @@ export abstract class Workbenches {
     agentId: string,
     enabled: boolean,
   ): Promise<{ workbenches: WorkbenchInfo[]; enabled: boolean }>;
+  abstract listSites(
+    projectId: string,
+    agentId: string,
+    workbenchId: string,
+  ): Promise<WorkbenchPublication[]>;
+  abstract withdrawSite(
+    projectId: string,
+    agentId: string,
+    workbenchId: string,
+    id: string,
+  ): Promise<boolean>;
+  abstract publishWorkbench(
+    projectId: string,
+    agentId: string,
+    workbenchId: string,
+    at: string,
+  ): Promise<string>;
   abstract dispatch(
     projectId: string,
     agentId: string,

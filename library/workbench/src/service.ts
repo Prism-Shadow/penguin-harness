@@ -91,6 +91,7 @@ import {
   WorkbenchMembers,
   WorkbenchProjects,
   WorkbenchServerEvent,
+  SitePublisher,
   WorkbenchPlatformTable,
   WorkbenchSessionCreator,
   WorkbenchTaskRunner,
@@ -128,7 +129,15 @@ import { normalizeLegacyHarnessTable } from "./workbench-compat.js";
 import { containedFile } from "@prismshadow/penguin-library-http/contained-file";
 import { checkIfaces, ifaceQuestions } from "@prismshadow/penguin-library-http/iface-check";
 import { loadTypeScript, nodeTypesRoot } from "@prismshadow/penguin-library-http/typescript";
-import { openUiRuntime, requireUiRuntime, type UiRuntime, type WebFiles } from "./ui-runtime.js";
+import { isHtmlFile } from "@prismshadow/penguin-library-http/page-audio";
+import { readPage } from "./page-html.js";
+import {
+  UI_RUNTIME_DIR,
+  openUiRuntime,
+  requireUiRuntime,
+  type UiRuntime,
+  type WebFiles,
+} from "./ui-runtime.js";
 import { AgentStateRepo, agentStateRepoDir } from "./repo.js";
 import type { AgentStateEngines } from "./engines.js";
 import { WorkbenchNotFound } from "./errors.js";
@@ -167,10 +176,22 @@ const WATCH_SETTLE_MS = 300;
 /** What `createSession` takes as `approvalMode`: the two modes that never wait for a person. */
 const WORKBENCH_APPROVAL_MODES: readonly WorkbenchApprovalMode[] = ["allow-all", "deny-all"];
 
+function canPublish({ main, folder, error }: Loaded) {
+  return (
+    !error &&
+    !!main &&
+    folder.files.includes("ui/index.html") &&
+    (typeof main.publicData === "function" || folder.pkg.staticSite === true)
+  );
+}
+
 interface Loaded {
   folder: WorkbenchFolder;
   tree: ModuleTree | null;
-  main: { handle(request: WorkbenchRequest): Promise<WorkbenchResponse> } | null;
+  main: {
+    handle(request: WorkbenchRequest): Promise<WorkbenchResponse>;
+    publicData?(at: string): Promise<{ title: string; data: unknown }>;
+  } | null;
   tabs: WorkbenchTab[];
   loadedAt: string;
   error: string | null;
@@ -329,6 +350,7 @@ export class WorkbenchService implements Workbenches {
   @Use() private readonly traces!: Traces;
   @Use() private readonly runner!: WorkbenchTaskRunner;
   @Use() private readonly sessions!: WorkbenchSessionCreator;
+  @Use() private readonly publisher!: SitePublisher;
   @Use() private readonly platformTable!: WorkbenchPlatformTable;
   @Use() private readonly engines!: AgentStateEngines;
   @Use() private readonly scopeIds!: ScopeIds;
@@ -631,6 +653,54 @@ export class WorkbenchService implements Workbenches {
     await this.load(projectId, agentId, folder);
   }
 
+  private async siteOwner(projectId: string, agentId: string, workbenchId: string) {
+    return key(projectId, await this.canonicalAgentId(projectId, agentId), workbenchId);
+  }
+
+  async listSites(projectId: string, agentId: string, workbenchId: string) {
+    return this.publisher.listSites(await this.siteOwner(projectId, agentId, workbenchId));
+  }
+
+  async withdrawSite(projectId: string, agentId: string, workbenchId: string, id: string) {
+    return this.publisher.withdrawSite(await this.siteOwner(projectId, agentId, workbenchId), id);
+  }
+
+  async publishWorkbench(projectId: string, agentId: string, workbenchId: string, at: string) {
+    const loaded = await this.current(projectId, agentId, workbenchId);
+    const { main, folder, tabs } = loaded;
+    if (!main || !canPublish(loaded)) {
+      throw new HttpError(
+        409,
+        "not_publishable",
+        "This Workbench does not offer a standalone site.",
+      );
+    }
+    let title = tabs[0]?.title || folder.id;
+    let data: string | undefined;
+    if (main.publicData) {
+      try {
+        const selection = await main.publicData(at);
+        title = selection.title;
+        data = JSON.stringify(selection.data);
+      } catch (err) {
+        throw new HttpError(
+          409,
+          "selection_unavailable",
+          err instanceof Error ? err.message : "Check the selected page.",
+        );
+      }
+      if (!data || data === "null")
+        throw new HttpError(409, "missing_data", "No public data selected.");
+    }
+    const assets = await this.pageFiles(loaded);
+    if (data !== undefined) assets.set("ui/site.json", new Blob([data]));
+    return this.publisher.publishSite(
+      await this.siteOwner(projectId, agentId, folder.id),
+      title,
+      assets,
+    );
+  }
+
   async dispatch(
     projectId: string,
     agentId: string,
@@ -659,6 +729,20 @@ export class WorkbenchService implements Workbenches {
     if (id === null) return null;
     const dir = path.join(base, id);
     await this.refuseIfOff(projectId, agentId, id, dir);
+    return this.resolveUiFile(
+      dir,
+      rel,
+      () => this.uiBuild(projectId, agentId, id),
+      () => this.runtimeLinks(),
+    );
+  }
+
+  private async resolveUiFile(
+    dir: string,
+    rel: string,
+    revision: () => Promise<string | null>,
+    links: () => WorkbenchUiRuntime | null,
+  ): Promise<WorkbenchUiFile | null> {
     // No default document: which page a tab shows is what its contribution says.
     if (!isSafeRelPath(rel)) return null;
     // A file inside the folder, reached through no link: one planted in `ui/` (or `ui/` itself
@@ -666,16 +750,68 @@ export class WorkbenchService implements Workbenches {
     const onDisk = await containedFile(dir, `${UI_DIR}/${rel}`);
     if (onDisk !== null) {
       // Only a page needs to know whether it is compiled; every other file is served as it is.
-      if (!/\.html?$/i.test(rel)) return { path: onDisk, compiled: null };
-      const build = await this.uiBuild(projectId, agentId, id);
-      return { path: onDisk, compiled: build === null ? null : this.runtimeLinks() };
+      if (!isHtmlFile(rel)) return { path: onDisk, compiled: null };
+      const build = await revision();
+      return { path: onDisk, compiled: build === null ? null : links() };
     }
     // What a TSX page compiled to, from the instance that is serving.
     if (!rel.endsWith(".js")) return null;
-    const build = await this.uiBuild(projectId, agentId, id);
+    const build = await revision();
     if (build === null) return null;
     const emitted = await containedFile(dir, `${BUILD_DIR}/${build}/${UI_DIR}/${rel}`);
     return emitted === null ? null : { path: emitted, compiled: null };
+  }
+
+  /** Read one serving revision, keeping the UI and its sibling SDK at their original URLs. */
+  private async pageFiles({ folder, uiBuild }: Loaded) {
+    const assets = new Map<string, Blob>();
+    const web = this.webFiles();
+    const runtime = uiBuild ? requireUiRuntime(web) : null;
+    const revision = async () => uiBuild;
+    const links = () => runtime?.manifest ?? null;
+    const paths = new Set(
+      folder.files
+        .filter((name) => name.startsWith(UI_DIR + "/") && !/\.tsx?$/.test(name))
+        .map((name) => name.slice(UI_DIR.length + 1)),
+    );
+    if (uiBuild) {
+      for await (const rel of fs.promises.glob("**/*.js", {
+        cwd: path.join(folder.dir, BUILD_DIR, uiBuild, UI_DIR),
+      }))
+        paths.add(rel.split(path.sep).join("/"));
+    }
+    for (const rel of paths) {
+      const file = await this.resolveUiFile(folder.dir, rel, revision, links);
+      if (!file) throw new Error("Missing Workbench file: " + rel);
+      assets.set(
+        UI_DIR + "/" + rel,
+        isHtmlFile(rel) ? new Blob([await readPage(file, rel)]) : await fs.openAsBlob(file.path),
+      );
+    }
+    if (runtime) {
+      const prefix = UI_RUNTIME_DIR + "/";
+      const names =
+        web.kind === "mem"
+          ? Array.from(web.files.keys())
+              .filter((key) => key.startsWith(prefix))
+              .map((key) => key.slice(prefix.length))
+          : fs.promises.glob("**/*", { cwd: path.join(web.dir, UI_RUNTIME_DIR) });
+      for await (const key of names) {
+        const name = key.split(path.sep).join("/");
+        const file = await runtime.file(name);
+        if (!file) continue;
+        assets.set("sdk/ui/" + name, new Blob([new Uint8Array(file.body)]));
+      }
+    }
+    const css = "workbench-ui.css";
+    if (web.kind === "dir") {
+      const file = await containedFile(web.dir, css);
+      if (file) assets.set(css, await fs.openAsBlob(file));
+    } else {
+      const bytes = web.files.get(css);
+      if (bytes) assets.set(css, new Blob([bytes]));
+    }
+    return assets;
   }
 
   async uiRuntimeFile(
@@ -1233,6 +1369,7 @@ export class WorkbenchService implements Workbenches {
       revision: l.folder.revision,
       uiRev: l.folder.uiRev,
       tabs: l.tabs,
+      ...(canPublish(l) ? { publishable: true } : {}),
       loadedAt: l.loadedAt,
       error: l.error,
       hints: hintsOf(l),

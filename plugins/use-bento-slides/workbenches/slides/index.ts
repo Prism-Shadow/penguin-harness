@@ -27,6 +27,7 @@
  *   GET    /export/:token
  */
 import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { publicDeck } from "./public-deck.js";
 import path from "node:path";
 import type { WorkbenchPackage, WorkbenchResponse } from "@prismshadow/penguin-server/plugin";
 
@@ -388,6 +389,16 @@ export default {
         return {
           api: {
             main: {
+              async publicData(at: string) {
+                const location = new URL(at, "http://localhost");
+                const id = location.pathname.slice(1);
+                if (!id || !DECK_ID.test(id)) throw new Error("Open a saved presentation first.");
+                const text = await readDeck(id);
+                if (text === null || location.searchParams.get("rev") !== (await revisionOf(text)))
+                  throw new Error("The presentation changed. Review the saved version first.");
+                const data = publicDeck(JSON.parse(text.trimStart()));
+                return { title: data.title || "slides", data };
+              },
               async handle(req): Promise<WorkbenchResponse> {
                 const method = req.method.toUpperCase();
                 const route = req.path.replace(/\/+$/, "") || "/";

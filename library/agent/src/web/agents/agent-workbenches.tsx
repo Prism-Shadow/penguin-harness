@@ -169,7 +169,7 @@ export function useWorkbenchRows(options: WorkbenchRowsOptions): {
   const local = agents.find((agent) => agent.agentId === agentId);
   const agentName = machineId === null && local ? agentDisplayName(local) : agentId;
   const { menu, modals: actionModals } = useWorkbenchActions(
-    { projectId, agentId, machineId },
+    { projectId, agentId, machineId, canManagePublications: currentProject?.role === "owner" },
     onChanged,
   );
   const { repair, modal: repairModal } = useWorkbenchRepair();

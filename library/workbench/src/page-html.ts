@@ -9,7 +9,14 @@
  * once per folder below `ui/` and once for `ui/` itself — so the same HTML works under
  * `/api/…` and under a machine's `/server/<id>/api/…`.
  */
-import type { WorkbenchUiRuntime } from "./workbench.js";
+import { readFile } from "node:fs/promises";
+import type { WorkbenchUiFile, WorkbenchUiRuntime } from "./workbench.js";
+
+/** The same page for a live request and a snapshot. Only the host adds audio controls. */
+export async function readPage(file: WorkbenchUiFile, rel: string) {
+  const html = await readFile(file.path, "utf8");
+  return file.compiled ? withUiRuntime(html, rel.split("/").length - 1, file.compiled) : html;
+}
 
 /** Marks the stylesheet written here; the frame leaves its own base stylesheet out of such a page. */
 export const PENGUIN_UI_ATTR = "data-penguin-ui";

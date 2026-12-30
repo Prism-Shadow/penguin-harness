@@ -1100,6 +1100,16 @@ export const en: Strings = {
     hint: (mod: string): string => `←→ groups / models · ${mod}1–9 jump to a group`,
   },
   workbenches: {
+    publishSite: "Publish site",
+    publications: "Published versions",
+    noPublications: "No published versions.",
+    withdrawSite: "Withdraw",
+    confirmWithdraw: "Confirm withdrawal",
+    siteReady: "Site published",
+    localSite: "This link works only on this computer.",
+    copySite: "Copy link",
+    siteHint:
+      "Publish this static UI and the saved data selected by the app. Anyone with access to the link can open it.",
     configureOnMachine: "Configure models on the machine running this workbench.",
     openBeforeConfiguring: "Open the workbench before configuring models.",
     title: "Workbenches",

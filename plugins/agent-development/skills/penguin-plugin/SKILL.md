@@ -1,7 +1,7 @@
 ---
 name: penguin-plugin
 description: Use whenever the user wants an app, tool, page or other UI inside PenguinHarness, the web-design Skill's Workbench answer included — by default built as a plugin package with a workbench (the tabs and pages beside the chat, with server code behind them), installed on an Agent and shown on the App Center — and to change it, show it as the whole app, restore an earlier version, or remove it when the user wants it gone. Also covers what a plugin package is and how to build, test, share and submit one, and a bare workbench kept in one Agent's State when the user asks for only that.
-version: 2026.12.22.1
+version: 2026.12.30.1
 ---
 
 # Penguin Plugins
@@ -9,6 +9,22 @@ version: 2026.12.22.1
 Inside PenguinHarness an app is a *plugin package with a workbench*: an npm package whose `workbenches/<id>/` holds a small module tree written in TypeScript, pages under `ui/` and a handler behind them. Installed on an Agent, the workbench is copied into that Agent's State, where the server boots it as a module tree, shows it as a tab beside the chat and as a tile on the App Center, reloads it on every change, and versions it so any change can be undone. This is the same module mechanism the server itself is built from — manifests as data, everything checked before any code runs — so a workbench that does not type-check, that was written against an interface version this server no longer fits, or whose manifests do not hold together fails to load with the problem named, while the previous version keeps serving.
 
 The package is the source and the Agent's copy is its installation: you edit the package, and one run of the check helper brings the edit onto the Agent. A workbench can also live in one Agent's State alone, with no package, when the user asks for only that (*Just a workbench on one Agent*). The same skill covers plugin packages of every other kind — Skills, hooks, MCP servers, server modules — and how to test and share one. A workbench is not a program that reaches an agent from outside, so it takes neither of the penguin-sdk skill's two ways, and that skill's question does not apply to it.
+
+## Publish a Workbench
+
+When asked to publish an installed Workbench, use the session's normal authenticated API:
+`POST /api/projects/<projectId>/agents/<agentId>/workbenches/<id>/publish`.
+Check `publishable` on the installed Workbench first. A standalone UI opts in with `penguin.staticSite: true` in its package.json. A data-backed app supplies `main.publicData(at)` instead.
+Send `{}` for a static page or `{"at":"<saved page location>"}` for an app that selects data.
+Use the exact page location, including its query, not a title match. If the selection is
+missing or stale, ask for the intended saved page. Return the response's `url`; a local
+link works on the host computer only. The entire static `ui/` is public. Do not publish
+an app containing private files there or one that requires a private backend.
+
+To list live versions, GET `/api/projects/<projectId>/agents/<agentId>/workbenches/<id>/publications`.
+Match the requested URL in `publications`, not the title or position. To withdraw that version,
+DELETE the same path with `/<siteId>` appended, using the matching entry's `id`. Other links
+stay live. Withdrawing a link does not delete a visitor's downloads.
 
 ## References
 

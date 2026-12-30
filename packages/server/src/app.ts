@@ -19,6 +19,7 @@ import zlib from "node:zlib";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
+import { publishedHost } from "./published-host.js";
 import { fileURLToPath } from "node:url";
 import { Hono } from "hono";
 import type { Context, MiddlewareHandler } from "hono";
@@ -561,6 +562,7 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
     channels: boot.channels,
   };
   const app = new Hono<AppEnv>();
+  app.use("*", publishedHost(boot.config.root));
 
   // Error recording is layered in a lambda wrapping onError: handleError stays a
   // pure function with unchanged behavior (HttpError is mapped as-is, unknown

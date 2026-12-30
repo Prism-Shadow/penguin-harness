@@ -77,6 +77,8 @@ export interface AppCenterLayoutResponse {
  * included (each says so in `enabled`).
  */
 export interface WorkbenchesResponse {
+  /** Viewer permission for the requested application, not a property of its files. */
+  canManagePublications?: boolean;
   workbenches: WorkbenchInfo[];
   /**
    * The Agent-wide switch: false while `agent_state/workbenches/.disabled` exists, and then no

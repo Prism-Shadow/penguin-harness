@@ -402,6 +402,9 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
     expect(types).toContain("export interface WorkbenchPackage {");
     await expect(fs.stat(path.join(dir, "node_modules"))).rejects.toThrow();
 
+    // Serving an iframe is not a declaration that it works without the handler.
+    expect(wf.publishable).not.toBe(true);
+    expect((await owner.post(`${BASE}/demo/publish`, {})).status).toBe(409);
     const ui = await owner.get(`${BASE}/demo/ui/index.html`);
     expect(ui.status).toBe(200);
     // No default document: a tab names its page.

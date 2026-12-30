@@ -104,7 +104,11 @@ function pastAudio(served: string): string {
 async function writeWorkbench(root: string, id: string, files: Record<string, string>) {
   const dir = path.join(agentStateDir(root, PROJECT, AGENT), "workbenches", id);
   const all = {
-    "package.json": JSON.stringify({ name: id, type: "module", penguin: { modules: [MANIFEST] } }),
+    "package.json": JSON.stringify({
+      name: id,
+      type: "module",
+      penguin: { modules: [MANIFEST], staticSite: true },
+    }),
     "index.ts": INDEX,
     ...files,
   };
@@ -145,6 +149,7 @@ describe("TSX pages", { timeout: 30_000 }, () => {
       "ui/index.html": HTML,
       "ui/more/page.html": HTML,
       "ui/app.tsx": PAGE,
+      "ui/sdk/ui/react.js": "// App-owned module",
     });
     loaded = await reload(owner, "board");
   }, 30_000);
@@ -162,6 +167,23 @@ describe("TSX pages", { timeout: 30_000 }, () => {
       "utf8",
     );
     expect(await app.text()).toBe(emitted);
+    const published = await owner.post(`${BASE}/board/publish`, {});
+    expect(published.status).toBe(200);
+    const { url } = (await published.json()) as { url: string };
+    const site = path.join(t.root, "sites", "public", new URL(url).hostname.split(".")[0]!);
+    expect(await fs.readFile(path.join(site, "ui/app.js"), "utf8")).toBe(emitted);
+    expect(await fs.readFile(path.join(site, "ui/index.html"), "utf8")).toContain(
+      runtimeTags("../"),
+    );
+    expect(await fs.readdir(path.join(site, "sdk/ui"))).toContain("react.js");
+    expect(await fs.readdir(path.join(site, "sdk/ui"))).not.toContain("types");
+    expect(await fs.readdir(path.join(site, "ui"))).not.toContain("app.tsx");
+    expect(await fs.readFile(path.join(site, "ui/sdk/ui/react.js"), "utf8")).toBe(
+      "// App-owned module",
+    );
+    expect(await fs.readFile(path.join(site, "sdk/ui/react.js"), "utf8")).not.toBe(
+      "// App-owned module",
+    );
     expect(emitted).toContain('from "react/jsx-runtime"');
 
     const index = await owner.get(`${BASE}/board/ui/index.html`);
@@ -170,9 +192,9 @@ describe("TSX pages", { timeout: 30_000 }, () => {
       HTML.replace("<head>", `<head>${runtimeTags("../")}`),
     );
     const nested = await owner.get(`${BASE}/board/ui/more/page.html`);
-    expect(pastAudio(await nested.text())).toBe(
-      HTML.replace("<head>", `<head>${runtimeTags("../../")}`),
-    );
+    const page = pastAudio(await nested.text());
+    expect(await fs.readFile(path.join(site, "ui/more/page.html"), "utf8")).toBe(page);
+    expect(page).toBe(HTML.replace("<head>", `<head>${runtimeTags("../../")}`));
 
     // The runtime's types beside the handler's, which a new workbench still got first.
     await fs.access(path.join(dir, ".harness", "plugin.d.ts"));
