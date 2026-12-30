@@ -21,14 +21,27 @@ import { backgroundStyle, pinnedHeadsRule, useBackground } from "../state/backgr
  * sidebar slides the card's start edge to the window's edge, and the page's surface comes up over
  * the window; nothing in the bar moves but a title (window-chrome.css has the rules). The app's keymap owns the shortcut.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { Location } from "react-router";
 import type { CSSProperties, ReactNode, RefObject } from "react";
 import { windowDrag } from "../lib/page-slot";
 import { PageWorkspace } from "../lib/page-workspace";
 import { usePageWorkspace } from "../lib/page-workspace-context";
 import * as dock from "@prismshadow/penguin-library-session/web";
-import { PAGE_MAIN_ID, PageArea } from "@prismshadow/penguin-library-workspace/web/page-workspace";
+import {
+  PAGE_MAIN_ID,
+  PageArea,
+  pageWaits,
+  subscribePageWaits,
+} from "@prismshadow/penguin-library-workspace/web/page-workspace";
 import {
   AlertAction,
   AlertBanner,
@@ -115,6 +128,96 @@ function pinnedSidebarOnScreen(): boolean {
 
 function useSidebarMinWidth(): number {
   return SIDEBAR_MIN_WIDTH + Math.ceil(useTrafficLightsGrowth());
+}
+
+/** The expanded column's width in px: the dragged width, else the app's own (20rem). */
+function expandedSidebarPx(dragged: number | null, min: number): number {
+  return Math.max(min, dragged ?? 20 * dock.rootFontPx());
+}
+
+/** Whether the open right dock would crowd the chat beside the expanded column (`crowded`: did). */
+function dockCrowdsChat(dragged: number | null, min: number, crowded = false): boolean {
+  return (
+    pinnedSidebarOnScreen() &&
+    dock.rightDockCrowdsChat(window.innerWidth - expandedSidebarPx(dragged, min), crowded)
+  );
+}
+
+/** How long a wider window has to last before the column comes back (ms). */
+const WIDTH_LASTS_MS = 150;
+
+/** One object until the answer flips. `atOnce`: it flipped with another conversation or page. */
+interface Crowding {
+  crowds: boolean;
+  atOnce: boolean;
+}
+
+/**
+ * {@link dockCrowdsChat}, re-read on every dock change and window resize. The snapshot is the same
+ * object until the answer flips, so the shell re-renders only then. A window that gets too narrow
+ * takes the column away in the same frame: any wait shows the chat wrapped into less than its least
+ * width first. A wider one has to last, since a window being dragged passes through many widths.
+ * `ask` puts the question anew, without the margin a sidebar that stepped aside waits for.
+ */
+function useDockCrowdsChat(
+  dragged: number | null,
+  min: number,
+): { crowding: Crowding; ask: () => void } {
+  const last = useRef({
+    crowds: false,
+    atOnce: false,
+    instant: dock.instantVersion(),
+  });
+  /** What the answer was read from, and whether the window's width now flips it. */
+  const from = useRef({ version: -1, dragged, min, resized: false });
+  const changed = useRef(() => {});
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      changed.current = onChange;
+      let timer = 0;
+      const answer = () => {
+        timer = 0;
+        from.current.resized = true;
+        onChange();
+      };
+      const resized = () => {
+        const { crowds } = last.current;
+        if (dockCrowdsChat(dragged, min, crowds) === crowds) {
+          window.clearTimeout(timer);
+          timer = 0;
+        } else if (crowds) timer ||= window.setTimeout(answer, WIDTH_LASTS_MS);
+        else answer();
+      };
+      const off = dock.subscribeDock(onChange);
+      window.addEventListener("resize", resized);
+      return () => {
+        off();
+        window.clearTimeout(timer);
+        window.removeEventListener("resize", resized);
+      };
+    },
+    [dragged, min],
+  );
+  const crowding = useSyncExternalStore(subscribe, () => {
+    const version = dock.dockVersion();
+    const was = from.current;
+    if (!was.resized && version === was.version && dragged === was.dragged && min === was.min)
+      return last.current;
+    from.current = { version, dragged, min, resized: false };
+    const crowds = dockCrowdsChat(dragged, min, last.current.crowds);
+    const instant = dock.instantVersion();
+    if (crowds !== last.current.crowds)
+      last.current = { crowds, atOnce: instant !== last.current.instant, instant };
+    else last.current.instant = instant;
+    return last.current;
+  });
+  const ask = useCallback(() => {
+    const crowds = dockCrowdsChat(dragged, min);
+    if (crowds === last.current.crowds) return;
+    last.current = { ...last.current, crowds, atOnce: false };
+    changed.current();
+  }, [dragged, min]);
+  return { crowding, ask };
 }
 
 interface LayoutProps {
@@ -406,8 +509,8 @@ function ShellLayout({ renderRoute }: LayoutProps) {
 }
 
 /**
- * The shell's box and the sidebar's state: shown or hidden. The state lives here, under everything it
- * holds, so that folding renders this component and the few parts that read the state, never the page or the sidebar's lists.
+ * The shell's box and the sidebar's state: shown, hidden, or stepped aside for a dock. The state lives here, under everything it holds, so that folding renders this component
+ * and the few parts that read the state, never the page or the sidebar's lists.
  */
 function FoldingShell({
   shellRef,
@@ -433,15 +536,54 @@ function FoldingShell({
   const [collapsed, setCollapsed] = useState(
     () => localStorage.getItem("penguin.sidebarCollapsed") === "1",
   );
-  const toggleShown = useCallback(
-    () =>
-      setCollapsed((v) => {
-        const next = !v;
-        localStorage.setItem("penguin.sidebarCollapsed", next ? "1" : "0");
-        return next;
-      }),
-    [],
-  );
+  // Decision DD: while a right dock would leave the chat under its reading width beside the
+  // expanded column, the column steps aside, and comes back when the dock closes. The step is
+  // never persisted, so the stored preference stays the reader's own. A reader who opens the column
+  // where there is no room for both gets it, and the dock is kept back in its turn (`toggleShown`).
+  const { crowding, ask } = useDockCrowdsChat(sidebarWidth, sidebarMin);
+  const dockCrowds = crowding.crowds;
+  const [fold, setFold] = useState({
+    collapsed: collapsed || dockCrowds,
+    crowding,
+    atOnce: false,
+  });
+  const stepped = dockCrowds && !collapsed;
+  // A page without a dock brings the column back in its first frame, and not before: while the
+  // conversation on screen stands in for the next one, the column stays away too, and the next one is
+  // laid out for the column (`data-column-next`, window-chrome.css). Every other fold has its
+  // motion.
+  const next = collapsed || stepped;
+  const returns = fold.collapsed && !next && fold.crowding !== crowding && crowding.atOnce;
+  const waits = useSyncExternalStore(subscribePageWaits, () => returns && pageWaits());
+  if (!waits && (fold.collapsed !== next || fold.crowding !== crowding))
+    setFold({ collapsed: next, crowding, atOnce: returns });
+  const shownCollapsed = fold.collapsed;
+  // The other way about, only the reader's own press takes the column away: a dock that comes with
+  // its conversation or opens by itself, and needs the room, is kept back (`keepDockBack`). The
+  // first page after loading comes as it was left, since no column was on screen yet.
+  const askRoom = () => {
+    const crowds = dockCrowdsChat(sidebarWidth, sidebarMin);
+    // Brought back with the same margin, or the next pixel would fold the column for it.
+    const fits = pinnedSidebarOnScreen() && !dockCrowdsChat(sidebarWidth, sidebarMin, true);
+    return { folds: crowds && !shownCollapsed, fits };
+  };
+  const room = useRef(askRoom);
+  room.current = askRoom;
+  useEffect(() => dock.keepDockBack(() => room.current()), []);
+  // The reader's fold control acts on what they see: a column that stepped aside comes back; otherwise it
+  // flips the stored preference. The dock makes room for a column that comes by hand, and comes
+  // back when that column goes by hand.
+  const toggleShown = useCallback(() => {
+    if (!shownCollapsed) dock.sidebarPutAway();
+    else if (dockCrowdsChat(sidebarWidth, sidebarMin)) dock.giveSidebarRoom();
+    else ask();
+    if (stepped) return;
+    setCollapsed((v) => {
+      const next = !v;
+      localStorage.setItem("penguin.sidebarCollapsed", next ? "1" : "0");
+      return next;
+    });
+  }, [ask, shownCollapsed, sidebarWidth, sidebarMin, stepped]);
   // The fold's commands. Each is there only while its effect can be seen: the pinned sidebar exists
   // only from the `md` breakpoint up (below it the drawer's own sidebar answers while open), and a
   // contributed mode has no session search.
@@ -456,21 +598,21 @@ function FoldingShell({
           toggleShown();
           return false;
         },
-        () => inDefaultMode && pinnedSidebarOnScreen() && collapsed,
+        () => inDefaultMode && pinnedSidebarOnScreen() && shownCollapsed,
       ),
     ];
     return () => {
       for (const off of offs) off();
     };
-  }, [collapsed, inDefaultMode, toggleShown]);
+  }, [shownCollapsed, inDefaultMode, toggleShown]);
   return (
     <SidebarProvider
-      open={!collapsed}
+      open={!shownCollapsed}
       onOpenChange={useCallback(
         (open: boolean) => {
-          if (open === collapsed) toggleShown();
+          if (open === shownCollapsed) toggleShown();
         },
-        [collapsed, toggleShown],
+        [shownCollapsed, toggleShown],
       )}
       // On the kit: its styles hold inside this class (kit-beside/scope.ts).
       className="style-penguin"
@@ -493,6 +635,8 @@ function FoldingShell({
         variant="panes"
         {...(fullScreen ? { "data-sidebar": "none" } : {})}
         {...(wallpaper ? { "data-wallpaper": "" } : {})}
+        {...(waits ? { "data-column-next": "" } : {})}
+        {...(fold.atOnce ? { "data-column-at-once": "" } : {})}
       >
         {children}
       </AppShell>

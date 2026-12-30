@@ -3,7 +3,6 @@ export { dockScopeOf, docksOnScreen, matchesDockOwner } from "./dock-state";
 export { DockOwnerProvider, useDockOwner, useHeld, useOwnDocks } from "./dock-owner";
 
 export {
-  clearDockPages,
   closeDockPage,
   detachDockPage,
   dockActiveKey,
@@ -22,6 +21,8 @@ export { currentDockScope } from "./dock-state";
 
 export { isTabShown } from "./dock-state";
 
+export { togglePanelShown } from "./dock-state";
+
 export { dockPanelDefinition } from "./panel-registry";
 
 export { panelLabel } from "./panel-registry";
@@ -37,6 +38,8 @@ export type { PanelId } from "./panel-registry";
 export { ChatDockArea, DockPanel } from "./dock-panel";
 
 export { DockLauncher } from "./dock-launcher";
+
+export { ShortcutKeys } from "./session-shortcuts";
 
 export { useDockChanges, useDockMount } from "./use-dock-mount";
 
@@ -62,15 +65,24 @@ export { panelDock, panelTabKey } from "./dock-state";
 
 export { isPanelOpen } from "./dock-state";
 
-export { subscribeDock } from "./dock-state";
+export { instantVersion, subscribeDock } from "./dock-state";
 
-export { isDockKeptBack, isDockVisible } from "./dock-state";
+export {
+  giveSidebarRoom,
+  isDockKeptBack,
+  isDockVisible,
+  keepDockBack,
+  sidebarPutAway,
+} from "./dock-state";
 
 export { isNarrow } from "./dock-state";
 
 export { toggleDock } from "./dock-state";
 
 export { mergedDockOpen, toggleMergedView } from "./dock-state";
+
+export { rightDockCrowdsChat } from "./use-panel-width";
+export { rootFontPx } from "./root-font";
 
 export type { DockPosition } from "./dock-state";
 
@@ -105,4 +117,3 @@ export {
 export { DockCoverProvider, useDockCovered } from "./dock-cover";
 
 export { useOptionalDockPanel } from "./panel-context";
-export { ShortcutKeys } from "./shortcut-keys";
