@@ -533,7 +533,8 @@ async function standaloneAppPluginArchives() {
   execFileSync(
     process.execPath,
     [path.join(ROOT, "scripts", "ci-build.mjs"), "@prismshadow/penguin-library-*..."],
-    { cwd: ROOT, stdio: "inherit" },
+    // An archive holds no declarations.
+    { cwd: ROOT, stdio: "inherit", env: { ...process.env, PENGUIN_BUILD_JS_ONLY: "1" } },
   );
   return packAppPluginArchives(libraryPluginPackages(ROOT));
 }
