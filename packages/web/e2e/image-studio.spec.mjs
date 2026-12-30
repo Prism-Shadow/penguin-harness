@@ -4,6 +4,7 @@
  * - Given a Project without an image model, then the page says so and its one button opens Models.
  * - Given a model, when a description is sent with another ratio, then a sheet of that ratio stands
  *   where the picture will be, the button cancels, and the picture comes without moving anything.
+ * - And a press on the button that cancels, by the mouse or a key, sends nothing: a picture costs money.
  * - And a request that fails keeps the words and the reference images for another try.
  * - And a picture taken as a reference goes with the next description, beside the words there are.
  * - And what a person wrote over a brief, or in a new one, is there again when they come back, and so
@@ -97,6 +98,11 @@ async function open(page, world) {
   );
   await page.route("**/workbenches/images/api/jobs**", (route) => {
     const request = route.request();
+    if (request.url().endsWith("/stop-requested")) {
+      const id = request.url().split("/").at(-2);
+      world.jobs.find((one) => one.id === id).stopRequested = true;
+      return route.fulfill({ json: {} });
+    }
     if (request.method() === "POST") {
       if (world.refuse) return route.fulfill({ status: 500, json: {} });
       const brief = request.postDataJSON();
@@ -112,10 +118,12 @@ async function open(page, world) {
     if (!id) return route.fulfill({ json: { jobs: world.jobs } });
     const job = world.jobs.find((one) => one.id === id);
     const made = (world.pictures[job.sessionId] ?? 1) > 0;
+    const running = world.busy && !made && !job.stopRequested;
     return route.fulfill({
-      json: { job, session: { status: world.busy && !made ? "running" : "completed", text: "" } },
+      json: { job, session: { status: running ? "running" : "completed", text: "" } },
     });
   });
+  await page.route("**/sessions/*/abort", (route) => route.fulfill({ status: 202, json: {} }));
   await page.route("**/multimodal-tools/sessions/**", (route) => {
     const [, sessionId, rest] = /\/sessions\/([^/]+)\/(.*)$/.exec(
       new URL(route.request().url()).pathname,
@@ -173,6 +181,26 @@ test("a description is drawn where its sheet stood, and nothing moves", async ({
     expect(Math.abs(drawn[side] - sheet[side]), side).toBeLessThanOrEqual(1);
   expect(await frame.locator('[data-slot="prompt-input"]').boundingBox()).toEqual(box);
   await expect(frame.getByRole("button", { name: "生成图像" })).toBeEnabled();
+});
+
+test("the button that cancels sends nothing, whichever way it is pressed", async ({ page }) => {
+  const world = { busy: true, pictures: { s1: 0, s2: 0, s3: 0 } };
+  const frame = await open(page, world);
+  const cancel = frame.getByRole("button", { name: "取消生成" });
+  await words(frame).fill("黄昏的灯塔", { timeout: 60_000 });
+  for (const [turn, press] of [
+    () => cancel.click(),
+    () => cancel.press("Enter"),
+    () => cancel.press("Space"),
+  ].entries()) {
+    await frame.getByRole("button", { name: "生成图像" }).click();
+    await expect(cancel).toBeVisible();
+    await press();
+    await expect(frame.getByText("已取消")).toBeVisible();
+    // A second request would have gone out with the press.
+    await page.waitForTimeout(500);
+    expect(world.sent).toHaveLength(turn + 1);
+  }
 });
 
 test("a request that fails keeps the words and the reference images", async ({ page }) => {
