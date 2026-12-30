@@ -38,7 +38,7 @@ const MANIFEST = {
         id: "page.main",
         key: "main",
         title: "Page",
-        renderer: { iframe: { src: "ui/index.html" } },
+        renderer: { iframe: { src: "ui/editor.html" } },
       },
     ],
   },
@@ -146,7 +146,7 @@ describe("TSX pages", { timeout: 30_000 }, () => {
     t = await createTestApp({ config: { webDist: web } });
     owner = await ownerOf(t);
     dir = await writeWorkbench(t.root, "board", {
-      "ui/index.html": HTML,
+      "ui/editor.html": HTML,
       "ui/more/page.html": HTML,
       "ui/app.tsx": PAGE,
       "ui/sdk/ui/react.js": "// App-owned module",
@@ -171,8 +171,9 @@ describe("TSX pages", { timeout: 30_000 }, () => {
     expect(published.status).toBe(200);
     const { url } = (await published.json()) as { url: string };
     const site = path.join(t.root, "sites", "public", new URL(url).hostname.split(".")[0]!);
+    expect(await fs.readFile(path.join(site, "index.html"), "utf8")).toContain("ui/editor.html");
     expect(await fs.readFile(path.join(site, "ui/app.js"), "utf8")).toBe(emitted);
-    expect(await fs.readFile(path.join(site, "ui/index.html"), "utf8")).toContain(
+    expect(await fs.readFile(path.join(site, "ui/editor.html"), "utf8")).toContain(
       runtimeTags("../"),
     );
     expect(await fs.readdir(path.join(site, "sdk/ui"))).toContain("react.js");
@@ -186,7 +187,7 @@ describe("TSX pages", { timeout: 30_000 }, () => {
     );
     expect(emitted).toContain('from "react/jsx-runtime"');
 
-    const index = await owner.get(`${BASE}/board/ui/index.html`);
+    const index = await owner.get(`${BASE}/board/ui/editor.html`);
     expect(index.headers.get("content-type")).toBe("text/html; charset=utf-8");
     expect(pastAudio(await index.text())).toBe(
       HTML.replace("<head>", `<head>${runtimeTags("../")}`),
@@ -235,14 +236,14 @@ describe("TSX pages", { timeout: 30_000 }, () => {
 
   it("serves a workbench without TSX as written, but for the audio script first", async () => {
     const plain = await writeWorkbench(t.root, "plain", {
-      "ui/index.html": HTML,
+      "ui/editor.html": HTML,
       "ui/app.js": 'document.body.append("plain");\n',
     });
     const info = await reload(owner, "plain");
     expect(info.error).toBeNull();
-    const index = await owner.get(`${BASE}/plain/ui/index.html`);
+    const index = await owner.get(`${BASE}/plain/ui/editor.html`);
     expect(pastAudio(await index.text())).toBe(
-      await fs.readFile(path.join(plain, "ui", "index.html"), "utf8"),
+      await fs.readFile(path.join(plain, "ui", "editor.html"), "utf8"),
     );
     const app = await owner.get(`${BASE}/plain/ui/app.js`);
     expect(Buffer.from(await app.arrayBuffer())).toEqual(
@@ -254,7 +255,7 @@ describe("TSX pages", { timeout: 30_000 }, () => {
 
   it("refuses by name a package the runtime does not provide, and code outside ui/", async () => {
     await writeWorkbench(t.root, "imports", {
-      "ui/index.html": HTML,
+      "ui/editor.html": HTML,
       "ui/app.tsx":
         'import _ from "lodash";\nimport { shared } from "../shared.js";\n\nconsole.log(_, shared);\n',
       "shared.ts": "export const shared = 1;\n",
@@ -278,8 +279,8 @@ describe("TSX pages on a server without the page runtime", { timeout: 30_000 }, 
     // The test configuration's Web App directory does not exist.
     t = await createTestApp();
     const owner = await ownerOf(t);
-    await writeWorkbench(t.root, "board", { "ui/index.html": HTML, "ui/app.tsx": PAGE });
-    await writeWorkbench(t.root, "plain", { "ui/index.html": HTML, "ui/app.js": "" });
+    await writeWorkbench(t.root, "board", { "ui/editor.html": HTML, "ui/app.tsx": PAGE });
+    await writeWorkbench(t.root, "plain", { "ui/editor.html": HTML, "ui/app.js": "" });
     const { error } = await reload(owner, "board");
     expect(error).toContain("ui/ has TSX pages, but this server has no page runtime");
     expect(error).toContain(path.join(t.deps.config.webDist, "workbench-runtime", "manifest.json"));

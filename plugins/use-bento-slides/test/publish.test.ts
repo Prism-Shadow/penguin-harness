@@ -86,4 +86,6 @@ it("keeps only a chart's link to a public table on the same slide", () => {
   expect(linked.source).toEqual({ tableId: "local" });
   expect(other.source).toBeUndefined();
   expect(text.source).toBeUndefined();
+  Object.assign(doc.slides[0].elements[0].option, { dataset: { source: [[1, 100]] } });
+  expect(() => publicDeck(doc)).toThrow("without losing data");
 });

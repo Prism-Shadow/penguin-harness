@@ -27,12 +27,16 @@ const policy: Record<string, readonly string[]> = {
 function pick(value: object, key: string) {
   return Object.fromEntries(Object.entries(value).filter(([name]) => policy[key]?.includes(name)));
 }
-function chartOption(value: unknown, key = "option"): unknown {
-  if (!value || typeof value !== "object") return value;
-  if (Array.isArray(value)) return value.map((v) => chartOption(v, key));
-  return Object.fromEntries(
-    Object.entries(pick(value, key)).map(([name, v]) => [name, chartOption(v, name)]),
-  );
+function checkChart(value: unknown, key = "option"): void {
+  if (!value || typeof value !== "object") return;
+  if (Array.isArray(value)) return value.forEach((v) => checkChart(v, key));
+  for (const [name, v] of Object.entries(value)) {
+    if (!policy[key]?.includes(name))
+      throw new Error(
+        "This chart cannot be shared without losing data. Simplify it before publishing.",
+      );
+    checkChart(v, name);
+  }
 }
 
 interface Slide {
@@ -79,7 +83,7 @@ export function publicDeck(doc: Deck) {
     for (const el of slide.elements) {
       if (!["text", "shape", "table", "chart"].includes(el.type))
         throw new Error("Only text, shapes, tables and charts can be published.");
-      if (el.type === "chart") el.option = chartOption(el.option);
+      if (el.type === "chart") checkChart(el.option);
       // Bento resolves fields at render time. Without a public field resolver, we cannot
       // tell which private properties are needed; never send the whole metadata object.
       if (doc.meta && el.type === "text" && el.html?.includes("{{"))

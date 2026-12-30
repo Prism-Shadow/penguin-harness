@@ -63,11 +63,14 @@ export function useWorkbenchActions(
   onChanged?: () => void | Promise<void>,
 ) {
   const [busy, setBusy] = useState(false);
-  const [sites, setSites] = useState<{ id: string; items: WorkbenchPublication[] } | null>(null);
+  const [result, setResult] = useState<
+    { id: string; items: WorkbenchPublication[] } | { id: string; url: string } | null
+  >(null);
+  const sites = result && "items" in result ? result : null;
+  const published = result && "url" in result ? result : null;
   const [release, setRelease] = useState<
     { id: string; at: string } | { id: string; withdraw: WorkbenchPublication } | null
   >(null);
-  const [published, setPublished] = useState<{ id: string; url: string } | null>(null);
   const withdraw = release && "withdraw" in release ? release.withdraw : null;
   const [history, setHistory] = useState<History | null>(null);
   const [confirm, setConfirm] = useState<{
@@ -119,13 +122,10 @@ export function useWorkbenchActions(
     });
   };
 
-  function showPublications(id: string) {
+  async function showPublications(id: string) {
     if (!projectId) return;
-    void act(async () => {
-      const { publications } = await api.listWorkbenchSites(projectId, agentId, id, machineId);
-      setPublished(null);
-      setSites({ id, items: publications });
-    });
+    const { publications } = await api.listWorkbenchSites(projectId, agentId, id, machineId);
+    setResult({ id, items: publications });
   }
   function menu(
     workbench: WorkbenchInfo,
@@ -169,7 +169,7 @@ export function useWorkbenchActions(
               id: "publications",
               label: S.workbenches.publications,
               glyph: ICONS.history,
-              onSelect: () => showPublications(workbench.id),
+              onSelect: () => void act(() => showPublications(workbench.id)),
             },
           ]
         : []),
@@ -208,12 +208,9 @@ export function useWorkbenchActions(
   const modals = projectId !== null && (
     <>
       <Modal
-        open={!!published || !!sites}
+        open={!!result}
         title={published ? S.workbenches.siteReady : S.workbenches.publications}
-        onClose={() => {
-          setPublished(null);
-          setSites(null);
-        }}
+        onClose={() => setResult(null)}
       >
         {published && (
           <>
@@ -222,7 +219,7 @@ export function useWorkbenchActions(
             <Button
               variant="secondary"
               disabled={busy}
-              onClick={() => showPublications(published.id)}
+              onClick={() => void act(() => showPublications(published.id))}
             >
               {S.workbenches.publications}
             </Button>
@@ -264,14 +261,11 @@ export function useWorkbenchActions(
             const scope = [projectId, agentId, release.id, machineId] as const;
             if ("at" in release) {
               const { url } = await api.publishWorkbench(...scope, release.at);
-              setPublished({ id: release.id, url });
+              setResult({ id: release.id, url });
             } else {
               await api.withdrawWorkbenchSite(...scope, release.withdraw.id);
-              if (sites)
-                setSites({
-                  ...sites,
-                  items: sites.items.filter((item) => item.id !== release.withdraw.id),
-                });
+              setRelease(null);
+              return showPublications(release.id);
             }
             setRelease(null);
           })

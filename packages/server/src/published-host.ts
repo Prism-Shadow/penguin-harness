@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import path from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
 import type { MiddlewareHandler } from "hono";
@@ -33,12 +32,6 @@ export function publishedHost(root: string): MiddlewareHandler {
     c.header("X-Content-Type-Options", "nosniff");
     c.header("Referrer-Policy", "no-referrer");
     const site = path.join(root, "sites", "public", slug);
-    if (
-      c.req.path === "/" &&
-      !existsSync(path.join(site, "index.html")) &&
-      existsSync(path.join(site, "ui/index.html"))
-    )
-      return c.redirect("/ui/");
     const serve = serveStatic({ root: site });
     return serve(c, async () => {
       c.res = c.body(null, 404);

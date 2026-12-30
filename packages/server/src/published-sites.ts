@@ -63,8 +63,7 @@ export function localSites(home: string, port: number, owner: string) {
   return {
     list,
     async deploy(assets: ReadonlyMap<string, Blob>, title = "site"): Promise<URL> {
-      if (!assets.has("index.html") && !assets.has("ui/index.html"))
-        throw new Error("Missing index.html");
+      if (!assets.has("index.html")) throw new Error("Missing index.html");
       const slug = title
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, "-")

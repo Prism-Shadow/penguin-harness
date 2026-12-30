@@ -48,7 +48,7 @@ The same project-owner operations are available under
 
 A standalone UI opts in with `penguin.staticSite: true` in its Workbench package.json.
 A data-backed app instead provides `main.publicData(at)` returning `{ title, data }`. Only that
-data is written to `ui/site.json`. The short link opens `/ui/`, with the page runtime at the sibling `/sdk/ui/`. Everything in `ui/` must be public. Compiled pages include their emitted JavaScript and the public page runtime, not the compiler or its type declarations. No backend is exposed.
+data is written to `ui/site.json`. The short link opens the first declared Workbench page, with the page runtime at the sibling `/sdk/ui/`. Everything in `ui/` must be public. Compiled pages include their emitted JavaScript and the public page runtime, not the compiler or its type declarations. No backend is exposed.
 
 Each version has a separate origin on the local listener. A local link needs that listener;
 it does not set up public hosting. Identical files share storage. Withdrawing one link leaves

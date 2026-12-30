@@ -141,7 +141,13 @@ import {
 import { AgentStateRepo, agentStateRepoDir } from "./repo.js";
 import type { AgentStateEngines } from "./engines.js";
 import { WorkbenchNotFound } from "./errors.js";
-import { hostDecl, loadWorkbenchDefs, readWorkbenchPackage, webSlotsDecl } from "./page.js";
+import {
+  workbenchUiEntryPath,
+  hostDecl,
+  loadWorkbenchDefs,
+  readWorkbenchPackage,
+  webSlotsDecl,
+} from "./page.js";
 import type { VersionAuthor } from "./git-identity.js";
 import {
   HIDDEN_FROM_SIDEBAR,
@@ -176,16 +182,8 @@ const WATCH_SETTLE_MS = 300;
 /** What `createSession` takes as `approvalMode`: the two modes that never wait for a person. */
 const WORKBENCH_APPROVAL_MODES: readonly WorkbenchApprovalMode[] = ["allow-all", "deny-all"];
 
-function canPublish({ main, folder, error }: Loaded) {
-  return (
-    !error &&
-    !!main &&
-    folder.files.includes("ui/index.html") &&
-    (typeof main.publicData === "function" || folder.pkg.staticSite === true)
-  );
-}
-
 interface Loaded {
+  publishEntry?: string;
   folder: WorkbenchFolder;
   tree: ModuleTree | null;
   main: {
@@ -667,8 +665,8 @@ export class WorkbenchService implements Workbenches {
 
   async publishWorkbench(projectId: string, agentId: string, workbenchId: string, at: string) {
     const loaded = await this.current(projectId, agentId, workbenchId);
-    const { main, folder, tabs } = loaded;
-    if (!main || !canPublish(loaded)) {
+    const { main, folder, tabs, publishEntry: entry } = loaded;
+    if (!main || !entry) {
       throw new HttpError(
         409,
         "not_publishable",
@@ -693,6 +691,12 @@ export class WorkbenchService implements Workbenches {
         throw new HttpError(409, "missing_data", "No public data selected.");
     }
     const assets = await this.pageFiles(loaded);
+    // Keep the declared page at its original depth so module and SDK URLs still resolve.
+    const target = entry.split("/").map(encodeURIComponent).join("/");
+    assets.set(
+      "index.html",
+      new Blob([`<!doctype html><meta http-equiv="refresh" content="0; url=./${target}">`]),
+    );
     if (data !== undefined) assets.set("ui/site.json", new Blob([data]));
     return this.publisher.publishSite(
       await this.siteOwner(projectId, agentId, folder.id),
@@ -1369,7 +1373,7 @@ export class WorkbenchService implements Workbenches {
       revision: l.folder.revision,
       uiRev: l.folder.uiRev,
       tabs: l.tabs,
-      ...(canPublish(l) ? { publishable: true } : {}),
+      ...(l.publishEntry ? { publishable: true } : {}),
       loadedAt: l.loadedAt,
       error: l.error,
       hints: hintsOf(l),
@@ -1698,8 +1702,11 @@ export class WorkbenchService implements Workbenches {
       if (token.retired) throw new WorkbenchNotFound("no such workbench");
       // In place before this tree serves, and before anything the old one served is let go.
       pages?.commit();
+      const page =
+        main && (main.publicData || folder.pkg.staticSite) && workbenchUiEntryPath({ manifests });
       next = {
         folder,
+        ...(page && isHtmlFile(page) && folder.files.includes(page) ? { publishEntry: page } : {}),
         tree,
         main,
         tabs,
