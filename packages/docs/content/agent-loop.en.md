@@ -117,7 +117,7 @@ What the carry-over contains depends on how far the turn had got:
 | Case | When | Carry-over |
 | --- | --- | --- |
 | A | The model's output had completed: the turn's `tool_call`s were committed | Tool results are re-sent as structured `tool_call_output`s; a call interrupted while it ran has its own `aborted` result, holding the output so far and the interruption note. Calls that got no result get an `[interrupted: tool aborted by user]` placeholder, keeping `tool_call`/output pairing strictly intact. |
-| B | The model's output was incomplete | The whole turn is flattened into one `[turn_aborted]` user text carrying whatever partial output existed. |
+| B | The model's output was incomplete | The whole turn is flattened into one `[turn_aborted]` user text carrying whatever partial output existed. The input's images follow it, unless the request failed because its input could not be assembled. |
 
 An interruption that lands before the Request is issued keeps the input as-is as carry-over, without flattening it, so multimodal input is not lost.
 

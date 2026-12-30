@@ -2872,6 +2872,43 @@ describe("ContextEngine LLM timeout / network interruption (PRN-012)", () => {
     expect((text.match(/\[turn_aborted\]/g) ?? []).length).toBe(1);
   });
 
+  it.each([
+    { name: "a Stop", outcome: { status: "aborted" }, kept: true },
+    { name: "an error", outcome: { status: "fatal", errorCode: "auth" }, kept: true },
+    // Sent again, an image that can't be read would fail every later run too.
+    {
+      name: "an input that can't be assembled",
+      outcome: { status: "fatal", errorCode: "invalid_input" },
+      kept: false,
+    },
+  ] satisfies { name: string; outcome: LLMOutcome; kept: boolean }[])(
+    "after $name before the reply was whole, the next message brings the user's image again: $kept",
+    async ({ outcome, kept }) => {
+      const inputs: AmspRecord[][] = [];
+      const llm: LLMInterface = {
+        // eslint-disable-next-line require-yield
+        async *streamGenerate(params) {
+          inputs.push(params.newMessages);
+          return inputs.length === 1 ? outcome : { status: "completed" };
+        },
+      };
+      const environment = new Environment({
+        workspaceDir: workspace,
+        toolConfig: execCommandToolConfig(),
+      });
+      const engine = new ContextEngine({ llm, environment });
+      const image = imageUrlMessage(PNG_DATA_URL);
+
+      await collectRun(engine, [userText("what is this?"), image], allowAll);
+      await collectRun(engine, [userText("go on")], allowAll);
+
+      expect(inputs[1]!.map((m) => (m.payload as { type?: string }).type)).toEqual(
+        kept ? ["text", "image_url", "text"] : ["text", "text"],
+      );
+      expect((inputs[1]![0]!.payload as { text?: string }).text).toContain("what is this?");
+    },
+  );
+
   it("keeps raw inputs across repeated pre-request aborts (no flatten)", async () => {
     const received: AmspRecord[][] = [];
     const llm: LLMInterface = {

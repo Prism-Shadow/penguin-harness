@@ -27,7 +27,7 @@ import type {
   ToolCallPayload,
 } from "@prismshadow/amsp/records";
 import type { LLMOutcome } from "../interfaces/index.js";
-import { isText, isToolOutput, textOf, toolCallIdOf } from "./payloads.js";
+import { isImage, isText, isToolOutput, textOf, toolCallIdOf } from "./payloads.js";
 
 /** What one request produced, as far as the carry-over reads it. */
 export interface Attempt {
@@ -60,7 +60,7 @@ export function interruptedOutput(toolCallId: string): AmspRecord {
  *   is rejected for an unanswered tool_use (issue #33).
  * - The request **did not commit**: the outputs in its input (they pair with the turn before)
  *   stay as they are; the text input and everything this attempt produced are flattened into
- *   one `[turn_aborted]` text.
+ *   one `[turn_aborted]` text, and the input's images follow it.
  */
 export function buildCarryOver(attemptInput: AmspRecord[], attempt: Attempt): AmspRecord[] {
   if (attempt.outcome.status !== "completed") return flatten(attemptInput, attempt);
@@ -79,8 +79,8 @@ export function buildCarryOver(attemptInput: AmspRecord[], attempt: Attempt): Am
  * failure's — is dropped: the block ends with this attempt's line alone, or none after a user
  * interruption.
  *
- * TODO(multimodal): images in the input are lost here — the block has no transcription for
- * them yet.
+ * The input's images follow the block, whose text names them. Not after `invalid_input`: an image
+ * that can't be read would fail every later run the same way.
  */
 function flatten(attemptInput: AmspRecord[], attempt: Attempt): AmspRecord[] {
   const lines: string[] = [];
@@ -97,7 +97,8 @@ function flatten(attemptInput: AmspRecord[], attempt: Attempt): AmspRecord[] {
   lines.push(...transcribeAttempt(attempt));
   const error = requestErrorLine(attempt.outcome);
   if (error !== null) lines.push(error);
-  return [...attemptInput.filter(isToolOutput), userText(buildTurnAbortedBlock(lines))];
+  const images = attempt.outcome.errorCode === "invalid_input" ? [] : attemptInput.filter(isImage);
+  return [...attemptInput.filter(isToolOutput), userText(buildTurnAbortedBlock(lines)), ...images];
 }
 
 /**
