@@ -17,7 +17,11 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { inspect } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { projectConfigPath } from "@prismshadow/penguin-core";
+import {
+  projectConfigPath,
+  type ModelEntry,
+  type ProviderConnection,
+} from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import type {
   ProjectDataMigrationRow,
@@ -62,13 +66,16 @@ describe("a gateway's key stored without its address", () => {
     (id) => catalogGroupConnection(id)?.base_url !== undefined,
   );
   /** What each of a group's models is asked with. */
-  const connections = (table: { providers: object; models: { provider: string }[] }, id: string) =>
-    table.models.map((stored) => {
-      const model = stored as { model_id: string; base_url?: string; client_type?: string };
-      const group = (table.providers as Record<string, object>)[id];
+  const connections = (table: { providers: object; models: ModelEntry[] }, id: string) =>
+    table.models.map((model) => {
       const { baseUrl, clientType, apiKey } = effectiveConnection(
-        { baseUrl: model.base_url, clientType: model.client_type },
-        providerConnectionShape(group),
+        {
+          provider: id,
+          modelId: model.model_id,
+          baseUrl: model.base_url,
+          clientType: model.client_type,
+        },
+        providerConnectionShape((table.providers as Record<string, ProviderConnection>)[id]),
       );
       return { id: model.model_id, baseUrl, clientType, apiKey };
     });
