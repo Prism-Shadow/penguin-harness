@@ -155,7 +155,7 @@ export default function FloristApp({ headingLevel }: { headingLevel?: 1 | 2 | 3 
               <p className="text-4xl leading-none font-medium tabular-nums">
                 <AnimatedNumber value={cost + wrap} formatter={(n) => `${t.money}${Math.round(n)}`} />
               </p>
-              <p className="mt-1.5 flex flex-wrap gap-x-3 text-sm text-muted-foreground tabular-nums">
+              <p className="mt-1.5 flex flex-col text-sm text-muted-foreground tabular-nums">
                 <span>{t.stems(stems.length, `${t.money}${cost}`)}</span>
                 <span>{t.wrap(`${t.money}${wrap}`)}</span>
               </p>
