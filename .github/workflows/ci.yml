@@ -238,6 +238,7 @@ jobs:
     with:
       ref: ${{ inputs.ref || '' }}
       artifact: linux-pty-ci
+      reuse: ${{ github.event_name == 'pull_request' && inputs.ref == '' }}
 
   # The npm publishing path, walked without publishing. CI used to prove only that the sources
   # typecheck and the tests pass, and the release workflow built a different, narrower set -- so a
