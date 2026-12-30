@@ -8,7 +8,11 @@
  *   attached on a page with a text of its own is not kept.
  * - Given an attachment that was removed or sent, or a discarded draft, it does not come back;
  *   given a sign-out, nothing does.
- * - Given no room for the files as they are now, none come back, rather than those of before.
+ * - Given two tabs with the same message, what either attached comes back, and what either
+ *   removed does not.
+ * - Given a picture still being prepared, the picked one comes back and is prepared again.
+ * - Given a reload right after a send, before the browser deleted the files, none come back.
+ * - Given no room for a file, those removed since don't come back.
  * - Given a new conversation's draft that is parked, its files go along, also when no composer has
  *   it open, and none stay for the one opened in its place.
  * - Given files a month old, or of another data root behind the same address, they are dropped.
@@ -33,25 +37,78 @@ import { createSessionsStore, LISTING_CHANGE_DELAY_MS } from "../src/state/sessi
 import { json, routeXhrToFetch, stubFetch, type FakeFetch } from "./helpers/fetch";
 import { stubLocalStorage } from "./helpers/storage";
 
-const records = vi.hoisted(() => new Map<string, KeptDraft>());
-// The browser's own storage, which jsdom has none of.
-vi.mock("../src/lib/attachment-tray/kept-files", () => ({
-  readKept: async (draft: string) => records.get(draft),
-  putKept: async (kept: KeptDraft) => {
+/**
+ * The browser's own database, which jsdom has none of: what every tab reads and writes, one
+ * transaction after the other. A page that `leaves` no longer gets anything carried out.
+ */
+const records = new Map<string, KeptDraft>();
+let leaves = false;
+let queue = Promise.resolve();
+function transaction() {
+  const asked: (() => void)[] = [];
+  const ask = (answer: (request: { result?: unknown }) => void) => {
+    const request: { result?: unknown; onsuccess?: () => void } = {};
+    const step = () => {
+      answer(request);
+      request.onsuccess?.();
+    };
+    asked.push(step);
+    return { request, step };
+  };
+  const put = (kept: KeptDraft) => {
     if (kept.files.some(({ name }) => name === "huge.csv")) throw new Error("no room");
     records.set(kept.draft, kept);
-  },
-  moveKept: async (from: string, to: string) => {
-    const kept = records.get(from);
-    if (kept && records.delete(from)) records.set(to, { ...kept, draft: to });
-  },
-  dropKept: async (gone: (kept: KeptDraft, file: KeptFile) => boolean) => {
-    for (const kept of [...records.values()]) {
-      const files = kept.files.filter((file) => !gone(kept, file));
-      if (files.length > 0) records.set(kept.draft, { ...kept, files });
-      else records.delete(kept.draft);
+  };
+  const store = {
+    get: (draft: string) => ask((request) => (request.result = records.get(draft))).request,
+    put: (kept: KeptDraft) => ask(() => put(kept)).request,
+    delete: (draft: string) => ask(() => records.delete(draft)).request,
+    openCursor: () => {
+      const left = [...records.values()];
+      const { request, step } = ask((cursor) => {
+        const value = left.shift();
+        cursor.result = value && {
+          value,
+          update: put,
+          delete: () => records.delete(value.draft),
+          continue: () => asked.push(step),
+        };
+      });
+      return request;
+    },
+  };
+  const all: { oncomplete?: () => void; onabort?: () => void; objectStore: () => typeof store } = {
+    objectStore: () => store,
+  };
+  const left = leaves;
+  queue = queue.then(() => {
+    if (left) return;
+    try {
+      for (let step = asked.shift(); step; step = asked.shift()) step();
+      all.oncomplete?.();
+    } catch {
+      all.onabort?.();
     }
+  });
+  return all;
+}
+const indexedDB = {
+  open: () => {
+    const request = { result: { transaction }, onsuccess: () => {} };
+    queueMicrotask(() => request.onsuccess());
+    return request;
   },
+};
+
+/** Pictures being prepared, which jsdom can't: each is ready when the test says so. */
+const preparing: { source: Blob; quality: string; ready: (copy: string) => void }[] = [];
+vi.mock("../src/lib/attachment-tray/prepare-image", () => ({
+  prepareImage: (source: Blob, quality: string) =>
+    new Promise((resolve) => {
+      const ready = (copy: string) =>
+        resolve({ blob: new Blob([copy]), thumbUrl: "blob:thumb", fullUrl: "blob:full" });
+      preparing.push({ source, quality, ready });
+    }),
 }));
 
 const PICTURE = "data:image/png;base64,AA==";
@@ -105,6 +162,7 @@ const deleted = (sessionId: string): ServerEvent => ({
 
 beforeEach(async () => {
   vi.useFakeTimers();
+  vi.stubGlobal("indexedDB", indexedDB);
   stubLocalStorage();
   localStorage.setItem(INSTALL_ID_KEY, "root-a");
   // jsdom has none; an audio clip plays from one.
@@ -153,7 +211,7 @@ it("does not bring back what was removed, sent, discarded or left at sign-out", 
   expect(await kept("s1", "s2", "s3")).toEqual([]);
 });
 
-it("does not bring back files of before when there is no room for the new ones", async () => {
+it("does not bring back a removed file when there was no room for a later one", async () => {
   const tray = await draft();
   await addFile(tray, "removed.csv");
   await addFile(tray, "huge.csv");
@@ -169,6 +227,61 @@ it("does not bring back files of before when there is no room for the new ones",
   await settle();
   reload();
   expect(names(await draft())).toEqual(["removed.csv"]);
+});
+
+it("keeps what each of two tabs attached to the same message", async () => {
+  await addFile(await draft(), "a1.csv");
+  vi.resetModules();
+  const other = await import("../src/lib/draft-uploads");
+  const { tray } = other.draftUploads("me", "p");
+  await settle();
+  await addFile(tray, "b1.csv");
+  await addFile(await draft(), "a2.csv");
+  tray.remove(tray.getSnapshot().files[0]!.id);
+  await settle();
+  other.clearDraftUploads();
+  reload();
+  expect(names(await draft())).toEqual(["b1.csv", "a2.csv"]);
+});
+
+it("keeps the picked picture until its copy to send is there", async () => {
+  const photo = new File(["twelve megapixels"], "photo.jpg", { type: "image/jpeg" });
+  (await draft()).addImages([photo], { ...INTAKE, quality: "normalized" });
+  await settle();
+  reload();
+  expect(names(await draft())).toEqual(["photo.jpg"]);
+  const again = preparing.at(-1)!;
+  expect([again.source.size, again.quality]).toEqual([photo.size, "normalized"]);
+  again.ready("copy");
+  await settle();
+  reload();
+  expect(names(await draft())).toEqual(["photo.jpg"]);
+  expect([preparing.at(-1)!.source.size, preparing.at(-1)!.quality]).toEqual([4, "original"]);
+});
+
+it("does not write a picture again that only came back, not even one sent from another tab since", async () => {
+  const photo = new File(["photo"], "photo.jpg", { type: "image/jpeg" });
+  (await draft()).addImages([photo], { ...INTAKE, quality: "normalized" });
+  preparing.at(-1)!.ready("copy");
+  await settle();
+  reload();
+  await draft();
+  records.clear();
+  preparing.at(-1)!.ready("copy");
+  await settle();
+  expect([...records.keys()]).toEqual([]);
+});
+
+it("does not bring back a sent file whose deletion the reload cut off", async () => {
+  const tray = await draft();
+  await addFile(tray, "sent.csv");
+  leaves = true;
+  tray.clearSent(tray.ids, null);
+  await settle();
+  reload();
+  leaves = false;
+  sweepKeptFiles();
+  expect(names(await draft())).toEqual([]);
 });
 
 it.each([

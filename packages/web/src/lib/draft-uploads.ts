@@ -1,5 +1,12 @@
 import { AttachmentTray, type TrayKeep } from "./attachment-tray/tray";
-import { dropKept, moveKept, putKept, readKept, type KeptFile } from "./attachment-tray/kept-files";
+import {
+  dropKept,
+  moveKept,
+  putKept,
+  readKept,
+  type KeptDraft,
+  type KeptFile,
+} from "./attachment-tray/kept-files";
 import { INSTALL_ID_KEY } from "./install-scope";
 import type { ComposerReference } from "./workspace-tree";
 
@@ -22,6 +29,18 @@ const KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 /** Where site data is blocked, a message's files last as long as the page. */
 const ignored = () => {};
 
+/** Files that left their message, until the browser has deleted them. */
+const GONE_KEY = "penguin.goneFiles";
+function goneFiles(change = (ids: string[]) => ids): string[] {
+  try {
+    const ids = change(JSON.parse(localStorage.getItem(GONE_KEY) ?? "[]") as string[]);
+    localStorage.setItem(GONE_KEY, JSON.stringify(ids));
+    return ids;
+  } catch {
+    return [];
+  }
+}
+
 function installId(): string | null {
   try {
     return localStorage.getItem(INSTALL_ID_KEY);
@@ -38,6 +57,17 @@ function track(work: Promise<unknown>): void {
   busy.add(done);
 }
 
+/** Deletes files. A reload right after a send cuts that off: the next page finishes it. */
+function dropFiles(ids: readonly string[], drafts: (kept: KeptDraft) => boolean = () => false) {
+  goneFiles((before) => [...before, ...ids]);
+  const dropped = dropKept((kept, { id }) => drafts(kept) || ids.includes(id));
+  track(
+    dropped
+      .catch(ignored)
+      .finally(() => goneFiles((left) => left.filter((id) => !ids.includes(id)))),
+  );
+}
+
 /** Once what is attached by now is kept, and what the open drafts had is back. */
 export async function filesSettled(): Promise<void> {
   await Promise.all(busy);
@@ -46,17 +76,18 @@ export async function filesSettled(): Promise<void> {
 /** What a tray holds, as it is kept. */
 function filesOf(tray: AttachmentTray): KeptFile[] {
   const { images, files, audio } = tray.getSnapshot();
-  // A picture that is still being read, or that nothing here can read, has neither.
-  return [...audio, ...images, ...files].flatMap(({ id, kind, name, server, blob, url }) => {
+  // A picture that nothing here can read has neither.
+  return [...audio, ...images, ...files].flatMap((item) => {
+    const { id, kind, name, server, blob, url, quality } = item;
     const content = blob ?? url;
-    return content === null ? [] : [{ id, kind, name, server, content }];
+    return content === null ? [] : [{ id, kind, name, server, content, quality }];
   });
 }
 
-/** A tray's draft in this browser, and what was last written of it. */
+/** A tray's draft in this browser, and which files it has there: with a quality, as they were picked. */
 class Keep implements TrayKeep {
   reading = true;
-  last: KeptFile[] = [];
+  readonly last = new Map<string, KeptFile["quality"]>();
 
   constructor(
     readonly draft: string,
@@ -66,19 +97,16 @@ class Keep implements TrayKeep {
   changed(): void {
     const { draft, last } = this;
     const files = filesOf(this.tray);
-    const isKept = (file: KeptFile, i: number) =>
-      file.id === last[i]!.id && file.content === last[i]!.content;
-    if (files.length === last.length && files.every(isKept)) return;
-    this.last = files;
-    const drop = () => dropKept((kept) => kept.draft === draft);
-    track(
-      files.length === 0
-        ? drop()
-        : // Without room, those of before would come back in place of these; a later change is its own put.
-          putKept({ draft, install: installId(), keptAt: Date.now(), files }).catch(() =>
-            this.last === files ? drop() : undefined,
-          ),
-    );
+    const gone = [...last.keys()].filter((id) => !files.some((file) => file.id === id));
+    // Each write copies the message's files again: prepared pictures are written once all are.
+    const preparing = files.some(({ quality }) => quality);
+    const changed = files.filter(({ id }) => !last.has(id) || (!preparing && last.get(id)));
+    for (const id of gone) last.delete(id);
+    for (const { id, quality } of changed) last.set(id, quality);
+    if (gone.length > 0) dropFiles(gone);
+    // Without room, or where site data is blocked, these last as long as the page.
+    if (changed.length > 0)
+      track(putKept({ draft, install: installId(), keptAt: Date.now(), files: changed }));
   }
 }
 
@@ -98,14 +126,16 @@ export function keepFiles(tray: AttachmentTray, draft: string): void {
     readKept(draft).then((kept) => {
       keep.reading = false;
       if (!kept || kept.install !== installId() || tray.keep !== keep) return;
-      if (keep.last.length === 0) keep.last = kept.files;
       const here = new Set(tray.ids);
-      tray.bringBack(kept.files.filter(({ id }) => id === undefined || !here.has(id)));
+      // One without an id was kept by no build that anyone has.
+      const back = kept.files.filter(({ id }) => id && !here.has(id));
+      for (const { id, quality } of back) keep.last.set(id, quality);
+      tray.bringBack(back);
     }),
   );
   tray.keepIn(keep);
   if (before && !before.reading)
-    track(dropKept((kept, { id }) => kept.draft === before.draft && moved.has(id!)));
+    track(dropKept((kept, { id }) => kept.draft === before.draft && moved.has(id)));
 }
 
 /** Drops a draft that was sent, discarded, or whose conversation was deleted. */
@@ -115,7 +145,7 @@ export function forgetKeptFiles(draft: string): void {
 
 /** Drops what went with a message, whichever composer still names it. */
 export function forgetSentFiles(ids: readonly string[]): void {
-  if (ids.length > 0) track(dropKept((_, { id }) => id !== undefined && ids.includes(id)));
+  if (ids.length > 0) dropFiles(ids);
 }
 
 /** Drops what the composer of a deleted conversation had, whoever wrote there. */
@@ -124,10 +154,13 @@ export async function forgetSessionFiles(sessionId: string): Promise<void> {
   await dropKept(({ draft }) => draft.endsWith(ofSession)).catch(ignored);
 }
 
-/** Once per page: drops what is too old, and what belongs to another data root at this address. */
+/**
+ * Once per page, before any message is opened: drops what is too old, what belongs to another data
+ * root at this address, and what a page of before had no time to delete.
+ */
 export function sweepKeptFiles(): void {
   const oldest = Date.now() - KEPT_MS;
-  track(dropKept(({ install, keptAt }) => install !== installId() || keptAt < oldest));
+  dropFiles(goneFiles(), ({ install, keptAt }) => install !== installId() || keptAt < oldest);
 }
 
 /** The draft of a conversation's composer, as its files are kept under. */
