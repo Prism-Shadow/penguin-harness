@@ -7478,6 +7478,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       dismissHint: "Got it",
       /** Heads the advisory lines a calendar write answers with (the lines themselves come from the server, in English). */
       warningsPrefix: "Rota notice",
+      staggerHint:
+        "Give every employee their own minute. Desks that start together compete for the same budget and tickets.",
     },
     tickets: {
       title: "Tickets",
