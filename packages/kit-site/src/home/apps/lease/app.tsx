@@ -1,5 +1,6 @@
 // A lease before signing: the Agent reads it clause by clause, holds it against the law, rewrites what is bad for the tenant, and asks before the letter goes to the landlord.
 import * as React from "react"
+import { flushSync } from "react-dom"
 import { AppTitleRow, Attachment, AttachmentContent, AttachmentMedia, AttachmentTitle, Bubble, BubbleContent, Button, Citation, CitationContent, CitationDescription, CitationTitle, CitationTrigger, CodeBlock, CodeBlockContent, CodeBlockLine, Confirmation, ConfirmationAccepted, ConfirmationAction, ConfirmationActions, ConfirmationRejected, ConfirmationRequest, ConfirmationTitle, FileIcon, Message, MessageContent, MessageScroller, MessageScrollerButton, MessageScrollerContent, MessageScrollerItem, MessageScrollerProvider, MessageScrollerViewport, Plan, PlanContent, PlanHeader, PlanProgress, PlanStep, PlanStepTitle, PlanSteps, PlanTitle, PromptInput, PromptInputFooter, PromptInputSubmit, PromptInputTextarea, PromptInputTools, Segmented, SegmentedItem, Tool, ToolContent, ToolHeader, ToolMeta, ToolTarget, ToolTitle, Trace, useIsMobile, useKitLocale, useMessageScroller, type KitLocale } from "@prismshadow/penguin-kit"
 
 /** A clause as it stands; one that is bad for the tenant has what it means, the rule behind that, and other words. */
@@ -113,7 +114,11 @@ function Lease({ playing = true, headingLevel }: { playing?: boolean; headingLev
   const [writing, setWriting] = React.useState(false)
   // Whoever pressed a key goes on in the box, since the button they were on goes.
   const box = React.useRef<HTMLTextAreaElement>(null)
-  const goOn = (stop: boolean) => (document.activeElement?.matches(":focus-visible") && box.current!.focus(), setStopped(stop))
+  const toBox = (then: () => void) => {
+    const keys = document.activeElement?.matches(":focus-visible")
+    flushSync(then)
+    if (keys) box.current!.focus()
+  }
   const [sent, setSent] = React.useState<boolean>()
   const { scrollToMessage, scrollToEnd } = useMessageScroller()
   const done = clock >= when.letter
@@ -214,14 +219,14 @@ function Lease({ playing = true, headingLevel }: { playing?: boolean; headingLev
             <MessageScrollerButton />
           </MessageScroller>
           <div className="flex items-center gap-2 px-5 pb-5 @4xl/app:px-8">
-            {stopped && !done ? <Button size="lg" onClick={() => goOn(false)}>{t.goOn}</Button> : null}
-            {sent === false && !none ? <Button size="lg" variant="outline" onClick={() => setSent(undefined)}>{t.letter.reopen}</Button> : null}
+            {stopped && !done ? <Button size="lg" onClick={() => toBox(() => setStopped(false))}>{t.goOn}</Button> : null}
+            {sent === false && !none ? <Button size="lg" variant="outline" onClick={() => toBox(() => setSent(undefined))}>{t.letter.reopen}</Button> : null}
             {sent !== undefined || (done && none) ? null : (
               <PromptInput inline variant="raised" className="flex-1" onSubmit={({ text }) => (setWriting(false), text.trim() && setLines([...lines, { at: Math.min(clock, when.letter), text: text.trim() }]), undefined)}>
                 <PromptInputTextarea ref={box} aria-label={t.more} placeholder={t.more} onChange={(event) => setWriting(event.target.value.trim() !== "")} />
                 <PromptInputFooter>
                   <PromptInputTools />
-                  <PromptInputSubmit status={working && !writing ? "streaming" : "ready"} onStop={() => goOn(true)} />
+                  <PromptInputSubmit status={working && !writing ? "streaming" : "ready"} onStop={() => toBox(() => setStopped(true))} />
                 </PromptInputFooter>
               </PromptInput>
             )}
