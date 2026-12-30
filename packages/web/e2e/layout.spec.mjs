@@ -5,19 +5,15 @@
  *   it used to blow out the card under English copy);
  * - the draft state doesn't show the context-usage ring (no session yet); it shows normally
  *   once inside a session;
- * - the start page's version line (version and build date) sits under the slogan at the name's
- *   left edge at every width, in both languages, and is one line wherever the counts sit beside
- *   the brand (it used to ride beside the name at some widths, drop under it at others, and break
- *   after "Last updated");
+ * - About in Settings says the running version with its build date whole, at every width, in both
+ *   languages;
  * - the models page at 390x844 must not overflow horizontally, and text must not overlap
  *   (the group header's provider name used to get pushed out of the button box and overlap
  *   the group-level actions), and its model dialog opts every field out of browser autofill
  *   (the API-key box used to receive the account's saved password, the box above it the
  *   username);
- * - the models group header is a size container (the desktop sidebar narrows it while the
- *   viewport stays wide): narrow rows collapse every group action to an icon-only control
- *   (icon + aria-label + title kept, text label hidden — an action is never hidden outright)
- *   and neither the header nor the page overlaps or overflows at any width;
+ * - a provider of the models page keeps its name, its state in words and its actions at every width:
+ *   nothing hidden, cut off, or over another;
  * - every chat-page dropdown menu, opened at phone widths (375/390), must keep its panel
  *   inside the viewport and must not shove the page sideways (the model menu used to run
  *   ~34px off-screen left, the skills menu ~92px off-screen right — with its autofocused
@@ -30,18 +26,19 @@
  *   longer fits — checked at 420/320/240px tall in both sidebar states, since the sidebar's
  *   chrome used to stop fitting below ~412px;
  * - the sidebar's "New chat" button has no background fill (same gray-scale style as nav items);
- * - the collapsed rail shows, in product-specified order, last conversation / new chat /
- *   Agents / App Center (the system apps open from the App Center, which stays lit on their
- *   pages), each labeled by a localized (en + zh) styled tooltip on hover and by no native
- *   `title` (two tooltips would stack); "last conversation" targets the most recently active
- *   non-archived session and is disabled while none exists; expanding from the rail restores
- *   the pinned sidebar;
+ * - the phone's menu button shows its icon, its count and the page's title beside each other (the
+ *   count used to lie over the upper half of the icon);
+ * - the sidebar's rows stand in one order in both languages, Project / new chat / Agents / App
+ *   Center (the system apps open from the App Center, which stays lit on their pages), with no
+ *   native `title`; folded, the column of icons stays: the same entries in the same order, and
+ *   the top bar's button brings the sidebar back;
  * - login page: one form with the brand penguin above it, and the language and appearance beside it.
  */
 import { test, expect } from "@playwright/test";
 import { answer } from "./approvals.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
+import { watchSocket } from "./api-socket.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -103,39 +100,6 @@ const docWidths = (page) =>
     scrollWidth: document.documentElement.scrollWidth,
     clientWidth: document.documentElement.clientWidth,
   }));
-
-/** Count of pairwise rectangle intersections among visible leaf text elements (2px tolerance; ancestor-descendant pairs excluded). */
-const textOverlapCount = (page) =>
-  page.evaluate(() => {
-    const isVisible = (el) => {
-      const s = getComputedStyle(el);
-      return s.visibility !== "hidden" && s.display !== "none" && Number(s.opacity) > 0.05;
-    };
-    const leaves = [];
-    for (const el of document.querySelectorAll("body *")) {
-      if (!isVisible(el)) continue;
-      const hasText = [...el.childNodes].some(
-        (n) => n.nodeType === 3 && n.textContent && n.textContent.trim(),
-      );
-      if (!hasText) continue;
-      const r = el.getBoundingClientRect();
-      if (r.width < 2 || r.height < 2) continue;
-      leaves.push({ el, r });
-    }
-    const TOL = 2;
-    let count = 0;
-    for (let i = 0; i < leaves.length; i += 1) {
-      for (let j = i + 1; j < leaves.length; j += 1) {
-        const a = leaves[i];
-        const b = leaves[j];
-        if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
-        const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
-        const h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
-        if (w > TOL && h > TOL) count += 1;
-      }
-    }
-    return count;
-  });
 
 test("layout: en draft + context gauge + mobile models", async ({ page }) => {
   // English copy is longer, making it the worst case for layout wrapping. The language is the
@@ -277,7 +241,7 @@ test("layout: en draft + context gauge + mobile models", async ({ page }) => {
   await page.getByText("claude-4-8").first().waitFor();
   d = await docWidths(page);
   expect(d.scrollWidth, "models @390 no horizontal overflow").toBeLessThanOrEqual(d.clientWidth);
-  expect(await textOverlapCount(page), "models @390 no overlapping text").toBe(0);
+  expect(await textOverlaps(page), "models @390 no overlapping text").toEqual([]);
 
   // --- Model dialog: no field may invite the browser's saved login. The dialog's fields are
   // unowned (no <form>), so the browser groups them with the rest of the page and picks a
@@ -319,19 +283,16 @@ test("layout: en draft + context gauge + mobile models", async ({ page }) => {
   ).toBe("rgba(0, 0, 0, 0)");
 });
 
-test("layout: start page version line sits under the slogan at every width", async ({ page }) => {
+test("layout: About says the running version with its date whole, at every width", async ({
+  page,
+}) => {
   await provisionAndLogin(page.request, "layoutversion", P);
-  const projects = await (await page.request.get(`${BASE}/api/projects`)).json();
-  const projectId = projects.projects[0].projectId;
-  const put = await page.request.put(`${BASE}/api/projects/${projectId}/models`, {
-    data: {
-      defaultModel: { provider: "custom", modelId: "claude-4-8" },
-      models: [{ provider: "custom", modelId: "claude-4-8", apiKey: "sk-mock", baseUrl: MOCK }],
-    },
-  });
-  expect(put.ok(), "put models").toBeTruthy();
-  // A release build's stamped date: the line at its longest. A newer release waiting no longer
-  // adds to it — the update button beside the account is where that shows.
+  // A release build's stamped date: the line at its longest.
+  const socket = await watchSocket(page);
+  const running = await (await page.request.get(`${BASE}/api/version`)).json();
+  const { version } = running;
+  const stamped = { status: 200, body: { ...running, buildDate: "2026-10-13" } };
+  socket.answer("GET", "/api/version", stamped);
   await page.route(`${BASE}/api/version`, async (route) => {
     const res = await route.fetch();
     await route.fulfill({
@@ -339,51 +300,27 @@ test("layout: start page version line sits under the slogan at every width", asy
       json: { ...(await res.json()), buildDate: "2026-10-13" },
     });
   });
-  await page.route(`${BASE}/api/version/update-check*`, (route) =>
-    route.fulfill({
-      json: {
-        currentVersion: "0.0.1",
-        buildDate: "2026-10-13",
-        latestVersion: "99.0.0",
-        updateAvailable: true,
-        releaseUrl: null,
-        publishedAt: null,
-        checkedAt: new Date().toISOString(),
-      },
-    }),
-  );
 
-  for (const lang of ["zh", "en"]) {
+  for (const [lang, date] of [
+    ["zh", "10月13日"],
+    ["en", "Oct 13"],
+  ]) {
     await setAccountPrefs(page.request, { lang });
     for (const width of [360, 640, 900, 1280]) {
       await page.setViewportSize({ width, height: 900 });
-      await page.goto(`${BASE}/chat/new`);
-      const line = page.locator("p").filter({ hasText: /^v\d+\.\d+\.\d+ ·/ });
-      await line.waitFor();
-      const g = await line.evaluate((p) => {
-        const name = document.querySelector("h1").getBoundingClientRect();
-        const slogan = document.querySelector("h1").nextElementSibling.getBoundingClientRect();
-        const range = document.createRange();
-        range.selectNodeContents(p);
-        // Line boxes, not rects: the raised badge sits a few px above its line's other text.
-        const centers = [];
-        for (const r of range.getClientRects()) {
-          const c = (r.top + r.bottom) / 2;
-          if (r.width > 0.5 && !centers.some((x) => Math.abs(x - c) < 8)) centers.push(c);
-        }
-        const scroller = p.closest(".overflow-y-auto");
-        return {
-          under: range.getBoundingClientRect().top >= slogan.bottom - 1,
-          leftGap: Math.abs(range.getBoundingClientRect().left - name.left),
-          lines: centers.length,
-          overflow: scroller.scrollWidth - scroller.clientWidth,
-        };
-      });
-      expect(g.under, `${lang} @${width}: the version line is under the slogan`).toBe(true);
-      expect(g.leftGap, `${lang} @${width}: it starts at the name's left edge`).toBeLessThan(1);
-      expect(g.overflow, `${lang} @${width}: no sideways scroll`).toBeLessThanOrEqual(0);
-      // Beside the counts the line reaches under them, so it always has room for one line.
-      if (width >= 1280) expect(g.lines, `${lang} @${width}: one line`).toBe(1);
+      await page.goto(`${BASE}/settings/general`);
+      const main = page.getByRole("main");
+      await expect(
+        main.getByText(new RegExp(`^v${version.replaceAll(".", "\\.")} ·$`)),
+      ).toBeVisible();
+      const day = main.getByText(date).first();
+      await expect(day).toBeVisible();
+      const box = await day.boundingBox();
+      expect(box.x + box.width, `${lang} @${width}: the date is on the page`).toBeLessThan(width);
+      const d = await docWidths(page);
+      expect(d.scrollWidth, `${lang} @${width}: no sideways scroll`).toBeLessThanOrEqual(
+        d.clientWidth,
+      );
     }
   }
 });
@@ -738,7 +675,7 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
   await expect(page.getByRole("button", { name: /^Deny$/ })).toHaveText("Deny", {
     useInnerText: true,
   });
-  expect(await textOverlapCount(page), "running @390 no overlapping text").toBe(0);
+  expect(await textOverlaps(page), "running @390 no overlapping text").toEqual([]);
 
   // The question shows the command whole.
   const command = page.getByRole("group", { name: "Run this command?" }).getByText("ls -la");
@@ -811,7 +748,7 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
     await toolHeader.evaluate((el) => el.clientHeight),
     "tool-card header stays single-line @390",
   ).toBeLessThanOrEqual(40);
-  expect(await textOverlapCount(page), "finished @390 no overlapping text").toBe(0);
+  expect(await textOverlaps(page), "finished @390 no overlapping text").toEqual([]);
 
   // A DENIED call must state its outcome once, not twice: the deny path itself reports
   // status "aborted", so the left status icon alone carries "Denied · manual"

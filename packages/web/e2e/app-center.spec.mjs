@@ -12,7 +12,11 @@
  *   reload; restoring the default order asks first and then clears it. After several pages of
  *   navigation inside a grouped app, its close button still returns directly to its tile.
  * - With long Apps and Workspaces lists, the desktop wheel and phone swipe scroll both groups
+<<<<<<< 
  *   from end to end. Keyboard navigation and folding stay reachable.
+=======
+ *   from end to end. Keyboard navigation, search, folding and workspace paging stay reachable.
+>>>>>>> 
  * - The header's New group makes a folder of the apps checked in its dialog, under the name
  *   typed there, at the first checked app's place.
  * - An old folder containing the built-in Files tile still opens a separately installed Files app.
@@ -523,10 +527,10 @@ test("disabling an app keeps its folder until the app is uninstalled", async ({ 
   await expect.poll(readLayout).toEqual({ v: 1, items: [{ type: "app", app: apps[0] }] });
 });
 
-test("sorting and folding the sidebar's apps keeps the open page and its draft", async ({
+test("searching, sorting and folding the sidebar's apps keeps the open page and its draft", async ({
   page,
 }) => {
-  await provisionAndLogin(page.request, "sidebarsearch", P);
+  await provisionAndLogin(page.request, userFor("sidebarsearch"), P);
   await setAccountPrefs(page.request, { lang: "en" });
   const { projects } = await (await page.request.get("/api/projects")).json();
   const base = `/api/projects/${projects[0].projectId}/agents/default_agent/workbenches`;
@@ -564,6 +568,17 @@ test("sorting and folding the sidebar's apps keeps the open page and its draft",
   await newChat.click();
   await expect(rows).toHaveCount(2);
   const count = await rows.count();
+  // The heading has no search of its own: the window's one Search finds the apps too.
+  await expect(side.getByRole("button", { name: "Search apps", exact: true })).toHaveCount(0);
+  await page
+    .locator('[data-slot="window-nav"]')
+    .getByRole("button", { name: /^Search/ })
+    .click();
+  const palette = page.getByRole("dialog").getByRole("combobox");
+  await palette.fill("gamma");
+  await expect(page.getByRole("option", { name: /^Gamma/ })).toBeVisible();
+  await palette.press("Escape");
+  await expect(palette).toHaveCount(0);
   // As they were opened, so that the choice of Name has something to change.
   await expect(rows.locator("[data-app-row]")).toHaveText(["Gamma", "Alpha"]);
   await side.getByRole("button", { name: "Sort apps", exact: true }).click();
@@ -591,7 +606,8 @@ test("sorting and folding the sidebar's apps keeps the open page and its draft",
 
 test("Apps and Workspaces share the desktop and phone sidebar scroll area", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await provisionAndLogin(page.request, "sidebarlonglist", P);
+  const user = userFor("sidebarlonglist");
+  await provisionAndLogin(page.request, user, P);
   await setAccountPrefs(page.request, { lang: "en" });
   const { projects } = await (await page.request.get("/api/projects")).json();
   const project = `/api/projects/${projects[0].projectId}`;
@@ -629,6 +645,7 @@ test("Apps and Workspaces share the desktop and phone sidebar scroll area", asyn
     (_, index) => "Notebook-" + String(index + 1).padStart(2, "0"),
   );
   for (const title of titles) await importApp(page.request, agent + "/workbenches", title);
+  const catalog = project + "/app-center";
   await page.reload();
   const notebook = page.locator('li[data-app="default_agent/notebook-01"] > button').first();
   for (const width of [1440, 375]) {
@@ -671,7 +688,7 @@ test("Apps and Workspaces share the desktop and phone sidebar scroll area", asyn
     if (cdp) {
       await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
       await page.setViewportSize({ width: 390, height: 700 });
-      const opener = page.getByRole("banner").getByRole("button", { name: /^Sessions/ });
+      const opener = page.getByRole("banner").getByRole("button", { name: /^Chats/ });
       await expect(opener).toBeInViewport();
       const button = await opener.boundingBox();
       await cdp.send("Input.dispatchTouchEvent", {
@@ -731,11 +748,9 @@ test("Apps and Workspaces share the desktop and phone sidebar scroll area", asyn
     await expect(last).toBeInViewport();
     await expect(first).not.toBeInViewport();
     await expect(page.getByRole("link", { name: /^App Center(?: ·|$)/ })).toBeInViewport();
-    await expect(
-      page
-        .getByRole("button", { name: /sidebarlonglist/ })
-        .and(page.locator('[aria-haspopup="menu"]')),
-    ).toBeInViewport();
+    // Both ends of the column stay: the switcher at its head, the account at its foot.
+    for (const name of [`Project · ${user}`, new RegExp(`^${user} · Member`)])
+      await expect(page.getByRole("button", { name })).toBeInViewport();
     await expect.poll(() => scroll(-1), { intervals: [100] }).toBe(0);
     if (cdp) await cdp.detach();
 
@@ -753,6 +768,27 @@ test("Apps and Workspaces share the desktop and phone sidebar scroll area", asyn
   await expect(list).toHaveCount(0);
   await expect(workspaces).toBeInViewport();
   await group.getByRole("button", { name: "Apps", exact: true }).click();
+  const kept = {
+    v: 1,
+    items: [
+      {
+        type: "folder",
+        id: "notes",
+        name: "Notebooks",
+        apps: ["default_agent/notebook-01", "default_agent/notebook-02"],
+      },
+    ],
+  };
+  await expect(await page.request.put(catalog + "/layout", { data: { layout: kept } })).toBeOK();
+  // Search finds an app that a folder holds, and leaves the folder, the page and the list alone.
+  await page.keyboard.press("ControlOrMeta+k");
+  const search = page.getByRole("dialog").getByRole("combobox");
+  await search.fill("Notebook-01");
+  await expect(page.getByRole("option", { name: /^Notebook-01/ })).toHaveCount(1);
+  expect((await (await page.request.get(catalog)).json()).layout).toEqual(kept);
+  await expect(page).toHaveURL(/notebook-30/);
+  await search.press("Escape");
+  await expect(search).toHaveCount(0);
   await expect(list.getByRole("listitem")).toHaveCount(count);
 });
 
@@ -896,19 +932,14 @@ test("only open workbenches appear across the App Center, Session directory and 
   await page.getByText("Other reader notes", { exact: true }).first().click();
   await expect(rows).toHaveCount(1);
   await expect(group.getByText("UnopenedAtlas", { exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: projectName, exact: true }).click();
-  await page
-    .getByRole("button", { name: /^Empty scope/ })
-    .first()
-    .click();
-  const emptyProject = page.getByRole("button", { name: "Empty scope", exact: true });
-  await expect(emptyProject).toBeVisible();
+  // The switcher at the sidebar's head names the Project it shows, and its menu switches it.
+  const switcher = (project) => page.getByRole("button", { name: `Project · ${project}` });
+  await switcher(projectName).click();
+  await page.getByRole("menuitemradio", { name: /^Empty scope/ }).click();
+  await expect(switcher("Empty scope")).toBeVisible();
   await expect(group).toHaveCount(0);
-  await emptyProject.click();
-  await page
-    .getByRole("button", { name: /^Cabinet collection/ })
-    .first()
-    .click();
+  await switcher("Empty scope").click();
+  await page.getByRole("menuitemradio", { name: /^Cabinet collection/ }).click();
   await page.getByRole("link", { name: /^App Center(?: ·|$)/ }).click();
   await expect(grid.getByRole("button", { name: /^Cabinet/ })).toHaveCount(30);
   await expect(group).toHaveCount(0);
