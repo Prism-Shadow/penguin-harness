@@ -8,6 +8,7 @@
  */
 export * from "./types.js";
 export * from "./builders.js";
+export * from "./model-reads.js";
 export * from "./token-modalities.js";
 export * from "./task-records.js";
 export * from "./context-state.js";

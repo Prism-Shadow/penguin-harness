@@ -20,8 +20,8 @@
  * fields.
  *
  * Every entry carries a tree-unique `id`, prefixed with the plugin name (`goal.card`,
- * `agent-development.skill.penguin-config`). Display fields are camelCase; the three hook points
- * keep the spelling `hooks.json` uses (`stop`, `pre_tool_use`, `user_prompt`).
+ * `agent-development.skill.penguin-config`). Display fields are camelCase; the four hook points
+ * keep the spelling `hooks.json` uses (`stop`, `pre_tool_use`, `tool_result`, `user_prompt`).
  *
  * Nothing here emits runtime code: a plugin carries no runtime dependency on core for these.
  * Docs: packages/docs/content/skills.{zh,en}.md § "Plugin file format".
@@ -118,6 +118,7 @@ export interface HookPackageContribution {
   path: string;
   stop?: HookCommand[];
   pre_tool_use?: HookCommand[];
+  tool_result?: HookCommand[];
   user_prompt?: HookCommand[];
 }
 

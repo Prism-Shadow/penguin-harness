@@ -41,6 +41,7 @@ export interface LibraryHooksContribution {
   path: string;
   stop: HookCommand[];
   pre_tool_use: HookCommand[];
+  tool_result: HookCommand[];
   user_prompt: HookCommand[];
 }
 
@@ -329,6 +330,7 @@ function readHooks(table: PluginTable, warnings: string[]): LibraryHooksContribu
     path: normalDir(entry.path),
     stop: hookCommands(entry.stop, `${at}.stop`, warnings),
     pre_tool_use: hookCommands(entry.pre_tool_use, `${at}.pre_tool_use`, warnings),
+    tool_result: hookCommands(entry.tool_result, `${at}.tool_result`, warnings),
     user_prompt: hookCommands(entry.user_prompt, `${at}.user_prompt`, warnings),
   };
 }

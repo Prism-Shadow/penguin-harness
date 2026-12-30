@@ -52,6 +52,7 @@ const LEGACY_GOAL_MANIFEST = {
   version: "2026.09.01.1",
   stop: [{ command: "stop.mjs", timeout: 60 }],
   pre_tool_use: [],
+  tool_result: [],
   user_prompt: [{ command: "start.mjs", timeout: 60 }],
 };
 

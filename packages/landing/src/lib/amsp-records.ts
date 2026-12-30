@@ -420,7 +420,11 @@ export const RECORD_DOCS: { [Id in DocId]: RecordDoc<Id> } = {
     }),
     [
       type("hook"),
-      { path: "hook", type: '"stop" | "pre_tool_use" | "user_prompt"', required: true },
+      {
+        path: "hook",
+        type: '"stop" | "pre_tool_use" | "tool_result" | "user_prompt"',
+        required: true,
+      },
       { path: "name", type: "string", required: true },
       {
         path: "decision",

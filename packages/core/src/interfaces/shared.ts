@@ -13,6 +13,7 @@ import type {
   ApprovalDecision,
   ErrorCode,
   AmspRecord,
+  ToolCallOutputPayload,
   ToolCallPayload,
 } from "@prismshadow/amsp/records";
 
@@ -107,6 +108,18 @@ export interface PreToolUseOutcome {
 export type PreToolUseFn = (
   toolCall: AmspRecord<ToolCallPayload>,
 ) => Promise<PreToolUseOutcome | null>;
+
+/**
+ * Tool-result hook consult: called by `context_engine` with each result a turn's tool returned,
+ * once it is recorded and before the model reads it. Answers with the `hook` events to record,
+ * which say what the model reads instead (see `recordsAsModelReads`). Wired by the Session like
+ * {@link PreToolUseFn}.
+ * Docs: /docs/agent-loop § "Tool-result hooks".
+ */
+export type ToolResultFn = (
+  toolCall: AmspRecord<ToolCallPayload>,
+  result: AmspRecord<ToolCallOutputPayload>,
+) => Promise<AmspRecord[]>;
 
 /**
  * What one pass over the user-prompt hooks produced, handed to `context_engine` by the

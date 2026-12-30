@@ -15,6 +15,7 @@ import type {
   EnvironmentInterface,
   LLMInterface,
   PreToolUseFn,
+  ToolResultFn,
   UserPromptFn,
 } from "../interfaces/index.js";
 
@@ -97,6 +98,8 @@ export interface RunOptions {
   approve?: ApproveFn;
   /** Pre-tool-use hook consult, called before `approve` for each complete tool_call; its events are recorded on the stream, its decision applied (see {@link PreToolUseFn}). */
   preToolUse?: PreToolUseFn;
+  /** Tool-result hook consult, called with each result of a turn's tools before the model reads it (see {@link ToolResultFn}). */
+  toolResult?: ToolResultFn;
   /** User-prompt hook consult, called once with this call's Prompt after it is written and before the first request — never for a call with no new input, which has no Prompt; its records follow the Prompt on the stream and in the Trace, and the user texts among them join the request input (see {@link UserPromptFn}). */
   userPrompt?: UserPromptFn;
 }

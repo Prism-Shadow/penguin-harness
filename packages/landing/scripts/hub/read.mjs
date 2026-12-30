@@ -26,7 +26,7 @@ export const BENCHMARK_SOURCE = "https://github.com/Prism-Shadow/penguin-harness
 
 const ID = /^[A-Za-z0-9-]+$/;
 /** The points a hook package's commands run at, as its `hooks` contribution names them. */
-const HOOK_POINTS = ["stop", "pre_tool_use", "user_prompt"];
+const HOOK_POINTS = ["stop", "pre_tool_use", "tool_result", "user_prompt"];
 /** The most data files one task lists; the folder link shows the rest. */
 const MAX_TASK_FILES = 200;
 

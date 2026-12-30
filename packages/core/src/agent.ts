@@ -81,7 +81,12 @@ import {
   resumeTrace,
 } from "./trace/index.js";
 import { ModelSwitchRefusedError, Session } from "./session.js";
-import { scriptPreToolUseHook, scriptStopHook, scriptUserPromptHook } from "./hooks/script-hook.js";
+import {
+  scriptPreToolUseHook,
+  scriptStopHook,
+  scriptToolResultHook,
+  scriptUserPromptHook,
+} from "./hooks/script-hook.js";
 import type { ScriptHookOptions } from "./hooks/script-hook.js";
 import type { HookSubagentRequest, SessionHooks } from "./hooks/stop-hook.js";
 import { predatesEveryPromptHooks, userPromptTrigger } from "./plugin/versions.js";
@@ -2127,6 +2132,11 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
         scriptPreToolUseHook(hook.name, hook.dir, cmd.command, withTimeout(cmd.timeout)),
       ),
     );
+    const toolResult = installed.flatMap((hook) =>
+      hook.tool_result.map((cmd) =>
+        scriptToolResultHook(hook.name, hook.dir, cmd.command, withTimeout(cmd.timeout)),
+      ),
+    );
     const userPrompt = installed.flatMap((hook) => {
       remindToUpdate(hook);
       return hook.user_prompt.map((cmd) =>
@@ -2139,6 +2149,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
     return {
       stop,
       preToolUse,
+      toolResult,
       userPrompt,
       spawnSubagent: async (request: HookSubagentRequest, approve?: ApproveFn) => {
         const handle = await runner.spawn({

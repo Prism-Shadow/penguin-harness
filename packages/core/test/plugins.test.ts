@@ -340,6 +340,7 @@ describe("shipped packages, on a fixture library", () => {
         plugin_version: "3.1.4",
         stop: [{ command: "stop.mjs", timeout: 30 }],
         pre_tool_use: [],
+        tool_result: [],
         user_prompt: [],
       },
       files: { "stop.mjs": "export {};\n" },
@@ -564,6 +565,7 @@ describe("the library's reading, on a fixture library", () => {
       version: "2026.10.04.1",
       stop: hooks.stop,
       pre_tool_use: [],
+      tool_result: [],
       user_prompt: hooks.user_prompt,
     });
     expect(Object.keys(looper.hooks!.files).sort()).toEqual(["lib.mjs", "start.mjs", "stop.mjs"]);
