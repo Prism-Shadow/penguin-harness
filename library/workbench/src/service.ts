@@ -128,7 +128,7 @@ import { containedFile } from "@prismshadow/penguin-library-http/contained-file"
 import { checkIfaces, ifaceQuestions } from "@prismshadow/penguin-library-http/iface-check";
 import { loadTypeScript, nodeTypesRoot } from "@prismshadow/penguin-library-http/typescript";
 import { isHtmlFile } from "@prismshadow/penguin-library-http/page-audio";
-import { readPage } from "./page-html.js";
+import { withUiRuntime } from "./page-html.js";
 import {
   UI_RUNTIME_DIR,
   openUiRuntime,
@@ -711,15 +711,6 @@ export class WorkbenchService implements Workbenches {
     if (id === null) return null;
     const dir = path.join(base, id);
     await this.refuseIfOff(projectId, agentId, id, dir);
-    return this.resolveUiFile(dir, rel, () => this.uiBuild(projectId, agentId, id));
-  }
-
-  private async resolveUiFile(
-    dir: string,
-    rel: string,
-    build: () => Promise<Loaded["uiBuild"]>,
-    runtime?: UiRuntime | null,
-  ): Promise<WorkbenchUiFile | null> {
     // No default document: which page a tab shows is what its contribution says.
     if (!isSafeRelPath(rel)) return null;
     // A file inside the folder, reached through no link: one planted in `ui/` (or `ui/` itself
@@ -728,12 +719,13 @@ export class WorkbenchService implements Workbenches {
     if (onDisk !== null) {
       // Only a page needs to know whether it is compiled; every other file is served as it is.
       if (!isHtmlFile(rel)) return { path: onDisk, compiled: null };
-      const compiled = (await build()) ? ((runtime ?? this.runtime())?.manifest ?? null) : null;
+      const build = await this.uiBuild(projectId, agentId, id);
+      const compiled = build ? (this.runtime()?.manifest ?? null) : null;
       return { path: onDisk, compiled };
     }
     // What a TSX page compiled to, from the instance that is serving.
     if (!rel.endsWith(".js")) return null;
-    const output = await build();
+    const output = await this.uiBuild(projectId, agentId, id);
     if (!output) return null;
     const emitted = await containedFile(dir, `${output}/${rel}`);
     return emitted === null ? null : { path: emitted, compiled: null };
@@ -741,27 +733,36 @@ export class WorkbenchService implements Workbenches {
 
   /** Read one serving revision, keeping the UI and its sibling SDK at their original URLs. */
   private async pageFiles({ folder, uiBuild }: Loaded) {
+    // Selecting data can overlap a Workbench edit. Use the bytes checked against
+    // this load, never a fresh HTML file next to the previous revision's scripts.
+    const source = await readLoadedSource(folder);
+    if (!source)
+      throw new HttpError(
+        409,
+        "workbench_changed",
+        "The Workbench changed. Review the current page before publishing.",
+      );
     const assets = new Map<string, Blob>();
     const web = this.webFiles();
     const runtime = uiBuild ? requireUiRuntime(web) : null;
-    const paths = new Set(uiBuild ? await filesIn(folder, uiBuild) : []);
-    for (const name of folder.files) {
-      if (name.startsWith(UI_DIR + "/") && !/\.tsx?$/.test(name))
-        paths.add(name.slice(UI_DIR.length + 1));
+    for (const { rel, body } of source) {
+      if (!rel.startsWith(UI_DIR + "/") || /\.tsx?$/.test(rel)) continue;
+      const content = isHtmlFile(rel)
+        ? withUiRuntime(body, rel.slice(UI_DIR.length + 1), runtime?.manifest ?? null)
+        : body.slice();
+      assets.set(rel, new Blob([content]));
     }
-    for (const rel of paths) {
-      const file = await this.resolveUiFile(folder.dir, rel, async () => uiBuild, runtime);
-      if (!file) throw new Error("Missing Workbench file: " + rel);
-      assets.set(
-        UI_DIR + "/" + rel,
-        isHtmlFile(rel) ? new Blob([await readPage(file, rel)]) : await fs.openAsBlob(file.path),
-      );
-    }
-    if (runtime) {
+    if (uiBuild && runtime) {
+      for (const name of await filesIn(folder, uiBuild)) {
+        if (!name.endsWith(".js")) continue;
+        const file = await containedFile(folder.dir, uiBuild + "/" + name);
+        if (!file) throw new Error("Missing Workbench file: " + name);
+        assets.set(UI_DIR + "/" + name, await fs.openAsBlob(file));
+      }
       for (const name of await filesIn(web, UI_RUNTIME_DIR)) {
         const file = await runtime.file(name);
         if (!file) continue;
-        assets.set("sdk/ui/" + name, new Blob([new Uint8Array(file.body)]));
+        assets.set("sdk/ui/" + name, new Blob([file.body.slice()]));
       }
     }
     const css = "workbench-ui.css";
