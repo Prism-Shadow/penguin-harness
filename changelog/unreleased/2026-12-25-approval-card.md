@@ -12,3 +12,4 @@ The card of a waiting tool call now stands under the steps and asks in words: â€
 - A request that is tried again is one line with its countdown, no longer three.
 - A run you stopped says so once.
 - A subagent's row is named by its task instead of its session id.
+- A screen reader hears the question of every call that waits.

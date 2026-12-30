@@ -5854,7 +5854,7 @@ export const zh = {
     announceReplyDone: "回复已完成",
     /** Spoken instead when it was stopped or cut off before its end. */
     announceReplyCut: "回复中断了",
-    announceApproval: (tool: string): string => `${tool} 等待审批`,
+    announceApproval: (question: string): string => `等待审批：${question}`,
     /** Top-of-stream affordance while the previous history window is being fetched (scroll-up backfill). */
     loadingEarlier: "正在加载更早的对话…",
     /** Top-of-stream notice after a backfill failure, the error in parentheses; its Retry fetches the previous window again. */

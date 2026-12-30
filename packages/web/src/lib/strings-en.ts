@@ -5581,7 +5581,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Spoken (politely) when a reply finishes, and when a tool call waits for the person. */
     announceReplyDone: "Reply finished",
     announceReplyCut: "Reply interrupted",
-    announceApproval: (tool: string): string => `${tool} is waiting for approval`,
+    announceApproval: (question: string): string => `Waiting for approval: ${question}`,
     /** Top-of-stream affordance while the previous history window is being fetched (scroll-up backfill). */
     loadingEarlier: "Loading earlier messages…",
     /** Top-of-stream notice after a backfill failure, the error in parentheses; its Retry fetches the previous window again. */
