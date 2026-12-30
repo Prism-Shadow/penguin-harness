@@ -103,7 +103,7 @@ ${
 - \`${evolve} exam\` shows checks somebody wrote from the task${program ? " and what your version prints for them" : ""}. One of them can be wrong: the task decides.
 - \`${evolve} status\` shows your time and Tokens. Your time is ${short} minutes; what is there then counts.
 
-You have one go. Checks you cannot see decide, first version against yours, so repair causes and not single cases. New versions tend to lose plain cases the first one had right. His wishes about the form count as much: a longer version of something he wants short is no better. Go on while ${program ? "the comparison, the checks" : "the figures, the checks"} or your own trials still find something, and stop when they do not. How you work is up to you.
+You have one go. Checks you cannot see decide, first version against yours, so repair causes and not single cases. New versions tend to lose plain cases the first one had right. A wish of his about the form that the first version kept and yours breaks decides alone: then he does not get yours. When he wants it short, the lengths that \`compare\` prints have to stay close, so say in one place what people put in many ways, rather than add a rule for each. Go on while ${program ? "the comparison, the checks" : "the figures, the checks"} or your own trials still find something, and stop when they do not. How you work is up to you.
 
 \`answer.md\` speaks to the user as if it were the first message: what he gets, nothing about versions or checks.
 

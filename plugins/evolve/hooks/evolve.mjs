@@ -8,7 +8,7 @@ import path from "node:path";
 import { undo, upgradeInUse } from "./agent-state.mjs";
 import { atFirst, inputsOf, statusFor } from "./briefs.mjs";
 import { readChecks, readInputs, readMarks, sheetText, wrongOn } from "./exam.mjs";
-import { parseLoose, readJson, readText, writeJson } from "./files.mjs";
+import { listFiles, parseLoose, readJson, readText, writeJson } from "./files.mjs";
 import { enter } from "./lock.mjs";
 import { openingText, takeNews, undoneText } from "./report.mjs";
 import {
@@ -72,6 +72,7 @@ function onCopy(dir, use) {
   return result;
 }
 
+const linesIn = (file) => (readText(file) ?? "").trimEnd().split("\n").length;
 const AT_A_TIME = 20;
 /** For the worker: where his version is wrong by what others worked out, on what he has seen so far. */
 function compared(run, job, settled) {
@@ -102,6 +103,11 @@ function compared(run, job, settled) {
   const rest = left.length - wrong.length;
   lines.push(
     `${seen.open} of ${inputs.length} inputs seen, ${seen.settled.length} settled by you. On ${wrong.length} yours lacks a figure that is right by the writer; on ${rest} more it states one where the person has to be asked first.`,
+  );
+  const made = (of) => listFiles(of).filter((f) => !fs.existsSync(path.join(at.origin, f)));
+  const long = (of) => made(of).reduce((n, f) => n + linesIn(path.join(of, f)), 0);
+  lines.push(
+    `Yours has ${long(path.join(dir, "work/result"))} lines, the first version ${long(path.join(dir, "work/first"))}.`,
   );
   return [lines.join("\n"), ...left.slice(0, AT_A_TIME).map((r) => r.shown)].join("\n\n");
 }

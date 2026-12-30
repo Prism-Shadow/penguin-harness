@@ -232,6 +232,13 @@ describe("the comparison with what others worked out", () => {
     expect(list).not.toContain("## 61\n");
   });
 
+  it("shows how long his version has become", () => {
+    const longer = `# a remark\n# another one\n${doubles(120)}`;
+    const [seen] = compared({ program: longer });
+    const lines = doubles(120).trimEnd().split("\n").length;
+    expect(seen).toContain(`Yours has ${lines + 2} lines, the first version ${lines}.`);
+  });
+
   it("leaves out what he has settled", () => {
     const [all, rest] = compared({}, { settled: ["11"] });
     expect(all).toContain("## 11\n");
