@@ -60,13 +60,7 @@ import {
   failureOf,
 } from "@prismshadow/penguin-web/internal";
 import { McpServerMarks } from "@prismshadow/penguin-web/internal-hub";
-import {
-  definitionTokens,
-  exposureOf,
-  permissionOf,
-  transportOf,
-  type McpExposure,
-} from "./mcp-servers-form";
+import { exposureOf, permissionOf, transportOf } from "./mcp-servers-form";
 import { McpServerDialog } from "./mcp-server-dialog";
 import type { Failure } from "@prismshadow/penguin-ui";
 
@@ -83,13 +77,7 @@ function targetOf(entry: MCPServerConfig): string {
 type RowTestResult = McpServerTestResponse | "pending";
 
 /** Row badge for the bulk test (the model card's speed-badge idiom: small, tone-colored, reason on hover). */
-function TestBadge({
-  result,
-  exposure,
-}: {
-  result: RowTestResult | undefined;
-  exposure: McpExposure;
-}) {
+function TestBadge({ result }: { result: RowTestResult | undefined }) {
   if (result === undefined) return null;
   if (result === "pending") {
     return (
@@ -98,20 +86,9 @@ function TestBadge({
   }
   if (result.ok) {
     return (
-      <>
-        <span className={`block text-xs font-medium whitespace-nowrap ${toneInk.success}`}>
-          {S.agent.mcpTestBadge(result.tools?.length ?? 0, result.latencyMs)}
-        </span>
-        {result.definitionBytes !== undefined && result.tools?.length !== 0 && (
-          <span className="block text-xs whitespace-nowrap text-fg-subtle">
-            {S.agent.mcpTestTokens(definitionTokens(result.definitionBytes))}
-            {/* On a line of its own: the column is as wide as its longest line. */}
-            {exposure === "on-demand" && (
-              <span className="block">{S.agent.mcpTestTokensIfDirect}</span>
-            )}
-          </span>
-        )}
-      </>
+      <span className={`text-xs font-medium whitespace-nowrap ${toneInk.success}`}>
+        {S.agent.mcpTestBadge(result.tools?.length ?? 0, result.latencyMs)}
+      </span>
     );
   }
   // The row changed on disk since the list was read: nothing was tested, nothing failed.
@@ -371,7 +348,7 @@ export function McpServersSection({
                 )}
                 {showBadges && (
                   <TableCell align="right">
-                    <TestBadge result={rowResults.get(entry.name)} exposure={exposureOf(entry)} />
+                    <TestBadge result={rowResults.get(entry.name)} />
                   </TableCell>
                 )}
                 <TableCell align="right" nowrap>

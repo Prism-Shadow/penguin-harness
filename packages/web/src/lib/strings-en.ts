@@ -2338,8 +2338,6 @@ export const en: Strings = {
     mcpTestPending: "Testing…",
     mcpTestBadge: (toolCount: number, latencyMs?: number): string =>
       `${toolCount} tool${toolCount === 1 ? "" : "s"}${latencyMs !== undefined ? ` · ${(latencyMs / 1000).toFixed(1)}s` : ""}`,
-    mcpTestTokens: (tokens: string): string => `about ${tokens} tokens`,
-    mcpTestTokensIfDirect: "only if direct",
     mcpTestBadgeFail: "Connection failed",
     mcpDeleteTitle: "Delete MCP Server",
     mcpDeleteConfirm: (name: string): string =>

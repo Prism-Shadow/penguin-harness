@@ -292,7 +292,7 @@ A row may also show an icon for a server that cannot connect yet. A conversation
 1. In the **MCP Servers** section, select **Test all** in the table's header.
 2. Select **Start test**.
 
-PenguinHarness connects to each server in turn and discovers its tools. Nothing is saved. Each row shows the number of tools, about how many tokens their definitions take, and the time taken, or **Connection failed** with the reason. References to the vault are filled in first; a server whose keys the vault lacks fails with their names, without a connection attempt.
+PenguinHarness connects to each server in turn and discovers its tools. Nothing is saved. Each row shows the number of tools and the time taken, or **Connection failed** with the reason. References to the vault are filled in first; a server whose keys the vault lacks fails with their names, without a connection attempt.
 
 ## Plugins tab
 
