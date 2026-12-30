@@ -7,43 +7,32 @@
  * restart; but the CLI imports modules of packages/server at runtime (the lock, the token
  * minting, the version report…) from the server's dist, which the dev server itself, running
  * its source under tsx, never builds — so the prestep builds the server too, JavaScript only
- * (PENGUIN_BUILD_JS_ONLY, see packages/server/tsup.config.ts). Before it come packages/hmr and
- * packages/theme-pack, which that build inlines and the dev server imports (theme-pack as source,
- * through an injected copy its build refreshes); the server's build script also
- * regenerates the interface table (src/ifaces.json) the dev server reads. packages/cli is
- * built as well: its dist is what the shim falls back to when the source cannot run (no tsx).
- * So are the plugin packages that carry content (every `@penguinharness/*` but the sandbox
- * backends, which the hot push and the desktop build stage themselves): their `build` writes the
- * ifaces.json the plugin library reads what a plugin carries from, and a dev server reading the
- * library without one fails at the first read.
+ * (PENGUIN_BUILD_JS_ONLY, see packages/server/tsup.config.ts). Before it comes packages/theme-pack,
+ * which the dev server imports as source through an injected copy its build refreshes; the
+ * server's build script also regenerates the interface table (src/ifaces.json) the dev server
+ * reads. packages/cli and library/cli are built as well: the CLI's dist is the shim fallback
+ * when source cannot run, and plugin CLI commands import library/cli's dist. So are the content
+ * and code plugin packages (`@penguinharness/*` except sandbox backends and test-only packages):
+ * their `build` writes the ifaces.json the plugin library reads what a plugin carries from.
+ *
+ * Source-consumed packages (`@prismshadow/penguin-ui`, `@prismshadow/penguin-web-plugin`,
+ * `@prismshadow/penguin-hmr`, `@prismshadow/skills`, and the non-CLI `library/*` packages) are
+ * excluded from the prebuild: tsx/tsup/Vite read them directly from `src/` via package exports,
+ * tsconfig paths, and Vite aliases.
  *
  * The A2UI package builds with them because the Web App and server import its grammar from dist.
  *
- * dev:server and dev:web must build packages/core before starting
- * (never start on stale deps — see the 2026-07-17 design changelog entry), and every dev
- * command needs `pnpm install` to be current (a fresh clone, or a pulled lockfile change,
- * otherwise starts against missing/stale packages). But when two dev commands launch at the
- * same time in separate terminals, concurrent installs/builds would race (tsup runs with
- * clean:true, so one build deletes files the other just wrote). This script makes the
- * prestep safe and cheap to invoke concurrently:
+ * Concurrency & freshness:
+ * - An exclusive on-disk lock under the OS temp dir serializes concurrent invocations (`pnpm dev`
+ *   launches `dev:server` and `dev:web` together). Dead or >10m locks are stolen.
+ * - Install freshness is stamped with the post-install `pnpm-lock.yaml` hash (`INSTALL_STAMP`),
+ *   and `@prismshadow/penguin-ui` is verified to link directly to `packages/ui` across consumers.
+ * - Build freshness is stamped with a SHA-256 content hash of the prebuilt closure inputs
+ *   (`BUILD_STAMP`) plus output-presence checks, so unchanged restarts and frontend-only edits
+ *   skip rebuilding without risking stale artifacts, while a concurrent waiter aborts immediately
+ *   when the leader fails.
  *
- * - An exclusive on-disk lock serializes invocations; a second invocation waits instead of
- *   clobbering. The lock (and the stamps below) live under the OS temp directory keyed by
- *   the repo path, so they exist even before node_modules does (a fresh clone can run any
- *   dev command directly). Locks left behind by crashed runs are stolen when the holder PID
- *   is dead or the lock is impossibly old.
- * - Install freshness is stamped with the pnpm-lock.yaml content hash: `pnpm install` runs
- *   only when node_modules is missing or the lockfile changed since the last stamped
- *   install, so the usual dev start pays nothing.
- * - A build success stamp collapses duplicate builds: an invocation that acquires the lock
- *   right after another one finished (within SKIP_WINDOW_MS) skips the rebuild, so a
- *   simultaneous dev:server + dev:web start builds once, and dev:server's inner
- *   re-invocation (from packages/server's dev script) is a no-op. The window is
- *   deliberately tiny so a human edit-then-restart cycle always rebuilds.
- *
- * Usage: `node scripts/dev-prebuild.mjs` (install + build the server/cli workspace dependency
- * closure and plugins) or `node scripts/dev-prebuild.mjs --install-only` (dev:docs / dev:landing — no workspace
- * deps to build, but installs must still be current).
+ * Usage: `node scripts/dev-prebuild.mjs` or `node scripts/dev-prebuild.mjs --install-only`.
  */
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
@@ -52,6 +41,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -71,9 +61,26 @@ const PID_FILE = path.join(LOCK_DIR, "pid");
 const INSTALL_STAMP = path.join(os.tmpdir(), `penguin-dev-${KEY}.install-stamp`);
 const BUILD_STAMP = path.join(os.tmpdir(), `penguin-dev-${KEY}.build-stamp`);
 const STALE_LOCK_MS = 10 * 60 * 1000; // no install+build takes 10 minutes; older locks are leftovers
-const SKIP_WINDOW_MS = 5_000;
+const FAIL_COOLDOWN_MS = 10_000;
 const VITE_STAMP = path.join(os.tmpdir(), `penguin-dev-${KEY}.vite-stamp`);
 const WEB_VITE_CACHE = path.join(ROOT, "packages", "web", "node_modules", ".vite");
+
+const UI_CONSUMERS = [
+  "packages/web",
+  "packages/landing",
+  "packages/docs",
+  "packages/ui-gallery",
+  "packages/server",
+  "library/messaging",
+];
+
+const PREBUILD_PACKAGES = ["amsp", "a2ui", "core", "hmr", "skills", "theme-pack", "server", "cli"];
+const GENERATED_INPUT_NAMES = new Set([
+  "ifaces.json",
+  "cli-ifaces.json",
+  "cli-modules.gen.ts",
+  "cli-commands.gen.ts",
+]);
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -165,49 +172,290 @@ function refreshViteCache() {
   if (readText(VITE_STAMP) === fingerprint) return;
   rmSync(WEB_VITE_CACHE, { recursive: true, force: true });
   writeFileSync(VITE_STAMP, fingerprint);
-  console.log("[dev-prebuild] skills/core output changed; cleared the web Vite dep cache.");
+  console.log("[dev-prebuild] core/a2ui output changed; cleared the web Vite dep cache.");
 }
 
-/**
- * Ensure `pnpm install` is current: runs it when node_modules is missing or the
- * pnpm-lock.yaml hash differs from the last stamped install. Returns false on failure.
- */
-function ensureInstalled() {
-  const lock = readText(path.join(ROOT, "pnpm-lock.yaml"));
-  const hash = createHash("sha256")
+/** Content hash of `pnpm-lock.yaml` under `root`. */
+export function lockfileHash(root = ROOT) {
+  const lock = readText(path.join(root, "pnpm-lock.yaml"));
+  return createHash("sha256")
     .update(lock ?? "")
     .digest("hex");
-  if (existsSync(path.join(ROOT, "node_modules")) && readText(INSTALL_STAMP) === hash) {
-    return true;
+}
+
+function hashTree(hash, root, dir, skipDirs, skipFiles = GENERATED_INPUT_NAMES) {
+  if (!existsSync(dir)) return;
+  const entries = readdirSync(dir, { withFileTypes: true }).sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
+  for (const entry of entries) {
+    if (entry.isDirectory()) {
+      if (!skipDirs.has(entry.name)) {
+        hashTree(hash, root, path.join(dir, entry.name), skipDirs, skipFiles);
+      }
+      continue;
+    }
+    if (!entry.isFile() || skipFiles.has(entry.name)) continue;
+    const abs = path.join(dir, entry.name);
+    hash.update(path.relative(root, abs).replaceAll("\\", "/"));
+    hash.update("\0");
+    hash.update(readFileSync(abs));
+    hash.update("\0");
   }
-  console.log("[dev-prebuild] dependencies missing or lockfile changed; running pnpm install...");
-  // shell on Windows: pnpm is a .cmd shim there, which Node refuses to spawn shell-less (CVE-2024-27980).
-  const res = spawnSync("pnpm", ["install"], {
-    cwd: ROOT,
-    stdio: "inherit",
-    shell: process.platform === "win32",
-  });
-  if (res.status !== 0) return false;
-  writeFileSync(INSTALL_STAMP, hash);
+}
+
+/** Content hash of every source, manifest, config, and build script read by dev-prebuild. */
+export function buildInputHash(root = ROOT) {
+  const hash = createHash("sha256");
+  for (const rel of [
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.base.json",
+    "tsconfig.ifaces.json",
+  ]) {
+    const abs = path.join(root, rel);
+    if (!existsSync(abs)) continue;
+    hash.update(rel);
+    hash.update("\0");
+    hash.update(readFileSync(abs));
+    hash.update("\0");
+  }
+  hashTree(hash, root, path.join(root, "scripts"), new Set(["node_modules", "test"]));
+  for (const pkg of PREBUILD_PACKAGES) {
+    hashTree(
+      hash,
+      root,
+      path.join(root, "packages", pkg),
+      new Set(["dist", "web-dist", "plugins", "node_modules"]),
+    );
+  }
+  const uiPkg = path.join(root, "packages", "ui", "package.json");
+  if (existsSync(uiPkg)) {
+    hash.update("packages/ui/package.json\0");
+    hash.update(readFileSync(uiPkg));
+    hash.update("\0");
+  }
+  hashTree(hash, root, path.join(root, "packages", "ui", "src", "testing"), new Set());
+  const libDir = path.join(root, "library");
+  if (existsSync(libDir)) {
+    for (const entry of readdirSync(libDir, { withFileTypes: true }).sort((a, b) =>
+      a.name.localeCompare(b.name),
+    )) {
+      if (!entry.isDirectory()) continue;
+      hashTree(
+        hash,
+        root,
+        path.join(libDir, entry.name),
+        new Set(["dist", "node_modules", "web", "test"]),
+      );
+    }
+  }
+  const pluginsDir = path.join(root, "plugins");
+  if (existsSync(pluginsDir)) {
+    for (const entry of readdirSync(pluginsDir, { withFileTypes: true }).sort((a, b) =>
+      a.name.localeCompare(b.name),
+    )) {
+      if (!entry.isDirectory()) continue;
+      if (entry.name.startsWith("sandbox-") || entry.name === "penguin-testing-electron") continue;
+      hashTree(
+        hash,
+        root,
+        path.join(pluginsDir, entry.name),
+        new Set(["dist", "docs", "node_modules", "test"]),
+      );
+    }
+  }
+  return hash.digest("hex");
+}
+
+/** Whether every build artifact dev:server, dev:web, and the dev CLI require is present on disk. */
+export function outputsReady(root = ROOT) {
+  const required = [
+    "packages/amsp/dist/index.js",
+    "packages/amsp/dist/browser/source.js",
+    "packages/a2ui/dist/index.js",
+    "packages/core/dist/index.js",
+    "packages/core/dist/penguin-kit/cli.js",
+    "library/cli/dist/index.js",
+    "packages/theme-pack/dist/index.js",
+    "packages/server/dist/index.js",
+    "packages/server/dist/cli/index.js",
+    "packages/server/src/ifaces.json",
+    "packages/server/plugins/package.json",
+    "packages/cli/dist/penguin.js",
+    "packages/cli/src/ifaces.json",
+  ];
+  for (const rel of required) {
+    if (!existsSync(path.join(root, rel))) return false;
+  }
+  if (existsSync(path.join(root, "packages", "web", "node_modules"))) {
+    if (
+      !existsSync(
+        path.join(
+          root,
+          "packages",
+          "web",
+          "node_modules",
+          "@prismshadow",
+          "penguin-core",
+          "dist",
+          "index.js",
+        ),
+      )
+    ) {
+      return false;
+    }
+  }
+  if (existsSync(path.join(root, "packages", "cli", "node_modules"))) {
+    if (
+      !existsSync(
+        path.join(
+          root,
+          "packages",
+          "cli",
+          "node_modules",
+          "@prismshadow",
+          "penguin-server",
+          "dist",
+          "index.js",
+        ),
+      )
+    ) {
+      return false;
+    }
+  }
+  const pluginsDir = path.join(root, "plugins");
+  if (existsSync(pluginsDir)) {
+    for (const entry of readdirSync(pluginsDir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      if (entry.name.startsWith("sandbox-") || entry.name === "penguin-testing-electron") continue;
+      const dir = path.join(pluginsDir, entry.name);
+      const manifestPath = path.join(dir, "package.json");
+      if (!existsSync(manifestPath)) continue;
+      if (!existsSync(path.join(dir, "ifaces.json"))) return false;
+      const pkg = JSON.parse(readText(manifestPath) ?? "{}");
+      if (typeof pkg.main === "string" && !existsSync(path.join(dir, pkg.main))) return false;
+    }
+  }
   return true;
 }
 
 /**
- * The pnpm filter selectors that select the server and CLI workspace dependency closure plus the
- * content plugin packages for `dev-prebuild`, excluding `@prismshadow/penguin-ui` (read from
- * source in the workspace; only the production web bundle copies its build output) and the native
- * sandbox backends (staged by the hot push and the desktop build).
+ * Verify that `@prismshadow/penguin-ui` is linked to `packages/ui` rather than an injected
+ * copy under `node_modules/.pnpm` (see `pnpm-workspace.yaml` beside `injectWorkspacePackages`).
+ * An injected copy carries only `files` (`dist/`), omitting `src/`, which breaks consumers
+ * importing TypeScript source exports such as `@prismshadow/penguin-ui/chat-markdown`.
+ */
+export function verifyUiWorkspaceLink(root = ROOT) {
+  const expected = path.join(root, "packages", "ui");
+  let expectedReal = expected;
+  try {
+    expectedReal = realpathSync(expected);
+  } catch {
+    // keep expected
+  }
+  for (const consumer of UI_CONSUMERS) {
+    const link = path.join(root, consumer, "node_modules", "@prismshadow", "penguin-ui");
+    if (!existsSync(link)) continue;
+    let actual;
+    try {
+      actual = realpathSync(link);
+    } catch {
+      return false;
+    }
+    if (actual !== expectedReal) {
+      console.error(
+        `[dev-prebuild] ${consumer}: @prismshadow/penguin-ui resolved to ${actual} instead of ${expectedReal}; ` +
+          "align its peer dependency set (e.g. supports-color in packages/ui/package.json — see pnpm-workspace.yaml).",
+      );
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Ensure `pnpm install` is current: runs it when node_modules is missing or the
+ * pnpm-lock.yaml hash differs from the last stamped install.
+ */
+function ensureInstalled() {
+  if (existsSync(path.join(ROOT, "node_modules")) && readText(INSTALL_STAMP) === lockfileHash()) {
+    return { ok: verifyUiWorkspaceLink(), installed: false };
+  }
+  console.log("[dev-prebuild] dependencies missing or lockfile changed; running pnpm install...");
+  // shell on Windows: pnpm is a .cmd shim there, which Node refuses to spawn shell-less (CVE-2024-27980).
+  const res =
+    process.platform === "win32"
+      ? spawnSync("pnpm install", { cwd: ROOT, stdio: "inherit", shell: true })
+      : spawnSync("pnpm", ["install"], { cwd: ROOT, stdio: "inherit" });
+  if (res.status !== 0) return { ok: false, installed: false };
+  // Re-hash after install: when a manifest changed, `pnpm install` updates pnpm-lock.yaml on disk,
+  // so stamping the pre-install hash would make the next invocation re-run `pnpm install`.
+  writeFileSync(INSTALL_STAMP, lockfileHash());
+  return { ok: verifyUiWorkspaceLink(), installed: true };
+}
+
+function sourceOnlyLibrarySelectors(root = ROOT) {
+  const libDir = path.join(root, "library");
+  if (!existsSync(libDir)) return [];
+  const selectors = [];
+  for (const entry of readdirSync(libDir, { withFileTypes: true }).sort((a, b) =>
+    a.name.localeCompare(b.name),
+  )) {
+    if (!entry.isDirectory() || entry.name === "cli") continue;
+    const pkg = readText(path.join(libDir, entry.name, "package.json"));
+    if (pkg === null) continue;
+    const name = JSON.parse(pkg).name;
+    if (typeof name === "string") selectors.push(`!${name}`);
+  }
+  return selectors;
+}
+
+/**
+ * The pnpm filter selectors for `dev-prebuild`: build core, amsp, a2ui, theme-pack, server,
+ * cli, library/cli, and the shipped/content `@penguinharness/*` plugins, while excluding packages
+ * consumed directly from TypeScript source (`penguin-ui`, `penguin-web-plugin`, `penguin-hmr`,
+ * `skills`, non-CLI `library/*`) as well as sandbox backends and Electron test harnesses.
  */
 const DEV_PREBUILD_SELECTORS = [
   "@prismshadow/penguin-server...",
   "@prismshadow/penguin-cli...",
   "!@prismshadow/penguin-ui",
+  "!@prismshadow/penguin-web-plugin",
+  "!@prismshadow/penguin-hmr",
+  "!@prismshadow/skills",
+  ...sourceOnlyLibrarySelectors(),
   "@penguinharness/*",
   "!@penguinharness/sandbox-*",
+  "!@penguinharness/penguin-testing-electron",
 ];
 
 /** The same selection as pnpm arguments: `--filter <selector>` for each selector. */
 export const DEV_PREBUILD_FILTERS = DEV_PREBUILD_SELECTORS.flatMap((f) => ["--filter", f]);
+
+function readBuildStamp() {
+  const raw = readText(BUILD_STAMP);
+  if (raw === null) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (
+      parsed !== null &&
+      typeof parsed === "object" &&
+      (parsed.status === "ok" || parsed.status === "fail") &&
+      typeof parsed.hash === "string"
+    ) {
+      return parsed;
+    }
+  } catch {
+    // ignore legacy or partial stamp
+  }
+  return null;
+}
+
+function writeBuildStamp(status, hash) {
+  writeFileSync(BUILD_STAMP, JSON.stringify({ status, hash }));
+}
 
 if (
   process.argv[1] !== undefined &&
@@ -228,51 +476,57 @@ if (
 
   let exitCode = 1;
   try {
-    if (!ensureInstalled()) {
+    const stamp = readBuildStamp();
+    let stampAge = Infinity;
+    try {
+      stampAge = Date.now() - statSync(BUILD_STAMP).mtimeMs;
+    } catch {
+      // no stamp yet — build
+    }
+    const inputHash = INSTALL_ONLY ? "" : buildInputHash();
+    if (
+      announced &&
+      stamp?.status === "fail" &&
+      stampAge < FAIL_COOLDOWN_MS &&
+      (INSTALL_ONLY || stamp.hash === inputHash)
+    ) {
+      console.error("[dev-prebuild] concurrent dev prestep failed; aborting.");
       exitCode = 1;
-    } else if (INSTALL_ONLY) {
-      exitCode = 0;
     } else {
-      let stampAge = Infinity;
-      try {
-        stampAge = Date.now() - statSync(BUILD_STAMP).mtimeMs;
-      } catch {
-        // no stamp yet — build
-      }
-      if (stampAge < SKIP_WINDOW_MS) {
-        console.log("[dev-prebuild] deps were just built by a concurrent invocation; skipping.");
-        // The concurrent builder normally refreshed the cache too, but verify against the
-        // current output anyway — the check is two directory walks and a hash, and it keeps
-        // the invariant unconditional: after any successful prestep, the Vite dep cache
-        // matches the injected deps actually on disk.
+      const install = ensureInstalled();
+      if (!install.ok) {
+        writeBuildStamp("fail", inputHash);
+        exitCode = 1;
+      } else if (INSTALL_ONLY) {
+        exitCode = 0;
+      } else if (
+        !install.installed &&
+        stamp?.status === "ok" &&
+        stamp.hash === inputHash &&
+        outputsReady()
+      ) {
+        console.log("[dev-prebuild] deps and plugins are up to date; skipping build.");
+        // Verify the Vite dep cache matches the injected deps on disk even when skipping.
         refreshViteCache();
         exitCode = 0;
       } else {
         console.log(
           "[dev-prebuild] building the server and CLI workspace dependencies, the CLI, and the plugins' tables...",
         );
-        // One build over `@prismshadow/penguin-server...` and `@prismshadow/penguin-cli...`, so
-        // every workspace dependency they import (core, amsp, skills, library/*, a2ui, hmr,
-        // theme-pack) builds in dependency order before its consumer: scripts/ci-build.mjs, which
-        // also builds each dependency cycle only after the cycles it imports, as pnpm's own order
-        // does not guarantee. theme-pack is TypeScript source the server reads through its injected
-        // copy; the build is what refreshes that copy, so a dev server sees an edit to the
-        // validator. Through each package's `build` script (ci-build runs pnpm's), not tsup
-        // directly: that is the script syncInjectedDepsAfterScripts names, so the CLI's injected
-        // copy of the server is refreshed with the output.
+        // One build over the required runtime closure in dependency order (scripts/ci-build.mjs
+        // builds each dependency cycle after the cycles it imports). Through each package's
+        // `build` script so syncInjectedDepsAfterScripts refreshes injected copies (core, a2ui,
+        // theme-pack, server).
         const ciBuild = path.join(ROOT, "scripts", "ci-build.mjs");
         const res = spawnSync(process.execPath, [ciBuild, DEV_PREBUILD_SELECTORS.join(",")], {
           cwd: ROOT,
           stdio: "inherit",
-          // The server's declarations take most of its build and nothing at runtime reads
-          // them; the other packages' configs ignore this. Core keeps its declarations even
-          // in a runtime build: the packages built after it here (hmr, the CLI, the library)
-          // bundle against them from its dist.
+          // Declarations for the server and theme-pack take most of their build and nothing at
+          // runtime reads them; earlier declarations on disk are kept (`clean: ["!**/*.d.ts"]`).
           env: { ...process.env, PENGUIN_BUILD_JS_ONLY: "1" },
         });
-        // The preinstalled plugins' server modules (the agent browser's among them) load from the
-        // builtin prefix beside the server's entry, as an installed server's do: stage it from the
-        // builds just made (scripts/stage-dev-plugins.mjs).
+        // The preinstalled plugins' server modules load from the builtin prefix beside the
+        // server's entry: stage it from the builds just made (scripts/stage-dev-plugins.mjs).
         const staged =
           res.status === 0
             ? spawnSync(process.execPath, [path.join(ROOT, "scripts", "stage-dev-plugins.mjs")], {
@@ -281,8 +535,10 @@ if (
               })
             : res;
         if (staged.status === 0) {
-          writeFileSync(BUILD_STAMP, String(Date.now()));
+          writeBuildStamp("ok", inputHash);
           refreshViteCache();
+        } else {
+          writeBuildStamp("fail", inputHash);
         }
         exitCode = staged.status ?? 1;
       }

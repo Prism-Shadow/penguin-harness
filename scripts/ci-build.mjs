@@ -180,7 +180,9 @@ const windows = process.platform === "win32";
 const forShell = (args) => (windows ? args.map((a) => `"${a}"`) : args);
 
 function pnpm(args, cwd, stdio) {
-  return spawn("pnpm", forShell(args), { cwd, shell: windows, stdio });
+  return windows
+    ? spawn(["pnpm", ...forShell(args)].join(" "), { cwd, shell: true, stdio })
+    : spawn("pnpm", args, { cwd, stdio });
 }
 
 function listProjects(filters, cwd) {
