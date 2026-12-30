@@ -41,14 +41,18 @@ const UNSEEN = /[\p{C}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}\u2800]|(?! )\
 /**
  * Emoji as Unicode recommends them, joiners and variation selectors included: those are part of
  * the picture and are left alone. Null where the engine cannot match them (then each is marked).
+ * Made for the first line that needs it: making it takes milliseconds, and the app's start has none.
  */
-const EMOJI = ((): RegExp | null => {
+let emoji: RegExp | null | undefined;
+
+function emojiPattern(): RegExp | null {
+  if (emoji !== undefined) return emoji;
   try {
-    return new RegExp("\\p{RGI_Emoji}", "gv");
+    return (emoji = new RegExp("\\p{RGI_Emoji}", "gv"));
   } catch {
-    return null;
+    return (emoji = null);
   }
-})();
+}
 
 function nameOf(char: string): string {
   const code = char.codePointAt(0)!;
@@ -59,8 +63,9 @@ function nameOf(char: string): string {
 
 /** Where `line` holds emoji made with characters that alone would be marked: those stay whole. */
 function pictures(line: string): Array<readonly [start: number, end: number]> {
-  if (EMOJI === null) return [];
-  return [...line.matchAll(EMOJI)]
+  const pattern = emojiPattern();
+  if (pattern === null) return [];
+  return [...line.matchAll(pattern)]
     .filter((m) => /[\p{C}\p{Default_Ignorable_Code_Point}]/u.test(m[0]))
     .map((m) => [m.index, m.index + m[0].length] as const);
 }

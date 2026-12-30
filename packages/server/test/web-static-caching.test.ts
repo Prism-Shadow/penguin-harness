@@ -7,6 +7,8 @@
  * - A matching If-None-Match answers 304 with no body and the same contract; a match is found
  *   in a list of tags, through a proxy's weak `W/` downgrade, and for `*`; an unrelated tag is
  *   a miss.
+ * - A file under assets/ that the build doesn't have is a 404: a window that runs the build before
+ *   asks for it, and learns that it is outdated.
  * - A new push changes the ETag, so the next navigation gets the new app.
  * - Served from disk (the packaged install) the same contract holds, with a weak size+mtime
  *   validator that moves when the file changes.
@@ -85,6 +87,12 @@ describe("web static caching, from a pushed web", () => {
     const asset = await t.app.request("/assets/index-abc123.js");
     expect(asset.status).toBe(200);
     expect(asset.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+  });
+
+  it("answers a file of another build with 404, never with the app's page", async () => {
+    const res = await t.app.request("/assets/index-old999.js");
+    expect(res.status).toBe(404);
+    expect(res.headers.get("cache-control")).toBe("no-store");
   });
 
   it("serves the pushed manifest.webmanifest as application/manifest+json, not octet-stream", async () => {
@@ -195,6 +203,12 @@ describe("web static caching, served from disk", () => {
     await fs.rm(path.dirname(webDist), { recursive: true, force: true });
   });
 
+  it("answers a file of another build with 404, never with the app's page", async () => {
+    const res = await t.app.request("/assets/index-old999.js");
+    expect(res.status).toBe(404);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+  });
+
   it("applies the same contract, with a weak validator", async () => {
     const index = await t.app.request("/");
     expect(index.status).toBe(200);
@@ -260,7 +274,7 @@ describe("web static caching, served from disk", () => {
     });
     expect(repeat.status).toBe(200);
     // An unchanged non-rewritten path keeps the classic size+mtime validator.
-    const asset = await t.app.request("/assets/app.js");
+    const asset = await t.app.request("/assets/index-abc123.js");
     expect(asset.headers.get("etag")).toMatch(/^W\/"\d+-\d+"$/);
   });
 });

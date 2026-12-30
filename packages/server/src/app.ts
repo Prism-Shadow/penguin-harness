@@ -650,6 +650,17 @@ function cacheControlFor(servedPath: string): string {
   return servedPath.startsWith("assets/") ? "public, max-age=31536000, immutable" : "no-cache";
 }
 
+/**
+ * A file of the build that isn't there is no page of the app: 404, and never the page. A window that runs
+ * the build before this one asks for such files, and learns from the answer that it is outdated.
+ */
+const isAsset = (rel: string): boolean => rel.startsWith("assets/");
+
+function missingAsset(c: Context): Response {
+  c.header("Cache-Control", "no-store");
+  return c.json(errorBody("not_found", "Resource does not exist."), 404);
+}
+
 /** Content ETags for the in-memory dist, computed once per Buffer (pushes swap the Buffers). */
 const memEtags = new WeakMap<Buffer, string>();
 
@@ -920,6 +931,7 @@ function registerStaticRoutes(
     if (source.kind === "mem") {
       // No filesystem involved, so no traversal guard is needed: an unknown
       // key simply isn't in the map, same as a missing file on disk.
+      if (!source.files.has(rel) && isAsset(rel)) return missingAsset(c);
       const servedPath = source.files.has(rel) ? rel : "index.html"; // SPA fallback
       const content = source.files.get(servedPath);
       if (content === undefined) {
@@ -949,6 +961,7 @@ function registerStaticRoutes(
       if (stat.isDirectory()) file = path.join(file, "index.html");
       await fsp.access(file);
     } catch {
+      if (isAsset(rel)) return missingAsset(c);
       file = path.join(base, "index.html"); // SPA fallback
     }
     let content: Buffer;
