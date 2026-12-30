@@ -230,7 +230,7 @@ test("a scenario says its way and shows it on the map", async ({ page, context }
   for (const row of await rows.all())
     expect(await row.locator("td b, [data-unmeasured]").count()).toBeGreaterThan(0);
   const row = rows.first();
-  await row.getByRole("button", { name: /^Copy to test/ }).click();
+  await row.getByRole("button", { name: /^Copy for/ }).click();
   await expect(row.locator(".site-copy-done")).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("PenguinHarness");
   await row.getByRole("link").click();
