@@ -102,6 +102,11 @@ export class SessionStream {
     return this.attempts === 0;
   }
 
+  /** The first tries have all failed. */
+  get away(): boolean {
+    return this.attempts > SessionStream.MAX_RECONNECTS;
+  }
+
   /**
    * From here on, `next()` passes over the record frames and `task_state` events published up
    * to `cursor` (the history read's run-form live tail, `<epoch>-<seq>`): the history, the
@@ -135,6 +140,8 @@ export class SessionStream {
         this.iterator = this.client.sse(`/api/sessions/${this.sessionId}/stream`, {
           ...(this.lastEventId !== undefined ? { lastEventId: this.lastEventId } : {}),
           signal: this.abort.signal,
+          // A server that is still starting is away too, for a chat that waits by itself.
+          ...(this.onAway !== undefined ? { startingWaitMs: 0 } : {}),
         });
       }
       try {

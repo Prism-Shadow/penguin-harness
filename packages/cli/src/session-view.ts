@@ -135,6 +135,11 @@ export class SessionView {
     return this.stream.connected;
   }
 
+  /** The server stayed away longer than a moment. */
+  get away(): boolean {
+    return this.stream.away;
+  }
+
   /** The Session is running a Task or compacting, as far as this view has followed it. */
   get busy(): boolean {
     return this.state !== "idle";

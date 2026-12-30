@@ -692,7 +692,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         if (action === "deny") {
           closeApproval("deny");
         } else if (action === "abort") {
-          if (view?.connected === false) {
+          if (view?.away) {
             out.write("\n");
             rl.close();
           } else if (abortTurn) {
@@ -810,6 +810,8 @@ export function registerChatCommand(chat: Command, t: Messages): void {
        */
       const viewOn = async (current: SessionInfo): Promise<SessionView> => {
         if (view?.sessionId === current.sessionId && view.connected) return view;
+        // A server still away says so at once; a new stream would first try for seconds.
+        if (view?.sessionId === current.sessionId) await getSessionInfo(client, current.sessionId);
         view?.close();
         view = null;
         const { view: joined } = await SessionView.join(viewOptions(current.sessionId));

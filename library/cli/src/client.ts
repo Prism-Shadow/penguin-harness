@@ -198,14 +198,22 @@ export class ServerClient {
    * The authenticated fetch: the one-shot 401 file-token refresh, then the one-shot retry of a
    * 403 `human_required` as the person's stored sign-in.
    */
-  private async fetchAuthed(apiPath: string, init: RequestInit): Promise<Response> {
-    const res = await this.fetchWithToken(apiPath, init);
+  private async fetchAuthed(
+    apiPath: string,
+    init: RequestInit,
+    startingWaitMs?: number,
+  ): Promise<Response> {
+    const res = await this.fetchWithToken(apiPath, init, startingWaitMs);
     return res.status === 403 ? this.retryAsPerson(apiPath, init, res) : res;
   }
 
   /** The token's fetch, with the one-shot 401 file-token refresh. */
-  private async fetchWithToken(apiPath: string, init: RequestInit): Promise<Response> {
-    const res = await this.fetchStarted(`${this.conn.baseUrl}${apiPath}`, init);
+  private async fetchWithToken(
+    apiPath: string,
+    init: RequestInit,
+    startingWaitMs?: number,
+  ): Promise<Response> {
+    const res = await this.fetchStarted(`${this.conn.baseUrl}${apiPath}`, init, startingWaitMs);
     if (res.status !== 401) return res;
     if (this.tokenSource === "env" || !this.conn.loopback) return res;
     const fresh = readTokenFile(this.conn.root);
@@ -219,12 +227,16 @@ export class ServerClient {
 
   /**
    * fetch, waiting out a server that is still starting (see the module doc): its 503 is asked
-   * again every STARTING_POLL_MS until another answer comes or STARTING_WAIT_MS has passed,
+   * again every STARTING_POLL_MS until another answer comes or `waitMs` has passed,
    * when that 503 is the answer. The request bodies the client sends are strings and bytes, so
    * sending one again is sending the same request.
    */
-  private async fetchStarted(url: string, init: RequestInit): Promise<Response> {
-    const deadline = Date.now() + STARTING_WAIT_MS;
+  private async fetchStarted(
+    url: string,
+    init: RequestInit,
+    waitMs = STARTING_WAIT_MS,
+  ): Promise<Response> {
+    const deadline = Date.now() + waitMs;
     for (;;) {
       const res = await fetch(url, init);
       if (Date.now() >= deadline || !(await isStarting(res))) return res;
@@ -307,16 +319,21 @@ export class ServerClient {
   /**
    * Opens one SSE subscription (fetch with headers — EventSource cannot carry the
    * Bearer token) and yields parsed frames. The caller handles reconnects; aborting
-   * `signal` ends the generator quietly.
+   * `signal` ends the generator quietly. `startingWaitMs: 0` throws a starting server's 503
+   * instead of waiting it out here.
    */
-  async *sse(apiPath: string, opts: { lastEventId?: string; signal?: AbortSignal } = {}) {
-    const res = await this.fetchAuthed(apiPath, {
+  async *sse(
+    apiPath: string,
+    opts: { lastEventId?: string; signal?: AbortSignal; startingWaitMs?: number } = {},
+  ) {
+    const init = {
       headers: this.headers({
         accept: "text/event-stream",
         ...(opts.lastEventId !== undefined ? { "last-event-id": opts.lastEventId } : {}),
       }),
       ...(opts.signal ? { signal: opts.signal } : {}),
-    });
+    };
+    const res = await this.fetchAuthed(apiPath, init, opts.startingWaitMs);
     if (!res.ok || res.body === null) throw await this.toError(res);
     yield* parseSseBody(res.body, opts.signal);
   }

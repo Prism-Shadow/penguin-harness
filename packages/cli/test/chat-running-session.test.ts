@@ -64,11 +64,12 @@ import { getMessages, type ServerClient } from "@prismshadow/penguin-server/cli"
 import { FakeServer, type FakeSessionState } from "./fake-server.js";
 
 // The pauses between two tries, cut short.
+const pause = vi.hoisted(() => ({ ms: 1 }));
 vi.mock("node:timers/promises", async (original) => {
   const real = await original<typeof import("node:timers/promises")>();
   return {
     ...real,
-    setTimeout: (_ms: number, ...rest: [unknown, object]) => real.setTimeout(1, ...rest),
+    setTimeout: (_ms: number, ...rest: [unknown, object]) => real.setTimeout(pause.ms, ...rest),
   };
 });
 
@@ -84,6 +85,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   uninstall();
+  pause.ms = 1;
   vi.restoreAllMocks();
 });
 
@@ -708,6 +710,39 @@ describe("chat while its server is away", () => {
     expect(server.missed).toBe(missed);
   });
 
+  it("still stops the Task on Ctrl-C when the connection dropped only for a moment", async () => {
+    const session = runningSession();
+    const chat = await resumeRunning(true);
+    pause.ms = 200;
+    server.vanish();
+    server.comeBack();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const resumed = chat.next(t.client.streamResynced());
+    chat.type("\u0003");
+    await vi.waitFor(() => expect(session.aborts).toBe(1));
+    await resumed();
+    await endAndExit(chat, session, "\r");
+  });
+
+  it("says so too while the server is starting, and nothing else on the terminal", async () => {
+    const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    const session = runningSession();
+    const chat = await resumeRunning();
+    const resumed = chat.next(t.client.streamResynced());
+    server.starting = true;
+    server.vanish();
+    server.comeBack();
+    await vi.waitFor(() =>
+      expect(chat.printed()).toContain(
+        t.client.streamWaiting(t.client.httpError(503, "http_error", "")),
+      ),
+    );
+    server.starting = false;
+    await resumed();
+    await endAndExit(chat, session);
+    expect(stderr).not.toHaveBeenCalled();
+  });
+
   /** Questions the server tells again to whoever comes back while it waits; the first is on the screen. */
   const openQuestions = async (tty: boolean, ids = ["c1"], origin?: string[]): Promise<Chat> => {
     server.pendingApprovals = ids.map((toolCallId) => ({
@@ -772,13 +807,17 @@ describe("chat while its server is away", () => {
     await endAndExit(chat, session, "\r");
   });
 
-  it("is quiet at the prompt, and follows the next message once it is back", async () => {
+  it("is quiet at the prompt, fails a message at once, and follows the next message once it is back", async () => {
     server.onTask = () => answer("Here it is.");
     server.addSession({ sessionId: SESSION_ID });
     const chat = startChat(["--resume", "cec67b17"]);
     await prompted(chat);
     server.vanish();
     await vi.waitFor(() => expect(server.missed).toBeGreaterThan(20));
+    const failed = chat.next(t.error("fetch failed")); // at once, not after a new stream's tries
+    chat.type("anyone there\n");
+    await failed();
+    await prompted(chat);
     server.comeBack();
     const answered = chat.next("Here it is.");
     chat.type("where is it\n");

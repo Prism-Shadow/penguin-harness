@@ -492,6 +492,8 @@ export class FakeServer {
   /** Crashed, by `vanish`, and not back yet; the streams it had can't be resumed after that. */
   private gone = false;
   private restarted = false;
+  /** Back but still starting: every request gets that 503. */
+  starting = false;
   /** The requests that did not reach it while it was gone. */
   missed = 0;
   private savedEnv = new Map<string, string | undefined>();
@@ -2044,6 +2046,7 @@ export class FakeServer {
       this.missed += 1;
       throw new TypeError("fetch failed");
     }
+    if (this.starting) return new Response("penguin-server is starting", { status: 503 });
     // An optional answering delay: with one set, a request waits it out — slow enough
     // for a `--timeout` budget to expire.
     if (this.latencyMs > 0) {
