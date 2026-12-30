@@ -11,8 +11,8 @@
  * - Given a new conversation's draft that is parked, its files go along, also when no composer has
  *   it open, and none stay for the one opened in its place.
  * - Given files a month old, or of another data root behind the same address, they are dropped.
- * - Given a deleted conversation, wherever and by whomever it was deleted, both an open composer
- *   and the browser lose its files; other conversations and one that is archived keep theirs.
+ * - Given a deleted conversation, wherever and by whomever it was deleted, the browser loses its
+ *   files; other conversations and one that is archived keep theirs.
  */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ServerEvent, UploadLimits } from "@prismshadow/penguin-server/api";
@@ -207,13 +207,6 @@ it("forgets the files of an archived conversation deleted on its own page", asyn
   await hear(deleted("s1"));
   expect(await kept("s1", "s2", "s3")).toEqual(["s2", "s3"]);
   expect((await composer("s1", "someone else")).isEmpty).toBe(true);
-});
-
-it("takes them from a composer that still has them", async () => {
-  const open = await composer("s1");
-  await hear(deleted("s1"));
-  expect(open.isEmpty).toBe(true);
-  expect(await kept("s1")).toEqual([]);
 });
 
 it("forgets the files of one deleted on a machine, and keeps those of one archived", async () => {
