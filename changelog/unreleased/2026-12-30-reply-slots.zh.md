@@ -3,7 +3,7 @@
 - **Date:** 2026-12-30
 - **Type:** feat
 - **Scope:** `library/session`, `library/messaging`, `library/trace`, `packages/web-plugin`, `packages/web`, `packages/ui`, `packages/server`, `packages/cli`
-- **PR:** [#PRNUM](https://github.com/Prism-Shadow/penguin-harness/pull/PRNUM)
+- **PR:** [#2605](https://github.com/Prism-Shadow/penguin-harness/pull/2605)
 
 [English](2026-12-30-reply-slots.md)
 
