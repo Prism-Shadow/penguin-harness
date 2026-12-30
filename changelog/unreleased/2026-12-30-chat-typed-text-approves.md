@@ -10,4 +10,6 @@ Typing the next message in `penguin chat` while a tool call opened its approval 
 
 A message begun before the approval opened stays on the screen. Its Enter sends it, whatever it says, and only then does the chat ask. A paste made at the question is kept as a message too; it used to be dropped.
 
-A bare Enter no longer approves, in `penguin chat` and in `penguin run`, and the prompt now reads `[y/n]`. In `penguin run`, any other line asks again.
+A bare Enter no longer approves, in `penguin chat`, `penguin run` and `penguin session input`, and the prompt now reads `[y/n]`. In the last two, any other line asks again, and what was typed in the terminal before the question is thrown away instead of answering it. Lines from a pipe still answer.
+
+The question closes by itself when the run ends or the call is answered elsewhere, for example in the Web App. In the chat, what was being typed stays in the input line.

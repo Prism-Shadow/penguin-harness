@@ -805,7 +805,7 @@ penguin backup restore <part>|all <file> [--replace] [--yes]                    
 | `read-only` | Approves read-only tools automatically and asks about the rest |
 | `always-ask` | Asks about every tool call |
 
-At an approval prompt, `y` or `yes` approves the call and `n` or `no` denies it. Any other line, a bare Enter included, decides nothing, and the question is asked again. In `penguin chat` such a line goes to the running Task as a message. A message you were already typing when the approval opened is sent by its Enter first, whatever it says; then the chat asks.
+At an approval prompt, `y` or `yes` approves the call and `n` or `no` denies it. Any other line, a bare Enter included, decides nothing, and the question is asked again. In `penguin chat` such a line goes to the running Task as a message. A message you were already typing when the approval opened is sent by its Enter first, whatever it says; then the chat asks. `penguin run` and `penguin session input` ignore what was typed in the terminal before the question. The question closes by itself when the run ends or the call is answered elsewhere.
 
 ## penguin config
 
