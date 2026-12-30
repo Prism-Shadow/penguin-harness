@@ -110,8 +110,8 @@ const NO_VISION_MODEL_MESSAGE =
  */
 const SECRET_BASENAMES = new Set([".vault.toml", ".project_config.toml"]);
 
-/** The server's database (sign-ins to MCP servers and model providers), and what SQLite or a backup puts beside it. */
-const SERVER_DATABASE = /^web\.db(?:$|[-.])/;
+/** The server's database (sign-ins to MCP servers and model providers), and the files SQLite keeps beside it. */
+const SERVER_DATABASE = /^web\.db(?:-wal|-shm|-journal)?$/;
 
 /**
  * The secret-store name a path hits, or null. Checks the LOWERCASED basename of both the
