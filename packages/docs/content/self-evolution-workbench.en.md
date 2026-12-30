@@ -16,7 +16,7 @@ For how evaluation and optimization work behind these pages, see [Self-Improveme
 
 ## Open the Self-Evolution Workbench
 
-In **App Center**, select **Self-Evolution Workbench**. It opens in the app window over the grid, which you minimize, open full screen and close as for any other app, and while it is open the sidebar's **Apps** group lists it. The window's address is `/apps?app=default_agent/benchmark`; `at` in it carries the place inside the workbench. The page lists the workbench's Benchmarks as cards.
+In **App Center**, select **Self-Evolution Workbench**. It opens in place of the grid, and while it is open the sidebar's **Apps** group lists it: the row's menu shows it full screen, reloads it or closes it, as for any other app. Its address is `/apps?app=default_agent/benchmark`; `at` in it carries the place inside the workbench. The page lists the workbench's Benchmarks as cards.
 
 Old addresses, `/benchmark` and `/benchmark/<id>` with their query, open the same place in the window: the default agent's workbench, else another agent's in the Project that has one, also when it was taken out of the App Center. When no agent has it, the App Center opens with **Install on the default Agent**.
 

@@ -16,7 +16,7 @@ The chat page is where you work with an agent. You start a conversation, follow 
 
 A new conversation starts as a draft. The Session is created when you send the first message.
 
-1. In the sidebar, select **New chat**. The draft opens on the agent in the Project's **New chat defaults**, as long as that agent still exists in the Project; otherwise on `default_agent`, and otherwise on the first agent.
+1. In the sidebar, select **New chat**. The draft opens on the agent the Project's settings name under **Defaults**, as long as that agent still exists in the Project; otherwise on `default_agent`, and otherwise on the first agent.
 2. Above the composer, pick the **Agent**, the **Workspace** (a directory on the server, chosen in a directory browser; to use none, select **Start in a temporary workspace** at its bottom left), the **Approval mode**, the **Model** and the **Thinking level**.
 3. Type your message and press Enter.
 
@@ -24,7 +24,7 @@ Once the Session exists, its Workspace is locked; its model can still change, se
 
 Good to know:
 
-- The Project's **New chat defaults** (in **Project settings**, see [Web App](/web-app#projects-and-members)) prefill a new draft's agent, Workspace and approval mode, and the model starts as the Project's default model. A message sent before those defaults are read waits for them; if they cannot be read, the page says so and offers **Retry**. The thinking level shows the agent's own level, else the Project default, as it applies on the draft's model; the conversation stores that level when it is created.
+- The Project's defaults (**Defaults** in **Project settings**, see [Web App](/web-app#projects-and-members)) prefill a new draft's agent, Workspace and approval mode, and the model starts as the Project's default model. A message sent before those defaults are read waits for them; if they cannot be read, the page says so and offers **Retry**. The thinking level shows the agent's own level, else the Project default, as it applies on the draft's model; the conversation stores that level when it is created.
 - Switching the thinking level or the model in a draft makes it the new default: the level is written back to the selected agent's `model.thinking_level` immediately, and the model carries over to your next conversation.
 - A draft keeps its selections, text and Skills per user and Project. If you select **New chat** while a draft holds typed text, that draft moves to a **Drafts** group in the sidebar.
 
@@ -286,7 +286,7 @@ The chat page has two docks for panels: the right sidebar and the bottom panel. 
 | **Terminal** | The conversation's terminals, one tab each; see [Use a terminal](#use-a-terminal) |
 | **Files** | The Workspace's files, with preview, editing and upload; see [Files panel](/files) |
 | **Memory** | The agent's memory |
-| **Trajectories** | The conversation's Trace files: a summary, per-turn statistics, an execution timeline and each event, with **Export** |
+| **Trace** | The conversation's Trace files: a summary, per-turn statistics, an execution timeline and each event, with **Export** |
 | **Remote control** | Binding the conversation to a messaging app; see [Remote control](/remote-control) |
 | **Scheduled tasks** | Tasks that send prompts to this conversation on a schedule; see [Scheduled tasks](/schedules) |
 
@@ -298,7 +298,7 @@ To make a dock as large as it goes, select **Full screen** in its header, or dra
 
 When the right sidebar is closed on a desktop-width window, or no panel is open on a narrow one, a round **Shortcuts** button floats 32px inside the right edge of the conversation. It is not shown on the draft page or while the conversation's history is loading or failed to load.
 
-1. Select the button, or focus it and press Enter or Space. A fan of round entries opens to its left: **Agents panel**, **Terminal**, **Files**, **Memory**, **Trajectories**, **Remote control** and **Scheduled tasks**, then **Hide launcher**.
+1. Select the button, or focus it and press Enter or Space. A fan of round entries opens to its left: **Agents panel**, **Terminal**, **Files**, **Memory**, **Trace**, **Remote control** and **Scheduled tasks**, then **Hide launcher**.
 2. Point at an entry, or focus it, to see its name under the button.
 3. Select the entry. The panel opens in the right sidebar on a desktop-width window, or in the bottom sheet on a narrow one, and the button disappears.
 

@@ -3,7 +3,7 @@ title: Cost Center
 description: Track Token usage, cost, and server errors by agent, model, and time range.
 ---
 
-The Cost Center shows how many Tokens your agents use, what those requests cost, and which requests failed. To open it, select **Cost Center** in the sidebar. The page, headed **Costs & usage**, lives at `/usage`.
+The Cost Center shows how many Tokens your agents use, what those requests cost, and which requests failed. To open it, select **Cost Center** in the **App Center**. The page, headed **Costs & usage**, lives at `/usage`.
 
 - To narrow what the page shows, see [Filter by agent, model, and time range](#filter-by-agent-model-and-time-range).
 - For totals, see [Read the summary cards](#read-the-summary-cards).
@@ -72,7 +72,7 @@ The **Errors** panel at the bottom of the page shows the errors the server recor
 
 The model filter does not apply to this panel.
 
-When unexpected errors were recorded in the last 7 days, a dot marks **Cost Center** in the sidebar and a notice under the page title counts them. Select **Mark as read** to dismiss both; they come back only when a newer error arrives.
+When unexpected errors were recorded in the last 7 days, **App Center** in the sidebar and the **Cost Center** tile in it are marked, and a notice under the page title counts them. Select **Mark as read** to dismiss them; they come back only when a newer error arrives.
 
 ### Clear error records
 

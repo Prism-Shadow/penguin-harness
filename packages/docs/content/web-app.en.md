@@ -86,34 +86,20 @@ From top to bottom, the sidebar holds:
 
 - The **Development** / **Company** switch, only when company mode is available: an admin has enabled it for the server, and you have not turned it off for yourself. Company mode swaps the page entries below for an organization's pages, and the conversation list for its channels. See [Company mode](/company-mode).
 - The Project switcher. See [Projects and members](#projects-and-members).
-- The nav entries:
+- The page entries:
 
 | Entry | What it is for | Guide |
 | --- | --- | --- |
 | **New chat** | Open a new conversation draft | [Chat](/chat) |
 | **Agents** | Create agents and edit their prompt, memory, runtime, tools, Skills, hooks, Vault and scheduled tasks | [Agents](/agents) |
-| **App Center** | Shortcuts to the workbenches of the Project's agents, a home screen for the apps they host | [The App Center](#the-app-center) |
-| **Models** | Configure the Project's models, providers and credentials | [Models](/models) |
-| **Plugins** | Browse plugins, install their Skills and hook packages onto agents, and add server plugins to the Project | [Skills](/skills) |
-| **Machines** | Install this PenguinHarness build on other hosts over ssh and manage the connections to them (admins only) | [Security Model](/security#manage-remote-machines-over-ssh) |
-| **Cost Center** | Token usage, cost and server errors by agent, model and time range | [Cost Center](/usage) |
+| **App Center** | A home screen for the apps of the Project: the system apps, such as **Models** and **Plugins**, and the workbenches of its agents | [The App Center](#the-app-center) |
 
+- **Apps**, while any is open: the apps you opened, one row each. Select a row to return to its app, or × to close it.
 - The conversation list, with search and grouping by Workspace, agent or time. See [Chat](/chat).
-- Your user row at the bottom. It opens the account menu:
+- Your user row at the bottom, which opens a menu with **Account** and **Sign out**. Beside it are three icons:
+  - **Help**, a menu with the documentation, the keyboard shortcuts, the release notes and **About**, which shows the running version and opens **Settings › General & updates**. See [Updates](/updates).
+  - **Archived chats**. See [Settings](/settings#archived-chats).
   - **Settings**. See [Settings](/settings).
-  - **About**, which shows the running version and opens **Settings › General & updates**: the homepage and GitHub links, the release notes, the credits, and the software update where this session can update. See [Updates](/updates).
-  - **Sign out**.
-
-### Favorite and collapsible entries
-
-**New chat** always shows. **Agents**, **App Center**, **Models** and **Plugins** are favorites by default: they always show. The other entries sit in a collapsible area under them, and the chevron bar at the bottom of that area folds it away or opens it again. The area starts open, and the browser remembers whether you folded it.
-
-To change which entries are favorites:
-
-- Point at an entry and select the star at the end of its row. A filled star means the entry is a favorite; selecting it removes it from favorites and moves it into the collapsible area, and selecting an empty star adds it to favorites. On a touch screen the star is always shown.
-- Or drag an entry into the collapsible area to make it collapsible, or out of it to make it a favorite.
-
-Each area keeps the order of the table above, however its entries got there, and with nothing collapsible the chevron bar is gone. The choices are saved per browser.
 
 ### Counts on entries
 
@@ -122,12 +108,9 @@ A number beside a page entry, such as **3 updates**, means something is waiting 
 | Entry | What is counted |
 | --- | --- |
 | **Agents** | Agents with a new default configuration |
-| **Models** | Preset models to sync (shown to owners) |
-| **Plugins** | Plugin updates |
-| **Cost Center** | Unexpected errors |
+| **App Center** | What waits in the system apps: preset models to add in **Models** (shown to owners), plugin updates in **Plugins**, and unexpected errors in the **Cost Center**. The app's tile has the same mark. |
 
-A dot on your avatar means a software update. Pointing at an entry names what is waiting.
-
+Pointing at an entry names what is waiting. A software update has a button of its own near the bottom of the sidebar.
 ### Collapsing the sidebar
 
 The top bar stays in place on every page: the sidebar button, back, forward and search at its start, the open page's title and actions after them, and in a conversation the buttons of the side panel and the bottom panel at its end.
@@ -136,9 +119,9 @@ The sidebar button collapses the sidebar to a column of icons and gives the page
 
 On a narrow window, the sidebar hides behind a menu button in a top bar and opens as a drawer.
 
-### Trajectories
+### Trace
 
-**Trajectories** has no sidebar entry: it is a side panel of the chat page, not a page of its own. It shows the open conversation's Trace files, with a summary, per-turn statistics, an execution timeline, and the individual events. **Export** downloads a file. See [Chat](/chat).
+**Trace** has no sidebar entry: it is a side panel of the chat page, not a page of its own. It shows the open conversation's Trace files, with a summary, per-turn statistics, an execution timeline, and the individual events. **Export** downloads a file. See [Chat](/chat).
 
 ### Language and theme
 
@@ -146,9 +129,9 @@ The interface language (English / 中文 / System) can be switched at any time i
 
 ## The App Center
 
-The **App Center** is the Project's home screen: a grid of tiles, one for each workbench of the Project's agents that is set to show there. A workbench is a page an agent hosts beside the chat; see [Workbench plugins](/skills#workbench-plugins). A tile is the workbench's icon and its name, as on a phone. Every icon is a Lucide drawing on a tinted square: the one the workbench names in its `package.json` (`penguin.appCenter.icon`, with `iconHue`), or one picked from its id when it names none. Hover a tile to see its full name and the agent it belongs to.
+The **App Center** is the Project's home screen: a grid of tiles. The system apps come first: **Models**, **Plugins**, **Machines** (admins only; see [Manage remote machines over ssh](/security#manage-remote-machines-over-ssh)) and the [Cost Center](/usage). You can move and group them, but not hide them. After them comes one tile for each workbench of the Project's agents that is set to show there. A workbench is a page an agent hosts beside the chat; see [Workbench plugins](/skills#workbench-plugins). A tile is the app's name and its icon. An agent's own workbench has a Lucide drawing on a tinted square: the one it names in its `package.json` (`penguin.appCenter.icon`, with `iconHue`), or one picked from its id when it names none. Type in **Search apps** to find an app by name; Enter opens the first match. **Recently used** above the grid has the apps you opened last.
 
-Select a tile to open the workbench in a window over the grid. The sidebar stays, and the window's close button brings you back to the grid. To open it full screen instead, right-click the tile and choose **Open full screen**; that page's **Exit full screen** button brings you back.
+Select a tile to open the app. It takes the place of the grid, the sidebar stays, and its row under **Apps** there closes it. Leaving the app for another page keeps it running. To open it full screen instead, right-click the tile and choose **Open full screen**; that page's **Exit full screen** button brings you back.
 
 While a workbench is still being built, its tile is dimmed under a turning ring, and it opens once the build is done; the tile turns live on its own. A tile whose last build failed is dimmed and marked with a warning icon. It still opens, and **Show error** in its menu shows what went wrong.
 
@@ -187,13 +170,14 @@ The id is 2–64 characters long. It starts with a lowercase letter and uses onl
 
 ### Project settings
 
-**Project settings** has four pages:
+**Project settings** has five pages:
 
 | Page | Contents |
 | --- | --- |
 | **General** | The display name, the **Project ID**, and **Delete Project**, which removes the Project's directory recursively and cannot be undone |
 | **Members** | Who belongs to the Project, and with what role. The owner adds an existing user by username (**Add member**) and removes members (**Remove**). |
-| **Defaults** | **New chat defaults**: the agent, working directory, approval mode, thinking level and default model that every new chat starts with |
+| **Defaults** | What every new chat starts with: the agent, model, Workspace and approval mode |
+| **Multimodal models** | The models for the multimodal jobs and the tools, the same rows as **Used by default** on the **Models** page. See [Set the default model](/models#set-the-default-model) |
 | **Security policy** | Command policy rules, off until you turn on **Stop risky commands first**. While it is on, a command matching an enabled rule waits for a person's go-ahead or is refused, as the rule says, whatever the approval mode. See [Command policy](/configuration#command-policy) |
 
 ### Roles
