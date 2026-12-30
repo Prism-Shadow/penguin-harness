@@ -5,7 +5,7 @@ import type { MCPServerConfig, McpServerAuth } from "@prismshadow/penguin-core";
 import { handleError, HttpError } from "@prismshadow/penguin-library-http/errors";
 import { AUTH_SCHEMA } from "@prismshadow/penguin-library-auth";
 import type { SessionVia } from "@prismshadow/penguin-library-auth";
-import { openDatabase, type Db, type DbSchema } from "@prismshadow/penguin-library-db";
+import { openDatabase, type DbSchema } from "@prismshadow/penguin-library-db";
 import { PROJECTS_SCHEMA } from "../../project/src/schema.js";
 import { McpCredentialsService } from "../src/credentials-service.js";
 import { readMcpEntries } from "../src/entry.js";
@@ -23,7 +23,7 @@ export const ORIGIN = "http://127.0.0.1:7364";
 const AGENT = { projectId: "p1", agentId: "a1" };
 
 export class McpWorld {
-  readonly db: Db;
+  readonly db: ReturnType<typeof openDatabase>;
   readonly repo: McpCredentialsRepo;
   now = Date.parse("2026-12-28T12:00:00.000Z");
   entries: MCPServerConfig[] = [];
