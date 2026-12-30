@@ -180,9 +180,9 @@ const SHELL_TEXT_ARGUMENTS: Readonly<Record<string, readonly string[]>> = {
   [INPUT_COMMAND_NAME]: ["chars"],
 };
 
-export interface CommandReview {
-  checks: readonly CommandCheck[];
-  workspaceDir: string;
+/** The Project snapshot plus its optional, host-supplied deletion check. */
+export interface RuntimeCommandPolicy extends CommandPolicyConfig {
+  review?: { check: CommandCheck; workspaceDir: string };
 }
 
 /**
@@ -195,8 +195,7 @@ export interface CommandReview {
 export function vetoForToolCall(
   toolName: string,
   argsJson: string,
-  policy?: CommandPolicyConfig,
-  review?: CommandReview,
+  policy?: RuntimeCommandPolicy,
 ): CommandPolicyVeto | null {
   const names = SHELL_TEXT_ARGUMENTS[toolName];
   if (names === undefined) return null;
@@ -211,25 +210,22 @@ export function vetoForToolCall(
   if (text === undefined) return null;
   if (text === INTERRUPT) return null;
   const veto = evaluateCommandPolicy(text, policy);
-  if (veto || !review) return veto;
+  if (veto || !policy?.enabled || !policy.dry_run || !policy.review) return veto;
+  const { check, workspaceDir } = policy.review;
   const cwd =
     toolName === EXEC_COMMAND_NAME
-      ? commandWorkdir(review.workspaceDir, (args as Record<string, unknown>)["workdir"])
+      ? commandWorkdir(workspaceDir, (args as Record<string, unknown>)["workdir"])
       : "";
-  for (const check of review.checks) {
-    try {
-      const rule = check(text, review.workspaceDir, cwd);
-      if (rule) return { rule, action: "ask" };
-    } catch {
-      // A failed check cannot silently authorize a command.
-      return { rule: "Command check failed", action: "ask" };
-    }
+  try {
+    const rule = check(text, workspaceDir, cwd);
+    return rule ? { rule, action: "ask" } : null;
+  } catch {
+    return { rule: "Command check failed", action: "ask" };
   }
-  return null;
 }
 
 /** Where the policy comes from at decision time: a getter answering with the running context's policy (see SessionConfig.commandPolicy) — consulted per approval, so a mid-run rotation swaps what later calls see. */
-export type CommandPolicySource = () => CommandPolicyConfig | undefined;
+export type CommandPolicySource = () => RuntimeCommandPolicy | undefined;
 
 /**
  * Wraps an approval callback with the policy. A call a `deny` rule matches answers
@@ -246,19 +242,15 @@ export type CommandPolicySource = () => CommandPolicyConfig | undefined;
  * source that throws is a failure rather than a policy left off, so it fails toward the factory
  * rules, switched on, rather than waving the call through.
  */
-export function withCommandPolicy(
-  approve: ApproveFn,
-  source?: CommandPolicySource,
-  review?: CommandReview,
-): ApproveFn {
+export function withCommandPolicy(approve: ApproveFn, source?: CommandPolicySource): ApproveFn {
   return async (toolCall, context) => {
-    let policy: CommandPolicyConfig | undefined;
+    let policy: RuntimeCommandPolicy | undefined;
     try {
       policy = source?.();
     } catch {
       policy = { enabled: true };
     }
-    const veto = vetoForToolCall(toolCall.payload.name, toolCall.payload.arguments, policy, review);
+    const veto = vetoForToolCall(toolCall.payload.name, toolCall.payload.arguments, policy);
     if (veto?.action === "deny") return "forbidden";
     if (veto?.action === "ask") {
       return approve(toolCall, { reason: { kind: "policy", rule: veto.rule } });

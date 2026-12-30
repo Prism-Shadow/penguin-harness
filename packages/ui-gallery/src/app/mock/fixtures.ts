@@ -1928,8 +1928,9 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
   ];
   const commandPolicy: CommandPolicyDto = {
     enabled: true,
+    dryRun: true,
     rules,
-    defaultRules: rules.map((r) => ({ ...r, enabled: true })),
+    defaultRules: rules.map((r) => ({ ...r, enabled: false })),
   };
 
   const pluginConfig: PluginConfigEntry[] = [

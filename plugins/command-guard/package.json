@@ -2,13 +2,15 @@
   "name": "@penguinharness/command-guard",
   "version": "0.2.23",
   "type": "module",
-  "description": "Use static checks to flag risky recursive deletions for human approval.",
+  "description": "Add the dryrun rule to Project security policy. It checks recursive deletions before execution and flags unclear targets, the entire workspace and paths outside it.",
   "keywords": [
     "penguin-plugin",
     "penguinharness",
     "command-guard",
     "approval",
-    "safety"
+    "security",
+    "command-policy",
+    "dryrun"
   ],
   "license": "Apache-2.0",
   "author": {

@@ -4777,6 +4777,7 @@ export abstract class SessionServiceIface {
 /** The per-spawn policies every Session's command environment is built with. */
 @Interface()
 export abstract class SessionEnv {
+  abstract hasDryRun(): boolean;
   abstract proxyEnv(): ProxyEnvPolicy | null;
   abstract controlEnv(ctx: ControlEnvContext): Record<string, string>;
   /** The directories at the FRONT of every command's PATH: the harness's own CLI shim (see CreateAgentOptions.pathPrepend). */
@@ -4785,7 +4786,7 @@ export abstract class SessionEnv {
 }
 
 export interface SessionsSlots {
-  commandChecks: Slot<{}, Opaque<"CommandCheck", CommandCheck>>;
+  commandChecks: Slot<{ rule: string }, Opaque<"CommandCheck", CommandCheck>>;
 }
 
 @Module({
@@ -4846,8 +4847,10 @@ export class SessionsModule {
     const orgCache = this.orgCache;
     const modelScopeAuth = this.modelScopeAuth;
 
+    const dryRun = contributions.commandChecks?.find((entry) => entry.data.rule === "dryrun")
+      ?.code as CommandCheck | undefined;
     const assembly: AgentAssembly = {
-      commandChecks: (contributions.commandChecks ?? []).map((entry) => entry.code as CommandCheck),
+      ...(dryRun ? { dryRun } : {}),
       supportsChatAudio,
       // ModelScope's group key is an access token the bridge refreshes, so each request reads
       // it fresh. A model with a key of its own keeps that key (undefined = the credential
@@ -4869,6 +4872,7 @@ export class SessionsModule {
     // Which commands run confined, under which policy, by which backend is policy — the
     // sandbox module's; core only carries the spawn seam, reached through this getter.
     const env: SessionEnv = {
+      hasDryRun: () => dryRun !== undefined,
       proxyEnv: (): ProxyEnvPolicy | null => {
         if (!settings.getProxyForAgent()) return { mode: "strip" };
         const url = settings.getProxyUrl();

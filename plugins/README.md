@@ -19,7 +19,7 @@ The host pins the A2UI, External Plugin Porting and Firecrawl packages from [Pen
 
 `multimodal-tools` is library content and a server module at once: its `multimodal-tools` Skill teaches an Agent `penguin tools …`, its `deep-research` Skill builds cited, multi-source research on the search and fetch tools, and its server module serves those commands, declares the Project's tool-model bindings and calls the bound models through the platform's `ProjectModelRequests`; installing it on an Agent brings the module along (PRFC-0031).
 
-`command-guard` is a preinstalled server module. It checks shell commands for recursive deletions that could reach outside the workspace and sends them for approval. See [Command Guard](command-guard/README.md) for examples and limits.
+The preinstalled [Project Security Policy](command-guard/README.md) plugin provides the deletion dry run in Project settings. The plugin market lists it under Utilities.
 
 The four `sandbox-*` packages are not library content but server modules: Agent Sandbox backends that confine every command an Agent runs (`sandbox-bwrap` on Linux, `sandbox-seatbelt` on macOS, `sandbox-wsl` on Windows, `sandbox-dsh` on all three, file writes only). Each declares a card beside its `SandboxModule.providers` contribution (descriptions and the `sandbox` category; no skills or hooks) and carries an `icon.svg` for its card on the Plugins page, where an admin installs it on the server.
 

@@ -454,10 +454,11 @@ router
     ({ store }): CommandPolicyDto => store.f.commandPolicy,
   )
   .put("/api/projects/:projectId/command-policy", ({ store, body }): CommandPolicyDto => {
-    const { enabled, rules } = record(body);
+    const { enabled, dryRun, rules } = record(body);
     store.f.commandPolicy = {
       ...store.f.commandPolicy,
       enabled: typeof enabled === "boolean" ? enabled : store.f.commandPolicy.enabled,
+      dryRun: typeof dryRun === "boolean" ? dryRun : store.f.commandPolicy.dryRun,
       rules: Array.isArray(rules)
         ? (rules as CommandPolicyDto["rules"]).map((r) => ({ ...r, enabled: r.enabled !== false }))
         : store.f.commandPolicy.rules,

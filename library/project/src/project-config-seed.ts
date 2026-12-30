@@ -14,7 +14,7 @@ import {
 
 /**
  * What a new Project's file holds, and what "Restore defaults" puts back: core's default config
- * (the factory command-policy rules with the policy off, and no models — core carries no model
+ * (only the dry-run rule enabled, and no models — core carries no model
  * knowledge) with each built-in group's `[providers.<id>]` table (none for the first-party groups,
  * whose rows go to the client's defaults) and the preset rows. No default model: the user chooses
  * one, in the Web App's first-run guide or with `penguin config model default`, rather than

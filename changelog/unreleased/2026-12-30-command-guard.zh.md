@@ -7,6 +7,6 @@
 
 [English](2026-12-30-command-guard.md)
 
-PenguinHarness 为所有 Agent 预装了命令预检插件，子 Agent 同样适用。递归删除可能清空工作区、越出工作区，或涉及 `"$dir"/*` 这类目标不明确的路径时，插件会请求人工审批。即使会话允许完全访问，检查也会生效，无需安装沙盒。
+PenguinHarness 预装了「项目安全策略」插件，也支持从插件市场安装。新项目默认打开安全策略，只启用递归删除预检。主 Agent 和子 Agent 执行可能越界的递归删除命令前都需人工确认，无需安装沙盒。
 
 已有 Project 的预装方式见[向后兼容](2026-12-30-backward-compatibility.zh.md)。

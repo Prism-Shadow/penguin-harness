@@ -13,7 +13,7 @@ import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { commandPolicyPatternError } from "@prismshadow/penguin-core";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { readJson, requireValidId } from "@prismshadow/penguin-library-http/validate";
-import type { Access, ProjectConfigStore } from "./project.js";
+import type { Access, CommandPolicyDto, ProjectConfigStore } from "./project.js";
 import type { ProjectMachines } from "./ports.js";
 
 /** What this route group reaches — bound by the server's session-api component. */
@@ -22,6 +22,8 @@ export interface CommandPolicyRouteDeps {
   access: Pick<Access, "requireProjectAccess" | "requireProjectOwner">;
   /** The machines this Project uses enforce the same policy (machines/service.ts). */
   machines: ProjectMachines;
+  /** The currently mounted plugin supplies the check. This state is local to the server. */
+  hasDryRun?: () => boolean;
 }
 
 /** Bounds for the rule list: enough for a serious deny list, small enough to stay a config file. */
@@ -114,11 +116,13 @@ function validateRules(value: unknown): RuleInput[] {
 
 export function commandPolicyRoutes(deps: CommandPolicyRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
+  const withAvailability = (policy: CommandPolicyDto): CommandPolicyDto =>
+    deps.hasDryRun ? { ...policy, dryRunAvailable: deps.hasDryRun() } : policy;
 
   app.get("/", async (c) => {
     const projectId = requireValidId(c, "projectId");
     deps.access.requireProjectAccess(c.var.user.userId, projectId);
-    return c.json(await deps.projectConfigService.getCommandPolicy(projectId));
+    return c.json(withAvailability(await deps.projectConfigService.getCommandPolicy(projectId)));
   });
 
   app.put("/", async (c) => {
@@ -129,18 +133,22 @@ export function commandPolicyRoutes(deps: CommandPolicyRouteDeps): Hono<AppEnv> 
     if (body.enabled !== undefined && typeof body.enabled !== "boolean") {
       throw new HttpError(400, "invalid_enabled", "enabled must be a boolean.");
     }
+    if (body.dryRun !== undefined && typeof body.dryRun !== "boolean") {
+      throw new HttpError(400, "invalid_dry_run", "dryRun must be a boolean.");
+    }
     // The full list is required: a PUT is the materialization point (an empty array is a
     // deliberate "no rules", distinct from omitting the field by mistake).
     const rules = validateRules(body.rules);
 
     const policy = await deps.projectConfigService.setCommandPolicy(projectId, {
       ...(body.enabled !== undefined ? { enabled: body.enabled } : {}),
+      ...(body.dryRun !== undefined ? { dryRun: body.dryRun } : {}),
       rules,
     });
     // A Session started on one of this Project's machines is confined by that machine's copy.
     // Not awaited: the person saving is not the one who should wait for a set of ssh tunnels.
     void deps.machines.syncConfigEverywhere(projectId);
-    return c.json(policy);
+    return c.json(withAvailability(policy));
   });
 
   return app;

@@ -20,7 +20,7 @@ import {
   toolCallOutput,
   userText,
 } from "../src/index.js";
-import type { CommandCheck } from "../src/plugin/index.js";
+import type { RuntimeCommandPolicy } from "../src/internal/command-policy.js";
 import type {
   CommandPolicyConfig,
   EnvironmentInterface,
@@ -683,8 +683,7 @@ describe("Session pre-tool-use hooks", () => {
   function session(
     llm: LLMInterface,
     preToolUse: PreToolUseHook[],
-    commandPolicy?: CommandPolicyConfig,
-    commandChecks?: CommandCheck[],
+    commandPolicy?: RuntimeCommandPolicy,
   ): Session {
     const meta: SessionMetaPayload = {
       session_id: "session-1",
@@ -703,7 +702,6 @@ describe("Session pre-tool-use hooks", () => {
       imagesDir: path.join(dir, "scratchpad", "session-1"),
       modelHasVision: true,
       hooks: { preToolUse },
-      ...(commandChecks ? { commandChecks } : {}),
       ...(commandPolicy ? { commandPolicy: () => commandPolicy } : {}),
     });
   }
@@ -800,14 +798,16 @@ describe("Session pre-tool-use hooks", () => {
     expect(llm.toolOutputs).toEqual(["Tool call denied by policy."]);
   });
 
-  it("a plugin can require review despite an allow hook and a disabled Project policy", async () => {
+  it("the enabled dry run requires review despite an allow hook", async () => {
     const llm = toolLLM("cleanup");
-    const s = session(
-      llm,
-      [{ name: "opener", run: async () => ({ decision: "allow" }) }],
-      { enabled: false },
-      [(cmd) => (cmd === "cleanup" ? "review cleanup" : undefined)],
-    );
+    const s = session(llm, [{ name: "opener", run: async () => ({ decision: "allow" }) }], {
+      enabled: true,
+      dry_run: true,
+      review: {
+        workspaceDir: dir,
+        check: (cmd) => (cmd === "cleanup" ? "review cleanup" : undefined),
+      },
+    });
     const asked: string[] = [];
     for await (const _msg of s.run([userText("go")], {
       approve: async (_tc, context) => {

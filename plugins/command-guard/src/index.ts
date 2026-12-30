@@ -8,19 +8,18 @@ import { checkCommand } from "./check.js";
     "PluginLibraryModule.cards": [
       {
         id: "command-guard.card",
-        title: "Command Guard",
-        titleZh: "命令预检",
+        title: "Project Security Policy",
+        titleZh: "项目安全策略",
         descriptionZh:
-          "静态检查递归删除命令。目标不明确、覆盖整个工作区或超出工作区时，请求人工审批。",
-        shortDescription:
-          "Ask for approval before a recursive deletion can reach outside the workspace.",
-        shortDescriptionZh: "递归删除可能越出工作区时，请求人工审批。",
+          "为项目安全策略提供递归删除预检规则（dryrun）。命令执行前，检查删除目标是否明确、是否覆盖整个工作区或越出工作区。",
+        shortDescription: "Check for risky recursive deletions before a command runs.",
+        shortDescriptionZh: "在命令执行前检查递归删除是否可能清空工作区或越界。",
         category: "utilities",
         icon: "icon.svg",
         preinstall: true,
       },
     ],
-    "SessionsModule.commandChecks": [{ id: "command-guard.check" }],
+    "SessionsModule.commandChecks": [{ id: "command-guard.check", rule: "dryrun" }],
   },
 })
 export class CommandGuardPlugin {

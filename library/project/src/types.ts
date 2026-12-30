@@ -50,6 +50,10 @@ export interface CommandPolicyRuleDto {
 export interface CommandPolicyDto {
   /** Effective master switch: a stored `false` and an absent key are off, a value that is no boolean is on. */
   enabled: boolean;
+  /** The dry-run rule retains its setting while the master switch is off. */
+  dryRun: boolean;
+  /** Read-only. Whether the server has loaded the plugin that supplies the dry run. */
+  dryRunAvailable?: boolean;
   /** The effective rule list — the factory set when the project predates seeding and has none stored. */
   rules: CommandPolicyRuleDto[];
   /** The factory set, served for the settings UI's "restore defaults". */

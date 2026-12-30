@@ -67,7 +67,7 @@ import {
   type ProjectConfig,
   type SystemConfig,
 } from "../src/state/index.js";
-import { DEFAULT_COMMAND_POLICY_RULES } from "../src/state/command-policy-defaults.js";
+import { DEFAULT_PROJECT_COMMAND_POLICY_RULES } from "../src/state/command-policy-defaults.js";
 import { evaluateCommandPolicy } from "../src/internal/command-policy.js";
 import { seedProject, seededProjectConfig } from "./seeded-project.js";
 import { sessionEnvironment } from "../src/internal/session-support.js";
@@ -1462,19 +1462,23 @@ describe("project-config round trip", () => {
 });
 
 describe("command_policy (sandbox command policy block)", () => {
-  it("the default config seeds the factory rules (model-presets philosophy), switched off", () => {
+  it("a new Project enables the policy and only the deletion dry run", () => {
     const cfg = defaultProjectConfig();
-    expect(cfg.command_policy?.rules).toEqual(DEFAULT_COMMAND_POLICY_RULES);
-    // A new Project's policy matches nothing until a person switches it on.
+    expect(cfg.command_policy?.rules).toEqual(DEFAULT_PROJECT_COMMAND_POLICY_RULES);
+    expect(cfg.command_policy).toMatchObject({ enabled: true, dry_run: true });
+    expect(cfg.command_policy!.rules!.every((r) => r.enabled === false)).toBe(true);
     expect(evaluateCommandPolicy("rm -rf /", cfg.command_policy)).toBeNull();
     // Seeding copies the list: mutating a seeded config must not touch the constant.
     cfg.command_policy!.rules!.pop();
-    expect(defaultProjectConfig().command_policy?.rules).toEqual(DEFAULT_COMMAND_POLICY_RULES);
+    expect(defaultProjectConfig().command_policy?.rules).toEqual(
+      DEFAULT_PROJECT_COMMAND_POLICY_RULES,
+    );
   });
 
   it("round-trips through save/load — a known key the CLI's literal rebuild keeps", async () => {
     const block = {
       enabled: false,
+      dry_run: true,
       rules: [
         {
           name: "no-force-push",

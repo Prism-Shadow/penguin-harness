@@ -1,4 +1,4 @@
-# Command Guard asks before risky recursive deletions
+# Project security policies include a deletion dry run
 
 - **Date:** 2026-12-30
 - **Type:** feature
@@ -7,6 +7,6 @@
 
 [中文版](2026-12-30-command-guard.zh.md)
 
-PenguinHarness preinstalled Command Guard for all Agents, including subagents. It asks for approval before a recursive deletion can clear the workspace, reach outside it or expand an unresolved path such as `"$dir"/*`. The check runs even under allow-all and requires no sandbox.
+PenguinHarness preinstalled the Project Security Policy plugin and made it available in the plugin market. New Projects started with the policy on and only the deletion dry run enabled. Agents and subagents now ask before a recursive deletion could reach outside the workspace, even without a sandbox.
 
 See [Backward compatibility](2026-12-30-backward-compatibility.md) for existing Projects.

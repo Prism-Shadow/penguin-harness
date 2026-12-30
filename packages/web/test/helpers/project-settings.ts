@@ -46,12 +46,18 @@ export interface ProjectSettingsServer {
 
 export function projectSettingsServer(
   rules: CommandPolicyRuleDto[] = [FACTORY_RULE],
-  stored: { unreadPolicy?: CommandPolicyDto["unread"]; chatDefaults?: ChatDefaultsDto } = {},
+  stored: {
+    unreadPolicy?: CommandPolicyDto["unread"];
+    chatDefaults?: ChatDefaultsDto;
+    dryRunAvailable?: boolean;
+  } = {},
 ): ProjectSettingsServer {
   let policy: CommandPolicyDto = {
     enabled: true,
+    dryRun: true,
+    dryRunAvailable: stored.dryRunAvailable ?? true,
     rules,
-    defaultRules: [FACTORY_RULE],
+    defaultRules: [{ ...FACTORY_RULE, enabled: false }],
     ...(stored.unreadPolicy !== undefined ? { unread: stored.unreadPolicy } : {}),
   };
   let chatDefaults = stored.chatDefaults ?? {};
@@ -88,9 +94,9 @@ export function projectSettingsServer(
         refusal = null;
         return answer();
       }
-      const body = req.body as { enabled: boolean; rules: CommandPolicyRuleDto[] };
+      const body = req.body as Pick<CommandPolicyDto, "enabled" | "dryRun" | "rules">;
       const { unread: _replaced, ...kept } = policy;
-      policy = { ...kept, enabled: body.enabled, rules: body.rules };
+      policy = { ...kept, ...body };
       return json(policy);
     }
     return apiError(404, "not_found");

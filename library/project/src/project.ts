@@ -200,6 +200,7 @@ export abstract class ProjectConfigStore {
     projectId: string,
     req: {
       enabled?: boolean;
+      dryRun?: boolean;
       rules: {
         name: string;
         pattern: string;

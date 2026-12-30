@@ -3,8 +3,10 @@
  * hands the call to the Session's approve callback with a policy reason, and the callback
  * (runtime/approvals.ts) puts it to a person whatever the approval mode.
  *
- * - Given an allow-all conversation on a real core Session in a Project whose owner switched the
- *   policy on, the model's `gh pr merge 7` waits for a person: the `approval_request` names the
+ * - A preinstalled dry run asks before cleanup in an allow-all Session. Turning off the
+ *   policy or just the dry run keeps the same command from prompting.
+ * - Given an allow-all conversation on a real core Session whose owner enabled the merge
+ *   rule, the model's `gh pr merge 7` waits for a person: the `approval_request` names the
  *   rule as its reason, a reconnecting page is told the same, and the person's no is the call's
  *   decision.
  * - Given a deny-all Session, such a call is denied and nobody is asked.
@@ -13,8 +15,6 @@
  * - The children's fallback approval sink is the same callback, so a child's call that
  *   arrives there with a policy reason reaches a person too.
  */
-import fs from "node:fs/promises";
-import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { approvalDecision, assistantText, toolCall, userText } from "@prismshadow/penguin-core";
 import type {
@@ -36,6 +36,7 @@ import type {
 import { adoptSession, fakeSession, uniqueSessionId } from "./fixtures/session.js";
 import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
+import { shipCommandGuard } from "./plugin-fixtures.js";
 import { MOCK_MODEL_ID, startMockLLM } from "./live-session.js";
 import type { MockLLM } from "./live-session.js";
 
@@ -76,90 +77,102 @@ function requests(t: TestApp, sessionId: string) {
   return seen;
 }
 
-it(
-  "preinstalls Command Guard for an existing Project and asks even with allow-all and no command policy",
-  { timeout: 30_000 },
-  async () => {
-    // The deletion is unreachable even if approval regresses.
-    const mock = await startMockLLM((n) =>
-      n === 1
+describe("the preinstalled dry-run rule", { timeout: 30_000 }, () => {
+  let t: TestApp;
+  let api: ReturnType<typeof apiClient>;
+  let mock: MockLLM;
+  let base: string;
+  let seeded: CommandPolicyDto;
+
+  beforeAll(async () => {
+    // Each conversation makes one call and ends. The deletion is unreachable even if allowed.
+    mock = await startMockLLM((n) =>
+      n % 2 === 1
         ? {
             toolUse: {
               id: "toolu_cleanup",
               name: "exec_command",
-              input: { cmd: 'false && rm -rf "$case_dir"/cache' },
+              input: { cmd: 'false && rm -rf "./test-$case_dir"/cache' },
             },
           }
         : "Stopped.",
     );
-    const t = await createTestApp({ titles: { maybeGenerate: () => {} } });
-    try {
-      const { cookie, user } = await provisionUser(t.app, "cleanup_user");
-      const project = user.userId + "-default_project";
-      // Simulate an upgrade with the shipped package and its generated manifest.
-      const assets = path.join(t.root, "pushed-assets");
-      const prefix = path.join(assets, "plugins");
-      const pkg = "@penguinharness/command-guard";
-      const dir = path.join(prefix, "node_modules", pkg);
-      await fs.mkdir(dir, { recursive: true });
-      const source = path.resolve(import.meta.dirname, "../../../plugins/command-guard");
-      for (const file of ["package.json", "ifaces.json", "dist", "icon.svg", "docs"]) {
-        await fs.cp(path.join(source, file), path.join(dir, file), { recursive: true });
-      }
-      await fs.writeFile(
-        path.join(prefix, "package.json"),
-        JSON.stringify({ dependencies: { [pkg]: "*" } }),
-      );
-      (t.deps.hmr as { assetsDir(): string | null }).assetsDir = () => assets;
-      expect(await t.reload()).toBe(true);
-      const api = apiClient(t.app, cookie);
-      const base = "/api/projects/" + project;
-      expect(await (await api.get(base + "/command-policy")).json()).toMatchObject({
-        enabled: false,
-      });
-      expect(
-        (
-          await api.put(base + "/models", {
-            defaultModel: { provider: "custom", modelId: MOCK_MODEL_ID },
-            models: [
-              {
-                provider: "custom",
-                modelId: MOCK_MODEL_ID,
-                apiKey: "sk-mock",
-                baseUrl: mock.url,
-                contextWindow: 200_000,
-              },
-            ],
-          })
-        ).status,
-      ).toBe(200);
-      const res = await api.post(base + "/agents/default_agent/sessions", {
-        approvalMode: "allow-all",
-      });
-      expect(res.status).toBe(201);
-      const { session } = (await res.json()) as SessionCreateResponse;
-      const seen = requests(t, session.sessionId);
-      const url = "/api/sessions/" + session.sessionId;
-      expect(
-        (await api.post(url + "/tasks", { input: [{ type: "text", text: "clean the cache" }] }))
-          .status,
-      ).toBe(202);
-      await waitFor(() => seen.length > 0 || mock.requests.length > 1, 15_000);
-      expect(seen[0]?.reason).toEqual({
-        kind: "policy",
-        rule: expect.stringContaining("Recursive deletion"),
-      });
-      expect((await api.post(url + "/approvals/toolu_cleanup", { decision: "deny" })).status).toBe(
-        204,
-      );
-      await waitFor(() => mock.requests.length > 1, 5_000);
-      expect(JSON.stringify(mock.requests[1]?.messages)).toContain("Tool call denied by user.");
-    } finally {
-      await t.cleanup();
-      await mock.close();
-    }
-  },
-);
+    t = await createTestApp({ titles: { maybeGenerate: () => {} } });
+    const { cookie, user } = await provisionUser(t.app, "cleanup_user");
+    await shipCommandGuard(t);
+    expect(await t.reload()).toBe(true);
+    api = apiClient(t.app, cookie);
+    base = `/api/projects/${user.userId}-default_project`;
+    seeded = (await (await api.get(base + "/command-policy")).json()) as CommandPolicyDto;
+    const models = await api.put(base + "/models", {
+      defaultModel: { provider: "custom", modelId: MOCK_MODEL_ID },
+      models: [
+        {
+          provider: "custom",
+          modelId: MOCK_MODEL_ID,
+          apiKey: "sk-mock",
+          baseUrl: mock.url,
+          contextWindow: 200_000,
+        },
+      ],
+    });
+    expect(models.status).toBe(200);
+  });
+
+  afterAll(async () => {
+    await t.cleanup();
+    await mock.close();
+  });
+
+  async function requestCleanup() {
+    const res = await api.post(base + "/agents/default_agent/sessions", {
+      approvalMode: "allow-all",
+    });
+    expect(res.status).toBe(201);
+    const { session } = (await res.json()) as SessionCreateResponse;
+    const seen = requests(t, session.sessionId);
+    const url = "/api/sessions/" + session.sessionId;
+    const first = mock.requests.length;
+    const task = await api.post(url + "/tasks", {
+      input: [{ type: "text", text: "clean the cache" }],
+    });
+    expect(task.status).toBe(202);
+    await waitFor(() => seen.length > 0 || mock.requests.length > first + 1, 15_000);
+    return { seen, url, first };
+  }
+
+  it("asks under allow-all by default and reports the denial to the model", async () => {
+    expect(seeded).toMatchObject({ enabled: true, dryRun: true, dryRunAvailable: true });
+    const { seen, url, first } = await requestCleanup();
+    expect(seen[0]?.reason).toEqual({
+      kind: "policy",
+      rule: expect.stringContaining("Recursive deletion"),
+    });
+    expect((await api.post(url + "/approvals/toolu_cleanup", { decision: "deny" })).status).toBe(
+      204,
+    );
+    await waitFor(() => mock.requests.length > first + 1, 5_000);
+    expect(JSON.stringify(mock.requests[first + 1]?.messages)).toContain(
+      "Tool call denied by user.",
+    );
+  });
+
+  it.each([
+    { enabled: false, dryRun: true },
+    { enabled: true, dryRun: false },
+  ])("does not ask with enabled=$enabled and dryRun=$dryRun", async (switches) => {
+    const result = await api.put(base + "/command-policy", {
+      ...switches,
+      rules: seeded.rules,
+      dryRunAvailable: false,
+    });
+    expect(result.status).toBe(200);
+    expect(await result.json()).toMatchObject({ ...switches, dryRunAvailable: true });
+    const { seen } = await requestCleanup();
+    expect(seen).toHaveLength(0);
+    expect((await api.put(base + "/command-policy", seeded)).status).toBe(200);
+  });
+});
 
 describe("a command-policy ask hit in a real conversation", { timeout: 30_000 }, () => {
   let t: TestApp;
@@ -175,7 +188,7 @@ describe("a command-policy ask hit in a real conversation", { timeout: 30_000 },
             toolUse: {
               id: "toolu_merge",
               name: "exec_command",
-              input: { cmd: "gh pr merge 7 --squash" },
+              input: { cmd: "false && gh pr merge 7 --squash" },
             },
           }
         : "Not merged.",
@@ -186,10 +199,11 @@ describe("a command-policy ask hit in a real conversation", { timeout: 30_000 },
       await api.post("/api/projects", { projectId: "merge_user-ask", name: "ask project" })
     ).json()) as ProjectCreateResponse;
     projectId = created.project.projectId;
-    // A new Project's policy is off: switched on as the settings page does, rules as seeded.
+    // Turn on just the merge rule. Other regex rules stay off.
     const policyUrl = `/api/projects/${projectId}/command-policy`;
     const seeded = (await (await api.get(policyUrl)).json()) as CommandPolicyDto;
-    expect((await api.put(policyUrl, { enabled: true, rules: seeded.rules })).status).toBe(200);
+    const rules = seeded.rules.map((rule) => ({ ...rule, enabled: rule.name === RULE }));
+    expect((await api.put(policyUrl, { enabled: true, rules })).status).toBe(200);
     const models = await api.put(`/api/projects/${projectId}/models`, {
       defaultModel: { provider: "custom", modelId: MOCK_MODEL_ID },
       models: [

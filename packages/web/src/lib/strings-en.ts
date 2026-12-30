@@ -1955,11 +1955,16 @@ export const en: Strings = {
     deleteProjectDesc: "The project directory is removed recursively and cannot be recovered.",
     /** Security-policy page (Project settings): disclosed by the "?" beside the tab heading. */
     commandPolicyInfo:
-      "The command text is normalized for whitespace and quoting, then matched against each enabled rule's regular expression. A hit on a Deny rule is refused outright and a hit on an Ask rule waits for a person's go-ahead, whatever the approval mode allows; a Deny hit wins over an Ask hit. It is an accident guardrail: a command assembled at run time is not covered.",
+      "By default, only the deletion dry run is on. Other rules match regular expressions against the command text. Deny takes precedence over Ask, even with full access. Use a sandbox to limit where scripts can write.",
     commandPolicyEnable: "Enable policy",
-    /** Off unless the Project's config turns it on: what on and off mean, behind the switch's "?". */
     commandPolicyEnableInfo:
-      "On: a command that matches a rule below is refused, or waits for a person's go-ahead. Off: only the approval mode applies.",
+      "Turn off the policy to suspend all checks below without changing the rules.",
+    commandPolicyDryRun: "Deletion dry run",
+    commandPolicyDryRunPaths: "Target paths",
+    commandPolicyDryRunInfo:
+      "The Project Security Policy plugin checks recursive deletions without running the command. It asks for approval if a path is unclear, covers the whole workspace or reaches outside it.",
+    commandPolicyDryRunUnavailable:
+      "The dry run is unavailable. Enable Project Security Policy in the plugin market.",
     /** What the Project's config file states and nobody can read; `setting` is the line as written there. */
     commandPolicySwitchUnread: (setting: string): string =>
       `The Project's config file does not say whether the policy is on (${setting}), so it is on.`,
@@ -1971,11 +1976,10 @@ export const en: Strings = {
     commandPolicyRestore: "Restore defaults",
     /** Buffered like every edit (Save writes it), but it replaces the whole list in one click. */
     commandPolicyRestoreConfirm:
-      "Restore the default rules? Every rule in the list, custom ones included, is replaced once you save.",
+      "Restore the defaults? Saving will remove custom rules and enable only the deletion dry run.",
     commandPolicyAddRule: "Add rule",
     commandPolicyEditRule: "Edit",
     commandPolicyApplyRule: "Apply",
-    commandPolicyEmpty: "No rules.",
     commandPolicyOn: "Enabled",
     commandPolicyOff: "Disabled",
     commandPolicyRuleName: "Name",
@@ -1989,7 +1993,7 @@ export const en: Strings = {
       "A matching command runs only after a person allows it, whatever the approval mode.",
     commandPolicyInvalidPattern: "Invalid regular expression",
     /** The rule table's column titles where the editor's field labels would not fit. */
-    commandPolicyColPattern: "Pattern",
+    commandPolicyColPattern: "Check",
     commandPolicyColEnabled: "Enabled",
     commandPolicyRuleSwitch: (name: string) => `Enable rule ${name}`,
     commandPolicyEditRuleNamed: (name: string) => `Edit rule ${name}`,

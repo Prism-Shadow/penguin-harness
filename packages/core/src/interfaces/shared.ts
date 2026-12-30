@@ -174,6 +174,8 @@ export interface CommandPolicyRule {
 export interface CommandPolicyConfig {
   /** Master switch: only `true` turns the policy on; absent = off. */
   enabled?: boolean;
+  /** Enable the deletion check contributed by the Project Security Policy plugin. */
+  dry_run?: boolean;
   /** The rule list; absent = the factory set (a stored empty list means no rules). A `deny` hit outranks an `ask` hit; within one action the first match in list order names the rule. */
   rules?: CommandPolicyRule[];
 }

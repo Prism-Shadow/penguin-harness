@@ -23,7 +23,7 @@ import type { MachineApi } from "./machine-api.js";
 
 /** This side's half: the two blocks as the far side's PUTs take them. */
 export interface LocalSettings {
-  commandPolicy: { enabled: boolean; rules: CommandPolicyRuleDto[] };
+  commandPolicy: { enabled: boolean; dryRun: boolean; rules: CommandPolicyRuleDto[] };
   chatDefaults: ChatDefaultsDto;
 }
 
@@ -42,6 +42,7 @@ export function localSettings(
   return {
     commandPolicy: {
       enabled: policy?.enabled === true,
+      dryRun: policy?.dry_run === true,
       rules: effectiveCommandPolicyRules(policy).map((rule) => ({
         name: rule.name,
         pattern: rule.pattern,

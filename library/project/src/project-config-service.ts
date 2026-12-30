@@ -80,7 +80,7 @@ import path from "node:path";
 import {
   atomicWriteFile,
   DEFAULT_CHAT_THINKING_LEVELS,
-  DEFAULT_COMMAND_POLICY_RULES,
+  DEFAULT_PROJECT_COMMAND_POLICY_RULES,
   commandPolicyPatternError,
   effectiveCommandPolicyRules,
   readChatApprovalMode,
@@ -1165,8 +1165,7 @@ export class ProjectConfigService implements ProjectConfigStore {
     const preset = presetProjectConfig();
     return {
       name,
-      // The factory command-policy rules are seeded exactly like the model presets:
-      // copied in at creation, owned by the project from then on — with the policy off.
+      // New Projects start with only the dry run enabled. Subsequent edits belong to the Project.
       ...(preset.command_policy !== undefined ? { command_policy: preset.command_policy } : {}),
       ...(preset.providers !== undefined ? { providers: preset.providers } : {}),
       models: preset.models,
@@ -1437,8 +1436,8 @@ export class ProjectConfigService implements ProjectConfigStore {
    * loadProjectConfig tolerance — an absent switch is off and one that is no boolean is on, a
    * rule without a pattern is left out, and an absent (or non-array) `rules` value serves the
    * factory set: a project from before the block was seeded reads as the defaults until its
-   * first saved edit materializes them. `unread` names what could not be read. The factory set
-   * also rides along as `defaultRules` for the settings UI's "restore defaults".
+   * first saved edit materializes them. `unread` names what could not be read. "Restore defaults"
+   * uses the regex switches from a new Project, even when the file predates seeding.
    */
   async getCommandPolicy(projectId: string): Promise<CommandPolicyDto> {
     const raw = await this.readRaw(projectId);
@@ -1447,8 +1446,9 @@ export class ProjectConfigService implements ProjectConfigStore {
     const { policy, unread } = readCommandPolicy(raw.command_policy);
     return {
       enabled: policy?.enabled === true,
+      dryRun: policy?.dry_run === true,
       rules: toCommandPolicyRuleDtos(effectiveCommandPolicyRules(policy)),
-      defaultRules: toCommandPolicyRuleDtos(DEFAULT_COMMAND_POLICY_RULES),
+      defaultRules: toCommandPolicyRuleDtos(DEFAULT_PROJECT_COMMAND_POLICY_RULES),
       ...(Object.keys(unread).length > 0 ? { unread } : {}),
     };
   }
@@ -1458,7 +1458,8 @@ export class ProjectConfigService implements ProjectConfigStore {
    * always materializes the full rule list into the file — model-presets style: once
    * written, later factory changes never rewrite it — and always writes the master switch,
    * `enabled = true` or `false` (an omitted one is off), so a policy switched on stays on
-   * whatever the rules are. Per rule it stores only what departs from the defaults (a rule's
+   * whatever the rules are. An omitted dry-run switch preserves the stored value.
+   * Per rule it stores only what departs from the defaults (a rule's
    * `enabled = false`, a non-empty description, a rule's `action = "ask"`). Read-modify-write
    * like setChatDefaults, preserving every other key. Returns the block as re-read.
    */
@@ -1466,6 +1467,7 @@ export class ProjectConfigService implements ProjectConfigStore {
     projectId: string,
     req: {
       enabled?: boolean;
+      dryRun?: boolean;
       rules: {
         name: string;
         pattern: string;
@@ -1477,6 +1479,8 @@ export class ProjectConfigService implements ProjectConfigStore {
   ): Promise<CommandPolicyDto> {
     const raw = await this.readRaw(projectId);
     const block: RawTable = { enabled: req.enabled === true };
+    const dryRun = req.dryRun ?? readCommandPolicy(raw.command_policy).policy?.dry_run;
+    if (dryRun !== undefined) block.dry_run = dryRun;
     block.rules = req.rules.map((r) => ({
       name: r.name,
       pattern: r.pattern,
