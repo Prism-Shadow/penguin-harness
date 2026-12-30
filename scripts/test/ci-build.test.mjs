@@ -27,6 +27,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
+  existsSync,
   globSync,
   linkSync,
   mkdirSync,
@@ -43,7 +44,13 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, before, describe, it } from "node:test";
 import { buildJobs, runJobs, workspaceDependencies } from "../ci-build.mjs";
-import { buildKeys, buildSalt, checkoutFiles } from "../ci-build-cache.mjs";
+import {
+  buildKeys,
+  buildSalt,
+  checkoutFiles,
+  restoreBuild,
+  storeBuild,
+} from "../ci-build-cache.mjs";
 
 const script = fileURLToPath(new URL("../ci-build.mjs", import.meta.url));
 const graphOf = (edges) => new Map(Object.entries(edges));
@@ -170,6 +177,32 @@ describe("CI build order", () => {
       assert.deepEqual(job(), [], "content decides, not time");
     } finally {
       rmSync(cache, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps local environment files out of cached builds and intact on restore", () => {
+    const root = mkdtempSync(join(tmpdir(), "penguin-ci-env-"));
+    const dir = "packages/core";
+    const entry = { cwd: root, cache: join(root, "cache"), dir, key: "build" };
+    const env = join(root, dir, ".env");
+    const local = join(root, dir, ".env.local");
+    const output = join(root, dir, "dist/index.js");
+    try {
+      execFileSync("git", ["init", "--quiet"], { cwd: root });
+      writeFileSync(join(root, ".gitignore"), "dist/\n.env\n.env.*\n");
+      mkdirSync(dirname(output), { recursive: true });
+      writeFileSync(output, "built");
+      writeFileSync(env, "FROM_BUILD=1");
+      storeBuild(entry);
+      rmSync(output);
+      rmSync(env);
+      writeFileSync(local, "LOCAL=1");
+      assert.ok(restoreBuild(entry));
+      assert.equal(readFileSync(output, "utf8"), "built");
+      assert.equal(existsSync(env), false);
+      assert.equal(readFileSync(local, "utf8"), "LOCAL=1");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
   });
 

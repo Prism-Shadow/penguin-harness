@@ -31,7 +31,7 @@ import { join } from "node:path";
 import { checkoutFacts } from "./build-git-stamp.mjs";
 
 /** Part of every key: raise it when what an entry holds, or how it is restored, changes. */
-const FORMAT = 1;
+const FORMAT = 2;
 
 /** Root files no build reads. */
 const NOT_READ_AT_ROOT = /^(?:CHANGELOG(?:\.zh)?|README(?:\.zh)?|AGENTS|CLAUDE)\.md$/;
@@ -224,7 +224,11 @@ const ignored = (cwd, dir) =>
   })
     .split("\0")
     .filter(
-      (file) => file && !/(?:^|\/)(?:node_modules|coverage|test-results|\.data)\//.test(file),
+      // Local environment files must never enter an archive or be removed during restore.
+      (file) =>
+        file &&
+        !/(?:^|\/)(?:node_modules|coverage|test-results|\.data)\//.test(file) &&
+        !/(?:^|\/)\.env(?:[./]|$)/i.test(file),
     );
 
 /** Puts back what a build of `dir` wrote; false when the cache has no entry under `key`. */
