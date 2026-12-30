@@ -1,7 +1,7 @@
 ---
 name: penguin-plugin
 description: Use whenever the user wants an app, tool, page or other UI inside PenguinHarness, the web-design Skill's Workbench answer included — by default built as a plugin package with a workbench (the tabs and pages beside the chat, with server code behind them), installed on an Agent and shown on the App Center — and to change it, show it as the whole app, restore an earlier version, or remove it when the user wants it gone. Also covers what a plugin package is and how to build, test, share and submit one, and a bare workbench kept in one Agent's State when the user asks for only that.
-version: 2026.12.30.1
+version: 2026.12.30.2
 ---
 
 # Penguin Plugins
@@ -42,9 +42,16 @@ This page and [design.md](reference/design.md) are all you need before you write
    ```
    It draws the page wide, narrow, low, light and dark, uses it, measures where the work begins in the first view, names each fault with its repair and saves five small pictures. Both scripts are yours and run in the page, with `await`. `<fill.js>` runs first and adds records, one with a very long name; `<open.js>` runs last and presses what opens the main form, or a record, a step, the view for the work:
    ```js
-   // fill.js; as its last line, since the page asks for its records when it loads
-   for (const name of ["…", "…"]) await fetch("../api/records", { method: "POST", body: JSON.stringify({ name }) });
-   location.reload();
+   // fill.js; it stops with the handler's words when a record is refused
+   for (const name of ["…", "…"]) {
+     const answer = await fetch("../api/records", {
+       method: "POST",
+       headers: { "content-type": "application/json" },
+       body: JSON.stringify({ name }),
+     });
+     if (!answer.ok) throw new Error(await answer.text());
+   }
+   location.reload(); // the page asks for its records when it loads
    ```
    ```js
    // open.js

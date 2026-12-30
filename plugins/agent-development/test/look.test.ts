@@ -512,6 +512,30 @@ describe.skipIf(browser === undefined)("the look at a served page", { timeout: 2
     expect(closed.err).toContain("ERR_CONNECTION_REFUSED");
   });
 
+  it("says that the server refused what the script sent, in the words of the script if it has any", async () => {
+    const page = await serve((method) =>
+      method === "GET" ? [200, "<h1>Stock</h1><p>Nothing yet</p>"] : [400, "name is missing"],
+    );
+    const dir = await mkdtemp(path.join(tmpdir(), "look-"));
+    const fill = path.join(dir, "fill.js");
+    const send = `const answer = await fetch("/api/records", { method: "POST", body: "{}" });`;
+    try {
+      await writeFile(fill, `${send} location.reload();`);
+      const silent = await look(["--url", page.url, "--do", fill]);
+      expect(silent.out).toMatch(
+        /refused what fill\.js sent.*400 for POST \/api\/records\. It went as plain text: add headers.*\[script-refused\]/,
+      );
+      expect(silent.code).toBe(1);
+      await writeFile(fill, `${send} if (!answer.ok) throw new Error(await answer.text());`);
+      const thrown = await look(["--url", page.url, "--do", fill]);
+      expect(thrown.err).toContain("name is missing");
+      expect(thrown.code).toBe(2);
+    } finally {
+      page.stop();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it("saves nothing of what it types as a trial, and sees a field without a ring", async () => {
     const writes: string[] = [];
     const page = await serve((method, url) => {
