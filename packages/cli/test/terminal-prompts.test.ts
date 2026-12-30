@@ -4,6 +4,9 @@
  *
  * - Given `penguin chat`, when a local command is typed, the chat answers it, and `/exit` then
  *   ends it with status 0.
+ * - Given `penguin chat --tui`, when `/exit` is typed, a signal comes or an error is thrown that
+ *   nobody catches, then the terminal is given back: the main screen, the cursor, no mouse or paste
+ *   mode. Without a stdin (the desktop app's launcher) it names plain `penguin chat`.
  * - Given `penguin run --approve always-ask` and a tool call waiting for approval, when `y` is
  *   typed at the prompt, the server is told `allow` and the run ends with status 0. What was
  *   typed before the question, with or without its Enter, is no answer. When the run ends while
@@ -69,6 +72,8 @@ interface Terminal {
   shows(text: string): Promise<void>;
   /** Everything shown so far, as text. */
   screen(): string;
+  /** The same with the escape sequences. */
+  raw(): string;
   exited: Promise<number>;
   pid: number;
   running(): boolean;
@@ -120,6 +125,7 @@ function startInTerminal(file: string, args: string[], cwd: string, home: string
     exited,
     running: () => code === null,
     screen,
+    raw: () => raw,
     type: (text) => term.write(text),
     shows: (text) =>
       new Promise<void>((resolve, reject) => {
@@ -246,6 +252,56 @@ describe("the CLI's prompts in a terminal", () => {
       await chat.shows(t.verboseOn());
       chat.type("/exit\r");
       expect(await chat.exited).toBe(0);
+    },
+    PROCESS_TIMEOUT,
+  );
+
+  /** Written last: the terminal is as it was before the full screen. */
+  const givenBack = (chat: Terminal): void => {
+    const end = chat.raw().slice(chat.raw().lastIndexOf("\x1b[?1049h"));
+    for (const off of ["1049l", "2004l", "25h", "1006l"]) expect(end).toContain(`\x1b[?${off}`);
+  };
+
+  it(
+    "chat --tui opens and leaves in a real terminal",
+    async () => {
+      const chat = start(chatLaunches[0]!, ["chat", "--tui", "--server", url]);
+      await chat.shows(t.tui.ready);
+      chat.type("/exi\r");
+      expect(await chat.exited).toBe(0);
+      if (!windows) givenBack(chat); // ConPTY writes modes of its own
+      expect(server.sessions.size).toBe(0);
+    },
+    PROCESS_TIMEOUT,
+  );
+
+  it.runIf(windows)(
+    "chat --tui without a stdin names plain chat",
+    async () => {
+      const chat = start(DESKTOP, ["chat", "--tui", "--server", url]);
+      expect(await chat.exited).toBe(1);
+      expect(chat.screen().replace(/\s+/g, " ")).toContain(t.tui.needsTerminal);
+    },
+    PROCESS_TIMEOUT,
+  );
+
+  it.skipIf(windows).each([
+    ["SIGTERM", ""],
+    ["SIGHUP", ""],
+    ["SIGUSR2", "nobody catches this"],
+  ] as const)(
+    "chat --tui gives the terminal back after %s %s",
+    async (signal, message) => {
+      const thrower = `process.on("SIGUSR2",()=>{throw new Error("${message}")})`;
+      vi.stubEnv("NODE_OPTIONS", `--import=data:text/javascript,${encodeURIComponent(thrower)}`);
+      const chat = start(NODE, ["chat", "--tui", "--server", url]);
+      vi.unstubAllEnvs();
+      await chat.shows(t.tui.ready);
+      process.kill(chat.pid, signal);
+      expect(await chat.exited).not.toBe(0);
+      givenBack(chat);
+      // The error is read on the main screen, not lost with the other one.
+      expect(chat.raw().slice(chat.raw().lastIndexOf("\x1b[?1049l"))).toContain(message);
     },
     PROCESS_TIMEOUT,
   );
