@@ -2,12 +2,9 @@
  * The RSI Loop for a narrow screen: the five steps one under the other on one line, and beside
  * them, dashed, the way back to the first. A wide screen gets the loop itself (rsi-loop-track.tsx).
  */
-import { SiteGlyph } from "@prismshadow/penguin-ui/site";
 import { S } from "../lib/strings";
 import type { LoopView } from "../lib/rsi-loop";
 
-/** The step that goes round by itself, round after round. */
-const ROUNDS = 2;
 /** The way back: dashed, in the line's own weight. */
 const BACK = "border-dashed border-gray-400 dark:border-gray-500";
 
@@ -56,18 +53,7 @@ export function RsiLoopList({ lines, reached }: LoopView) {
               {i + 1}
             </span>
             <div className="min-w-0 pl-4">
-              <p className="flex items-center gap-2 text-base leading-8 font-semibold">
-                {step.name}
-                {i === ROUNDS && (
-                  <SiteGlyph
-                    name="rotateCw"
-                    width={14}
-                    height={14}
-                    aria-hidden="true"
-                    className="text-gray-500 dark:text-gray-400"
-                  />
-                )}
-              </p>
+              <p className="text-base leading-8 font-semibold">{step.name}</p>
               <p className="text-sm leading-6 text-balance break-keep text-gray-600 [overflow-wrap:break-word] dark:text-gray-400">
                 {step.note}
               </p>

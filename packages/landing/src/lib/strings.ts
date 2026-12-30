@@ -59,7 +59,7 @@ export const zh = {
       reach: "许愿式调优",
     },
     /** One short line under the positioning, in plain text. */
-    tagline: "Agent 应用的统一自进化底座，成本降低几十倍",
+    tagline: "Agent 应用的开放 RSI 基础设施，成本降低几十倍",
     downloadCta: "下载桌面版",
     productHuntBadge: "PenguinHarness Product Hunt 徽章",
     watcha: "观猹",
@@ -213,8 +213,8 @@ export const zh = {
   evolution: {
     title: "RSI Loop 的真实运行",
     subtitle: [
-      "在对话里打开 RSI Loop，交给 Agent 一件真实的工作。",
-      "先给初版打分，再一轮轮改进，把有效的做法留作经验。",
+      "在对话里打开自进化模式，交给 Agent 一件规则多、会反复做的工作。",
+      "先给初版打分，再改进、重考，把有效的做法留作经验。",
     ],
     /** By case id. */
     cases: {
@@ -224,7 +224,7 @@ export const zh = {
       "day-trip": { title: "苏州无锡一日游", scene: "排出最省钱的三段车" },
     },
     casesLabel: "选择案例",
-    mode: "RSI Loop 自进化",
+    mode: "自进化模式",
     replayLabel: "运行回放",
     /** Before the run's own clock: the replay is much shorter. */
     runTime: "真实用时",
@@ -234,7 +234,7 @@ export const zh = {
     showAll: "展开全文",
     showLess: "收起",
     recorded: "真实运行的回放。缩短了等待，略去了工具调用，文字和分数都是原样。",
-    safer: "改进也更安全：经验让另一道题变差，就不会留下；RSI Loop 也不改动权限。",
+    undo: "经验在另一道题上明显帮得上忙，才会留下。每次升级前都有快照，可以撤销。",
     acceptance: (passed: number, total: number) =>
       `交付的机器人通过了 ${total} 段检验对话中的 ${passed} 段。Agent 从未见过这些对话。`,
     pause: "暂停",
@@ -363,14 +363,14 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     eyebrow: "Agent 怎样改进自己？",
     title: "RSI Loop 自进化：考得更好，才升级",
     subtitle: [
-      "RSI Loop 是 Agent 的自进化：交给它一件真实的工作，结果先打分，再改进，再重考。",
+      "RSI Loop 是 Agent 的自进化：交给它一件规则多、会反复做的工作，结果先打分，再改进，再重考。",
       "新结果考得更好，Agent 才升级；没有更好，就保持原样。",
     ],
     steps: [
       { name: "初版", note: "按现在的水平做一遍" },
       { name: "打分", note: "标准在第一次打分前定好" },
-      { name: "改进", note: "一轮轮改，每轮都打分" },
-      { name: "重考", note: "新评委重新打分，再换一道题检验" },
+      { name: "改进", note: "从没做好的地方改起" },
+      { name: "重考", note: "用没见过的新情况重考，再换一道题" },
       { name: "升级", note: "通过重考才升级，否则保持原版" },
     ],
     /** In the middle of the loop: what the last step does with the Agent's version. */
@@ -396,9 +396,77 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     casesLink: "看真实运行的回放",
     docsLink: "了解每一步",
     foot: [
+      "适合规则多、会反复做的任务，例如客服机器人、小工具、结算。其他任务只快速复核一遍。",
       "只在你打开它并交来一件工作时才开始。比普通回答慢得多，花费高出许多倍。",
       "RSI 是 recursive self-improvement（递归自我进化）的缩写。",
     ],
+  },
+
+  /** What a conversation can turn on (sections/modes.tsx). */
+  modes: {
+    title: "对话模式，按需打开",
+    subtitle: ["每个对话各有自己的开关，新对话里默认都是关的。"],
+    items: {
+      multiSession: {
+        name: "多会话模式",
+        desc: "一个对话里推进几件事。Agent 先弄清每件事属于哪个工作区，再各开一个会话去做，给你链接和一块实时看板。这期间你可以继续和它说话。",
+      },
+      explore: {
+        name: "探索模式",
+        desc: "后台 Agent 回看对话，记下你的习惯，并为手头的任务上网查资料。",
+      },
+      evolve: {
+        name: "自进化模式",
+        desc: "运行 RSI Loop，这是平台的核心能力：新结果考得更好，Agent 才升级。适合规则多、会反复做的任务，例如客服机器人、小工具、结算。其他任务只快速复核一遍。",
+      },
+    },
+    foot: "打开模式会多用 Token。自进化模式要用很多个子 Agent，花费比普通回答高出许多倍。",
+  },
+
+  /** Why the platform is open, and where a reader can check it (sections/open.tsx). */
+  open: {
+    eyebrow: "为什么坚持开放？",
+    title: "开放的 RSI 基础设施",
+    subtitle: [
+      "一个会改动自己的 Agent，更要让人看清它改了什么、凭什么改。",
+      "我们也相信，最后胜出的会是开源 AI。",
+    ],
+    models: {
+      title: "深度适配各家模型，随时可换",
+      adapted: {
+        name: "深度适配",
+        desc: "直连 OpenAI、Anthropic、Google、DeepSeek、Z.ai、Moonshot 和 MiniMax 时，走的是它们各自的接口。思考等级、提示词缓存、上下文长度和费用估算，都按你选的模型来。",
+        link: "模型与 Provider",
+      },
+      free: {
+        name: "自由更换",
+        desc: "每个对话单独选模型，聊到一半也能换，在线的和本地的都可以。Agent 学到的做法存成文件，换了模型也还在。",
+        link: "在对话里换模型",
+      },
+      picture: {
+        label: "模型换了，Agent 还是同一个",
+        agent: "你的 Agent",
+        files: ["提示词", "Skill", "历史版本"],
+        local: "本地模型",
+      },
+    },
+    reasons: {
+      plugins: {
+        title: "插件自己写",
+        desc: "插件就是 npm 包。自进化算法、Skill、Hook 和应用，都可以自己写、自己发布。",
+        link: "插件",
+      },
+      data: {
+        title: "数据在自己手里",
+        desc: "Agent、对话和设置都存在运行它的机器上。提示词和 Skill 是能直接打开的文件，每次升级前都有快照。",
+        link: "配置参考",
+      },
+      code: {
+        title: "代码开源",
+        desc: "PenguinHarness 采用 Apache\u00a02.0 许可证，可以阅读、修改、自己部署，也可以商用。",
+        link: "许可证",
+      },
+    },
   },
 
   /**
@@ -553,7 +621,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
   },
 
   footer: {
-    tagline: "开箱即用的 Agent 自进化框架",
+    tagline: "开放的 RSI 基础设施",
     product: "产品",
     resources: "资源",
     quickstart: "快速开始",

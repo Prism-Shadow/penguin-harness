@@ -58,7 +58,7 @@ export const en: Strings = {
       reachLead: "to ",
       reach: "Vibe-Finetuning",
     },
-    tagline: "The unified self-evolving foundation for agent apps, dozens of times cheaper.",
+    tagline: "Open RSI infrastructure for agent apps, dozens of times cheaper.",
     downloadCta: "Download desktop",
     productHuntBadge: "PenguinHarness on Product Hunt",
     watcha: "Watcha",
@@ -206,8 +206,8 @@ export const en: Strings = {
   evolution: {
     title: "Recorded RSI Loops",
     subtitle: [
-      "Turn on RSI Loop in a conversation and give the agent a real task.",
-      "It scores its first answer, improves it round by round and keeps what worked as a lesson.",
+      "Turn on Self-evolution mode in a conversation and give the agent work that comes back.",
+      "It scores its first answer, improves it, tests it again and keeps what worked as a lesson.",
     ],
     cases: {
       "refund-bot": { title: "Refund bot", scene: "An offline bot for refund fees" },
@@ -216,7 +216,7 @@ export const en: Strings = {
       "day-trip": { title: "Day trip by train", scene: "The cheapest trains to two towns" },
     },
     casesLabel: "Choose a case",
-    mode: "RSI Loop",
+    mode: "Self-evolution mode",
     replayLabel: "Replay of a run",
     runTime: "Real run time",
     firstAnswer: "First answer",
@@ -226,8 +226,7 @@ export const en: Strings = {
     showLess: "Show less",
     recorded:
       "A replay of a real run. Waits are shortened and tool calls left out; every word and score is as it was.",
-    safer:
-      "Improving is safer, too: a lesson that makes another task worse is not kept, and RSI Loop does not change permissions.",
+    undo: "A lesson is kept only if it clearly helps on another task. There is a snapshot before every upgrade, and you can undo it.",
     acceptance: (passed, total) =>
       `The delivered bot passed ${passed} of ${total} check conversations. The agent never saw them.`,
     pause: "Pause",
@@ -362,14 +361,14 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     eyebrow: "How does an agent improve itself?",
     title: "RSI Loop: it upgrades only when it scores higher",
     subtitle: [
-      "RSI Loop is how an agent improves itself on real work: its result is scored, improved and tested again.",
+      "RSI Loop is how an agent improves itself on work that comes back: its result is scored, improved and tested again.",
       "The agent upgrades only if the new result does better; if not, it stays as it was.",
     ],
     steps: [
       { name: "First try", note: "Done as the agent does it today" },
       { name: "Score", note: "By a standard fixed beforehand" },
-      { name: "Improve", note: "Round by round, each one scored" },
-      { name: "Retest", note: "Fresh judges score it again, then another task" },
+      { name: "Improve", note: "Starting with what fell short" },
+      { name: "Retest", note: "On new cases it has not seen, then another task" },
       { name: "Upgrade", note: "Only if it passes; if not, it stays" },
     ],
     exits: {
@@ -396,9 +395,77 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     casesLink: "Watch the recorded runs",
     docsLink: "How each step works",
     foot: [
+      "Best for work with many rules that comes back: support bots, small tools, settlements. Anything else gets one quick check.",
       "It starts only when you turn it on and send a task. Much slower than a normal answer, at many times the cost.",
       "RSI stands for recursive self-improvement.",
     ],
+  },
+
+  modes: {
+    title: "Conversation modes, on when you need them",
+    subtitle: [
+      "Each conversation has its own switches, and a new one starts with all of them off.",
+    ],
+    items: {
+      multiSession: {
+        name: "Multi-session mode",
+        desc: "Several tasks from one conversation. The agent finds out which workspace each one belongs in, opens a session for it, and gives you the link and a live board. You can keep talking to it meanwhile.",
+      },
+      explore: {
+        name: "Exploration mode",
+        desc: "A background agent looks back over the conversation, notes your habits and searches the web for the task at hand.",
+      },
+      evolve: {
+        name: "Self-evolution mode",
+        desc: "Runs an RSI Loop, the platform's core ability: the agent upgrades only if the new result does better. Best for work with many rules that comes back: support bots, small tools, settlements. Anything else gets one quick check.",
+      },
+    },
+    foot: "Modes use extra tokens. Self-evolution mode puts many subagents to work and costs many times as much as a normal answer.",
+  },
+
+  open: {
+    eyebrow: "Why open?",
+    title: "Open RSI infrastructure",
+    subtitle: [
+      "An agent that changes itself owes you a clear view of what changed, and why.",
+      "We also believe that in AI, open source will win in the end.",
+    ],
+    models: {
+      title: "Models adapted in depth, free to change",
+      adapted: {
+        name: "Adapted in depth",
+        desc: "Connected directly, OpenAI, Anthropic, Google, DeepSeek, Z.ai, Moonshot and MiniMax are each called through their own API. Thinking levels, prompt caching, context length and cost estimates follow the model you pick.",
+        link: "Models & Providers",
+      },
+      free: {
+        name: "Free to change",
+        desc: "Pick a model for each conversation, or change it halfway, hosted or local. What the agent learned is kept in files and is still there on the next model.",
+        link: "Change the model in a conversation",
+      },
+      picture: {
+        label: "The model changes; the agent stays the same",
+        agent: "Your agent",
+        files: ["Prompts", "Skills", "Past versions"],
+        local: "Local model",
+      },
+    },
+    reasons: {
+      plugins: {
+        title: "Plugins you can write",
+        desc: "A plugin is an npm package. Write your own Skills, hooks, apps and self-evolution algorithms, and publish them yourself.",
+        link: "Plugins",
+      },
+      data: {
+        title: "Your data in your hands",
+        desc: "Agents, conversations and settings are stored on the machine that runs them. Prompts and Skills are files you can open, with a snapshot before every upgrade.",
+        link: "Configuration reference",
+      },
+      code: {
+        title: "Open source",
+        desc: "PenguinHarness is licensed under Apache\u00a02.0. Read it, change it, host it yourself, or use it commercially.",
+        link: "License",
+      },
+    },
   },
 
   harnessOs: {
@@ -544,7 +611,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
   },
 
   footer: {
-    tagline: "Out-of-the-Box RSI Framework.",
+    tagline: "Open RSI infrastructure.",
     product: "Product",
     resources: "Resources",
     quickstart: "Quick start",

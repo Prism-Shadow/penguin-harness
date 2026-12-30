@@ -3,7 +3,9 @@ title: 产品介绍
 description: PenguinHarness 是什么，它由哪些部分组成，以及从哪里开始。
 ---
 
-欢迎阅读 PenguinHarness 文档。PenguinHarness 是**统一、稳定的 Agent 自进化框架**（Unified and Stable RSI Framework），一个开源的 Agent Harness。全自动优化：任意模型、任意算法、任意 Benchmark。模型固定不动，进化的是 Harness——提示词、Skill、工具与钩子——每一种自进化算法都跑在同一套 Benchmark、记分板与快照之上。它整体是一套 TypeScript 技术栈，完全本地部署，最低一颗 CPU 即可运行，通过统一的模型网关可以接入 1000+ 在线与本地模型。
+欢迎阅读 PenguinHarness 文档。PenguinHarness 是**开放的 RSI 基础设施**：一个开源的 Agent Harness，让 Agent 在真实的工作中改进自己。RSI 即递归自我进化（recursive self-improvement）。核心能力是 RSI Loop：没有更好的结果，Agent 就不升级。它适合规则多、会反复做的任务，例如客服机器人、小工具、结算。其他任务只快速复核一遍。全自动优化：任意模型、任意算法、任意 Benchmark。模型固定不动，进化的是 Harness——提示词、Skill、工具与钩子——每一种自进化算法都跑在同一套 Benchmark、记分板与快照之上。它整体是一套 TypeScript 技术栈，完全本地部署，最低一颗 CPU 即可运行，通过统一的模型网关可以接入 1000+ 在线与本地模型。
+
+模型由你选，也随时可以换。直连 OpenAI、Anthropic、Google、DeepSeek、Z.ai、Moonshot 和 MiniMax 时，PenguinHarness 走的是它们各自的接口；思考等级、提示词缓存、上下文长度和费用估算都按[所选的模型](/models)来。每个对话单独选模型，中途也能[切换](/chat#切换模型)。Agent 学到的做法存成文件，换了模型也还在。
 
 ## 开始使用
 
@@ -29,7 +31,7 @@ PenguinHarness 由下面这些组件构成。它们共用同一个数据目录�
 
 ## 三大支柱
 
-PenguinHarness 可以用一句话概括为**统一、稳定的 Agent 自进化框架，全自动优化：任意模型、任意算法、任意 Benchmark**。它围绕三个概念展开，即消息协议、SDK 和技能库，每个概念支撑一个支柱：
+PenguinHarness 可以用一句话概括为**开放的 RSI 基础设施，全自动优化：任意模型、任意算法、任意 Benchmark**。它围绕三个概念展开，即消息协议、SDK 和技能库，每个概念支撑一个支柱：
 
 | 支柱 | 含义 |
 | --- | --- |
