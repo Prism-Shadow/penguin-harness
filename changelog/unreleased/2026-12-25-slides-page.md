@@ -1,0 +1,20 @@
+# AI Slides opens with the decks as pictures, and no words get lost
+
+- **Date:** 2026-12-25
+- **Type:** feature
+- **Scope:** `plugins/use-bento-slides`, `ui-gallery`
+
+[中文版](2026-12-25-slides-page.zh.md)
+
+AI Slides starts with one message box, the layouts to start from, and every deck shown by its first slide. In a deck the slides fill the page, and the AI chat and the format settings open beside them.
+
+## Details
+
+- The words in an open text box are saved at every pause, and again when a lost connection is back.
+- Two windows on one deck hear of each other's saves. When both change the same thing, yours stays and the other version is in the version history.
+- A message you have not sent stays with its deck while the page is open. If a deck's file is removed while you have changes, the page asks first and can keep them as a new deck.
+- A presentation can be dropped on the page to import it.
+- **Present** takes the whole screen, and its bar shows only at the top edge. Afterwards the keyboard is on the slides again.
+- On a narrow page the chat stands in the slides' place instead of over them.
+- One badly written deck no longer keeps the list from loading.
+- An installed copy takes the new page with its next update in App Center.

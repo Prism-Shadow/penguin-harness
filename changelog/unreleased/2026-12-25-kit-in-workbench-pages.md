@@ -14,3 +14,4 @@ A page an Agent writes in TSX can import `@prismshadow/penguin-kit`, the compone
 - Tailwind classes in the page's own files are compiled when the workbench loads.
 - The page's props are checked against the kit's types on every load.
 - A page loads only the parts of the kit and the icons it names.
+- A page prints without messages, menus and scroll bars over its text; with a dialog open, the dialog alone is printed. A chart isn't cut in two at the edge of a sheet.
