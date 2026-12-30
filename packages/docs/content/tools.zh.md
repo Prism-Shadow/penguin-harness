@@ -420,10 +420,9 @@ tools:
 | `permission` | `auto` / `r` / `rw`，默认 `auto`；见[权限映射](#权限映射) |
 | `exposure` | `direct` / `on-demand`，默认 `direct`；见[按需 Server](#按需-server) |
 | `description` | 一句话说明 Server 的用途；只有按需 Server 的说明会给模型看 |
-| `enabledTools` | 工具名列表：Agent 只有这些工具可用。未设置时全部可用 |
-| `disabledTools` | 工具名列表：Agent 不能使用这些工具，写在 `enabledTools` 里的也不例外 |
+| `disabledTools` | Agent 看不到也不能调用的工具，写 Server 自己的工具名，不带 `mcp__` 前缀 |
 
-这里的 `connectTimeoutMs`、`timeoutMs` 和 `maxOutputLength` 必须是正数，取值小于等于 0 的条目无效。两个列表里写 Server 自己的工具名，不带 `mcp__` 前缀。`headers` 会附加到发往这个 Server 的每一个 HTTP 请求上，SSE 流也不例外，因此可以携带 `Authorization` 这类认证头。
+这里的 `connectTimeoutMs`、`timeoutMs` 和 `maxOutputLength` 必须是正数，取值小于等于 0 的条目无效。`headers` 会附加到发往这个 Server 的每一个 HTTP 请求上，SSE 流也不例外，因此可以携带 `Authorization` 这类认证头。
 
 ```yaml
 tools:
@@ -454,19 +453,20 @@ tools:
 - `mcp_search {query?, server?, limit?}` 查找工具，返回说明和参数 schema。只给 `server`、不给 `query` 时，列出该 Server 的工具。
 - `mcp_call {server, tool, arguments}` 运行其中一个工具。
 
-模型通过名称和 `description` 认识按需 Server，它们写在 `mcp_search` 的工具说明里。请在这里写清 Server 擅长什么，模型据此决定是否搜索。每行最多 250 个字符，整个列表最多 4,096 个字符。超出时先缩短说明，最后才省略名称。
+模型通过名称和 `description` 认识按需 Server，它们写在 `mcp_search` 的工具说明里。请在这里写清 Server 擅长什么，模型据此决定是否搜索。每行最多 250 个字符，整个列表最多 4,096 个字符。Server 很多时平分这个空间，只缩短说明，名称始终完整。
 
 与直接提供的 Server 相比，有这些不同：
 
-- **连接。** 任何上下文都不会等待按需 Server。只有搜索需要一份还没人读过的工具列表，或第一次调用工具时，它才会连接。对于一无所知的 Server，一次搜索最多等 30 秒，并会写明哪些没有搜到。
+- **连接。** 任何上下文都不会等待按需 Server。它在一个 Session 中第一次被搜索或调用时连接，此后保持连接；中途断开的，下一次搜索或调用会重新连接。搜索全部 Server 时，每个最多等 10 秒，并写明哪些没有答复；指定了 `server` 的搜索则按该 Server 的 `connectTimeoutMs` 等待。
 - **工具列表。** 两个工具的定义只取决于配置。Server 连接、断开或工具有变时，它们都保持不变，提供商的提示词缓存因此一直有效。
-- **记住的列表。** PenguinHarness 服务端在内存中保留每个 Agent 各 Server 最近一次的工具列表，之后的 Session 直接在其中搜索，不必连接。这份列表的有效期是 30 分钟；地址、命令或凭据改变，或对已保存的条目测试连接，都会让它立即作废；空列表从不保留。在记住的列表里没有搜到，或按 `server` 列出工具时，会改为询问 Server 本身，每个上下文对每个 Server 最多一次。这时若连不上，答复会给出记住的内容并写明这一点。调用始终以实时列表为准。
 - **审批与钩子。** 调用按它指名的工具判断：看该 Server 的 `permission` 和该工具的标注。`mcp_search` 为 `r`。`mcp_call` 会在审批之前连接 Server，因为只有实时列表能说明工具会做什么。以 `r` 放行的调用，如果在发出时 Server 已把该工具标为可写，就会被拒绝；再次调用时重新判断。钩子看到的名称是 `mcp__<server>__<tool>`，参数是该工具自己的参数，与直接提供的 Server 相同。
 - **限制。** Server 的 `timeoutMs` 和 `maxOutputLength` 对它的调用生效。
 
 参数不符合工具的 schema 时，调用会被拒绝并附上 schema，不会到达 Server。超过 5,000 个字符的 schema 在搜索结果里会缩短；用工具名搜索并设 `limit: 1`，可以看到更多内容。
 
-没有写 `exposure` 的条目就是直接提供，以后的版本也一样，也不会有什么替它补上这个字段。重新安装插件时，它的条目会保留 Agent 上的 `exposure`、较严的 `permission` 和 `enabledTools`，以及两边停用的全部工具；其余内容以插件为准。
+名称跨多行的工具不会提供。
+
+没有写 `exposure` 的条目就是直接提供，以后的版本也一样，也不会有什么替它补上这个字段。重新安装插件时，它的条目会保留 Agent 上的 `exposure`、较严的 `permission`、插件没有提供时的 `description`，以及两边停用的全部工具；其余内容以插件为准。
 
 ### Vault 引用
 

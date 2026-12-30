@@ -420,10 +420,9 @@ All three transports share these optional fields:
 | `permission` | `auto` / `r` / `rw`, default `auto`; see [Permission mapping](#permission-mapping) |
 | `exposure` | `direct` / `on-demand`, default `direct`; see [On-demand servers](#on-demand-servers) |
 | `description` | What the Server is for, in a sentence. The model reads it for an on-demand Server only |
-| `enabledTools` | Tool names: the only ones there are for the agent. All tools when unset |
-| `disabledTools` | Tool names there are not for the agent, also when `enabledTools` lists them |
+| `disabledTools` | Tools the agent can neither see nor call, by the Server's own names, without the `mcp__` prefix |
 
-`connectTimeoutMs`, `timeoutMs` and `maxOutputLength` must be positive numbers here; an entry with a value of 0 or less is invalid. Tool names in the two lists are the Server's own, without the `mcp__` prefix. `headers` are attached to every HTTP request to that Server, SSE stream included, so they can carry auth headers such as `Authorization`.
+`connectTimeoutMs`, `timeoutMs` and `maxOutputLength` must be positive numbers here; an entry with a value of 0 or less is invalid. `headers` are attached to every HTTP request to that Server, SSE stream included, so they can carry auth headers such as `Authorization`.
 
 ```yaml
 tools:
@@ -454,19 +453,20 @@ A direct Server puts the definition of each of its tools into every request, so 
 - `mcp_search {query?, server?, limit?}` finds tools and returns their descriptions and argument schemas. With a `server` and no `query` it lists that Server's tools.
 - `mcp_call {server, tool, arguments}` runs one of them.
 
-The model knows an on-demand Server by its name and `description`, which stand in the description of `mcp_search`. Write there what the Server is good for: the model decides by it whether to search. Each line holds up to 250 characters and the whole list up to 4,096. When it is longer, the descriptions are shortened, and names come last.
+The model knows an on-demand Server by its name and `description`, which stand in the description of `mcp_search`. Write there what the Server is good for: the model decides by it whether to search. Each line holds up to 250 characters and the whole list up to 4,096. When there are many Servers, they share that room evenly and the descriptions are shortened; a name is never cut.
 
 What differs from a direct Server:
 
-- **Connecting.** No context waits for an on-demand Server. It connects when a search needs a tool list nobody has read yet, or at the first call. A search waits up to 30 seconds for Servers it knows nothing about and names those it left out.
+- **Connecting.** No context waits for an on-demand Server. It connects at its first search or call in a Session and stays connected; one that went away is connected again by the next. A search of all Servers waits up to 10 seconds for each and names those that didn't answer; one that names a `server` waits for its `connectTimeoutMs`.
 - **The tool list.** The two definitions depend on the configuration alone. A Server that connects, goes away or changes its tools leaves them as they are, so the provider's prompt cache stays valid.
-- **Remembered lists.** The PenguinHarness server keeps the last tool list of each agent's Servers in memory, and later Sessions search it without connecting. Such a list is good for 30 minutes; a changed address, command or credential, or a connection test of the saved entry, ends it at once, and an empty list is never kept. A search that finds nothing in a remembered list, and a listing by `server`, ask the Server itself, at most once per Server and context. When it can't be reached, the answer shows what is remembered and says so. A call always goes by the live list.
 - **Approval and hooks.** A call is judged as the tool it names: by that Server's `permission` and that tool's annotation. `mcp_search` is `r`. `mcp_call` connects the Server before the approval, because only the live list says what a tool may do. A call allowed as `r` is refused if the Server says that its tool writes by the time the call is sent; made again, it is judged anew. Hooks see the call under the name `mcp__<server>__<tool>` with the tool's own arguments, as for a direct Server.
 - **Limits.** `timeoutMs` and `maxOutputLength` of the Server apply to its calls.
 
 Arguments that don't fit a tool's schema are refused with the schema, and the call does not reach the Server. A schema longer than 5,000 characters is shortened in search results; searching for the tool's name with `limit: 1` shows more of it.
 
-An entry without `exposure` is direct, also in a later version, and nothing adds the field to it. When a plugin is reinstalled, its entries keep the agent's `exposure`, the stricter `permission`, `enabledTools`, and the disabled tools of both; everything else is the plugin's.
+A tool whose name spans several lines is left out.
+
+An entry without `exposure` is direct, also in a later version, and nothing adds the field to it. When a plugin is reinstalled, its entries keep the agent's `exposure`, the stricter `permission`, a `description` the plugin has none for, and the disabled tools of both; everything else is the plugin's.
 
 ### Vault references
 
