@@ -321,13 +321,15 @@ for (const [what, file, text, conversation] of [
     await box.focus();
     if (text !== "") await write(page, text);
     await expect(send(page).filter({ visible: true })).toBeEnabled();
+    // Uploading, it would hold the message back.
+    const inBox = page.locator('[data-pane] [data-slot="composer"]').filter({ visible: true });
+    await expect(inBox.locator('[data-slot="attachment"][data-state="done"]')).toHaveCount(1);
     frames.answers.length = 0;
     await sendUnheard(page, frames);
     await attach(page, NEXT);
 
     await page.reload();
     await page.waitForURL(/\/chat\/session-/);
-    const inBox = page.locator('[data-pane] [data-slot="composer"]').filter({ visible: true });
     await expect(inBox.getByText("next.txt", { exact: true })).toBeVisible();
     await expect(box).toHaveValue("");
     await expect.poll(() => keptFiles(page)).toEqual(["next.txt"]);
