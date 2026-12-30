@@ -33,6 +33,9 @@
  * Given any width and the largest texts,
  * Then the lease's page is no higher than the window, however long its talk gets.
  *
+ * Given an app isn't there yet, or doesn't come,
+ * Then its place is already as high as the app will be, and nothing below it moves.
+ *
  *   node --test scripts/home-page.browser.test.mjs
  *   SLOWER=12 node --test scripts/home-page.browser.test.mjs   as on a machine 12 times slower
  */
@@ -250,6 +253,39 @@ test("the lease's page has a height at every width and text size", async (t) => 
     // On a phone and in a tablet the paper stands over the talk, each with its own height.
     const { height } = await place.boundingBox()
     assert.ok(height < 66 * text, `${width} px, text ${text}: ${height} px high`)
+    await context.close()
+  }
+})
+
+test("an app's place is as high before the app is there as after", async (t) => {
+  for (const [width, lang] of [[390, "zh"], [390, "en"], [600, "en"], [768, "zh"], [1000, "en"], [1440, "zh"]]) {
+    const context = await browser.newContext({ viewport: { width, height: 844 }, reducedMotion: "reduce" })
+    t.after(() => context.close())
+    const page = await context.newPage()
+    let come
+    const held = new Promise((done) => (come = done))
+    await page.route(/\/assets\/app-[\w-]{8}\.js/, async (route) => (await held, route.continue()))
+    await page.goto(`${origin}/?lang=${lang}`)
+    await page.locator("[data-page=home]").waitFor()
+    const places = ["[data-first] > :last-child", ...["florist", "lease", "wall", "returns"].map((app) => `[data-app=${app}] > :last-child`), "[data-without-saying] > :nth-child(2)"]
+    const measure = async () => {
+      const all = []
+      for (const place of places) {
+        await goTo(page, place)
+        await page.waitForTimeout(150)
+        // An app that needs more than its place would run into what follows.
+        all.push(await page.locator(place).evaluate((el) => Math.max(el.offsetHeight, el.scrollHeight)))
+      }
+      return all
+    }
+    const before = await measure()
+    come()
+    for (const place of places.slice(0, 5)) {
+      await goTo(page, place)
+      await page.locator(place).getByRole("button").first().waitFor()
+    }
+    const after = await measure()
+    assert.ok(before.every((height, i) => height > 400 && Math.abs(height - after[i]) <= 1), `${width} ${lang}: ${before.join(" ")} before, ${after.join(" ")} after`)
     await context.close()
   }
 })

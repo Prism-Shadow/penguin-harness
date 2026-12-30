@@ -87,24 +87,24 @@ export function HomePage() {
       </section>
       <section className="pt-24 @5xl/page:pt-40" data-app="florist">
         <Words title={t.florist} app="florist" wide className="px-(--site-page-px)" />
-        <AppPlace load={florist} headingLevel={3} className="mt-10 border-y @5xl/page:mt-14 @5xl/page:h-184" />
+        <AppPlace load={florist} headingLevel={3} room="h-290 @2xl/page:h-184" className="mt-10 border-y @5xl/page:mt-14" />
       </section>
       <section className="pt-24 @5xl/page:pt-40" data-app="lease">
         <Asked app="lease" className="px-(--site-page-px)">
           {t.lease}
         </Asked>
-        <AppPlace load={lease} headingLevel={3} className="mt-10 h-196 border-y @4xl/page:h-[calc(100svh-var(--shell-row))] @4xl/page:max-h-240 @4xl/page:min-h-128 @5xl/page:mt-14" />
+        <AppPlace load={lease} headingLevel={3} room="h-196 @4xl/page:h-[calc(100svh-var(--shell-row))] @4xl/page:max-h-240 @4xl/page:min-h-128" className="mt-10 border-y @5xl/page:mt-14" />
       </section>
       <AlreadyWritten />
       <section className="pt-24 @5xl/page:pt-40" data-app="wall">
         <Words title={t.wall} app="wall" wide className="px-(--site-page-px)" />
-        <AppPlace load={wall} headingLevel={3} className="mt-10 min-h-160 border-y @5xl/page:mt-14" />
+        <AppPlace load={wall} headingLevel={3} room="h-182 @4xl/page:h-[calc(100cqw*690/1400+12.2rem)]" className="mt-10 border-y @5xl/page:mt-14" />
       </section>
       <section className="pt-24 @5xl/page:pt-40" data-app="returns">
         <Asked app="returns" className="px-(--site-page-px)">
           {t.returns}
         </Asked>
-        <AppPlace load={returns} headingLevel={3} className={`mt-10 border-y @5xl/page:mt-14 ${WHOLE}`} />
+        <AppPlace load={returns} headingLevel={3} room={WHOLE} className="mt-10 border-y @5xl/page:mt-14" />
       </section>
       <WithoutSaying />
       <Yours />

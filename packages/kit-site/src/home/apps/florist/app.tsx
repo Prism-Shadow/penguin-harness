@@ -109,8 +109,8 @@ export default function FloristApp({ playing = true, headingLevel }: { playing?:
   return (
     <div className="@container/app flex h-full flex-col" onPointerDown={() => setMine(true)} onKeyDown={() => setMine(true)}>
       <AppTitleRow title={t.name} headingLevel={headingLevel} buttons={[{ id: "fresh", label: t.fresh, onPress: () => (setStems([]), setTied(false)) }]} />
-      <div className="grid min-h-0 flex-1 grid-cols-1 @2xl/app:grid-cols-[minmax(0,1fr)_21rem] @2xl/app:grid-rows-[minmax(0,1fr)]">
-        <section className="relative flex flex-col overflow-hidden bg-[#ffcf3f] text-[#2a1d00] @max-2xl/app:h-104 dark:bg-[#eab52a]">
+      <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)_auto] @2xl/app:grid-cols-[minmax(0,1fr)_21rem] @2xl/app:grid-rows-[minmax(0,1fr)]">
+        <section className="relative flex flex-col overflow-hidden bg-[#ffcf3f] text-[#2a1d00] dark:bg-[#eab52a]">
           <div className="px-5 pt-4 @max-2xl/app:pe-36 @4xl/app:px-7 @4xl/app:pt-6">
             <p className="text-2xl font-medium @4xl/app:text-4xl">{t.who}</p>
             <p className="mt-1 @4xl/app:text-lg">{t.when}</p>

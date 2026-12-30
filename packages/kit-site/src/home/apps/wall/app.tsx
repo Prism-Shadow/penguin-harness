@@ -95,7 +95,7 @@ export default function WallApp({ playing = true, headingLevel }: { playing?: bo
   }
 
   return (
-    <div className="@container/app flex flex-col">
+    <div className="@container/app flex h-full flex-col">
       <AppTitleRow
         title={t.name}
         headingLevel={headingLevel}
@@ -130,15 +130,16 @@ export default function WallApp({ playing = true, headingLevel }: { playing?: bo
         </p>
       </div>
       {/* As wide as the window; on a phone, the part with the route. */}
-      <div className="@container/wall h-120 overflow-hidden @4xl/app:aspect-[1400/690] @4xl/app:h-auto">
+      <div className="min-h-0 flex-1 overflow-hidden [container-type:size]">
         <svg
           ref={wall}
           onKeyDown={onKeyDown}
           viewBox={`0 0 ${WALL.width} ${WALL.height}`}
+          preserveAspectRatio="xMidYMid slice"
           role="group"
           aria-label={`${t.routes[route]} ${GRADES[route]}`}
-          className="[--wall:#dde3eb] dark:[--wall:#39404b] h-full w-(--wide) max-w-none translate-x-(--pan) transition-[translate] duration-(--duration-spring-spatial-slow) ease-(--ease-spring-spatial-slow) @4xl/app:w-full @4xl/app:translate-x-0"
-          style={{ "--pan": `clamp(100cqw - var(--wide), 50cqw - ${(middle / 1400).toFixed(3)} * var(--wide), 0px)`, "--wide": "calc(var(--spacing) * 120 * 1400 / 690)" } as React.CSSProperties}
+          className="[--wall:#dde3eb] dark:[--wall:#39404b] h-full w-(--wide) max-w-none translate-x-(--pan) transition-[translate] duration-(--duration-spring-spatial-slow) ease-(--ease-spring-spatial-slow)"
+          style={{ "--pan": `clamp(100cqw - var(--wide), 50cqw - ${(middle / 1400).toFixed(3)} * var(--wide), 0px)`, "--wide": "max(100cqw, 100cqh * 1400 / 690)" } as React.CSSProperties}
         >
           <Boards />
           {holds.map((h) => {

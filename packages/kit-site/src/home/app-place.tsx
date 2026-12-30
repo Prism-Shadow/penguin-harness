@@ -15,9 +15,10 @@ type App = React.ComponentType<{ playing?: boolean; headingLevel?: 1 | 2 | 3 }>
 
 /**
  * The place of one app. The app is loaded when the reader is on the way to it, told whether enough of it
- * is on screen to play, and drawn only while it can be seen. Its room is kept from the start.
+ * is on screen to play, and drawn only while it can be seen. `room` is its height at every width: the app
+ * fills it, so that nothing on the page moves when the app comes, or doesn't.
  */
-export function AppPlace({ load, headingLevel, className }: { load: () => Promise<{ default: App }>; headingLevel: 2 | 3; className?: string }) {
+export function AppPlace({ load, headingLevel, room, className }: { load: () => Promise<{ default: App }>; headingLevel: 2 | 3; room: string; className?: string }) {
   const place = React.useRef<HTMLDivElement>(null)
   const seen = useInSight(place)
   const [near, setNear] = React.useState(false)
@@ -28,7 +29,7 @@ export function AppPlace({ load, headingLevel, className }: { load: () => Promis
   }, [])
   const { value, failed, again } = useAsked(near && PARTS.every(Boolean) ? load : undefined)
   return (
-    <div ref={place} className={cn("relative [contain-intrinsic-height:auto_40rem] [content-visibility:auto]", className)}>
+    <div ref={place} className={cn("relative [contain-intrinsic-height:auto_40rem] [content-visibility:auto]", room, className)}>
       {value ? <value.default playing={seen} headingLevel={headingLevel} /> : !near ? <div className="absolute inset-0 bg-muted/50" /> : <NotHere part="app" failed={failed} again={again} className="absolute inset-0 pb-72" />}
     </div>
   )
