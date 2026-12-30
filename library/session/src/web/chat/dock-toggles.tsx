@@ -130,6 +130,15 @@ export interface DockTogglesProps {
   agents: SubagentQuestions | null;
 }
 
+/** The switches in the window's top row, at its end on every page with panels (window-row.css). */
+export function PanelSwitches(props: DockTogglesProps) {
+  return (
+    <div data-no-drag="" data-panel-switches="" className="panel-switches">
+      <DockToggles {...props} />
+    </div>
+  );
+}
+
 export function DockToggles({ agents }: DockTogglesProps) {
   useSyncExternalStore(subscribeDock, dockVersion);
   // The mark follows the agents tab's dock (a panel opened beside the conversation sits there under

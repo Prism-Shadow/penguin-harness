@@ -14,7 +14,6 @@ import { FindSlot, windowDrag } from "@prismshadow/penguin-web/internal";
 import { ConversationTitle, PlainTitle } from "../../lib/conversation-title";
 import { renderMainSessionDetails } from "./main-session-details";
 import { OutlineMenuButton } from "../conversation-outline";
-import { DockToggles } from "../dock-toggles";
 import { useArrival } from "../arrival";
 import { RunStatus } from "../run-status";
 import type { MainChatView } from "../body/main-chat-view";
@@ -129,7 +128,6 @@ export function renderMainChatToolbar(scope: MainChatView) {
               scrollRef={streamScrollRef}
               running={stream.taskState !== "idle"}
             />
-            <DockToggles agents={subagentQuestions} />
           </ChatHeaderActions>
         </PhoneBarHeader>
       )}
