@@ -79,12 +79,13 @@ export interface TerminalOutput {
 }
 
 /**
- * Where a question is seen that is meant for `wanted`: there, if it is a terminal, or else on the
- * other one of stdout and stderr, or on the terminal itself, opened by name (`2>&1 | tee log`
- * leaves neither). Null when none of them is there: nobody would see what is asked.
+ * Where a question is seen that is meant for `wanted`: there, if it is a terminal, or else on
+ * stderr, or on the terminal itself, opened by name (`2>&1 | tee log` leaves neither). Never on a
+ * stdout that was not `wanted`: under `--json` it holds the object alone. Null when none of them is
+ * there: nobody would see what is asked.
  */
 export function terminalOutput(wanted: NodeJS.WriteStream): TerminalOutput | null {
-  const shown = [wanted, process.stderr, process.stdout].find((stream) => stream.isTTY === true);
+  const shown = [wanted, process.stderr].find((stream) => stream.isTTY === true);
   if (shown !== undefined) return { stream: shown, release: () => {} };
   let fd: number | null = null;
   try {
