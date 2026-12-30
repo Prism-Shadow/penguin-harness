@@ -520,7 +520,7 @@ export function PluginCard(props: PluginCardProps) {
         }
       : behind.length > 0 || release !== null
         ? {
-            // Opening it stays in its detail and its menu until the newer copy is taken.
+            // Opening it stays in its detail and the row's menu until the newer copy is taken.
             kind: "update",
             label: S.skills.updateAction,
             disabled: props.blocked,
@@ -577,7 +577,20 @@ export function PluginCard(props: PluginCardProps) {
         {...(metaWords.length > 0 ? { meta: metaWords.join(" · ") } : {})}
         icon={<PluginTile row={row} art={props.art ?? null} />}
         onOpen={() => setDetailOpen(true)}
-        menu={moreItems}
+        menu={() =>
+          main.kind === "update" && opener !== null
+            ? [
+                {
+                  id: "open",
+                  label: S.plugins.openApp,
+                  icon: null,
+                  group: "open",
+                  onSelect: opener.run,
+                },
+                ...moreItems(),
+              ]
+            : moreItems()
+        }
         action={
           elsewhere !== undefined
             ? null
