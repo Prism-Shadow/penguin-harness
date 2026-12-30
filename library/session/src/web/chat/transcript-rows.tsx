@@ -20,6 +20,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { useKeptSelection } from "./kept-selection";
 
 export interface TranscriptRow {
   key: string;
@@ -684,6 +685,8 @@ export function TranscriptRows({
     return node;
   };
 
+  const selection = useKeptSelection(scrollRef, blocks, draw);
+
   const start = Math.min(range.start, Math.max(0, blocks.length - 1));
   const end = Math.min(blocks.length, Math.max(range.end, start + 1));
   // The first row mounted: nothing is estimated above the text any more.
@@ -707,6 +710,7 @@ export function TranscriptRows({
           space={spaceOver(blocks[end]!)}
         />
       )}
+      {selection}
     </>
   );
 }

@@ -13,6 +13,8 @@ import { useKitStrings } from "./kit-provider"
  * missing (an insecure context, an older webview).
  */
 async function writeClipboard(text: string): Promise<boolean> {
+  // A page that is still putting a long copy together gives it up, or that would replace this one.
+  if (typeof document !== "undefined") document.dispatchEvent(new Event("penguin:clipboard-write"))
   try {
     if (typeof globalThis.navigator?.clipboard?.writeText === "function") {
       await navigator.clipboard.writeText(text)
