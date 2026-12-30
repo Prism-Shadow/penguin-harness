@@ -23,7 +23,7 @@ for (const lang of ["en", "zh"]) {
     page,
     context,
   }) => {
-    test.setTimeout(300_000);
+    test.setTimeout(420_000);
     // An Agent's `penguin tools` runs with the administrator's access, so in a Project the
     // administrator is not in it is refused: the owner here is the administrator.
     await login(page.request, ADMIN_ID, ADMIN_PASSWORD);

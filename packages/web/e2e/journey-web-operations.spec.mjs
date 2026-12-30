@@ -44,7 +44,7 @@ for (const lang of ["en", "zh"]) {
     page,
     context,
   }) => {
-    test.setTimeout(300_000);
+    test.setTimeout(420_000);
     // Each person's Chrome is paired with their account, so a rerun is somebody else.
     const account = `journeyshop${lang}${test.info().repeatEachIndex}`;
     await provisionAndLogin(page.request, account, "password123");

@@ -22,7 +22,6 @@ export const WORDS = {
     period: "Period",
     prompt: "Prompt",
     startAt: "Start at",
-    today: "Today",
     time: "Time",
     hour: "Hour",
     minute: "Minute",
@@ -48,7 +47,6 @@ export const WORDS = {
     period: "周期",
     prompt: "Prompt",
     startAt: "开始时间",
-    today: "今天",
     time: "时间",
     hour: "小时",
     minute: "分钟",
@@ -98,8 +96,8 @@ export async function openPanel({ page, lang }, panel) {
 }
 
 /**
- * Gives the conversation on screen a daily task that starts two minutes from now: name, period,
- * prompt, then today and the time in the picker.
+ * Gives the conversation on screen a daily task that starts three minutes from now: name, period,
+ * prompt, then the time in the picker, which takes today for its day.
  */
 export async function createDailyTask({ page, lang }, { name, prompt }) {
   const words = WORDS[lang];
@@ -112,11 +110,10 @@ export async function createDailyTask({ page, lang }, { name, prompt }) {
 
   await form.getByRole("button", { name: new RegExp(`^${words.startAt}`) }).click();
   const picker = page.getByRole("dialog", { name: words.startAt });
-  await picker.getByRole("button", { name: words.today, exact: true }).click();
   await picker.getByRole("button", { name: new RegExp(`^${words.time}`) }).click();
   // A start that is already past, which today at 00:01 is just before midnight, costs a daily task
   // nothing: it runs at that time tomorrow.
-  const start = new Date(Date.now() + 2 * 60_000);
+  const start = new Date(Date.now() + 3 * 60_000);
   const turn = async (wheel, value, keys) => {
     const spin = picker.getByRole("spinbutton", { name: wheel, exact: true });
     if ((await spin.getAttribute("aria-valuenow")) === String(value)) return;
@@ -140,8 +137,8 @@ export async function createDailyTask({ page, lang }, { name, prompt }) {
   );
 }
 
-/** From the start of a daily task to the end of its first run: two minutes, and one look of the scheduler. */
-export const FIRST_RUN_MS = 150_000;
+/** From the start of a daily task to the end of its first run: three minutes, and one look of the scheduler. */
+export const FIRST_RUN_MS = 210_000;
 
 /** Deletes the task from the panel, which is in view. */
 export async function deleteTask({ page, lang }, name) {
