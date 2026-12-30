@@ -52,6 +52,7 @@ const STARTED = {
   )}`,
   authorizationHost: "login.example",
   serverHost: "mcp.example",
+  chosenByServer: true,
   scopes: ["mail.read"],
 };
 
@@ -159,9 +160,9 @@ describe("signing in", () => {
     expect(field(t.addressLabel)).toBeDefined();
   });
 
-  it("a server that approves on its own host has chosen nobody else", async () => {
+  it("doesn't put a host on the server that the entry names, or that is the server's own", async () => {
     answer = (r) =>
-      r.path.endsWith("/start") ? json({ ...STARTED, serverHost: "login.example" }) : undefined;
+      r.path.endsWith("/start") ? json({ ...STARTED, chosenByServer: false }) : undefined;
     await show();
     await click(button(t.signIn));
     await waitFor(() => dialogText().includes("login.example"));

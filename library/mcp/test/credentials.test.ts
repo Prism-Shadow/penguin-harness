@@ -14,7 +14,8 @@
  * - Given a sign-out during a refresh, the refreshed tokens are not kept.
  * - Given another address, issuer or Agent, there is no token; a slash at the end of an issuer
  *   makes no other one.
- * - The credential goes with the Agent, the Project, and an entry that is removed or moved. One
+ * - The credential goes with the Agent, the Project, and an entry that is removed, moved or given
+ *   another issuer, and its tokens are given back. One
  *   whose vault key is missing keeps it.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -241,6 +242,13 @@ describe("whom a credential serves", () => {
         world.entries = [{ name: "mail", config: { url: `${mcp.origin}/moved` } }];
       }),
     ).toBe(false);
+    expect(
+      await kept(() => {
+        const oauth = { issuer: "https://other.example" };
+        world.entries = [{ name: "mail", config: { url: mcp.url, oauth } }];
+      }),
+    ).toBe(false);
+    await expect.poll(() => as.tokens()).toBe(0);
     expect(await kept(() => world.credentials.deleteByAgent("p1", "a1"))).toBe(false);
     expect(await kept(() => world.db.exec("DELETE FROM projects"))).toBe(false);
   });

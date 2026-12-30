@@ -60,6 +60,15 @@ export interface McpCredentialsDeps {
   lookup?: Lookup;
 }
 
+/** Whether a credential is for exactly this server: same address and, when the entry names one, same issuer. */
+function isFor(
+  row: McpCredentialRow,
+  { name, url, issuer }: { name: string; url: string; issuer?: string },
+): boolean {
+  if (row.server !== name || row.serverUrl !== canonicalUrl(url)) return false;
+  return issuer === undefined || sameIssuer(issuer, row.issuer);
+}
+
 export class McpCredentialsService implements McpCredentials {
   private readonly clock: Clock;
 
@@ -67,14 +76,13 @@ export class McpCredentialsService implements McpCredentials {
     this.clock = deps.clock ?? systemClock;
   }
 
-  /** The credential of exactly this server: same address and, when the entry names one, same issuer. */
+  /** The credential of exactly this server, see `isFor`. */
   current(
-    { projectId, agentId }: { projectId: string; agentId: string },
-    { name, url, issuer }: { name: string; url: string; issuer?: string },
+    agent: { projectId: string; agentId: string },
+    server: { name: string; url: string; issuer?: string },
   ): McpCredentialRow | undefined {
-    const row = this.deps.repo.get({ projectId, agentId, server: name });
-    if (row === undefined || row.serverUrl !== canonicalUrl(url)) return undefined;
-    return issuer !== undefined && !sameIssuer(issuer, row.issuer) ? undefined : row;
+    const row = this.deps.repo.get({ ...agent, server: server.name });
+    return row !== undefined && isFor(row, server) ? row : undefined;
   }
 
   authFor(
@@ -193,7 +201,7 @@ export class McpCredentialsService implements McpCredentials {
     if (rows.length === 0) return;
     const { entries, waiting } = await this.deps.entries(projectId, agentId);
     for (const row of rows) {
-      const isKept = entries.some((e) => e.name === row.server && e.url === row.serverUrl);
+      const isKept = entries.some((entry) => isFor(row, entry));
       if (!isKept && !waiting.includes(row.server)) this.forget(row);
     }
   }

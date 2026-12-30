@@ -278,6 +278,8 @@ export class McpSignInService implements McpSignIn {
       authorizeUrl: authorizationUrl.href,
       authorizationHost: authorizationUrl.host,
       serverHost: new URL(entry.url).host,
+      chosenByServer:
+        entry.issuer === undefined && authorizationUrl.host !== new URL(entry.url).host,
       scopes,
     };
   }
@@ -385,10 +387,13 @@ export class McpSignInService implements McpSignIn {
       if (answered.token_type.toLowerCase() !== "bearer") throw new McpSignInError("refused");
       // Edited, signed out or started anew meanwhile: the tokens are for nobody.
       const { entries } = await this.deps.entries(projectId, agentId);
-      const isUnchanged = entries.some((e) => e.name === entry.name && e.url === entry.url);
+      const isUnchanged = entries.some(
+        (e) => e.name === entry.name && e.url === entry.url && e.issuer === entry.issuer,
+      );
       if (!isUnchanged || this.flows.get(flow.flowId) !== flow) {
         throw new McpSignInError("entry_changed");
       }
+      const before = this.deps.repo.get({ projectId, agentId, server: entry.name });
       this.deps.repo.save({
         ...{ projectId, agentId, server: entry.name },
         ...issued,
@@ -397,6 +402,10 @@ export class McpSignInService implements McpSignIn {
         signedInBy: flow.userId,
         signedInAt: this.clock.now().toISOString(),
       });
+      // Not those of the same client: there, giving back one token may end the new sign-in too.
+      if (before !== undefined && before.client.client_id !== client.client_id) {
+        this.deps.credentials.giveBack(before, before);
+      }
     } catch (err) {
       this.deps.credentials.giveBack(issued, tokens);
       if (err instanceof McpSignInError) throw err;

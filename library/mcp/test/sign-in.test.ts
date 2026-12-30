@@ -107,7 +107,10 @@ describe("the page the person is sent to", () => {
     expect(started).toMatchObject({
       authorizationHost: new URL(as.origin).host,
       serverHost: new URL(mcp.origin).host,
+      chosenByServer: true,
     });
+    use({ oauth: { issuer: as.origin } });
+    expect(await world.start()).toMatchObject({ chosenByServer: false });
   });
 
   it("never holds a vault value of the server's address", async () => {
@@ -274,6 +277,7 @@ describe("the way back", () => {
     ["a sign-out", () => world.request("DELETE", "/servers/mail")],
     ["a newer start", () => world.start()],
     ["an edit of the entry", async () => use({ url: "https://elsewhere.example/mcp" })],
+    ["another issuer", async () => use({ oauth: { issuer: "https://other.example" } })],
   ])("%s while the code is redeemed keeps no tokens, and gives them back", async (_name, act) => {
     const started = await world.start();
     await land(as.approve(started.authorizeUrl));
@@ -373,6 +377,23 @@ describe("who may sign in and out", () => {
     await expect.poll(() => as.asked("/revoke").length).toBe(1);
     expect(new URLSearchParams(as.asked("/revoke")[0]!.body).get("token")).toMatch(/^refresh-/);
     expect(await signOut()).toEqual({ signedOut: false });
+  });
+
+  it("signing in again gives the old tokens back, unless the client is the same", async () => {
+    await world.signInTo(as);
+    const old = world.row()!.refreshToken;
+    await world.signInTo(as);
+    await expect.poll(() => as.asked("/revoke").length).toBe(1);
+    expect(new URLSearchParams(as.asked("/revoke")[0]!.body).get("token")).toBe(old);
+    expect(as.valid.has((await world.token())!)).toBe(true);
+
+    as.clients.set("mine", { redirectUris: [`${ORIGIN}/api/mcp-oauth/callback`] });
+    use({ oauth: { client_id: "mine" } });
+    await world.signInTo(as);
+    await expect.poll(() => as.asked("/revoke").length).toBe(2);
+    await world.signInTo(as);
+    await world.servers();
+    expect(as.asked("/revoke")).toHaveLength(2);
   });
 
   it("one whose entry lacks a vault key by now is still shown, and can be ended", async () => {

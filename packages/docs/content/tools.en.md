@@ -494,7 +494,7 @@ An `http` or `sse` Server can require OAuth. The Project owner signs the agent i
 | `issuer` | The sign-in service to use, whatever the Server names; required with `client_secret`, which is sent to no other one |
 
 - The sign-in is the agent's, not a person's: every Session of the agent uses it, whoever started it.
-- The credential is bound to the entry's name and URL. After a change of the URL the agent has to sign in again; the old credential is deleted, not sent to the new address.
+- The credential is bound to the entry's name and URL, and to its `issuer` when it names one. After a change of these the agent has to sign in again; the old credential is deleted, not sent to the new address.
 - An `Authorization` header in the entry wins; the sign-in is then not used.
 - An access token that runs out is renewed on its own. When the sign-in service refuses to renew it, the owner has to sign in again; when it doesn't answer, the next call tries again.
 - An [on-demand Server](#on-demand-servers) is used as whoever is signed in at that moment: after a sign-in the next `mcp_search` or `mcp_call` works in the same context, and after a sign-out the tools the old account was offered are no longer found. Without a sign-in both answer that the owner has to sign in, and the other Servers still answer.

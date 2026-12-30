@@ -14,7 +14,7 @@ export abstract class McpCredentials {
     agent: { projectId: string; agentId: string },
     server: { name: string; url: string; issuer?: string },
   ): McpServerAuth;
-  /** After a change to the Agent's entries: signs out of those that are gone or have another address. */
+  /** After a change to the Agent's entries: signs out of those that are gone, or have another address or issuer. */
   abstract prune(projectId: string, agentId: string): Promise<void>;
   abstract deleteByAgent(projectId: string, agentId: string): void;
 }

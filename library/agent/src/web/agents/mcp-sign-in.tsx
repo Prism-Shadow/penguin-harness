@@ -350,7 +350,7 @@ function SignInFlow(props: McpSignInProps & { onClose: () => void }) {
             <dl className="space-y-1.5">
               <Fact label={S.mcpAuth.approveAt}>
                 <span className="font-medium">{flow.authorizationHost}</span>
-                {flow.authorizationHost !== flow.serverHost && (
+                {flow.chosenByServer && (
                   <span className="block text-xs text-fg-muted">{S.mcpAuth.chosenByServer}</span>
                 )}
               </Fact>

@@ -29,6 +29,8 @@ export interface McpSignInStartResponse {
   authorizationHost: string;
   /** The MCP server's own host. */
   serverHost: string;
+  /** The MCP server named that host, and neither the entry nor its own address did. */
+  chosenByServer: boolean;
   scopes: string[];
 }
 
