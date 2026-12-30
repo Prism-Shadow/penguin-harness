@@ -120,6 +120,7 @@ describe("signing in", () => {
     await run(() => vi.advanceTimersByTimeAsync(2_000));
     await waitFor(() => dialogText().includes(t.done("mail")));
     await waitFor(() => row.textContent!.includes(t.signedIn));
+    expect(dialogText()).toContain(t.title("mail"));
   });
 
   it("takes the pasted address when the browser didn't come back, and says when it is another", async () => {

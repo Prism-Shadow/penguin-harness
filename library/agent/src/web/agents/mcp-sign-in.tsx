@@ -197,6 +197,8 @@ function SignInFlow({
   onClose,
   onChanged,
 }: McpSignInProps & { onClose: () => void }) {
+  /** As it was when the dialog opened: the outcome changes the row behind it. */
+  const [isForMore] = useState(server.signedIn);
   const [flow, setFlow] = useState<McpSignInStartResponse | null>(null);
   const [opened, setOpened] = useState(false);
   const [done, setDone] = useState(false);
@@ -312,7 +314,7 @@ function SignInFlow({
   return (
     <Modal
       open
-      title={server.signedIn ? S.mcpAuth.grantMore : S.mcpAuth.title(server.name)}
+      title={isForMore ? S.mcpAuth.grantMore : S.mcpAuth.title(server.name)}
       onClose={onClose}
       footer={
         <>
