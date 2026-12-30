@@ -1,15 +1,21 @@
 ---
 title: 安装
-description: "在 React 应用中通过 Tailwind CSS v4 或预构建样式表接入组件库。"
+description: "下载 PenguinHarness，或者在自己的代码里接入组件库。"
 ---
 
-{/* en: sha256:016a034b503b */}
+{/* en: sha256:88c7899ab0ae */}
+
+Penguin Kit 是 PenguinHarness 的组件库。想做一个应用，[下载 PenguinHarness](https://penguin.ooo/download)，告诉里面的 Agent 你要什么。
+
+## 自己写代码 \{#work-on-the-code-yourself\}
+
+以下内容写给两类人：参与 PenguinHarness 仓库开发的，和想在自己的 React 应用里用组件库的。
 
 组件库以包的形式直接导入，不需要运行 CLI。环境要求：React 19 和能编译 `node_modules` 里 TypeScript 的打包工具（Vite 开箱即用）。
 
 <Callout title="尚未发布到 npm">
 
-目前执行 `pnpm add @prismshadow/penguin-kit` 会返回 404，请先从 PenguinHarness 仓库安装。组件库目前在仓库的 `ui-rewrite` 分支上，`main` 分支里还没有。
+目前执行 `pnpm add @prismshadow/penguin-kit` 会返回 404，请从 PenguinHarness 仓库安装，检出的代码里要有 `packages/kit`。
 
 </Callout>
 
@@ -28,10 +34,9 @@ description: "在 React 应用中通过 Tailwind CSS v4 或预构建样式表接
 }
 ```
 
-在仓库外，先把仓库克隆到你的应用旁边，再用 `file:` 依赖指向其中的 `packages/kit`：
+在仓库外，把检出的仓库放在你的应用旁边，再用 `file:` 依赖指向其中的 `packages/kit`：
 
 ```bash
-{{clone}}
 cd my-app
 pnpm add @prismshadow/penguin-kit@file:../penguin-harness/packages/kit lucide-react
 ```

@@ -2,13 +2,19 @@
 
 # Installation
 
-Add the kit to a React app with Tailwind CSS v4 or a prebuilt style sheet.
+Download PenguinHarness, or set up the kit in code of your own.
+
+Penguin Kit is the component library of PenguinHarness. To have an app built, [download PenguinHarness](https://penguin.ooo/download) and tell its Agent what you want.
+
+## Work on the code yourself
+
+The rest of this page is for people who work on the PenguinHarness repository, or use the kit in a React app of their own.
 
 The kit is a package you import, so there is no CLI step. You need React 19 and a bundler that compiles TypeScript in `node_modules`. Vite does this out of the box.
 
 > **Not on npm yet**
 >
-> `pnpm add @prismshadow/penguin-kit` returns a 404 for now. Install it from the PenguinHarness repository instead. The kit is on the repository’s `ui-rewrite` branch, not on `main` yet.
+> `pnpm add @prismshadow/penguin-kit` returns a 404 for now. Install it from a checkout of the PenguinHarness repository that has `packages/kit`.
 
 ### Install the package
 
@@ -23,10 +29,9 @@ Inside the repository, add it as a workspace dependency and run `pnpm install`:
 }
 ```
 
-Outside the repository, clone it next to your app, then point a `file:` dependency at `packages/kit` in that checkout:
+Outside the repository, put the checkout next to your app and point a `file:` dependency at its `packages/kit`:
 
 ```bash
-git clone -b ui-rewrite https://github.com/mizorewww/penguin-harness.git
 cd my-app
 pnpm add @prismshadow/penguin-kit@file:../penguin-harness/packages/kit lucide-react
 ```

@@ -162,7 +162,7 @@ test("a page of the site that doesn't come starts the site again only after a ne
     await page.route("**/assets/docs-page-*.js", (route) => route.abort())
     if (isNew) await page.route(`${origin}/`, (route) => route.fulfill(NEW))
     const again = isNew ? page.waitForEvent("load") : undefined
-    await page.getByRole("link", { name: "Get started" }).click()
+    await page.getByRole("link", { name: "Docs", exact: true }).click()
     if (isNew) await again
     else {
       await page.getByRole("heading", { name: "This page didn’t load" }).waitFor()
