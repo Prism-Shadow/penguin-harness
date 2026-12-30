@@ -1,12 +1,10 @@
 /**
- * The marks of model providers and of the makers of the models themselves, the way the kit site
- * draws vendor marks (packages/kit-site/src/site/brand-mark.tsx; the two agree): Simple Icons
- * (CC0) in the brand's own colour, a near-black or near-white brand following the text colour.
- * PenguinHarness's own group, Penguin Go, wears the product's logo. OpenAI's comes from
- * the last version that had it. Simple Icons has no mark for xAI, StepFun, Fireworks, SiliconFlow,
- * Atlas Cloud, Runcrate, TokenDance, JellyToken or Jina, and a brand mark is never drawn by hand;
- * those, the custom group and every user-defined group get the kit's one provider glyph
- * (`ModelSelectorLogo` with no logo: a box). Nothing is drawn as a letter of its name.
+ * The marks of model providers and of the makers of the models themselves: Simple Icons (CC0) in the
+ * brand's own colour, a near-black or near-white brand following the text colour. PenguinHarness's own
+ * group, Penguin Go, wears the product's logo. OpenAI's comes from the last version that had it, and
+ * those of the providers it lacks stand in provider-glyphs.tsx. The makers without a mark, Jina, the
+ * custom group and every user-defined group get the kit's one provider glyph (`ModelSelectorLogo`
+ * with no logo: a box). Nothing is drawn as a letter of its name.
  *
  * `ProviderMark` is the one way a group's logo is drawn, `ModelMark` the one way a model's is.
  */
@@ -38,6 +36,7 @@ import {
 } from "simple-icons";
 import { ModelSelectorLogo } from "@prismshadow/penguin-kit";
 import { PENGUIN_LOGO_URL } from "@prismshadow/penguin-web/internal";
+import { PROVIDER_GLYPHS } from "./provider-glyphs";
 
 /** What a mark needs of an icon. */
 type Mark = Pick<SimpleIcon, "title" | "hex" | "path">;
@@ -197,6 +196,7 @@ export function ProviderMark({
   label: string;
 }) {
   const icon = Object.hasOwn(MARKS, id) ? MARKS[id] : undefined;
+  const glyph = Object.hasOwn(PROVIDER_GLYPHS, id) ? PROVIDER_GLYPHS[id] : undefined;
   return (
     <ModelSelectorLogo
       provider={label}
@@ -204,7 +204,13 @@ export function ProviderMark({
       className={className}
       {...(icon !== undefined && { mark: drawn(icon, look.ink === true) })}
       {...(OWN_GROUPS.has(id) && { src: PENGUIN_LOGO_URL })}
-    />
+    >
+      {glyph && (
+        <svg viewBox={glyph.viewBox ?? "0 0 24 24"} fill="currentColor">
+          {glyph.path}
+        </svg>
+      )}
+    </ModelSelectorLogo>
   );
 }
 
