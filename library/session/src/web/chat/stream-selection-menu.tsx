@@ -40,7 +40,7 @@ import type { ChatItem, ComposerReference } from "@prismshadow/penguin-web/inter
 import { useForkQuestion } from "./fork-question";
 import { useLinkActionRows } from "./link-actions";
 import type { StreamRenderContext } from "./message-stream";
-import { REPLY_READ } from "./reply-parts";
+import { REPLY_READ, selectedText } from "./kept-selection";
 import { replyOfBlock, streamMenu } from "./stream-menu";
 import type { StreamActs, StreamTarget } from "./stream-menu";
 
@@ -365,10 +365,10 @@ export function useStreamSelectionMenu(
     const range = picked ? live : null;
     // The text is the whole selection's, so the rules take its range count too: a selection
     // of several ranges reads text this one range cannot vouch for (see opensSelectionMenu).
-    const selectedText = range !== null && selection !== null ? selection.toString() : "";
+    const pickedText = range !== null ? selectedText(host) : "";
     const link = linkAt(target, host);
     const content = streamMenuContent({
-      selectedText,
+      selectedText: pickedText,
       rangeCount: selection?.rangeCount ?? 0,
       firstRangeInStream: range !== null && host.contains(range.commonAncestorContainer),
       pointerType,
@@ -380,7 +380,7 @@ export function useStreamSelectionMenu(
       content !== null
         ? {
             ...(content.linkHref !== null ? { linkHref: content.linkHref } : {}),
-            ...(content.selection ? { text: { of: "selection", value: selectedText } } : {}),
+            ...(content.selection ? { text: { of: "selection", value: pickedText } } : {}),
           }
         : element === null ||
             isLongPressPointer(pointerType) ||
@@ -407,7 +407,7 @@ export function useStreamSelectionMenu(
             )
           : toAnchor(element.getBoundingClientRect());
     const kept: CapturedSelection | null =
-      selected !== null ? { text: selectedText, range: selected.cloneRange() } : null;
+      selected !== null ? { text: pickedText, range: selected.cloneRange() } : null;
     setCaptured({
       target: found,
       marked: kept === null ? partsOf(found, element, link) : [],

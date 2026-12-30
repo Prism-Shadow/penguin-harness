@@ -2441,6 +2441,8 @@ export const zh = {
     /** A menu row that copies what it acts on (the conversation's selection menu); the confirmation is `copied`. */
     copy: "复制",
     copied: "已复制",
+    /** A long selection is being put together: what is on the clipboard is still the last copy. */
+    copying: "正在复制…",
     copyFailed: "没能复制。",
     /** Accessible name of the circled "?" that discloses a section or field explanation. */
     moreInfo: "说明",
