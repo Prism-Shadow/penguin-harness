@@ -753,6 +753,19 @@ test("Apps and Workspaces share the desktop and phone sidebar scroll area", asyn
       await expect(page.getByRole("button", { name })).toBeInViewport();
     await expect.poll(() => scroll(-1), { intervals: [100] }).toBe(0);
     if (cdp) await cdp.detach();
+    // The finger's last push still coasts in the browser, unseen while the list stands at its top, and
+    // would carry it off the focused button below. It is over once the list stays where it is put.
+    await expect
+      .poll(() =>
+        region.evaluate(async (el) => {
+          el.scrollTop = el.scrollHeight;
+          const put = el.scrollTop;
+          for (let frame = 0; frame < 6; frame++) await new Promise(requestAnimationFrame);
+          return put - el.scrollTop;
+        }),
+      )
+      .toBe(0);
+    await region.evaluate((el) => el.scrollTo(0, 0));
 
     // Tabbing from an offscreen control brings the next one into the shared viewport.
     await region
