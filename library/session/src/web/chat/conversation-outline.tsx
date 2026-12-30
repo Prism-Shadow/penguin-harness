@@ -48,6 +48,7 @@ import { S } from "@prismshadow/penguin-web/internal";
 import {
   type OutlineEntry,
   globalTurnNumber,
+  listedEntries,
   outlineVisible,
   previewText,
   railTickPitch,
@@ -161,8 +162,10 @@ let flashTimer: number | undefined;
 
 /** Scrolls the stream to an entry's anchor and flashes the landed-on message. */
 function jumpToAnchor(container: HTMLElement | null, id: number): void {
-  const anchor = container?.querySelector<HTMLElement>(`[data-outline-anchor="${id}"]`);
-  if (!container || !anchor) return;
+  const target = container?.querySelector<HTMLElement>(`[data-outline-anchor="${id}"]`);
+  if (!container || !target) return;
+  // A message folded into a closed stretch has only a mark there: the line stands for it.
+  const anchor = target.closest<HTMLElement>('[data-stretch="closed"]') ?? target;
   // Instant jump (the glide is for returning to the live bottom, not for navigation);
   // the resulting scroll event lets stream-follow exit/resume by its own rules.
   container.scrollTo({ top: Math.max(0, anchor.offsetTop - 8) });
@@ -245,7 +248,7 @@ export function ConversationOutline({
   useEffect(() => {
     const el = scrollRef.current;
     if (!fit.shown || !el || !outlineVisible(turnOffset, entries.length)) return;
-    const ids = new Set(entries.map((entry) => entry.anchorId));
+    const ids = new Set(listedEntries(entries).map(({ entry }) => entry.anchorId));
     let raf: number | null = null;
     const compute = () => {
       raf = null;
@@ -281,20 +284,24 @@ export function ConversationOutline({
   // height so the stack always fits; `start` is the windowed ticks' global offset —
   // labels and active tracking stay in global turn numbers.
   const half = railWindowHalf(fit.height);
+  const listed = listedEntries(entries);
   const { start, end } = windowOutline(
-    entries.length,
-    entries.findIndex((en) => en.anchorId === activeId),
+    listed.length,
+    listed.findIndex(({ entry }) => entry.anchorId === activeId),
     half,
     half,
   );
-  const visible = entries.slice(start, end);
+  const visible = listed.slice(start, end);
 
   // Pitch compresses toward MIN as the window outgrows the rail; railWindowHalf already
   // sized the window so the stack (plus edge dots) fits fit.height at minimum pitch.
   const pitch = railTickPitch(fit.height, visible.length);
   // Looked up in the windowed slice: a tick the window slid away from mid-hover unmounts
   // without a mouseleave, and its card must not linger.
-  const hovered = hover === null ? null : (visible.find((en) => en.anchorId === hover.id) ?? null);
+  const hovered =
+    hover === null
+      ? null
+      : (visible.find(({ entry }) => entry.anchorId === hover.id)?.entry ?? null);
   const cardAnswer = hovered === null ? "" : answerPreview(hovered, entries, running, 160);
 
   return (
@@ -313,7 +320,7 @@ export function ConversationOutline({
         {/* "More above" also covers turns not yet LOADED (turnOffset > 0): the dots tell
             the same story either way — earlier turns exist beyond the rendered ticks. */}
         {(start > 0 || turnOffset > 0) && <RailOverflowMark edge="above" />}
-        {visible.map((entry, i) => {
+        {visible.map(({ entry, index }) => {
           const active = entry.anchorId === activeId;
           return (
             <button
@@ -321,10 +328,10 @@ export function ConversationOutline({
               type="button"
               data-outline-tick={entry.anchorId}
               aria-current={active || undefined}
-              // Global turn number (turnOffset + start + i): neither the sliding window
-              // nor a partially-loaded history changes how a turn is numbered.
+              // Global turn number: neither the sliding window, nor a turn without a tick, nor
+              // a partially-loaded history changes how a turn is numbered.
               aria-label={S.chat.outlineTickLabel(
-                globalTurnNumber(turnOffset, start + i),
+                globalTurnNumber(turnOffset, index),
                 entry.question || S.chat.outlineNoText,
               )}
               style={{ height: pitch }}
@@ -351,7 +358,7 @@ export function ConversationOutline({
             </button>
           );
         })}
-        {end < entries.length && <RailOverflowMark edge="below" />}
+        {end < listed.length && <RailOverflowMark edge="below" />}
       </div>
       {/* Preview card for the hovered/focused tick only — never mounted at rest. Purely a
           tooltip: hit-transparent (moving the mouse toward it can't trap hover) and hidden
@@ -413,7 +420,10 @@ export function OutlineMenuButton({
   const setOpenComputing = (next: boolean) => {
     if (next && scrollRef.current) {
       setActiveId(
-        computeActiveAnchor(scrollRef.current, new Set(entries.map((entry) => entry.anchorId))),
+        computeActiveAnchor(
+          scrollRef.current,
+          new Set(listedEntries(entries).map(({ entry }) => entry.anchorId)),
+        ),
       );
     }
     setOpen(next);
@@ -440,7 +450,7 @@ export function OutlineMenuButton({
       }
     >
       <div className="max-h-[60vh] overflow-y-auto py-1">
-        {entries.map((entry) => {
+        {listedEntries(entries).map(({ entry }) => {
           const answer = answerPreview(entry, entries, running, 80);
           const active = entry.anchorId === activeId;
           return (

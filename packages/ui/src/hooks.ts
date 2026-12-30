@@ -154,10 +154,11 @@
  * knowing which theme runs. The host writes what it knows — the kind of step, its state, and
  * which descendant is the mark, the label, the detail (a path, an argument preview, a duration)
  * and the progress slot — and stays a plain row under Primer. The hosts are the activity
- * family's two components, `ActivityGroup` (the card: the agent's work group, and every harness
+ * family's components, `ActivityGroup` (the card: the agent's work group, and every harness
  * event that opens) and `DisclosureRow` (a row in it: a thinking step, a tool call, a
- * compaction's section, an MCP server), and `TranscriptNote`, the family's one-line note, built
- * from the same head pieces. A failed step's label takes the danger ink from its host in every
+ * compaction's section, an MCP server), and `TranscriptNote`, the family's one-line note, and
+ * `ActivityStretch`, the line a stretch of such rows folds into, both built from the same head
+ * pieces. A failed step's label takes the danger ink from its host in every
  * theme, so a failure never rests on its mark alone.
  *
  * Frost draws the family as words, the way Codex and macOS show work in progress: no status mark
