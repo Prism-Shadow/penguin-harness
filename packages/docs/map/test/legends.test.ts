@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
-import { countDataFiles } from "../src/extract/data-files";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { measureDataFolder } from "../src/extract/data-folder";
+import { isSource, linesOf } from "../src/extract/lines";
 import { repositoryWires } from "../src/extract/repositories";
 import { buildLegends } from "../src/legends";
 import type { LegendSources } from "../src/legends";
@@ -104,17 +105,16 @@ const sources: LegendSources = {
   data: {
     measured: "2026-12-30",
     version: "1.0.0",
-    files: { "server.lock": 1, "agents/<agent>": 2, "agents/<agent>/traces": 3 },
+    bytes: { "server.lock": 100, "agents/<agent>": 200, "agents/<agent>/traces": 300 },
   },
-  tracked: [
-    "README.md",
-    "scripts/a.mjs",
-    "library/README.md",
-    "library/session/src/a.ts",
-    "library/session/src/b.png",
-    "library/session/src/files/c.ts",
-    "library/lost/d.ts",
-  ],
+  source: new Map([
+    ["build.mjs", 4],
+    ["scripts/a.mjs", 6],
+    ["library/index.ts", 1],
+    ["library/session/src/a.ts", 100],
+    ["library/session/src/files/c.ts", 20],
+    ["library/lost/d.ts", 9],
+  ]),
   help: { run: 50, agent: 10, "agent ls": 5, "agent file": 7 },
   skills: new Map([
     ["skills/draw", skill(40)],
@@ -127,18 +127,18 @@ const { legends, reach, omissions } = buildLegends(sources);
 const legend = (id: LegendId) => legends.find((item) => item.id === id)!;
 
 describe("the four trees", () => {
-  it("count a new installation's data, empty places too, without what the server keeps for itself", () => {
+  it("measure a new installation's data, empty places too, without what the server keeps for itself", () => {
     expect(legend("data")).toEqual({
       id: "data",
       measured: "2026-12-30",
-      total: 5,
+      total: 500,
       entries: [
         {
           id: "disk/agent",
           name: "agents/<agent>/",
-          size: 5,
+          size: 500,
           children: [
-            { id: "disk/traces", name: "traces/", size: 3 },
+            { id: "disk/traces", name: "traces/", size: 300 },
             { id: "disk/drafts", name: "drafts/", size: 0 },
           ],
         },
@@ -146,22 +146,22 @@ describe("the four trees", () => {
     });
   });
 
-  it("count every tracked file once, in its folder or in the root", () => {
+  it("count every line of code once, in its folder or in the root", () => {
     expect(legend("files")).toEqual({
       id: "files",
-      total: sources.tracked.length,
+      total: 140,
       entries: [
         {
           id: "libraries",
           name: "library/",
-          size: 5,
+          size: 130,
           children: [
-            { id: "libraries/session", name: "session/", size: 3 },
-            { id: "files/library/lost", name: "lost/", size: 1 },
+            { id: "libraries/session", name: "session/", size: 120 },
+            { id: "files/library/lost", name: "lost/", size: 9 },
           ],
         },
-        { id: "files/root", name: "./", size: 1 },
-        { id: "libraries/scripts", name: "scripts/", size: 1 },
+        { id: "libraries/scripts", name: "scripts/", size: 6 },
+        { id: "files/root", name: "./", size: 4 },
       ],
     });
   });
@@ -208,34 +208,47 @@ describe("the four trees", () => {
 describe("what a component lights", () => {
   it("is what is its own, without the folders around it", () => {
     expect(reach.chat).toEqual({
-      files: { size: 2, entries: ["libraries/session"] },
-      data: { size: 3, entries: ["disk/traces"] },
+      files: { size: 100, entries: ["libraries/session"] },
+      data: { size: 300, entries: ["disk/traces"] },
       cli: { size: 15, entries: ["cli/agent", "cli/agent/ls"] },
       skills: { size: 30, entries: ["skills/b"] },
     });
     expect(reach.files).toMatchObject({
-      files: { size: 1, entries: ["libraries/session"] },
+      files: { size: 20, entries: ["libraries/session"] },
       cli: { size: 7, entries: ["cli/agent/file"] },
     });
   });
 });
 
-describe("the files of a data folder", () => {
-  it("count for the place that says the most of their path, a link for none", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "harness-map-"));
-    try {
-      for (const file of ["agents/a/traces/1.jsonl", "agents/b/traces/x/2.jsonl", "agents/a/new"]) {
-        fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-        fs.writeFileSync(path.join(root, file), "");
-      }
-      fs.symlinkSync("agents", path.join(root, "old"));
-      expect(countDataFiles(root, ["agents/<agent>", "agents/<agent>/traces", "<any>"])).toEqual({
-        "agents/<agent>": 1,
-        "agents/<agent>/traces": 2,
-      });
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-    }
+describe("what is measured", () => {
+  let root: string;
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "harness-map-"));
+  });
+  afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+  const write = (file: string, content: string) => {
+    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    fs.writeFileSync(path.join(root, file), content);
+  };
+
+  it("is, in a data folder, each file for the place that says the most of its path, a link for none", () => {
+    write("agents/a/traces/1.jsonl", "12345");
+    write("agents/b/traces/x/2.jsonl", "12");
+    write("agents/a/new", "1");
+    fs.symlinkSync("agents", path.join(root, "old"));
+    expect(measureDataFolder(root, ["agents/<agent>", "agents/<agent>/traces", "<any>"])).toEqual({
+      "agents/<agent>": 1,
+      "agents/<agent>/traces": 7,
+    });
+  });
+
+  it("is, in the repository, what people write there and run, without empty lines and links", () => {
+    write("a.ts", "one();\n\n  \ntwo();\n");
+    fs.symlinkSync("a.ts", path.join(root, "b.ts"));
+    expect([...linesOf(root, ["a.ts", "b.ts"])]).toEqual([["a.ts", 2]]);
+    const code = ["src/client.py", "site/index.astro", "a.mjs"];
+    const other = ["README.md", "types.d.ts", "a.test.ts", "tests/run.py", "app/dist/index.js"];
+    expect([...code, ...other].filter(isSource)).toEqual(code);
   });
 });
 

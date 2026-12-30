@@ -2,7 +2,7 @@
  * The four trees below the diagram, each with one number, and what each component lights in them.
  * An entry has the id of the place that explains it, so the wires of `trees.ts` hold here too.
  */
-import type { DataSnapshot } from "./extract/data-files";
+import type { DataSnapshot } from "./extract/data-folder";
 import { held, owningPath } from "./footprints";
 import type {
   Atlas,
@@ -28,10 +28,10 @@ export interface LegendSources {
   trees: readonly Tree[];
   wires: readonly Wire[];
   footprints: Readonly<Record<string, Footprint>>;
-  /** The files of a new installation. */
+  /** The disk space of a new installation. */
   data: DataSnapshot;
-  /** Repository paths, files only. */
-  tracked: readonly string[];
+  /** The repository's source files with their lines. */
+  source: ReadonlyMap<string, number>;
   /** A command's words -> the characters its own help prints. */
   help: Readonly<Record<string, number>>;
   /** By a Skill's place. */
@@ -61,18 +61,12 @@ const holding = (id: string, name: string, own: number, inside: LegendEntry[]): 
   return { id, name, size: own + sum(children), ...(children.length > 0 && { children }) };
 };
 
-const tally = (names: readonly string[]): Map<string, number> => {
-  const counts = new Map<string, number>();
-  for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
-  return counts;
-};
-
 export function buildLegends(from: LegendSources): {
   legends: Legend[];
   reach: Record<string, Reach>;
   omissions: string[];
 } {
-  const { nodes, wires, footprints, data, tracked, help } = from;
+  const { nodes, wires, footprints, data, source, help } = from;
   const omissions: string[] = [];
   const treeOf = (id: Tree["id"]) => from.trees.find((tree) => tree.id === id)?.entries ?? [];
   const bySource = new Map(nodes.flatMap(({ id, source }) => (source ? [[source, id]] : [])));
@@ -83,7 +77,9 @@ export function buildLegends(from: LegendSources): {
     if (below === undefined) return ROOT;
     return OPENED.includes(top) && rest.length > 0 ? `${top}/${below}` : top;
   };
-  const folders = tally(tracked.map(placeOf));
+  const folders = new Map<string, number>();
+  for (const [file, lines] of source)
+    folders.set(placeOf(file), (folders.get(placeOf(file)) ?? 0) + lines);
   const kinds: Record<string, string> = {
     library: "library",
     packages: "package",
@@ -156,7 +152,7 @@ export function buildLegends(from: LegendSources): {
     entries.filter(({ id }) => (byId.get(id)?.weight ?? 1) < 3);
   const dataEntry = ({ id, name, children = [] }: TreeEntry): LegendEntry => {
     const inside = bySize(kept(children).map(dataEntry));
-    const size = (data.files[pathOf(id)] ?? 0) + sum(inside);
+    const size = (data.bytes[pathOf(id)] ?? 0) + sum(inside);
     return { id, name, size, ...(inside.length > 0 && { children: inside }) };
   };
   const disk = bySize(kept(treeOf("data")).map(dataEntry));
@@ -176,7 +172,7 @@ export function buildLegends(from: LegendSources): {
   const owners = new Map(
     Object.entries(footprints).flatMap(([id, { code }]) => code.map(({ path }) => [path, id])),
   );
-  const owned = tracked.flatMap((file) => {
+  const owned = [...source.keys()].flatMap((file) => {
     const by = owners.get(owningPath(file, owners) ?? "");
     return by === undefined ? [] : [{ by, entry: folderId(placeOf(file)) }];
   });
@@ -196,12 +192,12 @@ export function buildLegends(from: LegendSources): {
       {
         files: lit(
           "files",
-          files.length,
+          footprint.lines,
           files.map(({ entry }) => entry),
         ),
         data: lit(
           "data",
-          storedFor.reduce((all, { entry }) => all + (data.files[pathOf(entry.id)] ?? 0), 0),
+          storedFor.reduce((all, { entry }) => all + (data.bytes[pathOf(entry.id)] ?? 0), 0),
           storedFor.map(({ entry }) => entry.id),
         ),
         cli: lit(

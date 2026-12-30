@@ -1,20 +1,20 @@
-/** How many files a new installation has in each place of its data folder. */
+/** How much disk space a new installation takes in each place of its data folder. */
 import fs from "node:fs";
 import path from "node:path";
 
-export const DATA_FILES = "packages/docs/map/data-files.json";
+export const DATA_FOLDER = "packages/docs/map/data-folder.json";
 
-/** `map/data-files.json`, written by `map:measure-data`. */
+/** `map/data-folder.json`, written by `map:measure-data`. */
 export interface DataSnapshot {
   /** `YYYY-MM-DD`, and the version that made the installation. */
   measured: string;
   version: string;
   /** By the path of a place, `projects/<project>/agents/<agent>/traces`. */
-  files: Record<string, number>;
+  bytes: Record<string, number>;
 }
 
 export const readDataSnapshot = (repo: string): DataSnapshot =>
-  JSON.parse(fs.readFileSync(path.join(repo, DATA_FILES), "utf8")) as DataSnapshot;
+  JSON.parse(fs.readFileSync(path.join(repo, DATA_FOLDER), "utf8")) as DataSnapshot;
 
 const isName = (segment: string) => segment.startsWith("<");
 
@@ -27,8 +27,8 @@ function* filesIn(folder: string, above: string[] = []): Generator<string[]> {
   }
 }
 
-/** Each file counts for the place that names the most of its path. */
-export function countDataFiles(root: string, places: readonly string[]): Record<string, number> {
+/** In bytes. Each file counts for the place that names the most of its path. */
+export function measureDataFolder(root: string, places: readonly string[]): Record<string, number> {
   const known = places
     .map((place) => ({ place, segments: place.split("/") }))
     .sort(
@@ -36,12 +36,13 @@ export function countDataFiles(root: string, places: readonly string[]): Record<
         b.segments.length - a.segments.length ||
         a.segments.filter(isName).length - b.segments.filter(isName).length,
     );
-  const counts: Record<string, number> = {};
+  const bytes: Record<string, number> = {};
   for (const at of filesIn(root)) {
     const found = known.find(({ segments }) =>
       segments.every((segment, i) => (isName(segment) ? at[i] !== undefined : segment === at[i])),
     );
-    if (found) counts[found.place] = (counts[found.place] ?? 0) + 1;
+    if (found)
+      bytes[found.place] = (bytes[found.place] ?? 0) + fs.lstatSync(path.join(root, ...at)).size;
   }
-  return counts;
+  return bytes;
 }
