@@ -57,17 +57,23 @@ export function firstDrawn(view: PaletteView, place: string, room: number): Draw
 /** What stands at each place: the view's entry, or the last view's while its turn has not come. */
 export function placedAt({ view, from, to, fresh, before }: Drawn): Map<number, Placed> {
   const out = new Map<number, Placed>();
+  const written = new Set<string>();
   let floor = 0;
   for (let i = from; i < Math.min(fresh, to); i++) {
     const entry = view.entries[i]!;
+    if (entry.kind === "row") written.add(entry.item.id);
     const top = view.tops[i]!;
     const { rows } = view;
     out.set(i, { entry, top, view, place: rows.indexOf(i) + 1, of: rows.length });
     floor = top + heightOf(view, entry);
   }
-  // A row the new ones already reach over is not left under them, nor is its element given up.
-  for (const [i, old] of before ?? [])
-    if (i >= Math.max(from, fresh)) out.set(i, old.top >= floor ? old : { ...old, top: ASIDE });
+  // A row the new ones already reach over is not left under them, and one that has its new place is
+  // not seen at its old one too. Neither gives up its element.
+  for (const [i, old] of before ?? []) {
+    if (i < Math.max(from, fresh)) continue;
+    const gone = old.top < floor || (old.entry.kind === "row" && written.has(old.entry.item.id));
+    out.set(i, gone ? { ...old, top: ASIDE } : old);
+  }
   return out;
 }
 

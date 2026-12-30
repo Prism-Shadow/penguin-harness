@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  ASIDE,
   firstDrawn,
   followed,
   further,
@@ -49,5 +50,18 @@ describe("a view that takes another's place", () => {
   it("takes away the rows past its end in a frame of their own", () => {
     const all = frames(followed(start(rows("a", 9)), view("b", rows("a", 2)), "here", 0, ROOM));
     expect(all.map((d) => names(d).length)).toEqual([9, 9, 2]);
+  });
+
+  it("never shows a row at its old place and its new one at once", () => {
+    const from = [...rows("a", 6), ...rows("b", 1)];
+    const all = frames(followed(start(from), view("b", rows("b", 1)), "here", 0, ROOM));
+    const seen = all.map(
+      (d) =>
+        [...placedAt(d).values()].filter(
+          (p) => p.top !== ASIDE && p.entry.kind === "row" && p.entry.item.id === "b0",
+        ).length,
+    );
+    expect(seen.length).toBeGreaterThan(1);
+    expect(seen).toEqual(seen.map(() => 1));
   });
 });
