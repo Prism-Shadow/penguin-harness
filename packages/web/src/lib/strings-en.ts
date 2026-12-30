@@ -2991,10 +2991,10 @@ export const en: Strings = {
       `Company employee: ${employments.map((e) => `${e.orgName} · ${e.title}`).join(", ")}`,
     deleteConfirm: (name: string): string =>
       `Delete Agent "${name}"? Its directory (including all Traces) will be removed recursively and cannot be recovered.`,
-    deletingAgent: (name: string): string => `Deleting agent "${name}"`,
-    deletedAgent: (name: string): string => `Deleted agent "${name}"`,
+    deletingAgent: (name: string): string => `Deleting Agent "${name}"`,
+    deletedAgent: (name: string): string => `Deleted Agent "${name}"`,
     deleteIncomplete: (name: string): string =>
-      `Some files of agent "${name}" could not be removed`,
+      `Some files of Agent "${name}" could not be removed`,
     deleteCounting: (found: number): string =>
       `Counting: ${found.toLocaleString("en-US")} ${found === 1 ? "item" : "items"} found`,
     deleteRemoving: (removed: number, total: number): string =>

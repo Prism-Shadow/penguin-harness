@@ -68,7 +68,7 @@ penguin run -m <message> [options]
 
 `--timeout` 到时后，`run` 打印目前已渲染的内容和一行暗色的仍在运行提示（附 session id），然后退出 0，不中止 Task；如果 Task 正在等待审批，则退出 3（见上文的退出码）。`--json` 下则打印 `{sessionId, status: "running", text}`。`--timeout 0` 在 POST 完成后立即返回，`--json` 下打印 `{sessionId, status: "running"}`，不含 `text`。对目标模式运行，最终 JSON 对象里的 `status` 就是目标结果。
 
-`run` 返回 Agent 的最终答案。Task 完成时，若 Agent 以 `run_in_background` 启动的命令或子智能体还欠着回报，`run` 继续等待：回报开启 Session 的下一个 Task，`run` 一并渲染，直到 Session 不再欠任何回报才退出。退出码与 `--json` 的 `status` 取最后一个 Task 的结局。从不回报的工作（例如超过让位时间仍在运行的开发服务器）不会拖住 `run`。早于这一行为的服务器不会告知是否欠着回报，此时 `run` 仍在第一个 Task 结束时退出。
+`run` 返回 Agent 的最终答案。Task 完成时，若 Agent 以 `run_in_background` 启动的命令或子 Agent 还欠着回报，`run` 继续等待：回报开启 Session 的下一个 Task，`run` 一并渲染，直到 Session 不再欠任何回报才退出。退出码与 `--json` 的 `status` 取最后一个 Task 的结局。从不回报的工作（例如超过让位时间仍在运行的开发服务器）不会拖住 `run`。早于这一行为的服务器不会告知是否欠着回报，此时 `run` 仍在第一个 Task 结束时退出。
 
 在审批提示处按 Ctrl-C 会拒绝这一次工具调用。`run` 等待后台回报期间没有 Task 在运行：此时按 Ctrl-C 立即结束等待，以已有的答案（最后一个 Task 的）返回，并按该 Task 的结局退出；后台工作继续运行，其回报稍后作为新的 Task 回到 Session。其他任何时候按 Ctrl-C 都会在服务器上中止 Task。
 
@@ -274,7 +274,7 @@ penguin session rename 402a2e24 -t "Q3 发布准备" --json
 
 ### penguin session subagents
 
-列出一个 Session 的子会话（新派生的在前）及其是否在运行。子会话不会出现在 `session ls` 中；在终端里要看它们用这条命令，Agent 也用它在 shell 里确认自己的子会话是否还在运行。数据来自 Web App 智能体面板读取的同一列表（`GET /api/sessions/<id>/subagents`）：子会话自己的 Trace 以一个已开始、尚未结束的 Task 收尾，即为运行中。服务器崩溃留下的未闭合 Task 会在服务器下次装载时被闭合，所以以这种方式中断的子会话显示为空闲。
+列出一个 Session 的子会话（新派生的在前）及其是否在运行。子会话不会出现在 `session ls` 中；在终端里要看它们用这条命令，Agent 也用它在 shell 里确认自己的子会话是否还在运行。数据来自 Web App Agent 面板读取的同一列表（`GET /api/sessions/<id>/subagents`）：子会话自己的 Trace 以一个已开始、尚未结束的 Task 收尾，即为运行中。服务器崩溃留下的未闭合 Task 会在服务器下次装载时被闭合，所以以这种方式中断的子会话显示为空闲。
 
 ```bash
 penguin session subagents [session_id] [options]

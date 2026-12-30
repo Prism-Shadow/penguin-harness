@@ -125,7 +125,7 @@ data: [DONE]
 - 没有哪个帧专门给出 Session 的 id：新 Session 由它的 `session_meta`（流的第一条记录）给出，延续 Session 的运行即请求所带的 `session_id`。
 - 服务器先订阅 Session、再启动 Task，所以这次运行的内容不会漏掉。被拒绝的请求（例如会话正忙或请求体有误）在流开始之前以 JSON 作答。
 - 流从本次运行的第一条主 Session 记录开始：Session 在此之前发布的内容（例如后台子 Agent 的输出）不在这条流上。
-- Session 回到空闲、且不再欠着后台工作的回报时写出 `[DONE]`。某个 Task 结束时，它在后台启动的工作（以 `run_in_background` 启动的命令或子智能体）还没有回报，运行就没有结束：回报开启 Session 的下一个 Task，流里也带着这个 Task，直到某个 Task 结束时已没有要回报的工作，才写出 `[DONE]`。Task 被中止或失败，运行立即结束。响应体在它之前就结束，意味着连接断了，运行的结局未知：`GET …/sessions/:sessionId` 给出它的状态，历史给出它的记录。
+- Session 回到空闲、且不再欠着后台工作的回报时写出 `[DONE]`。某个 Task 结束时，它在后台启动的工作（以 `run_in_background` 启动的命令或子 Agent）还没有回报，运行就没有结束：回报开启 Session 的下一个 Task，流里也带着这个 Task，直到某个 Task 结束时已没有要回报的工作，才写出 `[DONE]`。Task 被中止或失败，运行立即结束。响应体在它之前就结束，意味着连接断了，运行的结局未知：`GET …/sessions/:sessionId` 给出它的状态，历史给出它的记录。
 - 服务器未能完成的运行，在 `[DONE]` 之前留下最后一个未闭合的 `task_begin`。
 - 断开连接即中止运行，并拒绝其待决的审批。`POST …/sessions/:sessionId/abort` 中止运行而保留流：记录以 `abort` 和 `task_end` 结束，流以 `[DONE]` 结束。
 

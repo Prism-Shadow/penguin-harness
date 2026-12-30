@@ -7,9 +7,8 @@
  * language (module-level constants do not update on switch — keep reads inside components).
  * Keep domain terms capitalized in English — Workspace, Token, Task, Session, Project, Trace.
  * "agent" is a common noun: lowercase mid-sentence, capitalized only at the start of a
- * label/sentence or in a proper name (Agent State). zh names the SURFACE
- * 「智能体」 — the nav entry, the grouping option, the panel — and keeps "Agent" as-is
- * inside running prose, where it is the term of art rather than the thing being pointed at.
+ * label/sentence or in a proper name (Agent State). zh says "Agent" too, spaced from Chinese,
+ * on every surface: never 「智能体」.
  */
 import type { AccentChoice } from "@prismshadow/penguin-kit/boot";
 import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
@@ -2639,7 +2638,7 @@ export const zh = {
     /** The Project's config file names no approval mode there is; `setting` is the line as written there. */
     chatDefaultsApprovalUnread: (setting: string): string =>
       `无法识别 Project 配置文件中的审批模式（${setting}），新对话会总是询问。`,
-    chatDefaultsThinkingNotSet: "未设置（跟随智能体配置）",
+    chatDefaultsThinkingNotSet: "未设置（跟随 Agent 配置）",
     /** The model default shares its source with the Models page (the same default_model); this is just another entry point. */
     chatDefaultsModelHint: "与模型页的默认模型同步",
     /** The tabs of the Project settings dialog. */
@@ -4479,7 +4478,7 @@ export const zh = {
       change: "更改",
       newAgentHint: (name: string) => `名为「${name}」，随安装一起创建`,
       alreadyInstalled: "已安装",
-      noAgents: "当前项目还没有可用的智能体。",
+      noAgents: "当前项目还没有可用的 Agent。",
       installingTitle: (name: string) => `正在安装 ${name}`,
       /** Where a running install stands, beside its title. */
       stepOf: (step: number, total: number) => `第 ${step} 步，共 ${total} 步`,
@@ -4512,8 +4511,8 @@ export const zh = {
         waitLibrary: "等待插件库读到它…",
         libraryRead: "插件库已读到它。",
         agentStart: (name: string) => `正在安装到「${name}」…`,
-        agentCreating: (name: string) => `正在新建智能体「${name}」…`,
-        agentCreated: (name: string) => `已新建智能体「${name}」，并装上了它。`,
+        agentCreating: (name: string) => `正在新建 Agent「${name}」…`,
+        agentCreated: (name: string) => `已新建 Agent「${name}」，并装上了它。`,
         agentDone: (name: string) => `已安装到「${name}」。`,
         agentFailed: (name: string, why: string) => `安装到「${name}」失败：${why}`,
         appReady: (app: string, agent: string) => cjk`应用 ${app}（${agent}）已就绪。`,
@@ -4527,8 +4526,8 @@ export const zh = {
         agentUndone: (name: string) => `已从「${name}」移除插件。`,
         agentUndoFailed: (name: string, why: string) => `未能从「${name}」移除插件：${why}`,
         dataKept: (path: string) => cjk`保留数据文件夹：${path}`,
-        newAgentUndone: (name: string) => `已删除随安装新建的智能体「${name}」。`,
-        newAgentUndoFailed: (name: string, why: string) => `未能删除智能体「${name}」：${why}`,
+        newAgentUndone: (name: string) => `已删除随安装新建的 Agent「${name}」。`,
+        newAgentUndoFailed: (name: string, why: string) => `未能删除 Agent「${name}」：${why}`,
         libraryUndone: "已把插件从插件库移除。",
         libraryUndoFailed: (why: string) => `未能把插件从插件库移除：${why}`,
         cancelled: "已取消",
@@ -4583,7 +4582,7 @@ export const zh = {
     /** The detail's section of the Agents that carry the plugin. */
     installedOn: {
       title: "已安装到",
-      empty: "还没有智能体装有它。",
+      empty: "还没有 Agent 装有它。",
     },
     installModel: {
       enableBody: (name: string) =>
@@ -6790,7 +6789,7 @@ export const zh = {
       cannotShow: (reason: string) => `无法显示此组件：${reason}`,
       /** The one line a card that can't be drawn leaves; it opens what the model wrote. */
       notDrawn: "这张卡片画不出来，查看原文",
-      notDrawnWhy: "内容不符合卡片的格式。可以让智能体重写一次。",
+      notDrawnWhy: "内容不符合卡片的格式。可以让 Agent 重写一次。",
       /** A form's errors: a field that needs an answer, and a form with none at all. */
       fillThis: "请填写这一项",
       fillOne: "至少填写一项",
