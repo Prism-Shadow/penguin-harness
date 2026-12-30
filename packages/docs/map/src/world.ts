@@ -29,7 +29,7 @@ export function worldNodes(nodes: readonly MapNode[]): MapNode[] {
 }
 
 export function worldOf(atlas: Atlas): AtlasWorld {
-  const { commit, date, version, legends, reach, checklist, measurement } = atlas;
+  const { commit, date, version, legends, reach, checklist, downloads, measurement } = atlas;
   const { nodes, footprints, repositories } = atlas;
   const principles = Object.entries(footprints).map(([id, { principle }]) => [
     id,
@@ -42,6 +42,7 @@ export function worldOf(atlas: Atlas): AtlasWorld {
     legends,
     reach,
     checklist,
+    downloads,
     ...(measurement && { measurement }),
     footprints: Object.fromEntries(principles),
     nodes: worldNodes(nodes).map(summary),
