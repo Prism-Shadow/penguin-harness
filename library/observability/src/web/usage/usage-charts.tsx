@@ -121,7 +121,7 @@ function BucketChart({
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <SettledWidth>
-        <LatePart>
+        <LatePart room={PLOT_HEIGHT}>
           <LatePlot
             {...drawing}
             config={config}

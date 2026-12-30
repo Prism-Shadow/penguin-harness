@@ -28,6 +28,23 @@ function Unloaded({ error }: { error: unknown }) {
   );
 }
 
-export function LatePart({ children }: { children: ReactNode }) {
-  return <ErrorBoundary fallback={(error) => <Unloaded error={error} />}>{children}</ErrorBoundary>;
+export function LatePart({
+  room,
+  children,
+}: {
+  /** The class of the height that is kept for the part: the notice stands in it, so nothing moves. */
+  room: string;
+  children: ReactNode;
+}) {
+  return (
+    <ErrorBoundary
+      fallback={(error) => (
+        <div className={`content-center ${room}`}>
+          <Unloaded error={error} />
+        </div>
+      )}
+    >
+      {children}
+    </ErrorBoundary>
+  );
 }

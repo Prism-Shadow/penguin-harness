@@ -16,11 +16,20 @@ test("a chart whose file is missing says so in its place", async ({ page }) => {
   await expect(page.getByText("Command finished").first()).toBeVisible({ timeout: 60_000 });
 
   const plot = "**/assets/usage-plot-*.js";
-  await page.route(plot, (route) => route.fulfill({ status: 404 }));
+  const answer = Promise.withResolvers();
+  await page.route(plot, async (route) => {
+    await answer.promise;
+    await route.fulfill({ status: 404 });
+  });
   await page.goto(`${process.env.BASE_URL}/usage`);
   const missing = page.locator("[data-unloaded]");
+  const table = page.getByRole("table").first();
+  await expect(table).toBeVisible();
+  const { y } = await table.boundingBox();
+  answer.resolve();
   await expect(missing).toContainText("这部分没能加载");
-  await expect(page.getByRole("table").first()).toBeVisible();
+  const after = await table.boundingBox();
+  expect(after.y, "the notice stands in the chart's room").toBeCloseTo(y, 0);
 
   await page.unroute(plot);
   await missing.getByRole("button", { name: "重新加载" }).click();
