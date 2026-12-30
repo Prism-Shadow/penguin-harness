@@ -100,6 +100,8 @@ export interface WorkbenchOpenOptions {
   pageId?: PageSource;
   /** Directory for the default host's state.json. Defaults to the Workbench itself. */
   stateDir?: string;
+  /** Resolve the declared main inside a separate build, keeping UI and identity at source. */
+  entryRoot?: string;
   /**
    * Override `WorkbenchHost` members published into the workbench tree.
    * Any omitted member falls back to `createMinimalWorkbenchHost(ctx)` (`pageId`, `state.json`, `log`,
@@ -332,7 +334,7 @@ export class DirectoryWorkbench implements Workbench {
     const folder = await readFolder(resolved, id);
     if (folder === null) throw new WorkbenchNotFound(`no workbench at ${resolved}`);
     const { main: mainField, manifests } = await readWorkbenchPackage(resolved);
-    const entry = await resolvePrecompiledEntry(resolved, mainField);
+    const entry = await resolvePrecompiledEntry(opts.entryRoot ?? resolved, mainField);
     if (this.disposed) throw new Error("workbench service disposed");
 
     const pageId = opts.pageId ?? this.allocatePageId();

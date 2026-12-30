@@ -884,9 +884,15 @@ export class BoardPlugin {}
 export default { modules: [BoardPlugin] } satisfies Plugin;`,
       "apps/board/package.json": JSON.stringify({ type: "module", main: "./dist/index.js" }),
       "apps/board/index.ts": 'export { default } from "./handler.js";',
-      "apps/board/handler.ts": "const value: number = 42; export default value;",
+      "apps/board/handler.ts": 'export { default } from "./value.js";',
+      "apps/board/value.js": "export default 42;",
     });
-    const result = build(dir);
+    const shared = plugin({ "src/shared.ts": "export {};" });
+    const result = spawnSync(
+      process.execPath,
+      [BIN, "-p", path.join(shared, "tsconfig.json"), "-p", "tsconfig.json"],
+      { cwd: dir, encoding: "utf8" },
+    );
     expect(result.status, result.stderr).toBe(0);
     const output = path.join(dir, "apps/board/dist/handler.js");
     const before = fs.readFileSync(output, "utf8");

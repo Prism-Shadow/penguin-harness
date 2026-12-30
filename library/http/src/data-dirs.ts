@@ -26,6 +26,7 @@ import {
   agentAppDir,
   agentDir,
   agentRunDir,
+  isWindowsReservedName,
   machineAppDir,
   PLUGIN_NAME_PATTERN,
   projectDir,
@@ -107,6 +108,16 @@ export function ensureDir(base: string, dir: string, call: string): void {
   }
 }
 
+function isPlainName(name: string): boolean {
+  return (
+    typeof name === "string" &&
+    name !== "" &&
+    name !== "." &&
+    name !== ".." &&
+    !/[/\\\0]/.test(name)
+  );
+}
+
 /**
  * Where a workbench listens on `name`: a file in its state folder, or on Windows, where a local
  * socket is a named pipe and no path on disk, `\\.\pipe\penguin-<16 hex>-<name>` (the hex names
@@ -119,13 +130,7 @@ export function socketPathIn(
   name: string,
   platform: NodeJS.Platform = process.platform,
 ): string {
-  if (
-    typeof name !== "string" ||
-    name === "" ||
-    name === "." ||
-    name === ".." ||
-    /[/\\\0]/.test(name)
-  ) {
+  if (!isPlainName(name)) {
     throw new WorkbenchDirError(`socketPath: ${JSON.stringify(name)} is not a plain file name`);
   }
   if (platform === "win32") {
@@ -189,12 +194,17 @@ function serverPaths(root: string, owner: string, id: string, call: string): Wor
 
 /** A trusted plugin owns one server-wide namespace, with a separate folder per instance. */
 export function pluginDataPaths(root: string, owner: string, id: string): WorkbenchDataPaths {
-  if (typeof owner !== "string" || !PLUGIN_NAME_PATTERN.test(owner)) {
+  if (
+    typeof owner !== "string" ||
+    !PLUGIN_NAME_PATTERN.test(owner) ||
+    isWindowsReservedName(owner)
+  ) {
     throw new WorkbenchDirError("pluginDataPaths: expected a plugin short name");
   }
-  if (typeof id !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(id) || id.endsWith(".")) {
+  if (!isPlainName(id) || id.includes(":") || isWindowsReservedName(id)) {
     throw new WorkbenchDirError("pluginDataPaths: expected a single instance name");
   }
+  fsSync.mkdirSync(root, { recursive: true, mode: 0o700 });
   const paths = serverPaths(root, owner, id, "pluginDataPaths");
   for (const dir of Object.values(paths)) ensureDir(root, dir, "pluginDataPaths");
   return paths;

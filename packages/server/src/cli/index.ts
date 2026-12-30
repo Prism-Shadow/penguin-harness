@@ -12,7 +12,11 @@
  * manifest) and imports the shared code back through this subpath; type-only DTO shapes the
  * CLI commands mention re-export here as well, so the CLI names only this subpath.
  */
+import { mkdir, realpath, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { assertNoLegacyKitData } from "@prismshadow/penguin-core";
+import { pluginDataPaths } from "@prismshadow/penguin-library-http/data-dirs";
+import { acquireRootOwner } from "../lock.js";
 import type { IfaceTable, ManifestTable } from "@prismshadow/penguin-core/kernel";
 import { loadTypeScript } from "@prismshadow/penguin-library-http/typescript";
 import { committedAssetsDir } from "@prismshadow/penguin-library-plugin/loader";
@@ -146,13 +150,37 @@ export type {
   SessionsResponse,
 } from "../api/types.js";
 
-/** The standalone CLI has no running HMR host to supply the committed assets. */
-export async function loadWorkbenchCompiler(root: string): ReturnType<typeof loadTypeScript> {
+/** Claim the selected Home's preview before the CLI writes any build output. */
+export async function prepareKitPreview(
+  directory: string,
+  root: string,
+): Promise<{
+  dir: string;
+  build: string;
+  compiler: Awaited<ReturnType<typeof loadTypeScript>>;
+  open(): Promise<string>;
+}> {
+  const dir = await realpath(directory);
+  await assertNoLegacyKitData(dir);
+  const home = path.resolve(root);
+  const paths = pluginDataPaths(home, "kit", `${path.basename(dir)}-dev`);
+  const claim = await acquireRootOwner(paths.stateDir);
+  if (!claim.ok) throw Error(`Kit preview already running for ${paths.dataDir}`);
+  // HTTP close does not guarantee that the last handler has finished writing.
+  process.once("exit", claim.owner.release);
   ensurePluginPlatformPorts();
-  return loadTypeScript(await committedAssetsDir(path.resolve(root)));
-}
-
-export async function openWorkbench(directory: string): Promise<string> {
-  const { serveWorkbench } = await import("../workbenches/standalone.js");
-  return serveWorkbench(directory);
+  const compiler = await loadTypeScript(await committedAssetsDir(home));
+  const build = path.join(paths.cacheDir, "build");
+  await rm(build, { recursive: true, force: true });
+  await mkdir(build);
+  await writeFile(path.join(build, "package.json"), JSON.stringify({ type: "module" }));
+  return {
+    dir,
+    build,
+    compiler,
+    async open() {
+      const { serveWorkbench } = await import("../workbenches/standalone.js");
+      return serveWorkbench(dir, paths, build);
+    },
+  };
 }

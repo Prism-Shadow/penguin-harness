@@ -25,7 +25,6 @@
  * that a restart must be done by hand.
  * Docs: /docs/cli § "penguin server / penguin web".
  */
-import { realpath } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import {
@@ -35,8 +34,7 @@ import {
 } from "@prismshadow/penguin-core/runtime-env";
 import {
   autoStartEntry,
-  loadWorkbenchCompiler,
-  openWorkbench,
+  prepareKitPreview,
   STARTING_TEXT,
   STARTING_WAIT_MS,
 } from "@prismshadow/penguin-server/cli";
@@ -589,8 +587,8 @@ export class WebCommand {
         id: "cli.kit.run",
         key: "kit.run",
         summary: {
-          en: "Build and run a trusted Workbench directory with local data in .harness/kit",
-          zh: "编译并运行可信工作台目录，开发数据保存在 .harness/kit",
+          en: "Build and run a trusted Workbench directory with separate development data",
+          zh: "编译并运行可信工作台目录，开发稿与已安装应用分开保存",
         },
       },
     ],
@@ -617,10 +615,10 @@ export class KitRunCommand {
 }
 
 async function runKit(directory: string): Promise<string> {
-  const dir = await realpath(directory);
+  const preview = await prepareKitPreview(directory, resolveRoot());
   const { buildWorkbench } = await import("@prismshadow/penguin-library-toolchain/workbench");
-  if (!buildWorkbench(await loadWorkbenchCompiler(resolveRoot()), dir)) {
+  if (!buildWorkbench(preview.compiler, preview.dir, { outputRoot: preview.build })) {
     throw Error('Expected a Workbench with main set to "./dist/index.js"');
   }
-  return openWorkbench(dir);
+  return preview.open();
 }

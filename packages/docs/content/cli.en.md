@@ -921,7 +921,9 @@ A command a plugin marks `access: "member"` runs for any member of the Project, 
 penguin kit run <directory> [--no-open]
 ```
 
-Run `penguin kit run ./workbench` in the parent directory of a trusted Workbench. The command compiles `index.ts` to `dist/index.js` as declared by `package.json` (`type: module`, `main: ./dist/index.js`) and opens the local UI. Ctrl+C stops the server. Reopening the same Workbench restores its local data from `.harness/kit/`. Kit excludes this directory from Git and npm packages and does not install the Workbench in Penguin Home.
+Run `penguin kit run ./workbench` in the parent directory of a trusted Workbench. For an ES module declaring `main: ./dist/index.js`, Kit compiles `index.ts` in its own cache and opens the local UI. Only `pek build` writes the package’s `dist/`. Ctrl+C stops the preview without deleting your drafts.
+
+Kit uses the selected Penguin data root (`PENGUIN_HOME` if set). For example, `penguin kit run ./slides` saves drafts in `app/data/kit/slides-dev/` under that root, separate from the installed app. Directories with the same resolved name share drafts in the same Home. If an earlier preview left `.harness/kit/`, move it outside the Workbench first. To keep its documents, copy the contents of its `data/` into the empty development folder.
 
 Pass the Workbench directory, not the plugin root. Use `--no-open` to print the local URL without opening a browser.
 

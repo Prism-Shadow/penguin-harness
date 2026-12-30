@@ -398,7 +398,6 @@ describe("workbench archives", { timeout: 30_000 }, () => {
       "lib/old.ts": "export {};",
       "state.json": SERVER_FILES["state.json"]!,
       ".plugin.json": SERVER_FILES[".plugin.json"]!,
-      ".harness/kit/state.json": "{}",
       ".harness/marker.txt": "written against an older host",
     });
     const res = await member.post(`${base("over_agent")}/archive`, {
@@ -420,7 +419,6 @@ describe("workbench archives", { timeout: 30_000 }, () => {
     expect(await fs.readFile(path.join(dir, ".plugin.json"), "utf8")).toBe(
       SERVER_FILES[".plugin.json"],
     );
-    expect(files).toContain(".harness/kit/state.json");
     expect(files).not.toContain(".harness/marker.txt");
     expect(files).toContain(".harness/harness.json");
   });

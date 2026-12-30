@@ -1,11 +1,10 @@
 import { existsSync } from "node:fs";
-import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
-import { atomicWriteFile } from "@prismshadow/penguin-core";
+import type { WorkbenchDataPaths } from "@prismshadow/penguin-library-http/data-dirs";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import {
   ScopeIdsRepo,
@@ -24,17 +23,11 @@ import { defaultWebDist } from "../config.js";
 import { once } from "node:events";
 
 // The handler runs in this process. Only open trusted packages.
-export async function serveWorkbench(dir: string): Promise<string> {
-  const stateDir = path.join(dir, ".harness", "kit");
-  const dataDir = path.join(stateDir, "data");
-  const cacheDir = path.join(stateDir, "cache");
-  await mkdir(stateDir, { recursive: true, mode: 0o700 });
-  // Keep local data out of both the Workbench and its enclosing plugin package.
-  for (const file of [".gitignore", ".npmignore"]) {
-    await atomicWriteFile(path.join(stateDir, file), "*\n");
-  }
-  await mkdir(dataDir, { recursive: true });
-  await mkdir(cacheDir, { recursive: true });
+export async function serveWorkbench(
+  dir: string,
+  paths: WorkbenchDataPaths,
+  entryRoot: string,
+): Promise<string> {
   const db = openDatabase(":memory:", [SCOPE_SCHEMA]);
   const scopeIds = wire(ScopeIdsRepo, {
     db,
@@ -47,8 +40,9 @@ export async function serveWorkbench(dir: string): Promise<string> {
     platformTable: new WorkbenchPlatformTableProvider(),
   });
   const page = await workbench.open(dir, {
-    stateDir,
-    createHost: () => ({ dataPaths: () => ({ dataDir, cacheDir, stateDir }) }),
+    entryRoot,
+    stateDir: paths.stateDir,
+    createHost: () => ({ dataPaths: () => paths }),
   });
   const entry = workbenchUiEntryPath(page);
   if (!page.main || !entry?.startsWith("ui/")) throw Error("Missing handler or UI");
