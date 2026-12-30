@@ -17,8 +17,10 @@
  * link's frames (desktop-browser-command / -reply / -event).
  */
 import { test, expect, request as playwrightRequest } from "@playwright/test";
+import { setAccountPrefs } from "./account-prefs.mjs";
 import { watchSocket } from "./api-socket.mjs";
 import { ADMIN_ID, ADMIN_PASSWORD, login, provisionAndLogin } from "./auth.mjs";
+import { shortcutsButton } from "./shortcuts.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -114,10 +116,11 @@ function fakeExtension(token) {
 
 test("reloading a Session's Browser shortcut waits for desktop availability", async ({ page }) => {
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
+  await setAccountPrefs(page.request, { lang: "en" });
   const projectId = await configureProjectModel(page.request);
   const sessionId = await createSession(page.request, projectId);
   await page.goto(`${BASE}/chat/${sessionId}`);
-  await page.getByTestId("dock-launcher-ball").click();
+  await (await shortcutsButton(page)).click();
   await page.getByTestId("dock-launcher-open-builtin-browser").click();
   const surface = page.getByTestId("browser-chrome-surface");
   await expect(surface).toHaveAttribute("data-standing", "unpaired");
@@ -133,7 +136,7 @@ test("reloading a Session's Browser shortcut waits for desktop availability", as
     const dock = page.getByTestId("dock").filter({
       has: page.locator('[data-tab-id^=":app:session-tool/builtin-browser/"]'),
     });
-    await expect(dock.getByRole("status", { name: /^(Loading|加载中)…$/ })).toBeVisible();
+    await expect(dock.getByRole("status", { name: "Loading…" })).toBeVisible();
   } finally {
     status.resolve();
   }
@@ -153,7 +156,7 @@ test("a member pairs their own Chrome from the Browser panel, and drives its tab
   await page.getByPlaceholder(/输入消息/).waitFor();
 
   // Offered without a page host: this window has no <webview>.
-  await page.getByTestId("dock-launcher-ball").click();
+  await (await shortcutsButton(page, "快捷方式")).click();
   await page.getByTestId("dock-launcher-open-builtin-browser").click();
   await expect(page).toHaveURL(/session-tools\/builtin-browser/);
   const surface = page.getByTestId("browser-chrome-surface");
