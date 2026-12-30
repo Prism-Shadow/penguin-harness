@@ -538,6 +538,28 @@ it("still opens a failed app, and its menu shows the recorded error", async () =
   expect(whereIs(router)).toBe(`/apps?app=${encodeURIComponent(key("board"))}`);
 });
 
+it("notes when a failed reload still has its previous live Page serving", async () => {
+  const { router } = await open([
+    workbench("board", {
+      pageId: "page-2026-12-26-11111111111111",
+      error: "reload boom",
+    }),
+  ]);
+  const trigger = tileButton(key("board"));
+  expect(trigger.getAttribute("aria-label")).toBe(
+    en.appCenter.tileName("Board", "Helper", en.appCenter.brokenServing),
+  );
+  expect(trigger.getAttribute("data-tooltip")).toBe(
+    en.appCenter.failedServingTip("Board", "Helper"),
+  );
+  await rightClick(trigger);
+  await click(menuItem(en.appCenter.menu.showError));
+  expect(topDialog().textContent).toContain("reload boom");
+  await click(button(en.common.close));
+  await click(trigger);
+  expect(whereIs(router)).toBe(`/apps?app=${encodeURIComponent(key("board"))}`);
+});
+
 it("offers the recorded error's report, and Fix with AI, which asks before it opens a chat", async () => {
   const error = "index.ts:1:1 TS1005 ';' expected";
   localStorage.clear();
