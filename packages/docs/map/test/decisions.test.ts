@@ -65,10 +65,18 @@ describe("what an Agent decides by", () => {
     const steps = [{ node: "chat", do: text("Ask") }];
     expect(walked()).toEqual(["scenarios/app: `walk` is missing"]);
     expect(walked({ steps })).toEqual(["scenarios/app: every step works, and no test shows it"]);
-    expect(walked({ steps, test: "e2e/gone.spec.mjs" })).toEqual([
+    const tested = steps.map((step) => ({ ...step, tested: true as const }));
+    expect(walked({ steps: tested, test: "e2e/gone.spec.mjs" })).toEqual([
       "scenarios/app: there is no test e2e/gone.spec.mjs",
     ]);
-    expect(walked({ steps, test: ".agents/skills/project-goals/SKILL.md" })).toEqual([]);
+    const test = ".agents/skills/project-goals/SKILL.md";
+    expect(walked({ steps: tested, test })).toEqual([]);
+    const pair = "scenarios/app: name the test and mark the steps it walks, or neither";
+    expect(walked({ ...partly, test })).toEqual([pair]);
+    expect(walked({ steps: [...tested, ...partly.steps] })).toEqual([pair]);
+    expect(walked({ steps: [{ ...partly.steps[0]!, tested: true }], test })).toEqual([
+      "scenarios/app: a step cannot be missing and tested",
+    ]);
     expect(
       walked({ steps: [{ ...partly.steps[0]!, node: "gone", do: text("x".repeat(25)) }] }),
     ).toEqual([

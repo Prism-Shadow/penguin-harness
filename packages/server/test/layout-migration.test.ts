@@ -27,6 +27,7 @@ import {
   systemConfigPath,
 } from "@prismshadow/penguin-core";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
 import { apiClient, createTestApp, loginAdmin, type TestApp } from "./helpers.js";
 
 let t: TestApp | undefined;
@@ -58,7 +59,7 @@ describe("a server start on a data root in the old layout", () => {
           "tmp-0a1b2c3d",
         );
         await fs.mkdir(oldWorkspace, { recursive: true });
-        const db = openDatabase(path.join(root, "web.db"));
+        const db = openDatabase(path.join(root, "web.db"), [SESSION_SCHEMA]);
         db.prepare(
           "INSERT INTO sessions (session_id, project_id, agent_id, provider, model_id, workspace, created_at) VALUES (?, 'default_project', 'default_agent', 'deepseek', 'deepseek-flash', ?, ?)",
         ).run(SESSION, oldWorkspace, "2026-11-01T10:00:00.000Z");
@@ -109,6 +110,7 @@ describe("Benchmarks in the old Evaluation Center's data folder", () => {
       201,
     );
     // The Agent holding the id carries no `system: true`: it is the user's own (compat C1).
+    expect((await admin.get("/api/projects/mine/agents")).status).toBe(200);
     const config = systemConfigPath(t.root, "mine", "system_agent");
     const own = parseYaml(await fs.readFile(config, "utf8")) as Record<string, unknown>;
     delete own.system;

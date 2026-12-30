@@ -32,7 +32,7 @@ export interface InstallRouteDeps {
   config: Pick<Config, "root">;
 }
 
-import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
+import { Bind, Component, Use } from "@prismshadow/penguin-core/plugin";
 
 export function installRoutes(deps: InstallRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();

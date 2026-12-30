@@ -6,8 +6,8 @@
  * (`startMetrics`), and the start page draws them after its own. Nothing is read per request: a
  * count that changes is a new build of its package.
  */
-import { Interface, Module, Provide } from "@prismshadow/penguin-core/kernel";
-import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
+import { Interface, Module, Provide } from "@prismshadow/penguin-core/plugin";
+import type { ClassCtx } from "@prismshadow/penguin-core/plugin";
 import type {
   ContributionsResponse,
   RendererRef,
