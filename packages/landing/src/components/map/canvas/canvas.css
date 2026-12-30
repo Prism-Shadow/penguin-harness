@@ -55,6 +55,8 @@
   display: grid;
   overflow: auto;
   flex: 1;
+  /* FOOT in use-view.ts: the end of the sheet can be brought clear of the buttons. */
+  padding-bottom: 48px;
   background-attachment: local;
   background-image: radial-gradient(var(--cv-dot) 1px, transparent 1px);
   background-size: max(16px, 24px * var(--scale, 1)) max(16px, 24px * var(--scale, 1));
@@ -115,17 +117,24 @@
 }
 
 /* ---------- Groups and cards ---------- */
+/* Its name stands on its frame and takes no line of its own. */
 .cv-group {
-  padding: 12px 14px 14px;
-  border: 1px solid color-mix(in srgb, var(--g) 16%, var(--cv-line));
-  border-radius: 16px;
+  position: relative;
+  padding: 14px 12px 12px;
+  border: 1px solid color-mix(in srgb, var(--g) 22%, var(--cv-line));
+  border-radius: 14px;
   background: color-mix(in srgb, var(--g) 4%, var(--cv-ground));
 }
 .cv-group > h3 {
-  margin-bottom: 10px;
+  position: absolute;
+  top: -10px;
+  left: 14px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--cv-ground);
   color: color-mix(in srgb, var(--g) 72%, var(--map-ink));
   font-size: 0.8125rem;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.125rem;
 }
 .cv-card {
@@ -133,10 +142,10 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  padding: 11px 14px 12px;
-  gap: 7px;
+  justify-content: center;
+  padding: 8px 12px;
   border: 1px solid var(--cv-line);
-  border-radius: 12px;
+  border-radius: 10px;
   background: var(--cv-card);
   box-shadow: var(--cv-shadow);
   color: var(--map-ink);
@@ -170,22 +179,17 @@ a.cv-card:hover {
 }
 .cv-tile {
   display: grid;
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   flex-shrink: 0;
   place-items: center;
-  border-radius: 8px;
+  border-radius: 7px;
   background: color-mix(in srgb, var(--g) 13%, transparent);
   color: var(--g);
 }
 .cv-tile svg {
-  width: 16px;
-  height: 16px;
-}
-.cv-line {
-  color: var(--map-muted);
-  font-size: 0.8125rem;
-  line-height: 1.125rem;
+  width: 15px;
+  height: 15px;
 }
 
 /* ---------- Lines ---------- */
@@ -228,11 +232,29 @@ a.cv-card:hover {
   }
 }
 
-/* ---------- Buttons ---------- */
+/* ---------- Over the sheet, at one size ---------- */
+.cv-hint {
+  position: absolute;
+  bottom: 13px;
+  left: 14px;
+  max-width: min(100% - 270px, 40rem);
+  padding: 7px 12px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--cv-ground) 88%, transparent);
+  color: var(--map-muted);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  pointer-events: none;
+}
+.cv-hint strong {
+  margin-right: 6px;
+  color: var(--map-ink);
+  font-weight: 600;
+}
 .cv-tools {
   position: absolute;
   right: 20px;
-  bottom: 20px;
+  bottom: 13px;
   display: flex;
   overflow: hidden;
   border: 1px solid var(--cv-edge);
@@ -280,6 +302,7 @@ a.cv-card:hover {
 @container (max-width: 859px) {
   .cv-frame {
     overflow: visible;
+    padding: 0;
     background-image: none;
     scrollbar-gutter: auto;
     touch-action: auto;
@@ -292,6 +315,7 @@ a.cv-card:hover {
     margin: 0;
     transform: none !important;
   }
+  .cv-hint,
   .cv-tools,
   .cv-word,
   .cv-lines {

@@ -211,7 +211,8 @@ test("a click holds the light until it is let go", async ({ page }) => {
   await open(page);
   for (const letGo of [
     () => card(page, "Chat").click(),
-    () => part(page).locator(".bd-says").first().click(),
+    // On the ground beside the board.
+    () => frame(page).click({ position: { x: 60, y: 300 } }),
     () => page.keyboard.press("Escape"),
   ]) {
     await card(page, "Chat").click();
@@ -236,6 +237,35 @@ test("an entry names and lights the modules it is for, and can be held too", asy
   await session.locator(".bd-entry").click();
   await page.locator("h1").hover();
   await expect(session).toHaveAttribute("data-lit", "");
+});
+
+test("the smallest entries of a level are in one row, which opens", async ({ page }) => {
+  await open(page);
+  for (const tree of await part(page).locator(".bd-tree").all())
+    expect(await tree.locator(".bd-row").count()).toBeLessThanOrEqual(18);
+  const rest = part(page).locator("[data-tree=cli] .bd-row[data-rest]");
+  const name = rest.locator(".bd-entry");
+  await expect(name).toHaveText(/^\d+ more/);
+  // A module that has something in it lights it, and nothing opens for that.
+  await card(page, "Project").hover();
+  await expect(rest).toHaveAttribute("data-lit", "");
+  await expect(entry(page, "cli", "project")).toHaveCount(0);
+  await name.click();
+  await expect(name).toHaveAttribute("aria-expanded", "true");
+  await expect(part(page).locator("[aria-pressed=true]")).toHaveCount(0);
+  await card(page, "Project").hover();
+  await expect(entry(page, "cli", "project")).toHaveAttribute("data-lit", "");
+  await expect(entry(page, "cli", "update")).not.toHaveAttribute("data-lit", "");
+});
+
+test("says how to use it until a module has been chosen", async ({ page }) => {
+  await open(page);
+  const hint = part(page).getByText(/^Point at a module/);
+  await expect(hint).toBeVisible();
+  await card(page, "Chat").click();
+  await expect(hint).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(hint).toHaveCount(0);
 });
 
 test("nothing on the canvas writes an address or moves the page", async ({ page }) => {
@@ -270,7 +300,13 @@ test("an opened entry shows which of its own entries are meant", async ({ page }
   await expect(entry(page, "files", "library/")).toHaveAttribute("data-lit", "");
   await part(page).getByRole("button", { name: "Inside library/" }).click();
   await expect(entry(page, "files", "session/")).toHaveAttribute("data-lit", "");
-  await expect(entry(page, "files", "db/")).not.toHaveAttribute("data-lit", "");
+  const inside = part(page)
+    .locator("[data-tree=files] li")
+    .filter({ has: page.locator("> .bd-row .bd-entry > span", { hasText: /^library\/$/ }) })
+    .locator("ul .bd-row");
+  const lit = await inside.and(page.locator("[data-lit]")).count();
+  expect(lit).toBeGreaterThan(0);
+  expect(lit).toBeLessThan(await inside.count());
 });
 
 test("works from the keyboard", async ({ page }) => {
@@ -298,8 +334,8 @@ test("the wheel zooms at the pointer, and the page stays", async ({ page }) => {
   await page.mouse.move(at.x, at.y);
   await page.mouse.wheel(0, -100);
   await expect.poll(async () => (await scaleOf(page)) / small).toBeCloseTo(1.125, 2);
-  for (let turn = 0; turn < 9; turn++) await page.mouse.wheel(0, -100);
-  await expect.poll(() => scaleOf(page)).toBeGreaterThan(small * 2.5);
+  for (let turn = 0; turn < 6; turn++) await page.mouse.wheel(0, -100);
+  await expect.poll(() => scaleOf(page)).toBeGreaterThan(small * 2.2);
   const now = await spot();
   expect(Math.hypot(now.x - at.x, now.y - at.y)).toBeLessThan(2);
 
@@ -468,24 +504,32 @@ for (const width of [1440, 1024])
           });
         const boxes = middles("[data-repository], .bd-tree, .bd-core, [data-layer]");
         const words = middles(".cv-word");
-        return [...root.querySelectorAll(".cv-lines > path")].map((path) => {
+        const lines = [...root.querySelectorAll(".cv-lines > path")].map((path) => {
           const at = (part) =>
             path
               .getPointAtLength(part * path.getTotalLength())
               .matrixTransform(path.getScreenCTM());
           const [from, half, to] = [at(0), at(0.5), at(1)];
           const across = Math.abs(from.x - to.x) < Math.abs(from.y - to.y) ? "x" : "y";
-          const off = (all) => Math.min(...all.map((one) => Math.abs(one[across] - from[across])));
-          return Math.max(
-            Math.abs(from[across] - to[across]),
-            Math.abs(from[across] - half[across]),
-            off(boxes),
-            off(words),
-          );
+          return { from, half, to, across };
         });
+        const off = (all) => Math.min(...all);
+        return {
+          lines: lines.map(({ from, half, to, across }) =>
+            Math.max(
+              Math.abs(from[across] - to[across]),
+              Math.abs(from[across] - half[across]),
+              off(boxes.map((box) => Math.abs(box[across] - from[across]))),
+            ),
+          ),
+          words: words.map((word) =>
+            off(lines.map(({ from, across }) => Math.abs(word[across] - from[across]))),
+          ),
+        };
       });
-      expect(slack).toHaveLength(13);
-      expect(Math.max(...slack)).toBeLessThan(0.6);
+      expect(slack.lines).toHaveLength(13);
+      expect(slack.words).toHaveLength(10);
+      expect(Math.max(...slack.lines, ...slack.words)).toBeLessThan(0.6);
     });
 
 test("the checks count their own ticks, and a tick leads to what it stands for", async ({

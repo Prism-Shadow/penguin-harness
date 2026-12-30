@@ -1,4 +1,4 @@
-/** What stands on a canvas: a card with an icon, a name and a phrase, and a line's head. */
+/** What stands on a canvas: a card with an icon and a name, and a line's head. */
 import type { ComponentPropsWithoutRef, ReactNode } from "react";
 
 export function CardHead({ icon, title, id }: { icon: ReactNode; title: ReactNode; id?: string }) {
@@ -14,7 +14,6 @@ export function CardButton({
   id,
   icon,
   title,
-  line,
   lit,
   className = "",
   children,
@@ -23,7 +22,6 @@ export function CardButton({
   id: string;
   icon: ReactNode;
   title: string;
-  line: string;
   lit: boolean;
 } & Omit<ComponentPropsWithoutRef<"button">, "id" | "title">) {
   return (
@@ -33,13 +31,9 @@ export function CardButton({
       data-card={id}
       data-lit={lit ? "" : undefined}
       aria-labelledby={`cv-${id}`}
-      aria-describedby={`cv-${id}-line`}
       {...rest}
     >
       <CardHead id={`cv-${id}`} icon={icon} title={title} />
-      <span id={`cv-${id}-line`} className="cv-line">
-        {line}
-      </span>
       {children}
     </button>
   );

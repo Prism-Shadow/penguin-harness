@@ -73,7 +73,6 @@ export function Diagram({
             key={node.id}
             icon={<NodeIcon node={node} />}
             title={node.title[locale]}
-            line={node.line[locale]}
           />
         ))}
       </div>
@@ -88,7 +87,6 @@ export function Diagram({
           className="bd-engine"
           icon={<MapIcon name="refresh" />}
           title={words.engine.title}
-          line={words.engine.line}
           style={moduleStyle(ENGINE)}
         >
           <Loop />

@@ -846,7 +846,6 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       how: "指向或点击模块，查看对应的代码、数据、命令与 Skill",
       engine: {
         title: "Agent 引擎",
-        line: "推理、调用工具、检查结果，循环至任务完成",
         /** What it does over and over. */
         loop: ["推理", "调用工具", "检查结果"],
         principle: "引擎只负责循环，其余能力以插件实现",
@@ -861,6 +860,8 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
         cli: { title: "CLI", of: "输出", unit: "字符" },
         skills: { title: "Skill", of: "", unit: "字符" },
       },
+      /** The last row of a level, for its smallest entries. */
+      rest: (count: number) => `其余 ${count} 项`,
       inside: (name: string) => `展开 ${name}`,
       /** Of an entry of a tree: the modules that have something in it. */
       usedBy: (modules: string) => `相关模块：${modules}`,
